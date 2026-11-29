@@ -192,3 +192,50 @@ def test_automatic_recall_decodes_only_sections_that_can_add_history(tmp_path):
         fresh.recall_surroundings()
     finally:
         fresh.close()
+
+
+def test_a_gap_names_the_lane_step_that_was_stuck(tmp_path, monkeypatch, caplog):
+    monkeypatch.setattr("mclab.observation_worker.SUBMIT_WAIT", 0.05)
+    memory = SpatialMemory(MapArchive(tmp_path / "map.db", identity()), "session")
+    entered, release = threading.Event(), threading.Event()
+    original_ingest = memory.ingest
+
+    def gated_ingest(obs, **kwargs):
+        entered.set()
+        assert release.wait(3)
+        original_ingest(obs, **kwargs)
+
+    memory.ingest = gated_ingest
+    worker = ObservationWorker(memory)
+    try:
+        worker.submit(observation((0, 0, 0), tick=1))
+        assert entered.wait(3)
+        worker.submit(observation((1, 0, 0), tick=2))
+        worker.submit(observation((2, 0, 0), tick=3))
+        with caplog.at_level("WARNING", logger="mclab.observation_worker"):
+            with pytest.raises(RuntimeError, match="admission queue full"):
+                worker.submit(observation((3, 0, 0), tick=4))
+    finally:
+        release.set()
+        with pytest.raises(RuntimeError):
+            worker.close()
+        with pytest.raises(RuntimeError):
+            memory.close()
+    assert "map gap" in caplog.text and "ingest" in caplog.text
+
+
+def test_the_lanes_own_error_is_logged_with_its_step(tmp_path, caplog):
+    memory = SpatialMemory(MapArchive(tmp_path / "map.db", identity()), "session")
+
+    def broken():
+        raise OSError("database is locked")
+
+    memory.recall_surroundings = broken
+    worker = ObservationWorker(memory)
+    with caplog.at_level("WARNING", logger="mclab.observation_worker"):
+        worker.submit(observation((0, 0, 0), tick=1))
+        with pytest.raises(RuntimeError, match="admission failed"):
+            worker.close()
+    with pytest.raises(RuntimeError):
+        memory.close()
+    assert "recall failed" in caplog.text and "database is locked" in caplog.text

@@ -226,10 +226,10 @@ public final class BodyHub implements AutoCloseable {
 
     private void record(String scope, String run, String episode, String body, String type, String phase,
                         Map<String, Object> data) {
-        long sequence = events.reserve();
         int tick = server.getTickCount();
-        events.add(scope, sequence, tick,
-                new Event(1, launchId, run, episode, body, sequence, tick, phase, type, BodyRuntime.eventData(data)));
+        var clean = BodyRuntime.eventData(data);
+        events.append(scope, tick, sequence ->
+                new Event(1, launchId, run, episode, body, sequence, tick, phase, type, clean));
     }
 
     // ---- the server thread
@@ -320,7 +320,12 @@ public final class BodyHub implements AutoCloseable {
         } finally {
             // An engine takes its new identity part-way through a spawn, so the registry follows whatever identity it
             // ended with, however the spawn ended; a new engine that never got a body is not kept.
-            if (held || engine.live()) bodies.bind(engine.bodyId(), engine, coexist);
+            // Publish state before binding so an HTTP /state or /policy poll during the spawn tick never observes the
+            // uninitialized placeholder {"state": "idle"}.
+            if (held || engine.live()) {
+                engine.publishState();
+                bodies.bind(engine.bodyId(), engine, coexist);
+            }
         }
     }
 

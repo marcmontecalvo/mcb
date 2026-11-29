@@ -561,6 +561,12 @@ public final class ArenaRuntime {
         return true;
     }
 
+    /** The player plays in a running match (their gear is match gear, not to be stripped). */
+    boolean inRunningMatch(UUID player) {
+        for (var match : matches.values()) if (match.running() && match.hasParticipant(player)) return true;
+        return false;
+    }
+
     private ArenaLogic.DeathInventory deathRule(ServerPlayer player) {
         boolean inMatch = false, keep = false;
         for (var match : matches.values()) {

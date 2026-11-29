@@ -1374,7 +1374,11 @@ class RespawnContest:
                 "respawn_count": respawn_count,
                 "respawn_delay_ticks": respawn_delay_ticks,
                 **({"team_mobs": team_mobs} if team_mobs is not None else {}),
-                **({"team_mob_kits": team_mob_kits} if team_mob_kits is not None else {}),
+                **(
+                    {"team_mob_kits": team_mob_kits}
+                    if team_mob_kits is not None
+                    else {}
+                ),
             }
         )
         return {"name": name, "mode": mode, "teams": teams}
@@ -1452,45 +1456,182 @@ def test_bot_respawns_rekit_and_resumes_attack_with_recorded_evidence(tmp_path):
     teams = {"red": ["MCBot"], "blue": ["Bob"]}
     give = [{"item": "minecraft:iron_sword", "count": 1}]
     events = [
-        {"type": "death", "player": "MCBot", "team": "red", "tick": 40, "reserved": True},
-        {"type": "reserved", "player": "MCBot", "team": "red", "tick": 40, "reservation_id": 1, "respawns_left": 0},
-        {"type": "returned", "player": "MCBot", "team": "red", "tick": 100, "reservation_id": 1, "pad": [1, 65, 1]},
+        {
+            "type": "death",
+            "player": "MCBot",
+            "team": "red",
+            "tick": 40,
+            "reserved": True,
+        },
+        {
+            "type": "reserved",
+            "player": "MCBot",
+            "team": "red",
+            "tick": 40,
+            "reservation_id": 1,
+            "respawns_left": 0,
+        },
+        {
+            "type": "returned",
+            "player": "MCBot",
+            "team": "red",
+            "tick": 100,
+            "reservation_id": 1,
+            "pad": [1, 65, 1],
+        },
     ]
     snapshots = [
         {
-            "mode": "teams", "state": "running", "respawn_mode": "player", "respawn_count": 1, "respawn_delay_ticks": 60,
+            "mode": "teams",
+            "state": "running",
+            "respawn_mode": "player",
+            "respawn_count": 1,
+            "respawn_delay_ticks": 60,
             "participants": [
-                {"name": "MCBot", "team": "red", "alive": True, "returning": False, "state": "alive", "deaths": 0, "respawns_used": 0, "respawns_left": 1},
-                {"name": "Bob", "team": "blue", "alive": True, "returning": False, "state": "alive", "deaths": 0, "respawns_used": 0, "respawns_left": 1},
+                {
+                    "name": "MCBot",
+                    "team": "red",
+                    "alive": True,
+                    "returning": False,
+                    "state": "alive",
+                    "deaths": 0,
+                    "respawns_used": 0,
+                    "respawns_left": 1,
+                },
+                {
+                    "name": "Bob",
+                    "team": "blue",
+                    "alive": True,
+                    "returning": False,
+                    "state": "alive",
+                    "deaths": 0,
+                    "respawns_used": 0,
+                    "respawns_left": 1,
+                },
             ],
             "respawns": {"mode": "player", "count": 1, "delay_ticks": 60, "events": []},
         },
         {
-            "mode": "teams", "state": "running", "respawn_mode": "player", "respawn_count": 1, "respawn_delay_ticks": 60,
+            "mode": "teams",
+            "state": "running",
+            "respawn_mode": "player",
+            "respawn_count": 1,
+            "respawn_delay_ticks": 60,
             "participants": [
-                {"name": "MCBot", "team": "red", "alive": False, "returning": True, "state": "returning", "return_in_ticks": 40, "deaths": 1, "respawns_used": 0, "respawns_left": 0},
-                {"name": "Bob", "team": "blue", "alive": True, "returning": False, "state": "alive", "deaths": 0, "respawns_used": 0, "respawns_left": 1},
-            ],
-            "respawns": {"mode": "player", "count": 1, "delay_ticks": 60, "events": events[:2]},
-        },
-        {
-            "mode": "teams", "state": "running", "respawn_mode": "player", "respawn_count": 1, "respawn_delay_ticks": 60,
-            "participants": [
-                {"name": "MCBot", "team": "red", "alive": True, "returning": False, "state": "alive", "deaths": 1, "respawns_used": 1, "respawns_left": 0},
-                {"name": "Bob", "team": "blue", "alive": True, "returning": False, "state": "alive", "deaths": 0, "respawns_used": 0, "respawns_left": 1},
-            ],
-            "respawns": {"mode": "player", "count": 1, "delay_ticks": 60, "events": events},
-        },
-        {
-            "mode": "teams", "state": "won", "winner": "red", "respawn_mode": "player", "respawn_count": 1, "respawn_delay_ticks": 60,
-            "participants": [
-                {"name": "MCBot", "team": "red", "alive": True, "returning": False, "state": "alive", "player_kills": 2, "deaths": 1, "respawns_used": 1, "respawns_left": 0},
-                {"name": "Bob", "team": "blue", "alive": False, "returning": False, "state": "eliminated", "player_kills": 1, "deaths": 2, "respawns_used": 1, "respawns_left": 0},
+                {
+                    "name": "MCBot",
+                    "team": "red",
+                    "alive": False,
+                    "returning": True,
+                    "state": "returning",
+                    "return_in_ticks": 40,
+                    "deaths": 1,
+                    "respawns_used": 0,
+                    "respawns_left": 0,
+                },
+                {
+                    "name": "Bob",
+                    "team": "blue",
+                    "alive": True,
+                    "returning": False,
+                    "state": "alive",
+                    "deaths": 0,
+                    "respawns_used": 0,
+                    "respawns_left": 1,
+                },
             ],
             "respawns": {
-                "mode": "player", "count": 1, "delay_ticks": 60, "events": events,
-                "teams": {"red": {"alive": 1, "returning": 0, "eliminated": 0, "respawns_left": 0},
-                          "blue": {"alive": 0, "returning": 0, "eliminated": 1, "respawns_left": 0}},
+                "mode": "player",
+                "count": 1,
+                "delay_ticks": 60,
+                "events": events[:2],
+            },
+        },
+        {
+            "mode": "teams",
+            "state": "running",
+            "respawn_mode": "player",
+            "respawn_count": 1,
+            "respawn_delay_ticks": 60,
+            "participants": [
+                {
+                    "name": "MCBot",
+                    "team": "red",
+                    "alive": True,
+                    "returning": False,
+                    "state": "alive",
+                    "deaths": 1,
+                    "respawns_used": 1,
+                    "respawns_left": 0,
+                },
+                {
+                    "name": "Bob",
+                    "team": "blue",
+                    "alive": True,
+                    "returning": False,
+                    "state": "alive",
+                    "deaths": 0,
+                    "respawns_used": 0,
+                    "respawns_left": 1,
+                },
+            ],
+            "respawns": {
+                "mode": "player",
+                "count": 1,
+                "delay_ticks": 60,
+                "events": events,
+            },
+        },
+        {
+            "mode": "teams",
+            "state": "won",
+            "winner": "red",
+            "respawn_mode": "player",
+            "respawn_count": 1,
+            "respawn_delay_ticks": 60,
+            "participants": [
+                {
+                    "name": "MCBot",
+                    "team": "red",
+                    "alive": True,
+                    "returning": False,
+                    "state": "alive",
+                    "player_kills": 2,
+                    "deaths": 1,
+                    "respawns_used": 1,
+                    "respawns_left": 0,
+                },
+                {
+                    "name": "Bob",
+                    "team": "blue",
+                    "alive": False,
+                    "returning": False,
+                    "state": "eliminated",
+                    "player_kills": 1,
+                    "deaths": 2,
+                    "respawns_used": 1,
+                    "respawns_left": 0,
+                },
+            ],
+            "respawns": {
+                "mode": "player",
+                "count": 1,
+                "delay_ticks": 60,
+                "events": events,
+                "teams": {
+                    "red": {
+                        "alive": 1,
+                        "returning": 0,
+                        "eliminated": 0,
+                        "respawns_left": 0,
+                    },
+                    "blue": {
+                        "alive": 0,
+                        "returning": 0,
+                        "eliminated": 1,
+                        "respawns_left": 0,
+                    },
+                },
             },
         },
     ]
@@ -1503,12 +1644,44 @@ def test_bot_respawns_rekit_and_resumes_attack_with_recorded_evidence(tmp_path):
         idx = contest.index
         if idx == 2:
             # Bot died -> job j1 failed, inventory cleared during death
-            api.jobs["j1"] = {"id": "j1", "state": "failed", "error": "MCBot died", "result": {"kills": 1, "hits": 3}}
-            api.log.append(("job_step", {"id": "j1", "step": {"weapon": "minecraft:iron_sword", "hurt_by": {"minecraft:player": 20.0}, "killed_by": "Bob"}}))
+            api.jobs["j1"] = {
+                "id": "j1",
+                "state": "failed",
+                "error": "MCBot died",
+                "result": {"kills": 1, "hits": 3},
+            }
+            api.log.append(
+                (
+                    "job_step",
+                    {
+                        "id": "j1",
+                        "step": {
+                            "weapon": "minecraft:iron_sword",
+                            "hurt_by": {"minecraft:player": 20.0},
+                            "killed_by": "Bob",
+                        },
+                    },
+                )
+            )
             api.held = {}
         elif idx == 4:
-            api.jobs["j2"] = {"id": "j2", "state": "succeeded", "result": {"kills": 1, "hits": 4}}
-            api.log.append(("job_step", {"id": "j2", "step": {"weapon": "minecraft:iron_sword", "hurt_by": {"minecraft:player": 6.0}}}))
+            api.jobs["j2"] = {
+                "id": "j2",
+                "state": "succeeded",
+                "result": {"kills": 1, "hits": 4},
+            }
+            api.log.append(
+                (
+                    "job_step",
+                    {
+                        "id": "j2",
+                        "step": {
+                            "weapon": "minecraft:iron_sword",
+                            "hurt_by": {"minecraft:player": 6.0},
+                        },
+                    },
+                )
+            )
         return out
 
     contest.status = status
@@ -1537,7 +1710,10 @@ def test_bot_respawns_rekit_and_resumes_attack_with_recorded_evidence(tmp_path):
     assert contest.started[0]["respawn_delay_ticks"] == 60
     assert contest.stopped == []
     # Two attacks (initial + resumed after return), two kits (initial + re-kit when inventory was empty)
-    assert [a for i, a in api.calls if i == "attack"] == [{"arena": "crossroads"}, {"arena": "crossroads"}]
+    assert [a for i, a in api.calls if i == "attack"] == [
+        {"arena": "crossroads"},
+        {"arena": "crossroads"},
+    ]
     assert len(api.trials) == 2
     row = record["runs"][0]
     assert row["outcome"] == "won" and row["winner"] == "red"
@@ -1555,20 +1731,70 @@ def test_match_does_not_abandon_while_returning_teammate_awaits_respawn():
     teams = {"red": ["MCBot", "Ann"], "blue": ["Bob"]}
     snapshots = [
         {
-            "mode": "teams", "state": "running", "respawn_mode": "team", "respawn_count": 1,
+            "mode": "teams",
+            "state": "running",
+            "respawn_mode": "team",
+            "respawn_count": 1,
             "participants": [
-                {"name": "MCBot", "team": "red", "alive": False, "returning": False, "state": "eliminated", "deaths": 1},
-                {"name": "Ann", "team": "red", "alive": False, "returning": True, "state": "returning", "deaths": 1},
-                {"name": "Bob", "team": "blue", "alive": True, "returning": False, "state": "alive", "deaths": 0},
+                {
+                    "name": "MCBot",
+                    "team": "red",
+                    "alive": False,
+                    "returning": False,
+                    "state": "eliminated",
+                    "deaths": 1,
+                },
+                {
+                    "name": "Ann",
+                    "team": "red",
+                    "alive": False,
+                    "returning": True,
+                    "state": "returning",
+                    "deaths": 1,
+                },
+                {
+                    "name": "Bob",
+                    "team": "blue",
+                    "alive": True,
+                    "returning": False,
+                    "state": "alive",
+                    "deaths": 0,
+                },
             ],
             "respawns": {"mode": "team", "count": 1, "events": []},
         },
         {
-            "mode": "teams", "state": "won", "winner": "red", "respawn_mode": "team", "respawn_count": 1,
+            "mode": "teams",
+            "state": "won",
+            "winner": "red",
+            "respawn_mode": "team",
+            "respawn_count": 1,
             "participants": [
-                {"name": "MCBot", "team": "red", "alive": False, "returning": False, "state": "eliminated", "deaths": 1},
-                {"name": "Ann", "team": "red", "alive": True, "returning": False, "state": "alive", "deaths": 1, "respawns_used": 1},
-                {"name": "Bob", "team": "blue", "alive": False, "returning": False, "state": "eliminated", "deaths": 1},
+                {
+                    "name": "MCBot",
+                    "team": "red",
+                    "alive": False,
+                    "returning": False,
+                    "state": "eliminated",
+                    "deaths": 1,
+                },
+                {
+                    "name": "Ann",
+                    "team": "red",
+                    "alive": True,
+                    "returning": False,
+                    "state": "alive",
+                    "deaths": 1,
+                    "respawns_used": 1,
+                },
+                {
+                    "name": "Bob",
+                    "team": "blue",
+                    "alive": False,
+                    "returning": False,
+                    "state": "eliminated",
+                    "deaths": 1,
+                },
             ],
             "respawns": {"mode": "team", "count": 1, "events": []},
         },
@@ -1601,27 +1827,71 @@ def test_match_does_not_abandon_while_returning_teammate_awaits_respawn():
     assert row["outcome"] == "won" and row["winner"] == "red"
 
 
-def test_arena_hunt_script_accepts_and_validates_respawn_flags():
+def test_arena_hunt_script_accepts_and_validates_respawn_flags(monkeypatch):
     import importlib.util
 
     from mclab.paths import ROOT
 
-    spec = importlib.util.spec_from_file_location("arena_hunt_script", ROOT / "scripts/arena-hunt.py")
+    # The script pins MCLAB_INSTANCE at import; keep that out of later tests'
+    # environment (a leaked "play" breaks the MCP subprocess test).
+    monkeypatch.setenv("MCLAB_INSTANCE", "play")
+
+    spec = importlib.util.spec_from_file_location(
+        "arena_hunt_script", ROOT / "scripts/arena-hunt.py"
+    )
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     parser = mod._parser()
     args = parser.parse_args(
-        ["--arena", "duel", "--mode", "teams", "--team", "red=MCBot", "--team", "blue=Ann",
-         "--respawn-mode", "team", "--respawn-count", "2"]
+        [
+            "--arena",
+            "duel",
+            "--mode",
+            "teams",
+            "--team",
+            "red=MCBot",
+            "--team",
+            "blue=Ann",
+            "--respawn-mode",
+            "team",
+            "--respawn-count",
+            "2",
+        ]
     )
     assert args.respawn_mode == "team" and args.respawn_count == 2
     with pytest.raises(SystemExit) as err:
-        mod.main(["--arena", "vault", "--mode", "waves", "--wave", "zombie*1",
-                  "--respawn-mode", "player", "--respawn-count", "1"])
+        mod.main(
+            [
+                "--arena",
+                "vault",
+                "--mode",
+                "waves",
+                "--wave",
+                "zombie*1",
+                "--respawn-mode",
+                "player",
+                "--respawn-count",
+                "1",
+            ]
+        )
     assert err.value.code == 2
     with pytest.raises(SystemExit) as err2:
-        mod.main(["--arena", "duel", "--mode", "teams", "--team", "red=MCBot", "--team", "blue=Ann",
-                  "--respawn-mode", "elimination", "--respawn-count", "2"])
+        mod.main(
+            [
+                "--arena",
+                "duel",
+                "--mode",
+                "teams",
+                "--team",
+                "red=MCBot",
+                "--team",
+                "blue=Ann",
+                "--respawn-mode",
+                "elimination",
+                "--respawn-count",
+                "2",
+            ]
+        )
     assert err2.value.code == 2
 
 
@@ -1631,18 +1901,61 @@ def test_bot_fast_respawn_between_samples_resumes_without_rekitting_when_kit_int
     give = [{"item": "minecraft:iron_sword", "count": 1}]
     snapshots = [
         {
-            "mode": "teams", "state": "running", "respawn_mode": "player", "respawn_count": 1,
+            "mode": "teams",
+            "state": "running",
+            "respawn_mode": "player",
+            "respawn_count": 1,
             "participants": [
-                {"name": "MCBot", "team": "red", "alive": True, "returning": False, "state": "alive", "deaths": 1, "respawns_used": 1, "respawns_left": 0},
-                {"name": "Bob", "team": "blue", "alive": True, "returning": False, "state": "alive", "deaths": 0, "respawns_used": 0, "respawns_left": 1},
+                {
+                    "name": "MCBot",
+                    "team": "red",
+                    "alive": True,
+                    "returning": False,
+                    "state": "alive",
+                    "deaths": 1,
+                    "respawns_used": 1,
+                    "respawns_left": 0,
+                },
+                {
+                    "name": "Bob",
+                    "team": "blue",
+                    "alive": True,
+                    "returning": False,
+                    "state": "alive",
+                    "deaths": 0,
+                    "respawns_used": 0,
+                    "respawns_left": 1,
+                },
             ],
             "respawns": {"mode": "player", "count": 1, "events": []},
         },
         {
-            "mode": "teams", "state": "won", "winner": "red", "respawn_mode": "player", "respawn_count": 1,
+            "mode": "teams",
+            "state": "won",
+            "winner": "red",
+            "respawn_mode": "player",
+            "respawn_count": 1,
             "participants": [
-                {"name": "MCBot", "team": "red", "alive": True, "returning": False, "state": "alive", "deaths": 1, "respawns_used": 1, "respawns_left": 0},
-                {"name": "Bob", "team": "blue", "alive": False, "returning": False, "state": "eliminated", "deaths": 2, "respawns_used": 1, "respawns_left": 0},
+                {
+                    "name": "MCBot",
+                    "team": "red",
+                    "alive": True,
+                    "returning": False,
+                    "state": "alive",
+                    "deaths": 1,
+                    "respawns_used": 1,
+                    "respawns_left": 0,
+                },
+                {
+                    "name": "Bob",
+                    "team": "blue",
+                    "alive": False,
+                    "returning": False,
+                    "state": "eliminated",
+                    "deaths": 2,
+                    "respawns_used": 1,
+                    "respawns_left": 0,
+                },
             ],
             "respawns": {"mode": "player", "count": 1, "events": []},
         },
@@ -1685,20 +1998,65 @@ def test_bot_whose_pending_respawn_is_forfeited_does_not_hang():
     teams = {"red": ["MCBot"], "blue": ["Bob"]}
     snapshots = [
         {
-            "mode": "teams", "state": "running", "respawn_mode": "player", "respawn_count": 1,
+            "mode": "teams",
+            "state": "running",
+            "respawn_mode": "player",
+            "respawn_count": 1,
             "participants": [
-                {"name": "MCBot", "team": "red", "alive": False, "returning": True, "state": "returning", "deaths": 1},
-                {"name": "Bob", "team": "blue", "alive": True, "returning": False, "state": "alive", "deaths": 0},
+                {
+                    "name": "MCBot",
+                    "team": "red",
+                    "alive": False,
+                    "returning": True,
+                    "state": "returning",
+                    "deaths": 1,
+                },
+                {
+                    "name": "Bob",
+                    "team": "blue",
+                    "alive": True,
+                    "returning": False,
+                    "state": "alive",
+                    "deaths": 0,
+                },
             ],
             "respawns": {"mode": "player", "count": 1, "events": []},
         },
         {
-            "mode": "teams", "state": "won", "winner": "blue", "respawn_mode": "player", "respawn_count": 1,
+            "mode": "teams",
+            "state": "won",
+            "winner": "blue",
+            "respawn_mode": "player",
+            "respawn_count": 1,
             "participants": [
-                {"name": "MCBot", "team": "red", "alive": False, "returning": False, "state": "forfeited", "deaths": 1},
-                {"name": "Bob", "team": "blue", "alive": True, "returning": False, "state": "alive", "deaths": 0},
+                {
+                    "name": "MCBot",
+                    "team": "red",
+                    "alive": False,
+                    "returning": False,
+                    "state": "forfeited",
+                    "deaths": 1,
+                },
+                {
+                    "name": "Bob",
+                    "team": "blue",
+                    "alive": True,
+                    "returning": False,
+                    "state": "alive",
+                    "deaths": 0,
+                },
             ],
-            "respawns": {"mode": "player", "count": 1, "events": [{"type": "cancelled", "player": "MCBot", "reason": "respawn_timeout"}]},
+            "respawns": {
+                "mode": "player",
+                "count": 1,
+                "events": [
+                    {
+                        "type": "cancelled",
+                        "player": "MCBot",
+                        "reason": "respawn_timeout",
+                    }
+                ],
+            },
         },
     ]
     contest = RespawnContest(snapshots)
@@ -1745,8 +2103,20 @@ def test_mixed_match_with_allied_mobs_does_not_abandon_after_bot_dies():
                 {"name": "Bob", "team": "blue", "alive": False, "state": "eliminated"},
             ],
             "team_mobs": [
-                {"uuid": "s1", "team": "red", "type": "minecraft:skeleton", "position": [1, 64, 1], "health": 20.0},
-                {"uuid": "z1", "team": "blue", "type": "minecraft:zombie", "position": [4, 64, 4], "health": 20.0},
+                {
+                    "uuid": "s1",
+                    "team": "red",
+                    "type": "minecraft:skeleton",
+                    "position": [1, 64, 1],
+                    "health": 20.0,
+                },
+                {
+                    "uuid": "z1",
+                    "team": "blue",
+                    "type": "minecraft:zombie",
+                    "position": [4, 64, 4],
+                    "health": 20.0,
+                },
             ],
             "teams_alive": {"red": 0, "blue": 0},
             "teams_allied_mobs_alive": {"red": 1, "blue": 1},
@@ -1762,7 +2132,13 @@ def test_mixed_match_with_allied_mobs_does_not_abandon_after_bot_dies():
                 {"name": "Bob", "team": "blue", "alive": False, "state": "eliminated"},
             ],
             "team_mobs": [
-                {"uuid": "s1", "team": "red", "type": "minecraft:skeleton", "position": [2, 64, 2], "health": 12.0},
+                {
+                    "uuid": "s1",
+                    "team": "red",
+                    "type": "minecraft:skeleton",
+                    "position": [2, 64, 2],
+                    "health": 12.0,
+                },
             ],
             "teams_alive": {"red": 0, "blue": 0},
             "teams_allied_mobs_alive": {"red": 1, "blue": 0},
@@ -1805,50 +2181,202 @@ def test_player_kits_and_respawn_reroll_recorded_in_hunt_and_series(tmp_path):
     clock = Clock()
     teams = {"red": ["MCBot", "Ann"], "blue": ["Bob"]}
     sword = [{"item": "minecraft:iron_sword", "count": 1}]
-    bow = [{"item": "minecraft:bow", "count": 1}, {"item": "minecraft:arrow", "count": 64}]
+    bow = [
+        {"item": "minecraft:bow", "count": 1},
+        {"item": "minecraft:arrow", "count": 64},
+    ]
     axe = [{"item": "minecraft:iron_axe", "count": 1}]
     events = [
-        {"type": "death", "player": "MCBot", "team": "red", "tick": 40, "reserved": True},
-        {"type": "reserved", "player": "MCBot", "team": "red", "tick": 40, "reservation_id": 1, "respawns_left": 0},
-        {"type": "returned", "player": "MCBot", "team": "red", "tick": 100, "reservation_id": 1, "pad": [1, 65, 1]},
-        {"type": "death", "player": "Ann", "team": "red", "tick": 110, "reserved": True},
-        {"type": "reserved", "player": "Ann", "team": "red", "tick": 110, "reservation_id": 2, "respawns_left": 0},
-        {"type": "returned", "player": "Ann", "team": "red", "tick": 140, "reservation_id": 2, "pad": [1, 65, 2]},
+        {
+            "type": "death",
+            "player": "MCBot",
+            "team": "red",
+            "tick": 40,
+            "reserved": True,
+        },
+        {
+            "type": "reserved",
+            "player": "MCBot",
+            "team": "red",
+            "tick": 40,
+            "reservation_id": 1,
+            "respawns_left": 0,
+        },
+        {
+            "type": "returned",
+            "player": "MCBot",
+            "team": "red",
+            "tick": 100,
+            "reservation_id": 1,
+            "pad": [1, 65, 1],
+        },
+        {
+            "type": "death",
+            "player": "Ann",
+            "team": "red",
+            "tick": 110,
+            "reserved": True,
+        },
+        {
+            "type": "reserved",
+            "player": "Ann",
+            "team": "red",
+            "tick": 110,
+            "reservation_id": 2,
+            "respawns_left": 0,
+        },
+        {
+            "type": "returned",
+            "player": "Ann",
+            "team": "red",
+            "tick": 140,
+            "reservation_id": 2,
+            "pad": [1, 65, 2],
+        },
     ]
     snapshots = [
         {
-            "mode": "teams", "state": "running", "respawn_mode": "player", "respawn_count": 1,
+            "mode": "teams",
+            "state": "running",
+            "respawn_mode": "player",
+            "respawn_count": 1,
             "participants": [
-                {"name": "MCBot", "team": "red", "alive": True, "returning": False, "state": "alive", "deaths": 0, "respawns_used": 0},
-                {"name": "Ann", "team": "red", "alive": True, "returning": False, "state": "alive", "deaths": 0, "respawns_used": 0},
-                {"name": "Bob", "team": "blue", "alive": True, "returning": False, "state": "alive", "deaths": 0, "respawns_used": 0},
+                {
+                    "name": "MCBot",
+                    "team": "red",
+                    "alive": True,
+                    "returning": False,
+                    "state": "alive",
+                    "deaths": 0,
+                    "respawns_used": 0,
+                },
+                {
+                    "name": "Ann",
+                    "team": "red",
+                    "alive": True,
+                    "returning": False,
+                    "state": "alive",
+                    "deaths": 0,
+                    "respawns_used": 0,
+                },
+                {
+                    "name": "Bob",
+                    "team": "blue",
+                    "alive": True,
+                    "returning": False,
+                    "state": "alive",
+                    "deaths": 0,
+                    "respawns_used": 0,
+                },
             ],
             "respawns": {"mode": "player", "count": 1, "events": []},
         },
         {
-            "mode": "teams", "state": "running", "respawn_mode": "player", "respawn_count": 1,
+            "mode": "teams",
+            "state": "running",
+            "respawn_mode": "player",
+            "respawn_count": 1,
             "participants": [
-                {"name": "MCBot", "team": "red", "alive": False, "returning": True, "state": "returning", "deaths": 1, "respawns_used": 0},
-                {"name": "Ann", "team": "red", "alive": False, "returning": True, "state": "returning", "deaths": 1, "respawns_used": 0},
-                {"name": "Bob", "team": "blue", "alive": True, "returning": False, "state": "alive", "deaths": 0, "respawns_used": 0},
+                {
+                    "name": "MCBot",
+                    "team": "red",
+                    "alive": False,
+                    "returning": True,
+                    "state": "returning",
+                    "deaths": 1,
+                    "respawns_used": 0,
+                },
+                {
+                    "name": "Ann",
+                    "team": "red",
+                    "alive": False,
+                    "returning": True,
+                    "state": "returning",
+                    "deaths": 1,
+                    "respawns_used": 0,
+                },
+                {
+                    "name": "Bob",
+                    "team": "blue",
+                    "alive": True,
+                    "returning": False,
+                    "state": "alive",
+                    "deaths": 0,
+                    "respawns_used": 0,
+                },
             ],
             "respawns": {"mode": "player", "count": 1, "events": events[:2]},
         },
         {
-            "mode": "teams", "state": "running", "respawn_mode": "player", "respawn_count": 1,
+            "mode": "teams",
+            "state": "running",
+            "respawn_mode": "player",
+            "respawn_count": 1,
             "participants": [
-                {"name": "MCBot", "team": "red", "alive": True, "returning": False, "state": "alive", "deaths": 1, "respawns_used": 1},
-                {"name": "Ann", "team": "red", "alive": True, "returning": False, "state": "alive", "deaths": 1, "respawns_used": 1},
-                {"name": "Bob", "team": "blue", "alive": True, "returning": False, "state": "alive", "deaths": 0, "respawns_used": 0},
+                {
+                    "name": "MCBot",
+                    "team": "red",
+                    "alive": True,
+                    "returning": False,
+                    "state": "alive",
+                    "deaths": 1,
+                    "respawns_used": 1,
+                },
+                {
+                    "name": "Ann",
+                    "team": "red",
+                    "alive": True,
+                    "returning": False,
+                    "state": "alive",
+                    "deaths": 1,
+                    "respawns_used": 1,
+                },
+                {
+                    "name": "Bob",
+                    "team": "blue",
+                    "alive": True,
+                    "returning": False,
+                    "state": "alive",
+                    "deaths": 0,
+                    "respawns_used": 0,
+                },
             ],
             "respawns": {"mode": "player", "count": 1, "events": events},
         },
         {
-            "mode": "teams", "state": "won", "winner": "red", "respawn_mode": "player", "respawn_count": 1,
+            "mode": "teams",
+            "state": "won",
+            "winner": "red",
+            "respawn_mode": "player",
+            "respawn_count": 1,
             "participants": [
-                {"name": "MCBot", "team": "red", "alive": True, "returning": False, "state": "alive", "deaths": 1, "respawns_used": 1},
-                {"name": "Ann", "team": "red", "alive": True, "returning": False, "state": "alive", "deaths": 1, "respawns_used": 1},
-                {"name": "Bob", "team": "blue", "alive": False, "returning": False, "state": "eliminated", "deaths": 2, "respawns_used": 1},
+                {
+                    "name": "MCBot",
+                    "team": "red",
+                    "alive": True,
+                    "returning": False,
+                    "state": "alive",
+                    "deaths": 1,
+                    "respawns_used": 1,
+                },
+                {
+                    "name": "Ann",
+                    "team": "red",
+                    "alive": True,
+                    "returning": False,
+                    "state": "alive",
+                    "deaths": 1,
+                    "respawns_used": 1,
+                },
+                {
+                    "name": "Bob",
+                    "team": "blue",
+                    "alive": False,
+                    "returning": False,
+                    "state": "eliminated",
+                    "deaths": 2,
+                    "respawns_used": 1,
+                },
             ],
             "respawns": {"mode": "player", "count": 1, "events": events},
         },
@@ -1887,7 +2415,11 @@ def test_player_kits_and_respawn_reroll_recorded_in_hunt_and_series(tmp_path):
         "seed": 12345,
         "reroll_on_respawn": True,
         "assignments": {
-            "MCBot": {"kit_id": "fighter", "kit_name": "Fighter", "random_rolled": False},
+            "MCBot": {
+                "kit_id": "fighter",
+                "kit_name": "Fighter",
+                "random_rolled": False,
+            },
             "Ann": {"kit_id": "archer", "kit_name": "Archer", "random_rolled": True},
             "Bob": {"kit_id": "tank", "kit_name": "Tank", "random_rolled": False},
         },
@@ -1924,3 +2456,305 @@ def test_player_kits_and_respawn_reroll_recorded_in_hunt_and_series(tmp_path):
     assert len(row["kit_assignment"]["respawn_rerolls"]) == 2
     assert record["kit_assignment"]["seed"] == 12345
 
+
+def test_hunt_registers_teams_pushes_snapshots_and_clears_on_exit():
+    clock = Clock()
+    arena = FakeArena(clock, waves=1, per_wave=2)
+    api = FakeApi(clock)
+    team_calls = []
+
+    api.set_teams = lambda teams, **kw: team_calls.append(("set", teams, kw)) or {
+        "ok": True
+    }
+    api.push_match_snapshot = lambda name, match: team_calls.append(
+        ("snap", name, match.get("state"))
+    ) or {"ok": True}
+    api.clear_teams = lambda **kw: team_calls.append(("clear", kw)) or {"ok": True}
+
+    orig_wait = api.wait_job
+
+    def wait_then_done(job_id, wait=0.0):
+        out = orig_wait(job_id, wait)
+        if arena.reads >= 2:
+            out["state"] = "succeeded"
+            out["result"] = {"outcome": "won", "kills": 2, "hits": 4, "damage": 20.0}
+        return out
+
+    api.wait_job = wait_then_done
+
+    row = ah.hunt(
+        api,
+        arena,
+        "vault",
+        [{"mobs": {"minecraft:pillager": 2}, "delay_ticks": 0}],
+        participants=["MCBot", "Ann"],
+        timeout=30,
+        clock=clock,
+        sleep=lambda s: setattr(clock, "now", clock.now + s),
+    )
+    assert row["outcome"] == "won"
+    assert team_calls[0][0] == "set"
+    assert team_calls[0][1] == {"coop": ["MCBot", "Ann"]}
+    assert team_calls[0][2]["arena"] == "vault"
+    assert any(c[0] == "snap" and c[1] == "vault" for c in team_calls)
+    assert team_calls[-1][0] == "clear"
+    assert team_calls[-1][1]["match_id"] == team_calls[0][2]["match_id"]
+
+
+class _TeamApi:
+    """A companion API whose team endpoints answer with ``reply`` or raise."""
+
+    def __init__(self, reply=None, error=None):
+        self.reply, self.error = reply, error
+
+    def _answer(self, *args, **kwargs):
+        if self.error is not None:
+            raise self.error
+        return self.reply
+
+    set_teams = push_match_snapshot = clear_teams = _answer
+
+
+def _start(api):
+    return ah._sync_teams_start(
+        api,
+        name="vault",
+        mode="teams",
+        teams={"red": ["MCBot"], "blue": ["MCBot2"]},
+        people=[],
+        match_id="m-1",
+    )
+
+
+def test_sync_teams_start_reports_a_refused_registration(caplog):
+    api = _TeamApi({"ok": False, "error": "unknown bot MCBot9"})
+    with caplog.at_level("WARNING", logger="mclab.arena_hunt"):
+        assert _start(api) is False
+    assert "unknown bot MCBot9" in caplog.text
+
+
+def test_sync_teams_start_accepts_an_ok_or_bare_reply():
+    assert _start(_TeamApi({"ok": True, "result": {}})) is True
+    assert _start(_TeamApi(None)) is True  # an in-process fleet returns no envelope
+
+
+def test_sync_teams_start_logs_an_exception_and_stays_non_fatal(caplog):
+    with caplog.at_level("WARNING", logger="mclab.arena_hunt"):
+        assert _start(_TeamApi(error=ConnectionError("api down"))) is False
+    assert "api down" in caplog.text
+
+
+@pytest.mark.parametrize(
+    "api",
+    [
+        _TeamApi({"ok": False, "error": "no coordinator here"}),
+        _TeamApi(error=ConnectionError("no coordinator here")),
+    ],
+)
+def test_sync_teams_snapshot_and_end_log_refusals_and_errors(api, caplog):
+    with caplog.at_level("WARNING", logger="mclab.arena_hunt"):
+        ah._sync_teams_snapshot(api, "vault", {"state": "running"})
+        ah._sync_teams_end(api, "m-1")
+    warnings = [r for r in caplog.records if r.levelname == "WARNING"]
+    assert len(warnings) == 2
+    assert all("no coordinator here" in r.getMessage() for r in warnings)
+
+
+def test_sync_teams_start_names_the_solo_teams_only_when_there_are_any():
+    calls = []
+
+    class Api:
+        def set_teams(self, teams, **kw):
+            calls.append(kw)
+            return {"ok": True}
+
+    common = dict(
+        name="vault", mode="waves", teams=None, people=["MCBot"], match_id="m-1"
+    )
+    assert ah._sync_teams_start(Api(), **common) is True
+    assert ah._sync_teams_start(Api(), **common, solo=["coop"]) is True
+    assert "solo" not in calls[0]  # an older host is never sent a field it lacks
+    assert calls[1]["solo"] == ["coop"]
+
+
+def test_a_series_with_a_solo_team_registers_it_and_records_it(tmp_path):
+    clock = Clock()
+    arena = FakeArena(clock, waves=1, per_wave=2)
+    api = FakeApi(clock)
+    seen = []
+    api.set_teams = lambda teams, **kw: seen.append((teams, kw)) or {"ok": True}
+    api.push_match_snapshot = lambda name, match: {"ok": True}
+    api.clear_teams = lambda **kw: {"ok": True}
+    path = ah.run_series(
+        api,
+        arena,
+        "vault",
+        [{"mobs": {"minecraft:pillager": 2}, "delay_ticks": 0}],
+        repeat=1,
+        participants=["MCBot"],
+        timeout=5,
+        out_dir=tmp_path,
+        clock=clock,
+        sleep=lambda s: setattr(clock, "now", clock.now + s),
+        echo=lambda line: None,
+        solo=["coop"],
+    )
+    assert seen[0][0] == {"coop": ["MCBot"]}
+    assert seen[0][1]["solo"] == ["coop"]
+    assert json.loads(path.read_text(encoding="utf-8"))["solo"] == ["coop"]
+
+
+def test_sync_teams_start_sends_roles_only_when_there_are_any():
+    calls = []
+
+    class Api:
+        def set_teams(self, teams, **kw):
+            calls.append(kw)
+            return {"ok": True}
+
+    common = dict(
+        name="vault", mode="waves", teams=None, people=["MCBot"], match_id="m-1"
+    )
+    assert ah._sync_teams_start(Api(), **common, roles={"MCBot": "medic"}) is True
+    assert ah._sync_teams_start(Api(), **common) is True
+    assert calls[0]["roles"] == {"MCBot": "medic"}
+    assert "roles" not in calls[1]
+
+
+def test_a_series_with_roles_registers_and_records_them_and_their_kits(tmp_path):
+    clock = Clock()
+    arena = FakeArena(clock, waves=1, per_wave=2)
+    api = FakeApi(clock)
+    seen = []
+    api.set_teams = lambda teams, **kw: seen.append((teams, kw)) or {"ok": True}
+    api.push_match_snapshot = lambda name, match: {"ok": True}
+    api.clear_teams = lambda **kw: {"ok": True}
+    kits = {"MCBot": [{"item": "minecraft:bow", "count": 1}]}
+    path = ah.run_series(
+        api,
+        arena,
+        "vault",
+        [{"mobs": {"minecraft:pillager": 2}, "delay_ticks": 0}],
+        repeat=1,
+        participants=["MCBot"],
+        timeout=5,
+        out_dir=tmp_path,
+        clock=clock,
+        sleep=lambda s: setattr(clock, "now", clock.now + s),
+        echo=lambda line: None,
+        player_kits=kits,
+        roles={"MCBot": "striker"},
+    )
+    assert seen[0][1]["roles"] == {"MCBot": "striker"}
+    record = json.loads(path.read_text(encoding="utf-8"))
+    assert record["roles"] == {"MCBot": "striker"}
+    assert record["player_kits"] == {"MCBot": ["minecraft:bow"]}
+
+
+def test_arena_hunt_script_forwards_solo_and_refuses_an_unknown_team(
+    monkeypatch, tmp_path
+):
+    import importlib.util
+
+    from mclab.paths import ROOT
+
+    monkeypatch.setenv("MCLAB_INSTANCE", "play")  # the script pins it at main()
+    spec = importlib.util.spec_from_file_location(
+        "arena_hunt_script_solo", ROOT / "scripts/arena-hunt.py"
+    )
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    captured = []
+
+    class DummyClient:
+        def require_protocol(self):
+            return {}
+
+        def wait_ready(self, *args, **kwargs):
+            pass
+
+    def fake_run_series(*args, **kwargs):
+        captured.append(kwargs)
+        out = tmp_path / "run.json"
+        out.write_text(json.dumps({"summary": {"runs": 1}}), encoding="utf-8")
+        return out
+
+    monkeypatch.setattr(
+        mod.arena.ArenaClient, "from_state", classmethod(lambda cls: DummyClient())
+    )
+    monkeypatch.setattr(mod, "_bots", lambda people, names, echo: (None, {}))
+    monkeypatch.setattr(ah, "run_series", fake_run_series)
+    base = ["--arena", "crossroads", "--out", str(tmp_path)]
+    teams = [*base, "--mode", "teams", "--team", "red=A,B", "--team", "green=C,D"]
+    assert mod.main([*teams, "--solo", "green"]) == 0
+    assert captured[-1]["solo"] == ["green"]
+    assert mod.main(teams) == 0
+    assert captured[-1]["solo"] == []
+    assert mod.main([*base, "--wave", "zombie*1", "--solo", "coop"]) == 0
+    assert captured[-1]["solo"] == ["coop"]
+    assert captured[-1]["captain"] is None
+    assert mod.main([*base, "--wave", "zombie*1", "--captain", "off"]) == 0
+    assert captured[-1]["captain"] == "off"
+    with pytest.raises(SystemExit):
+        mod.main([*teams, "--solo", "blue"])
+    with pytest.raises(SystemExit):
+        mod.main([*base, "--wave", "zombie*1", "--captain", "maybe"])
+
+
+def _captain_series(tmp_path, captain, fail=False, unready=False):
+    clock = Clock()
+    arena = FakeArena(clock, waves=1, per_wave=2)
+    api = FakeApi(clock)
+    modes = []
+    if unready:  # another series holds the bot
+        real = api.call
+
+        def call(intent, args=None, key=None, source="mcp"):
+            out = real(intent, args, key, source)
+            if intent == "status":
+                out["result"]["job"] = {"id": "j1", "state": "running"}
+            return out
+
+        api.call = call
+
+    def set_chat_mode(bot_id, mode):
+        modes.append((bot_id, mode))
+        if fail:
+            raise RuntimeError("down")
+        return {"ok": True}
+
+    api.set_chat_mode = set_chat_mode
+    api.set_teams = lambda teams, **kw: {"ok": True}
+    api.push_match_snapshot = lambda name, match: {"ok": True}
+    api.clear_teams = lambda **kw: {"ok": True}
+    lines = []
+    path = ah.run_series(
+        api, arena, "vault", [{"mobs": {"minecraft:pillager": 2}, "delay_ticks": 0}],
+        repeat=1, participants=["MCBot"], timeout=5, out_dir=tmp_path, clock=clock,
+        sleep=lambda s: setattr(clock, "now", clock.now + s), echo=lines.append,
+        captain=captain,
+    )  # fmt: skip
+    return modes, json.loads(path.read_text(encoding="utf-8")), lines
+
+
+def test_a_series_turns_the_captain_on_or_off_for_its_bots(tmp_path):
+    modes, record, _ = _captain_series(tmp_path, "off")
+    assert modes == [("default", "off")] and record["captain"] == "off"
+    modes, record, _ = _captain_series(tmp_path, "on")
+    assert modes == [("default", "talker")] and record["captain"] == "on"
+    modes, record, _ = _captain_series(tmp_path, None)
+    assert modes == [] and record["captain"] is None
+
+
+def test_a_series_that_never_starts_leaves_the_captain_as_it_was(tmp_path):
+    # live: a series started while another held the bots stopped at "MCBot is not
+    # ready", but had already turned the captain on for the running one's bots
+    modes, record, lines = _captain_series(tmp_path, "on", unready=True)
+    assert record["runs"] == [] and "not ready" in lines[-1]
+    assert modes == []
+
+
+def test_a_captain_switch_the_host_refuses_is_said_and_the_series_goes_on(tmp_path):
+    _, record, lines = _captain_series(tmp_path, "off", fail=True)
+    assert any("captain" in line for line in lines)
+    assert len(record["runs"]) == 1

@@ -1,0 +1,133 @@
+{
+  "description": "A raid that climbs from 10 mobs to 100, each wave all at once (its mob_cap, protocol 9: past the vault's 15). Meant to be lost: an arm is scored by how far it climbs and how long it lasts, not by wins. Mix: 40% vindicators, 25% pillagers, 12% ravagers, 12% witches, 10% evokers (the first two waves without ravagers and evokers). 200 ticks between waves.",
+  "waves": [
+    {
+      "mobs": {
+        "minecraft:vindicator": 7,
+        "minecraft:pillager": 2,
+        "minecraft:witch": 1
+      },
+      "delay_ticks": 100,
+      "mob_cap": 10
+    },
+    {
+      "mobs": {
+        "minecraft:vindicator": 8,
+        "minecraft:pillager": 4,
+        "minecraft:witch": 2
+      },
+      "delay_ticks": 200,
+      "mob_cap": 14
+    },
+    {
+      "mobs": {
+        "minecraft:vindicator": 8,
+        "minecraft:pillager": 4,
+        "minecraft:ravager": 2,
+        "minecraft:witch": 2,
+        "minecraft:evoker": 2
+      },
+      "delay_ticks": 200,
+      "mob_cap": 18
+    },
+    {
+      "mobs": {
+        "minecraft:vindicator": 10,
+        "minecraft:pillager": 6,
+        "minecraft:ravager": 3,
+        "minecraft:witch": 3,
+        "minecraft:evoker": 2
+      },
+      "delay_ticks": 200,
+      "mob_cap": 24
+    },
+    {
+      "mobs": {
+        "minecraft:vindicator": 11,
+        "minecraft:pillager": 8,
+        "minecraft:ravager": 4,
+        "minecraft:witch": 4,
+        "minecraft:evoker": 3
+      },
+      "delay_ticks": 200,
+      "mob_cap": 30
+    },
+    {
+      "mobs": {
+        "minecraft:vindicator": 15,
+        "minecraft:pillager": 9,
+        "minecraft:ravager": 4,
+        "minecraft:witch": 4,
+        "minecraft:evoker": 4
+      },
+      "delay_ticks": 200,
+      "mob_cap": 36
+    },
+    {
+      "mobs": {
+        "minecraft:vindicator": 19,
+        "minecraft:pillager": 11,
+        "minecraft:ravager": 5,
+        "minecraft:witch": 5,
+        "minecraft:evoker": 4
+      },
+      "delay_ticks": 200,
+      "mob_cap": 44
+    },
+    {
+      "mobs": {
+        "minecraft:vindicator": 22,
+        "minecraft:pillager": 13,
+        "minecraft:ravager": 6,
+        "minecraft:witch": 6,
+        "minecraft:evoker": 5
+      },
+      "delay_ticks": 200,
+      "mob_cap": 52
+    },
+    {
+      "mobs": {
+        "minecraft:vindicator": 26,
+        "minecraft:pillager": 16,
+        "minecraft:ravager": 7,
+        "minecraft:witch": 7,
+        "minecraft:evoker": 6
+      },
+      "delay_ticks": 200,
+      "mob_cap": 62
+    },
+    {
+      "mobs": {
+        "minecraft:vindicator": 31,
+        "minecraft:pillager": 18,
+        "minecraft:ravager": 9,
+        "minecraft:witch": 9,
+        "minecraft:evoker": 7
+      },
+      "delay_ticks": 200,
+      "mob_cap": 74
+    },
+    {
+      "mobs": {
+        "minecraft:vindicator": 35,
+        "minecraft:pillager": 22,
+        "minecraft:ravager": 11,
+        "minecraft:witch": 11,
+        "minecraft:evoker": 9
+      },
+      "delay_ticks": 200,
+      "mob_cap": 88
+    },
+    {
+      "mobs": {
+        "minecraft:vindicator": 41,
+        "minecraft:pillager": 25,
+        "minecraft:ravager": 12,
+        "minecraft:witch": 12,
+        "minecraft:evoker": 10
+      },
+      "delay_ticks": 200,
+      "mob_cap": 100
+    }
+  ]
+}

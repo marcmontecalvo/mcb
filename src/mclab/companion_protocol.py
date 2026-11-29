@@ -22,6 +22,7 @@ from mclab.companion_intents import Actor
 
 JOB_STATES = ("queued", "running", "succeeded", "failed", "cancelled")
 TERMINAL_STATES = frozenset({"succeeded", "failed", "cancelled"})
+CHAT_MODES = ("talker", "external", "off")
 EVENT_TYPES = (
     "job_queued",
     "job_started",
@@ -30,8 +31,14 @@ EVENT_TYPES = (
     # "weapon", "target_type", "ok", "reason", and the fight op's scalars}}
     "job_step",
     "job_finished",  # data: the job (state succeeded / failed / cancelled)
-    "chat_in",  # data: {"actor": {...}, "text": ...}  a player's line the bot saw
+    "chat_in",  # data: {"actor": {...}, "text": ...}  a player's or bot's line seen
     "chat_out",  # data: {"text": ..., "to": name | None}  what the bot said
+    "chat_mode",  # data: {"mode": "talker" | "external" | "off"}
+    "tactic",  # data: TacticDirective.to_dict()  live tactical directive changed
+    "team_update",  # data: team roster / plan update
+    "team_chat",  # data: {"team": ..., "sender": ..., "text": ...}  team-scoped chat
+    "player_join",  # data: {"player": name}
+    "player_leave",  # data: {"player": name}
     "session",  # data: {"state": "starting" | "ready" | "died" | "lost", "detail"}
     "defense",  # data: {"action": "fight" | "burrow" | ..., "reason", "job": id | None}
     # after each defence step: {"action", "job", "ok"?, "reason"?, and for fight and

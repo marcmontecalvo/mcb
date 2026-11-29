@@ -179,10 +179,46 @@ def test_a_newcomer_sees_join_and_watch_and_no_host_controls(lobby):
     assert set(m["screens"]) == {"home", "teams", "kits", "info", "recap"}
 
 
+def test_home_is_compact_three_short_buttons_a_row(lobby):
+    seat(lobby, ("Ann", "red"), ("Bob", "blue"))
+    home = menu(lobby, "Ann")["screens"]["home"]
+    assert home["title"] == "Crossroads · Team Battle"
+    assert home["columns"] == 3
+    assert all(b["width"] == lm.HOME_BUTTON_WIDTH for b in home["buttons"])
+    assert all(len(b["label"]) <= 14 for b in home["buttons"])
+    assert len(home["body"]) <= 4
+
+
+def test_a_failed_start_is_said_on_home(lobby):
+    seat(lobby, ("Ann", "red"), ("Bob", "blue"))
+    lobby.ready("Ann")
+    lobby.ready("Bob")
+    lobby.fail_match("the arena server did not answer")
+    body = menu(lobby, "Ann")["screens"]["home"]["body"]
+    failed = [x for x in body if "could not start" in x["text"]]
+    assert failed and failed[0]["color"] == "red"
+    assert "did not answer" in failed[0]["text"]
+    lobby.ready("Ann")
+    lobby.ready("Bob")  # a new countdown: the old failure is history
+    body = menu(lobby, "Ann")["screens"]["home"]["body"]
+    assert not [x for x in body if "could not start" in x["text"]]
+
+
 def test_the_host_alone_gets_every_host_screen(lobby):
     seat(lobby, ("Ann", "red"))
     m = menu(lobby, "Ann")
-    for sid in ("settings", "maps", "bots", "bot_add", "mobs"):
+    for sid in (
+        "settings",
+        "set_mode",
+        "set_respawns",
+        "set_kits",
+        "team_kits",
+        "team_kit_red",
+        "maps",
+        "bots",
+        "bot_add",
+        "mobs",
+    ):
         assert sid in m["screens"], sid
     assert "host" not in m["screens"]  # nobody to give it to
     home = labels(m["screens"]["home"])
@@ -221,8 +257,7 @@ def test_a_seated_player_readies_and_unreadies(lobby):
 def test_home_says_map_mode_rules_and_team(lobby):
     seat(lobby, ("Ann", "red"))
     body = [line["text"] for line in menu(lobby, "Ann")["screens"]["home"]["body"]]
-    assert body[0] == "Crossroads · Team Battle"
-    assert any("1 life each" in t and "no mobs" in t for t in body)
+    assert any("No respawns" in t and "no mobs" in t for t in body)
     assert any("Red Team" in t for t in body)
     assert any("host" in t.lower() for t in body)
 
@@ -365,6 +400,46 @@ def test_kit_picker_lists_the_pool_with_item_tooltips(lobby):
     assert "Archer" in " ".join(line["text"] for line in kits["body"])
 
 
+def _make_healer(lobby):
+    from mclab import arena_kits
+
+    arena_kits.default_library(lobby.kits_path).duplicate_kit("archer", "Healer")
+
+
+def test_a_kit_made_in_the_dashboard_can_be_picked_straight_away(lobby):
+    seat(lobby, ("Ann", "red"))
+    lobby.set_kit_mode("Ann", "class_picker")
+    _make_healer(lobby)
+    kits = menu(lobby, "Ann")["screens"]["kits"]
+    assert labels(kits) == [
+        "Fighter",
+        "Archer",
+        "Tank",
+        "Skirmisher",
+        "Healer",
+        "Random",
+    ]
+    healer = button(kits, "Healer")["action"]["kit"]
+    lobby.pick_kit("Ann", healer)  # the lobby takes it too
+    assert "Healer" in " ".join(
+        x["text"] for x in menu(lobby, "Ann")["screens"]["kits"]["body"]
+    )
+
+
+def test_the_publisher_resends_menus_when_the_kit_library_changes(pub, lobby):
+    seat(lobby, ("Ann", "red"))
+    lobby.set_kit_mode("Ann", "class_picker")
+    pub.tick()
+    sent = len(pub.wire.sent)
+    pub.tick()
+    assert len(pub.wire.sent) == sent
+    _make_healer(lobby)
+    pub.tick()
+    assert len(pub.wire.sent) == sent + 1
+    kits = pub.wire.sent[-1]["menus"]["Ann"]["screens"]["kits"]
+    assert "Healer" in labels(kits)
+
+
 def test_kit_picker_needs_a_seat(lobby):
     seat(lobby, ("Ann", "red"))
     lobby.set_kit_mode("Ann", "class_picker")
@@ -419,9 +494,9 @@ def test_info_lists_every_setting_read_only(lobby):
     for needle in (
         "Crossroads",
         "Team Battle",
-        "1 life each",
+        "Respawns: None",
         "No mobs",
-        "Same kit for everyone",
+        "Kits: Everyone gets the standard loadout",
         "Teams must be even",
         "Host: Ann",
         "Red Team: Ann",
@@ -435,60 +510,258 @@ def test_info_lists_every_setting_read_only(lobby):
 # --- settings -------------------------------------------------------------------
 
 
-def test_settings_form_offers_the_maps_modes_and_the_current_values(lobby):
+def screens_of(lobby, player="Ann", draft=None):
+    m = lm.menu_for(lobby.snapshot(), player, kits=lobby.kit_list(), draft=draft)
+    check_menu(m)
+    return m["screens"]
+
+
+def draft_action(**fields):
+    return {"action": "settings_draft", **fields}
+
+
+def test_respawn_words_say_how_many_and_whose():
+    assert lm.respawn_label("elimination", 0) == "No respawns"
+    assert lm.respawn_label("player", 1) == "1 respawn each"
+    assert lm.respawn_label("player", 3) == "3 respawns each"
+    assert lm.respawn_label("team", 5) == "5 respawns per team, shared"
+    assert lm.respawn_value("elimination", 0) == "None"
+    assert lm.respawn_value("player", 3) == "3 each"
+    assert lm.respawn_value("team", 1) == "1 per team, shared"
+
+
+def test_settings_is_a_list_of_settings_with_their_values(lobby):
     seat(lobby, ("Ann", "red"))
-    lobby.set_respawns("Ann", "player", 7)
-    settings = menu(lobby, "Ann")["screens"]["settings"]
-    by_key = {i["key"]: i for i in settings["inputs"]}
-    assert list(by_key) == [
-        "mode",
-        "lives",
-        "kit_mode",
-        "kit",
-        "reroll",
-        "waves",
-        "uneven",
+    lobby.set_respawns("Ann", "player", 3)
+    s = screens_of(lobby)["settings"]
+    assert s["columns"] == 1 and "inputs" not in s
+    assert labels(s) == [
+        "Game mode: Team Battle",
+        "Respawns: 3 each",
+        "Kits: Everyone gets the standard loadout",
+        "New kit each respawn: Off",
+        "Mob waves: Off",
+        "Uneven teams: Not allowed",
+        "Save Settings",
     ]
-    assert [o["id"] for o in by_key["mode"]["options"]] == ["teams", "waves", "race"]
-    assert [o["label"] for o in by_key["mode"]["options"]] == [
-        "Team Battle",
-        "Co-op Waves",
-        "Kill Race",
+    assert all(b["width"] == lm.SETTINGS_BUTTON_WIDTH for b in s["buttons"])
+    assert button(s, "Game mode: Team Battle")["go"] == "set_mode"
+    assert button(s, "Respawns: 3 each")["go"] == "set_respawns"
+    assert button(s, "Kits: Everyone gets the standard loadout")["go"] == "set_kits"
+    assert button(s, "New kit each respawn: Off")["action"] == draft_action(
+        reroll=True, then="settings"
+    )
+    assert button(s, "Mob waves: Off")["action"] == draft_action(
+        waves=True, then="settings"
+    )
+    assert button(s, "Uneven teams: Not allowed")["action"] == draft_action(
+        uneven=True, then="settings"
+    )
+    assert button(s, "Save Settings")["action"] == {
+        "action": "settings",
+        "mode": "teams",
+        "lives": "player:3",
+        "kit_mode": "uniform",
+        "kit": "current",
+        "reroll": False,
+        "waves": False,
+        "uneven": False,
+        "then": "home",
+    }
+    assert s["exit"] == {"label": "Back", "go": "home"}
+    assert not any("unsaved" in x["text"].lower() for x in s.get("body", []))
+
+
+def test_settings_hide_what_a_mode_does_not_use(lobby):
+    seat(lobby, ("Ann", "red"))
+    s = screens_of(lobby)["settings"]
+    assert not [x for x in labels(s) if x.startswith("New kit")]  # no respawns
+    lobby.set_respawns("Ann", "team", 2)
+    lobby.set_mode("Ann", "race")
+    s = screens_of(lobby)["settings"]
+    assert not [
+        x for x in labels(s) if x.startswith(("Respawns", "Mob waves", "New kit"))
     ]
-    assert by_key["lives"]["initial"] == "player:7"
-    assert {"id": "player:7", "label": "8 lives each"} in by_key["lives"]["options"]
-    ids = [o["id"] for o in by_key["lives"]["options"]]
-    assert "elimination" in ids and "team:5" in ids
-    assert {"id": "elimination", "label": "1 life each"} in by_key["lives"]["options"]
-    assert {"id": "team:5", "label": "Team pool: 5 respawns"} in by_key["lives"][
-        "options"
-    ]
-    assert by_key["kit_mode"]["initial"] == "uniform"
-    kit_ids = [o["id"] for o in by_key["kit"]["options"]]
-    assert {"fighter", "random", "current"} <= set(kit_ids)
-    assert by_key["kit"]["initial"] == "current"
-    assert by_key["reroll"]["initial"] is False
-    assert by_key["waves"]["initial"] is False and by_key["uneven"]["initial"] is False
-    save = button(settings, "Save Settings")
-    assert save["submit"] == {"action": "settings", "then": "home"}
-
-
-def test_settings_mode_dropdown_only_offers_what_the_map_supports(lobby):
-    lobby.join("Ann", "red")
-    lobby.set_map("Ann", "vault")
-    assert lobby.snapshot()["compatible_modes"] == ["waves"]
-    modes = ["waves"]
-    by_key = {i["key"]: i for i in menu(lobby, "Ann")["screens"]["settings"]["inputs"]}
-    assert [o["id"] for o in by_key["mode"]["options"]] == modes
-
-
-def test_settings_reflect_a_library_kit_and_waves(lobby):
-    lobby.join("Ann", "red")
-    lobby.set_kit("Ann", "tank")
+    assert "Uneven teams: Not allowed" in labels(s)
+    assert "waves" not in button(s, "Save Settings")["action"]
     lobby.set_mode("Ann", "waves")
-    by_key = {i["key"]: i for i in menu(lobby, "Ann")["screens"]["settings"]["inputs"]}
-    assert by_key["kit"]["initial"] == "tank"
-    assert by_key["waves"]["initial"] is True
+    assert not [x for x in labels(screens_of(lobby)["settings"]) if "Uneven" in x]
+
+
+def test_a_draft_shows_unsaved_changes_and_saves_them_all(lobby):
+    seat(lobby, ("Ann", "red"), ("Bob", "blue"))
+    draft = {"mode": "race", "kit_mode": "class_picker", "uneven": True}
+    s = screens_of(lobby, draft=draft)["settings"]
+    assert "Game mode: Kill Race" in labels(s)
+    assert "Kits: Everyone picks their own" in labels(s)
+    assert "Uneven teams: Allowed" in labels(s)
+    assert any("unsaved" in x["text"].lower() for x in s["body"])
+    save = button(s, "Save Settings")["action"]
+    assert (save["mode"], save["kit_mode"], save["uneven"]) == (
+        "race",
+        "class_picker",
+        True,
+    )
+    assert s["exit"]["action"] == {"action": "settings_cancel", "then": "home"}
+    assert s["exit"]["label"] == "Cancel"
+    assert "settings" not in screens_of(lobby, "Bob", draft=draft)
+
+
+def test_a_draft_the_map_cannot_play_is_ignored(lobby):
+    lobby.join("Ann", "red")
+    lobby.set_map("Ann", "vault")  # waves only
+    s = screens_of(lobby, draft={"mode": "teams"})["settings"]
+    assert "Game mode: Co-op Waves" in labels(s)
+    assert button(s, "Save Settings")["action"]["mode"] == "waves"
+
+
+def test_the_mode_picker_lists_the_maps_modes_and_marks_the_current(lobby):
+    seat(lobby, ("Ann", "red"))
+    p = screens_of(lobby)["set_mode"]
+    assert labels(p) == ["✔ Team Battle", "Co-op Waves", "Kill Race"]
+    assert button(p, "Kill Race")["action"] == draft_action(
+        mode="race", then="settings"
+    )
+    assert all(b.get("tooltip") for b in p["buttons"])
+    assert p["exit"] == {"label": "Back", "go": "settings"}
+    assert labels(screens_of(lobby, draft={"mode": "race"})["set_mode"])[2] == (
+        "✔ Kill Race"
+    )
+    lobby.set_map("Ann", "vault")
+    assert labels(screens_of(lobby)["set_mode"]) == ["✔ Co-op Waves"]
+
+
+def test_the_respawns_screen_is_a_count_and_a_shared_switch(lobby):
+    seat(lobby, ("Ann", "red"))
+    lobby.set_respawns("Ann", "team", 4)
+    r = screens_of(lobby)["set_respawns"]
+    by_key = {i["key"]: i for i in r["inputs"]}
+    assert list(by_key) == ["respawns", "shared"]
+    count = by_key["respawns"]
+    assert (count["kind"], count["min"], count["max"], count["initial"]) == (
+        "slider",
+        0,
+        10,
+        4,
+    )
+    assert by_key["shared"]["kind"] == "toggle" and by_key["shared"]["initial"] is True
+    assert button(r, "Done")["submit"] == draft_action(then="settings")
+    assert r["exit"] == {"label": "Back", "go": "settings"}
+    r = screens_of(lobby, draft={"lives": "player:2"})["set_respawns"]
+    by_key = {i["key"]: i for i in r["inputs"]}
+    assert by_key["respawns"]["initial"] == 2 and by_key["shared"]["initial"] is False
+    lobby.set_respawns("Ann", "player", 40)  # the dashboard allows more
+    r = screens_of(lobby)["set_respawns"]
+    assert {i["key"]: i for i in r["inputs"]}["respawns"]["max"] == 40
+
+
+@pytest.mark.parametrize(
+    ("payload", "changes"),
+    [
+        ({"respawns": 0, "shared": True}, {"lives": "elimination"}),
+        ({"respawns": 0, "shared": False}, {"lives": "elimination"}),
+        ({"respawns": 3, "shared": False}, {"lives": "player:3"}),
+        ({"respawns": "5", "shared": 1}, {"lives": "team:5"}),
+        ({"respawns": 2.0}, {"lives": "player:2"}),
+        ({"mode": "race"}, {"mode": "race"}),
+        (
+            {"kit_mode": "uniform", "kit": "tank"},
+            {"kit_mode": "uniform", "kit": "tank"},
+        ),
+        ({"team_kit_red": "archer"}, {"team_kit_red": "archer"}),
+        (
+            {"reroll": True, "waves": 0, "uneven": "true"},
+            {"reroll": True, "waves": False, "uneven": True},
+        ),
+        (
+            {
+                "action": "settings_draft",
+                "then": "settings",
+                "menu_screen": "set_mode",
+                "station": "ready",
+                "respawns": -1,
+                "bogus": 1,
+            },
+            {},
+        ),
+    ],
+)
+def test_draft_changes_keep_only_settings(payload, changes):
+    assert lm.draft_changes(payload) == changes
+
+
+def test_the_kits_picker_says_plainly_how_kits_are_handed_out(lobby):
+    seat(lobby, ("Ann", "red"))
+    k = screens_of(lobby)["set_kits"]
+    assert labels(k) == [
+        "Everyone picks their own",
+        "Random kit for each player",
+        "Same random kit for everyone",
+        "Everyone gets Fighter",
+        "Everyone gets Archer",
+        "Everyone gets Tank",
+        "Everyone gets Skirmisher",
+        "✔ Everyone gets the standard loadout",
+        "Each team gets its own kit",
+    ]
+    assert all(b.get("tooltip") for b in k["buttons"])
+    assert button(k, "Everyone picks their own")["action"] == draft_action(
+        kit_mode="class_picker", then="settings"
+    )
+    assert button(k, "Everyone gets Tank")["action"] == draft_action(
+        kit_mode="uniform", kit="tank", then="settings"
+    )
+    assert button(k, "✔ Everyone gets the standard loadout")["action"] == (
+        draft_action(kit_mode="uniform", kit="current", then="settings")
+    )
+    assert button(k, "Each team gets its own kit")["action"] == draft_action(
+        kit_mode="per_team", then="team_kits"
+    )
+    assert k["exit"] == {"label": "Back", "go": "settings"}
+    lobby.set_kit("Ann", "tank")
+    k = screens_of(lobby)["set_kits"]
+    assert "✔ Everyone gets Tank" in labels(k)
+    assert not [x for x in labels(k) if "standard" in x]
+    k = screens_of(lobby, draft={"kit_mode": "everyone_random"})["set_kits"]
+    assert "✔ Random kit for each player" in labels(k)
+
+
+def test_each_team_gets_a_kit_and_unpicked_teams_get_a_random_one(lobby):
+    seat(lobby, ("Ann", "red"))
+    draft = {"kit_mode": "per_team", "team_kit_red": "archer"}
+    screens = screens_of(lobby, draft=draft)
+    t = screens["team_kits"]
+    assert labels(t) == [
+        "Red Team: Archer",
+        "Blue Team: Random kit",
+        "Green Team: Random kit",
+        "Yellow Team: Random kit",
+    ]
+    assert button(t, "Red Team: Archer")["go"] == "team_kit_red"
+    assert t["exit"] == {"label": "Back", "go": "settings"}
+    pick = screens["team_kit_blue"]
+    assert button(pick, "Tank")["action"] == draft_action(
+        team_kit_blue="tank", then="team_kits"
+    )
+    assert "✔ Random kit" in labels(pick)
+    assert pick["exit"] == {"label": "Back", "go": "team_kits"}
+    s = screens["settings"]
+    assert "Kits: Each team gets its own kit" in labels(s)
+    assert button(s, "Kits: Each team gets its own kit")["go"] == "set_kits"
+    assert button(s, "Choose Each Team's Kit")["go"] == "team_kits"
+    save = button(s, "Save Settings")["action"]
+    assert save["team_kit_red"] == "archer" and save["team_kit_blue"] == "random"
+    lobby.set_kit_mode("Ann", "per_team")
+    lobby.set_kit("Ann", "tank", team="green")
+    labels_now = labels(screens_of(lobby)["team_kits"])
+    assert "Green Team: Tank" in labels_now
+
+
+def test_team_kit_screens_follow_the_maps_teams(lobby):
+    lobby.join("Ann", "red")
+    lobby.set_map("Ann", "duel")  # red and blue only
+    screens = screens_of(lobby)
+    assert "team_kit_red" in screens and "team_kit_green" not in screens
 
 
 # --- maps -----------------------------------------------------------------------
@@ -613,6 +886,20 @@ def test_allied_mobs_only_where_they_make_sense(lobby):
     assert "Allied Mobs" not in labels(menu(lobby, "Ann")["screens"]["home"])
 
 
+def test_allied_mobs_stay_reachable_after_the_mode_changes(lobby):
+    lobby.join("Ann", "red")
+    lobby.add_mob_group("Ann", "red", "creeper", 12)
+    lobby.set_mode("Ann", "race")
+    m = menu(lobby, "Ann")
+    check_menu(m)
+    assert "Allied Mobs" in labels(m["screens"]["home"])
+    mobs = m["screens"]["mobs"]
+    body = " ".join(x["text"] for x in mobs["body"])
+    assert "12 creeper (Red Team)" in body and "Team Battle" in body
+    assert "Add Mobs" not in labels(mobs) and not mobs.get("inputs")
+    assert [b for b in mobs["buttons"] if b["label"].startswith("Remove")]
+
+
 # --- signs and the floating board -------------------------------------------------
 
 
@@ -701,7 +988,7 @@ def test_display_lines(lobby, clock):
     lines = lm.display_lines(lobby.snapshot())
     assert 1 <= len(lines) <= 8 and all(len(x["text"]) <= 64 for x in lines)
     assert lines[0] == {"text": "CROSSROADS", "color": "gold", "bold": True}
-    assert lines[1]["text"] == "Team Battle · 1 life each · no mobs"
+    assert lines[1]["text"] == "Team Battle · No respawns · no mobs"
     joined = " | ".join(x["text"] for x in lines)
     assert "Waiting for players to join" in joined
     assert "compass" in joined
@@ -817,6 +1104,27 @@ def test_show_is_always_sent_and_carries_the_actors_menu(pub, lobby):
     notice = {"text": "You joined Red", "color": "green"}
     pub.publish(show={"Ann": {"screen": "home", "notice": notice}})
     assert pub.wire.sent[1] == {"show": {"Ann": {"screen": "home", "notice": notice}}}
+
+
+def test_a_show_of_a_screen_not_in_the_players_menu_falls_back_to_home(pub, lobby):
+    # the mod refuses the whole view when a show names a screen the menu lacks:
+    # a non-host asked to see the host's settings sees home, notice and all
+    seat(lobby, ("Ann", "red"), ("Bob", "blue"))
+    notice = {"text": "Only the host can change the settings.", "color": "red"}
+    pub.publish(
+        show={
+            "Bob": {"screen": "settings", "notice": notice},
+            "Ann": {"screen": "nowhere"},
+        }
+    )
+    (sent,) = pub.wire.sent
+    assert "settings" not in sent["menus"]["Bob"]["screens"]
+    assert sent["show"] == {
+        "Bob": {"screen": "home", "notice": notice},
+        "Ann": {"screen": "home"},
+    }
+    pub.publish(show={"Ann": {"screen": "settings"}})  # the host's menu has it
+    assert pub.wire.sent[1]["show"] == {"Ann": {"screen": "settings"}}
 
 
 def test_show_for_a_player_not_in_the_online_list_still_gets_a_menu(pub, lobby):
@@ -964,13 +1272,96 @@ def test_a_failed_close_is_retried(pub, lobby, clock):
     pub.tick()
     clock.now += 10
     lobby.tick()
+    closes = len([s for s in pub.wire.sent if "close" in s])
     pub.wire.fail = 1
     pub.tick()
-    assert not any("close" in s for s in pub.wire.sent)
+    assert len([s for s in pub.wire.sent if "close" in s]) == closes
     pub.tick()
-    assert any("close" in s for s in pub.wire.sent)
+    assert len([s for s in pub.wire.sent if "close" in s]) == closes + 1
     pub.tick()
-    assert len([s for s in pub.wire.sent if "close" in s]) == 1
+    assert len([s for s in pub.wire.sent if "close" in s]) == closes + 1
+
+
+def test_a_countdown_closes_the_menus_so_everyone_sees_it(pub, lobby):
+    seat(lobby, ("Ann", "red"), ("Bob", "blue"))
+    pub.tick()
+    lobby.ready("Ann")
+    lobby.ready("Bob")
+    assert lobby.snapshot()["phase"] == "countdown"
+    pub.tick()
+    assert sorted(pub.wire.sent[-1]["close"]) == ["Ann", "Bob"]
+
+
+def test_a_match_end_takes_the_match_gear_back(pub, lobby, clock):
+    seat(lobby, ("Ann", "red"), ("Bob", "blue"))
+    lobby.watch("Cy")
+    pub.online.append("Cy")
+    lobby.ready("Ann")
+    lobby.ready("Bob")
+    pub.tick()
+    clock.now += 10
+    lobby.tick()
+    pub.tick()
+    assert not any("strip" in s for s in pub.wire.sent)
+    lobby.complete_match({"winner": "red"})
+    pub.tick()
+    (strip,) = [s["strip"] for s in pub.wire.sent if "strip" in s]
+    assert sorted(strip) == ["Ann", "Bob", "Cy"]  # never the bot
+    pub.tick()
+    assert len([s for s in pub.wire.sent if "strip" in s]) == 1
+
+
+def test_a_start_that_failed_takes_the_gear_back_too(pub, lobby, clock):
+    seat(lobby, ("Ann", "red"), ("Bob", "blue"))
+    lobby.ready("Ann")
+    lobby.ready("Bob")
+    pub.tick()
+    clock.now += 10
+    lobby.tick()
+    pub.tick()
+    lobby.fail_match("refused")
+    pub.tick()
+    assert [sorted(s["strip"]) for s in pub.wire.sent if "strip" in s] == [
+        ["Ann", "Bob"]
+    ]
+
+
+def test_action_bar_messages_and_closes_go_out_with_the_next_send(pub, lobby):
+    seat(lobby, ("Ann", "red"))
+    pub.publish()
+    bar = {"Ann": {"text": "You are ready", "color": "green"}}
+    pub.publish(actionbar=bar, close=["Ann"])
+    assert pub.wire.sent[-1] == {"actionbar": bar, "close": ["Ann"]}
+    pub.wire.fail = 1
+    pub.publish(actionbar=bar)
+    pub.tick()
+    assert pub.wire.sent[-1] == {"actionbar": bar}
+
+
+def test_the_publisher_keeps_each_hosts_settings_draft(pub, lobby):
+    seat(lobby, ("Ann", "red"), ("Bob", "blue"))
+    pub.publish()
+    pub.update_draft("Ann", {"mode": "race"})
+    pub.update_draft("Ann", {"uneven": True})
+    assert pub.draft("Ann") == {"mode": "race", "uneven": True}
+    pub.publish(show={"Ann": {"screen": "settings"}})
+    sent = pub.wire.sent[-1]
+    settings = sent["menus"]["Ann"]["screens"]["settings"]
+    assert "Game mode: Kill Race" in labels(settings)
+    assert "Bob" not in sent["menus"]
+    pub.clear_draft("Ann")
+    assert pub.draft("Ann") is None
+    pub.publish()
+    settings = pub.wire.sent[-1]["menus"]["Ann"]["screens"]["settings"]
+    assert "Game mode: Team Battle" in labels(settings)
+
+
+def test_a_draft_goes_with_the_host_role(pub, lobby):
+    seat(lobby, ("Ann", "red"), ("Bob", "blue"))
+    pub.update_draft("Ann", {"mode": "race"})
+    lobby.transfer_host("Ann", "Bob")
+    pub.tick()
+    assert pub.draft("Ann") is None
 
 
 def test_a_lobby_that_cannot_be_read_is_survived(pub, lobby, monkeypatch):

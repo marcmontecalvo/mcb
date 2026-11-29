@@ -95,6 +95,10 @@ def test_load_waves_takes_an_object_or_a_bare_list(tmp_path):
         (["x"], "object"),
         ([{"mobs": {f"minecraft:m{i}": 64 for i in range(5)}}], "256"),
         ([{"mobs": {"minecraft:zombie": 1}}] * 51, "50"),
+        ([{"mobs": {"minecraft:zombie": 1}, "mob_cap": 0}], "mob_cap"),
+        ([{"mobs": {"minecraft:zombie": 1}, "mob_cap": 129}], "1..128"),
+        ([{"mobs": {"minecraft:zombie": 1}, "mob_cap": True}], "mob_cap"),
+        ([{"mobs": {"minecraft:zombie": 1}, "mob_cap": "50"}], "mob_cap"),
     ],
 )
 def test_check_waves_refuses_what_the_runtime_would(waves, text):
@@ -879,4 +883,25 @@ def test_the_lobby_view_op_carries_the_menu_fields_to_the_named_lobby():
 
 
 def test_protocol_7_adds_the_lobby_view():
-    assert arena.PROTOCOL == 7
+    assert arena.PROTOCOL >= 7
+
+
+def test_a_wave_may_hold_more_mobs_at_once_than_its_arena_does():
+    # protocol 9: a wave's mob_cap (1..MAX_MOB_CAP) overrides the arena's capacity
+    assert arena.PROTOCOL == 9 and arena.MAX_MOB_CAP == 128
+    arena.check_waves([{"mobs": {"minecraft:zombie": 64, "minecraft:husk": 36},
+                        "mob_cap": 100}, {"mobs": {"minecraft:zombie": 1}}])  # fmt: skip
+
+
+def test_protocol_8_adds_the_lobby_views_strip_and_action_bar():
+    assert arena.PROTOCOL >= 8
+    t = FakeTransport()
+    client(t).lobby_view(
+        strip=["Ann"], actionbar={"Ann": {"text": "Ready!", "color": "green"}}
+    )
+    (sent,) = [{k: v for k, v in p.items() if k not in arena.ENVELOPE} for p in t.sent]
+    assert sent == {
+        "name": "lobby",
+        "strip": ["Ann"],
+        "actionbar": {"Ann": {"text": "Ready!", "color": "green"}},
+    }

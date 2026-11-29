@@ -868,10 +868,13 @@ final class ArenaMatch {
         }
     }
 
-    /** The arena's cap of wave mobs comes at once; the rest of the wave waits in {@link #feed} for room. */
+    /**
+     * The wave's cap of wave mobs (its {@code mob_cap}, else the arena's) comes at once; the rest of the wave waits in
+     * {@link #feed} for room.
+     */
     private void spawnWave(int index) {
         var wave = waves.get(index);
-        feed = new ArenaLogic.WaveFeed(wave.mobs(), arena.capacity().mobs());
+        feed = new ArenaLogic.WaveFeed(wave.mobs(), wave.capOr(arena.capacity().mobs()));
         fed = 0;
         int failed = spawnFed(feed.take(mobs.size()));
         var data = base();

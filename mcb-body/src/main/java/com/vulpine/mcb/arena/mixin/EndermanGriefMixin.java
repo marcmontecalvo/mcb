@@ -13,9 +13,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(targets = {"net.minecraft.world.entity.monster.Enderman$EndermanTakeBlockGoal",
         "net.minecraft.world.entity.monster.Enderman$EndermanLeaveBlockGoal"})
 public abstract class EndermanGriefMixin {
-    @Shadow @Final private Enderman enderman;
+    @Shadow(remap = false) @Final private Enderman enderman;
 
-    @Inject(method = "canUse", at = @At("HEAD"), cancellable = true)
+    @Inject(method = "canUse", at = @At("HEAD"), cancellable = true, remap = false)
     private void mcbarena$noCarrying(CallbackInfoReturnable<Boolean> cir) {
         if (ArenaGuard.protectedPoint(enderman.level(), enderman.getX(), enderman.getY(), enderman.getZ())) cir.setReturnValue(false);
     }

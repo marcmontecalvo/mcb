@@ -1,0 +1,41 @@
+{
+  "description": "Role kits for a hard raid: plain iron armor, iron weapons, a weak bow and few heals, so a raid squad has to work for each wave (raid.json is the netherite set every arm won raid-gauntlet with). No medic: the squad is a vanguard and strikers. Every weapon kind is there (sword, axe, spear, trident, bow) and the bots pick between them freely.",
+  "roles": {
+    "vanguard": [
+      {"item": "minecraft:iron_helmet", "count": 1},
+      {"item": "minecraft:iron_chestplate", "count": 1},
+      {"item": "minecraft:iron_leggings", "count": 1},
+      {"item": "minecraft:iron_boots", "count": 1},
+      {"item": "minecraft:shield", "count": 1},
+      {"item": "minecraft:iron_sword", "count": 1},
+      {"item": "minecraft:iron_axe", "count": 1},
+      {"item": "minecraft:iron_spear", "count": 1},
+      {"item": "minecraft:trident", "count": 1, "enchantments": {"minecraft:loyalty": 1}},
+      {"item": "minecraft:bow", "count": 1, "enchantments": {"minecraft:power": 1}},
+      {"item": "minecraft:arrow", "count": 64},
+      {"item": "minecraft:cooked_beef", "count": 16},
+      {"item": "minecraft:golden_apple", "count": 2},
+      {"item": "minecraft:potion", "count": 1, "potion": "minecraft:healing"},
+      {"item": "minecraft:splash_potion", "count": 1, "potion": "minecraft:healing"},
+      {"item": "minecraft:splash_potion", "count": 1, "potion": "minecraft:weakness"}
+    ],
+    "striker": [
+      {"item": "minecraft:iron_helmet", "count": 1},
+      {"item": "minecraft:iron_chestplate", "count": 1},
+      {"item": "minecraft:iron_leggings", "count": 1},
+      {"item": "minecraft:iron_boots", "count": 1},
+      {"item": "minecraft:shield", "count": 1},
+      {"item": "minecraft:iron_sword", "count": 1},
+      {"item": "minecraft:iron_axe", "count": 1},
+      {"item": "minecraft:iron_spear", "count": 1},
+      {"item": "minecraft:trident", "count": 1, "enchantments": {"minecraft:loyalty": 1}},
+      {"item": "minecraft:bow", "count": 1, "enchantments": {"minecraft:power": 1}},
+      {"item": "minecraft:arrow", "count": 64},
+      {"item": "minecraft:cooked_beef", "count": 16},
+      {"item": "minecraft:golden_apple", "count": 2},
+      {"item": "minecraft:potion", "count": 1, "potion": "minecraft:healing"},
+      {"item": "minecraft:splash_potion", "count": 1, "potion": "minecraft:healing"},
+      {"item": "minecraft:splash_potion", "count": 1, "potion": "minecraft:harming"}
+    ]
+  }
+}

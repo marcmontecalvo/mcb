@@ -2,18 +2,32 @@
   "type": "minecraft:multi_action",
   "title": {"text": "MCB Arena", "color": "gold", "bold": true},
   "external_title": {"text": "Arena Menu"},
-  "body": [
-    {"type": "minecraft:plain_message", "contents": {"text": "Join a team, pick your kit and get ready."}}
-  ],
   "can_close_with_escape": true,
   "pause": false,
-  "after_action": "wait_for_response",
-  "columns": 1,
+  "after_action": "close",
+  "columns": 2,
   "actions": [
     {
-      "label": {"text": "Open the Game Menu", "color": "green"},
-      "width": 200,
-      "action": {"type": "minecraft:custom", "id": "mcb:menu", "payload": {"open": true}}
+      "label": {"text": "Game Menu", "color": "green"},
+      "tooltip": {"text": "Map, mode, teams, kits and the host's settings"},
+      "width": 150,
+      "action": {"type": "minecraft:custom", "id": "mcb:menu", "payload": {"open": "home"}}
+    },
+    {
+      "label": {"text": "Ready / Not Ready", "color": "yellow"},
+      "tooltip": {"text": "Toggle ready; the answer shows over your hotbar"},
+      "width": 150,
+      "action": {"type": "minecraft:custom", "id": "mcb:menu", "payload": {"do": "ready_toggle"}}
+    },
+    {
+      "label": {"text": "Join a Team"},
+      "width": 150,
+      "action": {"type": "minecraft:custom", "id": "mcb:menu", "payload": {"open": "teams"}}
+    },
+    {
+      "label": {"text": "Pick My Kit"},
+      "width": 150,
+      "action": {"type": "minecraft:custom", "id": "mcb:menu", "payload": {"open": "kits"}}
     }
   ]
 }

@@ -30,6 +30,8 @@ from __future__ import annotations
 
 import copy
 import json
+import logging
+import secrets
 import statistics
 import time
 from collections import Counter
@@ -40,6 +42,8 @@ from pathlib import Path
 from mclab.arena.client import ArenaError, check_team_mobs, normalize_respawns
 from mclab.arena.standings import player_totals, series_board, series_recap
 from mclab.companion_names import BotNames
+
+log = logging.getLogger(__name__)
 
 __all__ = [
     "ArenaError",
@@ -65,6 +69,7 @@ DONE = frozenset({"succeeded", "failed", "cancelled"})
 JOB_FIELDS = ("kills", "hits", "damage", "waves_cleared", "waves")
 USES = frozenset({"eat", "drink", "throw"})  # food and potion steps (consumables)
 BOT = "MCBot"
+COOP_TEAM = "coop"  # the one team of a match without sides (waves), on the fleet
 SIDED = frozenset({"teams", "race"})
 
 
@@ -502,6 +507,72 @@ def _end(fighters: list[_Fighter], arena, name: str) -> None:
             pass
 
 
+def _sync_teams_start(
+    api,
+    *,
+    name: str,
+    mode: str,
+    teams: dict[str, list[str]] | None,
+    people: list[str],
+    match_id: str,
+    solo: list[str] | tuple[str, ...] = (),
+    roles: dict[str, str] | None = None,
+) -> bool:
+    """Register active match teams on the companion fleet (best-effort). ``solo``:
+    the teams that play as individuals; a match without teams is one team, coop.
+    ``roles``: each player's squad role (``arena_roles``)."""
+    if api is None or not hasattr(api, "set_teams"):
+        return False
+    effective = dict(teams) if teams else ({COOP_TEAM: list(people)} if people else {})
+    if not effective:
+        return False
+    extra: dict = {"solo": list(solo)} if solo else {}
+    if roles:
+        extra["roles"] = dict(roles)
+    try:
+        reply = api.set_teams(
+            effective, arena=name, mode=mode, match_id=match_id, **extra
+        )
+    except Exception as error:  # noqa: BLE001 - coordination never blocks a match
+        log.warning("registering teams for %s failed: %s", match_id, error)
+        return False
+    return _team_reply_ok(reply, f"registering teams for {match_id}")
+
+
+def _team_reply_ok(reply, what: str) -> bool:
+    """The companion API answers a refusal with HTTP 200 and ``ok: false``."""
+    if isinstance(reply, dict) and reply.get("ok") is False:
+        log.warning("%s was refused: %s", what, reply.get("error") or "no reason")
+        return False
+    return True
+
+
+def _sync_teams_snapshot(api, name: str, match: dict) -> None:
+    if (
+        api is None
+        or not hasattr(api, "push_match_snapshot")
+        or not isinstance(match, dict)
+    ):
+        return
+    try:
+        reply = api.push_match_snapshot(name, match)
+    except Exception as error:  # noqa: BLE001 - coordination never blocks a match
+        log.warning("pushing the %s match snapshot failed: %s", name, error)
+        return
+    _team_reply_ok(reply, f"pushing the {name} match snapshot")
+
+
+def _sync_teams_end(api, match_id: str) -> None:
+    if api is None or not hasattr(api, "clear_teams"):
+        return
+    try:
+        reply = api.clear_teams(match_id=match_id)
+    except Exception as error:  # noqa: BLE001 - coordination never blocks a match
+        log.warning("clearing teams for %s failed: %s", match_id, error)
+        return
+    _team_reply_ok(reply, f"clearing teams for {match_id}")
+
+
 def hunt(
     api,
     arena,
@@ -528,8 +599,12 @@ def hunt(
     player_kits: dict[str, list[dict]] | None = None,
     kit_assignment: dict | None = None,
     respawn_kit_roller: Callable[[str, int], dict | None] | None = None,
+    solo: list[str] | tuple[str, ...] = (),
+    roles: dict[str, str] | None = None,
 ) -> dict:
-    """One match from a full-health start to its end. ``kit``: the trial op's give
+    """One match from a full-health start to its end. ``solo``: the teams whose bots
+    play as individuals (an A/B's control arm). ``roles``: each player's squad role,
+    registered with the teams. ``kit``: the trial op's give
     entries, handed out afresh to every bot and human (a player who died last run
     had their inventory cleared without dropping it); None keeps what each carries
     across death too. ``exit``: where
@@ -625,77 +700,104 @@ def hunt(
     except ArenaError as error:
         return {**row, "outcome": "not_started", "error": str(error)}
     started = clock()
+    match_id = "m-" + secrets.token_hex(4)
+    teams_registered = (
+        _sync_teams_start(
+            api,
+            name=name,
+            mode=mode,
+            teams=teams,
+            people=people,
+            match_id=match_id,
+            solo=solo,
+            roles=roles,
+        )
+        if fighters
+        else False
+    )
     job_ids: dict[str, str] = {}
     job_history: dict[str, list[tuple[str, dict | None]]] = {
         f.name: [] for f in fighters
     }
     cursors: dict[str, int] = {}
-    for f in fighters:
-        cursors[f.name] = f.events(0, wait=0).get("latest", 0)  # its steps come after
-        reply = f.call("attack", {"arena": name}, source="api")
-        if not reply.get("ok"):
-            _end(fighters, arena, name)
-            return {**row, "outcome": "refused", "error": reply.get("error"),
-                    "refused_by": f.name}  # fmt: skip
-        job_ids[f.name] = _result(reply)["job"]["id"]
-    jobs: dict[str, dict | None] = {}
-    over: set[str] = set()  # the bots whose current job has ended
-    awaiting_return: set[str] = set()
-    seen_respawns_used: dict[str, int] = {f.name: 0 for f in fighters}
-    seen_human_respawns: dict[str, int] = {h: 0 for h in humans}
-    bot_resumes: list[dict] = []
-    respawn_rerolls: list[dict] = []
-    samples, match = [], {}
-    while True:
-        s, match = _sample(fighters, arena, name, clock() - started)
-        samples.append(s)
-        _sync_human_respawns(
-            humans,
-            arena,
-            match,
-            seen_human_respawns,
-            respawn_kit_roller,
-            respawn_rerolls,
-        )
-        if fighters:
-            live = [f for f in fighters if f.name not in over]
-            for turn, f in enumerate(live):  # block on the first only: one tick of wait
-                job = f.wait_job(job_ids[f.name], sample if turn == 0 else 0.0)
-                jobs[f.name] = job
-                if job is None or job.get("state") in DONE:
-                    over.add(f.name)
-            _sync_bot_respawns(
-                fighters,
+    try:
+        for f in fighters:
+            cursors[f.name] = f.events(0, wait=0).get(
+                "latest", 0
+            )  # its steps come after
+            reply = f.call("attack", {"arena": name}, source="api")
+            if not reply.get("ok"):
+                _end(fighters, arena, name)
+                return {**row, "outcome": "refused", "error": reply.get("error"),
+                        "refused_by": f.name}  # fmt: skip
+            job_ids[f.name] = _result(reply)["job"]["id"]
+        jobs: dict[str, dict | None] = {}
+        over: set[str] = set()  # the bots whose current job has ended
+        awaiting_return: set[str] = set()
+        seen_respawns_used: dict[str, int] = {f.name: 0 for f in fighters}
+        seen_human_respawns: dict[str, int] = {h: 0 for h in humans}
+        bot_resumes: list[dict] = []
+        respawn_rerolls: list[dict] = []
+        samples, match = [], {}
+        while True:
+            s, match = _sample(fighters, arena, name, clock() - started)
+            samples.append(s)
+            if teams_registered:
+                _sync_teams_snapshot(api, name, match)
+            _sync_human_respawns(
+                humans,
+                arena,
                 match,
-                over,
-                awaiting_return,
-                seen_respawns_used,
-                job_ids,
-                job_history,
-                jobs,
-                kit,
-                name,
-                clock,
-                sleep,
-                started,
-                timeout,
-                bot_resumes,
-                player_kits=player_kits,
-                respawn_kit_roller=respawn_kit_roller,
-                respawn_rerolls=respawn_rerolls,
+                seen_human_respawns,
+                respawn_kit_roller,
+                respawn_rerolls,
             )
-            if len(over) == len(fighters) and not _match_still_active(
-                match, humans, awaiting_return
-            ):
+            if fighters:
+                live = [f for f in fighters if f.name not in over]
+                for turn, f in enumerate(
+                    live
+                ):  # block on the first only: one tick of wait
+                    job = f.wait_job(job_ids[f.name], sample if turn == 0 else 0.0)
+                    jobs[f.name] = job
+                    if job is None or job.get("state") in DONE:
+                        over.add(f.name)
+                _sync_bot_respawns(
+                    fighters,
+                    match,
+                    over,
+                    awaiting_return,
+                    seen_respawns_used,
+                    job_ids,
+                    job_history,
+                    jobs,
+                    kit,
+                    name,
+                    clock,
+                    sleep,
+                    started,
+                    timeout,
+                    bot_resumes,
+                    player_kits=player_kits,
+                    respawn_kit_roller=respawn_kit_roller,
+                    respawn_rerolls=respawn_rerolls,
+                )
+                if len(over) == len(fighters) and not _match_still_active(
+                    match, humans, awaiting_return
+                ):
+                    break
+            elif match.get("state") != "running":
                 break
-        elif match.get("state") != "running":
-            break
-        if clock() - started >= timeout:
-            _end(fighters, arena, name)
-            match = {**match, "state": "timeout"}
-            break
-        if len(over) == len(fighters):  # nothing left to wait on but the match itself
-            sleep(sample)
+            if clock() - started >= timeout:
+                _end(fighters, arena, name)
+                match = {**match, "state": "timeout"}
+                break
+            if len(over) == len(
+                fighters
+            ):  # nothing left to wait on but the match itself
+                sleep(sample)
+    finally:
+        if teams_registered:
+            _sync_teams_end(api, match_id)
     if match.get("state") == "running":  # the jobs ended first: read the match's end
         match = (arena.status(name) or {}).get("match") or match
     if match.get("state") == "running":  # the jobs gave up on a live match: end it, or
@@ -719,9 +821,7 @@ def hunt(
         for f in fighters
     }
     results = [
-        (job or {}).get("result") or {}
-        for runs in all_runs.values()
-        for _, job in runs
+        (job or {}).get("result") or {} for runs in all_runs.values() for _, job in runs
     ]
     health = [
         h
@@ -1002,6 +1102,20 @@ def _line(i: int, repeat: int, row: dict) -> str:
     return head + (f" ({row['error']})" if row.get("error") else "")
 
 
+CAPTAIN_MODES = {"on": "talker", "off": "off"}  # --captain -> a bot's chat mode
+
+
+def _set_captain(api, fighters, captain: str, echo) -> None:
+    """Every bot's chat mode for ``captain`` (CAPTAIN_MODES); a refusal is said and
+    the series goes on."""
+    mode = CAPTAIN_MODES[captain]
+    for f in fighters:
+        try:
+            api.set_chat_mode(f.id or "default", mode)  # None: the host's own bot
+        except Exception as error:  # noqa: BLE001 - the series runs without it
+            echo(f"captain {captain} for {f.name} failed: {error}")
+
+
 def run_series(
     api,
     arena,
@@ -1032,8 +1146,14 @@ def run_series(
     player_kits: dict[str, list[dict]] | None = None,
     kit_assignment: dict | None = None,
     respawn_kit_roller: Callable[[str, int], dict | None] | None = None,
+    solo: list[str] | tuple[str, ...] = (),
+    roles: dict[str, str] | None = None,
+    captain: str | None = None,
 ) -> Path:
     """`repeat` matches of the same roster and waves, each written as it ends.
+    ``captain``: "on" puts every bot of the roster in the talker chat mode, which the
+    team's LLM captain steers; "off" in the off mode, which it leaves alone (the
+    squad's rules run either way); None leaves the modes as they are.
     ``ops``: each human's operator status, set once before the first match.
     ``bots``: name -> fleet id of the bots a roster may hold (as for ``hunt``);
     before each match every bot of the roster must be ready, and none is ever
@@ -1075,11 +1195,7 @@ def run_series(
         "mode": mode,
         "respawn_mode": norm_mode,
         "respawn_count": norm_count,
-        **(
-            {"respawn_delay_ticks": norm_delay}
-            if norm_delay is not None
-            else {}
-        ),
+        **({"respawn_delay_ticks": norm_delay} if norm_delay is not None else {}),
         **({"team_mobs": team_mobs} if team_mobs is not None else {}),
         **({"team_mob_kits": team_mob_kits} if team_mob_kits is not None else {}),
         **(
@@ -1090,6 +1206,14 @@ def run_series(
         "waves": waves,
         "participants": people,
         "teams": teams,
+        "solo": list(solo),
+        "captain": captain,
+        **({"roles": dict(roles)} if roles else {}),
+        **(
+            {"player_kits": {p: [g["item"] for g in k] for p, k in player_kits.items()}}
+            if player_kits
+            else {}
+        ),
         "exit": None if exit is None else list(exit),
         "ops": ops or {},
         "kit": None if kit is None else [g["item"] for g in kit],
@@ -1117,6 +1241,10 @@ def run_series(
         if unready is not None:
             echo(f"run {i + 1}: {unready.name} is not ready; the series stops")
             break
+        if i == 0 and captain is not None:
+            # only once the bots are this series' own: a series refused for bots
+            # another one holds turned that one's captain on (series 20261129T044755Z)
+            _set_captain(api, fighters, captain, echo)
         row = hunt(
             api,
             arena,
@@ -1141,6 +1269,8 @@ def run_series(
             player_kits=player_kits,
             kit_assignment=kit_assignment,
             respawn_kit_roller=respawn_kit_roller,
+            solo=solo,
+            roles=roles,
         )
         record["runs"].append(row)
         record["summary"] = summary(record["runs"])

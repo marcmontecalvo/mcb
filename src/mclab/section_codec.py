@@ -88,17 +88,27 @@ def merge_rows(payload, changes):
     )
 
 
-def decode_section(key, payload):
+def section_rows(key, payload):
+    """`(position, facts, provenance)` per stored cell, without building records:
+    `facts` is the shared palette entry, so a reader that keeps only a few cells
+    (a bounded recall) pays `build_cell` for those alone."""
     palette, rows = json.loads(zlib.decompress(payload))
-    result = []
+    bx, by, bz = key[0] * 16, key[1] * 16, key[2] * 16
     for offset, index, provenance in rows:
-        # Each decoded record owns its nested facts, even when palette entries repeat.
-        facts = deepcopy(palette[index])
-        facts.update(provenance)
-        facts["position"] = [
-            key[0] * 16 + offset // 256,
-            key[1] * 16 + (offset // 16) % 16,
-            key[2] * 16 + offset % 16,
-        ]
-        result.append(facts)
-    return result
+        yield (
+            [bx + offset // 256, by + (offset // 16) % 16, bz + offset % 16],
+            palette[index],
+            provenance,
+        )
+
+
+def build_cell(position, facts, provenance):
+    # Each decoded record owns its nested facts, even when palette entries repeat.
+    cell = deepcopy(facts)
+    cell.update(provenance)
+    cell["position"] = position
+    return cell
+
+
+def decode_section(key, payload):
+    return [build_cell(*row) for row in section_rows(key, payload)]

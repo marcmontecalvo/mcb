@@ -670,6 +670,17 @@ public final class ArenaLogicTest {
         check(waves.waves().get(0).delay() == 100 && waves.waves().get(1).delay() == 0, "delay defaults to none");
         check(waves.waves().get(0).mobs().keySet().iterator().next().equals("minecraft:ravager"), "mob order is kept");
         check(waves.waves().get(0).total() == 8, "mobs in a wave");
+        check(waves.waves().get(0).cap() == null, "no mob_cap: the arena's capacity holds");
+        var horde = ArenaRequests.parseStart(json("{\"name\":\"v\",\"mode\":\"waves\",\"waves\":["
+                + "{\"mobs\":{\"minecraft:zombie\":64,\"minecraft:husk\":36},\"mob_cap\":100}]}"));
+        check(horde.waves().get(0).cap() == 100, "a wave's mob_cap");
+        check(ArenaRequests.MAX_MOB_CAP == 128, "the most a wave may hold at once");
+        check(ArenaLogic.PROTOCOL == 9, "protocol 9: a wave's mob_cap");
+        for (String cap : List.of("0", "129", "true", "\"50\"", "1.5"))
+            rejects(() -> ArenaRequests.parseStart(json("{\"name\":\"v\",\"mode\":\"waves\",\"waves\":["
+                    + "{\"mobs\":{\"minecraft:zombie\":1},\"mob_cap\":" + cap + "}]}")), "bad_request", "mob_cap " + cap);
+        var fed = new ArenaLogic.WaveFeed(java.util.Map.of("minecraft:zombie", 40), 30);
+        check(fed.take(0).size() == 30 && fed.pending() == 10, "a horde's cap comes at once, the rest as mobs fall");
         check(waves.participants().equals(List.of("Alice", "Bot_1")) && waves.teams() == null, "participants by name");
         var open = ArenaRequests.parseStart(json("{\"name\":\"v\",\"mode\":\"waves\",\"waves\":[{\"mobs\":{\"minecraft:zombie\":1}}]}"));
         check(open.participants() == null, "no participants: everyone inside at the start");

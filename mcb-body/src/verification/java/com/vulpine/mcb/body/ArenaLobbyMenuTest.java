@@ -83,6 +83,8 @@ public final class ArenaLobbyMenuTest {
         parsing();
         refusals();
         tokens();
+        quick();
+        stripAndActionbar();
         submit();
         sessions();
         stations();
@@ -90,7 +92,7 @@ public final class ArenaLobbyMenuTest {
     }
 
     private static void protocol() {
-        check(ArenaLogic.PROTOCOL == 7, "protocol 7 for arena_lobby_view");
+        check(ArenaLogic.PROTOCOL >= 8, "protocol 8: arena_lobby_view strip and actionbar");
         check(ArenaLogic.isOperationName("arena_lobby_view"), "arena_lobby_view is an arena op");
         check(ArenaLogic.OPS.size() == 12, "twelve ops");
     }
@@ -277,6 +279,43 @@ public final class ArenaLobbyMenuTest {
             check(ArenaLobbyMenu.resolve(shown, menu, bad, Map.of()) instanceof ArenaLobbyMenu.Ignored, "bad token " + bad);
         check(ArenaLobbyMenu.resolve(shown, null, "home#0", Map.of()) instanceof ArenaLobbyMenu.Ignored, "no menu");
         check(ArenaLobbyMenu.resolve(shown, menu, null, Map.of()) instanceof ArenaLobbyMenu.Ignored, "no token");
+        check(ArenaLobbyMenu.resolve(shown, menu, ArenaLobbyMenu.OPEN_TOKEN, Map.of()).equals(new ArenaLobbyMenu.Open(null)), "open token opens home");
+    }
+
+    /** The static Quick Actions dialog (G): no token, an open screen or a quick action. */
+    private static void quick() {
+        check(ArenaLobbyMenu.quick(Map.of("open", "teams")).equals(new ArenaLobbyMenu.Open("teams")), "open a screen");
+        check(ArenaLobbyMenu.quick(Map.of("open", true)).equals(new ArenaLobbyMenu.Open(null)), "the older open:true opens home");
+        check(ArenaLobbyMenu.quick(Map.of("open", (byte) 1)).equals(new ArenaLobbyMenu.Open(null)), "an NBT byte opens home");
+        check(ArenaLobbyMenu.quick(Map.of("open", "Bad Screen!")).equals(new ArenaLobbyMenu.Open(null)), "a bad screen id opens home");
+        var ready = ArenaLobbyMenu.quick(Map.of("do", "ready_toggle"));
+        check(ready.equals(new ArenaLobbyMenu.Dispatch(null, Map.of("action", "ready_toggle", "station", ArenaLobbyMenu.QUICK_STATION))),
+                "a quick action dispatches as a station: " + ready);
+        check(ArenaLobbyMenu.quick(Map.of("do", "start")) instanceof ArenaLobbyMenu.Ignored, "only listed quick actions");
+        check(ArenaLobbyMenu.quick(Map.of("do", 3)) instanceof ArenaLobbyMenu.Ignored, "a quick action is a name");
+        check(ArenaLobbyMenu.quick(Map.of()) instanceof ArenaLobbyMenu.Ignored, "nothing asked");
+    }
+
+    /** strip and actionbar (protocol 8). */
+    private static void stripAndActionbar() {
+        var request = view();
+        request.add("strip", JsonParser.parseString("[\"Ann\",\"Bob\"]"));
+        request.add("actionbar", json("{\"Ann\":{\"text\":\"You are ready\",\"color\":\"green\"},\"Bob\":{\"text\":\"Not yet\"}}"));
+        var view = ArenaLobbyMenu.parseView(request);
+        check(view.strip().equals(List.of("Ann", "Bob")), "strip names");
+        var ann = view.actionbar().get("Ann");
+        check(ann.text().equals("You are ready") && ann.color().equals("green") && !ann.bold(), "actionbar line");
+        check(view.actionbar().get("Bob").color().equals("white"), "actionbar colour defaults");
+        var bare = ArenaLobbyMenu.parseView(json("{\"name\":\"lobby\"}"));
+        check(bare.strip().isEmpty() && bare.actionbar().isEmpty(), "strip and actionbar are optional");
+        check(ArenaLobbyMenu.parseView(json("{\"name\":\"lobby\",\"strip\":[]}")).strip().isEmpty(), "an empty strip is fine");
+        refuses("strip not a list", v -> v.addProperty("strip", "Ann"));
+        refuses("strip bad name", v -> v.add("strip", JsonParser.parseString("[\"A n\"]")));
+        refuses("actionbar not an object", v -> v.add("actionbar", new JsonArray()));
+        refuses("actionbar bad name", v -> v.add("actionbar", json("{\"A n\":{\"text\":\"x\"}}")));
+        refuses("actionbar bold", v -> v.add("actionbar", json("{\"Ann\":{\"text\":\"x\",\"bold\":true}}")));
+        refuses("actionbar long", v -> v.add("actionbar", json("{\"Ann\":{\"text\":\"" + "x".repeat(201) + "\"}}")));
+        refuses("actionbar no text", v -> v.add("actionbar", json("{\"Ann\":{\"color\":\"red\"}}")));
     }
 
     private static Click save(Map<String, Object> values) {

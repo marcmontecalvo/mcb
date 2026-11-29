@@ -38,8 +38,15 @@ public final class ArenaLobbyMenu {
      * values can never overwrite it.
      */
     public static final String TOKEN_KEY = "@t";
-    /** The payload key the static datapack dialog (Quick Actions, the pause screen) sends to open the menu. */
-    public static final String OPEN_KEY = "open";
+    /**
+     * The payload keys of the static datapack dialog (Quick Actions on G, the pause screen), which carries no token:
+     * {@code {"open": "<screen>"}} opens that screen of the menu ({@code true}: its home), {@code {"do": "<action>"}}
+     * dispatches one of {@link #QUICK_ACTIONS} the way a station sign does (Python answers on the action bar).
+     */
+    public static final String OPEN_KEY = "open", DO_KEY = "do";
+    public static final Set<String> QUICK_ACTIONS = Set.of("ready_toggle");
+    /** The {@code station} a quick action dispatches with (there is no sign to name). */
+    public static final String QUICK_STATION = "quick_actions";
     /** Tokens of the mod's own notices: close the dialog, or open the menu again. */
     public static final String CLOSE_TOKEN = "!close", OPEN_TOKEN = "!open";
     /** How long a click waits for Python's show before the screen comes back with {@link #NO_ANSWER}. */
@@ -111,15 +118,17 @@ public final class ArenaLobbyMenu {
 
     /**
      * One {@code arena_lobby_view}. {@code signs} and {@code display} are null when the request leaves them out (an empty
-     * display takes the board down); a null value in {@code menus} drops that player's menu.
+     * display takes the board down); a null value in {@code menus} drops that player's menu. {@code strip} names the
+     * players whose match gear goes (they keep only the Game Menu compass); {@code actionbar} is a line over a player's
+     * hotbar (notices are never bold).
      */
     public record View(String name, Map<String, List<Line>> signs, List<Line> display, Map<String, Menu> menus, Map<String, Show> show,
-                       List<String> close, List<Announce> announce) {}
+                       List<String> close, List<Announce> announce, List<String> strip, Map<String, Line> actionbar) {}
 
     // ---- parsing (strict: an unknown field anywhere is a bad_request)
 
     public static View parseView(JsonObject request) {
-        only(request, Set.of("name", "signs", "display", "menus", "show", "close", "announce"));
+        only(request, Set.of("name", "signs", "display", "menus", "show", "close", "announce", "strip", "actionbar"));
         String name = name(request);
         Map<String, List<Line>> signs = request.has("signs") ? signs(request.get("signs")) : null;
         List<Line> display = request.has("display") ? lines(request.get("display"), "display", MAX_DISPLAY_LINES, MAX_DISPLAY_TEXT) : null;
@@ -159,8 +168,18 @@ public final class ArenaLobbyMenu {
             if (list.size() > MAX_ANNOUNCE) throw bad("announce holds at most " + MAX_ANNOUNCE + " entries");
             for (int i = 0; i < list.size(); i++) announce.add(announce(list.get(i), "announce[" + i + "]"));
         }
+        var strip = request.has("strip") ? names(request.get("strip"), "strip", 0) : List.<String>of();
+        var actionbar = new LinkedHashMap<String, Line>();
+        if (request.has("actionbar")) {
+            var o = object(request.get("actionbar"), "actionbar");
+            if (o.size() > MAX_PLAYERS) throw bad("actionbar holds at most " + MAX_PLAYERS + " players");
+            for (var entry : o.entrySet()) {
+                String player = player(entry.getKey(), "actionbar");
+                actionbar.put(player, notice(entry.getValue(), "actionbar." + player));
+            }
+        }
         return new View(name, signs, display, Collections.unmodifiableMap(menus), Collections.unmodifiableMap(show), close,
-                List.copyOf(announce));
+                List.copyOf(announce), strip, Collections.unmodifiableMap(actionbar));
     }
 
     private static Map<String, List<Line>> signs(JsonElement e) {
@@ -335,14 +354,14 @@ public final class ArenaLobbyMenu {
         var o = object(e, where);
         fields(o, Set.of("screen", "notice"), where);
         String screen = screenId(o.get("screen"), where + ".screen");
-        Line notice = null;
-        if (o.has("notice")) {
-            String at = where + ".notice";
-            var n = object(o.get("notice"), at);
-            fields(n, Set.of("text", "color"), at);
-            notice = new Line(bounded(text(n, "text"), at + ".text", MAX_NOTICE), color(n, at), false);
-        }
-        return new Show(screen, notice);
+        return new Show(screen, o.has("notice") ? notice(o.get("notice"), where + ".notice") : null);
+    }
+
+    /** A notice: {@code {"text", "color"}}, never bold. */
+    private static Line notice(JsonElement e, String where) {
+        var n = object(e, where);
+        fields(n, Set.of("text", "color"), where);
+        return new Line(bounded(text(n, "text"), where + ".text", MAX_NOTICE), color(n, where), false);
     }
 
     private static Announce announce(JsonElement e, String where) {
@@ -407,9 +426,29 @@ public final class ArenaLobbyMenu {
 
     public record Close() implements Click {}
 
-    public record Open() implements Click {}
+    /** Open the menu at {@code screen} (null: its home). */
+    public record Open(String screen) implements Click {}
 
     public record Ignored(String why) implements Click {}
+
+    /**
+     * A click from the static datapack dialog (no token): {@code {"open": "<screen>"}} opens that screen (any other open
+     * value, the older {@code true}, opens home); {@code {"do": "<action>"}} dispatches a {@link #QUICK_ACTIONS} action as
+     * {@code {"action": ..., "station": QUICK_STATION}}, so the answer comes on the action bar and no menu opens.
+     */
+    public static Click quick(Map<String, Object> values) {
+        if (values.containsKey(OPEN_KEY)) {
+            return values.get(OPEN_KEY) instanceof String s && SCREEN.matcher(s).matches() ? new Open(s) : new Open(null);
+        }
+        if (values.get(DO_KEY) instanceof String action) {
+            if (!QUICK_ACTIONS.contains(action)) return new Ignored("not a quick action: " + action);
+            var payload = new LinkedHashMap<String, Object>();
+            payload.put("action", action);
+            payload.put("station", QUICK_STATION);
+            return new Dispatch(null, Collections.unmodifiableMap(payload));
+        }
+        return new Ignored("not a menu click");
+    }
 
     /**
      * Resolves a click token ({@code <screen>#<button index>}, {@code <screen>#x} for the exit button, or one of the mod's
@@ -418,7 +457,7 @@ public final class ArenaLobbyMenu {
      */
     public static Click resolve(Map<String, Screen> shown, Menu menu, String token, Map<String, Object> values) {
         if (token == null) return new Ignored("no token");
-        if (token.equals(OPEN_TOKEN)) return new Open();
+        if (token.equals(OPEN_TOKEN)) return new Open(null);
         if (token.equals(CLOSE_TOKEN)) return new Close();
         int hash = token.lastIndexOf('#');
         if (hash <= 0) return new Ignored("bad token " + token);

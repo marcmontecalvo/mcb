@@ -672,3 +672,53 @@ design is [COMPANION_LLM_PLAN_2026-11-23.md](COMPANION_LLM_PLAN_2026-11-23.md).
   textures (`SkinManager` asks for secure ones; authlib also limits texture hosts), so
   red and blue skins need signed textures made once (for example through MineSkin) and
   stored with the mod. That waits on choosing a source.
+
+## Lobby menu after the first playtest (November 28, 2026)
+
+- **Pickers, not cycle buttons.** A 26.3 dialog has no real dropdown that can save on
+  pick, and a cycle button hides the other choices. Settings became a list of settings,
+  each showing its value and opening a screen of choices. Picks are a per-host draft in
+  the publisher (no lobby revision, so ready players aren't reset per click), saved
+  together by one `settings` action.
+- **Respawns, not lives.** "3 lives" read as ambiguous. The host sets respawns 0–10,
+  each player's own or shared per team. Only Team Battle counts them; waves and the
+  kill race always run as elimination, so their screens don't offer them.
+- **An empty kit pool means every kit.** A pool that lists kits by id goes stale as soon
+  as the dashboard adds one (a new Healer never showed up). Empty now means the whole
+  library, so new kits appear live; the old four-starter default is migrated on load.
+- **Answer station clicks on the action bar.** A sign that opened the menu covered the
+  countdown it had just started. Signs and G's Ready shortcut now answer over the
+  hotbar, and any click that starts the countdown closes the menu.
+- **G stays static.** The client opens `#minecraft:quick_actions` with no server packet,
+  so the server can't make it live. It gets four shortcuts instead of one button that
+  opened the real menu.
+- **Strip match gear in the lobby, not at match end.** Players arrive back over several
+  ticks, so the mod strips a named player when they stand in the lobby and play in no
+  running match. The request lapses after 200 ticks, so a player who left keeps their things.
+- **A server reboot resets the lobby; a host restart doesn't (Marc, Nov 28).** After a
+  reboot the old seats, bots and settings mean nothing: the bots were gone and the start
+  waited for them forever. The supervisor's launch id tells a reboot (new id) from a
+  host restarted by the same supervisor (same id), which keeps the lobby and respawns
+  its seated bots.
+
+## Team coordination: reflexes and captain (November 28–29, 2026)
+
+Evidence and tables: [TEAM_COORDINATION.md](TEAM_COORDINATION.md), section 9.
+
+- **Target choice is the squad's reflex, never the LLM's.** The squad's rules
+  (`companion_squad.py`) run on every look from the match status. The captain
+  (`team-coordinator-v2`) answers humans and changes the plan; a quiet turn is an empty
+  answer. Naming targets on a timer lost 1 of 6 symmetric matches and cost 4 s a turn.
+- **A call weighs a foe, it never overrides.** A called or peeled foe's distance is
+  divided by a weight, and an enemy in the bot's face still comes first.
+- **A team's look is 60 ticks, not 30.** Every look ends the fight op and drops a drawn
+  bow. At 30 a raid squad fought 14% less and cleared 3.67 waves against 4.33; at 60 it
+  cleared 4.67 and 4.33. A faster reaction has to come from preempting the fight, not
+  from shorter looks.
+- **`--solo TEAM` is the A/B control.** That team gets no squad rules and no captain
+  turns; the series file records it.
+- **Start the arena server with `.env` when the captain should play.** Without it the
+  host logs `team coordinator disabled` and the run measures the reflexes alone.
+- **No Java change in this pass.** Enemy player health in `arena_status` is wanted for
+  the squad's call, but the tree held other sessions' uncommitted Java work, so the mod
+  was not rebuilt.

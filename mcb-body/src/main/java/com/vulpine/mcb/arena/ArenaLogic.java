@@ -31,8 +31,10 @@ public final class ArenaLogic {
      * 5: arena_start's respawn_mode, respawn_count and respawn_delay_ticks (PvP respawns).
      * 6: arena_start's team_mobs and team_mob_kits (counted allied mob groups in teams mode).
      * 7: arena_lobby_view (the lobby's game menu, signs and floating board).
+     * 8: arena_lobby_view's strip (match gear taken back in the lobby) and actionbar.
+     * 9: a wave's mob_cap (wave mobs alive at once, in place of the arena's capacity).
      */
-    public static final int PROTOCOL = 7;
+    public static final int PROTOCOL = 9;
 
     /** What happens to a player's inventory when they die. */
     public enum DeathInventory { DROP, CLEAR, KEEP }

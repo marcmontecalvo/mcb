@@ -229,6 +229,37 @@ def test_a_chosen_mob_gives_way_only_to_a_worse_threat_nearer_by_its_weight():
     assert attack.hunt(match(near, witch), state(), "w").uuid == "w"  # kept
 
 
+def test_a_brute_in_the_bots_face_takes_the_fight_from_the_caster_being_shot():
+    # Raid series 20261128T214146Z: six of nine deaths were a bot shooting an evoker
+    # (chosen, and kept until dead) with a vindicator hitting it from a block away.
+    evoker = wave_mob("e", (5.5, 64, 0.5), EVOKER)
+    brute = wave_mob("v", (2.0, 64, 0.5), "minecraft:vindicator")
+    assert attack.hunt(match(evoker, brute), state(), "e").uuid == "v"
+    ravager = wave_mob("r", (-2.0, 64, 0.5), "minecraft:ravager")
+    assert attack.hunt(match(evoker, ravager), state(), "e").uuid == "r"
+    # the nearest of two in its face
+    assert attack.hunt(match(evoker, ravager, brute), state(), "e").uuid == "v"
+
+
+def test_a_mob_that_is_not_yet_in_the_bots_face_leaves_the_caster_to_be_shot():
+    evoker = wave_mob("e", (5.5, 64, 0.5), EVOKER)
+    coming = wave_mob("v", (4.5, 64, 0.5), "minecraft:vindicator")
+    assert attack.hunt(match(evoker, coming), state(), "e").uuid == "e"
+
+
+def test_an_archer_beside_the_bot_does_not_take_the_fight_from_the_caster():
+    # it shoots as well from 10 blocks: nothing is gained by turning on it first
+    evoker = wave_mob("e", (5.5, 64, 0.5), EVOKER)
+    archer = wave_mob("p", (2.0, 64, 0.5), PILLAGER)
+    assert attack.hunt(match(evoker, archer), state(), "e").uuid == "e"
+
+
+def test_the_mob_being_fought_in_reach_is_not_left_for_another_as_near():
+    first = wave_mob("v1", (2.5, 64, 0.5), "minecraft:vindicator")
+    second = wave_mob("v2", (-1.5, 64, 0.5), "minecraft:vindicator")
+    assert attack.hunt(match(first, second), state(), "v1").uuid == "v1"
+
+
 def test_a_hunt_waits_between_waves_and_ends_with_the_match():
     assert attack.hunt(match(next_wave=80), state(), None) == attack.WAITING
     assert attack.hunt(match(state="won"), state(), None) == "won"
@@ -429,3 +460,191 @@ def test_allied_team_mobs_are_excluded_while_enemy_team_mobs_and_wave_mobs_are_f
     assert [r["uuid"] for r in rows] == ["wave-1", "enemy-1"]
     found = attack.hunt(status, state(), None, "MCBot")
     assert found.uuid == "enemy-1" and found.type == "minecraft:zombie"
+
+
+# --- team-aware tactical directives --------------------------------------------------
+
+
+# A called target weighs like a caster: its distance is divided by FOCUS_WEIGHT. It is
+# never a hard override. Live series 20261128T223508Z: both red bots were told to focus
+# MCBot4 and walked past MCBot3, who killed all six of them without taking a point of
+# damage.
+
+
+def trio(bob, carl, chosen=None, *, held=None, stuck=frozenset(), **steer):
+    """The bot on red against Bob and Carl on blue, ``bob`` and ``carl`` blocks off
+    on either side of it; the foe found, by uuid."""
+    people = [
+        fighter("MCBot", "red", (0.5, 64, 0.5)),
+        fighter("Bob", "blue", (0.5 + bob, 64, 0.5)),
+        fighter("Carl", "blue", (0.5 - carl, 64, 0.5)),
+    ]
+    found = attack.hunt(
+        contest(*people), state(), chosen, "MCBot", held=held, stuck=stuck, **steer
+    )
+    return found.uuid
+
+
+def focus_on(target):
+    from mclab.companion_team import TacticDirective
+
+    return TacticDirective(mode="focus", target=target)
+
+
+def test_a_called_target_is_taken_from_further_off_than_the_nearer_enemy():
+    carl = focus_on("carl")
+    assert trio(8, 16, directive=carl) == "u-Carl"
+    # the call displaces the foe already chosen, at once
+    assert trio(8, 16, "u-Bob", held=0, directive=carl) == "u-Carl"
+    assert trio(8, 16) == "u-Bob"  # no call: the nearer
+
+
+def test_a_call_is_a_weight_not_an_order_to_cross_the_arena():
+    assert trio(7, 30, directive=focus_on("carl")) == "u-Bob"
+    # ... but the called one already being fought is not dropped for a nearer enemy
+    assert trio(7, 30, "u-Carl", held=200, directive=focus_on("carl")) == "u-Carl"
+
+
+def test_a_call_never_turns_the_bots_back_on_an_enemy_in_its_face():
+    carl = focus_on("carl")
+    assert trio(3.5, 14, directive=carl) == "u-Bob"
+    assert trio(3.5, 14, "u-Carl", held=0, directive=carl) == "u-Bob"
+    # a brawl, the called one in reach too: the call holds
+    assert trio(3.5, 5.5, directive=carl) == "u-Carl"
+
+
+def test_a_called_target_the_bot_cannot_get_at_is_weighed_like_any_other():
+    carl = focus_on("carl")
+    assert trio(8, 12, directive=carl, stuck={"u-Carl"}) == "u-Bob"
+
+
+def test_a_call_for_a_mob_type_weighs_every_mob_of_it():
+    z = wave_mob("z1", (8.5, 64, 0.5), ZOMBIE)
+    near_z = wave_mob("z1", (4.5, 64, 0.5), ZOMBIE)
+    p = wave_mob("p1", (16.5, 64, 0.5), PILLAGER)
+    p2 = wave_mob("p2", (26.5, 64, 0.5), PILLAGER)
+    pillager = focus_on("pillager")
+    assert attack.hunt(match(z, p2, p), state(), "z1", directive=pillager).uuid == "p1"
+    assert attack.hunt(match(near_z, p), state(), None, directive=pillager).uuid == "z1"
+
+
+def test_a_call_for_nobody_alive_changes_nothing():
+    assert trio(4, 22, directive=focus_on("Nobody")) == "u-Bob"
+
+
+def test_squad_weights_steer_the_pick_as_a_call_does():
+    assert trio(8, 14, weights={"u-Carl": 2.0}) == "u-Carl"
+    assert trio(8, 14, "u-Bob", held=0, weights={"u-Carl": 2.0}) == "u-Carl"
+    assert trio(8, 20, weights={"u-Carl": 2.0}) == "u-Bob"  # 20 / 2 is not nearer
+    assert trio(3.5, 14, weights={"u-Carl": 2.0}) == "u-Bob"  # in the bot's face
+    assert trio(8, 14, weights={}) == trio(8, 14, weights=None) == "u-Bob"
+
+
+def test_a_squad_weight_under_one_pushes_a_foe_back():
+    # a foe far from the squad's leader (companion_squad.FAR_WEIGHT) or already
+    # claimed under spread counts as farther: 8 / 0.5 is farther than 14
+    assert trio(8, 14, weights={"u-Bob": 0.5}) == "u-Carl"
+    assert trio(8, 20, weights={"u-Bob": 0.5}) == "u-Bob"
+    assert trio(3.5, 14, weights={"u-Bob": 0.25}) == "u-Bob"  # in the bot's face
+
+
+def test_an_order_still_calls_a_foe_the_squad_weighs_down():
+    assert trio(10, 11, directive=focus_on("carl"), weights={"u-Carl": 0.5}) == "u-Carl"
+
+
+def test_squad_weights_stack_on_a_casters_threat():
+    witch = wave_mob("w1", (20.5, 64, 0.5), "minecraft:witch")
+    v1 = wave_mob("v1", (5.5, 64, 0.5), "minecraft:vindicator")
+    v2 = wave_mob("v2", (9.5, 64, 0.5), "minecraft:vindicator")
+    status = match(witch, v1, v2)
+    assert attack.hunt(status, state(), None).uuid == "v1"
+    # the peel: the vindicator on a hurt teammate, before the nearer one
+    assert attack.hunt(status, state(), "v1", weights={"v2": 3.0}).uuid == "v2"
+
+
+def test_an_order_names_the_stronger_weight_than_the_squads_call():
+    # the squad calls Bob, the order says Carl: an order outweighs the squad's rule
+    assert attack.FOCUS_WEIGHT > 2.0
+    assert trio(10, 11, directive=focus_on("carl"), weights={"u-Bob": 2.0}) == "u-Carl"
+
+
+def test_protect_directive_targets_foe_nearest_to_ally():
+    from mclab.companion_team import TacticDirective
+
+    me = fighter("MCBot", "red", (0.5, 64, 0.5))
+    ann = fighter("Ann", "red", (20.5, 64, 0.5))
+    near_me = fighter("Bob", "blue", (8.5, 64, 0.5))
+    on_ann = fighter("Carl", "blue", (21.5, 64, 0.5))
+    status = contest(me, ann, near_me, on_ann)
+
+    protect = TacticDirective(mode="protect", ally="Ann")
+    found = attack.hunt(status, state(), "u-Bob", "MCBot", directive=protect)
+    assert found.uuid == "u-Carl"
+
+
+def test_no_order_turns_the_bots_back_on_an_enemy_in_its_face():
+    from mclab.companion_team import TacticDirective
+
+    me = fighter("MCBot", "red", (0.5, 64, 0.5))
+    ann = fighter("Ann", "red", (20.5, 64, 0.5))
+    pressing = fighter("Bob", "blue", (3.5, 64, 0.5))
+    on_ann = fighter("Carl", "blue", (21.5, 64, 0.5))
+    status = contest(me, ann, pressing, on_ann)
+
+    for order in (
+        TacticDirective(mode="protect", ally="Ann"),
+        TacticDirective(mode="hold", position=(24, 64, 0)),
+        TacticDirective(mode="flank", target="Carl"),
+        TacticDirective(mode="split"),
+    ):
+        found = attack.hunt(
+            status, state(), None, "MCBot", directive=order, team_claims={"X": "u-Bob"}
+        )
+        assert found.uuid == "u-Bob", order.mode
+
+
+def test_split_directive_spreads_bots_across_unclaimed_foes():
+    from mclab.companion_team import TacticDirective
+
+    me = fighter("MCBot", "red", (0.5, 64, 0.5))
+    bob = fighter("Bob", "blue", (8.5, 64, 0.5))
+    carl = fighter("Carl", "blue", (11.5, 64, 0.5))
+    status = contest(me, bob, carl)
+
+    split = TacticDirective(mode="split")
+    # Without claims, nearest (Bob) wins; when MCBot2 claims Bob, MCBot switches to Carl
+    assert attack.hunt(status, state(), None, "MCBot", directive=split).uuid == "u-Bob"
+    found = attack.hunt(
+        status,
+        state(),
+        "u-Bob",
+        "MCBot",
+        directive=split,
+        team_claims={"MCBot2": "u-Bob"},
+    )
+    assert found.uuid == "u-Carl"
+
+
+def test_hold_directive_prefers_foes_near_anchor():
+    from mclab.companion_team import TacticDirective
+
+    me = fighter("MCBot", "red", (0.5, 64, 0.5))
+    near_me = fighter("Bob", "blue", (8.5, 64, 0.5))
+    at_anchor = fighter("Carl", "blue", (25.5, 64, 0.5))
+    status = contest(me, near_me, at_anchor)
+
+    hold = TacticDirective(mode="hold", position=(24, 64, 0))
+    found = attack.hunt(status, state(), None, "MCBot", directive=hold)
+    assert found.uuid == "u-Carl"
+
+
+def test_flank_goal_positions_off_angle_from_teammates():
+    goal = attack.flank_goal(
+        target_pos=(10.5, 64.0, 0.5),
+        here=(0.5, 64.0, 2.5),
+        ally_positions=[(4.5, 64.0, 0.5)],
+        offset=5.0,
+    )
+    assert goal is not None
+    # Ally is west of target (-x); flank goal should be east/side of target
+    assert goal[0] >= 10

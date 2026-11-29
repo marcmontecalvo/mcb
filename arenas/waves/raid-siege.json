@@ -1,0 +1,11 @@
+{
+  "description": "A hard raid for squads in raid gear (arenas/kits/raid.json): the vault raid's opening, then waves of casters and ravagers up to the vault's 15-mob capacity. Calibrated against three uncoordinated bots, which win vault-raid in netherite with no deaths.",
+  "waves": [
+    {"mobs": {"minecraft:pillager": 4, "minecraft:vindicator": 3}, "delay_ticks": 100},
+    {"mobs": {"minecraft:vindicator": 4, "minecraft:witch": 3, "minecraft:pillager": 3}, "delay_ticks": 160},
+    {"mobs": {"minecraft:evoker": 2, "minecraft:vindicator": 4, "minecraft:ravager": 1, "minecraft:pillager": 3}, "delay_ticks": 160},
+    {"mobs": {"minecraft:witch": 4, "minecraft:evoker": 2, "minecraft:ravager": 2, "minecraft:vindicator": 4, "minecraft:pillager": 3}, "delay_ticks": 200},
+    {"mobs": {"minecraft:evoker": 3, "minecraft:ravager": 3, "minecraft:vindicator": 5, "minecraft:witch": 2, "minecraft:pillager": 2}, "delay_ticks": 200},
+    {"mobs": {"minecraft:evoker": 4, "minecraft:ravager": 4, "minecraft:vindicator": 4, "minecraft:witch": 3}, "delay_ticks": 200}
+  ]
+}

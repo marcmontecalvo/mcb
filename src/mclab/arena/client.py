@@ -44,7 +44,9 @@ OPS = (
 # 5: arena_start's respawn_mode, respawn_count and respawn_delay_ticks (PvP respawns).
 # 6: arena_start's team_mobs and team_mob_kits (counted allied mob groups in teams mode).
 # 7: arena_lobby_view (the lobby's game menu, signs and floating board).
-PROTOCOL = 7
+# 8: arena_lobby_view's strip (match gear taken back in the lobby) and actionbar.
+# 9: a wave's mob_cap (wave mobs alive at once, in place of the arena's capacity).
+PROTOCOL = 9
 RESPAWN_MODES = ("elimination", "player", "team")
 MAX_RESPAWNS = 99
 MAX_RESPAWN_DELAY_TICKS = 1200
@@ -96,6 +98,9 @@ NAME = re.compile(r"[a-z0-9][a-z0-9_-]{0,31}")
 MOB_ID = re.compile(r"[a-z0-9_.-]+:[a-z0-9_./-]+")
 PLAYER = re.compile(r"[A-Za-z0-9_]{1,16}")
 MAX_WAVES, MAX_PER_TYPE, MAX_PER_WAVE, MAX_DELAY = 50, 64, 256, 72_000
+# A wave's mob_cap: wave mobs alive at once in place of the arena's capacity.mobs
+# (ArenaRequests.MAX_MOB_CAP), for a horde bigger than the arena was built for.
+MAX_MOB_CAP = 128
 FORBIDDEN_MOBS = frozenset({"minecraft:ender_dragon"})
 
 
@@ -191,7 +196,7 @@ def check_waves(waves) -> None:
         where = f"waves[{i}]"
         if not isinstance(wave, dict):
             raise bad(f"{where} must be an object")
-        extra = set(wave) - {"mobs", "delay_ticks"}
+        extra = set(wave) - {"mobs", "delay_ticks", "mob_cap"}
         if extra:
             raise bad(f"{where} has unknown field {sorted(extra)[0]}")
         mobs = wave.get("mobs")
@@ -211,6 +216,9 @@ def check_waves(waves) -> None:
         delay = wave.get("delay_ticks", 0)
         if not _whole(delay) or not 0 <= delay <= MAX_DELAY:
             raise bad(f"{where}.delay_ticks must be 0..{MAX_DELAY}")
+        cap = wave.get("mob_cap", 1)
+        if not _whole(cap) or not 1 <= cap <= MAX_MOB_CAP:
+            raise bad(f"{where}.mob_cap must be 1..{MAX_MOB_CAP}")
 
 
 def _whole(value) -> bool:
@@ -838,7 +846,8 @@ class ArenaClient:
 
     def lobby_view(self, name: str = "lobby", **fields) -> dict:
         """The lobby's game menu, signs and floating board (``docs/LOBBY_MENU.md``):
-        any of ``signs``, ``display``, ``menus``, ``show``, ``close`` and ``announce``."""
+        any of ``signs``, ``display``, ``menus``, ``show``, ``close``, ``announce``,
+        ``strip`` and ``actionbar``."""
         return self.call("arena_lobby_view", name=name, **fields)
 
     def clear_board(self, name: str) -> dict:

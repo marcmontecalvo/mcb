@@ -602,3 +602,135 @@ def test_defaults_come_from_the_bot_file(tmp_path):
         assert "MCB" in talker.prompt or talker.prompt  # real prompt file loads
     finally:
         talker.stop()
+
+
+# --- room context, teammates and job-outcome narration -------------------------------
+
+
+def test_room_context_and_teammates_appear_in_system_prompt(make):
+    talker, host, backend = make(
+        [text("On it!")],
+        fleet_summary=lambda: [
+            {"id": "default", "name": "MCBot", "session": "ready", "job": None},
+            {"id": "mcbot2", "name": "MCBot2", "session": "ready", "job": "gather"},
+        ],
+    )
+    # Unaddressed player chatter and teammate bot speech enter room context
+    talker.hear(KID, "we really need oak logs for the roof")
+    talker.observe_room("MCBot2", "heading to the spruce forest", channel="bot")
+    talker.hear(OWNER, "mcbot help with that")
+    assert talker.wait_idle(5)
+    system = backend.requests[0][0][0]["content"]
+    assert "Kid: we really need oak logs for the roof" in system
+    assert "MCBot2: heading to the spruce forest" in system
+    assert "MCBot2" in system and "gather" in system
+    assert "MCBot (" not in system  # does not list itself as an 'other' bot
+
+
+def test_hear_with_record_false_skips_host_note_but_keeps_room_context(make):
+    talker, host, backend = make([text("hi")])
+    talker.hear(OWNER, "mcbot hi", record=False)
+    assert talker.wait_idle(5)
+    assert host.notes == []
+    assert host.said() == ["hi"]
+
+
+def test_job_finished_narrates_chat_jobs_only_when_active(make):
+    active = [True]
+    talker, host, _ = make([], is_active=lambda: active[0])
+    # Succeeded chat gather job -> narrates
+    talker.on_event(
+        {
+            "type": "job_finished",
+            "data": {
+                "id": "j1",
+                "intent": "gather",
+                "args": {"item": "minecraft:oak_log", "count": 16},
+                "actor": OWNER.to_dict(),
+                "state": "succeeded",
+                "result": {"count": 16},
+                "error": None,
+            },
+        }
+    )
+    # Failed command build job -> narrates reason
+    talker.on_event(
+        {
+            "type": "job_finished",
+            "data": {
+                "id": "j2",
+                "intent": "build",
+                "args": {"template": "house-small"},
+                "actor": ASK.to_dict(),
+                "state": "failed",
+                "result": None,
+                "error": "missing materials",
+            },
+        }
+    )
+    # Cancelled job -> silent (Stopped. was already said)
+    talker.on_event(
+        {
+            "type": "job_finished",
+            "data": {
+                "id": "j3",
+                "intent": "goto",
+                "args": {"target": {"pos": [1, 64, 1]}},
+                "actor": OWNER.to_dict(),
+                "state": "cancelled",
+                "error": "stopped",
+            },
+        }
+    )
+    # MCP-originated job -> silent (external agent handles its own narration)
+    talker.on_event(
+        {
+            "type": "job_finished",
+            "data": {
+                "id": "j4",
+                "intent": "gather",
+                "args": {"item": "minecraft:dirt", "count": 4},
+                "actor": Actor("mcp").to_dict(),
+                "state": "succeeded",
+                "error": None,
+            },
+        }
+    )
+    # Inactive (external chat_mode) -> silent even for chat jobs
+    active[0] = False
+    talker.on_event(
+        {
+            "type": "job_finished",
+            "data": {
+                "id": "j5",
+                "intent": "goto",
+                "args": {"target": {"player": "Owner"}},
+                "actor": OWNER.to_dict(),
+                "state": "succeeded",
+                "error": None,
+            },
+        }
+    )
+    assert talker.wait_idle(5)
+    said = host.said()
+    assert len(said) == 2
+    assert "oak_log" in said[0] and "16" in said[0]
+    assert "house-small" in said[1] and "missing materials" in said[1]
+
+
+def test_talker_includes_team_context_and_team_chat_labels(make):
+    talker, host, backend = make([text("Covering Ann!")])
+    talker._team_status = lambda: {
+        "team": "red",
+        "arena": "crossroads",
+        "mode": "teams",
+        "members": ["MCBot", "MCBot2", "Ann"],
+        "plan": "Focus Bob while protecting Ann",
+    }
+    talker.observe_room("MCBot2", "Flanking right", channel="team")
+    talker.hear(OWNER, "mcbot what is our plan?")
+    assert talker.wait_idle(5)
+    system = backend.requests[0][0][0]["content"]
+    assert "Team: red" in system
+    assert "Focus Bob while protecting Ann" in system
+    assert "MCBot2 (team): Flanking right" in system

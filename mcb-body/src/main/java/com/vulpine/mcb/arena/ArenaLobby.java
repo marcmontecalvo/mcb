@@ -28,6 +28,8 @@ import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.util.Prediction;
 import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -67,6 +69,10 @@ public final class ArenaLobby {
     private final Map<String, UUID> boardEntities = new HashMap<>();
     /** Real players who joined, and the tick their greeting title is due. */
     private final Map<UUID, Integer> greetings = new HashMap<>();
+    /** Players whose match gear goes once they stand in the lobby, and the tick that stops being asked. */
+    private final Map<String, Integer> strips = new HashMap<>();
+    /** How long a strip waits for its player to come back to the lobby (a player who wandered off keeps their things). */
+    static final int STRIP_WINDOW = 200;
 
     ArenaLobby(MinecraftServer server) { this.server = server; }
 
@@ -119,12 +125,45 @@ public final class ArenaLobby {
                 if (player != null) title(player, Component.literal(announce.title()), Component.literal(announce.subtitle()));
             }
         }
+        for (var entry : view.actionbar().entrySet()) {
+            var player = online(entry.getKey());
+            var line = entry.getValue();
+            if (player != null) player.sendOverlayMessage(ArenaBoard.text(line.text(), line.color(), false, false));
+        }
+        int stripped = 0;
+        for (var name : view.strip()) {
+            // a player still on the way back from the arena is stripped once they stand in the lobby (see tick)
+            if (online(name) != null) strips.put(name, now() + STRIP_WINDOW);
+        }
+        for (var name : view.strip()) if (stripDue(name, record, level)) stripped++;
         var out = new LinkedHashMap<String, Object>();
         out.put("name", record.name());
         out.put("menus", menus);
         out.put("shown", shown);
         out.put("signs", written);
+        out.put("stripped", stripped);
         return out;
+    }
+
+    /**
+     * Strips {@code name} if a strip is pending for them, they stand in the lobby {@code record} and they play in no running
+     * match: everything they carry goes (inventory, armour, crafting grid, the cursor, effects) but the Game Menu compass.
+     */
+    private boolean stripDue(String name, ArenaRecord record, ServerLevel level) {
+        if (!strips.containsKey(name)) return false;
+        var player = online(name);
+        if (player == null || player.level() != level || !player.isAlive() || player.isSpectator()) return false;
+        if (!record.box().containsPoint(player.getX(), player.getY(), player.getZ())) return false;
+        var runtime = ArenaRuntime.active();
+        if (runtime != null && runtime.inRunningMatch(player.getUUID())) return false;
+        strips.remove(name);
+        player.getInventory().clearContent();
+        for (var slot : player.inventoryMenu.getInputGridSlots()) slot.set(ItemStack.EMPTY);
+        player.containerMenu.setCarried(ItemStack.EMPTY);
+        player.removeAllEffects();
+        keepCompass(player);
+        player.containerMenu.broadcastChanges();
+        return true;
     }
 
     private ServerPlayer online(String name) {
@@ -155,18 +194,21 @@ public final class ArenaLobby {
 
     // ---- opening and clicks
 
-    /** The compass, G, the Esc screen's button, /mcb menu and the help sign: the cached home, or ask Python for the menu. */
-    void open(ServerPlayer player) {
+    /** The compass, the Esc screen's button, /mcb menu and the help sign: the cached home, or ask Python for the menu. */
+    void open(ServerPlayer player) { open(player, null); }
+
+    /** Opens the menu at {@code screen} (null or not in the menu: its home); with no menu cached, asks Python for it. */
+    void open(ServerPlayer player, String screen) {
         if (fake(player)) return;
         String name = player.getName().getString();
         var session = sessions.get(name);
         if (session != null && session.menu() != null) {
-            showScreen(player, session, session.menu().home(), null);
+            showScreen(player, session, session.target(screen), null);
             return;
         }
         send(player, ArenaLobbyDialogs.notice(ArenaLobbyMenu.LOADING, "gray"));
         sessions.of(name).loading(now());
-        McbCommand.dispatch(player, "lobby", Map.of("action", "menu"));
+        McbCommand.dispatch(player, "lobby", screen == null ? Map.of("action", "menu") : Map.of("action", "menu", "then", screen));
     }
 
     /** An {@code mcb:menu} click: page to a cached screen, dispatch to Python, close, or open the menu. */
@@ -174,7 +216,12 @@ public final class ArenaLobby {
         if (fake(player)) return;
         var values = ArenaLobbyDialogs.values(payload);
         if (!values.containsKey(ArenaLobbyMenu.TOKEN_KEY)) {
-            if (values.containsKey(ArenaLobbyMenu.OPEN_KEY)) open(player);
+            // the static Quick Actions dialog (G): open a screen, or a station action answered on the action bar
+            switch (ArenaLobbyMenu.quick(values)) {
+                case ArenaLobbyMenu.Open o -> open(player, o.screen());
+                case ArenaLobbyMenu.Dispatch d -> McbCommand.dispatch(player, "lobby", d.payload());
+                default -> {}
+            }
             return;
         }
         String token = values.get(ArenaLobbyMenu.TOKEN_KEY) instanceof String s ? s : null;
@@ -190,7 +237,7 @@ public final class ArenaLobby {
             case ArenaLobbyMenu.Go go -> showScreen(player, session, session.target(go.screen()), null);
             case ArenaLobbyMenu.Dispatch dispatch -> McbCommand.dispatch(player, "lobby", dispatch.payload());
             case ArenaLobbyMenu.Close close -> ArenaLobbyDialogs.clear(player);
-            case ArenaLobbyMenu.Open reopen -> open(player);
+            case ArenaLobbyMenu.Open reopen -> open(player, reopen.screen());
             case ArenaLobbyMenu.Ignored ignored -> {
                 LOG.debug("lobby click from {} ignored: {}", name, ignored.why());
                 // a click on something no longer there: show the home that is
@@ -263,6 +310,10 @@ public final class ArenaLobby {
             }
         }
         if (lobby != null && level != null && now % UPKEEP_TICKS == 0) {
+            if (!strips.isEmpty()) {
+                strips.values().removeIf(until -> until < now);
+                for (var name : List.copyOf(strips.keySet())) stripDue(name, lobby, level);
+            }
             for (var player : level.players()) {
                 if (fake(player) || !player.isAlive() || player.isSpectator()) continue;
                 if (lobby.box().containsPoint(player.getX(), player.getY(), player.getZ())) keepCompass(player);
@@ -277,6 +328,7 @@ public final class ArenaLobby {
         stack.set(DataComponents.CUSTOM_NAME, plain("Game Menu", ChatFormatting.GOLD));
         stack.set(DataComponents.LORE, new ItemLore(List.of(plain("Right-click to open", ChatFormatting.GRAY))));
         stack.set(DataComponents.CUSTOM_DATA, CustomData.of(mark()));
+        stack.set(DataComponents.MAX_STACK_SIZE, 1);  // never a stack of Game Menus
         return stack;
     }
 
@@ -290,19 +342,34 @@ public final class ArenaLobby {
         return data != null && data.matchedBy(MENU_ITEM_MARK);
     }
 
-    /** One Game Menu compass, in hotbar slot 9 unless the player already carries it somewhere. */
+    /**
+     * Exactly one Game Menu compass, in hotbar slot 9 unless the player already carries it in their inventory or on the
+     * cursor. A copy left anywhere else (the crafting grid, an open chest) goes, so one can't be handed a new compass
+     * while the old waits in the grid and come out with a stack.
+     */
     private static void keepCompass(ServerPlayer player) {
         var inventory = player.getInventory();
-        boolean carried = isMenuCompass(player.containerMenu.getCarried());
+        dropOutside(player.inventoryMenu, inventory);
+        if (player.containerMenu != player.inventoryMenu) dropOutside(player.containerMenu, inventory);
+        var cursor = player.containerMenu.getCarried();
+        boolean carried = isMenuCompass(cursor);
+        if (carried && cursor.getCount() > 1) cursor.setCount(1);
         for (int i = 0; i < inventory.getContainerSize(); i++) {
-            if (!isMenuCompass(inventory.getItem(i))) continue;
+            var stack = inventory.getItem(i);
+            if (!isMenuCompass(stack)) continue;
             if (carried) inventory.setItem(i, ItemStack.EMPTY);  // one is enough
+            else if (stack.getCount() > 1) stack.setCount(1);
             carried = true;
         }
         if (carried) return;
         var old = inventory.getItem(MENU_SLOT);
         inventory.setItem(MENU_SLOT, compass());
         if (!old.isEmpty() && !inventory.add(old)) player.drop(old, false, Prediction.SERVER_ONLY);
+    }
+
+    /** Removes Game Menu compasses from the menu's slots that are not the player's own inventory. */
+    private static void dropOutside(AbstractContainerMenu menu, Inventory inventory) {
+        for (var slot : menu.slots) if (slot.container != inventory && isMenuCompass(slot.getItem())) slot.set(ItemStack.EMPTY);
     }
 
     // ---- signs and the floating board
@@ -391,5 +458,6 @@ public final class ArenaLobby {
     void close() {
         sessions.clear();
         greetings.clear();
+        strips.clear();
     }
 }

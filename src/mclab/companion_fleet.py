@@ -14,19 +14,44 @@ Docs: ARENA_RUNTIME.md, "Several bots".
 
 from __future__ import annotations
 
+import copy
 import logging
+import re
 import threading
+import time
+from collections import deque
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
-from mclab.companion_host import DEFAULT_BOT, Host, HostError
+from mclab.companion_host import DEFAULT_BOT, EVENT_LIMIT, MAX_WAIT_S, Host, HostError
+from mclab.companion_intents import Actor, authorized
 from mclab.companion_names import bot_id_for
+from mclab.companion_protocol import CHAT_MODES, EVENT_TYPES
+from mclab.companion_team import TeamBoard
 
 log = logging.getLogger(__name__)
 
 ALL = "all"
 MAX_BOTS = 16  # what the mod's body hub holds
+MULTI_HANDOFF_WAIT_S = 8.0  # sequential multi-bot talker handoff budget per bot
+GROUP_ADDRESS = re.compile(
+    r"(?<![A-Za-z0-9_])(?:everyone|all\s+bots|both\s+of\s+you|all\s+of\s+you|team|squad|bots|guys)(?![A-Za-z0-9_])",
+    re.IGNORECASE,
+)
+
+
+def is_group_address(text: str) -> bool:
+    """Whether ``text`` addresses the whole group/team rather than one bot."""
+    return bool(GROUP_ADDRESS.search(str(text)))
+
+
+def _matching_events(events, after: int, type_set):
+    return [
+        e
+        for e in events
+        if e["seq"] > after and (type_set is None or e["type"] in type_set)
+    ]
 
 
 @dataclass
@@ -39,6 +64,14 @@ class Member:
     host: Host
     talker: object | None = None
     stop: list[Callable[[], None]] = field(default_factory=list)
+    chat_mode: str = "talker"
+
+    def __post_init__(self) -> None:
+        if self.chat_mode not in CHAT_MODES:
+            allowed = ", ".join(CHAT_MODES)
+            raise ValueError(
+                f"chat_mode must be one of {allowed}, not {self.chat_mode!r}"
+            )
 
     @property
     def name(self) -> str:
@@ -55,14 +88,43 @@ class Member:
 
 
 class Fleet:
-    def __init__(self, factory: Callable[[str], Member | None], *, limit=MAX_BOTS):
+    def __init__(
+        self,
+        factory: Callable[[str], Member | None],
+        *,
+        limit=MAX_BOTS,
+        event_limit: int = EVENT_LIMIT,
+        clock=time.time,
+    ):
         """``factory(bot_id)`` builds and starts one member (or raises)."""
         self._factory = factory
         self.limit = limit
+        self._clock = clock
         self._lock = threading.RLock()
         self._members: dict[str, Member] = {}
+        self._member_list: tuple[Member, ...] = ()
+        self._unsub: dict[str, Callable[[], None]] = {}
         self._pending: set[str] = set()  # ids being built right now
         self._stopping = False
+        # Unified fleet event stream: leaf lock so member host listeners never deadlock.
+        self._event_cond = threading.Condition()
+        self._events: deque[dict] = deque(maxlen=event_limit)
+        self._seq = 0
+        # Team registry & isolated per-team blackboards + optional AI coordinator.
+        self.team_board = TeamBoard(clock=clock)
+        self._coordinator = None
+        self._handoff_lock = threading.Lock()
+        # Cross-host delivery (one bot's speech into its siblings) runs on one relay
+        # thread, in order. Host listeners fire while the emitting host holds its own
+        # lock, so delivering into a sibling from there would take two host locks in
+        # either order (AB/BA deadlock when two bots speak at once). Leaf lock.
+        self._relay_cond = threading.Condition()
+        self._relay: deque[Callable[[], None]] = deque()
+        self._relay_busy = False
+        self._relay_thread: threading.Thread | None = None
+
+    def attach_coordinator(self, coordinator) -> None:
+        self._coordinator = coordinator
 
     # --- who is here ----------------------------------------------------------------
     def ids(self) -> list[str]:
@@ -104,6 +166,7 @@ class Fleet:
                     "session": status.get("session"),
                     "job": job.get("intent") if isinstance(job, dict) else None,
                     "default": False,
+                    "chat_mode": member.chat_mode,
                 }
             )
         if rows:
@@ -113,6 +176,160 @@ class Fleet:
     def _snapshot(self) -> list[Member]:
         with self._lock:
             return list(self._members.values())
+
+    def _sync_members_locked(self) -> None:
+        self._member_list = tuple(self._members.values())
+
+    def _attach_locked(self, member: Member) -> None:
+        self._detach_locked(member.id)
+        if hasattr(member.host, "attach_team"):
+            member.host.attach_team(
+                self.team_board,
+                team_say=lambda text, bid=member.id: self.team_say(bid, text),
+                team_status=lambda bid=member.id: self.team_status(bid),
+            )
+        if member.talker is not None and hasattr(member.talker, "_fleet_summary"):
+            if member.talker._fleet_summary is None:
+                member.talker._fleet_summary = self.bots
+        if member.talker is not None and hasattr(member.talker, "_team_status"):
+            if member.talker._team_status is None:
+                member.talker._team_status = lambda bid=member.id: self.team_status(bid)
+        if hasattr(member.host, "subscribe"):
+            self._unsub[member.id] = member.host.subscribe(
+                lambda event, m=member: self._on_member_event(m, event)
+            )
+
+    def _detach_locked(self, bot_id: str) -> None:
+        unsub = self._unsub.pop(bot_id, None)
+        if unsub is not None:
+            unsub()
+
+    def _emit_fleet(
+        self,
+        kind: str,
+        data: dict,
+        *,
+        bot: str | None = None,
+        bot_name: str | None = None,
+    ) -> None:
+        with self._event_cond:
+            self._seq += 1
+            event = {
+                "seq": self._seq,
+                "at": self._clock(),
+                "type": kind,
+                "data": data,
+            }
+            if bot is not None:
+                event["bot"] = bot
+            if bot_name is not None:
+                event["bot_name"] = bot_name
+            self._events.append(event)
+            self._event_cond.notify_all()
+
+    def _on_member_event(self, member: Member, event: dict) -> None:
+        """Forward a member's host event into the fleet stream and mirror bot speech."""
+        kind = event.get("type")
+        if kind == "chat_in":
+            return  # Fleet.hear already emits player chat once; bot speech is chat_out
+        data = copy.deepcopy(event.get("data") or {})
+        self._emit_fleet(kind, data, bot=member.id, bot_name=member.name)
+        if kind == "chat_out":
+            # Never touch a sibling host from here: this runs under member's host lock.
+            self._enqueue_relay(lambda: self._mirror_bot_speech(member, data))
+        if (
+            member.chat_mode == "talker"
+            and member.talker is not None
+            and hasattr(member.talker, "on_event")
+        ):
+            try:
+                member.talker.on_event(event)
+            except Exception:  # noqa: BLE001
+                log.exception("talker event handler failed for %s", member.id)
+
+    def _enqueue_relay(self, deliver: Callable[[], None]) -> None:
+        """Queue a cross-host delivery for the relay thread (started on first use)."""
+        with self._relay_cond:
+            if self._stopping:
+                return
+            self._relay.append(deliver)
+            if self._relay_thread is None:
+                self._relay_thread = threading.Thread(
+                    target=self._relay_loop, name="fleet-relay", daemon=True
+                )
+                self._relay_thread.start()
+            self._relay_cond.notify_all()
+
+    def _relay_loop(self) -> None:
+        while True:
+            with self._relay_cond:
+                self._relay_cond.wait_for(lambda: self._relay or self._stopping)
+                if self._stopping:
+                    self._relay.clear()
+                    self._relay_cond.notify_all()
+                    return
+                deliver = self._relay.popleft()
+                self._relay_busy = True
+            try:
+                deliver()
+            except Exception:  # noqa: BLE001 - the relay outlives one bad delivery
+                log.exception("fleet relay delivery failed")
+            finally:
+                with self._relay_cond:
+                    self._relay_busy = False
+                    self._relay_cond.notify_all()
+
+    def flush_relay(self, timeout: float = 5.0) -> bool:
+        """Wait until every queued cross-host delivery has run; False on timeout."""
+        with self._relay_cond:
+            return self._relay_cond.wait_for(
+                lambda: (not self._relay and not self._relay_busy) or self._stopping,
+                timeout=max(0.0, float(timeout)),
+            )
+
+    def _mirror_bot_speech(self, speaker: Member, data: dict) -> None:
+        """Deliver one bot's speech to sibling bots' event streams (never back to
+        itself, and never auto-triggering another bot's LLM talker). Team-channel
+        messages are delivered directly by ``team_say`` and skipped here. Runs on the
+        relay thread, never under a host lock."""
+        if data.get("channel") == "team":
+            return
+        text = data.get("text")
+        if not isinstance(text, str) or not text:
+            return
+        to = data.get("to")
+        actor = Actor("bot", name=speaker.name).to_dict()
+        for other in self._member_list:
+            if other.id == speaker.id:
+                continue
+            if to is None:
+                channel = "bot"
+            elif isinstance(to, str) and to.lower() in (
+                other.name.lower(),
+                other.id.lower(),
+            ):
+                channel = "bot_whisper"
+            else:
+                continue
+            try:
+                other.host.note(
+                    "chat_in",
+                    {
+                        "actor": actor,
+                        "text": text,
+                        "channel": channel,
+                        "from_bot": speaker.id,
+                        "to": to,
+                    },
+                )
+            except Exception:  # noqa: BLE001 - one sibling never breaks another
+                log.exception("mirroring %s speech to %s failed", speaker.id, other.id)
+            talker = other.talker
+            if talker is not None and hasattr(talker, "observe_room"):
+                try:
+                    talker.observe_room(speaker.name, text, channel=channel)
+                except Exception:  # noqa: BLE001
+                    log.exception("room observe for %s failed", other.id)
 
     # --- add and remove -----------------------------------------------------------
     def next_id(self) -> str:
@@ -148,6 +365,8 @@ class Fleet:
             self._pending.discard(bot_id)
             if member is not None and not self._stopping:
                 self._members[bot_id] = member
+                self._sync_members_locked()
+                self._attach_locked(member)
                 return self._described(member)
         if member is not None:  # the fleet began stopping while this one was built
             member.close()
@@ -158,7 +377,11 @@ class Fleet:
             if bot_id not in self._members:
                 here = ", ".join(self._members) or "none"
                 raise HostError(f"No bot {bot_id}; here: {here}")
+            self._detach_locked(bot_id)
             member = self._members.pop(bot_id)
+            self._sync_members_locked()
+        # Its target claim and combat state leave the team's blackboard at once.
+        self.team_board.clear_bot_state(member.name)
         member.close()
         return self._described(member)
 
@@ -174,6 +397,7 @@ class Fleet:
             if bot_id not in self._members:
                 here = ", ".join(self._members) or "none"
                 raise HostError(f"No bot {bot_id}; here: {here}")
+            self._detach_locked(bot_id)
             old = self._members[bot_id]
             self._pending.add(bot_id)
         try:
@@ -183,12 +407,24 @@ class Fleet:
             with self._lock:
                 self._pending.discard(bot_id)
                 self._members.pop(bot_id, None)
+                self._sync_members_locked()
             raise
+        carried_mode = old.chat_mode
         with self._lock:
             self._pending.discard(bot_id)
             if member is not None and not self._stopping and bot_id in self._members:
+                # Who answers its chat survives the rebuild (set_chat_mode's choice).
+                member.chat_mode = carried_mode
                 self._members[bot_id] = member  # an existing key keeps its place
-                return self._described(member)
+                self._sync_members_locked()
+                self._attach_locked(member)
+                rebuilt = True
+            else:
+                rebuilt = False
+        if rebuilt:
+            if carried_mode != "talker":
+                member.host.note("chat_mode", {"mode": carried_mode})
+            return self._described(member)
         if member is not None:  # the fleet began stopping while it was rebuilt
             member.close()
         raise HostError("The fleet is stopping")
@@ -199,9 +435,21 @@ class Fleet:
 
     def shutdown(self) -> None:
         """Stop every bot, in parallel (each halts and despawns its body)."""
+        if self._coordinator is not None and hasattr(self._coordinator, "stop"):
+            try:
+                self._coordinator.stop()
+            except Exception:  # noqa: BLE001
+                log.exception("stopping team coordinator failed")
         with self._lock:
             self._stopping = True
+            for bot_id in list(self._unsub):
+                self._detach_locked(bot_id)
             members, self._members = list(self._members.values()), {}
+            self._sync_members_locked()
+        with self._event_cond:
+            self._event_cond.notify_all()
+        with self._relay_cond:
+            self._relay_cond.notify_all()
         if not members:
             return
         with ThreadPoolExecutor(max_workers=len(members)) as pool:
@@ -217,7 +465,14 @@ class Fleet:
             member = self.member(bot)
         except HostError as error:
             return {"ok": False, "error": str(error)}
-        return member.host.call(intent, args, actor, key=key)
+        reply = member.host.call(intent, args, actor, key=key)
+        if (
+            intent == "status"
+            and reply.get("ok")
+            and isinstance(reply.get("result"), dict)
+        ):
+            reply["result"]["chat_mode"] = member.chat_mode
+        return reply
 
     def _stop_all(self, args, actor) -> dict:
         members = self._snapshot()
@@ -241,10 +496,76 @@ class Fleet:
         }
 
     def status(self, bot=None) -> dict:
-        return self.member(bot).host.status()
+        member = self.member(bot)
+        result = member.host.status()
+        result["chat_mode"] = member.chat_mode
+        return result
 
-    def events(self, after: int = 0, wait: float = 0.0, *, bot=None) -> dict:
-        return self.member(bot).host.events(after, wait)
+    def chat_mode(self, bot=None) -> str:
+        return self.member(bot).chat_mode
+
+    def set_chat_mode(self, bot_id: str | None, mode: str) -> dict:
+        """Set who answers chat for ``bot_id``: talker, external or off."""
+        if not isinstance(mode, str) or mode not in CHAT_MODES:
+            raise ValueError(
+                f"chat_mode must be one of {', '.join(CHAT_MODES)}, not {mode!r}"
+            )
+        member = self.member(bot_id)
+        with self._lock:
+            member.chat_mode = mode
+        member.host.note("chat_mode", {"mode": mode})
+        return {"id": member.id, "name": member.name, "chat_mode": mode}
+
+    def note(self, kind: str, data: dict) -> None:
+        """Record a server-wide event (e.g. player join/leave) on fleet and bots."""
+        if kind not in EVENT_TYPES:
+            raise ValueError(f"Unknown event type {kind!r}")
+        payload = dict(data)
+        self._emit_fleet(kind, payload)
+        for member in self._snapshot():
+            try:
+                member.host.note(kind, dict(payload))
+            except Exception:  # noqa: BLE001
+                log.exception("recording %s on %s failed", kind, member.id)
+
+    def events(
+        self,
+        after: int = 0,
+        wait: float = 0.0,
+        *,
+        bot=None,
+        types=None,
+        limit: int | None = None,
+    ) -> dict:
+        if bot == ALL:
+            return self._fleet_events(after, wait, types=types, limit=limit)
+        host = self.member(bot).host
+        kwargs = {}
+        if types is not None:
+            kwargs["types"] = types
+        if limit is not None:
+            kwargs["limit"] = limit
+        return host.events(after, wait, **kwargs)
+
+    def _fleet_events(
+        self, after: int, wait: float, *, types=None, limit: int | None = None
+    ) -> dict:
+        wait = max(0.0, min(float(wait), MAX_WAIT_S))
+        type_set = frozenset(types) if types is not None else None
+        with self._event_cond:
+            if wait > 0:
+                self._event_cond.wait_for(
+                    lambda: bool(_matching_events(self._events, after, type_set))
+                    or self._stopping,
+                    timeout=wait,
+                )
+            found = _matching_events(self._events, after, type_set)
+            if limit is not None and limit > 0:
+                found = found[-int(limit) :]
+            return {
+                "latest": self._seq,
+                "events": [copy.deepcopy(e) for e in found],
+            }
 
     def wait_job(self, job_id: str, timeout: float, *, bot=None) -> dict | None:
         """The job from the named bot, or from whichever bot has it."""
@@ -261,24 +582,320 @@ class Fleet:
         except HostError as error:
             return {"ok": False, "error": str(error)}
 
-    # --- chat ----------------------------------------------------------------------
-    def hear(self, actor, text) -> None:
-        """A line of chat: every bot hears it, and the bots it names answer; a line
-        naming nobody is the first bot's to answer. (A stop line stops them all.)"""
-        from mclab.companion_talker import mentions
-
-        members = self._snapshot()
-        named = {m.id for m in members if mentions(text, m.name)}
-        first = members[0].id if members else None
-        for member in members:
-            talker = member.talker
-            if talker is None:
-                continue
-            engaged = member.id in named if named else member.id == first
+    # --- teams & team-scoped comms ------------------------------------------------
+    def set_teams(
+        self,
+        teams: dict[str, list[str]],
+        *,
+        arena: str | None = None,
+        mode: str | None = None,
+        match_id: str | None = None,
+        solo: list[str] | tuple[str, ...] = (),
+        roles: dict[str, str] | None = None,
+    ) -> dict:
+        """``solo``: the teams that play as individuals (no squad rules, no
+        coordinator): the control arm of an A/B. ``roles``: member -> squad role."""
+        snap = self.team_board.set_teams(
+            teams, arena=arena, mode=mode, match_id=match_id, solo=solo, roles=roles
+        )
+        # A new match starts clean: no directive (ttl_s=0 never expires) carries over,
+        # and the coordinator below sets fresh ones on top of the reset.
+        self._reset_directives()
+        self._emit_fleet("team_update", snap)
+        if self._coordinator is not None and hasattr(
+            self._coordinator, "on_teams_changed"
+        ):
             try:
+                self._coordinator.on_teams_changed(snap)
+            except Exception:  # noqa: BLE001
+                log.exception("coordinator on_teams_changed failed")
+        return snap
+
+    def clear_teams(self, *, match_id: str | None = None) -> dict:
+        cleared = self.team_board.clear_teams(match_id=match_id)
+        if cleared:
+            self._reset_directives()
+            snap = self.team_board.snapshot_all()
+            self._emit_fleet("team_update", snap)
+            if self._coordinator is not None and hasattr(
+                self._coordinator, "on_teams_cleared"
+            ):
+                try:
+                    self._coordinator.on_teams_cleared()
+                except Exception:  # noqa: BLE001
+                    log.exception("coordinator on_teams_cleared failed")
+            return snap
+        return self.team_board.snapshot_all()
+
+    def _reset_directives(self) -> None:
+        """Every bot back to the default (auto) directive."""
+        for member in self._snapshot():
+            if hasattr(member.host, "set_directive"):
+                try:
+                    member.host.set_directive(None)
+                except Exception:  # noqa: BLE001
+                    log.exception("resetting directive for %s failed", member.id)
+
+    def teams(self) -> dict:
+        return self.team_board.snapshot_all()
+
+    def team_status(self, bot: str | None = None) -> dict:
+        member = self.member(bot)
+        return self.team_board.snapshot_for(member.name)
+
+    def push_match_snapshot(self, arena: str, match: dict) -> dict:
+        """Feed live match status from arena_hunt into the active coordinator."""
+        if self._coordinator is not None and hasattr(
+            self._coordinator, "on_match_snapshot"
+        ):
+            try:
+                self._coordinator.on_match_snapshot(arena, match)
+            except Exception:  # noqa: BLE001
+                log.exception("coordinator on_match_snapshot failed")
+        return {"ok": True}
+
+    def team_say(
+        self,
+        bot_id: str | None,
+        text: str,
+        *,
+        public_if_spectated: bool = True,
+    ) -> dict:
+        """Speak ONLY to ``bot_id``'s team: whispers human teammates, delivers private
+        ``channel='team'`` chat_in to same-team bots, never leaks to enemy teams.
+        In co-op or spectated all-bot matches (no opposing humans), speaks publicly."""
+        speaker = self.member(bot_id)
+        team = self.team_board.team_of(speaker.name)
+        if team is None:
+            reply = speaker.host.call("say", {"text": text, "to": None}, Actor("api"))
+            if not reply.get("ok"):
+                raise HostError(reply.get("error") or "say failed")
+            return {"said": text, "team": None, "delivered_to": ["public"]}
+
+        self.team_board.record_message(team, speaker.name, text, channel="team")
+        self._emit_fleet(
+            "team_chat",
+            {"team": team, "sender": speaker.name, "text": text},
+            bot=speaker.id,
+            bot_name=speaker.name,
+        )
+        speaker.host.note(
+            "chat_out",
+            {"text": text, "to": None, "channel": "team", "team": team},
+        )
+        if speaker.talker is not None and hasattr(speaker.talker, "observe_room"):
+            try:
+                speaker.talker.observe_room(speaker.name, text, channel="team")
+            except Exception:  # noqa: BLE001
+                log.exception("team room observe for %s failed", speaker.id)
+
+        delivered: list[str] = []
+        actor = Actor("bot", name=speaker.name).to_dict()
+        bot_names_lower = {m.name.lower() for m in self._member_list}
+        for other in self._member_list:
+            if other.id == speaker.id:
+                continue
+            if not self.team_board.same_team(speaker.name, other.name):
+                continue
+            try:
+                other.host.note(
+                    "chat_in",
+                    {
+                        "actor": actor,
+                        "text": text,
+                        "channel": "team",
+                        "team": team,
+                        "from_bot": speaker.id,
+                        "to": team,
+                    },
+                )
+                delivered.append(other.name)
+            except Exception:  # noqa: BLE001
+                log.exception(
+                    "delivering team chat from %s to %s failed", speaker.id, other.id
+                )
+            if other.talker is not None and hasattr(other.talker, "observe_room"):
+                try:
+                    other.talker.observe_room(speaker.name, text, channel="team")
+                except Exception:  # noqa: BLE001
+                    log.exception("team room observe for %s failed", other.id)
+
+        human_teammates = [
+            m
+            for m in self.team_board.teammates_of(speaker.name)
+            if m.lower() not in bot_names_lower
+        ]
+        opposing_humans = [
+            m
+            for m in self.team_board.enemies_of(speaker.name)
+            if m.lower() not in bot_names_lower
+        ]
+        # Co-op only with a single team: two or more teams are opponents whatever the
+        # mode says, so speaking publicly would hand the plan to the enemy.
+        is_coop = len(self.team_board.team_names()) <= 1
+        if is_coop:
+            speaker.host.say_raw(text, None)
+            delivered.append("public")
+        elif human_teammates:
+            tagged = f"[{team}] {text}"
+            for human in human_teammates:
+                speaker.host.say_raw(tagged, human)
+                delivered.append(human)
+        elif not opposing_humans and public_if_spectated:
+            speaker.host.say_raw(f"[{team}] {text}", None)
+            delivered.append("public")
+
+        return {"said": text, "team": team, "delivered_to": delivered}
+
+    # --- chat ----------------------------------------------------------------------
+    def _dispatch_talker(
+        self, member: Member, actor, text: str, *, engaged: bool
+    ) -> None:
+        from mclab.companion_talker import Talker
+
+        talker = member.talker
+        if talker is None:
+            return
+        try:
+            if isinstance(talker, Talker):
+                talker.hear(actor, text, engaged=engaged, record=False)
+            else:
                 talker.hear(actor, text, engaged=engaged)
-            except Exception:  # noqa: BLE001 - one bot's failure is not the others'
-                log.exception("%s could not hear a line", member.id)
+        except Exception:  # noqa: BLE001 - one bot's failure is not the others'
+            log.exception("%s could not hear a line", member.id)
+
+    def _handoff_multi_talkers(self, targets: list[Member], actor, text: str) -> None:
+        """Run multiple engaged Talkers sequentially so bot 2 sees bot 1's started job
+        and spoken reply before picking its own work."""
+        with self._handoff_lock:
+            for member in targets:
+                if self._stopping:
+                    return
+                self._dispatch_talker(member, actor, text, engaged=True)
+                wait = getattr(member.talker, "wait_idle", None)
+                if callable(wait):
+                    try:
+                        wait(timeout=MULTI_HANDOFF_WAIT_S)
+                    except Exception:  # noqa: BLE001
+                        pass
+
+    def hear(self, actor, text, *, channel: str | None = None) -> None:
+        """A line of chat: recorded unconditionally on the fleet and every bot, then
+        dispatched to talkers in ``talker`` mode (or the active team coordinator for
+        in-match teammate callouts). A stop line always cancels authorized bots even
+        when chat is handled externally or without a talker."""
+        from mclab.companion_talker import is_stop_phrase, mentions
+
+        text = str(text)
+        channel = channel or ("ask" if actor.source == "command" else "public")
+        members = self._snapshot()
+        speaker_team = self.team_board.team_of(actor.name)
+        mentioned = [m.id for m in members if mentions(text, m.name)]
+        named = list(mentioned)
+        group_call = not named and len(members) > 1 and is_group_address(text)
+        if group_call:
+            # A teamed speaker's "team"/"everyone" is for their own side only.
+            named = [
+                m.id
+                for m in members
+                if speaker_team is None or self.team_board.same_team(actor.name, m.name)
+            ]
+        named_set = set(named)
+        # A teamed group call with no bot on the speaker's side engages nobody, not
+        # the fleet's first bot (which may be an enemy).
+        first = members[0].id if members and not group_call else None
+        if speaker_team is not None:
+            self.team_board.record_message(
+                speaker_team, actor.name or actor.source, text, channel=channel
+            )
+        self._emit_fleet(
+            "chat_in",
+            {
+                "actor": actor.to_dict(),
+                "text": text,
+                "channel": channel,
+                "addressed": named,
+                **({"team": speaker_team} if speaker_team else {}),
+            },
+        )
+        coordinator_handled = False
+        # The coordinator takes group calls and un-addressed teammate callouts; a line
+        # naming bots goes to those bots' talkers.
+        if (
+            speaker_team is not None
+            and not mentioned
+            and self._coordinator is not None
+            and hasattr(self._coordinator, "on_team_chat")
+            and not any(is_stop_phrase(text, m.name) for m in members)
+        ):
+            try:
+                coordinator_handled = bool(
+                    self._coordinator.on_team_chat(speaker_team, actor, text)
+                )
+            except Exception:  # noqa: BLE001
+                log.exception("coordinator on_team_chat failed")
+
+        multi_engaged: list[Member] = []
+        for member in members:
+            engaged = member.id in named_set if named_set else member.id == first
+            try:
+                member.host.note(
+                    "chat_in",
+                    {
+                        "actor": actor.to_dict(),
+                        "text": text,
+                        "channel": channel,
+                        "addressed": engaged,
+                        **({"team": speaker_team} if speaker_team else {}),
+                    },
+                )
+            except Exception:  # noqa: BLE001
+                log.exception("recording chat_in on %s failed", member.id)
+            talker = member.talker
+            if (
+                coordinator_handled
+                and speaker_team is not None
+                and self.team_board.same_team(actor.name, member.name)
+            ):
+                if talker is not None and hasattr(talker, "observe_room"):
+                    try:
+                        talker.observe_room(
+                            actor.name or actor.source, text, channel="team"
+                        )
+                    except Exception:  # noqa: BLE001
+                        pass
+                continue
+            if member.chat_mode == "talker" and talker is not None:
+                if (
+                    engaged
+                    and len(named_set) > 1
+                    and not is_stop_phrase(text, member.name)
+                ):
+                    multi_engaged.append(member)
+                else:
+                    self._dispatch_talker(member, actor, text, engaged=engaged)
+                continue
+            # External or silent mode: deterministic stop still protects the bot.
+            if is_stop_phrase(text, member.name) and authorized(actor):
+                try:
+                    member.host.call("stop", {}, actor)
+                except Exception:  # noqa: BLE001
+                    log.exception("deterministic stop for %s failed", member.id)
+
+        if multi_engaged:
+            has_async_talker = any(
+                callable(getattr(m.talker, "wait_idle", None)) for m in multi_engaged
+            )
+            if has_async_talker:
+                threading.Thread(
+                    target=self._handoff_multi_talkers,
+                    args=(multi_engaged, actor, text),
+                    name="fleet-multi-talker",
+                    daemon=True,
+                ).start()
+            else:
+                for member in multi_engaged:
+                    self._dispatch_talker(member, actor, text, engaged=True)
 
 
 __all__ = [

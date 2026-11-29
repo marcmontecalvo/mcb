@@ -36,6 +36,7 @@ import sys
 from pathlib import Path
 
 from mclab import arena_hunt as ah
+from mclab import arena_roles
 from mclab import combat_trial as ct
 from mclab.arena import client as arena
 from mclab.arena import world
@@ -119,6 +120,19 @@ def _parser() -> argparse.ArgumentParser:
         "or 'keep' for what each carries",
     )
     parser.add_argument(
+        "--role",
+        action="append",
+        default=[],
+        metavar="NAME=ROLE",
+        help=f"a player's squad role ({', '.join(arena_roles.ROLES)}): it gets that "
+        "role's kit instead of --kit, and its squad plays the role",
+    )
+    parser.add_argument(
+        "--role-kits",
+        default=arena_roles.DEFAULT_PRESET,
+        help="the role kits: a preset in arenas/kits/ or a file",
+    )
+    parser.add_argument(
         "--tier",
         default=ct.DEFAULT_TIER,
         help=f"the kit's sword, axe and spear material ({', '.join(ct.WEAPON_TIERS)})",
@@ -146,6 +160,21 @@ def _parser() -> argparse.ArgumentParser:
         type=int,
         default=None,
         help="countdown ticks before a reserved respawn returns on a team pad",
+    )
+    parser.add_argument(
+        "--solo",
+        action="append",
+        default=[],
+        metavar="TEAM",
+        help="a team whose bots play as individuals: no squad rules, no coordinator "
+        f"(the control arm of an A/B); without --team the one team is {ah.COOP_TEAM}",
+    )
+    parser.add_argument(
+        "--captain",
+        choices=sorted(ah.CAPTAIN_MODES),
+        default=None,
+        help="on: the team's LLM captain steers the bots (talker chat mode); off: "
+        "it leaves them to the squad's rules; unset: the chat modes stay as they are",
     )
     parser.add_argument(
         "--timeout", type=float, default=600.0, help="seconds per match"
@@ -250,6 +279,15 @@ def main(argv=None) -> int:
             respawn_mode != "elimination" or respawn_delay is not None
         ):
             parser.error("respawns belong to --mode teams")
+        roles = arena_roles.parse_roles(args.role)
+        player_kits = (
+            arena_roles.player_kits(roles, arena_roles.load_role_kits(args.role_kits))
+            if roles
+            else None
+        )
+        unknown = [s for s in args.solo if s not in (teams or {ah.COOP_TEAM: ()})]
+        if unknown:
+            parser.error(f"--solo names {unknown[0]}, which is not a team")
     except (ValueError, OSError, arena.ArenaError) as error:
         parser.error(str(error))
     people = ah.roster(participants, teams)
@@ -292,6 +330,10 @@ def main(argv=None) -> int:
         respawn_delay_ticks=respawn_delay,
         team_mobs=team_mobs,
         team_mob_kits=team_mob_kits,
+        solo=args.solo,
+        player_kits=player_kits,
+        roles=roles or None,
+        captain=args.captain,
     )
     record = json.loads(path.read_text(encoding="utf-8"))
     print(json.dumps(record["summary"]))

@@ -253,3 +253,55 @@ def test_each_companion_keeps_its_own_world_memory(tmp_path, monkeypatch):
     assert first.path.parent == tmp_path / "memory"
     assert second.path.parent == tmp_path / "memory" / "mcbot2"
     assert first.path != second.path and second.path.parent.is_dir()
+
+
+def test_recall_builds_only_the_cells_it_returns(tmp_path, monkeypatch):
+    # Arena series 20261129T003008Z: the first recall after a restart decoded 32
+    # whole sections (131,072 deep-copied records) to keep the nearest 4,096; four
+    # bots at once held the admission lane 5.6 s and every map ended in a gap.
+    from mclab import section_codec
+
+    archive = world_archive(level(tmp_path, 7), Awareness(), tmp_path / "memory")
+    stored = [(x, 0, z) for x in range(16) for z in range(16)]
+    archive.write(observation(*stored)["visible_blocks"])
+    built = []
+    original = section_codec.build_cell
+
+    def counting(*args):
+        built.append(args)
+        return original(*args)
+
+    monkeypatch.setattr(section_codec, "build_cell", counting)
+
+    cells = archive.recall((0, 0, 0), 64, 16, limit=5)
+
+    assert [c["position"] for c in cells] == [
+        [0, 0, 0],
+        [0, 0, 1],
+        [1, 0, 0],
+        [1, 0, 1],
+        [0, 0, 2],
+    ]
+    assert len(built) == 5
+    assert cells[0]["block"]
+
+
+def test_section_rows_and_build_cell_agree_with_decode_section():
+    from mclab.section_codec import (
+        build_cell,
+        decode_section,
+        encode_section,
+        section_rows,
+    )
+
+    cells = [
+        {"position": [17, 3, 40], "block": "minecraft:stone", "properties": {"a": 1}},
+        {"position": [16, 0, 32], "block": "minecraft:air", "observed_tick": 3},
+    ]
+    key, payload = (1, 0, 2), encode_section(cells)
+
+    rebuilt = [build_cell(*row) for row in section_rows(key, payload)]
+
+    assert rebuilt == decode_section(key, payload)
+    rebuilt[1]["properties"]["a"] = 2  # each record owns its nested facts
+    assert decode_section(key, payload)[1]["properties"] == {"a": 1}

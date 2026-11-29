@@ -181,6 +181,10 @@ def hunt(
     bot: str | None = None,
     held: int | None = None,
     stuck: frozenset[str] | set[str] = frozenset(),
+    *,
+    directive=None,
+    team_claims=None,
+    weights=None,
 ):
     """The foe to fight now (a ``Victim``), WAITING, NO_MATCH, or how the match ended
     (won, lost, stopped). Every live wave mob counts, wherever it is in the arena
@@ -190,7 +194,11 @@ def hunt(
     than the status); ``seen`` is then only how the job reports it, since the
     fight op tracks a foe in reach by uuid either way. ``held``: ticks since
     ``chosen`` was picked (None: no record); ``stuck``: the foes the bot found no
-    way to, for now (``companion_pursuit``): see ``_threat``."""
+    way to, for now (``companion_pursuit``): see ``_threat``.
+    ``directive``: optional active ``TacticDirective`` (focus, protect, split, hold,
+    flank, regroup, kite, auto). ``team_claims``: optional ``{teammate: target_uuid}``
+    for other bots on the same team. ``weights``: optional ``{foe uuid: weight}``
+    from the squad's rules (``companion_squad.plan``)."""
     match = status.get("match")
     if not isinstance(match, dict) or match.get("mode") not in MODES:
         return NO_MATCH
@@ -202,7 +210,17 @@ def hunt(
     if not mobs:
         return WAITING
     here = _position({"position": (state.get("body") or {}).get("position")})
-    pick = _threat(mobs, here, chosen, held, frozenset(stuck))
+    pick = _threat(
+        mobs,
+        here,
+        chosen,
+        held,
+        frozenset(stuck),
+        match=match,
+        directive=directive,
+        team_claims=team_claims,
+        weights=weights,
+    )
     sighted = _nearest(
         state.get("visible_entities") or (),
         here,
@@ -235,7 +253,90 @@ THREAT = {"minecraft:evoker": 3.0, "minecraft:witch": 2.5}
 HOLD_TICKS = 40  # two seconds: a fresh pick is not weighed against the others
 PRESS_GAP = 4.5  # an enemy this near is in the body's face
 KEEP_FAR = 6.0  # the chosen one is farther than this: the one pressing in comes first
+MELEE_PRESS = 3.0  # a hand-to-hand mob this near is hitting the bot (FightLogic.PRESS)
 SWITCH_RATIO = 0.5  # as near as half the chosen one's distance is "much nearer"
+# A target an order calls weighs like a caster: its distance is divided by this. More
+# than the squad's own call (companion_squad.FOCUS_WEIGHT), so an order outweighs it.
+FOCUS_WEIGHT = 2.5
+SPLIT_CLAIM_PENALTY = 1.8  # per teammate already targeting a foe in split mode
+HOLD_ENGAGE_RADIUS = 16.0  # hold mode prefers enemies within this distance of anchor
+
+
+def ally_position(
+    match: dict | None, ally_name: str | None
+) -> tuple[float, float, float] | None:
+    """Live position of a named teammate in ``match['participants']``, or None."""
+    if not isinstance(match, dict) or not ally_name:
+        return None
+    wanted = ally_name.lower()
+    for p in match.get("participants") or ():
+        if (
+            isinstance(p, dict)
+            and p.get("alive")
+            and str(p.get("name", "")).lower() == wanted
+        ):
+            return _position(p)
+    return None
+
+
+def teammate_positions(
+    match: dict | None, bot: str | None
+) -> list[tuple[float, float, float]]:
+    """Live positions of teammates on the same side as ``bot``."""
+    if not isinstance(match, dict) or not bot:
+        return []
+    people = match.get("participants") or ()
+    lower = bot.lower()
+    me = next(
+        (
+            p
+            for p in people
+            if isinstance(p, dict) and str(p.get("name", "")).lower() == lower
+        ),
+        None,
+    )
+    mode = match.get("mode")
+    side = (me or {}).get("team")
+    out: list[tuple[float, float, float]] = []
+    for p in people:
+        if not isinstance(p, dict) or not p.get("alive"):
+            continue
+        if str(p.get("name", "")).lower() == lower:
+            continue
+        if mode == "teams" and (not side or p.get("team") != side):
+            continue
+        if (at := _position(p)) is not None:
+            out.append(at)
+    return out
+
+
+def flank_goal(
+    target_pos: tuple[float, float, float],
+    here: tuple[float, float, float],
+    ally_positions: list[tuple[float, float, float]],
+    offset: float = 5.0,
+) -> tuple[int, int, int] | None:
+    """Compute a flank block cell opposite/perpendicular to teammates around target."""
+    if not ally_positions:
+        return None
+    cx = sum(p[0] for p in ally_positions) / len(ally_positions)
+    cz = sum(p[2] for p in ally_positions) / len(ally_positions)
+    dx = target_pos[0] - cx
+    dz = target_pos[2] - cz
+    norm = math.hypot(dx, dz)
+    if norm < 1e-3:
+        # Teammates are right on the target: step perpendicular to our vector
+        vx, vz = here[0] - target_pos[0], here[2] - target_pos[2]
+        vnorm = math.hypot(vx, vz)
+        if vnorm < 1e-3:
+            return None
+        ux, uz = -vz / vnorm, vx / vnorm
+    else:
+        ux, uz = dx / norm, dz / norm
+    gx = math.floor(target_pos[0] + ux * offset)
+    gy = math.floor(target_pos[1])
+    gz = math.floor(target_pos[2] + uz * offset)
+    return (gx, gy, gz)
 
 
 def _threat(
@@ -244,24 +345,141 @@ def _threat(
     chosen: str | None,
     held: int | None = None,
     stuck: frozenset[str] = frozenset(),
+    *,
+    match: dict | None = None,
+    directive=None,
+    team_claims=None,
+    weights=None,
 ) -> Victim:
-    """The foe to fight: the least distance / THREAT weight. The one already chosen is
-    kept while it lives, unless a mob of greater weight comes out ahead; a chosen
-    player also gives way for the reasons above (a wave mob never does)."""
+    """The foe to fight: the least distance / weight. A foe's weight is its THREAT,
+    times FOCUS_WEIGHT where an order calls it (``directive``: focus, or flank with a
+    target), or the squad's own weight for it (``weights``: foe uuid -> weight, from
+    ``companion_squad``; under 1 a foe counts as farther), whichever is more.
+    Protect and hold measure from the ally or the anchor instead, split from the
+    ``team_claims``. Whatever steers the pick, an enemy player in the bot's face
+    comes first (``_guard``)."""
+    mode = getattr(directive, "mode", "auto") if directive is not None else "auto"
 
     def gap(row):
         return math.dist(_position(row), here) if here is not None else 0.0
 
-    def cost(row):
-        return gap(row) / THREAT.get(row.get("type"), 1.0)
+    def uuid(row):
+        return str(row.get("uuid"))
 
-    best = min(mobs, key=cost)
-    kept = next((m for m in mobs if str(m.get("uuid")) == chosen), None)
-    if kept is not None:
-        if THREAT.get(best.get("type"), 1.0) <= THREAT.get(kept.get("type"), 1.0):
-            best = _commit(kept, mobs, gap, cost, held, stuck)
-    uuid = str(best.get("uuid"))
-    return Victim(uuid, best["type"], _position(best), best.get("name"))
+    called = frozenset()
+    if mode in ("focus", "flank"):
+        called = _called(mobs, getattr(directive, "target", None)) - stuck
+
+    def weight(row):
+        # the squad's weight scales the foe either way (under 1: far from the
+        # squad, or claimed); an order's call is at least FOCUS_WEIGHT whatever it
+        squad_weight = 1.0
+        if weights and uuid(row) not in stuck:
+            squad_weight = float(weights.get(uuid(row), 1.0))
+        boost = max(FOCUS_WEIGHT if uuid(row) in called else 0.0, squad_weight)
+        return THREAT.get(row.get("type"), 1.0) * boost
+
+    open_mobs = [m for m in mobs if uuid(m) not in stuck] or mobs
+
+    def nearest_to(point, pool):
+        return min(
+            pool,
+            key=lambda row: math.dist(_position(row), point)
+            / THREAT.get(row.get("type"), 1.0),
+        )
+
+    # Protect: whichever foe is closest/most dangerous to the named ally
+    if mode == "protect" and getattr(directive, "ally", None):
+        ally_pos = ally_position(match, directive.ally)
+        if ally_pos is not None:
+            return _victim(_guard(nearest_to(ally_pos, open_mobs), mobs, gap))
+
+    # Hold: the foes closest to the hold anchor (within engage radius first)
+    if mode == "hold":
+        anchor = getattr(directive, "position", None) or ally_position(
+            match, getattr(directive, "ally", None)
+        )
+        if anchor is not None:
+            anchor_pt = tuple(float(v) for v in anchor)
+            in_ring = [
+                m
+                for m in open_mobs
+                if math.dist(_position(m), anchor_pt) <= HOLD_ENGAGE_RADIUS
+            ]
+            picked = nearest_to(anchor_pt, in_ring or open_mobs)
+            return _victim(_guard(picked, mobs, gap))
+
+    # Split: a foe costs more for each teammate already on it
+    claims: dict[str, int] = {}
+    if mode == "split" and team_claims:
+        for uid in team_claims.values():
+            if uid:
+                claims[str(uid)] = claims.get(str(uid), 0) + 1
+
+    def cost(row):
+        spread = SPLIT_CLAIM_PENALTY ** claims.get(uuid(row), 0)
+        return gap(row) / weight(row) * spread
+
+    best = min(open_mobs if claims else mobs, key=cost)
+    kept = next((m for m in mobs if uuid(m) == chosen), None)
+    # the chosen foe is left at once for one that weighs more (a caster, a call);
+    # for any other only by the commit rule
+    if kept is not None and not claims.get(uuid(kept)) and weight(best) <= weight(kept):
+        best = _commit(kept, mobs, gap, cost, held, stuck)
+    return _victim(_guard(best, mobs, gap))
+
+
+def _victim(row) -> Victim:
+    return Victim(str(row.get("uuid")), row["type"], _position(row), row.get("name"))
+
+
+def _called(mobs, target_spec: str | None) -> frozenset[str]:
+    """The uuids of the live foes an order's ``target`` names: a uuid, a player's
+    name, or a mob type (then every mob of it)."""
+    spec = (target_spec or "").strip()
+    if not spec:
+        return frozenset()
+    lower = spec.lower()
+    mob_id = lower if ":" in lower else f"minecraft:{lower}"
+    return frozenset(
+        str(m.get("uuid"))
+        for m in mobs
+        if str(m.get("uuid") or "") == spec
+        or str(m.get("name") or "").lower() == lower
+        or str(m.get("type") or "").lower() == mob_id
+    )
+
+
+def _guard(pick, mobs, gap):
+    """``pick``, or the foe in the bot's face that comes before it. No order, no
+    call and no caster turns the bot's back on what is hitting it:
+     - an enemy player within PRESS_GAP while ``pick`` is further than KEEP_FAR
+       (series 20261128T223508Z);
+     - a mob that fights hand to hand within MELEE_PRESS while ``pick`` is not that
+       near. The fight op answers a mob pressing in tick by tick, but only while
+       its target is further than KEEP_FAR (FightLogic.pick): an evoker shot from 5
+       blocks was kept, chosen until dead, with a vindicator on the bot (raid series
+       20261128T214146Z, six deaths of nine)."""
+    if gap(pick) <= MELEE_PRESS:
+        return pick
+    brutes = [
+        m
+        for m in mobs
+        if m is not pick
+        and m.get("type") != PLAYER
+        and m.get("type") not in combat.RANGED
+        and gap(m) <= MELEE_PRESS
+    ]
+    if brutes:
+        return min(brutes, key=gap)
+    if gap(pick) <= KEEP_FAR:
+        return pick
+    pressing = [
+        m
+        for m in mobs
+        if m is not pick and m.get("type") == PLAYER and gap(m) <= PRESS_GAP
+    ]
+    return min(pressing, key=gap) if pressing else pick
 
 
 def _commit(kept, mobs, gap, cost, held: int | None, stuck: frozenset[str]):

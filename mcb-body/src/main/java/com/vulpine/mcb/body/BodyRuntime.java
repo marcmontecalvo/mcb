@@ -1281,17 +1281,43 @@ public final class BodyRuntime implements AutoCloseable {
         }
         updatePolicySnapshot();
         if (body != null && traceEnabled) emit("phase", "fabric_end_observation", Map.of());
-        var status = new LinkedHashMap<String,Object>(Map.of("schema_version", 1, "launch_id", launchId,
+        publishSnapshot();
+    }
+
+    /** Publishes both /policy and /state snapshots (used before binding a newly spawned engine). */
+    void publishState() {
+        updatePolicySnapshot();
+        publishSnapshot();
+    }
+
+    private void publishSnapshot() {
+        snapshot = statusSnapshot(launchId, runId, episodeId, bodyId, server.getTickCount(), readyState,
+                body == null ? Map.of() : body.observe(), received,
+                policySnapshot.getOrDefault("visible_entities", List.of()), awarenessState(), routeStatus(),
+                stepMotor == null ? Map.of("state", "idle") : stepMotor.status(),
+                gapMotor == null ? Map.of("state", "idle") : gapMotor.status(),
+                reflexMotor == null ? Map.of("state", "idle") : reflexMotor.status());
+    }
+
+    static boolean snapshotReady(Map<?, ?> map) {
+        return map != null && !map.isEmpty() && !Map.of("state", "idle").equals(map);
+    }
+
+    static Map<String, Object> statusSnapshot(
+            String launchId, String runId, String episodeId, String bodyId, int tick, String state,
+            Map<String, Object> body, long received, Object visibleEntities, Map<String, Object> awareness,
+            Map<String, Object> routeFollower, Map<String, Object> stepFollower,
+            Map<String, Object> gapFollower, Map<String, Object> reflexFollower) {
+        var status = new LinkedHashMap<String, Object>(Map.of("schema_version", 1, "launch_id", launchId,
                 "run_id", runId, "episode_id", episodeId, "body_id", bodyId,
-                "tick", server.getTickCount(), "state", readyState,
-                "body", body == null ? Map.of() : body.observe(), "requests_received", received));
-        status.put("visible_entities",policySnapshot.getOrDefault("visible_entities",List.of())); // small: lets Python skip /policy
-        status.put("awareness",awarenessState());
-        status.put("route_follower",routeStatus());
-        status.put("step_follower",stepMotor==null?Map.of("state","idle"):stepMotor.status());
-        status.put("gap_follower",gapMotor==null?Map.of("state","idle"):gapMotor.status());
-        status.put("reflex_follower",reflexMotor==null?Map.of("state","idle"):reflexMotor.status());
-        snapshot=Map.copyOf(status);
+                "tick", tick, "state", state, "body", body, "requests_received", received));
+        status.put("visible_entities", visibleEntities); // small: lets Python skip /policy
+        status.put("awareness", awareness);
+        status.put("route_follower", routeFollower);
+        status.put("step_follower", stepFollower);
+        status.put("gap_follower", gapFollower);
+        status.put("reflex_follower", reflexFollower);
+        return Map.copyOf(status);
     }
 
     private boolean streaming() {

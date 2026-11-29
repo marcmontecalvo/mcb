@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.LongFunction;
 
 /**
  * The bridge's event ring, one ring per body plus one for events no body owns (arena, chat, commands), all numbered
@@ -36,15 +37,20 @@ final class EventLog<E> {
 
     synchronized long latest() { return sequence; }
 
-    /** The next sequence number; the event carries it, so it is taken before the event is built. */
-    synchronized long reserve() { return ++sequence; }
-
-    /** Appends to {@code scope}'s ring (a body id), or to the shared ring when {@code scope} is null. */
-    synchronized void add(String scope, long number, int tick, E event) {
+    /**
+     * Atomically allocates the next sequence number, constructs the event, and appends it to {@code scope}'s ring
+     * (or to the shared ring when {@code scope} is null). Because {@link #batch} holds the same lock, no reader can
+     * observe {@code latest >= number} before the event is in its ring.
+     */
+    synchronized long append(String scope, int tick, LongFunction<E> factory) {
+        long number = sequence + 1;
+        E event = factory.apply(number);
+        sequence = number;
         var ring = rings.computeIfAbsent(scope == null ? SHARED : scope, key -> new Ring<>());
         if (ring.items.size() >= capacity) ring.evicted = ring.items.removeFirst().sequence();
         ring.items.addLast(new Item<>(number, event));
         ring.lastTick = tick;
+        return number;
     }
 
     /** Events after {@code after} for {@code body} (and the shared ones); every ring's when {@code body} is null. */

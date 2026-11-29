@@ -43,6 +43,7 @@ from mclab.companion_intents import (
 from mclab.companion_protocol import EVENT_TYPES, TERMINAL_STATES, HostError
 from mclab.companion_session import Defend, JobCancelled, JobFailed
 from mclab.companion_status import STALL_SECONDS
+from mclab.companion_team import DEFAULT_DIRECTIVE, TacticDirective
 from mclab.progress_watch import BodyDied
 
 log = logging.getLogger(__name__)
@@ -93,6 +94,7 @@ class Host:
         self._cancel_raised = False
         self._events: deque[dict] = deque(maxlen=event_limit)
         self._seq = 0
+        self._listeners: list = []
         self._progress_at: dict[str, tuple[float, float]] = {}  # id -> (update, event)
         self._snapshot: dict = {}
         self._snap_at = -math.inf
@@ -110,8 +112,49 @@ class Host:
         self._defending: str | None = None  # the reason, while a defence runs
         self._defense_cancel = False  # a stop with no job ends the defence
         self._rest_until = -math.inf  # monotonic: the guard rests after a stop
+        self._directive: TacticDirective = DEFAULT_DIRECTIVE
+        self._team_board = None
+        self._team_say_fn = None
+        self._team_status_fn = None
         self._session = None
         self._thread: threading.Thread | None = None
+
+    def attach_team(self, board, *, team_say=None, team_status=None) -> None:
+        """Bind fleet team blackboard and team_say / team_status callbacks."""
+        with self._cond:
+            self._team_board = board
+            self._team_say_fn = team_say
+            self._team_status_fn = team_status
+            session = self._session
+        if session is not None:
+            session.team_board = board
+            session.bot_id = self.bot.get("id")
+
+    def directive(self, now: float | None = None) -> TacticDirective:
+        current = self.clock() if now is None else now
+        with self._cond:
+            if not self._directive.active(current):
+                self._directive = DEFAULT_DIRECTIVE
+            return self._directive
+
+    def set_directive(self, directive: TacticDirective | None) -> dict:
+        value = DEFAULT_DIRECTIVE if directive is None else directive
+        now = self.clock()
+        with self._cond:
+            self._directive = value
+            session = self._session
+            snap = value.to_dict(now)
+            self._emit_locked("tactic", snap)
+        if session is not None and hasattr(session, "set_directive"):
+            session.set_directive(value)
+        return snap
+
+    def say_raw(self, text: str, to: str | None = None) -> None:
+        """Speak in Minecraft without emitting a public chat_out mirror event."""
+        session = self._session
+        if session is None:
+            raise HostError("The bot is not in the world right now")
+        session.say(text, to)
 
     # --- lifecycle --------------------------------------------------------------------
     def start(self) -> None:
@@ -199,16 +242,49 @@ class Host:
             job = self._jobs.get(job_id)
             return copy.deepcopy(job) if job is not None else None
 
-    def events(self, after: int = 0, wait: float = 0.0) -> dict:
+    def subscribe(self, callback):
+        """Register ``callback(event)`` for every emitted event; returns unsubscribe."""
+        with self._cond:
+            self._listeners.append(callback)
+
+        def unsubscribe():
+            with self._cond:
+                try:
+                    self._listeners.remove(callback)
+                except ValueError:
+                    pass
+
+        return unsubscribe
+
+    def events(
+        self,
+        after: int = 0,
+        wait: float = 0.0,
+        *,
+        types=None,
+        limit: int | None = None,
+    ) -> dict:
         wait = max(0.0, min(float(wait), MAX_WAIT_S))
+        type_set = frozenset(types) if types is not None else None
+
+        def matching():
+            return [
+                e
+                for e in self._events
+                if e["seq"] > after and (type_set is None or e["type"] in type_set)
+            ]
+
         with self._cond:
             if wait > 0:
                 self._cond.wait_for(
-                    lambda: self._seq > after or self._stopping.is_set(), timeout=wait
+                    lambda: bool(matching()) or self._stopping.is_set(), timeout=wait
                 )
+            found = matching()
+            if limit is not None and limit > 0:
+                found = found[-int(limit) :]
             return {
                 "latest": self._seq,
-                "events": [copy.deepcopy(e) for e in self._events if e["seq"] > after],
+                "events": [copy.deepcopy(e) for e in found],
             }
 
     def trial(self, spec) -> dict:
@@ -243,6 +319,7 @@ class Host:
                     # seconds the guard still rests after a stop ended a fight
                     "resting": round(max(0.0, self._rest_until - time.monotonic()), 1),
                 },
+                "tactic": self.directive().to_dict(self.clock()),
             }
             value["explanation"] = self._explain(value, job)
         return value
@@ -253,6 +330,29 @@ class Host:
             return self.status()
         if intent == "say":
             return self._say(args["text"], args["to"])
+        if intent == "team_say":
+            if self._team_say_fn is not None:
+                return self._team_say_fn(args["text"])
+            return self._say(args["text"], None)
+        if intent == "team_status":
+            if self._team_status_fn is not None:
+                return self._team_status_fn()
+            return {
+                "team": None,
+                "arena": None,
+                "mode": None,
+                "members": [],
+                "plan": None,
+                "bot_states": {},
+                "recent_messages": [],
+            }
+        if intent == "tactic":
+            if not args:
+                return {"tactic": self.directive().to_dict(self.clock())}
+            directive = TacticDirective.from_args(
+                args, issued_by=actor.name or actor.source, now=self.clock()
+            )
+            return {"tactic": self.set_directive(directive)}
         if intent == "list_places":
             return {"places": self._on_worker(lambda s: s.list_places())}
         if intent == "remember_place":
@@ -388,10 +488,22 @@ class Host:
 
     def _emit_locked(self, kind: str, data: dict) -> None:
         self._seq += 1
-        self._events.append(
-            {"seq": self._seq, "at": self.clock(), "type": kind, "data": data}
-        )
+        event = {
+            "seq": self._seq,
+            "at": self.clock(),
+            "type": kind,
+            "data": data,
+            "bot": self.bot.get("id"),
+            "bot_name": self.bot.get("name"),
+        }
+        self._events.append(event)
+        listeners = list(self._listeners)
         self._cond.notify_all()
+        for callback in listeners:
+            try:
+                callback(copy.deepcopy(event))
+            except Exception:  # noqa: BLE001 - a subscriber never breaks the host
+                log.exception("event listener failed for %s", kind)
 
     def _finish_locked(self, job, state, *, result=None, error=None) -> None:
         job.update(state=state, finished_at=self.clock(), result=result, error=error)
@@ -650,6 +762,10 @@ class Host:
         try:
             session = self._factory()
             session.poll_hook = self._on_poll
+            session.team_board = self._team_board
+            session.bot_id = self.bot.get("id")
+            if hasattr(session, "set_directive"):
+                session.set_directive(self.directive())
             session.start()
         except Exception as error:  # noqa: BLE001 - retried with backoff
             log.exception("companion session did not start")
@@ -657,7 +773,15 @@ class Host:
             if session is not None:
                 self._close(session, despawn=False)
             return False
-        self._session = session
+        with self._cond:
+            # What came while it joined the server: the fleet attaches its board
+            # right after it builds a member, and an order may land before the first
+            # look. From here attach_team and set_directive reach the session itself.
+            self._session = session
+            session.team_board = self._team_board
+            directive = self._directive
+        if hasattr(session, "set_directive"):
+            session.set_directive(directive)
         self._session_event("ready")
         self._publish(session.snapshot())
         return True
@@ -934,7 +1058,8 @@ def member_factory(settings, runtime, world_spawn, *, root=None):
             ),
             bot=bot,
         )
-        member = Member(fleet_id, bot, host)
+        mode = bot.get("chat_mode") or "talker"
+        member = Member(fleet_id, bot, host, chat_mode=mode)
         host.start()
         try:
             from mclab import companion_talker, paths
@@ -967,6 +1092,14 @@ def _start_adapters(fleet, settings, token, runtime, *, on_shutdown=None):
     from mclab.companion_session import write_atomic
 
     stops = []
+    try:
+        from mclab import companion_coordinator
+
+        coord = companion_coordinator.start_for_fleet(fleet, bot=load_bot(settings))
+        if coord is not None:
+            stops.append(coord.stop)
+    except Exception:  # noqa: BLE001 - the host still plays without it
+        log.exception("team coordinator not started")
     try:
         from mclab import companion_api
 
@@ -1006,6 +1139,8 @@ def _start_adapters(fleet, settings, token, runtime, *, on_shutdown=None):
             lobby = arena_lobby.default_lobby(
                 fleet=fleet, runtime_dir=runtime, on_launch=launcher
             )
+            if lobby.new_server(_server_launch_id()):
+                log.info("arena server rebooted: the lobby starts over")
             publisher = _lobby_publisher(lobby, fleet, _lobby_board)
             ingress = companion_ingress.Ingress(
                 fleet,
@@ -1064,6 +1199,19 @@ def _refresh_lobby(
         return True
     log.warning("the lobby could not be brought up to date")
     return False
+
+
+def _server_launch_id(state_path=None) -> str | None:
+    """The running server's launch id from the supervisor's record, or None. A new
+    id means the server rebooted (the lobby starts over); a host restarted by the
+    same supervisor sees the same id."""
+    from mclab import paths
+
+    try:
+        launch = paths.read_json(state_path or paths.INSTANCE.state).get("launch_id")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return str(launch) if launch else None
 
 
 def _lobby_publisher(lobby, fleet, board, *, client_factory=None, players=None):

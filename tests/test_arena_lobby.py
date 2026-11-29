@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from mclab import arena_lobby as lobby_module
 from mclab.arena import designs, world
 from mclab.arena_lobby import (
     ArenaLobby,
@@ -276,6 +277,79 @@ def test_bot_provisioning_tracks_requested_vs_connected_and_failures(tmp_path):
     snap = lobby.snapshot()
     assert snap["bots_ready"] is True
     assert all(b["status"] == "connected" for b in snap["bots"].values())
+
+
+def test_a_lobby_bot_missing_from_the_fleet_is_spawned_again(tmp_path):
+    # the companion host restarted: the lobby still seats its bots, the new fleet
+    # has none of them, and the start must not wait for them forever
+    fleet = FakeFleet()
+    lobby, _, clock = make_lobby(tmp_path, fleet=fleet)
+    lobby.join("Alice", "red")
+    lobby.add_bot("Alice", "blue")
+    lobby.add_bot("Alice", "red")
+    lobby.join("Bob", "blue")
+    assert set(fleet.running) == {"default", "mcbot2"}
+    fleet.running.clear()  # the host restarted
+    fleet.added.clear()
+    fleet.instant = False
+    lobby.sync_bots()
+    assert sorted(fleet.added) == ["default", "mcbot2"]  # spawned again
+    assert {b["status"] for b in lobby.snapshot()["bots"].values()} == {"connecting"}
+    lobby.sync_bots()
+    assert len(fleet.added) == 2  # spawning, not spawned twice
+    fleet.mark_ready("default")
+    fleet.mark_ready("mcbot2")
+    lobby.sync_bots()
+    snap = lobby.snapshot()
+    assert snap["bots_ready"] is True
+    lobby.ready("Alice", seen_revision=snap["revision"])
+    lobby.ready("Bob", seen_revision=snap["revision"])
+    assert lobby.snapshot()["phase"] == "countdown"
+
+
+def test_a_bot_that_cannot_be_spawned_again_is_retried_later_not_stranded(tmp_path):
+    fleet = FakeFleet()
+    lobby, _, clock = make_lobby(tmp_path, fleet=fleet)
+    lobby.join("Alice", "red")
+    lobby.add_bot("Alice", "blue")
+    fleet.running.clear()
+    fleet.added.clear()
+    fleet.fail_ids.add("default")  # the host is still starting
+    lobby.sync_bots()
+    assert fleet.added == ["default"]
+    slot = lobby.snapshot()["bots"]["default"]
+    assert slot["status"] == "connecting" and "spawn failed" in slot["error"]
+    lobby.sync_bots()
+    assert fleet.added == ["default"]  # not hammered every sync
+    fleet.fail_ids.clear()
+    clock.advance(lobby_module.BOT_RESPAWN_S + 1)
+    lobby.sync_bots()
+    assert fleet.added == ["default", "default"]
+    assert lobby.snapshot()["bots"]["default"]["status"] == "connected"
+
+
+def test_a_new_server_launch_starts_a_fresh_lobby(tmp_path):
+    lobby, fleet, _ = make_lobby(tmp_path)
+    assert lobby.new_server("launch-1") is True  # the first launch it has seen
+    lobby.join("Alice", "red")
+    lobby.add_bot("Alice", "blue")
+    lobby.add_mob_group("Alice", "red", "minecraft:creeper", 3)
+    lobby.set_mode("Alice", "waves")
+    before = lobby.snapshot()["revision"]
+    # the companion host restarted under the same server: the lobby stays
+    assert lobby.new_server("launch-1") is False
+    assert lobby.snapshot()["teams"]["red"]["humans"] == ["Alice"]
+    # the server rebooted: settings, teams, bots and mobs start over
+    assert lobby.new_server("launch-2") is True
+    snap = lobby.snapshot()
+    assert not any(t["humans"] for t in snap["teams"].values())
+    assert snap["bots"] == {} and snap["mob_groups"] == []
+    assert snap["host"] is None and snap["mode"] == "teams" and snap["phase"] == "open"
+    assert snap["revision"] > before  # revisions never go back
+    assert "restarted" in snap["last_change_reason"]
+    again = ArenaLobby.load(state_path=tmp_path / "arena-lobby.json", fleet=fleet)
+    assert again.new_server("launch-2") is False  # saved with the launch
+    assert lobby.new_server(None) is False  # no launch id known: leave it
 
 
 def test_bot_rename_move_remove_uses_bot_names_and_invalidates_revision(tmp_path):
@@ -1262,6 +1336,145 @@ def test_make_arena_launcher_runs_match_forwards_respawns_and_completes_recap(tm
     assert boards and boards[-1][0] == "lobby" and "Recap" in boards[-1][1]
 
 
+def _launcher_lobby(tmp_path, runs):
+    """A lobby whose launcher 'plays' a match that ends with ``runs``; returns the
+    lobby, its clock and the run_series calls."""
+    from mclab import arena_lobby
+
+    record_file = tmp_path / "record.json"
+    record_file.write_text(json.dumps({"runs": runs}), encoding="utf-8")
+    calls: list[dict] = []
+
+    def fake_run_series(api, admin, name, waves, **kwargs):
+        calls.append(kwargs)
+        return record_file
+
+    holder: dict[str, ArenaLobby] = {}
+    launcher = arena_lobby.make_arena_launcher(
+        runtime_dir=tmp_path,
+        lobby_getter=lambda: holder["lobby"],
+        prepare_fn=lambda admin, arena_name, *, echo: {"spawn": [0, 102, 0]},
+        run_series_fn=fake_run_series,
+        admin_factory=lambda: type("A", (), {"require_protocol": lambda self: {}})(),
+        api_factory=lambda: object(),
+        async_launch=False,
+    )
+    lobby, _, clock = make_lobby(tmp_path, on_launch=launcher)
+    holder["lobby"] = lobby
+    return lobby, clock, calls
+
+
+def _start(lobby, clock, *people):
+    rev = lobby.snapshot()["revision"]
+    for who in people:
+        lobby.ready(who, seen_revision=rev)
+    clock.advance(6.0)
+    return lobby.tick()
+
+
+def test_the_launcher_sends_respawns_only_to_team_battle(tmp_path):
+    lobby, clock, calls = _launcher_lobby(tmp_path, [{"outcome": "won"}])
+    lobby.join("Alice", "red")
+    lobby.add_bot("Alice", "blue")
+    lobby.set_respawns("Alice", "team", 2)
+    lobby.set_mode("Alice", "race")
+    assert _start(lobby, clock, "Alice") is not None
+    (call,) = calls
+    assert call["mode"] == "race"
+    assert (call["respawn_mode"], call["respawn_count"]) == ("elimination", 0)
+    assert lobby.snapshot()["respawn_mode"] == "team"  # kept for Team Battle
+
+
+@pytest.mark.parametrize("outcome", ["not_started", "refused", "error"])
+def test_a_match_that_never_started_goes_back_to_open_and_says_why(tmp_path, outcome):
+    lobby, clock, _ = _launcher_lobby(
+        tmp_path, [{"outcome": outcome, "error": "the arena was busy"}]
+    )
+    lobby.join("Alice", "red")
+    lobby.join("Bob", "blue")
+    _start(lobby, clock, "Alice", "Bob")
+    snap = lobby.snapshot()
+    assert snap["phase"] == "open" and snap["last_recap"] is None
+    assert snap["last_start_error"] == "the arena was busy"
+    assert "the arena was busy" in snap["last_change_reason"]
+
+
+def test_a_start_error_is_cleared_by_the_next_countdown_and_a_finished_match(
+    tmp_path,
+):
+    lobby, _, clock = make_lobby(tmp_path)
+    lobby.join("Alice", "red")
+    lobby.join("Bob", "blue")
+    lobby.fail_match("boom")
+    assert lobby.snapshot()["last_start_error"] == "boom"
+    _start(lobby, clock, "Alice", "Bob")
+    assert lobby.snapshot()["last_start_error"] is None
+    lobby.fail_match("boom")
+    lobby.complete_match({"winner": "red"})
+    assert lobby.snapshot()["last_start_error"] is None
+
+
+def test_allied_mobs_only_count_as_team_members_in_team_battle(tmp_path):
+    lobby, _, _ = make_lobby(tmp_path)
+    lobby.join("Alice", "red")
+    lobby.set_allow_uneven("Alice", True)
+    lobby.add_mob_group("Alice", "blue", "zombie", 2)
+    assert not [
+        r for r in lobby.snapshot()["blocking_reasons"] if "at least 2 teams" in r
+    ]
+    lobby.set_mode("Alice", "race")
+    reasons = lobby.snapshot()["blocking_reasons"]
+    assert [r for r in reasons if "at least 2 teams" in r]
+    assert not [r for r in reasons if "mob" in r.lower()]
+
+
+def test_a_kit_per_team_needs_a_kit_for_each_team_in_play(tmp_path):
+    lobby, _, _ = make_lobby(tmp_path)
+    lobby.join("Alice", "red")
+    lobby.join("Bob", "blue")
+    lobby.set_kit_mode("Alice", "per_team")
+    lobby.set_kit("Alice", "archer", team="red")
+    reasons = lobby.snapshot()["blocking_reasons"]
+    assert "Pick a kit for the Blue Team." in reasons
+    assert not [r for r in reasons if "Red Team" in r]
+    lobby.set_kit("Alice", "random", team="blue")
+    assert not [r for r in lobby.snapshot()["blocking_reasons"] if "kit" in r]
+
+
+def test_apply_settings_sets_each_teams_kit_in_one_revision(tmp_path):
+    lobby, _, _ = make_lobby(tmp_path)
+    lobby.join("Alice", "red")
+    rev = lobby.snapshot()["revision"]
+    snap = lobby.apply_settings(
+        "Alice",
+        {"kit_mode": "per_team", "team_kit_red": "archer", "team_kit_blue": "random"},
+    )
+    assert snap["revision"] == rev + 1
+    assert snap["team_kits"] == {"red": "archer", "blue": "random"}
+    assert snap["kit_overrides"]["team:red"] == "archer"
+    with pytest.raises(LobbyError):
+        lobby.apply_settings("Alice", {"team_kit_red": "no_such_kit"})
+    with pytest.raises(LobbyError):
+        lobby.apply_settings("Alice", {"team_kit_purple": "archer"})
+    assert lobby.snapshot()["revision"] == rev + 1
+    unchanged = lobby.apply_settings("Alice", {"team_kit_red": "archer"})
+    assert unchanged["revision"] == rev + 1
+
+
+def test_an_empty_kit_pool_means_every_kit_and_the_old_default_becomes_it(tmp_path):
+    lobby, _, _ = make_lobby(tmp_path)
+    lobby.join("Alice", "red")
+    lobby.set_kit_pool("Alice", ["fighter"])
+    assert lobby.set_kit_pool("Alice", [])["kit_pool"] == []
+    state = json.loads((tmp_path / "arena-lobby.json").read_text(encoding="utf-8"))
+    state["kit_pool"] = ["fighter", "archer", "tank", "skirmisher"]  # before 2026-11
+    (tmp_path / "arena-lobby.json").write_text(json.dumps(state), encoding="utf-8")
+    again = ArenaLobby.load(
+        state_path=tmp_path / "arena-lobby.json", runtime_dir=tmp_path
+    )
+    assert again.snapshot()["kit_pool"] == []
+
+
 def test_make_arena_launcher_recovers_to_open_on_failure_and_attaches_on_launch(
     tmp_path,
 ):
@@ -1318,7 +1531,7 @@ def test_lobby_kit_modes_class_picker_and_host_tweak(tmp_path):
     lobby = arena_lobby_with_kits(tmp_path, kits_path, fleet=fleet)
     snap = lobby.snapshot()
     assert snap["kit_mode"] == "uniform"
-    assert snap["kit_pool"] == ["fighter", "archer", "tank", "skirmisher"]
+    assert snap["kit_pool"] == []  # every kit in the library
     assert snap["team_kits"] == {}
     assert snap["player_kits"] == {}
     assert snap["reroll_on_respawn"] is False

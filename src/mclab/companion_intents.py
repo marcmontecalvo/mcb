@@ -10,7 +10,11 @@ import math
 import re
 from dataclasses import asdict, dataclass
 
+from mclab.companion_team import MAX_TTL_S, TACTIC_MODES
+
 PLAYER = re.compile(r"[A-Za-z0-9_]{1,16}")
+TARGET_SPEC = re.compile(r"[A-Za-z0-9_:-]{1,64}")
+REASON_MAX = 160
 ITEM = re.compile(r"(?:minecraft:)?([a-z0-9_]{1,64})")
 # a registered arena's name (the mod's rule; mclab.arena.client.NAME)
 ARENA_NAME = re.compile(r"[a-z0-9][a-z0-9_-]{0,31}")
@@ -27,7 +31,7 @@ GROUP_WORDS = {
 }
 SAY_MAX = 256
 
-SOURCES = ("mcp", "api", "chat", "command")
+SOURCES = ("mcp", "api", "chat", "command", "bot")
 OPERATOR_SOURCES = frozenset({"mcp", "api"})
 
 
@@ -63,6 +67,61 @@ INTENTS = {
             "to": {"type": "string", "description": "player name; omit for everyone"},
         },
         ["text"],
+    ),
+    "team_say": (
+        "Send a short tactical callout or message ONLY to your teammates (whispers "
+        "human teammates and notifies sibling bots on your team without leaking to "
+        "enemy teams).",
+        {
+            "text": {"type": "string", "minLength": 1, "maxLength": SAY_MAX},
+        },
+        ["text"],
+    ),
+    "team_status": (
+        "Read your current team roster, teammates' live targets and directives, "
+        "active team strategy plan, and recent team messages.",
+        {},
+        [],
+    ),
+    "tactic": (
+        "Read or update this bot's live tactical directive WITHOUT cancelling its "
+        "running job (such as an arena match). Modes: auto (default), focus "
+        "(focus-fire target), protect (peel for ally), regroup (rally to ally or "
+        "x/y/z), split (spread onto unclaimed enemies), kite (prefer ranged bow/"
+        "trident), hold (hold ground near x/y/z or ally), flank (approach target "
+        "from an off-angle around teammates). No arguments: read current tactic.",
+        {
+            "mode": {"type": "string", "enum": list(TACTIC_MODES)},
+            "target": {
+                "type": "string",
+                "description": "enemy player name, mob type (e.g. witch) or uuid",
+            },
+            "ally": {
+                "type": "string",
+                "description": "teammate name for protect, regroup or hold",
+            },
+            **_xyz("anchor"),
+            "weapon": {
+                "type": "string",
+                "description": (
+                    "optional preferred held weapon id (e.g. bow, iron_sword)"
+                ),
+            },
+            "reason": {
+                "type": "string",
+                "maxLength": REASON_MAX,
+                "description": "short note explaining why",
+            },
+            "ttl_s": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": int(MAX_TTL_S),
+                "description": (
+                    "seconds before reverting to auto (default 25; 0 = until cleared)"
+                ),
+            },
+        },
+        [],
     ),
     "list_places": (
         "Named places the bot remembers in this world (home, chests, ...).",
@@ -308,6 +367,54 @@ def _say(args):
     return {"text": text, "to": None if to is None else _player(args, "to")}
 
 
+def _team_say(args):
+    text = args.get("text")
+    if isinstance(text, str):
+        text = " ".join(text.split())
+    if not isinstance(text, str) or not 1 <= len(text) <= SAY_MAX:
+        raise ValueError(f"text must be 1 to {SAY_MAX} characters")
+    return {"text": text}
+
+
+def _tactic(args):
+    if not args:
+        return {}
+    mode = args.get("mode")
+    if not isinstance(mode, str) or mode not in TACTIC_MODES:
+        raise ValueError(f"mode must be one of {', '.join(TACTIC_MODES)}")
+    target = args.get("target")
+    if target is not None:
+        if not isinstance(target, str) or not TARGET_SPEC.fullmatch(target.strip()):
+            raise ValueError("target must be a player name, mob type, or entity uuid")
+        target = target.strip()
+    ally = args.get("ally")
+    if ally is not None:
+        ally = _player({"ally": ally}, "ally")
+    pos = _pos(args)
+    weapon = _weapon(args)
+    reason = args.get("reason")
+    if reason is not None:
+        if not isinstance(reason, str):
+            raise ValueError("reason must be a string")
+        reason = " ".join(reason.split())[:REASON_MAX] or None
+    ttl_s = _int(args, "ttl_s", 0, int(MAX_TTL_S))
+    if mode == "focus" and target is None:
+        raise ValueError("focus tactic requires a target")
+    if mode == "protect" and ally is None:
+        raise ValueError("protect tactic requires an ally")
+    if mode == "regroup" and ally is None and pos is None:
+        raise ValueError("regroup tactic requires an ally or x/y/z")
+    return {
+        "mode": mode,
+        "target": target,
+        "ally": ally,
+        "pos": pos,
+        "weapon": weapon,
+        "reason": reason,
+        "ttl_s": ttl_s,
+    }
+
+
 def _defense(args):
     """Changes to the defence settings; hearts become health points."""
     out = {}
@@ -397,6 +504,9 @@ _VALIDATORS = {
     "stop": lambda a: {},
     "defense": _defense,
     "say": _say,
+    "team_say": _team_say,
+    "team_status": lambda a: {},
+    "tactic": _tactic,
     "remember_place": lambda a: {"name": _place_name(a, "name"), "pos": _pos(a)},
     "job_status": lambda a: {"job_id": _text(a, "job_id", JOB_ID, "a job id")},
     "goto": _goto,
@@ -486,6 +596,8 @@ def authorized(actor: Actor) -> bool:
     """May this actor make the bot act (jobs, stop, say)?"""
     if actor.source in OPERATOR_SOURCES:
         return True
+    if actor.source == "bot":
+        return False
     return bool(_allowlisted(actor.uuid or "", actor.name or ""))
 
 
@@ -501,4 +613,6 @@ def may_attack_players(actor: Actor) -> bool:
     only the local operator or someone the config names does."""
     if actor.source in OPERATOR_SOURCES:
         return True
+    if actor.source == "bot":
+        return False
     return bool(_listed(actor.uuid or "", actor.name or ""))

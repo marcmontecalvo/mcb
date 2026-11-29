@@ -27,9 +27,18 @@ public final class ArenaRequests {
 
     public record Remove(String name, boolean restore) {}
 
-    /** One wave: mob type to count (in the order given) and the ticks to wait before it spawns. */
-    public record Wave(Map<String, Integer> mobs, int delay) {
+    /** The most wave mobs a wave's {@code mob_cap} lets be alive at once (a horde past the arena's own capacity). */
+    public static final int MAX_MOB_CAP = 128;
+
+    /**
+     * One wave: mob type to count (in the order given), the ticks to wait before it spawns, and {@code cap}: the wave
+     * mobs alive at once in place of the arena's {@code capacity.mobs}, or null for the arena's.
+     */
+    public record Wave(Map<String, Integer> mobs, int delay, Integer cap) {
         public int total() { return mobs.values().stream().mapToInt(Integer::intValue).sum(); }
+
+        /** The wave mobs alive at once: the wave's own cap, else the arena's. */
+        public int capOr(int arenaCap) { return cap != null ? cap : arenaCap; }
     }
 
     /**
@@ -338,7 +347,8 @@ public final class ArenaRequests {
     private static Wave wave(JsonElement e, String where) {
         if (!e.isJsonObject()) throw bad(where + " must be an object");
         var o = e.getAsJsonObject();
-        for (var key : o.keySet()) if (!key.equals("mobs") && !key.equals("delay_ticks")) throw bad(where + " has unknown field " + key);
+        for (var key : o.keySet())
+            if (!key.equals("mobs") && !key.equals("delay_ticks") && !key.equals("mob_cap")) throw bad(where + " has unknown field " + key);
         if (!o.has("mobs") || !o.get("mobs").isJsonObject() || o.getAsJsonObject("mobs").isEmpty()) throw bad(where + ".mobs must name mob types and counts");
         var mobs = new LinkedHashMap<String, Integer>();
         int total = 0;
@@ -351,7 +361,8 @@ public final class ArenaRequests {
         }
         if (total > MAX_PER_WAVE) throw bad(where + " holds more than " + MAX_PER_WAVE + " mobs");
         int delay = o.has("delay_ticks") ? whole(o.get("delay_ticks"), where + ".delay_ticks", 0, MAX_DELAY) : 0;
-        return new Wave(java.util.Collections.unmodifiableMap(mobs), delay);
+        Integer cap = o.has("mob_cap") ? whole(o.get("mob_cap"), where + ".mob_cap", 1, MAX_MOB_CAP) : null;
+        return new Wave(java.util.Collections.unmodifiableMap(mobs), delay, cap);
     }
 
     private static List<String> players(JsonElement e, String where) {

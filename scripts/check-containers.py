@@ -243,9 +243,14 @@ def main() -> int:
             )
         finally:
             try:
-                bridge.send("despawn")
+                # Chests are block entities: left behind, they fail every later
+                # course reset (reset_requires_fluid_and_block_entity_free_arena).
+                kit(bridge, clear=[6, 3, 6])
             finally:
-                bridge.close()
+                try:
+                    bridge.send("despawn")
+                finally:
+                    bridge.close()
     return finish(folder, rows, "check-containers")
 
 

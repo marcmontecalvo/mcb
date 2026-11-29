@@ -374,8 +374,8 @@ class FakeFleet(FakeHost):
         self.routed.append(("job", bot))
         return super().wait_job(job_id, timeout)
 
-    def events(self, after=0, wait=0.0, *, bot=None):
-        self.routed.append(("events", bot))
+    def events(self, after=0, wait=0.0, *, bot=None, types=None, limit=None):
+        self.routed.append(("events", bot, types, limit))
         return super().events(after, wait)
 
     def trial(self, spec, *, bot=None):
@@ -405,6 +405,41 @@ class FakeFleet(FakeHost):
         self.routed.append(("restart", bot_id))
         return {"id": bot_id, "name": "Rex"}
 
+    def set_chat_mode(self, bot_id, mode):
+        if self.refuse:
+            raise self.refuse
+        self.routed.append(("chat_mode", bot_id, mode))
+        return {"id": bot_id, "name": "MCBot2", "chat_mode": mode}
+
+    def teams(self):
+        self.routed.append(("teams",))
+        return getattr(self, "team_state", {"arena": None, "mode": None, "teams": {}})
+
+    def set_teams(
+        self, teams, *, arena=None, mode=None, match_id=None, solo=(), roles=None
+    ):
+        if self.refuse:
+            raise self.refuse
+        self.solo = list(solo)
+        self.roles = roles
+        self.routed.append(("set_teams", teams, arena, mode, match_id))
+        self.team_state = {
+            "arena": arena,
+            "mode": mode,
+            "match_id": match_id,
+            "teams": teams,
+        }
+        return self.team_state
+
+    def clear_teams(self, *, match_id=None):
+        self.routed.append(("clear_teams", match_id))
+        self.team_state = {"arena": None, "mode": None, "match_id": None, "teams": {}}
+        return self.team_state
+
+    def push_match_snapshot(self, arena, match):
+        self.routed.append(("match_snapshot", arena, match.get("state")))
+        return {"ok": True}
+
 
 @pytest.fixture
 def fleet():
@@ -428,7 +463,7 @@ def test_a_request_names_the_bot_it_is_for(fleet_server, fleet):
         ("call", "mcbot2"),
         ("call", None),
         ("job", "mcbot2"),
-        ("events", "mcbot3"),
+        ("events", "mcbot3", None, None),
         ("trial", "mcbot2"),
     ]
 
@@ -517,7 +552,7 @@ def test_the_client_names_bots(fleet_server, fleet):
     assert client.add_bot("mcbot4")["bot"]["id"] == "mcbot4"
     assert client.remove_bot("mcbot4")["bot"]["id"] == "mcbot4"
     assert client.restart_bot("mcbot4")["bot"]["name"] == "Rex"
-    assert [r for r in fleet.routed if r[1] == "mcbot2"] == [
+    assert [r[:2] for r in fleet.routed if r[1] == "mcbot2"] == [
         ("call", "mcbot2"),
         ("job", "mcbot2"),
         ("events", "mcbot2"),
@@ -643,3 +678,106 @@ def test_runtime_file_default_uses_instance(monkeypatch):
 def test_runtime_file_defaults_to_play_when_unset(monkeypatch):
     monkeypatch.delenv("MCLAB_INSTANCE", raising=False)
     assert companion_api.runtime_file().parent.name == "play"
+
+
+def test_runtime_file_explicit_instance_overrides_env(monkeypatch):
+    monkeypatch.setenv("MCLAB_INSTANCE", "play")
+    assert companion_api.runtime_file("arena").parent.name == "arena"
+
+
+def test_events_route_and_client_forward_types_limit_and_bot_all(fleet_server, fleet):
+    client = ApiClient(fleet_server.port, TOKEN)
+    client.events(
+        after=5,
+        wait=2.0,
+        bot="all",
+        types=("chat_in", "chat_out"),
+        limit=25,
+    )
+    assert fleet.routed[-1] == ("events", "all", ("chat_in", "chat_out"), 25)
+    # Limit is clamped; bad limit ignored
+    raw(fleet_server, "GET", "/events?bot=all&types=chat_in&limit=9999")
+    assert fleet.routed[-1] == ("events", "all", ("chat_in",), 500)
+    raw(fleet_server, "GET", "/events?limit=0")
+    assert fleet.routed[-1] == ("events", None, None, None)
+
+
+def test_chat_mode_route_and_client(fleet_server, fleet, server):
+    client = ApiClient(fleet_server.port, TOKEN)
+    reply = client.set_chat_mode("mcbot2", "external")
+    assert reply == {
+        "ok": True,
+        "bot": {"id": "mcbot2", "name": "MCBot2", "chat_mode": "external"},
+    }
+    assert fleet.routed[-1] == ("chat_mode", "mcbot2", "external")
+    assert raw(fleet_server, "POST", "/bots/mcbot2/chat-mode", {"mode": 5})[0] == 400
+    assert (
+        raw(
+            fleet_server,
+            "POST",
+            "/bots/mcbot2/chat-mode",
+            {"mode": "external"},
+            token="wrong",
+        )[0]
+        == 401
+    )
+    assert (
+        raw(server, "POST", "/bots/default/chat-mode", {"mode": "external"})[0] == 404
+    )
+    fleet.refuse = ValueError("bad chat_mode")
+    assert client.set_chat_mode("mcbot2", "bad") == {
+        "ok": False,
+        "error": "bad chat_mode",
+    }
+
+
+def test_team_routes_and_client_lifecycle(fleet_server, fleet, server):
+    client = ApiClient(fleet_server.port, TOKEN)
+    res = client.set_teams(
+        {"red": ["MCBot", "Ann"], "blue": ["MCBot2"]},
+        arena="crossroads",
+        mode="teams",
+        match_id="m-1",
+    )
+    assert res["ok"] is True
+    assert res["teams"]["arena"] == "crossroads"
+    assert fleet.routed[-1] == (
+        "set_teams",
+        {"red": ["MCBot", "Ann"], "blue": ["MCBot2"]},
+        "crossroads",
+        "teams",
+        "m-1",
+    )
+
+    assert fleet.solo == []
+
+    got = client.teams()
+    assert got["arena"] == "crossroads"
+
+    assert client.set_teams({"red": ["MCBot"]}, solo=["red"])["ok"] is True
+    assert fleet.solo == ["red"]
+    bad = {"teams": {"red": ["MCBot"]}, "solo": "red"}
+    assert raw(fleet_server, "POST", "/teams", bad)[0] == 400
+    bad["solo"] = ["red", 3]
+    assert raw(fleet_server, "POST", "/teams", bad)[0] == 400
+    assert fleet.roles is None  # none sent: none passed on
+    assert client.set_teams({"red": ["MCBot"]}, roles={"MCBot": "medic"})["ok"]
+    assert fleet.roles == {"MCBot": "medic"}
+    bad = {"teams": {"red": ["MCBot"]}, "roles": ["MCBot"]}
+    assert raw(fleet_server, "POST", "/teams", bad)[0] == 400
+    bad["roles"] = {"MCBot": 3}
+    assert raw(fleet_server, "POST", "/teams", bad)[0] == 400
+    client.set_teams({"red": ["MCBot", "Ann"]}, arena="crossroads", match_id="m-1")
+
+    snap = client.push_match_snapshot("crossroads", {"state": "running"})
+    assert snap["ok"] is True
+    assert fleet.routed[-1] == ("match_snapshot", "crossroads", "running")
+
+    cleared = client.clear_teams(match_id="m-1")
+    assert cleared["ok"] is True
+    assert fleet.routed[-1] == ("clear_teams", "m-1")
+
+    # Bad payloads & non-fleet host
+    assert raw(fleet_server, "POST", "/teams", {"teams": "not-a-dict"})[0] == 400
+    assert raw(fleet_server, "POST", "/teams/match-snapshot", {"arena": ""})[0] == 400
+    assert raw(server, "GET", "/teams")[0] == 404

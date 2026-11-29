@@ -52,6 +52,14 @@ MODES = ("teams", "waves", "race")
 SIDED_MODES = frozenset({"teams", "race"})
 WAVE_MODES = frozenset({"waves", "race"})
 RESPAWN_MODES = ("elimination", "player", "team")
+TEAM_KIT_KEY = "team_kit_"  # apply_settings' per-team kit keys: team_kit_<team>
+# the kit pool every lobby had before an empty pool meant "every kit" (2026-11):
+# it hid the dashboard's custom kits from the picker, so loading it gives every kit
+LEGACY_KIT_POOL = ("fighter", "archer", "tank", "skirmisher")
+# a lobby match's record outcomes that mean it never began (arena_hunt)
+NOT_STARTED = frozenset({"not_started", "refused", "error"})
+# A seated bot the fleet lost is spawned again at most this often (seconds).
+BOT_RESPAWN_S = 15.0
 PLAYER_RE = re.compile(r"[A-Za-z0-9_]{1,16}")
 MOB_RE = re.compile(r"[a-z0-9_.-]+:[a-z0-9_./-]+")
 
@@ -311,8 +319,13 @@ class ArenaLobby:
         self.state_path = Path(state_path)
         self.runtime_dir = Path(runtime_dir) if runtime_dir else self.state_path.parent
         self.kits_path = Path(kits_path) if kits_path else None
+        # one library per lobby: it rereads the file only when its mtime changes,
+        # so the dashboard's new kits show up live
+        self._kits = arena_kits.default_library(self.kits_path)
         self._fleet = fleet
         self._clock = clock
+        # bot id -> when a missing bot may be spawned again (see _reconcile_bots_locked)
+        self._respawn_at: dict[str, float] = {}
         self.countdown_seconds = float(countdown_seconds)
         self._on_launch = on_launch
         self._maps = load_maps(arenas_dir=arenas_dir)
@@ -369,7 +382,7 @@ class ArenaLobby:
             "waves_preset": None if mode == "teams" else _default_wave_preset(),
             "kit": DEFAULT_KIT,
             "kit_mode": "uniform",
-            "kit_pool": ["fighter", "archer", "tank", "skirmisher"],
+            "kit_pool": [],  # the kits players may pick; empty: every library kit
             "team_kits": {},
             "player_kits": {},
             "reroll_on_respawn": False,
@@ -398,7 +411,32 @@ class ArenaLobby:
             "countdown_revision": None,
             "active_match": None,
             "last_recap": None,
+            # why the last match could not start (None once a countdown or a
+            # finished match moves on)
+            "last_start_error": None,
+            # the arena server launch this lobby belongs to (see new_server)
+            "server_launch": None,
         }
+
+    def new_server(self, launch_id: str | None) -> bool:
+        """Called when the companion host starts: if the arena server is a new
+        launch (it rebooted), the lobby starts over with default settings and no
+        players, bots or mobs; True when it did. The same launch (only the host
+        restarted) keeps the lobby; an unknown launch (None) changes nothing."""
+        if not launch_id:
+            return False
+        with self._lock:
+            self._sync_from_disk()
+            if self._state["server_launch"] == launch_id:
+                return False
+            fresh = self._blank_state()
+            fresh["revision"] = int(self._state["revision"]) + 1
+            fresh["server_launch"] = launch_id
+            fresh["last_change_reason"] = "The server restarted: a new lobby."
+            self._state = fresh
+            self._respawn_at.clear()
+            self._save_to_disk()
+            return True
 
     # --- persistence & cross-process sync -------------------------------------
 
@@ -427,6 +465,8 @@ class ArenaLobby:
         for key in merged:
             if key in raw:
                 merged[key] = raw[key]
+        if merged["kit_pool"] == list(LEGACY_KIT_POOL):
+            merged["kit_pool"] = []  # the old default, never a host's choice
         if merged["map"] not in self._maps:
             merged["map"] = (
                 "crossroads" if "crossroads" in self._maps else next(iter(self._maps))
@@ -489,7 +529,7 @@ class ArenaLobby:
             return BotNames()
 
     def _kit_library(self) -> arena_kits.KitLibrary:
-        return arena_kits.default_library(self.kits_path)
+        return self._kits
 
     def kit_list(self) -> list[dict[str, Any]]:
         """The kit library's kits (id, name, description, items) for the game menu."""
@@ -658,6 +698,10 @@ class ArenaLobby:
             )
 
     def _reconcile_bots_locked(self) -> None:
+        """Each seated bot's status from the live fleet. A seated bot the fleet
+        doesn't have (the companion host restarted, or the bot dropped) is spawned
+        again, at most once per ``BOT_RESPAWN_S``; until it connects the start
+        waits for it. A provisioning failure stays failed until the host retries."""
         if self._fleet is None:
             return
         try:
@@ -665,6 +709,7 @@ class ArenaLobby:
         except Exception:  # noqa: BLE001
             return
         names = self._bot_names()
+        now = self._clock()
         for bot_id, slot in self._state["bots"].items():
             slot["name"] = names.name_for(bot_id)
             row = running.get(bot_id)
@@ -674,8 +719,24 @@ class ArenaLobby:
                     slot["error"] = None
                 elif slot["status"] != "failed":
                     slot["status"] = "connecting"
-            elif slot["status"] == "connected":
-                slot["status"] = "connecting"
+                continue
+            if slot["status"] == "failed":
+                continue
+            slot["status"] = "connecting"
+            if now < self._respawn_at.get(bot_id, float("-inf")):
+                continue
+            self._respawn_at[bot_id] = now + BOT_RESPAWN_S
+            reply = self._fleet.add_bot(bot_id, slot["name"])
+            if reply.get("ok"):
+                slot["error"] = None
+                try:
+                    after = {r["id"]: r for r in self._fleet.bots() if r.get("id")}
+                except Exception:  # noqa: BLE001
+                    after = {}
+                if after.get(bot_id, {}).get("session") == "ready":
+                    slot["status"] = "connected"
+            else:
+                slot["error"] = str(reply.get("error") or "bot provisioning failed")
 
     def _validation_errors_locked(self) -> list[str]:
         info = self._map_info()
@@ -695,9 +756,15 @@ class ArenaLobby:
             errors.append(f"{words.mode_label(mode)} requires mob waves.")
 
         player_counts = self._team_counts()
-        member_counts = self._team_member_counts_including_mobs()
+        # allied mobs fight only in Team Battle (the launcher sends them nowhere else)
+        mobs_play = mode == "teams"
+        member_counts = (
+            self._team_member_counts_including_mobs() if mobs_play else player_counts
+        )
         total_players = sum(player_counts.values())
-        total_mobs = sum(int(g["count"]) for g in self._state["mob_groups"])
+        total_mobs = (
+            sum(int(g["count"]) for g in self._state["mob_groups"]) if mobs_play else 0
+        )
 
         if total_mobs > info.max_mobs:
             errors.append(
@@ -758,6 +825,14 @@ class ArenaLobby:
                         f"Teams are uneven ({detail}). "
                         "Balance the teams or allow uneven teams."
                     )
+        if self._state["kit_mode"] == "per_team":
+            overrides = self._state["kit_overrides"]
+            playing = [t for t in info.teams if player_counts.get(t, 0) > 0]
+            for team in playing:
+                if not (
+                    self._state["team_kits"].get(team) or overrides.get(f"team:{team}")
+                ):
+                    errors.append(f"Pick a kit for the {words.team_label(team)}.")
         return errors
 
     def _bot_blocking_reasons_locked(self) -> list[str]:
@@ -800,6 +875,7 @@ class ArenaLobby:
         if self._bot_blocking_reasons_locked():
             return False
         self._state["phase"] = "countdown"
+        self._state["last_start_error"] = None
         self._state["countdown_revision"] = self._state["revision"]
         self._state["countdown_ends_at"] = self._clock() + self.countdown_seconds
         self._state["last_change_reason"] = "Everyone is ready. Starting the countdown!"
@@ -959,6 +1035,7 @@ class ArenaLobby:
                 "countdown_revision": self._state["countdown_revision"],
                 "countdown_remaining_s": countdown_remaining,
                 "last_recap": copy.deepcopy(self._state["last_recap"]),
+                "last_start_error": self._state["last_start_error"],
             }
 
     # --- seats & self-control -------------------------------------------------
@@ -1426,8 +1503,8 @@ class ArenaLobby:
             self._require_expected_revision(expected_revision)
             self._require_not_frozen()
             self._require_host(actor, operator=operator)
-            if not isinstance(pool, (list, tuple)) or not pool:
-                raise LobbyError("Kit pool must be a non-empty list of kit ids.")
+            if not isinstance(pool, (list, tuple)):
+                raise LobbyError("Kit pool must be a list of kit ids (empty: all).")
             lib = self._kit_library()
             cleaned: list[str] = []
             for entry in pool:
@@ -1443,7 +1520,9 @@ class ArenaLobby:
             if self._state["phase"] == "recap":
                 self._state["phase"] = "open"
             self._state["kit_pool"] = cleaned
-            self._bump_revision(f"{actor} updated kit pool ({', '.join(cleaned)}).")
+            self._bump_revision(
+                f"{actor} updated kit pool ({', '.join(cleaned) or 'every kit'})."
+            )
             self._save_to_disk()
             return self.snapshot()
 
@@ -1588,7 +1667,8 @@ class ArenaLobby:
                     code=error.code,
                     revision=self._state["revision"],
                 ) from error
-            if add_to_pool and created["id"] not in self._state["kit_pool"]:
+            pool = self._state["kit_pool"]
+            if add_to_pool and pool and created["id"] not in pool:  # empty: all
                 self._state["kit_pool"].append(created["id"])
             if self._state["phase"] == "recap":
                 self._state["phase"] = "open"
@@ -1633,7 +1713,7 @@ class ArenaLobby:
             self._state["respawn_mode"] = rmode
             self._state["respawn_count"] = count
             self._bump_revision(
-                f"{actor} set lives to {words.lives_label(rmode, count)}."
+                f"{actor} set respawns to {words.respawn_value(rmode, count)}."
             )
             self._save_to_disk()
             return self.snapshot()
@@ -1699,7 +1779,8 @@ class ArenaLobby:
         """Apply the game menu's settings form in ONE revision (ready players are reset
         once, not once per field).  Keys, all optional: ``mode``, ``lives``
         (``elimination``, ``player:N``, ``team:N``), ``kit_mode``, ``kit`` (a kit id,
-        ``random`` or ``current`` for no change), ``reroll``, ``waves`` and ``uneven``
+        ``random`` or ``current`` for no change), ``team_kit_<team>`` (a kit id or
+        ``random``, for the kit-per-team mode), ``reroll``, ``waves`` and ``uneven``
         (booleans).  Nothing is changed when any field is refused, and no revision is
         spent when nothing differs."""
         with self._lock:
@@ -1798,6 +1879,34 @@ class ArenaLobby:
                     kit = cand_kit
                     names.append("kit")
 
+            team_kits = dict(st["team_kits"])
+            overrides = dict(st["kit_overrides"])
+            for key in sorted(k for k in settings if k.startswith(TEAM_KIT_KEY)):
+                team = key.removeprefix(TEAM_KIT_KEY)
+                raw = settings[key]
+                if raw in (None, ""):
+                    continue
+                if team not in info.teams:
+                    raise LobbyError(
+                        f"The {words.team_label(team)} is not on "
+                        f"{words.map_label(info.name)}.",
+                        revision=rev,
+                    )
+                cand = str(raw).strip().lower()
+                if cand != arena_kits.RANDOM_SENTINEL and not (
+                    self._kit_library().has_kit(cand)
+                ):
+                    raise LobbyError(
+                        f"There is no kit called {raw!r}.",
+                        code="unknown_kit",
+                        revision=rev,
+                    )
+                if team_kits.get(team) != cand:
+                    team_kits[team] = cand
+                    overrides[f"team:{team}"] = cand
+                    if "team kits" not in names:
+                        names.append("team kits")
+
             reroll = bool(st["reroll_on_respawn"])
             if (
                 settings.get("reroll") is not None
@@ -1819,6 +1928,7 @@ class ArenaLobby:
             st["mode"], st["waves"], st["waves_preset"] = mode, waves, preset
             st["respawn_mode"], st["respawn_count"] = respawn
             st["kit_mode"], st["kit"] = kit_mode, kit
+            st["team_kits"], st["kit_overrides"] = team_kits, overrides
             st["reroll_on_respawn"], st["allow_uneven"] = reroll, uneven
             if st["phase"] == "recap":
                 st["phase"] = "open"
@@ -2288,6 +2398,7 @@ class ArenaLobby:
             self._state["countdown_revision"] = None
             self._state["ready_revisions"] = {}
             self._state["last_recap"] = copy.deepcopy(recap)
+            self._state["last_start_error"] = None
             self._state["last_kit_assignment"] = copy.deepcopy(
                 recap.get("kit_assignment")
             )
@@ -2374,6 +2485,7 @@ class ArenaLobby:
             self._state["countdown_revision"] = None
             self._state["ready_revisions"] = {}
             detail = str(error or "unknown error").strip()
+            self._state["last_start_error"] = detail
             self._state["last_change_reason"] = (
                 f"Match failed to start: {detail}. Ready up again."
             )
@@ -3024,14 +3136,20 @@ def make_arena_launcher(
                 kit_assignment=kit_assignment,
                 respawn_kit_roller=respawn_kit_roller,
                 team_mobs=team_mobs,
-                respawn_mode=cfg["respawn_mode"],
-                respawn_count=cfg["respawn_count"],
+                # respawns belong to Team Battle only (the mod refuses them elsewhere)
+                respawn_mode=cfg["respawn_mode"] if mode == "teams" else "elimination",
+                respawn_count=cfg["respawn_count"] if mode == "teams" else 0,
             )
             recap: dict[str, Any] = {}
             if isinstance(record_path, (str, Path)) and Path(record_path).is_file():
                 data = json.loads(Path(record_path).read_text(encoding="utf-8"))
                 runs = data.get("runs") or []
                 last_run = runs[-1] if runs else {}
+                if last_run.get("outcome") in NOT_STARTED:
+                    detail = last_run.get("error") or last_run.get("outcome")
+                    snap = lobby_getter().fail_match(str(detail))
+                    _update_board(snap)
+                    return
                 recap = {
                     key: last_run.get(key)
                     for key in (

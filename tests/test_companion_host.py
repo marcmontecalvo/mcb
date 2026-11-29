@@ -11,6 +11,7 @@ from mclab.companion_host import Host
 from mclab.companion_intents import Actor
 from mclab.companion_protocol import TERMINAL_STATES
 from mclab.companion_session import JobCancelled, JobFailed
+from mclab.companion_team import TacticDirective
 from mclab.progress_watch import BodyDied
 
 OPERATOR = Actor("mcp")
@@ -1637,3 +1638,110 @@ def test_a_running_job_knows_its_id_so_a_replan_keeps_its_stats(host, made):
     job = submit(host)
     host.wait_job(job["id"], 5)
     assert seen == [job["id"]]
+
+
+def test_server_launch_id_reads_the_supervisor_record(tmp_path):
+    state = tmp_path / "supervisor.json"
+    assert companion_host._server_launch_id(state) is None  # no record yet
+    state.write_text("not json", encoding="utf-8")
+    assert companion_host._server_launch_id(state) is None
+    state.write_text('{"launch_id": "abc123", "pid": 1}', encoding="utf-8")
+    assert companion_host._server_launch_id(state) == "abc123"
+    state.write_text('{"pid": 1}', encoding="utf-8")
+    assert companion_host._server_launch_id(state) is None
+
+
+def test_events_filter_by_types_and_limit(host):
+    host.note("chat_in", {"actor": PLAYER.to_dict(), "text": "one"})
+    host.call("say", {"text": "two"}, OPERATOR)
+    host.note("chat_in", {"actor": PLAYER.to_dict(), "text": "three"})
+
+    all_events = host.events(0)
+    chat_only = host.events(0, types={"chat_in", "chat_out"})
+    assert [e["type"] for e in chat_only["events"]] == [
+        "chat_in",
+        "chat_out",
+        "chat_in",
+    ]
+    assert chat_only["latest"] == all_events["latest"]
+
+    limited = host.events(0, types={"chat_in"}, limit=1)
+    assert len(limited["events"]) == 1
+    assert limited["events"][0]["data"]["text"] == "three"
+    assert limited["latest"] == all_events["latest"]
+
+
+def test_events_long_poll_waits_for_matching_type(host):
+    start = host.events(0)["latest"]
+    got = []
+
+    def waiter():
+        got.append(host.events(start, wait=5.0, types={"chat_in"}))
+
+    thread = threading.Thread(target=waiter)
+    thread.start()
+    time.sleep(0.05)
+    # chat_out does not match types={"chat_in"}
+    host.call("say", {"text": "ignored by waiter"}, OPERATOR)
+    time.sleep(0.05)
+    assert got == []
+    host.note("chat_in", {"actor": PLAYER.to_dict(), "text": "hello"})
+    thread.join(5.0)
+    assert len(got) == 1
+    assert [e["type"] for e in got[0]["events"]] == ["chat_in"]
+    assert got[0]["events"][0]["data"]["text"] == "hello"
+
+
+def test_subscribe_receives_events_and_isolates_failures(host):
+    seen = []
+
+    def bad(_event):
+        raise RuntimeError("subscriber boom")
+
+    host.subscribe(bad)
+    host.subscribe(seen.append)
+    host.call("say", {"text": "hi"}, OPERATOR)
+    assert len(seen) == 1
+    assert seen[0]["type"] == "chat_out"
+    assert seen[0]["data"]["text"] == "hi"
+    assert seen[0]["bot_name"] == "MCBot"
+
+
+def test_a_team_board_attached_while_the_session_starts_still_reaches_it():
+    """The fleet attaches its board right after it builds a member, while the
+    session is still joining the server: the board must not be lost to that race
+    (live, 2026-11-28: no bot was on the board until it died and came back)."""
+    starting, attached = threading.Event(), threading.Event()
+
+    class Slow(FakeSession):
+        team_board = None
+
+        def set_directive(self, directive):
+            self.directive = directive
+
+        def start(self):
+            starting.set()
+            assert attached.wait(5)  # the fleet attaches during the join
+            super().start()
+
+    made = []
+
+    def factory():
+        made.append(Slow())
+        return made[-1]
+
+    value = Host(factory, bot={"id": "mcbot2", "name": "MCBot2"}, idle_s=0.01)
+    value.start()
+    try:
+        assert starting.wait(5)
+        board = object()
+        value.attach_team(board)
+        value.set_directive(TacticDirective(mode="kite"))  # an order during the join
+        attached.set()
+        assert value.wait_ready(5)
+        assert made[-1].team_board is board
+        assert made[-1].directive.mode == "kite"
+        assert made[-1].bot_id == "mcbot2"
+    finally:
+        attached.set()
+        value.shutdown()

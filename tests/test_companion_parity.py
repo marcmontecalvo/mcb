@@ -32,11 +32,16 @@ def test_every_intent_has_an_mcp_tool_with_the_same_schema():
     assert set(INTENTS) <= set(tools)
     for name, (_, properties, required) in INTENTS.items():
         schema = tools[name]["inputSchema"]
-        # the MCP server adds an idempotency key to every job tool
-        extra = {"key"} if name in JOB_INTENTS else set()
+        # the MCP server adds bot routing on every intent tool and an idempotency key
+        # on job tools (in fleet mode; pinned-bot mode omits bot)
+        extra = {"bot"} | ({"key"} if name in JOB_INTENTS else set())
         assert set(schema["properties"]) == set(properties) | extra
         assert set(schema.get("required", ())) == set(required)
         assert tools[name]["description"]
+    pinned = {t["name"]: t for t in mcb_mcp._tools(pinned_bot="mcbot2")}
+    for name, (_, properties, _) in INTENTS.items():
+        extra = {"key"} if name in JOB_INTENTS else set()
+        assert set(pinned[name]["inputSchema"]["properties"]) == set(properties) | extra
 
 
 def test_a_trusted_chat_model_gets_every_intent_a_stranger_only_the_safe_ones():

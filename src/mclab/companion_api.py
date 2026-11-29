@@ -47,8 +47,10 @@ log = logging.getLogger(__name__)
 MAX_BODY = 64 * 1024
 MAX_DISCARD = 1024 * 1024  # an oversize body read and dropped so the 413 arrives
 MAX_WAIT = 60.0
+MAX_EVENT_LIMIT = 500
 SOURCES = ("api", "mcp")
 RESTART = re.compile(r"/bots/([^/]+)/restart")
+CHAT_MODE = re.compile(r"/bots/([^/]+)/chat-mode")
 RUNTIME_FILE = "companion-host.json"
 DEFAULT_INSTANCE = "play"
 HOST_DOWN = (
@@ -61,11 +63,11 @@ class ApiUnavailable(RuntimeError):
     """The control API cannot be reached or refused our credentials."""
 
 
-def runtime_file() -> Path:
+def runtime_file(instance: str | None = None) -> Path:
     """Where this instance's host writes its port and token."""
     from mclab import paths
 
-    name = os.environ.get("MCLAB_INSTANCE") or DEFAULT_INSTANCE
+    name = instance or os.environ.get("MCLAB_INSTANCE") or DEFAULT_INSTANCE
     return paths.instance_paths(name).runtime / RUNTIME_FILE
 
 
@@ -87,6 +89,25 @@ def _wait(query: dict) -> float:
     if value != value:  # NaN
         return 0.0
     return min(max(value, 0.0), MAX_WAIT)
+
+
+def _types(query: dict) -> tuple[str, ...] | None:
+    raw = query.get("types")
+    if not raw:
+        return None
+    names = tuple(
+        part.strip() for item in raw for part in str(item).split(",") if part.strip()
+    )
+    return names or None
+
+
+def _limit(query: dict) -> int | None:
+    if "limit" not in query:
+        return None
+    value = _number(query, "limit", int, 0)
+    if value < 1:
+        return None
+    return min(value, MAX_EVENT_LIMIT)
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -223,9 +244,16 @@ class _Handler(BaseHTTPRequestHandler):
             return self._send(200, {"ok": True})
         if url.path == "/events":
             after = max(_number(query, "after", int, 0), 0)
-            return self._send(200, self.host.events(after, _wait(query), **route))
+            extra = dict(route)
+            if (types := _types(query)) is not None:
+                extra["types"] = types
+            if (limit := _limit(query)) is not None:
+                extra["limit"] = limit
+            return self._send(200, self.host.events(after, _wait(query), **extra))
         if url.path == "/bots" and self._fleet():
             return self._send(200, {"ok": True, "bots": self.host.bots()})
+        if url.path == "/teams" and self._fleet() and hasattr(self.host, "teams"):
+            return self._send(200, {"ok": True, "teams": self.host.teams()})
         if url.path.startswith("/jobs/") and len(url.path) > 6:
             job_id = urllib.parse.unquote(url.path[6:])
             job = self.host.wait_job(job_id, _wait(query), **route)
@@ -249,11 +277,29 @@ class _Handler(BaseHTTPRequestHandler):
             return
         if url.path == "/bots" and self._fleet():
             return self._add_bot()
+        if url.path == "/teams" and self._fleet() and hasattr(self.host, "set_teams"):
+            return self._set_teams()
+        if (
+            url.path == "/teams/match-snapshot"
+            and self._fleet()
+            and hasattr(self.host, "push_match_snapshot")
+        ):
+            return self._match_snapshot()
         restart = RESTART.fullmatch(url.path)
         if restart and self._fleet():
             self._drain()
             bot_id = urllib.parse.unquote(restart.group(1))
             return self._bot_reply(lambda: self.host.restart(bot_id))
+        chat_mode = CHAT_MODE.fullmatch(url.path)
+        if chat_mode and self._fleet():
+            body = self._json_body()
+            if body is None:
+                return
+            mode = body.get("mode")
+            if not isinstance(mode, str) or not mode:
+                return self._fail(400, "mode must be a non-empty string")
+            bot_id = urllib.parse.unquote(chat_mode.group(1))
+            return self._bot_reply(lambda: self.host.set_chat_mode(bot_id, mode))
         if url.path != "/call":
             self._drain()
             return self._fail(404, "not found")
@@ -285,8 +331,61 @@ class _Handler(BaseHTTPRequestHandler):
             return self._fail(400, "id must be a string")
         self._bot_reply(lambda: self.host.add(bot_id))
 
+    def _set_teams(self):
+        body = self._json_body()
+        if body is None:
+            return
+        teams = body.get("teams")
+        if not isinstance(teams, dict) or not teams:
+            return self._fail(400, "teams must be a non-empty object")
+        arena = body.get("arena")
+        mode = body.get("mode")
+        match_id = body.get("match_id")
+        if arena is not None and not isinstance(arena, str):
+            return self._fail(400, "arena must be a string")
+        if mode is not None and not isinstance(mode, str):
+            return self._fail(400, "mode must be a string")
+        if match_id is not None and not isinstance(match_id, str):
+            return self._fail(400, "match_id must be a string")
+        solo = body.get("solo") or []
+        if not isinstance(solo, list) or not all(isinstance(s, str) for s in solo):
+            return self._fail(400, "solo must be a list of team names")
+        roles = body.get("roles")
+        if roles is not None and (
+            not isinstance(roles, dict)
+            or not all(isinstance(v, str) for v in roles.values())
+        ):
+            return self._fail(400, "roles must map member names to role names")
+        extra = {"roles": roles} if roles else {}
+        try:
+            snap = self.host.set_teams(
+                teams, arena=arena, mode=mode, match_id=match_id, solo=solo, **extra
+            )
+            self._send(200, {"ok": True, "teams": snap})
+        except (HostError, ValueError, LookupError) as error:
+            self._send(200, {"ok": False, "error": str(error).strip("'\"")})
+
+    def _match_snapshot(self):
+        body = self._json_body()
+        if body is None:
+            return
+        arena = body.get("arena")
+        match = body.get("match")
+        if not isinstance(arena, str) or not arena:
+            return self._fail(400, "arena must be a non-empty string")
+        if not isinstance(match, dict):
+            return self._fail(400, "match must be an object")
+        self._send(200, self.host.push_match_snapshot(arena, match))
+
     def _delete(self):
-        path = urllib.parse.urlsplit(self.path).path
+        url = urllib.parse.urlsplit(self.path)
+        path = url.path
+        if path == "/teams" and self._fleet() and hasattr(self.host, "clear_teams"):
+            self._drain()
+            query = urllib.parse.parse_qs(url.query)
+            match_id = (query.get("match_id") or [None])[0] or None
+            snap = self.host.clear_teams(match_id=match_id)
+            return self._send(200, {"ok": True, "teams": snap})
         if not (path.startswith("/bots/") and len(path) > 6 and self._fleet()):
             return self._other()
         self._drain()
@@ -346,8 +445,13 @@ class ApiClient:
         self.timeout = timeout
 
     @classmethod
-    def from_runtime(cls, path: Path | str | None = None, **kwargs) -> "ApiClient":
-        path = Path(path) if path else runtime_file()
+    def from_runtime(
+        cls, path: Path | str | None = None, *, instance: str | None = None, **kwargs
+    ) -> "ApiClient":
+        if path:
+            path = Path(path)
+        else:
+            path = runtime_file(instance) if instance is not None else runtime_file()
         try:
             info = json.loads(path.read_text(encoding="utf-8"))
         except FileNotFoundError:
@@ -443,6 +547,49 @@ class ApiClient:
         quoted = urllib.parse.quote(str(bot_id), safe="")
         return self._request("POST", f"/bots/{quoted}/restart", {})[1]
 
+    def set_chat_mode(self, bot_id: str, mode: str) -> dict:
+        """Set who answers chat for ``bot_id`` (``talker``, ``external`` or ``off``)."""
+        quoted = urllib.parse.quote(str(bot_id), safe="")
+        return self._request("POST", f"/bots/{quoted}/chat-mode", {"mode": mode})[1]
+
+    def teams(self) -> dict:
+        """Current fleet team assignments and plans."""
+        return self._request("GET", "/teams")[1].get("teams") or {}
+
+    def set_teams(
+        self,
+        teams: dict[str, list[str]],
+        *,
+        arena: str | None = None,
+        mode: str | None = None,
+        match_id: str | None = None,
+        solo: list[str] | tuple[str, ...] = (),
+        roles: dict[str, str] | None = None,
+    ) -> dict:
+        payload: dict = {"teams": teams}
+        if solo:
+            payload["solo"] = list(solo)
+        if roles:
+            payload["roles"] = dict(roles)
+        if arena is not None:
+            payload["arena"] = arena
+        if mode is not None:
+            payload["mode"] = mode
+        if match_id is not None:
+            payload["match_id"] = match_id
+        return self._request("POST", "/teams", payload)[1]
+
+    def clear_teams(self, *, match_id: str | None = None) -> dict:
+        path = "/teams"
+        if match_id is not None:
+            path += f"?match_id={urllib.parse.quote(str(match_id), safe='')}"
+        return self._request("DELETE", path)[1]
+
+    def push_match_snapshot(self, arena: str, match: dict) -> dict:
+        return self._request(
+            "POST", "/teams/match-snapshot", {"arena": arena, "match": match}
+        )[1]
+
     def shutdown(self) -> bool:
         """Ask the host to wind down (halt and despawn the body, then exit)."""
         return self._request("POST", "/shutdown", {})[0] == 202
@@ -459,6 +606,21 @@ class ApiClient:
         status, body = self._request("GET", path, wait=wait)
         return None if status == 404 else body
 
-    def events(self, after: int = 0, wait: float = 0.0, bot: str | None = None) -> dict:
-        path = f"/events?after={int(after)}&wait={wait}{self._bot_query(bot)}"
+    def events(
+        self,
+        after: int = 0,
+        wait: float = 0.0,
+        bot: str | None = None,
+        types=None,
+        limit: int | None = None,
+    ) -> dict:
+        params = [f"after={int(after)}", f"wait={wait}"]
+        if bot is not None:
+            params.append(f"bot={urllib.parse.quote(bot, safe='')}")
+        if types:
+            joined = ",".join(str(t) for t in types)
+            params.append(f"types={urllib.parse.quote(joined, safe=',')}")
+        if limit is not None:
+            params.append(f"limit={int(limit)}")
+        path = "/events?" + "&".join(params)
         return self._request("GET", path, wait=wait)[1]

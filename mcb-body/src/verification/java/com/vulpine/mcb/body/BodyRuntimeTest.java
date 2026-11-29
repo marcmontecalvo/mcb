@@ -1,5 +1,8 @@
 package com.vulpine.mcb.body;
 
+import java.util.List;
+import java.util.Map;
+
 /** Queued-request staleness counts server ticks, not wall time (run 20261111T135214868983Z). */
 public final class BodyRuntimeTest {
     private static void check(boolean yes, String label) { if (!yes) throw new AssertionError(label); }
@@ -14,6 +17,18 @@ public final class BodyRuntimeTest {
         long ms = 1_000_000L;
         check(!BodyRuntime.watchdogDue(2_100 * ms, 2_250 * ms), "a heartbeat queued in a long tick keeps the route");
         check(BodyRuntime.watchdogDue(0, 2_250 * ms), "real silence over two seconds still cuts the client off");
+
+        // A freshly spawned body's pre-bind snapshot is ready for /state (never bare {"state":"idle"}).
+        check(!BodyRuntime.snapshotReady(Map.of()), "empty map is not ready");
+        check(!BodyRuntime.snapshotReady(Map.of("state", "idle")), "bare idle map is not ready");
+        var snap = BodyRuntime.statusSnapshot("launch-1", "run-1", "ep-1", "body-1", 91, "preparing",
+                Map.of("registered", false, "name", "Lab1"), 2, List.of(), Map.of("revision", "ep-1"),
+                Map.of("state", "idle"), Map.of("state", "idle"), Map.of("state", "idle"), Map.of("state", "idle"));
+        check(BodyRuntime.snapshotReady(snap), "spawn status snapshot is ready immediately");
+        check("launch-1".equals(snap.get("launch_id")), "launch_id present");
+        check(Integer.valueOf(91).equals(snap.get("tick")), "tick present");
+        check("preparing".equals(snap.get("state")), "preparing state present");
+        check("body-1".equals(snap.get("body_id")), "body_id present");
         System.out.println("BodyRuntimeTest ok");
     }
 }

@@ -51,11 +51,17 @@ final class ArenaLobbyDialogs {
     static final Identifier CLICK = Identifier.parse(ArenaLobbyMenu.CLICK_ID);
     static final int BODY_WIDTH = 300, INPUT_WIDTH = 300, BUTTON_WIDTH = 150;
 
-    /** A menu screen, with {@code notice} (null for none) as its first body line this one showing. */
+    /**
+     * A menu screen, with {@code notice} (null for none) as its first body line this one showing. The notice and the body
+     * are one text block: a client draws each plain message as its own bordered, focusable box, so one box per line made a
+     * short screen tall and tabbable.
+     */
     static Dialog screen(String id, ArenaLobbyMenu.Screen screen, ArenaLobbyMenu.Line notice) {
+        var lines = new ArrayList<ArenaLobbyMenu.Line>();
+        if (notice != null) lines.add(notice);
+        lines.addAll(screen.body());
         var body = new ArrayList<DialogBody>();
-        if (notice != null) body.add(message(notice));
-        for (var line : screen.body()) body.add(message(line));
+        if (!lines.isEmpty()) body.add(message(lines));
         var inputs = new ArrayList<net.minecraft.server.dialog.Input>();
         for (var input : screen.inputs()) inputs.add(input(input));
         var common = common(screen.title(), body, inputs);
@@ -87,8 +93,17 @@ final class ArenaLobbyDialogs {
                 List.copyOf(inputs));
     }
 
-    private static DialogBody message(ArenaLobbyMenu.Line line) {
-        return new PlainMessage(ArenaBoard.text(line.text(), line.color(), line.bold(), false), BODY_WIDTH);
+    private static DialogBody message(ArenaLobbyMenu.Line line) { return message(List.of(line)); }
+
+    /** One plain message of {@code lines}, each in its own colour, joined by newlines. */
+    private static DialogBody message(List<ArenaLobbyMenu.Line> lines) {
+        var text = Component.empty();
+        for (int i = 0; i < lines.size(); i++) {
+            var line = lines.get(i);
+            if (i > 0) text.append("\n");
+            text.append(ArenaBoard.text(line.text(), line.color(), line.bold(), false));
+        }
+        return new PlainMessage(text, BODY_WIDTH);
     }
 
     private static ActionButton button(ArenaLobbyMenu.Button button, String token) {

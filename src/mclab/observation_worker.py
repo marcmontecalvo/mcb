@@ -1,12 +1,16 @@
 """Bounded admission lane for immutable observations supplied by the driver."""
 
+import logging
 import queue
 import threading
+import time
 from dataclasses import dataclass
 
 from mclab.terrain_transport import NATIVE_SAMPLE_LIMIT
 
 SUBMIT_WAIT = 5.0  # seconds a full admission queue may hold up the driver
+
+log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -31,6 +35,9 @@ class ObservationWorker:
         self.error = None
         self.closed = False
         self.last_sample = None
+        # What the lane is doing and since when: a gap ends the session's map, and
+        # the caller's own error is often masked, so the log must name the cause.
+        self.step = ("idle", time.monotonic())
         revision, cells = memory.planning_snapshot()
         self.latest = MapView(revision, cells, memory.status())
         self.thread = threading.Thread(
@@ -48,6 +55,11 @@ class ObservationWorker:
             return
         if len(observation.get("visible_blocks", [])) > NATIVE_SAMPLE_LIMIT:
             self.memory.gap = True
+            log.warning(
+                "map gap: a sample of %d cells exceeds the native bound %d",
+                len(observation["visible_blocks"]),
+                NATIVE_SAMPLE_LIMIT,
+            )
             raise RuntimeError("Observation admission sample exceeds native bounds")
         try:
             # Backpressure, not a gap: a brief stall in the lane (archive writes, GC)
@@ -57,6 +69,14 @@ class ObservationWorker:
             self.pending.put(observation, timeout=SUBMIT_WAIT)
         except queue.Full as error:
             self.memory.gap = True
+            step, since = self.step
+            log.warning(
+                "map gap: the admission lane has been in %s for %.1f s (queue full "
+                "for %.1f s)",
+                step,
+                time.monotonic() - since,
+                SUBMIT_WAIT,
+            )
             raise RuntimeError(
                 "Observation admission queue full; rescan required"
             ) from error
@@ -78,14 +98,29 @@ class ObservationWorker:
                     return
                 if self.error is not None:
                     continue
+                self.step = ("ingest", time.monotonic())
                 self.memory.ingest(observation)
+                self.step = ("recall", time.monotonic())
                 self.memory.recall_surroundings()
+                self.step = ("snapshot", time.monotonic())
                 revision, cells = self.memory.planning_snapshot()
                 self.latest = MapView(revision, cells, self.memory.status())
             except Exception as error:
+                # The lane's first error is the cause even when the driver flagged the
+                # gap first (a full queue while this step was stuck); a later one is
+                # the gap itself, repeated.
+                if self.error is None and "Map observation gap" not in str(error):
+                    step, since = self.step
+                    log.warning(
+                        "map gap: %s failed after %.1f s: %r",
+                        step,
+                        time.monotonic() - since,
+                        error,
+                    )
                 self.error = error
                 self.memory.gap = True
             finally:
+                self.step = ("idle", time.monotonic())
                 self.pending.task_done()
 
     def close(self):

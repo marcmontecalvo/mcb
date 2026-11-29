@@ -24,6 +24,7 @@ import json
 import logging
 import math
 import os
+import threading
 import time
 from dataclasses import replace
 from pathlib import Path
@@ -34,6 +35,7 @@ from mclab import companion_combat as combat
 from mclab import companion_consumables as consumables
 from mclab import companion_defense as defense
 from mclab import companion_gear as gear
+from mclab import companion_squad as squad
 from mclab import paths
 from mclab.build_runner import Result
 from mclab.companion_body import (
@@ -47,6 +49,7 @@ from mclab.companion_body import (
 )
 from mclab.companion_defense import DefensePolicy
 from mclab.companion_pursuit import Pursuit, own_speed
+from mclab.companion_team import DEFAULT_DIRECTIVE, TacticDirective
 from mclab.follow import PLAYER, FollowTarget, feet_cell, find_player
 from mclab.gather_runner import STATION_REACH, flush_containers
 from mclab.progress_watch import BodyDied
@@ -108,14 +111,54 @@ def _fight_step(weapon, target_type, result) -> dict:
     return step
 
 
+STALL_CLOSED = 1.0  # a look that got this much nearer its target is still closing
+
+
+def _stalled(data: dict, distance: float) -> bool:
+    """Whether a fight that ran its ticks did nothing at all: no hit, no shot, and
+    never nearer the target than it began. The body steers locally and a bow needs
+    a line of sight, so only a walk through the navigator ends that."""
+    closest = data.get("closest")
+    return (
+        closest is not None
+        and not data.get("hits")
+        and not data.get("shots")
+        and closest > distance - STALL_CLOSED
+    )
+
+
 DEFEND_WAIT_TICKS = 10  # a step that could do nothing waits this long
 # a commanded attack (companion_attack.py): beyond this the bot walks to the target
 # first, and the fight op then starts with all of it in reach
 ATTACK_CHASE = 24.0
 ATTACK_WALK_RADIUS = 6  # a walk toward the target ends this close
+# ...and the walk after a fight that could not reach it ends in melee reach: from
+# inside ATTACK_WALK_RADIUS the wider walk is over before it starts
+RETRY_WALK_RADIUS = 2
 ATTACK_WAIT_TICKS = 20  # no walk got nearer: look again after this
 ARENA_WALK_S = 4.0  # a hunt's walk ends by then: the next look heals or fights back
 ARENA_WAIT_TICKS = 20  # between an arena's waves: look again after this
+# A bot under an order, or in a squad whose plan is urgent (companion_squad.Plan:
+# enemy players, a peel, a hurt teammate), looks again this often (3 s) at most: the
+# squad's call moves on a health drop or a kill (a kill ends the fight by itself), and an order
+# is read between fights, never mid-fight. Not shorter: every look ends the fight op,
+# drops a drawn bow and costs ticks. At 30, a squad's bots fought 14% less of a raid
+# and loosed 18% fewer arrows a tick than bots at FIGHT_TICKS (series
+# 20261129T010704Z against 20261129T005754Z: 3.67 waves against 4.33).
+TEAM_LOOK_TICKS = 60
+# The orders that name no target of their own: the squad's rules weigh the foes
+SQUAD_MODES = frozenset({"auto", "kite"})
+REGROUP_RADIUS = 6.0  # regroup directive walks to rally point until this close
+MATE_CHEST = 1.0  # a heal for a teammate is aimed this far above its feet
+# A follower walks back to its leader (companion_squad.Plan.walk_to) again only while
+# the last walk closed the gap by this much: a walk that gets nowhere is no reason to
+# stand out of the fight.
+REGROUP_GAIN = 1.0
+PROTECT_FOLLOW = 10.0  # protect directive steps toward ally beyond this distance
+PROTECT_ENGAGE = 12.0  # protect directive engages foes within this distance of ally
+HOLD_LEASH = 12  # fight op leash around hold anchor
+HOLD_RETURN = 12.0  # hold directive walks back to anchor past this distance
+FLANK_MIN_DIST = 6.0  # flank directive takes one off-angle step when farther than this
 FLEE_DISTANCE = 12  # blocks: one flee step
 FLEE_RADIUS = 3.0
 FLEE_TURNS = (0, 45, -45, 90, -90)  # degrees off straight away, tried in order
@@ -442,6 +485,27 @@ class Session:
         # tally
         self.current_job: str | None = None
         self._tally: commanded.Tally | None = None
+        # team coordination: optional shared TeamBoard + live tactical directive
+        self.team_board = None
+        self.bot_id: str | None = None
+        self._directive_lock = threading.Lock()
+        self._directive: TacticDirective = DEFAULT_DIRECTIVE
+
+    def set_directive(self, directive: TacticDirective | None) -> TacticDirective:
+        value = DEFAULT_DIRECTIVE if directive is None else directive
+        with self._directive_lock:
+            self._directive = value
+            return self._directive
+
+    def get_directive(self, now: float | None = None) -> TacticDirective:
+        current = time.time() if now is None else now
+        with self._directive_lock:
+            if not self._directive.active(current):
+                self._directive = DEFAULT_DIRECTIVE
+            return self._directive
+
+    def clear_directive(self) -> None:
+        self.set_directive(DEFAULT_DIRECTIVE)
 
     # --- lifecycle ---------------------------------------------------------------
     def start(self) -> None:
@@ -953,8 +1017,11 @@ class Session:
             self._marks.active(now),
             friends,
         )
-        if use is None:
-            return None
+        return None if use is None else self._use(use, now)
+
+    def _use(self, use: consumables.Use, now: float) -> dict | None:
+        """Carry out ``use`` unless the same one was refused a moment ago
+        (USE_RETRY_S); the use as a step with the op's outcome, or None."""
         key = (use.op, use.item, use.potion, use.at)
         if self._use_failed.get(key, -math.inf) > now:
             return None
@@ -966,6 +1033,28 @@ class Session:
             log.info("%s %s refused: %s", use.op, use.potion or use.item, result.reason)
             self._use_failed[key] = now + USE_RETRY_S
         return {**use.summary(), **_outcome(result)}
+
+    def _support(self, body: dict, plan: squad.Plan, progress) -> bool:
+        """The squad medic's splash for a hurt teammate (``squad.Plan.heal``), aimed
+        at its chest: a throw at its feet a few blocks off meets the floor inside the
+        body's 4.75-block refusal (BodyPotion). True when one was thrown."""
+        heal = plan.heal
+        if heal is None or body.get("position") is None:
+            return False
+        x, y, z = heal.position
+        now = self.clock()
+        use = consumables.mate_heal(
+            self._held(body),
+            heal.kind,
+            heal.mate,
+            (x, y + MATE_CHEST, z),
+            self._marks.active(now),
+        )
+        used = None if use is None else self._use(use, now)
+        if used is None:
+            return False
+        progress(step={**used, "mate": heal.mate})
+        return bool(used["ok"])
 
     def _recover(self, body: dict, progress=None) -> None:
         """No foe at hand: eat or heal as the moment calls for, else as hunger does."""
@@ -1205,6 +1294,8 @@ class Session:
             return self._attack_loop(target, weapon, tally, arena, label, progress)
         finally:
             self.hunting = False
+            if self.team_board is not None:
+                self.team_board.clear_bot_state(self.bot_name)
 
     def _arena_name(self, arena) -> str:
         """The arena named, or for ``True`` the one whose bounds hold the bot."""
@@ -1241,10 +1332,99 @@ class Session:
         foes = (consumables.read_foe(r) for r in rows)  # with velocity where known
         return [f for f in foes if f is not None]
 
+    def _in_squad(self) -> bool:
+        """Whether the bot fights by the squad's rules: on a team of the fleet's
+        board, and that team not named solo."""
+        board = self.team_board
+        return board is not None and board.squad_on(self.bot_name)
+
+    def _squad_plan(self, match, directive: TacticDirective) -> squad.Plan:
+        """The squad's plan for this look (``companion_squad``), the team's call
+        kept on the board for the teammates' next look. No plan under an order that
+        names its own target, nor for a bot on no team or on a solo one."""
+        if directive.mode not in SQUAD_MODES or not self._in_squad():
+            return squad.NO_PLAN
+        board = self.team_board
+        made = squad.plan(
+            match,
+            self.bot_name,
+            board.squad_focus(self.bot_name),
+            board.healths(self.bot_name),
+            roles=board.roles_for(self.bot_name),
+            strategy=board.strategy_for(self.bot_name),
+            claims=board.claims_for(self.bot_name),
+        )
+        board.set_squad_focus(self.bot_name, made.focus)
+        return made
+
+    def _directive_move(
+        self,
+        directive: TacticDirective,
+        match: dict | None,
+        here,
+        found,
+        arena: str | None,
+        flanked_uuid: str | None,
+    ) -> tuple[bool, str | None, tuple[int, int, int] | None, int | None]:
+        """Apply positioning for regroup / protect / hold / flank directives.
+
+        Returns ``(moved, new_flanked_uuid, fight_anchor, fight_leash)``.
+        """
+        mode = directive.mode
+        if mode == "regroup":
+            rally = commanded.ally_position(match, directive.ally) or (
+                tuple(float(v) for v in directive.position)
+                if directive.position is not None
+                else None
+            )
+            if rally is not None and math.dist(here, rally) > REGROUP_RADIUS:
+                self._approach(feet_cell(rally), arena, far=False)
+                return True, flanked_uuid, None, None
+            return False, flanked_uuid, None, None
+        if mode == "protect":
+            ally_pos = commanded.ally_position(match, directive.ally)
+            if (
+                ally_pos is not None
+                and math.dist(here, ally_pos) > PROTECT_FOLLOW
+                and math.dist(found.position, ally_pos) > PROTECT_ENGAGE
+            ):
+                self._approach(feet_cell(ally_pos), arena, far=False)
+                return True, flanked_uuid, None, None
+            return False, flanked_uuid, None, None
+        if mode == "hold":
+            anchor = directive.position
+            if anchor is None:
+                ally_pos = commanded.ally_position(match, directive.ally)
+                anchor = (
+                    feet_cell(ally_pos) if ally_pos is not None else feet_cell(here)
+                )
+            if math.dist(here, anchor) > HOLD_RETURN:
+                self._approach(anchor, arena, far=False)
+                return True, flanked_uuid, anchor, HOLD_LEASH
+            return False, flanked_uuid, anchor, HOLD_LEASH
+        if mode == "flank" and found.uuid != flanked_uuid:
+            if math.dist(here, found.position) > FLANK_MIN_DIST:
+                allies = commanded.teammate_positions(match, self.bot_name)
+                goal = commanded.flank_goal(found.position, tuple(here), allies)
+                if goal is not None:
+                    self._approach(goal, arena, far=False)
+                    return True, found.uuid, None, None
+        return False, flanked_uuid, None, None
+
     def _attack_loop(self, target, weapon, tally, arena, label, progress) -> dict:
         chosen = None
         picked_at = None  # the game tick the foe in ``chosen`` was picked
+        flanked_uuid = None  # one flank step per target in flank mode
         pursuit = Pursuit()  # the gap to a player foe across the looks
+        regroup_gap = math.inf  # the gap to the leader when the last walk back began
+        squad_plan = squad.NO_PLAN
+        log.info(
+            "%s attacks in %s: squad rules %s, order %s",
+            self.bot_name,
+            arena or "the open",
+            "on" if self._in_squad() else "off",
+            self.get_directive().mode,
+        )
         while True:
             state = self.bridge.state()
             body = state.get("body") or {}
@@ -1253,23 +1433,42 @@ class Session:
                 raise BodyDied("observation has no position: the body is dead")
             tick = state.get("tick")
             tick = tick if isinstance(tick, int) else None
+            directive = self.get_directive()
+            team_claims = (
+                self.team_board.claims_for(self.bot_name)
+                if self.team_board is not None
+                else None
+            )
             status = None
+            match = None
             if arena is not None:
                 status = self._arena_status(arena)
+                match = status.get("match") if isinstance(status, dict) else None
                 held = None if tick is None or picked_at is None else tick - picked_at
                 stuck = pursuit.blocked(tick) if tick is not None else frozenset()
+                squad_plan = self._squad_plan(match, directive)
                 found = commanded.hunt(
-                    status, state, chosen, self.bot_name, held=held, stuck=stuck
+                    status,
+                    state,
+                    chosen,
+                    self.bot_name,
+                    held=held,
+                    stuck=stuck,
+                    directive=directive,
+                    team_claims=team_claims,
+                    weights=squad_plan.weights,
                 )
                 if found == commanded.NO_MATCH:
                     raise JobFailed(f"arena {arena} runs no match")
                 if found == commanded.WAITING:
                     progress(stage="waiting", detail=f"{arena}: the next wave")
+                    if self._support(body, squad_plan, progress):
+                        continue
                     self._recover(body, progress)
                     self.body.wait_ticks(ARENA_WAIT_TICKS)
                     continue
                 if isinstance(found, str):
-                    match = status.get("match") or {}
+                    match = match or {}
                     return {
                         **self._attack_over(tally, found, arena),
                         "waves_cleared": int(match.get("wave_index") or 0),
@@ -1285,6 +1484,17 @@ class Session:
                 if found.uuid != chosen:
                     picked_at = tick
                 chosen = found.uuid  # this one, not whichever is nearest next look
+            if self.team_board is not None:
+                self.team_board.update_bot_state(
+                    self.bot_id or "default",
+                    self.bot_name,
+                    target_uuid=found.uuid,
+                    target_label=found.label,
+                    health=body.get("health"),
+                    position=here,
+                    directive_mode=directive.mode,
+                    arena=arena,
+                )
             foes = self._attack_foes(state, status, target, found)
             enemies = [f.uuid for f in foes if f.type == PLAYER]
             used = self._consume(body, foes, self._friends(state, found.uuid, enemies))
@@ -1292,19 +1502,55 @@ class Session:
                 progress(step=used)
                 if used["ok"]:
                     continue  # look again: the heal, the splash, the buff took
+            if self._support(body, squad_plan, progress):
+                continue  # the teammate's heal thrown: look again
             base = 0 if arena is not None else int(self.defense_policy.floor_health)
             if float(body.get("health", 20.0)) <= base:
                 return self._attack_over(tally, commanded.LOW_HEALTH, label)
+            moved, flanked_uuid, fight_anchor, fight_leash = self._directive_move(
+                directive, match, here, found, arena, flanked_uuid
+            )
+            if moved:
+                continue
+            if squad_plan.walk_to is None:
+                regroup_gap = math.inf
+            else:  # back to the leader (or the medic to a hurt teammate) first
+                gap = math.dist(here, squad_plan.walk_to)
+                if gap < regroup_gap - REGROUP_GAIN:
+                    regroup_gap = gap
+                    if self._approach(feet_cell(squad_plan.walk_to), arena, far=False):
+                        continue
+            if fight_anchor is None and squad_plan.anchor is not None:
+                fight_anchor = feet_cell(squad_plan.anchor)
+                fight_leash = squad_plan.leash
             floor = self._fight_floor(body, base)  # breaks off to heal while it can
             rows = body.get("inventory")
             counts, loyal = _counts(rows), combat.loyal(rows)
-            kiting = False
-            if found.type == PLAYER and tick is not None:
+            effective_weapon = weapon
+            if (
+                effective_weapon is None
+                and directive.weapon
+                and directive.weapon in combat.WEAPONS
+                and combat.forced_tactic(directive.weapon, found.type, counts, loyal)
+                is not None
+            ):
+                effective_weapon = directive.weapon
+            # a kite order, or the squad's (the medic shoots its tipped arrows)
+            kiting = (directive.mode == "kite" or squad_plan.ranged) and not (
+                effective_weapon
+            )
+            if found.type == PLAYER and tick is not None and not kiting:
                 kiting = self._kiting(
-                    pursuit, found, tick, body, counts, loyal, named=bool(weapon)
+                    pursuit,
+                    found,
+                    tick,
+                    body,
+                    counts,
+                    loyal,
+                    named=bool(effective_weapon),
                 )
             plan = self._attack_tactic(
-                found.type, weapon, counts, label, loyal, kiting=kiting
+                found.type, effective_weapon, counts, label, loyal, kiting=kiting
             )
             distance = math.dist(here, found.position)
             progress(
@@ -1319,10 +1565,13 @@ class Session:
                 if not self._approach(feet_cell(found.position), arena, far=True):
                     self.body.wait_ticks(ATTACK_WAIT_TICKS)
                 continue
-            result = self.body.fight(
-                entity=found.uuid,
-                weapon=plan.weapon,
-                radius=defense.FIGHT_RADIUS_MAX
+            max_ticks = PLAYER_LOOK_TICKS if found.type == PLAYER else FIGHT_TICKS
+            if directive.mode != "auto" or (self._in_squad() and squad_plan.urgent):
+                max_ticks = min(max_ticks, TEAM_LOOK_TICKS)
+            fight_kwargs = {
+                "entity": found.uuid,
+                "weapon": plan.weapon,
+                "radius": defense.FIGHT_RADIUS_MAX
                 if arena is not None
                 else min(
                     defense.FIGHT_RADIUS_MAX,
@@ -1331,13 +1580,16 @@ class Session:
                         math.ceil(distance) + 2,
                     ),
                 ),
-                floor=floor,
-                # a player is looked at again every few seconds: players run, and
-                # the fight op follows only the one uuid it was given
-                max_ticks=PLAYER_LOOK_TICKS if found.type == PLAYER else FIGHT_TICKS,
-                tactic=plan.wire(),
-                allow_player="player" in target or found.type == PLAYER,
-            )
+                "floor": floor,
+                "max_ticks": max_ticks,
+                "tactic": plan.wire(),
+                "allow_player": "player" in target or found.type == PLAYER,
+            }
+            if fight_anchor is not None:
+                fight_kwargs["anchor"] = fight_anchor
+            if fight_leash is not None:
+                fight_kwargs["leash"] = fight_leash
+            result = self.body.fight(**fight_kwargs)
             data = result.data or {}
             tally.add(data)
             progress(step=_fight_step(plan.weapon, found.type, result))
@@ -1363,22 +1615,36 @@ class Session:
                 # a timeout is a fight that ran its ticks: the target has moved on a
                 # while, so no pause before the next look
                 spent = int(data.get("ticks", 0)) if reason == "timeout" else 0
-                if reason == "unreachable":  # a walk that gets nearer, then try again
-                    self._approach(feet_cell(found.position), arena, far=False)
+                # A walk that gets nearer, then try again. The body says "unreachable"
+                # only after more ticks than a short look runs, and a bow with no
+                # line of sight never says it, so a look that neither closed, hit
+                # nor shot is the same case (series 20261129T002049Z run 6: three
+                # bots 11.6 blocks apart for 150 s).
+                if reason == "unreachable" or (
+                    reason == "timeout" and _stalled(data, distance)
+                ):
+                    self._approach(
+                        feet_cell(found.position),
+                        arena,
+                        far=False,
+                        radius=RETRY_WALK_RADIUS,
+                    )
             if spent < DEFEND_WAIT_TICKS:  # nothing came of it: let the target move
                 self.body.wait_ticks(DEFEND_WAIT_TICKS - spent)
 
-    def _approach(self, goal, arena, *, far: bool) -> bool:
+    def _approach(
+        self, goal, arena, *, far: bool, radius: int = ATTACK_WALK_RADIUS
+    ) -> bool:
         """Walk toward the target. In an arena one walk of at most ARENA_WALK_S: the
         whole match is in reach, and the look after it can heal or fight back (live
         run 20261124T040230Z: a 29 s walk toward an unreachable vindicator ended in
         death with five heals held). Outside, a far target is walked to in legs."""
         if arena is not None:
             with self.body.walk_wall(ARENA_WALK_S):
-                return self.body.walk_to(goal, ATTACK_WALK_RADIUS)
+                return self.body.walk_to(goal, radius)
         if far:
-            return self.body.walk_far(goal, ATTACK_WALK_RADIUS)
-        return self.body.walk_to(goal, ATTACK_WALK_RADIUS)
+            return self.body.walk_far(goal, radius)
+        return self.body.walk_to(goal, radius)
 
     def _attack_over(self, tally, outcome: str, label: str) -> dict:
         self._tally = None

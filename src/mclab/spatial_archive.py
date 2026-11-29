@@ -9,7 +9,8 @@ from collections import defaultdict
 from contextlib import contextmanager
 from pathlib import Path
 
-from mclab.section_codec import decode_section, merge_rows, merge_section, section_key
+from mclab import section_codec
+from mclab.section_codec import merge_rows, merge_section, section_key
 
 # Longest a terrain flush holds the write lock before committing.
 WRITE_SLICE_S = 0.02
@@ -254,26 +255,20 @@ class MapArchive:
                 parameters.extend([sx, sx, sy, sy, sz, sz, section_limit])
             rows = db.execute(query, parameters)
 
+            (lx, ly, lz), (ux, uy, uz) = lower, upper
+
             def admitted():
+                """`(distance, position, facts, provenance)` per cell in the box.
+                Records are built for the kept cells only: a section holds 4,096
+                and the surroundings recall keeps that many of 32 sections."""
                 for sx, sy, sz, payload in rows:
                     if only is not None and (sx, sy, sz) not in only:
                         continue
-                    for cell in decode_section((sx, sy, sz), payload):
-                        if all(
-                            a <= p <= b
-                            for p, a, b in zip(
-                                cell["position"], lower, upper, strict=True
-                            )
-                        ):
-                            yield cell
+                    for row in section_codec.section_rows((sx, sy, sz), payload):
+                        px, py, pz = row[0]
+                        if lx <= px <= ux and ly <= py <= uy and lz <= pz <= uz:
+                            distance = (px - x) ** 2 + (py - y) ** 2 + (pz - z) ** 2
+                            yield distance, *row
 
-            return heapq.nsmallest(
-                limit,
-                admitted(),
-                key=lambda c: (
-                    sum(
-                        (a - b) ** 2 for a, b in zip(c["position"], center, strict=True)
-                    ),
-                    c["position"],
-                ),
-            )
+            nearest = heapq.nsmallest(limit, admitted(), key=lambda row: row[:2])
+            return [section_codec.build_cell(*row[1:]) for row in nearest]

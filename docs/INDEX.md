@@ -35,6 +35,7 @@ For script ownership and cleanup candidates, see
 | [BUILD_AND_GATHER_PLAN_2026-11-01.md](BUILD_AND_GATHER_PLAN_2026-11-01.md) | Companion gathering/building plan and milestones |
 | [KNOWLEDGE_PACK_FORMAT.md](KNOWLEDGE_PACK_FORMAT.md) | Runtime knowledge pack and schematic format |
 | [COMPANION_ABILITIES.md](COMPANION_ABILITIES.md) | Ability inventory and implementation coverage |
+| [TEAM_COORDINATION.md](TEAM_COORDINATION.md) | Multi-bot team coordination architecture, contracts, live A/B arena benchmarks, root-cause findings, and optimization roadmap |
 
 ## Model work
 

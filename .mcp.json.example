@@ -1,6 +1,6 @@
 {
   "mcpServers": {
-    "mcb": {
+    "mcb-fleet": {
       "command": "uv",
       "args": [
         "run",
@@ -9,11 +9,27 @@
         "<REPO_PATH>",
         "python",
         "-m",
-        "mclab.mcb_mcp"
-      ],
-      "env": {
-        "MCLAB_INSTANCE": "play"
-      }
+        "mclab.mcb_mcp",
+        "--instance",
+        "play"
+      ]
+    },
+    "mcb-bot-default": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--locked",
+        "--directory",
+        "<REPO_PATH>",
+        "python",
+        "-m",
+        "mclab.mcb_mcp",
+        "--instance",
+        "play",
+        "--bot",
+        "default",
+        "--claim-chat"
+      ]
     }
   }
 }

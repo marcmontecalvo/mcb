@@ -1,0 +1,15 @@
+{
+  "description": "Ten waves for squads in raid gear (arenas/kits/raid.json): raid-siege, then four more at the vault's 15-mob capacity, so potions and apples run low. Three uncoordinated bots in netherite win raid-siege with no deaths (series 20261129T040133Z); this one is meant to be lost sometimes.",
+  "waves": [
+    {"mobs": {"minecraft:pillager": 4, "minecraft:vindicator": 3}, "delay_ticks": 100},
+    {"mobs": {"minecraft:vindicator": 4, "minecraft:witch": 3, "minecraft:pillager": 3}, "delay_ticks": 160},
+    {"mobs": {"minecraft:evoker": 2, "minecraft:vindicator": 4, "minecraft:ravager": 1, "minecraft:pillager": 3}, "delay_ticks": 160},
+    {"mobs": {"minecraft:witch": 4, "minecraft:evoker": 2, "minecraft:ravager": 2, "minecraft:vindicator": 4, "minecraft:pillager": 3}, "delay_ticks": 200},
+    {"mobs": {"minecraft:evoker": 3, "minecraft:ravager": 3, "minecraft:vindicator": 5, "minecraft:witch": 2, "minecraft:pillager": 2}, "delay_ticks": 200},
+    {"mobs": {"minecraft:evoker": 4, "minecraft:ravager": 4, "minecraft:vindicator": 4, "minecraft:witch": 3}, "delay_ticks": 200},
+    {"mobs": {"minecraft:evoker": 4, "minecraft:ravager": 4, "minecraft:vindicator": 4, "minecraft:witch": 3}, "delay_ticks": 120},
+    {"mobs": {"minecraft:evoker": 5, "minecraft:ravager": 5, "minecraft:vindicator": 5}, "delay_ticks": 120},
+    {"mobs": {"minecraft:evoker": 4, "minecraft:ravager": 4, "minecraft:vindicator": 4, "minecraft:witch": 3}, "delay_ticks": 120},
+    {"mobs": {"minecraft:evoker": 5, "minecraft:ravager": 5, "minecraft:vindicator": 5}, "delay_ticks": 120}
+  ]
+}

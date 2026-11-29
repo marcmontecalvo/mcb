@@ -285,9 +285,10 @@ def test_attack_takes_a_weapon_and_when():
         "attack", {"mob": "zombie", "weapon": "Iron_Sword", "when": "next"}
     )
     assert got["weapon"] == "minecraft:iron_sword" and got["when"] == "next"
-    assert ci.validate("attack", {"mob": "zombie", "weapon": "minecraft:bow"})[
-        "weapon"
-    ] == "minecraft:bow"
+    assert (
+        ci.validate("attack", {"mob": "zombie", "weapon": "minecraft:bow"})["weapon"]
+        == "minecraft:bow"
+    )
     with pytest.raises(ValueError, match="weapon"):
         ci.validate("attack", {"mob": "zombie", "weapon": "#minecraft:swords"})
     with pytest.raises(ValueError, match="when"):
@@ -334,3 +335,73 @@ def test_hitting_a_player_needs_the_operator_or_a_named_owner(monkeypatch):
     assert ci.may_attack_players(ci.Actor("command", name="Marc", uuid="u1"))
     assert not ci.may_attack_players(ci.Actor("chat", name="Stranger", uuid="u2"))
     assert seen == [("u1", "Marc"), ("u2", "Stranger")]
+
+
+def test_bot_actor_is_valid_but_never_authorized(monkeypatch):
+    monkeypatch.setattr(ci, "_allowlisted", lambda uuid, name="": True)
+    monkeypatch.setattr(ci, "_listed", lambda uuid, name="": True)
+    bot = ci.Actor("bot", name="MCBot")
+    assert ci.Actor.from_dict(bot.to_dict()) == bot
+    assert not ci.authorized(bot)
+    assert not ci.may_attack_players(bot)
+
+
+# --- team coordination intents -------------------------------------------------------
+
+
+def test_tactic_validates_modes_targets_allies_positions_weapons_and_ttl():
+    assert ci.validate("tactic", {}) == {}
+    assert ci.validate("tactic", {"mode": "auto"}) == {
+        "mode": "auto",
+        "target": None,
+        "ally": None,
+        "pos": None,
+        "weapon": None,
+        "reason": None,
+        "ttl_s": None,
+    }
+    focus = ci.validate(
+        "tactic",
+        {
+            "mode": "focus",
+            "target": "Bob",
+            "weapon": "bow",
+            "reason": "low hp",
+            "ttl_s": 20,
+        },
+    )
+    assert focus["mode"] == "focus" and focus["target"] == "Bob"
+    assert focus["weapon"] == "minecraft:bow" and focus["ttl_s"] == 20
+
+    protect = ci.validate("tactic", {"mode": "protect", "ally": "Ann"})
+    assert protect["mode"] == "protect" and protect["ally"] == "Ann"
+
+    hold = ci.validate(
+        "tactic", {"mode": "hold", "x": 10, "y": 64, "z": -5, "ttl_s": 0}
+    )
+    assert hold["pos"] == (10, 64, -5) and hold["ttl_s"] == 0
+
+    assert ci.validate("tactic", {"mode": "split"})["mode"] == "split"
+    assert ci.validate("tactic", {"mode": "kite"})["mode"] == "kite"
+    assert ci.validate("tactic", {"mode": "flank", "target": "Bob"})["mode"] == "flank"
+
+    with pytest.raises(ValueError, match="mode"):
+        ci.validate("tactic", {"mode": "charge"})
+    with pytest.raises(ValueError, match="target"):
+        ci.validate("tactic", {"mode": "focus"})
+    with pytest.raises(ValueError, match="ally"):
+        ci.validate("tactic", {"mode": "protect"})
+    with pytest.raises(ValueError, match="ally or x/y/z"):
+        ci.validate("tactic", {"mode": "regroup"})
+    with pytest.raises(ValueError, match="ttl_s"):
+        ci.validate("tactic", {"mode": "split", "ttl_s": 999})
+    assert "tactic" in ci.INSTANT_INTENTS and "tactic" not in ci.UNTRUSTED_INTENTS
+
+
+def test_team_status_and_team_say_are_trusted_instant_intents():
+    assert ci.validate("team_status", {}) == {}
+    assert ci.validate("team_say", {"text": "  focus\nBob! "}) == {"text": "focus Bob!"}
+    with pytest.raises(ValueError, match="text"):
+        ci.validate("team_say", {"text": ""})
+    assert {"team_status", "team_say"} <= ci.INSTANT_INTENTS
+    assert not ({"team_status", "team_say"} & ci.UNTRUSTED_INTENTS)

@@ -88,6 +88,11 @@ MARK_MIN_S = 15.0  # a thrown effect is remembered on its targets at least this 
 FLIGHT_S = 1.5
 IN_FLIGHT = "in_flight"
 SELF = "self"  # the marks key of the bot's own heal in flight
+# A teammate's health reaches the medic through the team's board, from that bot's own
+# next look (a squad looks every TEAM_LOOK_TICKS, 3 s): a heal thrown at it is given
+# this long to show before another follows.
+SUPPORT_S = 4.0
+SUPPORTED = "supported"  # the mark of a teammate's heal, for SUPPORT_S
 
 UNDEAD = frozenset(
     M + n
@@ -260,7 +265,7 @@ class Use:
 
     op: str
     item: str
-    reason: str  # fire, heal, hungry, harm, weaken, slow, poison, buff, feed
+    reason: str  # fire, heal, hungry, harm, weaken, slow, poison, buff, feed, support
     potion: str | None = None
     at: str | None = None
     effect: str | None = None
@@ -309,6 +314,8 @@ class Marks:
             return
         for uuid in use.targets:
             self._until.setdefault(uuid, {})[IN_FLIGHT] = now + FLIGHT_S
+            if use.reason == "support":
+                self._until[uuid][SUPPORTED] = now + SUPPORT_S
         if use.effect is None or use.duration <= 1:
             return  # an instant effect leaves nothing to remember once it lands
         until = now + max(MARK_MIN_S, use.duration / 20.0 * 0.5)
@@ -622,6 +629,41 @@ def decide(
         and (body.health < 20 or body.food < EAT_BELOW)
         else None,
     )
+
+
+def mate_mark(name: str) -> str:
+    """The marks key of a teammate (a foe's key is its uuid)."""
+    return f"mate:{str(name).lower()}"
+
+
+def mate_heal(
+    items: Iterable[Held],
+    kind: str,
+    name: str,
+    point,
+    marks: Mapping[str, Iterable[str]] | None = None,
+    *,
+    reserve: int = HEAL_RESERVE,
+) -> Use | None:
+    """A splash for the teammate ``name`` (the squad medic's, ``companion_squad.Heal``),
+    to break at ``point``, or None. ``kind`` heal: the strongest healing splash, while
+    more than ``reserve`` are held (those are the bot's own); regen: a regeneration
+    splash. None while the last one thrown at that teammate has yet to show
+    (SUPPORT_S), or its regeneration is still working."""
+    key = mate_mark(name)
+    seen = set((marks or {}).get(key, ()))
+    if seen & {IN_FLIGHT, SUPPORTED}:
+        return None
+    effect_id = INSTANT_HEALTH if kind == "heal" else REGENERATION
+    if kind != "heal" and effect_id in seen:
+        return None
+    found = _with(items, effect_id, frozenset({SPLASH}))
+    if not found or (kind == "heal" and sum(h.count for h in found) <= reserve):
+        return None
+    h = found[0]
+    return Use("throw", h.item, "support", potion=h.potion, at=str(name),
+               effect=effect_id, targets=(key,), duration=h.effect(effect_id).duration,
+               point=tuple(float(v) for v in point))  # fmt: skip
 
 
 def can_heal(items: Iterable[Held]) -> bool:

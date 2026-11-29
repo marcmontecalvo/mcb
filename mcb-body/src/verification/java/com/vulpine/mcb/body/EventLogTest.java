@@ -11,9 +11,7 @@ public final class EventLogTest {
     private static void check(boolean yes, String label) { if (!yes) throw new AssertionError(label); }
 
     private static long add(EventLog<String> log, String scope, String text, int tick) {
-        long sequence = log.reserve();
-        log.add(scope, sequence, tick, text);
-        return sequence;
+        return log.append(scope, tick, seq -> text);
     }
 
     public static void main(String[] args) {
@@ -53,6 +51,49 @@ public final class EventLogTest {
         check(swept.batch(0, "here").events().equals(List.of("hi")), "a live body's ring stays");
         swept.sweep(100_000, Set.of("here"), 100);
         check(swept.batch(0, "here").events().equals(List.of("hi")), "however quiet");
+
+        // Factory failure never advances sequence or leaks a phantom latest.
+        var failing = new EventLog<String>(4);
+        long before = failing.latest();
+        boolean threw = false;
+        try {
+            failing.append("a", 1, seq -> { throw new IllegalStateException("boom"); });
+        } catch (IllegalStateException expected) {
+            threw = true;
+        }
+        check(threw, "factory failure propagates");
+        check(failing.latest() == before, "failed append does not advance sequence");
+        check(failing.batch(0, "a").events().isEmpty(), "failed append leaves no event");
+
+        // Concurrent append and batch never advance latest past an event before it is in the ring.
+        final int total = 5_000;
+        var concurrent = new EventLog<Long>(total + 16);
+        var failed = new java.util.concurrent.atomic.AtomicReference<Throwable>();
+        var writer = new Thread(() -> {
+            try {
+                for (int i = 0; i < total; i++) {
+                    concurrent.append("b", i, seq -> seq);
+                }
+            } catch (Throwable t) {
+                failed.compareAndSet(null, t);
+            }
+        });
+        writer.start();
+        long cursor = 0;
+        int seen = 0;
+        while (cursor < total) {
+            var batch = concurrent.batch(cursor, "b");
+            check(!batch.gap(), "concurrent reader sees no gap");
+            for (long seq : batch.events()) {
+                seen++;
+                check(seq == seen, "every event delivered in order without skips: expected " + seen + " got " + seq);
+            }
+            check(batch.latest() == seen, "latest never runs ahead of delivered events: latest=" + batch.latest() + " seen=" + seen);
+            cursor = batch.latest();
+        }
+        try { writer.join(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); throw new AssertionError(e); }
+        if (failed.get() != null) throw new AssertionError(failed.get());
+        check(seen == total, "reader received every single event");
         System.out.println("EventLogTest ok");
     }
 }
