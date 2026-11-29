@@ -16,10 +16,10 @@ def _run(outcome="won", waves=10, seconds=300.0, deaths=(0, 0, 0), hurt=None,
         "waves": 10,
         "seconds": seconds,
         "min_health": min_health,
-        "bot_kills": 50,
         "hurt_by": hurt or {"minecraft:ravager": 30.0, "magic": 10.0},
         "wave_times": wave_times or [{"wave": 1, "t": 10.0}, {"wave": 2, "t": 30.0}],
-        "players": {n: {"deaths": d, "mob_kills": 10} for n, d in zip(names, deaths, strict=True)},
+        "players": {n: {"deaths": d, "mob_kills": 10, "damage_dealt": 100.0}
+                    for n, d in zip(names, deaths, strict=True)},
         "bots": {n: {"steps": (steps or {}).get(n, [])} for n in names},
     }
 
@@ -48,7 +48,9 @@ def test_an_arm_sums_its_matches():
     assert got["deaths"] == 3 and got["deaths_per_match"] == 1.5
     assert got["damage_taken_per_match"] == 50.0  # (40 + 60) / 2
     assert got["support_throws"] == 2 and got["heals"] == 1
-    assert got["kills_per_match"] == 50.0
+    # the match's own tally: three players, ten kills and 100 damage each
+    assert got["kills_per_match"] == 30.0
+    assert got["damage_dealt_per_match"] == 300.0
     assert got["min_health"] == 0.0
 
 
@@ -105,6 +107,7 @@ def test_the_table_lists_every_arm(tmp_path):
     table = arms.table(arms.load(tmp_path, {"B": "arm-B-"}))
     assert table.splitlines()[0].startswith("| Arm |")
     assert "| B |" in table and "Mean time (s)" in table
+    assert "Damage dealt/match" in table
 
 
 @pytest.mark.parametrize("bad", [[], {"runs": "x"}])

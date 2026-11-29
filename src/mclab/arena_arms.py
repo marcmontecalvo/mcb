@@ -18,6 +18,14 @@ def _hurt(run: Mapping) -> float:
     return sum(float(v) for v in (run.get("hurt_by") or {}).values())
 
 
+def _tally(runs: list[Mapping], key: str) -> float:
+    return sum(
+        float((p or {}).get(key) or 0)
+        for r in runs
+        for p in (r.get("players") or {}).values()
+    )
+
+
 def _steps(run: Mapping) -> Iterable[Mapping]:
     for bot in (run.get("bots") or {}).values():
         yield from (bot or {}).get("steps") or ()
@@ -54,9 +62,9 @@ def arm(runs: list[Mapping]) -> dict:
         "deaths": deaths,
         "deaths_per_match": round(deaths / n, 2),
         "damage_taken_per_match": round(sum(_hurt(r) for r in runs) / n, 1),
-        "kills_per_match": round(
-            sum(int(r.get("bot_kills") or 0) for r in runs) / n, 1
-        ),
+        # the match's own tally of each player (vexes included), not the fight jobs'
+        "kills_per_match": round(_tally(runs, "mob_kills") / n, 1),
+        "damage_dealt_per_match": round(_tally(runs, "damage_dealt") / n, 1),
         "min_health": min(float(r.get("min_health") or 0.0) for r in runs),
         "support_throws": sum(
             1 for s in steps if s.get("purpose") == "support" and s.get("ok")
@@ -127,6 +135,7 @@ COLUMNS = (
     ("deaths_per_match", "Deaths/match"),
     ("damage_taken_per_match", "Damage taken/match"),
     ("kills_per_match", "Kills/match"),
+    ("damage_dealt_per_match", "Damage dealt/match"),
     ("min_health", "Min health"),
     ("support_throws", "Medic splashes"),
     ("heals", "Self-heals"),

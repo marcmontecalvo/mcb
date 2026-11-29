@@ -722,3 +722,23 @@ Evidence and tables: [TEAM_COORDINATION.md](TEAM_COORDINATION.md), section 9.
 - **No Java change in this pass.** Enemy player health in `arena_status` is wanted for
   the squad's call, but the tree held other sessions' uncommitted Java work, so the mod
   was not rebuilt.
+
+## Raid squads: roles, captain strategy, ladder verdict (November 29, 2026)
+
+Evidence and tables: [TEAM_COORDINATION.md](TEAM_COORDINATION.md), section 10.
+
+- **Three bots on auto are the raid default; the squad is not.** On `raid-ladder`
+  (netherite, 10 to 100 mobs a wave, every arm fails) three uncoordinated bots cleared
+  8.0 waves and dealt 9718 damage a match; the squad 7.33 to 7.5 waves and 7853 to
+  8127; the squad with the Qwen captain 7.0 to 8.0 and 6941 to 8716. One bot alone
+  cleared 4.0. The differences between the three-bot arms are within a match's spread.
+- **The medic stays out** until a squad matches the solo bots: the user's rule.
+- **A squad look is cut short only when a quicker look can change the plan:** a peel,
+  a teammate at `PEEL_HEALTH` or less, or, for the medic, a teammate at `REGEN_AT`.
+  At `REGEN_AT` for every role nearly every squad fight op was cut to 60 ticks.
+- **The captain sets a strategy (`stack`, `spread`, `kite`, focus, leader), never
+  targets.** It mostly calls `kite`, which slows the clear and saves no deaths.
+- **A wave may hold more mobs at once than its arena** (`mob_cap`, 1 to 128, arena
+  protocol 9), for challenge raids of 50 to 100 mobs.
+- **The next squad change is preemption, a mod change:** a squad bot must learn of a
+  teammate's danger without ending its fight op.

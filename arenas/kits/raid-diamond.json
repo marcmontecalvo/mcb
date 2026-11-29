@@ -1,0 +1,43 @@
+{
+  "description": "Role kits between raid-iron (wiped by raid-ladder's first wave of seven vindicators, series 20261129T061511Z) and the netherite raid set: diamond armor with Protection II, diamond weapons with Sharpness II, a Power III bow and a handful of heals. No medic: the squad is a vanguard and strikers. Every weapon kind is there (sword, axe, spear, trident, bow).",
+  "roles": {
+    "vanguard": [
+      {"item": "minecraft:diamond_helmet", "count": 1, "enchantments": {"minecraft:protection": 2}},
+      {"item": "minecraft:diamond_chestplate", "count": 1, "enchantments": {"minecraft:protection": 2}},
+      {"item": "minecraft:diamond_leggings", "count": 1, "enchantments": {"minecraft:protection": 2}},
+      {"item": "minecraft:diamond_boots", "count": 1, "enchantments": {"minecraft:protection": 2}},
+      {"item": "minecraft:shield", "count": 1},
+      {"item": "minecraft:diamond_sword", "count": 1, "enchantments": {"minecraft:sharpness": 2}},
+      {"item": "minecraft:diamond_axe", "count": 1, "enchantments": {"minecraft:sharpness": 2}},
+      {"item": "minecraft:diamond_spear", "count": 1, "enchantments": {"minecraft:sharpness": 2}},
+      {"item": "minecraft:trident", "count": 1, "enchantments": {"minecraft:loyalty": 3}},
+      {"item": "minecraft:bow", "count": 1, "enchantments": {"minecraft:power": 3}},
+      {"item": "minecraft:arrow", "count": 64},
+      {"item": "minecraft:cooked_beef", "count": 24},
+      {"item": "minecraft:golden_apple", "count": 3},
+      {"item": "minecraft:potion", "count": 1, "potion": "minecraft:strong_healing"},
+      {"item": "minecraft:splash_potion", "count": 1, "potion": "minecraft:strong_healing"},
+      {"item": "minecraft:splash_potion", "count": 1, "potion": "minecraft:healing"},
+      {"item": "minecraft:splash_potion", "count": 1, "potion": "minecraft:weakness"}
+    ],
+    "striker": [
+      {"item": "minecraft:diamond_helmet", "count": 1, "enchantments": {"minecraft:protection": 2}},
+      {"item": "minecraft:diamond_chestplate", "count": 1, "enchantments": {"minecraft:protection": 2}},
+      {"item": "minecraft:diamond_leggings", "count": 1, "enchantments": {"minecraft:protection": 2}},
+      {"item": "minecraft:diamond_boots", "count": 1, "enchantments": {"minecraft:protection": 2}},
+      {"item": "minecraft:shield", "count": 1},
+      {"item": "minecraft:diamond_sword", "count": 1, "enchantments": {"minecraft:sharpness": 2}},
+      {"item": "minecraft:diamond_axe", "count": 1, "enchantments": {"minecraft:sharpness": 2}},
+      {"item": "minecraft:diamond_spear", "count": 1, "enchantments": {"minecraft:sharpness": 2}},
+      {"item": "minecraft:trident", "count": 1, "enchantments": {"minecraft:loyalty": 3}},
+      {"item": "minecraft:bow", "count": 1, "enchantments": {"minecraft:power": 3}},
+      {"item": "minecraft:arrow", "count": 64},
+      {"item": "minecraft:cooked_beef", "count": 24},
+      {"item": "minecraft:golden_apple", "count": 3},
+      {"item": "minecraft:potion", "count": 1, "potion": "minecraft:strong_healing"},
+      {"item": "minecraft:splash_potion", "count": 1, "potion": "minecraft:strong_healing"},
+      {"item": "minecraft:splash_potion", "count": 1, "potion": "minecraft:healing"},
+      {"item": "minecraft:splash_potion", "count": 1, "potion": "minecraft:harming"}
+    ]
+  }
+}

@@ -184,4 +184,91 @@ What they support:
 - **Enemy health for the squad's call** (`ArenaMatch` participants, Java).
 - **Fight preemption on a changed call** in place of short looks.
 - From section 7, untouched: consumables and spacing in raids (item 4), the `duel` navigation stall (item 6).
-- `pytest-cov` is not installed, so coverage of this pass was not measured.
+- `pytest-cov` is not installed, so coverage of this pass was not measured (section 10 measured it with `uv run --with pytest-cov`).
+
+## 10. Raid Squads: Roles, Strategy, Medic and the Ladder (Nov 29, 2026)
+
+The question: does a team of bots that plans together (a leader, roles, a shared strategy, an LLM captain) beat three bots each fighting on its own, or one bot alone?
+
+### 10.1 What was built
+
+| Piece | What it does |
+|---|---|
+| Roles (`arena_roles.py`, `arenas/kits/*.json`) | `--role NAME=ROLE --role-kits PRESET`. **Vanguard** leads and holds the front against vindicators and ravagers, **striker** takes casters and archers, **medic** throws healing and regeneration splashes at hurt teammates and shoots slowness and weakness arrows. Presets: `raid` (netherite, survival-legal enchantments, sword, axe, spear, Loyalty trident, Power V bow, potions), `raid-diamond`, `raid-iron`. |
+| Squad raid plan (`companion_squad._raid`) | The leader (the strategy's, else the first live vanguard); followers fight within a leash of it (`STACK_LEASH` 10, the medic's 8, `KITE_LEASH` 14) and walk back when farther than 12 with no foe in their face. Role weights on foe types, the strikers' shared caster call, the vanguard's guard on foes beside a teammate, the peel for a teammate at 10 health or less. The medic's heal (instant health at 12 or less within 5 blocks, regeneration at 16 or less) or its run to a hurt teammate. |
+| Strategy (`TeamBoard.set_strategy`) | `stack` (the default), `spread` (no leash; a foe a teammate claimed counts as farther) or `kite` (everyone ranged around the leader), plus a `focus` mob type and a `leader`. Only the captain sets it. |
+| Captain v3 (`prompts/team-coordinator-v3.md`) | The LLM sees roles, mob counts and the current strategy and answers with a `strategy` object, not target orders. Local Qwen (`atom-qwen-chat`). `arena-hunt.py --captain on|off` sets every bot's chat mode (`talker` is steered, `off` is left alone). |
+| Medic support (`consumables.mate_heal`, `Session._support`) | A splash at a teammate's chest, marked so two looks do not throw two. |
+| Urgent looks (`squad.Plan.urgent`) | A squad bot cuts its fight op to `TEAM_LOOK_TICKS` (60) only while its plan is urgent: enemy players, a peel, or a teammate at `PEEL_HEALTH` (10) or less, or for the medic one at `REGEN_AT` (16) or less. Otherwise it fights `FIGHT_TICKS` (200) slices as a solo bot does (10.3). |
+| Per-wave mob cap (arena protocol 9) | A wave's `mob_cap` (1..128) sets how many of its mobs are alive at once in place of the arena's `capacity.mobs` (the vault's 15). `arenas/waves/raid-ladder.json` climbs from 10 to 100 mobs, each wave all at once. |
+| Analysis (`arena_arms.py`) | An arm is every series whose label starts with its prefix (`arm-B-solo-1`, `arm-B-solo-2`...); `load`, `table` and `captain` (turns, errors and latency from the coordinator log). |
+
+Arms: **A** one bot alone; **B** three bots, each on its own (`--solo coop`); **C** the squad with no captain; **D** the squad with the captain.
+
+### 10.2 Phase 1: netherite with a medic on `raid-gauntlet` (10 waves at the vault's 15-mob cap)
+
+Every match was won with no deaths, so the gauntlet measures only pace and damage. Series in `results/companion/arena/teamplay/`.
+
+| Arm | Matches | Wins | Median win (s) | Damage taken/match | Min health | Medic splashes |
+|---|---:|---:|---:|---:|---:|---:|
+| B solo | 2 | 2 | **456.9** | 356.9 | 5.9 | 0 |
+| C squad | 2 | 2 | 593.9 | 396.7 | 0.5 | 15 |
+| D squad + captain | 2 | 2 | 600.4 | **304.5** | 6.2 | 10 |
+
+Waves 1 to 6 ran level in every arm; the squads lost their time in waves 7 to 10 (4 to 5 ravagers and evokers at once): 75 to 100 s a wave against the solo bots' 44 to 57.
+
+Why the squad was slower, from the fight steps:
+
+1. **Short looks.** Every squad bot cut every fight op at 60 ticks; the solo bots' ran 111 to 126 ticks on average. Squad fights dealt 10 to 20% less damage a tick (0.47 to 0.56 against 0.55 to 0.68) and each dropped a drawn bow. Fixed by the urgent looks of 10.1.
+2. **The captain's kite costs time, saves damage.** The captain (v3) called `kite` whenever ravagers were up: the vanguard and striker then spent 83 to 94% of their fight ticks on the bow. Arm D took the least damage and was among the slowest.
+3. **The medic only snipes** (144 of 149 fights on the bow), a third of the squad's damage at bow rates.
+4. **The spear was never picked** in a raid (axe, bow, trident, sword only).
+
+Faults found and fixed (each with a test):
+
+- **A series refused for busy bots switched the captain on for the series that held them** (`arena_hunt.run_series`): series `20261129T044755Z` ran with the captain on (102 turns) though started `--captain off`. The chat modes are now set only once the first match's bots are ready. That series is set aside (`teamplay/void/`).
+- The vanguard kit carried two spears.
+
+### 10.3 Phase 2: harder raids (no medic)
+
+On the user's direction the medic was dropped until a squad shows it beats the solo bots, and the raid was made hard enough that the solo bots fail.
+
+Calibration, three solo bots:
+
+| Kits | Waves | Result | Series |
+|---|---|---|---|
+| `raid-iron` (plain iron, few heals) | `raid-ladder` | lost in wave 1 (seven vindicators) in 19.6 s | `teamplay2/20261129T061511Z` |
+| `raid` (netherite) | `raid-ladder` | **8 of 12 waves**, lost in wave 9 (62 mobs at once) at 428 s | `teamplay2/20261129T061550Z` |
+
+The arms ran on netherite and `raid-ladder`, roles vanguard, striker, striker, one match of each arm in turn, so drift in the server hits every arm alike. Series in `results/companion/arena/teamplay2/`. Every match was lost: the ladder is past what any arm can do, as asked.
+
+| Arm | Matches | Mean waves | Mean time (s) | Damage dealt/match | Kills/match | Damage taken/match |
+|---|---:|---:|---:|---:|---:|---:|
+| A one bot alone | 2 | 4.0 | 268 | 2377 | 116 | 146 |
+| **B three bots, each on its own** | 4 | **8.0** | 497 | **9718** | **470** | 517 |
+| C squad, first look rule | 2 | 7.5 | 472 | 8127 | 383 | 464 |
+| C squad, look rule fixed (v2) | 3 | 7.33 | 460 | 7853 | 385 | 475 |
+| D squad + captain, first look rule | 2 | 7.0 | 452 | 6941 | 332 | 434 |
+| D squad + captain, look rule fixed (v2) | 3 | 8.0 | 553 | 8716 | 419 | 505 |
+
+Every match of B, C and D ended with all three bots dead in wave 8 or 9 (52 or 62 mobs at once). Wave 8 was cleared at a mean 392 s by the solo bots, 396 s by squad v2 and 533 s by the captain's squad v2.
+
+What the fight steps show:
+
+1. **The squad still loses tempo to its looks.** With the first rule (a teammate at 16 health or less is urgent) nearly every squad fight op was cut at 61 ticks against the solo bots' 201 (series `20261129T063251Z`, `20261129T065519Z`); on this ladder somebody is always below 16. The rule now cuts a look short only for a peel, a teammate one hit from needing one (10 or less) or, for a medic, one to heal. Still about half the squad's timed-out fights ended at 61 ticks (47 to 70 a match), because bots on this ladder fall to 10 often. Every look drops a drawn bow and re-picks a target, and the squad dealt 10 to 20% less damage a match than the solo bots.
+2. **Damage per fight tick is the same in every arm** (0.5 to 0.7). The squad does not fight worse; it fights less, and its stacking puts three bots on the leader's foes while the solo bots spread over the swarm by themselves.
+3. **The captain mostly calls `kite`** (9 of 12 strategy changes in `arm-D-captain-v2-1`), which puts the bots on the bow for 75 to 96% of their fight ticks. That slows the clear (wave 8 at 533 s against 392): the captain's matches lasted longest (553 s) only because they took longer over the same waves, and each still ended with three deaths at wave 8 or 9. The captain itself was sound: 40 to 51 turns a match, 0 to 1 errors, a median 1.1 to 1.5 s a turn on local Qwen.
+4. **One bot alone clears half as far** (4 waves against 8), so three bots on auto are worth far more than one, without any coordination.
+
+#### Verdict
+
+**Three bots on auto do better.** On a raid hard enough that every arm fails, the three uncoordinated bots cleared as many waves as the best squad arm, cleared them fastest and dealt the most damage. The squad's rules and the captain bought nothing measurable and cost tempo. The differences between B, C and D are within one match's spread (plus or minus one wave), so the honest reading is "coordination as built does not help in a PvE raid", not "coordination hurts". The medic was not added back: the rule was to add it only if a squad beat the solo bots, and none did.
+
+Caveats: 2 to 4 matches an arm; the ladder's step from 52 to 62 mobs is a wall that quantizes the outcome to 7 or 8 waves, so damage dealt and clear time say more than waves; the series file's `kit` field is cosmetic for role kits (the role kits are what the bots wore); series `20261129T044755Z` (phase 1, captain contaminated) is set aside.
+
+### 10.4 Open
+
+- **Preempt instead of poll.** Teamwork in a raid costs tempo because a squad bot learns of a teammate's danger only by ending its fight op. A fight op that the squad can interrupt (Java: a cancel that still reports the op's stats, or an arena event when a teammate's health crosses `PEEL_HEALTH`) would let squad bots fight full slices and peel at once. That is the change most likely to make a squad beat the solo bots; it is a mod change.
+- **A spread strategy as the squad's default in swarms.** The solo bots' natural spread beat the squad's stack at 50+ mobs. The captain can call `spread` but rarely did.
+- **The medic** goes back in once a squad matches the solo bots on `raid-ladder`.
+- **The spear** is still never picked in a raid.

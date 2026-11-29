@@ -101,7 +101,10 @@ class Plan:
     heal: Heal | None = None  # the medic's throw this look
     ranged: bool = False  # fight from range where the kit allows
     # Look again soon (TEAM_LOOK_TICKS, not a solo bot's full fight slice): enemy
-    # players, a peel, or a teammate the medic would heal. A raid squad that looked
+    # players, a peel or a teammate one hit from needing one (PEEL_HEALTH), or, for
+    # the medic, a teammate it would heal (REGEN_AT: at that cue for every role, the
+    # ladder squads fought 61-tick slices against 201, series 20261129T063251Z).
+    # A raid squad that looked
     # every 60 ticks regardless fought 52-tick slices against a solo bot's 111 to 126,
     # dealt 10 to 20% less damage a tick and took a fifth longer over raid-gauntlet
     # (series 20261129T054506Z against 20261129T052949Z).
@@ -394,7 +397,11 @@ def _raid(match, me, squad, previous, roles, strategy, claims) -> Plan:
         heal=heal,
         ranged=role == MEDIC or mode == "kite",
         urgent=mate is not None
-        or any(_health(p) <= REGEN_AT for p in squad if p is not me),
+        or any(
+            _health(p) <= (REGEN_AT if role == MEDIC else PEEL_HEALTH)
+            for p in squad
+            if p is not me
+        ),
     )
 
 

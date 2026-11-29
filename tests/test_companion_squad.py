@@ -354,15 +354,28 @@ def test_the_medic_heals_the_most_hurt_first():
     assert plan.heal.mate == "MCBot2"
 
 
-def test_a_raid_squad_looks_again_soon_only_while_a_teammate_is_hurt():
+def test_a_raid_squad_looks_again_soon_only_while_a_teammate_may_need_it():
     match = raid(mob("v1", (10.5, 64, 0.5)))
     well = {"mcbot": 20.0, "mcbot2": 18.0, "mcbot3": 20.0}
     assert squad.plan(match, "MCBot2", roles=ROLES, health=well).urgent is False
-    sore = {**well, "mcbot": squad.REGEN_AT}  # the medic's regeneration is due
+    # one hit from death: a foe that reaches it is a peel
+    low = {**well, "mcbot": squad.PEEL_HEALTH}
     for bot in ("MCBot2", "MCBot3"):
-        assert squad.plan(match, bot, roles=ROLES, health=sore).urgent is True
+        assert squad.plan(match, bot, roles=ROLES, health=low).urgent is True
     # its own wound is the fight's heal floor, not the squad's
-    assert squad.plan(match, "MCBot", roles=ROLES, health=sore).urgent is False
+    assert squad.plan(match, "MCBot", roles=ROLES, health=low).urgent is False
+
+
+def test_a_scratched_teammate_is_urgent_only_to_the_medic():
+    # REGEN_AT is a medic's cue; a striker cuts its fight short for nothing at it
+    # (raid-ladder series 20261129T063251Z, 20261129T065519Z: the squad's fights
+    # were cut at 60 ticks against the solo bots' 200)
+    match = raid(mob("v1", (10.5, 64, 0.5)))
+    sore = {"mcbot": squad.REGEN_AT, "mcbot2": 20.0, "mcbot3": 20.0}
+    assert squad.plan(match, "MCBot3", roles=ROLES, health=sore).urgent is True
+    assert squad.plan(match, "MCBot2", roles=ROLES, health=sore).urgent is False
+    no_medic = {"mcbot": "vanguard", "mcbot2": "striker", "mcbot3": "striker"}
+    assert squad.plan(match, "MCBot3", roles=no_medic, health=sore).urgent is False
 
 
 def test_a_peel_is_urgent_in_a_raid():

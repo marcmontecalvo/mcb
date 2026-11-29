@@ -49,12 +49,14 @@ Minecraft behavior.
   [BUILD_AND_GATHER_PLAN_2026-11-01.md](BUILD_AND_GATHER_PLAN_2026-11-01.md)
   and its current source-bound run records. Keep construction and gather claims
   separate from the initial C1 qualification profile.
-- **Team coordination:** squad reflexes and the captain are in
-  ([TEAM_COORDINATION.md](TEAM_COORDINATION.md), section 9). Next, in order: name
-  and fix the map observation gap that follows a bot's death; put player `health`
-  in `arena_status` so the squad's call can go for the hurt enemy; preempt a
-  running fight when the call changes; raid consumables and spacing. Each needs a
-  squad-vs-`--solo` series larger than the 3 to 12 matches run so far.
+- **Team coordination:** squad reflexes, raid roles, the captain's strategy and
+  per-wave mob caps are in ([TEAM_COORDINATION.md](TEAM_COORDINATION.md), sections 9
+  and 10). Verdict on raids: three bots on auto match or beat the squad. Next, in
+  order: preempt a running fight op when a teammate needs a peel (a mod change, so a
+  squad stops paying for its looks); then re-run `raid-ladder` against `--solo`, and
+  only if the squad matches the solo bots, add the medic back and try `spread` as the
+  swarm default. Separately: the map observation gap after a bot's death, and player
+  `health` in `arena_status` for PvP.
 - **Models:** G4/model experiments remain a separate track. Existing screening,
   provider probes, and tandem harness evidence do not amount to a learned-policy
   or full G4 qualification. See [IMPLEMENTED.md](IMPLEMENTED.md) and
