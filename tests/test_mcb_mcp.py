@@ -516,12 +516,20 @@ def test_end_to_end_subprocess_with_fake_host(tmp_path):
             "from mclab import mcb_mcp\n"
             "sys.exit(mcb_mcp.main())\n"
         )
+        # The child reads its defaults from these; whatever the parent process
+        # holds must not pin it to another instance or bot.
+        env = {
+            k: v
+            for k, v in os.environ.items()
+            if k not in ("MCLAB_INSTANCE", "MCB_BOT", "MCB_CLAIM_CHAT")
+        }
         proc = subprocess.run(
             [sys.executable, "-c", code],
             input="".join(json.dumps(r) + "\n" for r in requests),
             capture_output=True,
             text=True,
             timeout=60,
+            env=env,
         )
     finally:
         srv.shutdown()
@@ -531,6 +539,7 @@ def test_end_to_end_subprocess_with_fake_host(tmp_path):
         (json.loads(line) for line in proc.stdout.splitlines()), key=lambda r: r["id"]
     )
     assert [r["id"] for r in replies] == [1, 2, 3]
+    assert "result" in replies[1], (replies, proc.stderr)
     assert replies[1]["result"]["structuredContent"]["result"] == {
         "echo": "status",
         "actor": "mcp",

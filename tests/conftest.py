@@ -1,6 +1,20 @@
+import os
+
 import pytest
 
 from mclab import recorder
+
+
+@pytest.fixture(autouse=True)
+def isolated_environment():
+    """Put os.environ back after every test. A script's main() run in-process
+    (arena-hunt and combat-trial pin MCLAB_INSTANCE=play, mcplay sets it) is right
+    for a CLI but used to leak into later tests and the subprocesses they start."""
+    saved = dict(os.environ)
+    yield
+    if os.environ != saved:
+        os.environ.clear()
+        os.environ.update(saved)
 
 
 @pytest.fixture(autouse=True)
