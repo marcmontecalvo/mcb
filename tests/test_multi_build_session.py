@@ -85,7 +85,7 @@ def patched(monkeypatch):
             self.added.append((a, k))
 
     monkeypatch.setattr(mbs, "open_bridge", open_bridge)
-    monkeypatch.setattr(mbs, "_new_identity", lambda bridge, prefix: None)
+    monkeypatch.setattr(mbs, "new_identity", lambda bridge, prefix: None)
     monkeypatch.setattr(mbs, "session_archive", lambda *a, **k: "archive")
     monkeypatch.setattr(mbs, "SpatialMemory", Memory_)
     monkeypatch.setattr(mbs, "PlaceGraph", Places)

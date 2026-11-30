@@ -7,8 +7,7 @@ Legacy full-cube predicates and qualification controllers remain unchanged.
 
 import math
 
-from mclab.grid_cache import HAZARDS
-from mclab.navigation import empty, full_cube
+from mclab.grid_cache import HAZARDS, empty, full_cube
 from mclab.navigation import standable as block_standable
 
 EPS = 1e-7

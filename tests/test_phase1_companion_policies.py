@@ -105,7 +105,7 @@ def test_start_session_passes_resolved_memory_policy_to_spatial_memory(
         send=lambda *args, **kwargs: "request-1",
         acknowledge=lambda *args, **kwargs: None,
     )
-    monkeypatch.setattr(companion_body, "_new_identity", lambda *args: None)
+    monkeypatch.setattr(companion_body, "new_identity", lambda *args: None)
     monkeypatch.setattr(companion_body, "session_archive", lambda *args: "archive")
     monkeypatch.setattr(companion_body, "SpatialMemory", Memory)
     monkeypatch.setattr(

@@ -877,7 +877,7 @@ def test_scaffold_top_supports_feet_but_the_column_is_not_a_stance():
 
 
 def test_companion_world_restores_the_lab_on_keyboard_interrupt(monkeypatch):
-    from mclab import natural
+    from mclab import natural_world
 
     order = []
     ctx = __import__("contextlib").contextmanager
@@ -890,9 +890,9 @@ def test_companion_world_restores_the_lab_on_keyboard_interrupt(monkeypatch):
         finally:
             order.append("restore")
 
-    monkeypatch.setattr(natural, "natural_world", fake_world)
-    monkeypatch.setattr(natural, "_restore", lambda seed: order.append("copy"))
-    monkeypatch.setattr(natural, "_start", lambda: order.append("start"))
+    monkeypatch.setattr(natural_world, "natural_world", fake_world)
+    monkeypatch.setattr(natural_world, "restore", lambda seed: order.append("copy"))
+    monkeypatch.setattr(natural_world, "start", lambda: order.append("start"))
     with pytest.raises(KeyboardInterrupt), cb.companion_world(1337):
         raise KeyboardInterrupt
     assert order == ["switch", "copy", "restore", "start"]

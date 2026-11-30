@@ -21,7 +21,7 @@ import math
 from collections.abc import Iterable, Mapping
 
 from mclab import place_state
-from mclab.interaction_goal import _segment_hits_box
+from mclab.interaction_goal import segment_hits_box
 
 Pos = tuple[int, int, int]
 
@@ -154,7 +154,7 @@ def _ray_clear(
         if c == block:
             return True
         if c != swept and any(
-            _segment_hits_box(eye, point, c, b)
+            segment_hits_box(eye, point, c, b)
             for b in outline(cells.get(c), holding_scaffold)
         ):
             return False

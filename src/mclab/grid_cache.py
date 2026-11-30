@@ -31,6 +31,12 @@ HAZARDS = {
     "minecraft:wither_rose",
     "minecraft:bubble_column",  # magma-driven columns pull the body down
 }
+EXCAVATABLE = {  # the map's diggable blocks, and the kit's tool for each
+    "minecraft:stone": "minecraft:iron_pickaxe",
+    "minecraft:cobblestone": "minecraft:iron_pickaxe",
+    "minecraft:dirt": "minecraft:iron_shovel",
+    "minecraft:grass_block": "minecraft:iron_shovel",
+}
 CLIMBABLE = {
     "minecraft:ladder",
     "minecraft:vine",
@@ -45,8 +51,8 @@ CLIMBABLE = {
 
 # Flag bits of one cell.
 KNOWN = 1  # cell is not None
-EMPTY = 2  # navigation.empty
-FULL = 4  # navigation.full_cube
+EMPTY = 2  # empty()
+FULL = 4  # full_cube()
 SAFE = 8  # collision_geometry.safe_cell
 SOLID = 16  # collision_boxes is non-empty (truthy)
 LAVA = 32  # lava fluid or hazard block (an edge onto it is refused)
@@ -54,6 +60,20 @@ WET = 64  # fluid other than empty
 FALLS = 128  # gravity block
 CLIMB = 256  # block in CLIMBABLE
 HAS_BOXES = 512  # "collision_boxes" key present (clear_body)
+
+
+def full_cube(cell):
+    return (
+        cell is not None
+        and cell.get("fluid", AIR_FLUID) == AIR_FLUID
+        and any(box == [0, 0, 0, 1, 1, 1] for box in cell.get("collision_boxes", []))
+    )
+
+
+def empty(cell):
+    if cell is None or cell.get("fluid", AIR_FLUID) != AIR_FLUID:
+        return False
+    return cell.get("block") == "minecraft:air" or cell.get("collision_boxes") == []
 
 
 def classify(cell):

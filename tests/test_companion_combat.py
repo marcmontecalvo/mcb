@@ -3,7 +3,7 @@
 import pytest
 
 from mclab import companion_combat as cc
-from mclab.profiles import HOSTILE
+from mclab.companion_combat import HOSTILE
 
 M = "minecraft:"
 

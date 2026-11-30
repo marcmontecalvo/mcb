@@ -14,10 +14,8 @@ from array import array
 from collections.abc import Mapping
 from copy import deepcopy
 
-from mclab.collision_geometry import HAZARDS
-from mclab.navigation import empty, full_cube
-from mclab.terrain_steps import EXCAVATABLE
-from mclab.terrain_steps import FALLING as FALLING_BLOCKS
+from mclab.grid_cache import EXCAVATABLE, HAZARDS, empty, full_cube
+from mclab.grid_cache import FALLING as FALLING_BLOCKS
 
 SECTION_CELLS = 4096
 # states ('H', 2 bytes) + provenance ('I', 4 bytes) per cell, plus object overhead.
@@ -29,14 +27,14 @@ _GEOMETRY = frozenset(
 )
 
 # Per-state flags, derived once per palette entry from the existing predicates.
-PASSABLE = 1  # navigation.empty
-FULL_SOLID = 2  # navigation.full_cube
+PASSABLE = 1  # grid_cache.empty
+FULL_SOLID = 2  # grid_cache.full_cube
 PARTIAL = 4  # has collision, not a full cube
 WATER = 8
 LAVA = 16
 HAZARD = 32  # collision_geometry.safe_cell rejects it (fluid or HAZARDS block)
-FALLING = 64  # sand/gravel, as terrain_steps checks neighbours
-BREAKABLE = 128  # in terrain_steps.EXCAVATABLE (kit-dependent tool still checked)
+FALLING = 64  # a gravity block
+BREAKABLE = 128  # in grid_cache.EXCAVATABLE (kit-dependent tool still checked)
 
 
 def state_flags(facts):

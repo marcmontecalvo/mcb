@@ -21,12 +21,17 @@ from mclab import baritone_client, server
 from mclab.awareness import Awareness
 from mclab.bootstrap import sha256
 from mclab.control_loop import LOCKSTEP, PROFILES, drive
-from mclab.execution import ControllerFailure, RecordedBridge, terminal_event
+from mclab.execution import (
+    ControllerFailure,
+    RecordedBridge,
+    new_identity,
+    terminal_event,
+)
 from mclab.memory_policy import MemoryPolicy
 from mclab.modbuild import source_hash
 from mclab.movement_policy import MovementPolicy
 from mclab.navigation_goal import GoalController
-from mclab.navigation_runner import _motor_gc_policy, _new_identity, _source_commit
+from mclab.navigation_runner import _motor_gc_policy, _source_commit
 from mclab.navigation_segmented import SegmentedController
 from mclab.paths import ROOT, RUNTIME, SERVER, read_json, write_json
 from mclab.recorder import arena_guard
@@ -362,7 +367,7 @@ def attempt(
     client.show_path = show_markers  # the native driver publishes its planned path
     resources = ExitStack()
     try:
-        _new_identity(client, f"natural-{entrant}")
+        new_identity(client, f"natural-{entrant}")
         # Build the controller and its map before the course starts: built after
         # course_started, the first /policy read came 3-31 ticks late (cohort 16).
         controller = (

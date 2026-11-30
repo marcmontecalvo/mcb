@@ -22,9 +22,9 @@ from mclab.companion_body import (
     open_bridge,
     session_archive,
 )
+from mclab.execution import new_identity
 from mclab.memory_policy import MemoryPolicy
 from mclab.multi_build import Bot, spawn_cells
-from mclab.navigation_runner import _new_identity
 from mclab.place_graph import PlaceGraph
 from mclab.spatial_memory import SpatialMemory
 
@@ -41,7 +41,7 @@ def join_session(k: int, folder: Path, cell: tuple, *, policy: dict) -> Bot:
     bridge = open_bridge(folder, budget=None)
     memory = None
     try:
-        _new_identity(bridge, "companion")
+        new_identity(bridge, "companion")
         bridge.policy_memory = None
         bridge.lab = False  # body-only, like the play server's clients
         bridge.scoped = True

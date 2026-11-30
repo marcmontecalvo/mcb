@@ -8,16 +8,14 @@ decisions receive the filtered policy stream through the shared motor driver.
 import gc
 import shutil
 import subprocess
-import time
 from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
-from uuid import uuid4
 
 from mclab import courses, gates
 from mclab.bootstrap import sha256
 from mclab.control_loop import drive
-from mclab.execution import PolicyMapRecorder, RecordedBridge, terminal_event
+from mclab.execution import RecordedBridge, new_identity, terminal_event
 from mclab.modbuild import source_hash
 from mclab.paths import MOD_SOURCES, ROOT, SERVER, config, digest, read_json, write_json
 from mclab.recorder import EpisodeRecorder, episode_databases, exclusive_arena
@@ -72,29 +70,6 @@ def _motor_gc_policy():
             gc.enable()
 
 
-def _new_identity(client, prefix="navigation"):
-    # Historical payloads already live in JSONL/SQLite. Retaining their objects
-    # across episodes grows the heap and makes event searches/GC progressively
-    # slower. Flush before releasing them, while policy admission is closed.
-    client.flush_recording()
-    client.events.clear()
-    client.samples.clear()
-    started = time.monotonic_ns()
-    gc.unfreeze()  # the silence watchdog freezes survivors; this one walks all
-    collected = gc.collect()
-    client.record(
-        "between_episode_gc",
-        {
-            "collected_objects": collected,
-            "duration_ms": (time.monotonic_ns() - started) / 1_000_000,
-        },
-    )
-    client.episode_id = prefix + "-" + uuid4().hex[:12]
-    client.body_id = "body-" + uuid4().hex[:12]
-    client.policy_memory = PolicyMapRecorder()
-    client.last_resource_tick = -20
-
-
 def _verify_reset(data, spec):
     if data.get("spec_hash") != spec["spec_hash"]:
         raise RuntimeError(
@@ -124,7 +99,7 @@ def _reset(client, profile, spec, profiles_hash):
 
 def _restore_initial(client, summary, destination):
     """Restore C1 under a fresh identity, separately from scored attempts."""
-    _new_identity(client, "restore-c1")
+    new_identity(client, "restore-c1")
     summary["cleanup"] = {
         "status": "pending",
         "episode_id": client.episode_id,
@@ -275,7 +250,7 @@ def _run(course, seeds, *, reset_only, scored):
         first_digest = None
         previous_generation = None
         for attempt, spec in enumerate(specs, 1):
-            _new_identity(client)
+            new_identity(client, "navigation")
             recorder.begin(
                 client.run_id,
                 attempt,

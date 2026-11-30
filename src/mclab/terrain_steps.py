@@ -4,17 +4,22 @@ import math
 from dataclasses import dataclass
 
 from mclab.collision_geometry import edit_stance
-from mclab.grid_cache import EMPTY, FALLING, FALLS, FULL, KNOWN, WET, classify
-from mclab.navigation import empty, full_cube, rotation, standable
+from mclab.grid_cache import (
+    EMPTY,
+    EXCAVATABLE,
+    FALLING,
+    FALLS,
+    FULL,
+    KNOWN,
+    WET,
+    classify,
+    empty,
+    full_cube,
+)
+from mclab.navigation import rotation, standable
 from mclab.terrain_placement import placement_target
 
 BUILDING = ("minecraft:cobblestone", "minecraft:dirt")
-EXCAVATABLE = {
-    "minecraft:stone": "minecraft:iron_pickaxe",
-    "minecraft:cobblestone": "minecraft:iron_pickaxe",
-    "minecraft:dirt": "minecraft:iron_shovel",
-    "minecraft:grass_block": "minecraft:iron_shovel",
-}
 _PICK, _SHOVEL, _AXE = (
     "minecraft:iron_pickaxe",
     "minecraft:iron_shovel",

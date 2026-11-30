@@ -43,13 +43,12 @@ from mclab.awareness import Awareness
 from mclab.bridge import REJECTIONS
 from mclab.build_runner import Result
 from mclab.collision_geometry import standable
-from mclab.execution import RecordedBridge, policy_state
+from mclab.execution import RecordedBridge, new_identity, policy_state
 from mclab.gather_tasks import item_stack
-from mclab.interaction_goal import _segment_hits_box, interacts
+from mclab.interaction_goal import interacts, segment_hits_box
 from mclab.markers import Markers
 from mclab.memory_policy import MemoryPolicy
 from mclab.movement_policy import MovementPolicy
-from mclab.navigation_runner import _new_identity
 from mclab.paths import ROOT, RUNTIME, SERVER, read_json
 from mclab.place_graph import Connection, PlaceGraph
 from mclab.progress_watch import BodyDied
@@ -275,7 +274,7 @@ def _ray_clear(cells, eye, point, block: Pos) -> bool:
                 ec is not None
                 and ec.get("block") == "minecraft:scaffolding"
                 and any(
-                    _segment_hits_box(eye, point, c, box)
+                    segment_hits_box(eye, point, c, box)
                     for box in (ec.get("collision_boxes") or ())
                 )
             ):
@@ -1475,7 +1474,7 @@ def companion_world(seed: int | None):
     import signal
     import threading
 
-    from mclab import natural
+    from mclab import natural_world
 
     saved = {}
     if threading.current_thread() is threading.main_thread():
@@ -1484,14 +1483,14 @@ def companion_world(seed: int | None):
                 saved[number] = signal.signal(number, _raise_interrupt)
     global _restored_world
     try:
-        with natural.natural_world(seed):
-            natural._restore(seed)  # fresh snapshot copy, server started
+        with natural_world.natural_world(seed):
+            natural_world.restore(seed)  # fresh snapshot copy, server started
             _restored_world = True
             yield
     finally:
         _restored_world = False
         try:
-            natural._start()
+            natural_world.start()
         finally:
             for number, handler in saved.items():
                 signal.signal(number, handler)
@@ -1520,7 +1519,7 @@ def session_archive(
 
     None: world memory only in a kept world. A companion_world(seed) copy is
     restored fresh every run, so remembering it would make a run depend on the
-    runs before it. Arena/course runs (natural.py) never come here.
+    runs before it. Arena/course runs never come here.
     """
     memory_policy = memory_policy or MemoryPolicy()
     if not isinstance(memory_policy, MemoryPolicy):
@@ -1589,7 +1588,7 @@ def start_session(
     memory_policy = memory_policy or MemoryPolicy()
     if not isinstance(memory_policy, MemoryPolicy):
         raise ValueError("Invalid memory policy")
-    _new_identity(bridge, "companion")
+    new_identity(bridge, "companion")
     bridge.policy_memory = None
     # Opened before the body exists: creating the file costs about a second of disk
     # syncs, which the bot used to spend standing at spawn (1.75 s in run

@@ -12,7 +12,7 @@ def interacts(cells, node, target, reach):
     )
 
 
-def _segment_hits_box(start, end, cell_pos, box) -> bool:
+def segment_hits_box(start, end, cell_pos, box) -> bool:
     """True when line segment start->end intersects box (relative to cell_pos)."""
     tmin, tmax = 0.0, 1.0
     for i in range(3):
@@ -58,7 +58,7 @@ def interacts_at_position(cells, position, target, reach):
             and cell.get("block") == "minecraft:scaffolding"
             and boxes
         ):
-            if any(_segment_hits_box(eye, centre, point, box) for box in boxes):
+            if any(segment_hits_box(eye, centre, point, box) for box in boxes):
                 return False
             continue
         if boxes:

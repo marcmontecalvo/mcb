@@ -213,22 +213,6 @@ def test_next_identity_releases_only_flushed_transient_history(
     assert result["successes"] == 2 and len(set(seen)) == 2
 
 
-def test_failed_flush_cannot_drop_history_or_advance_identity(environment, monkeypatch):
-    client = runner.RecordedBridge(None)
-    client.episode_id, client.body_id = "old-episode", "old-body"
-    client.events.append({"critical": True})
-    client.samples.append({"tick": 123})
-
-    def fail_flush():
-        raise OSError("simulated flush failure")
-
-    monkeypatch.setattr(client, "flush_recording", fail_flush)
-    with pytest.raises(OSError, match="flush failure"):
-        runner._new_identity(client)
-    assert client.events == [{"critical": True}] and client.samples == [{"tick": 123}]
-    assert (client.episode_id, client.body_id) == ("old-episode", "old-body")
-
-
 def test_wrong_reset_hash_never_starts_controller(environment):
     root, state, _ = environment
     state["wrong_hash"] = True

@@ -13,10 +13,9 @@ from pathlib import Path
 from mclab import courses, gates
 from mclab.baritone_client import BaritoneClient
 from mclab.bootstrap import sha256
-from mclab.execution import RecordedBridge, terminal_event
+from mclab.execution import RecordedBridge, new_identity, terminal_event
 from mclab.modbuild import source_hash
 from mclab.navigation_runner import (
-    _new_identity,
     _restore_initial,
     _source_commit,
     _validate,
@@ -123,7 +122,7 @@ def _run(course, seeds):
     try:
         client.synchronize()
         for attempt, spec in enumerate(specs, 1):
-            _new_identity(client, "baritone")
+            new_identity(client, "baritone")
             recorder.begin(
                 client.run_id,
                 attempt,

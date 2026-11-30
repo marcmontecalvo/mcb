@@ -317,10 +317,10 @@ def open_host_bridge(folder: Path):
     """A recorded bridge with no request budget and a fresh companion identity. It is
     scoped to that identity's body: other companions may share the server, and this
     one reads only what its own body did and what concerns everyone."""
-    from mclab.navigation_runner import _new_identity
+    from mclab.execution import new_identity
 
     bridge = open_bridge(folder, budget=None)
-    _new_identity(bridge, "companion")
+    new_identity(bridge, "companion")
     bridge.policy_memory = None
     bridge.scoped = True
     return bridge

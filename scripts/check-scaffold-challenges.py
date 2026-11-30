@@ -28,9 +28,9 @@ from mclab import scaffold_challenges as sch
 from mclab import temporary_blocks
 from mclab.companion_body import WALK_TERRAIN, end_session, open_bridge, start_session
 from mclab.companion_jobs import load_vanilla_pack
+from mclab.execution import new_identity
 from mclab.markers import run_switch
-from mclab.natural import _wait_terminal
-from mclab.navigation_runner import _new_identity
+from mclab.natural_world import wait_terminal
 from mclab.paths import ROOT, write_json
 from mclab.recorder import exclusive_arena
 from mclab.run_launch import script_run
@@ -173,9 +173,9 @@ def run_human(folder, c, origin, player, minutes):
     bridge = open_bridge(folder)
     started = False
     try:
-        _new_identity(bridge, "challenge-lay")
+        new_identity(bridge, "challenge-lay")
         lay(bridge, c, origin, player=player)
-        _new_identity(bridge, "challenge")
+        new_identity(bridge, "challenge")
         goal = c.at(origin, c.goal)
         started = True  # from the send on: its admission may be ambiguous
         request = bridge.send(
@@ -198,11 +198,11 @@ def run_human(folder, c, origin, player, minutes):
             f"\n== {c.name} ({c.level}): {c.task}\n   goal {list(goal)}, {minutes:g} min; you are being moved to the start.",
             flush=True,
         )
-        terminal = _wait_terminal(bridge, minutes * 60 + 120)
+        terminal = wait_terminal(bridge, minutes * 60 + 120)
         data = dict(terminal["data"]) if terminal else {"status": "invalid"}
         _stop(bridge)
         started = False
-        _new_identity(bridge, "challenge-check")
+        new_identity(bridge, "challenge-check")
         left = (data.get("kit_left") or {}).get(sch.SCAFFOLDING, 0)
         outcome = sch.verdict(
             c,
@@ -225,7 +225,7 @@ def run_human(folder, c, origin, player, minutes):
                     bridge.record("challenge_stop_failed", {"error": repr(error)})
         finally:
             try:
-                _new_identity(bridge, "challenge-restore")
+                new_identity(bridge, "challenge-restore")
                 restore(bridge, c, origin, player=player)
             finally:
                 bridge.close()

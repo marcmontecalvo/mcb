@@ -1816,9 +1816,9 @@ def test_a_session_says_as_its_own_bot(make, monkeypatch):
 def test_the_host_bridge_reads_only_its_own_body(monkeypatch, tmp_path):
     made = SimpleNamespace(policy_memory=1)
     monkeypatch.setattr(cs, "open_bridge", lambda folder, budget: made)
-    from mclab import navigation_runner
+    from mclab import execution
 
-    monkeypatch.setattr(navigation_runner, "_new_identity", lambda client, prefix: None)
+    monkeypatch.setattr(execution, "new_identity", lambda client, prefix: None)
     bridge = cs.open_host_bridge(tmp_path)
     assert bridge is made and bridge.scoped is True and bridge.policy_memory is None
 

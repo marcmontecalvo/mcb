@@ -619,10 +619,10 @@ def companion_job(request):
 
 def natural_seeds():
     """Seeds that have a saved natural world a gather or build can run in."""
-    from mclab import natural
+    from mclab import natural_world
 
     found = []
-    for path in natural.SNAPSHOTS.glob("natural-*/level.dat"):
+    for path in natural_world.SNAPSHOTS.glob("natural-*/level.dat"):
         try:
             found.append(int(path.parent.name.removeprefix("natural-")))
         except ValueError:
@@ -631,10 +631,10 @@ def natural_seeds():
 
 
 def natural_seed(value):
-    from mclab import natural
+    from mclab.natural_world import SNAPSHOTS, level
 
     seed = integer(value, -(2**63), 2**63 - 1, "Seed")
-    if not (natural.SNAPSHOTS / natural._level(seed) / "level.dat").is_file():
+    if not (SNAPSHOTS / level(seed) / "level.dat").is_file():
         raise ValueError(f"No saved natural world for seed {seed}")
     return seed
 
@@ -713,7 +713,7 @@ def folder(job):
 
 
 def setup(operation):
-    from mclab import baritone_client, natural, play_runs, server
+    from mclab import baritone_client, natural_world, play_runs, server
     from mclab.recorder import exclusive_arena
 
     if operation in ("play-start", "arena-start"):  # not the lab's arena lock
@@ -728,7 +728,7 @@ def setup(operation):
             if state in {"stopped", "exited"}:
                 server.start()
             if state != "running":  # also covers a lab that is still booting
-                natural._wait_state({"running"}, 300)
+                natural_world.wait_state({"running"}, 300)
             result = {"state": server.status()["state"]}
         elif operation == "baritone-prepare":
             result = baritone_client.prepare()

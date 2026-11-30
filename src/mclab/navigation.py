@@ -8,7 +8,7 @@ window. This profile supports ordinary full-cube ground and one-block changes.
 import heapq
 import math
 
-from mclab.grid_cache import EMPTY, FULL
+from mclab.grid_cache import EMPTY, FULL, empty, full_cube
 
 PROFILE = "local-map-navigation-v7"
 DIRECTIONS = ((1, 0), (-1, 0), (0, 1), (0, -1))
@@ -32,20 +32,6 @@ def rotation(target, body, *, ground=False):
         "yaw_delta": max(-45, min(45, delta(yaw, body["yaw"]))),
         "pitch_delta": max(-45, min(45, pitch - body["pitch"])),
     }
-
-
-def full_cube(cell):
-    return (
-        cell is not None
-        and cell.get("fluid", "minecraft:empty") == "minecraft:empty"
-        and any(box == [0, 0, 0, 1, 1, 1] for box in cell.get("collision_boxes", []))
-    )
-
-
-def empty(cell):
-    if cell is None or cell.get("fluid", "minecraft:empty") != "minecraft:empty":
-        return False
-    return cell.get("block") == "minecraft:air" or cell.get("collision_boxes") == []
 
 
 def clear_mining_line(cells, node, target):
