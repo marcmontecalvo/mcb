@@ -11,7 +11,7 @@ default 990 80 988, the lab fixture), attempted, scored and then cleared back to
 flat spot. ``--subject human``: the named player (joined to the lab server) is moved to
 the start with only scaffolding; the green ring and beam mark the goal
 and the run ends when they stand on it (or after ``--minutes``). The bot always shows
-its markers (red planned path, green goal, yellow block) with ``--show-markers``;
+its markers (green goal, yellow block) with ``--show-markers``;
 create or delete <run folder>/MARKERS to flip them while it runs. Results:
 results/scaffolding/<stamp>/summary.json."""
 

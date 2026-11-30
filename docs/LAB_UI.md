@@ -426,7 +426,7 @@ exist are offered), **Gather** (`run-gather.py`, optional iron pickaxe) or
   dx/dz, rotation 0/90/180/270, `--margin` (0-16, default 1) and `--inspect`
   (the body stays until a file named `STOP` appears in the run folder, or Kill
   now). `--resume`, `--empty`, `--stage`, `--preview`, `--scaffolding` and
-  `--no-show-markers` (the in-game red route, green stance and yellow block markers
+  `--no-show-markers` (the in-game green stance and yellow block markers
   are on by default for builds; this starts them off; create or delete
   `<run folder>/MARKERS` to flip them while it runs) are command-line only. The worker writes what it started the run with to
   `launch.json` in the run folder.

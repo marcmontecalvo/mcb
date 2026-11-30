@@ -745,7 +745,7 @@ class _Exec:
                 # runs 20261113T174328610209Z, 20261113T175858389732Z climbed or sat).
                 # Else never hand-tunnel toward ore the hand cannot mine: the replan
                 # crafts new tools; the way up to wood is a planned route, dug by
-                # hand if it must be (body_search.edit_payload).
+                # hand if it must be.
                 if not (craft_underground(self, t) and self.harvests(t)):
                     return Result(False, "missing_tool", {"broken": broken})
             here, home = body.position(), self.home()

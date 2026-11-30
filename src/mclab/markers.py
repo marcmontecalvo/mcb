@@ -1,8 +1,8 @@
 """In-game viewing aid for a running session (mcb-lab NaturalRun draws it, every
-client sees it): the planned route as red dust (native_driver.publish_path), a green
-ring and short beam at the stance the body is heading for, and a yellow outline round
-the block it is working on. Switched on and off while the session runs; a long build
-is watched for minutes at a time, so it is a switch, not a launch option only."""
+client sees it): a green ring and short beam at the stance the body is heading for, and
+a yellow outline round the block it is working on. Switched on and off while the
+session runs; a long build is watched for minutes at a time, so it is a switch, not a
+launch option only."""
 
 from __future__ import annotations
 
@@ -30,8 +30,7 @@ def run_switch(folder: Path | str, *, on: bool) -> Callable[[], bool]:
 
 class Markers:
     """Sends ``natural_markers`` when the switch flips and when the aim changes;
-    nothing at all while off. ``client.show_path`` follows the switch, so the route
-    is published only while the markers show."""
+    nothing at all while off."""
 
     def __init__(self, client, switch: Callable[[], bool]):
         self.client, self.switch = client, switch
@@ -50,7 +49,6 @@ class Markers:
         on = bool(self.switch())
         if on != self.on:
             self.on = on
-            self.client.show_path = on
             self.client.send("natural_markers", show=on)
         if not on:
             return

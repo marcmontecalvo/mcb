@@ -362,7 +362,7 @@ def main() -> int:
         "--show-markers",
         dest="show_markers",
         action=argparse.BooleanOptionalAction,
-        help="in-game markers: red planned route, green stance, yellow block (on "
+        help="in-game markers: green stance, yellow block (on "
         "by default; --no-show-markers starts them off); create or delete "
         "<run folder>/MARKERS to flip them mid-run",
     )

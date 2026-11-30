@@ -4,7 +4,6 @@ from mclab.markers import Markers, file_switch, run_switch
 class Client:
     def __init__(self):
         self.sent = []
-        self.show_path = False
 
     def send(self, op, **fields):
         self.sent.append((op, fields))
@@ -14,10 +13,10 @@ def test_markers_stay_quiet_while_switched_off():
     client = Client()
     markers = Markers(client, lambda: False)
     markers.aim(goal=(1, 2, 3), target=(4, 5, 6))
-    assert client.sent == [] and not client.show_path
+    assert client.sent == []
 
 
-def test_switching_on_shows_them_and_turns_the_path_on():
+def test_the_switch_shows_and_hides_them():
     client, on = Client(), [True]
     markers = Markers(client, lambda: on[0])
     markers.aim(goal=(1, 2, 3))
@@ -25,11 +24,10 @@ def test_switching_on_shows_them_and_turns_the_path_on():
         ("natural_markers", {"show": True}),
         ("natural_markers", {"goal": [1, 2, 3]}),
     ]
-    assert client.show_path  # native_driver.publish_path sends the route
     on[0] = False
     markers.aim(target=(4, 5, 6))
     assert client.sent[-1] == ("natural_markers", {"show": False})
-    assert not client.show_path
+    assert vars(client).keys() == {"sent"}  # the switch is the lab's, not the client's
 
 
 def test_an_unchanged_aim_is_not_sent_again_and_a_cleared_one_is_null():

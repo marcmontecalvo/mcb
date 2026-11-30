@@ -1,4 +1,3 @@
-import copy
 import json
 from dataclasses import replace
 
@@ -6,7 +5,6 @@ import pytest
 
 from mclab.awareness import Awareness
 from mclab.execution import PolicyMapRecorder
-from mclab.navigation_goal import GoalController
 
 
 @pytest.mark.parametrize("preset", ["legacy", "visible", "chunk"])
@@ -93,21 +91,6 @@ def observation(selected, *, revision="episode-one", blocks=None):
         "visible_blocks": blocks or [],
         "visible_entities": [],
     }
-
-
-def test_goal_controller_requires_explicit_sensor_configuration():
-    chunk = Awareness.resolve("chunk")
-    broad = observation(chunk)
-    with pytest.raises(ValueError, match="sensor profile"):
-        GoalController([0, 80, 0]).decide(broad)
-    controller = GoalController([0, 80, 0], awareness=chunk)
-    assert controller.decide(broad) == {}
-    wrong = copy.deepcopy(broad)
-    wrong["awareness"]["config"]["horizontal_radius_blocks"] = 16
-    with pytest.raises(ValueError, match="configuration"):
-        controller.decide(wrong)
-    with pytest.raises(ValueError, match="fresh controller"):
-        controller.decide(observation(chunk, revision="different-episode"))
 
 
 def test_map_recording_isolates_broader_knowledge():

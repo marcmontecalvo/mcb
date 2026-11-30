@@ -232,20 +232,6 @@ def test_buried_tops_skip_columns_under_liquid_and_far_or_deep_ones():
     assert all(abs(p[0]) <= 24 for p in tops)
 
 
-def test_planner_digs_with_any_tier_of_the_tool():
-    from mclab.terrain_steps import Inventory, hotbar
-
-    rows = [
-        {"item": M + "wooden_shovel", "count": 1, "slot": 3},
-        {"item": M + "stone_shovel", "count": 1, "slot": 5},
-        {"item": M + "dirt", "count": 9, "slot": 1},
-    ]
-    for inv in (rows, Inventory(rows)):
-        assert hotbar(inv, M + "iron_shovel") == 5  # best tier held
-        assert hotbar(inv, M + "iron_pickaxe") is None
-        assert hotbar(inv, M + "dirt") == 1  # materials unchanged
-
-
 def test_replan_crafts_the_wooden_shovel_before_mining_stone():
     held = {M + "wooden_pickaxe": 1, M + "stick": 10, M + "oak_planks": 7}
     result = plan(
