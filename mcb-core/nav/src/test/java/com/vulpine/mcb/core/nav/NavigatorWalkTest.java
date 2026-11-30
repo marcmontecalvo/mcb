@@ -211,6 +211,80 @@ class NavigatorWalkTest {
         assertEquals(1, rig.motor.routes.stream().filter(RouteOrder::centerOnly).count(), "centred once, not again");
     }
 
+    /**
+     * A scripted walk to (8,64,0) whose one route window the motor has just reported done while the
+     * body is still in the air over the goal cell (it came over the top of a climb and has not landed).
+     */
+    private static NavRig finishedInTheAir(GoToAction[] walk) {
+        NavRig rig = NavRig.scripted().floor(0, 12, 0, 0, 64);
+        walk[0] = rig.goTo(NavRig.standOn(8, 64, 0));
+        rig.tick();
+        assertEquals(1, rig.motor.routes.size(), "one window from the plan");
+        rig.body.at(8.56, 64.6, 0.5).onGround(false);
+        rig.report(MotorStatus.Kind.ROUTE, MotorStatus.State.DONE, "", 9, List.of(), List.of());
+        return rig;
+    }
+
+    /** Ticks once; a centring started for a body in the air is refused the way the route motor refuses it. */
+    private static void tickAsTheMotor(NavRig rig) {
+        int before = rig.motor.routes.size();
+        rig.tick();
+        if (rig.motor.routes.size() > before && rig.motor.routes.get(rig.motor.routes.size() - 1).centerOnly()
+            && !rig.pose().onGround()) {
+            rig.report(MotorStatus.Kind.ROUTE, MotorStatus.State.NEEDS_REPLAN, "route_center_not_grounded", 0, List.of(), List.of());
+        }
+    }
+
+    private static long centrings(NavRig rig) {
+        return rig.motor.routes.stream().filter(RouteOrder::centerOnly).count();
+    }
+
+    @Test
+    void aRouteThatEndsInTheAirOverTheGoalWaitsForTheLandingInsteadOfCentring() {
+        GoToAction[] walk = new GoToAction[1];
+        NavRig rig = finishedInTheAir(walk);
+        for (int i = 0; i < 5; i++) {
+            tickAsTheMotor(rig);
+            assertEquals(Action.Status.RUNNING, walk[0].status(), walk[0].detail());
+            assertEquals(0, centrings(rig), "no centring is ordered for a body in the air");
+        }
+        rig.body.at(8.56, 64, 0.5).onGround(true);
+        tickAsTheMotor(rig);
+        assertEquals(Action.Status.DONE, walk[0].status(), walk[0].detail());
+        assertEquals(0, centrings(rig), "landed in the goal cell: nothing to centre");
+        assertFalse(walk[0].detail().contains("route_center_not_grounded"), walk[0].detail());
+        assertEquals("", walk[0].outcome().motorReason());
+    }
+
+    @Test
+    void aBodyThatNeverLandsAfterItsRouteEndsIsStuckNotWaitedOnForever() {
+        GoToAction[] walk = new GoToAction[1];
+        NavRig rig = finishedInTheAir(walk);
+        int ticks = 0;
+        while (walk[0].status() == Action.Status.RUNNING && ticks < 1000) {
+            tickAsTheMotor(rig);
+            ticks++;
+        }
+        assertEquals(GoToAction.STUCK, walk[0].reason(), walk[0].detail());
+        assertTrue(ticks <= NavClock.STUCK_TICKS + 1, "ended by the stuck clock after " + ticks + " ticks");
+        assertEquals(0, centrings(rig));
+    }
+
+    @Test
+    void aGroundedBodyNotYetArrivedAtTheEndOfItsRouteIsStillCentredOnce() {
+        // Grounded in the goal cell but the goal is a reach spot that holds only from the centre:
+        // see anOffCentreArrivalIsCentredOnceThenAcceptedWhenTheSpotWorks for the walking motor; here the end is scripted.
+        NavRig rig = NavRig.scripted().floor(0, 12, 0, 0, 64);
+        rig.stances.spots = List.of(SPOT);
+        GoToAction walk = rig.goTo(breakTarget(rig, 9));
+        rig.tick();
+        rig.body.at(8.56, 64, 0.5).onGround(true);
+        rig.report(MotorStatus.Kind.ROUTE, MotorStatus.State.DONE, "", 9, List.of(), List.of());
+        rig.tick();
+        assertEquals(Action.Status.RUNNING, walk.status(), walk.detail());
+        assertEquals(1, centrings(rig), "a grounded body is centred at once");
+    }
+
     @Test
     void routesAreHandedInWindowsOfAtMostThirtyTwoPointsEachStartingWhereTheLastEnded() {
         NavRig rig = flat();

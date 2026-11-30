@@ -383,6 +383,77 @@ def test_job_finished_ends_the_window(tmp_path):
     assert r == []
 
 
+def _roof_heal_window(with_healing=True):
+    # battery roof, run 20261130T190508187163Z: too hurt to drop off the roof, the Java
+    # walk waited for health, ate and walked on; 13 s standing, flagged as a violation.
+    healing = [
+        ev("walk_healing", 1340,
+           {"food": 20, "needed": 9.0, "health": 2.5, "eating": False}),
+        ev("walk_healing", 1440, {"health": 6.17, "needed": 9.0}),
+        ev("walk_healing", 1540, {"health": 7.17, "needed": 9.0}),
+    ]
+    events = (
+        [ev("course_started", 1300)]
+        + still(1300, 1600)
+        + [sample(t, (t - 1600) * 0.2) for t in range(1600, 1640)]
+        + [
+            ev("goto_started", 1340),
+            ev("plan_finished", 1340, {"status": "unreachable"}),
+            ev("eat_done", 1403,
+               {"request_sequence": -1, "item": "minecraft:bread", "ticks": 33}),
+            ev("plan_accepted", 1596),
+            ev("plan_finished", 1596, {"status": "reached"}),
+            ev("eat_failed", 1596,
+               {"reason": "cancelled:replaced", "request_sequence": -2}),
+            ev("walk_finished", 1629, {"ok": True, "why": "arrived"}),
+        ]
+        + (healing if with_healing else [])
+    )
+    return sorted(events, key=lambda e: e["monotonic_ns"])
+
+
+def test_a_walk_waiting_to_heal_is_allowed_standing(tmp_path):
+    r = run(tmp_path, _roof_heal_window())
+    assert [w["kind"] for w in r] == ["EXEMPT"], r
+    assert r[0]["evidence"] == {"heal": 1}
+    assert r[0]["wall_s"] > 12
+
+
+def test_the_same_standstill_without_a_heal_wait_is_still_a_violation(tmp_path):
+    r = run(tmp_path, _roof_heal_window(with_healing=False))
+    assert [w["kind"] for w in r] == ["VIOLATION"]
+    assert r[0]["unjustified_s"] > 12 and r[0]["evidence"] == {}
+
+
+def test_a_heal_wait_that_stops_reporting_is_not_excused(tmp_path):
+    # One report, then 20 s of silence and nothing closes the wait: the report covers
+    # 6 s past itself (100 ticks plus a second), the rest is standing still.
+    events = sorted(
+        [ev("course_started", 0)]
+        + still(0, 520)
+        + [ev("walk_healing", 10, {"health": 3.0})],
+        key=lambda e: e["monotonic_ns"],
+    )
+    r = run(tmp_path, events)
+    assert [w["kind"] for w in r] == ["VIOLATION"]
+    assert r[0]["evidence"] == {"heal": 1}
+    assert 19 < r[0]["unjustified_s"] < 20
+
+
+def test_the_walk_moving_on_closes_the_heal_wait(tmp_path):
+    # plan_accepted is display noise but still ends the wait; so does the walk's end.
+    for closing in ("plan_accepted", "walk_finished", "goto_done", "goto_failed"):
+        events = sorted(
+            [ev("course_started", 0)]
+            + still(0, 200)
+            + [ev("walk_healing", 10, {"health": 3.0}), ev(closing, 30)],
+            key=lambda e: e["monotonic_ns"],
+        )
+        r = run(tmp_path, events)
+        assert [w["kind"] for w in r] == ["VIOLATION"], closing
+        assert r[0]["unjustified_s"] > 8, closing
+
+
 def test_job_started_opens_the_window_after_the_harness_setup(tmp_path):
     # The scaffold course clears and builds its area before the body moves (run
     # 20261118T013316689139Z: 3.1 s counted against leg 0 for the kit's own work)

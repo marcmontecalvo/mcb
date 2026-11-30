@@ -93,6 +93,9 @@ final class Following {
             w.arrive();
             return;
         }
+        // Still in the air (over the top of a climb, say): no arrival and no centring can be judged until
+        // it lands, so ask again next tick. The stuck clock keeps running: a body that never lands stalls.
+        if (f.airborne()) return;
         // The planner's node is a cell; the reach unit wants the exact spot. Centre once, then it works or it is given up.
         if (w.centred.add(w.target())) {
             RouteOrder order = Orders.centre(env.id("route"), Orders.spot(w.feed.last()), w.rules, f.body);

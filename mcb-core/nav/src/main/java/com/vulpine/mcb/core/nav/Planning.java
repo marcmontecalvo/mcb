@@ -1,6 +1,5 @@
 package com.vulpine.mcb.core.nav;
 
-import com.vulpine.mcb.body.RouteMotor;
 import com.vulpine.mcb.body.RoutePlanner;
 import com.vulpine.mcb.body.RoutePlanner.Node;
 
@@ -34,24 +33,16 @@ final class Planning {
         }
     }
 
-    /**
-     * In the air no stance is the body's own: a fractional y with nothing under it gives the planner
-     * a start it cannot stand on, and every plan dies at once. Water and climbables hold a body.
-     */
-    private static boolean airborne(Frame f) {
-        if (f.pose.onGround() || f.body.inWater()) return false;
-        RouteMotor.Point feet = new RouteMotor.Point(Math.floor(f.pose.x()), Math.floor(f.pose.y()), Math.floor(f.pose.z()));
-        return !f.geometry.climbable(feet);
-    }
-
     /** False when the walk ended instead (the body is already where it wanted to be). */
     private boolean begin(Walk w, Frame f) {
         if (env.arrived(w.goal, f)) {
             w.arrive();
             return false;
         }
-        // Wait for the landing; the clocks keep running, so a body that never lands is a real stall.
-        w.airborne = airborne(f);
+        // In the air a fractional y with nothing under it gives the planner a start it cannot stand on,
+        // and every plan dies at once. Wait for the landing; the clocks keep running, so a body that
+        // never lands is a real stall.
+        w.airborne = f.airborne();
         if (w.airborne) return false;
         Node start = StartNode.of(f.pose, f.body, f.geometry);
         PlanRequests.PlanInput in = new PlanRequests.PlanInput(env.live, start, w.destination(), w.rules,
