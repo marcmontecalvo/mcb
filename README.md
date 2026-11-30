@@ -360,8 +360,7 @@ deleted Python controller and are gone with it; their
 OpenRouter Jev uses `OPENROUTER_API_KEY` in the same ignored `.env`. The pinned
 `typesafe/jev-1.14` SystemOne route passed its probes and one live C1 attempt.
 Probe only that route with `mclab models probe --backend openrouter-jev` under the
-same `uv run --env-file .env --locked` prefix. Its configured 40-call cap and $1
-cost ceiling are checked before any live batch. See [Jev evidence](docs/G4_JEV_PROOF.json)
+same `uv run --env-file .env --locked` prefix. See [Jev evidence](docs/G4_JEV_PROOF.json)
 for the 23-call initial experiment and provider-reported charges.
 
 Upcoming model comparisons and deferred vision work are tracked in the
@@ -399,8 +398,7 @@ and model caches remain ignored local artifacts.
 C2–C5 now each have 25 distinct development layouts; C3–C5 each have 25 different
 physical geometries. C2 variation also includes initial facing. The qualified C1
 output is unchanged; twenty seed-0 resets per navigation course and the frozen
-80/80 deterministic navigation cohort are recorded. Later-course model selection
-and tandem gameplay remain unqualified. Preserve the earlier frozen plan and
+80/80 deterministic navigation cohort are recorded. Preserve the earlier frozen plan and
 reproduce the development inventory with:
 
 ```powershell
@@ -411,52 +409,3 @@ The reference recorder reads the actual latest client button state received by
 the server, plus view and body state. It records client/server timing uncertainty;
 these are not training-ready, precisely aligned client-timestamped demonstrations.
 See [bridge protocol](docs/BRIDGE_PROTOCOL.md) for lifecycle and observation details.
-
-## Optional tandem model experiments
-
-Tandem planning/tactical models are a hypothesis to compare with single-model
-execution, not an assumed winning architecture. The existing C1 live-smoke path
-stays single-model unless a planner is explicitly supplied. Either role can use
-any compatible configured backend; no model is automatically assigned a role.
-
-The first tandem adapter uses Choice to select a declared strategy and passes
-versioned strategy context to the tactical model. It is not an unrestricted
-structured-plan brain. Save an explicit experimental profile, for example at
-`results/experiments/c1_planner_profile.json`:
-
-```json
-{
-  "instructions": "Choose a collection strategy from the permitted observations.",
-  "candidates": {
-    "search": "Search safely for an oak log, then work toward collecting it.",
-    "observed_item": "Prioritize collecting a currently observed oak log item."
-  },
-  "planner_interval_s": 5.0,
-  "plan_ttl_ticks": 200,
-  "planner_failure": "fail_attempt"
-}
-```
-
-Replace the uppercase backend names with entries from `config/backends.json`.
-These commands send new provider requests and require the existing native server
-and source-bound C1 readiness checks:
-
-```powershell
-# Single model, retaining the existing motor/action profile.
-uv run --env-file .env --locked mclab models live-smoke --backend TACTICAL_BACKEND --count 1 --request-limit 30
-# Optional second model, with independently bounded requests.
-uv run --env-file .env --locked mclab models live-smoke --backend TACTICAL_BACKEND --planner-backend PLANNER_BACKEND --planner-profile results/experiments/c1_planner_profile.json --planner-request-limit 4 --count 1 --request-limit 30
-```
-
-The two asynchronous lanes have separate backend instances, deadlines and budgets;
-slow planning does not block tactical calls or the motor. Plan changes, replanning
-and expiry invalidate obsolete tactical replies. Both roles are closed and their
-requests/provenance retained during teardown failures. Remote per-role caps and
-their combined conservative cost budget are validated before touching the arena.
-`continue_without_plan` is an optional, explicitly recorded degraded failure policy;
-the default fails the attempt when the planner fails. Reports distinguish the
-roles, single/tandem mode and degraded outcomes.
-
-Fake-provider integration tests verify these contracts. Two-model live gameplay,
-general structured plans, interruption/resumption policies and combat still need
-their own tests; see [candidate architecture](docs/HYBRID_ARCHITECTURE.md).

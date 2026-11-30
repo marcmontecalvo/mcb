@@ -118,11 +118,11 @@ everything.
 
 Path map (touched path → Q2 fast subset):
 
-- `mcb-body/**`, `companion_body.py`, `native_driver.py`, `navigation_*`, `terrain_*`,
-  `planner_map_transport.py` → hill-default, hill-water, hill-ladder, wading,
+- `mcb-body/**`, `mcb-core/**`, `companion_body.py`, `companion_session.py`,
+  `body_walk.py`, `bridge.py` → hill-default, hill-water, hill-ladder, wading,
   wading-trapped, scaffold
 - `gather_*` → natural-ops, animals
-- `build_*`, `site_prep.py`, `scaffolding.py`, `pillar_steps.py` → scaffold, site-fill
+- `build_*`, `site_prep.py`, `scaffolding.py` → scaffold, site-fill
 - `dashboard*`, `ui/**` → Q1 only
 - `mcb-lab/**` → full Q2 (+ Q4 if evaluator or reset code changed)
 

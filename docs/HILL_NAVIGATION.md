@@ -1,6 +1,6 @@
 # Development hill ascent
 
-> **Partly superseded (Oct 28, 2026):** "Known walking first, terrain forecast only for unresolved obstacles" is legacy as the route chooser. The executors, confirmations and fixtures below remain valid. See [NAVIGATION_DIRECTION_2026-10-28.md](NAVIGATION_DIRECTION_2026-10-28.md).
+> **History (Nov 30, 2026):** the Python controller, executors and `check-hill-navigation.py` described here are deleted. The hill fixtures live on as `scripts/check-goto.py --only hill_walk hill_cut hill_place`. See [py_nav_delete_plan](migration/py_nav_delete_plan.md) and [NAVIGATION_DIRECTION_2026-10-28.md](NAVIGATION_DIRECTION_2026-10-28.md).
 
 The segmented controller executes cut-step and placed-foothold plans using normal
 Survival inputs. The original single-step chooser has been replaced by

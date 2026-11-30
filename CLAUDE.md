@@ -17,7 +17,7 @@
 
 | Topic | Path |
 |---|---|
-| **Architecture contracts** (Java vs. Python, motors, follower outcomes, companion layers, stall rule, parity replay, pruning) | [docs/ARCHITECTURE_CONTRACTS.md](docs/ARCHITECTURE_CONTRACTS.md) |
+| **Architecture contracts** (Java vs. Python, motors, follower outcomes, companion layers, stall rule, pruning) | [docs/ARCHITECTURE_CONTRACTS.md](docs/ARCHITECTURE_CONTRACTS.md) |
 | **Doc index, roadmap, verified behavior & decisions** | [docs/INDEX.md](docs/INDEX.md), [docs/ROADMAP.md](docs/ROADMAP.md), [docs/IMPLEMENTED.md](docs/IMPLEMENTED.md), [docs/DECISION_MATRIX.md](docs/DECISION_MATRIX.md) |
 | **Authoritative navigation direction & acceptance tracker** | [docs/NAVIGATION_DIRECTION_2026-10-28.md](docs/NAVIGATION_DIRECTION_2026-10-28.md), `docs/SPRINT_ACCEPTANCE.json` |
 | **Lab operations, UI & data retention** | [docs/LAB_OPERATIONS.md](docs/LAB_OPERATIONS.md), [docs/LAB_UI.md](docs/LAB_UI.md), [docs/DATA_RETENTION.md](docs/DATA_RETENTION.md) |

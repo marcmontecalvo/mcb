@@ -31,7 +31,7 @@ For script ownership and cleanup candidates, see
 | [BRIDGE_PROTOCOL.md](BRIDGE_PROTOCOL.md) | Body/lab protocol and terrain delivery contract |
 | [BODY_ACTION_OPS.md](BODY_ACTION_OPS.md) | Native action operations, inputs, and constraints |
 | [AWARENESS_MODES.md](AWARENESS_MODES.md) | Awareness presets and delivery semantics |
-| [SPATIAL_NAVIGATION.md](SPATIAL_NAVIGATION.md) | Spatial memory and planner/motor boundary |
+| [SPATIAL_NAVIGATION.md](SPATIAL_NAVIGATION.md) | Spatial memory (the Python planner and motor it once fed are deleted) |
 | [BUILD_AND_GATHER_PLAN_2026-11-01.md](BUILD_AND_GATHER_PLAN_2026-11-01.md) | Companion gathering/building plan and milestones |
 | [KNOWLEDGE_PACK_FORMAT.md](KNOWLEDGE_PACK_FORMAT.md) | Runtime knowledge pack and schematic format |
 | [COMPANION_ABILITIES.md](COMPANION_ABILITIES.md) | Ability inventory and implementation coverage |

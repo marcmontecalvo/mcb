@@ -72,10 +72,11 @@ The 17×9×17 occlusion-filtered map and evaluator restrictions remain future wo
 
 ## Development native route execution (Step B)
 
-`dev-native-route-v1` is an opt-in development control profile. The Java body plans
-routes and executes movement and actions at START_SERVER_TICK; Python supplies
-admitted map snapshots and edit policy and confirms results against fresh facts.
-The body uses live position/velocity and fresh local sensor facts for motion. It does not import the
+**No Python code sends these operations any more, except `cancel_route`** (a walk is one
+`goto`, `docs/BODY_ACTION_OPS.md`). The Python planner, map upload and control profiles that
+sent them were deleted (`docs/migration/py_nav_delete_plan.md`); the Java side stays until
+stage S7 of that plan, and the rest of this section describes it. The Java body plans
+routes and executes movement and actions at START_SERVER_TICK. The body uses live position/velocity and fresh local sensor facts for motion. It does not import the
 lab or score itself. Legacy `/controls` timing, permission and qualification
 contracts are unchanged.
 
@@ -401,20 +402,6 @@ Development-only `course_test` requires reset_ready before begin. Named kinds
 planted_item and target_missing exercise rejection. sensor_check temporarily builds
 bounded native occlusion fixtures, restores their cells synchronously and requires
 a fresh reset before begin. It cannot be used to perform a scored task.
-
-## Optional tandem recording
-
-Optional tandem orchestration is a Python-side C1 experiment and does not change
-the native bridge schema or body qualification. It adds `planner_request`,
-`planner_response`, context acceptance/invalidation/discard events,
-`planner_degraded` and `planner_backend_provenance` to the local episode recording.
-Existing tactical events carry context revision IDs and sanitized per-request
-exchanges. Summaries distinguish single/tandem mode, model roles, per-role caps
-and request counts, and degraded outcomes. Snapshot hashes bind `tandem.py` in
-addition to the shared runner, tactical motor and backend files. See
-[candidate coordination contracts](HYBRID_ARCHITECTURE.md) and
-[harness verification](TANDEM_HARNESS_PROOF.json). These recording additions are
-not native combat or live tandem qualification.
 
 ## Supplementary automated protocol proof
 

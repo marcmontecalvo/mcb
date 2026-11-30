@@ -1,12 +1,13 @@
 ---
 name: mcb-planner-ab
-description: Use when comparing two MCB planner, motor or cost variants (two commits, branches or flag settings) — offline route replay through the Java RoutePlanner first, then a same-seed live A/B — and when judging whether a planner change made routes better or worse.
+description: Use when comparing two MCB planner, motor or cost variants (two commits, branches or flag settings) — offline Java planner and navigator fixtures first, then a same-seed live A/B — and when judging whether a planner change made routes better or worse.
 ---
 
 # Planner / motor A/B
 
-Java plans and Python asks: the production planner is `mcb-body` `RoutePlanner.java` /
-`TerrainPlanner.java`. A/B work compares Java variants. Python search is only a reference.
+Java plans and Python asks: the production planner is `mcb-core/route` (`RoutePlanner.java`,
+`TerrainPlanner.java`), driven by the navigator in `mcb-core/nav`. A/B work compares Java
+variants. There is no Python planner to compare with.
 
 ## Setup: one worktree per arm
 
@@ -21,30 +22,25 @@ git -C D:/mcb worktree add D:/mcb-wt/ab-change <branch>
 
 ## 1. Offline first (no server needed)
 
-Pick the decision to replay: a run folder, the tick, start and goal. Find them with skill
-`mcb-log-query` (`planner_trace.py`, `event_log show --type plan_accepted`).
+Pick the decision that motivated the change: a run folder, its start and goal, and how the
+search went. Find them with skill `mcb-log-query` (`event_log show --type plan_accepted`,
+`python -m mclab.search_caps <run>`). The navigator plans on the live world inside each
+`goto` walk and no recorded log holds that world, so an old run cannot be replayed block
+for block: rebuild the shape that mattered as a fixture.
 
-```powershell
-$env:GOAL="[x,y,z]"; $env:CAP="8000"
-uv run --locked python scripts/analysis/planner_parity.py <attempt>/events.sqlite3 <tick> "[x,y,z]"
-```
-
-- The script rebuilds the map Python had at `<tick>`, exports it (path printed) and runs
-  `gradlew -p mcb-body routePlannerParity` on it.
-- Flags: `UNKNOWN=1` (plan through unknown space), `SWIM=1` (swim and Baritone moves),
-  `EDITS=1` (production terrain profile, edits included), `PLAN=plan-N` (replay that
-  recorded request).
-- Export once, then replay the **same export** in each arm:
-  `mcb-body/gradlew.bat -q -p mcb-body routePlannerParity "-Pargs=<export.json> <nodeLimit> 1"`
-  from `D:/mcb-wt/ab-base` and `D:/mcb-wt/ab-change`.
+- Write the terrain as a case next to the existing ones and run it in **both** arms:
+  planner routes in `mcb-body/src/verification/.../RoutePlannerTest.java`
+  (`mcb-body/gradlew.bat -p mcb-body verifyRoutePlanner`), whole walks (plan, follow,
+  replan, edits) in `mcb-core/nav/src/test/.../Navigator*Test.java`
+  (`mcb-core/gradlew.bat -p mcb-core :nav:test`).
+- Several bodies at once: `mcb-core/gradlew.bat -p mcb-core :sim:bench
+  --args="clear-far 1,2,3 --json"`.
+- Reference outputs that must not move are the goldens under `mcb-core/golden/`
+  (`mcb-core/gradlew.bat -p mcb-core check` replays them). A changed golden is a finding to
+  explain, not a file to refresh.
 - Compare: found/not found, route length, tick cost, nodes expanded, ms searched, edit
   count. Use several decisions, including the one that motivated the change and at least
   two unrelated ones as regression guards.
-- The Java navigator plans on the live world inside each `goto` walk. Its `plan_accepted`
-  event carries plan_id, start, goal, node_limit, `edits` (a boolean), place_supply and
-  excluded, not an edits object, and there are no Python planner sessions. A replay is
-  exact only where the export holds the map the navigator planned on; the delivered
-  batches are a lower bound.
 
 ## 2. Live A/B (only if offline looks right)
 
