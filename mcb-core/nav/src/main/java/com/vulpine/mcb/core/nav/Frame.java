@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.nav;
 
 import com.vulpine.mcb.body.RouteGeometry;
+import com.vulpine.mcb.body.RouteMotor;
 import com.vulpine.mcb.core.body.Pose;
 import java.util.List;
 
@@ -38,6 +39,17 @@ final class Frame {
             abilities = Abilities.of(env.ports.terrain().blocks(), env.ports.body().inventory(), env.policy.reserved());
         }
         return abilities;
+    }
+
+    /**
+     * In the air: not on the ground, not in water, feet not in a climbable. No stance is the body's
+     * own until it lands (a fractional y with nothing under it), so neither a plan nor a centring can
+     * start from here. Water and climbables hold a body.
+     */
+    boolean airborne() {
+        if (pose.onGround() || vitals.inWater()) return false;
+        RouteMotor.Point feet = new RouteMotor.Point(Math.floor(pose.x()), Math.floor(pose.y()), Math.floor(pose.z()));
+        return !geometry.climbable(feet);
     }
 
     /** Other bodies, people and claimed stands around the body; built when first needed (the claim scan is not free). */
