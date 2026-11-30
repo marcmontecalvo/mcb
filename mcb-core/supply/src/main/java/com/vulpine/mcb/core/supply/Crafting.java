@@ -3,8 +3,9 @@ package com.vulpine.mcb.core.supply;
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.item.ItemIds;
+import com.vulpine.mcb.core.item.Recipe.Station;
 import com.vulpine.mcb.core.job.Task;
-import com.vulpine.mcb.core.supply.Recipe.Station;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.Collection;
 import java.util.EnumSet;
@@ -19,7 +20,8 @@ import java.util.TreeMap;
  * reused), get the job's shared crafting table when a step needs one ({@link StationPlacement}),
  * then run the steps in plan order. The pool a plan may use is what the body carries plus the
  * stock it may take, minus what the job still has to place, so crafting never eats the job's
- * own materials. FURNACE recipes are never planned. Ends DONE after the last step; FAILED when
+ * own materials. Only hands and the table are used here: smelting takes minutes and a fire to tend,
+ * which is the gather unit's work, not a step of a fetch. Ends DONE after the last step; FAILED when
  * a step fails (the fetch re-plans) or {@link #NO_PLAN}/{@link #NO_SPOT} say it is pointless.
  */
 final class Crafting implements Task {
@@ -95,8 +97,8 @@ final class Crafting implements Task {
 
     /** Tables the body carries beyond what the job places: the one it may put down as the station. */
     static int spareTable(SupplyLedger ledger, String bodyId) {
-        return Math.max(0, ledger.carried(bodyId).count(Items.CRAFTING_TABLE)
-            - ledger.need().getOrDefault(Items.CRAFTING_TABLE, 0));
+        return Math.max(0, ledger.carried(bodyId).count(ItemIds.CRAFTING_TABLE)
+            - ledger.need().getOrDefault(ItemIds.CRAFTING_TABLE, 0));
     }
 
     /**
@@ -107,14 +109,14 @@ final class Crafting implements Task {
     static CraftPlan plan(SupplyLedger ledger, String bodyId, Map<String, Integer> want, Map<String, Integer> pool,
                           long tick) {
         CraftPlan plan = ledger.recipes().plan(want, pool, USABLE);
-        if (!plan.stations().contains(Station.CRAFTING_TABLE) || want.containsKey(Items.CRAFTING_TABLE)
+        if (!plan.stations().contains(Station.CRAFTING_TABLE) || want.containsKey(ItemIds.CRAFTING_TABLE)
             || ledger.station(Station.CRAFTING_TABLE).isPresent()
             || ledger.placing(Station.CRAFTING_TABLE, bodyId, tick).isPresent()
             || spareTable(ledger, bodyId) > 0) {
             return plan;
         }
         Map<String, Integer> withTable = new LinkedHashMap<>();
-        withTable.put(Items.CRAFTING_TABLE, 1);
+        withTable.put(ItemIds.CRAFTING_TABLE, 1);
         withTable.putAll(want);
         return ledger.recipes().plan(withTable, pool, USABLE);
     }
@@ -127,7 +129,7 @@ final class Crafting implements Task {
     }
 
     private static boolean noTable(CraftPlan plan, Map<String, Integer> want) {
-        return plan.missing().containsKey(Items.CRAFTING_TABLE) && !want.containsKey(Items.CRAFTING_TABLE);
+        return plan.missing().containsKey(ItemIds.CRAFTING_TABLE) && !want.containsKey(ItemIds.CRAFTING_TABLE);
     }
 
     private static boolean worthRunning(CraftPlan plan, Map<String, Integer> want) {
@@ -222,7 +224,8 @@ final class Crafting implements Task {
                     phase = Phase.STATION;
                     return true;
                 }
-                action = walked ? body.craft(id, step.times(), table) : body.goTo(Goal.reachToUse(table));
+                action = walked ? body.craft(id, step.times(), table)
+                    : body.goTo(Goal.reachToUse(table), ledger.walkRules());
             }
         }
         if (action.status() == Action.Status.RUNNING) return false;

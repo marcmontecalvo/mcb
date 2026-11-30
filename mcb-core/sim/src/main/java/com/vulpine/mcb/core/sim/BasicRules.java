@@ -60,11 +60,11 @@ public final class BasicRules implements SimRules {
     }
 
     @Override
-    public String reach(WorldView world, Cell feet, Cell target, Goal.Purpose purpose) {
+    public String reach(WorldView world, Cell feet, Cell target, Goal.Purpose purpose, double distance) {
         double ex = feet.x() + 0.5, ey = feet.y() + EYE_HEIGHT, ez = feet.z() + 0.5;
         double dx = target.x() + 0.5 - ex, dy = target.y() + 0.5 - ey, dz = target.z() + 0.5 - ez;
         double length = Math.sqrt(dx * dx + dy * dy + dz * dz);
-        if (length > reach) return SimReasons.OUT_OF_REACH;
+        if (length > Math.min(reach, distance)) return SimReasons.OUT_OF_REACH;
         Cell head = feet.offset(0, 1, 0);
         int samples = (int) Math.ceil(length / STEP);
         for (int i = 0; i <= samples; i++) {

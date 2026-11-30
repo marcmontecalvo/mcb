@@ -1,7 +1,6 @@
 package com.vulpine.mcb.core.build.order;
 
 import com.vulpine.mcb.core.build.BuildBoard;
-import com.vulpine.mcb.core.build.rules.BlockFacts;
 import com.vulpine.mcb.core.build.rules.GivenUp;
 import com.vulpine.mcb.core.build.rules.ItemCount;
 import com.vulpine.mcb.core.build.rules.Materials;
@@ -10,6 +9,7 @@ import com.vulpine.mcb.core.build.rules.Template;
 import com.vulpine.mcb.core.build.rules.Zone;
 import com.vulpine.mcb.core.build.rules.Zones;
 import com.vulpine.mcb.core.build.scaffold.SealedAir;
+import com.vulpine.mcb.core.item.BlockFacts;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.Collections;
 import java.util.HashSet;

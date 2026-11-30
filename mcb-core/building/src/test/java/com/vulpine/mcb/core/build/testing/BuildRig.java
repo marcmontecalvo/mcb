@@ -4,12 +4,12 @@ import com.vulpine.mcb.core.build.BuildContext;
 import com.vulpine.mcb.core.build.BuildJob;
 import com.vulpine.mcb.core.build.BuildOptions;
 import com.vulpine.mcb.core.build.rules.Template;
+import com.vulpine.mcb.core.item.ItemFacts;
 import com.vulpine.mcb.core.job.ClaimTable;
 import com.vulpine.mcb.core.job.JobHub;
 import com.vulpine.mcb.core.sim.BasicRules;
 import com.vulpine.mcb.core.sim.SimCosts;
 import com.vulpine.mcb.core.sim.SimRules;
-import com.vulpine.mcb.core.supply.ItemFacts;
 import com.vulpine.mcb.core.supply.RecipeBook;
 import com.vulpine.mcb.core.supply.SupplyLedger;
 import com.vulpine.mcb.core.world.Cell;
@@ -28,7 +28,8 @@ public final class BuildRig {
 
     public final WorldView world;
     public final JobHub hub;
-    public final ClaimTable claims = new ClaimTable();
+    /** The hub's table: the one every job of the host claims in. */
+    public final ClaimTable claims;
     public final SupplyLedger ledger;
     public final SimReach reach;
     public final BuildContext ctx;
@@ -40,10 +41,11 @@ public final class BuildRig {
     public BuildRig(WorldView world, JobHub hub, SimRules rules) {
         this.world = world;
         this.hub = hub;
+        this.claims = hub.claims();
         // no crafting-station spot: the build tests carry what they place
         this.ledger = new SupplyLedger(JOB, claims, world, ItemFacts.vanilla(), RecipeBook.vanilla(), (c, f, t) -> Optional.empty());
         this.reach = new SimReach(world, rules, SimCosts.measured());
-        this.ctx = new BuildContext(world, Facts.vanilla(), hub, claims, ledger, reach);
+        this.ctx = new BuildContext(world, Facts.vanilla(), hub, ledger, reach);
     }
 
     public BuildJob job(Template template, BuildOptions options) {

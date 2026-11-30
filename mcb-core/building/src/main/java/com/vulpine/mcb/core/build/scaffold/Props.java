@@ -1,8 +1,8 @@
 package com.vulpine.mcb.core.build.scaffold;
 
-import com.vulpine.mcb.core.build.rules.BlockFacts;
 import com.vulpine.mcb.core.build.rules.ClickFace;
 import com.vulpine.mcb.core.build.rules.States;
+import com.vulpine.mcb.core.item.BlockFacts;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;

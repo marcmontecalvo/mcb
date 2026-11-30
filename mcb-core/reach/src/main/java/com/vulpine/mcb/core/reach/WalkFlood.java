@@ -5,14 +5,17 @@ import com.vulpine.mcb.core.world.Cell;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedList;
+import java.util.List;
 import java.util.Map;
 import java.util.PriorityQueue;
 import java.util.TreeMap;
 
 /**
- * Edit-free walking cost from a cell (Dijkstra in steps): level moves 1, a step up 2, drops up to
- * {@code maxDrop}, wooden doors and gates, scaffolding climbs 3 and descents 2. Spots rank by it so
- * the body does not walk out of the door and round a wall to a spot a crow's distance away.
+ * Edit-free walks from a cell (Dijkstra in steps): level moves 1, a step up 2, drops up to
+ * {@code maxDrop}, wooden doors and gates, scaffolding climbs 3 and descents 2. Spots rank by the cost so
+ * the body does not walk out of the door and round a wall to a spot a crow's distance away; the route is
+ * the walk that cost is made of.
  */
 public final class WalkFlood {
     /** Cells settled at most: bounds the flood around one decision. */
@@ -21,61 +24,104 @@ public final class WalkFlood {
     private static final int[][] STEPS = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
     private static final int STEP_UP = 2, STEP_LEVEL = 1, CLIMB = 3, DESCEND = 2;
 
-    private WalkFlood() {}
+    private final ReachWorld world;
+    private final Cell from;
+    private final int maxDrop;
+    private final Map<Cell, Integer> cost = new HashMap<>();
+    /** The cell each cell was reached from; the start has none. */
+    private final Map<Cell, Cell> parents = new HashMap<>();
+    private final PriorityQueue<Node> heap = new PriorityQueue<>(Comparator.comparingInt(Node::cost).thenComparing(Node::cell));
+    private final Map<Cell, Integer> costs;
+    private final boolean limited;
+
+    private WalkFlood(ReachWorld world, Cell from, int maxDrop, int limit) {
+        this.world = world;
+        this.from = from;
+        this.maxDrop = maxDrop;
+        cost.put(from, 0);
+        heap.add(new Node(0, from));
+        while (!heap.isEmpty() && cost.size() < limit) expand(heap.poll());
+        this.limited = !heap.isEmpty();
+        this.costs = Collections.unmodifiableMap(new TreeMap<>(cost));
+        heap.clear();
+    }
 
     /**
-     * Costs of every cell the body can walk to from {@code from} (itself at 0, standable or not),
-     * in cell order. The flood stops once {@code limit} cells are known.
+     * The walks to every cell the body can reach from {@code from} (itself at 0, standable or not).
+     * The flood stops once {@code limit} cells are known.
      */
-    public static Map<Cell, Integer> costs(ReachWorld world, Cell from, int maxDrop, int limit) {
-        var dist = new HashMap<Cell, Integer>();
-        dist.put(from, 0);
-        var heap = new PriorityQueue<Node>(Comparator.comparingInt(Node::cost).thenComparing(Node::cell));
-        heap.add(new Node(0, from));
-        while (!heap.isEmpty() && dist.size() < limit) {
-            Node top = heap.poll();
-            Cell at = top.cell();
-            if (top.cost() > dist.get(at)) continue; // a cheaper way here was found after this entry was queued
-            for (int[] step : STEPS) {
-                // The first passable cell going down from one up: a body steps onto the nearest floor, not past it.
-                for (int dy = 1; dy >= -maxDrop; dy--) {
-                    Cell node = at.offset(step[0], dy, step[1]);
-                    if (!passable(world, node)) continue;
-                    relax(dist, heap, node, top.cost() + (dy > 0 ? STEP_UP : STEP_LEVEL));
-                    break;
-                }
+    public static WalkFlood from(ReachWorld world, Cell from, int maxDrop, int limit) {
+        return new WalkFlood(world, from, maxDrop, limit);
+    }
+
+    public Cell from() { return from; }
+
+    /** The cost of every cell walked to, in cell order. */
+    public Map<Cell, Integer> costs() { return costs; }
+
+    /** The cost of the walk to a cell; -1 when the flood did not reach it. */
+    public int cost(Cell cell) { return costs.getOrDefault(cell, -1); }
+
+    /** The cells the feet pass, the start and {@code cell} included; null when the flood did not reach it. */
+    public List<Cell> route(Cell cell) {
+        if (!costs.containsKey(cell)) return null;
+        var route = new LinkedList<Cell>();
+        for (Cell at = cell; at != null; at = parents.get(at)) route.addFirst(at);
+        return List.copyOf(route);
+    }
+
+    /** The limit stopped the flood before it ran out of cells: one it did not reach may still be walkable. */
+    public boolean limited() { return limited; }
+
+    private void expand(Node top) {
+        Cell at = top.cell();
+        if (top.cost() > cost.get(at)) return; // a cheaper way here was found after this entry was queued
+        for (int[] step : STEPS) {
+            // The first passable cell going down from one up: a body steps onto the nearest floor, not past it.
+            for (int dy = 1; dy >= -maxDrop; dy--) {
+                Cell node = at.offset(step[0], dy, step[1]);
+                if (!passable(node)) continue;
+                relax(at, node, top.cost() + (dy > 0 ? STEP_UP : STEP_LEVEL));
+                break;
             }
-            scaffoldMoves(world, dist, heap, at, top.cost());
         }
-        return Collections.unmodifiableMap(new TreeMap<>(dist));
+        scaffoldMoves(at, top.cost());
     }
 
     /** Up and down inside a scaffolding column; the cell over its top is a stance of its own. */
-    private static void scaffoldMoves(ReachWorld world, Map<Cell, Integer> dist, PriorityQueue<Node> heap, Cell at, int cost) {
-        if (Stands.isScaffolding(world.state(at))) {
-            Cell up = at.offset(0, 1, 0), down = at.offset(0, -1, 0);
-            if (passable(world, up)) relax(dist, heap, up, cost + CLIMB);
-            if (passable(world, down)) relax(dist, heap, down, cost + DESCEND);
-        } else if (Stands.isScaffolding(world.state(at.offset(0, -1, 0)))) {
-            Cell down = at.offset(0, -1, 0);
-            if (passable(world, down)) relax(dist, heap, down, cost + DESCEND);
+    private void scaffoldMoves(Cell at, int sofar) {
+        Cell up = at.offset(0, 1, 0), down = at.offset(0, -1, 0);
+        boolean inside = Stands.isScaffolding(world.state(at));
+        if (inside && passable(up)) relax(at, up, sofar + CLIMB);
+        if ((inside || Stands.isScaffolding(world.state(down))) && passable(down)) relax(at, down, sofar + DESCEND);
+    }
+
+    private void relax(Cell parent, Cell node, int sofar) {
+        Integer known = cost.get(node);
+        if (known != null && sofar > known) return;
+        if (known != null && sofar == known) {
+            // Of two walks that cost the same, the one up its own column: the body climbs where it already is
+            // instead of crossing from a column beside it.
+            if (rank(parent, node) < rank(parents.get(node), node)) parents.put(node, parent);
+            return;
         }
+        cost.put(node, sofar);
+        parents.put(node, parent);
+        heap.add(new Node(sofar, node));
     }
 
-    private static void relax(Map<Cell, Integer> dist, PriorityQueue<Node> heap, Cell node, int cost) {
-        Integer known = dist.get(node);
-        if (known != null && cost >= known) return;
-        dist.put(node, cost);
-        heap.add(new Node(cost, node));
+    /** A climb, then a descent, then a step from the side. */
+    private static int rank(Cell parent, Cell node) {
+        if (parent.x() != node.x() || parent.z() != node.z()) return 2;
+        return parent.y() < node.y() ? 0 : 1;
     }
 
-    private static boolean passable(ReachWorld world, Cell node) {
-        if (world.standable(node)) return true;
-        return doorOverAFloor(world, node);
+    private boolean passable(Cell node) {
+        return world.standable(node) || doorOverAFloor(node);
     }
 
     /** A wooden door or fence gate is opened on the way; one over no floor is a hole. Iron doors need a redstone signal. */
-    private static boolean doorOverAFloor(ReachWorld world, Cell node) {
+    private boolean doorOverAFloor(Cell node) {
         String state = world.state(node);
         if (state == null) return false;
         String name = BlockState.name(state);

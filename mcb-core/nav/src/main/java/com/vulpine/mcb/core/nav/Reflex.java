@@ -33,7 +33,7 @@ final class Reflex {
         w.idle();
         w.planner = null;
         List<Spot> route = points.stream().map(p -> new Spot((int) Math.floor(p.x()), p.y(), (int) Math.floor(p.z()))).toList();
-        RouteOrder order = Orders.route(env.id("route"), route, env.policy, f.vitals);
+        RouteOrder order = Orders.route(env.id("route"), route, w.rules, f.body);
         String refusal = env.ports.motor().startRoute(order);
         if (!refusal.isEmpty()) {
             w.refused(refusal);
@@ -60,7 +60,7 @@ final class Reflex {
 
     private static RouteMotor.Pose motorPose(Frame f) {
         Pose p = f.pose;
-        return new RouteMotor.Pose(p.x(), p.y(), p.z(), f.vitals.vx(), f.vitals.vz(), p.yaw(), p.onGround(),
-            f.vitals.food(), f.vitals.inWater());
+        return new RouteMotor.Pose(p.x(), p.y(), p.z(), f.body.vx(), f.body.vz(), p.yaw(), p.onGround(),
+            f.body.food(), f.body.inWater());
     }
 }

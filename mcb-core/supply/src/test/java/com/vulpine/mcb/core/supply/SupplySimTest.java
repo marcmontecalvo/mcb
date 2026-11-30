@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.body.Body;
+import com.vulpine.mcb.core.item.ItemFacts;
 import com.vulpine.mcb.core.job.ClaimTable;
 import com.vulpine.mcb.core.job.JobStatus;
 import com.vulpine.mcb.core.job.Task;

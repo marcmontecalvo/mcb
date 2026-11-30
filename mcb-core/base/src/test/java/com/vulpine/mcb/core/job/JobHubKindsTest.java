@@ -1,0 +1,182 @@
+package com.vulpine.mcb.core.job;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.vulpine.mcb.core.body.ScriptedBody;
+import com.vulpine.mcb.core.world.Box;
+import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.MemoryWorld;
+import com.vulpine.mcb.core.world.WorldChanges;
+import com.vulpine.mcb.core.world.WorldFeed;
+import com.vulpine.mcb.core.world.WorldView;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+
+/** Job kinds registered by name, what a factory is given, and what the hub keeps of finished jobs. */
+class JobHubKindsTest {
+    private static final Box BOX = new Box(new Cell(0, 60, 0), new Cell(5, 70, 5));
+
+    /** A world feed that records which boxes are watched now. */
+    private static final class Feed implements WorldFeed {
+        final MemoryWorld world = new MemoryWorld();
+        final List<Box> open = new ArrayList<>();
+
+        @Override public WorldView world() { return world; }
+
+        @Override
+        public Watch watch(Box box, WorldChanges changes) {
+            open.add(box);
+            return () -> open.remove(box);
+        }
+    }
+
+    private final JobHub hub = new JobHub();
+    private final Feed feed = new Feed();
+    private final ScriptedBody a = new ScriptedBody("a");
+    private final List<JobRequest> requests = new ArrayList<>();
+    private JobHubTest.TestJob made;
+
+    private Job make(JobRequest request, JobContext context) {
+        requests.add(request);
+        assertSame(feed.world, context.world());
+        assertSame(hub, context.hub());
+        context.watch(BOX, (c, was, now) -> { });
+        made = new JobHubTest.TestJob(request.id());
+        return made;
+    }
+
+    private static JobRequest request(String id, String kind) {
+        return new JobRequest(id, kind, Map.of("n", 3));
+    }
+
+    @Test
+    void aKindIsStartedByName() {
+        hub.register("test", this::make);
+        hub.start(request("j1", "test"), feed, List.of(a));
+        assertEquals(List.of(request("j1", "test")), requests);
+        assertEquals(List.of("j1"), hub.running());
+        assertEquals(Optional.of("j1"), hub.jobOf("a"));
+        assertEquals(List.of("join a"), made.calls);
+        assertEquals(Set.of("test"), hub.kinds());
+    }
+
+    @Test
+    void anUnknownKindIsRefusedAndNamed() {
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+            () -> hub.start(request("j1", "nope"), feed, List.of(a)));
+        assertEquals("unknown_kind: nope", e.getMessage());
+        assertEquals(Optional.empty(), hub.snapshot("j1"));
+    }
+
+    @Test
+    void aKindIsRegisteredOnce() {
+        hub.register("test", this::make);
+        assertThrows(IllegalStateException.class, () -> hub.register("test", this::make));
+    }
+
+    @Test
+    void aRequestTheFactoryRefusesLeavesNoJobAndNoWatch() {
+        hub.register("test", (request, context) -> {
+            context.watch(BOX, (c, was, now) -> { });
+            throw JobPayload.bad("n");
+        });
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+            () -> hub.start(request("j1", "test"), feed, List.of(a)));
+        assertEquals("bad_request: n", e.getMessage());
+        assertEquals(List.of(), feed.open);
+        assertEquals(List.of(), hub.events(0));
+        assertEquals(Optional.empty(), hub.jobOf("a"));
+    }
+
+    @Test
+    void aBusyBodyOrAUsedIdIsRefusedBeforeTheFactoryRuns() {
+        hub.register("test", this::make);
+        hub.start(request("j1", "test"), feed, List.of(a));
+        assertThrows(IllegalStateException.class, () -> hub.start(request("j1", "test"), feed, List.of()));
+        assertThrows(IllegalStateException.class, () -> hub.start(request("j2", "test"), feed, List.of(a)));
+        assertEquals(1, requests.size());
+        assertEquals(1, feed.open.size());
+    }
+
+    @Test
+    void theFactoryMustMakeTheJobItWasAskedFor() {
+        hub.register("test", (request, context) -> new JobHubTest.TestJob("other"));
+        assertThrows(IllegalStateException.class, () -> hub.start(request("j1", "test"), feed, List.of()));
+        assertEquals(Optional.empty(), hub.snapshot("other"));
+    }
+
+    @Test
+    void watchesCloseWhenTheJobEnds() {
+        hub.register("test", this::make);
+        hub.start(request("j1", "test"), feed, List.of(a));
+        assertEquals(List.of(BOX), feed.open);
+        hub.cancel("j1", "done");
+        assertEquals(List.of(), feed.open);
+    }
+
+    @Test
+    void watchesCloseWhenTheJobBreaks() {
+        hub.register("test", (request, context) -> {
+            context.watch(BOX, (c, was, now) -> { });
+            return new JobHubTest.TestJob(request.id()) {
+                @Override public void tick(long tick) { throw new IllegalStateException("boom"); }
+            };
+        });
+        hub.start(request("j1", "test"), feed, List.of());
+        hub.tick(1);
+        assertEquals(List.of(), feed.open);
+    }
+
+    @Test
+    void finishedJobsAreKeptUpToALimitOldestDroppedFirst() {
+        JobHub small = new JobHub(2);
+        for (String id : List.of("j1", "j2", "j3")) {
+            small.start(new JobHubTest.TestJob(id), List.of());
+            small.cancel(id, "x");
+        }
+        small.start(new JobHubTest.TestJob("live"), List.of());
+        assertEquals(List.of("j2", "j3"), small.finished());
+        assertEquals(Optional.empty(), small.snapshot("j1"));
+        assertTrue(small.snapshot("j2").isPresent());
+        assertTrue(small.snapshot("live").isPresent());
+        assertThrows(IllegalArgumentException.class, () -> new JobHub(0));
+    }
+
+    @Test
+    void oldEventsAreDroppedButKeepTheirNumbers() {
+        for (int i = 0; i < JobHub.KEEP_EVENTS * 2 + 1; i++) hub.emit("j", "job_n", Map.of());
+        assertEquals(JobHub.KEEP_EVENTS * 2L + 1, hub.cursor());
+        List<JobEvent> kept = hub.events(0);
+        assertTrue(kept.size() >= JobHub.KEEP_EVENTS && kept.size() <= JobHub.KEEP_EVENTS * 2, "kept " + kept.size());
+        assertEquals(hub.cursor(), kept.getLast().seq());
+        assertEquals(hub.cursor(), hub.events(hub.cursor() - 1).getFirst().seq());
+        assertEquals(List.of(), hub.events(hub.cursor()));
+    }
+
+    @Test
+    void theHubOwnsOneClaimTable() {
+        hub.start(new JobHubTest.TestJob("j1"), List.of(a));
+        ClaimKey stand = ClaimKey.stand(new Cell(0, 64, 0));
+        hub.claims().claim(stand, "a", 0);
+        hub.leave("j1", "a");
+        assertEquals(Optional.empty(), hub.claims().owner(stand, 1), "a body that leaves holds nothing");
+        hub.claims().claim(stand, "z", 0, 10);
+        hub.tick(10);
+        assertEquals(0, hub.claims().size(), "expired claims are purged");
+    }
+
+    @Test
+    void aFinishedJobsBodiesHoldNoClaims() {
+        hub.start(new JobHubTest.TestJob("j1"), List.of(a));
+        hub.claims().claim(ClaimKey.zone("z"), "a", 0);
+        hub.cancel("j1", "x");
+        assertEquals(0, hub.claims().size());
+    }
+}

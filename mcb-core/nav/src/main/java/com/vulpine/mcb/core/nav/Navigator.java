@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.nav;
 
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Pose;
+import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldChanges;
@@ -49,19 +50,24 @@ public final class Navigator implements WorldChanges {
         return env.bodyId;
     }
 
-    /** Applies from the next plan on (a running walk replans with it). */
-    public void policy(NavPolicy policy) {
-        env.policy = Objects.requireNonNull(policy, "policy");
+    /** The running walk's rules; {@link WalkRules#OPEN} when idle. */
+    public WalkRules rules() {
+        return busy() ? walk.rules : WalkRules.OPEN;
     }
 
-    public NavPolicy policy() {
-        return env.policy;
-    }
-
-    /** Starts a walk; a running one ends FAILED cancelled. The first tick picks the spot and plans. */
+    /** {@link #goTo(Goal, WalkRules)} with nothing added. */
     public GoToAction goTo(Goal goal) {
+        return goTo(goal, WalkRules.OPEN);
+    }
+
+    /**
+     * Starts a walk under the caller's rules, which hold for that walk only; a running one ends FAILED
+     * cancelled. The first tick picks the spot and plans.
+     */
+    public GoToAction goTo(Goal goal, WalkRules rules) {
+        Walk next = new Walk(goal, rules);
         cancel();
-        walk = new Walk(goal);
+        walk = next;
         return walk.action;
     }
 
@@ -82,8 +88,8 @@ public final class Navigator implements WorldChanges {
             env.changes.clear();
             return;
         }
-        Frame f = new Frame(env, tick);
-        w.observe(f.vitals);
+        Frame f = new Frame(env, w.rules, tick);
+        w.observe(f.body);
         if (w.phase == Walk.Phase.START) begin(w, f);
         if (w.ending == null) run(w, f);
         env.changes.clear();

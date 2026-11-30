@@ -61,8 +61,8 @@ public final class ReachRules implements SimRules {
     }
 
     @Override
-    public String reach(WorldView world, Cell feet, Cell target, Goal.Purpose purpose) {
-        Goal.Reach goal = new Goal.Reach(target, purpose, purpose == Goal.Purpose.PLACE ? PROBE : null, Set.of());
+    public String reach(WorldView world, Cell feet, Cell target, Goal.Purpose purpose, double distance) {
+        Goal.Reach goal = new Goal.Reach(target, purpose, purpose == Goal.Purpose.PLACE ? PROBE : null, Set.of(), distance);
         Verdict verdict = new ReachCheck(world(world), reach).check(ReachCheck.eyeAt(feet), goal, Set.of());
         if (verdict.ok()) return null;
         return switch (verdict.reason()) {

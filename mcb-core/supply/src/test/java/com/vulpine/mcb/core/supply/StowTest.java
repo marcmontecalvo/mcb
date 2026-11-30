@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.body.Action;
+import com.vulpine.mcb.core.item.ItemIds;
 import com.vulpine.mcb.core.job.Task.Status;
 import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
@@ -34,7 +35,7 @@ class StowTest {
     void depositsJunkAndKeepsToolsFoodScaffoldingAndWhatTheJobNeeds() {
         rig.known(NEAR);
         a.give(ANDESITE, 200).give("minecraft:glass", 5).give(PICKAXE, 1).give(BREAD, 8)
-            .give(Items.SCAFFOLDING, 10).give(PLANKS, 20);
+            .give(ItemIds.SCAFFOLDING, 10).give(PLANKS, 20);
         rig.ledger.setNeed(map(PLANKS, 20));
         Stow s = rig.ledger.stow(a);
 
@@ -45,7 +46,7 @@ class StowTest {
         assertEquals(0, a.count(ANDESITE));
         assertEquals(1, a.count(PICKAXE));
         assertEquals(8, a.count(BREAD));
-        assertEquals(10, a.count(Items.SCAFFOLDING));
+        assertEquals(10, a.count(ItemIds.SCAFFOLDING));
         assertEquals(20, a.count(PLANKS));
         assertEquals(200, rig.ledger.container(NEAR).orElseThrow().contents().get(ANDESITE));
         assertTrue(rig.ledger.claims().keysOf("a", clock.tick()).isEmpty());
@@ -54,17 +55,17 @@ class StowTest {
     @Test
     void dirtGoesOnlyWhenScaffoldingIsCarried() {
         rig.known(NEAR);
-        a.give(Items.DIRT, 50);
+        a.give(ItemIds.DIRT, 50);
         assertEquals(Status.DONE, clock.run(rig.ledger.stow(a)));
-        assertEquals(50, a.count(Items.DIRT));
+        assertEquals(50, a.count(ItemIds.DIRT));
         assertTrue(a.calls().isEmpty());
 
-        a.give(Items.SCAFFOLDING, 10);
+        a.give(ItemIds.SCAFFOLDING, 10);
         Stow s = rig.ledger.stow(a);
         assertEquals(Status.DONE, clock.run(s));
-        assertEquals(0, a.count(Items.DIRT));
-        assertEquals(50, rig.count(NEAR, Items.DIRT));
-        assertEquals(map(Items.DIRT, 50), s.stowed());
+        assertEquals(0, a.count(ItemIds.DIRT));
+        assertEquals(50, rig.count(NEAR, ItemIds.DIRT));
+        assertEquals(map(ItemIds.DIRT, 50), s.stowed());
     }
 
     @Test

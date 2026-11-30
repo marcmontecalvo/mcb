@@ -12,7 +12,7 @@ import java.util.List;
 final class SpotChoice {
     private SpotChoice() { }
 
-    /** StandOn: the goal's cells standable now first, then nearest the body (ties by cell order). Reach: the reach unit's ranking. */
+    /** StandOn: the goal's cells standable now first, then nearest the body (ties by cell order). Reach: the reach unit's ranking. Near: its centre. */
     static List<Cell> candidates(Goal goal, Frame f, Env env) {
         return switch (goal) {
             case Goal.StandOn s -> {
@@ -22,14 +22,16 @@ final class SpotChoice {
                     .thenComparingDouble((Cell c) -> f.pose.distanceTo(c)).thenComparing(Comparator.naturalOrder()));
                 yield cells;
             }
-            case Goal.Reach r -> env.stances.spots(r, f.pose.cell(), f.crowd().occupied(), f.crowd().claimed(), PlanRequests.dropDepth(f.vitals, env.policy));
+            case Goal.Reach r -> env.stances.spots(r, f.pose.cell(), f.crowd().occupied(), f.crowd().claimed(), PlanRequests.dropDepth(f.body, f.rules));
+            // One plan to the whole region: the planner stops at the first stance in it.
+            case Goal.Near n -> List.of(n.centre());
         };
     }
 
     /** "reason=count ..." for the candidates the reach unit turned away; the log line of a no_spot. */
     static String refusals(Env env, Goal.Reach r, Frame f) {
         StringBuilder b = new StringBuilder();
-        env.stances.refusals(r, f.pose.cell(), f.crowd().occupied(), f.crowd().claimed(), PlanRequests.dropDepth(f.vitals, env.policy))
+        env.stances.refusals(r, f.pose.cell(), f.crowd().occupied(), f.crowd().claimed(), PlanRequests.dropDepth(f.body, f.rules))
             .forEach((reason, n) -> b.append(b.length() == 0 ? "" : " ").append(reason).append('=').append(n));
         return b.toString();
     }

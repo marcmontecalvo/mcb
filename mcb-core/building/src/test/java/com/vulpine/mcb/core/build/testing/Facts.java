@@ -1,7 +1,7 @@
 package com.vulpine.mcb.core.build.testing;
 
 import com.vulpine.mcb.core.Golden;
-import com.vulpine.mcb.core.build.rules.BlockFacts;
+import com.vulpine.mcb.core.item.BlockFacts;
 import java.util.Map;
 
 /** Block facts for tests: the whole vanilla pack as the goldens recorded it, loaded once. */
@@ -10,7 +10,7 @@ public final class Facts {
 
     private Facts() {}
 
-    /** golden/blocks/block_facts.json (the same facts the shipped resource carries). */
+    /** golden/blocks/block_facts.json (base's shared table says the same: BlockFactsTest). */
     public static synchronized BlockFacts vanilla() {
         if (vanilla == null) vanilla = BlockFacts.fromJson(Golden.files().text("blocks/block_facts.json"));
         return vanilla;

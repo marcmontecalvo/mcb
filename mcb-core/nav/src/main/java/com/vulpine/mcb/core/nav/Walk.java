@@ -4,12 +4,15 @@ import com.vulpine.mcb.body.RoutePlanner;
 import com.vulpine.mcb.body.RoutePlanner.Node;
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.body.Pose;
+import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 
@@ -26,6 +29,7 @@ final class Walk {
 
     final GoToAction action;
     final Goal goal;
+    final WalkRules rules;
     final EdgeMemory edges = new EdgeMemory();
     final NavClock clock = new NavClock();
     /** Spots already centred on: a spot is centred once, then it works or it is given up. */
@@ -85,8 +89,9 @@ final class Walk {
     /** null while the walk runs; "" arrived; else the failure reason. */
     String ending;
 
-    Walk(Goal goal) {
+    Walk(Goal goal, WalkRules rules) {
         this.goal = goal;
+        this.rules = Objects.requireNonNull(rules, "rules");
         this.action = new GoToAction(goal);
     }
 
@@ -94,7 +99,14 @@ final class Walk {
         return candidates.get(candidate);
     }
 
-    Cell spotOrNull() {
+    /** The cells a plan may end in: the spot in play, or a near goal's whole region. */
+    Goal.Near destination() {
+        return goal instanceof Goal.Near n ? n : Goal.near(target(), 0);
+    }
+
+    private Cell spotOrNull(Pose end) {
+        // A near goal is not a spot: the body's own cell is where the walk ended up.
+        if (goal instanceof Goal.Near) return ending.isEmpty() ? Arrival.feet(end) : null;
         return candidates.isEmpty() ? null : candidates.get(Math.min(candidate, candidates.size() - 1));
     }
 
@@ -155,14 +167,14 @@ final class Walk {
     }
 
     /** Sums every drop in hit points the body shows between ticks; a rise (healing) is never netted against it. */
-    void observe(Vitals vitals) {
-        double hp = vitals.fall().hitPoints();
+    void observe(Condition body) {
+        double hp = body.fall().hitPoints();
         if (hp < lastHitPoints) damage += lastHitPoints - hp;
         lastHitPoints = hp;
     }
 
-    NavOutcome outcome(com.vulpine.mcb.core.body.Pose end, long now) {
-        return new NavOutcome(ending, end, spotOrNull(), startTick < 0 ? 0 : now - startTick, plans, replans,
-            lastPlan, motorReason, boxedIn, List.copyOf(placed), broken, damage, noSpotWhy);
+    NavOutcome outcome(Pose end, long now) {
+        return new NavOutcome(ending, end, spotOrNull(end), startTick < 0 ? 0 : now - startTick, plans,
+            replans, lastPlan, motorReason, boxedIn, List.copyOf(placed), broken, damage, noSpotWhy);
     }
 }

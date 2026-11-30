@@ -3,6 +3,7 @@ package com.vulpine.mcb.core.job;
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.body.WalkRules;
 import java.util.Objects;
 import java.util.function.Function;
 
@@ -16,6 +17,7 @@ public final class WalkThenAct implements Task {
 
     private final Body body;
     private final Goal goal;
+    private final WalkRules rules;
     private final Function<Body, Action> act;
     private Action walkAction;
     private Action actAction;
@@ -25,15 +27,21 @@ public final class WalkThenAct implements Task {
 
     /** {@code act} starts the action once the walk is done, for example {@code b -> b.breakBlock(cell)}. */
     public WalkThenAct(Body body, Goal goal, Function<Body, Action> act) {
+        this(body, goal, WalkRules.OPEN, act);
+    }
+
+    /** The walk keeps to {@code rules}. */
+    public WalkThenAct(Body body, Goal goal, WalkRules rules, Function<Body, Action> act) {
         this.body = Objects.requireNonNull(body, "body");
         this.goal = Objects.requireNonNull(goal, "goal");
+        this.rules = Objects.requireNonNull(rules, "rules");
         this.act = Objects.requireNonNull(act, "act");
     }
 
     @Override
     public Status tick(long tick) {
         if (status != Status.RUNNING) return status;
-        if (walkAction == null) walkAction = body.goTo(goal);
+        if (walkAction == null) walkAction = body.goTo(goal, rules);
         if (actAction == null) {
             switch (walkAction.status()) {
                 case RUNNING -> {

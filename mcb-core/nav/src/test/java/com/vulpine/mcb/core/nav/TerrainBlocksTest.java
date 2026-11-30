@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.Golden;
 import com.vulpine.mcb.core.body.Inventory;
+import com.vulpine.mcb.core.item.ItemIds;
 import com.vulpine.mcb.core.reach.ReachFixtures;
 import java.util.HashSet;
 import java.util.List;
@@ -52,7 +53,7 @@ class TerrainBlocksTest {
         assertEquals("minecraft:iron_axe", TerrainBlocks.defaultTool("minecraft:warped_hyphae"));
         assertEquals("minecraft:iron_axe", TerrainBlocks.defaultTool("minecraft:flowering_azalea_leaves"));
         assertEquals("minecraft:iron_axe", TerrainBlocks.defaultTool("minecraft:stripped_bamboo_block"));
-        assertEquals("minecraft:iron_axe", TerrainBlocks.defaultTool(NavPolicy.SCAFFOLDING));
+        assertEquals("minecraft:iron_axe", TerrainBlocks.defaultTool(ItemIds.SCAFFOLDING));
         assertEquals("minecraft:iron_shovel", TerrainBlocks.defaultTool("minecraft:gravel"));
         assertEquals("minecraft:iron_shovel", TerrainBlocks.defaultTool("minecraft:mud"));
         assertEquals("minecraft:iron_pickaxe", TerrainBlocks.defaultTool("minecraft:cobbled_deepslate"));

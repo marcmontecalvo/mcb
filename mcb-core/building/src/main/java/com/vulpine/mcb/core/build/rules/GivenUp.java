@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.build.rules;
 
+import com.vulpine.mcb.core.item.BlockFacts;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;

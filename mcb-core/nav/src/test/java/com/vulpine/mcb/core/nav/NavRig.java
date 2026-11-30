@@ -7,6 +7,8 @@ import com.vulpine.mcb.core.body.ActionHandle;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.reach.ReachFixtures;
 import com.vulpine.mcb.core.body.Pose;
+import com.vulpine.mcb.core.body.Vitals;
+import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.job.ClaimTable;
 import com.vulpine.mcb.core.reach.BlockShapes;
 import com.vulpine.mcb.core.reach.BlockTable;
@@ -96,8 +98,7 @@ final class NavRig {
 
         void tick() {
             if (eating != null && now >= doneAt) {
-                Vitals v = body.vitals();
-                body.vitals(new Vitals(v.vx(), v.vz(), v.inWater(), v.eyeInWater(), v.air(), v.maxAir(), Math.min(20, v.food() + 6), v.fall()));
+                setFood(Math.min(Vitals.MAX_FOOD, body.condition().food() + 6));
                 eating.done("ate");
                 eating = null;
             }
@@ -175,25 +176,25 @@ final class NavRig {
     /** A drop of the body's feet in one motor tick costs what vanilla charges for that fall onto a plain block. */
     private void fall(double dropped) {
         if (dropped <= 1) return;
-        Vitals v = body.vitals();
-        double hp = FallDamage.damage(dropped, null, v.fall());
-        if (hp > 0) setHealth(v.fall().health() - hp);
+        double hp = FallDamage.damage(dropped, null, body.condition().fall());
+        if (hp > 0) setHealth(health() - hp);
     }
 
     private void regen() {
-        Vitals v = body.vitals();
-        if (regenEvery > 0 && now % regenEvery == 0 && v.food() >= 18 && v.fall().health() < 20) setHealth(v.fall().health() + 1);
+        if (regenEvery > 0 && now % regenEvery == 0 && body.condition().food() >= 18 && health() < 20) setHealth(health() + 1);
+    }
+
+    double health() {
+        return body.condition().vitals().health();
     }
 
     /** Sets the body's health, keeping every other fact about it. */
     void setHealth(double health) {
-        Vitals v = body.vitals();
-        body.vitals(new Vitals(v.vx(), v.vz(), v.inWater(), v.eyeInWater(), v.air(), v.maxAir(), v.food(), v.fall().withHealth(health)));
+        body.condition(FakeBody.with(body.condition(), health, body.condition().food()));
     }
 
     void setFood(int food) {
-        Vitals v = body.vitals();
-        body.vitals(new Vitals(v.vx(), v.vz(), v.inWater(), v.eyeInWater(), v.air(), v.maxAir(), food, v.fall()));
+        body.condition(FakeBody.with(body.condition(), health(), food));
     }
 
     /** Ticks until the walk ends or max ticks pass; returns the ticks used. */
@@ -232,6 +233,10 @@ final class NavRig {
 
     GoToAction goTo(Goal goal) {
         return nav.goTo(goal);
+    }
+
+    GoToAction goTo(Goal goal, WalkRules rules) {
+        return nav.goTo(goal, rules);
     }
 
     static Goal standOn(int x, int y, int z) {

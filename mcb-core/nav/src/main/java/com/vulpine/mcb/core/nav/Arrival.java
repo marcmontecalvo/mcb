@@ -5,6 +5,7 @@ import com.vulpine.mcb.body.RouteMotor;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.world.Cell;
+import java.util.function.Predicate;
 
 /** Has the body arrived? The navigator decides, never the caller (a motor's DONE only means "route followed"). */
 final class Arrival {
@@ -18,20 +19,25 @@ final class Arrival {
     /** A floating body's feet bob this far under its surface stance (RouteMotor's last-point swim tolerance). */
     private static final double SURFACE_BOB = 0.25;
 
+    /** The cell the feet are in. */
+    static Cell feet(Pose pose) {
+        return new Cell((int) Math.floor(pose.x()), (int) Math.floor(pose.y() + FEET_EPSILON), (int) Math.floor(pose.z()));
+    }
+
     /**
-     * On ground, or in water with the head out (the server often reads a body in water as not
-     * grounded; with its head under it is still swimming, not standing there): wading on the bed
+     * On ground in a goal cell, or in water with the head out (the server often reads a body in water
+     * as not grounded; with its head under it is still swimming, not standing there): wading on the bed
      * of a goal cell, or floating at a goal cell's surface stance, feet in it or bobbing just under it.
      */
-    static boolean standOn(Goal.StandOn goal, Pose pose, Vitals vitals, RouteGeometry g) {
-        Cell feet = new Cell((int) Math.floor(pose.x()), (int) Math.floor(pose.y() + FEET_EPSILON), (int) Math.floor(pose.z()));
-        boolean inGoal = goal.cells().contains(feet);
+    static boolean stands(Predicate<Cell> goal, Pose pose, Condition body, RouteGeometry g) {
+        Cell feet = feet(pose);
+        boolean inGoal = goal.test(feet);
         if (pose.onGround()) return inGoal;
-        if (!vitals.inWater() || vitals.eyeInWater()) return false;
+        if (!body.inWater() || body.eyeInWater()) return false;
         RouteMotor.Point stance = new RouteMotor.Point(feet.x(), feet.y(), feet.z());
         if (inGoal && (g.swimSurface(stance) || (g.standable(stance) && pose.y() - feet.y() <= WADING_SETTLE))) return true;
         Cell above = new Cell(feet.x(), feet.y() + 1, feet.z());
-        return goal.cells().contains(above) && above.y() - pose.y() <= SURFACE_BOB
+        return goal.test(above) && above.y() - pose.y() <= SURFACE_BOB
             && g.swimSurface(new RouteMotor.Point(above.x(), above.y(), above.z()));
     }
 

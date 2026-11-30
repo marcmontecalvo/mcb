@@ -230,6 +230,32 @@ class SpotsTest {
     }
 
     @Test
+    void theGoalsOwnDistanceIsHonoured() {
+        var target = new Cell(0, 64, 4);
+        var spots = new Spots(ReachFixtures.world(flat().set(target, STONE)));
+        var close = spots.find(SpotRequest.of(breakAt(target).within(2.5), FROM));
+        assertFalse(close.isEmpty());
+        for (Spot s : close) assertTrue(s.stand().distanceSquared(target) <= 9, s.toString());
+        var body = new Pose(0.5, 64, 0.5, 0, 0, true);
+        assertTrue(spots.arrived(body, breakAt(target), Set.of()).ok());
+        assertEquals("out_of_reach", spots.arrived(body, breakAt(target).within(2.5), Set.of()).reason());
+        // a goal cannot lengthen the arm
+        assertEquals(spots.find(SpotRequest.of(breakAt(target), FROM)), spots.find(SpotRequest.of(breakAt(target).within(20), FROM)));
+        assertEquals("out_of_reach", spots.refusals(SpotRequest.of(breakAt(target).within(0.2), FROM)).keySet().stream()
+            .filter(r -> r.equals("out_of_reach")).findFirst().orElse(null));
+    }
+
+    @Test
+    void theWalkToASpotIsTheFloodsOwn() {
+        var target = new Cell(0, 64, 9);
+        var spots = new Spots(ReachFixtures.world(flat().set(target, STONE)));
+        Spot best = spots.find(SpotRequest.of(breakAt(target), FROM)).getFirst();
+        var walk = spots.flood(FROM, SpotRequest.DEFAULT_DROP);
+        assertEquals(best.walk(), walk.cost(best.stand()));
+        assertEquals(best.walk() + 1, walk.route(best.stand()).size(), "one cell per step of one, and the start");
+    }
+
+    @Test
     void theSameAskTwiceGivesTheSameList() {
         var target = new Cell(0, 64, 3);
         var spots = new Spots(ReachFixtures.world(flat()));

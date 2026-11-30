@@ -23,50 +23,29 @@ class SimItemsTest {
     }
 
     @Test
-    void toolTierFromPrefix() {
-        assertEquals("wooden", SimItems.toolTier("minecraft:wooden_axe"));
-        assertEquals("stone", SimItems.toolTier("minecraft:stone_pickaxe"));
-        assertEquals("iron", SimItems.toolTier("iron_shovel"));
-        assertEquals("golden", SimItems.toolTier("minecraft:golden_hoe"));
-        assertEquals("diamond", SimItems.toolTier("minecraft:diamond_sword"));
-        assertEquals("netherite", SimItems.toolTier("minecraft:netherite_pickaxe"));
-        assertEquals("hand", SimItems.toolTier("minecraft:stone_bricks"));
-        assertEquals("hand", SimItems.toolTier("minecraft:shears"));
-        assertEquals("hand", SimItems.toolTier(null));
-        assertEquals("hand", SimItems.toolTier("minecraft:copper_pickaxe"));
+    void aToolMinesItsOwnBlocks() {
+        assertTrue(SimItems.mines("minecraft:iron_shovel", "minecraft:dirt"));
+        assertTrue(SimItems.mines("stone_axe", "oak_log"));
+        assertTrue(SimItems.mines("minecraft:wooden_hoe", "minecraft:oak_leaves"));
+        assertTrue(SimItems.mines("minecraft:copper_pickaxe", "minecraft:stone"));
+        assertFalse(SimItems.mines("minecraft:iron_axe", "minecraft:stone"));
+        assertFalse(SimItems.mines(null, "minecraft:dirt"));
+        assertFalse(SimItems.mines("minecraft:shears", "minecraft:glass"));
     }
 
     @Test
-    void toolForBlocks() {
-        for (String b : new String[] {"dirt", "coarse_dirt", "grass_block", "podzol", "sand", "red_sand", "gravel",
-            "clay", "snow", "white_concrete_powder", "farmland", "mud"}) {
-            assertEquals("shovel", SimItems.toolFor("minecraft:" + b), b);
-        }
-        for (String b : new String[] {"oak_log", "stripped_birch_log", "dark_oak_wood", "spruce_planks",
-            "oak_stairs", "birch_slab", "acacia_fence", "jungle_fence_gate", "cherry_door", "bamboo_trapdoor",
-            "crimson_stem", "warped_planks", "mangrove_log", "pale_oak_planks", "chest", "barrel", "crafting_table",
-            "ladder", "bookshelf", "campfire"}) {
-            assertEquals("axe", SimItems.toolFor("minecraft:" + b), b);
-        }
-        for (String b : new String[] {"oak_leaves", "hay_block", "moss_block", "sculk"}) {
-            assertEquals("hoe", SimItems.toolFor("minecraft:" + b), b);
-        }
-        for (String b : new String[] {"stone", "cobblestone", "andesite", "diorite", "granite", "deepslate",
-            "iron_ore", "stone_bricks", "bricks", "stone_stairs", "cobblestone_slab", "brick_wall", "furnace",
-            "lantern", "obsidian", "terracotta", "red_terracotta", "white_concrete", "iron_block"}) {
-            assertEquals("pickaxe", SimItems.toolFor("minecraft:" + b), b);
-        }
-        assertEquals("shears", SimItems.toolFor("minecraft:vine"));
-        assertEquals("shears", SimItems.toolFor("minecraft:cobweb"));
-        assertEquals("hand", SimItems.toolFor("minecraft:glass"));
-        assertEquals("hand", SimItems.toolFor("torch"));
+    void aToolMinesAsFastAsItsMaterial() {
+        assertEquals(6.0, SimItems.speed("minecraft:iron_shovel", "minecraft:dirt"));
+        assertEquals(12.0, SimItems.speed("minecraft:golden_pickaxe", "minecraft:stone"));
+        assertEquals(1.0, SimItems.speed("minecraft:golden_pickaxe", "minecraft:dirt"));
+        assertEquals(1.0, SimItems.speed(null, "minecraft:dirt"));
     }
 
     @Test
-    void needsToolOnlyForPickaxeGroup() {
+    void whatDropsOnlyToItsTool() {
         assertTrue(SimItems.needsTool("minecraft:stone"));
         assertTrue(SimItems.needsTool("minecraft:diamond_ore"));
-        assertTrue(SimItems.needsTool("minecraft:stone_bricks"));
+        assertTrue(SimItems.needsTool("stone_bricks"));
         assertFalse(SimItems.needsTool("minecraft:dirt"));
         assertFalse(SimItems.needsTool("minecraft:oak_stairs"));
         assertFalse(SimItems.needsTool("minecraft:glass"));

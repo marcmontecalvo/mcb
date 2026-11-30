@@ -3,9 +3,12 @@ package com.vulpine.mcb.core.build.testing;
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.ActionHandle;
 import com.vulpine.mcb.core.body.Body;
+import com.vulpine.mcb.core.body.FurnaceOrder;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.body.Pose;
+import com.vulpine.mcb.core.body.Vitals;
+import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.sim.SimBody;
 import com.vulpine.mcb.core.sim.SimItems;
@@ -17,6 +20,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * A {@link SimBody} that also places against scaffolding. The simulator treats scaffolding as
@@ -59,23 +63,11 @@ public final class FaceBody implements Body {
      * that also climbs the column (the simulator has no vertical move; a request in the build report).
      */
     @Override
-    public Action goTo(Goal goal) {
-        Action plain = body.goTo(goal);
+    public Action goTo(Goal goal, WalkRules rules) {
+        Action plain = body.goTo(goal, rules);
         if (plain.status() != Action.Status.FAILED) return plain;
-        List<Cell> targets = new ArrayList<>();
-        if (goal instanceof Goal.StandOn stand) {
-            targets.addAll(stand.cells());
-        } else if (goal instanceof Goal.Reach r) {
-            // a chest or a block to work at: the cells that reach it, nearest first
-            for (int dx = -4; dx <= 4; dx++) for (int dy = -4; dy <= 4; dy++) for (int dz = -4; dz <= 4; dz++) {
-                Cell c = r.target().offset(dx, dy, dz);
-                if (sim.rules().standable(sim.world(), c) && sim.rules().reach(sim.world(), c, r.target(), r.purpose()) == null) targets.add(c);
-            }
-            Cell feet = body.feet();
-            targets.sort(Comparator.comparingDouble((Cell c) -> c.distanceSquared(feet)).thenComparing(c -> c));
-        }
         int tried = 0;
-        for (Cell to : targets) {
+        for (Cell to : targets(goal)) {
             if (tried++ >= CANDIDATES) break;
             List<Cell> route = reach.route(body.feet(), to, Set.of());
             if (route != null && route.size() > 1) {
@@ -86,7 +78,33 @@ public final class FaceBody implements Body {
         return plain;
     }
 
-    @Override public Action breakBlock(Cell c) { return body.breakBlock(c); }
+    /** The cells that meet the goal: those named, or the ones within it nearest first. */
+    private List<Cell> targets(Goal goal) {
+        return switch (goal) {
+            case Goal.StandOn stand -> List.copyOf(stand.cells());
+            // a chest or a block to work at: the cells that reach it
+            case Goal.Reach r -> around(r.target(), 4, c -> !r.avoid().contains(c)
+                && sim.rules().reach(sim.world(), c, r.target(), r.purpose(), r.distance()) == null);
+            case Goal.Near near -> around(near.centre(), (int) Math.ceil(near.radius()), near::contains);
+        };
+    }
+
+    private List<Cell> around(Cell centre, int size, Predicate<Cell> meets) {
+        List<Cell> out = new ArrayList<>();
+        for (int dx = -size; dx <= size; dx++) for (int dy = -size; dy <= size; dy++) for (int dz = -size; dz <= size; dz++) {
+            Cell c = centre.offset(dx, dy, dz);
+            if (sim.rules().standable(sim.world(), c) && meets.test(c)) out.add(c);
+        }
+        Cell feet = body.feet();
+        out.sort(Comparator.comparingDouble((Cell c) -> c.distanceSquared(feet)).thenComparing(c -> c));
+        return out;
+    }
+
+    @Override public Vitals vitals() { return body.vitals(); }
+
+    @Override public Action breakBlock(Cell c, String tool) { return body.breakBlock(c, tool); }
+
+    @Override public Action furnace(Cell c, FurnaceOrder order) { return body.furnace(c, order); }
 
     @Override public Action useBlock(Cell c, String item) { return body.useBlock(c, item); }
 
@@ -99,7 +117,7 @@ public final class FaceBody implements Body {
 
     @Override public Action equip(String item) { return body.equip(item); }
 
-    @Override public Action eat() { return body.eat(); }
+    @Override public Action eat(String item) { return body.eat(item); }
 
     @Override
     public void cancel() {

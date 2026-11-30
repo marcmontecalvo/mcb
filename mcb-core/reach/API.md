@@ -40,7 +40,8 @@ cell holding a non-replaceable block is `occupied`: break it first (purpose BREA
 | `SpotRequest(goal, from, occupied, claimed, supports, cover, maxDrop)` | `of(goal, from)` + withers | done |
 | `Spot(stand, walk, sound, covers, claimed)` | `walk` -1 = not walkable without edits | done |
 | `Spots` | `find(SpotRequest)` -> ranked `List<Spot>`; `arrived(Pose, Goal.Reach, supports)` -> `Verdict`; `refusals(SpotRequest)` -> reason -> count of candidate cells (why `find` is empty: log it with `no_spot`; `nothing_to_break` everywhere = target already gone) | done |
-| `WalkFlood` | `costs(world, from, maxDrop, limit)`, `LIMIT=2500` | done |
+| | `flood(from, maxDrop)` -> the `WalkFlood` the ranking used (the route to a spot: `.route(spot.stand())`) | done |
+| `WalkFlood` | `from(world, from, maxDrop, limit)`, `LIMIT=2500`; `costs()` (cell order), `cost(cell)` (-1 = not reached), `route(cell)` (feet cells, start and end included; null = not reached), `limited()` (the limit stopped it: an unreached cell may still be walkable) | done |
 
 Never offered: unstandable cells (RouteGeometry.standable or a scaffolding tower top), the
 target and the cell under it, `goal.avoid()`, `occupied`. Ranking: walkable first, clean feet,
@@ -56,10 +57,6 @@ re-sorted sound-first. Arrival = the goal works from the real eye, the body is n
 | `ScaffoldSpots` | `bridge(goal, from, supports)`, `fromTower(goal, foot, tower, scaffolding, supports)` 0/1/2, `prop(prop, propState, goal, from, maxDrop)`, `propFrom(eye, prop, propState, goal)` | done |
 | `FreeSpot` | `near(world, center, bodyFeet, taken)` -> `Optional<Cell>` (taken = tried + claimed + occupied) | done |
 
-## Needs from route (request, not done)
-- `RouteGeometry`, its constructor and `Reader` public (reach reads `standable(Point)` through
-  its own adapter `com.vulpine.mcb.body.RouteStanding` until then; delete it after).
-
 ## Test fixtures
 `testFixtures(project(':reach'))`: `ReachFixtures.world(WorldView)` (a MemoryWorld or any view)
 -> a `ReachWorld` over `ShapeTable.vanilla()` and the golden pack; `ReachFixtures.blocks()` the
@@ -69,6 +66,8 @@ pack's `BlockTable`; `GoldenWorlds` builds a `ReachWorld` from a golden file's `
 ## Reach parameter
 `ReachCheck`, `Spots`, `ScaffoldSpots` and `Batch` take an optional `(world, reach)`; the
 one-argument constructors use `REACH` (4.5, survival). Other reaches exist for creative and tests.
+That is the body's arm. A goal carries its own `distance()` (4.5 unless `within(d)`), and every search
+and check uses the smaller of the two (`ReachCheck.reach(goal)`).
 
 ## Where reach deliberately differs from the Python it replaces
 Golden agreement and each pinned difference are in the tests (`GoldenReach*Test`,

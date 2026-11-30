@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.nav;
 
 import com.vulpine.mcb.core.body.Inventory;
+import com.vulpine.mcb.core.item.ItemIds;
 import com.vulpine.mcb.core.reach.BlockTable;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -11,8 +12,8 @@ import java.util.Set;
 
 /**
  * What a body can do to the world on a walk, read from the world's block table and its own
- * inventory at every plan. The caller never lists abilities: it can only restrict them with a
- * {@link NavPolicy}. breakCosts: natural-terrain block -> ticks to cut one (the best carried tool,
+ * inventory at every plan. The caller never lists abilities: it only names what it owns with its
+ * {@link com.vulpine.mcb.core.body.WalkRules}. breakCosts: natural-terrain block -> ticks to cut one (the best carried tool,
  * or the hand); fallCosts: the same for gravity blocks, which add the settle time of what drops
  * after a cut; tools: block -> the carried tool that cuts it best (absent = hand); materials:
  * items the walk may place as footholds, most spendable first; solids / scaffolding: how many of
@@ -74,7 +75,7 @@ record Abilities(Map<String, Double> breakCosts, Map<String, Double> fallCosts, 
         int scaffolding = 0, reserveHeld = 0;
         for (Map.Entry<String, Integer> e : inventory.counts().entrySet()) {
             String item = e.getKey();
-            boolean scaffold = item.equals(NavPolicy.SCAFFOLDING);
+            boolean scaffold = item.equals(ItemIds.SCAFFOLDING);
             if (!scaffold && !foothold(blocks, item)) continue;
             int kept = Math.min(e.getValue(), reserved.getOrDefault(item, 0));
             int spend = e.getValue() - kept;

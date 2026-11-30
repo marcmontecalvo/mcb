@@ -20,7 +20,7 @@ final class StartNode {
 
     private StartNode() { }
 
-    static Node of(Pose pose, Vitals vitals, RouteGeometry g) {
+    static Node of(Pose pose, Condition body, RouteGeometry g) {
         Node node = stance(pose, g);
         if (standable(g, node)) return node;
         int cx = (int) Math.floor(pose.x()), cz = (int) Math.floor(pose.z());
@@ -30,7 +30,7 @@ final class StartNode {
         if (g.climbable(point(feet))) return feet;
         // Only when no block holds the body: a body on a pond rim with its centre over the water
         // already returned the rim column above. The planner lifts a wet start itself.
-        if (vitals.inWater()) return feet;
+        if (body.inWater()) return feet;
         return node;
     }
 

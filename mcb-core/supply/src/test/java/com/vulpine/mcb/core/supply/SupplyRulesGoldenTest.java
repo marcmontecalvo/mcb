@@ -8,6 +8,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.vulpine.mcb.core.Golden;
 import com.vulpine.mcb.core.body.Inventory;
+import com.vulpine.mcb.core.item.ItemFacts;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;

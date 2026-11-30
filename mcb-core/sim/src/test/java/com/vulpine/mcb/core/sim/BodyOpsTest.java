@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Body.ContainerOp;
 import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.body.Vitals;
 import com.vulpine.mcb.core.job.WalkThenAct;
 import com.vulpine.mcb.core.world.Box;
 import java.util.List;
@@ -19,6 +20,7 @@ class BodyOpsTest {
     private static final String STONE = T.STONE;
     private static final String DIRT = T.DIRT;
     private static final String IRON_SHOVEL = "minecraft:iron_shovel";
+    private static final Vitals HUNGRY = new Vitals(20, 20, 6, 0);
 
     private static void failed(Action a, String reason) {
         assertEquals(Action.Status.FAILED, a.status());
@@ -440,7 +442,8 @@ class BodyOpsTest {
         sim.world().set(c(2, 1, 0), "minecraft:crafting_table");
         sim.world().set(c(2, 1, 1), STONE);
         SimBody b = sim.addBody("a", c(0, 1, 0), T.items("minecraft:oak_planks", 10, "minecraft:diamond", 1));
-        failed(b.craft("minecraft:diamond_sword", 1, null), "unknown_recipe");
+        failed(b.craft("minecraft:no_such_thing", 1, null), "unknown_recipe");
+        failed(b.craft("minecraft:stone", 1, null), "unknown_recipe"); // smelted, not crafted
         failed(b.craft("minecraft:chest", 1, null), "not_a_table");
         failed(b.craft("minecraft:chest", 1, c(2, 1, 1)), "not_a_table");
         failed(b.craft("minecraft:chest", 1, c(30, 1, 1)), "not_a_table");
@@ -472,7 +475,8 @@ class BodyOpsTest {
     @Test
     void equipAndEat() {
         Simulation sim = T.flat();
-        SimBody b = sim.addBody("a", c(0, 1, 0), T.items("minecraft:cooked_beef", 2, "minecraft:apple", 1, STONE, 1));
+        SimBody b = sim.addBody("a", c(0, 1, 0), T.items("minecraft:cooked_beef", 2, "minecraft:apple", 1, STONE, 1))
+            .vitals(HUNGRY);
         failed(b.equip("minecraft:diamond"), "missing_item");
         done(b.equip("stone"));
         assertEquals(STONE, b.held());
@@ -482,21 +486,22 @@ class BodyOpsTest {
         assertEquals(Action.Status.RUNNING, a.status());
         sim.step();
         done(a);
-        assertEquals(0, b.items().count("minecraft:apple"), "food is eaten in item id order: apple first");
-        assertEquals(2, b.items().count("minecraft:cooked_beef"));
-        SimBody hungry = sim.addBody("h", c(4, 1, 0));
-        failed(hungry.eat(), "missing_item");
+        assertEquals(1, b.items().count("minecraft:cooked_beef"), "the most nourishing food");
+        assertEquals(1, b.items().count("minecraft:apple"));
+        SimBody hungry = sim.addBody("h", c(4, 1, 0)).vitals(HUNGRY);
+        failed(hungry.eat(), "no_food");
     }
 
     @Test
     void cancellingAnEatKeepsTheFood() {
         Simulation sim = T.flat();
-        SimBody b = sim.addBody("a", c(0, 1, 0), T.items("minecraft:bread", 1));
+        SimBody b = sim.addBody("a", c(0, 1, 0), T.items("minecraft:bread", 1)).vitals(HUNGRY);
         Action a = b.eat();
         T.steps(sim, 5);
         b.cancel();
         failed(a, "cancelled");
         assertEquals(1, b.items().count("minecraft:bread"));
+        assertEquals(HUNGRY, b.vitals());
     }
 
     @Test

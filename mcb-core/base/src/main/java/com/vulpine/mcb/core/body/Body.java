@@ -7,6 +7,8 @@ import java.util.Map;
  * A bot body: implemented by mcb-body over a live player and by the simulator. One action at
  * a time; starting one while {@link #busy()} returns an already FAILED handle ({@code busy}).
  * Item ids and states are namespaced ({@code minecraft:stone}).
+ *
+ * <p>A shorter form of an action leaves a choice to the body; it never means something else.
  */
 public interface Body {
     enum ContainerOp { PEEK, WITHDRAW, DEPOSIT }
@@ -17,12 +19,25 @@ public interface Body {
 
     Inventory inventory();
 
+    /** Health and hunger now. */
+    Vitals vitals();
+
     /** An action is RUNNING. */
     boolean busy();
 
-    Action goTo(Goal goal);
+    /** Walks with every ability on, keeping to {@code rules}. */
+    Action goTo(Goal goal, WalkRules rules);
 
-    Action breakBlock(Cell c);
+    default Action goTo(Goal goal) {
+        return goTo(goal, WalkRules.OPEN);
+    }
+
+    /** Breaks with {@code tool} (an item id the body carries), or with the best tool it carries when null. */
+    Action breakBlock(Cell c, String tool);
+
+    default Action breakBlock(Cell c) {
+        return breakBlock(c, null);
+    }
 
     Action placeBlock(Cell c, String state);
 
@@ -31,12 +46,20 @@ public interface Body {
     /** {@code items} is what to move (empty for PEEK); the settled action's items() is the contents after. */
     Action container(Cell c, ContainerOp op, Map<String, Integer> items);
 
+    /** One visit to a furnace-like block; the settled action's furnace() is what it holds after. */
+    Action furnace(Cell c, FurnaceOrder order);
+
     /** {@code table} is the crafting station, or null for the 2x2 inventory grid. */
     Action craft(String recipe, int times, Cell table);
 
     Action equip(String item);
 
-    Action eat();
+    /** Eats one {@code item}, or the food the body judges best when null. */
+    Action eat(String item);
+
+    default Action eat() {
+        return eat(null);
+    }
 
     /** Stops the running action, which then reads FAILED with reason {@code cancelled}. */
     void cancel();

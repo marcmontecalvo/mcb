@@ -10,7 +10,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * What the walk's parts share: the ports, the seams to reach, the owner's policy, this tick's
+ * What the walk's parts share: the ports, the seams to reach, this tick's
  * facts and block changes, and the order / plan id counter. One per navigator.
  */
 final class Env {
@@ -20,7 +20,6 @@ final class Env {
     final NavPorts ports;
     final Stances stances;
     final Sight sight;
-    NavPolicy policy = NavPolicy.OPEN;
     /** This tick's facts; set at the start of every tick by the navigator. */
     RouteGeometry.Reader facts = (x, y, z) -> null;
     /**
@@ -58,7 +57,8 @@ final class Env {
     /** Has the body arrived? Decided here, from the real pose, never by a motor's DONE. */
     boolean arrived(Goal goal, Frame f) {
         return switch (goal) {
-            case Goal.StandOn s -> Arrival.standOn(s, f.pose, f.vitals, f.geometry);
+            case Goal.StandOn s -> Arrival.stands(s.cells()::contains, f.pose, f.body, f.geometry);
+            case Goal.Near n -> Arrival.stands(n::contains, f.pose, f.body, f.geometry);
             case Goal.Reach r -> goalHolds(r) || Arrival.reach(r, f.pose, stances);
         };
     }

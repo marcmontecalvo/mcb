@@ -4,6 +4,7 @@ import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldChanges;
+import com.vulpine.mcb.core.world.WorldFeed;
 import com.vulpine.mcb.core.world.WorldView;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -11,6 +12,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Function;
 
@@ -21,7 +23,7 @@ import java.util.function.Function;
  * server's loaded chunks. Every real change, whoever made it, is reported to the listeners at
  * once.
  */
-public final class SimWorld implements WorldView {
+public final class SimWorld implements WorldView, WorldFeed {
     private static final Function<Cell, String> ALL_AIR = c -> BlockState.AIR;
     private static final Function<Cell, String> ALL_UNKNOWN = c -> null;
     /** Lowest first, so a column of sand settles from the bottom up. */
@@ -33,6 +35,7 @@ public final class SimWorld implements WorldView {
     /** Explicit entries; a null value is a cell unloaded over a non-null default. */
     private final Map<Cell, String> cells = new HashMap<>();
     private final Map<Cell, SimInventory> containers = new HashMap<>();
+    private final Map<Cell, SimFurnace> furnaces = new TreeMap<>();
     private final List<WorldChanges> listeners = new ArrayList<>();
     private final TreeSet<Cell> unsettled = new TreeSet<>(BOTTOM_UP);
     private final Box loaded;
@@ -77,8 +80,8 @@ public final class SimWorld implements WorldView {
     }
 
     /**
-     * Sets a cell (any parseable state; stored canonical). A container block gets an empty
-     * inventory, replacing a container drops its contents (they are lost). Falling blocks are
+     * Sets a cell (any parseable state; stored canonical). A container or furnace block starts
+     * empty, replacing one drops its contents (they are lost). Falling blocks are
      * queued and fall on the next {@link #settle()}. Setting an unloaded cell is an error.
      */
     public SimWorld set(Cell c, String state) {
@@ -89,6 +92,11 @@ public final class SimWorld implements WorldView {
         cells.put(c, now);
         if (!sameBlock(was, now)) containers.remove(c);
         if (isContainerBlock(now) && !containers.containsKey(c)) containers.put(c, new SimInventory(SimInventory.CHEST_SLOTS));
+        if (!sameBlock(was, now)) {
+            furnaces.remove(c);
+            SimFurnace furnace = SimFurnace.of(now);
+            if (furnace != null) furnaces.put(c, furnace);
+        }
         // Only a falling block can move, and only if it was just placed or its support just changed.
         if (Blocks.isFalling(BlockState.name(now))) unsettled.add(c);
         Cell above = c.offset(0, 1, 0);
@@ -109,6 +117,7 @@ public final class SimWorld implements WorldView {
         if (defaults.apply(c) == null) cells.remove(c);
         else cells.put(c, null);
         containers.remove(c);
+        furnaces.remove(c);
         return this;
     }
 
@@ -119,6 +128,33 @@ public final class SimWorld implements WorldView {
 
     public boolean removeListener(WorldChanges listener) {
         return listeners.remove(listener);
+    }
+
+    @Override public WorldView world() { return this; }
+
+    @Override
+    public Watch watch(Box box, WorldChanges changes) {
+        WorldChanges inBox = (c, was, now) -> {
+            if (box.contains(c)) changes.onChange(c, was, now);
+        };
+        listen(inBox);
+        return () -> removeListener(inBox);
+    }
+
+    /** The furnace, smoker or blast furnace at {@code c}, if the block there is one. */
+    public Optional<SimFurnace> furnace(Cell c) {
+        return Optional.ofNullable(furnaces.get(c));
+    }
+
+    /** One tick of every furnace; a block that shows whether it burns follows. */
+    void smelt() {
+        // A copy: showing the flame sets the block.
+        for (var e : List.copyOf(furnaces.entrySet())) {
+            e.getValue().tick();
+            String state = state(e.getKey());
+            String lit = BlockState.property(state, "lit"), now = String.valueOf(e.getValue().lit());
+            if (lit != null && !lit.equals(now)) set(e.getKey(), BlockState.parse(state).with("lit", now).toString());
+        }
     }
 
     /** The container at {@code c} (chest, barrel, shulker box...), if the block there is one. */

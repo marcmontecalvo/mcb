@@ -1,5 +1,7 @@
 package com.vulpine.mcb.core.build.rules;
 
+import com.vulpine.mcb.core.item.BlockFacts;
+import com.vulpine.mcb.core.item.ItemIds;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.HashMap;
@@ -14,7 +16,6 @@ import java.util.Set;
  * that is not loaded and is never assumed air or support.
  */
 public final class States {
-    public static final String SCAFFOLDING = "minecraft:scaffolding";
     public static final Set<String> AIR = Set.of("minecraft:air", "minecraft:cave_air", "minecraft:void_air");
     public static final Set<String> FLUIDS = Set.of("minecraft:water", "minecraft:lava");
     /** Always water, yet carry no {@code waterlogged} property. */
@@ -103,7 +104,7 @@ public final class States {
         if (!isSolid(state, facts)) return false;
         BlockState s = parse(state);
         String ident = s.name();
-        if (ident.equals(SCAFFOLDING)) return true;
+        if (ident.equals(ItemIds.SCAFFOLDING)) return true;
         // Leaves are full cubes with an empty support shape (LeavesBlock): nothing that needs a
         // sturdy face below, scaffolding included, stands on them.
         if (ident.endsWith("_leaves")) return false;
@@ -172,7 +173,7 @@ public final class States {
 
     /** A standing scaffolding block (null: not loaded, so no). */
     public static boolean isScaffolding(String state) {
-        return state != null && parse(state).name().equals(SCAFFOLDING);
+        return state != null && parse(state).name().equals(ItemIds.SCAFFOLDING);
     }
 
     /** What the body places: closed (a Use opens it), a pot without its plant, dirt where a tool follows. */

@@ -202,7 +202,7 @@ class GoldenSpotsTest {
 
         @SuppressWarnings("unchecked")
         void compareWalk(GoldenReach.Tally tally, int i) {
-            var javaCosts = WalkFlood.costs(plain, request.from(), request.maxDrop(), WalkFlood.LIMIT);
+            var javaCosts = WalkFlood.from(plain, request.from(), request.maxDrop(), WalkFlood.LIMIT).costs();
             var pythonCosts = new HashMap<Cell, Integer>();
             for (Object o : (List<Object>) c.get("walk")) {
                 var row = (List<Object>) o;

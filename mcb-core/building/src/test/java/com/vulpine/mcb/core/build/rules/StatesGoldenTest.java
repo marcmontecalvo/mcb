@@ -8,6 +8,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.vulpine.mcb.core.Golden;
 import com.vulpine.mcb.core.build.testing.Facts;
+import com.vulpine.mcb.core.item.BlockFacts;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;

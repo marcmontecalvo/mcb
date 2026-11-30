@@ -238,7 +238,7 @@ final class Worker {
 
     private void releaseSpot(long tick) {
         ClaimTable claims = crew.claims();
-        for (ClaimKey k : claims.keysOf(id, tick)) if (!k.kind().equals("zone")) claims.release(k, id);
+        for (ClaimKey k : claims.keysOf(id, tick)) if (!k.kind().equals(ClaimKey.ZONE)) claims.release(k, id);
     }
 
     private WorkerStats.Use walk(Scout.Walk w, long tick) {
@@ -252,7 +252,7 @@ final class Worker {
         op = StallWatch.WALK;
         begin(tick, "walk " + w.spot().stand().text() + " for " + w.covers().size());
         stats.state = "walking";
-        action = body.goTo(Goal.standOn(w.spot().stand()));
+        action = body.goTo(Goal.standOn(w.spot().stand()), crew.walkRules(tick));
         if (action.status().terminal()) settle(tick);
         return WorkerStats.Use.WALK;
     }

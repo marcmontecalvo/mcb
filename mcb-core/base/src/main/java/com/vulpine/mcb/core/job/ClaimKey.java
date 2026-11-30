@@ -8,18 +8,21 @@ public record ClaimKey(String kind, String value) implements Comparable<ClaimKey
         if (kind.isEmpty() || value.isEmpty()) throw new IllegalArgumentException("claim key needs a kind and a value");
     }
 
+    /** The kinds, as {@link ClaimTable#ofKind} takes them; all but a zone name a cell ({@code Cell.parse(value())}). */
+    public static final String CELL = "cell", STAND = "stand", CONTAINER = "container", STATION = "station", ZONE = "zone";
+
     /** A cell being edited (broken, placed, used). */
-    public static ClaimKey cell(Cell c) { return new ClaimKey("cell", c.text()); }
+    public static ClaimKey cell(Cell c) { return new ClaimKey(CELL, c.text()); }
 
     /** A standing cell a body is heading to or working from. */
-    public static ClaimKey stand(Cell c) { return new ClaimKey("stand", c.text()); }
+    public static ClaimKey stand(Cell c) { return new ClaimKey(STAND, c.text()); }
 
-    public static ClaimKey container(Cell c) { return new ClaimKey("container", c.text()); }
+    public static ClaimKey container(Cell c) { return new ClaimKey(CONTAINER, c.text()); }
 
     /** The placement spot of a shared crafting station. */
-    public static ClaimKey station(Cell c) { return new ClaimKey("station", c.text()); }
+    public static ClaimKey station(Cell c) { return new ClaimKey(STATION, c.text()); }
 
-    public static ClaimKey zone(String name) { return new ClaimKey("zone", name); }
+    public static ClaimKey zone(String name) { return new ClaimKey(ZONE, name); }
 
     @Override
     public String toString() {

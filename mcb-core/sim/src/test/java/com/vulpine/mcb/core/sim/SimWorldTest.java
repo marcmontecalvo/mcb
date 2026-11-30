@@ -3,6 +3,7 @@ package com.vulpine.mcb.core.sim;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -123,6 +124,20 @@ class SimWorldTest {
         assertFalse(w.removeListener(l));
         w.set(c(1, 0, 0), STONE);
         assertEquals(1, log.size());
+    }
+
+    @Test
+    void aWatchHearsItsBoxUntilClosed() {
+        SimWorld w = new SimWorld();
+        List<String> log = new ArrayList<>();
+        var watch = w.watch(new Box(c(0, 0, 0), c(1, 1, 1)), (cell, was, now) -> log.add(cell.text()));
+        w.set(c(1, 1, 1), STONE);
+        w.set(c(2, 1, 1), STONE);
+        assertEquals(List.of("1,1,1"), log);
+        watch.close();
+        w.set(c(0, 0, 0), STONE);
+        assertEquals(1, log.size());
+        assertSame(w, w.world());
     }
 
     @Test

@@ -12,7 +12,7 @@ import java.util.Set;
  * {@code blockInteractionRange} 4.5 from the eye; rays clip block outlines and ignore fluids.
  */
 public final class ReachCheck {
-    public static final double REACH = 4.5;
+    public static final double REACH = Goal.DEFAULT_REACH;
     public static final double EYE_HEIGHT = 1.62;
 
     private final ReachWorld world;
@@ -94,8 +94,14 @@ public final class ReachCheck {
         return Verdict.no(unknown ? "unknown" : "no_line_of_sight");
     }
 
+    /** How far this goal may be worked from: the caller's distance, never past the body's own reach. */
+    public double reach(Goal.Reach goal) {
+        return Math.min(reach, goal.distance());
+    }
+
     /** The goal's purpose from this eye (no crowding or avoid check: see {@link Spots#arrived}). */
     public Verdict check(Vec eye, Goal.Reach goal, Set<Cell> sources) {
+        if (goal.distance() < reach) return new ReachCheck(world, goal.distance()).check(eye, goal, sources);
         return switch (goal.purpose()) {
             case BREAK -> breakFrom(eye, goal.target());
             case USE -> useFrom(eye, goal.target());

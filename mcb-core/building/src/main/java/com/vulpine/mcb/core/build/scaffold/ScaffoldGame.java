@@ -1,6 +1,6 @@
 package com.vulpine.mcb.core.build.scaffold;
 
-import com.vulpine.mcb.core.build.rules.States;
+import com.vulpine.mcb.core.item.ItemIds;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -23,7 +23,7 @@ import java.util.function.Predicate;
  */
 public final class ScaffoldGame {
     /** The block id. */
-    public static final String BLOCK = States.SCAFFOLDING;
+    public static final String BLOCK = ItemIds.SCAFFOLDING;
     /** The distance at which a block falls. */
     public static final int UNSTABLE = 7;
 

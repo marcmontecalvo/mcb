@@ -1,8 +1,9 @@
 package com.vulpine.mcb.core.build.order;
 
-import com.vulpine.mcb.core.build.rules.BlockFacts;
 import com.vulpine.mcb.core.build.rules.GateReason;
 import com.vulpine.mcb.core.build.scaffold.Columns;
+import com.vulpine.mcb.core.item.BlockFacts;
+import com.vulpine.mcb.core.item.ItemIds;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;
 import java.util.List;
@@ -11,10 +12,10 @@ import java.util.Set;
 
 /** Step 9 of next_actions (build_plan.py 1526-1566): what to do when nothing can be placed. */
 final class Fallbacks {
-    static final String FILL_ITEM = "minecraft:dirt";
+    static final String FILL_ITEM = ItemIds.DIRT;
     /** Scaffolding first; then blocks any body carries or can gather. */
     static final List<String> SCAFFOLD_ITEMS =
-        List.of("minecraft:scaffolding", "minecraft:dirt", "minecraft:cobblestone", "minecraft:netherrack");
+        List.of(ItemIds.SCAFFOLDING, ItemIds.DIRT,"minecraft:cobblestone", "minecraft:netherrack");
 
     private Fallbacks() {}
 

@@ -3,12 +3,13 @@ package com.vulpine.mcb.core.build.order;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.vulpine.mcb.core.build.BuildBoard;
-import com.vulpine.mcb.core.build.rules.BlockFacts;
 import com.vulpine.mcb.core.build.rules.Diff;
 import com.vulpine.mcb.core.build.rules.ItemCount;
 import com.vulpine.mcb.core.build.rules.Materials;
 import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.rules.Template;
+import com.vulpine.mcb.core.item.BlockFacts;
+import com.vulpine.mcb.core.item.ItemIds;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
@@ -33,7 +34,7 @@ final class OrderSim {
     static final int SEARCH = 5;
     static final List<String> TOOLS = List.of("iron_axe", "iron_shovel", "iron_hoe", "iron_pickaxe");
     static final List<String> SCAFFOLD_ITEMS =
-        List.of(States.SCAFFOLDING, "minecraft:dirt", "minecraft:cobblestone", "minecraft:netherrack");
+        List.of(ItemIds.SCAFFOLDING, ItemIds.DIRT,"minecraft:cobblestone", "minecraft:netherrack");
 
     record Result(int cells, int placed, int missing, List<Cell> stances, int floatingStances, int scaffolds, int batches,
                   int calls, String stop, List<Cell> placements, JsonArray batchLog, long planNanos) {}

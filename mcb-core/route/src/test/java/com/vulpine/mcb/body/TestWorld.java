@@ -25,6 +25,11 @@ final class TestWorld implements RouteGeometry.Reader {
         return put(cube, x0, x1, y0, y1, z0, z1);
     }
 
+    /** Air again over the inclusive box. */
+    TestWorld clear(int x0, int x1, int y0, int y1, int z0, int z1) {
+        return put(AIR, x0, x1, y0, y1, z0, z1);
+    }
+
     /** Still water source blocks over the inclusive box. */
     TestWorld water(int x0, int x1, int y0, int y1, int z0, int z1) {
         var water = Map.<String, Object>of("block", "minecraft:water", "fluid", "minecraft:water",

@@ -9,16 +9,17 @@ import java.util.Map;
 
 /**
  * A body for tests that does nothing by itself: every action is recorded and returns a RUNNING
- * handle the test settles ({@code body.last().done(...)}). Pose and inventory are set by the test.
+ * handle the test settles ({@code body.last().done(...)}). Pose, inventory and vitals are set by the test.
  */
 public final class ScriptedBody implements Body {
-    /** One action request; {@code args} in call order (nulls kept). */
+    /** One action request; {@code args} in call order (nulls kept), as the body's longest form takes them. */
     public record Call(String op, List<Object> args, ActionHandle handle) {}
 
     private final String id;
     private final List<Call> calls = new ArrayList<>();
     private Pose pose = new Pose(0.5, 64, 0.5, 0, 0, true);
     private Inventory inventory = Inventory.empty(36);
+    private Vitals vitals = Vitals.FULL;
     private ActionHandle running;
 
     public ScriptedBody(String id) {
@@ -35,6 +36,11 @@ public final class ScriptedBody implements Body {
         return this;
     }
 
+    public ScriptedBody vitals(Vitals vitals) {
+        this.vitals = vitals;
+        return this;
+    }
+
     public List<Call> calls() {
         return Collections.unmodifiableList(calls);
     }
@@ -47,14 +53,15 @@ public final class ScriptedBody implements Body {
     @Override public String id() { return id; }
     @Override public Pose pose() { return pose; }
     @Override public Inventory inventory() { return inventory; }
+    @Override public Vitals vitals() { return vitals; }
 
     @Override
     public boolean busy() {
         return running != null && running.status() == Action.Status.RUNNING;
     }
 
-    @Override public Action goTo(Goal goal) { return record("goTo", goal); }
-    @Override public Action breakBlock(Cell c) { return record("breakBlock", c); }
+    @Override public Action goTo(Goal goal, WalkRules rules) { return record("goTo", goal, rules); }
+    @Override public Action breakBlock(Cell c, String tool) { return record("breakBlock", c, tool); }
     @Override public Action placeBlock(Cell c, String state) { return record("placeBlock", c, state); }
     @Override public Action useBlock(Cell c, String item) { return record("useBlock", c, item); }
 
@@ -63,9 +70,10 @@ public final class ScriptedBody implements Body {
         return record("container", c, op, items);
     }
 
+    @Override public Action furnace(Cell c, FurnaceOrder order) { return record("furnace", c, order); }
     @Override public Action craft(String recipe, int times, Cell table) { return record("craft", recipe, times, table); }
     @Override public Action equip(String item) { return record("equip", item); }
-    @Override public Action eat() { return record("eat"); }
+    @Override public Action eat(String item) { return record("eat", item); }
 
     @Override
     public void cancel() {

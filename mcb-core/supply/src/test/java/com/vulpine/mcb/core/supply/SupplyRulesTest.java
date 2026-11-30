@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.body.Inventory;
+import com.vulpine.mcb.core.item.ItemFacts;
+import com.vulpine.mcb.core.item.ItemIds;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -16,7 +18,7 @@ class SupplyRulesTest {
         Map.of("minecraft:iron_axe", 1), Map.of("minecraft:bread", 5, "minecraft:apple", 4));
     private static final String PLANKS = "minecraft:oak_planks";
     private static final String LANTERN = "minecraft:lantern";
-    private static final String SCAFFOLD = Items.SCAFFOLDING;
+    private static final String SCAFFOLD = ItemIds.SCAFFOLDING;
 
     private static Inventory inv(int free, Object... kv) {
         return new Inventory(map(kv), free);
@@ -226,7 +228,7 @@ class SupplyRulesTest {
     @Test
     void keepingIsWantedScaffoldShulkerAndFood() {
         var keep = SupplyRules.keeping(List.of(PLANKS), FACTS);
-        assertTrue(keep.containsAll(List.of(PLANKS, SCAFFOLD, Items.DIRT, Items.SHULKER, "minecraft:bread", "minecraft:apple")));
+        assertTrue(keep.containsAll(List.of(PLANKS, SCAFFOLD, ItemIds.DIRT, ItemIds.SHULKER_BOX,"minecraft:bread", "minecraft:apple")));
         assertTrue(!keep.contains(LANTERN));
     }
 }

@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.world.Cell;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
@@ -90,6 +91,19 @@ class ClaimTableTest {
         assertEquals(List.of(ClaimKey.cell(new Cell(1, 0, 0)), ClaimKey.container(new Cell(2, 0, 0)), ClaimKey.zone("z")),
             table.keysOf("a", 5));
         assertEquals(List.of(ClaimKey.cell(new Cell(1, 0, 0)), ClaimKey.zone("z")), table.keysOf("a", 10));
+    }
+
+    @Test
+    void ofKindListsLiveClaimsOfThatKindWithTheirOwners() {
+        ClaimKey far = ClaimKey.stand(new Cell(2, 64, 1));
+        table.claim(far, "b", 0, 50);
+        table.claim(STAND, "a", 0, 50);
+        table.claim(ClaimKey.stand(new Cell(9, 64, 1)), "c", 0, 5);
+        table.claim(ClaimKey.cell(new Cell(1, 64, 1)), "a", 0, 50);
+        Map<ClaimKey, String> stands = table.ofKind("stand", 5);
+        assertEquals(Map.of(STAND, "a", far, "b"), stands);
+        assertEquals(List.of(STAND, far), List.copyOf(stands.keySet()));
+        assertEquals(Map.of(), table.ofKind("station", 5));
     }
 
     @Test

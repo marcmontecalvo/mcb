@@ -14,12 +14,10 @@ final class SpotSearch {
 
     private final ReachWorld world;
     private final ReachCheck check;
-    private final int radius;
 
-    SpotSearch(ReachWorld world, ReachCheck check, double reach) {
+    SpotSearch(ReachWorld world, ReachCheck check) {
         this.world = world;
         this.check = check;
-        this.radius = Stands.radius(reach);
     }
 
     /** Stands that work, in cell order (the caller ranks). */
@@ -40,8 +38,9 @@ final class SpotSearch {
         Cell under = target.offset(0, -1, 0);
         boolean place = goal.purpose() == Goal.Purpose.PLACE;
         boolean column = place && Stands.isScaffolding(goal.state()) && Stands.isScaffolding(world.state(under));
+        int radius = Stands.radius(check.reach(goal));
         var out = new ArrayList<Cell>();
-        for (Cell stand : Stands.around(target, radius, minDy(goal))) {
+        for (Cell stand : Stands.around(target, radius, minDy(goal, radius))) {
             // never inside the target: the feet cell, or the one below (head in it)
             if (stand.equals(target) || stand.equals(under)) continue;
             if (goal.avoid().contains(stand)) { refuse(why, "avoided"); continue; }
@@ -78,7 +77,7 @@ final class SpotSearch {
      * A scaffolding block extends a column upward from a side click anywhere up it (ScaffoldingBlockItem),
      * so a body placing one on top of a column may stand as low as the column goes.
      */
-    private int minDy(Goal.Reach goal) {
+    private int minDy(Goal.Reach goal, int radius) {
         int low = 0;
         if (goal.purpose() == Goal.Purpose.PLACE && Stands.isScaffolding(goal.state())) {
             Cell column = goal.target().offset(0, -1, 0);

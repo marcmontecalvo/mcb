@@ -1,8 +1,8 @@
 package com.vulpine.mcb.core.build.testing;
 
-import com.vulpine.mcb.core.build.rules.BlockFacts;
 import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.scaffold.ScaffoldGame;
+import com.vulpine.mcb.core.item.BlockFacts;
 import com.vulpine.mcb.core.sim.BodyLift;
 import com.vulpine.mcb.core.sim.SimBody;
 import com.vulpine.mcb.core.sim.SimWorld;

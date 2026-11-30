@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.nav;
 
 import com.vulpine.mcb.body.RouteGeometry;
 import com.vulpine.mcb.core.body.Pose;
+import com.vulpine.mcb.core.body.WalkRules;
 import java.util.List;
 
 /** Everything read once at the start of a tick; nothing in it outlives the tick. */
@@ -11,22 +12,25 @@ final class Frame {
 
     final long tick;
     final Pose pose;
-    final Vitals vitals;
+    final Condition body;
     /** Raw facts: re-read on every call, so an edit seen mid-tick is seen at once. */
     final RouteGeometry.Reader facts;
     /** Caches what it reads: one decision's view of the world. */
     final RouteGeometry geometry;
     final List<Entity> entities;
+    /** The running walk's. */
+    final WalkRules rules;
     private final Env env;
     private Crowd crowd;
     private Abilities abilities;
 
-    Frame(Env env, long tick) {
+    Frame(Env env, WalkRules rules, long tick) {
         this.env = env;
+        this.rules = rules;
         this.tick = tick;
         this.pose = env.ports.body().pose();
-        this.vitals = env.ports.body().vitals();
-        this.facts = env.sight.facts(env.policy.keepShut());
+        this.body = env.ports.body().condition();
+        this.facts = env.sight.facts(rules.keepShut());
         env.facts = facts;
         this.geometry = new RouteGeometry(facts);
         this.entities = env.ports.entities().near(pose.x(), pose.y(), pose.z(), SENSE_RADIUS);
@@ -35,12 +39,12 @@ final class Frame {
     /** What the body can do now, from the live inventory; read when a plan or an order needs it. */
     Abilities abilities() {
         if (abilities == null) {
-            abilities = Abilities.of(env.ports.terrain().blocks(), env.ports.body().inventory(), env.policy.reserved());
+            abilities = Abilities.of(env.ports.terrain().blocks(), env.ports.body().inventory(), rules.reserved());
         }
         return abilities;
     }
 
-    /** Other bodies, people and claimed stands around the body; built when first needed (the claim scan is not free). */
+    /** Other bodies, people and claimed stands around the body; built when first needed. */
     Crowd crowd() {
         if (crowd == null) crowd = Crowd.of(entities, env.ports.claims(), env.bodyId, tick, pose.cell());
         return crowd;

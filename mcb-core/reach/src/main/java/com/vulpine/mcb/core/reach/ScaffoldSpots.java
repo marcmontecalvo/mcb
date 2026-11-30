@@ -38,7 +38,8 @@ public final class ScaffoldSpots {
         Cell target = goal.target();
         Cell under = target.offset(0, -1, 0);
         var found = new ArrayList<Cell>();
-        for (Cell node : Stands.around(target, Stands.radius(reach), -Stands.radius(reach))) {
+        int radius = radius(goal);
+        for (Cell node : Stands.around(target, radius, -radius)) {
             Cell floor = node.offset(0, -1, 0);
             if (goal.avoid().contains(node) || node.equals(target) || node.equals(under) || floor.equals(target)) continue;
             if (!air(world.state(node)) || !air(world.state(node.offset(0, 1, 0))) || !takesBlock(world.state(floor))) continue;
@@ -70,14 +71,15 @@ public final class ScaffoldSpots {
         excluded.addAll(List.of(target, target.offset(0, -1, 0), prop, prop.offset(0, -1, 0)));
         var both = new Both(prop, propState, goal);
         var stands = new ArrayList<Cell>();
-        for (Cell node : Stands.around(target, Stands.radius(reach), -Stands.radius(reach))) {
+        int radius = radius(goal);
+        for (Cell node : Stands.around(target, radius, -radius)) {
             if (!excluded.contains(node) && world.standable(node) && both.from(ReachCheck.eyeAt(node))) stands.add(node);
         }
         if (stands.isEmpty()) return List.of();
-        Map<Cell, Integer> flood = WalkFlood.costs(world, from, maxDrop, WalkFlood.LIMIT);
+        WalkFlood flood = WalkFlood.from(world, from, maxDrop, WalkFlood.LIMIT);
         var ranked = new ArrayList<Stands.Ranked>(stands.size());
         for (Cell s : stands) {
-            ranked.add(new Stands.Ranked(s, flood.getOrDefault(s, -1), s.distanceSquared(from), Stands.cleanFeet(world, s), false, 0));
+            ranked.add(new Stands.Ranked(s, flood.cost(s), s.distanceSquared(from), Stands.cleanFeet(world, s), false, 0));
         }
         ranked.sort(Stands.ORDER);
         var out = new ArrayList<>(ranked.stream().map(Stands.Ranked::stand).toList());
@@ -95,6 +97,11 @@ public final class ScaffoldSpots {
         var body = new Pose(eye.x(), eye.y() - ReachCheck.EYE_HEIGHT, eye.z(), 0, 0, true);
         if (ReachCheck.crowded(body, prop) || ReachCheck.crowded(body, goal.target())) return false;
         return new Both(prop, propState, goal).from(eye);
+    }
+
+    /** Cells round the target a stand can be in. */
+    private int radius(Goal.Reach goal) {
+        return Stands.radius(new ReachCheck(world, reach).reach(goal));
     }
 
     private static void requirePlace(Goal.Reach goal) {
@@ -128,7 +135,7 @@ public final class ScaffoldSpots {
 
         boolean from(Vec eye) {
             return plain.placeFrom(eye, prop, propState, Set.of()).ok()
-                && withProp.placeFrom(eye, goal.target(), goal.state(), Set.of(prop)).ok();
+                && withProp.check(eye, goal, Set.of(prop)).ok();
         }
     }
 }

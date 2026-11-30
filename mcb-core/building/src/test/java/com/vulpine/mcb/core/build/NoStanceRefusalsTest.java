@@ -62,7 +62,7 @@ class NoStanceRefusalsTest {
 
     @Test
     void theSnapshotAndTheEventSayWhyNoStandReachesTheCell() {
-        BuildContext ctx = BuildContext.live(world, Facts.vanilla(), hub, rig.claims, rig.ledger, ShapeTable.vanilla(),
+        BuildContext ctx = BuildContext.live(world, Facts.vanilla(), hub, rig.ledger, ShapeTable.vanilla(),
             ReachFixtures.blocks());
         ScriptedBody body = body();
         BuildJob job = start(ctx, body);

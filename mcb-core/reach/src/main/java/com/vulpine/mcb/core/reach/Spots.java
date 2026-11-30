@@ -20,7 +20,7 @@ public final class Spots {
     private final ReachCheck check;
     private final SpotSearch search;
     /** Walk floods by (from, maxDrop): a batch asks about the same body many times in one decision. */
-    private final Map<FloodKey, Map<Cell, Integer>> floods = new HashMap<>();
+    private final Map<FloodKey, WalkFlood> floods = new HashMap<>();
 
     public Spots(ReachWorld world) {
         this(world, ReachCheck.REACH);
@@ -30,17 +30,17 @@ public final class Spots {
     public Spots(ReachWorld world, double reach) {
         this.world = world;
         this.check = new ReachCheck(world, reach);
-        this.search = new SpotSearch(world, check, reach);
+        this.search = new SpotSearch(world, check);
     }
 
     /** Ranked spots, best first; empty when no known cell works. */
     public List<Spot> find(SpotRequest request) {
         List<Cell> stands = search.stands(request);
         if (stands.isEmpty()) return List.of();
-        Map<Cell, Integer> flood = flood(request.from(), request.maxDrop());
+        WalkFlood flood = flood(request.from(), request.maxDrop());
         var ranked = new ArrayList<Stands.Ranked>(stands.size());
         for (Cell stand : stands) {
-            ranked.add(new Stands.Ranked(stand, flood.getOrDefault(stand, -1), stand.distanceSquared(request.from()),
+            ranked.add(new Stands.Ranked(stand, flood.cost(stand), stand.distanceSquared(request.from()),
                 Stands.cleanFeet(world, stand), request.claimed().contains(stand), covers(request, stand)));
         }
         ranked.sort(Stands.ORDER);
@@ -76,9 +76,12 @@ public final class Spots {
         return search.stands(request);
     }
 
-    /** Walking costs from a body's cell, shared between asks of one decision. */
-    Map<Cell, Integer> flood(Cell from, int maxDrop) {
-        return floods.computeIfAbsent(new FloodKey(from, maxDrop), k -> WalkFlood.costs(world, from, maxDrop, WalkFlood.LIMIT));
+    /**
+     * The walks from a body's cell that {@link #find} ranks by, shared between asks of one decision: the
+     * route to a spot is {@code flood(request.from(), request.maxDrop()).route(spot.stand())}.
+     */
+    public WalkFlood flood(Cell from, int maxDrop) {
+        return floods.computeIfAbsent(new FloodKey(from, maxDrop), k -> WalkFlood.from(world, from, maxDrop, WalkFlood.LIMIT));
     }
 
     /**

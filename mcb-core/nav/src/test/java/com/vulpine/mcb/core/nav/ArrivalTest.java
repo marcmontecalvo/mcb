@@ -3,7 +3,6 @@ package com.vulpine.mcb.core.nav;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.vulpine.mcb.body.FallDamage;
 import com.vulpine.mcb.body.RouteGeometry;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Pose;
@@ -26,31 +25,45 @@ class ArrivalTest {
         return (Goal.StandOn) Goal.standOn(cells);
     }
 
+    private boolean stands(Goal.StandOn goal, Pose pose, Condition body) {
+        return Arrival.stands(goal.cells()::contains, pose, body, g);
+    }
+
+    @Test
+    void anyGroundInsideANearGoalsRegionArrives() {
+        Goal.Near near = Goal.near(new Cell(1, 66, 1), 3);
+        assertTrue(Arrival.stands(near::contains, pose(2.5, 64, 1.5, true), Condition.STILL, g));
+        assertFalse(Arrival.stands(near::contains, pose(2.5, 64, 1.5, false), Condition.STILL, g), "in the air over it");
+        assertFalse(Arrival.stands(near::contains, pose(5.5, 64, 1.5, true), Condition.STILL, g), "outside the radius");
+        Goal.Near level = Goal.near(new Cell(1, 66, 1), 3, 0);
+        assertFalse(Arrival.stands(level::contains, pose(2.5, 64, 1.5, true), Condition.STILL, g), "outside the height");
+    }
+
     @Test
     void standingInAGoalCellOnGroundArrives() {
-        assertTrue(Arrival.standOn(goal(new Cell(1, 64, 1)), pose(1.5, 64, 1.5, true), Vitals.STILL, g));
+        assertTrue(stands(goal(new Cell(1, 64, 1)), pose(1.5, 64, 1.5, true), Condition.STILL));
     }
 
     @Test
     void aNeighbouringCellIsNotArrival() {
-        assertFalse(Arrival.standOn(goal(new Cell(1, 64, 1)), pose(2.5, 64, 1.5, true), Vitals.STILL, g));
-        assertFalse(Arrival.standOn(goal(new Cell(1, 64, 1)), pose(1.5, 65, 1.5, true), Vitals.STILL, g));
+        assertFalse(stands(goal(new Cell(1, 64, 1)), pose(2.5, 64, 1.5, true), Condition.STILL));
+        assertFalse(stands(goal(new Cell(1, 64, 1)), pose(1.5, 65, 1.5, true), Condition.STILL));
     }
 
     @Test
     void anyCellOfTheGoalSetCounts() {
-        assertTrue(Arrival.standOn(goal(new Cell(0, 64, 0), new Cell(1, 64, 1)), pose(1.5, 64, 1.5, true), Vitals.STILL, g));
+        assertTrue(stands(goal(new Cell(0, 64, 0), new Cell(1, 64, 1)), pose(1.5, 64, 1.5, true), Condition.STILL));
     }
 
     @Test
     void feetAHairBelowTheCellLineStillCountAsThatCell() {
         // A body resting on a slab or after a landing sits a few thousandths off the block line.
-        assertTrue(Arrival.standOn(goal(new Cell(1, 64, 1)), pose(1.5, 63.9995, 1.5, true), Vitals.STILL, g));
+        assertTrue(stands(goal(new Cell(1, 64, 1)), pose(1.5, 63.9995, 1.5, true), Condition.STILL));
     }
 
     @Test
     void airborneIsNotArrival() {
-        assertFalse(Arrival.standOn(goal(new Cell(1, 64, 1)), pose(1.5, 64, 1.5, false), Vitals.STILL, g));
+        assertFalse(stands(goal(new Cell(1, 64, 1)), pose(1.5, 64, 1.5, false), Condition.STILL));
     }
 
     @Test
@@ -58,16 +71,16 @@ class ArrivalTest {
         world.set(new Cell(1, 62, 1), "minecraft:water").set(new Cell(1, 63, 1), "minecraft:water");
         Goal.StandOn pond = goal(new Cell(1, 63, 1));
         Pose floating = pose(1.5, 63.3, 1.5, false);
-        assertTrue(Arrival.standOn(pond, floating, new Vitals(0, 0, true, false, 300, 300, 20, FallDamage.Body.HEALTHY), g));
-        assertFalse(Arrival.standOn(pond, floating, new Vitals(0, 0, true, true, 100, 300, 20, FallDamage.Body.HEALTHY), g));
-        assertFalse(Arrival.standOn(pond, floating, Vitals.STILL, g));
+        assertTrue(stands(pond, floating, FakeBody.WET));
+        assertFalse(stands(pond, floating, FakeBody.UNDER));
+        assertFalse(stands(pond, floating, Condition.STILL));
     }
 
     @Test
     void floatingOverDeepWaterWithNoStillWaterBelowIsNotASurfaceStance() {
         world.set(new Cell(1, 63, 1), "minecraft:water[level=2]");
-        assertFalse(Arrival.standOn(goal(new Cell(1, 63, 1)), pose(1.5, 63.3, 1.5, false),
-            new Vitals(0, 0, true, false, 300, 300, 20, FallDamage.Body.HEALTHY), g));
+        assertFalse(stands(goal(new Cell(1, 63, 1)), pose(1.5, 63.3, 1.5, false),
+            FakeBody.WET));
     }
 
     @Test
@@ -76,19 +89,18 @@ class ArrivalTest {
         // air, and the server's onGround false for a body in water. The walk ended unreachable there.
         world.set(new Cell(1, 64, 1), "minecraft:water");
         Goal.StandOn shallow = goal(new Cell(1, 64, 1));
-        Vitals wading = new Vitals(0, 0, true, false, 300, 300, 20, FallDamage.Body.HEALTHY);
-        assertTrue(Arrival.standOn(shallow, pose(1.5, 64.0, 1.5, false), wading, g));
-        assertTrue(Arrival.standOn(shallow, pose(1.5, 64.15, 1.5, false), wading, g), "settling onto the bed");
+        assertTrue(stands(shallow, pose(1.5, 64.0, 1.5, false), FakeBody.WET));
+        assertTrue(stands(shallow, pose(1.5, 64.15, 1.5, false), FakeBody.WET), "settling onto the bed");
     }
 
     @Test
     void wadingNeedsTheHeadOutAndTheBodyDownOnTheBed() {
         world.set(new Cell(1, 64, 1), "minecraft:water");
         Goal.StandOn shallow = goal(new Cell(1, 64, 1));
-        assertFalse(Arrival.standOn(shallow, pose(1.5, 64.0, 1.5, false), new Vitals(0, 0, true, true, 100, 300, 20, FallDamage.Body.HEALTHY), g));
-        assertFalse(Arrival.standOn(shallow, pose(1.5, 64.6, 1.5, false), new Vitals(0, 0, true, false, 300, 300, 20, FallDamage.Body.HEALTHY), g),
+        assertFalse(stands(shallow, pose(1.5, 64.0, 1.5, false), FakeBody.UNDER));
+        assertFalse(stands(shallow, pose(1.5, 64.6, 1.5, false), FakeBody.WET),
             "bobbing up off the bed");
-        assertFalse(Arrival.standOn(shallow, pose(1.5, 64.0, 1.5, false), Vitals.STILL, g), "out of the water and not grounded: in the air");
+        assertFalse(stands(shallow, pose(1.5, 64.0, 1.5, false), Condition.STILL), "out of the water and not grounded: in the air");
     }
 
     @Test
@@ -99,10 +111,9 @@ class ArrivalTest {
         // takes a surface stance as reached from a quarter block under it; arrival agrees.
         world.set(new Cell(1, 63, 1), "minecraft:water");
         Goal.StandOn surface = goal(new Cell(1, 64, 1));
-        Vitals swimming = new Vitals(0, 0, true, false, 300, 300, 20, FallDamage.Body.HEALTHY);
-        assertTrue(Arrival.standOn(surface, pose(1.5, 63.97, 1.5, false), swimming, g));
-        assertFalse(Arrival.standOn(surface, pose(1.5, 63.7, 1.5, false), swimming, g), "sunk under the surface");
-        assertFalse(Arrival.standOn(surface, pose(1.5, 63.97, 1.5, false), new Vitals(0, 0, true, true, 100, 300, 20, FallDamage.Body.HEALTHY), g));
+        assertTrue(stands(surface, pose(1.5, 63.97, 1.5, false), FakeBody.WET));
+        assertFalse(stands(surface, pose(1.5, 63.7, 1.5, false), FakeBody.WET), "sunk under the surface");
+        assertFalse(stands(surface, pose(1.5, 63.97, 1.5, false), FakeBody.UNDER));
     }
 
     @Test

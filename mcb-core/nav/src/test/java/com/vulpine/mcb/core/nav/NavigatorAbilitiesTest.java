@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Inventory;
+import com.vulpine.mcb.core.body.WalkRules;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
@@ -29,7 +30,6 @@ class NavigatorAbilitiesTest {
         assertTrue(rig.motor.steps.stream().anyMatch(s -> !s.places().isEmpty()), "steps: " + rig.motor.steps);
         assertTrue(rig.motor.steps.stream().allMatch(s -> s.rules().materials().contains(COBBLE)));
         assertFalse(walk.outcome().placed().isEmpty());
-        assertEquals(NavPolicy.OPEN, rig.nav.policy());
     }
 
     @Test
@@ -47,8 +47,7 @@ class NavigatorAbilitiesTest {
     void reservedBlocksAreNotSpentOnTheBridge() {
         NavRig rig = NavRig.walking().floor(0, 3, 0, 0, 64).floor(8, 12, 0, 0, 64);
         rig.body.inventory(cobble(16));
-        rig.nav.policy(NavPolicy.OPEN.withReserved(Map.of(COBBLE, 16)));
-        GoToAction walk = rig.goTo(NavRig.standOn(11, 64, 0));
+        GoToAction walk = rig.goTo(NavRig.standOn(11, 64, 0), WalkRules.OPEN.withReserved(Map.of(COBBLE, 16)));
         rig.run(walk, 200);
         assertEquals(Action.Status.FAILED, walk.status());
         assertEquals(GoToAction.UNREACHABLE, walk.reason());
@@ -60,8 +59,7 @@ class NavigatorAbilitiesTest {
         NavRig rig = NavRig.walking().floor(0, 10, 0, 0, 64);
         rig.block(5, 64, 0, "minecraft:stone").block(5, 65, 0, "minecraft:stone");
         rig.body.inventory(new Inventory(Map.of(COBBLE, 6, "minecraft:iron_pickaxe", 1), 20));
-        rig.nav.policy(NavPolicy.OPEN.withReserved(Map.of(COBBLE, 2)));
-        rig.run(rig.goTo(NavRig.standOn(8, 64, 0)), 600);
+        rig.run(rig.goTo(NavRig.standOn(8, 64, 0), WalkRules.OPEN.withReserved(Map.of(COBBLE, 2))), 600);
         StepRules rules = rig.motor.steps.get(0).rules();
         assertEquals(2, rules.reserveBlocks());
         assertEquals("minecraft:iron_pickaxe", rig.motor.steps.get(0).tools().get("minecraft:stone"));

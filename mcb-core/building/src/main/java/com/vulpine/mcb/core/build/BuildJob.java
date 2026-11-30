@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.build;
 
 import com.vulpine.mcb.core.body.Body;
+import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.build.order.Plan;
 import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.rules.Template;
@@ -68,6 +69,7 @@ public final class BuildJob implements Job {
         this.total = n;
         // a crafting station must never be put down where the house goes
         ctx.ledger().protect(c -> board.index(c) >= 0);
+        ctx.ledger().walkRules(this::walkRules);
         ctx.ledger().onShortfall(items -> ctx.hub().emit(id, "job_shortfall", Map.of("items", new LinkedHashMap<>(items))));
     }
 
@@ -100,9 +102,9 @@ public final class BuildJob implements Job {
         return crew.work(tick).plan().remaining();
     }
 
-    /** Both of the above as one value, for the host's {@code goTo}. */
-    public BuildWalkRules walkRules() {
-        return new BuildWalkRules(protectedCells(), reservedItems());
+    /** Both of the above as one value: what every walk of the job is made under, a worker's and a fetch's. */
+    public WalkRules walkRules() {
+        return crew.walkRules(tick);
     }
 
     /** Times the build rules were evaluated so far (a cost figure for the bench). */

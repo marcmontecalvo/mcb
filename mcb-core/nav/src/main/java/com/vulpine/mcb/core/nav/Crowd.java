@@ -48,15 +48,17 @@ final class Crowd {
             cover(e, occupied);
         }
         Set<Cell> claimed = new TreeSet<>();
-        for (int x = -CLAIM_RADIUS; x <= CLAIM_RADIUS; x++) {
-            for (int y = -CLAIM_HEIGHT; y <= CLAIM_HEIGHT; y++) {
-                for (int z = -CLAIM_RADIUS; z <= CLAIM_RADIUS; z++) {
-                    Cell c = around.offset(x, y, z);
-                    if (claims.heldByOther(ClaimKey.stand(c), bodyId, tick)) claimed.add(c);
-                }
-            }
-        }
+        claims.ofKind(ClaimKey.STAND, tick).forEach((key, owner) -> {
+            Cell c = Cell.parse(key.value());
+            if (!owner.equals(bodyId) && near(c, around)) claimed.add(c);
+        });
         return new Crowd(List.copyOf(bodies), Set.copyOf(occupied), Set.copyOf(claimed));
+    }
+
+    /** A claim further off than this is no obstacle to the walk's next steps. */
+    private static boolean near(Cell c, Cell around) {
+        return Math.abs(c.x() - around.x()) <= CLAIM_RADIUS && Math.abs(c.z() - around.z()) <= CLAIM_RADIUS
+            && Math.abs(c.y() - around.y()) <= CLAIM_HEIGHT;
     }
 
     /** Feet and head level, so a stance fails when its feet or its head cell would be inside someone. */

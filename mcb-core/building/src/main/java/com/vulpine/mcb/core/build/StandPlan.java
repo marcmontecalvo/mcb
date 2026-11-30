@@ -45,7 +45,7 @@ final class StandPlan {
         // Complete: nothing reachable was left out. Out when the plan ran into its limit with work left, when a
         // stand's work had to wait on another's, or when the walk flood hit its cell limit (further stands unseen).
         boolean planEnded = plan.size() < limit || named.size() == byWork.size();
-        boolean flooded = WalkFlood.costs(world, from, ReachWork.MAX_DROP, WalkFlood.LIMIT).size() >= WalkFlood.LIMIT;
+        boolean flooded = WalkFlood.from(world, from, ReachWork.MAX_DROP, WalkFlood.LIMIT).limited();
         return new WorkReach.Spots(spots, planEnded && !dropped && !flooded);
     }
 }

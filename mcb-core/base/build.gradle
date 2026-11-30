@@ -1,5 +1,17 @@
-// Contracts and shared mechanisms (world, body, job). Main code depends on nothing.
+// Contracts and shared mechanisms (world, body, job, item). Main code depends on Gson alone: the server
+// provides it, and the item package reads the game pack with it.
 // Test fixtures (src/testFixtures) are the shared test equipment every unit's tests use.
 dependencies {
+    implementation "com.google.code.gson:gson:${rootProject.versions.gson}"
     testFixturesApi "com.google.code.gson:gson:${rootProject.versions.gson}"
+}
+
+// The game's item, block and recipe data, straight from the tracked knowledge pack: one copy in the repo.
+// A new game version changes this one name.
+def gamePack = '../../knowledge/26.3-446ec6bbd497'
+tasks.named('processResources') {
+    from(file(gamePack)) {
+        include 'items.json', 'tags.json', 'recipes.json', 'blocks.json'
+        into 'com/vulpine/mcb/core/item/pack'
+    }
 }

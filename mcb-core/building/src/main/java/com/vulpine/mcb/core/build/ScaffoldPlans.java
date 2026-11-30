@@ -3,7 +3,7 @@ package com.vulpine.mcb.core.build;
 import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.rules.Verdict;
 import com.vulpine.mcb.core.build.rules.Zones;
-import com.vulpine.mcb.core.supply.Items;
+import com.vulpine.mcb.core.item.ItemIds;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -20,7 +20,7 @@ import java.util.Set;
  * stands, the walk to the cell the plan was for finds the new top by itself.
  */
 final class ScaffoldPlans {
-    static final String ITEM = Items.SCAFFOLDING;
+    static final String ITEM = ItemIds.SCAFFOLDING;
 
     /** {@code bridge}: cells hang off standing scaffolding instead of rising from the ground. */
     record Plan(String owner, Cell target, List<Cell> cells, boolean bridge) {

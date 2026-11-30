@@ -1,7 +1,8 @@
 package com.vulpine.mcb.core.reach;
 
+import com.vulpine.mcb.body.RouteGeometry;
 import com.vulpine.mcb.body.RouteMotor;
-import com.vulpine.mcb.body.RouteStanding;
+import com.vulpine.mcb.core.item.ItemIds;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;
@@ -16,8 +17,6 @@ import java.util.Map;
  * Make one per decision: it caches what it reads, so it must not outlive the tick.
  */
 public final class ReachWorld {
-    private static final String SCAFFOLDING = "minecraft:scaffolding";
-
     private final WorldView view;
     private final BlockShapes shapes;
     private final BlockTable blocks;
@@ -71,7 +70,7 @@ public final class ReachWorld {
         String s = state(c);
         if (s == null) return List.of();
         // ScaffoldingBlock.getShape answers FULL to a player holding scaffolding, whatever the state
-        if (holdingScaffold && BlockState.name(s).equals(SCAFFOLDING)) return List.of(Box3.FULL);
+        if (holdingScaffold && BlockState.name(s).equals(ItemIds.SCAFFOLDING)) return List.of(Box3.FULL);
         return shapes.outline(s);
     }
 
@@ -114,7 +113,7 @@ public final class ReachWorld {
 
     /** Feet may stand in {@code feet}: RouteGeometry.standable, or the top of a scaffolding tower. */
     public boolean standable(Cell feet) {
-        if (geometry == null) geometry = RouteStanding.geometry((x, y, z) -> routeFacts(new Cell(x, y, z)));
+        if (geometry == null) geometry = new RouteGeometry((x, y, z) -> routeFacts(new Cell(x, y, z)));
         return geometry.standable(new RouteMotor.Point(feet.x(), feet.y(), feet.z())) || towerTop(feet);
     }
 
@@ -125,6 +124,6 @@ public final class ReachWorld {
     private boolean towerTop(Cell feet) {
         String below = state(feet.offset(0, -1, 0)), here = state(feet), above = state(feet.offset(0, 1, 0));
         return below != null && here != null && above != null
-            && BlockState.name(below).equals(SCAFFOLDING) && BlockState.isAir(here) && BlockState.isAir(above);
+            && BlockState.name(below).equals(ItemIds.SCAFFOLDING) && BlockState.isAir(here) && BlockState.isAir(above);
     }
 }

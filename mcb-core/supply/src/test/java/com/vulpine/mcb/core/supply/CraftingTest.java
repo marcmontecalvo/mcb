@@ -9,15 +9,19 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.job.ClaimKey;
+import com.vulpine.mcb.core.item.ItemIds;
+import com.vulpine.mcb.core.item.Recipe;
+import com.vulpine.mcb.core.item.Recipe.Ingredient;
+import com.vulpine.mcb.core.item.Recipe.Station;
 import com.vulpine.mcb.core.job.Task.Status;
-import com.vulpine.mcb.core.supply.Recipe.Ingredient;
-import com.vulpine.mcb.core.supply.Recipe.Station;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -30,7 +34,7 @@ class CraftingTest {
     private static final String COAL = "minecraft:coal";
     private static final String LOG = "minecraft:oak_log";
     private static final String STICK = "minecraft:stick";
-    private static final String TABLE = Items.CRAFTING_TABLE;
+    private static final String TABLE = ItemIds.CRAFTING_TABLE;
     private static final Cell SPOT = new Cell(12, 64, 4);
     private static final Cell SPOT2 = new Cell(12, 64, 6);
 
@@ -61,6 +65,20 @@ class CraftingTest {
     }
 
     // ---- one body ----
+
+    @Test
+    void theWalksToTheTablesSpotAndToTheTableKeepTheJobsRules() {
+        WalkRules rules = WalkRules.OPEN.withProtected(Set.of(new Cell(6, 63, 2)));
+        rig.ledger.walkRules(() -> rules);
+        rig.spotsAt(SPOT);
+        rig.known(NEAR, NUGGET, 8, TORCH, 1, PLANKS, 4);
+
+        assertEquals(Status.DONE, clock.run(rig.ledger.fetch(a, map(LANTERN, 1))));
+
+        assertEquals(1, a.count(LANTERN));
+        assertEquals(Set.of(rules), Set.copyOf(a.calls("goTo").stream().map(c -> c.args().get(1)).toList()));
+        assertTrue(a.calls("goTo").size() >= 3, "to the chest, to the spot, to the table");
+    }
 
     @Test
     void lanternFromChestStockAtAStandingTable() {

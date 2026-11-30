@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.nav;
 
+import com.vulpine.mcb.core.item.ItemIds;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -41,7 +42,7 @@ public final class TerrainBlocks {
         if (SHOVELLED.contains(block)) return "minecraft:iron_shovel";
         boolean axe = block.endsWith("_log") || block.endsWith("_wood") || block.endsWith("_planks") || block.endsWith("_leaves")
             || block.endsWith("_stem") || block.endsWith("_hyphae") || block.endsWith("_wool") || block.startsWith("minecraft:bamboo")
-            || block.startsWith("minecraft:stripped_bamboo") || block.equals(NavPolicy.SCAFFOLDING);
+            || block.startsWith("minecraft:stripped_bamboo") || block.equals(ItemIds.SCAFFOLDING);
         return axe ? "minecraft:iron_axe" : "minecraft:iron_pickaxe";
     }
 
@@ -67,7 +68,7 @@ public final class TerrainBlocks {
         }
         all.addAll(List.of("minecraft:nether_wart_block", "minecraft:warped_wart_block", "minecraft:shroomlight"));
         all.addAll(List.of("minecraft:bamboo_block", "minecraft:stripped_bamboo_block", "minecraft:bamboo_planks",
-            "minecraft:bamboo_mosaic", NavPolicy.SCAFFOLDING));
+            "minecraft:bamboo_mosaic", ItemIds.SCAFFOLDING));
         // What a builder leaves around a body: stone, brick and deepslate cubes, wool, concrete, glass, mud.
         all.addAll(List.of("minecraft:stone_bricks", "minecraft:mossy_stone_bricks", "minecraft:cracked_stone_bricks",
             "minecraft:chiseled_stone_bricks", "minecraft:mossy_cobblestone", "minecraft:smooth_stone",

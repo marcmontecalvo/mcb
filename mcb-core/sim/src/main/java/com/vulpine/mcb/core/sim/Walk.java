@@ -186,12 +186,19 @@ final class Walk {
             for (Cell c : s.cells()) if (rules.standable(world, c) && !parked(c)) out.add(c);
             return out;
         }
+        if (goal instanceof Goal.Near n) {
+            int r = (int) n.radius(), h = n.height();
+            for (Cell c : new Box(n.centre().offset(-r, -h, -r), n.centre().offset(r, h, r))) {
+                if (n.contains(c) && rules.standable(world, c) && !parked(c)) out.add(c);
+            }
+            return out;
+        }
         Goal.Reach r = (Goal.Reach) goal;
-        int radius = (int) Math.ceil(sim.costs().reach());
+        int radius = (int) Math.ceil(Math.min(sim.costs().reach(), r.distance()));
         for (Cell c : new Box(r.target().offset(-radius, -radius, -radius), r.target().offset(radius, radius, radius))) {
             if (c.equals(r.target()) || r.avoid().contains(c)) continue;
             if (r.purpose() == Goal.Purpose.PLACE && c.offset(0, 1, 0).equals(r.target())) continue;
-            if (!rules.standable(world, c) || rules.reach(world, c, r.target(), r.purpose()) != null) continue;
+            if (!rules.standable(world, c) || rules.reach(world, c, r.target(), r.purpose(), r.distance()) != null) continue;
             if (!parked(c)) out.add(c);
         }
         return out;

@@ -1,13 +1,17 @@
 package com.vulpine.mcb.core.supply;
 
-import com.vulpine.mcb.core.supply.Recipe.Ingredient;
-import com.vulpine.mcb.core.supply.Recipe.Station;
+import com.vulpine.mcb.core.item.Recipe;
+import com.vulpine.mcb.core.item.Recipe.Ingredient;
+import com.vulpine.mcb.core.item.Recipe.Station;
+import com.vulpine.mcb.core.item.RecipeTable;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -165,51 +169,37 @@ public final class RecipeBook {
         }
     }
 
-    private static final List<String> WOODS = List.of("oak", "birch", "spruce", "jungle", "acacia", "dark_oak");
+    /** What builds make from their kit, by the game's recipe id, in order of preference per output. */
+    private static final List<String> KIT = List.of("minecraft:lantern", "minecraft:campfire", "minecraft:torch",
+        "minecraft:stick", "minecraft:crafting_table", "minecraft:iron_nugget", "minecraft:coal",
+        "minecraft:iron_ingot_from_smelting_raw_iron", "minecraft:coal_from_smelting_coal_ore");
 
     /**
-     * What builds craft from their kit today (gather_runner Craft tasks in --supply runs):
-     * lanterns and campfires from coal, with torches, sticks, planks and a crafting table.
-     * Plain logs come before stripped ones in every option list: houses place stripped logs.
+     * What builds craft from their kit today (gather_runner Craft tasks in --supply runs): lanterns and
+     * campfires from coal, with torches, sticks, the planks of every wood and a crafting table; and the
+     * two smelting recipes behind them for a caller with a furnace. Drawn from the shared
+     * {@link RecipeTable}; only the order of an ingredient's options is this book's own.
      */
     public static RecipeBook vanilla() {
+        RecipeTable game = RecipeTable.vanilla();
         RecipeBook b = new RecipeBook();
-        List<String> planks = new ArrayList<>(), logs = new ArrayList<>(), stripped = new ArrayList<>();
-        for (String w : WOODS) {
-            planks.add("minecraft:" + w + "_planks");
-            logs.add("minecraft:" + w + "_log");
-            stripped.add("minecraft:stripped_" + w + "_log");
+        for (String id : KIT) b.add(preferPlain(Objects.requireNonNull(game.get(id), id)));
+        for (Recipe r : game.all()) {
+            if (r.output().endsWith("_planks")) b.add(preferPlain(r));
         }
-        List<String> anyLog = new ArrayList<>(logs);
-        anyLog.addAll(stripped);
-        List<String> coals = List.of("minecraft:coal", "minecraft:charcoal");
-        b.add(new Recipe("minecraft:lantern",
-            List.of(Ingredient.of("minecraft:iron_nugget", 8), Ingredient.of("minecraft:torch", 1)),
-            "minecraft:lantern", 1, Station.CRAFTING_TABLE));
-        b.add(new Recipe("minecraft:campfire",
-            List.of(Ingredient.of("minecraft:stick", 3), new Ingredient(coals, 1), new Ingredient(anyLog, 3)),
-            "minecraft:campfire", 1, Station.CRAFTING_TABLE));
-        b.add(new Recipe("minecraft:torch",
-            List.of(new Ingredient(coals, 1), Ingredient.of("minecraft:stick", 1)),
-            "minecraft:torch", 4, Station.INVENTORY));
-        b.add(new Recipe("minecraft:stick", List.of(new Ingredient(planks, 2)), "minecraft:stick", 4, Station.INVENTORY));
-        b.add(new Recipe("minecraft:crafting_table", List.of(new Ingredient(planks, 4)),
-            Items.CRAFTING_TABLE, 1, Station.INVENTORY));
-        b.add(new Recipe("minecraft:iron_nugget", List.of(Ingredient.of("minecraft:iron_ingot", 1)),
-            "minecraft:iron_nugget", 9, Station.INVENTORY));
-        b.add(new Recipe("minecraft:coal", List.of(Ingredient.of("minecraft:coal_block", 1)),
-            "minecraft:coal", 9, Station.INVENTORY));
-        for (String w : WOODS) {
-            String log = "minecraft:" + w + "_log";
-            b.add(new Recipe("minecraft:" + w + "_planks",
-                List.of(new Ingredient(List.of(log, "minecraft:stripped_" + w + "_log"), 1)),
-                "minecraft:" + w + "_planks", 4, Station.INVENTORY));
-        }
-        // Modelled for the gather unit; never planned while the body has no furnace action.
-        b.add(new Recipe("minecraft:iron_ingot_from_smelting_raw_iron", List.of(Ingredient.of("minecraft:raw_iron", 1)),
-            "minecraft:iron_ingot", 1, Station.FURNACE));
-        b.add(new Recipe("minecraft:coal_from_smelting_coal_ore", List.of(Ingredient.of("minecraft:coal_ore", 1)),
-            "minecraft:coal", 1, Station.FURNACE));
         return b;
+    }
+
+    /** Plain logs before stripped ones and bark in every option list: houses place those. */
+    private static Recipe preferPlain(Recipe r) {
+        List<Ingredient> inputs = r.inputs().stream()
+            .map(in -> new Ingredient(in.options().stream()
+                .sorted(Comparator.comparingInt(RecipeBook::worked)).toList(), in.count()))
+            .toList();
+        return new Recipe(r.id(), inputs, r.output(), r.count(), r.station(), r.cookTicks());
+    }
+
+    private static int worked(String item) {
+        return item.contains("stripped_") ? 2 : item.endsWith("_wood") || item.endsWith("_hyphae") ? 1 : 0;
     }
 }

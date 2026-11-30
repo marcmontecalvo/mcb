@@ -7,7 +7,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.vulpine.mcb.body.FallDamage;
 import com.vulpine.mcb.body.RoutePlanner;
 import com.vulpine.mcb.body.RoutePlanner.Node;
+import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Inventory;
+import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.reach.ReachFixtures;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
@@ -23,14 +25,14 @@ class PlanRequestsTest {
 
     private final MemoryWorld world = new MemoryWorld();
 
-    private PlanRequests.PlanInput input(Node start, Cell target, NavPolicy policy, Inventory inventory, Vitals vitals) {
-        Abilities abilities = Abilities.of(ReachFixtures.blocks(), inventory, policy.reserved());
-        return new PlanRequests.PlanInput(TestFacts.of(world), start, target, policy, abilities, vitals,
+    private PlanRequests.PlanInput input(Node start, Goal.Near target, WalkRules rules, Inventory inventory, Condition body) {
+        Abilities abilities = Abilities.of(ReachFixtures.blocks(), inventory, rules.reserved());
+        return new PlanRequests.PlanInput(TestFacts.of(world), start, target, rules, abilities, body,
             Set.of(), List.of(), Map.of(), Set.of());
     }
 
-    private PlanRequests.PlanInput input(Node start, Cell target, NavPolicy policy, Inventory inventory) {
-        return input(start, target, policy, inventory, Vitals.STILL);
+    private PlanRequests.PlanInput input(Node start, Cell target, WalkRules rules, Inventory inventory) {
+        return input(start, Goal.near(target, 0), rules, inventory, Condition.STILL);
     }
 
     private static Inventory held(Object... pairs) {
@@ -47,12 +49,12 @@ class PlanRequestsTest {
 
     @Test
     void anEmptyHandedBodyStillPlansWithBreakingAndHasNothingToPlace() {
-        PlanRequests.Built b = PlanRequests.build(input(ORIGIN, new Cell(5, 64, 0), NavPolicy.OPEN, Inventory.empty(36)));
+        PlanRequests.Built b = PlanRequests.build(input(ORIGIN, new Cell(5, 64, 0), WalkRules.OPEN, Inventory.empty(36)));
         assertTrue(b.edits());
         assertEquals(0, b.placeSupply());
         assertEquals(10000, b.nodeLimit());
         assertEquals(4000, PlanRequests.nodeLimit(false));
-        RoutePlanner.EditPolicy e = PlanRequests.editPolicy(input(ORIGIN, new Cell(5, 64, 0), NavPolicy.OPEN, Inventory.empty(36)));
+        RoutePlanner.EditPolicy e = PlanRequests.editPolicy(input(ORIGIN, new Cell(5, 64, 0), WalkRules.OPEN, Inventory.empty(36)));
         assertFalse(e.allowPlace() || e.allowBridge() || e.allowPillar());
         assertTrue(e.breakCosts().containsKey(STONE));
         assertEquals(3, e.maxStack());
@@ -64,7 +66,7 @@ class PlanRequestsTest {
 
     @Test
     void reservedItemsAreNotSupplyAndScaffoldingIsItsOwnSupply() {
-        NavPolicy p = NavPolicy.OPEN.withReserved(Map.of(DIRT, 10));
+        WalkRules p = WalkRules.OPEN.withReserved(Map.of(DIRT, 10));
         PlanRequests.PlanInput in = input(ORIGIN, new Cell(5, 64, 0), p, held(DIRT, 30, SCAFFOLD, 7));
         assertEquals(20 + 7, PlanRequests.placeSupply(in));
         assertEquals(7, PlanRequests.editPolicy(in).scaffoldSupply());
@@ -73,7 +75,7 @@ class PlanRequestsTest {
 
     @Test
     void aReserveBeyondWhatIsHeldLeavesNoSupply() {
-        NavPolicy p = NavPolicy.OPEN.withReserved(Map.of(DIRT, 50));
+        WalkRules p = WalkRules.OPEN.withReserved(Map.of(DIRT, 50));
         PlanRequests.PlanInput in = input(ORIGIN, new Cell(5, 64, 0), p, held(DIRT, 30));
         assertEquals(0, PlanRequests.placeSupply(in));
         assertFalse(PlanRequests.editPolicy(in).allowPlace());
@@ -81,16 +83,16 @@ class PlanRequestsTest {
 
     @Test
     void supplyIsCappedAtWhatThePlannerAccepts() {
-        assertEquals(4096, PlanRequests.placeSupply(input(ORIGIN, new Cell(5, 64, 0), NavPolicy.OPEN, held(DIRT, 4000, SCAFFOLD, 400))));
+        assertEquals(4096, PlanRequests.placeSupply(input(ORIGIN, new Cell(5, 64, 0), WalkRules.OPEN, held(DIRT, 4000, SCAFFOLD, 400))));
     }
 
     @Test
-    void protectedIncludesOwnFootholdsAndPolicyCells() {
+    void protectedIncludesOwnFootholdsAndTheCallersCells() {
         Cell fixed = new Cell(1, 2, 3), foothold = new Cell(4, 5, 6);
-        NavPolicy p = new NavPolicy(Set.of(fixed), Map.of(new Cell(7, 8, 9), 12.5), Set.of(), Map.of(), false);
+        WalkRules p = WalkRules.OPEN.withProtected(Set.of(fixed)).withCostly(Map.of(new Cell(7, 8, 9), 12.5));
         Abilities a = Abilities.of(ReachFixtures.blocks(), held(DIRT, 5), Map.of());
-        PlanRequests.PlanInput in = new PlanRequests.PlanInput(TestFacts.of(world), ORIGIN, new Cell(5, 64, 0), p, a,
-            Vitals.STILL, Set.of(), List.of(), Map.of(), Set.of(foothold));
+        PlanRequests.PlanInput in = new PlanRequests.PlanInput(TestFacts.of(world), ORIGIN, Goal.near(new Cell(5, 64, 0), 0), p, a,
+            Condition.STILL, Set.of(), List.of(), Map.of(), Set.of(foothold));
         RoutePlanner.EditPolicy e = PlanRequests.editPolicy(in);
         assertEquals(Set.of(RoutePlanner.key(1, 2, 3), RoutePlanner.key(4, 5, 6)), e.protectedCells());
         assertEquals(Map.of(RoutePlanner.key(7, 8, 9), 12.5), e.extraCosts());
@@ -101,7 +103,7 @@ class PlanRequestsTest {
 
     @Test
     void materialsAreMostHeldFirstThenByName() {
-        RoutePlanner.EditPolicy e = PlanRequests.editPolicy(input(ORIGIN, new Cell(5, 64, 0), NavPolicy.OPEN,
+        RoutePlanner.EditPolicy e = PlanRequests.editPolicy(input(ORIGIN, new Cell(5, 64, 0), WalkRules.OPEN,
             held(STONE, 5, DIRT, 40, COBBLE, 5, SCAFFOLD, 2)));
         assertEquals(List.of(DIRT, COBBLE, STONE), e.materials());
         assertEquals(DIRT, e.material());
@@ -110,17 +112,17 @@ class PlanRequestsTest {
 
     @Test
     void theDropDepthFollowsHealthAndTheNoDamageFlag() {
-        Vitals healthy = Vitals.STILL;
-        Vitals hurt = new Vitals(0, 0, false, false, 300, 300, 20, FallDamage.Body.HEALTHY.withHealth(8));
-        assertEquals(FallDamage.deepestDrop(healthy.fall(), false, RoutePlanner.LANDING_MAX), PlanRequests.dropDepth(healthy, NavPolicy.OPEN));
-        assertEquals(3, PlanRequests.dropDepth(healthy, NavPolicy.OPEN.withNoFallDamage(true)));
-        assertTrue(PlanRequests.dropDepth(hurt, NavPolicy.OPEN) < PlanRequests.dropDepth(healthy, NavPolicy.OPEN));
+        Condition healthy = Condition.STILL;
+        Condition hurt = FakeBody.with(healthy, 8, 20);
+        assertEquals(FallDamage.deepestDrop(healthy.fall(), false, RoutePlanner.LANDING_MAX), PlanRequests.dropDepth(healthy, WalkRules.OPEN));
+        assertEquals(3, PlanRequests.dropDepth(healthy, WalkRules.OPEN.withNoFallDamage()));
+        assertTrue(PlanRequests.dropDepth(hurt, WalkRules.OPEN) < PlanRequests.dropDepth(healthy, WalkRules.OPEN));
     }
 
     @Test
     void walksFiveBlocksOnAFlatFloor() {
         flatFloor(-2, 8, -2, 2);
-        RoutePlanner.Result r = plan(input(ORIGIN, new Cell(5, 64, 0), NavPolicy.OPEN, Inventory.empty(36)));
+        RoutePlanner.Result r = plan(input(ORIGIN, new Cell(5, 64, 0), WalkRules.OPEN, Inventory.empty(36)));
         assertEquals("reached", r.status());
         assertEquals(new Node(5, 64, 0), r.route().get(r.route().size() - 1));
         assertTrue(r.steps().isEmpty());
@@ -135,7 +137,7 @@ class PlanRequestsTest {
     void aTwoHighWallIsCutWithoutTheCallerNamingAnything() {
         world.fill(new Box(new Cell(-1, 60, 0), new Cell(8, 63, 0)), STONE);
         world.fill(new Box(new Cell(3, 64, 0), new Cell(3, 65, 0)), STONE);
-        RoutePlanner.Result r = plan(input(ORIGIN, new Cell(6, 64, 0), NavPolicy.OPEN, Inventory.empty(36)));
+        RoutePlanner.Result r = plan(input(ORIGIN, new Cell(6, 64, 0), WalkRules.OPEN, Inventory.empty(36)));
         assertEquals("reached", r.status());
         assertFalse(r.steps().isEmpty());
         assertTrue(r.steps().stream().anyMatch(e -> e.breaks().stream().anyMatch(c -> c[0] == 3)));
@@ -150,9 +152,9 @@ class PlanRequestsTest {
         flatFloor(-2, 14, -4, 4);
         Map<Long, Double> costs = new java.util.HashMap<>();
         for (int x = 3; x <= 7; x++) costs.put(RoutePlanner.key(x, 64, 0), 40.0);
-        PlanRequests.PlanInput base = input(ORIGIN, new Cell(10, 64, 0), NavPolicy.OPEN, Inventory.empty(36));
-        PlanRequests.PlanInput in = new PlanRequests.PlanInput(base.reader(), ORIGIN, new Cell(10, 64, 0), NavPolicy.OPEN,
-            base.abilities(), Vitals.STILL, Set.of(), List.of(), costs, Set.of());
+        PlanRequests.PlanInput base = input(ORIGIN, new Cell(10, 64, 0), WalkRules.OPEN, Inventory.empty(36));
+        PlanRequests.PlanInput in = new PlanRequests.PlanInput(base.reader(), ORIGIN, base.target(), WalkRules.OPEN,
+            base.abilities(), Condition.STILL, Set.of(), List.of(), costs, Set.of());
         RoutePlanner.Result r = plan(in);
         assertEquals("reached", r.status());
         for (int x = 3; x <= 7; x++) assertFalse(passesThrough(r, x, 0), "route crosses the costly cell at x=" + x);
@@ -162,9 +164,9 @@ class PlanRequestsTest {
     void theSameCostDoesNotBlockTheOnlyWay() {
         world.fill(new Box(new Cell(-1, 60, 0), new Cell(12, 63, 0)), STONE);
         Map<Long, Double> costs = Map.of(RoutePlanner.key(5, 64, 0), 40.0);
-        PlanRequests.PlanInput base = input(ORIGIN, new Cell(10, 64, 0), NavPolicy.OPEN, Inventory.empty(36));
-        PlanRequests.PlanInput in = new PlanRequests.PlanInput(base.reader(), ORIGIN, new Cell(10, 64, 0), NavPolicy.OPEN,
-            base.abilities(), Vitals.STILL, Set.of(), List.of(), costs, Set.of());
+        PlanRequests.PlanInput base = input(ORIGIN, new Cell(10, 64, 0), WalkRules.OPEN, Inventory.empty(36));
+        PlanRequests.PlanInput in = new PlanRequests.PlanInput(base.reader(), ORIGIN, base.target(), WalkRules.OPEN,
+            base.abilities(), Condition.STILL, Set.of(), List.of(), costs, Set.of());
         RoutePlanner.Result r = plan(in);
         assertEquals("reached", r.status());
         assertTrue(passesThrough(r, 5, 0));
@@ -174,7 +176,7 @@ class PlanRequestsTest {
     void aGoalBeyondUnloadedCellsEndsAtTheLoadedEdgeAsASegment() {
         flatFloor(-2, 12, -3, 3);
         for (int x = 13; x <= 30; x++) for (int y = 50; y <= 75; y++) for (int z = -8; z <= 8; z++) world.unload(new Cell(x, y, z));
-        RoutePlanner.Result r = plan(input(ORIGIN, new Cell(25, 64, 0), NavPolicy.OPEN, Inventory.empty(36)));
+        RoutePlanner.Result r = plan(input(ORIGIN, new Cell(25, 64, 0), WalkRules.OPEN, Inventory.empty(36)));
         assertEquals("segment", r.status());
         assertTrue(r.route().get(r.route().size() - 1).x() > 8, "the segment runs toward the unloaded edge");
     }
@@ -183,9 +185,9 @@ class PlanRequestsTest {
     void excludedEdgesAreNotUsed() {
         flatFloor(-2, 8, -2, 2);
         Node a = ORIGIN, b = new Node(1, 64, 0);
-        PlanRequests.PlanInput base = input(ORIGIN, new Cell(4, 64, 0), NavPolicy.OPEN, Inventory.empty(36));
-        PlanRequests.PlanInput in = new PlanRequests.PlanInput(base.reader(), ORIGIN, new Cell(4, 64, 0), NavPolicy.OPEN,
-            base.abilities(), Vitals.STILL, Set.of(List.of(a, b)), List.of(), Map.of(), Set.of());
+        PlanRequests.PlanInput base = input(ORIGIN, new Cell(4, 64, 0), WalkRules.OPEN, Inventory.empty(36));
+        PlanRequests.PlanInput in = new PlanRequests.PlanInput(base.reader(), ORIGIN, base.target(), WalkRules.OPEN,
+            base.abilities(), Condition.STILL, Set.of(List.of(a, b)), List.of(), Map.of(), Set.of());
         RoutePlanner.Result r = plan(in);
         assertEquals("reached", r.status());
         assertFalse(r.route().size() > 1 && r.route().get(1).equals(b));
@@ -196,9 +198,20 @@ class PlanRequestsTest {
         world.fill(new Box(new Cell(-1, 60, 0), new Cell(3, 63, 0)), STONE);
         world.fill(new Box(new Cell(6, 60, 0), new Cell(10, 63, 0)), STONE);
         Cell goal = new Cell(8, 64, 0);
-        Vitals hungry = new Vitals(0, 0, false, false, 300, 300, 6, FallDamage.Body.HEALTHY);
+        Condition hungry = FakeBody.with(Condition.STILL, 20, 6);
         // A two-block gap needs a sprint jump: only the fed body can plan it.
-        assertEquals("reached", plan(input(ORIGIN, goal, NavPolicy.OPEN, Inventory.empty(36))).status());
-        assertFalse("reached".equals(plan(input(ORIGIN, goal, NavPolicy.OPEN, Inventory.empty(36), hungry)).status()));
+        assertEquals("reached", plan(input(ORIGIN, goal, WalkRules.OPEN, Inventory.empty(36))).status());
+        assertFalse("reached".equals(plan(input(ORIGIN, Goal.near(goal, 0), WalkRules.OPEN, Inventory.empty(36), hungry)).status()));
+    }
+
+    @Test
+    void aRegionIsOnePlanThatEndsAtItsFirstStance() {
+        flatFloor(-2, 14, -4, 4);
+        Goal.Near region = Goal.near(new Cell(10, 65, 0), 3);
+        RoutePlanner.Result r = plan(input(ORIGIN, region, WalkRules.OPEN, Inventory.empty(36), Condition.STILL));
+        assertEquals("reached", r.status());
+        Node end = r.route().get(r.route().size() - 1);
+        assertTrue(region.contains(new Cell(end.x(), (int) end.y(), end.z())), end.toString());
+        assertTrue(end.x() < 10, "not walked on to the centre: " + end);
     }
 }

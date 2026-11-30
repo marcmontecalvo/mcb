@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.reach;
 
 import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.item.ItemIds;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
@@ -13,7 +14,6 @@ import java.util.Set;
  * eyes of a sound stand and the one ranking order (companion_body.stances, prop_stances).
  */
 final class Stands {
-    static final String SCAFFOLDING = "minecraft:scaffolding";
     /** The eye offsets a sound stand must still work from (the motor stops within 0.2 of the centre). */
     private static final double[][] OFFSETS = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
 
@@ -35,7 +35,7 @@ final class Stands {
     }
 
     static boolean isScaffolding(String state) {
-        return state != null && BlockState.name(state).equals(SCAFFOLDING);
+        return state != null && BlockState.name(state).equals(ItemIds.SCAFFOLDING);
     }
 
     /**

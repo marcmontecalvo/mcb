@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.supply;
 
+import com.vulpine.mcb.core.item.Recipe;
 import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.job.ClaimTable;
 import com.vulpine.mcb.core.world.BlockState;

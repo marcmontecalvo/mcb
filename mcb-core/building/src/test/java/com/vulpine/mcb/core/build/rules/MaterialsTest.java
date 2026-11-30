@@ -3,6 +3,7 @@ package com.vulpine.mcb.core.build.rules;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
+import com.vulpine.mcb.core.item.BlockFacts;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.LinkedHashMap;
 import java.util.List;

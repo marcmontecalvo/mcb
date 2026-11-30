@@ -1,6 +1,8 @@
 package com.vulpine.mcb.core.supply;
 
 import com.vulpine.mcb.core.body.Inventory;
+import com.vulpine.mcb.core.item.ItemFacts;
+import com.vulpine.mcb.core.item.ItemIds;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -216,10 +218,10 @@ public final class SupplyRules {
 
     /** Port of _scaffold_topup: refill scaffolding to SCAFFOLD_CARRY once at half or less. */
     public static Map<String, Integer> scaffoldTopup(Inventory held, Map<String, Integer> stored) {
-        int carried = held.count(Items.SCAFFOLDING);
-        int inChests = stored.getOrDefault(Items.SCAFFOLDING, 0);
+        int carried = held.count(ItemIds.SCAFFOLDING);
+        int inChests = stored.getOrDefault(ItemIds.SCAFFOLDING, 0);
         if (carried >= SCAFFOLD_CARRY / 2 || inChests <= 0) return Map.of();
-        return Map.of(Items.SCAFFOLDING, Math.min(SCAFFOLD_CARRY - carried, inChests));
+        return Map.of(ItemIds.SCAFFOLDING, Math.min(SCAFFOLD_CARRY - carried, inChests));
     }
 
     /** Port of junk: what may be put away (not wanted, not essential; dirt only with stowDirt). */
@@ -230,8 +232,8 @@ public final class SupplyRules {
             if (n > 0 && !wanted.containsKey(item) && !Items.essential(item, facts)) out.put(item, n);
         });
         // Dirt is scaffold (so never junk above): it goes only beyond what the build places.
-        int extra = inventory.getOrDefault(Items.DIRT, 0) - wanted.getOrDefault(Items.DIRT, 0);
-        if (stowDirt && extra > 0) out.put(Items.DIRT, extra);
+        int extra = inventory.getOrDefault(ItemIds.DIRT, 0) - wanted.getOrDefault(ItemIds.DIRT, 0);
+        if (stowDirt && extra > 0) out.put(ItemIds.DIRT, extra);
         return out;
     }
 
@@ -239,7 +241,7 @@ public final class SupplyRules {
     public static Set<String> keeping(Collection<String> wanted, ItemFacts facts) {
         Set<String> keep = new HashSet<>(wanted);
         keep.addAll(Items.SCAFFOLD_ITEMS);
-        keep.add(Items.SHULKER);
+        keep.add(ItemIds.SHULKER_BOX);
         keep.addAll(facts.foods());
         return keep;
     }

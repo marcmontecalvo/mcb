@@ -89,7 +89,7 @@ final class ContainerRun {
                     return null;
                 }
             } else if (phase == Phase.WALK) {
-                action = body.goTo(Goal.reachToUse(cell));
+                action = body.goTo(Goal.reachToUse(cell), ledger.walkRules());
             } else {
                 Result r = act(tick);
                 if (r == WAIT) return null;

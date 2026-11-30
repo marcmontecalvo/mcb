@@ -14,13 +14,13 @@ import org.junit.jupiter.api.Test;
 class StartNodeTest {
     private final MemoryWorld world = new MemoryWorld().fill(new Box(new Cell(-3, 63, -3), new Cell(5, 63, 5)), "minecraft:stone");
 
-    private Node start(double x, double y, double z, Vitals vitals) {
+    private Node start(double x, double y, double z, Condition body) {
         Pose pose = new Pose(x, y, z, 0f, 0f, true);
-        return StartNode.of(pose, vitals, new RouteGeometry(TestFacts.of(world)));
+        return StartNode.of(pose, body,new RouteGeometry(TestFacts.of(world)));
     }
 
     private Node start(double x, double y, double z) {
-        return start(x, y, z, Vitals.STILL);
+        return start(x, y, z, Condition.STILL);
     }
 
     @Test
@@ -63,8 +63,7 @@ class StartNodeTest {
             world.set(new Cell(x, 62, 1), "minecraft:water");
             world.set(new Cell(x, 61, 1), "minecraft:stone");
         }
-        Vitals wet = new Vitals(0, 0, true, false, 300, 300, 20, com.vulpine.mcb.body.FallDamage.Body.HEALTHY);
-        assertEquals(new Node(1, 64, 0), start(1.5, 64, 1.05, wet));
+        assertEquals(new Node(1, 64, 0), start(1.5, 64, 1.05, FakeBody.WET));
     }
 
     @Test
@@ -74,8 +73,7 @@ class StartNodeTest {
             world.set(new Cell(x, 62, z), "minecraft:water");
             world.set(new Cell(x, 61, z), "minecraft:stone");
         }
-        Vitals wet = new Vitals(0, 0, true, false, 300, 300, 20, com.vulpine.mcb.body.FallDamage.Body.HEALTHY);
-        assertEquals(new Node(1, 63, 1), start(1.5, 63.4, 1.5, wet));
+        assertEquals(new Node(1, 63, 1), start(1.5, 63.4, 1.5, FakeBody.WET));
     }
 
     @Test

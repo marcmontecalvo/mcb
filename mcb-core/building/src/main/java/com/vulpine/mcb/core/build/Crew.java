@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.build;
 
 import com.vulpine.mcb.core.body.Body;
+import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.build.order.PlaceCell;
 import com.vulpine.mcb.core.build.order.PlaceRules;
 import com.vulpine.mcb.core.build.order.PlaceStatus;
@@ -22,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 
 /**
  * What every worker of one job shares: the board, the claims, the ledger, the deferrals and the
@@ -126,13 +128,21 @@ final class Crew {
     /** Cells no scaffold may use: what the template builds (not its air) and what the job must not edit. */
     Set<Cell> reserved() {
         if (reserved == null) {
-            Set<Cell> r = new HashSet<>(options.protectedCells());
+            Set<Cell> r = new TreeSet<>(options.protectedCells()); // in cell order: every walk copies it
             board.template().cells().forEach((c, state) -> {
                 if (!com.vulpine.mcb.core.build.rules.States.AIR.contains(com.vulpine.mcb.core.build.rules.States.parse(state).name())) r.add(c);
             });
             reserved = r;
         }
         return reserved;
+    }
+
+    /**
+     * What the job adds to a walk of any of its bodies: what it builds and protects is not edited, and
+     * what it still has to place is not spent on the way.
+     */
+    WalkRules walkRules(long tick) {
+        return WalkRules.OPEN.withProtected(reserved()).withReserved(work(tick).plan().remaining());
     }
 
     Map<String, Body> members() {
@@ -196,7 +206,7 @@ final class Crew {
     private void releaseVacated(long tick) {
         for (Map<String, Object> d : deferrals.snapshot(tick)) {
             if (!"entity_in_way".equals(d.get("reason"))) continue;
-            Cell c = parse((String) d.get("cell"));
+            Cell c = Cell.parse((String) d.get("cell"));
             if (!bodyIn(c, null)) deferrals.release(c);
         }
     }
@@ -275,7 +285,7 @@ final class Crew {
             out.add(feet);
             out.add(feet.offset(0, 1, 0));
             for (ClaimKey k : claims().keysOf(b.id(), tick)) {
-                if (k.kind().equals("stand")) out.add(parse(k.value()));
+                if (k.kind().equals(ClaimKey.STAND)) out.add(Cell.parse(k.value()));
             }
         }
         // Nobody stands in a cell below the ground layer that the site still has to fill: a body at the bottom
@@ -296,10 +306,5 @@ final class Crew {
             if (feet.equals(c) || feet.offset(0, 1, 0).equals(c)) return true;
         }
         return false;
-    }
-
-    static Cell parse(String text) {
-        String[] p = text.split(",");
-        return new Cell(Integer.parseInt(p[0]), Integer.parseInt(p[1]), Integer.parseInt(p[2]));
     }
 }

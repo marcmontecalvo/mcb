@@ -1,6 +1,6 @@
 package com.vulpine.mcb.core.build;
 
-import com.vulpine.mcb.core.build.rules.BlockFacts;
+import com.vulpine.mcb.core.item.BlockFacts;
 import com.vulpine.mcb.core.job.ClaimTable;
 import com.vulpine.mcb.core.job.JobHub;
 import com.vulpine.mcb.core.reach.BlockShapes;
@@ -11,18 +11,21 @@ import java.util.Objects;
 
 /**
  * What a build job is given by its host: the live world, block facts, the hub (events, dropping a
- * stalled worker), the claim table shared with other jobs' bodies, the job's supply ledger (the host
- * tells it where the chests are) and the reach port ({@link #live} wires the production one).
+ * stalled worker, the claims of every job's bodies), the job's supply ledger (the host tells it where the
+ * chests are) and the reach port ({@link #live} wires the production one).
  */
-public record BuildContext(WorldView world, BlockFacts facts, JobHub hub, ClaimTable claims, SupplyLedger ledger,
-                           WorkReach reach) {
+public record BuildContext(WorldView world, BlockFacts facts, JobHub hub, SupplyLedger ledger, WorkReach reach) {
     public BuildContext {
         Objects.requireNonNull(world, "world");
         Objects.requireNonNull(facts, "facts");
         Objects.requireNonNull(hub, "hub");
-        Objects.requireNonNull(claims, "claims");
         Objects.requireNonNull(ledger, "ledger");
         Objects.requireNonNull(reach, "reach");
+    }
+
+    /** The hub's table: a job with a table of its own would not see what other jobs' bodies hold. */
+    public ClaimTable claims() {
+        return hub.claims();
     }
 
     /**
@@ -31,8 +34,8 @@ public record BuildContext(WorldView world, BlockFacts facts, JobHub hub, ClaimT
      * no table to default to, which is why a context is never built without a reach). Hosts call this;
      * only tests and the simulator pass a {@code WorkReach} of their own.
      */
-    public static BuildContext live(WorldView world, BlockFacts facts, JobHub hub, ClaimTable claims,
-                                    SupplyLedger ledger, BlockShapes shapes, BlockTable blocks) {
-        return new BuildContext(world, facts, hub, claims, ledger, new ReachWork(world, shapes, blocks));
+    public static BuildContext live(WorldView world, BlockFacts facts, JobHub hub, SupplyLedger ledger,
+                                    BlockShapes shapes, BlockTable blocks) {
+        return new BuildContext(world, facts, hub, ledger, new ReachWork(world, shapes, blocks));
     }
 }

@@ -25,7 +25,14 @@ public final class SimReasons {
     public static final String UNKNOWN_RECIPE = "unknown_recipe";
     public static final String NOT_A_TABLE = "not_a_table";
     public static final String NOT_USABLE = "not_usable";
-    public static final String NOT_FOOD = "not_food";
+    public static final String NO_FOOD = "no_food";
+    public static final String NOT_HUNGRY = "not_hungry";
+    public static final String NOT_A_FURNACE = "not_a_furnace";
+    public static final String NOT_SMELTABLE = "not_smeltable";
+    public static final String NOT_FUEL = "not_fuel";
+    public static final String MISSING_INPUT = "missing_input";
+    public static final String MISSING_FUEL = "missing_fuel";
+    public static final String SLOT_OCCUPIED = "slot_occupied";
     public static final String INVALID_STATE = "invalid_state";
 
     /** No standable path to any goal cell. */

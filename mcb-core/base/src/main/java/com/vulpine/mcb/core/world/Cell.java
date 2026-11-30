@@ -16,6 +16,13 @@ public record Cell(int x, int y, int z) implements Comparable<Cell> {
         return x + "," + y + "," + z;
     }
 
+    /** The cell whose {@link #text} this is. */
+    public static Cell parse(String text) {
+        String[] p = text.split(",");
+        if (p.length != 3) throw new IllegalArgumentException("not a cell: " + text);
+        return new Cell(Integer.parseInt(p[0]), Integer.parseInt(p[1]), Integer.parseInt(p[2]));
+    }
+
     @Override
     public int compareTo(Cell o) {
         int c = Integer.compare(x, o.x);

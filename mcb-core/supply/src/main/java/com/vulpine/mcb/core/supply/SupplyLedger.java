@@ -2,6 +2,9 @@ package com.vulpine.mcb.core.supply;
 
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Inventory;
+import com.vulpine.mcb.core.body.WalkRules;
+import com.vulpine.mcb.core.item.ItemFacts;
+import com.vulpine.mcb.core.item.Recipe;
 import com.vulpine.mcb.core.job.ClaimTable;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
@@ -19,6 +22,7 @@ import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 /**
  * The job's one shared knowledge of supply (see API.md): containers and contents learned only
@@ -54,6 +58,7 @@ public final class SupplyLedger {
     private final List<Consumer<Map<String, Integer>>> listeners = new ArrayList<>();
     private final Stations stations;
     private Predicate<Cell> protectedCells = c -> false;
+    private Supplier<WalkRules> walkRules = () -> WalkRules.OPEN;
 
     public SupplyLedger(String jobId, ClaimTable claims, WorldView world, ItemFacts facts, RecipeBook recipes,
                         StationSpots spots) {
@@ -303,6 +308,20 @@ public final class SupplyLedger {
 
     public void onShortfall(Consumer<Map<String, Integer>> listener) {
         listeners.add(Objects.requireNonNull(listener));
+    }
+
+    // ---- walking ----
+
+    /**
+     * The rules every walk of this job's supply tasks is made under, asked for as each walk starts: a fetch
+     * crossing the site must keep the cells the job protects at that moment, like the job's own walks.
+     */
+    public void walkRules(Supplier<WalkRules> rules) {
+        walkRules = Objects.requireNonNull(rules);
+    }
+
+    WalkRules walkRules() {
+        return walkRules.get();
     }
 
     // ---- stations ----

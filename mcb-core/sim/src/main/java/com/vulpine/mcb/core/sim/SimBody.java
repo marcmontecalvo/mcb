@@ -3,20 +3,26 @@ package com.vulpine.mcb.core.sim;
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.ActionHandle;
 import com.vulpine.mcb.core.body.Body;
+import com.vulpine.mcb.core.body.FurnaceOrder;
+import com.vulpine.mcb.core.body.FurnaceState;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.body.Pose;
+import com.vulpine.mcb.core.body.Vitals;
+import com.vulpine.mcb.core.body.WalkRules;
+import com.vulpine.mcb.core.item.ItemIds;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Supplier;
 
 /**
  * A simulated bot body, created by {@link Simulation#addBody}. One action at a time; a request
- * while busy returns an already FAILED handle ({@code busy}). Place, use, container, craft and
- * equip settle inside the call (the measured cost is 0 ticks); walking, breaking and eating
+ * while busy returns an already FAILED handle ({@code busy}). Place, use, container, furnace, craft
+ * and equip settle inside the call (the measured cost is 0 ticks); walking, breaking and eating
  * advance in {@link Simulation#step()}. Failure reasons are {@link SimReasons}.
  *
  * <p>Timing: a break of N ticks started in tick t is ticked in phase 4 of t, t+1, ... t+N-1 and
@@ -42,6 +48,7 @@ public final class SimBody implements Body {
     private final Simulation sim;
     private final String id;
     private final SimInventory items;
+    private Vitals vitals = Vitals.FULL;
     private Cell feet;
     private float yaw;
     private String held;
@@ -93,8 +100,20 @@ public final class SimBody implements Body {
     /** True while a walk is waiting for another body or person to clear the next cell. */
     public boolean blocked() { return blockedTick == sim.tick() && op == Op.GO_TO; }
 
+    @Override public Vitals vitals() { return vitals; }
+
+    /** Scenario setup: the body's health and hunger. Nothing here drains them by itself. */
+    public SimBody vitals(Vitals v) {
+        vitals = v;
+        return this;
+    }
+
+    /**
+     * A simulated walk breaks and places nothing, uses no items, opens no doors and drops at most three blocks
+     * (no damage), so it keeps every rule there is without looking at them.
+     */
     @Override
-    public Action goTo(Goal goal) {
+    public Action goTo(Goal goal, WalkRules rules) {
         ActionHandle gate = gate();
         if (gate != null) return gate;
         Walk w = new Walk(this, goal);
@@ -105,7 +124,7 @@ public final class SimBody implements Body {
     }
 
     @Override
-    public Action breakBlock(Cell c) {
+    public Action breakBlock(Cell c, String requestedTool) {
         ActionHandle gate = gate();
         if (gate != null) return gate;
         String state = sim.world().state(c);
@@ -114,10 +133,13 @@ public final class SimBody implements Body {
         }
         String block = BlockState.name(state);
         if (sim.costs().breakTicks(block, null) < 0) return refuse(SimReasons.UNBREAKABLE, block + " cannot be broken");
+        String tool = requestedTool == null ? bestTool(block) : ItemIds.namespaced(requestedTool);
+        if (tool != null && items.count(tool) < 1) return refuse(SimReasons.MISSING_ITEM, "no " + tool + " to break with");
         String why = sim.rules().reach(sim.world(), feet, c, Goal.Purpose.BREAK);
         if (why != null) return refuse(why, "cannot break " + c.text() + " from " + feet.text());
         breakCell = c;
-        breakTool = bestTool(block);
+        breakTool = tool;
+        if (requestedTool != null) hold(tool);
         breakTotal = sim.costs().breakTicks(block, breakTool);
         ticksLeft = breakTotal;
         return begin(Op.BREAK);
@@ -136,12 +158,20 @@ public final class SimBody implements Body {
 
     @Override public Action equip(String item) { return instant(() -> BodyOps.equip(this, item)); }
 
+    @Override public Action furnace(Cell c, FurnaceOrder order) { return instant(() -> BodyOps.furnace(this, c, order)); }
+
+    /** One meal; null picks the most nourishing food carried (ties in item id order). */
     @Override
-    public Action eat() {
+    public Action eat(String requested) {
         ActionHandle gate = gate();
         if (gate != null) return gate;
-        eatItem = items.contents().keySet().stream().filter(SimItems::isFood).findFirst().orElse(null);
-        if (eatItem == null) return refuse(SimReasons.MISSING_ITEM, "no food carried");
+        String item = requested == null ? null : ItemIds.namespaced(requested);
+        eatItem = items.contents().keySet().stream()
+            .filter(i -> SimItems.isFood(i) && (item == null || item.equals(i)))
+            .sorted(Comparator.comparingInt(i -> -SimItems.nutrition(i)))
+            .findFirst().orElse(null);
+        if (eatItem == null) return refuse(SimReasons.NO_FOOD, "no " + (item == null ? "food" : item) + " to eat");
+        if (vitals.food() >= Vitals.MAX_FOOD) return refuse(SimReasons.NOT_HUNGRY, "the food bar is full");
         ticksLeft = sim.costs().eatTicks();
         return begin(Op.EAT);
     }
@@ -170,6 +200,8 @@ public final class SimBody implements Body {
                 actTick = tick;
                 if (--ticksLeft <= 0) {
                     items.remove(eatItem, 1);
+                    int food = Math.min(Vitals.MAX_FOOD, vitals.food() + SimItems.nutrition(eatItem));
+                    vitals = new Vitals(vitals.health(), vitals.maxHealth(), food, vitals.saturation());
                     finish(null, "ate " + eatItem + " in " + sim.costs().eatTicks() + " ticks");
                 }
             }
@@ -242,6 +274,12 @@ public final class SimBody implements Body {
     private ActionHandle gate() {
         sim.metrics().action(id);
         return busy() ? refuse(SimReasons.BUSY, "busy with " + op.text) : null;
+    }
+
+    ActionHandle completed(String detail, FurnaceState holds) {
+        ActionHandle h = new ActionHandle();
+        h.done(detail, holds);
+        return h;
     }
 
     private ActionHandle begin(Op started) {

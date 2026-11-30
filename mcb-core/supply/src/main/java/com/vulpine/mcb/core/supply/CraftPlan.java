@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.supply;
 
+import com.vulpine.mcb.core.item.Recipe;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;

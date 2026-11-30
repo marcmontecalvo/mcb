@@ -22,7 +22,7 @@ import java.util.function.Predicate;
  * steps due at t, in the order they were added; (3) {@code hub.tick(t)}: jobs start actions (one
  * that settles at once is visible to the job in the same call); (4) bodies, in the order they
  * were added, advance running walks, breaks and eats by one tick (a result is seen by the job at
- * t+1); (5) {@code world.settle()} drops falling blocks; (6) metrics are sampled (see
+ * t+1); (5) furnaces smelt and {@code world.settle()} drops falling blocks; (6) metrics are sampled (see
  * {@link Metrics}).
  */
 public final class Simulation {
@@ -144,6 +144,7 @@ public final class Simulation {
         for (SimHuman h : humans) h.tick(tick, this);
         hub.tick(tick);
         for (SimBody b : bodies.values()) b.tick(tick);
+        world.smelt();
         world.settle();
         metrics.sample(tick, bodies.values(), id -> hub.jobOf(id).isPresent());
     }

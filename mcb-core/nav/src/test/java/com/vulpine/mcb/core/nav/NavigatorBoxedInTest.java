@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Inventory;
+import com.vulpine.mcb.core.body.WalkRules;
+import com.vulpine.mcb.core.item.ItemIds;
 import com.vulpine.mcb.core.reach.ReachFixtures;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.List;
@@ -68,8 +70,8 @@ class NavigatorBoxedInTest {
     @Test
     void scaffoldingIsInTheBreakSetAndABodyShutInByItGetsOut() {
         Abilities a = Abilities.of(ReachFixtures.blocks(), Inventory.empty(36), Map.of());
-        assertTrue(a.breakCosts().containsKey(NavPolicy.SCAFFOLDING));
-        NavRig rig = boxedIn(NavPolicy.SCAFFOLDING);
+        assertTrue(a.breakCosts().containsKey(ItemIds.SCAFFOLDING));
+        NavRig rig = boxedIn(ItemIds.SCAFFOLDING);
         GoToAction walk = rig.goTo(NavRig.standOn(6, 64, 0));
         rig.run(walk, 900);
         assertEquals(Action.Status.DONE, walk.status(), walk.detail());
@@ -97,8 +99,7 @@ class NavigatorBoxedInTest {
             }
         }
         NavRig sealed = boxedIn("minecraft:oak_planks");
-        sealed.nav.policy(NavPolicy.OPEN.withProtected(ring));
-        GoToAction stuck = sealed.goTo(NavRig.standOn(6, 64, 0));
+        GoToAction stuck = sealed.goTo(NavRig.standOn(6, 64, 0), WalkRules.OPEN.withProtected(ring));
         sealed.run(stuck, 900);
         assertEquals(Action.Status.FAILED, stuck.status());
         assertTrue(stuck.outcome().broken().isEmpty());
@@ -107,8 +108,7 @@ class NavigatorBoxedInTest {
         NavRig dear = boxedIn("minecraft:oak_planks");
         Map<Cell, Double> prices = new java.util.HashMap<>();
         ring.forEach(c -> prices.put(c, 40.0));
-        dear.nav.policy(new NavPolicy(Set.of(), prices, Set.of(), Map.of(), false));
-        GoToAction out = dear.goTo(NavRig.standOn(6, 64, 0));
+        GoToAction out = dear.goTo(NavRig.standOn(6, 64, 0), WalkRules.OPEN.withCostly(prices));
         dear.run(out, 900);
         assertEquals(Action.Status.DONE, out.status(), out.detail());
         assertFalse(out.outcome().broken().isEmpty());

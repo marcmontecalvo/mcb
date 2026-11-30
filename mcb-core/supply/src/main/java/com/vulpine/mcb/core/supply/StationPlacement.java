@@ -3,6 +3,7 @@ package com.vulpine.mcb.core.supply;
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.item.Recipe;
 import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.job.Task;
 import com.vulpine.mcb.core.world.Cell;
@@ -97,7 +98,7 @@ final class StationPlacement implements Task {
     /** Walks, then places; false while an action runs. */
     private boolean proceed(long tick) {
         if (action == null) {
-            action = phase == Phase.WALK ? body.goTo(Goal.reachToPlace(spot, KIND.block()))
+            action = phase == Phase.WALK ? body.goTo(Goal.reachToPlace(spot, KIND.block()), ledger.walkRules())
                 : body.placeBlock(spot, KIND.block());
         }
         if (action.status() == Action.Status.RUNNING) return false;

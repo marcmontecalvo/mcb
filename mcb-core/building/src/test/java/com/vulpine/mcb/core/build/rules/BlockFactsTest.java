@@ -6,31 +6,31 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.google.gson.JsonParser;
 import com.vulpine.mcb.core.Golden;
 import com.vulpine.mcb.core.build.testing.Facts;
+import com.vulpine.mcb.core.item.BlockFacts;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 class BlockFactsTest {
+    /** The build rules were recorded against these facts: base's game pack must say the same of every block. */
     @Test
-    void shippedResourceIsTheRecordedPack() {
+    void theSharedTableSaysWhatThePlannerWasRecordedWith() {
         BlockFacts shipped = BlockFacts.vanilla();
         assertSame(shipped, BlockFacts.vanilla(), "loaded once");
         BlockFacts golden = Facts.vanilla();
-        // Same facts for every id the golden lists (spot-check the interesting kinds, then a full sweep).
-        for (String id : new String[] {"minecraft:oak_door", "minecraft:wall_torch", "minecraft:sand", "minecraft:oak_fence"}) {
-            assertEquals(golden.of(id), shipped.of(id), id);
+        var ids = JsonParser.parseString(Golden.files().text("blocks/block_facts.json"))
+            .getAsJsonObject().getAsJsonObject("blocks").keySet();
+        assertTrue(ids.size() > 1000, "the whole pack: " + ids.size());
+        for (String id : ids) {
             assertTrue(shipped.has(id), id);
-        }
-        String text = Golden.files().text("blocks/block_facts.json");
-        assertEquals(text, new String(read(), java.nio.charset.StandardCharsets.UTF_8), "resource is a byte copy of the golden");
-    }
-
-    private static byte[] read() {
-        try (var in = BlockFacts.class.getResourceAsStream("block_facts.json")) {
-            return in.readAllBytes();
-        } catch (java.io.IOException e) {
-            throw new java.io.UncheckedIOException(e);
+            BlockFacts.Fact recorded = golden.of(id);
+            BlockFacts.Fact now = shipped.of(id);
+            assertEquals(recorded.item(), now.item(), id);
+            assertEquals(recorded.gravity(), now.gravity(), id);
+            assertEquals(recorded.needsSupport(), now.needsSupport(), id);
+            assertEquals(recorded.fullCube(), now.fullCube(), id);
         }
     }
 

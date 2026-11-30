@@ -8,9 +8,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 /** The ordinary walk: plan, follow, arrive or fail with a reason. */
@@ -269,9 +271,8 @@ class NavigatorWalkTest {
             wall.add(new Cell(20, 65, z));
         }
         // Protected, or the default walk would simply cut through it.
-        rig.nav.policy(NavPolicy.OPEN.withProtected(wall));
         rig.deadline = 0;
-        GoToAction walk = rig.goTo(NavRig.standOn(40, 64, 0));
+        GoToAction walk = rig.goTo(NavRig.standOn(40, 64, 0), WalkRules.OPEN.withProtected(wall));
         rig.tick();
         rig.tick();
         assertEquals(0, rig.motor.routes.size(), "still searching after two slices");
@@ -360,11 +361,74 @@ class NavigatorWalkTest {
     }
 
     @Test
-    void policyAppliesToTheNextPlan() {
+    void theRulesAreTheRunningWalksAndEndWithIt() {
         NavRig rig = flat();
-        NavPolicy p = NavPolicy.OPEN.withProtected(java.util.Set.of(new Cell(1, 64, 1)));
-        rig.nav.policy(p);
-        assertEquals(p, rig.nav.policy());
+        WalkRules rules = WalkRules.OPEN.withKeepShut(Set.of(new Cell(1, 64, 1)));
+        assertEquals(WalkRules.OPEN, rig.nav.rules());
+        GoToAction walk = rig.goTo(NavRig.standOn(10, 64, 0), rules);
+        assertEquals(rules, rig.nav.rules());
+        rig.run(walk, 400);
+        assertEquals(Action.Status.DONE, walk.status());
+        assertEquals(Set.of(new Cell(1, 64, 1)), rig.motor.routes.get(0).keepShut());
+        assertEquals(WalkRules.OPEN, rig.nav.rules());
         assertEquals("bot", rig.nav.bodyId());
+    }
+
+    @Test
+    void theNextWalkStartsWithItsOwnRulesNotTheLastOnes() {
+        NavRig rig = NavRig.walking().floor(0, 10, 0, 0, 64);
+        Set<Cell> wall = Set.of(new Cell(5, 64, 0), new Cell(5, 65, 0));
+        wall.forEach(c -> rig.block(c.x(), c.y(), c.z(), "minecraft:stone"));
+        GoToAction kept = rig.goTo(NavRig.standOn(8, 64, 0), WalkRules.OPEN.withProtected(wall));
+        rig.run(kept, 600);
+        assertEquals(Action.Status.FAILED, kept.status());
+        GoToAction free = rig.goTo(NavRig.standOn(8, 64, 0));
+        rig.run(free, 600);
+        assertEquals(Action.Status.DONE, free.status(), free.detail());
+        assertFalse(free.outcome().broken().isEmpty());
+    }
+
+    @Test
+    void aNearGoalEndsAtTheFirstCellInsideTheRadiusWithOnePlan() {
+        NavRig rig = flat();
+        Goal.Near near = Goal.near(new Cell(20, 64, 0), 3);
+        GoToAction walk = rig.goTo(near);
+        rig.run(walk, 400);
+        assertEquals(Action.Status.DONE, walk.status(), walk.detail());
+        Cell end = rig.pose().cell();
+        assertTrue(near.contains(end), end.text());
+        assertTrue(end.x() <= 18, "it does not walk on to the centre: " + end.text());
+        assertEquals(end, walk.outcome().spot());
+        assertEquals(1, walk.outcome().plans());
+    }
+
+    @Test
+    void aNearGoalWhoseCentreNobodyCanStandInIsStillReached() {
+        NavRig rig = flat();
+        rig.block(20, 64, 0, "minecraft:chest");
+        GoToAction walk = rig.goTo(Goal.near(new Cell(20, 64, 0), 2));
+        rig.run(walk, 400);
+        assertEquals(Action.Status.DONE, walk.status(), walk.detail());
+        assertTrue(walk.outcome().broken().isEmpty());
+    }
+
+    @Test
+    void aBodyInsideTheRadiusAlreadyArrivesWithoutPlanning() {
+        NavRig rig = flat();
+        GoToAction walk = rig.goTo(Goal.near(new Cell(2, 64, 0), 4));
+        rig.tick();
+        assertEquals(Action.Status.DONE, walk.status());
+        assertEquals(0, rig.count("plan_accepted"));
+        assertEquals(new Cell(0, 64, 0), walk.outcome().spot());
+    }
+
+    @Test
+    void aNearGoalWithNoWayInsideIsUnreachableAndHasNoSpot() {
+        NavRig rig = NavRig.walking().floor(0, 3, -1, 1, 64).floor(20, 24, -1, 1, 64);
+        GoToAction walk = rig.goTo(Goal.near(new Cell(22, 64, 0), 2));
+        rig.run(walk, 60);
+        assertEquals(Action.Status.FAILED, walk.status());
+        assertEquals(GoToAction.UNREACHABLE, walk.reason());
+        assertNull(walk.outcome().spot());
     }
 }

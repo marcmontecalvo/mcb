@@ -7,7 +7,7 @@ import com.vulpine.mcb.core.body.Pose;
 public interface BodySense {
     Pose pose();
 
-    Vitals vitals();
+    Condition condition();
 
     /** Main inventory and hotbar (36 slots): what edits may spend. */
     Inventory inventory();

@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.body.ScriptedBody;
+import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.build.testing.BuildRig;
 import com.vulpine.mcb.core.build.testing.Puppet;
 import com.vulpine.mcb.core.job.ClaimKey;
@@ -328,13 +329,44 @@ class BuildJobTest {
         ScriptedBody a = body("a", new Cell(1, 65, 2), PLANKS, 4);
         BuildJob job = start(row(3), BuildOptions.defaults().withProtected(java.util.Set.of(kept)), a);
         step();
-        BuildWalkRules rules = job.walkRules();
+        WalkRules rules = job.walkRules();
         assertTrue(rules.protectedCells().contains(kept));
         assertTrue(rules.protectedCells().contains(new Cell(0, 65, 0)));
         assertFalse(rules.protectedCells().contains(new Cell(9, 65, 9)));
-        assertTrue(rules.reservedItems().getOrDefault(PLANKS, 0) >= 1, String.valueOf(rules.reservedItems()));
+        assertTrue(rules.reserved().getOrDefault(PLANKS, 0) >= 1, String.valueOf(rules.reserved()));
+        assertTrue(rules.costlyCells().isEmpty() && rules.keepShut().isEmpty() && !rules.noFallDamage(), rules.toString());
         run(job, 100, a);
         assertTrue(job.reservedItems().isEmpty(), String.valueOf(job.reservedItems()));
+    }
+
+    static List<WalkRules> walksOf(ScriptedBody b) {
+        return b.calls().stream().filter(c -> c.op().equals("goTo")).map(c -> (WalkRules) c.args().get(1)).toList();
+    }
+
+    @Test
+    void aWorkersWalksAreMadeUnderTheJobsRules() {
+        Cell kept = new Cell(5, 65, 5);
+        ScriptedBody a = body("a", new Cell(12, 65, 12), PLANKS, 4);
+        BuildJob job = start(row(3), BuildOptions.defaults().withProtected(Set.of(kept)), a);
+        step();
+        List<WalkRules> walks = walksOf(a);
+        assertEquals(1, walks.size(), "the row is out of reach: the first thing it does is walk");
+        assertEquals(job.walkRules(), walks.get(0));
+        assertTrue(walks.get(0).protectedCells().contains(kept));
+        assertTrue(walks.get(0).reserved().getOrDefault(PLANKS, 0) >= 1, walks.toString());
+    }
+
+    @Test
+    void aFetchForTheJobWalksUnderTheJobsRulesToo() {
+        Cell chest = new Cell(12, 65, 12);
+        world.set(chest, "minecraft:chest[facing=north,type=single,waterlogged=false]");
+        rig.ledger.addContainer(chest);
+        ScriptedBody a = body("a", new Cell(0, 65, 3));
+        BuildJob job = start(row(3), a);
+        step();
+        List<WalkRules> walks = walksOf(a);
+        assertEquals(1, walks.size(), "it carries nothing: it goes to the chest");
+        assertEquals(job.protectedCells(), walks.get(0).protectedCells());
     }
 
     @Test

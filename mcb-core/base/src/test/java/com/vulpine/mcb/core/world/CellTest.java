@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.world;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
@@ -29,5 +30,8 @@ class CellTest {
     @Test
     void textIsCommaSeparated() {
         assertEquals("1,-2,3", new Cell(1, -2, 3).text());
+        assertEquals(new Cell(1, -2, 3), Cell.parse("1,-2,3"));
+        assertThrows(IllegalArgumentException.class, () -> Cell.parse("1,2"));
+        assertThrows(IllegalArgumentException.class, () -> Cell.parse("1,2,x"));
     }
 }

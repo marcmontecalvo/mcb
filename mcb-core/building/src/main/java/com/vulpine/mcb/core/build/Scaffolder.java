@@ -1,11 +1,11 @@
 package com.vulpine.mcb.core.build;
 
 import com.vulpine.mcb.core.body.Inventory;
-import com.vulpine.mcb.core.build.rules.BlockFacts;
 import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.rules.Zones;
 import com.vulpine.mcb.core.build.scaffold.ScaffoldGame;
 import com.vulpine.mcb.core.build.scaffold.Towers;
+import com.vulpine.mcb.core.item.BlockFacts;
 import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.supply.SupplyLedger;
 import com.vulpine.mcb.core.world.Cell;

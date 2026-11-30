@@ -121,6 +121,14 @@ class BasicRulesTest {
     }
 
     @Test
+    void anAskedDistanceShortensTheReachButNeverLengthensIt() {
+        SimWorld w = flat();
+        assertNull(rules.reach(w, c(0, 1, 0), c(0, 1, 4), Goal.Purpose.USE, 4.5));
+        assertEquals(SimReasons.OUT_OF_REACH, rules.reach(w, c(0, 1, 0), c(0, 1, 4), Goal.Purpose.USE, 3));
+        assertEquals(SimReasons.OUT_OF_REACH, rules.reach(w, c(0, 1, 0), c(0, 1, 5), Goal.Purpose.USE, 9));
+    }
+
+    @Test
     void reachWithoutObstructionToAnAirCell() {
         SimWorld w = flat();
         assertNull(rules.reach(w, c(0, 1, 0), c(2, 1, 0), Goal.Purpose.PLACE));

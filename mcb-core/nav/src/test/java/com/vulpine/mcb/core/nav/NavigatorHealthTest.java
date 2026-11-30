@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Inventory;
+import com.vulpine.mcb.core.body.WalkRules;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
@@ -29,7 +30,7 @@ class NavigatorHealthTest {
         rig.run(walk, 600);
         assertEquals(Action.Status.DONE, walk.status(), walk.detail());
         assertEquals(3.0, walk.outcome().damage(), 1e-9);
-        assertEquals(17.0, rig.body.vitals().fall().health(), 1e-9);
+        assertEquals(17.0, rig.health(), 1e-9);
         assertEquals(0, rig.count("walk_healing"));
     }
 
@@ -49,7 +50,7 @@ class NavigatorHealthTest {
         assertEquals(8.0, (double) first.fields().get("health"), 1e-9);
         assertEquals(9.0, (double) first.fields().get("needed"), 1e-9);
         // It regenerates on the way to the edge too, so it lands at the floor or above, never below.
-        assertTrue(rig.body.vitals().fall().health() >= 6.0);
+        assertTrue(rig.health() >= 6.0);
         assertEquals(3.0, walk.outcome().damage(), 1e-9);
     }
 
@@ -107,8 +108,7 @@ class NavigatorHealthTest {
     @Test
     void whenDamagingDropsAreForbiddenTheDropIsNeverTaken() {
         NavRig rig = cliff();
-        rig.nav.policy(NavPolicy.OPEN.withNoFallDamage(true));
-        GoToAction walk = toTheFloor(rig);
+        GoToAction walk = rig.goTo(NavRig.standOn(6, 64, 0), WalkRules.OPEN.withNoFallDamage());
         rig.run(walk, 600);
         assertEquals(Action.Status.FAILED, walk.status());
         assertEquals(GoToAction.UNREACHABLE, walk.reason());

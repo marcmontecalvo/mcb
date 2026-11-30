@@ -8,6 +8,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.body.ScriptedBody;
+import com.vulpine.mcb.core.item.ItemFacts;
+import com.vulpine.mcb.core.item.ItemIds;
+import com.vulpine.mcb.core.item.Recipe;
 import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.job.ClaimTable;
 import com.vulpine.mcb.core.supply.SupplyLedger.Reservation;
@@ -24,7 +27,7 @@ import org.junit.jupiter.api.Test;
 class SupplyLedgerTest {
     private static final String PLANKS = "minecraft:oak_planks";
     private static final String LOG = "minecraft:oak_log";
-    private static final String TABLE = Items.CRAFTING_TABLE;
+    private static final String TABLE = ItemIds.CRAFTING_TABLE;
     private static final Cell A = new Cell(0, 64, 0);
     private static final Cell B = new Cell(5, 64, 0);
     private static final ItemFacts FACTS = ItemFacts.of(Map.of(), Map.of("minecraft:bread", 5));
@@ -469,10 +472,10 @@ class SupplyLedgerTest {
 
     @Test
     void topupsAreCarryTargetsFoodFirst() {
-        var a = body("a", "minecraft:bread", 6, Items.SCAFFOLDING, 10);
-        ledger.observe(A, map("minecraft:bread", 50, Items.SCAFFOLDING, 500), 0);
-        assertEquals(map("minecraft:bread", 16, Items.SCAFFOLDING, 128), ledger.topups(a));
-        assertEquals(List.of("minecraft:bread", Items.SCAFFOLDING), List.copyOf(ledger.topups(a).keySet()));
+        var a = body("a", "minecraft:bread", 6, ItemIds.SCAFFOLDING, 10);
+        ledger.observe(A, map("minecraft:bread", 50, ItemIds.SCAFFOLDING, 500), 0);
+        assertEquals(map("minecraft:bread", 16, ItemIds.SCAFFOLDING, 128), ledger.topups(a));
+        assertEquals(List.of("minecraft:bread", ItemIds.SCAFFOLDING), List.copyOf(ledger.topups(a).keySet()));
         ledger.forget(A);
         assertTrue(ledger.topups(body("b")).isEmpty());
     }

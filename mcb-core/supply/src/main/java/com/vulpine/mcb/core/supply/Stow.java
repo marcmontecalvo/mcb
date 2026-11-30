@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.supply;
 
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Body.ContainerOp;
+import com.vulpine.mcb.core.item.ItemIds;
 import com.vulpine.mcb.core.job.Task;
 import com.vulpine.mcb.core.supply.SupplyLedger.Container;
 import com.vulpine.mcb.core.world.Cell;
@@ -74,7 +75,7 @@ public final class Stow implements Task {
 
     private Map<String, Integer> junk() {
         var inv = body.inventory();
-        return SupplyRules.junk(inv.counts(), ledger.need(), ledger.facts(), inv.count(Items.SCAFFOLDING) > 0);
+        return SupplyRules.junk(inv.counts(), ledger.need(), ledger.facts(), inv.count(ItemIds.SCAFFOLDING) > 0);
     }
 
     /** Starts the next deposit; false when it ended (nothing to stow, or nowhere to put it). */

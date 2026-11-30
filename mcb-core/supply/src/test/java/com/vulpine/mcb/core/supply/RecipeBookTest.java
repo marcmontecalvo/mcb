@@ -4,8 +4,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.vulpine.mcb.core.supply.Recipe.Ingredient;
-import com.vulpine.mcb.core.supply.Recipe.Station;
+import com.vulpine.mcb.core.item.ItemIds;
+import com.vulpine.mcb.core.item.Recipe;
+import com.vulpine.mcb.core.item.Recipe.Ingredient;
+import com.vulpine.mcb.core.item.Recipe.Station;
+import com.vulpine.mcb.core.item.RecipeTable;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -57,7 +60,7 @@ class RecipeBookTest {
     }
 
     @Test
-    void smeltingIsNeverPlannedWithoutAFurnaceAction() {
+    void smeltingIsPlannedOnlyWhenAFurnaceIsUsable() {
         Map<String, Integer> have = m("raw_iron", 1, "torch", 1);
         assertEquals(m("lantern", 1), book.plan(m("lantern", 1), have, HANDS_AND_TABLE).missing());
         CraftPlan withFurnace = book.plan(m("lantern", 1), have, EnumSet.allOf(Station.class));
@@ -71,6 +74,32 @@ class RecipeBookTest {
             HANDS_AND_TABLE);
         assertTrue(p.complete());
         assertEquals(m("stick", 3, "coal", 1, "oak_log", 1, "stripped_oak_log", 2), p.steps().getFirst().uses());
+    }
+
+    @Test
+    void everyRecipeIsTheSharedTablesOwnWithItsOptionsInOrderOfPreference() {
+        for (String item : List.of("lantern", "campfire", "torch", "stick", "crafting_table", "iron_nugget", "coal",
+            "oak_planks", "cherry_planks", "bamboo_planks", "warped_planks", "iron_ingot")) {
+            List<Recipe> recipes = book.producing("minecraft:" + item);
+            assertFalse(recipes.isEmpty(), item);
+            for (Recipe r : recipes) {
+                Recipe game = RecipeTable.vanilla().get(r.id());
+                assertEquals(game.output(), r.output());
+                assertEquals(game.count(), r.count());
+                assertEquals(game.station(), r.station());
+                assertEquals(game.cookTicks(), r.cookTicks());
+                assertEquals(game.inputItems(), r.inputItems(), r.id());
+            }
+        }
+        assertEquals(List.of("minecraft:oak_log"),
+            book.producing("minecraft:oak_planks").getFirst().inputs().getFirst().options().subList(0, 1));
+    }
+
+    @Test
+    void theWoodsAPlainBuildNeverHeldAreCraftableToo() {
+        CraftPlan p = book.plan(m("cherry_planks", 4), m("cherry_log", 1, "stripped_cherry_log", 1), HANDS_AND_TABLE);
+        assertTrue(p.complete());
+        assertEquals(m("cherry_log", 1), p.inputs());
     }
 
     @Test
@@ -113,8 +142,8 @@ class RecipeBookTest {
             () -> new Recipe("x", List.of(), "x", 1, Station.INVENTORY));
         assertEquals(Set.of("minecraft:coal", "minecraft:charcoal", "minecraft:stick"),
             book.producing("minecraft:torch").getFirst().inputItems());
-        assertEquals(Items.CRAFTING_TABLE, Station.CRAFTING_TABLE.block());
+        assertEquals(ItemIds.CRAFTING_TABLE, Station.CRAFTING_TABLE.block());
         assertEquals(null, Station.INVENTORY.block());
-        assertEquals(Items.FURNACE, Station.FURNACE.block());
+        assertEquals(ItemIds.FURNACE, Station.FURNACE.block());
     }
 }

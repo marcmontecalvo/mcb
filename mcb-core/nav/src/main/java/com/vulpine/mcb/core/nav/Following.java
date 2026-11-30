@@ -45,13 +45,13 @@ final class Following {
     private void next(Walk w, Frame f) {
         switch (w.feed.next(w.index)) {
             case RouteFeed.Walk walk -> {
-                RouteOrder order = Orders.route(env.id("route"), walk.points(), env.policy, f.vitals);
+                RouteOrder order = Orders.route(env.id("route"), walk.points(), w.rules, f.body);
                 start(w, Walk.Kind.ROUTE, order.id(), env.ports.motor().startRoute(order));
                 w.from = walk.from();
                 w.to = walk.to();
             }
             case RouteFeed.Edit e -> {
-                StepOrder order = Orders.step(env.id("step"), e.edit(), env.policy, f.abilities(), w.ownFootholds());
+                StepOrder order = Orders.step(env.id("step"), e.edit(), w.rules, f.abilities(), w.ownFootholds());
                 // Remember what the cells were: the job may have to put them back.
                 Map<Cell, String> before = new LinkedHashMap<>();
                 for (Cell c : order.breaks()) before.put(c, env.ports.terrain().world().state(c));
@@ -61,7 +61,7 @@ final class Following {
                 w.from = e.from();
             }
             case RouteFeed.Jump j -> {
-                GapOrder order = Orders.gap(env.id("gap"), w.feed.node(j.from()), w.feed.node(j.from() + 1), env.policy, f.vitals);
+                GapOrder order = Orders.gap(env.id("gap"), w.feed.node(j.from()), w.feed.node(j.from() + 1), w.rules, f.body);
                 start(w, Walk.Kind.GAP, order.id(), env.ports.motor().startGap(order));
                 w.from = j.from();
             }
@@ -95,7 +95,7 @@ final class Following {
         }
         // The planner's node is a cell; the reach unit wants the exact spot. Centre once, then it works or it is given up.
         if (w.centred.add(w.target())) {
-            RouteOrder order = Orders.centre(env.id("route"), Orders.spot(w.feed.last()), env.policy, f.vitals);
+            RouteOrder order = Orders.centre(env.id("route"), Orders.spot(w.feed.last()), w.rules, f.body);
             start(w, Walk.Kind.CENTRE, order.id(), env.ports.motor().startRoute(order));
             return;
         }

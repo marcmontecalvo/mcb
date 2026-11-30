@@ -39,7 +39,7 @@ final class Planning {
      * a start it cannot stand on, and every plan dies at once. Water and climbables hold a body.
      */
     private static boolean airborne(Frame f) {
-        if (f.pose.onGround() || f.vitals.inWater()) return false;
+        if (f.pose.onGround() || f.body.inWater()) return false;
         RouteMotor.Point feet = new RouteMotor.Point(Math.floor(f.pose.x()), Math.floor(f.pose.y()), Math.floor(f.pose.z()));
         return !f.geometry.climbable(feet);
     }
@@ -53,9 +53,9 @@ final class Planning {
         // Wait for the landing; the clocks keep running, so a body that never lands is a real stall.
         w.airborne = airborne(f);
         if (w.airborne) return false;
-        Node start = StartNode.of(f.pose, f.vitals, f.geometry);
-        PlanRequests.PlanInput in = new PlanRequests.PlanInput(env.live, start, w.target(), env.policy,
-            f.abilities(), f.vitals, w.edges.excluded(), w.favored, f.crowd().stanceCosts(), w.ownFootholds());
+        Node start = StartNode.of(f.pose, f.body, f.geometry);
+        PlanRequests.PlanInput in = new PlanRequests.PlanInput(env.live, start, w.destination(), w.rules,
+            f.abilities(), f.body, w.edges.excluded(), w.favored, f.crowd().stanceCosts(), w.ownFootholds());
         PlanRequests.Built built = PlanRequests.build(in);
         w.built = built;
         w.planner = built.planner();
@@ -75,7 +75,7 @@ final class Planning {
             return;
         }
         RouteFeed feed = new RouteFeed(r);
-        int at = feed.locate(StartNode.of(f.pose, f.vitals, f.geometry));
+        int at = feed.locate(StartNode.of(f.pose, f.body, f.geometry));
         if (at < 0) {
             // The body left the route's start while the plan searched: plan again from here.
             w.replan();

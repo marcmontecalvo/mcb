@@ -68,11 +68,13 @@ class FixturesTest {
     @Test
     void fakeBodyAndScriptedMotorKeepWhatTheyAreTold() {
         FakeBody body = new FakeBody(1, 2, 3);
-        body.at(4, 5, 6).onGround(false).vitals(new Vitals(0, 0, true, true, 1, 300, 5, com.vulpine.mcb.body.FallDamage.Body.HEALTHY.withHealth(4)))
+        body.at(4, 5, 6).onGround(false).condition(FakeBody.with(FakeBody.UNDER, 4, 5))
             .inventory(new Inventory(Map.of("minecraft:dirt", 3), 30));
         assertEquals(4, body.pose().x());
         assertFalse(body.pose().onGround());
-        assertTrue(body.vitals().inWater());
+        assertTrue(body.condition().inWater());
+        assertEquals(4, body.condition().fall().health());
+        assertEquals(5, body.condition().food());
         assertEquals(3, body.inventory().count("minecraft:dirt"));
 
         ScriptedMotor motor = new ScriptedMotor();

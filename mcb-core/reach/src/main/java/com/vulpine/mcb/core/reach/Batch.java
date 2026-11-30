@@ -55,12 +55,12 @@ public final class Batch {
             for (Work w : remaining) {
                 candidates.addAll(now.stands(SpotRequest.of(w.goal(), from).occupied(occupied).claimed(claimed).maxDrop(maxDrop)));
             }
-            Map<Cell, Integer> flood = now.flood(from, maxDrop);
+            WalkFlood flood = now.flood(from, maxDrop);
             Option best = null;
             for (Cell stand : candidates) {
                 List<Work> works = doable(done, ReachCheck.eyeAt(stand), stand, remaining);
                 if (works.isEmpty()) continue;
-                var option = new Option(stand, works, flood.getOrDefault(stand, -1), Stands.cleanFeet(done, stand), claimed.contains(stand));
+                var option = new Option(stand, works, flood.cost(stand), Stands.cleanFeet(done, stand), claimed.contains(stand));
                 if (best == null || ORDER.compare(option, best) < 0) best = option;
             }
             if (best == null) break;

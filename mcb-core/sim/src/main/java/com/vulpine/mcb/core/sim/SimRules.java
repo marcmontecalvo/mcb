@@ -19,8 +19,13 @@ public interface SimRules {
 
     /**
      * A body standing with its feet in {@code feet} can break / place at / use {@code target}:
-     * within reach of the eye and with line of sight. Returns null when it can, else the
-     * failure reason ({@link SimReasons#OUT_OF_REACH} or {@link SimReasons#NO_LINE_OF_SIGHT}).
+     * within {@code distance} and its own reach of the eye, and with line of sight. Returns null when it can,
+     * else the failure reason ({@link SimReasons#OUT_OF_REACH} or {@link SimReasons#NO_LINE_OF_SIGHT}).
      */
-    String reach(WorldView world, Cell feet, Cell target, Goal.Purpose purpose);
+    String reach(WorldView world, Cell feet, Cell target, Goal.Purpose purpose, double distance);
+
+    /** As above, with the body's whole reach. */
+    default String reach(WorldView world, Cell feet, Cell target, Goal.Purpose purpose) {
+        return reach(world, feet, target, purpose, Double.MAX_VALUE);
+    }
 }

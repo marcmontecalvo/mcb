@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.MemoryWorld;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
@@ -21,7 +22,50 @@ class WalkFloodTest {
     }
 
     private static Map<Cell, Integer> flood(MemoryWorld w, int drop) {
-        return WalkFlood.costs(ReachFixtures.world(w), HERE, drop, WalkFlood.LIMIT);
+        return walk(w, HERE, drop, WalkFlood.LIMIT).costs();
+    }
+
+    private static WalkFlood walk(MemoryWorld w, Cell from, int drop, int limit) {
+        return WalkFlood.from(ReachFixtures.world(w), from, drop, limit);
+    }
+
+    @Test
+    void theRouteIsTheWalkTheCostWasMadeOf() {
+        var w = flat();
+        for (int z = -12; z <= 1; z++) for (int y = 64; y <= 66; y++) w.set(new Cell(1, y, z), "minecraft:stone");
+        var walk = walk(w, HERE, 3, WalkFlood.LIMIT);
+        assertEquals(List.of(HERE, new Cell(0, 64, 1), new Cell(0, 64, 2), new Cell(1, 64, 2), new Cell(2, 64, 2)),
+            walk.route(new Cell(2, 64, 2)));
+        assertEquals(4, walk.cost(new Cell(2, 64, 2)));
+        assertEquals(List.of(HERE), walk.route(HERE));
+        assertEquals(HERE, walk.from());
+    }
+
+    @Test
+    void aCellNotWalkedToHasNoRoute() {
+        var walk = walk(flat(), HERE, 3, WalkFlood.LIMIT);
+        assertNull(walk.route(new Cell(0, 80, 0)));
+        assertEquals(-1, walk.cost(new Cell(0, 80, 0)));
+    }
+
+    @Test
+    void whereAColumnTiesWithASidewaysWayTheRouteTakesTheColumn() {
+        // two towers side by side: the top of one is reached at the same cost up its own column or up the other's
+        var w = flat();
+        for (int y = 64; y <= 66; y++) w.set(new Cell(0, y, 0), SCAFFOLD).set(new Cell(1, y, 0), SCAFFOLD);
+        var walk = walk(w, HERE, 3, WalkFlood.LIMIT);
+        Cell top = new Cell(1, 66, 0);
+        for (Cell c : walk.route(top).subList(2, walk.route(top).size())) assertEquals(1, c.x(), walk.route(top).toString());
+    }
+
+    @Test
+    void aFloodSaysWhetherItSawEverything() {
+        var island = new MemoryWorld().fill(new Box(new Cell(-12, 60, -12), new Cell(12, 70, 12)), "minecraft:air")
+            .fill(new Box(new Cell(-2, 63, -2), new Cell(2, 63, 2)), "minecraft:stone");
+        assertFalse(walk(island, HERE, 3, WalkFlood.LIMIT).limited(), "25 cells and no more");
+        assertFalse(walk(island, HERE, 3, 26).limited());
+        assertTrue(walk(island, HERE, 3, 25).limited(), "stopped with cells it had not walked on from");
+        assertTrue(walk(flat(), HERE, 3, 50).limited());
     }
 
     @Test
@@ -84,21 +128,20 @@ class WalkFloodTest {
     void aClimbInsideScaffoldingCostsThreeAndTheDescentTwo() {
         var w = flat();
         for (int y = 64; y <= 67; y++) w.set(new Cell(0, y, 0), SCAFFOLD);
-        var world = ReachFixtures.world(w);
-        var up = WalkFlood.costs(world, new Cell(0, 64, 0), 3, WalkFlood.LIMIT);
+        var up = walk(w, new Cell(0, 64, 0), 3, WalkFlood.LIMIT).costs();
         assertEquals(3, up.get(new Cell(0, 65, 0)));
         assertEquals(6, up.get(new Cell(0, 66, 0)));
         assertEquals(9, up.get(new Cell(0, 67, 0)));
         assertEquals(12, up.get(new Cell(0, 68, 0)), "the air over the top is a stance of its own");
         // max_drop 0: a side step would otherwise drop off the tower to the floor
-        var down = WalkFlood.costs(world, new Cell(0, 68, 0), 0, WalkFlood.LIMIT);
+        var down = walk(w, new Cell(0, 68, 0), 0, WalkFlood.LIMIT).costs();
         assertEquals(2, down.get(new Cell(0, 67, 0)));
         assertEquals(8, down.get(new Cell(0, 64, 0)));
     }
 
     @Test
     void theFloodStopsAtTheLimit() {
-        var costs = WalkFlood.costs(ReachFixtures.world(flat()), HERE, 3, 50);
+        var costs = walk(flat(), HERE, 3, 50).costs();
         assertTrue(costs.size() < 100, "bounded by the limit, give or take one expansion: " + costs.size());
     }
 
@@ -110,7 +153,7 @@ class WalkFloodTest {
 
     @Test
     void theOriginIsAlwaysCostZeroEvenWhenNotStandable() {
-        var costs = WalkFlood.costs(ReachFixtures.world(flat()), new Cell(0, 70, 0), 3, WalkFlood.LIMIT);
+        var costs = walk(flat(), new Cell(0, 70, 0), 3, WalkFlood.LIMIT).costs();
         assertEquals(0, costs.get(new Cell(0, 70, 0)));
     }
 

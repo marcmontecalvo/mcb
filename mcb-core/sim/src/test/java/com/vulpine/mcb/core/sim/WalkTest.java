@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Pose;
+import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.job.JobStatus;
 import com.vulpine.mcb.core.job.WalkThenAct;
 import com.vulpine.mcb.core.world.Box;
@@ -333,6 +334,35 @@ class WalkTest {
         Action use = u.goTo(Goal.reachToUse(c(0, 1, 5), Set.of()));
         T.run(sim, use, 100);
         assertEquals(Action.Status.DONE, use.status());
+    }
+
+    @Test
+    void aReachGoalKeepsToTheAskedDistance() {
+        Simulation sim = T.flat();
+        sim.world().set(c(10, 1, 0), STONE);
+        SimBody b = sim.addBody("a", c(0, 1, 0));
+        T.run(sim, b.goTo(Goal.reachToUse(c(10, 1, 0))), 200);
+        assertEquals(c(6, 1, 0), b.feet());
+        Action close = b.goTo(Goal.reachToUse(c(10, 1, 0)).within(2));
+        T.run(sim, close, 200);
+        assertEquals(Action.Status.DONE, close.status());
+        assertEquals(c(9, 1, 0), b.feet(), "the eye is 1.12 above the target's centre");
+    }
+
+    @Test
+    void nearEndsAtTheFirstCellInside() {
+        Simulation sim = T.flat();
+        sim.world().set(c(10, 1, 0), STONE);
+        SimBody b = sim.addBody("a", c(0, 1, 0));
+        Action a = b.goTo(Goal.near(c(10, 1, 0), 3));
+        T.run(sim, a, 200);
+        assertEquals(Action.Status.DONE, a.status());
+        assertEquals(c(7, 1, 0), b.feet());
+        Action up = b.goTo(Goal.near(c(10, 5, 0), 4, 0));
+        assertEquals("no_spot", up.reason(), "nothing stands at that height");
+        Action here = b.goTo(Goal.near(c(7, 2, 0), 2), WalkRules.OPEN.withNoFallDamage());
+        T.run(sim, here, 5);
+        assertEquals(c(7, 1, 0), b.feet());
     }
 
     @Test

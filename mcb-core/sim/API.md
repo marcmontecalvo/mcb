@@ -18,16 +18,18 @@ Deterministic tick-driven stand-in for the server. Use it from tests: `testImple
 | `SimCosts` | `SimCosts.measured()`: all tick costs, from `calibration.json` (source runs in `source()`); `breakTicks(block, toolItem)` | done |
 | `SimRules`, `BasicRules` | standable / passable / reach+line of sight; `BasicRules` is a stand-in until `reach` publishes | done |
 | `SimReasons` | failure reason constants | done |
-| `SimItems` | tool class/tier, `toolFor`, `needsTool`, `itemFor(state)`, `dropOf(state, tool)`, `stackSize`, `isFood`: small vanilla tables | done |
+| `SimItems` | `toolClass`, `mines`, `speed`, `needsTool`, `itemFor(state)`, `dropOf(state, tool)`, `stackSize`, `isFood`, answered from base's game pack (`ItemFacts`, `BlockFacts`); only the drop rules are its own | done |
+| `SimFurnace` | `SimWorld.furnace(Cell)`: a furnace, smoker or blast furnace's slots, burning by the pack's recipes, cook and fuel ticks in `SimWorld` steps | done |
 
 ## Step order (`Simulation.step()`)
 1. tick t = tick + 1. 2. people run steps due at t (order added). 3. `hub.tick(t)`: jobs start actions;
 instant ones (place, use, container, craft, equip) settle inside the call. 4. bodies (order added) advance
-walks, breaks, eats by one tick; a walk or break that ends here is seen by the job at t+1. 5. `world.settle()`.
+walks, breaks, eats by one tick; a walk or break that ends here is seen by the job at t+1. 5. furnaces smelt, `world.settle()`.
 6. metrics sampled. Same inputs, same run: no wall clock, no unseeded randomness, ordered collections.
 
 ## Body behaviour and costs (from `calibration.json`)
-- `goTo`: shortest standable path (8 directions, step up 1, drop up to 3; 20000 nodes, radius 64) at 0.21 blocks/tick
+- `goTo(goal, rules)`: a simulated walk edits nothing, opens nothing and takes no damaging drop, so it keeps every
+  `WalkRules` there is. `Goal.Near` = the standable cells it contains. Shortest standable path (8 directions, step up 1, drop up to 3; 20000 nodes, radius 64) at 0.21 blocks/tick
   (0.11 for a step up; leftover movement carries into the next edge, so 21 blocks = 100 ticks). Already on a goal
   cell: DONE in phase 4 of the same step (next step if called between steps). Arrival is DONE in phase 4 of that tick;
   a job sees it at t+1. A body never enters a cell another body or person holds: it waits (`blocked`), replans around
@@ -44,9 +46,12 @@ walks, breaks, eats by one tick; a walk or break that ends here is seen by the j
   takes the same slab as `type=double`), `entity_in_way` (any body or person, also itself), `no_support_face`.
   `useBlock`: doors (both halves), trapdoors, gates toggle `open`; other blocks `not_usable`, or DONE with no change when
   an item is given (bone meal etc. not modelled). `container`: `not_a_container`, `missing_item`, `container_full`,
-  `inventory_full`, atomic; `items()` is the contents after. `craft` (table in `Recipes`): `unknown_recipe`,
-  `not_a_table`, `missing_item`, `inventory_full`; "any planks" = the kind carried most. `equip`: `missing_item`.
-  `eat`: first food by id, 32 ticks, `missing_item`. Any op while busy: `busy`. `cancel()`: `cancelled`; a walk stops
+  `inventory_full`, atomic; `items()` is the contents after. `craft` (base's `RecipeTable`, by recipe id):
+  `unknown_recipe`, `not_a_table`, `missing_item`, `inventory_full`; "any planks" = the kind carried most, mixing in the
+  next. `furnace` (`PEEK`, `LOAD`, `FUEL`, `TAKE`; `Action.furnace()` is the state after): `not_a_furnace`, reach reason,
+  `missing_input`, `not_smeltable`, `missing_fuel`, `not_fuel`, `slot_occupied`, `inventory_full`. `equip`: `missing_item`.
+  `breakBlock(cell, tool)`: that tool or `missing_item`. `eat(item)`: that food (null: the most filling), 32 ticks,
+  `missing_item`, `not_hungry`; the food in `vitals()` rises. Any op while busy: `busy`. `cancel()`: `cancelled`; a walk stops
   on the nearer end of its current edge.
 - Metrics (sampled in phase 6, only for bodies in a running job): each tick is walking (a goTo ran; `blocked` counts
   additionally when it waited), else acting (break/eat ran, or an instant action was made this tick), else idle.
@@ -54,7 +59,7 @@ walks, breaks, eats by one tick; a walk or break that ends here is seen by the j
 
 ## Not modelled
 Physics (momentum, knockback, sprint-jumps, gap jumps, partial blocks: slabs, stairs and fences are full
-cubes), mobs, damage, hunger (eating only costs time), fluid flow (water is a static block), redstone,
+cubes), mobs, damage, getting hungry (`SimBody.vitals(Vitals)` sets health and food; nothing drains them), fluid flow (water is a static block), redstone,
 falling bodies (a body whose floor is removed stays put), block updates other than sand/gravel gravity
 (no leaf decay, no scaffolding distance), terrain-step edits during a walk (no pillar/bridge), chunk loading,
 server lag, the Python request cycle (zero think time between actions). People teleport.

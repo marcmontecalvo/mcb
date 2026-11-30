@@ -1,21 +1,34 @@
 package com.vulpine.mcb.core.nav;
 
+import com.vulpine.mcb.body.FallDamage;
 import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.body.Pose;
+import com.vulpine.mcb.core.body.Vitals;
 
-/** A body whose pose, vitals and inventory the test sets. */
+/** A body whose pose, condition and inventory the test sets. */
 final class FakeBody implements BodySense {
+    /** In water with the head out, and with it under. */
+    static final Condition WET = new Condition(0, 0, true, false, 300, 300, Vitals.FULL, FallDamage.Body.HEALTHY);
+    static final Condition UNDER = new Condition(0, 0, true, true, 100, 300, Vitals.FULL, FallDamage.Body.HEALTHY);
+
     private Pose pose;
-    private Vitals vitals = Vitals.STILL;
+    private Condition condition = Condition.STILL;
     private Inventory inventory = Inventory.empty(36);
 
     FakeBody(double x, double y, double z) {
         pose = new Pose(x, y, z, 0f, 0f, true);
     }
 
+    /** Another health and food, every other fact kept (the fall profile's health is the same number). */
+    static Condition with(Condition c, double health, int food) {
+        Vitals v = c.vitals();
+        return new Condition(c.vx(), c.vz(), c.inWater(), c.eyeInWater(), c.air(), c.maxAir(),
+            new Vitals(health, v.maxHealth(), food, v.saturation()), c.fall().withHealth(health));
+    }
+
     @Override public Pose pose() { return pose; }
 
-    @Override public Vitals vitals() { return vitals; }
+    @Override public Condition condition() { return condition; }
 
     @Override public Inventory inventory() { return inventory; }
 
@@ -29,8 +42,8 @@ final class FakeBody implements BodySense {
         return this;
     }
 
-    FakeBody vitals(Vitals v) {
-        vitals = v;
+    FakeBody condition(Condition c) {
+        condition = c;
         return this;
     }
 

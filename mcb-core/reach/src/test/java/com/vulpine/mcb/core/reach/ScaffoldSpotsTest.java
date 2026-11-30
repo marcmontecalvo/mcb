@@ -151,6 +151,25 @@ class ScaffoldSpotsTest {
     }
 
     @Test
+    void theGoalsOwnDistanceBoundsEverySearch() {
+        var target = new Cell(0, 64, 3);
+        var w = flat().set(target, STONE);
+        for (Cell c : spots(w).bridge(breakAt(target).within(2), FROM, Set.of())) {
+            assertTrue(c.distanceSquared(target) <= 12, c.toString());
+        }
+        assertTrue(spots(w).bridge(breakAt(target).within(2), FROM, Set.of()).size()
+            < spots(w).bridge(breakAt(target), FROM, Set.of()).size());
+        var tower = List.of(new Cell(0, 64, 0), new Cell(0, 65, 0));
+        assertEquals(2, spots(w).fromTower(breakAt(target), new Cell(0, 66, 0), tower, true, Set.of()));
+        assertEquals(0, spots(w).fromTower(breakAt(target).within(2), new Cell(0, 66, 0), tower, true, Set.of()));
+        var place = Goal.reachToPlace(new Cell(3, 65, 0), STONE);
+        assertTrue(spots(flat()).propFrom(ReachCheck.eyeAt(FROM), new Cell(3, 64, 0), STONE, place));
+        assertFalse(spots(flat()).propFrom(ReachCheck.eyeAt(FROM), new Cell(3, 64, 0), STONE, place.within(1.5)));
+        assertTrue(spots(flat()).prop(new Cell(3, 64, 0), STONE, place.within(1.5), FROM, 3).size()
+            < spots(flat()).prop(new Cell(3, 64, 0), STONE, place, FROM, 3).size());
+    }
+
+    @Test
     void propNeedsAPlaceGoal() {
         assertThrows(IllegalArgumentException.class,
             () -> spots(flat()).prop(new Cell(3, 64, 0), STONE, breakAt(new Cell(3, 65, 0)), FROM, 3));

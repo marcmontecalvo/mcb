@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Inventory;
+import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.List;
 import java.util.Map;
@@ -57,10 +58,9 @@ class NavigatorEditTest {
     }
 
     @Test
-    void stepRulesCarryThePolicyAndTheWalksOwnFootholdsAreProtected() {
+    void stepRulesCarryTheCallersRulesAndTheWalksOwnFootholdsAreProtected() {
         NavRig rig = walled(false);
-        rig.nav.policy(rig.nav.policy().withProtected(java.util.Set.of(new Cell(9, 64, 0))));
-        rig.run(rig.goTo(NavRig.standOn(8, 64, 0)), 600);
+        rig.run(rig.goTo(NavRig.standOn(8, 64, 0), WalkRules.OPEN.withProtected(java.util.Set.of(new Cell(9, 64, 0)))), 600);
         StepRules rules = rig.motor.steps.get(0).rules();
         assertTrue(rules.protectedCells().contains(new Cell(9, 64, 0)));
         assertTrue(rules.tickLimit() >= 20 && rules.tickLimit() <= 400);

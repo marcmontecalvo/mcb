@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.supply;
 
 import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.item.ItemFacts;
 import com.vulpine.mcb.core.job.ClaimTable;
 import com.vulpine.mcb.core.sim.SimWorld;
 import com.vulpine.mcb.core.sim.Simulation;

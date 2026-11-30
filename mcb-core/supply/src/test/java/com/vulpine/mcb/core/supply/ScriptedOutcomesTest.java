@@ -10,10 +10,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.body.Body.ContainerOp;
+import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.job.Task.Status;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -57,6 +59,32 @@ class ScriptedOutcomesTest {
         assertEquals(List.of(at(ContainerOp.WITHDRAW, FAR)), bot.ops());
         assertEquals(2, bot.calls("goTo").size());
         assertTrue(rig.ledger.reservations(clock.tick()).isEmpty());
+    }
+
+    @Test
+    void everyWalkOfTheJobCarriesTheRulesTheJobHasAtThatMoment() {
+        WalkRules first = WalkRules.OPEN.withProtected(Set.of(new Cell(3, 64, 3)));
+        WalkRules later = WalkRules.OPEN.withReserved(map(PLANKS, 4));
+        List<WalkRules> current = new ArrayList<>(List.of(first));
+        rig.ledger.walkRules(current::getFirst);
+        rig.known(NEAR, PLANKS, 100);
+        rig.known(FAR);
+
+        assertEquals(Status.DONE, clock.run(fetch(PLANKS, 64)));
+        current.set(0, later);
+        bot.give(ANDESITE, 10);
+        assertEquals(Status.DONE, clock.run(rig.ledger.stow(bot.body)));
+
+        assertEquals(List.of(first, later), bot.calls("goTo").stream().map(c -> c.args().get(1)).toList());
+    }
+
+    @Test
+    void aJobThatSaysNothingWalksUnderTheOpenRules() {
+        rig.known(NEAR, PLANKS, 100);
+
+        assertEquals(Status.DONE, clock.run(fetch(PLANKS, 64)));
+
+        assertEquals(WalkRules.OPEN, bot.calls("goTo").getFirst().args().get(1));
     }
 
     @Test

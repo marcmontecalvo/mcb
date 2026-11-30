@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.body;
 
 import java.util.Collections;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 
 /** The one {@link Action} implementation bodies hand out: RUNNING until settled once. */
@@ -10,6 +11,7 @@ public final class ActionHandle implements Action {
     private String reason = "";
     private String detail = "";
     private Map<String, Integer> items = Map.of();
+    private Optional<FurnaceState> furnace = Optional.empty();
 
     /** An action refused before it started (busy, bad request). */
     public static ActionHandle failed(String reason, String detail) {
@@ -25,6 +27,11 @@ public final class ActionHandle implements Action {
     public void done(String detail, Map<String, Integer> items) {
         settle(Status.DONE, "", detail);
         this.items = Collections.unmodifiableMap(new TreeMap<>(items));
+    }
+
+    public void done(String detail, FurnaceState furnace) {
+        settle(Status.DONE, "", detail);
+        this.furnace = Optional.of(furnace);
     }
 
     public void fail(String reason, String detail) {
@@ -43,4 +50,5 @@ public final class ActionHandle implements Action {
     @Override public String reason() { return reason; }
     @Override public String detail() { return detail; }
     @Override public Map<String, Integer> items() { return items; }
+    @Override public Optional<FurnaceState> furnace() { return furnace; }
 }

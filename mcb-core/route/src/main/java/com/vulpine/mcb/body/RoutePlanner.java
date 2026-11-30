@@ -60,6 +60,8 @@ public final class RoutePlanner {
     private Node start;  // advance() may snap a start inside a climbable cell to its cell
     private final Node goal;
     private final double radius;
+    /** The goal region's height band, or -1: the goal is a disk at one exact standing height. */
+    private int band = -1;
     private Double reach;
     private Set<Node> avoidStances = Set.of();
     private double hazardPenalty, mobCoefficient = 1, mobRadius;
@@ -80,6 +82,25 @@ public final class RoutePlanner {
     public RoutePlanner withMoves(boolean swim, boolean extra) { this.swim = swim; this.extra = extra; return this; }
     RoutePlanner withPlannerSwim(boolean plannerSwim) { this.plannerSwim = plannerSwim; return this; }
     public RoutePlanner withClimb(boolean climb) { this.climb = climb; return this; }
+    /**
+     * Makes the goal a region: any stance whose feet cell is within the radius of the goal cell (straight line) and
+     * at most height levels above or below it. The goal cell itself need not be a stance. One search finds the
+     * cheapest of them all.
+     */
+    public RoutePlanner withRegion(int height) {
+        if (height < 0) throw new IllegalArgumentException("region height < 0: " + height);
+        this.band = height; return this;
+    }
+    private boolean region() { return band >= 0; }
+    /** The lowest and highest standing heights that can be the goal's. */
+    private double goalLow() { return goal.y - Math.max(band, 0); }
+    private double goalHigh() { return goal.y + Math.max(band, 0); }
+    private static int feet(double y) { return (int) Math.floor(y + EPS); }
+    /** The cell at this offset from the goal's is one of the goal's. */
+    private boolean goalCell(int dx, int dy, int dz, double slack) {
+        if (!region()) return dy == 0 && Math.hypot(dx, dz) <= radius + slack;
+        return Math.abs(dy) <= band && dx * dx + dy * dy + dz * dz <= sq(radius + slack);
+    }
     RoutePlanner withInteraction(double reach) { this.reach = reach; return this; }
     RoutePlanner withAvoidStances(Set<Node> avoidStances) { this.avoidStances = Set.copyOf(avoidStances); return this; }
     public RoutePlanner withSurvival(double hazardPenalty, double mobCoefficient, double mobRadius, List<double[]> threats) {
@@ -206,12 +227,15 @@ public final class RoutePlanner {
         boolean noBreak = unknownPenalty == 0 && (edits == null || edits.breakCosts.isEmpty());
         var seen = new HashSet<Node>();
         var queue = new ArrayDeque<Node>();
-        for (int dx = -r; dx <= r; dx++) for (int dz = -r; dz <= r; dz++)
-            if (Math.hypot(dx, dz) <= radius) {
-                var seed = new Node(goal.x + dx, goal.y, goal.z + dz);
+        for (int dx = -r; dx <= r; dx++) for (int dz = -r; dz <= r; dz++) {
+            var heights = goalHeights(dx, dz);
+            if (heights == null) return false;
+            for (double h : heights) {
+                var seed = new Node(goal.x + dx, h, goal.z + dz);
                 if (isStart(seed)) return false;
                 if (seen.add(seed)) queue.add(seed);
             }
+        }
         while (!queue.isEmpty()) {
             Node p = queue.poll();
             for (int dx = -reachXZ; dx <= reachXZ; dx++) for (int dz = -reachXZ; dz <= reachXZ; dz++) {
@@ -235,8 +259,16 @@ public final class RoutePlanner {
         }
         return true;
     }
+    /** The heights in this column a goal stance could have; null when its fluid makes that unknowable here. */
+    private List<Double> goalHeights(int dx, int dz) {
+        if (!region()) return goalCell(dx, 0, dz, 0) ? List.of(goal.y) : List.of();
+        if (Math.hypot(dx, dz) > radius) return List.of();
+        var heights = potentialStances(goal.x + dx, goal.z + dz, goalLow(), goalHigh() + 1 - EPS);
+        if (heights != null) heights.removeIf(h -> !goalCell(dx, feet(h) - feet(goal.y), dz, 0));
+        return heights;
+    }
     /**
-     * A goal disk without a cell that has, or could be given, support at goal height is unreachable at any
+     * A goal without a cell that has, or could be given, support at goal height is unreachable at any
      * distance; searching it expands the whole node limit (run 20261117T015107803188Z: 64 capped plans at a
      * pond edge over protected air). Possible: unknown cells, fluid or a climbable at goal height, a support
      * top at goal height now, or with place/pillar/bridge an unprotected support cell that is empty or
@@ -244,29 +276,32 @@ public final class RoutePlanner {
      */
     private boolean noGoalStance() {
         if (reach != null || !integral(goal.y)) return false;
-        int r = (int) Math.ceil(radius), gy = (int) goal.y;
-        boolean canPlace = edits != null && (edits.allowPlace || edits.allowPillar || edits.allowBridge);
-        for (int dx = -r; dx <= r; dx++) for (int dz = -r; dz <= r; dz++) {
-            if (Math.hypot(dx, dz) > radius) continue;
-            int x = goal.x + dx, z = goal.z + dz;
-            if (isStart(new Node(x, goal.y, z))) return false;
-            for (int cy = gy - 2; cy <= gy + 1; cy++) if (cell(x, cy, z) == null) return false;
-            var below = cell(x, gy - 1, z);
-            // Swimming or wading at goal height, or a climbable to hang in: possible.
-            if (!dry(cell(x, gy, z)) || !dry(cell(x, gy + 1, z)) || climbable(cell(x, gy, z))) return false;
-            // A swimmer's stance is the cell over the water (surfaceNode), so with swimming on, water under the
-            // goal is a stance (wading-trapped plant_water goal, run 20261119T201738668398Z: unreachable, 0 nodes).
-            var node = new Node(x, goal.y, z);
-            if (swim && (surfaceNode(node) || (plannerSwim && flowingSurface(node)))) return false;
-            for (int cy = gy - 2; cy <= gy - 1; cy++)
-                for (var box : boxes(cell(x, cy, z)))
-                    if (Math.abs(cy + at(box, 4) - goal.y) < EPS && at(box, 0) < .8 - EPS && at(box, 3) > .2 + EPS
-                            && at(box, 2) < .8 - EPS && at(box, 5) > .2 + EPS && headroomOk(x, z, cy, goal.y)) return false;
-            if (canPlace && !edits.protectedCells.contains(key(x, gy - 1, z))
-                    && (below == null || boxes(below).isEmpty() || edits.breakCosts.containsKey(below.get("block")))
-                    && headroomOk(x, z, gy - 1, goal.y)) return false;
-        }
+        int r = (int) Math.ceil(radius), h = Math.max(band, 0);
+        for (int dx = -r; dx <= r; dx++) for (int dz = -r; dz <= r; dz++) for (int dy = -h; dy <= h; dy++)
+            if (goalCell(dx, dy, dz, 0) && mayStand(goal.x + dx, (int) goal.y + dy, goal.z + dz)) return false;
         return true;
+    }
+    private boolean mayStand(int x, int gy, int z) {
+        var node = new Node(x, gy, z);
+        if (isStart(node)) return true;
+        for (int cy = gy - 2; cy <= gy + 1; cy++) if (cell(x, cy, z) == null) return true;
+        var below = cell(x, gy - 1, z);
+        // Swimming or wading at goal height, or a climbable to hang in: possible.
+        if (!dry(cell(x, gy, z)) || !dry(cell(x, gy + 1, z)) || climbable(cell(x, gy, z))) return true;
+        // A swimmer's stance is the cell over the water (surfaceNode), so with swimming on, water under the
+        // goal is a stance (wading-trapped plant_water goal, run 20261119T201738668398Z: unreachable, 0 nodes).
+        if (swim && (surfaceNode(node) || (plannerSwim && flowingSurface(node)))) return true;
+        // A region's stances are cells, so a top part way up the cell (a slab, a carpet) counts too.
+        for (int cy = gy - 2; cy <= (region() ? gy : gy - 1); cy++)
+            for (var box : boxes(cell(x, cy, z))) {
+                double top = cy + at(box, 4);
+                if ((region() ? feet(top) == gy : Math.abs(top - gy) < EPS) && at(box, 0) < .8 - EPS && at(box, 3) > .2 + EPS
+                        && at(box, 2) < .8 - EPS && at(box, 5) > .2 + EPS && headroomOk(x, z, cy, top)) return true;
+            }
+        boolean canPlace = edits != null && (edits.allowPlace || edits.allowPillar || edits.allowBridge);
+        return canPlace && !edits.protectedCells.contains(key(x, gy - 1, z))
+                && (below == null || boxes(below).isEmpty() || edits.breakCosts.containsKey(below.get("block")))
+                && headroomOk(x, z, gy - 1, gy);
     }
     /** The start's column and height, or the cell it hangs in. */
     private boolean isStart(Node n) {
@@ -405,6 +440,10 @@ public final class RoutePlanner {
     }
     private double vertical(Node node, boolean exitEstimate, boolean buried) {
         double rise = goal.y - node.y;
+        if (region()) {
+            rise = goal.y - feet(node.y);
+            rise = Math.copySign(Math.max(0, Math.abs(rise) - band), rise);
+        }
         if (reach != null) {
             rise -= 1.12;
             rise = Math.copySign(Math.max(0, Math.abs(rise) - reach), rise);
@@ -441,7 +480,7 @@ public final class RoutePlanner {
     /** Known solid non-foliage cover over the node with no known air above it, below goal height. */
     private boolean buried(Node node) {
         boolean covered = false;
-        for (int y = (int) Math.floor(node.y) + 2; y < Math.floor(goal.y); y++) {
+        for (int y = (int) Math.floor(node.y) + 2; y < Math.floor(goalLow()); y++) {
             var cell = cell(node.x, y, node.z);
             if (cell == null) continue;
             if (!boxes(cell).isEmpty() && !foliage(cell)) covered = true;
@@ -496,12 +535,16 @@ public final class RoutePlanner {
         return new Result(status, route, expanded, cost, steps);
     }
 
-    // Goal: horizontal disk of the radius at exact standing height.
+    // Goal: horizontal disk of the radius at exact standing height, or a region of cells (withRegion).
     double distance(Node node) {
         if (reach != null) {
             if (!avoidStances.contains(node) && interacts(node)) return 0;
             return Math.max(1e-9, Math.sqrt(sq(node.x - goal.x) + sq(node.y + 1.12 - goal.y)
                     + sq(node.z - goal.z)) - reach);
+        }
+        if (region()) {
+            int dx = node.x - goal.x, dy = feet(node.y) - feet(goal.y), dz = node.z - goal.z;
+            return goalCell(dx, dy, dz, 0) ? 0 : Math.max(1e-9, Math.max(Math.hypot(dx, dz) - radius, Math.abs(dy) - band));
         }
         return Math.max(Math.max(0, Math.hypot(node.x - goal.x, node.z - goal.z) - radius), Math.abs(node.y - goal.y));
     }
@@ -612,7 +655,7 @@ public final class RoutePlanner {
 
     private boolean riseAware() {
         return ticks && reach == null && edits != null && (edits.allowPlace || edits.allowPillar)
-                && (goal.y > start.y + 1 || (goal.y > start.y + EPS && !naturalSupport(goal.x, (int) Math.floor(goal.y + EPS), goal.z)));
+                && (goalLow() > start.y + 1 || (goalLow() > start.y + EPS && !naturalSupport(goal.x, feet(goalLow()), goal.z)));
     }
     private boolean gapAware() {
         return ticks && reach == null && edits != null && (edits.allowPlace || edits.allowBridge) && integral(goal.y);
@@ -620,7 +663,7 @@ public final class RoutePlanner {
     private boolean dropAware() {
         return ticks && reach == null && extra && edits != null && edits.allowPlace
                 && edits.scaffoldSupply >= SCAFFOLD_DROP_CRANE + 2
-                && edits.placeBudget >= SCAFFOLD_DROP_CRANE + 2 && goal.y < start.y - maxDrop;
+                && edits.placeBudget >= SCAFFOLD_DROP_CRANE + 2 && goalHigh() < start.y - maxDrop;
     }
     private boolean riseFieldAware() {
         if (gapOn == null) gapOn = riseAware() || dropAware() || (gapAware() && linePlaces() > 0);
@@ -635,7 +678,8 @@ public final class RoutePlanner {
                 || !boxes(feet).isEmpty() || climbable(feet) || !dry(feet);
     }
     private int linePlaces() {
-        int gy = (int) Math.floor(goal.y + EPS), steps = Math.max(Math.abs(goal.x - start.x), Math.abs(goal.z - start.z));
+        // The line runs at the goal's level, in a region's band at the one nearest the start.
+        int gy = Math.clamp(feet(start.y), feet(goalLow()), feet(goalHigh())), steps = Math.max(Math.abs(goal.x - start.x), Math.abs(goal.z - start.z));
         int count = 0, lx = start.x, lz = start.z;
         for (int t = 1; t <= steps; t++) {
             int x = (int) Math.round(start.x + (goal.x - start.x) * (double) t / steps);
@@ -698,20 +742,20 @@ public final class RoutePlanner {
     }
     private void riseFieldInit() {
         riseQueue = new PriorityQueue<>((a, b) -> Double.compare(a[0], b[0]));
-        int sy = (int) Math.floor(start.y + EPS), gy = (int) Math.floor(goal.y + EPS);
+        int sy = feet(start.y), gy = feet(goal.y), h = Math.max(band, 0);
         riseX0 = Math.min(start.x, goal.x) - RISE_MARGIN_H; riseX1 = Math.max(start.x, goal.x) + RISE_MARGIN_H;
         riseZ0 = Math.min(start.z, goal.z) - RISE_MARGIN_H; riseZ1 = Math.max(start.z, goal.z) + RISE_MARGIN_H;
-        riseY0 = Math.min(sy, gy) - RISE_MARGIN_V; riseY1 = Math.max(sy, gy) + RISE_MARGIN_V;
+        riseY0 = Math.min(sy, gy - h) - RISE_MARGIN_V; riseY1 = Math.max(sy, gy + h) + RISE_MARGIN_V;
         int r = (int) Math.ceil(radius);
-        for (int dx = -r; dx <= r; dx++) for (int dz = -r; dz <= r; dz++) {
-            if (Math.hypot(dx, dz) > radius + EPS) continue;
-            int x = goal.x + dx, z = goal.z + dz;
-            if (x < riseX0 || x > riseX1 || z < riseZ0 || z > riseZ1 || gy < riseY0 || gy > riseY1) continue;
-            if (!risePassable(x, gy, z)) continue;
-            long k = key(x, gy, z);
+        for (int dx = -r; dx <= r; dx++) for (int dz = -r; dz <= r; dz++) for (int dy = -h; dy <= h; dy++) {
+            if (!goalCell(dx, dy, dz, EPS)) continue;
+            int x = goal.x + dx, y = gy + dy, z = goal.z + dz;
+            if (x < riseX0 || x > riseX1 || z < riseZ0 || z > riseZ1) continue;
+            if (!risePassable(x, y, z)) continue;
+            long k = key(x, y, z);
             riseTentative.put(k, 0.0);
             riseEditCount.put(k, 0);
-            riseQueue.add(new double[]{0, x, gy, z});
+            riseQueue.add(new double[]{0, x, y, z});
         }
     }
     private void riseRelax(int cx, int cy, int cz, double total, int editCount) {
@@ -972,11 +1016,11 @@ public final class RoutePlanner {
         fieldX0 = Math.min(start.x, goal.x) - mh; fieldX1 = Math.max(start.x, goal.x) + mh;
         fieldZ0 = Math.min(start.z, goal.z) - mh; fieldZ1 = Math.max(start.z, goal.z) + mh;
         int sy = (int) Math.floor(start.y), gy = (int) Math.floor(goal.y);
-        fieldY0 = Math.min(sy, gy) - mv; fieldY1 = Math.max(sy, gy) + mv;
-        // Goal stances: the radius disk at goal height, or (interaction goals) stances with unobstructed sight in reach.
-        int r = (int) Math.ceil(reach != null ? reach + 1 : radius), ry = reach != null ? r + 2 : 0;
+        fieldY0 = Math.min(sy, (int) Math.floor(goalLow())) - mv; fieldY1 = Math.max(sy, (int) Math.floor(goalHigh())) + mv;
+        // Goal stances: the goal's cells, or (interaction goals) stances with unobstructed sight in reach.
+        int r = (int) Math.ceil(reach != null ? reach + 1 : radius), ry = reach != null ? r + 2 : Math.max(band, 0);
         for (int dx = -r; dx <= r; dx++) for (int dz = -r; dz <= r; dz++) for (int dy = -ry; dy <= ry; dy++) {
-            if (reach != null ? Math.sqrt(dx * dx + sq(dy + 1.62 - .5) + dz * dz) > reach + 1 : Math.hypot(dx, dz) > radius) continue;
+            if (reach != null ? Math.sqrt(dx * dx + sq(dy + 1.62 - .5) + dz * dz) > reach + 1 : !goalCell(dx, dy, dz, 0)) continue;
             int x = goal.x + dx, y = gy + dy, z = goal.z + dz;
             if (x < fieldX0 || x > fieldX1 || z < fieldZ0 || z > fieldZ1 || y < fieldY0 || y > fieldY1) continue;
             if (reach != null && !losClearForField(x, y, z)) continue;
@@ -1063,10 +1107,12 @@ public final class RoutePlanner {
     /** Outside the field: straight-line walk plus the cheapest break for each known breakable solid on the line. */
     private double lineEstimate(Node node) {
         double cheapest = edits.breakCosts.values().stream().mapToDouble(Double::doubleValue).min().orElse(0);
-        double dx = goal.x - node.x, dy = goal.y - node.y, dz = goal.z - node.z;
+        double dx = goal.x - node.x, dy = Math.clamp(node.y, goalLow(), goalHigh()) - node.y, dz = goal.z - node.z;
         int n = (int) Math.ceil(Math.max(Math.abs(dx), Math.max(Math.abs(dy), Math.abs(dz))));
         int solid = 0;
         for (int i = 1; i <= n; i++) {
+            // Inside a region's radius the goal may already be met: nothing past its edge needs breaking.
+            if (region() && Math.hypot(dx, dz) * (n - i) / n < radius) break;
             var c = baseCell((int) Math.floor(node.x + .5 + dx * i / n), (int) Math.floor(node.y + dy * i / n),
                     (int) Math.floor(node.z + .5 + dz * i / n));
             if (fullDry(c) && edits.breakCosts.containsKey(c.get("block"))) solid++;
@@ -1080,8 +1126,8 @@ public final class RoutePlanner {
     }
     private int coverTop(int x, int z) {
         return coverTops.computeIfAbsent(((long) x << 32) ^ (z & 0xFFFFFFFFL), k -> {
-            int top = Math.max(fieldY1, (int) Math.floor(Math.max(start.y, goal.y))) + COVER_SCAN;
-            int bottom = Math.min(fieldY0, (int) Math.floor(Math.min(start.y, goal.y))) - COVER_SCAN;
+            int top = Math.max(fieldY1, (int) Math.floor(Math.max(start.y, goalHigh()))) + COVER_SCAN;
+            int bottom = Math.min(fieldY0, (int) Math.floor(Math.min(start.y, goalLow()))) - COVER_SCAN;
             for (int cy = top; cy >= bottom; cy--) {
                 var c = baseCell(x, cy, z);
                 if (c != null && !boxes(c).isEmpty() && !foliage(c)) return cy;

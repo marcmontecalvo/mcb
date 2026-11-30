@@ -5,6 +5,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.SortedMap;
+import java.util.TreeMap;
 
 /**
  * Short claims that keep bodies off each other's toes. A claim lives while tick < expiry; the
@@ -72,6 +74,15 @@ public final class ClaimTable {
             .map(Map.Entry::getKey)
             .sorted()
             .toList();
+    }
+
+    /** Every live claim of one kind and who holds it, sorted by key. */
+    public SortedMap<ClaimKey, String> ofKind(String kind, long tick) {
+        SortedMap<ClaimKey, String> out = new TreeMap<>();
+        claims.forEach((key, c) -> {
+            if (c.live(tick) && key.kind().equals(kind)) out.put(key, c.owner);
+        });
+        return out;
     }
 
     /** Drops expired entries (they already block nobody; this only bounds memory). */

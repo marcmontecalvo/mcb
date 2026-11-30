@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.reach;
 
+import com.vulpine.mcb.core.item.ItemIds;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
@@ -17,7 +18,6 @@ final class PlaceSearch {
     private static final List<Face> PLACE_ORDER = List.of(Face.DOWN, Face.NORTH, Face.EAST, Face.SOUTH, Face.WEST, Face.UP);
     private static final List<Face> SIDES = List.of(Face.NORTH, Face.SOUTH, Face.EAST, Face.WEST);
     private static final List<Face> HORIZONTAL = List.of(Face.NORTH, Face.EAST, Face.SOUTH, Face.WEST);
-    private static final String SCAFFOLDING = "minecraft:scaffolding";
     private static final String AIR = "minecraft:air";
     /** ScaffoldingBlockItem walks at most this many cells sideways along a run. */
     private static final int SCAFFOLD_SIDEWAYS = 7;
@@ -49,7 +49,7 @@ final class PlaceSearch {
         if (isDoubleSlab(wanted)) return doubleSlab(eye, target, wanted, occupant, allowed);
         if (!world.blocks().replaceable(occupant)) return Verdict.no("occupied");
         if (world.blocks().item(state) == null) return Verdict.no("unplaceable");
-        boolean scaffolding = wanted.name().equals(SCAFFOLDING);
+        boolean scaffolding = wanted.name().equals(ItemIds.SCAFFOLDING);
         // BodyBuild punches out a dry, instantly broken occupant (grass, flowers) first: it hides nothing.
         ReachWorld sight = world.blocks().sweptOnPlace(occupant) ? world.with(Map.of(target, AIR)) : world;
         boolean[] unknown = {false};
@@ -108,7 +108,7 @@ final class PlaceSearch {
     }
 
     private static boolean isScaffolding(String state) {
-        return state != null && BlockState.name(state).equals(SCAFFOLDING);
+        return state != null && BlockState.name(state).equals(ItemIds.SCAFFOLDING);
     }
 
     /** BodyBuild.hits and the item test: the first click, in executor order, that {@code accepts}. */

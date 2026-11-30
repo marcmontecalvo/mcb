@@ -2,7 +2,12 @@ package com.vulpine.mcb.core.sim;
 
 import com.vulpine.mcb.core.body.ActionHandle;
 import com.vulpine.mcb.core.body.Body.ContainerOp;
+import com.vulpine.mcb.core.body.FurnaceOrder;
+import com.vulpine.mcb.core.body.FurnaceState;
 import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.item.ItemIds;
+import com.vulpine.mcb.core.item.Recipe;
+import com.vulpine.mcb.core.item.RecipeTable;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.Map;
@@ -12,7 +17,7 @@ import java.util.TreeMap;
 
 /**
  * The actions of a {@link SimBody} that settle inside the call (the measured cost is 0 ticks):
- * place, use, container, craft and equip. Each returns an already settled handle; every check
+ * place, use, container, furnace, craft and equip. Each returns an already settled handle; every check
  * reads the world at call time, in the order the real body checks them.
  */
 final class BodyOps {
@@ -22,11 +27,8 @@ final class BodyOps {
     private static final Set<String> REPLACEABLE = Set.of(
         "minecraft:water", "minecraft:short_grass", "minecraft:tall_grass", "minecraft:fern", "minecraft:dead_bush",
         "minecraft:vine");
+    private static final Set<Recipe.Station> HAND_CRAFTED = Set.of(Recipe.Station.INVENTORY, Recipe.Station.CRAFTING_TABLE);
     private static final int[][] FACES = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
-
-    static String ns(String item) {
-        return item.indexOf(':') < 0 ? "minecraft:" + item : item;
-    }
 
     static ActionHandle place(SimBody b, Cell c, String requested) {
         String state;
@@ -53,7 +55,7 @@ final class BodyOps {
     static ActionHandle use(SimBody b, Cell c, String requestedItem) {
         String why = reach(b, c, Goal.Purpose.USE);
         if (why != null) return b.refuse(why, "cannot use " + c.text());
-        String item = requestedItem == null ? null : ns(requestedItem);
+        String item = requestedItem == null ? null : ItemIds.namespaced(requestedItem);
         if (item != null && b.items().count(item) < 1) return b.refuse(SimReasons.MISSING_ITEM, "no " + item + " to use");
         SimWorld world = b.sim().world();
         String state = world.state(c);
@@ -90,13 +92,64 @@ final class BodyOps {
         return b.completed(op.name().toLowerCase() + " " + wanted + " at " + c.text(), chest.contents());
     }
 
+    static ActionHandle furnace(SimBody b, Cell c, FurnaceOrder order) {
+        Optional<SimFurnace> found = b.sim().world().furnace(c);
+        if (found.isEmpty()) return b.refuse(SimReasons.NOT_A_FURNACE, "no furnace at " + c.text());
+        String why = reach(b, c, Goal.Purpose.USE);
+        if (why != null) return b.refuse(why, "cannot reach the furnace at " + c.text());
+        SimFurnace furnace = found.get();
+        String no = switch (order.kind()) {
+            case PEEK -> null;
+            case LOAD -> load(b, furnace, order);
+            case FUEL -> fuel(b, furnace, order);
+            case TAKE -> take(b, furnace);
+        };
+        if (no != null) return b.refuse(no, order + " at " + c.text());
+        return b.completed(order.kind().name().toLowerCase() + " at " + c.text(), furnace.state());
+    }
+
+    /** The reason nothing was loaded, or null. */
+    private static String load(SimBody b, SimFurnace furnace, FurnaceOrder order) {
+        String item = ItemIds.namespaced(order.item());
+        int carried = b.items().count(item);
+        if (carried == 0) return SimReasons.MISSING_INPUT;
+        if (!furnace.smelts(item)) return SimReasons.NOT_SMELTABLE;
+        return moveIn(b, item, furnace.load(item, Math.min(order.count(), carried)));
+    }
+
+    /** The reason no fuel went in, or null. */
+    private static String fuel(SimBody b, SimFurnace furnace, FurnaceOrder order) {
+        String item = ItemIds.namespaced(order.item());
+        int carried = b.items().count(item);
+        if (carried == 0) return SimReasons.MISSING_FUEL;
+        if (!furnace.burns(item)) return SimReasons.NOT_FUEL;
+        return moveIn(b, item, furnace.fuel(item, Math.min(order.count(), carried)));
+    }
+
+    private static String moveIn(SimBody b, String item, int moved) {
+        if (moved < 0) return SimReasons.SLOT_OCCUPIED;
+        b.items().remove(item, moved);
+        return null;
+    }
+
+    private static String take(SimBody b, SimFurnace furnace) {
+        FurnaceState.Slot output = furnace.state().output();
+        if (output.empty()) return null;
+        int fitted = b.items().add(output.item(), output.count());
+        if (fitted == 0) return SimReasons.INVENTORY_FULL;
+        furnace.take(fitted);
+        return null;
+    }
+
     static ActionHandle craft(SimBody b, String requested, int times, Cell table) {
         if (times < 1) throw new IllegalArgumentException("times must be positive: " + times);
-        Recipes.Recipe recipe = Recipes.find(requested);
-        if (recipe == null) return b.refuse(SimReasons.UNKNOWN_RECIPE, "no recipe for " + requested);
-        if (recipe.table()) {
+        Recipe recipe = RecipeTable.vanilla().get(ItemIds.namespaced(requested));
+        if (recipe == null || !HAND_CRAFTED.contains(recipe.station())) {
+            return b.refuse(SimReasons.UNKNOWN_RECIPE, "no crafting recipe " + requested);
+        }
+        if (recipe.station() == Recipe.Station.CRAFTING_TABLE) {
             String at = table == null ? null : b.sim().world().state(table);
-            if (at == null || !BlockState.name(at).equals("minecraft:crafting_table")) {
+            if (at == null || !BlockState.name(at).equals(ItemIds.CRAFTING_TABLE)) {
                 return b.refuse(SimReasons.NOT_A_TABLE, recipe.output() + " needs a crafting table");
             }
             String why = reach(b, table, Goal.Purpose.USE);
@@ -114,7 +167,7 @@ final class BodyOps {
     }
 
     static ActionHandle equip(SimBody b, String requested) {
-        String item = ns(requested);
+        String item = ItemIds.namespaced(requested);
         if (b.items().count(item) < 1) return b.refuse(SimReasons.MISSING_ITEM, "no " + item + " to hold");
         b.hold(item);
         return b.completed("holding " + item);
@@ -166,7 +219,7 @@ final class BodyOps {
     private static Map<String, Integer> positive(Map<String, Integer> requested) {
         Map<String, Integer> out = new TreeMap<>();
         requested.forEach((item, n) -> {
-            if (n > 0) out.put(ns(item), n);
+            if (n > 0) out.put(ItemIds.namespaced(item), n);
         });
         return out;
     }

@@ -3,6 +3,7 @@ package com.vulpine.mcb.core.supply;
 import com.vulpine.mcb.core.body.Body.ContainerOp;
 import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.body.Pose;
+import com.vulpine.mcb.core.item.ItemFacts;
 import com.vulpine.mcb.core.supply.SupplyLedger.Container;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;

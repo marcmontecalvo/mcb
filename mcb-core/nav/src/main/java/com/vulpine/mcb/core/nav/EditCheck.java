@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.nav;
 
 import com.vulpine.mcb.body.RoutePlanner;
 import com.vulpine.mcb.body.RouteGeometry;
+import com.vulpine.mcb.core.item.ItemIds;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.HashSet;
 import java.util.List;
@@ -12,7 +13,6 @@ import java.util.Set;
 final class EditCheck {
     static final String BEYOND_PLAN = "edit_beyond_plan";
     static final String NOT_CONFIRMED = "edit_not_confirmed";
-    private static final String SCAFFOLDING = "minecraft:scaffolding";
 
     private EditCheck() { }
 
@@ -47,6 +47,6 @@ final class EditCheck {
 
     private static boolean scaffolding(RouteGeometry.Reader facts, Cell c) {
         Map<String, Object> f = facts.cell(c.x(), c.y(), c.z());
-        return f != null && SCAFFOLDING.equals(f.get("block"));
+        return f != null && ItemIds.SCAFFOLDING.equals(f.get("block"));
     }
 }

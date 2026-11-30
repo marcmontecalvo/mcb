@@ -168,7 +168,7 @@ final class StageBench {
         Map<Cell, String> out = new TreeMap<>();
         Map<Cell, Deferrals.Deferral> deferred = new LinkedHashMap<>();
         for (Map<String, Object> d : job.crew().deferrals.snapshot(job.now())) {
-            Cell c = Crew.parse((String) d.get("cell"));
+            Cell c = Cell.parse((String) d.get("cell"));
             deferred.put(c, new Deferrals.Deferral(c, (String) d.get("reason"), 0, 0));
         }
         BuildBoard board = job.board();

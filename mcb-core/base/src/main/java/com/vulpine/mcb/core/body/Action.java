@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.body;
 
 import java.util.Map;
+import java.util.Optional;
 
 /** Handle of one body action, polled each tick until it settles. */
 public interface Action {
@@ -26,5 +27,10 @@ public interface Action {
      */
     default Map<String, Integer> items() {
         return Map.of();
+    }
+
+    /** For a furnace action that is DONE, what the furnace held after it; empty otherwise. */
+    default Optional<FurnaceState> furnace() {
+        return Optional.empty();
     }
 }
