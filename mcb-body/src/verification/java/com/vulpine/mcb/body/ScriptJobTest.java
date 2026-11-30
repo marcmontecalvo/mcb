@@ -3,9 +3,15 @@ package com.vulpine.mcb.body;
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.ActionHandle;
 import com.vulpine.mcb.core.body.Body;
+import com.vulpine.mcb.core.body.FurnaceOrder;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.body.Pose;
+import com.vulpine.mcb.core.body.Vitals;
+import com.vulpine.mcb.core.body.WalkRules;
+import com.vulpine.mcb.core.job.JobContext;
+import com.vulpine.mcb.core.job.JobHub;
+import com.vulpine.mcb.core.job.JobRequest;
 import com.vulpine.mcb.core.job.JobStatus;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
@@ -51,24 +57,28 @@ public final class ScriptJobTest {
         @Override public String id() { return id; }
         @Override public Pose pose() { return new Pose(0, 0, 0, 0, 0, true); }
         @Override public Inventory inventory() { return Inventory.empty(36); }
+        @Override public Vitals vitals() { return Vitals.FULL; }
         @Override public boolean busy() { return false; }
-        @Override public Action goTo(Goal goal) { return act("goTo"); }
-        @Override public Action breakBlock(Cell c) { return act("break"); }
+        @Override public Action goTo(Goal goal, WalkRules rules) { return act("goTo"); }
+        @Override public Action breakBlock(Cell c, String tool) { return act("break"); }
         @Override public Action placeBlock(Cell c, String state) { return act("place"); }
         @Override public Action useBlock(Cell c, String item) { return act("use"); }
         @Override public Action container(Cell c, ContainerOp op, Map<String, Integer> items) { return act("peek"); }
         @Override public Action craft(String recipe, int times, Cell table) { return act("craft"); }
+        @Override public Action furnace(Cell c, FurnaceOrder order) { return act("furnace"); }
         @Override public Action equip(String item) { return act("equip"); }
-        @Override public Action eat() { return act("eat"); }
+        @Override public Action eat(String item) { return act("eat"); }
         @Override public void cancel() { cancels++; }
     }
 
     /** A context recording the watch a job asks for. */
-    static final class FakeContext implements JobFactory.Context {
+    static final class FakeContext implements JobContext {
+        final JobHub hub = new JobHub();
         Box box;
         WorldChanges feed;
         int watches;
         @Override public WorldView world() { return c -> "minecraft:air"; }
+        @Override public JobHub hub() { return hub; }
         @Override public void watch(Box b, WorldChanges changes) { box = b; feed = changes; watches++; }
     }
 
@@ -81,7 +91,7 @@ public final class ScriptJobTest {
     }
 
     private static ScriptJob create(Map<String, Object> payload, FakeContext ctx) {
-        return ScriptJob.create(new JobFactory.Request("j", "script", payload, ctx));
+        return ScriptJob.create(new JobRequest("j", "script", payload), ctx);
     }
 
     private static Map<String, Object> steps(Object... bodyAndSteps) {
@@ -96,7 +106,7 @@ public final class ScriptJobTest {
     }
 
     private static void bad(Map<String, Object> payload, String field) {
-        JobPayloadTest.bad(() -> create(payload, new FakeContext()), field);
+        BadRequest.expect(() -> create(payload, new FakeContext()), field);
     }
 
     public static void main(String[] args) {

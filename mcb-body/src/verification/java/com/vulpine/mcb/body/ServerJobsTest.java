@@ -3,9 +3,13 @@ package com.vulpine.mcb.body;
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import com.vulpine.mcb.core.body.Body;
+import com.vulpine.mcb.core.job.Job;
+import com.vulpine.mcb.core.job.JobHub;
+import com.vulpine.mcb.core.job.JobStatus;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldChanges;
+import com.vulpine.mcb.core.world.WorldFeed;
 import com.vulpine.mcb.core.world.WorldView;
 
 import java.util.ArrayList;
@@ -14,7 +18,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** The server's job ops, events, watches and snapshots over fake ports (and the JobKinds registry). */
+/** The server's job ops, events and published snapshots over fake ports and the real job hub. */
 public final class ServerJobsTest {
     private static int checks;
     private static void check(boolean yes, String label) { checks++; if (!yes) throw new AssertionError(label); }
@@ -26,23 +30,51 @@ public final class ServerJobsTest {
     private static int opened, closed;
     private static long seq;
 
-    private static final class Watch implements AutoCloseable {
+    private static final class Watch implements WorldFeed.Watch {
         boolean shut;
         @Override public void close() { if (!shut) { shut = true; closed++; } }
     }
 
-    private static ServerJobs server(JobKinds kinds) {
+    private record Feed() implements WorldFeed {
+        @Override public WorldView world() { return c -> "minecraft:air"; }
+        @Override public Watch watch(Box box, WorldChanges changes) { opened++; return new ServerJobsTest.Watch(); }
+    }
+
+    /** A job with a status to set that throws from its tick when told to. */
+    private static final class Plain implements Job {
+        final String id;
+        JobStatus status = JobStatus.RUNNING;
+        boolean breaks;
+        long ticks;
+        Plain(String id) { this.id = id; }
+        @Override public String id() { return id; }
+        @Override public String kind() { return "plain"; }
+        @Override public void join(Body body) { }
+        @Override public void leave(String bodyId) { }
+        @Override public void tick(long tick) { ticks++; if (breaks) throw new IllegalStateException("broken tick"); }
+        @Override public void cancel(String why) { status = JobStatus.CANCELLED; }
+        @Override public JobStatus status() { return status; }
+        @Override public Map<String, Object> snapshot() { return Map.of("ticks", ticks); }
+    }
+
+    private static JobHub hub() {
+        var hub = new JobHub();
+        hub.register("script", ScriptJob::create);
+        return hub;
+    }
+
+    private static ServerJobs server(JobHub hub) {
         for (String id : List.of("a", "b", "c")) BODIES.put(id, new ScriptJobTest.FakeBody(id));
         ServerJobs.Bodies bodies = id -> {
             var body = BODIES.get(id);
             if (body == null) throw new IllegalStateException("unknown_body: " + id);
             return body;
         };
-        ServerJobs.Worlds worlds = new ServerJobs.Worlds() {
-            @Override public WorldView view(String dimension) { return c -> "minecraft:air"; }
-            @Override public AutoCloseable watch(String dimension, Box box, WorldChanges changes) { opened++; return new Watch(); }
+        ServerJobs.Worlds worlds = dimension -> {
+            if ("nowhere".equals(dimension)) throw new IllegalArgumentException("unknown_dimension: nowhere");
+            return new Feed();
         };
-        return new ServerJobs("launch-1", kinds, bodies, worlds, (type, data) -> { EVENT_TYPES.add(type); EVENT_DATA.add(data); });
+        return new ServerJobs("launch-1", hub, bodies, worlds, (type, data) -> { EVENT_TYPES.add(type); EVENT_DATA.add(data); });
     }
 
     private static void op(ServerJobs s, String op, Object... kv) {
@@ -73,20 +105,12 @@ public final class ServerJobsTest {
     private static int bodyCount(ServerJobs s, String id) { return snapshot(s, id).getAsJsonArray("bodies").size(); }
 
     public static void main(String[] args) {
-        // JobKinds.
-        var kinds = JobKinds.defaults();
-        check(kinds.names().equals(java.util.Set.of("script")), "script is the default kind");
-        check(kinds.factory("script") != null, "factory for a known kind");
-        try { kinds.factory("nope"); check(false, "unknown kind"); }
-        catch (IllegalArgumentException e) { check(e.getMessage().equals("unknown_kind: nope"), "unknown_kind message"); }
-        try { kinds.register("script", r -> null); check(false, "double register"); }
-        catch (IllegalStateException e) { check(e.getMessage().contains("registered twice"), "a kind registers once"); }
-
-        kinds.register("boom", r -> {
-            r.context().watch(Box.of(new Cell(0, 0, 0), new Cell(1, 1, 1)), (c, o, n) -> { });
+        var hub = hub();
+        hub.register("boom", (r, c) -> {
+            c.watch(Box.of(new Cell(0, 0, 0), new Cell(1, 1, 1)), (cell, o, n) -> { });
             throw new IllegalArgumentException("bad_request: boom");
         });
-        var s = server(kinds);
+        var s = server(hub);
         check(ServerJobs.handles("job_start") && !ServerJobs.handles("goto"), "handles names the job ops");
         check(s.snapshotJson("none") == null && index(s, "running").isEmpty(), "empty server");
         check(GSON.fromJson(s.indexJson(), JsonObject.class).get("launch_id").getAsString().equals("launch-1"),
@@ -108,6 +132,7 @@ public final class ServerJobsTest {
         op(s, "job_start", "job_id", "j2", "kind", "nope"); failed("job_start", "unknown_kind");
         op(s, "job_start", "job_id", "j2", "kind", "script", "bodies", List.of("zz")); failed("job_start", "unknown_body");
         op(s, "job_start", "job_id", "j2", "kind", "script", "bodies", List.of("a")); failed("job_start", "body_in_job");
+        op(s, "job_start", "job_id", "j2", "kind", "script", "dimension", "nowhere"); failed("job_start", "unknown_dimension");
         op(s, "job_start", "job_id", "j2", "kind", "script", "hold", "x"); failed("job_start", "bad_request");
         check(reply().get("detail").equals("hold") && reply().get("job_id").equals("j2"), "bad_request names the field");
         op(s, "job_start", "kind", "script"); failed("job_start", "bad_request");
@@ -171,9 +196,12 @@ public final class ServerJobsTest {
         check(snapshot(s, "j5").get("status").getAsString().equals("CANCELLED") && snapshot(s, "j6").get("status").getAsString().equals("CANCELLED"), "close cancels running jobs");
         check(closed == c1 + 1 && index(s, "running").isEmpty(), "close closes the watches");
 
-        // KEEP_FINISHED eviction.
-        var s2 = server(JobKinds.defaults());
-        int total = ServerJobs.KEEP_FINISHED + 6;
+        brokenJob();
+        overAtOnce();
+
+        // Retention is the hub's: what it forgets is not served.
+        var s2 = server(hub());
+        int total = JobHub.KEEP_FINISHED + 6;
         for (int i = 0; i < total; i++) {
             op(s2, "job_start", "job_id", "k" + i, "kind", "script", "hold", true);
             op(s2, "job_cancel", "job_id", "k" + i);
@@ -181,8 +209,54 @@ public final class ServerJobsTest {
         check(s2.snapshotJson("k0") == null && s2.snapshotJson("k5") == null, "the oldest finished snapshots are evicted");
         check(s2.snapshotJson("k6") != null && s2.snapshotJson("k" + (total - 1)) != null, "the newest are kept");
         var finished = index(s2, "finished");
-        check(finished.size() == ServerJobs.KEEP_FINISHED && finished.get(0).equals("k6"), "the index lists the kept ones in order");
+        check(finished.size() == JobHub.KEEP_FINISHED && finished.get(0).equals("k6"), "the index lists the kept ones in order");
 
         System.out.println("ServerJobsTest ok (" + checks + " checks)");
+    }
+
+    /** A job whose tick throws is served as failed with its error; the job beside it keeps running. */
+    private static void brokenJob() {
+        var hub = hub();
+        var made = new HashMap<String, Plain>();
+        hub.register("plain", (r, c) -> {
+            c.watch(Box.of(new Cell(0, 0, 0), new Cell(1, 1, 1)), (cell, o, n) -> { });
+            var job = new Plain(r.id());
+            made.put(r.id(), job);
+            return job;
+        });
+        var s = server(hub);
+        op(s, "job_start", "job_id", "bad", "kind", "plain", "bodies", List.of("a"));
+        op(s, "job_start", "job_id", "good", "kind", "plain", "bodies", List.of("b"));
+        int before = closed;
+        made.get("bad").breaks = true;
+        EVENT_TYPES.clear();
+        EVENT_DATA.clear();
+        s.tick(1);
+        check(EVENT_TYPES.equals(List.of("job_error", "job_ended")), "the broken job's events: " + EVENT_TYPES);
+        check(EVENT_DATA.get(0).get("job_id").equals("bad") && EVENT_DATA.get(0).get("where").equals("tick")
+                && String.valueOf(EVENT_DATA.get(0).get("error")).contains("broken tick"), "job_error says where and what");
+        check(snapshot(s, "bad").get("status").getAsString().equals("FAILED")
+                && snapshot(s, "bad").getAsJsonObject("state").get("error").getAsString().contains("broken tick"), "served as failed with its error");
+        check(index(s, "running").equals(List.of("good")) && index(s, "finished").equals(List.of("bad")), "only the broken job ended");
+        check(made.get("good").ticks == 1 && closed == before + 1, "the other job ticked; the broken one's watch closed");
+        check(s.jobOf("a").isEmpty() && s.jobOf("b").isPresent(), "the broken job's body is free");
+        s.tick(2);
+        check(made.get("good").ticks == 2 && made.get("bad").ticks == 1, "the broken job is not ticked again");
+    }
+
+    /** A job that is over as it starts is published too, though it never ran. */
+    private static void overAtOnce() {
+        var hub = hub();
+        hub.register("instant", (r, c) -> {
+            var job = new Plain(r.id());
+            job.status = JobStatus.DONE;
+            return job;
+        });
+        var s = server(hub);
+        op(s, "job_start", "job_id", "now", "kind", "instant", "bodies", List.of("a"));
+        ok("job_start_done");
+        check(EVENT_TYPES.contains("job_ended") && s.jobOf("a").isEmpty(), "it ended: " + EVENT_TYPES);
+        check(snapshot(s, "now") != null && snapshot(s, "now").get("status").getAsString().equals("DONE"), "its snapshot is served");
+        check(index(s, "finished").equals(List.of("now")) && index(s, "running").isEmpty(), "indexed finished");
     }
 }

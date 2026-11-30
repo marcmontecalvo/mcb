@@ -51,7 +51,7 @@ walks, breaks, eats by one tick; a walk or break that ends here is seen by the j
   next. `furnace` (`PEEK`, `LOAD`, `FUEL`, `TAKE`; `Action.furnace()` is the state after): `not_a_furnace`, reach reason,
   `missing_input`, `not_smeltable`, `missing_fuel`, `not_fuel`, `slot_occupied`, `inventory_full`. `equip`: `missing_item`.
   `breakBlock(cell, tool)`: that tool or `missing_item`. `eat(item)`: that food (null: the most filling), 32 ticks,
-  `missing_item`, `not_hungry`; the food in `vitals()` rises. Any op while busy: `busy`. `cancel()`: `cancelled`; a walk stops
+  `no_food` (none, or not that one), `not_hungry`; the food in `vitals()` rises. Any op while busy: `busy`. `cancel()`: `cancelled`; a walk stops
   on the nearer end of its current edge.
 - Metrics (sampled in phase 6, only for bodies in a running job): each tick is walking (a goTo ran; `blocked` counts
   additionally when it waited), else acting (break/eat ran, or an instant action was made this tick), else idle.

@@ -4,6 +4,9 @@ import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.job.Job;
+import com.vulpine.mcb.core.job.JobContext;
+import com.vulpine.mcb.core.job.JobPayload;
+import com.vulpine.mcb.core.job.JobRequest;
 import com.vulpine.mcb.core.job.JobStatus;
 import com.vulpine.mcb.core.job.Sequence;
 import com.vulpine.mcb.core.job.Task;
@@ -66,7 +69,7 @@ final class ScriptJob implements Job {
      * snapshot ({@code changes [[x,y,z,old,new]]}), and {@code "hold": true} keeps the job running after the scripts
      * end, until {@code job_cancel}: what a live check needs to watch the change feed and the job-body rules.
      */
-    static ScriptJob create(JobFactory.Request request) {
+    static ScriptJob create(JobRequest request, JobContext context) {
         var payload = request.payload();
         var raw = JobPayload.object(payload.getOrDefault("steps", Map.of()), "steps");
         var scripts = new TreeMap<String, List<Step>>();
@@ -77,12 +80,12 @@ final class ScriptJob implements Job {
         });
         var holdRaw = payload.getOrDefault("hold", false);
         if (!(holdRaw instanceof Boolean hold)) throw JobPayload.bad("hold");
-        var job = new ScriptJob(request.jobId(), scripts, hold);
+        var job = new ScriptJob(request.id(), scripts, hold);
         if (payload.containsKey("watch")) {
             var corners = JobPayload.list(payload.get("watch"), "watch", 2);
             if (corners.size() != 2) throw JobPayload.bad("watch");
             var box = com.vulpine.mcb.core.world.Box.of(JobPayload.cell(corners.get(0), "watch"), JobPayload.cell(corners.get(1), "watch"));
-            request.context().watch(box, job::changed);
+            context.watch(box, job::changed);
         }
         return job;
     }

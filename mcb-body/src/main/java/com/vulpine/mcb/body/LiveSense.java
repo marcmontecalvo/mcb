@@ -4,9 +4,9 @@ import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.body.FallDamage;
 import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.nav.BodySense;
+import com.vulpine.mcb.core.nav.Condition;
 import com.vulpine.mcb.core.nav.Entity;
 import com.vulpine.mcb.core.nav.EntityView;
-import com.vulpine.mcb.core.nav.Vitals;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -46,12 +46,12 @@ final class LiveSense implements BodySense, EntityView {
     }
 
     @Override
-    public Vitals vitals() {
+    public Condition condition() {
         var p = runtime.player();
-        if (p == null) return Vitals.STILL;
+        if (p == null) return Condition.STILL;
         var v = p.getDeltaMovement();
-        return new Vitals(v.x, v.z, p.isInWater(), p.isUnderWater(), p.getAirSupply(), p.getMaxAirSupply(),
-                p.getFoodData().getFoodLevel(), fallBody(p));
+        return new Condition(v.x, v.z, p.isInWater(), p.isUnderWater(), p.getAirSupply(), p.getMaxAirSupply(),
+                LiveBody.vitals(p), fallBody(p));
     }
 
     /**

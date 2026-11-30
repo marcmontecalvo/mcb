@@ -5,6 +5,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import com.vulpine.mcb.core.job.JobHub;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 
@@ -69,13 +70,16 @@ public final class BodyHub implements AutoCloseable {
     /** Jobs several bodies (and players) work on; ticked in {@link #preTick}. */
     private final ServerJobs jobs;
     /** Each body's navigator (mcb-core/nav/API.md): job walks and goto ops; ticked in {@link #preTick}. */
-    private final Walks walks = new Walks(this);
+    private final Walks walks;
     private static final java.lang.reflect.Type JSON_MAP = new com.google.gson.reflect.TypeToken<Map<String, Object>>() { }.getType();
 
     public BodyHub(MinecraftServer server) throws IOException {
         this.server = server;
-        this.jobs = new ServerJobs(launchId, JobKinds.defaults(), this::jobBody, new LiveWorlds(server),
+        var jobHub = new JobHub();
+        jobHub.register(ScriptJob.KIND, ScriptJob::create);
+        this.jobs = new ServerJobs(launchId, jobHub, this::jobBody, new LiveWorlds(server),
                 (type, data) -> emitShared(type, "fabric_start", data));
+        this.walks = new Walks(this, jobHub.claims());
         this.blank = new BodyRuntime(server, this);
         int port = Integer.parseInt(System.getProperty("mclab.bridge_port", "8765"));
         String token = System.getProperty("mclab.bridge_token", "");

@@ -2,6 +2,7 @@ package com.vulpine.mcb.body;
 
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.ActionHandle;
+import com.vulpine.mcb.core.body.FurnaceState;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -58,6 +59,17 @@ public final class OpOutcomeTest {
         check(w.reason().equals("placed_wrong") && w.detail().equals("placed=minecraft:dirt"), "placed goes into the detail");
         wrong.put("reason", "placed_wrong:why");
         check(settle("place_failed", wrong).detail().equals("why placed=minecraft:dirt"), "placed is appended to an existing detail");
+
+        // A furnace reply: what it holds, as the slots a job reads.
+        var slots = Map.<String, Object>of("input", Map.of("item", "minecraft:raw_iron", "count", 3), "fuel", Map.of("item", "none", "count", 0),
+                "output", Map.of("item", "minecraft:iron_ingot", "count", 2.0), "lit", true, "cook_progress", 0.25);
+        var smelting = settle("furnace_done", Map.of("action", "peek", "furnace", slots));
+        check(smelting.status() == Action.Status.DONE && smelting.furnace().orElseThrow().equals(new FurnaceState(
+                FurnaceState.Slot.of("minecraft:raw_iron", 3), FurnaceState.Slot.EMPTY,
+                FurnaceState.Slot.of("minecraft:iron_ingot", 2), true, 0.25)), "a furnace reply carries its state: " + smelting.furnace());
+        check(settle("break_done", Map.of()).furnace().isEmpty(), "other replies have no furnace");
+        var refused = settle("furnace_failed", Map.of("reason", "not_fuel"));
+        check(refused.reason().equals("not_fuel") && refused.furnace().isEmpty(), "a refused furnace order has no state");
 
         System.out.println("OpOutcomeTest ok (" + checks + " checks)");
     }

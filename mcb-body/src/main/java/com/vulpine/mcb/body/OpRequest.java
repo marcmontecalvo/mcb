@@ -1,0 +1,99 @@
+package com.vulpine.mcb.body;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.vulpine.mcb.core.body.Body;
+import com.vulpine.mcb.core.body.FurnaceOrder;
+import com.vulpine.mcb.core.item.ItemIds;
+import com.vulpine.mcb.core.world.Cell;
+
+import java.util.Locale;
+import java.util.Map;
+import java.util.TreeMap;
+
+/**
+ * The bridge request each {@link Body} call becomes (docs/BODY_ACTION_OPS.md): the other half of {@link OpOutcome}.
+ * The bridge's ops name items with their namespace, a body call need not. Pure: tested by {@code OpRequestTest}.
+ */
+final class OpRequest {
+    private OpRequest() {}
+
+    static JsonObject breakBlock(Cell c, String tool) {
+        return with(at(c), "tool", tool);
+    }
+
+    static JsonObject placeBlock(Cell c, String state) {
+        var request = at(c);
+        request.addProperty("state", state);
+        return request;
+    }
+
+    static JsonObject useBlock(Cell c, String item) {
+        return with(at(c), "item", item);
+    }
+
+    /** An empty {@code items} on DEPOSIT is the op's own default (everything but tools, food and the first hotbar slots). */
+    static JsonObject container(Cell c, Body.ContainerOp kind, Map<String, Integer> items) {
+        var request = at(c);
+        request.addProperty("action", kind.name().toLowerCase(Locale.ROOT));
+        if (kind == Body.ContainerOp.PEEK || items.isEmpty()) return request;
+        var rows = new JsonArray();
+        new TreeMap<>(items).forEach((item, count) -> {
+            var row = new JsonObject();
+            row.addProperty("item", item);
+            row.addProperty("count", count);
+            rows.add(row);
+        });
+        request.add("items", rows);
+        return request;
+    }
+
+    static JsonObject craft(String recipe, int times, Cell table) {
+        var request = new JsonObject();
+        request.addProperty("recipe", recipe);
+        request.addProperty("times", times);
+        if (table != null) request.add("table", cell(table));
+        return request;
+    }
+
+    static JsonObject furnace(Cell c, FurnaceOrder order) {
+        var request = at(c);
+        switch (order.kind()) {
+            case PEEK -> request.addProperty("action", "peek");
+            case TAKE -> request.addProperty("action", "collect");
+            case LOAD -> {
+                request.addProperty("action", "load");
+                with(request, "input", order.item()).addProperty("count", order.count());
+            }
+            case FUEL -> {
+                request.addProperty("action", "load");
+                with(request, "fuel", order.item()).addProperty("fuel_count", order.count());
+            }
+        }
+        return request;
+    }
+
+    /** An op on one item; null leaves the choice to the op. */
+    static JsonObject item(String item) {
+        return with(new JsonObject(), "item", item);
+    }
+
+    private static JsonObject with(JsonObject request, String key, String item) {
+        if (item != null) request.addProperty(key, ItemIds.namespaced(item));
+        return request;
+    }
+
+    private static JsonObject at(Cell c) {
+        var request = new JsonObject();
+        request.add("pos", cell(c));
+        return request;
+    }
+
+    private static JsonArray cell(Cell c) {
+        var a = new JsonArray();
+        a.add(c.x());
+        a.add(c.y());
+        a.add(c.z());
+        return a;
+    }
+}

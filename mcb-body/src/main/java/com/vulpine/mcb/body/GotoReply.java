@@ -1,5 +1,6 @@
 package com.vulpine.mcb.body;
 
+import com.vulpine.mcb.core.job.JobPayload;
 import com.vulpine.mcb.core.nav.NavOutcome;
 import com.vulpine.mcb.core.world.Cell;
 

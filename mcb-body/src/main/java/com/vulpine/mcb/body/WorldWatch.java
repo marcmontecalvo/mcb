@@ -3,6 +3,7 @@ package com.vulpine.mcb.body;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldChanges;
+import com.vulpine.mcb.core.world.WorldFeed;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
@@ -29,7 +30,7 @@ public final class WorldWatch {
     private record Change(Cell cell, String oldState, String newState) {}
 
     /** One watched box; {@link #close} stops it (pending changes are dropped). */
-    static final class Subscription implements AutoCloseable {
+    static final class Subscription implements WorldFeed.Watch {
         private final Level level;
         private final int x0, y0, z0, x1, y1, z1;
         private final WorldChanges sink;

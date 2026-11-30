@@ -1,6 +1,7 @@
 package com.vulpine.mcb.body;
 
 import com.vulpine.mcb.core.body.ActionHandle;
+import com.vulpine.mcb.core.body.FurnaceState;
 
 import java.util.List;
 import java.util.Map;
@@ -30,7 +31,21 @@ final class OpOutcome {
             handle.fail(code.isEmpty() ? "failed" : code, detail);
             return;
         }
-        handle.done(detail(data), contents(data.get("contents")));
+        if (data.get("furnace") instanceof Map<?, ?> furnace) handle.done(detail(data), furnace(furnace));
+        else handle.done(detail(data), contents(data.get("contents")));
+    }
+
+    /** The {@code furnace} op's state: {@code {input, fuel, output: {item, count}, lit, cook_progress}}. */
+    private static FurnaceState furnace(Map<?, ?> state) {
+        return new FurnaceState(slot(state.get("input")), slot(state.get("fuel")), slot(state.get("output")),
+                (Boolean) state.get("lit"), ((Number) state.get("cook_progress")).doubleValue());
+    }
+
+    /** An empty slot's item reads {@code none}. */
+    private static FurnaceState.Slot slot(Object raw) {
+        var slot = (Map<?, ?>) raw;
+        int count = ((Number) slot.get("count")).intValue();
+        return count == 0 ? FurnaceState.Slot.EMPTY : FurnaceState.Slot.of((String) slot.get("item"), count);
     }
 
     /** A container's {@code contents} ({@code [{slot, item, count}]}) as item totals; empty for any other reply. */

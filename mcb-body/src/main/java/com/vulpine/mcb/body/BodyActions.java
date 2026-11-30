@@ -31,7 +31,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * Legal player actions through menus: craft, furnace load/collect, equip. Nothing here creates an
+ * Legal player actions through menus: craft, furnace load/collect/peek, equip. Nothing here creates an
  * item; stacks only move by the same menu clicks and recipe placement a real player's client triggers.
  * Everything runs synchronously on the server thread (open, act, close within one call).
  */
@@ -101,7 +101,7 @@ final class BodyActions {
     static Map<String, Object> furnace(MinecraftServer server, ServerPlayer player, JsonObject request) {
         var pos = pos(request.getAsJsonArray("pos"));
         String action = request.get("action").getAsString();
-        if (!action.equals("load") && !action.equals("collect")) throw new Fail("invalid_action");
+        if (!java.util.Set.of("load", "collect", "peek").contains(action)) throw new Fail("invalid_action");
         if (!(player.level().getBlockState(pos).getBlock() instanceof AbstractFurnaceBlock)) throw new Fail("not_a_furnace");
         if (!player.isWithinBlockInteractionRange(pos, 0)) throw new Fail("out_of_reach");
         open(player, pos);
@@ -120,7 +120,7 @@ final class BodyActions {
                             request.get("fuel_count").getAsInt(), stack -> menu.getSlot(AbstractFurnaceMenu.FUEL_SLOT).mayPlace(stack), "not_fuel");
                     out.put("fuel_moved", moved);
                 }
-            } else {
+            } else if (action.equals("collect")) {
                 var result = menu.getResultSlot();
                 int before = result.getItem().getCount();
                 String item = result.hasItem() ? itemId(result.getItem()) : "";

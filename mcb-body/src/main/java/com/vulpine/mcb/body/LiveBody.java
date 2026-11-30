@@ -1,23 +1,27 @@
 package com.vulpine.mcb.body;
 
-import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.ActionHandle;
 import com.vulpine.mcb.core.body.Body;
+import com.vulpine.mcb.core.body.FurnaceOrder;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.body.Pose;
+import com.vulpine.mcb.core.body.Vitals;
+import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.world.Cell;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.server.level.ServerPlayer;
 
 import java.util.Map;
 import java.util.TreeMap;
 
 /**
- * mcb-core's {@link Body} over one live Carpet body. Every action is the bridge op of the same name, run through
- * {@link BodyRuntime#jobOp} (the very code an admin request runs), and its {@link Action} settles from that op's own
- * reply ({@link OpOutcome}). Walking is the body's navigator ({@link Walks}). Holds no decisions. Server thread only.
+ * mcb-core's {@link Body} over one live Carpet body. Every action is the bridge op of the same name ({@link OpRequest}),
+ * run through {@link BodyRuntime#jobOp} (the very code an admin request runs), and its {@link Action} settles from that
+ * op's own reply ({@link OpOutcome}). Walking is the body's navigator ({@link Walks}). Holds no decisions. Server thread
+ * only.
  */
 final class LiveBody implements Body {
     /** The player's main inventory: hotbar 0-8 and storage 9-35 (armour and offhand are not building stock). */
@@ -28,6 +32,7 @@ final class LiveBody implements Body {
     private Action running;
     private boolean walking;
     private Pose lastPose = new Pose(0, 0, 0, 0, 0, false);
+    private Vitals lastVitals = Vitals.FULL;
 
     LiveBody(BodyRuntime runtime, Walks walks) {
         this.runtime = runtime;
@@ -44,13 +49,26 @@ final class LiveBody implements Body {
         return lastPose;
     }
 
+    /** As {@link #pose}: a body whose player is gone keeps what it last had. */
+    @Override
+    public Vitals vitals() {
+        var p = runtime.player();
+        if (p != null) lastVitals = vitals(p);
+        return lastVitals;
+    }
+
+    static Vitals vitals(ServerPlayer p) {
+        var food = p.getFoodData();
+        return new Vitals(p.getHealth(), p.getMaxHealth(), food.getFoodLevel(), food.getSaturationLevel());
+    }
+
     @Override
     public Inventory inventory() {
         return inventory(runtime.player());
     }
 
     /** The main 36 slots; no player is an empty inventory with no room. */
-    static Inventory inventory(net.minecraft.server.level.ServerPlayer p) {
+    static Inventory inventory(ServerPlayer p) {
         if (p == null) return Inventory.empty(0);
         var counts = new TreeMap<String, Integer>();
         int free = 0;
@@ -67,80 +85,53 @@ final class LiveBody implements Body {
         return running != null && running.status() == Action.Status.RUNNING;
     }
 
-    /** The navigator's own {@link com.vulpine.mcb.core.nav.GoToAction} under {@link com.vulpine.mcb.core.nav.NavPolicy#OPEN}: every ability on, nothing restricted. */
+    /** The navigator's own {@link com.vulpine.mcb.core.nav.GoToAction}. */
     @Override
-    public Action goTo(Goal goal) {
-        return goTo(goal, com.vulpine.mcb.core.nav.NavPolicy.OPEN);
-    }
-
-    /**
-     * A walk under the job's own policy: what it must not touch (a build's own cells), what it keeps in hand
-     * (reserve) and whether it may take damaging drops. mcb-core's {@link Body} has no policy argument yet, so a job reaches this only
-     * through a base-level walk rule (see docs/BODY_ACTION_OPS.md, "Job walks").
-     */
-    Action goTo(Goal goal, com.vulpine.mcb.core.nav.NavPolicy policy) {
+    public Action goTo(Goal goal, WalkRules rules) {
         if (busy()) return refused();
         walking = true;
-        running = walks.goTo(runtime, goal, policy);
+        running = walks.goTo(runtime, goal, rules);
         return running;
     }
 
     @Override
-    public Action breakBlock(Cell c) {
-        return op("break_block", at(c));
+    public Action breakBlock(Cell c, String tool) {
+        return op("break_block", OpRequest.breakBlock(c, tool));
     }
 
     @Override
     public Action placeBlock(Cell c, String state) {
-        var request = at(c);
-        request.addProperty("state", state);
-        return op("place_block", request);
+        return op("place_block", OpRequest.placeBlock(c, state));
     }
 
     @Override
     public Action useBlock(Cell c, String item) {
-        var request = at(c);
-        if (item != null) request.addProperty("item", item);
-        return op("use_block", request);
+        return op("use_block", OpRequest.useBlock(c, item));
     }
 
-    /** An empty {@code items} on DEPOSIT is the op's own default (everything but tools, food and the first hotbar slots). */
     @Override
     public Action container(Cell c, ContainerOp kind, Map<String, Integer> items) {
-        var request = at(c);
-        request.addProperty("action", kind.name().toLowerCase(java.util.Locale.ROOT));
-        if (kind != ContainerOp.PEEK && !items.isEmpty()) {
-            var rows = new JsonArray();
-            new TreeMap<>(items).forEach((item, count) -> {
-                var row = new JsonObject();
-                row.addProperty("item", item);
-                row.addProperty("count", count);
-                rows.add(row);
-            });
-            request.add("items", rows);
-        }
-        return op("container", request);
+        return op("container", OpRequest.container(c, kind, items));
     }
 
     @Override
     public Action craft(String recipe, int times, Cell table) {
-        var request = new JsonObject();
-        request.addProperty("recipe", recipe);
-        request.addProperty("times", times);
-        if (table != null) request.add("table", cell(table));
-        return op("craft", request);
+        return op("craft", OpRequest.craft(recipe, times, table));
+    }
+
+    @Override
+    public Action furnace(Cell c, FurnaceOrder order) {
+        return op("furnace", OpRequest.furnace(c, order));
     }
 
     @Override
     public Action equip(String item) {
-        var request = new JsonObject();
-        request.addProperty("item", item);
-        return op("equip", request);
+        return op("equip", OpRequest.item(item));
     }
 
     @Override
-    public Action eat() {
-        return op("eat", new JsonObject());
+    public Action eat(String item) {
+        return op("eat", OpRequest.item(item));
     }
 
     @Override
@@ -163,19 +154,5 @@ final class LiveBody implements Body {
 
     private static ActionHandle refused() {
         return ActionHandle.failed("busy", "another action is running");
-    }
-
-    private static JsonObject at(Cell c) {
-        var request = new JsonObject();
-        request.add("pos", cell(c));
-        return request;
-    }
-
-    private static JsonArray cell(Cell c) {
-        var a = new JsonArray();
-        a.add(c.x());
-        a.add(c.y());
-        a.add(c.z());
-        return a;
     }
 }

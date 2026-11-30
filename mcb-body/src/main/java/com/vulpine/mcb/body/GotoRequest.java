@@ -1,7 +1,8 @@
 package com.vulpine.mcb.body;
 
 import com.vulpine.mcb.core.body.Goal;
-import com.vulpine.mcb.core.nav.NavPolicy;
+import com.vulpine.mcb.core.body.WalkRules;
+import com.vulpine.mcb.core.job.JobPayload;
 import com.vulpine.mcb.core.world.Cell;
 
 import java.util.HashMap;
@@ -11,32 +12,52 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * A goto request read: the goal and the walk policy (docs/BODY_ACTION_OPS.md, "goto"). Every malformed field is
- * {@code bad_request: <field>}. No policy is {@link NavPolicy#OPEN}: the policy only restricts a walk, and it belongs to
- * this request alone (Walks hands it to the navigator on every start, so nothing carries over to the next goto).
+ * A goto request read: the goal and the walk rules (docs/BODY_ACTION_OPS.md, "goto"). Every malformed field is
+ * {@code bad_request: <field>}. No policy is {@link WalkRules#OPEN}: the rules only add to a walk, and they belong to
+ * this request alone (Walks hands them to the navigator with every walk, so nothing carries over to the next goto).
  */
-record GotoRequest(Goal goal, NavPolicy policy) {
-    private static final int MAX_CELLS = 64, MAX_POLICY_CELLS = 4096, MAX_RESERVE = 36 * 64;
-    private static final Set<String> STAND_KEYS = Set.of("stand_on");
-    private static final Set<String> REACH_KEYS = Set.of("reach", "purpose", "state", "avoid");
+record GotoRequest(Goal goal, WalkRules rules) {
+    private static final int MAX_CELLS = 64, MAX_POLICY_CELLS = 4096, MAX_RESERVE = 36 * 64, MAX_HEIGHT = 384;
+    /** Each kind of goal by the key that names it, with the keys it takes. */
+    private static final Map<String, Set<String>> GOAL_KEYS = Map.of(
+            "stand_on", Set.of("stand_on"),
+            "near", Set.of("near", "radius", "height"),
+            "reach", Set.of("reach", "purpose", "state", "avoid", "distance"));
     private static final Set<String> POLICY_KEYS = Set.of("protected", "keep_shut", "costly", "reserve", "no_fall_damage");
 
     static GotoRequest parse(Map<String, Object> request) {
         var goal = JobPayload.object(request.get("goal"), "goal");
         var policy = request.get("policy");
-        return new GotoRequest(goal(goal), policy == null ? NavPolicy.OPEN : policy(JobPayload.object(policy, "policy")));
+        return new GotoRequest(goal(goal), policy == null ? WalkRules.OPEN : rules(JobPayload.object(policy, "policy")));
     }
 
     private static Goal goal(Map<String, Object> g) {
-        boolean stand = g.containsKey("stand_on"), reach = g.containsKey("reach");
-        if (stand == reach) throw JobPayload.bad("goal");
-        if (stand) {
-            unknown(g, STAND_KEYS, "goal.");
-            var cells = cells(g.get("stand_on"), "goal.stand_on", MAX_CELLS);
-            if (cells.isEmpty()) throw JobPayload.bad("goal.stand_on");
-            return Goal.standOn(cells);
-        }
-        unknown(g, REACH_KEYS, "goal.");
+        var kinds = GOAL_KEYS.keySet().stream().filter(g::containsKey).toList();
+        if (kinds.size() != 1) throw JobPayload.bad("goal");
+        String kind = kinds.getFirst();
+        unknown(g, GOAL_KEYS.get(kind), "goal.");
+        return switch (kind) {
+            case "stand_on" -> {
+                var cells = cells(g.get("stand_on"), "goal.stand_on", MAX_CELLS);
+                if (cells.isEmpty()) throw JobPayload.bad("goal.stand_on");
+                yield Goal.standOn(cells);
+            }
+            case "near" -> near(g);
+            default -> {
+                var reach = reach(g);
+                yield g.containsKey("distance") ? reach.within(positive(g.get("distance"), "goal.distance")) : reach;
+            }
+        };
+    }
+
+    private static Goal near(Map<String, Object> g) {
+        Cell centre = JobPayload.cell(g.get("near"), "goal.near");
+        double radius = JobPayload.number(g.get("radius"), "goal.radius", 0, Goal.Near.MAX_RADIUS);
+        if (!g.containsKey("height")) return Goal.near(centre, radius);
+        return Goal.near(centre, radius, JobPayload.whole(g.get("height"), "goal.height", 0, MAX_HEIGHT));
+    }
+
+    private static Goal.Reach reach(Map<String, Object> g) {
         Cell target = JobPayload.cell(g.get("reach"), "goal.reach");
         var avoid = g.containsKey("avoid") ? cells(g.get("avoid"), "goal.avoid", MAX_CELLS) : Set.<Cell>of();
         Object state = g.get("state");
@@ -54,8 +75,8 @@ record GotoRequest(Goal goal, NavPolicy policy) {
         };
     }
 
-    /** Only restrictions: every ability is on, so there is no key to switch one on (the retired ones are refused by name). */
-    private static NavPolicy policy(Map<String, Object> p) {
+    /** Only additions: every ability is on, so there is no key to switch one on (the retired ones are refused by name). */
+    private static WalkRules rules(Map<String, Object> p) {
         unknown(p, POLICY_KEYS, "policy.");
         Set<Cell> protectedCells = p.containsKey("protected") ? cells(p.get("protected"), "policy.protected", MAX_POLICY_CELLS) : Set.of();
         Set<Cell> keepShut = p.containsKey("keep_shut") ? cells(p.get("keep_shut"), "policy.keep_shut", MAX_POLICY_CELLS) : Set.of();
@@ -66,7 +87,7 @@ record GotoRequest(Goal goal, NavPolicy policy) {
             if (!(p.get("no_fall_damage") instanceof Boolean b)) throw JobPayload.bad("policy.no_fall_damage");
             noFallDamage = b;
         }
-        return new NavPolicy(protectedCells, costly, keepShut, reserved, noFallDamage);
+        return new WalkRules(protectedCells, costly, keepShut, reserved, noFallDamage);
     }
 
     /** {item_id: count}: what the walk must leave in the inventory (only the excess is spendable as a foothold). */
@@ -74,7 +95,7 @@ record GotoRequest(Goal goal, NavPolicy policy) {
         var out = new HashMap<String, Integer>();
         for (var e : JobPayload.object(raw, "policy.reserve").entrySet()) {
             if (!namespaced(e.getKey()) || out.size() >= MAX_CELLS) throw JobPayload.bad("policy.reserve");
-            out.put(e.getKey(), whole(e.getValue(), "policy.reserve", 0, MAX_RESERVE));
+            out.put(e.getKey(), JobPayload.whole(e.getValue(), "policy.reserve", 0, MAX_RESERVE));
         }
         return out;
     }
@@ -93,9 +114,8 @@ record GotoRequest(Goal goal, NavPolicy policy) {
     private static Map<Cell, Double> costly(Object raw) {
         var out = new HashMap<Cell, Double>();
         for (Object entry : JobPayload.list(raw, "policy.costly", MAX_POLICY_CELLS)) {
-            if (!(entry instanceof List<?> e) || e.size() != 4 || !(e.get(3) instanceof Number n)
-                    || !(n.doubleValue() > 0) || Double.isInfinite(n.doubleValue())) throw JobPayload.bad("policy.costly");
-            out.put(JobPayload.cell(e.subList(0, 3), "policy.costly"), n.doubleValue());
+            if (!(entry instanceof List<?> e) || e.size() != 4) throw JobPayload.bad("policy.costly");
+            out.put(JobPayload.cell(e.subList(0, 3), "policy.costly"), positive(e.get(3), "policy.costly"));
         }
         return out;
     }
@@ -104,9 +124,8 @@ record GotoRequest(Goal goal, NavPolicy policy) {
         return id.matches("[a-z0-9_.-]+:[a-z0-9_./-]+");
     }
 
-    private static int whole(Object raw, String field, int low, int high) {
-        if (!(raw instanceof Number n) || n.doubleValue() != Math.rint(n.doubleValue())
-                || n.doubleValue() < low || n.doubleValue() > high) throw JobPayload.bad(field);
-        return n.intValue();
+    /** More than 0 and finite. */
+    private static double positive(Object raw, String field) {
+        return JobPayload.number(raw, field, Double.MIN_VALUE, Double.MAX_VALUE);
     }
 }

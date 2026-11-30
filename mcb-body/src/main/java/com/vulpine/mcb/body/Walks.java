@@ -4,9 +4,9 @@ import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.job.ClaimTable;
 import com.vulpine.mcb.core.nav.GoToAction;
-import com.vulpine.mcb.core.nav.NavPolicy;
 import com.vulpine.mcb.core.nav.NavPorts;
 import com.vulpine.mcb.core.nav.NavTerrain;
 import com.vulpine.mcb.core.nav.Navigator;
@@ -39,20 +39,21 @@ final class Walks implements AutoCloseable {
     private static final int RECENTRE = 16;
 
     private final BodyHub hub;
-    /** Standing spots the walking bodies hold, shared so two bodies never pick the same one. */
-    private final ClaimTable claims = new ClaimTable();
+    /** The jobs' claim table: a standing spot one body walks to is never another's, whether a job or a goto sent it. */
+    private final ClaimTable claims;
     /** By body id, so bodies tick in a fixed order. */
     private final Map<String, Walker> walkers = new TreeMap<>();
     private BlockTable blocks;
 
-    Walks(BodyHub hub) {
+    Walks(BodyHub hub, ClaimTable claims) {
         this.hub = hub;
+        this.claims = claims;
     }
 
     /** One body's navigator and what it walks for. */
     private final class Walker implements NavTerrain {
         final BodyRuntime runtime;
-        /** Not final: the motors read its policy, so they are built before it (a final field could not be read there). */
+        /** Not final: the motors read its rules, so they are built before it (a final field could not be read there). */
         Navigator navigator;
         private ServerLevel level;
         private LiveWorld world;
@@ -67,7 +68,7 @@ final class Walks implements AutoCloseable {
         Walker(BodyRuntime runtime) {
             this.runtime = runtime;
             var sense = new LiveSense(runtime, hub::bodyIdOf);
-            var motors = new LiveMotors(runtime, this, () -> navigator.policy().keepShut());
+            var motors = new LiveMotors(runtime, this, () -> navigator.rules().keepShut());
             var ports = new NavPorts(motors, sense, this, sense,
                     () -> System.nanoTime() + BodyRuntime.PLAN_SLICE_NANOS, claims,
                     (name, fields) -> hub.emit(runtime, name, "fabric_start", BodyRuntime.eventData(fields)),
@@ -122,8 +123,8 @@ final class Walks implements AutoCloseable {
     }
 
     /** A job body's walk: the navigator's own action, which settles when the walk ends. */
-    GoToAction goTo(BodyRuntime runtime, Goal goal, NavPolicy policy) {
-        return start(walker(runtime), goal, policy, null);
+    GoToAction goTo(BodyRuntime runtime, Goal goal, WalkRules rules) {
+        return start(walker(runtime), goal, rules, null);
     }
 
     /**
@@ -154,18 +155,17 @@ final class Walks implements AutoCloseable {
         data.put("request_sequence", sequence);
         data.put("goal", raw.get("goal"));
         hub.emit(runtime, "goto_started", "fabric_start", BodyRuntime.eventData(data));
-        start(walker(runtime), parsed.goal(), parsed.policy(), sequence);
+        start(walker(runtime), parsed.goal(), parsed.rules(), sequence);
     }
 
     private void refuse(BodyRuntime runtime, long sequence, String reason, String detail) {
         hub.emit(runtime, "goto_failed", "fabric_start", BodyRuntime.eventData(GotoReply.refused(sequence, reason, detail)));
     }
 
-    /** Ends the walk running (an op walk replies replaced), then starts this one under its policy. */
-    private GoToAction start(Walker w, Goal goal, NavPolicy policy, Long sequence) {
+    /** Ends the walk running (an op walk replies replaced), then starts this one under its rules. */
+    private GoToAction start(Walker w, Goal goal, WalkRules rules, Long sequence) {
         end(w, "replaced");
-        w.navigator.policy(policy);
-        w.action = w.navigator.goTo(goal);
+        w.action = w.navigator.goTo(goal, rules);
         w.opSequence = sequence;
         return w.action;
     }

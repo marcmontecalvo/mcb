@@ -3,6 +3,7 @@ package com.vulpine.mcb.body;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.vulpine.mcb.core.job.JobPayload;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import net.minecraft.core.BlockPos;

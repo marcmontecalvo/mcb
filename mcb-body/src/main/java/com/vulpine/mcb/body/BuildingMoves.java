@@ -63,7 +63,7 @@ final class BuildingMoves {
     }
 
     /**
-     * As {@link #openNear(ServerPlayer)}, leaving shut the doors the walk's owner keeps shut (NavPolicy.keepShut): either
+     * As {@link #openNear(ServerPlayer)}, leaving shut the doors the walk's owner keeps shut (WalkRules.keepShut): either
      * half of a door may be the listed cell, and the navigator planned around the door as a wall.
      */
     static void openNear(ServerPlayer player, Set<BlockPos> keepShut) {
