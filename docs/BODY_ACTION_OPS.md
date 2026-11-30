@@ -17,7 +17,7 @@ under `interact_reach`; these ops never walk.
 |---|---|---|
 | `dump_knowledge` | `dir` | `pack_id`, `path`, `counts` (event `knowledge_dumped` / `knowledge_failed`) |
 | `craft` | `recipe`, `times` (1–256), `table` `[x,y,z]` if not 2×2 | `recipe`, `crafted`, `crafted_items`, `stopped` |
-| `furnace` | `pos`, `action` `load` (`input`, `count`, `fuel`, `fuel_count`) or `collect` | `input_moved`/`fuel_moved` or `collected`/`collected_item`, `furnace{input,fuel,output,lit,cook_progress}` |
+| `furnace` | `pos`, `action` `load` (`input`, `count`, `fuel`, `fuel_count`), `collect` or `peek` (moves nothing) | `input_moved`/`fuel_moved` or `collected`/`collected_item`, `furnace{input,fuel,output,lit,cook_progress}` |
 | `equip` | `item` | `item`, `hotbar_slot` |
 
 ## Wave 2 (built and live-checked: `scripts/check-placement.py`, `scripts/check-crafting.py`)
@@ -390,8 +390,10 @@ reason, detail}`.
 ### `job_start`
 `{job_id, kind, bodies?:[id], dimension?, ...kind payload}`. `_done`: `{job_id, kind, bodies}`. Failures:
 `bad_request` (detail names the field), `job_exists`, `unknown_kind`, `unknown_body`, `body_not_ready`,
-`body_in_job`, `unknown_dimension`. Kinds come from a factory registry (`JobKinds`). Job ids stay unique
-for the launch.
+`body_in_job`, `unknown_dimension`. A kind is a factory registered by name in mcb-core's `JobHub`
+(`register(kind, factory)`; `BodyHub` registers the mod's kinds); the factory reads its payload with `JobPayload` and reports a malformed
+field as `bad_request`. A job id is refused with `job_exists` while that job runs and while it is among the 64
+most recently finished jobs.
 
 ### `job_join` / `job_leave`
 `{job_id, body}`. `_done`: `{job_id, body}`. Join failures: `no_running_job`, `unknown_body`, `body_in_job`.
@@ -403,13 +405,14 @@ Leave failure: `not_in_job`.
 ### Job events
 `job_started`, `job_joined`, `job_left`, `job_body_gone`, `job_cancelled`, `job_ended` `{status}`,
 `job_error` `{where, error}`, and any event a kind emits. Each carries `job_id` and `job_tick`, and goes
-into the bridge event log. A job that throws is marked FAILED and emits `job_error`, and the server keeps
-running.
+into the bridge event log. A job that throws ends FAILED and emits `job_error`; its watches close, its claims
+are released, and the other jobs keep running (`JobHub` isolates each job).
 
 ### `GET /jobs` and `GET /jobs?id=<job id>`
 Without `id`: `{schema_version, launch_id, running:[id], finished:[id]}`. With `id`: `{schema_version,
 launch_id, id, kind, status, bodies, state}`, where `state` is the kind's snapshot. A missing id gets 404
-`{error:"unknown_job"}`. The 64 most recently finished jobs keep their snapshot. Snapshots are published
+`{error:"unknown_job"}`. The 64 most recently finished jobs keep their snapshot
+(`JobHub.KEEP_FINISHED`). Snapshots are published
 on the server thread and served from the HTTP thread.
 
 ### Kind `script` (for tests)
@@ -419,15 +422,21 @@ and reads it without moving anything. Up to 256 steps. State: `{why, bodies:{<id
 done, results:[{do, pos, status, reason, detail, items?}]}}, changes:[[x,y,z,old,new]], changes_dropped}`.
 The changes list keeps the first 256 changes inside `watch`. The job ends DONE when every script finished
 without a failure. It ends FAILED with `step_failed` or `no_workers`. With `hold` it keeps running until
-cancelled. A job body walks with the Java navigator (`Walks`, see `goto`) under `NavPolicy.walking()`:
-walking, climbing, swimming and doors, with no world edits, so a target behind a wall fails `unreachable`.
+cancelled. A job body walks with the Java navigator (`Walks`, see `goto`) under `WalkRules.OPEN`: every
+ability is on, so it digs, places and climbs to its target.
 
-**Job walks** (pending a base change). `LiveBody.goTo(goal, NavPolicy)` already walks under any policy;
-mcb-core's `Body` interface only has `goTo(goal)`. The planned base change: a value
-`com.vulpine.mcb.core.body.WalkRules(materials, protectedCells, breakCosts, reserve, maxDrop)` with
-`WalkRules.WALKING`, and `Body.goTo(Goal, WalkRules)` (`goTo(goal)` = `goTo(goal, WalkRules.WALKING)`).
-A build job passes its materials and its plan's cells as `protectedCells`; `LiveBody` maps the rules
-onto `NavPolicy` (the same fields as the goto op's `policy`).
+**Job walks.** A job walks its bodies with `Body.goTo(Goal, WalkRules)` (mcb-core `base`). `WalkRules` is
+the same five additions as the goto op's `policy` (`protectedCells`, `costlyCells`, `keepShut`, `reserved`,
+`noFallDamage`), and `goTo(goal)` is `WalkRules.OPEN`. Abilities are never switched per task. A build job
+passes its plan's cells as protected, and its fetches and stows walk under the job's rules too. The rules
+belong to that one walk.
+
+**Job body actions.** Beyond the direct ops' surface, a job body reads `vitals()` (health, max health, food,
+saturation), breaks with a chosen tool (`breakBlock(cell, tool)`), runs a furnace (`furnace(cell,
+FurnaceOrder)`: peek, load, fuel or take; the action carries the `FurnaceState` afterwards) and eats a chosen
+item (`eat(item)`). Furnace failures: `not_a_furnace`, `out_of_reach`, `cannot_open`, `missing_input`,
+`missing_fuel`, `not_smeltable`, `not_fuel`, `slot_occupied`, `inventory_full`. The simulator implements the
+same surface with the same codes (it has no `cannot_open`).
 
 ### `region_dump`
 `{box:[[x0,y0,z0],[x1,y1,z1]], containers?:[[x,y,z]], dimension?}`. It needs no job and is allowed while a
@@ -443,8 +452,8 @@ A mixin on `LevelChunk.setBlockState` records every real state change on the ser
 `WorldWatch.flush()` delivers the changes in order, at the start of the next tick, to the subscriptions
 whose box holds them (`WorldChanges.changed(cell, old, new)`). The state text is cached per `BlockState`.
 With no subscription the cost is one list check per block change. With subscriptions it is a box test
-per subscription and the buffered entries. Jobs subscribe through `JobFactory.Context.watch`, and the
-watch closes when the job ends.
+per subscription and the buffered entries. Jobs subscribe through `JobContext.watch`, and `JobHub` closes
+the watch when the job ends.
 
 ## `goto` (the Java navigator, admin)
 
@@ -453,18 +462,22 @@ plans, follows with the route / step / gap motors, replans on block changes, and
 code. Python: `mclab.jobs_client.goto` (`send_goto` + `wait_goto`); live check: `scripts/check-goto.py`.
 
 Request: `{op:"goto", goal, policy?}`.
-- `goal` is exactly one of `{stand_on:[[x,y,z], ...]}` (1 to 64 feet cells; the nearest one that can be
-  stood on wins) or `{reach:[x,y,z], purpose:"break"|"place"|"use", state?, avoid?:[[x,y,z]]}`. `state`
-  (a blockstate, up to 512 characters) is required for `place` and refused otherwise. `avoid` lists
-  cells the body must not stand in (up to 64).
-- `policy` (all keys optional; none at all is `NavPolicy.walking()`: no edits, max drop 3):
-  `materials:[block id]` (blocks it may place, in order of preference), `break_costs:{block id: cost}`
-  (blocks it may break; cost >= 0), `protected:[[x,y,z]]` and `keep_shut:[[x,y,z]]` (up to 4096 cells
-  each), `max_drop` (0..12), `reserve` (blocks kept back from placing, 0..2304), `tools:{block id: item}`,
-  `costly`: up to 4096 `[x,y,z,cost]` cells the walk may break only at that extra cost (a built block;
-  cost > 0).
+- `goal` is exactly one of:
+  - `{stand_on:[[x,y,z], ...]}`: 1 to 64 feet cells; the nearest one that can be stood on wins.
+  - `{near:[x,y,z], radius, height?}`: any feet cell within `radius` blocks (0..32, straight line between
+    cells) and at most `height` levels above or below (0..384, default the radius). It is one plan to the
+    whole region, so no cells are listed. Python: `jobs_client.near(cell, radius, height=None)`.
+  - `{reach:[x,y,z], purpose:"break"|"place"|"use", state?, avoid?:[[x,y,z]], distance?}`. `state` (a
+    blockstate, up to 512 characters) is required for `place` and refused otherwise. `avoid` lists cells the
+    body must not stand in (up to 64). `distance` (more than 0, default 4.5) is how far from the eye the work
+    may be; the body's own reach caps it.
+- `policy` (all keys optional; none at all is `WalkRules.OPEN`: everything on). The keys only add:
+  `protected:[[x,y,z]]` (cells the walk never edits) and `keep_shut:[[x,y,z]]` (doors and gates left as they
+  are), up to 4096 cells each; `costly`: up to 4096 `[x,y,z,cost]` cells the walk may break only at that
+  extra cost (a built block; cost > 0); `reserve:{item id: count}` (up to 64 items, 0..2304 each: what the
+  walk must leave in the inventory); `no_fall_damage` (boolean).
 - An unknown or malformed key is `bad_request` with the field as detail (`goal.purpose`,
-  `policy.max_drop`, ...).
+  `policy.reserve`, ...). There is no key that switches an ability.
 
 Replies (each with `request_sequence`):
 - `goto_started` `{goal}` once the walk is accepted.
@@ -491,8 +504,8 @@ The idle watchdog does not run while a goto walk runs.
 the follow ops use; the motors read nav's `NavFacts`, so motor and planner judge the same cells, and they
 open doors except `keep_shut` ones), `LiveSense` (pose, velocity, water and air, food, health,
 inventory, and living entities near a point), `LiveWorld` + `LiveShapes` + the knowledge pack's
-`BlockTable`, a `ClaimTable` shared by all bodies (standing spots), the 10 ms plan slice, and the body's
-event log. A `WorldWatch` box of +-48 x +-24 blocks around the body feeds the navigator's block changes; it
+`BlockTable`, the `JobHub`'s one `ClaimTable` (walks and jobs see each other's standing spots), the 10 ms
+plan slice, and the body's event log. A `WorldWatch` box of +-48 x +-24 blocks around the body feeds the navigator's block changes; it
 re-centres once the body has moved 16 blocks.
 
 ## Arena ops

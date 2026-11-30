@@ -64,16 +64,30 @@ logic (ticks only), no randomness without a seed. Deterministic: same inputs, sa
 - `interface WorldChanges { void onChange(Cell c, String oldState, String newState); }`: the
   adapter reports every block change in a watched box within one tick, whoever made it (a
   bot, a human, water, gravity).
+- `interface WorldFeed { WorldView world(); Watch watch(Box, WorldChanges); }`: one dimension's live
+  world with its change feed; what a job is started on.
+
+### item (the one item / block / recipe table)
+`GamePack` reads the game's own pack (`knowledge/<version>`, copied into `base`'s resources by its
+build; this is why `base` depends on Gson). `ItemFacts`, `BlockFacts`, `Recipe`, `RecipeTable` and
+`ItemIds` are views of it. Supply, the simulator and the build unit all read these; no unit keeps a
+table of its own. The food values are the one hand-kept table (the pack does not hold them).
 
 ### body (port implemented by mcb-body and by the simulator)
-`interface Body`: `id()`, `pose()`, `inventory()` (item -> count, free slots), `busy()`,
-and actions that each return an `Action` handle polled per tick
-(`RUNNING | DONE | FAILED`, `reason()`, `detail()`):
-`goTo(Goal)`, `breakBlock(Cell)`, `placeBlock(Cell, String state)`, `useBlock(Cell, String item)`,
-`container(Cell, PEEK|WITHDRAW|DEPOSIT, Map<String,Integer>)`, `craft(recipe, times, Cell table)`,
-`equip(item)`, `eat()`, `cancel()`. One action at a time per body.
-`Goal` = stand on one of a set of cells, or stand anywhere from which a cell can be reached
-for breaking / placing. Arrival is decided by the navigator, not the caller.
+`interface Body`: `id()`, `pose()`, `inventory()` (item -> count, free slots), `vitals()` (health,
+max health, food, saturation), `busy()`, and actions that each return an `Action` handle polled per
+tick (`RUNNING | DONE | FAILED`, `reason()`, `detail()`):
+`goTo(Goal, WalkRules)`, `breakBlock(Cell, String tool)`, `placeBlock(Cell, String state)`,
+`useBlock(Cell, String item)`, `container(Cell, PEEK|WITHDRAW|DEPOSIT, Map<String,Integer>)`,
+`furnace(Cell, FurnaceOrder)` (peek, load, fuel, take), `craft(recipe, times, Cell table)`,
+`equip(item)`, `eat(item)`, `cancel()`. One action at a time per body. `goTo(Goal)`,
+`breakBlock(Cell)` and `eat()` are the plain forms.
+`Goal` = stand on one of a set of cells, stand anywhere near a cell (`Goal.near(cell, radius)`, one
+plan to the region), or stand anywhere from which a cell can be reached for breaking / placing /
+using, within the caller's reach distance (the body's own reach caps it). Arrival is decided by the
+navigator, not the caller.
+`WalkRules` = what one walk adds: protected cells, costly cells, doors kept shut, reserved items, no
+fall damage. Every ability is on for every walk; nothing in it switches one.
 
 ### nav
 `Navigator`: goTo fully inside Java. PLAN (RoutePlanner / TerrainPlanner on the live reader)
@@ -83,10 +97,14 @@ Python `SegmentedController`, `native_driver`, `control_loop`, `terrain_steps`, 
 
 ### job
 - `interface Job { id(); kind(); tick(long tick); status(); snapshot(); join(Body); leave(bodyId); cancel(why); }`
-- `JobHub`: owns running jobs, ticks them, keeps an append-only event list and the latest
-  snapshot per job. A body is in at most one job.
+- `JobHub`: owns running jobs and the kinds (`register(kind, JobFactory)`; `start(JobRequest, ...)`
+  builds the job from its `JobContext`: world, watch, hub), ticks them, and keeps a bounded event
+  list and the snapshots of the running and the last `KEEP_FINISHED` jobs. A job that throws ends
+  FAILED with `job_error` and the others go on. When a job ends, its watches close and its claims
+  are released. A body is in at most one job.
 - `ClaimTable`: resource key (cell, standing cell, container, station spot, zone) -> owner +
-  expiry tick. Claims are SHORT (default 100 ticks = the 5 s stall rule), renewed only while
+  expiry tick, listable by kind (`ofKind`). The hub's table is the only one: jobs, supply and
+  walks share it. Claims are SHORT (default 100 ticks = the 5 s stall rule), renewed only while
   the owner makes progress, and released on completion. An expired or broken claim never
   blocks anyone. Claims only keep bots off each other's toes; the world decides what is true.
 - Stall rule (port of `progress_watch.py`): no progress for 5 s is a stall; a worker ends
@@ -155,18 +173,20 @@ is deleted.
 ## State of the tree (wave 1 start)
 
 `mcb-core/` exists and is green. Read `mcb-core/README.md` for the module map and commands.
-Subprojects and dependencies: `base` (nothing); `route` (moved pure route classes, package
-`com.vulpine.mcb.body`, all still package-private); `reach` (base); `nav` (base, route, reach);
-`supply` (base, reach); `building` (base, reach, supply; the folder is `building`, the package is
-`com.vulpine.mcb.core.build`); `sim` (base). Every subproject's tests may use `sim` and the
+Subprojects and dependencies: `base` (Gson only, the server's copy); `route` (moved pure route
+classes, package `com.vulpine.mcb.body`; the public ones are in its `API.md`); `reach` (base, route's
+public `RouteGeometry`); `nav` (base, route, reach); `supply` (base, reach); `building` (base, reach,
+supply; the folder is `building`, the package is `com.vulpine.mcb.core.build`); `sim` (base, reach). Every subproject's tests may use `sim` and the
 `base` test fixtures (`MemoryWorld`, `ScriptedBody`, `Golden`).
 Test one unit: `mcb-core/gradlew.bat -p mcb-core :<unit>:check` (JAVA_HOME and GRADLE_USER_HOME
 as in `scripts/build-mod.ps1`). Coverage gate: 80% lines per package, in `check`.
 
-`base` has: `world` (Cell, Box, BlockState, WorldView, WorldChanges), `body` (Body, Action,
-ActionHandle, Goal with `Reach(target, purpose, state, avoid)` and `StandOn`, Pose, Inventory),
-`job` (Job, JobHub, JobEvent, JobStatus, ClaimTable, ClaimKey, StallWatch, Task, WalkThenAct,
-Sequence). Read the sources; they are short.
+`base` has: `world` (Cell, Box, BlockState, WorldView, WorldChanges, WorldFeed), `body` (Body, Action,
+ActionHandle, Goal with `Reach(target, purpose, state, avoid, distance)`, `Near(centre, radius,
+height)` and `StandOn`, WalkRules, Vitals, FurnaceOrder, FurnaceState, Pose, Inventory), `job` (Job,
+JobHub, JobFactory, JobRequest, JobContext, JobPayload, JobEvent, JobStatus, ClaimTable, ClaimKey,
+StallWatch, Task, WalkThenAct, Sequence), `item` (GamePack, ItemFacts, BlockFacts, Recipe,
+RecipeTable, ItemIds). Read the sources; they are short.
 
 Golden files from today's Python: `mcb-core/golden/` (read its README). Load with `Golden`.
 
@@ -209,7 +229,7 @@ Reference documents in the scratchpad folder (same folder as this file): `py_inv
 
 - Standing spots, reach and placement line of sight are ONE shared component in `reach`, used
   by nav, building, site prep, supply and later gather. It must not disagree with the route
-  planner about where a body can stand: reuse `RouteGeometry`'s notion of standable.
+  planner about where a body can stand: it uses the route unit's public `RouteGeometry` directly.
 - The exact-match recheck of queued steps (navigation_segmented.py 997-1090) is not ported.
   The navigator re-reads the live world before each step.
 - No uploaded planner map. Goals beyond loaded terrain are planned to the edge of what is

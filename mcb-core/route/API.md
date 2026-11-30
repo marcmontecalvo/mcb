@@ -50,6 +50,8 @@ same package, still sees all of it). Public for `nav` and `reach`; all `done`.
   route, and refused when the sum would leave under `HEALTH_FLOOR`; harmless offers no drop that hurts. Default: a
   healthy body, not harmless. `healthShortfall()`: fewest extra hit points that would let a refused drop through (0 if
   none). A final route whose falls add up too far (stale after a node reopened) is cut and returns "incomplete".
+- `withRegion(int height)`: the goal is any stance whose feet cell is within the radius of the goal cell (straight
+  line) and at most `height` levels above or below it; the goal cell need not be a stance (nav's `Goal.Near`).
 - builders: `withMoves(swim, extra)`, `withClimb`, `withSurvival(hazard, mobCoefficient, mobRadius, threats)`,
   `withPolicy(ticks, baritoneSearch, baritoneDiagonal, diagonals, shapes, heuristicWeight)`, `withGaps(maxGap)`,
   `withHistory(favored, excluded edges [source,target])`, `withEdits(EditPolicy)`,
