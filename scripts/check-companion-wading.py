@@ -82,17 +82,17 @@ def main():
                 )
                 for kind, goal in zip(kinds, goals, strict=True):
                     before = body.position()
-                    swim = body.movement_policy.allow_swim
-                    with body.no_placing(wall=15):
-                        ok = body.walk_to(goal, radius=0.45)
+                    ok = body.walk_to(goal, radius=0.45)
+                    walk = body.last_walk
                     after = body.position()
                     row = {
                         "kind": kind,
                         "before": before,
                         "goal": goal,
                         "after": after,
-                        "swimming_enabled": swim,
                         "ok": ok,
+                        "reason": walk.reason,
+                        "placed": len(walk.placed),
                     }
                     summary["attempts"].append(row)
                     print(row, flush=True)

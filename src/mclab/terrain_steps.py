@@ -26,7 +26,9 @@ _COLORS = (
 ).split()
 # Step C (Phase 1): block -> (hardness, tool, tool is effective). Vanilla 1.21
 # hardness values. Iron tools mine all of these; Mojang's breaking formula is in
-# break_ticks. The mcb-body StepMotor TOOLS map must list the same blocks.
+# break_ticks. The step motor cuts a wider list (mcb-core nav TerrainBlocks), which
+# must hold every block here: mcb-core/golden/nav/python_breakable.json records this
+# table for that check (tests/test_planner_core.py pins the file to it).
 WIDE_EXCAVATABLE = {
     **{f"minecraft:{c}_terracotta": (1.25, _PICK, True) for c in _COLORS},
     "minecraft:terracotta": (1.25, _PICK, True),
@@ -174,8 +176,7 @@ class TerrainPolicy:
     mob_coefficient: float = 1.0
     mob_radius: int = 8
     # Ticks added to a move into a cell beside lava, fire or another hazard.
-    # Dry drops are capped at 3 blocks, below vanilla's damage threshold, except the
-    # companion's last-resort hurt drop (companion_body.hurt_drop), gated by health.
+    # Dry drops are capped at 3 blocks, below vanilla's damage threshold.
     hazard_penalty: float = 0.0
     # False: never cut beside sand or gravel, even where baritone_moves prices the
     # falling stack (companion: run 20261102T050751840297Z suffocated under gravel).

@@ -54,8 +54,7 @@ def main():
                     )
                 for kind, goal in LEGS:
                     before = body.position()
-                    with body.no_placing(wall=60):
-                        ok = body.walk_to(goal, radius=0.45)
+                    ok = body.walk_to(goal, radius=0.45)
                     after = body.position()
                     row = {
                         "kind": kind,

@@ -34,15 +34,16 @@ from live_common import digest_on_exit, finish, kit, record_crash, results_folde
 
 from mclab import build_checkpoint as ck
 from mclab import build_plan as bp
-from mclab import run_digest
+from mclab import multi_build, multi_build_session, run_digest
 from mclab.build_debug import place_preview, preview_cells, write_walkthrough
+from mclab.collision_geometry import standable
 from mclab.companion_body import (
     companion_world,
     end_session,
     open_bridge,
     start_session,
 )
-from mclab.companion_jobs import build_job, load_vanilla_pack, materials_of
+from mclab.companion_jobs import JobReport, build_job, load_vanilla_pack, materials_of
 from mclab.companion_progress import Progress
 from mclab.gather_options import GatherOptions
 from mclab.gather_plan import Gather, Hunt, Shear, plan
@@ -93,6 +94,15 @@ STATES = ["minecraft:chest", "minecraft:barrel"]
 SUPPLY_ROUNDS = 8
 SUPPLY_MARGIN = 4  # slack per raw item, so a batch margin never means a search
 SUPPLY_FOOD = {"minecraft:cooked_beef": 32}  # the body carries 16 and eats on the job
+# ponytail: two spare shovels. One iron shovel (250 uses) wore out in site prep and the
+# rest was dug by hand at 2.3x the time (run 20261110T171038); the body picks the best
+# tool held, so a spare takes over with no new code.
+SUPPLY_TOOLS = ("pickaxe", "axe", "shovel", "shovel", "shovel", "hoe")
+
+
+def supply_tool_stacks() -> list[dict]:
+    """What a --supply bot is kitted with: iron tools, one stack each."""
+    return [{"item": f"minecraft:iron_{t}", "count": 1} for t in SUPPLY_TOOLS]
 
 
 def supply_contents(build: dict, knowledge, coal: str) -> dict[str, int]:
@@ -275,6 +285,20 @@ def main() -> int:
         choices=bp.ORDERS,
         help="the build order: zones (8x8 work zones, bottom up; the default) or "
         "storeys (floor, then the walls all round three high, then the next floor)",
+    )
+    parser.add_argument(
+        "--bots",
+        type=int,
+        help="baseline experiment: this many bodies (default 1) run today's build "
+        "logic at once in one world, same template, site and chests, no coordination; "
+        "bot-K/ holds each extra bot's events and metrics, build.json `bots`/`multi`",
+    )
+    parser.add_argument(
+        "--max-minutes",
+        dest="max_minutes",
+        type=float,
+        help="with --bots 2 or more: cancel every job after this long and fail the "
+        "run as time_limit",
     )
     parser.add_argument("--build", type=Path, default=DEFAULT_BUILD)
     parser.add_argument("--dx", type=int, default=3)
@@ -536,6 +560,9 @@ def run(args, config, parser):
     rows: list[dict] = []
     progress = Progress(folder, job="build")
     progress.write(stage="starting")
+    fleet = args.bots > 1  # --bots: several bodies at once (multi_build)
+    tools: list[dict] = []  # what an extra bot starts with: bot 1's tools, no materials
+    extras: list = []
     with exclusive_arena(), companion_world(args.seed):
         bridge = open_bridge(folder)
         memory = None
@@ -563,6 +590,7 @@ def run(args, config, parser):
                 )
                 bridge.ticks(60)  # let the sensor deliver the restored cells
                 chests = ck.chests_of(restored)
+                tools = multi_build.all_stacks(restored["inventory"])
                 source = args.resume.name if resume else f"{start_from} {stage_file}"
                 if staged:  # the library stage may be replaced later: keep this one
                     ck.save(folder / "checkpoints" / f"from_{start_from}.json", staged)
@@ -614,24 +642,15 @@ def run(args, config, parser):
                             "contents": (BIN_TOOLS if n == 0 else []) + contents,
                         }
                     )
-                kit(
-                    bridge,
-                    inventory=[
-                        {"item": f"minecraft:iron_{t}", "count": 1}
-                        # ponytail: two spare shovels. One iron shovel (250 uses)
-                        # wore out in site prep and the rest was dug by hand at
-                        # 2.3x the time (run 20261110T171038); the body picks the
-                        # best tool held, so a spare takes over with no new code.
-                        for t in ("pickaxe", "axe", "shovel", "shovel", "shovel", "hoe")
-                    ],
-                    place=place,
-                )
+                tools = supply_tool_stacks()
+                kit(bridge, inventory=tools, place=place)
             else:
                 kit(
                     bridge,
                     clear=CLEAR,
                     inventory=[{"item": i, "count": n} for i, n in kit_items.items()],
                 )
+                tools = multi_build.tool_stacks(kit_items)
             body.observe()
             if preview is not None and args.stage:
                 placed = place_preview(
@@ -657,6 +676,45 @@ def run(args, config, parser):
                     }
                 )
                 return finish(folder, rows, "run-build")
+            first = multi_build.Bot(
+                k=1,
+                bridge=bridge,
+                body=body,
+                memory=memory,
+                folder=folder,
+                name=bridge.body_name,
+            )
+            if fleet:
+                began = time.monotonic()
+                feet = tuple(int(v) for v in body.position())
+                extras = multi_build_session.spawn_extras(
+                    first,
+                    args.bots,
+                    folder=folder,
+                    start=feet,
+                    reserved={(c[0], c[2]) for c in chests}
+                    | multi_build.footprint_columns(template, args.margin),
+                    is_standable=lambda f: standable(memory.cells, f),
+                    tools=tools,
+                    # the lab's kit only knows the episode's identity: bot 1's
+                    # bridge hands the tools to the named body
+                    give=lambda name, stacks: kit(
+                        bridge, player=name, inventory=stacks
+                    ),
+                    join=lambda k, f, cell: multi_build_session.join_session(
+                        k, f, cell, policy=policies(config)
+                    ),
+                )
+                rows.append(
+                    {
+                        "case": "bots spawned",
+                        "pass": True,
+                        "detail": f"{len(extras)} extra bots at "
+                        f"{[list(b.body.position()) for b in extras]} with "
+                        f"{[s['item'].removeprefix('minecraft:') for s in tools]} "
+                        f"in {time.monotonic() - began:.1f}s",
+                    }
+                )
             key = run_digest.build_key(
                 {
                     "job": "build",
@@ -684,8 +742,9 @@ def run(args, config, parser):
                 every=5,
                 area=ck.site_box(template, args.margin),
                 # a resumed checkpoint may not hold the site the way a stage does
+                # (a fleet's snapshots are one bot's view: never a library stage)
                 library=None
-                if resume
+                if resume or fleet
                 else ck.stage_path(key, ck.STAGES[0], STAGE_LIBRARY).parent,
                 source={
                     "run": folder.name,
@@ -732,31 +791,93 @@ def run(args, config, parser):
                     ),
                     detail=f"site={site.get('stop') or 'preparing'} "
                     f"cleared={site.get('cleared', 0)} filled={site.get('filled', 0)} "
-                    f"steps={report.steps} stalls={len(report.stalls)} stop={report.stop}",
+                    f"steps={report.steps} stalls={len(report.stalls)} stop={report.stop}"
+                    + (f" {multi_build.done_counts(fleet_bots)}" if fleet else ""),
                 )
 
             setup_s = time.monotonic() - run_started
-            job = build_job(
-                args.build,
-                origin,
-                args.rotation,
-                body,
-                knowledge,
-                gather_options=GatherOptions(**config["run"]["gather"]),
-                clock=lambda: int(body.observe()["tick"]),
-                state=state,
-                chests=chests,
-                # a stage holds the chests: read and withdraw from them as a supply
-                # run does; a plain checkpoint holds the inventory only
-                build_only=bool(resume),
-                on_progress=recorder,
-                on_stage=stage,
-                site_margin=args.margin,
-                until=until,
-                on_milestone=milestone,
-                scaffolds=scaffolds,
-                order=config["run"]["order"],
-            )
+
+            def job_for(bot, *, on_progress, on_stage, on_milestone, scaffolds):
+                return build_job(
+                    args.build,
+                    origin,
+                    args.rotation,
+                    bot.body,
+                    knowledge,
+                    gather_options=GatherOptions(**config["run"]["gather"]),
+                    clock=lambda: int(bot.body.observe()["tick"]),
+                    state=bot.state,
+                    chests=[list(c) for c in chests],
+                    # a stage holds the chests: read and withdraw from them as a supply
+                    # run does; a plain checkpoint holds the inventory only
+                    build_only=bool(resume),
+                    on_progress=on_progress,
+                    on_stage=on_stage,
+                    site_margin=args.margin,
+                    until=until,
+                    on_milestone=on_milestone,
+                    scaffolds=scaffolds,
+                    order=config["run"]["order"],
+                )
+
+            first.state = state
+            timed_out = False
+            if not fleet:
+                job = job_for(
+                    first,
+                    on_progress=recorder,
+                    on_stage=stage,
+                    on_milestone=milestone,
+                    scaffolds=scaffolds,
+                )
+            else:
+                fleet_bots = [first, *extras]
+                first.relay = recorder  # bot 1's checkpoints and progress.json
+                for other in extras:
+                    other.state = GatherState()
+                    hydrate_containers(other.body, other.state)
+                    other.body.places.remember("build_site", args.start)
+                total = sum(
+                    bp.parse_state(c)[0] not in bp.AIR for c in template.cells.values()
+                )
+                last_beat = [0.0]
+
+                def beat(running):
+                    # bot 1's recorder writes progress.json while it works; once it
+                    # is done the others' counts keep the file moving
+                    if first in running or time.monotonic() - last_beat[0] < 5:
+                        return
+                    last_beat[0] = time.monotonic()
+                    progress.write(
+                        stage=current_stage,
+                        done=sum(len(b.report.placed) for b in fleet_bots if b.report),
+                        total=total * len(fleet_bots),
+                        detail=f"{multi_build.done_counts(fleet_bots)} "
+                        f"running={len(running)}",
+                    )
+
+                with multi_build.patient_admission():
+                    timed_out = multi_build.run_jobs(
+                        fleet_bots,
+                        lambda bot: job_for(
+                            bot,
+                            on_progress=bot.note,
+                            on_stage=stage if bot is first else None,
+                            on_milestone=milestone if bot is first else None,
+                            scaffolds=scaffolds if bot is first else set(scaffolds),
+                        ),
+                        max_seconds=args.max_minutes * 60 if args.max_minutes else None,
+                        on_tick=beat,
+                    )
+                multi_build.write_bot_files(fleet_bots)
+                for crashed in (b for b in fleet_bots if b.error):
+                    print(f"bot {crashed.k} crashed: {crashed.error}", flush=True)
+                # a bot 1 that never returned still has the report it published
+                job = first.job or JobReport(
+                    stop="crashed" if first.error else "cancelled"
+                )
+                if job.build is None:
+                    job.build = first.report
             audit_started = time.monotonic()
             report = job.build
             # The job is over: the harness waits below are not the body's work, so
@@ -799,9 +920,18 @@ def run(args, config, parser):
             )
             if report is not None:
                 write_walkthrough(folder, template, report.failures)
+            if fleet:
+                # bot 1's look, or the next bot's when its map ended in a gap
+                observer, unseen = multi_build.observe_world(
+                    fleet_bots, lambda b: b.bridge.ticks(60)
+                )
+                world = observer.body.world if observer else (lambda x, y, z: None)
+                d = bp.diff(template, world)
+            elif report is not None:
                 bridge.ticks(60)  # let the sensor re-deliver the placed cells
                 body.observe()
                 d = bp.diff(template, body.world)
+            if report is not None:
                 out |= {
                     "stop": report.stop,
                     "site": report.site,
@@ -831,7 +961,48 @@ def run(args, config, parser):
                         folder / "checkpoints" / f"{ck.until_stage(until)}.json"
                     ).is_file()
                 )
-                rows += build_rows(report, d, ticks=job.ticks, until=until, saved=saved)
+                if not fleet:
+                    rows += build_rows(
+                        report, d, ticks=job.ticks, until=until, saved=saved
+                    )
+            if fleet:
+                # judged from bot 1's fresh look at the world, as the single-bot rows are
+                metrics = [multi_build.bot_metrics(b) for b in fleet_bots]
+                counts = {
+                    "breaks": len(d.breaks),
+                    "places": len(d.places),
+                    "unknown": len(d.unknown),
+                    "uses": len(d.uses),
+                }
+                reached = multi_build.world_reached(until, template, world)
+                if reached is None:  # a site milestone has no blocks to look at
+                    reached = any(m["stop"] == f"until_{until}" for m in metrics)
+                limit = args.max_minutes if timed_out else None
+                rows += [multi_build.bot_row(m) for m in metrics]
+                rows.append(
+                    {
+                        "case": "world observed",
+                        "pass": observer is not None,
+                        "detail": f"by bot {observer.k if observer else None}"
+                        + (f", unable: {unseen}" if unseen else ""),
+                    }
+                )
+                rows += multi_build.world_rows(
+                    reached=reached, until=until, diff=counts, time_limit=limit
+                )
+                begun = [b.started for b in fleet_bots if b.started is not None]
+                ended = [b.ended for b in fleet_bots if b.ended is not None]
+                out["bots"] = metrics
+                out["multi"] = multi_build.multi_summary(
+                    metrics,
+                    wall_s=(max(ended) - min(begun)) if begun and ended else 0.0,
+                    diff=counts,
+                    reached=reached,
+                    time_limit=limit,
+                ) | {
+                    "observer": observer.k if observer else None,
+                    "admission_wait_s": multi_build.FLEET_SUBMIT_WAIT,
+                }
             if args.scaffolding:
                 left = body.inventory().get("minecraft:scaffolding", 0)
                 rows.append(
@@ -873,10 +1044,19 @@ def run(args, config, parser):
             record_crash(folder, rows, error)
         finally:
             try:
-                if memory is not None:
-                    end_session(bridge, memory)
+                multi_build_session.close_extras(extras)
             finally:
-                bridge.close()
+                try:
+                    if memory is not None:
+                        end_session(bridge, memory)
+                except Exception as error:  # noqa: BLE001
+                    if not fleet:
+                        raise
+                    # a bot 1 whose map ended in a gap cannot flush it: the
+                    # fleet's rows and build.json are already written, keep them
+                    print(f"end_session failed: {error!r}", flush=True)
+                finally:
+                    bridge.close()
     return finish(folder, rows, "run-build")
 
 

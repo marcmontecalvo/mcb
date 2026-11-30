@@ -161,9 +161,6 @@ class FakeBody:
         self.log.append(("wear",))
         return Result(True, None, {"put_on": [], "worn": {}, "armor": 0})
 
-    def _drop_ahead(self):
-        self.log.append(("drop_ahead",))
-
 
 class FakeMemory:
     closed = False
@@ -401,7 +398,6 @@ def test_halt_cancels_the_route_and_releases(make):
     session.body.follow = FollowTarget("Steve")
     session.halt()
     assert session.body.follow is None
-    assert ("drop_ahead",) in session.body.log
     assert bridge.acks[-2:] == [
         ("cancel_route", "route_cancelled"),
         ("release", "released"),
@@ -593,7 +589,7 @@ def test_respawn_remembers_death_from_the_body_died_event(make):
     assert info["death"] == [9, 64, 9]
     assert places.named("death").position == (9, 64, 9)
     assert places.named("death").kind == "death"
-    assert old.follow is None and ("drop_ahead",) in old.log
+    assert old.follow is None
     op, fields = bridge.sent[0]
     # vanilla: a dead player comes back at the world spawn, not beside what killed
     # it (play world, Nov 23, 2026: respawned at the death spot next to the zombie)
@@ -1042,18 +1038,6 @@ def test_say_client_posts_with_the_token(monkeypatch):
 
 
 # --- the follow hook: HostBody, retarget, native driver ------------------------------
-
-
-def test_host_body_puts_the_follow_target_on_its_walks(monkeypatch):
-    made = SimpleNamespace()
-    monkeypatch.setattr(
-        cs.CompanionBody, "_goto_controller", lambda self, *a, **k: made, raising=True
-    )
-    body = cs.HostBody.__new__(cs.HostBody)
-    body.follow = FollowTarget("Steve")
-    assert body._goto_controller((0, 0, 0), 1, 1, False, 1).follow is body.follow
-    body.follow = None
-    assert body._goto_controller((0, 0, 0), 1, 1, False, 1).follow is None
 
 
 def test_retarget_moves_the_goal_without_a_new_revision():

@@ -34,7 +34,6 @@ from __future__ import annotations
 
 import functools
 import math
-import time
 from collections.abc import Callable, Collection
 from contextlib import ExitStack, contextmanager, nullcontext
 from dataclasses import dataclass, field
@@ -51,18 +50,13 @@ from mclab.progress_watch import (
     ProgressWatch,
     StallError,
     WatchedBody,
-    no_placing,
-    walking_with_edits,
 )
 
 REACH = 4.5
 MAX_TRIES = 3
 STALE_MARGIN = 3  # a sweep ends when its nearest act is this far beyond reach
-COVER_CELLS = 8  # next cells a sweep's stance is ranked by (stance_cover)
-COVER_SPAN = 6  # ... within this many blocks of the act walked for
 CLEANUP_ROUNDS = 3
 MAX_RECOVERIES = 3
-BUILD_WALL = 30.0  # seconds a build walk may take before the route is given up
 SETTLE_TICKS = 60  # wait for the sensor before calling a build blocked
 # Where a build can be told to end early: at the site_ready or structure_done
 # milestone (a stage lab, build_checkpoint.STAGES), or a storeys build's band_N
@@ -101,7 +95,6 @@ class _BandStages:
 # items then drop to the ground (a run of 6 and a few blocks of fall).
 COLLAPSE_TICKS = 12
 RETRY_ROUNDS = 2  # fresh tries for skipped cells before stopping blocked
-STANCE_BUDGET_S = 5.0  # a pause longer than this reads as a broken bot
 FOOTHOLD_STOCK = 32  # spare blocks to climb or step down on, held from the start
 FOOTHOLD_LOW = 8  # fewer spare than this mid-build: top the stock back up
 FOOTHOLD_RETRY = 40  # build actions before a refill that brought none is tried again
@@ -159,7 +152,6 @@ class BuildReport:
     scaffolded: list[Pos] = field(default_factory=list)
     skipped: dict[Pos, str] = field(default_factory=dict)  # cell -> last reason
     steps: int = 0  # body ops attempted
-    escapes: int = 0  # times the body climbed or dug out of a hole to reach a stance
     stop: str = ""  # done | blocked | need_materials | max_steps
     needed: dict[str, int] = field(default_factory=dict)
     counts: dict[str, int] = field(default_factory=dict)  # build_plan.progress
@@ -216,7 +208,6 @@ def survey_footprint(template: bp.Template, body: BuildBody) -> int:
     # points near them: the live sensor already covers a 64-block radius, and one
     # point two blocks over a pond (only a bridge reaches it) held run
     # 20261117T031430547551Z for 100 s of node-limit plans before any building.
-    # A survey walk never builds its way there (no_placing).
     unknown = bp.diff(template, body.world).unknown
     walk = getattr(body, "walk_to", None)
     done = 0
@@ -227,8 +218,7 @@ def survey_footprint(template: bp.Template, body: BuildBody) -> int:
             _dist2(pt[::2], u[::2]) <= SURVEY_NEAR * SURVEY_NEAR for u in unknown
         ):
             continue
-        with no_placing(body):
-            ok = walk(pt) if walk else body.goto_stance(pt, SURVEY_RADIUS)
+        ok = walk(pt) if walk else body.goto_stance(pt, SURVEY_RADIUS)
         done += bool(ok)
         unknown = bp.diff(template, body.world).unknown
     return done
@@ -540,7 +530,6 @@ class _Runner:
                 in bp.AIR
             ]
         can_place = getattr(self.body, "can_place_here", None)
-        goto_prop = getattr(self.body, "goto_prop_stance", None)
         tx, ty, tz = act.pos
         avoid_target = set(avoid) | {act.pos, (tx, ty - 1, tz)}
         for cell in candidates:
@@ -549,12 +538,8 @@ class _Runner:
             with _aim_kept(self.body):
                 temp = bp.Place(cell, item, item)
                 _aim(self.body, temp)
-                shared = False
-                if goto_prop is not None:
-                    shared = goto_prop(cell, item, act.pos, act.state, REACH, avoid)
-                if not shared:
-                    if can_place is not None and not can_place(cell, REACH, None, item):
-                        self.body.goto_stance(cell, REACH, avoid_target)
+                if can_place is not None and not can_place(cell, REACH, None, item):
+                    self.body.goto_stance(cell, REACH, avoid_target)
                 if self._traps(temp, self.body.position()):
                     continue
                 if not self.body.place_block(cell, item, item).ok:
@@ -575,8 +560,7 @@ class _Runner:
             if broke.ok:
                 collect = getattr(self.body, "collect_drops", None)  # optional
                 if collect:
-                    with no_placing(self.body):
-                        collect([cell])
+                    collect([cell])
             elif self.scaffolds is not None and _standing(self.body, cell):
                 self.scaffolds.add(cell)
             if result.ok:
@@ -589,70 +573,24 @@ class _Runner:
     def _stance(self, pos: Pos, avoid) -> bool:
         """A stance for pos; if none is reachable, climb or dig out of a hole the body
         is in (an optional body method, like walk_to) and try once more."""
-        start = time.monotonic()
         if self.body.goto_stance(pos, REACH, avoid):
             return True
-        # Shut in: the search walked the body's whole region and nothing leaves it (a
+        # Boxed in: the search walked the body's whole region and nothing leaves it (a
         # ledge or roof slope the house closed around; runs 20261122T024835715542Z,
-        # 9 nodes, and 20261122T125350762344Z, 40). Only here is a drop that hurts
-        # taken; standing in one of the house's own unbuilt cells, the body climbs
-        # out on that cell's block instead. Boxed in, or with the goal below, it gets
-        # out first and climbs back by stairs or a tower like any other climb. With
-        # the goal level or above (a closed floor), a tower comes first, and getting
-        # down stays the way out when no tower reaches it.
-        boxed = getattr(self.body, "boxed_in", False)
-        shut = boxed or getattr(self.body, "shut_in", False)
-        out_first = boxed or (shut and pos[1] < self.body.position()[1])
-        if out_first:
-            if self._drop_to(pos, avoid):
-                return True
-            if not self._get_out():
+        # 9 nodes, and 20261122T125350762344Z, 40). The navigator already took any
+        # drop the body's health allows, so a drop is not asked again here; standing
+        # in one of the house's own unbuilt cells, the body climbs out on that cell's
+        # block instead, then climbs back by stairs or a tower like any other climb.
+        if getattr(self.body, "boxed_in", False):
+            if not self._climb_out():
                 return False
             if self.body.goto_stance(pos, REACH, avoid):
                 return True
         if self._tower(pos, avoid):
             return True
-        if (
-            not out_first
-            and getattr(self.body, "shut_in", False)
-            and self._get_out()
-            and self.body.goto_stance(pos, REACH, avoid)
-        ):
-            return True
         if self.short:
             return False
-        if self._unwedge() and self.body.goto_stance(pos, REACH, avoid):
-            return True
-        # Each further try is seconds of standing still; four in a row were the
-        # 30-70 s pauses of run 20261110T223248667856Z. Past the budget the cell is
-        # skipped and the build moves on.
-        if time.monotonic() - start > STANCE_BUDGET_S:
-            return False
-        escape = getattr(self.body, "escape_hole", None)  # optional
-        if escape is None or not escape(pos):
-            return False
-        self.report.escapes += 1
-        return self.body.goto_stance(pos, REACH, avoid)
-
-    def _drop_to(self, pos: Pos, avoid) -> bool:
-        """Shut in above the goal: walk to the goal's own stance with drops that hurt
-        allowed (the body's optional ``allowing_hurt_drops``; KEEP_HEALTH is kept),
-        so the drop lands where the work is. A spot near the body taken first could
-        be in the same pocket, or reached only by a walk down and back up (issue #11,
-        run 20261122T185137031693Z: 27 steps from (-10,71,68) to (-10,69,66))."""
-        allowing = getattr(self.body, "allowing_hurt_drops", None)
-        if allowing is None:
-            return False
-        with allowing():
-            reached = self.body.goto_stance(pos, REACH, avoid)
-        if reached and (heal := getattr(self.body, "eat_when_needed", None)):
-            heal()
-        return bool(reached)
-
-    def _get_out(self) -> bool:
-        """Out of a region with no way off: climb out of an own unbuilt cell, else
-        take a drop."""
-        return self._climb_out() or self._get_down()
+        return bool(self._unwedge() and self.body.goto_stance(pos, REACH, avoid))
 
     def _climb_out(self) -> bool:
         """The house closed round the body standing in one of its own unbuilt cells
@@ -679,17 +617,6 @@ class _Runner:
         ):
             return False
         return bool(pillar((x, y + 1, z), block, 1, release=(x, y, z)))
-
-    def _get_down(self) -> bool:
-        """Boxed in on a ledge: the body's optional ``get_down`` takes the shortest
-        drop it has the health for, and the body eats to heal after."""
-        get_down = getattr(self.body, "get_down", None)
-        if get_down is None or not get_down():
-            return False
-        heal = getattr(self.body, "eat_when_needed", None)  # optional
-        if heal is not None:
-            heal()
-        return True
 
     def _unwedge(self) -> bool:
         """Break our own scaffolding touching the body. A column placed against the
@@ -739,30 +666,6 @@ class _Runner:
         if self.scaffolds is None or self._towering or pos in self.towered:
             return False
         self.towered.add(pos)
-        bridge = self._bridge_plan(pos, avoid)
-        reach_fn = getattr(self.body, "can_reach_from_tower", None)
-        listed = getattr(self.body, "stances", None)
-        allow_roof_lift = listed is None or any(
-            n[1] >= pos[1] for n in listed(pos, REACH, avoid)
-        )
-        can_reach_scaff = (
-            (
-                lambda foot, tc: reach_fn(
-                    pos, REACH, foot, tc, scaffolding=True, avoid=avoid
-                )
-            )
-            if reach_fn is not None
-            else None
-        )
-        can_reach_dirt = (
-            (
-                lambda foot, tc: reach_fn(
-                    pos, REACH, foot, tc, scaffolding=False, avoid=avoid
-                )
-            )
-            if reach_fn is not None
-            else None
-        )
         cells = bp.tower_cells(
             pos,
             self.body.world,
@@ -770,8 +673,6 @@ class _Runner:
             self.reserved,
             roof=True,
             scaffolding=True,
-            can_reach=can_reach_scaff,
-            allow_roof_lift=allow_roof_lift,
         )
         dirt_only = False
         if not cells and not getattr(self.body, "scaffold_only", False):
@@ -782,20 +683,8 @@ class _Runner:
                 self.reserved,
                 roof=True,
                 scaffolding=False,
-                can_reach=can_reach_dirt,
-                allow_roof_lift=allow_roof_lift,
             )
             dirt_only = bool(cells)
-        # A few blocks off a tower already standing beat a new one: no climb from
-        # the ground, no idle tower taken down for it (house-large run
-        # 20261120T141244368734Z put a second tower beside the first for want of
-        # one block off its top).
-        if (
-            bridge
-            and (not cells or dirt_only or len(bridge[1]) <= len(cells))
-            and self._bridge(pos, avoid, *bridge)
-        ):
-            return True
         if cells:
             # Scaffolding the new tower lacks comes off idle towers before dirt goes
             # up: counting dirt as cover left the scaffolding standing in the
@@ -888,92 +777,11 @@ class _Runner:
                     self.avoid.pop(cell, None)
                     return False  # what stands is cleaned up with the rest
                 self.scaffolds.add(cell)
-        # The tower's top, not a floor stance nearer by: walkable stances come first,
-        # and the floor is what failed (run 20261118T094938114426Z).
-        tops = {(cx, cells[-1][1] + 1, cz), cells[-1]}  # on, or in, the top cell
-        listed = getattr(self.body, "stances", None)  # optional
-        if listed and cells[-1][1] >= pos[1]:
-            others = {
-                n for n in listed(pos, REACH, avoid) if n not in tops and n[1] <= pos[1]
-            }
-        else:
-            others = set(listed(pos, REACH, avoid)) - tops if listed else set()
-        if self.body.goto_stance(pos, REACH, set(avoid) | others):
+        if self.body.goto_stance(pos, REACH, avoid):
             return True
         # Not climbed: a tower nobody stands on is only in the way; wait for its
         # collapse and pick the scaffolding back up so the stack is not bled dry
         # (run 20261120T175636584118Z abandoned 15+ blocks on failed climbs).
-        self._drop(cells)
-        return False
-
-    def _bridge_plan(self, pos: Pos, avoid) -> tuple[Pos, list[Pos]] | None:
-        """The stance in the air for ``pos`` (the body's optional ``bridge_stances``)
-        that the fewest scaffolding blocks off a standing tower's top hold up
-        (bp.bridge_cells: straight, L or U, up to six off the tower), and those
-        blocks, the tower's side first. None when no bridge reaches one."""
-        listed = getattr(self.body, "bridge_stances", None)
-        if listed is None:
-            return None
-        best = None
-        for node in listed(pos, REACH, avoid):
-            floor = (node[0], node[1] - 1, node[2])
-            cells = bp.bridge_cells(floor, self.body.world, self.blocks, self.reserved)
-            if cells and (best is None or len(cells) < len(best[1])):
-                best = (node, cells)
-                if len(cells) == 1:
-                    break
-        return best
-
-    def _structure(self, start: Pos) -> set[Pos]:
-        """The standing scaffolding connected to ``start``'s neighbours (the tower
-        and bridges a new bridge hangs from)."""
-        world = self.body.world
-        todo = [
-            n
-            for n in (bp._add(start, v) for v in bp._AROUND)
-            if bp._scaffolding(world(*n))
-        ]
-        seen = set(todo)
-        while todo and len(seen) < bp._DISTANCE_FLOOD:
-            p = todo.pop()
-            for v in bp._AROUND:
-                n = bp._add(p, v)
-                if n not in seen and bp._scaffolding(world(*n)):
-                    seen.add(n)
-                    todo.append(n)
-        return seen
-
-    def _bridge(self, pos: Pos, avoid, node: Pos, cells: list[Pos]) -> bool:
-        """Put ``cells`` down off the tower's top, the tower's side first (each from
-        on top of the last), and stand on ``node`` above the last one. Short of
-        scaffolding, idle towers come down first, never the one bridged from."""
-        keep = {c[::2] for c in self._structure(cells[0])}
-        self._reclaim(pos, cells[0], avoid, self._lacking(len(cells), True), keep)
-        if self._lacking(len(cells), True) is not None:
-            return False
-        with _aim_kept(self.body), ExitStack() as done:
-            _aim(self.body, bp.Scaffold(cells[0], sc.BLOCK))
-            self._towering = True
-            done.callback(setattr, self, "_towering", False)
-            for cell in cells:
-                if bp._scaffolding(self.body.world(*cell)):
-                    self.scaffolds.add(cell)
-                    continue
-                n = len(self.report.scaffolded)
-                was_skipped = self.report.skipped.get(cell)
-                self.attempt(bp.Scaffold(cell, sc.BLOCK))
-                if len(self.report.scaffolded) == n:
-                    if was_skipped is None:
-                        self.report.skipped.pop(cell, None)
-                    self.fails.pop(cell, None)
-                    self.avoid.pop(cell, None)
-                    self._drop(cells)
-                    return False
-                self.scaffolds.add(cell)
-        listed = getattr(self.body, "stances", None)  # optional
-        others = set(listed(pos, REACH, avoid)) - {node} if listed else set()
-        if self.body.goto_stance(pos, REACH, set(avoid) | others):
-            return True
         self._drop(cells)
         return False
 
@@ -986,8 +794,7 @@ class _Runner:
             if settle := getattr(self.body, "wait_ticks", None):  # optional
                 settle(COLLAPSE_TICKS)
             if collect := getattr(self.body, "collect_drops", None):  # optional
-                with no_placing(self.body):
-                    collect(list(cells))
+                collect(list(cells))
         gone = {c for c in cells if not _standing(self.body, c)}
         self.scaffolds -= gone
         if isinstance(strays := getattr(self.body, "stray_footholds", None), set):
@@ -1212,8 +1019,7 @@ class _Runner:
             if has_collapse and settle:
                 settle(COLLAPSE_TICKS)
             if collect:
-                with no_placing(self.body):
-                    collect(list(done))
+                collect(list(done))
         if self.template is not None and self.scaffolds is not None:
             _adopt_footholds(self.body, self.template, self.scaffolds)
         gone = {c for c in done if not _standing(self.body, c)}
@@ -1398,20 +1204,6 @@ def _standing(body, cell: Pos) -> bool:
     return bp.parse_state(body.world(*cell) or "minecraft:air")[0] not in bp.AIR
 
 
-def _plan_ahead(runner: _Runner, act, pool: list) -> None:
-    """Start planning the walk to the next target before ``act`` is made, so the
-    route is ready when the placement ends instead of a stop-and-plan per block.
-    Optional body method ``plan_ahead(pos, reach)``; nothing when the next target
-    is already within reach of where the body stands (no walk to plan)."""
-    plan = getattr(runner.body, "plan_ahead", None)
-    if plan is None or not pool:
-        return
-    here = runner.body.position()
-    nxt = min(pool, key=lambda b: (b.pos[1], _dist2(b.pos, act.pos)))
-    if not _in_reach(runner, nxt, here):
-        plan(nxt.pos, REACH)
-
-
 def _sweep(runner: _Runner, template: bp.Template, acts: list) -> None:
     """Work one batch in walking order: lowest layer first, then everything within
     reach of where the body stands (same item as the last one first), only then the
@@ -1423,16 +1215,7 @@ def _sweep(runner: _Runner, template: bp.Template, acts: list) -> None:
     neighbours only in the next batch."""
     pool = list(acts)
     corners = {a.pos for a in pool if bp.inside_corner(template, a.pos)}
-    last, tried = None, False
-    # While the body walks (a goto drive), place what comes within reach: a body
-    # with an ``on_pass`` slot calls it with its position along the route.
-    if hasattr(runner.body, "on_pass"):
-        runner.body.on_pass = _passing(runner, pool, corners)
-    try:
-        _sweep_pool(runner, pool, corners, last, tried)
-    finally:
-        if hasattr(runner.body, "on_pass"):
-            runner.body.on_pass = None
+    _sweep_pool(runner, pool, corners, None, False)
 
 
 def _ready(a, corners) -> bool:
@@ -1512,113 +1295,6 @@ def _in_place(runner: _Runner, act) -> bool:
     return got is not None and bp.parse_state(got)[0] == bp.parse_state(act.state)[0]
 
 
-BODY_HALF_WIDTH = 0.3  # the body's hitbox is 0.6 wide
-BODY_HEIGHT = 1.8
-JUMP_ROOM = 3.0  # head room a step up needs above the take-off (RouteGeometry.sweep)
-
-
-def _top_cell(y: float) -> int:
-    """The highest cell a body with its feet at ``y`` reaches into."""
-    return math.ceil(y + BODY_HEIGHT - 1e-6) - 1
-
-
-def _body_cells(position) -> set[Pos]:
-    """The cells the body's hitbox overlaps where it stands (world coordinates)."""
-    x, y, z = (float(v) for v in position)
-    r = BODY_HALF_WIDTH - 1e-6
-    return {
-        (cx, cy, cz)
-        for cx in range(math.floor(x - r), math.floor(x + r) + 1)
-        for cz in range(math.floor(z - r), math.floor(z + r) + 1)
-        for cy in range(math.floor(y + 1e-6), _top_cell(y) + 1)
-    }
-
-
-def _swept_cells(route) -> set[Pos]:
-    """Every cell the body passes through following ``route`` (block points, feet
-    height may be fractional on stairs and slabs): feet to head at each point, the
-    body's height over the higher end of each edge in both columns (a step down
-    crosses the lower column at the upper height), the jump room over the take-off
-    of a step up, and both corner columns of a diagonal."""
-    pts = [(math.floor(p[0]), float(p[1]), math.floor(p[2])) for p in route]
-    cells: set[Pos] = set()
-    for x, y, z in pts:
-        cells.update((x, h, z) for h in range(math.floor(y), _top_cell(y) + 1))
-    for (ax, ay, az), (bx, by, bz) in zip(pts, pts[1:], strict=False):
-        top = _top_cell(max(ay, by))
-        if by > ay:  # the take-off needs room for the jump
-            top = max(top, math.ceil(ay + JUMP_ROOM - 1e-6) - 1)
-        columns = [((ax, az), ay), ((bx, bz), by)]
-        if ax != bx and az != bz:
-            low = min(ay, by)
-            columns += [((ax, bz), low), ((bx, az), low)]
-        for (cx, cz), low in columns:
-            cells.update((cx, h, cz) for h in range(math.floor(low), top + 1))
-    return cells
-
-
-def _passing(runner: _Runner, pool: list, corners: set):
-    """The ``on_pass`` hook: place one pending block the body can reach right now.
-
-    Margin of one block inside REACH (the body is moving). A failure is not
-    recorded and the block is not tried again while passing: the sweep's own
-    attempt keeps the retry and failure bookkeeping.
-
-    ``route``: the points the motor has still to drive. A block is never placed
-    into them, nor into the body itself: the motor stops on a target or swept
-    cell that changed (run 20261119T133618892664Z: all 52
-    route_target_unknown_or_changed and 13 route_swept_geometry stops came within
-    40 ticks of a block placed while passing)."""
-    refused: set = set()
-
-    def on_pass(position, route=None) -> None:
-        body = runner.body
-        if runner._towering or runner.short or runner.report.steps >= runner.max_steps:
-            return
-        near = [
-            a
-            for a in pool
-            if isinstance(a, bp.Place)
-            and a.pos not in refused
-            and _dist2(a.pos, position) <= (REACH - 1.0) ** 2
-            and _ready(a, corners)
-            and (not _stacked(runner) or _on_top(runner, a, pool))
-        ]
-        if not near:
-            return
-        path = _body_cells(position) | _swept_cells(route or ())
-        near = [a for a in near if a.pos not in path]
-        if not near:
-            return
-        if observe := getattr(body, "observe", None):
-            observe()  # the position the checks below read is the body's own
-        # Called from inside a walk: the stance that walk is for keeps its aim (the
-        # arrival check reads it).
-        with _aim_kept(body):
-            _pass_one(runner, pool, corners, near, position, refused)
-
-    return on_pass
-
-
-def _pass_one(runner: _Runner, pool, corners, near, position, refused) -> None:
-    body = runner.body
-    can_place = getattr(body, "can_place_here", None)
-    world = getattr(body, "world", None)
-    for act in sorted(near, key=lambda a: (a.pos[1], _dist2(a.pos, position))):
-        support = _support_for(act, world, runner.blocks)
-        _aim(body, act, support)
-        if can_place is not None and not can_place(act.pos, REACH, support, act.state):
-            continue
-        refused.add(act.pos)
-        if _do(body, act).ok:
-            pool.remove(act)
-            corners.discard(act.pos)
-            runner.report.steps += 1
-            _take_back(runner, act)
-            _record(runner.report, act)
-        return
-
-
 def _in_reach(runner: _Runner, act, here: Pos) -> bool:
     """Can ``act`` be made from where the body stands? A Place on a body with
     ``can_place_here`` is the server's own test (real eye, support faces); the rest
@@ -1639,33 +1315,8 @@ def _in_reach(runner: _Runner, act, here: Pos) -> bool:
         return can_place(act.pos, REACH, support, act.state)
 
 
-def _cover(runner: _Runner, act, ready: list) -> dict:
-    """The sweep's next cells after ``act`` (same layer, nearest to it first; any
-    layer of the batch in the storey order, which puts the column up from there)
-    with their required support and state: the stance for ``act`` should place them
-    too (CompanionBody.stance_cover)."""
-    scaffold = getattr(act, "item", None) == sc.BLOCK
-    world = getattr(runner.body, "world", None)
-    stacked = _stacked(runner)
-    near = sorted(
-        (
-            b
-            for b in ready
-            if b is not act
-            and isinstance(b, bp.Place)
-            and (getattr(b, "item", None) == sc.BLOCK) == scaffold
-            and (stacked or b.pos[1] == act.pos[1])
-            and _dist2(b.pos, act.pos) <= COVER_SPAN**2
-        ),
-        key=lambda b: (_dist2(b.pos, act.pos), b.pos),
-    )[:COVER_CELLS]
-    return {b.pos: (_support_for(b, world, runner.blocks), b.state) for b in near}
-
-
 def _sweep_pool(runner: _Runner, pool: list, corners: set, last, tried) -> None:
     prev = None  # the cell worked last: in reach, the next one goes on beside it
-    covers = hasattr(runner.body, "stance_cover")
-    walk_dist = getattr(runner.body, "walk_distance", None)
     # Storeys: no layer first. Every cell in reach whose column is in under it goes
     # on, so one stance puts the wall up as high as the batch carries it.
     stacked = _stacked(runner)
@@ -1690,56 +1341,25 @@ def _sweep_pool(runner: _Runner, pool: list, corners: set, last, tried) -> None:
             for a in ready
             if (stacked or a.pos[1] == layer) and _in_reach(runner, a, here)
         }
-        walk_cache: dict[Pos, int | None] = {}
 
-        def key(
-            a,
-            here=here,
-            last=last,
-            prev=prev,
-            near=near,
-            layer=layer,
-            walk_cache=walk_cache,
-        ):
+        def key(a, here=here, last=last, prev=prev, near=near):
             d2 = _dist2(a.pos, here)
             reached = id(a) in near
             same = getattr(a, "item", None) != last
             # In reach, go on along the wall from the last cell rather than by
             # distance to the body: from a corner both arms are as near, and the
             # nearest-first order swung between them, leaving the far ends of both
-            # for a walk each. Out of reach, rank by real walking distance when the
-            # body provides it so the bot finishes one side of a wall / floor first.
+            # for a walk each.
             along = _dist2(a.pos, prev) if reached and prev is not None else d2
-            if reached:
-                travel = 0
-            elif walk_dist is not None and (stacked or a.pos[1] == layer):
-                if a.pos not in walk_cache:
-                    walk_cache[a.pos] = walk_dist(a.pos)
-                wd = walk_cache[a.pos]
-                travel = wd if wd is not None else 1000 + d2
-            else:
-                travel = d2
+            travel = 0 if reached else d2
             return (0 if stacked else a.pos[1], not reached, travel, same, along, d2)
 
         act = min(ready, key=key)
         if tried and _dist2(act.pos, here) > (REACH + STALE_MARGIN) ** 2:
             return  # stale: only far leftovers (the batch was cut round the old spot)
-        if act not in pool:
-            continue  # placed on the way (on_pass)
         pool.remove(act)
         corners.discard(act.pos)
-        _plan_ahead(runner, act, pool)
-        # Out of reach, the walk for ``act`` should end where the next cells are in
-        # reach too: nearest-first stood at the edge of reach, one walk per block
-        # (run 20261119T225430670386Z: 119 walks, 195 s).
-        if covers and id(act) not in near:
-            upcoming = [a for a in pool if _ready(a, corners)] if stacked else ready
-            runner.body.stance_cover = _cover(runner, act, upcoming)
-        try:
-            runner.attempt(act)
-        finally:
-            if covers:
-                runner.body.stance_cover = {}
+        runner.attempt(act)
         if stacked and not _in_place(runner, act):
             runner.held.add(act.pos)
         last, tried, prev = getattr(act, "item", None), True, act.pos
@@ -1834,7 +1454,6 @@ def _sweep_cleanup(
     the ridge for last (three climbs back, cleanup 5:19 against 2:27 for zones)."""
     pool = list(acts)
     fills = list(restores)
-    walk_dist = getattr(runner.body, "walk_distance", None)
     while (pool or fills) and runner.report.steps < runner.max_steps:
         here = runner.body.position()
         by_col: dict[tuple[int, int], int] = {}
@@ -1848,9 +1467,7 @@ def _sweep_cleanup(
 
         def key(a, here=here):
             d2 = _dist2(a.pos, here)
-            wd = walk_dist(a.pos) if walk_dist is not None else None
-            dist = wd if wd is not None else (1000 + d2 if walk_dist else d2)
-            return (dist, d2, -a.pos[1], a.pos)
+            return (d2, -a.pos[1], a.pos)
 
         act = min(ready + fills, key=key)
         if isinstance(act, bp.Place):
@@ -1915,7 +1532,7 @@ def _clean_up_rounds(runner: _Runner, template: bp.Template, scaffolds: set) -> 
     steps: set[Pos] = set()  # placed by the planner to walk: taken back last
     retry = True  # the first round tries every temporary, skipped or not
     for round_idx in range(CLEANUP_ROUNDS * 2):
-        # dirt/scaffolding the planner placed to walk (walking_with_edits) comes down
+        # dirt/scaffolding the navigator placed to walk comes down
         # with the rest — including footholds placed during earlier cleanup rounds
         _adopt_footholds(body, template, scaffolds)
         strays = getattr(body, "stray_footholds", None)
@@ -1943,7 +1560,6 @@ def _clean_up_rounds(runner: _Runner, template: bp.Template, scaffolds: set) -> 
         # towers while sweeping up strays created by earlier cleanup walks.
         with ExitStack() as stack:
             if round_idx >= CLEANUP_ROUNDS:
-                stack.enter_context(no_placing(body))
                 prev_towering = runner._towering
                 runner._towering = True
                 stack.callback(setattr, runner, "_towering", prev_towering)
@@ -1953,8 +1569,7 @@ def _clean_up_rounds(runner: _Runner, template: bp.Template, scaffolds: set) -> 
             settle(COLLAPSE_TICKS)
         if collect:
             fell = [c for c in standing_before if not _standing(body, c)]
-            with no_placing(body):
-                collect(fell or [a.pos for a in acts])
+            collect(fell or [a.pos for a in acts])
         # A cell with no stance from where the body stood may have one from where
         # this round left it (issue #12: run 20261122T185137031693Z skipped three
         # roots for good, 23 scaffolding blocks stood). Only after a round that took
@@ -2239,11 +1854,6 @@ def _run(
     )
     _stock_footholds(runner, on_need_materials, log)
 
-    def calm():
-        # Scaffolding is strongly preferred over solid temporaries so towers and
-        # bridges use climbable columns; solid blocks stay as a costly fallback.
-        return walking_with_edits(body, wall=BUILD_WALL)
-
     recoveries = retries = 0
     fetched: set[frozenset[str]] = set()
     refused: set[frozenset] = set()
@@ -2314,9 +1924,7 @@ def _run(
         if acts and isinstance(acts[0], bp.NeedMaterials):
             if acts[0].scaffold and recoveries < MAX_RECOVERIES:
                 recoveries += 1  # out of scaffolds: take the standing ones back first
-                with calm():
-                    cleaned = _clean_up(runner, template, scaffolds)
-                if cleaned:
+                if _clean_up(runner, template, scaffolds):
                     continue
             report.needed = dict(acts[0].items)
             ask = frozenset(report.needed.items())
@@ -2409,12 +2017,10 @@ def _run(
                     break
             if build_stage == "placing" and has_non_door_details and not indoor_cleared:
                 indoor_cleared = True
-                with calm():
-                    _clear_indoor_strays(runner, template, scaffolds)
+                _clear_indoor_strays(runner, template, scaffolds)
             build_stage = "placing details"
         on_stage(build_stage)
-        with calm():
-            _sweep(runner, template, acts)
+        _sweep(runner, template, acts)
         if runner.short:
             need, runner.short = runner.short, {}
             short_for, runner.short_for = runner.short_for, None
@@ -2459,14 +2065,13 @@ def _run(
     if has_cleanup:
         on_stage("cleanup")
     no_doors = getattr(body, "no_opening_doors", nullcontext)
-    with calm():
-        _clean_up(runner, template, scaffolds)
+    _clean_up(runner, template, scaffolds)
     if report.stop in ("done", "blocked"):
         # the final audit below decides: a clean diff is done, whatever the loop said
         # Cleanup walks can reopen doors after the main loop's clean audit.
         # Repair only state toggles, with automatic door opening disabled;
         # audit again after all movement, rather than reporting stale success.
-        with calm(), no_doors():
+        with no_doors():
             # The cleanup's last steps may have opened a door the sensor has not
             # delivered yet: a stale audit skipped the repair and ended blocked
             # with one open door (run 20261116T230737426066Z).

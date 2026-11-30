@@ -1,0 +1,270 @@
+"""Thin client for the mod's job API (``job_*`` ops, ``GET /jobs``, ``region_dump``)
+and its walk op (``goto``).
+
+It only moves data: it sends one op, waits for that request's reply and hands the
+reply back. Which bodies join a job, when to retry and what a job's state means are
+the caller's decisions, never made here.
+
+``Bridge.send`` routes ops outside ``BODY_OPS`` to the lab mod, and the job ops are
+served by the body mod, so every op goes through ``send_raw(lab=False)`` instead.
+``goto`` is body-level: the envelope's run/episode/body identity names the body
+that walks.
+"""
+
+import urllib.error
+
+from mclab.bridge import REJECTIONS, Bridge
+
+OP_TIMEOUT_S = 20
+GOTO_TIMEOUT_S = 120
+
+
+class JobError(RuntimeError):
+    """A ``<op>_failed`` or ``rejected`` reply; ``reason`` is the server's code."""
+
+    def __init__(self, op: str, reason: str, detail: str = ""):
+        super().__init__(f"{op} failed: {reason}" + (f" ({detail})" if detail else ""))
+        self.op, self.reason, self.detail = op, reason, detail
+
+
+class GotoError(JobError):
+    """A ``goto_failed`` reply; ``outcome`` is its outcome dict (``{}`` if absent)."""
+
+    def __init__(self, reason: str, detail: str = "", outcome: dict | None = None):
+        super().__init__("goto", reason, detail)
+        self.outcome = outcome or {}
+
+
+def _send(bridge: Bridge, op: str, **fields) -> int:
+    """Send ``op`` as one envelope; return its request sequence."""
+    payload = bridge.envelope(op, **fields)
+    bridge.send_raw(payload, lab=False)
+    return payload["sequence"]
+
+
+def _await(bridge: Bridge, op: str, sequence: int, timeout: float) -> dict:
+    """Wait for the ``<op>_done`` / ``<op>_failed`` / rejection event of request
+    ``sequence`` and return that event."""
+
+    def find():
+        for event in bridge.events:
+            data = event["data"]
+            if int(data.get("request_sequence", -1)) != sequence:
+                continue
+            if event["type"] in (f"{op}_done", f"{op}_failed", *REJECTIONS):
+                return event
+        return None
+
+    bridge.wait(lambda _state: find() is not None, timeout=timeout)
+    return find()
+
+
+def _call(bridge: Bridge, op: str, timeout: float, **fields) -> tuple[dict, dict]:
+    """Send ``op``; return (reply data, request). Failures raise ``JobError``."""
+    sequence = _send(bridge, op, **fields)
+    event = _await(bridge, op, sequence, timeout)
+    data = event["data"]
+    if event["type"] != f"{op}_done":
+        raise JobError(op, str(data.get("reason", "")), str(data.get("detail", "")))
+    return data, {"sequence": sequence}
+
+
+def start_job(
+    bridge: Bridge,
+    job_id: str,
+    kind: str,
+    bodies: list[str],
+    *,
+    dimension: str | None = None,
+    timeout: float = OP_TIMEOUT_S,
+    **payload,
+) -> dict:
+    """Start ``job_id`` of ``kind`` with ``bodies``; ``payload`` is the kind's own."""
+    if dimension is not None:
+        payload["dimension"] = dimension
+    return _call(
+        bridge, "job_start", timeout, job_id=job_id, kind=kind, bodies=bodies, **payload
+    )[0]
+
+
+def join_job(
+    bridge: Bridge, job_id: str, body: str, *, timeout: float = OP_TIMEOUT_S
+) -> dict:
+    """Add ``body`` to a running job."""
+    return _call(bridge, "job_join", timeout, job_id=job_id, body=body)[0]
+
+
+def leave_job(
+    bridge: Bridge, job_id: str, body: str, *, timeout: float = OP_TIMEOUT_S
+) -> dict:
+    """Take ``body`` out of a job; its direct ops work again."""
+    return _call(bridge, "job_leave", timeout, job_id=job_id, body=body)[0]
+
+
+def cancel_job(
+    bridge: Bridge,
+    job_id: str,
+    why: str | None = None,
+    *,
+    timeout: float = OP_TIMEOUT_S,
+) -> dict:
+    """End a running job early; ``why`` is recorded in its ``job_cancelled`` event."""
+    fields = {} if why is None else {"why": why}
+    return _call(bridge, "job_cancel", timeout, job_id=job_id, **fields)[0]
+
+
+def job_snapshot(bridge: Bridge, job_id: str) -> dict:
+    """The job's snapshot exactly as served; an unknown id raises ``JobError``."""
+    try:
+        return bridge.http(f"/jobs?id={job_id}")
+    except urllib.error.HTTPError as error:
+        if error.code == 404:
+            raise JobError("job_snapshot", "unknown_job", job_id) from error
+        raise
+
+
+def job_index(bridge: Bridge) -> dict:
+    """``{"running": [ids], "finished": [ids]}``."""
+    return bridge.http("/jobs")
+
+
+def job_events(bridge: Bridge, job_id: str) -> list[dict]:
+    """The ``job_*`` events for ``job_id`` seen so far, oldest first.
+
+    Drains the stream first, so a caller that polls this needs no other read."""
+    bridge.drain()
+    return [
+        event
+        for event in bridge.events
+        if event["type"].startswith("job_") and event["data"].get("job_id") == job_id
+    ]
+
+
+def region_dump(
+    bridge: Bridge,
+    box: list[list[int]],
+    *,
+    containers: list[list[int]] | None = None,
+    dimension: str | None = None,
+    timeout: float = OP_TIMEOUT_S,
+) -> dict:
+    """Dump ``box`` as one stage-shaped dict ``{cells, containers, unloaded, box,
+    dimension}``, with the cells of every ``region_dump_part`` in part order.
+
+    A part the server announced but the stream lacks raises ``JobError``, since a
+    silently short dump would read as air."""
+    fields: dict = {"box": box}
+    if containers is not None:
+        fields["containers"] = containers
+    if dimension is not None:
+        fields["dimension"] = dimension
+    done, payload = _call(bridge, "region_dump", timeout, **fields)
+    sequence = payload["sequence"]
+    parts = {
+        int(event["data"]["part"]): event["data"]["cells"]
+        for event in bridge.events
+        if event["type"] == "region_dump_part"
+        and int(event["data"].get("request_sequence", -1)) == sequence
+    }
+    missing = [k for k in range(int(done["parts"])) if k not in parts]
+    if missing:
+        raise JobError("region_dump", "missing_part", f"parts {missing} not received")
+    return {
+        "cells": [cell for k in sorted(parts) for cell in parts[k]],
+        "containers": done.get("containers", []),
+        "unloaded": done.get("unloaded", 0),
+        "box": done.get("box", box),
+        "dimension": done.get("dimension", dimension),
+    }
+
+
+def _cell(cell) -> list[int]:
+    x, y, z = cell
+    return [int(x), int(y), int(z)]
+
+
+def stand_on(*cells) -> dict:
+    """Goal: stand with the feet in one of ``cells``."""
+    return {"stand_on": [_cell(c) for c in cells]}
+
+
+def reach(target, purpose: str, *, state: str | None = None, avoid=()) -> dict:
+    """Goal: stand where ``target`` can be broken, placed into or used.
+
+    ``state`` is required for ``place`` and forbidden otherwise."""
+    if (purpose == "place") != (state is not None):
+        raise ValueError(
+            "state is required for purpose 'place' and forbidden otherwise"
+        )
+    goal: dict = {"reach": _cell(target), "purpose": purpose}
+    if state is not None:
+        goal["state"] = state
+    if avoid:
+        goal["avoid"] = [_cell(c) for c in avoid]
+    return goal
+
+
+def walk_policy(
+    *,
+    protected=(),
+    keep_shut=(),
+    reserve: dict | None = None,
+    costly: dict | None = None,
+    no_fall_damage: bool = False,
+) -> dict:
+    """The walk policy with only the keys the caller set. ``{}`` is the default walk,
+    everything on (break, place, pillar, bridge, drops by health, gaps, swim, ladders,
+    doors): the navigator derives break costs, tools and placeable blocks from the
+    body's inventory and the world, so a caller restricts only what it owns.
+
+    ``protected``: cells the walk never edits. ``costly``: {cell: extra cost}, cells
+    the walk may break only at that price (a built block the build puts back).
+    ``keep_shut``: doors and gates left as they are. ``reserve``: {item: count} the
+    task needs and the walk must not spend. ``no_fall_damage``: only for a caller that
+    explicitly forbids a drop that hurts."""
+    policy: dict = {}
+    if protected:
+        policy["protected"] = [_cell(c) for c in protected]
+    if keep_shut:
+        policy["keep_shut"] = [_cell(c) for c in keep_shut]
+    if kept := {str(i): int(n) for i, n in (reserve or {}).items() if n > 0}:
+        policy["reserve"] = kept
+    if costly:
+        policy["costly"] = [[*_cell(c), float(v)] for c, v in costly.items()]
+    if no_fall_damage:
+        policy["no_fall_damage"] = True
+    return policy
+
+
+def send_goto(bridge: Bridge, goal: dict, *, policy: dict | None = None) -> int:
+    """Send a ``goto`` and return its request sequence for ``wait_goto``."""
+    fields: dict = {"goal": goal}
+    if policy:
+        fields["policy"] = policy
+    return _send(bridge, "goto", **fields)
+
+
+def wait_goto(
+    bridge: Bridge, sequence: int, *, timeout: float = GOTO_TIMEOUT_S
+) -> dict:
+    """The ``goto_done`` data of request ``sequence``; ``goto_failed`` raises
+    ``GotoError`` and a rejection raises ``JobError``."""
+    event = _await(bridge, "goto", sequence, timeout)
+    data = event["data"]
+    if event["type"] == "goto_done":
+        return data
+    reason, detail = str(data.get("reason", "")), str(data.get("detail", ""))
+    if event["type"] == "goto_failed":
+        raise GotoError(reason, detail, data.get("outcome"))
+    raise JobError("goto", reason, detail)
+
+
+def goto(
+    bridge: Bridge,
+    goal: dict,
+    *,
+    policy: dict | None = None,
+    timeout: float = GOTO_TIMEOUT_S,
+) -> dict:
+    """Walk the envelope's body to ``goal`` and return the ``goto_done`` data."""
+    return wait_goto(bridge, send_goto(bridge, goal, policy=policy), timeout=timeout)

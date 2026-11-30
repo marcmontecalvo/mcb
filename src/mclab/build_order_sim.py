@@ -256,8 +256,7 @@ def simulate(
 
 class SimBody:
     """A body for ``build_runner.run_build`` on a ``World``: every block in hand,
-    stances are teleports ranked the way ``CompanionBody.stances`` ranks them (walking
-    cost less three per upcoming sweep cell covered, ``stance_cover``), and the top
+    stances are teleports to the nearest one by walking cost, and the top
     of a scaffolding column is a stance (the motor climbs it). A state is made only
     from a solid face whose click gives it (place_state: a log's axis, a slab's
     half, a hopper's facing). It measures the runner's own order (batches, sweep,
@@ -274,7 +273,6 @@ class SimBody:
     ):
         self.w, self.blocks, self.inv, self.pos = world, blocks, inventory, pos
         self.keep = keep
-        self.stance_cover: dict = {}  # set by the runner's sweep
         self.stances_walked: list[Pos] = [pos]
         self.scaffold_placed = 0
         self.props_placed = 0
@@ -302,7 +300,7 @@ class SimBody:
         here = self.pos
         return sorted(
             found,
-            key=lambda s: (_cost(here, s) - 3.0 * self._covered(s), _cost(here, s), s),
+            key=lambda s: (_cost(here, s), s),
         )
 
     def goto_stance(self, target: Pos, reach: float, avoid=()) -> bool:
@@ -387,10 +385,6 @@ class SimBody:
     def _sturdy_below(self, p: Pos) -> bool:
         below = self.w(p[0], p[1] - 1, p[2])
         return bp._is_solid(below, self.blocks) and bp.parse_state(below)[0] != sc.BLOCK
-
-    def _covered(self, s: Pos) -> int:
-        body = (s, (s[0], s[1] + 1, s[2]))
-        return sum(in_reach(s, p) and p not in body for p in self.stance_cover)
 
     def _stance_ok(self, s: Pos, target: Pos) -> bool:
         head = (s[0], s[1] + 1, s[2])

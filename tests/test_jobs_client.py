@@ -1,0 +1,421 @@
+"""The jobs client over a real Bridge whose transport (``_raw``) is a fake server."""
+
+import io
+import urllib.error
+
+import pytest
+
+from mclab import bridge, jobs_client
+from mclab.jobs_client import JobError
+from mclab.paths import write_json
+
+BODY_ONLY = {"bridge_port": 18775, "supervisor_port": 18776, "lab_mod": False}
+
+
+class FakeServer:
+    """Answers /admin posts from ``replies[op](payload) -> [(type, data), ...]``."""
+
+    def __init__(self):
+        self.replies: dict = {}
+        self.posts: list[dict] = []
+        self.events: list[dict] = []
+        self.snapshots: dict = {}
+        self.index = {"running": [], "finished": []}
+        self.tick = 0
+
+    def emit(self, kind, data):
+        self.tick += 1
+        self.events.append(
+            {
+                "type": kind,
+                "tick": self.tick,
+                "sequence": len(self.events) + 1,
+                "data": data,
+            }
+        )
+
+    def raw(self, lab, path, payload):
+        route, _, query = path.partition("?")
+        if payload is not None:
+            self.posts.append(payload)
+            handler = self.replies.get(payload["op"])
+            for kind, data in handler(payload) if handler else []:
+                self.emit(kind, {"request_sequence": payload["sequence"], **data})
+            return {"status": "queued"}
+        if route == "/state":
+            return {"state": "idle", "tick": self.tick}
+        if route == "/events":
+            after = int(query.split("=")[1])
+            fresh = [e for e in self.events if e["sequence"] > after]
+            return {"events": fresh, "latest_sequence": len(self.events), "gap": False}
+        if route == "/jobs":
+            if not query:
+                return self.index
+            job = query.split("=", 1)[1]
+            if job not in self.snapshots:
+                raise urllib.error.HTTPError(
+                    path, 404, "Not Found", {}, io.BytesIO(b'{"error":"unknown_job"}')
+                )
+            return self.snapshots[job]
+        raise AssertionError(path)
+
+
+@pytest.fixture
+def server(tmp_path, monkeypatch):
+    state = tmp_path / "supervisor.json"
+    write_json(state, {"launch_id": "play-launch", "token": "private-token-1234567890"})
+    monkeypatch.setattr(bridge, "STATE", state)
+    monkeypatch.setattr(bridge, "config", lambda: dict(BODY_ONLY))
+    client = bridge.Bridge(tmp_path / "events.jsonl")
+    client.budget = None
+    fake = FakeServer()
+    monkeypatch.setattr(client, "_raw", fake.raw)
+    fake.bridge = client
+    yield fake
+    client.close()
+
+
+def op_posts(server, op):
+    return [p for p in server.posts if p["op"] == op]
+
+
+def test_start_job_posts_the_envelope_and_returns_the_done_data(server):
+    server.replies["job_start"] = lambda p: [
+        (
+            "job_start_done",
+            {"job_id": p["job_id"], "kind": p["kind"], "bodies": p["bodies"]},
+        )
+    ]
+    done = jobs_client.start_job(
+        server.bridge,
+        "j1",
+        "script",
+        ["a", "b"],
+        dimension="minecraft:overworld",
+        steps={"a": []},
+        hold=True,
+    )
+    assert done["bodies"] == ["a", "b"] and done["kind"] == "script"
+    (sent,) = op_posts(server, "job_start")
+    assert sent["schema_version"] == 1 and sent["job_id"] == "j1"
+    assert sent["dimension"] == "minecraft:overworld" and sent["hold"] is True
+    assert sent["steps"] == {"a": []}
+
+
+def test_start_job_omits_dimension_when_none(server):
+    server.replies["job_start"] = lambda p: [("job_start_done", {})]
+    jobs_client.start_job(server.bridge, "j1", "script", ["a"])
+    assert "dimension" not in op_posts(server, "job_start")[0]
+
+
+def test_a_failed_start_raises_with_reason_and_detail(server):
+    server.replies["job_start"] = lambda p: [
+        ("job_start_failed", {"reason": "body_in_job", "detail": "a is busy"})
+    ]
+    with pytest.raises(JobError) as raised:
+        jobs_client.start_job(server.bridge, "j1", "script", ["a"])
+    assert raised.value.reason == "body_in_job"
+    assert raised.value.detail == "a is busy"
+    assert "body_in_job" in str(raised.value) and "a is busy" in str(raised.value)
+
+
+def test_failure_without_detail_still_raises(server):
+    server.replies["job_join"] = lambda p: [
+        ("job_join_failed", {"reason": "no_running_job"})
+    ]
+    with pytest.raises(JobError) as raised:
+        jobs_client.join_job(server.bridge, "j1", "a")
+    assert raised.value.reason == "no_running_job" and raised.value.detail == ""
+
+
+def test_join_leave_and_cancel_send_their_fields(server):
+    for name in ("join", "leave", "cancel"):
+        server.replies[f"job_{name}"] = lambda p, n=name: [
+            (f"job_{n}_done", {"job_id": p["job_id"]})
+        ]
+    jobs_client.join_job(server.bridge, "j1", "a")
+    jobs_client.leave_job(server.bridge, "j1", "a")
+    jobs_client.cancel_job(server.bridge, "j1", why="done looking")
+    jobs_client.cancel_job(server.bridge, "j1")
+    assert op_posts(server, "job_join")[0]["body"] == "a"
+    assert op_posts(server, "job_leave")[0]["body"] == "a"
+    first, second = op_posts(server, "job_cancel")
+    assert first["why"] == "done looking" and "why" not in second
+
+
+def test_a_rejection_for_the_request_raises(server):
+    server.replies["job_cancel"] = lambda p: [("rejected", {"reason": "bad_schema"})]
+    with pytest.raises(JobError) as raised:
+        jobs_client.cancel_job(server.bridge, "j1")
+    assert raised.value.reason == "bad_schema"
+
+
+def test_a_reply_for_another_request_is_ignored(server):
+    server.emit("job_cancel_done", {"request_sequence": 999})
+    server.replies["job_cancel"] = lambda p: [
+        ("job_cancel_failed", {"reason": "no_running_job"})
+    ]
+    with pytest.raises(JobError, match="no_running_job"):
+        jobs_client.cancel_job(server.bridge, "j1")
+
+
+def test_no_reply_times_out(server):
+    with pytest.raises(TimeoutError):
+        jobs_client.cancel_job(server.bridge, "j1", timeout=0.05)
+
+
+def test_snapshot_and_index_are_returned_as_read(server):
+    server.snapshots["j1"] = {"id": "j1", "status": "RUNNING", "state": {}}
+    server.index = {"running": ["j1"], "finished": []}
+    assert jobs_client.job_snapshot(server.bridge, "j1")["status"] == "RUNNING"
+    assert jobs_client.job_index(server.bridge) == {"running": ["j1"], "finished": []}
+
+
+def test_an_unknown_job_snapshot_raises_unknown_job(server):
+    with pytest.raises(JobError) as raised:
+        jobs_client.job_snapshot(server.bridge, "nope")
+    assert raised.value.reason == "unknown_job"
+
+
+def test_other_http_errors_pass_through(server, monkeypatch):
+    def boom(lab, path, payload):
+        raise urllib.error.HTTPError(path, 500, "Boom", {}, io.BytesIO(b"{}"))
+
+    monkeypatch.setattr(server.bridge, "_raw", boom)
+    with pytest.raises(urllib.error.HTTPError):
+        jobs_client.job_snapshot(server.bridge, "j1")
+
+
+def test_job_events_returns_only_this_jobs_events_in_order(server):
+    server.emit("job_started", {"job_id": "j1", "job_tick": 0, "kind": "script"})
+    server.emit("job_started", {"job_id": "j2", "job_tick": 0, "kind": "script"})
+    server.emit("job_joined", {"job_id": "j1", "job_tick": 1, "body": "a"})
+    server.emit("rejected", {"reason": "body_in_job:j1"})
+    server.emit("chat", {"job_id": "j1"})
+    found = jobs_client.job_events(server.bridge, "j1")
+    assert [e["type"] for e in found] == ["job_started", "job_joined"]
+    again = jobs_client.job_events(server.bridge, "j1")
+    assert [e["type"] for e in again] == ["job_started", "job_joined"]
+
+
+def dump_reply(parts, *, drop=None, cells_per_part=2):
+    def reply(p):
+        events = []
+        for k in range(parts):
+            if k == drop:
+                continue
+            events.append(
+                (
+                    "region_dump_part",
+                    {
+                        "part": k,
+                        "parts": parts,
+                        "cells": [[k, 0, i, f"s{k}{i}"] for i in range(cells_per_part)],
+                    },
+                )
+            )
+        events.reverse()  # parts may arrive in any order
+        events.append(
+            (
+                "region_dump_done",
+                {
+                    "box": p["box"],
+                    "dimension": "minecraft:overworld",
+                    "parts": parts,
+                    "cells": parts * cells_per_part,
+                    "unloaded": 3,
+                    "containers": [
+                        {"pos": [1, 2, 3], "contents": {"minecraft:stone": 4}}
+                    ],
+                },
+            )
+        )
+        return events
+
+    return reply
+
+
+def test_region_dump_joins_parts_in_part_order(server):
+    server.replies["region_dump"] = dump_reply(3)
+    got = jobs_client.region_dump(
+        server.bridge, [[0, 0, 0], [1, 1, 1]], containers=[[1, 2, 3]], dimension="d"
+    )
+    assert [c[3] for c in got["cells"]] == ["s00", "s01", "s10", "s11", "s20", "s21"]
+    assert got["unloaded"] == 3 and got["box"] == [[0, 0, 0], [1, 1, 1]]
+    assert got["dimension"] == "minecraft:overworld"
+    assert got["containers"][0]["contents"] == {"minecraft:stone": 4}
+    sent = op_posts(server, "region_dump")[0]
+    assert sent["containers"] == [[1, 2, 3]] and sent["dimension"] == "d"
+
+
+def test_region_dump_with_no_parts_and_no_optionals(server):
+    server.replies["region_dump"] = dump_reply(0)
+    got = jobs_client.region_dump(server.bridge, [[0, 0, 0], [1, 1, 1]])
+    assert got["cells"] == []
+    sent = op_posts(server, "region_dump")[0]
+    assert "containers" not in sent and "dimension" not in sent
+
+
+def test_region_dump_missing_part_fails_loudly(server):
+    server.replies["region_dump"] = dump_reply(3, drop=1)
+    with pytest.raises(JobError) as raised:
+        jobs_client.region_dump(server.bridge, [[0, 0, 0], [1, 1, 1]])
+    assert raised.value.reason == "missing_part" and "1" in raised.value.detail
+
+
+def test_region_dump_failure_raises(server):
+    server.replies["region_dump"] = lambda p: [
+        ("region_dump_failed", {"reason": "too_large", "detail": "box"})
+    ]
+    with pytest.raises(JobError) as raised:
+        jobs_client.region_dump(server.bridge, [[0, 0, 0], [999, 99, 999]])
+    assert raised.value.reason == "too_large"
+
+
+OUTCOME = {
+    "end": [1, 64, 2],
+    "spot": [1, 64, 2],
+    "ticks": 40,
+    "plans": 1,
+    "replans": 0,
+    "last_plan": "walk",
+    "motor_reason": "",
+    "boxed_in": False,
+    "placed": [],
+    "broken": [],
+}
+
+
+def test_goal_builders_shape_their_payloads():
+    assert jobs_client.stand_on((1, 2, 3), [4, 5, 6]) == {
+        "stand_on": [[1, 2, 3], [4, 5, 6]]
+    }
+    assert jobs_client.reach((1, 2, 3), "break") == {
+        "reach": [1, 2, 3],
+        "purpose": "break",
+    }
+    assert jobs_client.reach(
+        (1, 2, 3), "place", state="minecraft:stone", avoid=[(0, 0, 0)]
+    ) == {
+        "reach": [1, 2, 3],
+        "purpose": "place",
+        "state": "minecraft:stone",
+        "avoid": [[0, 0, 0]],
+    }
+
+
+def test_walk_policy_carries_only_the_keys_that_were_set():
+    # no restriction is the default walk: everything on, nothing sent
+    assert jobs_client.walk_policy() == {}
+    assert jobs_client.walk_policy(reserve={}) == {}
+    assert jobs_client.walk_policy(no_fall_damage=False) == {}
+    assert jobs_client.walk_policy(
+        protected=[(1, 2, 3)],
+        keep_shut=[(4, 5, 6)],
+        reserve={"minecraft:dirt": 8},
+        no_fall_damage=True,
+    ) == {
+        "protected": [[1, 2, 3]],
+        "keep_shut": [[4, 5, 6]],
+        "reserve": {"minecraft:dirt": 8},
+        "no_fall_damage": True,
+    }
+
+
+def test_walk_policy_has_no_keys_the_navigator_derives_itself():
+    # break costs, tools, placeable materials and the drop limit come from the body's
+    # inventory, the world and its health on the Java side
+    for removed in ("materials", "break_costs", "tools", "max_drop"):
+        with pytest.raises(TypeError):
+            jobs_client.walk_policy(**{removed: 1})
+
+
+def test_walk_policy_reserve_is_a_dict_of_item_counts():
+    sent = jobs_client.walk_policy(reserve={"minecraft:oak_planks": 3, "x": 0})
+    assert sent["reserve"] == {"minecraft:oak_planks": 3}
+
+
+def test_walk_policy_carries_costly_cells_with_their_price():
+    assert jobs_client.walk_policy(costly={(1, 2, 3): 300.0}) == {
+        "costly": [[1, 2, 3, 300.0]]
+    }
+    assert "costly" not in jobs_client.walk_policy(costly={})
+
+
+def test_reach_state_rules_raise_before_anything_is_sent(server):
+    with pytest.raises(ValueError):
+        jobs_client.reach((1, 2, 3), "place")
+    with pytest.raises(ValueError):
+        jobs_client.reach((1, 2, 3), "break", state="minecraft:stone")
+    assert server.posts == []
+
+
+def test_goto_returns_the_done_data_and_ignores_goto_started(server):
+    server.replies["goto"] = lambda p: [
+        ("goto_started", {"goal": p["goal"]}),
+        ("goto_done", {"reason": "", "detail": "arrived", "outcome": OUTCOME}),
+    ]
+    done = jobs_client.goto(server.bridge, jobs_client.stand_on((1, 64, 2)))
+    assert done["outcome"] == OUTCOME and done["detail"] == "arrived"
+    (sent,) = op_posts(server, "goto")
+    assert sent["goal"] == {"stand_on": [[1, 64, 2]]} and "policy" not in sent
+
+
+def test_goto_sends_the_policy_when_given(server):
+    server.replies["goto"] = lambda p: [("goto_done", {"outcome": OUTCOME})]
+    policy = jobs_client.walk_policy(no_fall_damage=True)
+    jobs_client.goto(server.bridge, jobs_client.stand_on((1, 64, 2)), policy=policy)
+    assert op_posts(server, "goto")[0]["policy"] == {"no_fall_damage": True}
+
+
+def test_goto_with_an_empty_policy_sends_none(server):
+    server.replies["goto"] = lambda p: [("goto_done", {"outcome": OUTCOME})]
+    goal = jobs_client.stand_on((1, 64, 2))
+    jobs_client.goto(server.bridge, goal, policy=jobs_client.walk_policy())
+    assert "policy" not in op_posts(server, "goto")[0]
+
+
+def test_goto_failed_raises_goto_error_with_outcome(server):
+    server.replies["goto"] = lambda p: [
+        ("goto_started", {}),
+        (
+            "goto_failed",
+            {"reason": "unreachable", "detail": "no route", "outcome": OUTCOME},
+        ),
+    ]
+    with pytest.raises(jobs_client.GotoError) as raised:
+        jobs_client.goto(server.bridge, jobs_client.stand_on((9, 9, 9)))
+    assert isinstance(raised.value, JobError)
+    assert raised.value.reason == "unreachable" and raised.value.detail == "no route"
+    assert raised.value.outcome == OUTCOME
+
+
+def test_goto_failed_without_outcome_has_an_empty_one(server):
+    server.replies["goto"] = lambda p: [("goto_failed", {"reason": "bad_request"})]
+    with pytest.raises(jobs_client.GotoError) as raised:
+        jobs_client.goto(server.bridge, jobs_client.stand_on((9, 9, 9)))
+    assert raised.value.outcome == {}
+
+
+def test_a_goto_rejection_is_a_job_error_not_a_goto_error(server):
+    server.replies["goto"] = lambda p: [("rejected", {"reason": "body_in_job:j1"})]
+    with pytest.raises(JobError) as raised:
+        jobs_client.goto(server.bridge, jobs_client.stand_on((1, 64, 2)))
+    assert not isinstance(raised.value, jobs_client.GotoError)
+    assert raised.value.reason == "body_in_job:j1"
+
+
+def test_two_sent_gotos_are_waited_for_in_reverse_order(server):
+    server.replies["goto"] = lambda p: [
+        ("goto_done", {"detail": str(p["goal"]["stand_on"][0][0]), "outcome": {}})
+    ]
+    first = jobs_client.send_goto(server.bridge, jobs_client.stand_on((1, 0, 0)))
+    second = jobs_client.send_goto(server.bridge, jobs_client.stand_on((2, 0, 0)))
+    assert first != second
+    assert jobs_client.wait_goto(server.bridge, second)["detail"] == "2"
+    assert jobs_client.wait_goto(server.bridge, first)["detail"] == "1"
+
+
+def test_goto_with_no_reply_times_out(server):
+    with pytest.raises(TimeoutError):
+        jobs_client.goto(server.bridge, jobs_client.stand_on((1, 0, 0)), timeout=0.05)

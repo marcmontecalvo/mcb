@@ -1,5 +1,4 @@
 import json
-import math
 
 from test_spatial_memory import identity
 
@@ -82,42 +81,28 @@ def test_body_records_useful_blocks_and_walks_to_a_named_place(tmp_path):
     assert body.go_to("nowhere") is False
 
 
-def walker(tmp_path, *, step=48.0, stuck_after=None):
-    """A body whose walk_to moves at most ``step`` blocks toward the goal."""
+def walker(tmp_path):
+    """A body whose walk_to arrives at the goal in one walk (the Java navigator plans
+    the whole way); ``legs`` records each walk."""
     body = CompanionBody(None, None)
     body.places = graph(tmp_path)
     body._obs = {"body": {"position": [0, 64, 0]}}
     legs = []
 
     def walk_to(pos, radius=1.5):
-        here = body._obs["body"]["position"]
-        legs.append((tuple(here), tuple(pos)))
-        if stuck_after is not None and len(legs) > stuck_after:
-            return False
-        gap = math.dist(here, pos)
-        t = 1.0 if gap <= step else step / gap
-        body._obs["body"]["position"] = [
-            a + (b - a) * t for a, b in zip(here, pos, strict=True)
-        ]
-        return t == 1.0
+        legs.append((tuple(body._obs["body"]["position"]), tuple(pos)))
+        body._obs["body"]["position"] = list(pos)
+        return True
 
     body.walk_to = walk_to
-    body._cells_now = lambda: {}
     return body, legs
 
 
-def test_a_far_walk_is_split_into_legs_inside_the_planner_horizon(tmp_path):
+def test_a_far_walk_is_one_walk(tmp_path):
     body, legs = walker(tmp_path)
     assert body.walk_far((2000, 64, 0)) is True
     assert body.position() == (2000, 64, 0)
-    assert len(legs) > 2000 / 64
-    assert all(math.dist(a, b) <= 48.5 for a, b in legs)
-
-
-def test_a_far_walk_gives_up_when_legs_stop_making_progress(tmp_path):
-    body, legs = walker(tmp_path, stuck_after=3)
-    assert body.walk_far((2000, 64, 0)) is False
-    assert len(legs) < 10
+    assert legs == [((0, 64, 0), (2000, 64, 0))]
 
 
 def test_going_to_a_named_place_follows_and_records_walked_connections(tmp_path):
@@ -149,7 +134,7 @@ def test_a_far_walk_that_ends_at_another_height_is_not_an_arrival(tmp_path):
 
     def short(pos, radius=1.5):
         ok = real(pos, radius)
-        if pos[0] == 100:  # the last leg stops below the ledge and fails
+        if pos[0] == 100:  # the walk stops below the ledge and fails
             body._obs["body"]["position"] = [100, 59, 0]
             return False
         return ok
@@ -159,13 +144,3 @@ def test_a_far_walk_that_ends_at_another_height_is_not_an_arrival(tmp_path):
     body._obs["body"]["position"] = [0, 64, 0]
     assert body.go_to("ledge") is False
     assert g.route("home", "ledge", verified_after_ns=0) == ()  # nothing recorded
-
-
-def test_a_leg_over_a_hill_aims_at_the_known_ground_not_the_start_height(tmp_path):
-    body, legs = walker(tmp_path)
-    stone = {"block": "minecraft:stone", "collision_boxes": [[0, 0, 0, 1, 1, 1]]}
-    air = {"block": "minecraft:air", "collision_boxes": []}
-    hill = {(48, 73, 0): stone, (48, 74, 0): air, (48, 75, 0): air}
-    body._cells_now = lambda: hill
-    body.walk_far((200, 64, 0))
-    assert legs[0][1] == (48, 74, 0)  # 10 above the start: past walk_to's search

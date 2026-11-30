@@ -239,7 +239,6 @@ class Clock:
 
 class Pit:
     pos = (0, 0, 0)
-    escaped = 0
 
     def position(self):
         return self.pos
@@ -247,12 +246,8 @@ class Pit:
     def break_block(self, pos):
         return br.Result(False, "no_progress")
 
-    def escape_hole(self, target):
-        self.escaped += 1
-        return False
 
-
-def test_stall_over_five_seconds_recovers_then_fails_visibly():
+def test_stall_over_five_seconds_is_logged_then_fails_visibly():
     clock, lines, body = Clock(), [], Pit()
     watch = ProgressWatch(clock=clock, log=lines.append)
     wb = WatchedBody(body, watch)
@@ -261,7 +256,7 @@ def test_stall_over_five_seconds_recovers_then_fails_visibly():
         for _ in range(10):
             clock.t += 6
             wb.break_block((1, 1, 1))
-    assert body.escaped == 2 and len(watch.events) == 3
+    assert len(watch.events) == 3
     assert all(line.startswith("STALL") for line in lines)
 
 
@@ -272,19 +267,6 @@ def test_one_thirty_second_pause_stops_the_run():
     clock.t += 31
     with pytest.raises(StallError, match="dead"):
         wb.break_block((1, 1, 1))
-
-
-def test_successful_escape_resets_stall_streak_and_records_outcome():
-    clock, body = Clock(), Pit()
-    body.escape_hole = lambda target: True
-    watch = ProgressWatch(clock=clock, log=lambda m: None)
-    watch.check(body, "walk_to", (1, 0, 0), False)
-    for _ in range(5):
-        clock.t += 6
-        watch.check(body, "walk_to", (1, 0, 0), False)
-    assert len(watch.events) == 5
-    assert all(e["recovery"] == "succeeded" for e in watch.events)
-    assert watch._streak == watch._spot_n == 0
 
 
 def test_vines_in_margin_are_required_site_work():
@@ -562,11 +544,8 @@ def test_fill_does_not_build_walls_from_below_the_working_surface():
     assert [a[0] for a in b.actions] == ["walk", "place"]
 
 
-@pytest.mark.parametrize("height,expected_drop", [(64, 0), (67, None)])
-def test_fill_can_descend_from_borrow_hill_before_locking_work_surface(
-    monkeypatch, height, expected_drop
-):
-    from contextlib import contextmanager
+@pytest.mark.parametrize("height", [64, 67])
+def test_fill_walks_from_a_borrow_hill_with_no_drop_limit_of_its_own(height):
     from types import SimpleNamespace
 
     world = {(x, 63, z): STONE for x in range(-1, 9) for z in range(-2, 3)}
@@ -576,22 +555,17 @@ def test_fill_can_descend_from_borrow_hill_before_locking_work_surface(
     hole = (6, 63, 0)
     world[hole] = AIR
     body = FakeBody(world, {DIRT: 1}, BLOCKS, pos=(0, height, 0))
-    drops = []
-
-    @contextmanager
-    def policy(body, **kwargs):
-        drops.append(kwargs["max_drop"])
-        yield
+    seen = []
 
     def walk(goal, radius):
+        seen.append((goal, radius))  # the call has no drop option to pass
         body.pos = goal
         return True
 
-    monkeypatch.setattr(sp, "walking_with_edits", policy)
     body.walk_to = walk
     runner = SimpleNamespace(report=br.BuildReport(), max_steps=100)
     assert sp._fill_sweep(body, runner, [hole], 1, 63) == 1
-    assert drops == [expected_drop]
+    assert seen
     assert world[hole] == DIRT
 
 
@@ -946,12 +920,12 @@ def test_a_pond_is_filled_with_stone_below_and_dirt_at_the_ground_layer():
 
 
 def test_fill_walk_from_a_pit_may_place_blocks_to_get_out():
-    """Run 20261116T220215760808Z: 2 below the surface under no_placing, every walk
-    out failed and the fill stalled. The walk now runs with edits allowed."""
-    from contextlib import contextmanager
+    """Run 20261116T220215760808Z: 2 below the surface with placing off, every walk
+    out failed and the fill stalled. A walk is never narrowed now: the navigator
+    places to get out, so the fill walks with no policy set by the caller."""
 
     class Body:
-        pos, edits_on = (0, 62, 0), False
+        pos = (0, 62, 0)
 
         def position(self):
             return self.pos
@@ -959,15 +933,7 @@ def test_fill_walk_from_a_pit_may_place_blocks_to_get_out():
         def world(self, x, y, z):
             return STONE if (x, y, z) == (2, 63, 0) else AIR
 
-        @contextmanager
-        def walking_with_edits(self, **kw):
-            self.edits_on = True
-            yield
-            self.edits_on = False
-
         def walk_to(self, goal, radius=0.5):
-            if not self.edits_on:
-                return False
             self.pos = goal
             return True
 

@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import get_args, get_origin, get_type_hints
 
 from mclab import build_checkpoint as ck
-from mclab import play_runs
+from mclab import multi_build, play_runs
 from mclab.awareness import Awareness
 from mclab.companion_body import DIG_TERRAIN, NATURAL_MOVEMENT
 from mclab.gather_options import GatherOptions
@@ -79,6 +79,8 @@ class RunSettings:
     start_from: str | None = None  # a library stage (build_checkpoint.is_stage)
     until: str | None = None  # end the build at a milestone (build_checkpoint.is_until)
     order: str = "zones"  # the build order (build_plan.ORDERS)
+    bots: int = 1  # bodies building the same house at once (multi_build)
+    max_minutes: float | None = None  # with bots > 1: cancel every job after this
     scaffolding: int | None = None
     iron: bool = False
     raw_iron: int | None = None
@@ -433,6 +435,8 @@ def resolve_config(
         "start_from",
         "until",
         "order",
+        "bots",
+        "max_minutes",
         "scaffolding",
         "origin",
         "show_markers",
@@ -774,6 +778,14 @@ def resolve_config(
         or (run["preview_offset"] and not run["preview"])
     ):
         raise ValueError("Invalid build settings combination")
+    if fleet_error := multi_build.check_args(
+        run["bots"],
+        run["max_minutes"],
+        stage=run["stage"],
+        preview=run["preview"],
+        inspect=run["inspect"],
+    ):
+        raise ValueError(fleet_error)
     g = run["gather"]
     if (
         not 1 <= g["vision_radius"] <= 64
@@ -981,6 +993,8 @@ def config_schema() -> dict:
         "start_from",
         "until",
         "order",
+        "bots",
+        "max_minutes",
         "scaffolding",
         "origin",
     ):

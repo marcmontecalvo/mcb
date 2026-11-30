@@ -1,6 +1,4 @@
-import contextlib
 import functools
-import math
 
 import pytest
 from test_build_plan import (
@@ -33,10 +31,6 @@ class FakeBody:
         self.fail = dict(fail or {})
         self.violations: list[str] = []
         self.stance_calls: list[tuple[bp.Pos, frozenset]] = []
-        # CompanionBody.stance_cover: the next cells a stance should also reach
-        self.stance_cover: dict = {}
-        self.covers: list[set] = []
-        self.ranked = True
 
     # --- BuildBody ---------------------------------------------------------
     def world(self, x, y, z):
@@ -60,23 +54,14 @@ class FakeBody:
         return [s for s in spots if self._stance_ok(s, target_pos, reach)]
 
     def goto_stance(self, target_pos, reach, avoid=()):
-        self.covers.append(set(self.stance_cover))
         self.stance_calls.append((target_pos, frozenset(avoid)))
         if self.pos not in avoid and self._stance_ok(self.pos, target_pos, reach):
             return True
         spots = self.stances(target_pos, reach, avoid)
         if not spots:
             return False
-        self.pos = min(spots, key=lambda s: (-self._covered(s), _d2(s, self.pos), s))
+        self.pos = min(spots, key=lambda s: (_d2(s, self.pos), s))
         return True
-
-    def _covered(self, s):
-        """How many stance_cover cells stance ``s`` reaches (CompanionBody.stances
-        ranks by it after walkability)."""
-        if not self.ranked:
-            return 0
-        body = (s, (s[0], s[1] + 1, s[2]))
-        return sum(self._in_reach(p, s) and p not in body for p in self.stance_cover)
 
     def place_block(self, pos, state, item):
         if (bad := self._gate_op(pos)) is not None:
@@ -401,19 +386,10 @@ def test_survey_walks_only_toward_cells_the_sensor_has_not_delivered():
     body.world = lambda x, y, z: (
         None if x >= 5 and not seen["far"] else known(x, y, z)
     )
-    walked, placing, mode = [], [], {"placing": True}
-
-    @contextlib.contextmanager
-    def no_placing(**_):
-        mode["placing"] = False
-        yield
-        mode["placing"] = True
-
-    body.no_placing = no_placing
+    walked = []
 
     def walk_to(p, radius=1.5):
         walked.append(p)
-        placing.append(mode["placing"])
         seen["far"] = seen["far"] or p[0] >= 5
         return True
 
@@ -423,7 +399,6 @@ def test_survey_walks_only_toward_cells_the_sensor_has_not_delivered():
     # the walking stops as soon as nothing is unknown
     assert walked and walked == br.perimeter(t)[: len(walked)]
     assert any(p[0] >= 5 for p in walked) and report.surveyed == len(walked)
-    assert not any(placing)  # a survey walk never builds its way to a point
     assert report.stop == "done" and report.unknown == []
 
 
@@ -486,41 +461,24 @@ def test_support_axis_blocks():
 
 
 class _Pit:
-    """A body in a pit: no stance is reachable until it has escaped."""
-
-    def __init__(self, can_escape=True):
-        self.escaped, self.can_escape = False, can_escape
+    """A body in a pit: no stance is reachable."""
 
     def position(self):
         return (0, 0, 0)
 
     def goto_stance(self, pos, reach, avoid=()):
-        return self.escaped
-
-    def escape_hole(self, pos):
-        if self.can_escape:
-            self.escaped = True
-        return self.can_escape
-
-
-def test_runner_escapes_a_pit_then_reaches_the_stance():
-    body, report = _Pit(), br.BuildReport()
-    runner = br._Runner(body, report, 100, BLOCKS)
-    assert runner._stance((1, 1, 1), set())
-    assert report.escapes == 1
+        return False
 
 
 def test_runner_reports_no_stance_when_the_pit_cannot_be_left():
-    body, report = _Pit(can_escape=False), br.BuildReport()
+    body, report = _Pit(), br.BuildReport()
     runner = br._Runner(body, report, 100, BLOCKS)
     assert not runner._stance((1, 1, 1), set())
-    assert report.escapes == 0
 
 
 def test_runner_does_not_direct_place_from_an_invisible_roof_stance():
     class RoofBody(_Pit):
         def __init__(self):
-            super().__init__(can_escape=False)
             self.placements = []
 
         def can_place_here(self, pos, reach, required, state=None):
@@ -548,7 +506,6 @@ def test_runner_places_from_here_when_the_body_says_the_server_would_accept_it()
             return "minecraft:stone" if pos[1] <= 0 else "minecraft:air"  # the floor
 
         def __init__(self):
-            super().__init__(can_escape=False)
             self.placements, self.gotos = [], []
 
         def can_place_here(self, pos, reach, required, state=None):
@@ -577,7 +534,6 @@ def test_runner_still_walks_to_break_a_cell_beyond_reach():
             return "minecraft:air"
 
         def __init__(self):
-            super().__init__(can_escape=False)
             self.breaks, self.gotos = [], []
 
         def can_place_here(self, pos, reach, required, state=None):
@@ -608,30 +564,6 @@ class TowerBody(FakeBody):
     def __init__(self, *a, **kw):
         super().__init__(*a, **kw)
         self.placed_from: dict[bp.Pos, bp.Pos] = {}
-        self.planner_placing = True
-
-    def no_placing(self, wall=10.0):
-        import contextlib
-
-        @contextlib.contextmanager
-        def ctx():
-            self.planner_placing = False
-            try:
-                yield
-            finally:
-                self.planner_placing = True
-
-        return ctx()
-
-    def goto_stance(self, target_pos, reach, avoid=()):
-        # Walking only (as the real planner under no_placing): the top of a solid
-        # dirt column the body put up cannot be stepped or climbed onto.
-        if not self.planner_placing:
-            pillar = getattr(self, "pillar_cells", set())
-            stood = [c for c in pillar if self.w.get(c) not in (None, AIR)]
-            tops = {(x, y + 1, z) for x, y, z in stood}
-            avoid = set(avoid) | (tops - {self.pos})
-        return super().goto_stance(target_pos, reach, avoid)
 
     DIRT = "minecraft:dirt"
 
@@ -884,20 +816,6 @@ def test_a_failed_pillar_takes_down_its_own_column_only():
     assert not any(body.w[c] == "minecraft:dirt" for c in column)
 
 
-def test_the_planner_places_no_dirt_while_the_build_runs():
-    body, t = tall_column_body(top=2)
-    seen = []
-    orig = body.place_block
-
-    def spy(pos, state, item):
-        seen.append(body.planner_placing)
-        return orig(pos, state, item)
-
-    body.place_block = spy
-    br.run_build(t, body, BLOCKS)
-    assert seen and not any(seen)
-
-
 def test_tower_cells_use_the_margin_but_never_template_cells():
     w = flat_world(hi=14)
     at = lambda x, y, z: w.get((x, y, z))  # noqa: E731
@@ -950,10 +868,9 @@ def test_ring_is_swept_along_the_wall_not_zigzagged():
     d = bp.diff(t, body.world)
     assert (d.breaks, d.places, d.unknown, d.uses) == ([], [], [], [])
     assert len(order) == len(report.placed) == 2 * 4 * 13
-    # far fewer walks than blocks (it was about one stance per block or two)
-    # 9 with stances ranked by the next cells they reach; 17 by work zone with a
-    # stance three cells ahead; 31 by whole layers; 54 for the order before that
-    assert body.walks <= 0.1 * len(order), body.walks
+    # fewer walks than blocks (the nearest stance each time; the Java navigator picks
+    # the real stance, so no cover ranking is measured here)
+    assert body.walks <= 0.5 * len(order), body.walks
     # consecutive placements are neighbours or within reach: no hop across the ring
     # (by whole layers each layer's last straggler was one)
     jumps = [_d2(a, b) ** 0.5 for a, b in zip(order, order[1:], strict=False)]
@@ -1034,105 +951,6 @@ def test_entity_in_way_asks_for_another_stance():
     assert report.stop == "done" and report.skipped == {}
     calls = [avoid for target, avoid in body.stance_calls if target == pane]
     assert any(calls[1:])  # a later stance avoids the one the mob blocked
-
-
-def test_no_walk_is_planned_ahead_for_a_cell_the_server_would_place_from_here():
-    planned = []
-
-    class Ahead(_CoverBody):
-        def plan_ahead(self, pos, reach):
-            planned.append(pos)
-
-    w = flat_world(-2, 12)
-    w[(4, 0, 1)] = PLANKS
-    body = Ahead(w, {PLANKS: 8}, BLOCKS, pos=(0, 0, 2))
-    acts = [bp.Place((4, 1, 1), PLANKS, PLANKS), bp.Place((4, 0, 2), PLANKS, PLANKS)]
-    runner = br._Runner(body, br.BuildReport(), 50, BLOCKS)
-    br._plan_ahead(runner, acts[1], [acts[0]])
-    assert planned == []  # (4, 1, 1): cell distance 18, but in the eye's reach
-    br._plan_ahead(runner, acts[0], [bp.Place((9, 0, 2), PLANKS, PLANKS)])
-    assert planned == [(9, 0, 2)]
-
-
-def test_the_next_stance_is_planned_before_the_current_block_is_placed():
-    events = []
-
-    class Ahead(FakeBody):
-        def plan_ahead(self, pos, reach):
-            events.append(("ahead", pos))
-
-        def place_block(self, pos, state, item):
-            events.append(("place", pos))
-            return super().place_block(pos, state, item)
-
-    inv = {item: 100 for item in {i["item"] for i in BLOCKS.values()}}
-    body = Ahead(flat_world(), inv, BLOCKS)
-    t = bp.Template.from_build(HOUSE, (1, 0, 1))
-    assert br.run_build(t, body, BLOCKS).stop == "done"
-    ahead = [i for i, e in enumerate(events) if e[0] == "ahead"]
-    assert ahead
-    i = ahead[0]
-    # the walk to the next target is planned while the current block is still unplaced
-    nxt = events[i][1]
-    assert not any(e == ("place", nxt) for e in events[:i])
-    assert events[i + 1][0] == "place" and events[i + 1][1] != nxt
-
-
-def test_blocks_that_come_within_reach_are_placed_while_the_body_walks_past():
-    class Walker(FakeBody):
-        """goto_stance walks in unit steps, calling on_pass at each (the drive)."""
-
-        on_pass = None
-
-        def __init__(self, *a, **kw):
-            super().__init__(*a, **kw)
-            self.passed = 0
-            self.start = self.pos
-            self.placed_log = []
-
-        def goto_stance(self, target_pos, reach, avoid=()):
-            before = len(self.stance_calls)
-            ok = super().goto_stance(target_pos, reach, avoid)
-            if len(self.stance_calls) > before and self.on_pass is not None:
-                end = self.pos
-                x0, y0, z0 = self.start
-                steps = max(abs(end[0] - x0), abs(end[2] - z0), 1)
-                for i in range(1, steps + 1):
-                    t = i / steps
-                    self.pos = (
-                        round(x0 + (end[0] - x0) * t),
-                        end[1],
-                        round(z0 + (end[2] - z0) * t),
-                    )
-                    n = len(self.placed_log)
-                    self.on_pass(self.pos)
-                    self.passed += len(self.placed_log) - n
-                self.pos = end
-            self.start = self.pos
-            return ok
-
-        def place_block(self, pos, state, item):
-            result = super().place_block(pos, state, item)
-            if result.ok:
-                self.placed_log.append(pos)
-            return result
-
-    size = 14
-    cells = {
-        (x, y, z): bp_cobble
-        for y in range(2)
-        for x in range(size)
-        for z in range(size)
-        if x in (0, size - 1) or z in (0, size - 1)
-    }
-    t = bp.Template.from_build(make_build(cells, (size, 2, size)), (1, 0, 1))
-    body = Walker(flat_world(-2, size + 6), {bp_cobble: 999}, BLOCKS)
-    report = br.run_build(t, body, BLOCKS, site_margin=None)
-    assert report.stop == "done" and report.skipped == {}
-    d = bp.diff(t, body.world)
-    assert (d.breaks, d.places, d.unknown, d.uses) == ([], [], [], [])
-    assert body.passed > 0, "nothing was placed while passing"
-    assert body.on_pass is None  # the hook is removed when the sweep ends
 
 
 def test_stages_are_published_through_site_prep_and_placing():
@@ -1405,162 +1223,33 @@ def test_without_scaffolding_dirt_or_cobblestone_a_tower_is_of_a_spare_plain_blo
     assert used and set(used) == {"minecraft:oak_log"}, used
 
 
-def test_a_body_boxed_in_on_a_ledge_gets_down_then_builds_on():
-    # Runs 20261117T144843447702Z and 20261117T155135309814Z: on an eave slab 6
-    # above the ground, the house's glass and flower pots on every side; every plan
-    # was unreachable after one node and the build stalled.
+def _boxed_in_runner(body_pos):
+    """A body boxed in where it stands (nothing reachable from it): the stance search
+    fails until the body is somewhere else."""
     w = flat_world()
-    t = bp.Template.from_build(
-        make_build({(0, 0, 0): "minecraft:oak_planks"}, (1, 1, 1)), (3, 0, 3)
-    )
-    inv = {item: 100 for item in {i["item"] for i in BLOCKS.values()}}
-    body = FakeBody(w, inv, BLOCKS)
+    body = FakeBody(w, {}, BLOCKS, pos=body_pos)
     body.boxed_in = True
-    reach, downs = body.goto_stance, []
+    reach = body.goto_stance
 
     def goto_stance(pos, reach_, avoid=()):
         return not body.boxed_in and reach(pos, reach_, avoid)
 
-    def get_down():
-        downs.append(1)
-        body.boxed_in = False
-        return True
-
     body.goto_stance = goto_stance
-    body.get_down = get_down
-    report = br.run_build(t, body, BLOCKS)
-    assert report.stop == "done" and (3, 0, 3) in report.placed
-    assert downs == [1]
-
-
-def test_a_body_on_a_ledge_the_roof_closed_around_gets_down_then_builds_on():
-    # Run 20261122T024835715542Z: on the west eave 8 above the ground, the roof band
-    # placed round it; every plan was unreachable after 9 nodes (more than a boxed-in
-    # spot's 5), so the body never got down and the watchdog ended the build.
-    w = flat_world()
-    t = bp.Template.from_build(
-        make_build({(0, 0, 0): "minecraft:oak_planks"}, (1, 1, 1)), (3, 0, 3)
-    )
-    inv = {item: 100 for item in {i["item"] for i in BLOCKS.values()}}
-    body = FakeBody(w, inv, BLOCKS, pos=(3, 8, 3))
-    body.boxed_in, body.shut_in = False, True
-    reach, downs = body.goto_stance, []
-
-    def goto_stance(pos, reach_, avoid=()):
-        return not body.shut_in and reach(pos, reach_, avoid)
-
-    def get_down():
-        downs.append(1)
-        body.shut_in = False
-        return True
-
-    body.goto_stance = goto_stance
-    body.get_down = get_down
-    report = br.run_build(t, body, BLOCKS)
-    assert report.stop == "done" and (3, 0, 3) in report.placed
-    assert downs == [1]
-
-
-def _shut_in_runner(body_pos, tower_ok):
-    """A body shut in where it stands (its whole region searched, no way off it),
-    with the order of the exits it takes recorded."""
-    w = flat_world()
-    body = FakeBody(w, {}, BLOCKS, pos=body_pos)
-    body.boxed_in, body.shut_in = False, True
-    order = []
-    reach = body.goto_stance
-
-    def goto_stance(pos, reach_, avoid=()):
-        return not body.shut_in and reach(pos, reach_, avoid)
-
-    def get_down():
-        order.append("down")
-        body.shut_in = False
-        return True
-
-    body.goto_stance = goto_stance
-    body.get_down = get_down
     runner = br._Runner(body, br.BuildReport(), 20, BLOCKS)
     runner.scaffolds = set()
-
-    def tower(pos, avoid):
-        order.append("tower")
-        if tower_ok:
-            body.shut_in = False
-        return tower_ok
-
-    runner._tower = tower
-    return runner, order
+    return runner
 
 
-def test_shut_in_above_its_goal_the_body_gets_down_first_whatever_the_region_size():
-    # Run 20261122T125350762344Z (zones): on the north roof slope at (-14,75,61), the
-    # roof east of it not built yet, every way off a drop of 5+; the search ran out
-    # after 40 nodes (over the old 32-node ledge size), so the body never got down
-    # and four stalls ended the build with ground-floor cells (y 65) still to place.
-    runner, order = _shut_in_runner((3, 10, 3), tower_ok=True)
-    assert runner._stance((3, 0, 3), ()) is True
-    assert order == ["down"]
-
-
-def test_shut_in_below_its_goal_the_body_towers_first():
-    # A closed floor with the goal above: a tower climbs to it; a drop would only
-    # take the body further away.
-    runner, order = _shut_in_runner((3, 0, 3), tower_ok=True)
-    assert runner._stance((3, 6, 3), ()) is True
-    assert order == ["tower"]
-
-
-def test_shut_in_below_its_goal_with_no_tower_the_body_still_gets_down():
-    # Run 20261122T024835715542Z had goals above and below the closed eave: when no
-    # tower reaches the one above, getting down stays the way out.
-    runner, order = _shut_in_runner((3, 3, 3), tower_ok=False)
-    assert runner._stance((3, 5, 3), ()) is True
-    assert order == ["tower", "down"]
-
-
-def test_shut_in_above_its_goal_the_body_drops_to_the_goal_itself_first():
-    # Issue #11: a nearby lower spot can be inside the same pocket, or reached only
-    # by a 27-step walk down and back up (run 20261122T185137031693Z, (-10,71,68) to
-    # (-10,69,66)). The goal's own stance, walked to with hurting drops allowed, is
-    # where the body has to go; get_down is the fallback.
-    runner, order = _shut_in_runner((3, 10, 3), tower_ok=True)
-    body = runner.body
-    allowed = {"on": False}
-    reach = body.goto_stance
-
-    @contextlib.contextmanager
-    def allowing_hurt_drops():
-        allowed["on"] = True
-        try:
-            yield 12
-        finally:
-            allowed["on"] = False
-
-    def goto_stance(pos, reach_, avoid=()):
-        if allowed["on"]:
-            order.append("drop")
-            body.shut_in = False
-        return not body.shut_in and reach(pos, reach_, avoid)
-
-    body.allowing_hurt_drops = allowing_hurt_drops
-    body.goto_stance = goto_stance
-    assert runner._stance((3, 0, 3), ()) is True
-    assert order == ["drop"]
-    assert not allowed["on"]
-
-
-def test_shut_in_above_its_goal_with_no_drop_to_it_the_body_still_gets_down():
-    runner, order = _shut_in_runner((3, 10, 3), tower_ok=True)
-
-    @contextlib.contextmanager
-    def allowing_hurt_drops():
-        order.append("drop")
-        yield 12
-
-    runner.body.allowing_hurt_drops = allowing_hurt_drops
-    assert runner._stance((3, 0, 3), ()) is True
-    assert order == ["drop", "down"]
+def test_boxed_in_with_no_cell_to_climb_out_of_is_no_stance_and_asks_no_second_drop():
+    # The navigator already took any drop the body's health allows, so a boxed-in
+    # stance search is not retried with a longer drop (issue #11 was that retry).
+    runner = _boxed_in_runner((3, 10, 3))
+    asked = []
+    reach = runner.body.goto_stance
+    runner.body.goto_stance = lambda *a, **k: asked.append(a) or reach(*a, **k)
+    assert runner._stance((3, 0, 3), ()) is False
+    assert len(asked) == 1
+    assert not hasattr(runner.body, "allowing_hurt_drops")
 
 
 def _cleanup_runner(reachable):
@@ -1662,7 +1351,6 @@ def _closed_in_body(own_state):
     body.goto_stance = goto_stance
     body.can_place_here = lambda *a, **k: not body.boxed_in
     body.place_block = place_block
-    body.get_down = lambda: False
     body.pillar_to = pillar_to
     return t, body, climbs
 
@@ -1688,22 +1376,6 @@ def test_a_body_closed_round_in_a_cell_wanting_a_shaped_block_does_not_pillar_it
     )
     br.run_build(t, body, BLOCKS)
     assert climbs == []
-
-
-def test_a_drop_is_never_the_easy_way_while_the_body_can_move():
-    body, t = tall_column_body()
-    _no_scaffold_items(body)
-    downs = []
-    body.boxed_in = False
-    body.get_down = lambda: downs.append(1) or True
-    runner = br._Runner.__new__(br._Runner)
-    runner.body, runner.short, runner.scaffolds = body, {}, set()
-    body.goto_stance = lambda *a, **k: False
-    runner._tower = lambda *a, **k: False
-    runner._unwedge = lambda: False
-    body.escape_hole = lambda pos: False
-    assert runner._stance((3, 6, 3), set()) is False
-    assert not downs
 
 
 def test_the_build_starts_holding_spare_footholds():
@@ -1896,94 +1568,6 @@ def test_two_hoppers_facing_each_other_go_in_against_a_temporary_block():
     assert not runner.report.skipped
 
 
-class BlindBody(TowerBody):
-    """A cell whose faces are all hidden from below (a chain under the roof behind
-    stairs): placing it from more than two below fails state_unreachable with
-    nothing visible, as the server diagnoses it."""
-
-    hidden = (3, 5, 3)
-
-    def place_block(self, pos, state, item):
-        if pos == self.hidden and self.pos[1] < pos[1] - 2:
-            source = {"points_in_reach": 9, "points_visible": 0}
-            return br.Result(
-                False, "state_unreachable", {"diagnosis": {"sources": [source]}}
-            )
-        return super().place_block(pos, state, item)
-
-
-def test_a_cell_hidden_from_every_floor_stance_is_placed_from_a_tower_beside_it():
-    # run 20261118T094938114426Z: a gable chain was tried three times from the
-    # floor five below, through the roof stairs, then given up.
-    body, t = tall_column_body(top=5)
-    body.__class__ = BlindBody
-    report = br.run_build(t, body, BLOCKS)
-    assert (3, 5, 3) in report.placed and (3, 5, 3) not in report.skipped
-    assert body.placed_from[(3, 5, 3)][1] >= 3
-    assert report.stop == "done"
-
-
-def test_roof_level_tower_allows_roof_stances_and_restores_placing_scaffold():
-    # Interior ceiling at (4, 4, 4) surrounded at y=3: tower goes to y=4 at an adjacent
-    # column, roof stance (4, 5, 2) or tower top (col_x, 5, col_z) is above pos[1], and
-    # placing_scaffold is restored to False for placing the target plank.
-    w = flat_world(hi=10)
-    target = (4, 4, 4)
-    reserved = {
-        (4, 3, 4),
-        (5, 3, 4),
-        (3, 3, 4),
-        (4, 3, 5),
-        (4, 3, 3),
-        (5, 4, 4),
-        (3, 4, 4),
-        (4, 4, 5),
-        (4, 4, 3),
-    }
-
-    class RoofStanceBody(TowerBody):
-        def __init__(self, *a, **kw):
-            super().__init__(*a, **kw)
-            self.placing_scaffold = False
-            self.seen_placing_scaffold = None
-            self.avoided_on_target = None
-
-        def stances(self, pos, reach, avoid=()):
-            if pos == target:
-                return [(4, 1, 4), (4, 5, 3), (2, 5, 4)]
-            return super().stances(pos, reach, avoid)
-
-        def goto_stance(self, target_pos, reach, avoid=()):
-            if target_pos == target and self.scaffolds_built:
-                self.seen_placing_scaffold = self.placing_scaffold
-                self.avoided_on_target = set(avoid)
-            return super().goto_stance(target_pos, reach, avoid)
-
-    cells = {p: PLANKS for p in reserved}
-    cells[target] = PLANKS
-    t = bp.Template.from_build(make_build(cells, (8, 8, 8)), (0, 0, 0))
-    body = RoofStanceBody(w, {PLANKS: 20, "minecraft:scaffolding": 64}, BLOCKS)
-    body.scaffolds_built = False
-    orig_attempt = br._Runner.attempt
-
-    runner = br._Runner(body, br.BuildReport(), 100, BLOCKS)
-    runner.scaffolds = set()
-    runner.template = t
-    runner.reserved = reserved | {target}
-
-    def wrapped_attempt(act):
-        if isinstance(act, bp.Scaffold):
-            body.scaffolds_built = True
-        return orig_attempt(runner, act)
-
-    runner.attempt = wrapped_attempt
-    body.placing_scaffold = False
-    assert runner._tower(target, set())
-    assert body.seen_placing_scaffold is False
-    assert (4, 1, 4) in body.avoided_on_target
-    assert (4, 5, 3) not in body.avoided_on_target
-
-
 def test_tall_scaffolding_placed_directly_when_can_place_here_reaches_column():
     w = flat_world(hi=14)
     for y in range(0, 10):
@@ -2167,95 +1751,13 @@ class _Recorder(FakeBody):
         return super().place_block(pos, state, item)
 
 
-def test_blocks_are_never_placed_into_the_route_the_body_is_walking():
-    # Run 20261119T133618892664Z: every route_target_unknown_or_changed and
-    # route_swept_geometry_unknown_or_unsafe came within 40 ticks of a block placed
-    # while passing; one walk had 12 blocks placed into the steps ahead of the body.
-    route = [
-        (0, 0, 0),
-        (1, 0, 0),
-        (2, 0, 0),
-        (3, 0, 0),
-        (4, 0, 0),
-        (5, 1, 0),  # a step up: the take-off column needs head room for the jump
-        (6, 1.5, 0),  # a slab (fractional y): the body reaches into y 3
-        (7, 1.5, 1),  # a diagonal: both corner columns are swept
-    ]
-    in_path = [
-        (0, 1, 0),  # the body's own head
-        (2, 0, 0),  # feet
-        (3, 1, 0),  # head
-        (4, 2, 0),  # jump room over the take-off
-        (5, 2, 0),  # head on the step
-        (6, 3, 0),  # head over the slab
-        (6, 2, 1),  # diagonal corner
-        (7, 1, 0),  # diagonal corner
-    ]
-    beside = [(2, 0, 1), (3, 0, -1), (5, 0, 1)]
-    body = _Recorder(flat_world(hi=10), {PLANKS: 64}, BLOCKS)
-    runner = br._Runner(body, br.BuildReport(), 100, BLOCKS)
-    pool = [bp.Place(p, PLANKS, PLANKS, 1) for p in in_path + beside]
-    on_pass = br._passing(runner, pool, set())
-    for position in [(0.5, 0, 0.5), (3.5, 0, 0.5), (6.5, 1.5, 0.5)]:
-        body.pos = tuple(math.floor(v) for v in position)
-        for _ in range(len(in_path + beside)):
-            on_pass(position, route=route)
-    assert not set(body.tried) & set(in_path)
-    assert set(beside) <= {p for p in body.tried if body.w[p] == PLANKS}
-
-
-def test_the_route_ahead_starts_at_the_edge_being_driven():
-    # cells already walked past are free to build in again
-    route = [(0, 0, 0), (1, 0, 0), (2, 0, 0), (3, 0, 0)]
-    body = _Recorder(flat_world(hi=10), {PLANKS: 64}, BLOCKS)
-    runner = br._Runner(body, br.BuildReport(), 100, BLOCKS)
-    pool = [bp.Place((0, 0, 0), PLANKS, PLANKS, 1)]
-    on_pass = br._passing(runner, pool, set())
-    on_pass((2.5, 0, 0.5), route=route[1:])
-    assert body.tried == [(0, 0, 0)]
-
-
 class _CoverBody(FakeBody):
     """FakeBody with CompanionBody's ``can_place_here``: reach from where it
     stands, never into its own cells."""
 
-    def __init__(self, *a, ranked=True, **kw):
-        super().__init__(*a, **kw)
-        self.ranked = ranked
-
     def can_place_here(self, pos, reach, required=None, state=None):
         x, y, z = self.pos
         return self._in_reach(pos) and pos not in (self.pos, (x, y + 1, z))
-
-
-def _row_sweep(ranked):
-    w = flat_world(-2, 24)
-    body = _CoverBody(w, {PLANKS: 64}, BLOCKS, pos=(0, 0, 4), ranked=ranked)
-    pool = [bp.Place((x, 0, 0), PLANKS, PLANKS) for x in range(20)]
-    runner = br._Runner(body, br.BuildReport(), 500, BLOCKS)
-    moves = []
-    goto = body.goto_stance
-
-    def counting(target, reach, avoid=()):
-        before = body.pos
-        ok = goto(target, reach, avoid)
-        moves.extend([body.pos] if body.pos != before else [])
-        return ok
-
-    body.goto_stance = counting
-    br._sweep_pool(runner, pool, set(), None, False)
-    return body, runner.report, moves
-
-
-def test_a_sweep_stands_where_one_walk_places_several_cells_of_the_wall():
-    """Run 20261119T225430670386Z: 119 walks to stances at the edge of reach, one
-    block per walk. The sweep names the next cells; the stance covers them."""
-    body, report, moves = _row_sweep(ranked=True)
-    _, _, nearest_moves = _row_sweep(ranked=False)
-    assert sorted(report.placed) == [(x, 0, 0) for x in range(20)]
-    assert body.covers and all(body.covers)  # every walk named the cells to cover
-    assert len(moves) < len(nearest_moves)
-    assert body.stance_cover == {}  # not left set for the next caller
 
 
 def test_the_sweep_places_what_the_server_would_accept_without_walking():
@@ -2316,28 +1818,11 @@ def test_a_scaffold_stance_is_asked_for_scaffolding():
     assert body.aimed[:1] == [sc.BLOCK]
 
 
-def test_the_sweep_covers_each_next_cell_with_the_state_it_needs():
-    body = _StateBody(flat_world(-2, 12), {SLAB: 4}, BLOCKS)
-    runner = br._Runner(body, br.BuildReport(), 50, BLOCKS)
-    acts = [
-        bp.Place((0, 1, 0), TOP_SLAB, SLAB),
-        bp.Place((1, 1, 0), BOTTOM_SLAB, SLAB),
-        bp.Place((2, 1, 0), TOP_SLAB, SLAB),
-    ]
-    assert br._cover(runner, acts[0], acts) == {
-        (1, 1, 0): (None, BOTTOM_SLAB),
-        (2, 1, 0): (None, TOP_SLAB),
-    }
-
-
-def test_reach_checks_while_sweeping_and_passing_name_the_state():
+def test_reach_checks_while_sweeping_name_the_state():
     body = _StateBody(flat_world(-2, 12), {SLAB: 4}, BLOCKS, pos=(0, 0, 2))
     runner = br._Runner(body, br.BuildReport(), 50, BLOCKS)
     act = bp.Place((1, 1, 0), BOTTOM_SLAB, SLAB)
     assert br._in_reach(runner, act, body.pos)
-    assert body.asked == [((1, 1, 0), BOTTOM_SLAB)]
-    body.asked.clear()
-    br._passing(runner, [act], set())((0.5, 0, 2.5), route=[])
     assert body.asked == [((1, 1, 0), BOTTOM_SLAB)]
 
 
@@ -2461,9 +1946,7 @@ def test_standing_towers_come_down_when_the_new_one_is_short():
 
 class BridgeBody(_Drops):
     """A tower body whose ``only_from`` cells place from the listed stances only (a
-    face seen from one side, as the roof's eave stairs), and that lists bridge
-    stances as CompanionBody.bridge_stances does: cells in the air that would be
-    stances with a scaffolding block under them."""
+    face seen from one side, as the roof's eave stairs)."""
 
     only_from: dict = {}
 
@@ -2472,24 +1955,6 @@ class BridgeBody(_Drops):
         if allowed is not None and s not in allowed:
             return False
         return super()._stance_ok(s, target, reach)
-
-    def bridge_stances(self, target, reach, avoid=()):
-        tx, ty, tz = target
-        found = []
-        for dx in range(-4, 5):
-            for dy in range(-5, 3):
-                for dz in range(-4, 5):
-                    s = (tx + dx, ty + dy, tz + dz)
-                    floor = (s[0], s[1] - 1, s[2])
-                    if s in avoid or floor == target or self.w.get(floor) != AIR:
-                        continue
-                    self.w[floor] = SCAFF
-                    try:
-                        if self._stance_ok(s, target, reach):
-                            found.append(s)
-                    finally:
-                        self.w[floor] = AIR
-        return sorted(found, key=lambda s: (_d2(s, self.pos), s))
 
 
 ROOT = {(3, y, 3) for y in range(7)}  # a standing tower, its top block at y=6
@@ -2513,53 +1978,6 @@ def _eave(pos, only_from, scaffolding=10):
     )
     runner.reserved = frozenset({pos, under})
     return body, runner
-
-
-def _new_scaffolding(body):
-    return {p for p, s in body.w.items() if s.startswith(SCAFFOLDING)} - ROOT
-
-
-def test_a_cell_seen_only_from_beside_the_tower_top_gets_one_block_off_it():
-    # House-large run 20261120T141244368734Z: the eave stair placed only from one
-    # block off the tower the body stood on; a second tower went up beside it,
-    # after a walk across the site to take an idle one down.
-    pos = (5, 7, 3)
-    body, runner = _eave(pos, {(4, 7, 3)})
-    assert not body.goto_stance(pos, br.REACH)
-    assert runner._tower(pos, set())
-    assert body.pos == (4, 7, 3)
-    assert _new_scaffolding(body) == {(4, 6, 3)} == runner.scaffolds - ROOT
-    assert runner.report.scaffolded == [(4, 6, 3)]
-
-
-def test_a_bridge_turns_a_corner():
-    # Scaffolding hangs from its neighbours in any direction: an L is as good as a
-    # straight run.
-    pos = (5, 7, 5)
-    body, runner = _eave(pos, {(4, 7, 5)})
-    assert runner._tower(pos, set())
-    assert body.pos == (4, 7, 5)
-    path = runner.report.scaffolded
-    assert len(path) == 3 and path[-1] == (4, 6, 5)
-    assert path[0] in {(4, 6, 3), (3, 6, 4)}
-    steps = zip(path, path[1:], strict=False)
-    assert all(
-        sum(abs(a - b) for a, b in zip(p, q, strict=True)) == 1 for p, q in steps
-    )
-    assert len({p[0] for p in path}) > 1 and len({p[2] for p in path}) > 1  # bent
-
-
-def test_a_bridge_short_of_scaffolding_takes_an_idle_tower_down_never_its_own_root():
-    pos = (5, 7, 3)
-    body, runner = _eave(pos, {(4, 7, 3)}, scaffolding=0)
-    idle = {(9, y, 9) for y in range(3)}
-    for c in idle:
-        body.w[c] = SCAFF
-    runner.scaffolds |= idle
-    assert runner._tower(pos, set())
-    assert all(body.w[c] == SCAFF for c in ROOT)
-    assert not body.w[(9, 0, 9)].startswith(SCAFFOLDING)
-    assert _new_scaffolding(body) == {(4, 6, 3)}
 
 
 def test_a_dropped_bridge_waits_for_the_fall_and_picks_its_scaffolding_up():
@@ -2587,16 +2005,6 @@ def test_a_bridge_root_that_is_gone_is_not_collected_for():
     assert calls == []
 
 
-def test_a_tower_is_built_when_no_bridge_reaches_the_stance():
-    pos = (5, 7, 12)  # nine blocks off the root: farther than scaffolding hangs
-    body, runner = _eave(pos, {(5, 7, 11)})
-    for y in range(7):
-        body.w[(5, y, 11)] = AIR
-    assert runner._tower(pos, set())
-    # a new column from the ground
-    assert any(p[1] == 0 for p in _new_scaffolding(body))
-
-
 def test_upfront_prop_places_mutual_hoppers_with_zero_towers():
     # Run 20261120T175636584118Z: mutually facing hoppers under a ceiling returned
     # empty stances(), skipped _propped(), and raised towers on the wrong side of
@@ -2615,10 +2023,6 @@ def test_upfront_prop_places_mutual_hoppers_with_zero_towers():
         placing_scaffold = False
         placing_state = None
 
-        def __init__(self, *a, **kw):
-            super().__init__(*a, **kw)
-            self.prop_walks = []
-
         def stances(self, target, reach, avoid=()):
             # Mirrors CompanionBody: no stance when a hopper's facing side is air.
             if self.placing_state and "hopper" in self.placing_state:
@@ -2633,13 +2037,6 @@ def test_upfront_prop_places_mutual_hoppers_with_zero_towers():
                 _, props = bp.parse_state(state)
                 ahead = bp._add(pos, bp._VEC[props["facing"]])
                 return bp.parse_state(self.world(*ahead) or "")[0] not in bp.AIR
-            return True
-
-        def goto_prop_stance(
-            self, prop_pos, prop_item, target, target_state, reach, avoid=()
-        ):
-            self.prop_walks.append((prop_pos, target))
-            self.pos = (2, 0, 2)
             return True
 
         def goto_stance(self, target_pos, reach, avoid=()):
@@ -2661,7 +2058,6 @@ def test_upfront_prop_places_mutual_hoppers_with_zero_towers():
     runner.attempt(bp.Place((1, 2, 1), east, "minecraft:hopper", 1))
     assert w[(2, 2, 1)] == west and w[(1, 2, 1)] == east
     assert body.inv["minecraft:dirt"] == 4
-    assert body.prop_walks == [((1, 2, 1), (2, 2, 1))]
     assert not runner.report.scaffolded  # zero towers built
     assert not runner.report.failures
     assert not runner.report.skipped
@@ -2806,31 +2202,18 @@ def test_reclaim_breaks_all_roots_of_bridged_scaffolding_and_adopts_step_foothol
     body.stray_footholds = set(struct)
     waits = []
     collected = []
-    no_place_active = []
     body.wait_ticks = lambda n: waits.append(n)
-
-    @contextlib.contextmanager
-    def no_placing():
-        no_place_active.append(True)
-        try:
-            yield
-        finally:
-            no_place_active.append(False)
-
-    body.no_placing = no_placing
-    body.collect_drops = lambda cells: collected.append(
-        (no_place_active[-1:], set(cells))
-    )
+    body.collect_drops = lambda cells: collected.append(set(cells))
     t = bp.Template.from_build(make_build({(3, 6, 3): PLANKS}, (4, 7, 4)), (0, 0, 0))
     runner = br._Runner(body, br.BuildReport(), 100, BLOCKS)
     runner.template = t
     runner.scaffolds = set()  # empty until _reclaim adopts stray_footholds
     assert runner._tower((3, 6, 3), set())
     # Both roots (10,0,10) and (12,0,10) were broken so the whole structure fell,
-    # waited COLLAPSE_TICKS, collected under no_placing, and built a scaffolding tower!
+    # waited COLLAPSE_TICKS, collected the drops, and built a scaffolding tower!
     assert all(w[c] == AIR for c in struct)
     assert br.COLLAPSE_TICKS in waits
-    assert collected and collected[0][0] == [True] and struct <= collected[0][1]
+    assert collected and struct <= collected[0]
     assert all(str(w[c]).startswith(SCAFFOLDING) for c in runner.scaffolds)
     assert not body.stray_footholds  # broken strays are not re-adopted later
 
@@ -2860,8 +2243,7 @@ def test_failed_tower_climb_waits_for_collapse_and_collects_scaffolding():
 
 def test_cleanup_adopts_and_removes_footholds_placed_during_cleanup_walks():
     # Run 20261120T175636584118Z left 3 cleanup-placed footholds inside the house
-    # because _clean_up adopted stray_footholds only once before its loop and ran
-    # collect_drops with placing enabled.
+    # because _clean_up adopted stray_footholds only once before its loop.
     w = flat_world(hi=8)
     w[(2, 0, 2)] = "minecraft:dirt"
     t = bp.Template.from_build(make_build({(0, 0, 0): PLANKS}, (4, 4, 4)), (0, 0, 0))
@@ -2871,29 +2253,15 @@ def test_cleanup_adopts_and_removes_footholds_placed_during_cleanup_walks():
         def __init__(self, *a, **kw):
             super().__init__(*a, **kw)
             self.stray_footholds = set()
-            self.placing_allowed = True
-            self.collect_placing_states = []
             self._spawned = False
 
-        @contextlib.contextmanager
-        def no_placing(self):
-            prev = self.placing_allowed
-            self.placing_allowed = False
-            try:
-                yield
-            finally:
-                self.placing_allowed = prev
-
         def goto_stance(self, target_pos, reach, avoid=()):
-            if target_pos == (2, 0, 2) and not self._spawned and self.placing_allowed:
+            if target_pos == (2, 0, 2) and not self._spawned:
                 self._spawned = True
                 # Walking to break (2, 0, 2) places a new foothold inside template air!
                 self.w[(1, 0, 1)] = "minecraft:dirt"
                 self.stray_footholds.add((1, 0, 1))
             return super().goto_stance(target_pos, reach, avoid)
-
-        def collect_drops(self, cells):
-            self.collect_placing_states.append(self.placing_allowed)
 
     body = CleanupStrayBody(w, {}, BLOCKS, pos=(3, 0, 3))
     runner = br._Runner(body, br.BuildReport(), 100, BLOCKS)
@@ -2903,28 +2271,6 @@ def test_cleanup_adopts_and_removes_footholds_placed_during_cleanup_walks():
     assert br._clean_up(runner, t, scaffolds)
     assert w[(2, 0, 2)] == AIR
     assert w[(1, 0, 1)] == AIR  # adopted and cleaned up on the next round
-    assert body.collect_placing_states and all(
-        not s for s in body.collect_placing_states
-    )
-
-
-def test_sweep_pool_picks_shorter_walk_distance_target_over_crow_closer_across_wall():
-    w = flat_world(hi=10)
-    near_crow_far_walk = (0, 0, 6)  # crow dist 6, walk dist 24 (across wall)
-    far_crow_near_walk = (0, 0, 8)  # crow dist 8, walk dist 3 (same room)
-
-    class WalkDistBody(FakeBody):
-        def walk_distance(self, pos):
-            return {near_crow_far_walk: 24, far_crow_near_walk: 3}.get(pos)
-
-    body = WalkDistBody(w, {PLANKS: 4}, BLOCKS, pos=(0, 0, 0))
-    runner = br._Runner(body, br.BuildReport(), 50, BLOCKS)
-    acts = [
-        bp.Place(near_crow_far_walk, PLANKS, PLANKS),
-        bp.Place(far_crow_near_walk, PLANKS, PLANKS),
-    ]
-    br._sweep_pool(runner, acts, set(), None, False)
-    assert runner.report.placed[0] == far_crow_near_walk
 
 
 def test_cleanup_sweeps_nearest_first_while_keeping_columns_top_down():

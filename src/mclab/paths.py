@@ -74,9 +74,15 @@ SERVER = INSTANCE.server
 INSTANCE_RUNTIME = INSTANCE.runtime
 # Two independent server mods: the body (nervous system) and the lab (courses, scoring).
 MODS = ("mcb-body", "mcb-lab")
+# Pure decision logic shipped inside the body jar; units as in mcb-core/settings.gradle.
+CORE = "mcb-core"
+CORE_UNITS = ("base", "route", "reach", "nav", "building", "supply", "sim")
 # Source-bound inputs archived with evidence and hashed for provenance.
-MOD_SOURCES = tuple(f"{mod}/src" for mod in MODS) + tuple(
-    f"{mod}/build.gradle" for mod in MODS
+MOD_SOURCES = (
+    tuple(f"{mod}/src" for mod in MODS)
+    + tuple(f"{mod}/build.gradle" for mod in MODS)
+    + tuple(f"{CORE}/{unit}/src" for unit in CORE_UNITS)
+    + (f"{CORE}/build.gradle",)
 )
 
 

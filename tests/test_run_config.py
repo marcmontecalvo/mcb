@@ -370,3 +370,37 @@ def test_a_build_names_its_order_and_the_zone_order_is_the_default():
     assert props["order"]["supported_tests"] == ["build"]
     with pytest.raises(ValueError):
         resolve_config("build", overrides={"run": {"order": "spiral"}})
+
+
+def test_a_build_runs_one_bot_unless_told_otherwise():
+    run = resolve_config("build")["run"]
+    assert run["bots"] == 1 and run["max_minutes"] is None
+    fleet = resolve_config("build", overrides={"run": {"bots": 3, "max_minutes": 12}})[
+        "run"
+    ]
+    assert fleet["bots"] == 3 and fleet["max_minutes"] == 12
+    props = config_schema()["properties"]["run"]["properties"]
+    assert props["bots"]["supported_tests"] == ["build"]
+    assert props["max_minutes"]["supported_tests"] == ["build"]
+
+
+@pytest.mark.parametrize(
+    "run",
+    [
+        {"bots": 0},
+        {"bots": 17},
+        {"bots": 3, "max_minutes": 0},
+        {"max_minutes": 5},  # a single bot has no time limit
+        {"bots": 2, "stage": True, "start_from": "site_ready"},
+        {"bots": 2, "preview": True},
+        {"bots": 2, "inspect": True},
+    ],
+)
+def test_impossible_fleets_are_refused(run):
+    with pytest.raises(ValueError):
+        resolve_config("build", overrides={"run": run})
+
+
+def test_only_a_build_takes_a_fleet():
+    with pytest.raises(ValueError):
+        resolve_config("gather", overrides={"run": {"bots": 2}})

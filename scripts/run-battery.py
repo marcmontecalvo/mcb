@@ -44,7 +44,6 @@ from mclab import qualification_battery as qb
 
 ROOT = Path(__file__).resolve().parents[1]
 RESULTS = ROOT / "results"
-HILL = ["--collision-shapes", "--control-profile", "dev-native-route-v1"]
 IRON = ["scripts/run-gather.py", "--start", "68", "71", "-64", "--iron"]
 IRON += ["--seed", "42424242"]
 
@@ -57,31 +56,30 @@ CHECKS: dict[str, tuple[list[str], int]] = {
     "scaffold": (["scripts/check-companion-scaffold.py"], 300),
     "scaffold-course": (["scripts/check-companion-scaffold-course.py"], 900),
     "scaffold-challenges": (["scripts/check-scaffold-challenges.py"], 2400),
-    "hill-default": (["scripts/check-hill-navigation.py", "--variants", "2"], 600),
-    "hill-water": (
+    "hill-default": (
+        ["scripts/check-goto.py", "--only", "hill_walk", "hill_cut", "hill_place"],
+        600,
+    ),
+    # the restricted walks: protected cells, a reserve
+    "hill-restricted": (
         [
-            "scripts/check-hill-navigation.py",
-            "--kind",
-            "water",
-            "--variants",
-            "2",
-            "--swim",
-            *HILL,
+            "scripts/check-goto.py",
+            "--only",
+            "gap_2",
+            "gap_2_no_edits",
+            "hill_cut_protected",
+            "hill_place_reserved",
         ],
         600,
     ),
-    "hill-ladder": (
-        [
-            "scripts/check-hill-navigation.py",
-            "--kind",
-            "ladder",
-            "--variants",
-            "2",
-            "--climb",
-            *HILL,
-        ],
-        600,
+    # drops by health (roof_hurt_wait leaves the body hurt: it runs last)
+    "roof": (
+        ["scripts/check-goto.py", "--only", "roof_descent", "roof_hurt_wait"],
+        900,
     ),
+    "hill-water": (["scripts/check-goto.py", "--only", "hill_water"], 600),
+    # hill_ladder also runs hill_ladder_down (back down) when the climb passed.
+    "hill-ladder": (["scripts/check-goto.py", "--only", "hill_ladder"], 600),
     "animals": (["scripts/check-animals.py"], 600),
     "natural-ops": (["scripts/check-natural-ops.py"], 300),
     "site-fill": (["scripts/check-site-fill.py"], 600),

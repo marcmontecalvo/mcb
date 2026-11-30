@@ -1,7 +1,6 @@
 """Unscored native scaffold climb with the normal build movement permissions."""
 
 import math
-from dataclasses import replace
 from datetime import UTC, datetime
 
 from live_common import kit
@@ -35,12 +34,13 @@ def main():
             bridge = open_bridge(folder)
             memory, original, touched = None, {}, set()
             try:
+
                 def start():
                     return start_session(
                         bridge,
                         folder,
                         (990, 80, 988),
-                        terrain_policy=replace(WALK_TERRAIN, baritone_moves=False),
+                        terrain_policy=WALK_TERRAIN,
                         world_memory=False,
                     )
 
@@ -83,10 +83,7 @@ def main():
                     touched.add(p)
                 body.wait_ticks(5)
                 body.observe()
-                with body.no_placing(wall=15):
-                    assert body.movement_policy.allow_climb
-                    assert not body.terrain_policy.baritone_moves
-                    ok = body.walk_to((993, 83, 988), radius=0.2)
+                ok = body.walk_to((993, 83, 988), radius=0.2)
                 observed = body.observe()["body"]
                 position = observed["position"]
                 summary.update(
@@ -101,33 +98,32 @@ def main():
                 )
                 if not summary["passed"]:
                     raise RuntimeError("Scaffold platform was not reached and stood on")
-                with body.no_placing(wall=15):
-                    if not body.walk_to((990, 80, 988), radius=0.2):
-                        raise RuntimeError("Could not descend from scaffold platform")
-                    before = body._obs["body"]["position"]
-                    feet = body.position()
-                    axis = max((0, 2), key=lambda i: abs(before[i] - feet[i] - 0.5))
-                    offset = before[axis] - feet[axis] - 0.5
-                    if abs(offset) < 1e-4:
-                        raise RuntimeError("Radius fixture needs an off-centre start")
-                    goal = list(feet)
-                    goal[axis] += -2 if offset > 0 else 2
-                    distance = math.hypot(
-                        before[0] - goal[0] - 0.5, before[2] - goal[2] - 0.5
+                if not body.walk_to((990, 80, 988), radius=0.2):
+                    raise RuntimeError("Could not descend from scaffold platform")
+                before = body._obs["body"]["position"]
+                feet = body.position()
+                axis = max((0, 2), key=lambda i: abs(before[i] - feet[i] - 0.5))
+                offset = before[axis] - feet[axis] - 0.5
+                if abs(offset) < 1e-4:
+                    raise RuntimeError("Radius fixture needs an off-centre start")
+                goal = list(feet)
+                goal[axis] += -2 if offset > 0 else 2
+                distance = math.hypot(
+                    before[0] - goal[0] - 0.5, before[2] - goal[2] - 0.5
+                )
+                assert distance > 2
+                ok = body.walk_to(tuple(goal), radius=2)
+                summary["radius_boundary"] = {
+                    "before": before,
+                    "goal": goal,
+                    "distance": distance,
+                    "ok": ok,
+                    "after": body._obs["body"]["position"],
+                }
+                if not ok:
+                    raise RuntimeError(
+                        "Rounded goal boundary failed to move into radius"
                     )
-                    assert distance > 2
-                    ok = body.walk_to(tuple(goal), radius=2)
-                    summary["radius_boundary"] = {
-                        "before": before,
-                        "goal": goal,
-                        "distance": distance,
-                        "ok": ok,
-                        "after": body._obs["body"]["position"],
-                    }
-                    if not ok:
-                        raise RuntimeError(
-                            "Rounded goal boundary failed to move into radius"
-                        )
             finally:
                 try:
                     if memory and touched:

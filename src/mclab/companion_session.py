@@ -379,15 +379,11 @@ def template_path(name: str) -> Path:
 
 
 class HostBody(CompanionBody):
-    """CompanionBody whose walks carry the follow target (native_driver updates the
-    goal from every observation while ``follow`` is set)."""
+    """CompanionBody that knows who it is following (``follow``, set by the follow
+    job; a walk is one Java goto to a fixed goal, so the job walks again as the
+    target moves)."""
 
     follow: FollowTarget | None = None
-
-    def _goto_controller(self, *args, **kwargs):
-        controller = super()._goto_controller(*args, **kwargs)
-        controller.follow = self.follow
-        return controller
 
 
 def _short(item: str) -> str:
@@ -611,7 +607,6 @@ class Session:
             self.places.add("death", death, kind="death", provenance="died")
         if self.body is not None:
             self.body.follow = None
-            self.body._drop_ahead()
         self.body = None
         if self._died_event is not None:
             self._spawn(self._world_spawn() or self.last_good or self.spawn_position())
@@ -647,7 +642,6 @@ class Session:
         """Stand still: cancel the route and release every held control."""
         if self.body is not None:
             self.body.follow = None
-            self.body._drop_ahead()
         for op, kind in (("cancel_route", "route_cancelled"), ("release", "released")):
             request = self.bridge.send(op)
             self.bridge.acknowledge(request, kind, timeout=HALT_TIMEOUT_S)

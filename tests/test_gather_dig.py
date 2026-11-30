@@ -1,7 +1,6 @@
 import pytest
 
 from mclab.build_runner import Result
-from mclab.companion_body import StuckGuard
 from mclab.companion_jobs import load_vanilla_pack
 from mclab.gather_dig import Digger
 from mclab.gather_fake import FakeGatherBody
@@ -111,16 +110,6 @@ def test_drops_out_of_reach_are_collected_by_stepping_onto_them(monkeypatch):
     assert ("wait", 20) in body.log  # waited, then stepped onto the leftover drops
 
 
-def test_stuck_guard_fails_a_goto_that_does_not_move():
-    guard = StuckGuard(ticks=200)
-    assert not guard.stuck((1.0, 5.0, 1.0), 0)
-    assert not guard.stuck((1.2, 5.0, 1.1), 199)
-    assert guard.stuck((1.2, 5.0, 1.1), 200)
-    assert not guard.stuck((4.0, 5.0, 1.0), 201)  # moved: the clock restarts
-    assert not guard.stuck((4.0, 5.0, 1.0), 400)
-    assert guard.stuck((4.0, 5.0, 1.0), 401)
-
-
 @pytest.mark.parametrize("has_pickaxe", [False, True])
 def test_starter_tools_plan(has_pickaxe):
     inv = {M + "iron_pickaxe": 1} if has_pickaxe else {}
@@ -174,8 +163,12 @@ def test_descend_heads_for_the_target_side():
         assert Digger(_Exec(body, K, GatherState(), 64)).descend(-4, target) is None
 
         xs = [p[0] for p in broken]
-        assert (min(xs) < 0) if sign < 0 else (max(xs) > 0) if sign > 0 else (
-            max(p[2] for p in broken) > 0
+        assert (
+            (min(xs) < 0)
+            if sign < 0
+            else (max(xs) > 0)
+            if sign > 0
+            else (max(p[2] for p in broken) > 0)
         )
         assert sign >= 0 or max(xs) <= 0
 
@@ -385,23 +378,6 @@ def test_collect_stops_once_enough_is_held():
     assert len([s for s in body.log if s[0] == "walk"]) == 1
 
 
-def test_a_map_upload_in_progress_is_not_a_search_stall():
-    from types import SimpleNamespace
-
-    from mclab.companion_body import SEARCH_STALL_TICKS, _GotoController
-
-    c = _GotoController.__new__(_GotoController)
-    c.probe, c.deadline, c.mode = False, float("inf"), "planning"
-    c.guard = SimpleNamespace(stuck=lambda *a: False)
-    c.unreachable_since = c.searching_since = None
-    c.last_result = SimpleNamespace(reason="planner map transfer")
-    assert c.stop_reason({"tick": 0}) is None
-    assert c.stop_reason({"tick": SEARCH_STALL_TICKS * 5}) is None
-    c.last_result = SimpleNamespace(reason="searching")
-    assert c.stop_reason({"tick": 1000}) is None
-    assert c.stop_reason({"tick": 1000 + SEARCH_STALL_TICKS}) == "stalled"
-
-
 def test_stair_stops_at_seagrass_and_ceiling_water():
     world = layered(-30) | {(2, -1, 0): M + "seagrass", (2, 1, 0): M + "water"}
     body = FakeGatherBody(K, world, {M + "wooden_pickaxe": 1}, pos=(0, 0, 0))
@@ -412,7 +388,6 @@ def test_stair_stops_at_seagrass_and_ceiling_water():
     body2 = FakeGatherBody(K, world2, {M + "wooden_pickaxe": 1}, pos=(0, 0, 0))
     digger2 = Digger(_Exec(body2, K, GatherState(), 64))
     assert digger2._check(new, dig) == "water"
-
 
 
 def test_stair_stops_before_a_water_stance_instead_of_failing_the_walk():

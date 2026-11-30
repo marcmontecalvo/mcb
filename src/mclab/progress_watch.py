@@ -5,15 +5,13 @@ movement and no successful edit while the body is working).
 break, use). Progress is a successful op or the feet moving :data:`MOVE_BLOCKS` (a
 failed walk counts only if it ended nearer its goal, within the stall window). When an
 op ends and :attr:`ProgressWatch.limit` seconds have passed without progress, the stall
-is logged and recorded, the body's optional ``escape_hole`` is tried (a trapped body is
-the usual cause), and after :attr:`max_stalls` stalls in a row with no progress between
-them :class:`StallError` stops the work with an actionable reason. Bounded waits
+is logged and recorded, and after :attr:`max_stalls` stalls in a row with no progress
+between them :class:`StallError` stops the work with an actionable reason. Bounded waits
 (``wait_ticks``, ``collect_drops``) are not working ops and are never counted.
 """
 
 from __future__ import annotations
 
-import contextlib
 import math
 import time
 from collections.abc import Callable
@@ -104,9 +102,8 @@ class ProgressWatch:
             # is not the objective (run 20261119T133618892664Z: a 31.7 s failed
             # goto_stance across the yard logged as a recovered slow_op).
             began = start_pos if start_pos is not None else self._at
-            moved = (
-                _got_nearer(target, began, here)
-                and (elapsed is None or elapsed <= self.limit)
+            moved = _got_nearer(target, began, here) and (
+                elapsed is None or elapsed <= self.limit
             )
         if ok or moved:
             if elapsed is not None and elapsed > self.limit:
@@ -144,12 +141,6 @@ class ProgressWatch:
         self._spot_n = (self._spot_n + walk) if spot == self._spot else int(walk)
         self._spot = spot
         event = {"op": op, "target": target, "at": here, "idle_s": round(idle, 1)}
-        escape = getattr(body, "escape_hole", None)
-        recovered = False
-        event["recovery"] = "not_tried"
-        if escape is not None and target is not None and self._streak < self.max_stalls:
-            recovered = bool(escape(tuple(target)))
-            event["recovery"] = "succeeded" if recovered else "failed"
         self.events.append(event)
         self.long_stops.append(
             {
@@ -158,14 +149,10 @@ class ProgressWatch:
                 "target": _json_pos(target),
                 "at": _json_pos(here),
                 "duration_s": round(idle, 1),
-                "recovery": event["recovery"],
             }
         )
         self.log(f"STALL {idle:.1f}s no progress: {event}")
         self._last = self.clock()
-        if recovered:
-            self.progress(body.position())
-            return
         if idle >= DEAD_SECONDS and not feet_moved:  # a long walk is not standing still
             # Stop for analysis instead of carrying on: a body that stood still
             # this long is useless in play, and what follows is more of the same.
@@ -211,16 +198,3 @@ class WatchedBody:
 
     def __setattr__(self, name, value):  # precise_stance, required_support, ...
         setattr(self._body, name, value)
-
-
-def walking_with_edits(body, **options):
-    """Walk the way a player does (pillar, bridge, place dirt); bodies without it
-    use no_placing. Blocks it places are in ``body.stray_footholds`` for cleanup."""
-    make = getattr(body, "walking_with_edits", None)
-    return make(**options) if make else no_placing(body, **options)
-
-
-def no_placing(body, **options):
-    """The body's no-placing movement context, or a no-op for bodies without one."""
-    make = getattr(body, "no_placing", None)
-    return make(**options) if make else contextlib.nullcontext()

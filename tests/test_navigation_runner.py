@@ -5,7 +5,7 @@ from contextlib import nullcontext
 import pytest
 
 from mclab import navigation_runner as runner
-from mclab.paths import digest, write_json
+from mclab.paths import MOD_SOURCES, digest, write_json
 from mclab.recorder import EpisodeRecorder
 
 
@@ -71,10 +71,7 @@ def environment(tmp_path, monkeypatch):
     )
     for name in (
         "src/mclab/navigation.py",
-        "mcb-body/src/test.java",
-        "mcb-lab/src/test.java",
-        "mcb-body/build.gradle",
-        "mcb-lab/build.gradle",
+        *(s if s.endswith(".gradle") else f"{s}/test.java" for s in MOD_SOURCES),
     ):
         path = tmp_path / name
         path.parent.mkdir(parents=True, exist_ok=True)

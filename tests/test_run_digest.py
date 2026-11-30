@@ -145,6 +145,30 @@ def test_a_stage_lab_is_its_own_build_key_and_the_library_key_is_the_whole_build
     assert run_digest.build_key(only_site) == KEY + "+until=site"
 
 
+def test_a_fleet_is_its_own_build_key_and_the_library_key_ignores_it(tmp_path):
+    # three bots in one world are not comparable with one bot building alone
+    run = make_run(tmp_path, STAMP, result="fail", with_events=False)
+    config = json.loads((run / "run_config.json").read_text(encoding="utf-8"))
+    config["run"] |= {"start_from": "structure_done", "bots": 3}
+    (run / "run_config.json").write_text(json.dumps(config), encoding="utf-8")
+
+    ident = run_digest.identity(run)
+
+    assert ident["bots"] == 3
+    assert run_digest.build_key(ident) == KEY + "+from=structure_done+bots=3"
+    assert run_digest.build_key(ident, segment=False) == KEY
+    assert run_digest.build_key({**ident, "bots": 1}) == KEY + "+from=structure_done"
+    assert run_digest.build_key({**ident, "bots": None}) == KEY + "+from=structure_done"
+
+
+def test_a_fleet_run_without_a_run_config_is_told_by_its_argv():
+    ident = run_digest._argv_identity(
+        ["--start", "1", "2", "3", "--build", "b.build.json", "--bots", "3"]
+    )
+    assert ident["bots"] == 3
+    assert run_digest._argv_identity(["--start", "1", "2", "3"])["bots"] is None
+
+
 def test_write_then_load_round_trips_and_ensure_keeps_a_deep_digest(tmp_path):
     run = make_run(tmp_path, STAMP, result="fail")
     written = run_digest.write(run)

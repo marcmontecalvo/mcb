@@ -9,7 +9,6 @@ from collections.abc import Collection, Iterable
 from dataclasses import dataclass, field
 
 from mclab.build_runner import REACH, BuildBody, Result
-from mclab.progress_watch import no_placing
 
 Pos = tuple[int, int, int]
 
@@ -425,14 +424,13 @@ class TreeFeller:
         if axe:
             body.equip(axe)
         # 1. Beside the trunk, on a stance the map knows.
-        with no_placing(body):
-            near = body.goto_stance(tree.base, APPROACH_REACH)
-            walk = getattr(body, "walk_to", None)
-            if not near and walk is not None:
-                # ponytail: a tree leafy down to the ground has no stance with a
-                # view; walk as close as the leaves allow and cut in from there
-                # (the feller sent no break at all for two such trees, run 32)
-                walk(tree.base, 3.5)
+        near = body.goto_stance(tree.base, APPROACH_REACH)
+        walk = getattr(body, "walk_to", None)
+        if not near and walk is not None:
+            # ponytail: a tree leafy down to the ground has no stance with a
+            # view; walk as close as the leaves allow and cut in from there
+            # (the feller sent no break at all for two such trees, run 32)
+            walk(tree.base, 3.5)
         # No stance found is not a reason to leave: the logs in reach are still
         # broken (run 20261110T021445878238Z left whole trunks untouched).
         # 2. Bottom-up from the ground, every log in reach (trunk and branches). A
@@ -461,8 +459,7 @@ class TreeFeller:
             # from four logs after 16 failed plans and broke none
             # (run 20261110T164401279123Z)
             if not self._in_reach(log):
-                with no_placing(body):
-                    body.goto_stance(log, REACH)
+                body.goto_stance(log, REACH)
             if self._in_reach(log):
                 self._break_log(log, axe)
         if hasattr(body, "collect_drops"):
@@ -473,8 +470,7 @@ class TreeFeller:
         walk = getattr(self.body, "walk_to", None)
         if walk is None:
             return False
-        with no_placing(self.body):
-            return walk(tree.base, COLUMN_RADIUS)
+        return walk(tree.base, COLUMN_RADIUS)
 
     def _break_up(self, tree: Tree, axe: str | None) -> None:
         """Every standing log within reach of the eye, lowest first."""

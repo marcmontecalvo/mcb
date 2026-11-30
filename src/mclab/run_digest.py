@@ -28,7 +28,7 @@ from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
 
-from mclab import build_stats, event_log
+from mclab import build_stats, event_log, multi_build
 from mclab.companion_progress import job_name, read_json_file
 from mclab.paths import ROOT
 
@@ -202,6 +202,7 @@ def _argv_identity(argv) -> dict:
     start_from = after("--from")
     until = after("--until")
     order = after("--order")
+    bots = after("--bots")
     return {
         "build": build[0].replace("\\", "/") if build else DEFAULT_BUILD,
         "start": [int(v) for v in start] if start else None,
@@ -210,6 +211,7 @@ def _argv_identity(argv) -> dict:
         "start_from": start_from[0] if start_from else None,
         "until": until[0] if until else None,
         "order": order[0] if order else None,
+        "bots": int(bots[0]) if bots else None,
         "mode": "supply"
         if "--supply" in argv
         else "empty"
@@ -252,6 +254,7 @@ def identity(run: Path) -> dict:
             "start_from": config.get("start_from"),
             "until": config.get("until"),
             "order": config.get("order"),
+            "bots": config.get("bots"),
             "source": "run_config",
         }
     job = job_name(run)
@@ -300,6 +303,7 @@ def build_key(ident: dict, segment: bool = True) -> str | None:
                 key += f"+{label}={ident[name]}"
         if ident.get("order") not in (None, "zones"):
             key += f"+order={ident['order']}"
+        key += multi_build.key_suffix(ident.get("bots"))
     return key
 
 

@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -359,6 +360,15 @@ def _mod_tree(root):
         libs = root / mod / "build/libs"
         libs.mkdir(parents=True)
         (libs / modbuild.jar_name(mod)).write_bytes(mod.encode())
+    # mcb-core ships in the body jar: its sources count, outputs and golden files don't
+    core = root / modbuild.CORE
+    (core / "route/src").mkdir(parents=True)
+    (core / "route/src/R.java").write_text("route")
+    (core / "build.gradle").write_text("")
+    (core / "golden").mkdir()
+    (core / "golden/g.json").write_text("{}")
+    (core / "route/build").mkdir()
+    (core / "route/build/R.class").write_text("out")
     (root / "config").mkdir()
     (root / "config/dependencies.lock.json").write_text("{}")
     past = 1_000_000_000
@@ -442,6 +452,46 @@ def test_a_stale_source_refuses_installation(monkeypatch, tmp_path):
     os.utime(jar, (1_000_000_000, 1_000_000_000))
     with pytest.raises(RuntimeError, match="rebuild"):
         modbuild.install()
+
+
+def test_a_stale_core_source_refuses_installing_the_body(monkeypatch, tmp_path):
+    _modbuild(monkeypatch, tmp_path, "play", lab_mod=False)
+    jar = tmp_path / "mcb-body/build/libs/mcb-body-0.1.0.jar"
+    os.utime(jar, (1_000_000_100, 1_000_000_100))
+    os.utime(tmp_path / "mcb-core/route/src/R.java")  # newer than the jar
+    with pytest.raises(RuntimeError, match="mcb-body source/configuration changed"):
+        modbuild.install()
+
+
+def test_core_outputs_and_golden_files_are_not_sources(monkeypatch, tmp_path):
+    _modbuild(monkeypatch, tmp_path, "play", lab_mod=False)
+    jar = tmp_path / "mcb-body/build/libs/mcb-body-0.1.0.jar"
+    os.utime(jar, (1_000_000_100, 1_000_000_100))
+    # newer than the jar, like the build outputs
+    os.utime(tmp_path / "mcb-core/golden/g.json")
+    before = modbuild.source_hash()
+    (tmp_path / "mcb-core/golden/g.json").write_text("[]")
+    (tmp_path / "mcb-core/route/build/R.class").write_text("rebuilt")
+    assert modbuild.source_hash() == before
+    modbuild.install()
+
+
+def test_a_core_source_change_unbinds_the_body_install_only(monkeypatch, tmp_path):
+    _modbuild(monkeypatch, tmp_path, "play", lab_mod=False)
+    modbuild.install()
+    lab = modbuild.source_hash(("mcb-lab",))
+    (tmp_path / "mcb-core/route/src/R.java").write_text("changed")
+    assert modbuild.installed() is False
+    assert modbuild.source_hash(("mcb-lab",)) == lab
+
+
+def test_core_sources_are_archived_with_the_mod_sources():
+    units = re.findall(
+        r"'(\w+)'",
+        (paths.ROOT / "mcb-core/settings.gradle").read_text().split("\ninclude ")[1],
+    )
+    assert units and all(f"mcb-core/{u}/src" in paths.MOD_SOURCES for u in units)
+    assert "mcb-core/build.gradle" in paths.MOD_SOURCES
 
 
 def test_a_missing_jar_asks_for_a_build(monkeypatch, tmp_path):

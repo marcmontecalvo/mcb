@@ -51,7 +51,11 @@ def put(bridge, body, cells):
         if tuple(p) not in body_cells  # the kit never sets a cell the body is in
     ]
     for p in body_cells:  # what the body stands in it takes out itself
-        if tuple(p) in cells and cells[tuple(p)] in (None, *AIR) and block(body, p) not in AIR:
+        if (
+            tuple(p) in cells
+            and cells[tuple(p)] in (None, *AIR)
+            and block(body, p) not in AIR
+        ):
             body.break_block(p)
     for i in range(0, len(items), KIT_BATCH):
         kit(bridge, place=items[i : i + KIT_BATCH])
@@ -96,12 +100,14 @@ class Course:
     def stand(self, dx, up, radius=0.3):
         """Walk to the stance dx east of the spawn, ``up`` above it, placing allowed."""
         goal = sc.stance(self.o, dx, up)
-        # walk_to snaps a goal to the nearest standable height (the ground): aim exactly.
-        ok = self.body._navigate(goal, reach=None, radius=radius)
+        # The goal is the stance cell itself (a tight radius), not the ground below it.
+        ok = self.body.walk_to(goal, radius=radius)
         pos = self.body.observe()["body"]
         self.record_placed()
         near = (
-            math.hypot(pos["position"][0] - goal[0] - 0.5, pos["position"][2] - goal[2] - 0.5)
+            math.hypot(
+                pos["position"][0] - goal[0] - 0.5, pos["position"][2] - goal[2] - 0.5
+            )
             <= 0.6
         )
         return ok and near and abs(pos["position"][1] - goal[1]) <= 0.3 and (
@@ -130,8 +136,11 @@ class Course:
         problems = sc.edit_problems(name.split()[0], placed, broken)
         self.windows[name], self.ticks[name] = (t0, t1), (tick0, tick1)
         result.update(
-            wall_s=round(t1 - t0, 1), ticks=tick1 - tick0,
-            scaffolding_placed=placed, scaffolding_broken=broken, edit_problems=problems,
+            wall_s=round(t1 - t0, 1),
+            ticks=tick1 - tick0,
+            scaffolding_placed=placed,
+            scaffolding_broken=broken,
+            edit_problems=problems,
         )
         result["passed"] = bool(result["passed"]) and not problems
         result["foreign"] = {str(p): b for p, b in sc.foreign(self.placed).items()}
@@ -143,29 +152,41 @@ class Course:
     def leg0(self, start):
         o = self.o
         goal = sc.at(o, -7, 0, 0)
-        with self.body.no_placing(wall=40):
-            ok = self.body.walk_to(goal, radius=0.5)
+        ok = self.body.walk_to(goal, radius=0.5)
         samples = self.window(start)
         inside = [
-            s for s in samples
-            if o[0] - 4 <= s["position"][0] <= o[0] - 1 and abs(s["position"][2] - o[2] - 0.5) < 0.6
+            s
+            for s in samples
+            if o[0] - 4 <= s["position"][0] <= o[0] - 1
+            and abs(s["position"][2] - o[2] - 0.5) < 0.6
         ]
         poses = [s.get("pose") for s in samples]
         # the walls beside the cells leave only the way through (a detour is longer)
         return {
-            "passed": ok and len(inside) >= 3 and sc.never_crouched(poses)
-            and bool(poses) and None not in poses,
-            "inside_samples": len(inside), "poses": sorted({str(p) for p in poses}),
+            "passed": ok
+            and len(inside) >= 3
+            and sc.never_crouched(poses)
+            and bool(poses)
+            and None not in poses,
+            "inside_samples": len(inside),
+            "poses": sorted({str(p) for p in poses}),
         }
 
     def leg1(self, start):
         ok, pos = self.stand(sc.TOWER_A, 5)
         cells = sc.tower_cells(self.o, sc.TOWER_A)
-        return {"passed": ok and self.scaffold_at(cells), "position": pos, "tower": len(cells)}
+        return {
+            "passed": ok and self.scaffold_at(cells),
+            "position": pos,
+            "tower": len(cells),
+        }
 
     def leg2(self, start):
         ok, pos = self.stand(6, 5)
-        return {"passed": ok and self.scaffold_at([sc.at(self.o, 6, 4, 0)]), "position": pos}
+        return {
+            "passed": ok and self.scaffold_at([sc.at(self.o, 6, 4, 0)]),
+            "position": pos,
+        }
 
     def leg3(self, start):
         ok, pos = self.stand(6, 7)
@@ -176,12 +197,18 @@ class Course:
         ok, pos = self.stand(sc.TOWER_B, 5)
         samples = self.window(start)
         ys = [s["position"][1] for s in samples if s.get("position")]
-        crouched = [s.get("pose") for s in samples if str(s.get("pose")).upper() == "CROUCHING"]
+        crouched = [
+            s.get("pose") for s in samples if str(s.get("pose")).upper() == "CROUCHING"
+        ]
         cells = sc.tower_cells(self.o, sc.TOWER_B)
         return {
-            "passed": ok and self.scaffold_at(cells) and bool(ys)
-            and min(ys) <= self.o[1] + 0.3 and bool(crouched),
-            "position": pos, "reached_ground": bool(ys) and min(ys) <= self.o[1] + 0.3,
+            "passed": ok
+            and self.scaffold_at(cells)
+            and bool(ys)
+            and min(ys) <= self.o[1] + 0.3
+            and bool(crouched),
+            "position": pos,
+            "reached_ground": bool(ys) and min(ys) <= self.o[1] + 0.3,
             "crouch_samples": len(crouched),
         }
 
@@ -193,7 +220,9 @@ class Course:
         rim = sc.TOWER_B - sc.TOWER_A
         return {
             "passed": ok1 and ok2 and not missing and rim <= 12,
-            "position": pos, "missing": missing, "rim_distance": rim,
+            "position": pos,
+            "missing": missing,
+            "rim_distance": rim,
         }
 
     def leg6(self, start):
@@ -204,13 +233,14 @@ class Course:
         floor = self.o[1] + 4  # one below the stance: the ground is 5 down
         return {
             "passed": ok and ok2 and sc.stayed_up(ys, floor),
-            "position": pos, "min_y": min(ys) if ys else None, "floor_y": floor,
+            "position": pos,
+            "min_y": min(ys) if ys else None,
+            "floor_y": floor,
         }
 
     def leg7(self, start):
         o, body = self.o, self.body
-        with body.no_placing(wall=90):
-            down = body.walk_to(o, radius=0.5)
+        down = body.walk_to(o, radius=0.5)
         self.record_placed()
         scaffolds = set(self.placed)
         template = bp.Template(cells={}, size=(0, 0, 0), origin=(0, 0, 0), name="")
@@ -218,17 +248,16 @@ class Course:
         runner = _Runner(body, report, 5000, load_vanilla_pack().blocks)
         floor_cells = [sc.at(o, dx, -sc.DEPTH, 0) for dx in sc.HOLE_X]
         floor_cells += [sc.at(o, dx, 0, 0) for dx in (sc.TOWER_A, sc.TOWER_B)]
-        with body.no_placing(wall=90):
-            _clean_up(runner, template, scaffolds)
-            for _ in range(3):
-                body.wait_ticks(40)
-                body.observe()
-                left = [p for p in scaffolds if block(body, p) == sc.SCAFFOLDING]
-                if not left and body.inventory().get(sc.SCAFFOLDING, 0) >= START:
-                    break
-                body.collect_drops(floor_cells, radius=12.0)
-                if left:
-                    _clean_up(runner, template, set(left))
+        _clean_up(runner, template, scaffolds)
+        for _ in range(3):
+            body.wait_ticks(40)
+            body.observe()
+            left = [p for p in scaffolds if block(body, p) == sc.SCAFFOLDING]
+            if not left and body.inventory().get(sc.SCAFFOLDING, 0) >= START:
+                break
+            body.collect_drops(floor_cells, radius=12.0)
+            if left:
+                _clean_up(runner, template, set(left))
         body.observe()
         left = [p for p in scaffolds if block(body, p) == sc.SCAFFOLDING]
         held = body.inventory().get(sc.SCAFFOLDING, 0)
@@ -236,9 +265,17 @@ class Course:
         # No tolerance: every block dropped to an item and the body can walk to all of them
         # (the hole's stairs). A shortfall means items despawned or were left, a real failure.
         return {
-            "passed": down and not left and held == START and dirt_held == START and len(report.broken) <= 6,
-            "left": [list(p) for p in left], "held": held, "dirt_held": dirt_held, "start": START,
-            "base_breaks": len(report.broken), "placed_cells": len(scaffolds),
+            "passed": down
+            and not left
+            and held == START
+            and dirt_held == START
+            and len(report.broken) <= 6,
+            "left": [list(p) for p in left],
+            "held": held,
+            "dirt_held": dirt_held,
+            "start": START,
+            "base_breaks": len(report.broken),
+            "placed_cells": len(scaffolds),
         }
 
 
@@ -247,8 +284,11 @@ def main_inner(folder, origin, summary):
     memory, body, restore, course = None, None, {}, None
     try:
         body, memory = start_session(
-            bridge, folder, origin,
-            terrain_policy=WALK_TERRAIN, world_memory=False,  # builds keep the extra moves (pillar)
+            bridge,
+            folder,
+            origin,
+            terrain_policy=WALK_TERRAIN,
+            world_memory=False,  # builds keep the extra moves (pillar)
         )
         body.observe()
         o = tuple(math.floor(v) for v in body.position())
@@ -273,18 +313,26 @@ def main_inner(folder, origin, summary):
         # first: a refused kit may still land part of the cells
         put(bridge, body, holes)
         put(bridge, body, leg0_cells)
-        kit(bridge, inventory=[
-            {"item": sc.SCAFFOLDING, "count": START},
-            {"item": DIRT, "count": START},
-            {"item": "minecraft:iron_pickaxe", "count": 1},
-            {"item": "minecraft:iron_axe", "count": 1},
-            {"item": "minecraft:iron_shovel", "count": 1},
-        ])
+        kit(
+            bridge,
+            inventory=[
+                {"item": sc.SCAFFOLDING, "count": START},
+                {"item": DIRT, "count": START},
+                {"item": "minecraft:iron_pickaxe", "count": 1},
+                {"item": "minecraft:iron_axe", "count": 1},
+                {"item": "minecraft:iron_shovel", "count": 1},
+            ],
+        )
         body.observe()
         body.temporary_ok = temporary_blocks.eligible(load_vanilla_pack())
         body.terrain_policy = replace(
-            body.terrain_policy, allow_place=True, allow_bridge=True, allow_pillar=True,
-            place_budget=64, material_allowlist=(DIRT,), scaffold_materials=(sc.SCAFFOLDING,),
+            body.terrain_policy,
+            allow_place=True,
+            allow_bridge=True,
+            allow_pillar=True,
+            place_budget=64,
+            material_allowlist=(DIRT,),
+            scaffold_materials=(sc.SCAFFOLDING,),
             protected_positions=tuple(
                 sorted({*body.terrain_policy.protected_positions, *sc.protected_air(o)})
             ),
@@ -293,9 +341,13 @@ def main_inner(folder, origin, summary):
         # The course is built: the body's own time starts here (idle_gaps.py starts its window at it).
         bridge.record("job_started", {"job": "scaffold-course"})
         for name, run in (
-            ("0 walk through", course.leg0), ("1 up", course.leg1), ("2 out", course.leg2),
-            ("3 up again", course.leg3), ("4 second tower", course.leg4),
-            ("5 bridge across", course.leg5), ("6 walk the bridge", course.leg6),
+            ("0 walk through", course.leg0),
+            ("1 up", course.leg1),
+            ("2 out", course.leg2),
+            ("3 up again", course.leg3),
+            ("4 second tower", course.leg4),
+            ("5 bridge across", course.leg5),
+            ("6 walk the bridge", course.leg6),
             ("7 take down", course.leg7),
         ):
             course.leg(name, run)
@@ -323,9 +375,19 @@ def analyse(folder, summary):
 
     caps = verdict(cap_hits(folder / "events.sqlite3"))
     done = subprocess.run(
-        [sys.executable, "scripts/analysis/idle_gaps.py", "--json", "--min-seconds",
-         str(sc.STANDSTILL_S), str(folder)],
-        cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace",
+        [
+            sys.executable,
+            "scripts/analysis/idle_gaps.py",
+            "--json",
+            "--min-seconds",
+            str(sc.STANDSTILL_S),
+            str(folder),
+        ],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
     )
     try:
@@ -337,7 +399,11 @@ def analyse(folder, summary):
     placed = summary["placed"]
     summary.update(
         sc.finish(
-            summary["legs"], placed, caps, rows, done.returncode in (0, 1),
+            summary["legs"],
+            placed,
+            caps,
+            rows,
+            done.returncode in (0, 1),
             summary["ticks"],
             sc.event_stats(iter_events(folder), summary["windows"]),
         )
@@ -349,7 +415,9 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--origin", type=int, nargs=3, default=(990, 80, 988))
     args = parser.parse_args()
-    folder = ROOT / "results/scaffolding" / datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
+    folder = (
+        ROOT / "results/scaffolding" / datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
+    )
     folder.mkdir(parents=True)
     summary = {"development_only": True, "passed": False}
     try:
@@ -361,7 +429,11 @@ def main():
         raise
     finally:
         write_json(folder / "summary.json", summary)
-        print({k: v for k, v in summary.items() if k not in ("placed", "legs")}, "->", folder)
+        print(
+            {k: v for k, v in summary.items() if k not in ("placed", "legs")},
+            "->",
+            folder,
+        )
     if not summary["passed"]:
         raise SystemExit(1)
 

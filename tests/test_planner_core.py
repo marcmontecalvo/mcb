@@ -1,6 +1,6 @@
 """Step C planner core: tick costs, planning through unknown space, edit edges."""
 
-import re
+import json
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -48,13 +48,15 @@ def test_native_motor_is_offered_only_the_route_before_a_planned_edit():
     assert native_driver.offered_route(controller) == route[:3]
 
 
-def test_body_step_motor_allows_exactly_the_python_breakable_set():
-    java = (
-        Path(__file__).parents[1]
-        / "mcb-body/src/main/java/com/vulpine/mcb/body/StepMotor.java"
-    )
-    entries = dict(re.findall(r'Map\.entry\("([^"]+)","([^"]+)"\)', java.read_text()))
-    assert entries == {block: spec[1] for block, spec in WIDE_EXCAVATABLE.items()}
+def test_python_breakable_set_is_the_one_recorded_for_the_step_motor():
+    """The step motor cuts a wider list (mcb-core nav TerrainBlocks). Its test checks
+    that every block in this file is on that list with the same tool, so a block added
+    here without re-recording the file fails here, and one the motor lacks fails there.
+    """
+    recorded = Path(__file__).parents[1] / "mcb-core/golden/nav/python_breakable.json"
+    assert json.loads(recorded.read_text()) == {
+        block: spec[1] for block, spec in WIDE_EXCAVATABLE.items()
+    }
 
 
 # --- Baritone v1.20.0 search mechanics (baritone_search / baritone_diagonals) ---

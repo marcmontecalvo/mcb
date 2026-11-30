@@ -5,7 +5,16 @@ import shutil
 
 from mclab import server
 from mclab.bootstrap import sha256
-from mclab.paths import INSTANCE, MODS, ROOT, SERVER, config, read_json, write_json
+from mclab.paths import (
+    CORE,
+    INSTANCE,
+    MODS,
+    ROOT,
+    SERVER,
+    config,
+    read_json,
+    write_json,
+)
 
 # Retired single-mod jar; it must never load beside the split mods.
 LEGACY_JAR = "mclab-bootstrap-0.1.0.jar"
@@ -20,14 +29,28 @@ def instance_mods() -> tuple[str, ...]:
     return MODS if config()["lab_mod"] else tuple(m for m in MODS if m != "mcb-lab")
 
 
+def mod_sources(mod: str) -> list:
+    """The mod's source files. The body's include mcb-core, whose classes ship in its
+    jar: the files mcb-body/build.gradle declares as jar inputs (no build outputs, no
+    .gradle state, no golden test data)."""
+    files = [p for p in (ROOT / mod / "src").rglob("*") if p.is_file()]
+    if mod == "mcb-body":
+        core = ROOT / CORE
+        for path in core.rglob("*"):
+            parts = path.relative_to(core).parts
+            skip = {"build", ".gradle"} & set(parts[:-1]) or parts[0] == "golden"
+            if path.is_file() and not skip:
+                files.append(path)
+    return sorted(files)
+
+
 def source_hash(mods: tuple[str, ...] | None = None) -> str:
     """One hash over the instance's mods' sources, so evidence binds what ran."""
     hasher = hashlib.sha256()
     for mod in mods or instance_mods():
-        for path in sorted((ROOT / mod / "src").rglob("*")):
-            if path.is_file():
-                hasher.update(path.relative_to(ROOT).as_posix().encode())
-                hasher.update(path.read_bytes())
+        for path in mod_sources(mod):
+            hasher.update(path.relative_to(ROOT).as_posix().encode())
+            hasher.update(path.read_bytes())
     return hasher.hexdigest()
 
 
@@ -39,8 +62,10 @@ def install() -> dict:
         source = ROOT / mod / "build/libs" / jar_name(mod)
         if not source.exists():
             raise RuntimeError("Run scripts/build-mod.ps1 first")
-        inputs = [p for p in (ROOT / mod / "src").rglob("*") if p.is_file()]
-        inputs += [ROOT / mod / "build.gradle", ROOT / "config/dependencies.lock.json"]
+        inputs = mod_sources(mod) + [
+            ROOT / mod / "build.gradle",
+            ROOT / "config/dependencies.lock.json",
+        ]
         if any(p.stat().st_mtime > source.stat().st_mtime for p in inputs):
             raise RuntimeError(
                 f"{mod} source/configuration changed; rebuild before installing"

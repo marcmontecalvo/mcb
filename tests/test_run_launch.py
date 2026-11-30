@@ -467,6 +467,8 @@ def test_script_run_forwards_only_allowed_fixed_script_arguments(monkeypatch):
     [
         ("scaffold-challenges", ["--subject", "human", "--player", "Steve", "climb"]),
         ("companion-scaffold-course", ["--origin", "990", "80", "988"]),
+        # the battery's hill checks are cases of check-goto
+        ("goto", ["--only", "hill_walk", "hill_cut"]),
     ],
 )
 def test_scaffold_scripts_take_their_own_arguments(monkeypatch, name, argv):

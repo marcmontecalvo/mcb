@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 
 from mclab import build_plan as bp
 from mclab.build_plan import Pos
-from mclab.progress_watch import StallError, no_placing, walking_with_edits
+from mclab.progress_watch import StallError
 from mclab.tree_removal import clear_trees_in_footprint, is_log
 
 FILL = "minecraft:dirt"
@@ -691,8 +691,7 @@ def _sweep(
                 if spots:
                     goal = min(spots, key=lambda q: (_dist2(q, pos), _dist2(q, here)))
                     radius = 0.8
-            with no_placing(body):
-                walk(goal, radius)
+            walk(goal, radius)
         else:
             rest = [p for p in todo if p not in stanced]
             if not rest:
@@ -707,8 +706,7 @@ def _sweep(
                 # The pillar is inside the area, so the sweep takes it down again.
                 refused.clear()
                 continue
-            with no_placing(body):
-                runner.attempt(bp.Break(pos))  # stance search, then the break
+            runner.attempt(bp.Break(pos))  # stance search, then the break
             if pos in report.broken[start:]:
                 todo.discard(pos)
         refused.clear()  # a new stance sees other faces
@@ -1006,11 +1004,7 @@ def _fill_sweep(
             wait(5)
             if observe := getattr(body, "observe", None):
                 observe()
-        # Once on the working surface, stay there, except a step down onto the pond's
-        # lower layer. Above it, allow the normal descent back from a borrow hill.
-        drop = None if here[1] > ground + 1 else max(0, here[1] - goal[1])
-        with walking_with_edits(body, max_drop=drop):
-            walk(goal, 0.45)
+        walk(goal, 0.45)
         walks_without_edit += 1
         refused.clear()  # stance history survives walks; only edits permit a retry
     return placed

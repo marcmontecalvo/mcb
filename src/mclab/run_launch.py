@@ -38,6 +38,7 @@ CHECKS = {
 CHECKS_WITH_FLAGS = {
     "companion-scaffold-course",  # --origin
     "companion-wading",
+    "goto",  # --only (the battery's hill-* checks)
     "hill-navigation",
     "natural-ops",
     "scaffold-challenges",  # names, --level, --subject, --player, --origin, ...

@@ -2,8 +2,9 @@
 
 from dataclasses import asdict, dataclass
 
-# Longest drop a route may plan (Java RouteMotor.HURT_DROP_MAX). Past 3 blocks a drop
-# hurts; the companion asks for more only as a last way out (companion_body.hurt_drop).
+# Longest drop a legacy Python route may plan (Java RouteMotor.HURT_DROP_MAX). Past 3
+# blocks a drop hurts; the Java navigator decides drops by the body's health and
+# nothing sends this limit to it any more.
 HURT_DROP_MAX = 12
 
 
