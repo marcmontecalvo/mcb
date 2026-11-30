@@ -6,6 +6,7 @@ import com.vulpine.mcb.body.RouteReflex;
 import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.job.ClaimTable;
 import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.Entity;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;

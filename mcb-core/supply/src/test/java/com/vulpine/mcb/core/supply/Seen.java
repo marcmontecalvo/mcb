@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.supply;
 
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Body;
+import com.vulpine.mcb.core.body.FightOrder;
 import com.vulpine.mcb.core.body.FurnaceOrder;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Inventory;
@@ -93,5 +94,7 @@ final class Seen implements Body {
     @Override public Action craft(String recipe, int times, Cell table) { return log("craft", inner.craft(recipe, times, table), recipe, times, table); }
     @Override public Action equip(String item) { return log("equip", inner.equip(item), item); }
     @Override public Action furnace(Cell c, FurnaceOrder order) { return log("furnace", inner.furnace(c, order), c, order); }
+    @Override public Action fight(FightOrder order) { return log("fight", inner.fight(order), order); }
+    @Override public Action useEntity(String entity, String item) { return log("useEntity", inner.useEntity(entity, item), entity, item); }
     @Override public Action eat(String item) { return log("eat", inner.eat(item), item); }
 }

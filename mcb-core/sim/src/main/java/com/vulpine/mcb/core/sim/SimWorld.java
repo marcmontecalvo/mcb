@@ -3,8 +3,11 @@ package com.vulpine.mcb.core.sim;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.DropView;
+import com.vulpine.mcb.core.world.EntityView;
 import com.vulpine.mcb.core.world.WorldChanges;
 import com.vulpine.mcb.core.world.WorldFeed;
+import com.vulpine.mcb.core.world.WorldScan;
 import com.vulpine.mcb.core.world.WorldView;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -131,6 +134,14 @@ public final class SimWorld implements WorldView, WorldFeed {
     }
 
     @Override public WorldView world() { return this; }
+
+    /** Nothing lives in this simulator yet. */
+    @Override public EntityView entities() { return (x, y, z, radius) -> List.of(); }
+
+    /** Nothing lies on the ground in this simulator yet: what is broken goes straight to its breaker. */
+    @Override public DropView drops() { return (x, y, z, radius) -> List.of(); }
+
+    @Override public WorldScan scan() { return WorldScan.over(this); }
 
     @Override
     public Watch watch(Box box, WorldChanges changes) {

@@ -77,7 +77,7 @@ public final class BodyHub implements AutoCloseable {
         this.server = server;
         var jobHub = new JobHub();
         jobHub.register(ScriptJob.KIND, ScriptJob::create);
-        this.jobs = new ServerJobs(launchId, jobHub, this::jobBody, new LiveWorlds(server),
+        this.jobs = new ServerJobs(launchId, jobHub, this::jobBody, new LiveWorlds(server, this::bodyIdOf),
                 (type, data) -> emitShared(type, "fabric_start", data));
         this.walks = new Walks(this, jobHub.claims());
         this.blank = new BodyRuntime(server, this);

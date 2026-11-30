@@ -11,6 +11,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -31,26 +32,45 @@ public final class GamePack {
     private final ItemFacts items;
     private final RecipeTable recipes;
     private final BlockFacts blocks;
+    private final Map<String, List<String>> tags;
+    private final Set<String> itemIds;
+    private final DropTable drops;
+    private final Map<String, MobFacts> mobs;
+    private final Map<String, SourceFacts> sources;
+    private final List<Transform> transforms;
 
-    private GamePack(ItemFacts items, RecipeTable recipes, BlockFacts blocks) {
-        this.items = items;
-        this.recipes = recipes;
-        this.blocks = blocks;
+    private GamePack(Files4 known, String drops, String mobs, String sources, String transforms) {
+        Map<String, ItemTable.Entry> entries = parseItems(known.items());
+        this.items = new ItemTable(entries, Foods.NUTRITION);
+        this.itemIds = Collections.unmodifiableSet(entries.keySet());
+        this.tags = Collections.unmodifiableMap(parseItemTags(known.tags()));
+        this.recipes = RecipeTable.of(parseRecipes(known.recipes(), tags));
+        this.blocks = BlockFacts.fromJson(known.blocks());
+        this.drops = DropTable.fromJson(drops);
+        this.mobs = MobFacts.fromJson(mobs);
+        this.sources = SourceFacts.fromJson(sources);
+        this.transforms = Transform.fromJson(transforms);
     }
+
+    /** The texts every pack has. */
+    private record Files4(String items, String tags, String recipes, String blocks) {}
 
     /** The pack of the game version this project runs, loaded on first use. */
     public static GamePack vanilla() {
         return Vanilla.PACK;
     }
 
-    /** A pack folder: items.json, tags.json, recipes.json and blocks.json. */
+    /**
+     * A pack folder: items.json, tags.json, recipes.json and blocks.json, and, where somebody gathers from it,
+     * drops.json, mobs.json, sources.json and transforms.json.
+     */
     public static GamePack fromDir(Path dir) {
-        return read(name -> Files.readString(dir.resolve(name)));
+        return read(name -> Files.exists(dir.resolve(name)) ? Files.readString(dir.resolve(name)) : null);
     }
 
-    /** A pack from its files' texts. */
+    /** A pack from its files' texts, with nothing said of where things come from. */
     public static GamePack of(String items, String tags, String recipes, String blocks) {
-        return new GamePack(parseItems(items), RecipeTable.of(parseRecipes(recipes, parseItemTags(tags))), BlockFacts.fromJson(blocks));
+        return new GamePack(new Files4(items, tags, recipes, blocks), null, null, null, null);
     }
 
     public ItemFacts items() {
@@ -65,22 +85,65 @@ public final class GamePack {
         return blocks;
     }
 
+    /** What blocks drop, by harvest tier. */
+    public DropTable drops() {
+        return drops;
+    }
+
+    /** Creatures by id, in id order. */
+    public Map<String, MobFacts> mobs() {
+        return mobs;
+    }
+
+    /** What is worth looking for in the wild: blocks and creatures by id, in id order. */
+    public Map<String, SourceFacts> sources() {
+        return sources;
+    }
+
+    /** What tools make of placed blocks. */
+    public List<Transform> transforms() {
+        return transforms;
+    }
+
+    /** The items of an item tag ({@code #minecraft:planks}), in id order; empty for a tag the pack does not define. */
+    public List<String> tag(String tag) {
+        return tags.getOrDefault(tag, List.of());
+    }
+
+    /** Whether the game has an item of this id. */
+    public boolean knows(String item) {
+        return itemIds.contains(item);
+    }
+
+    /** Every item, in id order. */
+    public Set<String> itemIds() {
+        return itemIds;
+    }
+
     private interface Source {
+        /** Null when there is no such file. */
         String text(String name) throws IOException;
     }
 
     private static GamePack read(Source source) {
         try {
-            return of(source.text("items.json"), source.text("tags.json"), source.text("recipes.json"), source.text("blocks.json"));
+            return new GamePack(new Files4(needed(source, "items.json"), needed(source, "tags.json"), needed(source, "recipes.json"),
+                needed(source, "blocks.json")), source.text("drops.json"), source.text("mobs.json"), source.text("sources.json"),
+                source.text("transforms.json"));
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
     }
 
+    private static String needed(Source source, String name) throws IOException {
+        String text = source.text(name);
+        if (text == null) throw new IOException("the game pack has no " + name);
+        return text;
+    }
+
     private static String resource(String name) throws IOException {
         try (InputStream in = GamePack.class.getResourceAsStream("pack/" + name)) {
-            if (in == null) throw new IOException("pack/" + name + " is missing from the jar");
-            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+            return in == null ? null : new String(in.readAllBytes(), StandardCharsets.UTF_8);
         }
     }
 
@@ -89,14 +152,14 @@ public final class GamePack {
         return all.has(name) ? all.getAsJsonObject(name) : new JsonObject();
     }
 
-    private static ItemFacts parseItems(String json) {
+    private static Map<String, ItemTable.Entry> parseItems(String json) {
         Map<String, ItemTable.Entry> entries = new TreeMap<>();
         member(json, "items").entrySet().forEach(e -> {
             JsonObject item = e.getValue().getAsJsonObject();
             entries.put(e.getKey(), new ItemTable.Entry(number(item, "stack", ItemFacts.DEFAULT_STACK), number(item, "durability", 0),
                 number(item, "fuel_ticks", 0), tool(item)));
         });
-        return new ItemTable(entries, Foods.NUTRITION);
+        return entries;
     }
 
     private static ItemFacts.Tool tool(JsonObject item) {

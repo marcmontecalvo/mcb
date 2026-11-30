@@ -8,8 +8,11 @@ import com.vulpine.mcb.core.job.JobHub;
 import com.vulpine.mcb.core.job.JobStatus;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.DropView;
+import com.vulpine.mcb.core.world.EntityView;
 import com.vulpine.mcb.core.world.WorldChanges;
 import com.vulpine.mcb.core.world.WorldFeed;
+import com.vulpine.mcb.core.world.WorldScan;
 import com.vulpine.mcb.core.world.WorldView;
 
 import java.util.ArrayList;
@@ -37,6 +40,9 @@ public final class ServerJobsTest {
 
     private record Feed() implements WorldFeed {
         @Override public WorldView world() { return c -> "minecraft:air"; }
+        @Override public EntityView entities() { return (x, y, z, radius) -> List.of(); }
+        @Override public DropView drops() { return (x, y, z, radius) -> List.of(); }
+        @Override public WorldScan scan() { return query -> List.of(); }
         @Override public Watch watch(Box box, WorldChanges changes) { opened++; return new ServerJobsTest.Watch(); }
     }
 

@@ -1,13 +1,25 @@
 package com.vulpine.mcb.core.job;
 
 import com.vulpine.mcb.core.world.Box;
+import com.vulpine.mcb.core.world.DropView;
+import com.vulpine.mcb.core.world.EntityView;
 import com.vulpine.mcb.core.world.WorldChanges;
+import com.vulpine.mcb.core.world.WorldScan;
 import com.vulpine.mcb.core.world.WorldView;
 
 /** What the hub gives a job besides its bodies, for as long as the job runs. */
 public interface JobContext {
     /** The live world the job works in. */
     WorldView world();
+
+    /** Everything alive in that world, our bodies included. */
+    EntityView entities();
+
+    /** What lies on its ground. */
+    DropView drops();
+
+    /** Where its blocks of a kind are. */
+    WorldScan scan();
 
     /** Reports every block change in {@code box} until the job ends; the hub closes it. */
     void watch(Box box, WorldChanges changes);
