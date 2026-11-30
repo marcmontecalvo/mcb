@@ -13,6 +13,90 @@ The original 998-line roadmap snapshot is preserved verbatim in
 [ROADMAP_HISTORY_2026-11-15.md](ROADMAP_HISTORY_2026-11-15.md); it is archive
 material, not current work ordering.
 
+## Java migration: state and next steps (November 30, 2026)
+
+Spec: [migration/ARCHITECTURE.md](migration/ARCHITECTURE.md) (binding); plans for the units
+not yet ported are in [migration/](migration/README.md). Decisions: [DECISIONS.md](DECISIONS.md)
+"Java migration, first wave". This section sets the order of the build, multi-bot and
+Python-navigation items below; where they disagree, this section wins.
+
+**State.** `mcb-core/` (plain Java 25, JUnit 5, 80% line gate per package, goldens recorded
+from the Python) holds `base`, `route`, `reach`, `nav`, `supply`, `sim` and `building`;
+`mcb-body` bundles them and adds job ops, `region_dump` and the `goto` op. Companion walks run
+on the Java `goto`. The build unit matches the Python goldens but is not live: the Python
+build runner still does live builds, walking on the Java `goto`. Live on the merged mod
+(Nov 30, after the descent/abilities change and the sign fix): `check-goto.py` 20/20,
+`check-jobs.py` 16/16, battery subset 8/8, one-bot house-large structure PASS in 1,096 s
+(baseline 1,154-1,343 s) and details PASS in 437 s (baseline 533-596 s), one run each. The
+site phase passed in 513 s (baseline 538-570 s) on the mod before that change and has not
+been rerun since. Runs and the two check faults found on the way: IMPLEMENTED.md "Abilities
+on by default and health-priced descent".
+
+**Next steps, in order.**
+
+1. Finish the live requalification: rerun the one-bot site phase on the merged mod; repeat
+   structure and details twice more each so the comparison with the baseline (3 runs each:
+   site 538-570 s, structure 1,154-1,343 s, details 533-596 s) is a measured figure; run the
+   full Q2 battery; run a raid and a PvP round on the arena server, which got the same mod
+   (its combat code did not change, but `BodyRuntime`, `StepMotor` and `BodyHub` did). Check
+   that a bare-handed cut is priced at its real duration: the default walk cut into a
+   stone-sealed cell by hand, 175 ticks for the first block (run `20261130T164710714920Z`).
+2. Shared-contract changes in `base`: `Body.goTo(Goal, WalkRules)` with everything on by
+   default (protected cells, costly cells, keep-shut doors, reserved items, no-fall-damage
+   flag); a radius goal (`Goal.near`; Python sends a list of up to 64 cells meanwhile);
+   health and food on the body; break with a chosen tool; furnace action; eat a chosen item;
+   job factory and per-job error isolation in `JobHub` (replacing the mod's `GuardedJob`),
+   bounded snapshot retention; claim listing by kind; one shared item/block/recipe table
+   (supply's `RecipeBook` and the simulator's `Recipes` overlap); make `RouteGeometry`
+   public and delete reach's `RouteStanding` adapter.
+3. Simulator rebuild on the real code: real reach rules as the default (delete `BasicRules`),
+   the real navigator as the walker with health and fall damage, scaffold climbing and
+   collapse (moving the build unit's test stand-ins `SimReach`, `ClimbWalk`, `FaceBody`,
+   `ScaffoldPhysics` into `sim`), partial chest transfers as the live mod does them, the
+   block pack as a simulator resource. Asked for by the build unit: pillar and terrain edits,
+   plant pots, a public `setFeet`, and sim's `GoldenWorlds` in place of the copy in
+   `build.testing`; `ScriptedBody` that settles by itself.
+4. Finish the build unit: materials through the supply ledger (trips, crafting, returning
+   leftovers; the three baseline cases: a chest emptied mid-trip, two bodies needing one
+   crafting table, three bodies never taking more than the job needs; an idle body must get
+   work when the busy ones already hold the whole need); raise a stalled site cell again
+   (Python's `MAX_CELL_STALLS`, not ported); `BuildJob` as a job kind in
+   the mod with walk rules from the job; a thin `run-build.py` that starts the job, watches
+   its snapshot and writes the digest, with stage saves through `region_dump`; rerun the
+   structure and details benches with equal work; find why three bodies were slower than two
+   on details; scripted-human scenarios (correct blocks ahead, wrong blocks, breaking
+   finished blocks, standing in a doorway, emptying a chest). Then live: one bot per phase
+   against the baseline, then three bots. Target: three bots in about a third of the
+   one-bot time, under half at worst.
+5. Delete Python navigation (stages S3-S6 of
+   [migration/py_nav_delete_plan.md](migration/py_nav_delete_plan.md): about 12,000 source
+   lines and 11,300 test lines), after step 1 passes. Needs the owner's confirmation on the
+   three lab features listed in DECISIONS.
+6. Gather unit ([migration/gather_port_spec.md](migration/gather_port_spec.md)): about 2,000
+   Java lines for 5,660 Python lines. Needs the body additions in step 2 and ores, furnaces,
+   tool wear, item entities and mobs in the simulator.
+7. Companion jobs in Java ([migration/companion_port_spec.md](migration/companion_port_spec.md)):
+   goto, follow, gather, build as job kinds, a player lookup, per-bot stop. Python keeps the
+   MCP/HTTP API, intents, chat and a thin fleet view.
+8. Combat deciders in Java ([migration/combat_world_port_spec.md](migration/combat_world_port_spec.md)):
+   guard, target choice, tactic, fight or flee, the attack job; squads after that. Named
+   places as a small Java place book; drop the sqlite world memory.
+9. People building alongside bots: simulator scenarios with the scripted human, then manual
+   testing in the lab world.
+10. Then delete the remaining Python build, supply, gather, companion-body and combat
+    modules and their tests as each unit is live-qualified, and revisit Arena team
+    coordination (already listed below).
+
+**Known open faults.** A chain at [-6,75,63] failed `no_spot` live while the offline
+reconstruction finds four spots (unresolved; the new refusal detail should explain the next
+occurrence). `hill_water` does not check air recovery. The reach goal uses the server's reach
+distance and ignores the caller's. `build_stats` and `run-build.py` still read an old
+`recovery` field. `multi_build.py` and `multi_build_session.py` still import the world-memory
+modules that step 8 drops. Asked of `reach` by nav and the build unit and not done: the
+route to a spot taken from the walk flood, and a flag saying a search hit its limit. The
+details bench is slower with three bodies than with two (3,880 against 2,525 ticks) and the
+site bench reaches only 2.24x with three; neither is explained.
+
 ## Work order
 
 Phase 2 passed Python, UI, desktop and narrow-screen checks; see
@@ -25,9 +109,9 @@ Minecraft behavior.
 | Phase | Track | Status and next deliverable | Authority / evidence |
 |---|---|---|---|
 | B1 | Baseline battery | **In progress (Nov 16).** Run one full battery (`scripts/run-battery.py`) on the current commit before changing behavior; the smelt_wait livelock fix (d4710b3) and recursion fix (ad41dc0) are unproven live. Output: `results/battery/20261116-review-baseline`. | [IMPLEMENTED.md](IMPLEMENTED.md) (record the result there once run) |
-| B2 | Build reach at height | **Next.** Fix `no_stance` on upper floors and roofs: stand on placed blocks and the template's own floors/stairs; put scaffold columns outside the template. Rerun the 1,227-block large house until it finishes (best so far 666/1227, run 20261110T095528994372Z) and the small house without staging (stalls at 57/84). | [BUILD_AND_GATHER_PLAN_2026-11-01.md](BUILD_AND_GATHER_PLAN_2026-11-01.md) |
+| B2 | Build reach at height | **Closed for the large house (Nov 20–22).** One bot finishes the 1,227-block large house: 1227/1227 in run 20261120T141244368734Z, and again in the Nov 21–22 stage labs (details labs 5/5, 1227/1227, nothing skipped); see [IMPLEMENTED.md](IMPLEMENTED.md) "Build travel" and "Stage labs". The earlier 666/1227 (run 20261110T095528994372Z) is history. Speed work continues in B2b. Not re-recorded since: the small house without staging (last record 63/84, `state_unreachable`). | [IMPLEMENTED.md](IMPLEMENTED.md), [BUILD_AND_GATHER_PLAN_2026-11-01.md](BUILD_AND_GATHER_PLAN_2026-11-01.md) |
 | B2a | House-large speed | **Closed (Nov 21, fix/build-travel merged).** Build-travel, scaffold-bridge, `riseField`/`scaffold_drop`, cleanup and materials fixes (IMPLEMENTED "Build travel"; full history in [ROADMAP_HISTORY_2026-11-15.md](ROADMAP_HISTORY_2026-11-15.md)). Job time 59:32 → 51:28 → 44:16 → 43 min (runs 20261120T113050800552Z, 20261120T141244368734Z, 20261121T154048852669Z, 20261121T171016886377Z); scaffold challenges 7/7. The 10–15 min target was not met: carried to B2b. | [IMPLEMENTED.md](IMPLEMENTED.md) |
-| B2b | House-large speed, part 2 | **In progress.** **Where we are (Nov 22, evening, main d07edfc):** storey build order, shut-in exit (#8), inventory freshness (#9) and scaffold-only foothold asks (#10) are merged. Site labs 4/4 four times (8:28–8:34). Six structure labs on d07edfc all 5/5: storeys 23:59 / 24:41 / 18:59, zones 24:00 / 20:24 / 23:53, a tie (DECISIONS "Validation series"). **Next, in order:** (1) ~~Fix the shut-in `get_down` landing inside the same pocket (#11) and give cleanup retry rounds (#12)~~ done (7e34f1b, IMPLEMENTED "Shut-in drop to the goal and cleanup retries"). (2) ~~Run 2 more details labs from `structure_done`~~ done: 3/3 passed 5/5 on `b3717f6`/`7e34f1b` (20261122T212004328372Z 11:02, 20261122T215704799669Z 8:29, 20261122T220712351331Z 10:10; mean 9:54, empty diff, nothing skipped). (3) ~~Fix `goal_no_progress` cutting off valid detours by measuring progress along the route, with an A/B (#13)~~ done (532e0d4, IMPLEMENTED "Route-progress guard for detours"): Q2 7/7 PASS; details A/B dropped `goal_no_progress` from 9/7/7 to 0/0, watchdog stalls from 4/2/3 to 0/0, and mean job time from 9:54 to 7:35 (20261122T222920754771Z 7:40, 20261122T223831364743Z 7:29); structure lab 20261122T224723178689Z (storeys) 5/5 in 20:15 with 0 `goal_no_progress` and 0 mid-build standstills. (4) Whole house-large builds, storeys vs zones, then decide the default (#14). Smaller open findings are tracked in #15. Storey build order (Nov 22, feat/storey-order; IMPLEMENTED "Storey build order and band stages", DECISIONS "Storey build order and band stages"): the structure lab from site_ready went from 23:08 job / 20:10 structure (zones, 20261122T060550689437Z) to 18:50 / 16:10 (storeys, 20261122T081253390045Z, 0 skipped). On the same code (b98da15, one run each): zones 21:51 / 18:29 (20261122T131804981949Z), storeys 19:02 / 16:27 (20261122T134204587491Z); storeys runs spread 18:50–21:19, so one pair is not decisive. Per-storey `band_N` stages run one band alone. Next: a whole house-large build in storeys order against zones, then make storeys the default if it wins. Open from those labs: ridge route flapping (plans reported "reached" and cancelled again, Java motor); a route that cut the same wall cells (-18,70..72,68) more than once through `costly_positions` (`BUILD_BREAK_COST` 300; re-placed, but slow); `state_unreachable` on roof slabs and stairs (7 in the last lab, all retried in). Earlier: stage labs (Nov 21, LAB_OPERATIONS "Stage labs") let each part run alone: `--until site`, `--from site_ready [--until structure]`, `--from structure_done`; live: site 8:48, structure 22:43, details 9:55 (IMPLEMENTED "Stage labs"). First a house-large `--inspect` on main to confirm the B2a fixes live (chest stances, materials-stop cleanup). Then the time, measured in 20261121T171016886377Z: structure 23:05 and site prep 7:20 of 43 min. Open from B2a (walking-distance stance ranking and nearest-first cleanup are done, ea77416): near-goal search-cap hits (mostly `pillar_to`); `goal_no_progress` stalls; prefetches started far above adopted; site prep water leaks; slow scaffold descents; leftover temporaries crowding inside stances; Python build decisions not logged (no `build_note`, which in-game narration also needs); one stack of scaffolding from the supply. Surface digging (seen live in 20261121T180806599463Z, Nov 21): short of dirt, the bot dug it out of flat ground, leaving 1–2 deep holes, before cutting into the hillside next to it. Any dirt within `SURFACE_BELOW` (12) under the bot qualifies and the nearest wins (`gather_runner` surface `find_blocks`); prefer blocks with an open side (banks, hillsides, cut faces) and never pit walkable flat ground. Materials on hand (Nov 21, DECISIONS "Materials on hand"): the water plug and site-prep fill spare the house's blocks (`plug_keep`, `fill_stock`), fill is stone below and dirt on the ground layer, two stacks of scaffolding carried and the only climbing block (`scaffold_only`), site-prep dirt back to the chests; not yet run live. Still open from the run-10 review (20261121T180806599463Z): the first structure zone follows the last site-prep cell (`build_runner` `focus`), the zone focus holds the body in one zone to its roof, scarce blocks are not spent first on cells others wait on (log-row ends, column bases); cleanup left a dirt step on the roof and broke 4 wall cells reaching it without putting them back (a route may break built cells, but the build must re-place them, and cleanup must take down what its own routes placed). Target 10–15 min. | [ROADMAP_HISTORY_2026-11-15.md](ROADMAP_HISTORY_2026-11-15.md) |
+| B2b | House-large speed, part 2 | **In progress.** **Nov 30 (multi-build worktree):** companion walks now run on the Java `goto` (IMPLEMENTED "Companion walks on the Java `goto`"); Q-battery subset passes. **Superseded Nov 30:** the one-bot house-large ran (site PASS, structure and details failed on faults since fixed offline); the next steps are now the ordered list in "Java migration: state and next steps" above (the per-material reserve and the radius goal are in its step 2). The older "next" text was: a one-bot house-large on it, then delete the unused Python engine (S3–S6), then a per-material reserve and a radius goal in base. **Where we are (Nov 22, evening, main d07edfc):** storey build order, shut-in exit (#8), inventory freshness (#9) and scaffold-only foothold asks (#10) are merged. Site labs 4/4 four times (8:28–8:34). Six structure labs on d07edfc all 5/5: storeys 23:59 / 24:41 / 18:59, zones 24:00 / 20:24 / 23:53, a tie (DECISIONS "Validation series"). **Next, in order:** (1) ~~Fix the shut-in `get_down` landing inside the same pocket (#11) and give cleanup retry rounds (#12)~~ done (7e34f1b, IMPLEMENTED "Shut-in drop to the goal and cleanup retries"). (2) ~~Run 2 more details labs from `structure_done`~~ done: 3/3 passed 5/5 on `b3717f6`/`7e34f1b` (20261122T212004328372Z 11:02, 20261122T215704799669Z 8:29, 20261122T220712351331Z 10:10; mean 9:54, empty diff, nothing skipped). (3) ~~Fix `goal_no_progress` cutting off valid detours by measuring progress along the route, with an A/B (#13)~~ done (532e0d4, IMPLEMENTED "Route-progress guard for detours"): Q2 7/7 PASS; details A/B dropped `goal_no_progress` from 9/7/7 to 0/0, watchdog stalls from 4/2/3 to 0/0, and mean job time from 9:54 to 7:35 (20261122T222920754771Z 7:40, 20261122T223831364743Z 7:29); structure lab 20261122T224723178689Z (storeys) 5/5 in 20:15 with 0 `goal_no_progress` and 0 mid-build standstills. (4) Whole house-large builds, storeys vs zones, then decide the default (#14). Smaller open findings are tracked in #15. Storey build order (Nov 22, feat/storey-order; IMPLEMENTED "Storey build order and band stages", DECISIONS "Storey build order and band stages"): the structure lab from site_ready went from 23:08 job / 20:10 structure (zones, 20261122T060550689437Z) to 18:50 / 16:10 (storeys, 20261122T081253390045Z, 0 skipped). On the same code (b98da15, one run each): zones 21:51 / 18:29 (20261122T131804981949Z), storeys 19:02 / 16:27 (20261122T134204587491Z); storeys runs spread 18:50–21:19, so one pair is not decisive. Per-storey `band_N` stages run one band alone. Next: a whole house-large build in storeys order against zones, then make storeys the default if it wins. Open from those labs: ridge route flapping (plans reported "reached" and cancelled again, Java motor); a route that cut the same wall cells (-18,70..72,68) more than once through `costly_positions` (`BUILD_BREAK_COST` 300; re-placed, but slow); `state_unreachable` on roof slabs and stairs (7 in the last lab, all retried in). Earlier: stage labs (Nov 21, LAB_OPERATIONS "Stage labs") let each part run alone: `--until site`, `--from site_ready [--until structure]`, `--from structure_done`; live: site 8:48, structure 22:43, details 9:55 (IMPLEMENTED "Stage labs"). First a house-large `--inspect` on main to confirm the B2a fixes live (chest stances, materials-stop cleanup). Then the time, measured in 20261121T171016886377Z: structure 23:05 and site prep 7:20 of 43 min. Open from B2a (walking-distance stance ranking and nearest-first cleanup are done, ea77416): near-goal search-cap hits (mostly `pillar_to`); `goal_no_progress` stalls; prefetches started far above adopted; site prep water leaks; slow scaffold descents; leftover temporaries crowding inside stances; Python build decisions not logged (no `build_note`, which in-game narration also needs); one stack of scaffolding from the supply. Surface digging (seen live in 20261121T180806599463Z, Nov 21): short of dirt, the bot dug it out of flat ground, leaving 1–2 deep holes, before cutting into the hillside next to it. Any dirt within `SURFACE_BELOW` (12) under the bot qualifies and the nearest wins (`gather_runner` surface `find_blocks`); prefer blocks with an open side (banks, hillsides, cut faces) and never pit walkable flat ground. Materials on hand (Nov 21, DECISIONS "Materials on hand"): the water plug and site-prep fill spare the house's blocks (`plug_keep`, `fill_stock`), fill is stone below and dirt on the ground layer, two stacks of scaffolding carried and the only climbing block (`scaffold_only`), site-prep dirt back to the chests; not yet run live. Still open from the run-10 review (20261121T180806599463Z): the first structure zone follows the last site-prep cell (`build_runner` `focus`), the zone focus holds the body in one zone to its roof, scarce blocks are not spent first on cells others wait on (log-row ends, column bases); cleanup left a dirt step on the roof and broke 4 wall cells reaching it without putting them back (a route may break built cells, but the build must re-place them, and cleanup must take down what its own routes placed). Target 10–15 min. | [ROADMAP_HISTORY_2026-11-15.md](ROADMAP_HISTORY_2026-11-15.md) |
 | B3 | Underground iron | Fix `descent_failed:walk_failed`; mine at the knowledge-pack ore depth instead of surface ring walks; strip legs that reach ore. | [BUILD_AND_GATHER_PLAN_2026-11-01.md](BUILD_AND_GATHER_PLAN_2026-11-01.md) |
 | 4 | One-bot companion and MCP (slim, pulled forward) | **In progress (feat/mcb-command merged; not yet used live).** In-game `/mcb status\|goto\|gather\|build\|stop` with an owner allowlist (`config/companion.json`: empty lists let every player in; ships with the operator as owner) and a deterministic stop; the lab supervisor runs the reply service for the server's whole life (`mclab companion-service` still runs it alone); `status` answers from the active dashboard session or else the newest live run (run-build.py included, an `--inspect` hold reads as finished); `goto` is not wired yet; a "why are you stalled?" answer from real state. **LLM wiring (Nov 23, feat/companion-llm; live on the play server: spawn and idle, MCP status, goto, stop mid-route and recovery from a failed start verified; the respawn-after-death fix, follow, chat and the gather that a zombie interrupted still to do):** a separate play server (`mcplay`, ports 25565/8775/8776/8777, mcb-body only) whose supervisor runs a persistent companion host: one bot (MCBot) that keeps its inventory, a job queue with cancel, an MCP stdio server (`mcb-mcp`) and in-game chat answered by Atom Qwen with stop handled in code. **Next:** the rest of [COMPANION_LLM_PLAN_2026-11-23.md](COMPANION_LLM_PLAN_2026-11-23.md) section 7 with a player in the world (follow, chat "come here", `/kill MCBot` recovery, stop with the model unreachable) and a daytime gather of a log type the biome has. | [COMPANION_LLM_PLAN_2026-11-23.md](COMPANION_LLM_PLAN_2026-11-23.md), [LAB_COMPANION_PLAN_2026-11-15.md](LAB_COMPANION_PLAN_2026-11-15.md), [DECISIONS.md](DECISIONS.md) |
 | B4 | Project layer | **Planned.** Saved project record (site, template, materials remaining, progress); saved chest contents in the existing place graph; base chest cluster with capacity; resource-sightings table; resume after restart. | [IMPLEMENTED.md](IMPLEMENTED.md) (current place graph and save state) |
@@ -51,12 +135,43 @@ Minecraft behavior.
   separate from the initial C1 qualification profile.
 - **Team coordination:** squad reflexes, raid roles, the captain's strategy and
   per-wave mob caps are in ([TEAM_COORDINATION.md](TEAM_COORDINATION.md), sections 9
-  and 10). Verdict on raids: three bots on auto match or beat the squad. Next, in
-  order: preempt a running fight op when a teammate needs a peel (a mod change, so a
-  squad stops paying for its looks); then re-run `raid-ladder` against `--solo`, and
-  only if the squad matches the solo bots, add the medic back and try `spread` as the
-  swarm default. Separately: the map observation gap after a bot's death, and player
-  `health` in `arena_status` for PvP.
+  and 10). Verdict on raids: three bots on auto match or beat the squad. **Raid work
+  is parked (Nov 29):** fight preemption, the medic and `spread` as the swarm default
+  wait until a combat case needs them. Still open separately: the map observation gap
+  after a bot's death, and player `health` in `arena_status` for PvP.
+- **Several bots and a person on one build (Nov 29; since Nov 30 built in Java in `mcb-core/building`, partly: shared board, zones, towers, bridges, site phase; benches 2.24x with three bodies on the site phase; materials through the supply ledger, the mod job kind and the scripted-human scenarios are not done, so the order below continues in "Java migration" step 4):** direction in
+  [DECISIONS.md](DECISIONS.md) "Several bots and a person on one build". In order:
+  (1) a block-change feed and shared site state (protected cells, scaffolding) in the
+  mod, and "already the right block" as a success; (2) a multi-bot stage lab with
+  per-bot metrics, with one bot matching today's stage times; (3) one bot under
+  scripted disturbance (cells placed, broken and cleared ahead of it); (4) 1 bot
+  against 3 on a small clearing, a water fill, one storey band and the details (under
+  2x is a fault); (5) short-lived claims and the claim readout in chat; (6) the whole
+  large house with 4 bots, then with a person building alongside; (7) build orders for
+  the captain.
+- **Revisit arena team coordination after the Java migration:** once squad logic can
+  run in the mod (live world, no round trip per look, a fight op the squad can
+  interrupt), re-run `raid-ladder` and the 2v2 PvP pairs against `--solo`. The Nov 29
+  verdict was measured with Python squad rules that end a fight op to look; in the mod
+  that cost may be gone.
+- **Follow qualification course (when follow moves into the mod):** rebuild the
+  scripted leader from the deleted `companion-follow` branch (commit a60e59d): a
+  stand-in player walks a polyline at a set speed with pauses, and the run reports
+  mean gap, max gap and ticks more than 8 blocks behind. Its `LeaderWalk.java` is held
+  at `runtime/holding/LeaderWalk.java` as a reference; do not copy its Python side.
+- **Java target (Nov 29):** task logic moves into the mod as it is touched, and the
+  Python version is deleted in the same change ([DECISIONS.md](DECISIONS.md) "Target
+  architecture"). First cleanup was the Python route controller
+  (`SegmentedController.decide`): since Nov 30 companion walks no longer call it (one Java
+  `goto` per walk), and the files are deleted in step 5 of "Java migration" above.
+- **Multi-bot baseline (Nov 29, diagnostic; the Python build it measured is being replaced, see "Java migration" above):** large-house stages, 1 bot ×3 and 3 bots
+  ×1, logs in `results/multi-baseline/`. One bot passed all 9 runs (site 538–556 s,
+  structure 1,154–1,328 s, details 533–585 s). Three bots reached the target world in
+  every stage but never faster, and at least one bot dropped out each time in the
+  materials step (`Withdraw: missing_item`, `PlaceStation: no_free_spot`, 287 planks
+  short mid-build). Structure with two bots working: 113 acts wasted on cells another
+  bot had already changed, 27 stalls. Shared materials and stations come before
+  block-level coordination.
 - **Models:** G4/model experiments remain a separate track. Existing screening,
   provider probes, and tandem harness evidence do not amount to a learned-policy
   or full G4 qualification. See [IMPLEMENTED.md](IMPLEMENTED.md) and

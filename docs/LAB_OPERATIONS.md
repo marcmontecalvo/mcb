@@ -33,6 +33,8 @@ A whole supplied house-large build takes 40–50 minutes. Its three parts can be
 | One storey band of a storeys build | `--from band_1 --until band_2 --order storeys` |
 | Show a saved stage, no build | `--from <stage> --stage` |
 
+**Several bots, no coordination (baseline).** `--bots N [--max-minutes M]` runs today's unmodified build for N bodies at once in the same world, same template, site and chests (`src/mclab/multi_build.py`). Extra bodies spawn beside the start with only the tools (the lab kit has no body of its own, so bot 1's bridge hands them over by name); materials stay in the chests. `build.json` gets `bots` (per bot) and `multi`; the build key gains `+bots=N`. A fleet's map-admission wait is raised to 60 s (one process, N lanes).
+
 House-large stage library state (Nov 22): `site_ready` comes from site lab
 20261122T151804484862Z (b02b1a2). `structure_done` was refreshed by storeys structure
 lab 20261122T224723178689Z (532e0d4, clean cleanup); earlier details labs
@@ -78,8 +80,8 @@ the template's cells and the inventory but no chests, and it runs the build alon
 | Action | Command | Typical duration |
 |---|---|---|
 | Server status / start / stop | `uv run --locked mclab server status\|start\|stop` | seconds; start ≈ 1 min |
-| Build the mod | `scripts/build-mod.ps1` (sets `JAVA_HOME=runtime/toolchains/jdk`, `GRADLE_USER_HOME=runtime/gradle-cache`) | 1–3 min |
-| Install the mod | `uv run --locked mclab mod-install` (server stopped) | seconds |
+| Build the mod | `scripts/build-mod.ps1` (builds and checks `mcb-core` first, then `mcb-body` and `mcb-lab`; one core unit offline: `mcb-core/gradlew.bat -p mcb-core :<unit>:check`; sets `JAVA_HOME=runtime/toolchains/jdk`, `GRADLE_USER_HOME=runtime/gradle-cache`) | 1–3 min |
+| Install the mod | `uv run --locked mclab mod-install` (server stopped; the mod's source hash counts `mcb-core` sources) | seconds |
 | Unit tests | `rtk test uv run --locked pytest -q` | ~2.5 min full |
 | One check script | `scripts/check-*.py` | 0.3–2 min |
 | Qualify (one command) | `uv run --locked mclab qual [--fast] [--only …] [--keep-all]` or `scripts/qualify.ps1` | 1–2 h full |

@@ -1,0 +1,30 @@
+# Java migration specs
+
+Working specs for moving the bots' decision logic from Python into plain Java (`mcb-core/`) and the
+mod. They were written during the Nov 29-30, 2026 migration work and copied here so they survive.
+Current state and next steps: [ROADMAP.md](../ROADMAP.md) "Java migration: state and next steps".
+Decisions: [DECISIONS.md](../DECISIONS.md) "Java migration, first wave".
+
+**`ARCHITECTURE.md` is the binding spec for the migration** (units, dependency rules, contracts).
+Where another file here disagrees with it, `ARCHITECTURE.md` wins.
+
+The specs for units that are not yet ported (gather, companion jobs, combat and world) are plans,
+not descriptions of code. Only the nav, reach, supply, base and building units exist in Java today
+(and building is partial: see IMPLEMENTED.md). Do not read a spec as proof that its unit works.
+
+| File | What it is |
+|---|---|
+| `ARCHITECTURE.md` | Binding spec: units, dependencies, ports, test rules |
+| `nav_port_spec.md` | Plan for the navigator port (now built in `mcb-core/nav`; the spec is the design record) |
+| `gather_port_spec.md` | Plan for the gather unit (not started) |
+| `companion_port_spec.md` | Plan for companion jobs (goto, follow, gather, build) in Java (not started) |
+| `combat_world_port_spec.md` | Plan for combat deciders and named places in Java (not started) |
+| `py_nav_delete_plan.md` | Staged plan (S1-S6) for deleting the Python navigation code; S3-S6 remain (the walks already run on the Java `goto`) |
+| `py_inventory.md` | Inventory of the Python modules and what each unit takes over |
+| `java_inventory.md` | Inventory of the Java the mod already had |
+| `build_flow.md` | Map of how the Python build runs, step by step |
+| `part_runner.md`, `part_site_materials.md`, `part_body.md` | Partial reports behind the build flow map: structure and details runner, site prep and materials, body ops and tick loop. Some lines are marked "inferred" |
+| `build_design.md` | Design spec for the Java build unit (binding together with `ARCHITECTURE.md`) |
+| `sim_calibration.md`, `sim_calibration.json` | One-bot build time calibration for the N-bot simulator, and its data |
+
+The golden-data generators are in `mcb-core/golden/generators/`; see `mcb-core/golden/README.md`.

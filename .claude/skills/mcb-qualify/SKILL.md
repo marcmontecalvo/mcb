@@ -7,8 +7,8 @@ description: Use before any MCB live run, before a merge to main, after mod-inst
 
 | Level | What | When | Cost |
 |---|---|---|---|
-| Q0 touched | `rtk err uv run --locked ruff check <files>` + `rtk test uv run --locked pytest -q tests/test_<module>*.py`; `npm --prefix ui run typecheck` if ui/ changed; `mcb-body/gradlew.bat -p mcb-body compileJava` if Java changed | every edit loop | 5–30 s |
-| Q1 offline full | `rtk test uv run --locked pytest -q`, `ruff check`, `ruff format --check` on touched files; `gradlew -p mcb-body build` if Java changed; `npm --prefix ui run test` + `build` if ui changed | before ANY live run, before commit | 1–4 min |
+| Q0 touched | `rtk err uv run --locked ruff check <files>` + `rtk test uv run --locked pytest -q tests/test_<module>*.py`; `npm --prefix ui run typecheck` if ui/ changed; `mcb-body/gradlew.bat -p mcb-body compileJava` if Java changed; `mcb-core/gradlew.bat -p mcb-core :<unit>:check` if mcb-core changed | every edit loop | 5–30 s |
+| Q1 offline full | `rtk test uv run --locked pytest -q`, `ruff check`, `ruff format --check` on touched files; `gradlew -p mcb-body build` if Java changed; `gradlew -p mcb-core check` if mcb-core changed; `npm --prefix ui run test` + `build` if ui changed | before ANY live run, before commit | 1–4 min |
 | Q2 live baseline | battery subset (path map below) via `scripts/run-battery.py --only …` | fast subset before a run > ~15 min; full set before a merge, an overnight run, and after mod-install | 0.3–2 min per check, ~15–25 min all |
 | Q3 targets | iron-xray, iron-mine, iron-raw, small-house, scaffold-course | these are the experiment, not a gate | ~15 min each |
 | Q4 gate requalify | `mclab body qualify`, `mclab course reset-check`, `execution-check`, `docs/gates.json` hashes | scored/legacy admission after native changes | 10+ min |
@@ -20,11 +20,14 @@ bodies after 32 qualification spawns.
 
 ## Path map: touched paths → Q2 fast subset
 
-- `mcb-body/**`, `companion_body.py`, `native_driver.py`, `navigation_*`, `terrain_*`,
+- `mcb-body/**`, `mcb-core/**`, `companion_body.py`, `native_driver.py`, `navigation_*`, `terrain_*`,
   `planner_map_transport.py` → `hill-default hill-water hill-ladder wading wading-trapped scaffold`
+  (the hill-* checks run `scripts/check-goto.py --only hill_walk hill_cut hill_place`,
+  `hill_water`, `hill_ladder` (which also runs `hill_ladder_down`): one Java `goto` each)
 - `gather_*` → `natural-ops animals` (iron-* are Q3)
 - `build_*`, `site_prep.py`, `scaffolding.py`, `pillar_steps.py` → `scaffold site-fill`
   (small-house is Q3)
+- `mcb-core/building/**`, `mcb-core/supply/**` → `scaffold site-fill` (small-house is Q3)
 - `dashboard*`, `ui/**` → Q1 only
 - `mcb-lab/**` → full Q2, plus Q4 if the evaluator or reset code changed
 - docs only → nothing

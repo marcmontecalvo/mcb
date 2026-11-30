@@ -21,4 +21,5 @@
 | **Doc index, roadmap, verified behavior & decisions** | [docs/INDEX.md](docs/INDEX.md), [docs/ROADMAP.md](docs/ROADMAP.md), [docs/IMPLEMENTED.md](docs/IMPLEMENTED.md), [docs/DECISION_MATRIX.md](docs/DECISION_MATRIX.md) |
 | **Authoritative navigation direction & acceptance tracker** | [docs/NAVIGATION_DIRECTION_2026-10-28.md](docs/NAVIGATION_DIRECTION_2026-10-28.md), `docs/SPRINT_ACCEPTANCE.json` |
 | **Lab operations, UI & data retention** | [docs/LAB_OPERATIONS.md](docs/LAB_OPERATIONS.md), [docs/LAB_UI.md](docs/LAB_UI.md), [docs/DATA_RETENTION.md](docs/DATA_RETENTION.md) |
+| **Java migration specs** (binding `ARCHITECTURE.md`, port plans, Python deletion plan) | [docs/migration/README.md](docs/migration/README.md) |
 | **Java migration, body ops & scaffolding** | `docs/JAVA_MIGRATION_STATUS_2026-11-03.md`, `docs/BODY_ACTION_OPS.md`, `docs/SCAFFOLDING.md` |

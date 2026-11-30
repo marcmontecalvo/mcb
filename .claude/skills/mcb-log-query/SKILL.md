@@ -47,8 +47,14 @@ log was pruned.
    - `time_budget.py <attempt>/events.sqlite3`: speed class × controller state.
    - `timeline.py <events.jsonl> <out.txt> <positions.pkl>`: requests and routes per tick.
    - `planner_parity.py`: replay one decision through Java (see skill `mcb-planner-ab`).
-5. **Search caps**: `uv run --locked python -m mclab.search_caps <run>`. A cap hit near
-   the goal is a bug.
+   - Walks are one Java `goto` each: read `goto`, `goto_done` / `goto_failed` (outcome:
+     end, spot, ticks, plans, replans, boxed_in, placed, broken) and per plan
+     `plan_accepted` (plan_id, start, goal, node_limit, `edits` boolean, place_supply,
+     excluded) then `plan_finished` (status, expanded, length), e.g.
+     `python -m mclab.event_log show --type plan_accepted`.
+5. **Search caps**: `uv run --locked python -m mclab.search_caps <run>` pairs each
+   `plan_accepted` with its `plan_finished`; status `incomplete` with expanded at
+   node_limit is a hit. A cap hit near the goal is a bug.
 6. **Ad hoc SQL** (last resort) on `events.sqlite3`: open it read-only
    (`sqlite3 "file:<path>?mode=ro" -cmd ".mode line"`). Select narrow columns with a
    `LIMIT`. Payloads may be compressed, so prefer `mclab.event_log`, which decodes them.

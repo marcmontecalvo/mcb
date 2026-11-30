@@ -365,6 +365,136 @@ solid block), `container_full`, `inventory_full`, `missing_item`.
 A shulker box keeps its contents when broken with `break_block` (the game does
 this). Python records where each container is and what it holds.
 
+## Job ops (mcb-core jobs on live bodies)
+
+The server owns one mcb-core `JobHub` (`ServerJobs`, beside `BodyHub`). A job drives one or more bodies
+through `LiveBody` (mcb-core `Body`), and every action runs the op code documented above. Python:
+`mclab.jobs_client`; live check: `scripts/check-jobs.py`.
+
+**Tick order** (`BodyHub` pre-tick): body heads, then the bridge inbox (requests run), then
+`WorldWatch.flush()` (last tick's block changes reach their watchers), then `jobs.tick()` (gone bodies
+leave, every job ticks once, events and snapshots publish), then `walks.tick()` (every body's
+navigator, see `goto` below), then each body's `preTickTail` (motors, watchdog). A job therefore sees
+this tick's requests and last tick's world changes, and its actions start before the motors run. A walk
+a job starts plans in the same tick, and the motor order the navigator gives takes its first step in that
+tick too.
+
+**A body in a job** refuses every direct op except `heartbeat`, `cancel_route`, `release`, `despawn`,
+`trace`, `dump_knowledge` and `region_dump`, plus `/controls`. The refusal is `body_in_job:<job id>`.
+`job_cancel` always works. The idle watchdog does not run while the body is in a job. A body that is
+despawned, retired or dies leaves its job at the start of the next tick (`job_body_gone`, then `job_left`).
+
+Acks are `<op>_done` `{request_sequence, job_id, ...}` or `<op>_failed` `{request_sequence, job_id?,
+reason, detail}`.
+
+### `job_start`
+`{job_id, kind, bodies?:[id], dimension?, ...kind payload}`. `_done`: `{job_id, kind, bodies}`. Failures:
+`bad_request` (detail names the field), `job_exists`, `unknown_kind`, `unknown_body`, `body_not_ready`,
+`body_in_job`, `unknown_dimension`. Kinds come from a factory registry (`JobKinds`). Job ids stay unique
+for the launch.
+
+### `job_join` / `job_leave`
+`{job_id, body}`. `_done`: `{job_id, body}`. Join failures: `no_running_job`, `unknown_body`, `body_in_job`.
+Leave failure: `not_in_job`.
+
+### `job_cancel`
+`{job_id, why?}` (default `requested`). `_done`: `{job_id}`. Failure: `no_running_job`.
+
+### Job events
+`job_started`, `job_joined`, `job_left`, `job_body_gone`, `job_cancelled`, `job_ended` `{status}`,
+`job_error` `{where, error}`, and any event a kind emits. Each carries `job_id` and `job_tick`, and goes
+into the bridge event log. A job that throws is marked FAILED and emits `job_error`, and the server keeps
+running.
+
+### `GET /jobs` and `GET /jobs?id=<job id>`
+Without `id`: `{schema_version, launch_id, running:[id], finished:[id]}`. With `id`: `{schema_version,
+launch_id, id, kind, status, bodies, state}`, where `state` is the kind's snapshot. A missing id gets 404
+`{error:"unknown_job"}`. The 64 most recently finished jobs keep their snapshot. Snapshots are published
+on the server thread and served from the HTTP thread.
+
+### Kind `script` (for tests)
+`{steps:{<body>:[{do:"break"|"place"|"peek", pos:[x,y,z], state?}]}, watch?:[[x0,y0,z0],[x1,y1,z1]],
+hold?:bool}`. Each body walks to reach its step (with `WalkThenAct`) and then acts. `peek` opens a container
+and reads it without moving anything. Up to 256 steps. State: `{why, bodies:{<id>:{status, reason, steps,
+done, results:[{do, pos, status, reason, detail, items?}]}}, changes:[[x,y,z,old,new]], changes_dropped}`.
+The changes list keeps the first 256 changes inside `watch`. The job ends DONE when every script finished
+without a failure. It ends FAILED with `step_failed` or `no_workers`. With `hold` it keeps running until
+cancelled. A job body walks with the Java navigator (`Walks`, see `goto`) under `NavPolicy.walking()`:
+walking, climbing, swimming and doors, with no world edits, so a target behind a wall fails `unreachable`.
+
+**Job walks** (pending a base change). `LiveBody.goTo(goal, NavPolicy)` already walks under any policy;
+mcb-core's `Body` interface only has `goTo(goal)`. The planned base change: a value
+`com.vulpine.mcb.core.body.WalkRules(materials, protectedCells, breakCosts, reserve, maxDrop)` with
+`WalkRules.WALKING`, and `Body.goTo(Goal, WalkRules)` (`goTo(goal)` = `goTo(goal, WalkRules.WALKING)`).
+A build job passes its materials and its plan's cells as `protectedCells`; `LiveBody` maps the rules
+onto `NavPolicy` (the same fields as the goto op's `policy`).
+
+### `region_dump`
+`{box:[[x0,y0,z0],[x1,y1,z1]], containers?:[[x,y,z]], dimension?}`. It needs no job and is allowed while a
+body is in one. The reply is the stage-file shape, in parts: `region_dump_part` `{request_sequence, part,
+parts, cells:[[x,y,z,state]]}`, then `region_dump_done` `{request_sequence, box, dimension, parts, cells,
+unloaded, containers:[{pos, contents:{item:count}}]}`. Cells come in x, y, z order with air included, 2048
+cells per part. Cells in unloaded chunks are skipped and counted in `unloaded`. Container contents come from
+chests, barrels and shulker boxes inside the box or listed in `containers` (up to 256). The box holds at most
+131072 cells. Failures: `bad_request`, `too_large`, `unknown_dimension`.
+
+### World change feed (no op)
+A mixin on `LevelChunk.setBlockState` records every real state change on the server thread.
+`WorldWatch.flush()` delivers the changes in order, at the start of the next tick, to the subscriptions
+whose box holds them (`WorldChanges.changed(cell, old, new)`). The state text is cached per `BlockState`.
+With no subscription the cost is one list check per block change. With subscriptions it is a box test
+per subscription and the buffered entries. Jobs subscribe through `JobFactory.Context.watch`, and the
+watch closes when the job ends.
+
+## `goto` (the Java navigator, admin)
+
+Walks one body to a goal with mcb-core's `Navigator` (mcb-core/nav/API.md): it picks a standing spot,
+plans, follows with the route / step / gap motors, replans on block changes, and ends with nav's reason
+code. Python: `mclab.jobs_client.goto` (`send_goto` + `wait_goto`); live check: `scripts/check-goto.py`.
+
+Request: `{op:"goto", goal, policy?}`.
+- `goal` is exactly one of `{stand_on:[[x,y,z], ...]}` (1 to 64 feet cells; the nearest one that can be
+  stood on wins) or `{reach:[x,y,z], purpose:"break"|"place"|"use", state?, avoid?:[[x,y,z]]}`. `state`
+  (a blockstate, up to 512 characters) is required for `place` and refused otherwise. `avoid` lists
+  cells the body must not stand in (up to 64).
+- `policy` (all keys optional; none at all is `NavPolicy.walking()`: no edits, max drop 3):
+  `materials:[block id]` (blocks it may place, in order of preference), `break_costs:{block id: cost}`
+  (blocks it may break; cost >= 0), `protected:[[x,y,z]]` and `keep_shut:[[x,y,z]]` (up to 4096 cells
+  each), `max_drop` (0..12), `reserve` (blocks kept back from placing, 0..2304), `tools:{block id: item}`,
+  `costly`: up to 4096 `[x,y,z,cost]` cells the walk may break only at that extra cost (a built block;
+  cost > 0).
+- An unknown or malformed key is `bad_request` with the field as detail (`goal.purpose`,
+  `policy.max_drop`, ...).
+
+Replies (each with `request_sequence`):
+- `goto_started` `{goal}` once the walk is accepted.
+- `goto_done` `{reason:"", detail, outcome}` when it arrives.
+- `goto_failed` `{reason, detail, outcome?}`. Reasons from nav: `unreachable`, `no_spot`, `no_progress`,
+  `stuck`, `cancelled`, `refused`. Refusals before any walk (no `outcome`): `bad_request`,
+  `body_not_ready`, `body_busy` (detail names what drives the body: `follow_route`, `follow_step`,
+  `follow_gap`, `threat_reflex`, `break_block`, an action op's name or `controls`).
+- A stopped walk is `cancelled` and its detail starts with why: `cancel_route: ...`, `release: ...`,
+  `replaced: ...` (a new goto), `body_not_ready: ...`, `retired: ...`, `player_stop: ...`.
+- `outcome`: `{end:[x,y,z], spot?:[x,y,z], ticks, plans, replans, last_plan, motor_reason, boxed_in,
+  placed:[[x,y,z]], broken:[[x,y,z,old state]]}`.
+
+Nav's own events (`walk_finished`, `plan_accepted`, `plan_finished`, `route_edge_unfollowable`, ...) go
+to the same body's event log.
+
+**One driver per body.** While a goto walk runs, the body refuses every op except `goto` (which replaces
+it), `heartbeat`, `cancel_route`, `release`, `despawn`, `trace`, `dump_knowledge` and `region_dump`,
+with `body_in_goto`; `/controls` is refused the same way. The reverse is `body_busy` above. A body in a
+job refuses `goto` with `body_in_job:<job id>`. `cancel_route` (and `release`, `/mcb stop`) ends the walk.
+The idle watchdog does not run while a goto walk runs.
+
+**Hosting** (`Walks`, mcb-body). One `Navigator` per body over thin ports: `LiveMotors` (the motor slots
+the follow ops use; the motors read nav's `NavFacts`, so motor and planner judge the same cells, and they
+open doors except `keep_shut` ones), `LiveSense` (pose, velocity, water and air, food, health,
+inventory, and living entities near a point), `LiveWorld` + `LiveShapes` + the knowledge pack's
+`BlockTable`, a `ClaimTable` shared by all bodies (standing spots), the 10 ms plan slice, and the body's
+event log. A `WorldWatch` box of +-48 x +-24 blocks around the body feeds the navigator's block changes; it
+re-centres once the body has moved 16 blocks.
+
 ## Arena ops
 
 Admin ops for the protected arena runtime ([ARENA_RUNTIME.md](ARENA_RUNTIME.md): plan, rules, events,

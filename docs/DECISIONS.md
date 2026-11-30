@@ -742,3 +742,107 @@ Evidence and tables: [TEAM_COORDINATION.md](TEAM_COORDINATION.md), section 10.
   protocol 9), for challenge raids of 50 to 100 mobs.
 - **The next squad change is preemption, a mod change:** a squad bot must learn of a
   teammate's danger without ending its fight op.
+
+## Target architecture: Java does the work, Python is a thin layer (November 29, 2026)
+
+The user's decision. It extends "Java plans, Python asks" (ARCHITECTURE_CONTRACTS) from
+routing to the task logic.
+
+- **Target.** Everything a bot does in the world runs in the mod: body, sensing, route
+  and terrain planning, motors, and the build, gather, site-prep and cleanup logic.
+  Python keeps only the LLM captain and chat, the lab (run scripts, stage snapshots,
+  digests, analysis, dashboard) and the MCP and control APIs.
+- **Port on touch.** A change to task logic that still lives in Python is made by
+  porting that unit to Java, with its tests rebuilt in Java, in place of editing the
+  Python. Port a whole unit at a time (all of site prep, all of the structure loop):
+  half a loop on each side adds round trips and keeps two pictures of the world.
+- **One copy.** When a unit's Java version passes its tests and the same stage lab the
+  Python version passed, the Python version is deleted in the same change, with its
+  tests. Until it is deleted, a call into a superseded Python path raises: it is a bug,
+  never a fallback.
+- **Why.** The build reads a Python memory of the world that lags the server; the mod
+  reads the live world. With several bots and a person on one site, one live picture,
+  no round trip per action and state shared in one process matter more than quick
+  Python edits. Mod rebuilds are expected to be rare once the logic settles.
+- **First cleanup: the Python route controller** (surveyed Nov 29; not run-verified).
+  There is no Python pathfinder on the live path: `body_search.py` only builds the plan
+  request that Java answers. What still runs in Python every tick of a companion run is
+  `SegmentedController.decide` (`navigation_segmented.py`), reached through
+  `native_driver.drive_native`: it asks for plans, picks and trims the route, runs the
+  terrain-edit state machine and decides arrival. Three parts repeat logic the mod
+  already has and go first: `terrain_steps.StepExecutor`/`prepare_step` (Java
+  `StepMotor`), `gap_jump.py` (`GapMotor`), and `_move`/`_follow_route`/`_safe_motion`
+  (`RouteMotor`). `BodyTerrainSearch` is a live fallback after an "unreachable" plan and
+  goes once the route-steps plan covers those cases. Search code with no companion
+  caller (`navigation.path_to`, `paths_from`, `walkable_nodes`, `neighbors`,
+  `NavigationController` search, `navigation_goal.py`) is still used by `natural.py`
+  and the battery's hill check, so it goes when those move to the Java route path.
+
+## Several bots and a person on one build (November 29, 2026)
+
+Evidence for the raid verdict: [TEAM_COORDINATION.md](TEAM_COORDINATION.md) section 10.
+Not built yet; this is the agreed direction.
+
+- **Raid coordination is parked.** The fight preemption that was next would at best
+  bring a squad level with three bots on auto. Team work moves to building, where it
+  is required: uncoordinated bots each plan the whole template.
+- **The world is the only record of progress.** What is left is the template minus the
+  live world. Who placed a block (this bot, another bot, a person) never matters, and
+  a cell already right is a success, never a failed try.
+- **No fixed split of the house.** A bot takes a short-lived claim on a small piece of
+  work (a wall run, a roof slope, a floor's decorations), with an expiry; a claimed
+  piece is less attractive to others, not forbidden. A person never has to claim.
+- **Chat is the readout of claims** ("I'll take the roof"), written in code. The LLM
+  captain turns what a person says into claims and reassignments; choosing work stays
+  in code.
+- **The mod pushes block changes.** Any change inside a registered site, by anyone,
+  reaches every bot working there. Protected cells, scaffolding and temporary blocks,
+  chests and stock are shared per site, not per bot.
+- **Start small and measure.** One bot on the new code must match today's stage times.
+  Then 1 bot against 3 on a small clearing, a water fill, one storey band and the
+  details. Under 2x with three bots is a fault to fix before the whole house.
+
+## Java migration, first wave (November 30, 2026)
+
+Spec: [migration/ARCHITECTURE.md](migration/ARCHITECTURE.md) (binding). State and next
+steps: [ROADMAP.md](ROADMAP.md) "Java migration: state and next steps". The build unit of
+"Several bots and a person on one build" above is now partly built (shared board, zones,
+claims in `mcb-core`); see IMPLEMENTED.md for what is and is not done.
+
+- **Port the behaviour, not the lines.** One implementation per idea, in the lowest unit
+  that needs it. Tests live apart from production code and share test equipment (the
+  simulator and fixtures); no per-unit fake bodies.
+- **One live world view for all bodies.** No per-bot world memory and no uploaded planner
+  map (the planner searches loaded terrain). Remembered terrain is optional and comes later.
+- **Stance, reach and placement sight are one shared component (`reach`).** Not ported from
+  Python navigation: the exact-match recheck of queued steps, per-task movement switches and
+  the older comparison paths.
+- **Abilities are always on, in sessions and in tests.** The default walk allows everything.
+  A restriction is allowed only when it is the thing a check is about; it is named in the
+  case and travels with that one request, so nothing stays off afterwards. A caller may add
+  protected cells, costly cells, doors to keep shut, reserved items and an explicit
+  no-fall-damage flag.
+- **Descent (owner direction, Nov 30).** A body high up gets down by dropping, priced by
+  exact fall damage against its health, in stages where possible. It never needs scaffolding
+  to descend. Too hurt means eat and wait, not fail. A hungry body with nothing to eat cannot
+  heal, so that walk ends `too_hurt_to_drop` rather than wait forever (seen live Nov 30).
+- **One cut list for planner and step motor** (`TerrainBlocks` in `nav`), wide enough that a
+  body shut in by anything ordinary can cut its way out: all woods, leaves, building stone,
+  wool, concrete, glass. Never on it: containers, stations, spawners, beds, doors. A place
+  the caller wants kept is the caller's to protect or price. Consequence seen live: a goal
+  sealed in stone is no longer unreachable; the walk cuts in, bare-handed if it must.
+- **Planner and motors judge a step by one shared rule** (`StepShape` in `route`). Two live
+  failures came from the planner offering what a motor refused: the ladder let-go and the
+  dig-down step.
+- **Bodies working together never carry more than the job needs** (kept as a named
+  regression test). A worker does not break the floor it stands on or seal its last way out.
+- **Checks before speed claims.** Simulator speedups count only when every run finishes the
+  same work.
+- **Unit order after build:** gather, then companion goto and follow jobs, then combat guard
+  and attack, then squads later (the Nov 29 raid verdict measured squads below three bots on
+  auto), then named places (a small Java place book) with the sqlite world memory dropped.
+- **Recommended, awaiting the owner's confirmation before deletion:** remove the
+  Baritone/natural comparison flows (last used Oct 26 / Nov 7), the scored legacy courses
+  driven by the Python controller (last run Nov 12; mark their acceptance entries
+  historical), and the model-execution and tandem experiments (last run Oct 26). They exist
+  only to drive the Python controller that is being deleted.

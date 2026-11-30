@@ -40,8 +40,11 @@ uv run --locked python scripts/analysis/planner_parity.py <attempt>/events.sqlit
 - Compare: found/not found, route length, tick cost, nodes expanded, ms searched, edit
   count. Use several decisions, including the one that motivated the change and at least
   two unrelated ones as regression guards.
-- The replay is exact only for plans whose `plan_accepted` says `terrain: uploaded`. For
-  `live` plans the delivered batches are a lower bound.
+- The Java navigator plans on the live world inside each `goto` walk. Its `plan_accepted`
+  event carries plan_id, start, goal, node_limit, `edits` (a boolean), place_supply and
+  excluded, not an edits object, and there are no Python planner sessions. A replay is
+  exact only where the export holds the map the navigator planned on; the delivered
+  batches are a lower bound.
 
 ## 2. Live A/B (only if offline looks right)
 
