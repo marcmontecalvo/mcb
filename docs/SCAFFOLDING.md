@@ -52,8 +52,8 @@ cobblestone, spare plain blocks; see `temporary_blocks.py`) are the fallback, ne
 A hole 11 wide (x), 3 long (z), 4 deep is cut 3 cells east of a flat spawn spot (default
 990,80,988); its air cells are `protected_positions`, so the bot can neither pillar in it nor
 climb out. A stone stair on the hole's z+1 row lets it walk down to pick up drops. The bot holds
-64 scaffolding, 64 dirt, and three tools, with `material_allowlist=("minecraft:dirt",)` so dirt is
-permitted as solid fallback, while `foreign(placed)` still fails on any placed block that is not
+64 scaffolding, 64 dirt, and three tools; dirt is one of the walk's own temporary items
+(`companion_body.TEMPORARY_ITEMS`), so it is permitted as solid fallback, while `foreign(placed)` still fails on any placed block that is not
 `minecraft:scaffolding`. Every placed cell's block id is read back; the course fails on any
 dirt or other non-scaffolding block (and leg 7 checks both scaffolding and dirt remain at 64).
 The towers stand on the rims 12 apart, so every span cell is within distance 6 of one tower.
@@ -143,7 +143,7 @@ columns (ROADMAP).
 
 - **Bot:** `--subject bot` (default). The bot spawns at the start with the scaffolding and
   navigates to the goal with placing allowed (every course cell is protected). Add
-  `--show-markers` to see its red planned path, green goal and yellow block; create or
+  `--show-markers` to see its green goal and yellow block; create or
   delete `<run folder>/<challenge>/MARKERS` to flip them while it runs.
 - **Person:** join the lab server with a normal client, then
   `--subject human --player <name> [--minutes 10]`. You are moved to the start with only

@@ -1,5 +1,8 @@
 # Plan: delete Python navigation (worktree D:\mcb-wt\multi-build, scanned 2026-11-30)
 
+**Status: S1-S6 done (offline); S7 and the live checks are open. Section 7 records what was done.**
+Sections 0-6 are the plan as scanned and describe the tree before the deletion.
+
 Tags: [V] read in code or measured by an AST scan; [I] inferred, check before relying on it.
 Scan method: `ast.walk` over `src/ scripts/ tests/` for `from mclab.X import ...` / `import mclab.X`
 (top-level and lazy). The scan script is `scratchpad/scan.py`, output `scratchpad/scan_out.txt`.
@@ -250,3 +253,46 @@ Whole-file figures are `wc -l` [V]; partial-file figures are estimates [I]. Road
 - D5 `check-spatial-navigation` and the durable Python map benchmarks (bench-pathing-grid, benchmark-section-merge). Recommend DELETE with the world-memory wave, not now; S4 removes only check-spatial.
 - D6 Whether `follow.py`, `interaction_goal.py`, `collision_geometry.standable` stay as is until the build/gather port (recommended) or move into `companion_body` now.
 - D7 Java gaps S1 depends on (confirm before S1): scaffolding-only material list; `goto` inside `natural_start` sessions and companion episodes; no `radius` field on goals; `plan_accepted.edits` key names.
+
+Owner decisions (Nov 30): D1-D4 DELETE; D5 DELETE the three scripts now, the world-memory modules stay; D6 leave as they are.
+
+## 7. What was done
+
+Branch `t3/delete-python-navigation-engine`. Line counts are `git diff --shortstat` per stage (insertions, deletions).
+
+| Stage | Commit | src | scripts | tests | other |
+|---|---|---|---|---|---|
+| S3 | 7214078 | +223 -106 | +7 -7 | +226 -32 | |
+| S4 | 2145cf6 | +195 -4374 | +2 -1608 | +282 -2729 | ui +7 -27, client-bridge -713, config +2 -197 |
+| S5 | f667555 | +73 -182 | +11 -68 | +115 -107 | config -9 |
+| S6 | 1845038 | +74 -7249 | +2 -2 | +78 -6996 | config -184, docs +4 -4 |
+
+- **S1, S2** were done before this branch. Leftovers finished here: the "radius_boundary" sub-case of
+  `check-companion-scaffold.py` is gone, and no check script passes `WALK_TERRAIN` or a `terrain_policy`.
+- **S3 moved:** world lookup and sites -> `natural_world.py`; `new_identity` -> `execution.py`; `HOSTILE` -> `companion_combat.py`;
+  `EXCAVATABLE`, `empty`, `full_cube` -> `grid_cache.py`; `segment_hits_box` is public in `interaction_goal.py`.
+- **S4** deleted the natural, Baritone, scored V8 course, model/tandem, control-profile and development-check flows, their dashboard
+  kinds, CLI commands and UI fields, `client-bridge/`, `config/weights`, `config/baselines.lock.json` and the analysis scripts that
+  only read their logs. `speed_class` moved from `time_budget.py` to `run_digest.py`. Course jobs run C1; C2-C5 only reset.
+  `SPRINT_ACCEPTANCE.json` keeps its entries, marked historical (`status_when_retired`).
+- **S5** run config schema 2: `planner` holds only `memory`; a layer of another schema version is refused. `--no-climb`,
+  `start_session(dig, movement_policy, terrain_policy)` and `config/presets/conservative.json` are gone. `max_drop` and
+  `protected_positions` are out of the run config: nothing read them. `CompanionBody.protected_positions` and `doors_shut`
+  replace the terrain policy object.
+- **S6** deleted the engine (21 modules, 21 test files), `config/profiles/`, the terrain and movement files of `config/stepc/`, and what it orphaned:
+  `planner_map_epoch`/coordinator in `bridge.py`, `grid_cache.classify` and `CLIMBABLE`, `flat_floor`/`scaffold_floor`/`edit_stance`/
+  `step_clear` in `collision_geometry.py`, `body.follow`, `client.show_path`. Tests of kept behaviour that imported deleted helpers were rewritten.
+
+Kept on purpose:
+- `follow.py` (`FollowTarget.update`, `RETARGET_BLOCKS`, `player_stance` have no src caller left), `interaction_goal.py`,
+  `collision_geometry.standable` with its memo branches (D6).
+- The world memory (`spatial_memory`, `pathing_grid`, `grid_cache`, `observation_worker`, `terrain_transport`, `place_graph`).
+  `ObservationWorker` has no caller in src; `multi_build.py` still patches `observation_worker.SUBMIT_WAIT`.
+- bridge.py `BODY_OPS` names: the Java ops still exist (S7).
+
+Lost with the engine: the red planned-route marker (`natural_path`) is not drawn any more; the green stance and yellow block markers are.
+
+For S7: `follow_route`, `follow_step`, `follow_gap`, `plan_route`, `cancel_plan`, `planner_map`, `planner_request` and `route_policy` have no
+Python sender (names appear only in bridge.py `BODY_OPS`, the bridge routing test and readers of old logs); lab ops `natural_path` and
+`natural_probe` have no Python sender either. `cancel_route` is NOT deletable: `body_walk.py` and `companion_session.py` send it.
+`mcb-body/build.gradle` `routePlannerParity` and `RoutePlannerParity.java` read exports that only the deleted `planner_parity.py` wrote.

@@ -24,7 +24,6 @@ _SOURCE_ROOTS = (
     "scripts",
     "mcb-body/src",
     "mcb-lab/src",
-    "client-bridge/src",
     "mcb-core",
 )
 _CONFIG_ROOTS = (
@@ -32,7 +31,6 @@ _CONFIG_ROOTS = (
     "courses",
     "mcb-body",
     "mcb-lab",
-    "client-bridge",
     "mcb-core",
 )
 _TEST_DATA = ("mcb-core/golden",)
@@ -244,75 +242,6 @@ def _source_hash(root: Path) -> str:
     return hasher.hexdigest()
 
 
-def _prompt_identity(config: dict) -> dict:
-    found = {}
-
-    def walk(value, path=""):
-        if isinstance(value, dict):
-            for key, child in value.items():
-                here = f"{path}.{key}" if path else str(key)
-                low = str(key).lower()
-                if low in {"prompt_identity", "planner_prompt_identity"}:
-                    if isinstance(child, (str, int, float)) and child:
-                        found[here] = {"identity": _sanitize(child, key)}
-                elif "prompt_version" in low and isinstance(child, (str, int, float)):
-                    found[here] = {"version": child}
-                elif "prompt" in low or "instruction" in low or low == "candidates":
-                    if isinstance(child, (str, bytes)):
-                        found[here] = {
-                            "version": None,
-                            "sha256": _sha(
-                                child.encode() if isinstance(child, str) else child
-                            ),
-                        }
-                    elif isinstance(child, dict) and any(
-                        k in child for k in ("version", "sha256", "hash", "identity")
-                    ):
-                        found[here] = _sanitize(child)
-                    elif isinstance(child, dict):
-                        encoded = json.dumps(
-                            _sanitize(child), sort_keys=True, separators=(",", ":")
-                        ).encode()
-                        found[here] = {"sha256": _sha(encoded)}
-                    elif isinstance(child, list):
-                        encoded = json.dumps(
-                            _sanitize(child), sort_keys=True, separators=(",", ":")
-                        ).encode()
-                        found[here] = {"sha256": _sha(encoded)}
-                walk(child, here)
-        elif isinstance(value, list):
-            for i, child in enumerate(value):
-                walk(child, f"{path}[{i}]")
-
-    walk(config)
-    from mclab.tactical import CANDIDATES, INSTRUCTIONS, PROFILE
-
-    built_in = {
-        "profile_id": PROFILE,
-        "instructions_sha256": _sha(INSTRUCTIONS.encode("utf-8")),
-        "candidates_sha256": _sha(
-            json.dumps(CANDIDATES, sort_keys=True, separators=(",", ":")).encode()
-        ),
-    }
-    built_in["combined_sha256"] = _sha(
-        json.dumps(built_in, sort_keys=True, separators=(",", ":")).encode()
-    )
-    selected = any(
-        value.get("identity") == PROFILE
-        for value in found.values()
-        if isinstance(value, dict)
-    )
-    return {
-        # The tactical prompt implementation is always identifiable from its
-        # in-checkout profile, even when this run did not select it.
-        "status": "identified",
-        "selection_status": "identified" if selected else "unknown",
-        "selected": PROFILE if selected else None,
-        "entries": found,
-        "available_profiles": {"tactical": built_in},
-    }
-
-
 def _input_references(
     root: Path,
     config: dict,
@@ -384,36 +313,21 @@ def _input_references(
     while i < len(args):
         arg = args[i]
         flag, sep, inline = arg.partition("=")
-        if flag in {
-            "--preset",
-            "--run-config",
-            "--routes",
-            "--route-profile",
-            "--awareness-profile",
-            "--terrain-profile",
-            "--movement-profile",
-            "--memory-profile",
-        }:
+        if flag in {"--preset", "--run-config"}:
             value = inline if sep else (args[i + 1] if i + 1 < len(args) else "")
             if not sep:
                 i += 1
-            if value:
-                if flag == "--preset":
-                    preset_id = Path(value).stem
-                    refs[f"invocation.{flag}"] = preset_id
-                    paths[f"preset:{preset_id}"] = (
-                        root / "config" / "presets" / f"{preset_id}.json"
-                    )
-                elif flag == "--run-config":
-                    path = Path(value)
-                    paths["invocation.--run-config"] = (
-                        path if path.is_absolute() else root / path
-                    )
-                    refs["invocation.--run-config"] = Path(value).name
-                else:
-                    key = "invocation." + flag
-                    refs[key] = Path(value).name
-                    paths[key] = _resolve_input_path(root, Path(value))
+            if value and flag == "--preset":
+                preset_id = Path(value).stem
+                refs[f"invocation.{flag}"] = preset_id
+                paths[f"preset:{preset_id}"] = (
+                    root / "config" / "presets" / f"{preset_id}.json"
+                )
+            elif value:
+                refs["invocation.--run-config"] = Path(value).name
+                paths["invocation.--run-config"] = _resolve_input_path(
+                    root, Path(value)
+                )
         i += 1
     for label, path in paths.items():
         if _sensitive_input_path(path):
@@ -455,15 +369,6 @@ def _run_identity(root: Path, config: dict) -> dict:
         "rotation",
         "origin",
         "resume",
-        "routes",
-        "entrant",
-        "seeds",
-        "route_ids",
-        "route_data",
-        "entrants",
-        "conditions",
-        "repetitions",
-        "cost_profile",
         "course",
         "operation",
     )
@@ -534,7 +439,6 @@ def record_run(
     root = Path(root) if root is not None else Path(__file__).resolve().parents[2]
     if not isinstance(config, dict):
         raise TypeError("config must be a dictionary")
-    prompt_identity = _prompt_identity(config)
     references = _input_references(root, config, invocation, input_references)
     clean_config = _sanitize(config)
     config_bytes = (
@@ -558,10 +462,6 @@ def record_run(
         "run_identity": _run_identity(root, config),
         "config_sha256": _sha(config_bytes),
         "installed_mods": _installed_mods(root),
-        "model": {
-            "identifiers": _extract_model_ids(clean_config),
-            "prompt_identity": prompt_identity,
-        },
     }
     prov_bytes = (
         json.dumps(provenance, indent=2, sort_keys=True, allow_nan=False) + "\n"
@@ -593,47 +493,3 @@ def record_run(
         stream.flush()
         os.fsync(stream.fileno())
     return {"run_config": clean_config, "provenance": provenance}
-
-
-def _extract_model_ids(config: dict) -> dict:
-    model = config.get("model")
-    if not isinstance(model, dict):
-        return {"status": "unknown"}
-    keys = {
-        "name",
-        "kind",
-        "model",
-        "requested_model",
-        "backend",
-        "backend_id",
-        "role",
-        "prompt_identity",
-        "inference_scope",
-        "network_scope",
-        "request_limit",
-        "deadline_s",
-        "planner_backend",
-        "planner_model",
-        "planner_request_limit",
-        "planner_prompt_identity",
-    }
-    ids = {k: _sanitize(v, k) for k, v in model.items() if k in keys}
-    profile = model.get("planner_profile")
-    if isinstance(profile, dict):
-        ids["planner_profile"] = {
-            key: _sanitize(profile[key], key)
-            for key in ("planner_interval_s", "plan_ttl_ticks", "planner_failure")
-            if key in profile
-        }
-        for key in ("instructions", "candidates"):
-            if key in profile:
-                value = profile[key]
-                encoded = (
-                    value.encode("utf-8")
-                    if isinstance(value, str)
-                    else json.dumps(
-                        value, sort_keys=True, separators=(",", ":")
-                    ).encode()
-                )
-                ids["planner_profile"][key + "_sha256"] = _sha(encoded)
-    return {"status": "identified" if ids else "unknown", "values": ids}

@@ -11,8 +11,8 @@ import math
 from dataclasses import dataclass, replace
 
 from mclab import companion_combat as combat
+from mclab.companion_combat import HOSTILE
 from mclab.companion_defense import PLAYER
-from mclab.profiles import HOSTILE
 
 LOST = "lost"  # logged out, in another dimension, or nothing of that type in sight
 INVULNERABLE = "invulnerable"  # creative, spectator or invulnerable: it cannot be hurt

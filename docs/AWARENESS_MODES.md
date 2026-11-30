@@ -1,8 +1,9 @@
 # Development awareness modes
 
-Implemented October 26, 2026 as the first awareness sprint increment. These modes
-are available to the deterministic natural-terrain controller. Existing scored
-C1/C2-C5 profiles still require the frozen legacy sensor.
+Implemented October 26, 2026 as the first awareness sprint increment. Companion
+sessions use the `sections` preset (run config `body.awareness`); the
+natural-terrain controller the other modes were built for is deleted. Existing scored
+C1 profiles still require the frozen legacy sensor.
 
 [Verification evidence](AWARENESS_MODES_PROOF.json) records 15 native awareness
 checks, the original sensor checks, one short flat-route integration run per mode,
@@ -65,26 +66,11 @@ legacy preset aims it at the box centre only (frozen). The development presets
 when either ray is clear, as a player sees any part of it. A drop sunk in a one-layer
 snow cover or in grass has its centre at the cover's surface; the centre ray alone hid
 a porkchop 3 blocks from the companion for 4 s (combat trial 20261123T203045Z). The server independently validates schema, types, and ranges; malformed
-or unknown fields are rejected before admitting a natural run.
+or unknown fields are rejected before admitting a run.
 
-## Use in a natural-terrain run
-
-```powershell
-uv run --locked mclab natural run --seed 1337 --routes results/natural/routes-1337.json --entrant v8_goal --condition calm --awareness-profile runtime/chunk-32.json
-```
-
-This command restores the selected existing natural-world snapshot between
-attempts, restarts the server, and restores the original lab properties on exit.
-The server is left stopped by the existing natural-world harness. Routes must
-already exist; this command does not select or generate routes/world snapshots.
-Without `--awareness-profile`, MCB uses legacy awareness. `--entrant both` includes
-Baritone; `--condition both` includes night. MCB settings do not alter Baritone's
-native perception/cache. The run manifest records the selected MCB settings.
-
-Changing profiles requires a new episode and controller. Configuration cannot
+Changing profiles requires a new episode. Configuration cannot
 be hot-swapped during a run. Sensor buffers, scheduled actions, and replay map
-memory are cleared across awareness revisions; the goal controller rejects
-unexpected settings or revisions. Frozen qualification spawn/course interfaces
+memory are cleared across awareness revisions. Frozen qualification spawn/course interfaces
 reject awareness overrides. Switching back to legacy uses the original profile
 and does not inherit geometry acquired by the broader run.
 
@@ -105,11 +91,7 @@ and the body/world can move during acquisition. `full_coverage_claimed` therefor
 remains false. Large full-height requests can take many updates; status exposes
 that cost instead of presenting the radius as immediately known.
 
-The current V8 goal mover still trims its working memory to radius 20/height 12.
-Broader acquisition alone does not remove that limit or fix its routing. Durable
-map memory, compact chunk transport, client-subscription-equivalent access, wider
-route search, and performance tuning remain sprint work. These modes do not yet
-establish Baritone-equivalent awareness or improved route success.
+The Java navigator does not use this sensor: it reads the live world.
 
 ## `sections` preset (Oct 30, 2026)
 
@@ -137,8 +119,7 @@ must be exact:
 - The `policy_sample` event log records each section once, when it is scanned.
   Carried sections are not repeated there (repeating them made 3 MB events and
   timed out `/events`). Consequence: the event log is *what the body scanned*, not
-  *what the controller received*; for the latter use the `policy_observation`
-  sample ticks (`scripts/analysis/planner_parity.py`).
+  *what Python received*; for the latter use the `policy_observation` sample ticks.
 - Do not read `/policy` just to poll for a state; that consumes a batch. Use `/state`.
 
 Before this, batches produced before the controller's first read (40–70 ticks

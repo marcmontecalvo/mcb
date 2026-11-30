@@ -1,5 +1,6 @@
 """Deterministic C1 perception-goal controller and fully recorded live attempts."""
 
+import gc
 import json
 import math
 import queue
@@ -277,6 +278,30 @@ class PolicyMapRecorder:
             "awareness": awareness,
             "cells": list(self.cells.values()) if full else changes,
         }
+
+
+def new_identity(client: Bridge, prefix: str) -> None:
+    """Move a bridge to a fresh episode and body, releasing the last one's history."""
+    # Historical payloads already live in JSONL/SQLite. Retaining their objects
+    # across episodes grows the heap and makes event searches/GC progressively
+    # slower. Flush before releasing them, while policy admission is closed.
+    client.flush_recording()
+    client.events.clear()
+    client.samples.clear()
+    started = time.monotonic_ns()
+    gc.unfreeze()  # the silence watchdog freezes survivors; this one walks all
+    collected = gc.collect()
+    client.record(
+        "between_episode_gc",
+        {
+            "collected_objects": collected,
+            "duration_ms": (time.monotonic_ns() - started) / 1_000_000,
+        },
+    )
+    client.episode_id = prefix + "-" + uuid4().hex[:12]
+    client.body_id = "body-" + uuid4().hex[:12]
+    client.policy_memory = PolicyMapRecorder()
+    client.last_resource_tick = -20
 
 
 def policy_state(client: Bridge, *, record=True) -> dict:

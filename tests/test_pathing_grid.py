@@ -3,12 +3,28 @@ import itertools
 
 from maps import floor_map
 from test_collision_geometry import slab_map
-from test_gap_jump import gap_map
-from test_staircase_steps import staircase_map
-from test_water_movement import water_map
 
-from mclab import collision_geometry, navigation, pathing_grid, water_movement
+from mclab import collision_geometry, grid_cache, pathing_grid
 from mclab.pathing_grid import PathingGrid
+
+
+def water_map():
+    """A one-wide channel of two-deep water between walls, under open air."""
+    cells = {}
+    for x in range(-2, 3):
+        for y in range(-3, 5):
+            for z in range(-2, 10):
+                wet = x == 0 and 2 <= z < 6 and y in (-2, -1)
+                solid = abs(x) == 1 or (y < 0 and not wet)
+                block = "water" if wet else "bedrock" if solid else "air"
+                cells[x, y, z] = {
+                    "position": [x, y, z],
+                    "block": "minecraft:" + block,
+                    "fluid": "minecraft:water" if wet else "minecraft:empty",
+                    "properties": {"level": "0"} if wet else {},
+                    "collision_boxes": [[0, 0, 0, 1, 1, 1]] if solid else [],
+                }
+    return cells
 
 
 def grid_of(cells, tick=1, session="s"):
@@ -29,20 +45,20 @@ def neighbourhood(cells, pad=2):
 
 def test_predicates_read_identically_through_the_grid():
     fixtures = [floor_map([(x, z) for x in range(4) for z in range(3)]), slab_map()]
-    fixtures += [staircase_map(), gap_map(width=2), water_map()]
+    fixtures += [water_map()]
     for cells in fixtures:
         view = grid_of(cells).snapshot()
         for p in neighbourhood(cells):
             for predicate in (
-                navigation.standable,
-                collision_geometry.standable,
-                water_movement.supported_node,
+                grid_cache.empty,
+                grid_cache.full_cube,
+                collision_geometry.wadeable,
             ):
-                assert predicate(view, p) == predicate(cells, p), (predicate, p)
-            assert navigation.empty(view.get(p)) == navigation.empty(cells.get(p))
-            assert navigation.full_cube(view.get(p)) == navigation.full_cube(
-                cells.get(p)
-            )
+                got, want = predicate(view.get(p)), predicate(cells.get(p))
+                assert got == want, (predicate, p)
+            assert collision_geometry.standable(
+                view, p
+            ) == collision_geometry.standable(cells, p)
             x, y, z = p
             assert collision_geometry.surfaces(
                 view, x, z, y - 3, y + 1
@@ -75,8 +91,8 @@ def test_flags_match_predicates():
     view = grid_of(cells).snapshot()
     for p, cell in cells.items():
         flags = view.flags(p)
-        assert bool(flags & pathing_grid.PASSABLE) == navigation.empty(cell)
-        assert bool(flags & pathing_grid.FULL_SOLID) == navigation.full_cube(cell)
+        assert bool(flags & pathing_grid.PASSABLE) == grid_cache.empty(cell)
+        assert bool(flags & pathing_grid.FULL_SOLID) == grid_cache.full_cube(cell)
         assert bool(flags & pathing_grid.HAZARD) == (
             not collision_geometry.safe_cell(cell)
         )

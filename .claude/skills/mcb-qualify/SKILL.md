@@ -20,13 +20,11 @@ bodies after 32 qualification spawns.
 
 ## Path map: touched paths → Q2 fast subset
 
-- `mcb-body/**`, `mcb-core/**`, `companion_body.py`, `native_driver.py`, `navigation_*`, `terrain_*`,
-  `planner_map_transport.py` → `hill-default hill-water hill-ladder wading wading-trapped scaffold`
-  (the hill-* checks run `scripts/check-goto.py --only hill_walk hill_cut hill_place`,
+- `mcb-body/**`, `mcb-core/**`, `companion_body.py`, `companion_session.py`, `body_walk.py`, `bridge.py`
+  → `hill-default hill-water hill-ladder wading wading-trapped scaffold` (the hill-* checks run `scripts/check-goto.py --only hill_walk hill_cut hill_place`,
   `hill_water`, `hill_ladder` (which also runs `hill_ladder_down`): one Java `goto` each)
 - `gather_*` → `natural-ops animals` (iron-* are Q3)
-- `build_*`, `site_prep.py`, `scaffolding.py`, `pillar_steps.py` → `scaffold site-fill`
-  (small-house is Q3)
+- `build_*`, `site_prep.py`, `scaffolding.py` → `scaffold site-fill` (small-house is Q3)
 - `mcb-core/building/**`, `mcb-core/supply/**` → `scaffold site-fill` (small-house is Q3)
 - `dashboard*`, `ui/**` → Q1 only
 - `mcb-lab/**` → full Q2, plus Q4 if the evaluator or reset code changed

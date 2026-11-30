@@ -11,7 +11,6 @@ from uuid import uuid4
 from mclab import (
     awareness,
     backends,
-    baritone_client,
     bootstrap,
     courses,
     episodeproof,
@@ -20,7 +19,6 @@ from mclab import (
     experiments,
     gates,
     modbuild,
-    model_execution,
     protocolproof,
     qualify,
     reference,
@@ -114,28 +112,6 @@ def doctor() -> dict:
     return result
 
 
-def _profile_flee(args):
-    """The --cost-profile's threat reflex setting (None: the body default)."""
-    from mclab.profiles import load_profile
-
-    return load_profile(args.cost_profile)["flee"] if args.cost_profile else None
-
-
-def _terrain_with_profile(args):
-    """The run's terrain profile with the --cost-profile overrides applied."""
-    from mclab.profiles import apply_profile
-    from mclab.terrain_steps import TerrainPolicy
-
-    terrain = (
-        TerrainPolicy.from_payload(read_json(args.terrain_profile))
-        if args.terrain_profile
-        else None
-    )
-    if args.cost_profile:
-        terrain = apply_profile(args.cost_profile, terrain or TerrainPolicy())
-    return terrain
-
-
 def main() -> int:
     if sys.argv[1:2] == ["run"]:
         from mclab.run_launch import main as launch_main
@@ -182,43 +158,6 @@ def main() -> int:
     ):
         show.add_argument("--" + option, type=int)
     show.add_argument("--entity-visibility", choices=["visible", "unoccluded"])
-    nat = sub.add_parser("natural").add_subparsers(dest="operation", required=True)
-    nat_run = nat.add_parser("run")
-    nat_run.add_argument("--seed", type=int, required=True)
-    nat_run.add_argument("--routes", type=Path, required=True)
-    nat_run.add_argument("--awareness-profile", type=Path)
-    nat_run.add_argument("--terrain-profile", type=Path)
-    nat_run.add_argument("--memory-profile", type=Path)
-    nat_run.add_argument("--movement-profile", type=Path)
-    nat_run.add_argument("--repetitions", type=int, choices=range(1, 4), default=1)
-    nat_run.add_argument("--view-distance", type=int, help="server chunks, 2..32")
-    nat_run.add_argument(
-        "--control-profile",
-        choices=["lockstep-three-tick-v1", "dev-pipelined-v1", "dev-native-route-v1"],
-        default="lockstep-three-tick-v1",
-        help="segmented_goal only; other entrants stay lockstep",
-    )
-    nat_run.add_argument(
-        "--entrant",
-        choices=["v8_goal", "segmented_goal", "baritone", "both", "comparison"],
-        default="v8_goal",
-    )
-    nat_run.add_argument(
-        "--condition", choices=["calm", "mobs", "both"], default="calm"
-    )
-    nat_run.add_argument(
-        "--stall-seconds", type=int, default=10, help="0 (off) or 3..120"
-    )
-    nat_run.add_argument(
-        "--cost-profile",
-        choices=["race", "safe", "frugal", "hunt", "escort"],
-        help="Phase 6 named profile applied over the terrain profile",
-    )
-    nat_run.add_argument(
-        "--baritone-parkour",
-        action="store_true",
-        help="Baritone with allowParkour (moves matched to MCB's gap jumps)",
-    )
     experiment = sub.add_parser("experiments").add_subparsers(
         dest="operation", required=True
     )
@@ -240,13 +179,6 @@ def main() -> int:
     screen.add_argument("--limit", type=int, default=60)
     models = sub.add_parser("models").add_subparsers(dest="operation", required=True)
     models.add_parser("probe").add_argument("--backend")
-    live = models.add_parser("live-smoke")
-    live.add_argument("--backend", required=True)
-    live.add_argument("--count", type=int, default=1)
-    live.add_argument("--request-limit", type=int, default=40)
-    live.add_argument("--planner-backend")
-    live.add_argument("--planner-profile", type=Path)
-    live.add_argument("--planner-request-limit", type=int)
     body = sub.add_parser("body").add_subparsers(dest="operation", required=True)
     body.add_parser("qualify")
     body.add_parser("protocol-check")
@@ -263,14 +195,6 @@ def main() -> int:
         help="Prepare interaction fixtures and a stone backstop behind the test cow",
     )
     capture.add_argument("--mechanic", choices=reference.MECHANICS, default="none")
-    bar = sub.add_parser("baritone").add_subparsers(dest="operation", required=True)
-    bar.add_parser("prepare")
-    bar.add_parser("launch")
-    bar.add_parser("status")
-    bar.add_parser("cancel")
-    go = bar.add_parser("goto")
-    for axis in "xyz":
-        go.add_argument(axis, type=int)
     srv = sub.add_parser("server").add_subparsers(dest="operation", required=True)
     srv.add_parser("start").add_argument("--accept-eula", action="store_true")
     srv.add_parser("stop")
@@ -348,51 +272,6 @@ def main() -> int:
                             )
                     finally:
                         client.close()
-            case "natural":
-                from mclab import natural
-                from mclab.memory_policy import MemoryPolicy
-                from mclab.movement_policy import MovementPolicy
-
-                selected = (
-                    awareness.Awareness.from_payload(read_json(args.awareness_profile))
-                    if args.awareness_profile
-                    else awareness.Awareness()
-                )
-                routes = read_json(args.routes)
-                if isinstance(routes, dict):
-                    routes = routes["routes"]
-                result = natural.run(
-                    args.seed,
-                    routes,
-                    entrants=("segmented_goal", "baritone", "v8_goal")
-                    if args.entrant == "comparison"
-                    else ("v8_goal", "baritone")
-                    if args.entrant == "both"
-                    else (args.entrant,),
-                    conditions=(False, True)
-                    if args.condition == "both"
-                    else (args.condition == "mobs",),
-                    awareness=selected,
-                    terrain_policy=_terrain_with_profile(args),
-                    memory_policy=MemoryPolicy.from_payload(
-                        read_json(args.memory_profile)
-                    )
-                    if args.memory_profile
-                    else None,
-                    movement_policy=MovementPolicy.from_payload(
-                        read_json(args.movement_profile)
-                    )
-                    if args.movement_profile
-                    else None,
-                    repetitions=args.repetitions,
-                    view_distance=args.view_distance,
-                    control_profile=args.control_profile,
-                    stall_seconds=args.stall_seconds,
-                    baritone_settings={"allowParkour": True}
-                    if args.baritone_parkour
-                    else None,
-                    flee=_profile_flee(args),
-                )
             case "bootstrap":
                 server.assert_stopped()
                 result = bootstrap.bootstrap()
@@ -432,35 +311,6 @@ def main() -> int:
                         args.recording, args.output, args.limit
                     )
             case "models":
-                if args.operation == "live-smoke":
-                    if args.planner_backend:
-                        if args.planner_profile is None:
-                            raise ValueError("Tandem mode requires --planner-profile")
-                        result = model_execution.run_tandem(
-                            args.backend,
-                            args.planner_backend,
-                            planner_profile=read_json(args.planner_profile),
-                            count=args.count,
-                            request_limit=args.request_limit,
-                            planner_request_limit=4
-                            if args.planner_request_limit is None
-                            else args.planner_request_limit,
-                        )
-                    else:
-                        if (
-                            args.planner_profile is not None
-                            or args.planner_request_limit is not None
-                        ):
-                            raise ValueError(
-                                "Planner options require --planner-backend"
-                            )
-                        result = model_execution.run(
-                            args.backend,
-                            count=args.count,
-                            request_limit=args.request_limit,
-                        )
-                    print(json.dumps(result, indent=2))
-                    return 0 if result["status"] == "completed_development_smoke" else 1
                 specs = read_json(ROOT / "config/backends.json")["backends"]
                 if args.backend:
                     specs = [s for s in specs if s["name"] == args.backend]
@@ -497,15 +347,6 @@ def main() -> int:
                         args.combat,
                         args.mechanic,
                     )
-            case "baritone":
-                if args.operation in ("prepare", "launch"):
-                    result = getattr(baritone_client, args.operation)()
-                elif args.operation == "goto":
-                    result = baritone_client.BaritoneClient().goto(
-                        args.x, args.y, args.z
-                    )
-                else:
-                    result = getattr(baritone_client.BaritoneClient(), args.operation)()
             case "server":
                 if args.operation == "start":
                     result = server.start(args.accept_eula)
@@ -539,8 +380,6 @@ def main() -> int:
             return 0 if all(c.get("ok", True) for c in result["checks"]) else 1
         if args.command == "awareness" and args.operation == "check":
             return 0 if result["status"] == "passed" else 1
-        if args.command == "natural":
-            return 0 if all(a["status"] == "success" for a in result["attempts"]) else 1
         if args.command == "models":
             return 1 if result["status"] == "not_ready" else 0
         if args.command == "experiments" and args.operation == "screen-run":

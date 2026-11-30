@@ -163,11 +163,9 @@ def test_a_precise_stance_needs_the_body_out_of_the_target_cell():
     assert not body._overlaps((5, 0, 4))
 
 
-def test_a_digging_body_is_kept_out_of_the_template(tmp_path):
-    from mclab.companion_body import DIG_TERRAIN
-
+def test_a_walking_body_is_kept_out_of_the_template(tmp_path):
     body = FakeGatherBody(K, world())
-    body.terrain_policy = DIG_TERRAIN
+    body.protected_positions = ((90, 64, 90),)  # what the session already keeps
     ticks = iter(range(0, 1000, 100))
 
     report = build_job(
@@ -175,9 +173,10 @@ def test_a_digging_body_is_kept_out_of_the_template(tmp_path):
     )
 
     assert report.stop == "built"
-    protected = set(body.terrain_policy.protected_positions)
+    protected = set(body.protected_positions)
     # every template cell, air included, plus the site's ground (5x5 at margin 1)
-    assert len(protected) == 3 * 2 * 3 + 5 * 5
+    assert len(protected) == 1 + 3 * 2 * 3 + 5 * 5
+    assert (90, 64, 90) in protected
     assert (3, -1, 3) in protected and (7, -1, 7) in protected
     assert (4, 0, 4) in protected and (6, 1, 6) in protected  # (6,1,6) is air
     assert report.ticks == {"gather": 100, "build": 100}
@@ -671,7 +670,6 @@ def test_protect_keeps_sealed_attic_cavities_out_of_build_air():
 
     from mclab import build_plan as bp
     from mclab.companion_jobs import protect
-    from mclab.terrain_steps import TerrainPolicy
 
     cells = {(x, y, z): M + "air" for x in range(5) for y in range(6) for z in range(5)}
     for x in range(5):
@@ -690,10 +688,10 @@ def test_protect_keeps_sealed_attic_cavities_out_of_build_air():
     cells[(2, 1, 0)] = M + "oak_door[facing=north,half=lower,hinge=left,open=false]"
     cells[(2, 2, 0)] = M + "oak_door[facing=north,half=upper,hinge=left,open=false]"
     t = bp.Template(cells, (5, 6, 5), (0, 0, 0), "attic")
-    body = SimpleNamespace(terrain_policy=TerrainPolicy())
+    body = SimpleNamespace(protected_positions=())
     protect(body, t)
     # Sealed attic cell stays protected (not in build_air); open room stays in.
-    assert (2, 4, 2) in body.terrain_policy.protected_positions
+    assert (2, 4, 2) in body.protected_positions
     assert (2, 4, 2) not in body.build_air
     assert (2, 1, 2) in body.build_air
 

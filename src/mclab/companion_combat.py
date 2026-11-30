@@ -10,7 +10,16 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 M = "minecraft:"
-CRIT = 1.5  # base damage multiplier of a falling, non-sprinting strike
+HOSTILE = frozenset(
+    M + name
+    for name in (
+        "zombie husk drowned zombie_villager skeleton stray bogged creeper spider "
+        "cave_spider witch slime magma_cube phantom pillager vindicator evoker "
+        "ravager vex silverfish endermite blaze ghast hoglin zoglin piglin_brute "
+        "wither_skeleton guardian elder_guardian breeze warden"
+    ).split()
+)
+CRIT = 1.5 # base damage multiplier of a falling, non-sprinting strike
 CRIT_CYCLE = 12  # ticks from one jump to the next: crits cannot come faster
 # A spear's charge (the mod's lance; its jab is the mod's poke, no longer picked) hits
 # 2.0 to 4.5 from the eye for 1 + floor(relative b/s x the tier's multiplier): a

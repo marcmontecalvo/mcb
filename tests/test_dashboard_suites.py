@@ -4,6 +4,7 @@ import pytest
 
 from mclab import dashboard_runs as runs
 from mclab import dashboard_suites as suites
+from mclab import natural_world
 from mclab.run_config import resolve_config
 
 
@@ -13,10 +14,15 @@ def workspace(tmp_path, monkeypatch):
     monkeypatch.setattr(runs, "ROOT", tmp_path)
     (tmp_path / "scripts").mkdir()
     (tmp_path / "scripts/run-gather.py").touch()
+    monkeypatch.setattr(natural_world, "SNAPSHOTS", tmp_path / "runtime/natural")
+    for seed in range(20):
+        saved = natural_world.SNAPSHOTS / natural_world.level(seed)
+        saved.mkdir(parents=True)
+        (saved / "level.dat").touch()
     presets = tmp_path / "config/presets"
     presets.mkdir(parents=True)
     (presets / "careful.json").write_text(
-        json.dumps({"planner": {"movement": {"max_gap": 0}}})
+        json.dumps({"planner": {"memory": {"active_map_budget_mb": 64}}})
     )
     rows = [
         {
@@ -38,10 +44,10 @@ def workspace(tmp_path, monkeypatch):
         },
         {
             "id": "course",
-            "label": "C2",
+            "label": "C1",
             "family": "courses",
             "default_config": resolve_config(
-                "courses", overrides={"run": {"course": "C2", "seeds": [0]}}
+                "courses", overrides={"run": {"course": "C1"}}
             ),
         },
     ]
@@ -53,33 +59,35 @@ def test_mixed_queue_uses_canonical_jobs_and_expands_in_order(workspace):
     jobs = suites.resolve_entries(
         [
             {"test_id": "crafting"},
-            {"test_id": "course", "seeds": [1, 2], "repetitions": 2},
+            {"test_id": "gather", "seeds": [1, 2], "repetitions": 2},
+            {"test_id": "course"},
         ]
     )
-    assert [job["id"] for job in jobs] == [f"job-{i}" for i in range(1, 6)]
+    assert [job["id"] for job in jobs] == [f"job-{i}" for i in range(1, 7)]
     assert jobs[0]["run_config"]["run"]["check"] == "crafting"
-    assert [job["run_config"]["run"]["seeds"] for job in jobs[1:]] == [
-        [1],
-        [1],
-        [2],
-        [2],
+    assert [job["run_config"]["run"]["seed"] for job in jobs[1:5]] == [1, 1, 2, 2]
+    assert jobs[5]["run_config"]["run"]["course"] == "C1"
+    # gather and build jobs start their own script; the rest go through run_launch
+    assert [job.get("shared_launch", False) for job in jobs] == [
+        True,
+        *[False] * 4,
+        True,
     ]
-    assert all(job["shared_launch"] for job in jobs)
 
 
 def test_preset_beats_defaults_but_explicit_override_beats_preset(workspace):
     job = suites.resolve_entries([{"test_id": "gather", "preset": "careful"}])[0]
-    assert job["run_config"]["planner"]["movement"]["max_gap"] == 0
+    assert job["run_config"]["planner"]["memory"]["active_map_budget_mb"] == 64
     job = suites.resolve_entries(
         [
             {
                 "test_id": "gather",
                 "preset": "careful",
-                "overrides": {"planner": {"movement": {"max_gap": 1}}},
+                "overrides": {"planner": {"memory": {"active_map_budget_mb": 32}}},
             }
         ]
     )[0]
-    assert job["run_config"]["planner"]["movement"]["max_gap"] == 1
+    assert job["run_config"]["planner"]["memory"]["active_map_budget_mb"] == 32
     assert job["input_files"]["preset"] == "config/presets/careful.json"
 
 
@@ -90,10 +98,10 @@ def test_saved_suite_keeps_references_and_changes_resolve_next_time(workspace):
     )
     assert value["id"] == "my-routine"
     assert value["entries"][0]["overrides"] == {}
-    rows[1]["default_config"]["planner"]["movement"]["max_gap"] = 0
+    rows[1]["default_config"]["planner"]["memory"]["active_map_budget_mb"] = 64
     loaded = suites.list_suites()[0]
     job = suites.resolve_entries(loaded["entries"])[0]
-    assert job["run_config"]["planner"]["movement"]["max_gap"] == 0
+    assert job["run_config"]["planner"]["memory"]["active_map_budget_mb"] == 64
     assert "run_config" not in (root / "config/suites/my-routine.json").read_text()
     assert not list((root / "config/suites").glob("*.tmp"))
 
@@ -103,6 +111,7 @@ def test_saved_suite_keeps_references_and_changes_resolve_next_time(workspace):
     [
         {"test_id": "missing"},
         {"test_id": "crafting", "seeds": [1]},
+        {"test_id": "course", "seeds": [1]},
         {"test_id": "crafting", "preset": "../private"},
         {"test_id": "crafting", "overrides": {"run": {"check": "animals"}}},
         {"test_id": "gather", "seeds": [True]},
@@ -122,7 +131,7 @@ def test_expansion_cap_rejects_whole_queue(workspace):
     with pytest.raises(ValueError, match="Expanded queue"):
         suites.resolve_entries(
             [
-                {"test_id": "course", "seeds": list(range(20)), "repetitions": 3},
+                {"test_id": "gather", "seeds": list(range(20)), "repetitions": 3},
                 {"test_id": "crafting"},
             ]
         )
@@ -153,13 +162,13 @@ def test_requested_preset_must_pass_safe_catalog_lookup(workspace, monkeypatch):
 
 def test_preset_catalog_reports_consuming_families(workspace):
     [preset] = suites.presets()
-    assert set(preset["supported_tests"]) == {"gather", "build", "natural"}
+    assert set(preset["supported_tests"]) == {"gather", "build"}
 
 
 def test_symlinked_preset_is_not_resolved(workspace, tmp_path):
     root, _ = workspace
     outside = root.parent / (root.name + "-outside.json")
-    outside.write_text('{"planner":{"movement":{"max_gap":0}}}')
+    outside.write_text('{"planner":{"memory":{"active_map_budget_mb":64}}}')
     link = root / "config/presets/outside.json"
     try:
         link.symlink_to(outside)

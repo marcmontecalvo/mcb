@@ -221,7 +221,7 @@ def test_scanner_computes_in_the_background(run):
 
 @pytest.fixture
 def build_request(tmp_path, monkeypatch):
-    from mclab import natural
+    from mclab import natural_world
 
     workspace = tmp_path
     monkeypatch.setattr(runs, "ROOT", tmp_path)
@@ -230,7 +230,7 @@ def build_request(tmp_path, monkeypatch):
     (snapshots / "natural-31415926").mkdir(parents=True)
     (snapshots / "natural-31415926/level.dat").touch()
     (snapshots / "natural-broken").mkdir()
-    monkeypatch.setattr(natural, "SNAPSHOTS", snapshots)
+    monkeypatch.setattr(natural_world, "SNAPSHOTS", snapshots)
     (workspace / "scripts").mkdir(exist_ok=True)
     (workspace / "scripts/run-build.py").write_text("")
     (workspace / "builds").mkdir(exist_ok=True)

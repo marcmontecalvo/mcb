@@ -1,11 +1,11 @@
-"""Unscored native scaffold climb with the normal build movement permissions."""
+"""Unscored scaffold climb and descent with the body's normal walk."""
 
 import math
 from datetime import UTC, datetime
 
 from live_common import kit
 
-from mclab.companion_body import WALK_TERRAIN, end_session, open_bridge, start_session
+from mclab.companion_body import end_session, open_bridge, start_session
 from mclab.paths import ROOT, write_json
 from mclab.recorder import exclusive_arena
 from mclab.run_launch import script_run
@@ -40,7 +40,6 @@ def main():
                         bridge,
                         folder,
                         (990, 80, 988),
-                        terrain_policy=WALK_TERRAIN,
                         world_memory=False,
                     )
 
@@ -100,30 +99,6 @@ def main():
                     raise RuntimeError("Scaffold platform was not reached and stood on")
                 if not body.walk_to((990, 80, 988), radius=0.2):
                     raise RuntimeError("Could not descend from scaffold platform")
-                before = body._obs["body"]["position"]
-                feet = body.position()
-                axis = max((0, 2), key=lambda i: abs(before[i] - feet[i] - 0.5))
-                offset = before[axis] - feet[axis] - 0.5
-                if abs(offset) < 1e-4:
-                    raise RuntimeError("Radius fixture needs an off-centre start")
-                goal = list(feet)
-                goal[axis] += -2 if offset > 0 else 2
-                distance = math.hypot(
-                    before[0] - goal[0] - 0.5, before[2] - goal[2] - 0.5
-                )
-                assert distance > 2
-                ok = body.walk_to(tuple(goal), radius=2)
-                summary["radius_boundary"] = {
-                    "before": before,
-                    "goal": goal,
-                    "distance": distance,
-                    "ok": ok,
-                    "after": body._obs["body"]["position"],
-                }
-                if not ok:
-                    raise RuntimeError(
-                        "Rounded goal boundary failed to move into radius"
-                    )
             finally:
                 try:
                     if memory and touched:

@@ -13,7 +13,6 @@ import subprocess
 import sys
 import time
 import traceback
-from dataclasses import replace
 from datetime import UTC, datetime
 
 from live_common import kit
@@ -22,7 +21,7 @@ from mclab import build_plan as bp
 from mclab import scaffold_course as sc
 from mclab import temporary_blocks
 from mclab.build_runner import BuildReport, _clean_up, _Runner
-from mclab.companion_body import WALK_TERRAIN, end_session, open_bridge, start_session
+from mclab.companion_body import end_session, open_bridge, start_session
 from mclab.companion_jobs import load_vanilla_pack
 from mclab.paths import ROOT, write_json
 from mclab.recorder import exclusive_arena
@@ -287,8 +286,7 @@ def main_inner(folder, origin, summary):
             bridge,
             folder,
             origin,
-            terrain_policy=WALK_TERRAIN,
-            world_memory=False,  # builds keep the extra moves (pillar)
+            world_memory=False,
         )
         body.observe()
         o = tuple(math.floor(v) for v in body.position())
@@ -325,17 +323,8 @@ def main_inner(folder, origin, summary):
         )
         body.observe()
         body.temporary_ok = temporary_blocks.eligible(load_vanilla_pack())
-        body.terrain_policy = replace(
-            body.terrain_policy,
-            allow_place=True,
-            allow_bridge=True,
-            allow_pillar=True,
-            place_budget=64,
-            material_allowlist=(DIRT,),
-            scaffold_materials=(sc.SCAFFOLDING,),
-            protected_positions=tuple(
-                sorted({*body.terrain_policy.protected_positions, *sc.protected_air(o)})
-            ),
+        body.protected_positions = tuple(
+            sorted({*body.protected_positions, *sc.protected_air(o)})
         )
         course = Course(bridge, body, o)
         # The course is built: the body's own time starts here (idle_gaps.py starts its window at it).

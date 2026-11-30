@@ -71,51 +71,29 @@ unknown, needed). The build stops with `stop="site_not_ready"` and an actionable
 
 Recovery events distinguish `not_tried`, `failed`, and `succeeded`. A successful
 escape resets the consecutive-stall counters; failed walks at the same position
-remain bounded even when their targets differ. Native route rejection events
-(`native_route_edge_rejected`) include the edge, reason, position, and tick. A
-target rejected as unknown or changed is excluded from the next search rather
-than immediately retried with the old preferred route.
+remain bounded even when their targets differ. A walk is one Java `goto`; its
+`goto_failed` outcome names the reason, the end position, the replans and what the
+walk placed and broke.
 
-Shallow water with solid support and dry headroom uses the actual feet height
-and does not enable swimming. Deeper water may use swimming and a surface start.
 Run `uv run --locked python scripts/check-companion-wading.py` on the
 idle lab for the unscored natural-pond wading and bank-exit regression. Its
 evidence goes under `results/wading`; normal cleanup restores the lab world.
-The separate `check-hill-navigation.py --kind water --variants 2 --swim
---collision-shapes --control-profile dev-native-route-v1` checks deeper water and
-low-air recovery in disposable fixtures. These checks are development evidence,
-not qualification results.
+The separate `check-goto.py --only hill_water` swims a 3-wide pool in a disposable
+fixture. These checks are development evidence, not qualification results.
 
 Add `--trapped` to `check-companion-wading.py` to walk from the shallow shelf at
 `(-17, 62, 71)` through the tall-seagrass column that trapped the large-house run
 `20261111T113743970757Z`, then return through shallow water to the bank. This is
 movement through the natural pond, without teleporting into unsupported water.
-The deep-water leg explicitly enables swimming; dry-to-wet permission recovery
-also has a controller regression in `tests/test_companion_body.py`.
-The motor and planner both admit known, collision-free source water containing
-seagrass; flowing water, solid waterlogged blocks and hazards remain excluded.
-A companion walk that enters unsupported water enables swimming for recovery,
-even when it began on dry land. Supported shallow wading keeps swimming disabled.
-Final swimming waypoints must reach within 0.25 blocks of the requested height;
-the one-block bobbing allowance applies only to intermediate waypoints. Stopping
-jump a block early left the body sinking below an already completed route. A
-verified surface arrival can finish afloat with eyes out of water, without ground
-contact, while preserving the ordinary goal position and height checks.
-Parked probes normally use a 2.5-second soft deadline. If the native planner map
-is still uploading, the probe lets that generation finish within the shared
-five-second inactivity limit. Cancelling a nearly complete upload forces the
-following walk to resend it; a committed generation can instead be reused.
+Swimming is always on. The motor and planner both admit known, collision-free source
+water containing seagrass; flowing water, solid waterlogged blocks and hazards remain
+excluded. Final swimming waypoints must reach within 0.25 blocks of the requested
+height; the one-block bobbing allowance applies only to intermediate waypoints. Stopping
+jump a block early left the body sinking below an already completed route.
 
-The navigation idle clock is shared across successive planner probes and walks;
-starting another probe cannot buy another five seconds of standing still. Actual
-block edits reset it, and an alert gives recovery one new bounded opportunity.
-
-Companion navigation checks wall time inside the live observation loop. Five
-seconds without half a block of displacement emits `STALL ... navigation idle`
-with the position, planner mode and native route report, and ends that navigation
-attempt for bounded recovery. An issued, following native edit resets the timer;
-a queued step alone does not. This catches an idle motor while `walk_to` is still
-blocked, rather than waiting for its older simulation-tick timeout to return.
+The navigator ends a walk on its own clocks (`stuck` after 200 ticks without movement,
+`no_progress` after 1200 without gain; `src/mclab/body_walk.py`). Python has no
+navigation idle clock of its own; `idle_gaps.py` finds a bot that stood still.
 
 Site preparation clears vines and audits the delivered area without its skip
 filter before reporting `ready`. Remaining edits, protected obstructions, or
@@ -124,8 +102,7 @@ unknown cells keep the readiness gate closed.
 During shallow-water travel, the native motor advances waypoints when feet match
 the verified supported height, even if buoyancy has unset `onGround`. Requiring
 that flag caused lookahead to pass a waypoint and repeatedly turn back to it.
-Site filling first reaches the working surface and then disables drops while
-walking its rim. Failed placement stances remain refused until an edit changes
+Site filling first reaches the working surface and then walks its rim. Failed placement stances remain refused until an edit changes
 the world, and four approaches without a placement stop the sweep. Newly filled
 ground is included in stand-height selection and refreshed before route planning.
 Fill columns are strictly bottom-up: a refused lower cell cannot be capped by

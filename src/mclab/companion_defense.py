@@ -14,7 +14,7 @@ from collections.abc import Collection, Iterable, Mapping
 from dataclasses import asdict, dataclass, field, fields, replace
 
 from mclab import companion_combat as combat
-from mclab.profiles import HOSTILE
+from mclab.companion_combat import HOSTILE
 
 M = "minecraft:"
 PLAYER = M + "player"

@@ -13,33 +13,8 @@
 <div class="layout">
 <div><section>
 <h2>New session</h2>
-<div class="checks"><button data-setup="server-start">Start lab</button><button data-setup="baritone-prepare">Prepare Baritone</button><button data-setup="baritone-launch">Launch Baritone</button></div>
-<label for="kind">Run type</label><select id="kind"><option value="courses">Courses — MCB / Baritone</option><option value="natural">Natural terrain — MCB / Baritone</option><option value="models">C1 model smoke</option><option value="companion">Companion — checks, gather, build</option></select>
-<div id="course-options">
-<label>Setups</label><div class="checks"><label><input type="checkbox" name="course-entrant" value="v8_goal" checked>MCB V8</label><label><input type="checkbox" name="course-entrant" value="baritone">Baritone</label></div>
-<label>Stages</label><div id="courses" class="checks"></div>
-<label for="seeds">Seeds (comma separated)</label><input id="seeds" value="101,102,103" placeholder="101,102,103">
-<small>C1 uses MCB only, seed 0, one attempt. C2–C5 accept 1–20 seeds. Comparisons run separately on the same seeds.</small>
-</div>
-<div id="natural-options" hidden>
-<label>Setups</label><div class="checks"><label><input type="checkbox" name="natural-entrant" value="segmented_goal" checked>MCB segmented</label><label><input type="checkbox" name="natural-entrant" value="v8_goal">MCB V8</label><label><input type="checkbox" name="natural-entrant" value="baritone">Baritone</label></div>
-<label for="seed">World seed</label><input id="seed" type="number" min="0" value="1337">
-<label for="routes">Existing route file</label><input id="routes" list="routes-list" placeholder="Path to existing routes JSON"><datalist id="routes-list"></datalist>
-<label>Routes</label><div id="route-ids" class="checks"><small class="muted">Choose a route file</small></div>
-<label for="condition">Conditions</label><select id="condition"><option value="calm">Calm</option><option value="mobs">Night with mobs</option><option value="both">Both</option></select>
-<label for="repetitions">Repetitions</label><input id="repetitions" type="number" min="1" max="3" value="1">
-<label><input type="checkbox" id="show-markers" checked> Show path (red) and goal (green) in game</label>
-<label for="stall-seconds">End an attempt after this many seconds without moving (0 = off)</label><input id="stall-seconds" type="number" min="0" max="120" value="10">
-<small>Stalled attempts are recorded as failed / stalled. The attempt always ends as soon as the bot reaches the goal.</small>
-<details><summary>Existing profiles and controls</summary><div id="profiles"></div>
-<label for="view-distance">Server view distance (chunks; blank = existing)</label><input id="view-distance" type="number" min="2" max="32" placeholder="Existing server setting">
-<label for="control-profile">MCB segmented control profile</label><select id="control-profile"><option value="dev-native-route-v1" selected>dev-native-route-v1 (native per-tick; development)</option><option value="lockstep-three-tick-v1">lockstep-three-tick-v1</option><option value="dev-pipelined-v1">dev-pipelined-v1</option></select>
-<small>Native follows route segments every game tick. It is experimental and does not support swimming.</small>
-<small>Movement, terrain, memory and control selections apply to segmented MCB. Awareness applies to MCB entrants. Baritone uses its client awareness.</small></details>
-<p><small>The existing natural runner restores snapshots and restarts the server for each attempt. Seed snapshots must already exist.</small></p>
-</div>
-<div id="model-options" hidden><label>Configured backends</label><div id="backends" class="checks"></div><p><small>One C1 attempt per backend, using its current request cap from config/backends.json. Existing credential, budget and qualification checks apply.</small></p></div>
-<div id="companion-options" hidden>
+<div class="checks"><button data-setup="server-start">Start lab</button></div>
+<div id="companion-options">
 <label for="companion-job">Job</label><select id="companion-job"></select>
 <div id="companion-start" hidden><label>Start X Y Z <small>(feet cell on open ground; test default 0 64 0)</small></label><div class="coords"><input id="cx" type="number" step="1" value="0" placeholder="X" aria-label="Start X"><input id="cy" type="number" step="1" value="64" placeholder="Y" aria-label="Start Y"><input id="cz" type="number" step="1" value="0" placeholder="Z" aria-label="Start Z"></div>
 <small>No “Use my position” button: the lab state does not expose player positions to the dashboard. Read X Y Z from F3 in game.</small></div>
@@ -56,9 +31,9 @@
 <details><summary>Convert schematic</summary><label for="companion-schematic">.litematic file</label><select id="companion-schematic"></select><button id="convert" type="button">Convert to builds/*.build.json</button><pre id="convert-result" hidden></pre></details></div>
 <p><small>Runs scripts/check-*.py, run-gather.py or run-build.py against the running lab server (it must be up and idle). Console output and the newest results/companion folder are followed live. Kill asks the script to stop and despawn its body.</small></p>
 </div>
-<p><small>Mineflayer is not integrated yet. Existing runners retain their admission checks; these sessions do not promote gate status.</small></p>
+<p><small>Existing runners retain their admission checks; these sessions do not promote gate status.</small></p>
 <button id="launch" class="primary">Start session</button>
-<details><summary>Shared configuration</summary><p><small>Edit these original files in your editor. Refresh to discover new profiles; files are read again when each batch starts. There is no web-specific bot configuration.</small></p><div id="configs"></div><button id="reload-config">Refresh configuration</button></details>
+<details><summary>Shared configuration</summary><p><small>Edit these original files in your editor. Files are read again when each batch starts. There is no web-specific bot configuration.</small></p><div id="configs"></div><button id="reload-config">Refresh configuration</button></details>
 </section></div>
 <div>
 <section><h2>Gate Evaluations</h2><p><small>Run the bounded body qualification commands used after body changes. Results are development evidence and never update gate status. Body mechanics qualification uses the disposable fixture near 990,80,988.5; keep players clear. One evaluation runs at a time.</small></p>
@@ -89,12 +64,9 @@ async function api(path,data){const response=await fetch(path,data===undefined?{
 $('shutdown').onclick=async()=>{shuttingDown=true;$('shutdown').disabled=true;try{await api('/api/shutdown',{});document.querySelectorAll('button,input,select').forEach(el=>el.disabled=true);$('server').textContent='Dashboard stopped';message('Dashboard stopped. Run scripts/lab-ui.ps1 again, then reload this page. Active test batches keep running.')}catch(e){shuttingDown=false;$('shutdown').disabled=false;message(e.message,true)}};
 function option(value,text){const o=document.createElement('option');o.value=value;o.textContent=text;return o}
 let builds=[], buildRun=null, buildBase=null;
-let routeIds={}, companionCatalog={checks:[],builds:[],schematics:[]};
-function renderRouteIds(){const ids=routeIds[$('routes').value];$('route-ids').innerHTML=ids?ids.map(id=>`<label><input type="checkbox" name="route-id" value="${esc(id)}" checked>${esc(id)}</label>`).join(''):'<small class="muted">Not a known route file</small>'}
-$('routes').addEventListener('input',renderRouteIds);
-async function catalog(){const c=await api('/api/catalog');routeIds=c.route_ids||{};$('courses').innerHTML='';for(const [id,p] of Object.entries(c.courses)){if(id==='C0')continue;const label=document.createElement('label');const input=document.createElement('input');input.type='checkbox';input.name='stage';input.value=id;input.checked=id==='C2';label.append(input,document.createTextNode(id));label.title=p.description;$('courses').append(label)}
- $('routes-list').replaceChildren(...c.profiles.routes.map(p=>option(p,p)));if(!$('routes').value)$('routes').value=c.profiles.routes[0]||'';renderRouteIds();$('profiles').innerHTML='';for(const key of ['awareness','movement','memory','terrain']){const label=document.createElement('label');label.htmlFor=key+'-profile';label.textContent=key[0].toUpperCase()+key.slice(1)+' profile';const input=document.createElement('input');input.id=key+'-profile';input.setAttribute('list',key+'-list');input.placeholder='Runner default (or existing JSON path)';const list=document.createElement('datalist');list.id=key+'-list';list.append(...c.profiles[key].map(p=>option(p,p)));$('profiles').append(label,input,list)}
- fillCompanion(c.companion);$('backends').innerHTML=c.backends.map(b=>`<label><input type="checkbox" name="backend" value="${esc(b.name)}">${esc(b.name)} <small>${esc(b.model)} · cap ${esc(b.request_limit)}</small></label>`).join('');$('configs').innerHTML=c.config_files.map(p=>`<p><code>${esc(p)}</code></p>`).join('');
+let companionCatalog={checks:[],builds:[],schematics:[]};
+async function catalog(){const c=await api('/api/catalog');
+ fillCompanion(c.companion);$('configs').innerHTML=c.config_files.map(p=>`<p><code>${esc(p)}</code></p>`).join('');
 }
 function fillSelect(id,items,label=x=>x){const el=$(id),keep=el.value;el.replaceChildren(...items.map(x=>option(Array.isArray(x)?x[0]:x,Array.isArray(x)?x[1]:label(x))));if(items.some(x=>(Array.isArray(x)?x[0]:x)===keep))el.value=keep}
 function fillCompanion(c){companionCatalog=c||companionCatalog;fillSelect('companion-job',[...companionCatalog.checks.map(n=>[n,'Check: '+n]),['gather','Gather (stone / iron pickaxe)'],['build','Build a schematic']]);fillSelect('companion-build-file',companionCatalog.builds);fillSelect('companion-schematic',companionCatalog.schematics);if(companionCatalog.default_start){['cx','cy','cz'].forEach((id,i)=>{$(id).value=companionCatalog.default_start[i]})}if(companionCatalog.default_gather_seed)$('companion-seed').value=companionCatalog.default_gather_seed;fillSelect('companion-build-seed',[...(companionCatalog.seeds||[]).map(n=>[String(n),'Natural world, seed '+n]),['','Flat lab world (no trees, nothing to gather)']]);companionJobChanged()}
@@ -104,8 +76,7 @@ function lastBuildHint(){const b=lastBuildRun();$('companion-last').innerHTML=b?
 $('companion-supply').onchange=companionJobChanged;$('companion-build-file').onchange=lastBuildHint;
 $('companion-job').onchange=companionJobChanged;
 $('convert').onclick=async()=>{const b=$('convert');b.disabled=true;try{const r=await api('/api/convert',{file:$('companion-schematic').value});$('convert-result').hidden=false;$('convert-result').textContent=r.output+'  size '+r.size.join('×')+'\n'+Object.entries(r.materials).map(([k,v])=>String(v).padStart(7)+'  '+k).join('\n')+r.flags.map(f=>'\n  FLAG '+f.count+'x '+f.state+': '+f.how).join('');await catalog();$('companion-build-file').value=r.output;message('Converted to '+r.output)}catch(e){message(e.message,true)}finally{b.disabled=false}};
-function form(){const kind=$('kind').value;if(kind==='companion'){const job=$('companion-job').value,data={kind,job};if(['gather','build'].includes(job)){const start=['cx','cy','cz'].map(id=>$(id).value.trim());if(start.some(v=>!/^-?\d+$/.test(v)))throw Error('Enter start X Y Z as whole numbers');data.start=start.map(Number)}if(job==='gather'){data.iron=$('companion-iron').checked;data.seed=Number($('companion-seed').value)};if(job==='build'){data.build=$('companion-build-file').value;data.dx=Number($('companion-dx').value);data.dz=Number($('companion-dz').value);data.rotation=Number($('companion-rotation').value);data.seed=$('companion-build-seed').value===''?null:Number($('companion-build-seed').value);data.margin=Number($('companion-margin').value);data.supply=$('companion-supply').checked;if(data.supply)data.coal=$('companion-coal').value;data.inspect=$('companion-inspect').checked}return data}if(kind==='courses'){const raw=$('seeds').value.split(',').map(x=>x.trim());if(raw.some(x=>!/^\d+$/.test(x)))throw Error('Enter seeds as comma-separated nonnegative integers');return{kind,entrants:checked('course-entrant'),courses:checked('stage'),seeds:raw.map(Number)}}if(kind==='models')return{kind,backends:checked('backend')};const data={kind,entrants:checked('natural-entrant'),seed:Number($('seed').value),routes:$('routes').value,route_ids:routeIds[$('routes').value]?checked('route-id'):null,show_markers:$('show-markers').checked,stall_seconds:Number($('stall-seconds').value),condition:$('condition').value,repetitions:Number($('repetitions').value),control_profile:$('control-profile').value,view_distance:$('view-distance').value?Number($('view-distance').value):null};for(const key of ['awareness','movement','memory','terrain'])data[key+'_profile']=$(key+'-profile').value;return data}
-$('kind').onchange=()=>{for(const [kind,id] of [['courses','course-options'],['natural','natural-options'],['models','model-options'],['companion','companion-options']])$(id).hidden=$('kind').value!==kind};
+function form(){const job=$('companion-job').value,data={kind:'companion',job};if(['gather','build'].includes(job)){const start=['cx','cy','cz'].map(id=>$(id).value.trim());if(start.some(v=>!/^-?\d+$/.test(v)))throw Error('Enter start X Y Z as whole numbers');data.start=start.map(Number)}if(job==='gather'){data.iron=$('companion-iron').checked;data.seed=Number($('companion-seed').value)};if(job==='build'){data.build=$('companion-build-file').value;data.dx=Number($('companion-dx').value);data.dz=Number($('companion-dz').value);data.rotation=Number($('companion-rotation').value);data.seed=$('companion-build-seed').value===''?null:Number($('companion-build-seed').value);data.margin=Number($('companion-margin').value);data.supply=$('companion-supply').checked;if(data.supply)data.coal=$('companion-coal').value;data.inspect=$('companion-inspect').checked}return data}
 $('launch').onclick=async()=>{const b=$('launch');b.disabled=true;try{await api('/api/start',form());message('Session started');await poll()}catch(e){message(e.message,true)}finally{b.disabled=[...activeSessions,...gateRunSessions].some(s=>['queued','running'].includes(s.status))}};
 async function runGateChecks(checks){const buttons=[$('run-gates'),$('run-all-gates')];buttons.forEach(b=>b.disabled=true);try{await api('/api/start',{kind:'qualification',checks});message('Gate Evaluation run queued');await poll()}catch(e){message(e.message,true)}finally{buttons.forEach(b=>b.disabled=[...activeSessions,...gateRunSessions].some(s=>['queued','running'].includes(s.status)))}}
 $('run-gates').onclick=()=>runGateChecks(checked('gate-check'));

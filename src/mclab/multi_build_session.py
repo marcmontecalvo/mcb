@@ -16,15 +16,14 @@ from pathlib import Path
 
 from mclab.collision_geometry import standable
 from mclab.companion_body import (
-    DIG_TERRAIN,
     CompanionBody,
     await_sampled_stream,
     open_bridge,
     session_archive,
 )
+from mclab.execution import new_identity
 from mclab.memory_policy import MemoryPolicy
 from mclab.multi_build import Bot, spawn_cells
-from mclab.navigation_runner import _new_identity
 from mclab.place_graph import PlaceGraph
 from mclab.spatial_memory import SpatialMemory
 
@@ -34,14 +33,14 @@ DESPAWN_TIMEOUT_S = 20
 
 def join_session(k: int, folder: Path, cell: tuple, *, policy: dict) -> Bot:
     """Spawn a body at feet cell ``cell`` and wrap it for the build: its own bridge
-    (events in ``folder``), per-run memory in ``folder`` and the same movement and
-    terrain policies as bot 1. ``policy``: ``run_config.policies(config)``."""
+    (events in ``folder``), per-run memory in ``folder`` and the same awareness and
+    memory policy as bot 1. ``policy``: ``run_config.policies(config)``."""
     awareness = policy["awareness"]
     memory_policy = policy.get("memory_policy") or MemoryPolicy()
     bridge = open_bridge(folder, budget=None)
     memory = None
     try:
-        _new_identity(bridge, "companion")
+        new_identity(bridge, "companion")
         bridge.policy_memory = None
         bridge.lab = False  # body-only, like the play server's clients
         bridge.scoped = True
@@ -65,12 +64,7 @@ def join_session(k: int, folder: Path, cell: tuple, *, policy: dict) -> Bot:
         )
         bridge.acknowledge(request, "spawn_requested", timeout=10)
         await_sampled_stream(bridge)
-        body = CompanionBody(
-            bridge,
-            memory,
-            movement_policy=policy.get("movement_policy"),
-            terrain_policy=policy.get("terrain_policy") or DIG_TERRAIN,
-        )
+        body = CompanionBody(bridge, memory)
         body.observe()
         if not standable(memory.cells, body.position()):
             raise RuntimeError(f"bot {k} spawned at {cell}, not a standable feet cell")

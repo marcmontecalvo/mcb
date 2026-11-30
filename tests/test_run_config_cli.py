@@ -38,7 +38,7 @@ def test_real_cli_resolves_before_world_access(test, tmp_path, monkeypatch, caps
         json.dumps(
             {
                 "run": {"start": [1, 70, 3], "seed": 12},
-                "planner": {"movement": {"max_gap": 0}},
+                "planner": {"memory": {"active_map_budget_mb": 64}},
             }
         )
     )
@@ -72,7 +72,7 @@ def test_real_cli_resolves_before_world_access(test, tmp_path, monkeypatch, caps
     config = json.loads(capsys.readouterr().out)
     assert config["run"]["seed"] == 14
     assert config["run"]["start"] == [1, 70, 3]
-    assert config["planner"]["movement"]["max_gap"] == 0
+    assert config["planner"]["memory"]["active_map_budget_mb"] == 64
 
 
 def test_gather_requires_start_before_world_access(monkeypatch):

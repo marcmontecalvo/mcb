@@ -17,7 +17,7 @@ cheap to expensive and stop as soon as the question is answered.
 | `results/companion/<run>/progress.json` | live stage, `done/total`, `updated_at` |
 | `results/companion/<run>/events.sqlite3` | full compressed event log (current format) |
 | `.../events.jsonl[.gz]` | older runs and navigation/natural sessions |
-| `results/navigation/<run>/`, `results/natural/<run>/` | navigation / natural sessions |
+| `results/navigation/<run>/`, `results/natural/<run>/` | navigation / natural sessions (old runs; nothing writes new natural ones) |
 | `results/battery/<b>/<round>/SUMMARY.md` | battery results |
 | `results/episodes.sqlite3` | shared episode ledger: runs and episodes tables; event payloads over 2 KB are stubbed |
 | `results/launches/<stamp>/` | one launch record per dashboard/CLI launch |
@@ -42,11 +42,8 @@ log was pruned.
    - `silence_gaps.py RUN_DIR`: Python sent the body nothing.
    - `watch_digest.py RUN_DIR [--seconds 120]`: what happened in the last window of a
      live run.
-   - `planner_trace.py <attempt>/events.sqlite3`: planner mode/status/token changes per
-     tick (superseded searches).
-   - `time_budget.py <attempt>/events.sqlite3`: speed class × controller state.
-   - `timeline.py <events.jsonl> <out.txt> <positions.pkl>`: requests and routes per tick.
-   - `planner_parity.py`: replay one decision through Java (see skill `mcb-planner-ab`).
+   - `timeline.py <events.jsonl> <out.txt> <positions.pkl>`: requests and routes per tick
+     (older runs, recorded before walks were one `goto`).
    - Walks are one Java `goto` each: read `goto`, `goto_done` / `goto_failed` (outcome:
      end, spot, ticks, plans, replans, boxed_in, placed, broken) and per plan
      `plan_accepted` (plan_id, start, goal, node_limit, `edits` boolean, place_supply,

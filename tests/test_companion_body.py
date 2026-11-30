@@ -1,4 +1,4 @@
-from dataclasses import replace
+import inspect
 
 import pytest
 
@@ -98,25 +98,37 @@ def test_op_maps_done_failed_rejected_and_timeout():
     )
 
 
-def test_shared_body_walk_permissions_keep_doors_and_climbing_without_edits():
+def test_a_body_owns_nothing_and_may_open_doors_until_a_task_says_otherwise():
+    # Every movement ability is always on; a task only says what is its own.
     b, _, _ = body()
-    assert b.movement_policy == cb.NATURAL_MOVEMENT
-    assert b.terrain_policy.use_doors
-    assert b.movement_policy.allow_climb
-    assert not b.terrain_policy.allow_break and not b.terrain_policy.allow_place
-    b.terrain_policy = cb.DIG_TERRAIN
-    assert b.policy_snapshot()["terrain"]["allow_break"]
-    assert b.terrain_policy.use_doors
+    assert b.policy_snapshot() == {"protected_positions": [], "doors_shut": False}
 
 
-def test_navigation_policies_are_deduplicated_when_permissions_change():
+def test_walk_policies_are_deduplicated_when_what_the_task_owns_changes():
     b, _, _ = body()
     assert b.policy_id() == b.policy_id() == 0
-    b.terrain_policy = cb.DIG_TERRAIN
+    b.protected_positions = ((1, 2, 3),)
     assert b.policy_id() == 1
-    b.terrain_policy = cb.WALK_TERRAIN
+    assert b.policies[1] == {"protected_positions": [[1, 2, 3]], "doors_shut": False}
+    b.protected_positions = ()
     assert b.policy_id() == 0
-    assert len(b.policies) == 2
+    with b.no_opening_doors():
+        assert b.policy_id() == 2
+    assert len(b.policies) == 3
+
+
+def test_without_a_build_job_dirt_and_cobblestone_are_the_temporary_blocks():
+    b, _, _ = body()
+    b._set_inventory(
+        [
+            {"slot": 0, "item": "minecraft:cobblestone", "count": 3},
+            {"slot": 1, "item": "minecraft:oak_planks", "count": 3},
+        ]
+    )
+    b.inventory = lambda: dict(b._inv)
+    assert b.temporary_items() == ["minecraft:cobblestone"]
+    b._inv["minecraft:dirt"] = 1
+    assert b.temporary_items() == ["minecraft:dirt", "minecraft:cobblestone"]
 
 
 def test_world_is_delivered_cells_only_with_a_short_overlay():
@@ -494,9 +506,10 @@ def test_a_walk_without_a_build_sends_the_default_policy(monkeypatch):
     b, log = walking(monkeypatch)
     b.walk_to((3, 0, 3))
     assert not log.policy
-    b.terrain_policy = cb.DIG_TERRAIN
+    b.protected_positions = ((0, 2, 0),)
     b.walk_to((3, 0, 3))
-    assert not any(key in (log.policy or {}) for key in REMOVED_KEYS)
+    assert log.policy["protected"] == [[0, 2, 0]]
+    assert not any(key in log.policy for key in REMOVED_KEYS)
 
 
 def test_no_walk_variant_narrows_the_policy_or_retries_with_a_longer_drop():
@@ -525,14 +538,12 @@ def test_a_builds_walk_reserves_what_the_build_still_has_to_place(monkeypatch):
     assert not any(key in log.policy for key in REMOVED_KEYS)
 
 
-def test_the_houses_air_cells_take_footholds_whether_or_not_breaking_is_on(
-    monkeypatch,
-):
+def test_the_houses_air_cells_take_footholds(monkeypatch):
     b, _, _ = body()
     house = ((0, 2, 0), (1, 2, 0))
     monkeypatch.setattr(b, "_cells_now", lambda: {})
     b.build_air = {(1, 2, 0)}
-    b.terrain_policy = replace(cb.DIG_TERRAIN, protected_positions=house)
+    b.protected_positions = house
     assert b._guarded() == ([(0, 2, 0)], {})
 
 
@@ -545,7 +556,7 @@ def test_protected_cells_holding_leaves_are_breakable(
     cells = {(0, 2, 0): leaves, (1, 2, 0): planks}
     monkeypatch.setattr(b, "_cells_now", lambda: cells)
     house = ((0, 2, 0), (1, 2, 0), (2, 2, 0))
-    b.terrain_policy = replace(cb.DIG_TERRAIN, protected_positions=house)
+    b.protected_positions = house
     assert b._guarded()[0] == [(1, 2, 0), (2, 2, 0)]
 
 
@@ -571,7 +582,7 @@ def test_placed_build_blocks_are_costly_not_protected_for_the_walk(monkeypatch):
         (3, 2, 0): "minecraft:air",
         (4, 2, 0): "minecraft:oak_planks",
     }
-    b.terrain_policy = replace(cb.DIG_TERRAIN, protected_positions=house)
+    b.protected_positions = house
     protected, costly = b._guarded()
     assert costly == {(0, 2, 0): 300.0} == {(0, 2, 0): cb.BUILD_BREAK_COST}
     assert set(protected) == set(house) - {(0, 2, 0)}
@@ -594,25 +605,26 @@ def test_door_finalization_keeps_the_builds_doors_shut_and_restores_after_failur
     }
     b.walk_to((3, 0, 3))
     assert "keep_shut" not in log.policy  # a walk may open them until they are final
-    saved = b.terrain_policy
     with pytest.raises(ValueError), b.no_opening_doors():
-        assert b.terrain_policy.use_doors is False
+        assert b.doors_shut is True
+        with b.no_opening_doors():  # nested: the inner one does not open them again
+            pass
         b.walk_to((3, 0, 3))
         assert log.policy["keep_shut"] == [[0, 0, 0], [1, 0, 0], [2, 0, 0]]
         raise ValueError("fixture failure")
-    assert b.terrain_policy is saved
+    assert b.doors_shut is False
     b.walk_to((3, 0, 3))
     assert "keep_shut" not in log.policy
 
 
 def test_walk_wall_only_shortens_a_walk_and_restores_it_after(monkeypatch):
     b, log = walking(monkeypatch)
-    terrain, movement = b.terrain_policy, b.movement_policy
+    policy = b.policy_snapshot()
     assert b.walk_wall_s is None
     b.walk_to((3, 0, 3))
     assert log.calls[-1]["wall"] is None
     with b.walk_wall(4.0):
-        assert (b.terrain_policy, b.movement_policy) == (terrain, movement)
+        assert b.policy_snapshot() == policy
         b.walk_to((3, 0, 3))
         assert log.calls[-1]["wall"] == 4.0
         with b.walk_wall(9.0):  # never lengthens one
@@ -647,13 +659,13 @@ def test_pillar_to_spends_at_most_n_of_the_item_the_rest_is_reserved(monkeypatch
     b, log = walking(monkeypatch)
     b._set_inventory([{"slot": 0, "item": "minecraft:dirt", "count": 10}])
     own, other = (0, 5, 0), (1, 5, 0)
-    b.terrain_policy = replace(cb.WALK_TERRAIN, protected_positions=(own, other))
+    b.protected_positions = (own, other)
     assert b.pillar_to((0, 6, 0), "minecraft:dirt", 4) is True
     assert log.goal == jobs_client.stand_on((0, 6, 0))
     assert log.policy["reserve"] == {"minecraft:dirt": 6}  # held 10, at most 4 may go
     assert log.policy["protected"] == [[0, 5, 0], [1, 5, 0]]
     assert not any(key in log.policy for key in REMOVED_KEYS)
-    assert b.terrain_policy.protected_positions == (own, other)  # untouched
+    assert b.protected_positions == (own, other)  # untouched
     # held fewer than asked: nothing to keep back
     b.pillar_to((0, 6, 0), "minecraft:dirt", 40)
     assert "reserve" not in log.policy
@@ -666,17 +678,12 @@ def test_pillar_to_a_released_cell_places_exactly_the_item_there(monkeypatch):
     b, log = walking(monkeypatch)
     b._set_inventory([{"slot": 0, "item": "minecraft:oak_planks", "count": 3}])
     own, other = (0, 5, 0), (1, 5, 0)
-    b.terrain_policy = replace(
-        cb.DIG_TERRAIN,
-        allow_place=True,
-        protected_positions=(own, other),
-        scaffold_materials=("minecraft:scaffolding",),
-    )
+    b.protected_positions = (own, other)
     b.temporary_ok = frozenset({"minecraft:dirt", "minecraft:scaffolding"})
     assert b.pillar_to((0, 6, 0), "minecraft:oak_planks", 1, release=own)
     assert log.policy["protected"] == [[1, 5, 0]]
     assert log.policy["reserve"] == {"minecraft:oak_planks": 2}
-    assert own in b.terrain_policy.protected_positions  # restored after
+    assert own in b.protected_positions  # released for this one walk only
 
 
 # --- reading the map -------------------------------------------------------------
@@ -877,7 +884,7 @@ def test_scaffold_top_supports_feet_but_the_column_is_not_a_stance():
 
 
 def test_companion_world_restores_the_lab_on_keyboard_interrupt(monkeypatch):
-    from mclab import natural
+    from mclab import natural_world
 
     order = []
     ctx = __import__("contextlib").contextmanager
@@ -890,24 +897,12 @@ def test_companion_world_restores_the_lab_on_keyboard_interrupt(monkeypatch):
         finally:
             order.append("restore")
 
-    monkeypatch.setattr(natural, "natural_world", fake_world)
-    monkeypatch.setattr(natural, "_restore", lambda seed: order.append("copy"))
-    monkeypatch.setattr(natural, "_start", lambda: order.append("start"))
+    monkeypatch.setattr(natural_world, "natural_world", fake_world)
+    monkeypatch.setattr(natural_world, "restore", lambda seed: order.append("copy"))
+    monkeypatch.setattr(natural_world, "start", lambda: order.append("start"))
     with pytest.raises(KeyboardInterrupt), cb.companion_world(1337):
         raise KeyboardInterrupt
     assert order == ["switch", "copy", "restore", "start"]
-
-
-def test_companion_plans_ask_for_doors_and_vines_and_old_requests_are_unchanged():
-    from mclab.body_search import edit_payload
-    from mclab.companion_body import DIG_TERRAIN, NATURAL_MOVEMENT
-    from mclab.terrain_steps import TerrainPolicy
-
-    edits = edit_payload(DIG_TERRAIN, [], [])
-    assert edits["doors"] is True and "vines" not in edits  # vines climbable: default
-    assert NATURAL_MOVEMENT.allow_climb  # ladders and scaffolding
-    plain = edit_payload(TerrainPolicy(), [], [])
-    assert "doors" not in plain and "vines" not in plain
 
 
 def test_find_blocks_skips_protected_ground():
@@ -916,7 +911,7 @@ def test_find_blocks_skips_protected_ground():
     air = {"block": "minecraft:air", "collision_boxes": []}
     memory.cells = {(0, 0, 0): dirt, (0, 1, 0): air, (9, 0, 0): dirt, (9, 1, 0): air}
     b._scan = lambda block, within=None: [(0, 0, 0), (9, 0, 0)]
-    b.terrain_policy = replace(cb.DIG_TERRAIN, protected_positions=((0, 0, 0),))
+    b.protected_positions = ((0, 0, 0),)
     assert b.find_blocks("minecraft:dirt") == [(9, 0, 0)]
 
 
@@ -1067,14 +1062,10 @@ def test_an_observation_older_than_the_op_does_not_replace_it(monkeypatch):
     assert b._inv == {}
 
 
-def test_companion_policies_have_every_movement_ability_on():
-    for terrain in (cb.DIG_TERRAIN, cb.WALK_TERRAIN):
-        assert terrain.planner_swim and terrain.climb_vines
-    b, _, _ = body()
-    b.movement_policy, b.terrain_policy = cb.NATURAL_MOVEMENT, cb.DIG_TERRAIN
-    assert b.movement_policy.allow_swim and b.movement_policy.allow_climb
-    assert b.terrain_policy.planner_swim and b.terrain_policy.climb_vines
-    assert cb.NATURAL_MOVEMENT.allow_swim and cb.NATURAL_MOVEMENT.allow_climb
+def test_no_body_or_session_takes_a_switch_for_a_movement_ability():
+    for call in (cb.CompanionBody, cb.start_session):
+        names = set(inspect.signature(call).parameters)
+        assert not names & {"movement_policy", "terrain_policy", "dig"}, call
 
 
 def test_entities_read_state_not_policy(monkeypatch):

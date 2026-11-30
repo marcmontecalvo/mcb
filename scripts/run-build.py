@@ -17,8 +17,8 @@ would still want out of the world - so the run withdraws, crafts and builds with
 searching for a block: it measures the build. Lanterns and the campfire stay out of the
 bins on purpose; the bot makes them from the --coal form (item, block or ore), the other
 thing under test. Either way companion_jobs.build_job builds
-tests/fixtures/schematics/small-house.build.json at start+(dx,0,dz) with digging on
-(start_session(dig=True)); the template's cells are protected from the route planner.
+tests/fixtures/schematics/small-house.build.json at start+(dx,0,dz); the template's cells
+are protected from the walk's own edits.
 Pass: build stop == done, no unknown cells, and the diff against the delivered map is empty.
 """
 
@@ -362,7 +362,7 @@ def main() -> int:
         "--show-markers",
         dest="show_markers",
         action=argparse.BooleanOptionalAction,
-        help="in-game markers: red planned route, green stance, yellow block (on "
+        help="in-game markers: green stance, yellow block (on "
         "by default; --no-show-markers starts them off); create or delete "
         "<run folder>/MARKERS to flip them mid-run",
     )
@@ -571,7 +571,6 @@ def run(args, config, parser):
                 bridge,
                 folder,
                 args.start,
-                dig=True,
                 markers=run_switch(folder, on=args.show_markers),
                 **policies(config),
             )

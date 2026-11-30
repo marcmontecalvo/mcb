@@ -6,6 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from mclab import multi_build_session as mbs
+from mclab.memory_policy import MemoryPolicy
 from mclab.multi_build import Bot
 
 START = (-24, 64, 56)
@@ -51,8 +52,8 @@ class Memory:
 class Body:
     log: list = []
 
-    def __init__(self, bridge, memory, **policies):
-        self.policies = policies
+    def __init__(self, bridge, memory):
+        pass
 
     def observe(self):
         pass
@@ -63,7 +64,7 @@ class Body:
 
 @pytest.fixture
 def patched(monkeypatch):
-    made = SimpleNamespace(bridges=[], memories=[], places=[])
+    made = SimpleNamespace(bridges=[], memories=[], memory_policies=[], places=[])
 
     def open_bridge(folder, budget=100000):
         b = Bridge(folder)
@@ -75,6 +76,7 @@ def patched(monkeypatch):
         def __init__(self, *a, **k):
             super().__init__()
             made.memories.append(self)
+            made.memory_policies.append(k["policy"])
 
     class Places:
         def __init__(self, archive):
@@ -85,7 +87,7 @@ def patched(monkeypatch):
             self.added.append((a, k))
 
     monkeypatch.setattr(mbs, "open_bridge", open_bridge)
-    monkeypatch.setattr(mbs, "_new_identity", lambda bridge, prefix: None)
+    monkeypatch.setattr(mbs, "new_identity", lambda bridge, prefix: None)
     monkeypatch.setattr(mbs, "session_archive", lambda *a, **k: "archive")
     monkeypatch.setattr(mbs, "SpatialMemory", Memory_)
     monkeypatch.setattr(mbs, "PlaceGraph", Places)
@@ -115,24 +117,18 @@ def test_a_joining_body_is_a_scoped_body_only_bridge_that_coexists(patched, tmp_
     assert patched.places[0].added[0][0][:2] == ("home", (-22, 64, 56))
 
 
-def test_a_joining_body_gets_the_same_policies_as_bot_one(patched, tmp_path):
-    movement, terrain = object(), object()
-    bot = mbs.join_session(
-        2,
-        tmp_path,
-        START,
-        policy={
-            "awareness": AWARENESS,
-            "movement_policy": movement,
-            "terrain_policy": terrain,
-        },
-    )
-    assert bot.body.policies == {"movement_policy": movement, "terrain_policy": terrain}
-
-
-def test_digging_is_the_default_terrain_policy(patched, tmp_path):
-    bot = mbs.join_session(2, tmp_path, START, policy={"awareness": AWARENESS})
-    assert bot.body.policies["terrain_policy"] is mbs.DIG_TERRAIN
+@pytest.mark.parametrize(
+    "given, kept",
+    [
+        ({"memory_policy": MemoryPolicy("session")}, MemoryPolicy("session")),
+        ({}, MemoryPolicy()),
+    ],
+)
+def test_a_joining_body_gets_the_same_memory_policy_as_bot_one(
+    patched, tmp_path, given, kept
+):
+    mbs.join_session(2, tmp_path, START, policy={"awareness": AWARENESS} | given)
+    assert patched.memory_policies == [kept]
 
 
 def test_a_spawn_that_is_refused_releases_everything(patched, tmp_path, monkeypatch):

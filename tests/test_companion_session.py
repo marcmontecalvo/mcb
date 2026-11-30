@@ -8,14 +8,12 @@ import pytest
 
 from mclab import companion_session as cs
 from mclab import follow as follow_mod
-from mclab import navigation_segmented
 from mclab.build_runner import Result
 from mclab.companion_combat import Tactic
 from mclab.companion_defense import Action, DefensePolicy, Threat
 from mclab.companion_intents import Actor
 from mclab.follow import PLAYER, FollowTarget
 from mclab.gather_runner import GatherReport, GatherState
-from mclab.movement_policy import MovementPolicy
 from mclab.place_graph import Place
 from mclab.progress_watch import BodyDied
 
@@ -112,11 +110,9 @@ class FakePlaces:
 
 
 class FakeBody:
-    def __init__(self, bridge, memory, *, movement_policy, terrain_policy):
+    def __init__(self, bridge, memory):
         self.bridge, self.memory = bridge, memory
-        self.policies = (movement_policy, terrain_policy)
         self.places = None
-        self.follow = None
         self.pos = (0, 64, 0)
         self.inv = {}
         self.log = []
@@ -143,7 +139,7 @@ class FakeBody:
         return self.walk_ok
 
     def walk_to(self, goal, radius=1.5):
-        self.log.append(("walk_to", tuple(goal), radius, self.follow))
+        self.log.append(("walk_to", tuple(goal), radius))
         return self.walk_ok
 
     @contextmanager
@@ -395,9 +391,7 @@ def test_close_goes_on_when_a_step_fails(make):
 
 def test_halt_cancels_the_route_and_releases(make):
     session, bridge, *_ = _started(make)
-    session.body.follow = FollowTarget("Steve")
     session.halt()
-    assert session.body.follow is None
     assert bridge.acks[-2:] == [
         ("cancel_route", "route_cancelled"),
         ("release", "released"),
@@ -582,14 +576,13 @@ def test_respawn_remembers_death_from_the_body_died_event(make):
     bridge.events.append(
         {"type": "body_died", "data": {"name": "MCBot", "position": [9.3, 64, 9.8]}}
     )
-    session.body.follow = FollowTarget("Steve")
     old = session.body
     bridge.sent.clear()
     info = session.respawn()
     assert info["death"] == [9, 64, 9]
     assert places.named("death").position == (9, 64, 9)
     assert places.named("death").kind == "death"
-    assert old.follow is None
+    assert session.body is not old
     op, fields = bridge.sent[0]
     # vanilla: a dead player comes back at the world spawn, not beside what killed
     # it (play world, Nov 23, 2026: respawned at the death spot next to the zombie)
@@ -744,7 +737,7 @@ def test_follow_walks_when_far_waits_when_close_and_ends_only_when_stopped(make)
     walks = []
 
     def walk_to(goal, radius=1.5):
-        walks.append((goal, radius, session.body.follow))
+        walks.append((goal, radius))
         return len(walks) == 1
 
     session.body.walk_to = walk_to
@@ -755,8 +748,7 @@ def test_follow_walks_when_far_waits_when_close_and_ends_only_when_stopped(make)
             Actor("api"),
             progress,
         )
-    assert [w[0] for w in walks] == [(10, 64, 0), (10, 64, 0)]
-    assert walks[0][1] == 3 and walks[0][2].name == "Steve"
+    assert walks == [((10, 64, 0), 3), ((10, 64, 0), 3)]
     stages = [c["stage"] for c in calls]
     assert stages == ["following", "waiting", "lost sight", "following"]
     waits = [entry for entry in session.body.log if entry[0] == "wait"]
@@ -765,7 +757,6 @@ def test_follow_walks_when_far_waits_when_close_and_ends_only_when_stopped(make)
         ("wait", cs.FOLLOW_WAIT_TICKS),
         ("wait", cs.FOLLOW_RETRY_TICKS),
     ]
-    assert session.body.follow is None
 
 
 def test_follow_an_unseen_player_fails_and_a_dead_body_raises(make):
@@ -779,7 +770,6 @@ def test_follow_an_unseen_player_fails_and_a_dead_body_raises(make):
         session.run(
             "follow", {"player": "Steve", "distance": 3}, Actor("api"), _progress()[1]
         )
-    assert session.body.follow is None
 
 
 # --- gather and build ---------------------------------------------------------------
@@ -1037,34 +1027,7 @@ def test_say_client_posts_with_the_token(monkeypatch):
         client.say("bad")
 
 
-# --- the follow hook: HostBody, retarget, native driver ------------------------------
-
-
-def test_retarget_moves_the_goal_without_a_new_revision():
-    from mclab import body_search
-
-    controller = navigation_segmented.SegmentedController.__new__(
-        navigation_segmented.SegmentedController
-    )
-    cancelled, discarded = [], []
-    search = body_search.BodySearch.__new__(body_search.BodySearch)
-    search.cancel = lambda: cancelled.append(True)
-    controller.goal = (0, 64, 0)
-    controller.goal_revision = 3
-    controller.plan_tail = ((1, 64, 0),)
-    controller.search = search
-    controller._discard_prefetch = lambda: discarded.append(True)
-    controller.refreshed = object()
-    controller.avoid_goal_stances = {(0, 64, 0)}
-    controller.retarget([5, 64, 5])
-    assert controller.goal == (5, 64, 5)
-    assert controller.goal_revision == 3
-    assert controller.plan_tail == () and controller.search is None
-    assert cancelled and discarded
-    assert controller.refreshed is None and not controller.avoid_goal_stances
-    controller.search = "remote"  # not a BodySearch: just dropped
-    controller.retarget((6, 64, 6))
-    assert controller.search is None
+# --- the follow target ----------------------------------------------------------------
 
 
 def test_follow_target_retargets_only_after_the_player_moves():
@@ -1087,78 +1050,6 @@ def test_follow_target_retargets_only_after_the_player_moves():
     with pytest.raises(ValueError):
         FollowTarget("")
     assert follow_mod.find_player([{"type": PLAYER, "name": "Steve"}], "Steve") is None
-
-
-def test_native_driver_updates_the_follow_goal_before_the_stop_check(monkeypatch):
-    from mclab import control_loop, native_driver
-
-    seen = []
-
-    class Recorder:
-        def update(self, controller, observation):
-            seen.append(("follow", observation.get("tick")))
-
-    rows = iter(
-        [
-            {"tick": 1, "route_follower": {"state": "idle"}},
-            {
-                "tick": 2,
-                "route_follower": {"route_id": "native-1", "state": "following"},
-            },
-            {
-                "tick": 3,
-                "route_follower": {"route_id": "native-1", "state": "following"},
-            },
-        ]
-    )
-    client = SimpleNamespace(
-        send=lambda op, **kw: {"sequence": 1},
-        acknowledge=lambda *_: None,
-        wait=lambda predicate, **kw: predicate(
-            {"route_follower": {"route_id": "native-1"}}
-        ),
-        record=lambda *args: None,
-    )
-
-    def stop_reason(observation):
-        seen.append(("stop?", observation.get("tick")))
-        return "arrived" if observation.get("tick") == 3 else None
-
-    def decide(observation, *, native=False):
-        controller.route = [(0, 1, 0), (1, 1, 0)]
-
-    controller = SimpleNamespace(
-        route=[],
-        mode="following",
-        terrain=None,
-        gap_jump=None,
-        failed_edges=set(),
-        movement_policy=MovementPolicy(),
-        committed_step=None,
-        own_footholds=set(),
-        edits_broken=0,
-        edits_placed=0,
-        search=None,
-        _admit=lambda _: None,
-        _discard_prefetch=lambda: None,
-        _clear_terrain_forecast=lambda: None,
-        drain_events=lambda: [],
-        decide=decide,
-        stop_reason=stop_reason,
-        follow=Recorder(),
-    )
-    monkeypatch.setattr(
-        native_driver,
-        "policy_state",
-        lambda _c: {"body": {"position": [0.5, 1, 0.5]}, **next(rows)},
-    )
-    monkeypatch.setattr(native_driver.time, "sleep", lambda _: None)
-    monkeypatch.setattr(control_loop, "_running", lambda _c, row: row.get("terminal"))
-    end = native_driver.drive_native(client, controller, 10)
-    assert end == {"type": "navigation_stopped", "data": {"reason": "arrived"}}
-    follows = [tick for kind, tick in seen if kind == "follow"]
-    assert follows and follows[-1] == 3
-    assert seen.index(("follow", 3)) < seen.index(("stop?", 3))
 
 
 # --- defence ------------------------------------------------------------------------
@@ -1573,12 +1464,12 @@ def test_walk_away_walks_from_the_threats_and_tries_other_headings(guard):
     body = session.body  # feet (0, 64, 0)
     threat = Threat("z1", ZOMBIE, (5.5, 64.0, 0.5), 5.0)
     session.defend(Action("walk_away", "walking away", threats=(threat,)))
-    ((_, goal, radius, _),) = _logged(body, "walk_to")
+    ((_, goal, radius),) = _logged(body, "walk_to")
     assert goal == (-cs.FLEE_DISTANCE, 64, 0) and radius == cs.FLEE_RADIUS
     body.log.clear()
     body.walk_ok = False
     session.defend(Action("walk_away", "walking away", threats=(threat,)))
-    goals = [g for _, g, _, _ in _logged(body, "walk_to")]
+    goals = [g for _, g, _ in _logged(body, "walk_to")]
     assert len(goals) == len(cs.FLEE_TURNS) == len(set(goals))
     assert _logged(body, "wait") == [("wait", cs.DEFEND_WAIT_TICKS)]
     assert not _logged(body, "escape")
@@ -1604,7 +1495,7 @@ def test_a_cornered_escape_falls_back_to_a_planned_walk(guard):
     body.escapes = [Result(False, "cornered", {})]
     threat = Threat("z1", ZOMBIE, (5.5, 64.0, 0.5), 5.0)
     session.defend(Action("escape", "running", threats=(threat,)))
-    assert [g for _, g, _, _ in _logged(body, "walk_to")][0] == (
+    assert [g for _, g, _ in _logged(body, "walk_to")][0] == (
         -cs.FLEE_DISTANCE,
         64,
         0,
@@ -1616,7 +1507,7 @@ def test_regroup_walks_to_the_ally_then_stays_beside_them(guard):
     body = session.body
     ally = Action("regroup", "staying with Marc", where=(10.5, 64.0, 0.5))
     session.defend(ally)
-    assert _logged(body, "walk_to") == [("walk_to", (10, 64, 0), cs.REGROUP_NEAR, None)]
+    assert _logged(body, "walk_to") == [("walk_to", (10, 64, 0), cs.REGROUP_NEAR)]
     body.log.clear()
     body.pos = (9, 64, 0)
     session.defend(ally)
@@ -1816,9 +1707,9 @@ def test_a_session_says_as_its_own_bot(make, monkeypatch):
 def test_the_host_bridge_reads_only_its_own_body(monkeypatch, tmp_path):
     made = SimpleNamespace(policy_memory=1)
     monkeypatch.setattr(cs, "open_bridge", lambda folder, budget: made)
-    from mclab import navigation_runner
+    from mclab import execution
 
-    monkeypatch.setattr(navigation_runner, "_new_identity", lambda client, prefix: None)
+    monkeypatch.setattr(execution, "new_identity", lambda client, prefix: None)
     bridge = cs.open_host_bridge(tmp_path)
     assert bridge is made and bridge.scoped is True and bridge.policy_memory is None
 

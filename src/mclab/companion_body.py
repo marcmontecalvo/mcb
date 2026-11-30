@@ -7,7 +7,7 @@ Ops: docs/BODY_ACTION_OPS.md.
 Walking: every walk is one Java ``goto`` (``mclab.body_walk``): a goal and a policy go
 to the body's navigator, which plans, edits, opens doors and ends the walk on its own
 clocks. ``walk_wall`` is the only Python wall. ``goto_stance`` / ``walk_to`` /
-``pillar_to`` ... build the goal and policy from the task policies.
+``pillar_to`` ... build the goal and policy from what the task owns.
 
 Assumptions (the coordinator verifies them live)
 1. A companion session is a ``natural_start`` episode (``start_session``): ``/policy``
@@ -18,9 +18,9 @@ Assumptions (the coordinator verifies them live)
    ``/policy`` read is discarded. After an op succeeds the new state is also kept in a
    short-lived overlay (``OVERLAY_TICKS``) until the sensor has re-delivered the cell.
 3. ``avoid`` cells are left out of a stance goal's cells (``body_walk.MAX_GOAL_CELLS``).
-4. A walk that the navigator ends returns False; the episode stays open. Default:
-   shared movement with doors and climbing, no terrain edits;
-   ``start_session(dig=True)`` enables digging and support placement (DIG_TERRAIN).
+4. A walk that the navigator ends returns False; the episode stays open. Every movement
+   ability is always on; a task only says which cells are its own
+   (``protected_positions``) and when its doors stay shut (``doors_shut``).
 5. Op ``_failed`` events map to ``Result(False, reason, data)``; a ``rejected`` event maps
    to ``Result(False, "rejected:<reason>")``; a wall timeout to ``Result(False, "timeout")``.
    ``bridge.wait`` heartbeats while waiting.
@@ -36,20 +36,17 @@ import time
 from collections import ChainMap
 from collections.abc import Callable, Collection
 from contextlib import contextmanager
-from dataclasses import asdict, replace
 
 from mclab import body_walk, jobs_client, place_sight
 from mclab.awareness import Awareness
 from mclab.bridge import REJECTIONS
 from mclab.build_runner import Result
 from mclab.collision_geometry import standable
-from mclab.execution import RecordedBridge, policy_state
+from mclab.execution import RecordedBridge, new_identity, policy_state
 from mclab.gather_tasks import item_stack
-from mclab.interaction_goal import _segment_hits_box, interacts
+from mclab.interaction_goal import interacts, segment_hits_box
 from mclab.markers import Markers
 from mclab.memory_policy import MemoryPolicy
-from mclab.movement_policy import MovementPolicy
-from mclab.navigation_runner import _new_identity
 from mclab.paths import ROOT, RUNTIME, SERVER, read_json
 from mclab.place_graph import Connection, PlaceGraph
 from mclab.progress_watch import BodyDied
@@ -62,7 +59,6 @@ from mclab.spatial_memory import (
 )
 from mclab.temporary_blocks import SCAFFOLDING
 from mclab.temporary_blocks import order as temporary_order
-from mclab.terrain_steps import BUILD_BREAK_COST, TerrainPolicy
 
 Pos = tuple[int, int, int]
 AIR_BLOCKS = {"minecraft:air", "minecraft:cave_air", "minecraft:void_air"}
@@ -113,54 +109,17 @@ STAND_RADIUS = 2.5
 OPENABLE = ("_door", "_fence_gate", "_trapdoor")
 
 
-# Gather sessions move like natural cohort 30 (without swimming) (results/natural/20261101T135049338315Z,
-# 10/10, body planner): the planner may dig, pillar and bridge as Baritone does, so a
-# target under the ground is reached by a planned dig whose way back is a route too.
-# cut rules (RoutePlanner.cutAllowed): no break beside or under fluid or unknown cells.
-NATURAL_MOVEMENT = MovementPolicy(
-    allow_diagonals=True,
-    allow_sprint=True,
-    max_drop=3,
-    allow_shapes=True,
-    max_gap=2,
-    # swimming is always on: the body has the drowning reflex (treadWater, surface)
-    allow_swim=True,
-    # every movement ability is always on; the planner prices them
-    allow_climb=True,
-)
-DIG_TERRAIN = TerrainPolicy(
-    break_budget=64,
-    place_budget=64,
-    # every allowed building block (dirt first): a bot holding only cobblestone was sent
-    # place_supply 0 and could not pillar out of a hole (runs of 20261113)
-    material_allowlist=("minecraft:dirt", "minecraft:cobblestone"),
-    allow_bridge=True,
-    max_support_stack=3,
-    allow_pillar=True,
-    planner_tick_costs=True,
-    planner_unknown=True,
-    planner_edits=True,
-    baritone_search=True,
-    baritone_diagonals=True,
-    baritone_moves=True,
-    planner_swim=True,
-    heuristic_weight=4,  # see body_search.EDIT_NODE_LIMIT
-    allow_falling_neighbours=False,
-    use_doors=True,
-    climb_vines=True,
-)
-
-# One motor and action inventory. A task changes permissions, not body classes.
-WALK_TERRAIN = replace(
-    DIG_TERRAIN,
-    allow_break=False,
-    allow_place=False,
-    break_budget=0,
-    place_budget=0,
-    allow_bridge=False,
-    allow_pillar=False,
-    heuristic_weight=1,  # no digs: keep walking routes optimal
-)
+# What a body without a build job puts down and takes back, best first (dirt first: a
+# bot holding only cobblestone must still pillar out of a hole, runs of 20261113).
+TEMPORARY_ITEMS = ("minecraft:dirt", "minecraft:cobblestone")
+# Extra price (ticks) to break one cell of the build on top of its block's break cost
+# (~16-18 ticks for 2-hardness blocks with iron, plus EDIT_STEP 15). The house is
+# broken only when it has to be: a walk is 3.6-4.6 ticks/block, so one wall cell
+# (~330 ticks all in, the re-place after included) equals a ~70-90 block detour and a
+# 2-high doorway cut twice that. Live run 20261117T130121185147Z at 24 (an ~11-block
+# detour): the body cut through the balcony wall, put it back and shut itself out on
+# the eaves rather than take the stairs and the scaffolding up.
+BUILD_BREAK_COST = 300.0
 
 
 def _clickable(cell) -> bool:
@@ -275,7 +234,7 @@ def _ray_clear(cells, eye, point, block: Pos) -> bool:
                 ec is not None
                 and ec.get("block") == "minecraft:scaffolding"
                 and any(
-                    _segment_hits_box(eye, point, c, box)
+                    segment_hits_box(eye, point, c, box)
                     for box in (ec.get("collision_boxes") or ())
                 )
             ):
@@ -385,20 +344,15 @@ class CompanionBody:
         self,
         bridge,
         memory: SpatialMemory,
-        *,
-        movement_policy=None,
-        terrain_policy: TerrainPolicy | None = None,
     ):
         self.bridge, self.memory = bridge, memory
+        # what the task owns: cells no walk breaks or places in (protect) ...
+        self.protected_positions: tuple[Pos, ...] = ()
+        # ... and whether the build's doors stay as they are (no_opening_doors)
+        self.doors_shut = False
         # walks end on the navigator's own clocks; walk_wall sets a shorter wall
         self.walk_wall_s: float | None = None
         self.last_walk: body_walk.Walk | None = None
-        self.movement_policy = (
-            movement_policy if movement_policy is not None else NATURAL_MOVEMENT
-        )
-        self.terrain_policy = (
-            terrain_policy if terrain_policy is not None else WALK_TERRAIN
-        )
         # building: arrive near the cell centre, clear of the target
         self.precise_stance = False
         self.stray_footholds: set[Pos] = set()  # blocks the planner placed to walk
@@ -437,10 +391,10 @@ class CompanionBody:
         return self.policies.index(snapshot)
 
     def policy_snapshot(self) -> dict:
-        """Record the effective task permissions, separately from available ops."""
+        """What the task owns right now, JSON-safe, for the run's records."""
         return {
-            "movement": asdict(self.movement_policy),
-            "terrain": asdict(self.terrain_policy),
+            "protected_positions": [list(p) for p in self.protected_positions],
+            "doors_shut": self.doors_shut,
         }
 
     # --- observation -------------------------------------------------------
@@ -600,7 +554,7 @@ class CompanionBody:
         and a gather loop that tried each one cost minutes. ``where`` narrows the
         cells before the face test, which is the slow part for a common block.
         ``within`` (centre, radius pairs) bounds the scan itself: see ``_scan``."""
-        keep = set(self.terrain_policy.protected_positions)
+        keep = set(self.protected_positions)
         return [
             p
             for p in self._scan(block, within)
@@ -993,15 +947,14 @@ class CompanionBody:
         """Held blocks the body may put down to climb or bridge and take back, best
         first (mclab.temporary_blocks): scaffolding, dirt, cobblestone, then spare
         plain blocks that drop themselves. Spare means beyond what the build still
-        has to place. Without a build job: the policy's own materials. ``prop``: a
+        has to place. Without a build job: ``TEMPORARY_ITEMS``. ``prop``: a
         block to click against, taken back in the same placement, so scaffold_only
         does not apply (scaffolding over a rail does not place: run
         20261121T222050257793Z left two facing hoppers out)."""
         allowed = getattr(self, "temporary_ok", None)
         if allowed is None:
-            items = list(self.terrain_policy.material_allowlist)
             held = self.inventory()
-            return [i for i in items if held.get(i, 0) > 0]
+            return [i for i in TEMPORARY_ITEMS if held.get(i, 0) > 0]
         if getattr(self, "scaffold_only", False) and not prop:
             # A build that carries scaffolding climbs, bridges and steps on nothing
             # else: a place scaffolding cannot make is a rule to fix, not a dirt step
@@ -1239,9 +1192,8 @@ class CompanionBody:
 
     # --- walking: one Java goto per walk (mclab.body_walk) --------------------
     # Routes, stances, edits on the way, doors and the stuck clocks are the body's
-    # navigator's (mcb-core/nav); a walk here is a goal and a policy. What this body
-    # may do on the way comes from its task policies (terrain_policy,
-    # movement_policy) until those become walk policies themselves (plan S5).
+    # navigator's (mcb-core/nav); a walk here is a goal and a policy, and the policy
+    # is what the task owns (_walk_policy).
 
     def goto_stance(
         self, target_pos: Pos, reach: float, avoid: Collection[Pos] = ()
@@ -1338,12 +1290,12 @@ class CompanionBody:
     @contextmanager
     def no_opening_doors(self):
         """Doors and gates of the build stay as they are (their states are final)."""
-        saved = self.terrain_policy
-        self.terrain_policy = replace(saved, use_doors=False)
+        saved = self.doors_shut
+        self.doors_shut = True
         try:
             yield
         finally:
-            self.terrain_policy = saved
+            self.doors_shut = saved
 
     @contextmanager
     def walk_wall(self, seconds: float):
@@ -1420,7 +1372,7 @@ class CompanionBody:
         air = getattr(self, "build_air", None) or ()
         protected: list[Pos] = []
         costly: dict[Pos, float] = {}
-        for p in self.terrain_policy.protected_positions:
+        for p in self.protected_positions:
             p = tuple(p)
             if p in air:
                 continue
@@ -1440,7 +1392,7 @@ class CompanionBody:
 
     def _keep_shut(self) -> list[Pos]:
         """The build's doors and gates while their states are final (no_opening_doors)."""
-        if self.terrain_policy.use_doors:
+        if not self.doors_shut:
             return []
         return [
             p
@@ -1475,7 +1427,7 @@ def companion_world(seed: int | None):
     import signal
     import threading
 
-    from mclab import natural
+    from mclab import natural_world
 
     saved = {}
     if threading.current_thread() is threading.main_thread():
@@ -1484,14 +1436,14 @@ def companion_world(seed: int | None):
                 saved[number] = signal.signal(number, _raise_interrupt)
     global _restored_world
     try:
-        with natural.natural_world(seed):
-            natural._restore(seed)  # fresh snapshot copy, server started
+        with natural_world.natural_world(seed):
+            natural_world.restore(seed)  # fresh snapshot copy, server started
             _restored_world = True
             yield
     finally:
         _restored_world = False
         try:
-            natural._start()
+            natural_world.start()
         finally:
             for number, handler in saved.items():
                 signal.signal(number, handler)
@@ -1520,7 +1472,7 @@ def session_archive(
 
     None: world memory only in a kept world. A companion_world(seed) copy is
     restored fresh every run, so remembering it would make a run depend on the
-    runs before it. Arena/course runs (natural.py) never come here.
+    runs before it. Arena/course runs never come here.
     """
     memory_policy = memory_policy or MemoryPolicy()
     if not isinstance(memory_policy, MemoryPolicy):
@@ -1567,17 +1519,12 @@ def start_session(
     start,
     *,
     awareness: Awareness | None = None,
-    dig: bool = False,
-    movement_policy: MovementPolicy | None = None,
-    terrain_policy: TerrainPolicy | None = None,
     world_memory: bool | None = None,
     memory_policy: MemoryPolicy | None = None,
     markers=None,
 ):
     """Begin the long ``natural_start`` episode that keeps /policy and the follower
     open, and return ``(CompanionBody, SpatialMemory)``. Needs an idle lab.
-    ``dig`` selects edit permissions; explicit movement/terrain policies override
-    the defaults, without changing the available action methods.
     ``world_memory``: see session_archive (default: on in a kept world).
     ``memory_policy`` controls retention, history visibility and memory budgets.
     ``markers``: a switch (callable -> bool, e.g. markers.file_switch) for the
@@ -1589,7 +1536,7 @@ def start_session(
     memory_policy = memory_policy or MemoryPolicy()
     if not isinstance(memory_policy, MemoryPolicy):
         raise ValueError("Invalid memory policy")
-    _new_identity(bridge, "companion")
+    new_identity(bridge, "companion")
     bridge.policy_memory = None
     # Opened before the body exists: creating the file costs about a second of disk
     # syncs, which the bot used to spend standing at spawn (1.75 s in run
@@ -1626,14 +1573,7 @@ def start_session(
     except BaseException:
         memory.close()
         raise
-    body = CompanionBody(
-        bridge,
-        memory,
-        movement_policy=movement_policy,
-        terrain_policy=terrain_policy
-        if terrain_policy is not None
-        else (DIG_TERRAIN if dig else WALK_TERRAIN),
-    )
+    body = CompanionBody(bridge, memory)
     body.observe()
     if not standable(memory.cells, body.position()):
         # live run 20261102T135116924480Z started inside a grass block: every route

@@ -26,58 +26,6 @@ def _recording_launch(monkeypatch):
     monkeypatch.setattr(run_launch, "launch_record", record)
 
 
-def _natural_config():
-    return resolve_config(
-        "natural",
-        overrides={
-            "run": {
-                "seed": 41,
-                "route_data": [
-                    {
-                        "route_id": "R1",
-                        "start": [0, 64, 0],
-                        "goal": [4, 64, 0],
-                        "yaw": 90.0,
-                    }
-                ],
-                "entrants": ["baritone", "segmented_goal"],
-                "conditions": [False],
-                "baritone_settings": {"allowParkour": True},
-                "flee": {"trigger": 5.0, "creeper_trigger": 7.0, "steps": 3},
-            },
-            "body": {"control_profile": "dev-pipelined-v1", "view_distance": 8},
-            "planner": {
-                "terrain": {"allow_break": False},
-                "movement": {"allow_climb": True},
-                "memory": {"memory_mode": "session"},
-            },
-        },
-    )
-
-
-def _backend_specs():
-    return {
-        "backends": [
-            {
-                "name": "tactical-local",
-                "enabled": True,
-                "model": "tactical-model",
-                "root": "http://127.0.0.1:8080",
-                "deadline_s": 1.0,
-                "request_limit": 10,
-            },
-            {
-                "name": "planner-local",
-                "enabled": True,
-                "model": "planner-model",
-                "root": "http://127.0.0.1:8081",
-                "deadline_s": 1.0,
-                "request_limit": 10,
-            },
-        ]
-    }
-
-
 def test_launch_record_survives_startup_failure_and_attaches_same_identity(
     tmp_path, monkeypatch
 ):
@@ -179,7 +127,7 @@ def test_launch_outcome_tracks_invocation_state(tmp_path, result, expected):
 
 
 def test_invalid_readiness_fails_before_record_or_dispatch(monkeypatch):
-    config = resolve_config("natural")
+    config = resolve_config("gather")
     monkeypatch.setattr(
         run_launch,
         "launch_record",
@@ -190,86 +138,56 @@ def test_invalid_readiness_fails_before_record_or_dispatch(monkeypatch):
         "execute_config",
         lambda _config: pytest.fail("invalid config reached a runner"),
     )
-    with pytest.raises(ValueError, match="Natural run requires seed and route_data"):
+    with pytest.raises(ValueError, match="Gather requires run.start"):
         run_launch.launch_config(config)
 
 
-def test_natural_dispatch_preserves_route_and_all_selected_controls(monkeypatch):
-    from mclab import natural
-    from mclab.memory_policy import MemoryPolicy
-    from mclab.movement_policy import MovementPolicy
-    from mclab.terrain_steps import TerrainPolicy
-
-    config = _natural_config()
-    calls = []
-
-    def fake_run(*args, **kwargs):
-        calls.append((args, kwargs))
-        return {"status": "finished"}
-
-    monkeypatch.setattr(natural, "run", fake_run)
-    result = run_launch.execute_config(config)
-
-    args, kwargs = calls[0]
-    assert result["status"] == "finished"
-    assert args == (41, config["run"]["route_data"])
-    assert kwargs["entrants"] == ("baritone", "segmented_goal")
-    assert kwargs["conditions"] == (False,)
-    assert kwargs["baritone_settings"] == {"allowParkour": True}
-    assert kwargs["flee"] == {"trigger": 5.0, "creeper_trigger": 7.0, "steps": 3}
-    assert kwargs["control_profile"] == "dev-pipelined-v1"
-    assert kwargs["view_distance"] == 8
-    assert isinstance(kwargs["terrain_policy"], TerrainPolicy)
-    assert kwargs["terrain_policy"].allow_break is False
-    assert isinstance(kwargs["movement_policy"], MovementPolicy)
-    assert kwargs["movement_policy"].allow_climb is True
-    assert isinstance(kwargs["memory_policy"], MemoryPolicy)
-    assert kwargs["memory_policy"].memory_mode == "session"
+@pytest.mark.parametrize(
+    ("run", "match"),
+    [
+        ({}, "Course selection required"),
+        ({"course": "C1", "seed": 4}, "frozen seed zero"),
+        ({"course": "C1", "operation": "reset", "seed": 4}, "frozen seed zero"),
+        ({"course": "C1", "operation": "reset", "development": True}, "Reset"),
+        ({"course": "C2", "operation": "reset", "seed": 2**31}, "31-bit"),
+        ({"course": "C2", "operation": "reset", "seed": -1}, "31-bit"),
+    ],
+)
+def test_course_settings_the_runners_do_not_take_are_refused(run, match):
+    config = resolve_config("courses", overrides={"run": run})
+    with pytest.raises(ValueError, match=match):
+        run_launch.validate_launch(config)
 
 
-def test_tandem_model_dispatch_uses_selected_models_profile_and_caps(monkeypatch):
-    from mclab import model_execution
+@pytest.mark.parametrize(
+    ("course", "operation", "values", "expected"),
+    [
+        ("C1", "execute", {"count": 3, "development": True}, {"seed": None}),
+        ("C2", "reset", {"count": 4, "seed": 9, "course": "C2"}, {"seed": 9}),
+    ],
+)
+def test_a_direct_course_call_records_its_own_settings(
+    monkeypatch, course, operation, values, expected
+):
+    recorded = []
 
-    config = resolve_config(
-        "models",
-        overrides={
-            "run": {"count": 2},
-            "model": {
-                "backend": "tactical-local",
-                "request_limit": 3,
-                "planner_backend": "planner-local",
-                "planner_request_limit": 5,
-                "planner_profile": {
-                    "instructions": "Keep a visible target in view.",
-                    "candidates": {"track": "Track target", "wait": "Wait"},
-                    "planner_interval_s": 1.5,
-                    "plan_ttl_ticks": 90,
-                    "planner_failure": "continue_without_plan",
-                },
-            },
-        },
-        backend_specs=_backend_specs(),
-    )
-    calls = []
-    monkeypatch.setattr(
-        model_execution,
-        "run_tandem",
-        lambda *args, **kwargs: calls.append((args, kwargs)) or "tandem-result",
-    )
-    monkeypatch.setattr(
-        model_execution,
-        "run",
-        lambda *_args, **_kwargs: pytest.fail("smoke backend chosen for tandem"),
-    )
+    @contextmanager
+    def record(config, **_kwargs):
+        recorded.append(config)
+        yield {"config": config, "attached": set()}
 
-    assert run_launch.execute_config(config) == "tandem-result"
-    args, kwargs = calls[0]
-    assert args == ("tactical-local", "planner-local")
-    assert kwargs["count"] == 2
-    assert kwargs["request_limit"] == 3
-    assert kwargs["planner_request_limit"] == 5
-    assert kwargs["planner_profile"]["instructions"] == "Keep a visible target in view."
-    assert kwargs["planner_profile"]["planner_failure"] == "continue_without_plan"
+    monkeypatch.setattr(run_launch, "launch_record", record)
+
+    @run_launch.recorded("courses", operation=operation)
+    def runner(course="C1", count=1, seed=0, development=False):
+        return {"status": "passed"}
+
+    assert runner(**values) == {"status": "passed"}
+    run = recorded[0]["run"]
+    assert run["course"] == course and run["operation"] == operation
+    assert run["count"] == values["count"]
+    assert run["development"] is values.get("development", False)
+    assert run["seed"] == expected["seed"]
 
 
 @pytest.mark.parametrize(
@@ -288,24 +206,23 @@ def test_tandem_model_dispatch_uses_selected_models_profile_and_caps(monkeypatch
             "qualify_resets",
             ("C2", 9, 4),
         ),
-        ({"course": "C2", "seeds": [9]}, "navigation_runner", "execute", ("C2", [9])),
         (
-            {"course": "C2", "entrant": "baritone", "seeds": [9]},
-            "baritone_runner",
-            "execute",
-            ("C2", [9]),
+            {"course": "C1", "operation": "episodes"},
+            "episodeproof",
+            "qualify_episodes",
+            (),
         ),
     ],
 )
 def test_course_dispatch_keeps_reset_and_execution_paths_separate(
     monkeypatch, run_values, runner_name, method, expected_args
 ):
-    from mclab import baritone_runner, execution, navigation_runner, resetcheck
+    from mclab import episodeproof, execution, navigation_runner, resetcheck
 
     config = resolve_config("courses", overrides={"run": run_values})
     calls = []
     runner = {
-        "baritone_runner": baritone_runner,
+        "episodeproof": episodeproof,
         "execution": execution,
         "navigation_runner": navigation_runner,
         "resetcheck": resetcheck,
@@ -319,9 +236,7 @@ def test_course_dispatch_keeps_reset_and_execution_paths_separate(
     assert run_launch.execute_config(config) == "course-result"
     args, kwargs = calls[0]
     assert args == expected_args
-    if method == "execute" and runner_name == "navigation_runner":
-        assert kwargs == {"scored": False}
-    elif method == "qualify_execution":
+    if method == "qualify_execution":
         assert kwargs == {"development": False}
     else:
         assert kwargs == {}
@@ -433,8 +348,9 @@ def test_script_run_print_config_has_no_launch_or_test_side_effects(
 def test_shared_cli_print_config_does_not_launch_or_dispatch(
     tmp_path, monkeypatch, capsys
 ):
-    path = tmp_path / "natural.json"
-    path.write_text(json.dumps(_natural_config()), encoding="utf-8")
+    path = tmp_path / "gather.json"
+    config = resolve_config("gather", overrides={"run": {"start": [0, 64, 0]}})
+    path.write_text(json.dumps(config), encoding="utf-8")
     monkeypatch.setattr(
         run_launch,
         "launch_config",
@@ -443,7 +359,7 @@ def test_shared_cli_print_config_does_not_launch_or_dispatch(
 
     assert run_launch.main(["--run-config", str(path), "--print-config"]) == 0
     shown = json.loads(capsys.readouterr().out)
-    assert shown["run"]["route_data"][0]["route_id"] == "R1"
+    assert shown["run"]["start"] == [0, 64, 0]
 
 
 def test_script_run_forwards_only_allowed_fixed_script_arguments(monkeypatch):

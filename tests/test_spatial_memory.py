@@ -40,6 +40,19 @@ def test_live_observed_tick_uses_capture_and_falls_back_to_observation(tmp_path)
         memory.close()
 
 
+def test_a_payload_with_a_malformed_position_is_refused_whole(tmp_path):
+    memory = SpatialMemory(MapArchive(tmp_path / "map.db", identity()), "session")
+    try:
+        for bad in ([True, 0, 0], [0, 0], (0, 0, 0), None):
+            obs = observation((1, 0, 0))
+            obs["visible_blocks"].append({"position": bad, "block": "minecraft:stone"})
+            with pytest.raises(ValueError, match="Invalid observed cell position"):
+                memory.ingest(obs)
+        assert len(memory.cells) == 0
+    finally:
+        memory.close()
+
+
 def test_evicted_cells_survive_restart_and_air_replaces_solid(tmp_path):
     archive = MapArchive(tmp_path / "map.db", identity())
     first = SpatialMemory(

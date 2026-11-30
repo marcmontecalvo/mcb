@@ -1,52 +1,30 @@
-"""Recorded navigation reset qualification and deterministic course attempts.
+"""Recorded reset qualification of the generated courses C2 to C5.
 
 The navigation profile is separate from the frozen initial C1 profile. Generated
-specifications reach only the authenticated reset/evaluator interface; controller
-decisions receive the filtered policy stream through the shared motor driver.
+specifications reach only the authenticated reset/evaluator interface.
 """
 
-import gc
 import shutil
 import subprocess
-import time
-from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
-from uuid import uuid4
 
 from mclab import courses, gates
 from mclab.bootstrap import sha256
-from mclab.control_loop import drive
-from mclab.execution import PolicyMapRecorder, RecordedBridge, terminal_event
+from mclab.execution import RecordedBridge, new_identity
 from mclab.modbuild import source_hash
 from mclab.paths import MOD_SOURCES, ROOT, SERVER, config, digest, read_json, write_json
 from mclab.recorder import EpisodeRecorder, episode_databases, exclusive_arena
 from mclab.run_launch import recorded
 
 
-def _validate(course, seeds):
+def _validate(course, seed, count):
     if course not in {"C2", "C3", "C4", "C5"}:
         raise ValueError("Navigation requires C2, C3, C4 or C5")
-    if not isinstance(seeds, list) or not 1 <= len(seeds) <= 20:
-        raise ValueError("Navigation requires 1..20 explicit seeds")
-    if any(type(seed) is not int or not 0 <= seed < 2**31 for seed in seeds):
-        raise ValueError("Navigation seeds must be integers in [0,2**31)")
-
-
-def _new_controller():
-    from mclab.navigation import NavigationController
-
-    class Controller:
-        def __init__(self):
-            self.navigation = NavigationController()
-
-        def decide(self, observation):
-            return self.navigation.decide(observation)
-
-        def drain_events(self):
-            return []
-
-    return Controller()
+    if type(count) is not int or not 1 <= count <= 20:
+        raise ValueError("Navigation reset count must be 1..20")
+    if type(seed) is not int or not 0 <= seed < 2**31:
+        raise ValueError("Navigation seed must be an integer in [0,2**31)")
 
 
 def _source_commit():
@@ -57,42 +35,6 @@ def _source_commit():
         text=True,
         check=True,
     ).stdout.strip()
-
-
-@contextmanager
-def _motor_gc_policy():
-    """Keep cyclic scans outside motor deadlines; reference counting stays on."""
-    enabled = gc.isenabled()
-    if enabled:
-        gc.disable()
-    try:
-        yield
-    finally:
-        if enabled:
-            gc.enable()
-
-
-def _new_identity(client, prefix="navigation"):
-    # Historical payloads already live in JSONL/SQLite. Retaining their objects
-    # across episodes grows the heap and makes event searches/GC progressively
-    # slower. Flush before releasing them, while policy admission is closed.
-    client.flush_recording()
-    client.events.clear()
-    client.samples.clear()
-    started = time.monotonic_ns()
-    gc.unfreeze()  # the silence watchdog freezes survivors; this one walks all
-    collected = gc.collect()
-    client.record(
-        "between_episode_gc",
-        {
-            "collected_objects": collected,
-            "duration_ms": (time.monotonic_ns() - started) / 1_000_000,
-        },
-    )
-    client.episode_id = prefix + "-" + uuid4().hex[:12]
-    client.body_id = "body-" + uuid4().hex[:12]
-    client.policy_memory = PolicyMapRecorder()
-    client.last_resource_tick = -20
 
 
 def _verify_reset(data, spec):
@@ -123,8 +65,8 @@ def _reset(client, profile, spec, profiles_hash):
 
 
 def _restore_initial(client, summary, destination):
-    """Restore C1 under a fresh identity, separately from scored attempts."""
-    _new_identity(client, "restore-c1")
+    """Restore C1 under a fresh identity, separately from the recorded resets."""
+    new_identity(client, "restore-c1")
     summary["cleanup"] = {
         "status": "pending",
         "episode_id": client.episode_id,
@@ -149,80 +91,45 @@ def _restore_initial(client, summary, destination):
 
 @recorded("courses", operation="reset")
 def qualify_resets(course, seed=0, count=20):
-    if type(count) is not int or not 1 <= count <= 20:
-        raise ValueError("Navigation reset count must be 1..20")
-    seeds = [seed] * count
-    _validate(course, seeds)
+    _validate(course, seed, count)
     with exclusive_arena():
-        return _run(course, seeds, reset_only=True, scored=False)
+        return _run(course, seed, count)
 
 
-@recorded("courses")
-def execute(course, seeds, *, scored=False):
-    _validate(course, seeds)
-    if type(scored) is not bool:
-        raise ValueError("scored must be an explicit boolean")
-    if len(set(seeds)) != len(seeds):
-        raise ValueError("Execution seeds must be distinct within a batch")
-    with exclusive_arena():
-        return _run(course, seeds, reset_only=False, scored=scored)
-
-
-def _run(course, seeds, *, reset_only, scored):
+def _run(course, seed, count):
     provenance = read_json(ROOT / "runtime/mod-build.json")
     if provenance["source_hash"] != source_hash():
         raise RuntimeError("Installed navigation mod differs from source")
     profile = gates.require_navigation_profile(
-        course, ("forward", "look", "jump", "mine", "pickup"), scored=scored
+        course, ("forward", "look", "jump", "mine", "pickup")
     )
-    if scored:
-        qualification = read_json(ROOT / "docs/NAVIGATION_QUALIFICATION.json")[
-            "courses"
-        ][course]
-        if (
-            qualification.get("status") != "passed"
-            or qualification.get("profile_hash") != digest(profile)
-            or qualification.get("mod_source_hash") != provenance["source_hash"]
-        ):
-            raise ValueError(
-                "Scored navigation requires current course reset qualification"
-            )
     active = read_json(SERVER / "world/datapacks/mclab/evaluator/active.json")
     if active["course_id"] != "C1":
         raise ValueError("Navigation runner requires initial C1 startup specification")
     courses.verify_generated()
     profiles_hash = digest(read_json(ROOT / "courses/profiles.json"))
-    specs = [courses.generate(course, seed, config()["origin"]) for seed in seeds]
+    spec = courses.generate(course, seed, config()["origin"])
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
     destination = ROOT / "results/navigation" / stamp
-    request_budget = len(seeds) * (2 * max(s["tick_limit"] for s in specs) + 500) + 500
     configuration = {
         "schema_version": 1,
-        "controller": "navigation-reset-verifier"
-        if reset_only
-        else "deterministic-navigation-v8",
-        "suite": "navigation_reset_v1" if reset_only else "navigation_execution_v1",
+        "controller": "navigation-reset-verifier",
+        "suite": "navigation_reset_v1",
         "course_id": course,
-        "seeds": seeds,
-        "scored": scored,
-        "timing_profile": "navigation-three-tick-bounded-resense-v1",
-        "intended_apply_offset_ticks": 3,
-        "action_duration_ticks": 5,
-        "maximum_discarded_stale_actions": 3,
-        "python_gc_policy": "cyclic_collection_between_episodes_v1",
+        "seeds": [seed] * count,
+        "scored": False,
         "profile_id": profile["profile_id"],
         "profile_hash": digest(profile),
         "sensor_profile": profile["sensor_profile"],
         "mod_provenance": provenance,
         "course_profiles_hash": profiles_hash,
-        "specs": specs,
+        "specs": [spec] * count,
         "runner_sha256": sha256(Path(__file__)),
-        "controller_sha256": sha256(ROOT / "src/mclab/navigation.py"),
         "source_commit": _source_commit(),
         "episode_database": str((destination / "episodes.sqlite3").relative_to(ROOT)),
     }
     client = RecordedBridge(destination / "events.sqlite3")
-    client.budget = request_budget
+    client.budget = count * (2 * spec["tick_limit"] + 500) + 500
     try:
         recovered = 0
         for database_path in episode_databases(ROOT):
@@ -274,8 +181,8 @@ def _run(course, seeds, *, reset_only, scored):
         client.synchronize()
         first_digest = None
         previous_generation = None
-        for attempt, spec in enumerate(specs, 1):
-            _new_identity(client)
+        for attempt in range(1, count + 1):
+            new_identity(client, "navigation")
             recorder.begin(
                 client.run_id,
                 attempt,
@@ -286,57 +193,35 @@ def _run(course, seeds, *, reset_only, scored):
             active_episode = client.episode_id
             reset = _reset(client, profile, spec, profiles_hash)
             data = reset["data"]
-            if reset_only:
-                first_digest = first_digest or data["state_digest"]
-                if data["state_digest"] != first_digest or (
-                    previous_generation is not None
-                    and data["generation"] != previous_generation + 1
-                ):
-                    raise RuntimeError("Navigation reset digest/generation mismatch")
-                previous_generation = data["generation"]
-                summary["resets"].append(
-                    {"attempt": attempt, "seed": spec["seed"], **data}
-                )
-                outcome = {
-                    "status": "success",
-                    "reason": "matching_authoritative_reset",
-                }
-                terminal = {"reset": reset, **outcome}
-            else:
-                with _motor_gc_policy():
-                    request = client.send("course_begin")
-                    client.acknowledge(request, "course_started")
-                    client.wait(
-                        lambda state: state["state"] == "running"
-                        or terminal_event(client) is not None
-                    )
-                    terminal = drive(
-                        client,
-                        _new_controller(),
-                        wall_timeout=spec["tick_limit"] / 20 + 30,
-                    )
-                outcome = terminal["data"]
+            first_digest = first_digest or data["state_digest"]
+            if data["state_digest"] != first_digest or (
+                previous_generation is not None
+                and data["generation"] != previous_generation + 1
+            ):
+                raise RuntimeError("Navigation reset digest/generation mismatch")
+            previous_generation = data["generation"]
+            summary["resets"].append({"attempt": attempt, "seed": seed, **data})
+            outcome = {"status": "success", "reason": "matching_authoritative_reset"}
             client.flush_recording()
             recorder.finish(
-                active_episode, outcome["status"], outcome["reason"], terminal
+                active_episode,
+                outcome["status"],
+                outcome["reason"],
+                {"reset": reset, **outcome},
             )
             summary["episodes"].append(
                 {
                     "attempt": attempt,
                     "episode_id": active_episode,
                     "body_id": client.body_id,
-                    "seed": spec["seed"],
+                    "seed": seed,
                     "spec_hash": spec["spec_hash"],
                     **outcome,
                 }
             )
             active_episode = None
             write_json(destination / "summary.json", summary)
-        summary["status"] = (
-            "passed_development_reset"
-            if reset_only
-            else "completed_navigation_execution"
-        )
+        summary["status"] = "passed_development_reset"
     except BaseException as error:
         interrupted = not isinstance(error, Exception)
         summary.update(
@@ -354,7 +239,6 @@ def _run(course, seeds, *, reset_only, scored):
                 "status": "interrupted" if interrupted else "invalid",
                 "reason": "runner_interrupted" if interrupted else "runner_error",
                 "error": str(error),
-                "observed_native_terminal": terminal_event(client),
             }
             recorder.finish(
                 active_episode, outcome["status"], outcome["reason"], outcome

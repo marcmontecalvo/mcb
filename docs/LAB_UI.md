@@ -76,9 +76,8 @@ activity and History pages).
 
 ### Catalog, configuration, and queue
 
-The dynamic catalog exposes nine families: gather, build, natural routes,
-courses, models, battery, companion checks, and the play-server families `arena`
-and `combat` (below). Forms come
+The dynamic catalog exposes seven families: gather, build, courses, battery,
+companion checks, and the play-server families `arena` and `combat` (below). Forms come
 from the server's `/api/schema`; preset choices use partial config files in
 `config/presets/`. Saved suites in `config/suites/` contain references and
 explicit overrides, not copies of the underlying configuration. Configure
@@ -266,27 +265,12 @@ an already running test worker does not reload it mid-batch.
 1. Use **Start lab** if the lab server is stopped. It waits for the existing
    server status to report protocol-ready `running`. Existing installation,
    properties and EULA checks apply.
-2. For course comparisons with Baritone, use **Prepare Baritone**, then
-   **Launch Baritone** with Prism already signed in. The client must have joined
-   the lab. The natural runner manages its own per-attempt client relaunches.
-3. Choose a run type, setups and stages, then **Start session**. Multiple setups
-   run sequentially, using the same selected seeds or routes. The server evaluator
-   remains responsible for outcomes.
+2. Fill in the companion job form (below), then **Start session**. This page only starts
+   companion jobs; courses, the battery and arena/combat runs start from the React
+   interface. The course, natural-terrain, Baritone and model-smoke forms were deleted
+   with the Python navigation engine.
 
-Supported first-draft combinations:
-
-| Run type | Setups | Selection |
-| --- | --- | --- |
-| Courses | MCB V8, Baritone | C2-C5, 1-20 distinct explicit seeds per batch |
-| C1 deterministic | MCB | C1 only, seed 0, one development attempt |
-| Natural terrain | Segmented MCB, V8, Baritone | Existing route JSON, seed, calm/night/both, 1-3 repetitions |
-| Model smoke | Enabled entries in `config/backends.json` | One C1 attempt per backend using its existing request cap |
-
-There is no Mineflayer adapter or simultaneous race mode yet. Existing scored
-model-smoke prerequisites still apply; the UI does not bypass qualification.
-Course MCB launches explicitly use development mode. Current source installation,
-course reset, client readiness and arena locks are enforced by the original
-runners. Natural runs require an existing snapshot for the selected world seed.
+Current source installation and arena locks are enforced by the original runners.
 Do not exceed the server's retained-body limit; the UI does not silently restart
 the lab to hide it.
 
@@ -307,60 +291,6 @@ ordinary task failures remain results and do not trigger automatic retries.
 
 ## Legacy dashboard: configuration and evidence
 
-### Natural-terrain development setup
-
-For the documented seed-1337 Phase 0 setup, choose **Natural terrain**, select
-**MCB segmented** (and Baritone when comparing), and use:
-
-| Field | Value |
-| --- | --- |
-| World seed | `1337` |
-| Existing route file | `results/natural/routes-1337.json` |
-| Conditions | Calm for an initial development run; Both for calm/night diagnostics |
-| Repetitions | `1` |
-| Awareness profile | `docs/evidence/2026-10-28-phase0/awareness-chunk-64.json` |
-| Movement profile | `docs/evidence/2026-10-28-phase0/movement-passing-families.json` |
-| Memory profile | Leave blank for runner defaults |
-| Server view distance | `4` chunks |
-| Terrain profile | `docs/evidence/2026-10-28-phase0/terrain-passing-families.json` |
-| MCB segmented control profile | `dev-pipelined-v1` |
-
-That table preserves the original Phase 0 setup. For the new native per-tick
-motor, select `dev-native-route-v1` (now the dashboard default for new sessions).
-It hands route segments to `mcb-body` instead of scheduling short Python control
-commands. It is a development profile, does not support swimming, and retains
-the runner's installed-source checks. Existing sessions keep their recorded
-control profile; reload the dashboard to see the new option.
-
-The profile inputs offer matching existing files as suggestions when focused or
-typed into. These are suggestions, not automatic selections. Use **Refresh
-configuration** after adding files. Discovery checks JSON files at the root and
-one directory level below `config`, `runtime`, `docs/evidence`, and the supported
-result directories (`natural`, `spatial`, `hills`, `background`, `awareness`). It
-validates profiles against their original schemas and does not recursively scan
-archived source trees. Files elsewhere inside the checkout can still be entered
-by their relative path.
-
-This movement profile enables diagonals, sprinting, shaped-block traversal,
-drops up to three blocks and gaps up to two blocks. Swimming stays disabled.
-The terrain profile enables bounded breaking/placing, bridging, support stacks
-and pillaring. These are development inputs retained with the Phase 0 evidence;
-do not edit them to configure a different experiment. Create a separate profile
-in `config` and refresh instead.
-
-Blank fields use runner defaults: legacy 8-block awareness; movement without
-sprinting, diagonals, shaped blocks, gaps or swimming and with a one-block drop
-limit; persistent memory with historical geometry and 128 MB active-map and
-persistence-queue budgets; and terrain edits with eight-break/eight-place budgets
-but no bridging or pillaring. Blank view distance keeps the server setting.
-Movement, memory, terrain and control selections apply to segmented MCB;
-awareness applies to MCB entrants. Baritone uses its own client awareness.
-
-For matched-awareness comparisons, also verify the Baritone client's render
-distance is at least four chunks. Choosing a profile does not establish parity
-or qualification. See [the navigation direction](NAVIGATION_DIRECTION_2026-10-28.md)
-for the current phase, known limitations and outstanding source-bound checks.
-
 ### Original files and session records
 
 The original files are authoritative:
@@ -370,13 +300,9 @@ The original files are authoritative:
 - `config/backends.json`: models, endpoint selection and budgets.
 - `config/initial_body_profile.json`, `config/navigation_body_profile.json`:
   existing body admission profiles.
-- `config/baselines.lock.json`: pinned Baritone artifact.
-- Existing awareness/movement/memory/terrain JSON files selected by path.
 
 Edit these originals in your editor. Refresh configuration to discover new
-choices. Profile/route fields also accept a path to another existing JSON file
-inside the checkout, so discovery does not restrict where agents store profiles.
-The UI stores file references, not a separate copy of bot configuration. Each
+choices. The UI stores file references, not a separate copy of bot configuration. Each
 batch rereads its inputs; editing a profile between batches changes the later
 batch. Original runners retain their own resolved configuration and provenance
 in evidence. The UI does not edit frozen historical artifacts.
@@ -426,7 +352,7 @@ exist are offered), **Gather** (`run-gather.py`, optional iron pickaxe) or
   dx/dz, rotation 0/90/180/270, `--margin` (0-16, default 1) and `--inspect`
   (the body stays until a file named `STOP` appears in the run folder, or Kill
   now). `--resume`, `--empty`, `--stage`, `--preview`, `--scaffolding` and
-  `--no-show-markers` (the in-game red route, green stance and yellow block markers
+  `--no-show-markers` (the in-game green stance and yellow block markers
   are on by default for builds; this starts them off; create or delete
   `<run folder>/MARKERS` to flip them while it runs) are command-line only. The worker writes what it started the run with to
   `launch.json` in the run folder.

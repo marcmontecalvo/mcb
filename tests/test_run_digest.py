@@ -13,6 +13,21 @@ STAMP = "20261119T133618892664Z"
 KEY = "build:house-large@-24,64,56#31415926"
 
 
+@pytest.mark.parametrize(
+    ("speed", "name"),
+    [
+        (0.0, "stopped"),
+        (0.0499, "stopped"),
+        (0.05, "slow"),
+        (0.19, "walk"),
+        (0.245, "sprint"),
+        (3.0, "sprint"),
+    ],
+)
+def test_speed_classes_by_blocks_per_tick(speed, name):
+    assert run_digest.speed_class(speed) == name
+
+
 def test_a_failed_build_digest_has_phases_stalls_progress_reason_and_commit(tmp_path):
     run = make_run(tmp_path, STAMP, result="fail")
 

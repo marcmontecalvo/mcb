@@ -28,22 +28,18 @@ SECTIONS = {
     "Obstacle courses": False,
     "Arenas and combat": False,  # play_runs.SECTION: the arena and play servers
     "Arena tools": True,  # play_runs.TOOLS_SECTION: build, stop, remove by hand
-    "Baritone comparison": True,
-    "AI model trials": True,
     "Regression checks": True,
     "Developer checks": True,
 }
 # What each section tests, in a line: the dashboard's first question.
 SECTION_TEXT = {
     "Skills": "One thing at a time: crafting, blocks, animals, chests.",
-    "Getting around": "Walking, climbing, wading and remembering the way.",
+    "Getting around": "Climbing and wading.",
     "Big jobs": "Long tasks from start to finish: tools, mining, building houses.",
-    "Obstacle courses": "Set courses to a goal, scored for comparison.",
+    "Obstacle courses": "A set course to a goal.",
     "Arenas and combat": "Matches on the arena server, PvE or PvP, with the bot "
     "and friends; or test weapons against mobs on the play server.",
     "Arena tools": "Build, stop or remove an arena by hand on the arena server.",
-    "Baritone comparison": "The same routes run by Baritone, for comparison.",
-    "AI model trials": "Language-model planners tried on set tasks.",
     "Regression checks": "Single checks from the qualification battery.",
     "Developer checks": "Body and protocol checks for developers.",
 }
@@ -58,7 +54,6 @@ def sections() -> list[dict]:
     ]
 
 
-_COURSE_GOAL = " Goal: reach the oak log, break it and pick it up."
 PLAIN = {
     "companion:crafting": (
         "Skills",
@@ -81,11 +76,6 @@ PLAIN = {
         "Puts items into containers, takes them out, and checks shulker boxes keep "
         "their items.",
     ),
-    "companion:hill-navigation": (
-        "Getting around",
-        "Climbing hills",
-        "Walks over a hilly test area to a goal.",
-    ),
     "companion:companion-wading": (
         "Getting around",
         "Wading through a pond",
@@ -95,11 +85,6 @@ PLAIN = {
         "Getting around",
         "Scaffold climb",
         "Builds a scaffold under itself to climb up.",
-    ),
-    "companion:spatial-navigation": (
-        "Getting around",
-        "Walking and remembering the map",
-        "Walks across the flat lab, saves its map, then reloads it.",
     ),
     "gather": (
         "Big jobs",
@@ -145,28 +130,8 @@ PLAIN = {
     "course:C1": (
         "Obstacle courses",
         "Course 1: Straight ahead",
-        "The log is 12 blocks straight in front." + _COURSE_GOAL,
-    ),
-    "course:C2": (
-        "Obstacle courses",
-        "Course 2: Find the log",
-        "Starts facing a random way; the log can be in any direction." + _COURSE_GOAL,
-    ),
-    "course:C3": (
-        "Obstacle courses",
-        "Course 3: Wall in the way",
-        "A wall two blocks tall blocks the path, so it has to go"
-        " around." + _COURSE_GOAL,
-    ),
-    "course:C4": (
-        "Obstacle courses",
-        "Course 4: Up and over",
-        "A raised ridge to climb up and back down." + _COURSE_GOAL,
-    ),
-    "course:C5": (
-        "Obstacle courses",
-        "Course 5: All of it",
-        "Random facing, a wall to go around and a ridge to climb." + _COURSE_GOAL,
+        "The log is 12 blocks straight in front. Goal: reach the oak log, break it "
+        "and pick it up.",
     ),
     "course:C1:reset": (
         "Developer checks",
@@ -182,11 +147,6 @@ PLAIN = {
         "Regression checks",
         "Full regression battery",
         "Runs every regression check below, one after another. Takes a long time.",
-    ),
-    "natural": (
-        "Developer checks",
-        "Natural terrain routes",
-        "Routes across a saved natural world. Needs a saved seed and route data.",
     ),
     "companion:natural-ops": (
         "Developer checks",
@@ -228,9 +188,6 @@ HOUSE_SEED = 31415926
 BASIC_FIELDS = {
     "build": ["run.build", "run.start", "run.seed", "run.supply", "repetitions"],
     "gather": ["run.start", "run.seed", "repetitions"],
-    "courses": ["seeds", "repetitions"],
-    "natural": ["seeds", "repetitions"],
-    "models": ["seeds", "repetitions"],
 }
 
 
@@ -281,28 +238,12 @@ def test_catalog():
             }
         },
     )
-    for course in ("C1", "C2", "C3", "C4", "C5"):
-        add(
-            f"course:{course}",
-            f"{course} · MCB",
-            "courses",
-            {
-                "run": {
-                    "course": course,
-                    "development": course == "C1",
-                    **({} if course == "C1" else {"seeds": [0]}),
-                }
-            },
-        )
-        if course != "C1":
-            add(
-                f"course:{course}:baritone",
-                f"{course} · Baritone",
-                "courses",
-                {
-                    "run": {"course": course, "entrant": "baritone", "seeds": [0]},
-                },
-            )
+    add(
+        "course:C1",
+        "C1 · MCB",
+        "courses",
+        {"run": {"course": "C1", "development": True}},
+    )
     add(
         "course:C1:reset",
         "C1 reset qualification",
@@ -319,27 +260,6 @@ def test_catalog():
             "run": {"course": "C1", "operation": "episodes"},
         },
     )
-    add(
-        "natural",
-        "Natural routes",
-        "natural",
-        {"run": {"entrants": ["segmented_goal"]}},
-        "Choose a saved seed and supply route_data before launching.",
-    )
-    backends = read_json(ROOT / "config/backends.json")["backends"]
-    for backend in backends:
-        if backend.get("enabled"):
-            add(
-                f"model:{backend['name']}",
-                f"Model · {backend['name']}",
-                "models",
-                {
-                    "model": {
-                        "backend": backend["name"],
-                        "request_limit": backend["request_limit"],
-                    },
-                },
-            )
     add(
         "battery",
         "Full regression battery",
@@ -381,30 +301,13 @@ def test_catalog():
         if row["family"] == "companion":
             locked += ["run.check"]
         elif row["family"] == "courses":
-            locked += ["run.course", "run.entrant", "run.operation"]
-        elif row["family"] == "models":
-            locked += ["model.backend"]
+            locked += ["run.course", "run.operation"]
         elif row["id"].startswith("battery:"):
             locked += ["run.checks"]
         row["locked_fields"] = locked
         family, test_id = row["family"], row["id"]
         if test_id in PLAIN:
             row["section"], row["label"], row["description"] = PLAIN[test_id]
-        elif test_id.endswith(":baritone"):
-            course = row["label"].split(" ")[0]
-            row["section"] = "Baritone comparison"
-            row["label"] = f"{PLAIN['course:' + course][1]} (Baritone)"
-            row["description"] = (
-                "Baritone, a different bot, runs the same course for comparison."
-                " Needs the Baritone client running."
-            )
-        elif family == "models":
-            name = row["label"].split(" · ")[1]
-            row["section"], row["label"] = "AI model trials", f"AI model: {name}"
-            row["description"] = (
-                f"The {name} language model drives the bot through Course 1."
-                " Needs that model set up and qualified."
-            )
         elif family == "battery":
             row["section"] = "Regression checks"
             row["label"] = row["label"].replace("Battery · ", "Regression: ")
@@ -461,14 +364,7 @@ def presets():
         supported = []
         for family in TESTS:
             try:
-                resolve_config(
-                    family,
-                    base=value,
-                    root=ROOT,
-                    defaults={"run": {"entrants": ["segmented_goal"]}}
-                    if family == "natural"
-                    else None,
-                )
+                resolve_config(family, base=value, root=ROOT)
                 supported.append(family)
             except ValueError:
                 continue
@@ -538,12 +434,7 @@ def resolve_entries(entries):
             raise ValueError("Catalog test is no longer available")
         test = tests[entry["test_id"]]
         family = test["family"]
-        if entry["seeds"] is not None and family not in {
-            "gather",
-            "build",
-            "courses",
-            "natural",
-        }:
+        if entry["seeds"] is not None and family not in {"gather", "build"}:
             raise ValueError("This test does not accept a seed matrix")
         # Defaults are the lowest layer. Presets must beat catalog defaults, and
         # explicit edits beat both; do not save a UI-owned full-config mirror.
@@ -556,12 +447,7 @@ def resolve_entries(entries):
                     raise ValueError(f"Expanded queue exceeds {MAX_JOBS} jobs")
                 config = copy.deepcopy(base)
                 if seed is not None:
-                    if family == "courses" and config["run"]["operation"] == "execute":
-                        config["run"]["seeds"] = [seed]
-                    else:
-                        config["run"]["seed"] = seed
-                    if family == "courses" and config["run"]["operation"] != "execute":
-                        config["run"]["seeds"] = None
+                    config["run"]["seed"] = seed
                 if family == "battery" and not config["run"]["output"]:
                     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
                     config["run"]["output"] = (
@@ -569,15 +455,6 @@ def resolve_entries(entries):
                     )
                 config = prepare_config(resolve_config(family, base=config, root=ROOT))
                 validate_launch(config)
-                if family == "natural":
-                    from mclab.natural import _validate_run
-
-                    _validate_run(
-                        config["run"]["seed"],
-                        config["run"]["route_data"],
-                        config["run"]["entrants"],
-                        config["run"]["conditions"],
-                    )
                 planned = runs.plan({"kind": family, "run_config": config})
                 if len(jobs) + len(planned) > MAX_JOBS:
                     raise ValueError(f"Expanded queue exceeds {MAX_JOBS} jobs")

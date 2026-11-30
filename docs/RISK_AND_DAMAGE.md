@@ -19,14 +19,11 @@ Damage is a cost, not a wall. Avoiding it is good, but not at any price:
 
 ## What exists now
 
-- `companion_body.KEEP_HEALTH = 6` (three hearts). `hurt_drop()` returns the longest
-  drop that keeps at least that much: a fall of h blocks costs h-3 HP, capped at
-  `HURT_DROP_MAX = 12` (Python `movement_policy`, Java `RouteMotor`).
-- `allowing_hurt_drops()` raises `max_drop` for one goto. The build runner uses it
-  only as a last resort in `_Runner._stance`, after the normal stance search, a
-  scaffold tower and the unwedge retry fail (run 20261117T144843447702Z: shut out on
-  an eave 6 above the ground). Ordinary routes keep `max_drop = 3`.
-- Even then a drop that hurts is priced: `RoutePlanner.hurt(h)` adds
+- The Java navigator decides every drop by health (`FallDamage`, `mcb-core/nav/API.md`):
+  it takes a drop that leaves at least the health floor, waits and eats first when it is
+  too hurt (`walk_healing`), and refuses one no full bar survives. A caller can only
+  forbid damage for one walk (`no_fall_damage`); `Walk.damage` says what a walk cost.
+- A drop that hurts is priced: `RoutePlanner.hurt(h)` adds
   `HURT_TICKS_PER_POINT = 40` ticks per HP lost (a 6-block drop is about a 26-block
   walk), so stairs or a short way round still beat jumping off the roof. Checked by
   "takes the stairs over a drop that hurts" in `RoutePlannerTest`.
@@ -39,15 +36,13 @@ Damage is a cost, not a wall. Avoiding it is good, but not at any price:
   the chests once. With none stored it records `refill source=no_food_stored` and
   builds on.
 - Items are used from anywhere in the inventory: a step that needs an item outside the
-  hotbar has the control loop move it into a hotbar slot first
-  (`control_loop.ready`), and the Java step motor does the same. Nothing is kept on
+  hotbar has the Java step motor move it into a hotbar slot first. Nothing is kept on
   the hotbar ahead of time.
 
 ## What is missing (for the movement / combat work)
 
-1. **Damage as a route cost, not a gate.** The price per HP is fixed (40 ticks) and only
-   applies when `max_drop` is raised. It should rise as health falls (cheap at full
-   health, prohibitive near the floor) and replace the hard `max_drop` gate.
+1. **Damage as a rising route cost.** The price per HP is fixed (40 ticks). It should rise
+   as health falls (cheap at full health, prohibitive near the floor).
 2. **Exposure as a cost.** Time spent standing still or edit-building (pillar, bridge,
    step cuts) should carry a risk price that grows at night, in the open, and with
    hostiles in view. That is what makes "run down and take the hit" win over "creep

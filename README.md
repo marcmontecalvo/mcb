@@ -13,8 +13,8 @@ qualification separately from code availability. Provider adapters are implement
 real provider probes and scoped C1 model trials are recorded. G4 remains open;
 no learned policy or external baseline has been live-qualified.
 **G0–G3 passed for initial C1; the final configuration completed 10/10 scored attempts.**
-The frozen deterministic C2–C5 navigation cohort passed **80/80**. Optional tandem
-model coordination is locally tested, with no live tandem performance claim.
+The frozen deterministic C2–C5 navigation cohort passed **80/80** (history: the
+Python controller that ran it is deleted).
 Earlier failed configurations remain in the report, grouped by timing/source profile.
 See [setup status](docs/SETUP_STATUS.md) and
 [implementation decisions](docs/DECISIONS.md).
@@ -80,29 +80,16 @@ findings; its source hashes are out of date. Verify installed identity against
 Development terrain sensing supports configurable visible, chunk and `sections`
 (whole loaded sections, the current development preset) awareness modes, separate
 entity settings, and native boundary checks. See
-[awareness modes](docs/AWARENESS_MODES.md) for configuration and natural-run usage.
+[awareness modes](docs/AWARENESS_MODES.md) for configuration.
 
-The development segmented controller adds [durable spatial recall](docs/SPATIAL_NAVIGATION.md)
-and [bounded hill excavation/foothold placement](docs/HILL_NAVIGATION.md).
-These capabilities have separate development evidence; the full movement sprint
-and fresh natural-terrain comparison remain in progress.
-Legacy scored profiles retain their frozen sensor contract.
-
-Terrain work now uses [four-move forecasts](docs/ROLLING_TERRAIN_PLANNING.md),
-including downstream cuts, placements and resource reservations. The full sprint
-checklist is [SPRINT_ACCEPTANCE.json](docs/SPRINT_ACCEPTANCE.json). New server
-changes require source-bound requalification before legacy scored admission.
-
-The development path now includes background map admission/search, segment
-prefetch, compressed map sections, retention/history/byte-budget controls and
-compact section-palette transport. Its measured performance and unfinished sprint
-requirements are reported separately from historical qualification.
-
-Segmented navigation now plans in the Java body for position and interaction
-goals, survival weights and terrain forecasts; Python coordinates admitted map
-snapshots and checks execution. The Python search code is retained for offline
-comparison only. The changed body is development code and requires independent
-review and source-bound requalification before scored use.
+Bots walk with the Java `goto` op (`src/mclab/body_walk.py`): the planner, the
+motors and the recovery all run in the `mcb-body` mod. The Python planner, control
+loop and motors are deleted, and with them the hill, spatial and natural-terrain
+comparison runs; [the deletion plan](docs/migration/py_nav_delete_plan.md) records
+what went. The earlier sprint checklist is
+[SPRINT_ACCEPTANCE.json](docs/SPRINT_ACCEPTANCE.json), with the entries that only
+the deleted code could meet marked historical. Python keeps compressed map sections
+with retention, history and byte-budget controls for the gather and build jobs.
 
 Run from this directory in PowerShell with Git and uv installed:
 
@@ -308,29 +295,19 @@ physics. Its reset qualification is in `docs/NAVIGATION_QUALIFICATION.json`;
 execution results and raw audits are in `docs/G5_NAVIGATION_PROOF.json`.
 The frozen v8 baseline passed 20/20 distinct development layouts per course
 (80/80 total), with complete raw audits. This is deterministic navigation evidence;
-model comparisons, learned policies and holdouts remain separate.
-The motor uses local observed-map memory, committed routes, fresh support checks
-and level-path lookahead. It plans clear mining viewpoints and approaches
-observed drops over known support. It is a deterministic baseline. Cyclic garbage
-collection is scheduled between episodes, with the policy recorded per run.
-The bridge reuses an authenticated HTTP connection during polling; transport
-failures invalidate attempts without retrying potentially admitted commands.
+model comparisons, learned policies and holdouts remain separate. The controller
+that ran it is deleted, so C2–C5 can no longer be scored: the courses, their
+generators and the reset qualification remain, and the 80/80 result is history.
 
-With the server reporting `running`, run one development batch at a time:
+With the server reporting `running`, qualify one course's resets at a time:
 
 ```powershell
-uv run --locked python -c "from mclab.navigation_runner import execute; r=execute('C2',list(range(5,25)),scored=True); print(r['status'],r['successes'],r['attempted_episodes'],r['recording'])"
-uv run --locked python -m mclab.navigationproof --help
+uv run --locked python -c "from mclab.navigation_runner import qualify_resets; r=qualify_resets('C2',101,count=5); print(r['status'],r['recording'])"
 ```
 
-Use C2, C3, C4 or C5. Seeds 5–24 are the paired development set, not holdouts.
-Smoke seeds are 101–105. Restart before exceeding 32 retained body identities;
-a five-attempt smoke plus a twenty-attempt batch uses 27 including cleanup.
-Each batch restores C1 and saves a `summary.json`, JSONL and SQLite ledger.
-Pass completed summary paths to the audit command with `--output`; invalid
-evidence exits nonzero. A valid smoke is not a gate pass. G5 requires at least
-18/20 per course under one frozen controller, execution stack and course inputs.
-No audit command changes the gate ledger automatically.
+Use C2, C3, C4 or C5, or the `courses` run with operation `reset` (`mclab run`).
+Restart before exceeding 32 retained body identities. Each run restores C1 and
+saves a `summary.json`, JSONL and SQLite ledger.
 
 ## C1 execution and later experiments
 
@@ -376,24 +353,14 @@ That option is recorded in provenance; no reasoning text is interpreted as a
 legal action. See [the Atom probe evidence](docs/G4_ATOM_PROBE.json) for live
 readiness, the bounded choice smoke checks and retained failed attempts.
 
-Live local tactical integration is available as a separately recorded development
-experiment:
-
-```powershell
-uv run --env-file .env --locked mclab models live-smoke --backend atom-qwen-chat --count 1 --request-limit 40
-```
-
-The final compact-JSON configuration completed three consecutive C1 seed0 runs;
-all five historical live attempts remain in the report. Inference is asynchronous
-and every motor action is revalidated against current observations. This visible
-target behavior baseline does not establish learned control or later-course skill.
-See [live integration and results](docs/G4_LIVE_INTEGRATION.md). G4 remains open.
+The live C1 model trials (`models live-smoke`) and the tandem experiment ran on the
+deleted Python controller and are gone with it; their
+[results](docs/G4_LIVE_INTEGRATION.md) remain as history. G4 remains open.
 
 OpenRouter Jev uses `OPENROUTER_API_KEY` in the same ignored `.env`. The pinned
 `typesafe/jev-1.14` SystemOne route passed its probes and one live C1 attempt.
 Probe only that route with `mclab models probe --backend openrouter-jev` under the
-same `uv run --env-file .env --locked` prefix. Its configured 40-call cap and $1
-cost ceiling are checked before any live batch. See [Jev evidence](docs/G4_JEV_PROOF.json)
+same `uv run --env-file .env --locked` prefix. See [Jev evidence](docs/G4_JEV_PROOF.json)
 for the 23-call initial experiment and provider-reported charges.
 
 Upcoming model comparisons and deferred vision work are tracked in the
@@ -410,13 +377,9 @@ states can be exported with `experiments export-screening --recording <JSONL>
 --output <JSON>`. Their valid-action labels require independent review, and they
 are not synchronized human demonstrations or training-ready data.
 
-The Baritone 26.3 artifact/API is pinned in `config/baselines.lock.json`; a client
-bridge (`client-bridge/`, `mclab baritone prepare|launch|status|goto|cancel`) runs
-Baritone in a Prism-authenticated client; it joined the lab and passed a live
-goto/cancel probe. Server-scored reference runs went 80/80 on C2–C5 at 2–4x fewer
-ticks than V8; see [Baritone reference](docs/BARITONE_REFERENCE.md).
-On natural terrain (seed 1337, five rugged routes, calm and night-with-mobs),
-Baritone reached 10/10 goals and a V8 goal mode 0/10; see
+The Baritone client bridge, the natural-terrain comparison and the Python V8
+controller they compared are deleted; their results stay as history in
+[Baritone reference](docs/BARITONE_REFERENCE.md) and
 [natural-terrain comparison](docs/NATURAL_TERRAIN_COMPARISON.md).
 
 The broader [synthetic tactical screen](docs/G4_SCREENING.md) contains 48 reviewed
@@ -435,8 +398,7 @@ and model caches remain ignored local artifacts.
 C2–C5 now each have 25 distinct development layouts; C3–C5 each have 25 different
 physical geometries. C2 variation also includes initial facing. The qualified C1
 output is unchanged; twenty seed-0 resets per navigation course and the frozen
-80/80 deterministic navigation cohort are recorded. Later-course model selection
-and tandem gameplay remain unqualified. Preserve the earlier frozen plan and
+80/80 deterministic navigation cohort are recorded. Preserve the earlier frozen plan and
 reproduce the development inventory with:
 
 ```powershell
@@ -447,52 +409,3 @@ The reference recorder reads the actual latest client button state received by
 the server, plus view and body state. It records client/server timing uncertainty;
 these are not training-ready, precisely aligned client-timestamped demonstrations.
 See [bridge protocol](docs/BRIDGE_PROTOCOL.md) for lifecycle and observation details.
-
-## Optional tandem model experiments
-
-Tandem planning/tactical models are a hypothesis to compare with single-model
-execution, not an assumed winning architecture. The existing C1 live-smoke path
-stays single-model unless a planner is explicitly supplied. Either role can use
-any compatible configured backend; no model is automatically assigned a role.
-
-The first tandem adapter uses Choice to select a declared strategy and passes
-versioned strategy context to the tactical model. It is not an unrestricted
-structured-plan brain. Save an explicit experimental profile, for example at
-`results/experiments/c1_planner_profile.json`:
-
-```json
-{
-  "instructions": "Choose a collection strategy from the permitted observations.",
-  "candidates": {
-    "search": "Search safely for an oak log, then work toward collecting it.",
-    "observed_item": "Prioritize collecting a currently observed oak log item."
-  },
-  "planner_interval_s": 5.0,
-  "plan_ttl_ticks": 200,
-  "planner_failure": "fail_attempt"
-}
-```
-
-Replace the uppercase backend names with entries from `config/backends.json`.
-These commands send new provider requests and require the existing native server
-and source-bound C1 readiness checks:
-
-```powershell
-# Single model, retaining the existing motor/action profile.
-uv run --env-file .env --locked mclab models live-smoke --backend TACTICAL_BACKEND --count 1 --request-limit 30
-# Optional second model, with independently bounded requests.
-uv run --env-file .env --locked mclab models live-smoke --backend TACTICAL_BACKEND --planner-backend PLANNER_BACKEND --planner-profile results/experiments/c1_planner_profile.json --planner-request-limit 4 --count 1 --request-limit 30
-```
-
-The two asynchronous lanes have separate backend instances, deadlines and budgets;
-slow planning does not block tactical calls or the motor. Plan changes, replanning
-and expiry invalidate obsolete tactical replies. Both roles are closed and their
-requests/provenance retained during teardown failures. Remote per-role caps and
-their combined conservative cost budget are validated before touching the arena.
-`continue_without_plan` is an optional, explicitly recorded degraded failure policy;
-the default fails the attempt when the planner fails. Reports distinguish the
-roles, single/tandem mode and degraded outcomes.
-
-Fake-provider integration tests verify these contracts. Two-model live gameplay,
-general structured plans, interruption/resumption policies and combat still need
-their own tests; see [candidate architecture](docs/HYBRID_ARCHITECTURE.md).

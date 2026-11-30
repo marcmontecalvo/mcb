@@ -374,9 +374,7 @@ class Bridge:
         if position is None:
             position = self.http("/lab/state")["fixture"]
         self.body_name = name or new_body_name()
-        request = self._send("spawn", name=self.body_name, position=position, **fields)
-        self.planner_map_epoch = getattr(self, "planner_map_epoch", 0) + 1
-        return request
+        return self._send("spawn", name=self.body_name, position=position, **fields)
 
     def _natural_carpet(self, **fields) -> dict:
         awareness = fields.pop("awareness", None)
@@ -504,17 +502,11 @@ class Bridge:
         )
 
     def close(self):
-        coordinator = getattr(self, "planner_map_coordinator", None)
-        self.planner_map_coordinator = None
-        try:
-            if coordinator is not None:
-                coordinator.close()
-        finally:
-            self.silence.close()
-            self._connection.close()
-            if self._lab_connection is not None:
-                self._lab_connection.close()
-            self.stream.close()
+        self.silence.close()
+        self._connection.close()
+        if self._lab_connection is not None:
+            self._lab_connection.close()
+        self.stream.close()
 
 
 def _legacy_awareness() -> dict:

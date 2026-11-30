@@ -1,11 +1,10 @@
 import json
 import sqlite3
-from contextlib import nullcontext
 
 import pytest
 
 from mclab import navigation_runner as runner
-from mclab.paths import MOD_SOURCES, digest, write_json
+from mclab.paths import MOD_SOURCES, write_json
 from mclab.recorder import EpisodeRecorder
 
 
@@ -38,7 +37,6 @@ def reset_data(value, generation=1):
 
 @pytest.fixture
 def environment(tmp_path, monkeypatch):
-    monkeypatch.setattr(runner.gc, "collect", lambda: 0)
     monkeypatch.setattr(runner, "ROOT", tmp_path)
     monkeypatch.setattr(runner, "SERVER", tmp_path / "server")
     monkeypatch.setattr(runner, "source_hash", lambda: "mod-current")
@@ -53,10 +51,7 @@ def environment(tmp_path, monkeypatch):
         "sensor_profile": "local-visibility-v1",
     }
     monkeypatch.setattr(
-        runner.gates,
-        "require_navigation_profile",
-        lambda *_args, **_kwargs: profile,
-        raising=False,
+        runner.gates, "require_navigation_profile", lambda *_args: profile
     )
     monkeypatch.setattr(
         runner.gates,
@@ -70,13 +65,13 @@ def environment(tmp_path, monkeypatch):
         tmp_path / "server/world/datapacks/mclab/evaluator/active.json", spec("C1")
     )
     for name in (
-        "src/mclab/navigation.py",
+        "src/mclab/test.py",
         *(s if s.endswith(".gradle") else f"{s}/test.java" for s in MOD_SOURCES),
     ):
         path = tmp_path / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("test source")
-    state = {"clients": [], "wrong_hash": False, "controllers": []}
+    state = {"clients": [], "wrong_hash": False, "interrupt": False, "skip": 0}
 
     class Client:
         def __init__(self, output):
@@ -110,10 +105,10 @@ def environment(tmp_path, monkeypatch):
             return request
 
         def acknowledge(self, request, kind, **_kwargs):
-            if kind == "course_started":
-                assert not runner.gc.isenabled()
             if kind == "course_reset_complete":
-                self.generation += 1
+                if state["interrupt"] and "course_spec" in request:
+                    raise KeyboardInterrupt()
+                self.generation += 1 + state["skip"]
                 value = request.get("course_spec", spec("C1"))
                 data = reset_data(value, self.generation)
                 if state["wrong_hash"] and value["course_id"] != "C1":
@@ -126,38 +121,32 @@ def environment(tmp_path, monkeypatch):
             assert predicate({"state": "idle" if op == "despawn" else "running"})
 
     monkeypatch.setattr(runner, "RecordedBridge", Client)
-    monkeypatch.setattr(runner, "_new_controller", lambda: object())
-
-    def drive(client, controller, wall_timeout):
-        assert not runner.gc.isenabled()
-        state["controllers"].append(controller)
-        assert wall_timeout == 75
-        return {
-            "data": {"status": "success", "reason": "causal_target_break_drop_pickup"}
-        }
-
-    monkeypatch.setattr(runner, "drive", drive)
-    return tmp_path, state, profile
+    return tmp_path, state
 
 
 @pytest.mark.parametrize(
-    "course,seeds",
-    [("C1", [0]), ("C2", []), ("C2", [True]), ("C2", [-1]), ("C2", [1] * 21)],
+    "course,seed,count",
+    [
+        ("C1", 0, 1),
+        ("C2", True, 1),
+        ("C2", -1, 1),
+        ("C2", 2**31, 1),
+        ("C2", 0, True),
+        ("C2", 0, 0),
+        ("C2", 0, 21),
+    ],
 )
-def test_invalid_navigation_requests_fail_before_world_access(course, seeds):
+def test_invalid_reset_requests_fail_before_world_access(
+    environment, course, seed, count
+):
+    _root, state = environment
     with pytest.raises(ValueError):
-        runner.execute(course, seeds)
-
-
-def test_reset_count_and_execution_seed_duplicates_rejected():
-    with pytest.raises(ValueError):
-        runner.qualify_resets("C2", count=True)
-    with pytest.raises(ValueError):
-        runner.execute("C2", [1, 1])
+        runner.qualify_resets(course, seed, count)
+    assert not state["clients"]
 
 
 def test_new_run_recovers_legacy_and_previous_navigation_pending_attempts(environment):
-    root, _state, _profile = environment
+    root, _state = environment
     paths = [
         root / "results/episodes.sqlite3",
         root / "results/navigation/previous/episodes.sqlite3",
@@ -168,9 +157,8 @@ def test_new_run_recovers_legacy_and_previous_navigation_pending_attempts(enviro
         previous.begin_run(identity, {})
         previous.begin(identity, 1, identity, "body", "events.jsonl")
         previous.close()
-    result = runner.execute("C2", [0])
+    result = runner.qualify_resets("C2", count=1)
     assert result["recovered_interrupted"] == 2
-    assert result["python_gc_policy"] == "cyclic_collection_between_episodes_v1"
     assert root / result["episode_database"] not in paths
     for path in paths:
         with sqlite3.connect(path) as db:
@@ -179,78 +167,35 @@ def test_new_run_recovers_legacy_and_previous_navigation_pending_attempts(enviro
             )
 
 
-@pytest.mark.parametrize("enabled", [True, False])
-@pytest.mark.parametrize("error", [None, RuntimeError, KeyboardInterrupt])
-def test_motor_gc_policy_restores_callers_state_even_on_failure(enabled, error):
-    original = runner.gc.isenabled()
-    (runner.gc.enable if enabled else runner.gc.disable)()
-    try:
-        expectation = nullcontext() if error is None else pytest.raises(error)
-        with expectation, runner._motor_gc_policy():
-            assert not runner.gc.isenabled()
-            if error is not None:
-                raise error("simulated motor interruption")
-        assert runner.gc.isenabled() is enabled
-    finally:
-        (runner.gc.enable if original else runner.gc.disable)()
-
-
-def test_next_identity_releases_only_flushed_transient_history(
-    environment, monkeypatch
-):
-    _root, _state, _profile = environment
-    seen = []
-
-    def drive(client, _controller, wall_timeout):
-        assert client.events == [] and client.samples == []
-        seen.append(client.episode_id)
-        client.events.append({"recorded_event": client.episode_id})
-        client.samples.append({"recorded_sample": client.episode_id})
-        return {"data": {"status": "success", "reason": "test"}}
-
-    monkeypatch.setattr(runner, "drive", drive)
-    result = runner.execute("C2", [0, 1])
-    assert result["successes"] == 2 and len(set(seen)) == 2
-
-
-def test_failed_flush_cannot_drop_history_or_advance_identity(environment, monkeypatch):
-    client = runner.RecordedBridge(None)
-    client.episode_id, client.body_id = "old-episode", "old-body"
-    client.events.append({"critical": True})
-    client.samples.append({"tick": 123})
-
-    def fail_flush():
-        raise OSError("simulated flush failure")
-
-    monkeypatch.setattr(client, "flush_recording", fail_flush)
-    with pytest.raises(OSError, match="flush failure"):
-        runner._new_identity(client)
-    assert client.events == [{"critical": True}] and client.samples == [{"tick": 123}]
-    assert (client.episode_id, client.body_id) == ("old-episode", "old-body")
-
-
-def test_wrong_reset_hash_never_starts_controller(environment):
-    root, state, _ = environment
+def test_wrong_reset_hash_is_recorded_invalid_then_restored(environment):
+    root, state = environment
     state["wrong_hash"] = True
-    result = runner.execute("C2", [0])
+    result = runner.qualify_resets("C2", count=1)
     assert result["status"] == "invalid"
     assert result["episodes"][0]["status"] == "invalid"
-    assert not state["controllers"]
     assert result["cleanup"]["status"] == "restored_initial_C1"
     with sqlite3.connect(root / result["episode_database"]) as db:
         assert db.execute("SELECT status FROM episodes").fetchall() == [("invalid",)]
 
 
-def test_fresh_controller_and_identities_for_each_episode_and_restore(environment):
-    root, state, _ = environment
-    result = runner.execute("C2", [0, 1])
-    assert result["status"] == "completed_navigation_execution"
-    assert result["successes"] == 2 and result["scored"] is False
-    assert state["controllers"][0] is not state["controllers"][1]
+def test_a_skipped_reset_generation_is_invalid(environment):
+    _root, state = environment
+    state["skip"] = 1
+    result = runner.qualify_resets("C2", count=2)
+    assert result["status"] == "invalid"
+    assert "generation mismatch" in result["error"]
+    assert [e["status"] for e in result["episodes"]] == ["success", "invalid"]
+
+
+def test_fresh_identities_for_each_reset_and_restore(environment):
+    root, state = environment
+    result = runner.qualify_resets("C2", seed=3, count=2)
+    assert result["status"] == "passed_development_reset"
+    assert result["successes"] == 2
     resets = [r for r in state["clients"][0].requests if r["op"] == "course_reset"]
     assert len({r["episode_id"] for r in resets}) == 3
     assert len({r["body_id"] for r in resets}) == 3
-    assert [r["course_spec"]["seed"] for r in resets[:2]] == [0, 1]
+    assert [r["course_spec"]["seed"] for r in resets[:2]] == [3, 3]
     assert "course_spec" not in resets[2]
     assert resets[2]["profile_id"] == "initial-c1-survival-v1"
     with sqlite3.connect(root / result["episode_database"]) as db:
@@ -261,23 +206,18 @@ def test_fresh_controller_and_identities_for_each_episode_and_restore(environmen
 
 
 def test_twenty_matching_resets_do_not_begin_gameplay(environment):
-    _, state, _ = environment
+    _, state = environment
     result = runner.qualify_resets("C3", seed=4, count=20)
     assert result["status"] == "passed_development_reset"
-    assert len(result["resets"]) == 20 and result["scored"] is False
+    assert len(result["resets"]) == 20
     assert not any(r["op"] == "course_begin" for r in state["clients"][0].requests)
-    assert not state["controllers"]
 
 
-def test_interrupted_attempt_is_persisted_then_restored(environment, monkeypatch):
-    root, state, _ = environment
-
-    def interrupt(*_args, **_kwargs):
-        raise KeyboardInterrupt()
-
-    monkeypatch.setattr(runner, "drive", interrupt)
+def test_interrupted_attempt_is_persisted_then_restored(environment):
+    root, state = environment
+    state["interrupt"] = True
     with pytest.raises(KeyboardInterrupt):
-        runner.execute("C2", [0])
+        runner.qualify_resets("C2", count=1)
     summary = json.loads(
         next((root / "results/navigation").glob("*/summary.json")).read_text()
     )
@@ -286,25 +226,6 @@ def test_interrupted_attempt_is_persisted_then_restored(environment, monkeypatch
     assert summary["status"] == "interrupted"
     assert summary["cleanup"]["status"] == "restored_initial_C1"
     assert state["clients"][0].requests[-1]["op"] == "despawn"
-
-
-def test_scored_execution_rejects_stale_qualification_before_transport(environment):
-    root, state, profile = environment
-    write_json(
-        root / "docs/NAVIGATION_QUALIFICATION.json",
-        {
-            "courses": {
-                "C2": {
-                    "status": "passed",
-                    "profile_hash": digest(profile),
-                    "mod_source_hash": "old-mod",
-                }
-            }
-        },
-    )
-    with pytest.raises(ValueError, match="reset qualification"):
-        runner.execute("C2", [0], scored=True)
-    assert not state["clients"]
 
 
 def test_reset_position_and_heading_are_checked_without_trusting_hash():

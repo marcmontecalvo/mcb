@@ -3,8 +3,7 @@
 Baritone FollowProcess, reduced: the goal is the player's feet cell within the
 controller's radius, moved once the player is RETARGET_BLOCKS from it. The player
 is found among the entities the body can see (no x-ray); out of sight, the bot
-keeps heading for where they were last seen. The native driver calls ``update``
-with every observation of a walk whose controller carries ``follow``.
+keeps heading for where they were last seen (``companion_session.follow``).
 """
 
 import math

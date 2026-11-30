@@ -245,19 +245,7 @@ function App() {
     update((e) => {
       let overrides = setPath(e.overrides || {}, path, value);
       const base = configOf(e);
-      if (
-        path.join(".") === "model.backend" ||
-        path.join(".") === "model.planner_backend"
-      ) {
-        const model = overrides.model;
-        if (model && typeof model === "object" && !Array.isArray(model)) {
-          model.model = null;
-          model.deadline_s = null;
-          model.planner_model = null;
-          model.prompt_identity = null;
-          model.planner_prompt_identity = null;
-        }
-      } else if (path.join(".") === "run.game") {
+      if (path.join(".") === "run.game") {
         overrides = applyArenaGameDefaults(overrides, value, base);
       } else if (path.join(".") === "run.arena" && typeof value === "string") {
         const arenaNode = schema ? schemaAt(schema, ["run", "arena"]) : undefined;
@@ -705,7 +693,7 @@ function App() {
                               skip={basic}
                             />
                             {showAdvanced &&
-                              ["body", "planner", "model"].map((key) => (
+                              ["body", "planner"].map((key) => (
                                 <Fields
                                   key={selected + key}
                                   schema={schema.properties?.[key] || {}}

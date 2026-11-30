@@ -3,8 +3,8 @@ from dataclasses import asdict
 
 import pytest
 
-from mclab.companion_body import DIG_TERRAIN, NATURAL_MOVEMENT
 from mclab.gather_options import GatherOptions
+from mclab.memory_policy import MemoryPolicy
 from mclab.run_config import config_schema, policies, resolve_config
 
 
@@ -12,27 +12,52 @@ def test_defaults_are_effective_companion_policies_and_json_safe():
     config = resolve_config("gather")
     assert config["run"]["gather"] == asdict(GatherOptions())
     actual = policies(config)
-    assert actual["movement_policy"] == NATURAL_MOVEMENT
-    assert actual["terrain_policy"] == DIG_TERRAIN
+    assert set(actual) == {"awareness", "memory_policy"}
+    assert actual["memory_policy"] == MemoryPolicy()
     assert actual["awareness"].preset == "sections"
     assert json.loads(json.dumps(config)) == config
+
+
+@pytest.mark.parametrize("test", ["gather", "build"])
+def test_no_run_setting_switches_a_movement_ability(test):
+    assert set(resolve_config(test)["planner"]) == {"memory"}
+    planner = config_schema()["properties"]["planner"]["properties"]
+    assert set(planner) == {"memory"}
+    for gone in ("movement", "terrain"):
+        with pytest.raises(ValueError, match="Unknown field"):
+            resolve_config(test, overrides={"planner": {gone: {}}})
+
+
+@pytest.mark.parametrize("layer", ["base", "defaults", "overrides"])
+def test_a_config_of_the_old_schema_is_refused_by_its_version(layer):
+    # It also carries sections this schema no longer has: the version is the reason
+    # to show, not whichever field happens to be unknown first.
+    old = {"schema_version": 1, "planner": {"movement": {"max_gap": 1}}}
+    with pytest.raises(ValueError, match="schema version"):
+        resolve_config("gather", **{layer: old})
+    assert resolve_config("gather")["schema_version"] == 2
 
 
 def test_base_preset_overrides_precedence(tmp_path):
     directory = tmp_path / "config" / "presets"
     directory.mkdir(parents=True)
     (directory / "test.json").write_text(
-        json.dumps({"run": {"seed": 2}, "planner": {"movement": {"max_gap": 1}}})
+        json.dumps(
+            {"run": {"seed": 2}, "planner": {"memory": {"active_map_budget_mb": 64}}}
+        )
     )
     config = resolve_config(
         "build",
         root=tmp_path,
         preset="test",
         base={"run": {"seed": 1}},
-        overrides={"run": {"seed": 3}, "planner": {"movement": {"max_gap": 0}}},
+        overrides={
+            "run": {"seed": 3},
+            "planner": {"memory": {"active_map_budget_mb": 32}},
+        },
     )
     assert config["run"]["seed"] == 3
-    assert policies(config)["movement_policy"].max_gap == 0
+    assert policies(config)["memory_policy"].active_map_budget_mb == 32
     assert (
         resolve_config(
             "build", root=tmp_path, preset="test", base={"run": {"seed": 1}}
@@ -48,10 +73,10 @@ def test_base_preset_overrides_precedence(tmp_path):
         {"run": {"seed": True}},
         {"run": {"start": [1, 2]}},
         {"run": {"gather": {"tool_choice": "invalid"}}},
-        {"planner": {"terrain": {"protected_positions": [[1, "2", 3]]}}},
-        {"planner": {"movement": {"max_gap": 9}}},
-        {"model": {"backend": "unsupported"}},
-        {"schema_version": 2},
+        {"planner": {"memory": {"active_map_budget_mb": 0}}},
+        {"planner": {"memory": {"memory_mode": "forever"}}},
+        {"schema_version": 3},
+        {"schema_version": True},
         {"run": {"seed": 2**63}},
         {"run": {"start": [30_000_001, 0, 0]}},
         {"run": {"raw_iron": 0}},
@@ -81,8 +106,6 @@ def test_schema_exposes_nested_fields_and_unsupported_memory():
     assert "tool_choice" in schema["run"]["properties"]["gather"]["properties"]
     planner = schema["planner"]["properties"]
     assert "memory_mode" in planner["memory"]["properties"]
-    positions = planner["terrain"]["properties"]["protected_positions"]
-    assert positions["items"]["items"]["type"] == "integer"
     assert schema["run"]["properties"]["iron"]["supported_tests"] == ["gather"]
     assert schema["run"]["properties"]["seed"]["defaults"]["gather"] is None
 
@@ -162,19 +185,18 @@ def test_a_build_can_start_with_its_markers_showing():
     config = resolve_config("build", overrides={"run": {"show_markers": True}})
     assert config["run"]["show_markers"] is True
     supported = config_schema()["properties"]["run"]["properties"]["show_markers"]
-    assert set(supported["supported_tests"]) == {"natural", "build"}
+    assert supported["supported_tests"] == ["build"]
 
 
 def test_a_build_shows_its_markers_unless_switched_off():
     # A build is watched in game: where the bot heads next and the route it plans
-    # show without a flag; scored natural runs keep them off.
+    # show without a flag.
     assert resolve_config("build")["run"]["show_markers"] is True
     off = resolve_config("build", overrides={"run": {"show_markers": False}})
     assert off["run"]["show_markers"] is False
-    assert resolve_config("natural")["run"]["show_markers"] is False
 
 
-@pytest.mark.parametrize("family", ["courses", "models", "battery", "companion"])
+@pytest.mark.parametrize("family", ["courses", "battery", "companion"])
 def test_non_policy_families_do_not_claim_effective_policies(family):
     config = resolve_config(family)
     assert config["planner"] is None
@@ -183,37 +205,45 @@ def test_non_policy_families_do_not_claim_effective_policies(family):
         resolve_config(family, overrides={"run": {"iron": True}})
 
 
-def test_natural_route_validation_and_memory_policy():
-    route = {"route_id": "R1", "start": [0, 64, 0], "goal": [2, 64, 0], "yaw": 0.0}
+def test_memory_policy_comes_from_the_planner_section():
     config = resolve_config(
-        "natural",
-        overrides={
-            "run": {
-                "seed": 7,
-                "route_data": [route],
-                "entrants": ["segmented_goal"],
-                "conditions": [False],
-            },
-            "planner": {"memory": {"memory_mode": "session"}},
-        },
+        "gather", overrides={"planner": {"memory": {"memory_mode": "session"}}}
     )
     assert policies(config)["memory_policy"].memory_mode == "session"
-    with pytest.raises(ValueError):
-        resolve_config(
-            "natural", overrides={"run": {"route_data": [{**route, "start": [1]}]}}
-        )
 
 
-def test_natural_non_segmented_config_round_trips():
-    config = resolve_config("natural")
-    assert config["planner"] is None
-    assert resolve_config("natural", base=config) == config
-    assert set(policies(config)) == {"awareness"}
+@pytest.mark.parametrize("family", ["natural", "models"])
+def test_deleted_run_families_are_refused(family):
+    with pytest.raises(ValueError, match="Unsupported test"):
+        resolve_config(family)
 
 
-def test_natural_rejects_unconsumed_aliases():
-    with pytest.raises(ValueError):
-        resolve_config("natural", overrides={"run": {"entrant": "baritone"}})
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"model": {"backend": "local"}},
+        {"run": {"entrant": "mcb"}},
+        {"run": {"seeds": [0]}},
+        {"run": {"scored": True}},
+        {"body": {"control_profile": "lockstep-three-tick-v1"}},
+        {"body": {"view_distance": 8}},
+    ],
+)
+def test_deleted_settings_are_unknown_fields(overrides):
+    with pytest.raises(ValueError, match="Unknown field"):
+        resolve_config("courses", overrides=overrides)
+    assert "model" not in config_schema()["properties"]
+
+
+def test_only_course_one_is_run_the_others_are_reset_checks():
+    for course in ("C2", "C3", "C4", "C5"):
+        with pytest.raises(ValueError, match="Only course C1"):
+            resolve_config("courses", overrides={"run": {"course": course}})
+        run = {"course": course, "operation": "reset", "seed": 3, "count": 4}
+        resolved = resolve_config("courses", overrides={"run": run})["run"]
+        assert {key: resolved[key] for key in run} == run
+    with pytest.raises(ValueError, match="Invalid course"):
+        resolve_config("courses", overrides={"run": {"course": "C9"}})
 
 
 def test_course_counts_match_runner():
@@ -236,129 +266,9 @@ def test_course_episode_qualification_has_fixed_settings():
         {"count": 2},
         {"seed": 1},
         {"development": True},
-        {"scored": True},
-        {"entrant": "baritone"},
     ):
         with pytest.raises(ValueError):
             resolve_config("courses", overrides={"run": {**run, **override}})
-
-
-def test_model_backend_metadata_and_limits(tmp_path):
-    directory = tmp_path / "config"
-    directory.mkdir()
-    (directory / "backends.json").write_text(
-        json.dumps(
-            {
-                "backends": [
-                    {
-                        "name": "local",
-                        "enabled": True,
-                        "model": "example",
-                        "request_limit": 4,
-                        "deadline_s": 1.0,
-                        "root": "http://private",
-                        "key_env": "SECRET",
-                    }
-                ]
-            }
-        )
-    )
-    config = resolve_config(
-        "models",
-        root=tmp_path,
-        overrides={"model": {"backend": "local", "request_limit": 4}},
-    )
-    assert config["model"]["model"] == "example"
-    assert config["model"]["request_limit"] == 4
-    assert "private" not in json.dumps(config) and "SECRET" not in json.dumps(config)
-    with pytest.raises(ValueError):
-        resolve_config(
-            "models",
-            root=tmp_path,
-            overrides={"model": {"backend": "local", "request_limit": 5}},
-        )
-
-
-def test_injected_local_catalog_preserves_local_cap_semantics():
-    spec = {
-        "name": "local",
-        "enabled": True,
-        "model": "m",
-        "root": "http://localhost:8080",
-        "request_limit": 4,
-    }
-    resolved = resolve_config(
-        "models",
-        backend_specs={"backends": [spec]},
-        overrides={"model": {"backend": "local"}},
-    )
-    assert resolved["model"]["request_limit"] == 40
-    spec["root"] = "https://example.com"
-    with pytest.raises(ValueError, match="configured remote"):
-        resolve_config(
-            "models", backend_specs=[spec], overrides={"model": {"backend": "local"}}
-        )
-
-
-@pytest.mark.parametrize("value", [True, "4", 1, 33])
-def test_natural_view_distance_error(value):
-    with pytest.raises(ValueError, match="view distance"):
-        resolve_config("natural", overrides={"body": {"view_distance": value}})
-
-
-def test_natural_repetitions_error():
-    with pytest.raises(ValueError, match="repetitions"):
-        resolve_config("natural", overrides={"run": {"repetitions": 4}})
-
-
-def test_baritone_settings_are_typed_and_normalized():
-    result = resolve_config("natural", overrides={"run": {"baritone_parkour": True}})
-    assert result["run"]["baritone_settings"] == {"allowParkour": True}
-    assert resolve_config("natural", base=result) == result
-    for invalid in ({"unknown": True}, {"allowSprint": 1}):
-        with pytest.raises(ValueError):
-            resolve_config("natural", overrides={"run": {"baritone_settings": invalid}})
-    with pytest.raises(ValueError):
-        resolve_config(
-            "natural",
-            overrides={
-                "run": {
-                    "entrants": ["v8_goal"],
-                    "baritone_settings": {"allowSprint": True},
-                }
-            },
-        )
-
-
-@pytest.mark.parametrize(
-    "field,value",
-    [("planner_model", "x"), ("planner_request_limit", 4)],
-)
-def test_planner_settings_without_planner_backend_are_rejected(tmp_path, field, value):
-    directory = tmp_path / "config"
-    directory.mkdir()
-    (directory / "backends.json").write_text(
-        json.dumps(
-            {
-                "backends": [
-                    {
-                        "name": "local",
-                        "enabled": True,
-                        "model": "example",
-                        "request_limit": 4,
-                        "deadline_s": 1.0,
-                        "root": "http://127.0.0.1",
-                    }
-                ]
-            }
-        )
-    )
-    with pytest.raises(ValueError, match="requires planner_backend"):
-        resolve_config(
-            "models",
-            root=tmp_path,
-            overrides={"model": {"backend": "local", "request_limit": 4, field: value}},
-        )
 
 
 def test_a_build_names_its_order_and_the_zone_order_is_the_default():

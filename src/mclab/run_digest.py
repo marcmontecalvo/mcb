@@ -12,7 +12,7 @@ Sources, cheapest first: the small files the run writes (summary.json,
 progress.json, launch_status.json, build.json, run_config.json, provenance.json),
 then one pass over the event log (``deep``) for what only the log knows:
 standstills (``scripts/analysis/idle_gaps.py``), Python silences
-(``silence_gaps.py``), time per speed class (``time_budget.py``) and, for runs
+(``silence_gaps.py``), time per speed class (``speed_class``) and, for runs
 whose build.json has no phase timings, phases inferred by ``build_stats.scan``.
 """
 
@@ -62,6 +62,8 @@ RUN_WRITES = (
 DEFAULT_BUILD = "tests/fixtures/schematics/small-house.build.json"  # run-build.py
 STANDSTILL_S, STANDSTILL_MOVE = 5.0, 0.5  # idle_gaps.py defaults
 SILENCE_S = 1.5  # silence_gaps.py default
+# upper bounds in blocks per tick, horizontal; anything faster is "sprint"
+SPEED_CLASSES = (("stopped", 0.05), ("slow", 0.19), ("walk", 0.245))
 CONFIG_KEYS = (
     "supply",
     "coal",
@@ -70,7 +72,6 @@ CONFIG_KEYS = (
     "rotation",
     "dx",
     "dz",
-    "stall_seconds",
     "iron",
     "raw_iron",
     "scaffolding",
@@ -466,9 +467,12 @@ def _analysis(name: str):
     return sys.modules[key]
 
 
+def speed_class(v: float) -> str:
+    return next((name for name, bound in SPEED_CLASSES if v < bound), "sprint")
+
+
 def _motion(bodies: dict) -> dict | None:
-    """Share of ticks per speed class (time_budget.py), from the policy samples."""
-    speed_class = _analysis("time_budget").speed_class
+    """Share of ticks per speed class, from the policy samples."""
     counts: Counter[str] = Counter()
     for body in bodies.values():
         by_tick = {s[0]: s[2] for s in body["samples"] if s[5] == 1}
@@ -523,8 +527,6 @@ def _config(run: Path, build: dict) -> dict:
     section = _dict(config.get("run"))
     body = _dict(config.get("body"))
     value = {k: section[k] for k in CONFIG_KEYS if section.get(k) not in (None, False)}
-    if body.get("control_profile"):
-        value["control_profile"] = body["control_profile"]
     preset = _dict(body.get("awareness")).get("preset")
     if preset:
         value["awareness"] = preset

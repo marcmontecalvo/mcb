@@ -1,4 +1,5 @@
 {
+  "historical_note": "Entries with status 'historical' could only be met by the Python planner, its control loop, the V8 controller or the Baritone/natural comparison. Those are deleted (docs/migration/py_nav_delete_plan.md); 'status_when_retired' is the last recorded status. Bots walk on the Java goto op.",
   "last_pause_reason": "User requested pause for usage reset at 11:56 a.m. Eastern; full sprint unfinished",
   "latest_followup": "docs/ROADMAP.md",
   "pause_handoff": "docs/PAUSE_HANDOFF_2026-10-27.md",
@@ -12,7 +13,8 @@
       "background_live_cases": "ten mixed layouts and ten long prefetch layouts passed",
       "evidence": "docs/ROLLING_TERRAIN_PLANNING.md",
       "remaining": "Coarse places/connections and broader live recovery",
-      "status": "in_progress"
+      "status": "historical",
+      "status_when_retired": "in_progress"
     },
     "bounded_compact_acquisition_transport": {
       "compact_snapshot": "sections-v1 sparse palettes implemented and high-resolution ten-case mixed/prefetch cohorts completed; byte-budgeted deltas remain pending",
@@ -48,7 +50,8 @@
       "mcb_completion_target": "at least 27/30",
       "median_paired_route_time_ratio_target": "at most 2x Baritone",
       "new_seeds_minimum": 3,
-      "status": "pending"
+      "status": "historical",
+      "status_when_retired": "pending"
     },
     "ladders_and_dismount": {
       "live_cases_required": 10,
@@ -59,7 +62,9 @@
     },
     "legacy_requalification_and_restoration": {
       "current_source": "Gap fixtures and jump-height diagnostics installed; source 045fae7a8c5fec661ba3a49c9d4f5777e081b29c8379bbe487c37abd043c48f1 remains development-only pending final source-bound requalification",
-      "status": "required_after_server_changes"
+      "kept": "C1 episode and reset qualification, C2-C5 reset qualification; the scored C2-C5 runs are gone",
+      "status": "historical",
+      "status_when_retired": "required_after_server_changes"
     },
     "mixed_cut_place_hills": {
       "evidence": "docs/ROLLING_TERRAIN_PROOF.json",
@@ -72,13 +77,15 @@
       "evidence": "docs/ROLLING_TERRAIN_PROOF.json",
       "horizon_moves": 4,
       "shorter_only_when_goal_inside_horizon": true,
-      "status": "verified_development"
+      "status": "historical",
+      "status_when_retired": "verified_development"
     },
     "night_diagnostic": {
       "attempts_per_route_per_entrant": 3,
       "lethal_damage_reporting": "20 HP lethal loss and separate death/disconnect flags verified on reporting build; night runs still pending",
       "routes": 3,
-      "status": "pending"
+      "status": "historical",
+      "status_when_retired": "pending"
     },
     "one_two_block_gap_jumps": {
       "disabled_refusals_passed": 10,
@@ -96,7 +103,8 @@
       "latest_fixture_evidence": "docs/CONTROL_LATENCY_PROOF.json",
       "motor_p95_ms_max": 20,
       "remaining": "Mixed and prefetch fixture motor/decode-plus-motor p95 now below 20 ms; full acquisition work, actual TPS, backlog/RSS, wider maps and broader movement performance still required; tail spikes remain",
-      "status": "partial"
+      "status": "historical",
+      "status_when_retired": "partial"
     },
     "places_connections_and_teleport_edge_schema": {
       "evidence": "docs/MOVEMENT_ENGINE_FOLLOWUP_2026-10-27.md",
@@ -123,11 +131,13 @@
         "chunk"
       ],
       "routes": 5,
-      "status": "pending"
+      "status": "historical",
+      "status_when_retired": "pending"
     },
     "shared_navigation_contract_and_recovery": {
       "remaining": "Live interruption, changed geometry, displacement and failed-edge cohorts",
-      "status": "partial"
+      "status": "historical",
+      "status_when_retired": "partial"
     },
     "staircase_bridge_and_pillar_macros": {
       "bridge_disabled_refusals_passed": 10,

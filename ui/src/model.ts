@@ -118,7 +118,7 @@ export function updateEntry(
   return entries.map((entry, i) => (i === index ? change(entry) : entry));
 }
 export function supportsSeeds(family: string): boolean {
-  return ["gather", "build", "natural", "courses"].includes(family);
+  return ["gather", "build"].includes(family);
 }
 export function isLocked(path: string[], locked: string[]): boolean {
   return locked.some(

@@ -39,8 +39,6 @@ from mclab import companion_squad as squad
 from mclab import paths
 from mclab.build_runner import Result
 from mclab.companion_body import (
-    DIG_TERRAIN,
-    NATURAL_MOVEMENT,
     REGEN_FOOD,
     CompanionBody,
     await_sampled_stream,
@@ -317,10 +315,10 @@ def open_host_bridge(folder: Path):
     """A recorded bridge with no request budget and a fresh companion identity. It is
     scoped to that identity's body: other companions may share the server, and this
     one reads only what its own body did and what concerns everyone."""
-    from mclab.navigation_runner import _new_identity
+    from mclab.execution import new_identity
 
     bridge = open_bridge(folder, budget=None)
-    _new_identity(bridge, "companion")
+    new_identity(bridge, "companion")
     bridge.policy_memory = None
     bridge.scoped = True
     return bridge
@@ -577,12 +575,7 @@ class Session:
         )
         self.bridge.acknowledge(request, "spawn_requested", timeout=10)
         await_sampled_stream(self.bridge, timeout=SPAWN_TIMEOUT_S)
-        body = self._make_body(
-            self.bridge,
-            self.memory,
-            movement_policy=NATURAL_MOVEMENT,
-            terrain_policy=DIG_TERRAIN,
-        )
+        body = self._make_body(self.bridge, self.memory)
         body.places = self.places
         self.body = body
         body.observe()
@@ -605,8 +598,6 @@ class Session:
         if death is not None:
             self.places.remove("death")
             self.places.add("death", death, kind="death", provenance="died")
-        if self.body is not None:
-            self.body.follow = None
         self.body = None
         if self._died_event is not None:
             self._spawn(self._world_spawn() or self.last_good or self.spawn_position())
@@ -640,8 +631,6 @@ class Session:
 
     def halt(self) -> None:
         """Stand still: cancel the route and release every held control."""
-        if self.body is not None:
-            self.body.follow = None
         for op, kind in (("cancel_route", "route_cancelled"), ("release", "released")):
             request = self.bridge.send(op)
             self.bridge.acknowledge(request, kind, timeout=HALT_TIMEOUT_S)
@@ -1698,35 +1687,29 @@ class Session:
         if seen is None:
             raise JobFailed(f"I can't see {name}")
         target.last_seen = (seen, state.get("tick"))
-        self.body.follow = target
-        try:
-            while True:
-                state = self.bridge.state()
-                seen = target.locate(state)
-                if seen is not None:
-                    target.last_seen = (seen, state.get("tick"))
-                where = target.last_seen[0]
-                here = (state.get("body") or {}).get("position")
-                if here is None:
-                    raise BodyDied("observation has no position: the body is dead")
-                gap = math.dist(here, where)
-                sight = "" if seen is not None else " (out of sight)"
-                if gap > distance + FOLLOW_SLACK:
-                    progress(
-                        stage="following", detail=f"{gap:.0f} blocks from {name}{sight}"
-                    )
-                    if not self.body.walk_to(feet_cell(where), radius=distance):
-                        self.body.wait_ticks(FOLLOW_RETRY_TICKS)
-                else:
-                    progress(
-                        stage="waiting" if seen is not None else "lost sight",
-                        detail=f"near {name}"
-                        if seen is not None
-                        else f"where {name} was",
-                    )
-                    self.body.wait_ticks(FOLLOW_WAIT_TICKS)
-        finally:
-            self.body.follow = None
+        while True:
+            state = self.bridge.state()
+            seen = target.locate(state)
+            if seen is not None:
+                target.last_seen = (seen, state.get("tick"))
+            where = target.last_seen[0]
+            here = (state.get("body") or {}).get("position")
+            if here is None:
+                raise BodyDied("observation has no position: the body is dead")
+            gap = math.dist(here, where)
+            sight = "" if seen is not None else " (out of sight)"
+            if gap > distance + FOLLOW_SLACK:
+                progress(
+                    stage="following", detail=f"{gap:.0f} blocks from {name}{sight}"
+                )
+                if not self.body.walk_to(feet_cell(where), radius=distance):
+                    self.body.wait_ticks(FOLLOW_RETRY_TICKS)
+            else:
+                progress(
+                    stage="waiting" if seen is not None else "lost sight",
+                    detail=f"near {name}" if seen is not None else f"where {name} was",
+                )
+                self.body.wait_ticks(FOLLOW_WAIT_TICKS)
 
     def gather(self, args: dict, actor, progress) -> dict:
         from mclab.gather_plan import group_members, plan

@@ -228,7 +228,7 @@ def test_start_session_writes_home_before_the_first_terrain_write(
             return (9, 9, 9)
 
     monkeypatch.setattr(companion_body, "_level_dir", lambda: tmp_path / "world")
-    monkeypatch.setattr(companion_body, "_new_identity", lambda bridge, kind: None)
+    monkeypatch.setattr(companion_body, "new_identity", lambda bridge, kind: None)
     monkeypatch.setattr(companion_body, "CompanionBody", Body)
     monkeypatch.setattr(companion_body, "standable", lambda cells, pos: True)
     body, memory = companion_body.start_session(
