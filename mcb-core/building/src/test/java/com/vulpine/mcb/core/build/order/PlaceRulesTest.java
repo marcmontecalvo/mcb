@@ -1,0 +1,254 @@
+package com.vulpine.mcb.core.build.order;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.vulpine.mcb.core.build.BuildBoard;
+import com.vulpine.mcb.core.build.rules.GateReason;
+import com.vulpine.mcb.core.build.rules.Template;
+import com.vulpine.mcb.core.build.rules.Zone;
+import com.vulpine.mcb.core.build.testing.Facts;
+import com.vulpine.mcb.core.world.Box;
+import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.MemoryWorld;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+
+/** Readiness of single cells on hand-made templates over a stone floor at y=0 (air above). */
+class PlaceRulesTest {
+    static final String PLANKS = "minecraft:oak_planks";
+    static final String COBBLE = "minecraft:cobblestone";
+    static final String STONE = "minecraft:stone";
+    static final String PANE = "minecraft:glass_pane[east=false,north=false,south=false,waterlogged=false,west=false]";
+    static final String LANTERN = "minecraft:lantern[hanging=false,waterlogged=false]";
+    static final String DOOR_LO = "minecraft:oak_door[facing=north,half=lower,hinge=left,open=false,powered=false]";
+    static final String DOOR_UP = "minecraft:oak_door[facing=north,half=upper,hinge=left,open=false,powered=false]";
+
+    final MemoryWorld world = new MemoryWorld();
+    final LinkedHashMap<Cell, String> cells = new LinkedHashMap<>();
+    Map<String, Integer> stock = new HashMap<>(Map.of(PLANKS, 64, COBBLE, 64, "minecraft:glass_pane", 64,
+        "minecraft:lantern", 64, "minecraft:oak_door", 4, "minecraft:scaffolding", 64, "minecraft:dirt", 64,
+        "minecraft:iron_hoe", 1));
+
+    PlaceRulesTest() {
+        world.fill(new Box(new Cell(-6, 0, -6), new Cell(20, 0, 20)), STONE);
+    }
+
+    Plan plan(Set<Cell> deferred, Set<Cell> scaffolds) {
+        Template t = Template.of("t", new Cell(0, 1, 0), new Cell(16, 4, 16), cells);
+        BuildBoard board = new BuildBoard(t, Facts.vanilla(), world, BuildBoard.watchBox(t, 1));
+        return new PlaceRules(board).plan(Stock.of(stock), deferred, scaffolds);
+    }
+
+    Plan plan() {
+        return plan(Set.of(), Set.of());
+    }
+
+    static PlaceCell at(Plan p, Cell c) {
+        return p.places().stream().filter(x -> x.cell().equals(c)).findFirst().orElseThrow();
+    }
+
+    @Test
+    void aSupportedBlockIsReady() {
+        cells.put(new Cell(0, 1, 0), PLANKS);
+        Plan p = plan();
+        PlaceCell c = at(p, new Cell(0, 1, 0));
+        assertEquals(PlaceStatus.READY, c.status());
+        assertEquals(Map.of(PLANKS, 1), c.cost());
+        assertEquals(PLANKS, c.item().item());
+        assertEquals(new Zone(0, 0), c.zone());
+        assertTrue(c.groundSupported() && c.structure() && !c.detail() && !c.door());
+        assertEquals(1, p.lowest());
+        assertEquals(Map.of(new Zone(0, 0), 1), p.zoneLowest());
+        assertTrue(p.structureLeft() && p.othersLeft());
+        assertTrue(p.shortfall().isEmpty());
+        assertEquals(Map.of(PLANKS, 1), p.remaining());
+        assertFalse(p.finished());
+    }
+
+    @Test
+    void aCellAboveTheZonesLowestLayerIsForAWorkerInReach() {
+        world.set(new Cell(0, 1, 0), PLANKS);
+        cells.put(new Cell(0, 1, 0), PLANKS);
+        cells.put(new Cell(1, 1, 0), PLANKS);
+        cells.put(new Cell(0, 2, 0), PLANKS);
+        cells.put(new Cell(1, 2, 0), PLANKS);
+        Plan p = plan();
+        assertEquals(PlaceStatus.READY, at(p, new Cell(1, 1, 0)).status());
+        PlaceCell up = at(p, new Cell(0, 2, 0));
+        assertEquals(PlaceStatus.ABOVE_LAYER, up.status());
+        assertFalse(up.pendingBelow());
+        assertTrue(at(p, new Cell(1, 2, 0)).pendingBelow());
+        // Python's order: y, ground-supported first, inside corners first, x, z
+        assertEquals(List.of(new Cell(1, 1, 0), new Cell(0, 2, 0), new Cell(1, 2, 0)),
+            p.places().stream().map(PlaceCell::cell).toList());
+    }
+
+    @Test
+    void aCellTheStockCannotCoverIsShortAndCountsInTheShortfall() {
+        cells.put(new Cell(0, 1, 0), PLANKS);
+        stock.remove(PLANKS);
+        Plan p = plan();
+        assertEquals(PlaceStatus.SHORT, at(p, new Cell(0, 1, 0)).status());
+        assertTrue(at(p, new Cell(0, 1, 0)).shortOfStock());
+        assertEquals(Map.of(PLANKS, 1), p.shortfall());
+        assertNull(p.lowest());
+    }
+
+    @Test
+    void aShortStructureCellHoldsItsColumn() {
+        world.set(new Cell(1, 2, 0), STONE);
+        cells.put(new Cell(0, 1, 0), COBBLE);
+        cells.put(new Cell(0, 2, 0), PLANKS);
+        stock.remove(COBBLE);
+        Plan p = plan();
+        assertEquals(PlaceStatus.SHORT, at(p, new Cell(0, 1, 0)).status());
+        assertEquals(PlaceStatus.SHORT_BELOW, at(p, new Cell(0, 2, 0)).status());
+    }
+
+    @Test
+    void doorsWaitForEveryOtherCell() {
+        cells.put(new Cell(0, 1, 0), DOOR_LO);
+        cells.put(new Cell(0, 2, 0), DOOR_UP);
+        cells.put(new Cell(2, 1, 0), PLANKS);
+        Plan p = plan();
+        PlaceCell door = at(p, new Cell(0, 1, 0));
+        assertEquals(PlaceStatus.DOOR_HELD, door.status());
+        assertTrue(door.door() && !door.structure());
+        assertEquals(2, p.places().size(), "the upper half costs nothing and is not a cell to place");
+        cells.remove(new Cell(2, 1, 0));
+        assertEquals(PlaceStatus.READY, at(plan(), new Cell(0, 1, 0)).status());
+    }
+
+    @Test
+    void aDeferredCellDoesNotKeepTheDoorsOut() {
+        cells.put(new Cell(0, 1, 0), DOOR_LO);
+        cells.put(new Cell(2, 1, 0), PLANKS);
+        Plan p = plan(Set.of(new Cell(2, 1, 0)), Set.of());
+        assertEquals(PlaceStatus.DEFERRED, at(p, new Cell(2, 1, 0)).status());
+        assertTrue(p.givenUp().contains(new Cell(2, 1, 0)));
+        assertFalse(p.othersLeft());
+        assertEquals(PlaceStatus.READY, at(p, new Cell(0, 1, 0)).status());
+    }
+
+    @Test
+    void detailsWaitWhileStructureIsReady() {
+        cells.put(new Cell(0, 1, 0), LANTERN);
+        cells.put(new Cell(4, 1, 0), PLANKS);
+        Plan p = plan();
+        PlaceCell lantern = at(p, new Cell(0, 1, 0));
+        assertEquals(PlaceStatus.DETAIL_HELD, lantern.status());
+        assertTrue(p.heldBack(lantern));
+        assertEquals(Set.of(new Zone(0, 0)), p.structureZones());
+    }
+
+    @Test
+    void glassWaitsForAReadyDetailBesideIt() {
+        cells.put(new Cell(0, 1, 0), PANE);
+        cells.put(new Cell(2, 1, 0), LANTERN);
+        Plan p = plan();
+        assertEquals(PlaceStatus.GLAZING_HELD, at(p, new Cell(0, 1, 0)).status());
+        assertTrue(at(p, new Cell(0, 1, 0)).glazing());
+        assertEquals(PlaceStatus.READY, at(p, new Cell(2, 1, 0)).status());
+    }
+
+    @Test
+    void aFloatingCellIsGatedAndTheFallbackScaffoldsUnderIt() {
+        cells.put(new Cell(0, 3, 0), PLANKS);
+        Plan p = plan();
+        PlaceCell c = at(p, new Cell(0, 3, 0));
+        assertEquals(PlaceStatus.GATED, c.status());
+        assertEquals(GateReason.FLOATING, c.gate());
+        // scaffolding is preferred, placed level beside the cell (its side is clicked to go up)
+        assertEquals(new Fallback(Fallback.Kind.SCAFFOLD, new Cell(0, 1, -1), "minecraft:scaffolding", new Cell(0, 3, 0)), p.fallback());
+        assertEquals(p.fallback(), p.zoneFallbacks().get(new Zone(0, 0)));
+        stock.remove("minecraft:scaffolding");
+        assertEquals(new Fallback(Fallback.Kind.SCAFFOLD, new Cell(0, 1, 0), "minecraft:dirt", new Cell(0, 3, 0)), plan().fallback());
+        stock.remove("minecraft:dirt");
+        stock.remove(COBBLE);
+        assertEquals(Fallback.Kind.NEED_SCAFFOLD_ITEM, plan().fallback().kind());
+    }
+
+    @Test
+    void waterUnderACellIsFilledWithDirtThatStays() {
+        world.set(new Cell(0, 1, 0), "minecraft:water[level=0]");
+        world.set(new Cell(1, 2, 0), STONE);
+        cells.put(new Cell(0, 2, 0), PLANKS);
+        Plan p = plan();
+        assertEquals(GateReason.UNFILLED, at(p, new Cell(0, 2, 0)).gate());
+        assertEquals(new Fallback(Fallback.Kind.FILL, new Cell(0, 1, 0), "minecraft:dirt", new Cell(0, 2, 0)), p.fallback());
+        stock.remove("minecraft:dirt");
+        assertEquals(Fallback.Kind.NEED_FILL, plan().fallback().kind());
+    }
+
+    @Test
+    void fluidsAreNeverPlaced() {
+        cells.put(new Cell(0, 1, 0), "minecraft:water[level=0]");
+        stock.put("minecraft:water_bucket", 1);
+        Plan p = plan();
+        PlaceCell c = at(p, new Cell(0, 1, 0));
+        assertEquals(PlaceStatus.FLUID, c.status());
+        assertTrue(c.fluid());
+    }
+
+    @Test
+    void breaksPutCanopyLeavesLastAndUsesResolveTools() {
+        cells.put(new Cell(0, 1, 0), "minecraft:air");
+        cells.put(new Cell(1, 2, 0), "minecraft:air");
+        cells.put(new Cell(3, 1, 0), "minecraft:farmland[moisture=0]");
+        cells.put(new Cell(4, 1, 0), "minecraft:oak_trapdoor[facing=north,half=bottom,open=true,powered=false,waterlogged=false]");
+        world.set(new Cell(0, 1, 0), "minecraft:oak_leaves[distance=1,persistent=false,waterlogged=false]");
+        world.set(new Cell(1, 2, 0), STONE);
+        world.set(new Cell(3, 1, 0), "minecraft:dirt");
+        world.set(new Cell(4, 1, 0), "minecraft:oak_trapdoor[facing=north,half=bottom,open=false,powered=false,waterlogged=false]");
+        Plan p = plan();
+        assertEquals(List.of(new BreakCell(new Cell(1, 2, 0), false, false), new BreakCell(new Cell(0, 1, 0), true, false)), p.breaks());
+        assertEquals(List.of(new UseCell(new Cell(3, 1, 0), "minecraft:iron_hoe", null), new UseCell(new Cell(4, 1, 0), null, null)), p.uses());
+        stock.remove("minecraft:iron_hoe");
+        assertEquals(new UseCell(new Cell(3, 1, 0), null, "minecraft:wooden_hoe"), plan().uses().get(0));
+        Plan none = plan(Set.of(new Cell(0, 1, 0), new Cell(1, 2, 0), new Cell(3, 1, 0), new Cell(4, 1, 0)), Set.of());
+        assertTrue(none.finished());
+        assertNull(none.fallback());
+    }
+
+    @Test
+    void aMissingToolCountsInTheRemaining() {
+        cells.put(new Cell(0, 1, 0), "minecraft:farmland[moisture=0]");
+        stock.remove("minecraft:iron_hoe");
+        Plan p = plan();
+        assertEquals(List.of("minecraft:dirt", "minecraft:wooden_hoe"), List.copyOf(p.remaining().keySet()));
+        assertEquals(Map.of("minecraft:wooden_hoe", 1), p.shortfall());
+    }
+
+    @Test
+    void ownScaffoldsAreNotBrokenUnlessSealedIn() {
+        cells.put(new Cell(0, 1, 0), "minecraft:air");
+        world.set(new Cell(0, 1, 0), "minecraft:dirt");
+        assertTrue(plan(Set.of(), Set.of(new Cell(0, 1, 0))).breaks().isEmpty());
+        // a foothold with a ceiling over it and a cell to place under it would be sealed in
+        cells.put(new Cell(0, 0, 0), PLANKS);
+        world.set(new Cell(0, 0, 0), "minecraft:air");
+        world.set(new Cell(1, 0, 0), STONE);
+        world.set(new Cell(0, 2, 0), STONE);
+        Plan p = plan(Set.of(), Set.of(new Cell(0, 1, 0)));
+        assertEquals(List.of(new BreakCell(new Cell(0, 1, 0), false, true)), p.breaks());
+        assertEquals(Set.of(new Cell(0, 0, 0)), p.sealedBlockers());
+        assertEquals(PlaceStatus.SEALED_BLOCKER, at(p, new Cell(0, 0, 0)).status());
+    }
+
+    @Test
+    void aZoneWithoutReadyWorkOffersItsOwnFallback() {
+        cells.put(new Cell(0, 1, 0), PLANKS);
+        cells.put(new Cell(9, 3, 0), PLANKS);
+        Plan p = plan();
+        assertEquals(PlaceStatus.READY, at(p, new Cell(0, 1, 0)).status());
+        assertEquals(Set.of(new Zone(1, 0)), p.zoneFallbacks().keySet());
+        assertEquals(new Cell(9, 3, 0), p.zoneFallbacks().get(new Zone(1, 0)).forCell());
+    }
+}

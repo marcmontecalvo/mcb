@@ -137,6 +137,35 @@ def test_course_profiles_and_client_bridge_sources_bind_relevant_input_digest(
     assert "config/backend-secrets.json" not in observed["relevant_inputs"]
 
 
+def test_core_sources_bind_the_digest_even_in_a_package_named_build(tmp_path):
+    """mcb-core holds the route planner and the navigator the mod runs. The building
+    unit's Java package is ...core.build: a build, dist or target folder is left out
+    only as a tool's output, never under a unit's src."""
+    root = _repo(tmp_path)
+    before = _record(tmp_path, root)["provenance"]["git"]
+    job = "mcb-core/building/src/main/java/com/vulpine/mcb/core/build/BuildJob.java"
+    planner = "mcb-core/route/src/main/java/com/vulpine/mcb/body/RoutePlanner.java"
+    for rel, value in {
+        job: "final class BuildJob {}\n",
+        planner: "final class RoutePlanner {}\n",
+        "mcb-core/build.gradle": "// units\n",
+        "mcb-core/route/build/classes/RoutePlanner.java": "output\n",
+        "mcb-core/build/reports/Report.java": "output\n",
+        "mcb-core/golden/nav/python_breakable.json": "{}\n",
+    }.items():
+        path = root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(value, encoding="utf-8")
+
+    recorded = record_run(
+        tmp_path / "results/run-core", {"run": {"seed": 4}}, root=root
+    )
+    observed = recorded["provenance"]["git"]
+    assert observed["relevant_inputs_sha256"] != before["relevant_inputs_sha256"]
+    core = {k for k in observed["relevant_inputs"] if k.startswith("mcb-core/")}
+    assert core == {job, planner, "mcb-core/build.gradle"}
+
+
 def test_idempotent_repeat_and_conflicting_rewrite_refused(tmp_path):
     root = _repo(tmp_path)
     folder = tmp_path / "results/run-1"

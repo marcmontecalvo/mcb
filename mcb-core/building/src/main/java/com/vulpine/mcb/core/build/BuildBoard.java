@@ -1,0 +1,230 @@
+package com.vulpine.mcb.core.build;
+
+import com.vulpine.mcb.core.build.rules.BlockFacts;
+import com.vulpine.mcb.core.build.rules.Diff;
+import com.vulpine.mcb.core.build.rules.States;
+import com.vulpine.mcb.core.build.rules.Template;
+import com.vulpine.mcb.core.build.rules.Verdict;
+import com.vulpine.mcb.core.world.Box;
+import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.WorldChanges;
+import com.vulpine.mcb.core.world.WorldView;
+import java.util.ArrayList;
+import java.util.BitSet;
+import java.util.Collections;
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * The single live truth of a build job for every worker: the verdict of each template cell against the
+ * live world, kept current from the world's change reports instead of re-diffing every tick, plus the
+ * job's scaffolds and the foreign blocks around the site. Python kept all of this per bot (own-edit
+ * overlays, a scaffolds set, a skipped set); here no worker keeps state the world already holds: the
+ * rules read cells through {@link #world()} and only the verdicts are cached.
+ *
+ * <p>Attribution: a worker announces an edit with {@link #expect} (or {@link #expectScaffold}) just
+ * before making it; the change that matches is the job's own. Inside the template nothing is foreign:
+ * a wrong block is a BREAK verdict (corrected), a person's correct block is OK. Outside it, in the watch
+ * box, an unexpected non-air block that is not a scaffold is foreign: reported, never touched.
+ */
+public final class BuildBoard implements WorldChanges {
+    /** How long an announced edit waits for its change: the claim length, the 5 s stall rule. */
+    public static final long EXPECT_TICKS = 100;
+
+    private record Expected(String state, String owner, long tick, boolean scaffold) {}
+
+    private final Template template;
+    private final BlockFacts facts;
+    private final WorldView world;
+    private final Box watch;
+    private final Cell[] cells;
+    private final String[] targets;
+    private final boolean[] airTarget;
+    private final Map<Cell, Integer> index;
+    private final Verdict[] verdicts;
+    private final EnumMap<Verdict, BitSet> byVerdict = new EnumMap<>(Verdict.class);
+    private int correct; // OK cells whose target is not air (Diff.progress counts those)
+    private long version;
+    private final Map<Cell, ScaffoldMark> scaffolds = new LinkedHashMap<>();
+    private final Map<Cell, String> foreign = new LinkedHashMap<>();
+    private final Map<Cell, Expected> expected = new HashMap<>();
+
+    /** Reads every template cell once from {@code world}; later changes arrive through {@link #onChange}. */
+    public BuildBoard(Template template, BlockFacts facts, WorldView world, Box watch) {
+        this.template = template;
+        this.facts = facts;
+        this.world = world;
+        this.watch = watch;
+        int n = template.cells().size();
+        cells = new Cell[n];
+        targets = new String[n];
+        airTarget = new boolean[n];
+        verdicts = new Verdict[n];
+        index = new HashMap<>(Math.max(16, (int) (n / 0.75f) + 1));
+        for (Verdict v : Verdict.values()) byVerdict.put(v, new BitSet(n));
+        int i = 0;
+        for (Map.Entry<Cell, String> e : template.cells().entrySet()) {
+            cells[i] = e.getKey();
+            targets[i] = e.getValue();
+            airTarget[i] = States.AIR.contains(States.parse(e.getValue()).name());
+            index.put(e.getKey(), i);
+            set(i, States.classify(targets[i], world.state(cells[i]), false));
+            i++;
+        }
+    }
+
+    /** The cells a build job watches: the template's bounds grown by the site margin plus one. */
+    public static Box watchBox(Template template, int margin) {
+        Iterator<Cell> it = template.cells().keySet().iterator();
+        Cell first = it.hasNext() ? it.next() : template.origin();
+        int x0 = first.x(), y0 = first.y(), z0 = first.z(), x1 = x0, y1 = y0, z1 = z0;
+        while (it.hasNext()) {
+            Cell c = it.next();
+            x0 = Math.min(x0, c.x());
+            y0 = Math.min(y0, c.y());
+            z0 = Math.min(z0, c.z());
+            x1 = Math.max(x1, c.x());
+            y1 = Math.max(y1, c.y());
+            z1 = Math.max(z1, c.z());
+        }
+        return new Box(new Cell(x0, y0, z0), new Cell(x1, y1, z1)).grow(margin + 1);
+    }
+
+    private void set(int i, Verdict v) {
+        Verdict was = verdicts[i];
+        if (was == v) return;
+        if (was != null) {
+            byVerdict.get(was).clear(i);
+            if (was == Verdict.OK && !airTarget[i]) correct--;
+        }
+        verdicts[i] = v;
+        byVerdict.get(v).set(i);
+        if (v == Verdict.OK && !airTarget[i]) correct++;
+    }
+
+    public Template template() {
+        return template;
+    }
+
+    public BlockFacts facts() {
+        return facts;
+    }
+
+    /** The live world every rule reads (never a copy). */
+    public WorldView world() {
+        return world;
+    }
+
+    public Box watch() {
+        return watch;
+    }
+
+    /** Number of template cells (air cells included). */
+    public int size() {
+        return cells.length;
+    }
+
+    /** The cell's position in template order, or -1 when it is not a template cell. */
+    public int index(Cell c) {
+        Integer i = index.get(c);
+        return i == null ? -1 : i;
+    }
+
+    public Cell cell(int index) {
+        return cells[index];
+    }
+
+    public String target(int index) {
+        return targets[index];
+    }
+
+    /** The live verdict of a template cell; null for any other cell. */
+    public Verdict verdict(Cell c) {
+        Integer i = index.get(c);
+        return i == null ? null : verdicts[i];
+    }
+
+    /** Template indices with this verdict (a copy), iterated in template order. */
+    public BitSet indices(Verdict v) {
+        return (BitSet) byVerdict.get(v).clone();
+    }
+
+    /** Cells with this verdict, in template order. */
+    public List<Cell> cells(Verdict v) {
+        BitSet bits = byVerdict.get(v);
+        List<Cell> out = new ArrayList<>(bits.cardinality());
+        for (int i = bits.nextSetBit(0); i >= 0; i = bits.nextSetBit(i + 1)) out.add(cells[i]);
+        return out;
+    }
+
+    public int count(Verdict v) {
+        return byVerdict.get(v).cardinality();
+    }
+
+    /** Counts as Diff.progress: correct non-air cells; a cell to Use or break is wrong, one to place is missing. */
+    public Diff.Progress progress() {
+        return new Diff.Progress(correct, count(Verdict.BREAK) + count(Verdict.USE), count(Verdict.PLACE),
+            count(Verdict.UNKNOWN));
+    }
+
+    /** Bumps on every change in the watch box: rules read neighbours and ground, not only template cells. */
+    public long version() {
+        return version;
+    }
+
+    /** The job's temporary blocks still standing (read-only view). */
+    public Map<Cell, ScaffoldMark> scaffolds() {
+        return Collections.unmodifiableMap(scaffolds);
+    }
+
+    /** Blocks nobody on the job put there, outside the template (read-only view). */
+    public Map<Cell, String> foreign() {
+        return Collections.unmodifiableMap(foreign);
+    }
+
+    /** A worker is about to make this edit ({@code state} air for a break); the matching change is the job's own. */
+    public void expect(Cell cell, String state, String owner, long tick) {
+        expected.put(cell, new Expected(state, owner, tick, false));
+    }
+
+    /** As {@link #expect}, and the block joins the scaffolds once it stands. */
+    public void expectScaffold(Cell cell, String state, String owner, long tick) {
+        expected.put(cell, new Expected(state, owner, tick, true));
+    }
+
+    /** Drops announced edits whose change never came: a later change there is somebody else's. */
+    public void prune(long now) {
+        expected.values().removeIf(e -> now - e.tick() > EXPECT_TICKS);
+    }
+
+    @Override
+    public void onChange(Cell c, String oldState, String newState) {
+        if (!watch.contains(c)) return;
+        version++;
+        Integer i = index.get(c);
+        if (i != null) set(i, States.classify(targets[i], newState, false));
+        if (newState == null) return; // unloaded: what was known about the cell stays until it loads again
+        Expected e = expected.get(c);
+        boolean own = e != null && States.same(e.state(), newState);
+        if (own) expected.remove(c);
+        if (States.AIR.contains(States.parse(newState).name())) {
+            scaffolds.remove(c);
+            foreign.remove(c);
+            return;
+        }
+        ScaffoldMark mark = scaffolds.get(c);
+        if (own && e.scaffold()) {
+            scaffolds.put(c, new ScaffoldMark(e.owner(), newState, e.tick()));
+        } else if (mark != null && States.parse(mark.state()).name().equals(States.parse(newState).name())) {
+            scaffolds.put(c, new ScaffoldMark(mark.owner(), newState, mark.tick())); // the server re-stated it
+        } else {
+            scaffolds.remove(c);
+        }
+        if (i == null && !own && !scaffolds.containsKey(c)) foreign.put(c, newState);
+        else foreign.remove(c);
+    }
+}

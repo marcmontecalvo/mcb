@@ -1,0 +1,146 @@
+package com.vulpine.mcb.core.build.rules;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.vulpine.mcb.core.world.Cell;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Base64;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+/**
+ * A build file (schema 1: palette plus base64 little-endian uint16 cells) placed in the world at an
+ * origin, turned and mirrored. Cells keep the file's order: layer by layer from the bottom, then z,
+ * then x of the source (the order a build goes up in); the rules and the goldens depend on it.
+ */
+public final class Template {
+    private final Map<Cell, String> cells;
+    private final Cell size;
+    private final Cell origin;
+    private final String name;
+    private final Map<String, Integer> materials;
+
+    private Template(Map<Cell, String> cells, Cell size, Cell origin, String name, Map<String, Integer> materials) {
+        this.cells = Collections.unmodifiableMap(cells);
+        this.size = size;
+        this.origin = origin;
+        this.name = name;
+        this.materials = Collections.unmodifiableMap(materials);
+    }
+
+    /** A template made by hand (tests): {@code cells} are world positions, {@code size} the footprint after rotation. */
+    public static Template of(String name, Cell origin, Cell size, LinkedHashMap<Cell, String> cells) {
+        return new Template(new LinkedHashMap<>(cells), size, origin, name, new LinkedHashMap<>());
+    }
+
+    /** Reads and places a build file; see {@link #parse(byte[], Cell, int, boolean)}. */
+    public static Template load(Path file, Cell origin, int rotation, boolean mirror) {
+        try {
+            return parse(Files.readAllBytes(file), origin, rotation, mirror);
+        } catch (IOException e) {
+            throw new UncheckedIOException("build file " + file, e);
+        }
+    }
+
+    public static Template load(Path file, Cell origin) {
+        return load(file, origin, 0, false);
+    }
+
+    public static Template parse(byte[] json, Cell origin) {
+        return parse(json, origin, 0, false);
+    }
+
+    /**
+     * Places build.json bytes at {@code origin}. Rotation is 0, 90, 180 or 270 degrees clockwise seen from
+     * above, mirror flips east-west first. Bad rotations and malformed files throw IllegalArgumentException
+     * with the Python's messages.
+     */
+    public static Template parse(byte[] json, Cell origin, int rotation, boolean mirror) {
+        if (rotation != 0 && rotation != 90 && rotation != 180 && rotation != 270) {
+            throw new IllegalArgumentException("rotation must be 0, 90, 180 or 270");
+        }
+        int turns = rotation / 90;
+        JsonObject build = JsonParser.parseString(new String(json, StandardCharsets.UTF_8)).getAsJsonObject();
+        JsonElement schema = build.get("schema");
+        if (schema == null || !schema.isJsonPrimitive() || !schema.getAsJsonPrimitive().isNumber() || schema.getAsInt() != 1) {
+            throw new IllegalArgumentException("unsupported build file schema");
+        }
+        JsonArray dims = build.getAsJsonArray("size");
+        int sx = dims.get(0).getAsInt(), sy = dims.get(1).getAsInt(), sz = dims.get(2).getAsInt();
+        byte[] raw = Base64.getDecoder().decode(build.get("blocks").getAsString());
+        if (raw.length != 2L * sx * sy * sz) {
+            throw new IllegalArgumentException("build file block data does not match its size");
+        }
+        JsonArray pal = build.getAsJsonArray("palette");
+        if (pal.isEmpty() || !pal.get(0).getAsString().equals("minecraft:air")) {
+            throw new IllegalArgumentException("build file palette entry 0 must be minecraft:air");
+        }
+        String[] palette = new String[pal.size()];
+        for (int i = 0; i < palette.length; i++) palette[i] = pal.get(i).getAsString();
+
+        Map<String, String> turned = new HashMap<>(); // palette state -> its transformed state, once each
+        Map<Cell, String> cells = new LinkedHashMap<>(Math.max(16, (int) (raw.length / 2 / 0.75f) + 1));
+        int i = 0;
+        for (int y = 0; y < sy; y++) {
+            for (int z = 0; z < sz; z++) {
+                for (int x = 0; x < sx; x++, i += 2) {
+                    int index = (raw[i] & 0xFF) | ((raw[i + 1] & 0xFF) << 8);
+                    if (index >= palette.length) throw new IllegalArgumentException("build file block index outside the palette");
+                    String state = turned.computeIfAbsent(palette[index], s -> Transform.state(s, turns, mirror));
+                    int px = mirror ? sx - 1 - x : x, pz = z, w = sx, d = sz;
+                    for (int t = 0; t < turns; t++) { // clockwise: (x, z) -> (d-1-z, x)
+                        int nx = d - 1 - pz, nz = px, nw = d, nd = w;
+                        px = nx;
+                        pz = nz;
+                        w = nw;
+                        d = nd;
+                    }
+                    cells.put(new Cell(origin.x() + px, origin.y() + y, origin.z() + pz), state);
+                }
+            }
+        }
+        Cell size = turns % 2 == 1 ? new Cell(sz, sy, sx) : new Cell(sx, sy, sz);
+        String name = build.has("name") ? build.get("name").getAsString() : "";
+        return new Template(cells, size, origin, name, bill(build));
+    }
+
+    /** The file's own materials bill, in file order (most used first). */
+    private static Map<String, Integer> bill(JsonObject build) {
+        Map<String, Integer> out = new LinkedHashMap<>();
+        if (build.has("materials")) {
+            build.getAsJsonObject("materials").entrySet().forEach(e -> out.put(e.getKey(), e.getValue().getAsInt()));
+        }
+        return out;
+    }
+
+    /** World position to target state (air included), in the file's order. */
+    public Map<Cell, String> cells() {
+        return cells;
+    }
+
+    /** Footprint after rotation: (x, y, z) extents in cells. */
+    public Cell size() {
+        return size;
+    }
+
+    public Cell origin() {
+        return origin;
+    }
+
+    public String name() {
+        return name;
+    }
+
+    /** The build file's bill of materials (item to count), in file order; empty for hand-made templates. */
+    public Map<String, Integer> materials() {
+        return materials;
+    }
+}

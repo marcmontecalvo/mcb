@@ -1,0 +1,176 @@
+package com.vulpine.mcb.core.build;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.vulpine.mcb.core.build.testing.BuildRig;
+import com.vulpine.mcb.core.build.testing.SimBuild;
+import com.vulpine.mcb.core.job.JobStatus;
+import com.vulpine.mcb.core.sim.SimWorld;
+import com.vulpine.mcb.core.world.Box;
+import com.vulpine.mcb.core.world.Cell;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+
+/** The site phase end to end in the simulator, on a 3x3 plank floor over stone ground (site x,z -1..3). */
+class SiteJobTest {
+    static final String LOG = "minecraft:oak_log[axis=y]";
+    static final String LEAVES = "minecraft:oak_leaves[distance=1,persistent=false,waterlogged=false]";
+    static final Map<String, Integer> KIT = Map.of("minecraft:iron_axe", 1, "minecraft:iron_shovel", 1,
+        "minecraft:iron_pickaxe", 1, "minecraft:dirt", 8);
+
+    record Edit(Cell cell, String was, String now) {}
+
+    record Run(SimBuild build, List<Edit> edits) {
+        BuildJob job() {
+            return build.job;
+        }
+
+        List<Edit> editsOf(Cell c) {
+            return edits.stream().filter(e -> e.cell().equals(c)).toList();
+        }
+
+        int indexOf(Cell c) {
+            for (int i = 0; i < edits.size(); i++) if (edits.get(i).cell().equals(c)) return i;
+            return -1;
+        }
+    }
+
+    static SimWorld ground() {
+        SimWorld w = new SimWorld();
+        w.fill(Box.of(new Cell(-12, 50, -12), new Cell(16, 64, 16)), "minecraft:stone");
+        return w;
+    }
+
+    static void tree(SimWorld w, int x, int z) {
+        for (int y = 65; y <= 68; y++) w.set(new Cell(x, y, z), LOG);
+        w.set(new Cell(x, 69, z), LEAVES);
+        w.set(new Cell(x + 1, 66, z), LEAVES);
+        w.set(new Cell(x - 1, 66, z), LEAVES);
+    }
+
+    static Run run(SimWorld w, List<Cell> bodies, long maxTicks) {
+        Map<Cell, String> house = new LinkedHashMap<>();
+        for (int x = 0; x <= 2; x++) for (int z = 0; z <= 2; z++) house.put(new Cell(x, 65, z), "minecraft:oak_planks");
+        SimBuild b = new SimBuild(w, BuildRig.template(house), BuildOptions.defaults().withUntil(BuildOptions.UNTIL_SITE), List.of());
+        List<Edit> edits = new ArrayList<>();
+        w.listen((c, was, now) -> edits.add(new Edit(c, was, now)));
+        for (int i = 0; i < bodies.size(); i++) b.add("b" + i, bodies.get(i), KIT);
+        b.start();
+        b.run(maxTicks);
+        return new Run(b, edits);
+    }
+
+    @Test
+    void twoBodiesClearTwoTreesFillAHoleAndTheSiteIsReady() {
+        SimWorld w = ground();
+        tree(w, -1, -1);
+        tree(w, 3, 3);
+        w.set(new Cell(1, 64, 3), "minecraft:air");
+        Run r = run(w, List.of(new Cell(-3, 65, -3), new Cell(5, 65, 5)), 3000);
+        assertEquals(JobStatus.DONE, r.job().status(), String.valueOf(r.job().snapshot()));
+        assertEquals("until_site", r.job().snapshot().get("stop"));
+        assertTrue(r.job().milestones().containsKey("site_ready"));
+        for (Cell c : List.of(new Cell(-1, 65, -1), new Cell(-1, 68, -1), new Cell(3, 65, 3), new Cell(3, 68, 3))) {
+            assertEquals("minecraft:air", w.state(c), c.text());
+        }
+        assertEquals("minecraft:dirt", w.state(new Cell(1, 64, 3)));
+    }
+
+    @Test
+    void noCellIsEditedTwiceAndNoEditFails() {
+        SimWorld w = ground();
+        tree(w, -1, -1);
+        tree(w, 3, 3);
+        w.set(new Cell(1, 64, 3), "minecraft:air");
+        Run r = run(w, List.of(new Cell(-3, 65, -3), new Cell(5, 65, 5)), 3000);
+        Map<Cell, Integer> counts = new LinkedHashMap<>();
+        for (Edit e : r.edits()) counts.merge(e.cell(), 1, Integer::sum);
+        counts.forEach((c, n) -> assertEquals(1, n, c.text() + " edited " + n + " times"));
+        @SuppressWarnings("unchecked")
+        Map<String, Map<String, Object>> bodies = (Map<String, Map<String, Object>>) r.job().snapshot().get("bodies");
+        bodies.forEach((id, s) -> assertTrue(((Map<?, ?>) s.get("failed")).isEmpty(), id + " " + s));
+        assertTrue(bodies.values().stream().allMatch(s -> (int) s.get("broken") > 0), "both bodies cut: " + bodies);
+    }
+
+    @Test
+    void treesGoFirstAndEachIsFelledWhole() {
+        SimWorld w = ground();
+        tree(w, -1, -1);
+        tree(w, 3, 3);
+        w.set(new Cell(1, 64, 3), "minecraft:air");
+        w.set(new Cell(2, 65, 3), LEAVES);
+        Run r = run(w, List.of(new Cell(-3, 65, 0)), 3000);
+        assertEquals(JobStatus.DONE, r.job().status(), String.valueOf(r.job().snapshot()));
+        int lastLog = -1, firstOther = Integer.MAX_VALUE;
+        for (int i = 0; i < r.edits().size(); i++) {
+            String was = r.edits().get(i).was();
+            if (was != null && was.contains("_log")) lastLog = i;
+            else firstOther = Math.min(firstOther, i);
+        }
+        assertTrue(lastLog < firstOther, "every log before any other edit: " + r.edits());
+        // one tree is finished before the other is started
+        int a = r.indexOf(new Cell(-1, 68, -1)), b = r.indexOf(new Cell(3, 65, 3));
+        boolean aFirst = a < b;
+        Cell[] first = aFirst ? new Cell[] {new Cell(-1, 65, -1), new Cell(-1, 68, -1)} : new Cell[] {new Cell(3, 65, 3), new Cell(3, 68, 3)};
+        Cell[] second = aFirst ? new Cell[] {new Cell(3, 65, 3), new Cell(3, 68, 3)} : new Cell[] {new Cell(-1, 65, -1), new Cell(-1, 68, -1)};
+        assertTrue(r.indexOf(first[1]) < r.indexOf(second[0]), "one tree whole before the next: " + r.edits());
+    }
+
+    @Test
+    void aDeepHoleIsFilledLowestCellFirst() {
+        SimWorld w = ground();
+        w.set(new Cell(1, 64, 3), "minecraft:air");
+        w.set(new Cell(1, 63, 3), "minecraft:air");
+        Run r = run(w, List.of(new Cell(-3, 65, 3)), 2000);
+        assertEquals(JobStatus.DONE, r.job().status(), String.valueOf(r.job().snapshot()));
+        assertTrue(r.indexOf(new Cell(1, 63, 3)) < r.indexOf(new Cell(1, 64, 3)), r.edits().toString());
+    }
+
+    @Test
+    void withNoDirtAMoundOutsideTheSiteIsCutAndUsedAsFill() {
+        SimWorld w = ground();
+        w.set(new Cell(1, 64, 3), "minecraft:air");
+        w.set(new Cell(2, 64, 3), "minecraft:air");
+        for (int x = 8; x <= 9; x++) w.set(new Cell(x, 65, 5), "minecraft:dirt");
+        Map<Cell, String> house = new LinkedHashMap<>();
+        for (int x = 0; x <= 2; x++) for (int z = 0; z <= 2; z++) house.put(new Cell(x, 65, z), "minecraft:oak_planks");
+        SimBuild b = new SimBuild(w, BuildRig.template(house), BuildOptions.defaults().withUntil(BuildOptions.UNTIL_SITE), List.of());
+        b.add("b0", new Cell(-3, 65, 3), Map.of("minecraft:iron_shovel", 1));
+        b.start();
+        b.run(3000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        assertEquals("minecraft:dirt", w.state(new Cell(1, 64, 3)));
+        assertEquals("minecraft:dirt", w.state(new Cell(2, 64, 3)));
+        assertEquals("minecraft:air", w.state(new Cell(8, 65, 5)));
+    }
+
+    @Test
+    void aCellNoBodyCanReachEndsTheSiteBlocked() {
+        SimWorld w = ground();
+        w.set(new Cell(3, 65, 3), "minecraft:stone");
+        for (int[] d : new int[][] {{-1, 0, 0}, {0, 0, -1}, {1, 0, 0}, {0, 0, 1}, {0, 1, 0}}) {
+            w.set(new Cell(3 + d[0], 65 + d[1], 3 + d[2]), "minecraft:bedrock");
+        }
+        Run r = run(w, List.of(new Cell(-3, 65, 3)), 1500);
+        assertEquals(JobStatus.FAILED, r.job().status(), String.valueOf(r.job().snapshot()));
+        assertEquals("site_blocked", r.job().snapshot().get("stop"));
+        assertTrue(r.job().milestones().isEmpty());
+    }
+
+    @Test
+    void aLevelSiteIsReadyAtOnceAndTheStructureStarts() {
+        SimWorld w = ground();
+        Map<Cell, String> house = new LinkedHashMap<>();
+        for (int x = 0; x <= 2; x++) for (int z = 0; z <= 2; z++) house.put(new Cell(x, 65, z), "minecraft:oak_planks");
+        SimBuild b = new SimBuild(w, BuildRig.template(house), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-3, 65, 1), Map.of());
+        b.start();
+        b.run(1);
+        assertEquals(1L, b.job.milestones().get("site_ready"));
+        assertEquals("structure", b.job.snapshot().get("phase"));
+    }
+}

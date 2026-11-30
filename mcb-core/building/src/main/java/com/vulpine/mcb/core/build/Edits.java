@@ -1,0 +1,58 @@
+package com.vulpine.mcb.core.build;
+
+import com.vulpine.mcb.core.body.Action;
+import com.vulpine.mcb.core.body.Body;
+import com.vulpine.mcb.core.build.rules.Verdict;
+import com.vulpine.mcb.core.job.ClaimKey;
+import com.vulpine.mcb.core.world.Cell;
+
+/**
+ * What a settled edit means for the job: the counts, the claims, and what the cell is set aside for
+ * when it failed. Separate from {@link Worker} so the worker holds the body's own state only.
+ */
+final class Edits {
+    /** {@code ok}: the edit counts as done; {@code landed}: it changed the cell (the worker remembers it); {@code refetch}: it ran out of items. */
+    record Outcome(boolean ok, boolean landed, boolean refetch) {}
+
+    private Edits() {}
+
+    /** Counts the edit; a failed one first asks the board whether the cell is done anyway. */
+    static Outcome settle(Crew crew, WorkerStats stats, WayOut wayOut, Body body, String id, BuildTask task, Action a,
+                          boolean ok, long tick) {
+        Cell c = task.cell();
+        crew.claims().release(ClaimKey.cell(c), id);
+        crew.claims().release(Scout.cover(c), id);
+        // A use is for its effect: one the body called done that left the cell as it was (the sim's
+        // flower pot takes no plant) would otherwise be offered again every tick, forever.
+        boolean noEffect = ok && task.kind() == BuildTask.Kind.USE && crew.board.verdict(c) != Verdict.OK;
+        if (ok && !noEffect) {
+            switch (task.kind()) {
+                case PLACE, SCAFFOLD -> stats.placed++;
+                case BREAK -> stats.broken++;
+                case USE -> stats.used++;
+            }
+            if (task.kind() != BuildTask.Kind.BREAK) wayOut.placed(c);
+            if (crew.board.verdict(c) == Verdict.OK) crew.deferrals.done(c);
+            return new Outcome(true, true, false);
+        }
+        if (!noEffect && task.kind() != BuildTask.Kind.SCAFFOLD && crew.board.verdict(c) == Verdict.OK) {
+            stats.already++; // a person or another body did it: done, not a failure
+            crew.deferrals.done(c);
+            return new Outcome(true, false, false);
+        }
+        String reason = noEffect ? "no_effect" : a.reason();
+        stats.failure(reason);
+        switch (reason) {
+            // the board already shows what is there now; the next plan has the new truth
+            case "occupied", "nothing_to_break", "cancelled", "busy", "missing_item" -> { }
+            default -> crew.deferrals.avoid(c, body.pose().cell(), tick); // reach, sight, someone in the way
+        }
+        if (!reason.equals("cancelled") && !reason.equals("busy")) {
+            crew.deferrals.failed(c, reason, tick);
+            // a scaffold that cannot go in ends its plan: the cell it was for waits for a change nearby
+            ScaffoldPlans.Plan plan = task.kind() == BuildTask.Kind.SCAFFOLD ? crew.scaffolding.failedAt(c) : null;
+            if (plan != null) crew.deferrals.noStance(plan.target(), tick);
+        }
+        return new Outcome(false, false, reason.equals("missing_item"));
+    }
+}

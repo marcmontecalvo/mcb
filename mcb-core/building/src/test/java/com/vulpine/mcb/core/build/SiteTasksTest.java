@@ -1,0 +1,178 @@
+package com.vulpine.mcb.core.build;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.vulpine.mcb.core.build.testing.BuildRig;
+import com.vulpine.mcb.core.sim.SimWorld;
+import com.vulpine.mcb.core.world.Box;
+import com.vulpine.mcb.core.world.Cell;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+
+/**
+ * What the site phase asks for, read from small hand-made worlds: a 3x3 floor of planks at y=65 on stone
+ * ground (y=64), so the site is x,z -1..3 (margin 1), ground 64, top 65.
+ */
+class SiteTasksTest {
+    static final String LOG = "minecraft:oak_log[axis=y]";
+    static final String LEAVES = "minecraft:oak_leaves[distance=1,persistent=false,waterlogged=false]";
+    static final String DIRT = "minecraft:dirt";
+    static final String STONE = "minecraft:stone";
+
+    static SimWorld ground() {
+        SimWorld w = new SimWorld();
+        w.fill(Box.of(new Cell(-8, 50, -8), new Cell(12, 64, 12)), STONE);
+        return w;
+    }
+
+    static SiteTasks site() {
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        for (int x = 0; x <= 2; x++) for (int z = 0; z <= 2; z++) cells.put(new Cell(x, 65, z), "minecraft:oak_planks");
+        return new SiteTasks(BuildRig.template(cells), 1, Set.of());
+    }
+
+    static SiteTasks.Result eval(SimWorld w, Map<String, Integer> stock) {
+        return site().evaluate(w, Set.of(), Set.of(), stock, 0);
+    }
+
+    static List<Cell> cells(SiteTasks.Result r, BuildTask.Kind kind) {
+        List<Cell> out = new ArrayList<>();
+        for (BuildTask t : r.pool().tasks()) if (t.kind() == kind) out.add(t.cell());
+        return out;
+    }
+
+    @Test
+    void aLevelSiteIsReadyWithNothingToDo() {
+        SiteTasks.Result r = eval(ground(), Map.of());
+        assertTrue(r.audit().ready());
+        assertTrue(r.pool().tasks().isEmpty());
+    }
+
+    @Test
+    void aTreeInTheFootprintIsFelledWholeBeforeAnythingElse() {
+        SimWorld w = ground();
+        for (int y = 65; y <= 68; y++) w.set(new Cell(-1, y, 3), LOG);
+        w.set(new Cell(0, 67, 3), LEAVES);
+        w.set(new Cell(-1, 69, 3), LEAVES);
+        w.set(new Cell(2, 64, 2), "minecraft:air"); // a hole as well: it must wait for the tree
+        SiteTasks.Result r = eval(w, Map.of(DIRT, 5));
+        assertEquals(List.of(new Cell(-1, 65, 3), new Cell(-1, 66, 3), new Cell(-1, 67, 3), new Cell(-1, 68, 3)),
+            cells(r, BuildTask.Kind.BREAK), "every log of the tree, lowest first, and nothing else");
+        assertTrue(cells(r, BuildTask.Kind.PLACE).isEmpty());
+        assertFalse(r.audit().ready());
+    }
+
+    @Test
+    void leavesGoLastAfterTheFills() {
+        SimWorld w = ground();
+        w.set(new Cell(0, 65, 3), LEAVES);
+        w.set(new Cell(3, 64, 3), "minecraft:air");
+        SiteTasks.Result r = eval(w, Map.of(DIRT, 5));
+        assertEquals(List.of(new Cell(3, 64, 3)), cells(r, BuildTask.Kind.PLACE));
+        assertTrue(cells(r, BuildTask.Kind.BREAK).isEmpty(), "the leaves wait for the fill");
+        w.set(new Cell(3, 64, 3), DIRT);
+        assertEquals(List.of(new Cell(0, 65, 3)), cells(eval(w, Map.of(DIRT, 4)), BuildTask.Kind.BREAK));
+    }
+
+    @Test
+    void aHoleIsFilledLowestCellFirst() {
+        SimWorld w = ground();
+        w.set(new Cell(1, 64, 3), "minecraft:air");
+        w.set(new Cell(1, 63, 3), "minecraft:air");
+        SiteTasks.Result r = eval(w, Map.of(DIRT, 5));
+        assertEquals(List.of(new Cell(1, 63, 3)), cells(r, BuildTask.Kind.PLACE), "the cell above waits for its support");
+        w.set(new Cell(1, 63, 3), DIRT);
+        assertEquals(List.of(new Cell(1, 64, 3)), cells(eval(w, Map.of(DIRT, 4)), BuildTask.Kind.PLACE));
+    }
+
+    @Test
+    void theRimOfAHoleIsFilledBeforeItsInside() {
+        SimWorld w = ground();
+        for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) w.set(new Cell(x, 64, z), "minecraft:air");
+        List<Cell> next = cells(eval(w, Map.of(DIRT, 20)), BuildTask.Kind.PLACE);
+        assertEquals(8, next.size());
+        assertFalse(next.contains(new Cell(0, 64, 0)), "the middle column waits for the ring around it");
+    }
+
+    @Test
+    void pondPlantsAreWhackedBeforeAnyFill() {
+        SimWorld w = ground();
+        w.set(new Cell(1, 64, 3), "minecraft:seagrass");
+        w.set(new Cell(2, 64, 3), "minecraft:air");
+        SiteTasks.Result r = eval(w, Map.of(DIRT, 5));
+        assertEquals(List.of(new Cell(1, 64, 3)), cells(r, BuildTask.Kind.BREAK));
+        assertTrue(cells(r, BuildTask.Kind.PLACE).isEmpty());
+    }
+
+    @Test
+    void withoutFillStockOneMoundOfHillDirtIsCut() {
+        SimWorld w = ground();
+        w.set(new Cell(1, 64, 3), "minecraft:air");
+        w.set(new Cell(2, 64, 3), "minecraft:air");
+        for (int x = 8; x <= 9; x++) w.set(new Cell(x, 65, 5), DIRT); // 5 cells beyond the site edge
+        SiteTasks.Result r = eval(w, Map.of());
+        assertEquals(List.of(new Cell(8, 65, 5), new Cell(9, 65, 5)), cells(r, BuildTask.Kind.BREAK));
+        assertTrue(cells(r, BuildTask.Kind.PLACE).isEmpty(), "no dirt in hand: nothing to place yet");
+    }
+
+    @Test
+    void hillDirtIsOnlyForWhatTheStockLacks() {
+        SimWorld w = ground();
+        w.set(new Cell(1, 64, 3), "minecraft:air");
+        w.set(new Cell(2, 64, 3), "minecraft:air");
+        w.set(new Cell(8, 65, 5), DIRT);
+        w.set(new Cell(9, 65, 5), DIRT);
+        SiteTasks.Result r = eval(w, Map.of(DIRT, 1));
+        assertEquals(List.of(new Cell(8, 65, 5)), cells(r, BuildTask.Kind.BREAK), "one cell short, one cell cut");
+        assertEquals(2, cells(r, BuildTask.Kind.PLACE).size());
+        assertEquals(Map.of(DIRT, 2), r.need());
+    }
+
+    @Test
+    void theHouseCobblestoneIsNeverSpentOnFill() {
+        SimWorld w = ground();
+        w.set(new Cell(1, 64, 3), "minecraft:air");
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        cells.put(new Cell(0, 65, 0), "minecraft:cobblestone");
+        cells.put(new Cell(1, 65, 0), "minecraft:cobblestone");
+        SiteTasks s = new SiteTasks(BuildRig.template(cells), 1, Set.of());
+        SiteTasks.Result r = s.evaluate(w, Set.of(), Set.of(), Map.of("minecraft:cobblestone", 2), 0);
+        assertTrue(cells(r, BuildTask.Kind.PLACE).isEmpty(), "both cobblestones belong to the house");
+    }
+
+    @Test
+    void theAuditReportsBlockedForACellNoOneMayEdit() {
+        SimWorld w = ground();
+        w.set(new Cell(3, 65, 3), "minecraft:chest[facing=north,type=single,waterlogged=false]");
+        SiteTasks.Audit a = eval(w, Map.of()).audit();
+        assertEquals(SiteTasks.Stop.BLOCKED, a.stop());
+        assertEquals("protected", a.blocked().get(new Cell(3, 65, 3)));
+    }
+
+    @Test
+    void aSetAsideCellKeepsTheSiteFromBeingReady() {
+        SimWorld w = ground();
+        w.set(new Cell(3, 65, 3), "minecraft:stone");
+        SiteTasks.Result r = site().evaluate(w, Set.of(new Cell(3, 65, 3)), Set.of(), Map.of(), 0);
+        assertTrue(r.pool().tasks().isEmpty());
+        assertEquals(SiteTasks.Stop.BLOCKED, r.audit().stop());
+    }
+
+    @Test
+    void anUnloadedCellMakesTheAuditUnknown() {
+        SimWorld w = SimWorld.sparse();
+        for (int x = -1; x <= 3; x++) {
+            for (int z = -1; z <= 3; z++) {
+                for (int y = 55; y <= 65; y++) w.set(new Cell(x, y, z), y <= 64 ? STONE : "minecraft:air");
+            }
+        }
+        w.unload(new Cell(3, 65, 3));
+        assertEquals(SiteTasks.Stop.UNKNOWN, eval(w, Map.of()).audit().stop());
+    }
+}

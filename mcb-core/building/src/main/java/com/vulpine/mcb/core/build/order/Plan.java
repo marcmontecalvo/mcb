@@ -1,0 +1,68 @@
+package com.vulpine.mcb.core.build.order;
+
+import com.vulpine.mcb.core.build.rules.Zone;
+import com.vulpine.mcb.core.world.Cell;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * The build rules evaluated over the whole board at one board version: every cell's readiness instead
+ * of one bot's batch. Immutable.
+ *
+ * @param breaks         cells to break, sorted canopy leaves last, then y, x, z (deferred cells left out)
+ * @param uses           cells to Use, sorted y, x, z (deferred cells left out)
+ * @param places         every cell still to place that costs something, in Python's order without the
+ *                       body-distance terms: fluids last, y, ground-supported first, inside corners first, x, z
+ * @param lowest         the lowest layer with ready work (Python's global layer rule); null when none
+ * @param zoneLowest     the same per zone (Python's layer rule with a body position)
+ * @param givenUp        deferred cells and the cells that hang on them, transitively
+ * @param sealedBlockers cells not placed until the sealed foothold over or beside them is broken
+ * @param othersLeft     non-door work is left that is not given up (doors wait for it)
+ * @param structureLeft  a structure cell is ready now (details wait for it)
+ * @param structureZones the zones with a ready structure cell (for a zone-local detail rule)
+ * @param remaining      what every cell not given up still costs, plus a cheapest tool for each tool kind
+ *                       the stock lacks, in Python's Counter order
+ * @param shortfall      how much of each remaining item the stock lacks
+ * @param fallback       Python's step 9 over the whole build: what to do when nothing can be placed
+ * @param zoneFallbacks  the same per zone, for every zone without a READY cell
+ */
+public record Plan(long version, List<BreakCell> breaks, List<UseCell> uses, List<PlaceCell> places, Integer lowest,
+                   Map<Zone, Integer> zoneLowest, Set<Cell> givenUp, Set<Cell> sealedBlockers, boolean othersLeft,
+                   boolean structureLeft, Set<Zone> structureZones, LinkedHashMap<String, Integer> remaining,
+                   LinkedHashMap<String, Integer> shortfall, Fallback fallback, Map<Zone, Fallback> zoneFallbacks) {
+    public Plan {
+        breaks = List.copyOf(breaks);
+        uses = List.copyOf(uses);
+        places = List.copyOf(places);
+        zoneLowest = Map.copyOf(zoneLowest);
+        givenUp = Set.copyOf(givenUp);
+        sealedBlockers = Set.copyOf(sealedBlockers);
+        structureZones = Set.copyOf(structureZones);
+        remaining = new LinkedHashMap<>(remaining);
+        shortfall = new LinkedHashMap<>(shortfall);
+        zoneFallbacks = Map.copyOf(zoneFallbacks);
+    }
+
+    /** A copy: the record stays immutable although Python's Counter order needs a LinkedHashMap. */
+    @Override
+    public LinkedHashMap<String, Integer> remaining() {
+        return new LinkedHashMap<>(remaining);
+    }
+
+    @Override
+    public LinkedHashMap<String, Integer> shortfall() {
+        return new LinkedHashMap<>(shortfall);
+    }
+
+    /** Python's held_back: a detail waits while structure work is ready. */
+    public boolean heldBack(PlaceCell cell) {
+        return structureLeft && cell.detail();
+    }
+
+    /** Nothing at all is left to break, use or place. */
+    public boolean finished() {
+        return breaks.isEmpty() && uses.isEmpty() && places.isEmpty();
+    }
+}

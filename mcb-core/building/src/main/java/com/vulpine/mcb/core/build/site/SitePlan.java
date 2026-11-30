@@ -1,0 +1,116 @@
+package com.vulpine.mcb.core.build.site;
+
+import static com.vulpine.mcb.core.build.site.SiteRules.CONTAINERS;
+import static com.vulpine.mcb.core.build.site.SiteRules.FLOWERS;
+import static com.vulpine.mcb.core.build.site.SiteRules.MAX_FILL_DEPTH;
+import static com.vulpine.mcb.core.build.site.SiteRules.POND_PLANTS;
+import static com.vulpine.mcb.core.build.site.SiteRules.UNBREAKABLE;
+import static com.vulpine.mcb.core.build.site.SiteRules.ident;
+import static com.vulpine.mcb.core.build.site.SiteRules.mentions;
+
+import com.vulpine.mcb.core.build.rules.States;
+import com.vulpine.mcb.core.build.rules.Template;
+import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.WorldView;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * What is still wrong in the site, read from the live world (pure): cells to break, cells to fill (lowest first
+ * within a column), cells not loaded, and cells that stay wrong with the reason. {@code held} lists fills a worker
+ * set aside (see {@link RoundPlan}); a plain plan has none. The collections are read-only.
+ */
+public record SitePlan(List<Cell> breaks, List<Cell> fills, List<Cell> unknown, Map<Cell, String> blocked,
+                       Set<Cell> held) {
+    /** The reason {@link RoundPlan} gives a cell a worker has set aside for a while. */
+    public static final String DEFERRED = "deferred";
+
+    public SitePlan {
+        breaks = Collections.unmodifiableList(breaks);
+        fills = Collections.unmodifiableList(fills);
+        unknown = Collections.unmodifiableList(unknown);
+        blocked = Collections.unmodifiableMap(blocked);
+        held = Collections.unmodifiableSet(held);
+    }
+
+    /**
+     * Plans the site. {@code face} judges support by real collision boxes (null: by block name). {@code keep}: the
+     * build's own standing scaffolding (a run resumed from a stage), as good as empty here: the builder climbs it and
+     * takes it back. A null state is an unloaded cell and is reported, never assumed air.
+     */
+    public static SitePlan plan(Site site, Template template, WorldView world, Set<Cell> protectedCells,
+                                FaceTest face, Set<Cell> keep) {
+        List<Cell> breaks = new ArrayList<>(), fills = new ArrayList<>(), unknown = new ArrayList<>();
+        Map<Cell, String> blocked = new LinkedHashMap<>();
+        Map<Cell, String> target = template.cells();
+        for (Column col : site.columns()) {
+            for (int y = site.topY(); y > site.groundY(); y--) {
+                Cell pos = new Cell(col.x(), y, col.z());
+                String ident = ident(world.state(pos));
+                if (ident == null) {
+                    unknown.add(pos);
+                    continue;
+                }
+                String want = target.get(pos);
+                String wanted = want == null || want.isEmpty() ? null : ident(want);
+                if (States.AIR.contains(ident) || ident.equals(wanted) || keep.contains(pos)) continue;
+                if (wanted != null && !States.AIR.contains(wanted)) {
+                    // A house block goes here, so whatever stands in it comes out anyway. Cut ground and vegetation
+                    // now: its dirt is the fill. Leaving it to the builder kept a mound under the ground floor
+                    // while the fill ran dry and the body carved the hillside for dirt instead (run
+                    // 20261117T130121185147Z). Fluids, containers and bedrock stay the builder's business.
+                    if (!(States.FLUIDS.contains(ident) || mentions(ident, CONTAINERS) || mentions(ident, UNBREAKABLE))) {
+                        breaks.add(pos);
+                    }
+                } else if (protectedCells.contains(pos) || mentions(ident, CONTAINERS)) {
+                    blocked.put(pos, "protected");
+                } else if (mentions(ident, UNBREAKABLE)) {
+                    blocked.put(pos, "unbreakable");
+                } else if (States.FLUIDS.contains(ident)) {
+                    blocked.put(pos, "fluid_above_ground");
+                } else {
+                    breaks.add(pos);
+                }
+            }
+            fillColumn(site, target, world, face, col, breaks, fills, unknown, blocked);
+        }
+        return new SitePlan(breaks, fills, unknown, blocked, Set.of());
+    }
+
+    /** The ground cell and what is under it: a stump out, then the run of non-support cells down to real ground. */
+    private static void fillColumn(Site site, Map<Cell, String> target, WorldView world, FaceTest face, Column col,
+                                   List<Cell> breaks, List<Cell> fills, List<Cell> unknown, Map<Cell, String> blocked) {
+        int y = site.groundY();
+        List<Cell> run = new ArrayList<>();
+        Cell ground = new Cell(col.x(), y, col.z());
+        String top = ident(world.state(ground));
+        if (top != null && top.contains("_log") && !target.containsKey(ground)) {
+            breaks.add(ground); // a stump in the ground: out, then dirt
+        }
+        while (true) {
+            Cell cell = new Cell(col.x(), y, col.z());
+            String ident = ident(world.state(cell));
+            if (ident == null) {
+                unknown.add(cell);
+                run.clear();
+                break;
+            }
+            boolean support = !POND_PLANTS.contains(ident)
+                && (face != null ? face.hasFace(cell) : !States.REPLACEABLE.contains(ident) && !FLOWERS.contains(ident));
+            if (support) break;
+            run.add(cell);
+            y--;
+            if (run.size() > MAX_FILL_DEPTH) {
+                blocked.put(ground, "no_support_within_depth");
+                run.clear();
+                break;
+            }
+        }
+        Collections.reverse(run); // lowest first
+        fills.addAll(run);
+    }
+}

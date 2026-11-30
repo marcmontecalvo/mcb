@@ -1,0 +1,357 @@
+package com.vulpine.mcb.core.build;
+
+import com.vulpine.mcb.core.body.Action;
+import com.vulpine.mcb.core.body.Body;
+import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.body.Pose;
+import com.vulpine.mcb.core.build.rules.Verdict;
+import com.vulpine.mcb.core.build.rules.Zone;
+import com.vulpine.mcb.core.job.ClaimKey;
+import com.vulpine.mcb.core.job.ClaimTable;
+import com.vulpine.mcb.core.job.StallWatch;
+import com.vulpine.mcb.core.job.Task;
+import com.vulpine.mcb.core.supply.Fetch;
+import com.vulpine.mcb.core.world.BlockState;
+import com.vulpine.mcb.core.world.Cell;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * One body on a build job. Each tick with nothing in flight it starts the next action at once (the
+ * Python request cycle left the bot idle 26-42% of every phase; inside the server tick that gap is
+ * zero): the best task doable from where it stands, else a walk to the spot that reaches the most ready
+ * work of its zone, else a fetch for that zone, else it helps elsewhere or waits. At most one body action
+ * starts per tick. Nothing is remembered about the world: every choice reads the board and the live cells.
+ */
+final class Worker {
+    /** A fetch that brought nothing is not tried again this soon (the ledger learns only from trips). */
+    static final long FETCH_BACKOFF = 200;
+    /** An idle worker looks again at least this often even if nothing it depends on changed. */
+    static final long RECHECK = 20;
+
+    private final Crew crew;
+    private final Body body;
+    private final String id;
+    final WorkerStats stats;
+    private final StallWatch stall = new StallWatch();
+    private final WayOut wayOut;
+
+    private Action action;
+    private String op;
+    private BuildTask task;
+    private Scout.Walk walk;
+    /** The walk was cancelled by this worker because nothing it was for is left to do: not a failure. */
+    private boolean abandoned;
+    private long startTick;
+    private Pose startPose;
+    private Fetch fetch;
+    private long fetchAfter;
+    private Zone zone;
+    private Cell last;
+    private String lastItem;
+    private String stopReason;
+    private Crew.Work idleWork;
+    private Cell idleFeet;
+    private long idleSince;
+
+    Worker(Crew crew, Body body, WorkerStats stats) {
+        this.crew = crew;
+        this.body = body;
+        this.id = body.id();
+        this.stats = stats;
+        this.wayOut = new WayOut(crew);
+    }
+
+    Body body() {
+        return body;
+    }
+
+    /** Non-null once the stall rule said this worker cannot go on. */
+    String stopReason() {
+        return stopReason;
+    }
+
+    /** A fetch that brought nothing is backing off: time alone will let this worker try again. */
+    boolean backingOff(long tick) {
+        return tick < fetchAfter;
+    }
+
+    /** Something is in flight (an action or a fetch). */
+    boolean busy() {
+        return action != null || fetch != null;
+    }
+
+    StallWatch stallWatch() {
+        return stall;
+    }
+
+    /** Advances the worker by one tick; returns what the tick went on. */
+    WorkerStats.Use tick(long tick) {
+        WorkerStats.Use use = step(tick);
+        stats.count(use);
+        return use;
+    }
+
+    private WorkerStats.Use step(long tick) {
+        if (action != null) {
+            if (action.status() == Action.Status.RUNNING) {
+                if (walkPointless(tick)) {
+                    abandoned = true;
+                    body.cancel();
+                    return WorkerStats.Use.WALK;
+                }
+                renew(tick);
+                return op.equals(StallWatch.WALK) ? WorkerStats.Use.WALK : WorkerStats.Use.ACT;
+            }
+            settle(tick);
+            if (stopReason != null) return WorkerStats.Use.IDLE;
+        }
+        if (fetch != null) {
+            Task.Status s = fetch.tick(tick);
+            if (s == Task.Status.RUNNING) {
+                renew(tick);
+                return WorkerStats.Use.FETCH;
+            }
+            settleFetch(tick, s);
+            if (stopReason != null) return WorkerStats.Use.FETCH;
+        }
+        return decide(tick, true);
+    }
+
+    /**
+     * A body on its way to a spot learns on the way that every cell it walks for is done, held by an
+     * edit of another body or set aside (the nearer body took them): the walk is of no use any more.
+     */
+    private boolean walkPointless(long tick) {
+        if (walk == null || abandoned) return false;
+        Crew.Work work = crew.work(tick);
+        for (BuildTask t : walk.covers()) {
+            if (work.poolCells().contains(t.cell()) && !crew.claims().heldByOther(ClaimKey.cell(t.cell()), id, tick)
+                && !crew.deferrals.deferred(t.cell(), tick)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Stops whatever is in flight and lets go of every claim (leaving, cancelled, job over). */
+    void stop(String state) {
+        if (fetch != null) fetch.cancel();
+        if (action != null && action.status() == Action.Status.RUNNING) body.cancel();
+        fetch = null;
+        action = null;
+        walk = null;
+        crew.walking(id, null);
+        crew.claims().releaseAll(id);
+        stats.state = state;
+        stats.task = null;
+    }
+
+    /** {@code again}: a scaffold plan made during this decision gets one more look at the pool that now holds it. */
+    private WorkerStats.Use decide(long tick, boolean again) {
+        Crew.Work work = crew.work(tick);
+        Cell feet = body.pose().cell();
+        if (work == idleWork && feet.equals(idleFeet) && tick - idleSince < RECHECK) return WorkerStats.Use.IDLE;
+        List<BuildTask> open = open(work, tick);
+        BuildTask here = LocalOrder.best(crew, work, open, feet, body.inventory(), last, lastItem, tick);
+        while (here != null && !wayOut.keeps(feet, here)) {
+            crew.deferrals.avoid(here.cell(), feet, tick); // from here it would shut this body in
+            here = LocalOrder.best(crew, work, open, feet, body.inventory(), last, lastItem, tick);
+        }
+        if (here != null) return edit(here, tick);
+        // Nothing left here for this body (done, out of items, or not reachable after all): the cells
+        // its spot covered go back to the others now, not when the claims run out.
+        releaseSpot(tick);
+        long generation = crew.deferrals.generation();
+        Scout.Move move = Scout.next(crew, work, open, id, feet, body.inventory(), zone, tick >= fetchAfter, tick);
+        switch (move) {
+            case Scout.Walk w -> {
+                return walk(w, tick);
+            }
+            case Scout.Load l -> {
+                return load(l, tick);
+            }
+            case Scout.Planned p -> {
+                return again ? decide(tick, false) : WorkerStats.Use.IDLE;
+            }
+            case Scout.Idle i -> {
+                // Cells it just set aside as no_stance open the layer above them in the new plan: look at
+                // that next tick, not after RECHECK (a roof of unreachable layers took 20 ticks a layer,
+                // and the job read "blocked" before the last of them was seen)
+                idleWork = crew.deferrals.generation() == generation ? crew.work(tick) : null;
+                idleFeet = feet;
+                idleSince = tick;
+                stats.state = "idle";
+                stats.task = i.why();
+                return WorkerStats.Use.IDLE;
+            }
+        }
+    }
+
+    /** Pool tasks this worker may take: not held by another body, not protected, not set aside. */
+    private List<BuildTask> open(Crew.Work work, long tick) {
+        ClaimTable claims = crew.claims();
+        Set<Cell> guarded = crew.options.protectedCells();
+        List<BuildTask> out = new ArrayList<>();
+        for (BuildTask t : work.pool().tasks()) {
+            if (guarded.contains(t.cell()) || crew.deferrals.deferred(t.cell(), tick)) continue;
+            if (claims.heldByOther(ClaimKey.cell(t.cell()), id, tick)) continue;
+            out.add(t);
+        }
+        return out;
+    }
+
+    private WorkerStats.Use edit(BuildTask t, long tick) {
+        if (!crew.claims().claim(ClaimKey.cell(t.cell()), id, tick)) return WorkerStats.Use.IDLE;
+        task = t;
+        begin(tick, t.kind().name().toLowerCase(java.util.Locale.ROOT) + " " + t.cell().text());
+        switch (t.kind()) {
+            case PLACE -> {
+                op = "placeBlock";
+                crew.board.expect(t.cell(), t.state(), id, tick);
+                action = body.placeBlock(t.cell(), t.state());
+            }
+            case SCAFFOLD -> {
+                op = "placeBlock";
+                // the planner owns its scaffold (any body may stand on it); a permanent fill is part of the build
+                String owner = crew.scaffolding.ownerOf(t.cell());
+                if (t.permanent()) crew.board.expect(t.cell(), t.state(), id, tick);
+                else crew.board.expectScaffold(t.cell(), t.state(), owner == null ? id : owner, tick);
+                action = body.placeBlock(t.cell(), t.state());
+            }
+            case BREAK -> {
+                op = "breakBlock";
+                crew.board.expect(t.cell(), BlockState.AIR, id, tick);
+                action = body.breakBlock(t.cell());
+            }
+            case USE -> {
+                op = "useBlock";
+                action = body.useBlock(t.cell(), t.item());
+            }
+        }
+        stats.state = "working";
+        if (action.status().terminal()) settle(tick); // place, use: settled on the tick they are made
+        return WorkerStats.Use.ACT;
+    }
+
+    private void releaseSpot(long tick) {
+        ClaimTable claims = crew.claims();
+        for (ClaimKey k : claims.keysOf(id, tick)) if (!k.kind().equals("zone")) claims.release(k, id);
+    }
+
+    private WorkerStats.Use walk(Scout.Walk w, long tick) {
+        ClaimTable claims = crew.claims();
+        if (!claims.claim(ClaimKey.stand(w.spot().stand()), id, tick)) return WorkerStats.Use.IDLE;
+        holdZone(w.zone(), tick);
+        for (BuildTask t : w.covers()) claims.claim(Scout.cover(t.cell()), id, tick);
+        walk = w;
+        crew.walking(id, new Crew.Walking(body.pose().cell(), w.spot().stand(), w.spot().walk()));
+        task = null;
+        op = StallWatch.WALK;
+        begin(tick, "walk " + w.spot().stand().text() + " for " + w.covers().size());
+        stats.state = "walking";
+        action = body.goTo(Goal.standOn(w.spot().stand()));
+        if (action.status().terminal()) settle(tick);
+        return WorkerStats.Use.WALK;
+    }
+
+    private WorkerStats.Use load(Scout.Load l, long tick) {
+        holdZone(l.zone(), tick);
+        fetch = crew.ledger().fetch(body, l.want());
+        begin(tick, "fetch for zone " + l.zone().text());
+        stats.state = "fetching";
+        Task.Status s = fetch.tick(tick);
+        if (s != Task.Status.RUNNING) settleFetch(tick, s);
+        return WorkerStats.Use.FETCH;
+    }
+
+    /** Holds the zone it works (only if nobody else does); lets go of the one it leaves. */
+    private void holdZone(Zone z, long tick) {
+        if (z.equals(zone)) return;
+        ClaimTable claims = crew.claims();
+        if (claims.heldByOther(ClaimKey.zone(z.text()), id, tick)) return; // helping: the holder keeps it
+        if (zone != null) claims.release(ClaimKey.zone(zone.text()), id);
+        claims.claim(ClaimKey.zone(z.text()), id, tick);
+        zone = z;
+        stats.zone = z.text();
+    }
+
+    private void begin(long tick, String what) {
+        startTick = tick;
+        startPose = body.pose();
+        stats.task = what;
+        idleWork = null;
+    }
+
+    private void renew(long tick) {
+        ClaimTable claims = crew.claims();
+        for (ClaimKey k : claims.keysOf(id, tick)) claims.renew(k, id, tick);
+    }
+
+    private void settle(long tick) {
+        Action a = action;
+        action = null;
+        boolean ok = a.status() == Action.Status.DONE;
+        Cell target;
+        if (op.equals(StallWatch.WALK)) {
+            target = walk.spot().stand();
+            if (!ok && abandoned) {
+                crew.claims().release(ClaimKey.stand(target), id);
+            } else if (!ok) {
+                stats.failure(a.reason());
+                // that stand did not work for these cells: try them from elsewhere for a while
+                for (BuildTask t : walk.covers()) crew.deferrals.avoid(t.cell(), target, tick);
+                crew.claims().release(ClaimKey.stand(target), id);
+            }
+            walk = null;
+            crew.walking(id, null);
+            abandoned = false;
+        } else {
+            target = task.cell();
+            Edits.Outcome out = Edits.settle(crew, stats, wayOut, body, id, task, a, ok, tick);
+            if (out.landed()) {
+                last = task.cell();
+                if (task.kind() != BuildTask.Kind.BREAK) lastItem = task.item();
+            }
+            if (out.refetch()) fetchAfter = 0;
+            ok = out.ok();
+            task = null;
+        }
+        judge(tick, target, ok);
+    }
+
+    private void settleFetch(long tick, Task.Status s) {
+        Fetch f = fetch;
+        fetch = null;
+        boolean gained = !f.result().got().isEmpty();
+        if (!gained) fetchAfter = tick + FETCH_BACKOFF;
+        if (s == Task.Status.FAILED) stats.failure("fetch_" + f.reason());
+        // a trip that brought items is progress however long it took (Python: refills call watch.progress)
+        if (gained) stall.progress(tick, body.pose());
+        else judgeOp(tick, "fetch", null, false);
+    }
+
+    private void judge(long tick, Cell target, boolean ok) {
+        judgeOp(tick, op, target, ok);
+    }
+
+    private void judgeOp(long tick, String name, Cell target, boolean ok) {
+        StallWatch.Verdict v = stall.check(tick, name, target, ok, startTick, startPose, body.pose());
+        if (v.kind() == StallWatch.Kind.STALL || v.kind() == StallWatch.Kind.STOP) stats.stalls++;
+        // A worker has no recovery of its own: trying other cells and stands (the avoid pairs) is
+        // what it already did before the watch ran out, so a stop reason ends it.
+        if (v.stops(false)) stopReason = v.stopReason();
+    }
+
+    /** Ticks of every finished op, kept for the snapshot's long stops. */
+    List<Map<String, Object>> longStops() {
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (StallWatch.LongStop s : stall.longStops()) {
+            out.add(Map.of("body", id, "kind", s.kind(), "op", s.op(), "target", s.target() == null ? "-" : s.target().text(),
+                "ticks", s.ticks(), "ok", s.ok()));
+        }
+        return out;
+    }
+}

@@ -476,6 +476,47 @@ def test_core_outputs_and_golden_files_are_not_sources(monkeypatch, tmp_path):
     modbuild.install()
 
 
+def test_a_source_package_named_build_is_a_source(monkeypatch, tmp_path):
+    """The building unit's Java package is ...core.build. Only Gradle's output folder (a
+    build folder that is not under src) is left out; the Nov 30 merge lost 136 files to
+    a filter that dropped every folder named build."""
+    _modbuild(monkeypatch, tmp_path, "play", lab_mod=False)
+    jar = tmp_path / "mcb-body/build/libs/mcb-body-0.1.0.jar"
+    os.utime(jar, (1_000_000_100, 1_000_000_100))
+    source = tmp_path / "mcb-core/building/src/main/java/core/build/BuildJob.java"
+    source.parent.mkdir(parents=True)
+    source.write_text("job")
+    os.utime(source, (1_000_000_000, 1_000_000_000))
+    assert source in modbuild.mod_sources("mcb-body")
+    before = modbuild.source_hash()
+    source.write_text("changed")  # and newer than the jar
+    assert modbuild.source_hash() != before
+    with pytest.raises(RuntimeError, match="mcb-body source/configuration changed"):
+        modbuild.install()
+
+
+def test_the_ignore_file_keeps_source_packages_named_build():
+    """git tracks mcb-core/building/src/.../core/build/ and ignores build output."""
+    root = Path(__file__).parents[1]
+    ignored = subprocess.run(
+        [
+            "git",
+            "check-ignore",
+            "-q",
+            "mcb-core/building/src/main/java/com/vulpine/mcb/core/build/BuildJob.java",
+        ],
+        cwd=root,
+        check=False,
+    )
+    assert ignored.returncode == 1  # 1: not ignored
+    output = subprocess.run(
+        ["git", "check-ignore", "-q", "mcb-core/building/build/classes/X.class"],
+        cwd=root,
+        check=False,
+    )
+    assert output.returncode == 0  # 0: ignored
+
+
 def test_a_core_source_change_unbinds_the_body_install_only(monkeypatch, tmp_path):
     _modbuild(monkeypatch, tmp_path, "play", lab_mod=False)
     modbuild.install()

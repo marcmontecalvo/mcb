@@ -1,0 +1,305 @@
+package com.vulpine.mcb.core.build;
+
+import com.vulpine.mcb.core.body.Body;
+import com.vulpine.mcb.core.build.order.Plan;
+import com.vulpine.mcb.core.build.rules.States;
+import com.vulpine.mcb.core.build.rules.Template;
+import com.vulpine.mcb.core.build.rules.Verdict;
+import com.vulpine.mcb.core.build.site.SiteRules;
+import com.vulpine.mcb.core.job.Job;
+import com.vulpine.mcb.core.job.JobStatus;
+import com.vulpine.mcb.core.world.BlockState;
+import com.vulpine.mcb.core.world.Box;
+import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.WorldChanges;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Building one template as one shared job (arch.md "build"). The job owns the board (the single live
+ * truth, fed by {@link #changes()}), the deferrals and one {@link Worker} per member body; claims and
+ * the supply ledger come from the host. Members join and leave at any tick, mid-phase too; a worker the
+ * stall rule stops leaves through the hub and the others take its cells once its claims are gone.
+ * The job ends DONE when the board matches the template and no scaffold stands, or at the milestone
+ * {@code until} names; FAILED when its members stalled out or nobody has had anything to do for
+ * {@link #BLOCKED_TICKS} ticks with nothing left to wait for; CANCELLED on cancel.
+ */
+public final class BuildJob implements Job {
+    /** All members idle this long, with no deferral that time alone ends: nothing more will happen. */
+    public static final long BLOCKED_TICKS = 60;
+    public static final String KIND = "build";
+
+    private final String id;
+    private final Crew crew;
+    private final BuildContext ctx;
+    private final Map<String, Worker> workers = new LinkedHashMap<>();
+    private final Map<String, WorkerStats> stats = new LinkedHashMap<>();
+    private final Map<String, Long> milestones = new LinkedHashMap<>();
+    private final List<Map<String, Object>> longStops = new ArrayList<>();
+    private final int total;
+    private JobStatus status = JobStatus.RUNNING;
+    private Phase phase;
+    private String stop;
+    private String stallReason;
+    private boolean stalledOut;
+    /**
+     * The watch box is at least this far round the template: a tower stands up to three columns off its
+     * target and a bridge runs six out from it, and a scaffold outside the box would never be seen by the
+     * board, so never cleaned up.
+     */
+    static final int SCAFFOLD_ROOM = 8;
+
+    private long idleTicks;
+    private long tick;
+    /** The site audit passed once; the site is never entered again (the structure's own edits are not site work). */
+    private boolean siteReady;
+
+    private BuildJob(String id, Template template, BuildOptions options, BuildContext ctx) {
+        this.id = id;
+        this.ctx = ctx;
+        // the box reaches the hill dirt the site may cut (a block there that nobody reports would leave the plan stale)
+        int room = Math.max(options.margin() + SiteRules.BORROW_RADIUS, SCAFFOLD_ROOM);
+        BuildBoard board = new BuildBoard(template, ctx.facts(), ctx.world(), BuildBoard.watchBox(template, room));
+        this.crew = new Crew(id, board, ctx, options, TaskSource.standard());
+        int n = 0;
+        for (String s : template.cells().values()) if (!States.AIR.contains(States.parse(s).name())) n++;
+        this.total = n;
+        // a crafting station must never be put down where the house goes
+        ctx.ledger().protect(c -> board.index(c) >= 0);
+        ctx.ledger().onShortfall(items -> ctx.hub().emit(id, "job_shortfall", Map.of("items", new LinkedHashMap<>(items))));
+    }
+
+    public static BuildJob create(String id, Template template, BuildOptions options, BuildContext ctx) {
+        return new BuildJob(id, template, options, ctx);
+    }
+
+    @Override public String id() { return id; }
+
+    @Override public String kind() { return KIND; }
+
+    @Override public JobStatus status() { return status; }
+
+    public BuildBoard board() {
+        return crew.board;
+    }
+
+    /** The cells whose changes the host must report to {@link #changes()}. */
+    public Box watchBox() {
+        return crew.board.watch();
+    }
+
+    /** The cells a walk must not edit: what the template builds and the job's protected cells. */
+    public java.util.Set<Cell> protectedCells() {
+        return java.util.Collections.unmodifiableSet(crew.reserved());
+    }
+
+    /** What the job still needs for its remaining cells (a walk must not spend it). */
+    public Map<String, Integer> reservedItems() {
+        return crew.work(tick).plan().remaining();
+    }
+
+    /** Both of the above as one value, for the host's {@code goTo}. */
+    public BuildWalkRules walkRules() {
+        return new BuildWalkRules(protectedCells(), reservedItems());
+    }
+
+    /** Times the build rules were evaluated so far (a cost figure for the bench). */
+    public int plans() {
+        return crew.plans();
+    }
+
+    /**
+     * A resumed job takes over the scaffolds the saved attempt left standing (a stage's
+     * {@code scaffolds}): they are the job's to take down, not someone else's blocks to leave alone.
+     */
+    public void adoptScaffolds(Iterable<Cell> cells) {
+        for (Cell c : cells) {
+            String state = ctx.world().state(c);
+            if (state == null || States.AIR.contains(States.parse(state).name())) continue;
+            crew.board.expectScaffold(c, state, id, tick);
+            changed(c, BlockState.AIR, state);
+        }
+    }
+
+    /** Where the host reports every block change in {@link #watchBox()}, whoever made it. */
+    public WorldChanges changes() {
+        return this::changed;
+    }
+
+    private void changed(Cell c, String oldState, String newState) {
+        BuildBoard board = crew.board;
+        boolean wasForeign = board.foreign().containsKey(c);
+        board.onChange(c, oldState, newState);
+        if (!board.watch().contains(c)) return;
+        crew.deferrals.changed(c);
+        if (board.verdict(c) == Verdict.OK) crew.deferrals.done(c);
+        if (!wasForeign && board.foreign().containsKey(c)) {
+            ctx.hub().emit(id, "job_foreign", Map.of("cell", c.text(), "state", newState));
+        }
+    }
+
+    @Override
+    public void join(Body body) {
+        if (status.terminal() || workers.containsKey(body.id())) return;
+        WorkerStats s = stats.computeIfAbsent(body.id(), k -> new WorkerStats());
+        s.state = "idle";
+        workers.put(body.id(), new Worker(crew, body, s));
+        crew.add(body);
+        ctx.ledger().track(body);
+    }
+
+    @Override
+    public void leave(String bodyId) {
+        Worker w = workers.remove(bodyId);
+        if (w == null) return;
+        if (w.stopReason() == null) w.stop("left");
+        longStops.addAll(w.longStops());
+        crew.remove(bodyId);
+        ctx.ledger().untrack(bodyId);
+    }
+
+    @Override
+    public void cancel(String why) {
+        end(JobStatus.CANCELLED, "cancelled");
+    }
+
+    @Override
+    public void tick(long tick) {
+        if (status.terminal()) return;
+        this.tick = tick;
+        crew.board.prune(tick);
+        crew.deferrals.prune(tick);
+        if (!siteReady && !leaveSite(tick)) return;
+        // a tick that set cells aside learned something: the plan behind them is new, so it is not idle
+        long generation = crew.deferrals.generation();
+        boolean worked = false;
+        for (Worker w : List.copyOf(workers.values())) {
+            worked |= w.tick(tick) != WorkerStats.Use.IDLE;
+            if (w.stopReason() != null) dropStalled(w);
+        }
+        worked |= crew.deferrals.generation() != generation;
+        idleTicks = worked || workers.isEmpty() ? 0 : idleTicks + 1;
+        progress(tick);
+    }
+
+    /** The stall rule ended this worker: it leaves through the hub, its claims go with it. */
+    private void dropStalled(Worker w) {
+        String body = w.body().id();
+        stallReason = w.stopReason();
+        w.stop("stalled");
+        ctx.hub().emit(id, "job_worker_stalled", Map.of("body", body, "reason", stallReason));
+        ctx.hub().leave(id, body);
+        if (workers.isEmpty()) stalledOut = true;
+    }
+
+    /**
+     * While the site is not ready the job is in SITE; the tick the audit finds nothing left to break or fill
+     * emits {@code site_ready} once and hands the workers the structure. False when that ends the job
+     * ({@code until} = site).
+     */
+    private boolean leaveSite(long tick) {
+        if (!crew.siteAudit(tick).ready()) {
+            enter(Phase.SITE);
+            return true;
+        }
+        siteReady = true;
+        milestones.put("site_ready", tick);
+        ctx.hub().emit(id, "job_milestone", Map.of("name", "site_ready", "tick", tick));
+        if (BuildOptions.UNTIL_SITE.equals(crew.options.until())) {
+            enter(Phase.SITE);
+            end(JobStatus.DONE, "until_site");
+            return false;
+        }
+        crew.phase(Phase.STRUCTURE);
+        return true;
+    }
+
+    private void enter(Phase now) {
+        if (now == phase) return;
+        phase = now;
+        crew.phase(now);
+        ctx.hub().emit(id, "job_phase", Map.of("phase", now.text()));
+    }
+
+    /** The site ended the job: stuck on cells nothing can reach or break, or cells that never loaded. */
+    private void siteEnds(long tick) {
+        if (stalledOut && workers.isEmpty()) {
+            end(JobStatus.FAILED, "stalled");
+        } else if (idleTicks >= BLOCKED_TICKS && crew.deferrals.onlyNoStance(tick)
+            && workers.values().stream().noneMatch(w -> w.backingOff(tick))) {
+            end(JobStatus.FAILED, crew.siteAudit(tick).stop() ==SiteTasks.Stop.UNKNOWN ? "site_unknown" : "site_blocked");
+        }
+    }
+
+    /** Phase, milestones and the end of the job, from the board as it stands after this tick's work. */
+    private void progress(long tick) {
+        if (!siteReady) {
+            siteEnds(tick);
+            return;
+        }
+        Plan plan = crew.work(tick).plan();
+        // A structure cell no standing spot reaches does not hold the milestone, nor what waits only on
+        // it: until towers and bridges land nothing here can place them, and the details would wait for nothing.
+        boolean structureLeft = StructureLeft.any(plan, crew.deferrals, tick);
+        Phase now = structureLeft ? Phase.STRUCTURE
+            : !plan.finished() ? Phase.DETAILS
+            : !crew.board.scaffolds().isEmpty() ? Phase.CLEANUP : Phase.DONE;
+        enter(now);
+        if (!structureLeft && !milestones.containsKey("structure_done")) {
+            milestones.put("structure_done", tick);
+            ctx.hub().emit(id, "job_milestone", Map.of("name", "structure_done", "tick", tick));
+            if (BuildOptions.UNTIL_STRUCTURE.equals(crew.options.until())) {
+                end(JobStatus.DONE, "until_structure");
+                return;
+            }
+        }
+        if (now == Phase.DONE) end(JobStatus.DONE, "done");
+        else if (stalledOut && workers.isEmpty()) end(JobStatus.FAILED, "stalled");
+        else if (idleTicks >= BLOCKED_TICKS && crew.deferrals.onlyNoStance(tick)
+            && !crew.towersPending(crew.deferrals.active(tick), tick)
+            && workers.values().stream().noneMatch(w -> w.backingOff(tick))) {
+            end(JobStatus.FAILED, "blocked");
+        }
+    }
+
+    private void end(JobStatus to, String why) {
+        if (status.terminal()) return;
+        for (Worker w : workers.values()) {
+            w.stop("done");
+            longStops.addAll(w.longStops());
+        }
+        status = to;
+        stop = why;
+    }
+
+    @Override
+    public Map<String, Object> snapshot() {
+        return Snapshot.of(this);
+    }
+
+    // ---- read by Snapshot ----
+
+    Crew crew() { return crew; }
+
+    Phase phase() { return phase; }
+
+    String stop() { return stop; }
+
+    int total() { return total; }
+
+    long now() { return tick; }
+
+    String stallReason() { return stallReason; }
+
+    Map<String, Long> milestones() { return milestones; }
+
+    Map<String, WorkerStats> stats() { return stats; }
+
+    List<Map<String, Object>> longStops() {
+        List<Map<String, Object>> out = new ArrayList<>(longStops);
+        if (!status.terminal()) for (Worker w : workers.values()) out.addAll(w.longStops());
+        return out;
+    }
+}

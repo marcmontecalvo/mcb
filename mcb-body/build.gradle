@@ -57,7 +57,8 @@ tasks.named('jar') {
     inputs.file('build.gradle')
     inputs.file('../config/dependencies.lock.json')
     // The same mcb-core files src/mclab/modbuild.py counts as this mod's sources.
-    inputs.files(fileTree('../mcb-core') { exclude '**/build/**', '**/.gradle/**', 'golden/**' })
+    // Gradle's own folders at the project and the unit level; a build folder under src is a source package.
+    inputs.files(fileTree('../mcb-core') { exclude 'build/**', '*/build/**', '.gradle/**', '*/.gradle/**', 'golden/**' })
         .withPropertyName('coreSources').withPathSensitivity(PathSensitivity.RELATIVE)
     dependsOn configurations.coreBundle
     from({ configurations.coreBundle.collect { zipTree(it) } }) { exclude 'META-INF/**' }

@@ -1,0 +1,229 @@
+package com.vulpine.mcb.core.build;
+
+import static com.vulpine.mcb.core.build.site.SiteRules.POND_PLANTS;
+import static com.vulpine.mcb.core.build.site.SiteRules.ident;
+
+import com.vulpine.mcb.core.build.order.Pool;
+import com.vulpine.mcb.core.build.rules.Template;
+import com.vulpine.mcb.core.build.rules.Zones;
+import com.vulpine.mcb.core.build.site.Clearing;
+import com.vulpine.mcb.core.build.site.Column;
+import com.vulpine.mcb.core.build.site.Fill;
+import com.vulpine.mcb.core.build.site.RoundPlan;
+import com.vulpine.mcb.core.build.site.Site;
+import com.vulpine.mcb.core.build.site.SitePlan;
+import com.vulpine.mcb.core.build.site.Tree;
+import com.vulpine.mcb.core.build.site.Trees;
+import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.WorldView;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * The site phase as ready work (site_prep.prepare_site, reshaped for any number of bodies): which cells of
+ * the site are to be broken or filled right now, read from the live world and nothing else, so every worker
+ * and every body sees the same list and the cell claims alone keep them apart. Python ran one round loop in
+ * one body; here the loop's order is a pure function of the world:
+ * <ol>
+ * <li>trees first, each whole: every standing log of a tree in the way (lowest first), nothing else;</li>
+ * <li>then cuts (ground, plants, stumps), the low leaves roofing a hole and the pond plants of the fill columns;</li>
+ * <li>then fills, once nothing is left to cut anywhere: lowest cell first, the perimeter of a hole
+ *     before its inside, a deep column's top waiting for its neighbours' bottoms ({@link Fill#workable});</li>
+ * <li>hill dirt (one mound, at most a stack) only while the job's whole stock is short of the fills left;</li>
+ * <li>last the remaining leaves.</li>
+ * </ol>
+ * Stages are global (every cut before any fill), as in Python. "Never wall a body into its
+ * own level" is the worker's trap check at place time ({@link LocalOrder#standOk}); a line-of-sight blocker is
+ * handled by the spot search (a stand without sight of the cell is not a stand), and cells too high for any
+ * stand go to the scaffold planner like any other.
+ */
+final class SiteTasks {
+    /** Leaves this close to the ground in a column to fill roof the hole: cut before filling (site_prep._round_plan). */
+    static final int LOW_LEAVES = 2;
+
+    /** What the finished (or unfinished) site audit says: ready to build on, stuck, or cells not loaded. */
+    enum Stop { READY, BLOCKED, UNKNOWN }
+
+    /** {@code blocked}: cells that stay wrong and why; {@code open}: breaks and fills the plan still lists. */
+    record Audit(Stop stop, Map<Cell, String> blocked, int open, int unknown) {
+        boolean ready() {
+            return stop == Stop.READY;
+        }
+    }
+
+    /** {@code need}: the filler the pool's fills use, by item, for the ledger to bring from the chests. */
+    record Result(Pool pool, Audit audit, Map<String, Integer> need, SitePlan plan) {}
+
+    private final Site site;
+    private final Template template;
+    private final Set<Cell> protectedCells;
+    private final Cell center;
+    /** The logs of the trees being felled, tree by tree. */
+    private final Set<Cell> felled = new LinkedHashSet<>();
+
+    SiteTasks(Template template, int margin, Set<Cell> protectedCells) {
+        this.template = template;
+        this.site = Site.of(template, margin);
+        this.protectedCells = protectedCells;
+        this.center = new Cell((site.x0() + site.x1()) / 2, site.groundY() + 1, (site.z0() + site.z1()) / 2);
+    }
+
+    Site site() {
+        return site;
+    }
+
+    /**
+     * @param deferred the cells the job has set aside for now (reported blocked, never planned)
+     * @param keep     the job's own standing scaffolds, as good as empty here
+     * @param stock    everything the members carry plus what the chests hold, by item
+     */
+    Result evaluate(WorldView world, Set<Cell> deferred, Set<Cell> keep, Map<String, Integer> stock, long version) {
+        SitePlan plan = RoundPlan.of(site, template, world, protectedCells, null, deferred, keep);
+        Map<String, Integer> filler = Fill.stock(stock, template);
+        List<Cell> order = new ArrayList<>();
+        List<BuildTask> tasks = new ArrayList<>();
+        Map<String, Integer> need = new LinkedHashMap<>();
+
+        Clearing.Phases ph = Clearing.phases(plan.breaks(), world);
+        // A tree comes down whole: once chosen, its logs above the site stay on the list until they are gone
+        // (the body cuts low logs first, and the trunk left hanging over the site would never be a break of it).
+        felled.removeIf(c -> !Trees.isLog(world.state(c)));
+        if (felled.isEmpty() && !ph.logs().isEmpty()) felled.addAll(felling(world, ph.logs()));
+        if (!felled.isEmpty()) {
+            order.addAll(felled);
+        } else {
+            work(world, plan, ph, order);
+            if (order.isEmpty()) {
+                fills(world, plan, filler, deferred, tasks, need);
+                if (tasks.isEmpty() && plan.fills().isEmpty()) order.addAll(ph.leaves()); // leaves last, once nothing fills
+            }
+        }
+        if (!order.isEmpty()) order.addAll(occluders(world, deferred, order));
+        int rank = 0;
+        for (Cell c : order) tasks.add(breakTask(c, rank++));
+        Audit audit = audit(plan);
+        if (audit.ready() && !felled.isEmpty()) audit = new Audit(Stop.BLOCKED, audit.blocked(), felled.size(), 0);
+        return new Result(new Pool(version, tasks, new LinkedHashMap<>(), false), audit, need, plan);
+    }
+
+    /** Ready when nothing is left to break or fill, nothing is blocked or set aside, and every cell is loaded. */
+    static Audit audit(SitePlan plan) {
+        int open = plan.breaks().size() + plan.fills().size();
+        Stop stop = open > 0 || !plan.blocked().isEmpty() ? Stop.BLOCKED : !plan.unknown().isEmpty() ? Stop.UNKNOWN : Stop.READY;
+        return new Audit(stop, new LinkedHashMap<>(plan.blocked()), open, plan.unknown().size());
+    }
+
+    /** Cuts, the pond plants and low leaves of the fill columns: what must go before a column is filled. */
+    private void work(WorldView world, SitePlan plan, Clearing.Phases ph, List<Cell> out) {
+        Set<Column> fillColumns = new HashSet<>();
+        for (Cell f : plan.fills()) fillColumns.add(Column.of(f));
+        out.addAll(ph.cuts());
+        for (Cell l : ph.leaves()) {
+            if (l.y() <= site.groundY() + LOW_LEAVES && fillColumns.contains(Column.of(l))) out.add(l);
+        }
+        for (Cell f : plan.fills()) if (POND_PLANTS.contains(ident(world.state(f)))) out.add(f);
+    }
+
+    /**
+     * A cell to break that the job has set aside (no stand sees it) is usually hidden: a trunk inside its
+     * canopy. The leaves within two cells of it go first (Python: a no_line_of_sight naming a leaf breaks the
+     * leaf first); breaking one clears the set-aside cell, and it is tried again from the new opening.
+     */
+    private List<Cell> occluders(WorldView world, Set<Cell> deferred, List<Cell> already) {
+        Set<Cell> out = new LinkedHashSet<>();
+        Set<Cell> have = new HashSet<>(already);
+        for (Cell d : deferred) {
+            String state = world.state(d);
+            if (!site.contains(d) || state == null || !Trees.isLog(state) && !Trees.isLeaf(state)) continue;
+            for (int dx = -2; dx <= 2; dx++) {
+                for (int dy = -2; dy <= 2; dy++) {
+                    for (int dz = -2; dz <= 2; dz++) {
+                        Cell c = d.offset(dx, dy, dz);
+                        if (!have.contains(c) && !deferred.contains(c) && Trees.isLeaf(world.state(c))) out.add(c);
+                    }
+                }
+            }
+        }
+        return new ArrayList<>(out);
+    }
+
+    /** Every standing log of each tree that has a log in the site, trees nearest the site's middle first. */
+    private List<Cell> felling(WorldView world, List<Cell> siteLogs) {
+        Set<Cell> inSite = new HashSet<>(siteLogs);
+        Map<Cell, Tree> trees = new LinkedHashMap<>();
+        Trees.inTheWay(world, Trees.siteArea(site), template, true).forEach((base, t) -> {
+            if (t.allLogs().stream().anyMatch(inSite::contains)) trees.put(base, t);
+        });
+        Set<Cell> out = new LinkedHashSet<>();
+        for (Tree t : Trees.fellingOrder(trees, center)) out.addAll(t.logsBottomUp(world));
+        out.addAll(siteLogs); // a stump or a log the tree search did not group
+        return new ArrayList<>(out);
+    }
+
+    private void fills(WorldView world, SitePlan plan, Map<String, Integer> filler, Set<Cell> deferred,
+                       List<BuildTask> tasks, Map<String, Integer> need) {
+        List<Cell> todo = plan.fills();
+        if (todo.isEmpty()) return;
+        int have = filler.values().stream().mapToInt(Integer::intValue).sum();
+        if (have < todo.size()) {
+            int rank = 0;
+            for (Cell c : Fill.hillDirt(site, world, protectedCells, center, todo.size() - have)) {
+                if (!deferred.contains(c)) tasks.add(breakTask(c, rank++));
+            }
+        }
+        Set<Column> columns = new HashSet<>();
+        for (Cell c : todo) columns.add(Column.of(c));
+        Map<Column, Integer> ring = Fill.rings(columns);
+        List<Cell> next = Fill.workable(new HashSet<>(todo), site.groundY());
+        Set<Column> open = new HashSet<>();
+        for (Cell c : next) open.add(Column.of(c));
+        Map<Column, Integer> floor = holeFloor(columns, ring, open);
+        int rank = 0;
+        for (Cell c : next) {
+            if (!ring.get(Column.of(c)).equals(floor.get(Column.of(c)))) continue; // the perimeter first
+            String item = Fill.item(filler, c.y(), site.groundY());
+            if (item == null) continue;
+            tasks.add(new BuildTask(BuildTask.Kind.PLACE, c, item, item, Map.of(item, 1), Zones.zoneOf(template, c),
+                false, rank++, false, false, false, false));
+            need.merge(item, 1, Integer::sum);
+        }
+    }
+
+    /**
+     * For each fill column, the lowest ring number among the columns of its connected hole that can be worked now
+     * ({@code open}): its hole's perimeter as far as it is workable. A perimeter column whose top waits for the
+     * deeper cells inside must not hold the inside back, or neither would ever go.
+     */
+    private static Map<Column, Integer> holeFloor(Set<Column> columns, Map<Column, Integer> ring, Set<Column> open) {
+        Map<Column, Integer> out = new HashMap<>();
+        for (Column start : columns) {
+            if (out.containsKey(start)) continue;
+            List<Column> hole = new ArrayList<>();
+            List<Column> stack = new ArrayList<>(List.of(start));
+            Set<Column> seen = new HashSet<>(stack);
+            int low = Integer.MAX_VALUE;
+            while (!stack.isEmpty()) {
+                Column c = stack.remove(stack.size() - 1);
+                hole.add(c);
+                if (open.contains(c)) low = Math.min(low, ring.get(c));
+                for (int[] d : new int[][] {{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
+                    Column n = new Column(c.x() + d[0], c.z() + d[1]);
+                    if (columns.contains(n) && seen.add(n)) stack.add(n);
+                }
+            }
+            for (Column c : hole) out.put(c, low);
+        }
+        return out;
+    }
+
+    private BuildTask breakTask(Cell c, int rank) {
+        return new BuildTask(BuildTask.Kind.BREAK, c, null, null, Map.of(), Zones.zoneOf(template, c), false, rank,
+            false, false, false, false);
+    }
+}

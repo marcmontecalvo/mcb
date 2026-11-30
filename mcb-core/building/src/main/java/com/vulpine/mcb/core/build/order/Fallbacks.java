@@ -1,0 +1,62 @@
+package com.vulpine.mcb.core.build.order;
+
+import com.vulpine.mcb.core.build.rules.BlockFacts;
+import com.vulpine.mcb.core.build.rules.GateReason;
+import com.vulpine.mcb.core.build.scaffold.Columns;
+import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.WorldView;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/** Step 9 of next_actions (build_plan.py 1526-1566): what to do when nothing can be placed. */
+final class Fallbacks {
+    static final String FILL_ITEM = "minecraft:dirt";
+    /** Scaffolding first; then blocks any body carries or can gather. */
+    static final List<String> SCAFFOLD_ITEMS =
+        List.of("minecraft:scaffolding", "minecraft:dirt", "minecraft:cobblestone", "minecraft:netherrack");
+
+    private Fallbacks() {}
+
+    /**
+     * The first fallback over {@code cells} in order, or null. A cell waiting on the cell below it (still
+     * to place) needs nothing; one over water gets dirt filled up from the bed; a floating one, or one
+     * with nothing solid under it, gets a scaffold. Only a surplus over what the build itself still needs
+     * may be spent on it.
+     */
+    static Fallback first(List<PlaceCell> cells, Set<Cell> pending, Set<Cell> givenUp, Stock stock,
+                          Map<String, Integer> remaining, Set<Cell> reserved, WorldView world, BlockFacts facts) {
+        for (PlaceCell t : cells) {
+            Cell pos = t.cell();
+            GateReason reason = t.gate();
+            if (reason == null || givenUp.contains(pos)) continue;
+            if (reason == GateReason.BELOW && pending.contains(pos.offset(0, -1, 0))) continue;
+            if (reason == GateReason.UNFILLED) {
+                // water under the block: dirt fills the column up from the bed; permanent, never cleaned up
+                if (stock.count(FILL_ITEM) <= remaining.getOrDefault(FILL_ITEM, 0)) {
+                    return new Fallback(Fallback.Kind.NEED_FILL, null, FILL_ITEM, pos);
+                }
+                Cell cell = Columns.scaffoldPos(pos, world, facts, reserved, false, false, false);
+                if (cell != null) return new Fallback(Fallback.Kind.FILL, cell, FILL_ITEM, pos);
+                continue;
+            }
+            if (reason != GateReason.FLOATING && reason != GateReason.BELOW) continue;
+            String item = null;
+            for (String i : SCAFFOLD_ITEMS) {
+                if (stock.count(i) > remaining.getOrDefault(i, 0)) {
+                    item = i;
+                    break;
+                }
+            }
+            // the job takes standing scaffolds back first; only then is dirt (gatherable) asked for
+            if (item == null) return new Fallback(Fallback.Kind.NEED_SCAFFOLD_ITEM, null, FILL_ITEM, pos);
+            boolean scaffolding = item.equals(SCAFFOLD_ITEMS.get(0));
+            boolean floating = reason == GateReason.FLOATING;
+            // A floating block is placed against the side of a column beside it, as high as it:
+            // scaffolding has no solid top to click from the ground, and its side is clicked to go up.
+            Cell cell = Columns.scaffoldPos(pos, world, facts, reserved, floating, scaffolding && floating, scaffolding);
+            if (cell != null) return new Fallback(Fallback.Kind.SCAFFOLD, cell, item, pos);
+        }
+        return null;
+    }
+}

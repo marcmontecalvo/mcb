@@ -7,6 +7,8 @@ runtime/
 results/
 .gradle/
 **/build/
+# A source package may be named build (mcb-core/building: com.vulpine.mcb.core.build)
+!**/src/**/build/
 .env
 /build_inspect.log
 .coverage

@@ -1,0 +1,103 @@
+package com.vulpine.mcb.core.build;
+
+import com.vulpine.mcb.core.body.Pose;
+import com.vulpine.mcb.core.reach.BlockShapes;
+import com.vulpine.mcb.core.reach.BlockTable;
+import com.vulpine.mcb.core.reach.ReachWorld;
+import com.vulpine.mcb.core.reach.SpotRequest;
+import com.vulpine.mcb.core.reach.Verdict;
+import com.vulpine.mcb.core.reach.Work;
+import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.WorldView;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Predicate;
+
+/**
+ * The production {@link WorkReach}: the reach unit's rules (what the executor accepts) over the live
+ * world. A body that stands where {@link #spots} says is a body whose {@link #check} passes, because
+ * both ask the same {@code ReachCheck} on the same cells.
+ *
+ * <p>One {@link ReachWorld} per question: it caches what it reads and must not outlive the tick.
+ *
+ * <p>Where it differs from the simulator's {@code SimReach} (test side), on purpose:
+ * <ul>
+ * <li>{@link #spots} is a {@code Batch} plan, so each task is named by the one stand the batch gives it
+ *     (best first: most work per step walked), not by every stand that reaches it. The worker has fewer
+ *     alternatives when claims or pairings rule a stand out; it asks again next tick.</li>
+ * <li>A wall sign or banner hangs on any "legacy solid" block (a bed, a bottom slab), a ladder or torch
+ *     needs a sturdy face, a plant needs a solid block: the executor's rules, which the simulator
+ *     does not know.</li>
+ * <li>Walk costs are the flood's steps (level 1, up 2, drops up to {@link #MAX_DROP}, doors, scaffolding
+ *     columns), not the simulator's path finder's blocks.</li>
+ * <li>No search box around the tasks: the flood is bounded by its cell limit, and a search that hit it
+ *     is {@code complete == false}.</li>
+ * </ul>
+ */
+public final class ReachWork implements WorkReach {
+    /** The longest fall a walk makes (the flood's and the navigator's default). */
+    public static final int MAX_DROP = SpotRequest.DEFAULT_DROP;
+    /**
+     * Stands one question plans. Each takes a pass over every candidate cell around every task left,
+     * so the cap bounds the decision; a search that stops here with tasks left is not complete.
+     */
+    static final int SPOTS = 8;
+
+    private final WorldView world;
+    private final BlockShapes shapes;
+    private final BlockTable blocks;
+    private final int spotLimit;
+
+    public ReachWork(WorldView world, BlockShapes shapes, BlockTable blocks) {
+        this(world, shapes, blocks, SPOTS);
+    }
+
+    ReachWork(WorldView world, BlockShapes shapes, BlockTable blocks, int spotLimit) {
+        this.world = world;
+        this.shapes = shapes;
+        this.blocks = blocks;
+        this.spotLimit = spotLimit;
+    }
+
+    private ReachWorld reachWorld() {
+        return new ReachWorld(world, shapes, blocks);
+    }
+
+    /**
+     * A scaffold is a place of its item; a place carries its state. The state of a scaffold task is its
+     * item id, which is a block id too (scaffolding, dirt).
+     */
+    static Work workOf(BuildTask t) {
+        return switch (t.kind()) {
+            case BREAK -> Work.breakAt(t.cell());
+            case USE -> Work.use(t.cell());
+            case PLACE, SCAFFOLD -> Work.place(t.cell(), t.state());
+        };
+    }
+
+    /** Arrival as the executor sees it: the real eye, not crowding a place target. */
+    @Override
+    public String check(Cell feet, BuildTask task) {
+        Pose body = new Pose(feet.x() + 0.5, feet.y(), feet.z() + 0.5, 0, 0, true);
+        Verdict v = new com.vulpine.mcb.core.reach.Spots(reachWorld()).arrived(body, workOf(task).goal(), Set.of());
+        return v.ok() ? null : v.reason();
+    }
+
+    @Override
+    public WorkReach.Spots spots(Cell from, Collection<BuildTask> tasks, Set<Cell> taken) {
+        return StandPlan.of(reachWorld(), from, tasks, taken, spotLimit);
+    }
+
+    @Override
+    public List<Cell> wayOut(Cell from, Set<Cell> blocked, Predicate<Cell> out) {
+        return WayFinder.find(reachWorld(), from, blocked, out, MAX_DROP);
+    }
+
+    @Override
+    public Map<String, Integer> refusals(Cell from, BuildTask task, Set<Cell> taken) {
+        SpotRequest request = SpotRequest.of(workOf(task).goal(), from).occupied(taken);
+        return new com.vulpine.mcb.core.reach.Spots(reachWorld()).refusals(request);
+    }
+}

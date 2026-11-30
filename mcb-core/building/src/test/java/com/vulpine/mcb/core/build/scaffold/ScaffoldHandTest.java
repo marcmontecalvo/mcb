@@ -1,0 +1,73 @@
+package com.vulpine.mcb.core.build.scaffold;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.vulpine.mcb.core.build.testing.Facts;
+import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.MemoryWorld;
+import java.util.List;
+import java.util.Set;
+import java.util.function.Predicate;
+import org.junit.jupiter.api.Test;
+
+/** Branches the goldens do not pin: defaults, unloaded cells, the game rules on small shapes. */
+class ScaffoldHandTest {
+    private static final String STONE = "minecraft:stone";
+
+    private static Cell c(int x, int y, int z) {
+        return new Cell(x, y, z);
+    }
+
+    private static MemoryWorld flat() {
+        MemoryWorld w = new MemoryWorld();
+        for (int x = -4; x < 14; x++) for (int z = -4; z < 14; z++) w.set(c(x, -1, z), STONE);
+        return w;
+    }
+
+    @Test
+    void aBridgeOffATowerTopUsesTheLongestRunByDefault() {
+        MemoryWorld w = flat();
+        for (int y = 0; y <= 5; y++) w.set(c(0, y, 0), ScaffoldGame.BLOCK);
+        assertEquals(List.of(c(1, 5, 0)), Towers.bridgeCells(c(1, 5, 0), w, Facts.vanilla(), Set.of()));
+        // The tower's distance is 0, so a run of six hangs from it and a seventh block would fall.
+        assertEquals(6, Towers.bridgeCells(c(6, 5, 0), w, Facts.vanilla(), Set.of()).size());
+        assertEquals(List.of(), Towers.bridgeCells(c(7, 5, 0), w, Facts.vanilla(), Set.of()));
+    }
+
+    @Test
+    void aBridgeNeedsAnOpenFloorCell() {
+        MemoryWorld w = flat();
+        w.set(c(1, 5, 0), STONE);
+        assertEquals(List.of(), Towers.bridgeCells(c(1, 5, 0), w, Facts.vanilla(), Set.of()));
+    }
+
+    @Test
+    void aColumnOverUnloadedGroundHasNoScaffoldCell() {
+        MemoryWorld w = flat();
+        w.unload(c(2, 3, 2));
+        assertNull(Columns.columnScaffold(2, 2, 5, w, Facts.vanilla(), Set.of(), true));
+        assertNull(Columns.scaffoldPos(c(2, 6, 2), w, Facts.vanilla(), Set.of(), false, false, true));
+        // level: skips the pos's own column and takes the first neighbour (north) built up to pos's height
+        assertEquals(c(2, 0, 1), Columns.scaffoldPos(c(2, 6, 2), w, Facts.vanilla(), Set.of(), true, true, true));
+    }
+
+    @Test
+    void aColumnWhoseGroundIsTooDeepGivesNothing() {
+        MemoryWorld w = new MemoryWorld(); // all air: the 64-cell search never finds ground
+        assertNull(Columns.columnScaffold(0, 0, 10, w, Facts.vanilla(), Set.of(), false));
+    }
+
+    @Test
+    void scaffoldingHangsSixSidewaysAndNoMore() {
+        Predicate<Cell> ground = p -> p.equals(c(0, 0, 0));
+        List<Cell> run = List.of(c(0, 0, 0), c(1, 0, 0), c(2, 0, 0), c(3, 0, 0), c(4, 0, 0), c(5, 0, 0), c(6, 0, 0));
+        assertEquals(6, ScaffoldGame.distances(run, ground).get(c(6, 0, 0)));
+        assertTrue(ScaffoldGame.canPlace(c(6, 0, 0), run.subList(0, 6), ground));
+        assertFalse(ScaffoldGame.canPlace(c(7, 0, 0), run, ground));
+        assertEquals(Set.of(), ScaffoldGame.survivors(run, ground, List.of(c(0, 0, 0))));
+        assertEquals(List.of(c(0, 0, 0)), ScaffoldGame.roots(run, ground));
+    }
+}

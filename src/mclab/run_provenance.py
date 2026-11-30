@@ -17,8 +17,28 @@ from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
 SCHEMA_VERSION = 1
-_SOURCE_ROOTS = ("src", "scripts", "mcb-body/src", "mcb-lab/src", "client-bridge/src")
-_CONFIG_ROOTS = ("config", "courses", "mcb-body", "mcb-lab", "client-bridge")
+# mcb-core is the plain-Java logic the body jar ships (route planner, navigator, reach,
+# supply, building); its golden folder is test data recorded from the Python.
+_SOURCE_ROOTS = (
+    "src",
+    "scripts",
+    "mcb-body/src",
+    "mcb-lab/src",
+    "client-bridge/src",
+    "mcb-core",
+)
+_CONFIG_ROOTS = (
+    "config",
+    "courses",
+    "mcb-body",
+    "mcb-lab",
+    "client-bridge",
+    "mcb-core",
+)
+_TEST_DATA = ("mcb-core/golden",)
+# Folders tools write into. Under a src folder the same name is a source package: the
+# building unit's is com.vulpine.mcb.core.build.
+_OUTPUT_DIRS = {"build", "dist", "target"}
 _SOURCE_SUFFIXES = {".py", ".java", ".kt", ".kts", ".gradle", ".toml", ".yaml", ".yml"}
 _CONFIG_SUFFIXES = {".json", ".toml", ".yaml", ".yml", ".properties", ".gradle"}
 _SENSITIVE = re.compile(
@@ -53,19 +73,13 @@ def _excluded(path: str) -> bool:
     parts = Path(path).parts
     lower = [part.lower() for part in parts]
     if any(
-        part
-        in {
-            "results",
-            "build",
-            "dist",
-            "target",
-            ".git",
-            "__pycache__",
-            ".venv",
-            "venv",
-        }
-        for part in lower
+        part in {"results", ".git", "__pycache__", ".venv", "venv"} for part in lower
     ):
+        return True
+    outside_src = lower[: lower.index("src")] if "src" in lower else lower
+    if _OUTPUT_DIRS & set(outside_src):
+        return True
+    if any(path == base or path.startswith(base + "/") for base in _TEST_DATA):
         return True
     if any(_SENSITIVE.search(part) for part in lower):
         return True

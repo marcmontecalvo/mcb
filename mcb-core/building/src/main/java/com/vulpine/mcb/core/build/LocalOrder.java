@@ -1,0 +1,106 @@
+package com.vulpine.mcb.core.build;
+
+import com.vulpine.mcb.core.body.Inventory;
+import com.vulpine.mcb.core.build.order.PlaceCell;
+import com.vulpine.mcb.core.build.rules.Zones;
+import com.vulpine.mcb.core.build.scaffold.Exits;
+import com.vulpine.mcb.core.world.Cell;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * What a worker does from where it stands: every ready task it can do without moving, best first in
+ * Python's sweep order (build_runner._sweep): breaks first, bottom layer first, an inside corner before
+ * the walls that would close it (its faces then show only from inside the pocket, run
+ * 20261102T223417173633Z), the same item as the last place, a short step along the wall from the last
+ * cell, then the job-wide base rank so that every worker breaks ties alike.
+ */
+final class LocalOrder {
+    /** Squared distance beyond which reach is not even asked (eye to the far corner of the cell). */
+    private static final double NEAR2 = (Zones.WORK_REACH + 1.5) * (Zones.WORK_REACH + 1.5);
+
+    private LocalOrder() {}
+
+    static int kindRank(BuildTask t) {
+        return switch (t.kind()) {
+            case BREAK -> 0;
+            case USE -> 1;
+            case PLACE -> 2;
+            case SCAFFOLD -> 3;
+        };
+    }
+
+    /** The order of tasks doable from one stand, given the worker's last edit. */
+    static Comparator<BuildTask> order(Map<Cell, PlaceCell> cells, Cell last, String lastItem) {
+        return Comparator.comparingInt(LocalOrder::kindRank)
+            .thenComparingInt(t -> t.cell().y())
+            .thenComparing(t -> !insideCorner(cells, t))
+            .thenComparing(t -> lastItem == null || !lastItem.equals(t.item()))
+            .thenComparingLong(t -> last == null ? 0 : last.distanceSquared(t.cell()))
+            .thenComparingInt(BuildTask::baseRank);
+    }
+
+    private static boolean insideCorner(Map<Cell, PlaceCell> cells, BuildTask t) {
+        PlaceCell c = cells.get(t.cell());
+        return c != null && c.insideCorner();
+    }
+
+    /** The best task doable from {@code feet} now, or null. */
+    static BuildTask best(Crew crew, Crew.Work work, List<BuildTask> open, Cell feet, Inventory inv, Cell last,
+                          String lastItem, long tick) {
+        BuildTask best = null;
+        Comparator<BuildTask> order = order(work.cells(), last, lastItem);
+        for (BuildTask t : open) {
+            if (best != null && order.compare(t, best) >= 0) continue;
+            if (doable(crew, work, t, feet, inv, tick)) best = t;
+        }
+        return best;
+    }
+
+    /** Everything but reach first (cheap), then reach. */
+    static boolean doable(Crew crew, Crew.Work work, BuildTask t, Cell feet, Inventory inv, long tick) {
+        if (!fromHere(crew, work, t, feet, inv, tick)) return false;
+        return crew.reach().check(feet, t) == null;
+    }
+
+    /** The checks of {@link #doable} that need no reach question: items, bodies, traps, pairings, the layer rule. */
+    static boolean fromHere(Crew crew, Crew.Work work, BuildTask t, Cell feet, Inventory inv, long tick) {
+        Cell c = t.cell();
+        double dx = c.x() - feet.x(), dy = c.y() + 0.5 - (feet.y() + 1.62), dz = c.z() - feet.z();
+        if (dx * dx + dy * dy + dz * dz > NEAR2) return false;
+        if (!affordable(t, inv)) return false;
+        if (crew.deferrals.avoided(c, feet, tick)) return false;
+        return standOk(crew, work, t, feet, feet);
+    }
+
+    /**
+     * The task may be done by a body standing in {@code stand} (reach aside). {@code mover} is where the
+     * asking body is now: it is leaving for {@code stand}, so it does not block a cell it stands in.
+     */
+    static boolean standOk(Crew crew, Crew.Work work, BuildTask t, Cell stand, Cell mover) {
+        Cell c = t.cell();
+        switch (t.kind()) {
+            case PLACE, SCAFFOLD -> {
+                if (c.equals(stand) || c.equals(stand.offset(0, 1, 0)) || crew.bodyIn(c, mover)) return false;
+                // never close the last way off the body's own spot (Python's would_trap)
+                if (Exits.traps(crew.board.world(), stand, c)) return false;
+            }
+            case BREAK -> {
+                if (c.equals(stand.offset(0, -1, 0))) return false; // the body would drop into the hole
+            }
+            case USE -> { }
+        }
+        if (t.reachOnly()) {
+            // above the zone's layer only with nothing pending below in its column (Python's layer rule)
+            PlaceCell pc = work.cells().get(c);
+            return pc != null && !pc.pendingBelow();
+        }
+        return true;
+    }
+
+    static boolean affordable(BuildTask t, Inventory inv) {
+        for (Map.Entry<String, Integer> e : t.cost().entrySet()) if (!inv.has(e.getKey(), e.getValue())) return false;
+        return true;
+    }
+}

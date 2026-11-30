@@ -32,13 +32,15 @@ def instance_mods() -> tuple[str, ...]:
 def mod_sources(mod: str) -> list:
     """The mod's source files. The body's include mcb-core, whose classes ship in its
     jar: the files mcb-body/build.gradle declares as jar inputs (no build outputs, no
-    .gradle state, no golden test data)."""
+    .gradle state, no golden test data). Gradle's folders sit at the project or the
+    unit level; a folder named build under src is a source package (the building unit's
+    is com.vulpine.mcb.core.build)."""
     files = [p for p in (ROOT / mod / "src").rglob("*") if p.is_file()]
     if mod == "mcb-body":
         core = ROOT / CORE
         for path in core.rglob("*"):
             parts = path.relative_to(core).parts
-            skip = {"build", ".gradle"} & set(parts[:-1]) or parts[0] == "golden"
+            skip = {"build", ".gradle"} & set(parts[:2]) or parts[0] == "golden"
             if path.is_file() and not skip:
                 files.append(path)
     return sorted(files)

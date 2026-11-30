@@ -1,0 +1,67 @@
+package com.vulpine.mcb.core.build;
+
+import com.vulpine.mcb.core.build.order.BuildOrder;
+import com.vulpine.mcb.core.build.order.Plan;
+import com.vulpine.mcb.core.build.order.Pool;
+import com.vulpine.mcb.core.world.Cell;
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Predicate;
+
+/**
+ * Where a phase's ready tasks come from. Structure and details share the order rules (details wait,
+ * doors last, uses after breaks: all inside {@link BuildOrder#pool}); cleanup takes the job's scaffolds
+ * back ({@link CleanupTasks}). Site prep, trees and materials add their own source here when their
+ * pieces land, without touching the workers.
+ */
+@FunctionalInterface
+public interface TaskSource {
+    /**
+     * @param aside         cells the job has set aside for now (a task on one is not work it can do)
+     * @param towersPending scaffolding is still to go up for a cell no stance reaches, so what stands stays
+     */
+    Pool tasks(Plan plan, BuildBoard board, Predicate<Cell> aside, boolean towersPending);
+
+    /** The sources this piece ships: structure and details from the build order, cleanup of scaffolds. */
+    static Map<Phase, TaskSource> standard() {
+        Map<Phase, TaskSource> out = new EnumMap<>(Phase.class);
+        CleanupTasks cleanup = new CleanupTasks();
+        out.put(Phase.STRUCTURE, (plan, board, aside, towers) -> BuildOrder.pool(plan));
+        out.put(Phase.DETAILS, (plan, board, aside, towers) -> detailsThenCleanup(plan, board, aside, towers, cleanup));
+        out.put(Phase.CLEANUP, (plan, board, aside, towers) -> with(BuildOrder.pool(plan), cleanup.all(board)));
+        return out;
+    }
+
+    /**
+     * Details from the build order, after the indoor strays are taken down (stances inside would be
+     * crowded by them); the scaffolds come down once no other work is left and no tower is still to go up. A resumed stage's scaffolds
+     * stood in four detail cells of house-large and the doors waited on those details, so waiting for
+     * the plan to finish before cleanup would never end. A scaffold fallback is work (towers can be
+     * raised for it) unless it is set aside.
+     */
+    private static Pool detailsThenCleanup(Plan plan, BuildBoard board, Predicate<Cell> aside, boolean towersPending,
+                                           CleanupTasks cleanup) {
+        Pool pool = BuildOrder.pool(plan);
+        if (board.scaffolds().isEmpty()) return pool;
+        List<Cell> breaks = new ArrayList<>(cleanup.indoorStrays(board));
+        if (towersPending) return with(pool, breaks); // a tower for the last cells needs the one standing
+        for (BuildTask t : pool.tasks()) {
+            boolean setAside = plan.givenUp().contains(t.cell()) || (t.kind() == BuildTask.Kind.SCAFFOLD && aside.test(t.cell()));
+            if (!setAside) return with(pool, breaks);
+        }
+        return with(pool, cleanup.all(board));
+    }
+
+    private static Pool with(Pool pool, List<Cell> breaks) {
+        if (breaks.isEmpty()) return pool;
+        List<BuildTask> tasks = new ArrayList<>(pool.tasks());
+        int rank = -breaks.size();
+        for (Cell c : breaks) {
+            tasks.add(new BuildTask(BuildTask.Kind.BREAK, c, null, null, Map.of(), null, false, rank++, false, false, false, false));
+        }
+        return new Pool(pool.version(), tasks, new LinkedHashMap<>(pool.needs()), pool.needScaffoldItem());
+    }
+}

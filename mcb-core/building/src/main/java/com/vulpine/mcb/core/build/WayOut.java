@@ -1,0 +1,53 @@
+package com.vulpine.mcb.core.build;
+
+import com.vulpine.mcb.core.world.Box;
+import com.vulpine.mcb.core.world.Cell;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * Keeps one worker from building itself in. A body that walked up the stairs onto a wall top saw a way
+ * off its spot after every place (the local exit test looks one step around it), and still closed the
+ * stairs behind it: it ended on the wall, every chest out of reach, holding the stairs the house was
+ * short of (house-large, two bodies). So before a place inside the site the worker asks for a walk out
+ * of the site with that cell solid. The way found is kept: while nothing else changed and the cell is
+ * not on it, the next place needs no new search.
+ */
+final class WayOut {
+    private final Crew crew;
+    /**
+     * The house and the room round it that scaffolds use, not the whole watch box: that also reaches the
+     * hill dirt site prep may cut, and a walk out of it ran off the edge of the ground in a small yard.
+     */
+    private final Box room;
+    private List<Cell> way;
+    private long version = -1;
+
+    WayOut(Crew crew) {
+        this.crew = crew;
+        this.room = BuildBoard.watchBox(crew.board.template(), BuildJob.SCAFFOLD_ROOM);
+    }
+
+    /** The body standing in {@code feet} can still walk out of the site once {@code t} is done. */
+    boolean keeps(Cell feet, BuildTask t) {
+        if (t.kind() != BuildTask.Kind.PLACE && t.kind() != BuildTask.Kind.SCAFFOLD) return true;
+        Box site = room;
+        if (!site.contains(feet)) return true; // outside the site there is ground all around
+        Cell c = t.cell();
+        if (way != null && version == crew.board.version() && way.get(0).equals(feet) && !across(way, c)) return true;
+        way = crew.reach().wayOut(feet, Set.of(c), cell -> !site.contains(cell));
+        version = crew.board.version();
+        return way != null;
+    }
+
+    /** The block it places changes the board: the kept way still holds if the block is not on it. */
+    void placed(Cell c) {
+        if (way != null && !across(way, c)) version = crew.board.version();
+    }
+
+    /** A block in {@code c} stands in the way: in the feet or head of one of its cells. */
+    private static boolean across(List<Cell> way, Cell c) {
+        for (Cell p : way) if (p.equals(c) || p.offset(0, 1, 0).equals(c) || p.offset(0, 2, 0).equals(c)) return true;
+        return false;
+    }
+}

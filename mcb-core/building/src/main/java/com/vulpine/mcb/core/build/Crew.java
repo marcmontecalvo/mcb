@@ -1,0 +1,305 @@
+package com.vulpine.mcb.core.build;
+
+import com.vulpine.mcb.core.body.Body;
+import com.vulpine.mcb.core.build.order.PlaceCell;
+import com.vulpine.mcb.core.build.order.PlaceRules;
+import com.vulpine.mcb.core.build.order.PlaceStatus;
+import com.vulpine.mcb.core.build.order.Plan;
+import com.vulpine.mcb.core.build.order.Pool;
+import com.vulpine.mcb.core.build.order.Stock;
+import com.vulpine.mcb.core.build.rules.Zone;
+import com.vulpine.mcb.core.build.rules.Zones;
+import com.vulpine.mcb.core.job.ClaimKey;
+import com.vulpine.mcb.core.job.ClaimTable;
+import com.vulpine.mcb.core.supply.SupplyLedger;
+import com.vulpine.mcb.core.world.Cell;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+
+/**
+ * What every worker of one job shares: the board, the claims, the ledger, the deferrals and the
+ * current ready work. The plan is worked out again only when something it depends on changed (the
+ * board version, the deferred set, the job's stock, the phase), so three workers deciding on one tick
+ * evaluate the rules at most once between edits.
+ */
+final class Crew {
+    /** The ready work at one moment: the plan, its pool, the plan's cells by position, what each zone has left and the cells the pool has a task for. */
+    record Work(Plan plan, Pool pool, Map<Cell, PlaceCell> cells, Map<Zone, ZoneLeft> zones, Set<Cell> poolCells) {}
+
+    /**
+     * The cells a zone still has to place (given-up ones aside) and what they cost: structure items only
+     * while structure is left there, because details cannot go in before it and would only fill slots.
+     * {@code unit} is the most of each item one cell takes (a double slab takes two).
+     */
+    record ZoneLeft(Zone zone, List<Cell> cells, boolean structureLeft, Map<String, Integer> cost,
+                    Map<String, Integer> unit) {}
+
+    /** A body walking to a spot: where from, where to and what the walk costs (walking-blocks), for the others to judge covers by. */
+    record Walking(Cell from, Cell stand, double cost) {}
+
+    final String jobId;
+    final BuildBoard board;
+    final BuildContext ctx;
+    final BuildOptions options;
+    final Deferrals deferrals = new Deferrals();
+    final ScaffoldPlans scaffolding = new ScaffoldPlans();
+    private final PlaceRules rules;
+    private final Map<Phase, TaskSource> sources;
+    private final SiteTasks site;
+    private SiteTasks.Result siteResult;
+    private final Map<String, Body> members = new LinkedHashMap<>();
+    private Phase phase = Phase.SITE;
+    private Work work;
+    private long workVersion = -1;
+    private long workGeneration = -1;
+    private Phase workPhase;
+    private long workPlans = -1;
+    private Set<Cell> reserved;
+    private final Map<String, Walking> walking = new HashMap<>();
+    private Map<String, Integer> workStock = Map.of();
+    private int plans;
+
+    Crew(String jobId, BuildBoard board, BuildContext ctx, BuildOptions options, Map<Phase, TaskSource> sources) {
+        this.jobId = jobId;
+        this.board = board;
+        this.ctx = ctx;
+        this.options = options;
+        this.sources = sources;
+        this.rules = new PlaceRules(board);
+        // the site is not a TaskSource: its tasks depend on the job's stock and deferrals, which a source is not given
+        this.site = new SiteTasks(board.template(), options.margin(), reserved());
+    }
+
+    /** The site audit as of the last {@link #work}; only meaningful while the phase is SITE. */
+    SiteTasks.Audit siteAudit(long tick) {
+        work(tick);
+        return siteResult.audit();
+    }
+
+    ClaimTable claims() {
+        return ctx.claims();
+    }
+
+    SupplyLedger ledger() {
+        return ctx.ledger();
+    }
+
+    WorkReach reach() {
+        return ctx.reach();
+    }
+
+    void phase(Phase p) {
+        phase = p;
+    }
+
+    Phase phase() {
+        return phase;
+    }
+
+    void add(Body body) {
+        members.put(body.id(), body);
+    }
+
+    /** The walk body {@code id} is on, or null. */
+    Walking walking(String id) {
+        return walking.get(id);
+    }
+
+    void walking(String id, Walking w) {
+        if (w == null) walking.remove(id);
+        else walking.put(id, w);
+    }
+
+    void remove(String id) {
+        walking.remove(id);
+        members.remove(id);
+        scaffolding.drop(id);
+    }
+
+    /** Cells no scaffold may use: what the template builds (not its air) and what the job must not edit. */
+    Set<Cell> reserved() {
+        if (reserved == null) {
+            Set<Cell> r = new HashSet<>(options.protectedCells());
+            board.template().cells().forEach((c, state) -> {
+                if (!com.vulpine.mcb.core.build.rules.States.AIR.contains(com.vulpine.mcb.core.build.rules.States.parse(state).name())) r.add(c);
+            });
+            reserved = r;
+        }
+        return reserved;
+    }
+
+    Map<String, Body> members() {
+        return members;
+    }
+
+    /** Times the rules were evaluated (for the bench: the cache must keep this near the edit count). */
+    int plans() {
+        return plans;
+    }
+
+    /** The current ready work, recomputed only when an input changed. */
+    Work work(long tick) {
+        if (phase == Phase.SITE) releaseVacated(tick);
+        Set<Cell> deferred = deferrals.active(tick);
+        long generation = deferrals.generation();
+        Map<String, Integer> stock = stock();
+        if (work != null && workVersion == board.version() && workGeneration == deferrals.generation()
+            && workPhase == phase && workStock.equals(stock) && workPlans == scaffolding.version()) {
+            return work;
+        }
+        Plan plan = rules.plan(Stock.of(stock), deferred, board.scaffolds().keySet());
+        plans++;
+        Pool pool;
+        if (phase == Phase.SITE) {
+            Set<Cell> keep = new HashSet<>(options.keepCells());
+            keep.addAll(board.scaffolds().keySet());
+            siteResult = site.evaluate(board.world(), deferred, keep, stock, plan.version());
+            pool = siteResult.pool();
+        } else {
+            TaskSource source = sources.get(phase);
+            pool = source == null ? new Pool(plan.version(), List.of(), new LinkedHashMap<>(), false)
+                : source.tasks(plan, board, c -> deferred.contains(c), towersPending(deferred, tick));
+        }
+        List<BuildTask> planned = scaffolding.tasks(this, tick); // may drop plans: read its version after
+        if (!planned.isEmpty()) {
+            List<BuildTask> all = new ArrayList<>(pool.tasks());
+            all.addAll(planned);
+            pool = new Pool(pool.version(), all, pool.needs(), pool.needScaffoldItem());
+        }
+        Map<Cell, PlaceCell> cells = new HashMap<>();
+        for (PlaceCell c : plan.places()) cells.put(c.cell(), c);
+        Set<Cell> poolCells = new HashSet<>();
+        for (BuildTask t : pool.tasks()) poolCells.add(t.cell());
+        boolean siting = phase == Phase.SITE;
+        // while the site is prepared nothing of the structure is loaded: a body fetches the filler, not the walls
+        work = new Work(plan, pool, siting ? Map.of() : cells, siting ? Map.of() : zones(plan), poolCells);
+        workVersion = board.version();
+        workGeneration = generation;
+        workPhase = phase;
+        workStock = stock;
+        workPlans = scaffolding.version();
+        ledger().setNeed(siting ? siteResult.need() : plan.remaining());
+        return work;
+    }
+
+    /**
+     * A fill cell set aside because a body stood in it is back as soon as nobody does: the site's bodies move
+     * all the time, and waiting out the backoff idled the whole crew at the end of the bench.
+     */
+    private void releaseVacated(long tick) {
+        for (Map<String, Object> d : deferrals.snapshot(tick)) {
+            if (!"entity_in_way".equals(d.get("reason"))) continue;
+            Cell c = parse((String) d.get("cell"));
+            if (!bodyIn(c, null)) deferrals.release(c);
+        }
+    }
+
+    /** A tower is up or still to go up: a plan stands, or a cell no stance reaches has not had its turn. */
+    boolean towersPending(Set<Cell> deferred, long tick) {
+        if (phase == Phase.SITE) return false; // no tower is raised for the site: a cell no stance reaches ends it blocked
+        if (scaffolding.any()) return true;
+        for (Cell c : deferred) if (deferrals.stanceless(c, tick) && !scaffolding.towered(c)) return true;
+        return false;
+    }
+
+    /**
+     * The layer tasks the job has set aside because no stance reaches them, as the rules see them with
+     * nothing set aside (a deferred cell is given up in the plan, so its task is not in {@link #work}).
+     */
+    List<BuildTask> stanceless(long tick) {
+        TaskSource source = sources.get(phase);
+        if (source == null || deferrals.active(tick).isEmpty()) return new ArrayList<>();
+        Plan plan = rules.plan(Stock.of(stock()), Set.of(), board.scaffolds().keySet());
+        List<BuildTask> out = new ArrayList<>();
+        for (BuildTask t : source.tasks(plan, board, c -> false, false).tasks()) {
+            boolean placing = t.kind() == BuildTask.Kind.PLACE || t.kind() == BuildTask.Kind.USE; // a scaffold is no reason for one
+            if (placing && !t.reachOnly() && deferrals.stanceless(t.cell(), tick)) out.add(t);
+        }
+        return out;
+    }
+
+    private Map<Zone, ZoneLeft> zones(Plan plan) {
+        Map<Zone, List<PlaceCell>> byZone = new TreeMap<>(Comparator.comparingInt(Zone::x).thenComparingInt(Zone::z));
+        for (PlaceCell c : plan.places()) {
+            if (!c.fluid() && !plan.givenUp().contains(c.cell())) byZone.computeIfAbsent(c.zone(), z -> new ArrayList<>()).add(c);
+        }
+        // Once every chest has been looked in, a structure cell the job is short for is not coming: it
+        // must not keep the zone's details from being fetched (one oak slab short of house-large kept a
+        // wing's anvil, stonecutter and pane in the chest while its body stood idle).
+        boolean allSeen = ledger().containers().stream().allMatch(SupplyLedger.Container::known);
+        Map<Zone, ZoneLeft> out = new LinkedHashMap<>();
+        byZone.forEach((zone, list) -> {
+            boolean structure = list.stream().anyMatch(c -> c.structure() && !(allSeen && c.status() == PlaceStatus.SHORT));
+            Map<String, Integer> cost = new LinkedHashMap<>();
+            Map<String, Integer> unit = new LinkedHashMap<>();
+            List<Cell> cells = new ArrayList<>(list.size());
+            for (PlaceCell c : list) {
+                cells.add(c.cell());
+                if (!structure || c.structure()) {
+                    c.cost().forEach((item, n) -> {
+                        cost.merge(item, n, Integer::sum);
+                        unit.merge(item, n, Math::max);
+                    });
+                }
+            }
+            out.put(zone, new ZoneLeft(zone, cells, structure, cost, unit));
+        });
+        return out;
+    }
+
+    /** The zone a task works in; breaks and uses carry none, so it is the zone of their cell. */
+    Zone zoneOf(BuildTask t) {
+        return t.zone() != null ? t.zone() : Zones.zoneOf(board.template(), t.cell());
+    }
+
+    /** Job-wide stock: what every member carries plus what the ledger knows the chests hold. */
+    Map<String, Integer> stock() {
+        Map<String, Integer> out = new TreeMap<>(ledger().stored());
+        for (Body b : members.values()) b.inventory().counts().forEach((item, n) -> out.merge(item, n, Integer::sum));
+        return out;
+    }
+
+    /** Cells another body stands in (feet and head) or holds as its standing spot. */
+    Set<Cell> taken(String self, long tick) {
+        Set<Cell> out = new HashSet<>();
+        for (Body b : members.values()) {
+            if (b.id().equals(self)) continue;
+            Cell feet = b.pose().cell();
+            out.add(feet);
+            out.add(feet.offset(0, 1, 0));
+            for (ClaimKey k : claims().keysOf(b.id(), tick)) {
+                if (k.kind().equals("stand")) out.add(parse(k.value()));
+            }
+        }
+        // Nobody stands in a cell below the ground layer that the site still has to fill: a body at the bottom
+        // of a two-deep hole cannot step out again. One step down is fine: that is the surface it made itself
+        // (Python's _may_fill_from: work from the lower layer you laid, never fill your own level).
+        if (phase == Phase.SITE && siteResult != null) {
+            int ground = site.site().groundY();
+            for (Cell f : siteResult.plan().fills()) if (f.y() < ground) out.add(f);
+        }
+        return out;
+    }
+
+    /** Some body of the job, other than the one standing at {@code except}, has its feet or head in the cell (a block cannot go there). */
+    boolean bodyIn(Cell c, Cell except) {
+        for (Body b : members.values()) {
+            Cell feet = b.pose().cell();
+            if (feet.equals(except)) continue;
+            if (feet.equals(c) || feet.offset(0, 1, 0).equals(c)) return true;
+        }
+        return false;
+    }
+
+    static Cell parse(String text) {
+        String[] p = text.split(",");
+        return new Cell(Integer.parseInt(p[0]), Integer.parseInt(p[1]), Integer.parseInt(p[2]));
+    }
+}
