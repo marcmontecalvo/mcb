@@ -831,6 +831,13 @@ claims in `mcb-core`); see IMPLEMENTED.md for what is and is not done.
   wool, concrete, glass. Never on it: containers, stations, spawners, beds, doors. A place
   the caller wants kept is the caller's to protect or price. Consequence seen live: a goal
   sealed in stone is no longer unreachable; the walk cuts in, bare-handed if it must.
+- **A filter for build output names Gradle's folders, not every folder called `build`.** The
+  building unit's Java package is `com.vulpine.mcb.core.build`. `**/build/` in `.gitignore`
+  kept 136 of its files out of the first commit, and the same broad match hid them from the
+  mod source hash, the jar inputs and the run provenance inventory. Found when the clean
+  main checkout failed to build before anything was installed from it; fixed in all four
+  places with tests (`tests/test_instances.py`, `tests/test_run_provenance.py`). Run
+  provenance now also covers `mcb-core`, where the route planner and navigator live.
 - **Planner and motors judge a step by one shared rule** (`StepShape` in `route`). Two live
   failures came from the planner offering what a motor refused: the ladder let-go and the
   dig-down step.

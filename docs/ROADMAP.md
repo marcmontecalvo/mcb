@@ -95,7 +95,11 @@ distance and ignores the caller's. `build_stats` and `run-build.py` still read a
 modules that step 8 drops. Asked of `reach` by nav and the build unit and not done: the
 route to a spot taken from the walk flood, and a flag saying a search hit its limit. The
 details bench is slower with three bodies than with two (3,880 against 2,525 ticks) and the
-site bench reaches only 2.24x with three; neither is explained.
+site bench reaches only 2.24x with three; neither is explained. The `D:\mcb` checkout still
+has about 230 working files with CRLF endings from before `.gitattributes` (git reports them
+clean). A test that hashes a fixture's bytes fails on such a copy: `TemplateGoldenTest` did
+on Nov 30 until the two schematic fixtures were deleted and checked out again. Do the same
+for the rest (`git ls-files --eol | grep w/crlf`) when no other session has work there.
 
 ## Work order
 
