@@ -13,6 +13,8 @@ The default walk has everything on (break, place, pillar/bridge, drops by health
 ladders, doors): every case sends no policy unless its name says what it restricts. A policy may
 only carry protected / costly / keep_shut cells, a reserve ({item: count}) and no_fall_damage.
 Cases (default policy):
+- near_wide (within 8 of a cell, about level with it), near_blocked (within 1.5 of a stone column's foot),
+  reach_close (reach_break from at most 2.5 blocks, less than the body's own reach);
 - flat_20, steps, reach_break, reach_place, door, gap_2 (a 3x3
   island in a 2-wide, 2-deep moat), pillar_or_bridge (top of an isolated 2-high column, cobblestone held);
 - crossing: two bodies swap ends of a lane, both walking at once;
@@ -68,13 +70,14 @@ HURT_BELOW = 8.0  # roof_hurt_wait starts at or below this many HP
 KEEP_HEALTH = 6.0  # the navigator keeps three hearts
 KIT_BATCH = 64  # place entries per kit call
 REACH = 4.5  # how far a reach goal may end from the target's centre (eyes)
+CLOSE_REACH = 2.5  # reach_close's own limit
 STONE = "minecraft:stone"
 COBBLE = "minecraft:cobblestone"
 WATER = "minecraft:water"
 AIR = "minecraft:air"
 PICKAXE = {"item": "minecraft:diamond_pickaxe", "count": 1}
 CASES = (
-    "flat_20", "steps", "reach_break", "reach_place", "gap_2", "gap_2_no_edits", "pillar_or_bridge",
+    "flat_20", "near_wide", "near_blocked", "steps", "reach_break", "reach_close", "reach_place", "gap_2", "gap_2_no_edits", "pillar_or_bridge",
     "door", "sealed_protected", "crossing", "hill_walk", "hill_cut", "hill_cut_protected", "hill_place",
     "hill_place_reserved", "hill_water", "hill_ladder", "roof_descent", "roof_hurt_wait",
 )  # fmt: skip
@@ -274,7 +277,21 @@ def main(argv=None) -> int:
 
             return verify
 
-        def within_reach(target_offset):
+        def within_radius(centre_offset, radius, height):
+            """The body stands within the near goal's radius and height, and edited nothing."""
+
+            def verify(outcome):
+                now, centre = here(), cell(centre_offset)
+                far, rise = math.dist(now, centre), abs(now[1] - centre[1])
+                if far > radius or rise > height:
+                    return f"ended at {now}, {far:.2f} from {centre}"
+                if outcome.get("placed") or outcome.get("broken"):
+                    return f"edited the world: placed={outcome.get('placed')} broken={outcome.get('broken')}"
+                return None
+
+            return verify
+
+        def within_reach(target_offset, limit=REACH):
             def verify(outcome):
                 # vanilla's block interaction range: eyes to the nearest point of the block's cube
                 x, y, z = first.state()["body"]["position"]
@@ -283,7 +300,7 @@ def main(argv=None) -> int:
                 distance = math.dist(eyes, nearest)
                 return (
                     None
-                    if distance <= REACH
+                    if distance <= limit
                     else f"eyes {distance:.2f} from the target"
                 )
 
@@ -303,6 +320,17 @@ def main(argv=None) -> int:
                 verify=at_goal((20, 0, 0), edits=False),
             )
 
+            # more cells than a stand_on list may hold (64): one goal, any of them
+            case(
+                "near_wide", [], jobs_client.near(cell((20, 0, 0)), 8, height=1),
+                verify=within_radius((20, 0, 0), 8, 1),
+            )  # fmt: skip
+            # the centre is solid stone: the nearest free ground round it will do
+            case(
+                "near_blocked", box([10], range(3), [0]), jobs_client.near(cell((10, 0, 0)), 1.5, height=0),
+                verify=within_radius((10, 0, 0), 1.5, 0),
+            )  # fmt: skip
+
             # a 4-step staircase of full stone columns, goal on the top step
             steps = [((3 + k, h, 0), STONE) for k in range(1, 5) for h in range(k)]
             case(
@@ -312,6 +340,13 @@ def main(argv=None) -> int:
             case(
                 "reach_break", [((8, 0, 0), STONE)], jobs_client.reach(cell((8, 0, 0)), "break"),
                 inventory=[PICKAXE], verify=within_reach((8, 0, 0)),
+            )  # fmt: skip
+
+            # the caller's own distance, shorter than the body's reach, decides how near the walk ends
+            case(
+                "reach_close", [((8, 0, 0), STONE)],
+                jobs_client.reach(cell((8, 0, 0)), "break", distance=CLOSE_REACH),
+                inventory=[PICKAXE], verify=within_reach((8, 0, 0), CLOSE_REACH),
             )  # fmt: skip
 
             wall = box([8], range(3), (-1, 0, 1))

@@ -304,6 +304,46 @@ def test_goal_builders_shape_their_payloads():
     }
 
 
+def test_near_names_a_centre_and_a_radius_not_cells():
+    assert jobs_client.near((1, 64, -2), 12) == {"near": [1, 64, -2], "radius": 12.0}
+    assert jobs_client.near([1, 64, -2], 2.5, height=1) == {
+        "near": [1, 64, -2],
+        "radius": 2.5,
+        "height": 1,
+    }
+    # height 0 is a level, not "unset"
+    assert jobs_client.near((1, 64, -2), 3, height=0)["height"] == 0
+
+
+@pytest.mark.parametrize("radius", [-1, 33, float("nan")])
+def test_near_refuses_a_radius_the_server_would(radius):
+    with pytest.raises(ValueError):
+        jobs_client.near((0, 64, 0), radius)
+
+
+def test_near_refuses_a_negative_height():
+    with pytest.raises(ValueError):
+        jobs_client.near((0, 64, 0), 3, height=-1)
+
+
+def test_reach_carries_the_callers_distance_when_given():
+    assert jobs_client.reach((1, 2, 3), "use", distance=3) == {
+        "reach": [1, 2, 3],
+        "purpose": "use",
+        "distance": 3.0,
+    }
+    for wrong in (0, -1, float("inf"), float("nan")):
+        with pytest.raises(ValueError):
+            jobs_client.reach((1, 2, 3), "use", distance=wrong)
+
+
+def test_goto_sends_a_near_goal_as_it_is(server):
+    server.replies["goto"] = lambda p: [("goto_done", {"outcome": OUTCOME})]
+    jobs_client.goto(server.bridge, jobs_client.near((1, 64, 2), 4))
+    (sent,) = op_posts(server, "goto")
+    assert sent["goal"] == {"near": [1, 64, 2], "radius": 4.0}
+
+
 def test_walk_policy_carries_only_the_keys_that_were_set():
     # no restriction is the default walk: everything on, nothing sent
     assert jobs_client.walk_policy() == {}

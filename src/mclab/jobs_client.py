@@ -11,12 +11,15 @@ served by the body mod, so every op goes through ``send_raw(lab=False)`` instead
 that walks.
 """
 
+import math
 import urllib.error
 
 from mclab.bridge import REJECTIONS, Bridge
 
 OP_TIMEOUT_S = 20
 GOTO_TIMEOUT_S = 120
+# the server's limit (Goal.Near.MAX_RADIUS): past this, name a nearer centre
+MAX_NEAR_RADIUS = 32
 
 
 class JobError(RuntimeError):
@@ -188,19 +191,46 @@ def stand_on(*cells) -> dict:
     return {"stand_on": [_cell(c) for c in cells]}
 
 
-def reach(target, purpose: str, *, state: str | None = None, avoid=()) -> dict:
+def near(cell, radius: float, *, height: int | None = None) -> dict:
+    """Goal: stand anywhere within ``radius`` blocks of ``cell``, measured from cell to
+    cell, and at most ``height`` blocks above or below it (default: the radius). The
+    navigator finds the spot, so no cells are listed."""
+    if not 0 <= radius <= MAX_NEAR_RADIUS:
+        raise ValueError(f"near radius must be 0..{MAX_NEAR_RADIUS}: {radius}")
+    if height is not None and height < 0:
+        raise ValueError(f"near height must not be negative: {height}")
+    goal: dict = {"near": _cell(cell), "radius": float(radius)}
+    if height is not None:
+        goal["height"] = int(height)
+    return goal
+
+
+def reach(
+    target,
+    purpose: str,
+    *,
+    state: str | None = None,
+    avoid=(),
+    distance: float | None = None,
+) -> dict:
     """Goal: stand where ``target`` can be broken, placed into or used.
 
-    ``state`` is required for ``place`` and forbidden otherwise."""
+    ``state`` is required for ``place`` and forbidden otherwise. ``distance`` is how far
+    from the eye the work may be (default: a player's 4.5 blocks, which the body's own
+    reach also caps)."""
     if (purpose == "place") != (state is not None):
         raise ValueError(
             "state is required for purpose 'place' and forbidden otherwise"
         )
+    if distance is not None and not 0 < distance < math.inf:
+        raise ValueError(f"reach distance must be positive: {distance}")
     goal: dict = {"reach": _cell(target), "purpose": purpose}
     if state is not None:
         goal["state"] = state
     if avoid:
         goal["avoid"] = [_cell(c) for c in avoid]
+    if distance is not None:
+        goal["distance"] = float(distance)
     return goal
 
 
