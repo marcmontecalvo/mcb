@@ -13,9 +13,8 @@ from statistics import median
 
 from mclab import build_stats, companion_progress, companion_status, event_log
 from mclab.dashboard_metrics import compare_data
-from mclab.paths import ROOT, read_json
+from mclab.paths import ROOT
 
-PROFILE_TYPES = ("awareness", "movement", "memory", "terrain")
 COMPANION_CHECKS = ("crafting", "placement", "animals", "containers")
 COMPANION_JOBS = (*COMPANION_CHECKS, "gather", "build")
 COORDINATE_LIMIT = 30_000_000
@@ -41,73 +40,9 @@ def project_file(relative):
 
 
 def catalog():
-    # Discover profiles by their original schema; do not create a UI config mirror.
-    profiles = {key: [] for key in (*PROFILE_TYPES, "routes")}
-    route_ids = {}
-    from mclab.awareness import Awareness
-    from mclab.memory_policy import MemoryPolicy
-    from mclab.movement_policy import MovementPolicy
-    from mclab.terrain_steps import TerrainPolicy
+    from mclab import dashboard_suites
 
-    validators = {
-        "awareness": Awareness.from_payload,
-        "memory": MemoryPolicy.from_payload,
-        "movement": MovementPolicy.from_payload,
-        "terrain": TerrainPolicy.from_payload,
-    }
-    candidates = set()
-    for directory in (
-        "config",
-        "runtime",
-        "docs/evidence",
-        "results/natural",
-        "results/spatial",
-        "results/hills",
-        "results/background",
-        "results/awareness",
-    ):
-        # Root and one level below: exclude runner source archives and huge trees.
-        base = ROOT / directory
-        candidates.update(base.glob("*.json"))
-        candidates.update(base.glob("*/*.json"))
-    for path in sorted(candidates):
-        if path.name in {
-            "summary.json",
-            "performance.json",
-            "client-bridge.json",
-        } or path.name.endswith("-summary.json"):
-            continue
-        try:
-            value = read_json(path)
-            if isinstance(value, list) or (
-                isinstance(value, dict) and isinstance(value.get("routes"), list)
-            ):
-                routes = value if isinstance(value, list) else value["routes"]
-                if routes and all(
-                    isinstance(r, dict) and "route_id" in r for r in routes
-                ):
-                    relative = path.relative_to(ROOT).as_posix()
-                    profiles["routes"].append(relative)
-                    route_ids[relative] = [r["route_id"] for r in routes]
-            if not isinstance(value, dict):
-                continue
-            for key, validate in validators.items():
-                try:
-                    validate(value)
-                except (ValueError, TypeError, KeyError):
-                    continue
-                profiles[key].append(path.relative_to(ROOT).as_posix())
-        except (OSError, ValueError):
-            continue
-    value = {
-        "profiles": profiles,
-        "route_ids": route_ids,
-        "backends": [
-            {k: b.get(k) for k in ("name", "model", "request_limit", "deadline_s")}
-            for b in read_json(ROOT / "config/backends.json")["backends"]
-            if b.get("enabled")
-        ],
-        "courses": read_json(ROOT / "courses/profiles.json")["courses"],
+    return {
         "companion": companion_catalog(),
         "houses": houses(),
         "config_files": [
@@ -116,18 +51,12 @@ def catalog():
             "config/backends.json",
             "config/navigation_body_profile.json",
             "config/initial_body_profile.json",
-            "config/baselines.lock.json",
         ],
+        "tests": dashboard_suites.test_catalog(),
+        "sections": dashboard_suites.sections(),
+        "presets": dashboard_suites.presets(),
+        "suites": dashboard_suites.list_suites(),
     }
-    from mclab import dashboard_suites
-
-    value.update(
-        tests=dashboard_suites.test_catalog(),
-        sections=dashboard_suites.sections(),
-        presets=dashboard_suites.presets(),
-        suites=dashboard_suites.list_suites(),
-    )
-    return value
 
 
 def companion_files(suffix, directories):
@@ -203,154 +132,22 @@ def integer(value, low, high, name):
     return value
 
 
-def selection(value, allowed, name):
-    if (
-        not isinstance(value, list)
-        or not value
-        or any(not isinstance(v, str) for v in value)
-        or len(value) != len(set(value))
-        or any(v not in allowed for v in value)
-    ):
-        raise ValueError(f"Select supported {name}")
-    return value
-
-
 def _plan(request):
-    """Validate a small, explicit run matrix before starting any world operations."""
-    if not isinstance(request, dict):
-        raise ValueError("Expected a run selection")
+    """A setup action, or one companion script from the form's own fields."""
     kind = request.get("kind")
-    jobs = []
     if kind == "setup":
         operation = request.get("operation")
-        if operation not in {
-            "server-start",
-            "play-start",
-            "arena-start",
-            "baritone-prepare",
-            "baritone-launch",
-        }:
+        if operation not in {"server-start", "play-start", "arena-start"}:
             raise ValueError("Unknown setup action")
-        return [
-            {"kind": kind, "operation": operation, "entrant": operation, "expected": 0}
-        ]
-    if kind == "courses":
-        entrants = selection(
-            request.get("entrants"), {"v8_goal", "baritone"}, "entrants"
-        )
-        stages = selection(
-            request.get("courses"), {"C1", "C2", "C3", "C4", "C5"}, "courses"
-        )
-        seeds = request.get("seeds")
-        if not isinstance(seeds, list) or not 1 <= len(seeds) <= 20:
-            raise ValueError("Select 1..20 distinct seeds")
-        for seed in seeds:
-            integer(seed, 0, 2**31 - 1, "Seed")
-        if len(set(seeds)) != len(seeds):
-            raise ValueError("Seeds must be distinct")
-        if "C1" in stages and (entrants != ["v8_goal"] or seeds != [0]):
-            raise ValueError(
-                "C1 supports MCB deterministic only, seed 0; use C2-C5 for comparisons"
-            )
-        for stage in stages:
-            for entrant in entrants:
-                jobs.append(
-                    {
-                        "kind": kind,
-                        "course": stage,
-                        "entrant": entrant,
-                        "seeds": seeds,
-                        "expected": len(seeds),
-                    }
-                )
-    elif kind == "natural":
-        from mclab import natural
-        from mclab.control_loop import PROFILES
-
-        entrants = selection(
-            request.get("entrants"),
-            {"v8_goal", "segmented_goal", "baritone"},
-            "entrants",
-        )
-        seed = integer(request.get("seed"), 0, 2**63 - 1, "World seed")
-        routes_path = project_file(request.get("routes"))
-        routes = selected_routes(read_json(routes_path), request.get("route_ids"))
-        condition = request.get("condition", "calm")
-        if condition not in {"calm", "mobs", "both"}:
-            raise ValueError("Unknown condition")
-        conditions = [False, True] if condition == "both" else [condition == "mobs"]
-        natural._validate_run(seed, routes, entrants, conditions)
-        repetitions = integer(request.get("repetitions", 1), 1, 3, "Repetitions")
-        view = request.get("view_distance")
-        if view is not None:
-            integer(view, 2, 32, "View distance")
-        show_markers = request.get("show_markers", False)
-        if type(show_markers) is not bool:
-            raise ValueError("Show markers must be true or false")
-        stall = request.get("stall_seconds", 10)
-        if type(stall) is not int or not (stall == 0 or 3 <= stall <= 120):
-            raise ValueError("Stall timeout must be 0 (off) or 3..120 seconds")
-        control = request.get("control_profile", "lockstep-three-tick-v1")
-        if control not in PROFILES:
-            raise ValueError("Unknown control profile")
-        selected_profiles = {}
-        from mclab.awareness import Awareness
-        from mclab.memory_policy import MemoryPolicy
-        from mclab.movement_policy import MovementPolicy
-        from mclab.terrain_steps import TerrainPolicy
-
-        for name, cls in (
-            ("awareness", Awareness),
-            ("movement", MovementPolicy),
-            ("memory", MemoryPolicy),
-            ("terrain", TerrainPolicy),
-        ):
-            relative = request.get(name + "_profile")
-            if relative:
-                path = project_file(relative)
-                cls.from_payload(read_json(path))
-                selected_profiles[name + "_profile"] = path.relative_to(ROOT).as_posix()
-        for entrant in entrants:
-            jobs.append(
-                {
-                    "kind": kind,
-                    "entrant": entrant,
-                    "seed": seed,
-                    "routes": routes_path.relative_to(ROOT).as_posix(),
-                    "route_ids": [r["route_id"] for r in routes],
-                    "show_markers": show_markers,
-                    "stall_seconds": stall,
-                    "conditions": conditions,
-                    "repetitions": repetitions,
-                    "view_distance": view,
-                    "control_profile": control
-                    if entrant == "segmented_goal"
-                    else "lockstep-three-tick-v1",
-                    **{
-                        k: v
-                        for k, v in selected_profiles.items()
-                        if k == "awareness_profile" or entrant == "segmented_goal"
-                    },
-                    "expected": len(routes) * len(conditions) * repetitions,
-                }
-            )
-    elif kind == "models":
-        specs = {
-            b["name"]: b
-            for b in read_json(ROOT / "config/backends.json")["backends"]
-            if b.get("enabled")
+        return {
+            "kind": kind,
+            "operation": operation,
+            "entrant": operation,
+            "expected": 0,
         }
-        for backend in selection(request.get("backends"), specs, "backends"):
-            jobs.append(
-                {"kind": kind, "backend": backend, "entrant": backend, "expected": 1}
-            )
-    elif kind == "companion":
-        jobs.append(companion_job(request))
-    else:
-        raise ValueError("Unknown run type")
-    if len(jobs) > 20:
-        raise ValueError("Select at most 20 batches per session")
-    return jobs
+    if kind == "companion":
+        return companion_job(request)
+    raise ValueError("Unknown run type")
 
 
 def plan(request):
@@ -358,6 +155,8 @@ def plan(request):
     from mclab.run_config import resolve_config
     from mclab.run_launch import validate_launch
 
+    if not isinstance(request, dict):
+        raise ValueError("Expected a run selection")
     shared = request.get("run_config")
     if shared is not None and (
         not isinstance(shared, dict) or not isinstance(shared.get("run", {}), dict)
@@ -368,26 +167,18 @@ def plan(request):
         family = request["job"]
     if family in {"gather", "build"} and (shared is not None or request.get("preset")):
         request = {**request, "kind": "companion", "job": family}
-    if (shared is not None or request.get("preset")) and family not in {
-        "gather",
-        "build",
-        "setup",
-    }:
+    given = shared is not None or request.get("preset")
+    if family == "courses" or (given and family not in {"gather", "build", "setup"}):
         explicit = {
-            key: request[key]
-            for key in ("seed", "count", "course", "seeds")
-            if key in request
+            key: request[key] for key in ("seed", "count", "course") if key in request
         }
         if family == "companion" and "job" in request:
             explicit["check"] = request["job"]
-        model = {
-            key: request[key] for key in ("backend", "request_limit") if key in request
-        }
         config = resolve_config(
             family,
             preset=request.get("preset"),
             base=shared,
-            overrides={"run": explicit, "model": model},
+            overrides={"run": explicit},
             root=ROOT,
         )
         validate_launch(config)
@@ -400,120 +191,36 @@ def plan(request):
                 "kind": family,
                 "run_config": config,
                 "expected": 1,
-                "entrant": config["run"].get("entrant") or family,
+                "entrant": family,
                 "course": config["run"].get("course"),
                 "shared_launch": True,
-                "input_files": {
-                    "preset": "config/presets/"
-                    + request["preset"].removesuffix(".json")
-                    + ".json"
-                }
-                if request.get("preset")
-                else {},
+                "input_files": preset_input(request),
             }
         ]
-    jobs = _plan(request)
-    for job in jobs:
-        if job["kind"] != "setup":
-            job["run_config"] = config_for_job(job)
-            job["input_files"] = {
-                key: value
-                for key, value in job.items()
-                if key
-                in {
-                    "routes",
-                    "awareness_profile",
-                    "movement_profile",
-                    "terrain_profile",
-                    "memory_profile",
-                }
-            }
-            if request.get("preset"):
-                job["input_files"]["preset"] = (
-                    "config/presets/"
-                    + request["preset"].removesuffix(".json")
-                    + ".json"
-                )
-    return jobs
+    job = _plan(request)
+    if job["kind"] != "setup":
+        job["run_config"] = config_for_job(job)
+        job["input_files"] = preset_input(request)
+    return [job]
+
+
+def preset_input(request):
+    """The preset file a request named, as launch_record's input reference."""
+    name = request.get("preset")
+    if not name:
+        return {}
+    return {"preset": "config/presets/" + name.removesuffix(".json") + ".json"}
 
 
 def config_for_job(job):
     from mclab.run_config import resolve_config
-    from mclab.run_launch import _runtime_config
 
     if "run_config" in job:
         return job["run_config"]
-    kind = job["kind"]
-    if kind == "companion":
-        return resolve_config(
-            "companion",
-            overrides={"run": {"check": job["companion"], "arguments": job["args"]}},
-        )
-    if kind == "courses":
-        return _runtime_config(
-            "courses",
-            {
-                "course": job["course"],
-                "seeds": job["seeds"],
-                "count": 1,
-                "development": job["course"] == "C1",
-            },
-            entrant=job["entrant"],
-            root=ROOT,
-        )
-    if kind == "models":
-        spec = next(
-            b
-            for b in read_json(ROOT / "config/backends.json")["backends"]
-            if b["name"] == job["backend"] and b.get("enabled")
-        )
-        return _runtime_config(
-            "models",
-            {
-                "backend_name": job["backend"],
-                "count": 1,
-                "request_limit": spec["request_limit"],
-            },
-            root=ROOT,
-        )
-    from mclab.awareness import Awareness
-    from mclab.memory_policy import MemoryPolicy
-    from mclab.movement_policy import MovementPolicy
-    from mclab.terrain_steps import TerrainPolicy
-
-    routes = selected_routes(
-        read_json(project_file(job["routes"])), job.get("route_ids")
+    return resolve_config(
+        "companion",
+        overrides={"run": {"check": job["companion"], "arguments": job["args"]}},
     )
-    job["route_inputs"] = routes
-    values = {
-        key: job[key]
-        for key in (
-            "seed",
-            "repetitions",
-            "show_markers",
-            "stall_seconds",
-            "control_profile",
-            "view_distance",
-        )
-    }
-    values.update(
-        routes=routes,
-        entrants=(job["entrant"],),
-        conditions=tuple(job["conditions"]),
-        flee=None,
-        baritone_settings=None,
-    )
-    for name, cls in (
-        ("awareness", Awareness),
-        ("memory", MemoryPolicy),
-        ("movement", MovementPolicy),
-        ("terrain", TerrainPolicy),
-    ):
-        path = job.get(name + "_profile")
-        values["awareness" if name == "awareness" else name + "_policy"] = (
-            cls.from_payload(read_json(project_file(path))) if path else None
-        )
-    return _runtime_config("natural", values, root=ROOT)
 
 
 def script_name(name):
@@ -664,16 +371,6 @@ def build_options(request, job):
     return args + (["--inspect"] if flags["inspect"] else [])
 
 
-def selected_routes(value, route_ids):
-    """The file's routes, or only the selected IDs in file order."""
-    routes = value["routes"] if isinstance(value, dict) else value
-    if route_ids is None:
-        return routes
-    known = {r["route_id"] for r in routes}
-    selection(route_ids, known, "routes")
-    return [r for r in routes if r["route_id"] in route_ids]
-
-
 def folder(job):
     config = job.get("run_config") or {}
     run = config.get("run", {})
@@ -690,8 +387,6 @@ def folder(job):
             "companion-wading": "wading",
             "companion-scaffold": "scaffolding",
             "site-fill": "site-fill",
-            "hill-navigation": "hills",
-            "spatial-navigation": "spatial",
         }.get(run.get("check"), "companion")
     if job["kind"] == "setup":
         return "__setup_no_artifacts__"
@@ -699,21 +394,11 @@ def folder(job):
 
     if job["kind"] in PLAY:  # results/<family>/<stamp>/summary.json
         return job["kind"]
-    if job["kind"] == "natural":
-        return "natural"
-    if job["kind"] == "models":
-        return "model_execution"
-    if job["kind"] == "companion":
-        return "companion"
-    return (
-        "execution"
-        if job["course"] == "C1"
-        else ("baritone" if job["entrant"] == "baritone" else "navigation")
-    )
+    return "execution" if job["kind"] == "courses" else "companion"
 
 
 def setup(operation):
-    from mclab import baritone_client, natural_world, play_runs, server
+    from mclab import natural_world, play_runs, server
     from mclab.recorder import exclusive_arena
 
     if operation in ("play-start", "arena-start"):  # not the lab's arena lock
@@ -722,19 +407,16 @@ def setup(operation):
             "status": "completed_setup",
             "details": play_runs.ensure_server(instance),
         }
-    with exclusive_arena():
-        if operation == "server-start":
-            state = server.status()["state"]
-            if state in {"stopped", "exited"}:
-                server.start()
-            if state != "running":  # also covers a lab that is still booting
-                natural_world.wait_state({"running"}, 300)
-            result = {"state": server.status()["state"]}
-        elif operation == "baritone-prepare":
-            result = baritone_client.prepare()
-        else:
-            result = baritone_client.launch()
-        return {"status": "completed_setup", "details": result}
+    with exclusive_arena():  # server-start
+        state = server.status()["state"]
+        if state in {"stopped", "exited"}:
+            server.start()
+        if state != "running":  # also covers a lab that is still booting
+            natural_world.wait_state({"running"}, 300)
+        return {
+            "status": "completed_setup",
+            "details": {"state": server.status()["state"]},
+        }
 
 
 def execute(job):
@@ -746,17 +428,8 @@ def execute(job):
     )
 
     if job["kind"] == "setup":
-        return _execute(job)
-    if job["kind"] in {"models", "natural"} and not job.get("shared_launch"):
-        # File references are resolved at batch start, as with legacy runs.
-        pending = {key: value for key, value in job.items() if key != "run_config"}
-        config = config_for_job(pending)
-        job["run_config"] = config
-        if "route_inputs" in pending:
-            job["route_inputs"] = pending["route_inputs"]
-    else:
-        config = job.get("run_config") or config_for_job(job)
-    config = prepare_config(config)
+        return setup(job["operation"])
+    config = prepare_config(config_for_job(job))
     job["run_config"] = config
     with launch_record(config, input_references=job.get("input_files")):
         if job.get("shared_launch"):
@@ -771,79 +444,9 @@ def execute(job):
                 if config["run"]["test"] == "battery":
                     result["run_id"] = Path(config["run"]["output"]).name
         else:
-            result = _execute(job)
+            result = run_companion(job)
         record_outcome(result)
         return result
-
-
-def _execute(job):
-    """Pass original objects to original runners, including all admission checks."""
-    if job["kind"] == "setup":
-        return setup(job["operation"])
-    if job["kind"] == "companion":
-        return run_companion(job)
-    if job["kind"] == "courses":
-        if job["course"] == "C1":
-            from mclab.execution import qualify_execution
-
-            return qualify_execution(1, development=True)
-        if job["entrant"] == "baritone":
-            from mclab.baritone_runner import execute
-        else:
-            from mclab.navigation_runner import execute
-        return execute(job["course"], job["seeds"])
-    if job["kind"] == "models":
-        from mclab.model_execution import run
-
-        # Use the existing backend's cap, never raise it for the web launcher.
-        spec = next(
-            b
-            for b in read_json(ROOT / "config/backends.json")["backends"]
-            if b["name"] == job["backend"] and b.get("enabled")
-        )
-        return run(job["backend"], count=1, request_limit=spec["request_limit"])
-    from mclab import natural
-    from mclab.awareness import Awareness
-    from mclab.memory_policy import MemoryPolicy
-    from mclab.movement_policy import MovementPolicy
-    from mclab.terrain_steps import TerrainPolicy
-
-    routes = job.get("route_inputs") or selected_routes(
-        read_json(project_file(job["routes"])), job.get("route_ids")
-    )
-    profiles = {}
-    for name, cls in (
-        ("awareness", Awareness),
-        ("memory", MemoryPolicy),
-        ("movement", MovementPolicy),
-        ("terrain", TerrainPolicy),
-    ):
-        if job.get(name + "_profile"):
-            snapshot = job.get("run_config")
-            payload = (
-                (
-                    snapshot["body"]["awareness"]
-                    if name == "awareness"
-                    else snapshot["planner"][name]
-                )
-                if snapshot
-                else read_json(project_file(job[name + "_profile"]))
-            )
-            profiles[name if name == "awareness" else name + "_policy"] = (
-                cls.from_payload(payload)
-            )
-    return natural.run(
-        job["seed"],
-        routes,
-        entrants=(job["entrant"],),
-        conditions=tuple(job["conditions"]),
-        repetitions=job["repetitions"],
-        view_distance=job["view_distance"],
-        control_profile=job["control_profile"],
-        show_markers=job.get("show_markers", False),
-        stall_seconds=job.get("stall_seconds", 10),
-        **profiles,
-    )
 
 
 # Windows: Ctrl+Break reaches the script as KeyboardInterrupt so its finally

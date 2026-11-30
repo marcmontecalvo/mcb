@@ -1,4 +1,3 @@
-import hashlib
 import json
 import subprocess
 from pathlib import Path
@@ -82,8 +81,6 @@ def test_clean_run_writes_pair_with_actual_installed_mod_hashes_and_redaction(tm
         ]
         is None
     )
-    assert provenance["model"]["prompt_identity"]["status"] == "identified"
-    assert provenance["model"]["prompt_identity"]["selection_status"] == "unknown"
     assert config["model"]["api_key"] == "[REDACTED]"
     assert provenance["invocation"][-1] == "[REDACTED]"
     serialized = (folder / "run_config.json").read_text() + (
@@ -115,25 +112,23 @@ def test_dirty_and_untracked_relevant_inputs_change_fingerprint(tmp_path):
     assert observed["relevant_inputs"]["scripts/new_check.py"]
 
 
-def test_course_profiles_and_client_bridge_sources_bind_relevant_input_digest(
-    tmp_path,
-):
+def test_course_profiles_and_mod_sources_bind_relevant_input_digest(tmp_path):
     root = _repo(tmp_path)
     before = _record(tmp_path, root)["provenance"]["git"]
     for rel, value in {
         "courses/profiles.json": '{"C2":{"spawn":[1,2,3]}}',
-        "client-bridge/src/ControlProfile.java": "final class ControlProfile {}\n",
+        "mcb-body/src/Motor.java": "final class Motor {}\n",
     }.items():
         path = root / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(value, encoding="utf-8")
 
     observed = record_run(
-        tmp_path / "results/run-course-and-client", {"run": {"seed": 4}}, root=root
+        tmp_path / "results/run-course-and-mod", {"run": {"seed": 4}}, root=root
     )["provenance"]["git"]
     assert observed["relevant_inputs_sha256"] != before["relevant_inputs_sha256"]
     assert observed["relevant_inputs"]["courses/profiles.json"]
-    assert observed["relevant_inputs"]["client-bridge/src/ControlProfile.java"]
+    assert observed["relevant_inputs"]["mcb-body/src/Motor.java"]
     assert "config/backend-secrets.json" not in observed["relevant_inputs"]
 
 
@@ -242,105 +237,18 @@ def test_backend_config_reference_is_not_hashed(tmp_path):
     assert entry["sha256"] is None
 
 
-def test_natural_route_data_and_dashboard_profile_references_are_bound(tmp_path):
+def test_dashboard_selected_preset_and_course_identity_are_bound(tmp_path):
     root = _repo(tmp_path)
-    for rel, value in {
-        "config/profiles/routes/hill.json": '{"routes":[]}',
-        "config/profiles/movement/dev.json": '{"allow_swim":true}',
-    }.items():
-        path = root / rel
-        path.parent.mkdir(parents=True)
-        path.write_text(value, encoding="utf-8")
-    route_data = [
-        {"route_id": "ridge", "start": [1, 64, 2], "goal": [9, 68, 12], "yaw": 0}
-    ]
+    preset = root / "config/presets/careful.json"
+    preset.parent.mkdir(parents=True)
+    preset.write_text('{"planner":{}}', encoding="utf-8")
     provenance = record_run(
-        tmp_path / "results/natural-run",
-        {
-            "run": {
-                "test": "natural",
-                "seed": -7,
-                "route_data": route_data,
-                "route_ids": ["ridge"],
-                "entrants": ["segmented_goal"],
-            }
-        },
-        input_references={
-            "routes": "config/profiles/routes/hill.json",
-            "movement_profile": "config/profiles/movement/dev.json",
-        },
+        tmp_path / "results/course-run",
+        {"run": {"test": "courses", "course": "C2", "operation": "reset", "seed": 7}},
+        input_references={"preset": "config/presets/careful.json"},
         root=root,
     )["provenance"]
     identity = provenance["run_identity"]
-    assert identity["route_data"] == route_data
-    assert identity["route_ids"] == ["ridge"]
+    assert identity["course"] == "C2" and identity["operation"] == "reset"
     hashes = provenance["referenced_inputs"]["input_hashes"]
-    assert hashes["selected.routes"]["status"] == "hashed"
-    assert hashes["selected.movement_profile"]["status"] == "hashed"
-
-
-def test_model_prompt_identity_is_readable_and_prompt_hashes_are_single_pass(tmp_path):
-    root = _repo(tmp_path)
-    instructions = "Plan one bounded action."
-    config = {
-        "run": {"test": "natural"},
-        "model": {
-            "backend": "local",
-            "model": "test-model",
-            "deadline_s": 12.5,
-            "request_limit": 3,
-            "prompt_identity": "planner-demo-v2",
-            "planner_backend": "secondary",
-            "planner_model": "planner-model",
-            "planner_request_limit": 2,
-            "planner_prompt_identity": "plan-v4",
-            "planner_profile": {
-                "instructions": instructions,
-                "candidates": {"go": "Move one step"},
-                "planner_interval_s": 5,
-                "plan_ttl_ticks": 200,
-                "planner_failure": "fail_attempt",
-            },
-        },
-    }
-    folder = tmp_path / "results/model-run"
-    provenance = record_run(folder, config, root=root)["provenance"]
-    stored = json.loads((folder / "run_config.json").read_text(encoding="utf-8"))
-    assert stored["model"]["prompt_identity"] == "planner-demo-v2"
-    assert stored["model"]["planner_profile"]["instructions"] == instructions
-    ids = provenance["model"]["identifiers"]["values"]
-    assert ids["model"] == "test-model"
-    assert ids["planner_backend"] == "secondary"
-    instruction_hash = hashlib.sha256(instructions.encode()).hexdigest()
-    assert ids["planner_profile"]["instructions_sha256"] == instruction_hash
-    prompts = provenance["model"]["prompt_identity"]
-    assert prompts["entries"]["model.prompt_identity"] == {
-        "identity": "planner-demo-v2"
-    }
-    assert prompts["entries"]["model.planner_prompt_identity"] == {
-        "identity": "plan-v4"
-    }
-    assert (
-        prompts["entries"]["model.planner_profile.instructions"]["sha256"]
-        == instruction_hash
-    )
-    assert prompts["selected"] is None
-    assert prompts["available_profiles"]["tactical"]["profile_id"] == (
-        "bounded-visible-target-tactical-v1"
-    )
-
-
-def test_tactical_prompt_identity_selected_from_model_field(tmp_path):
-    root = _repo(tmp_path)
-    result = record_run(
-        tmp_path / "results/tactical-run",
-        {
-            "run": {"test": "models"},
-            "model": {"prompt_identity": "bounded-visible-target-tactical-v1"},
-        },
-        root=root,
-    )["provenance"]
-    prompts = result["model"]["prompt_identity"]
-    assert prompts["status"] == "identified"
-    assert prompts["selected"] == "bounded-visible-target-tactical-v1"
-    assert prompts["available_profiles"]["tactical"]["instructions_sha256"]
+    assert hashes["selected.preset"]["status"] == "hashed"

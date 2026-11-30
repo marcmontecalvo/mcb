@@ -53,10 +53,8 @@ def require_scored_execution(mod_source_hash: str, sensor_profile: str) -> None:
         raise ValueError("G2 sensor profile changed; requalification required")
 
 
-def require_navigation_profile(
-    course: str, capabilities: tuple[str, ...] = (), *, scored: bool = False
-) -> dict:
-    """Navigation has separate source-bound evidence; the C1 scope stays frozen."""
+def require_navigation_profile(course: str, capabilities: tuple[str, ...] = ()) -> dict:
+    """C2-C5 resets have a separate body profile; the C1 scope stays frozen."""
     base = require_initial_profile("C1", capabilities)
     profile = read_json(ROOT / "config/navigation_body_profile.json")
     if (
@@ -75,18 +73,4 @@ def require_navigation_profile(
         or course not in profile["candidate_courses"]
     ):
         raise ValueError("Course is outside the navigation profile")
-    if scored:
-        path = ROOT / "docs/NAVIGATION_QUALIFICATION.json"
-        if not path.exists():
-            raise ValueError("Navigation reset qualification has not passed")
-        entry = read_json(path).get("courses", {}).get(course, {})
-        installed = read_json(ROOT / "runtime/mod-build.json")
-        require_scored_execution(installed["source_hash"], profile["sensor_profile"])
-        if (
-            entry.get("status") != "passed"
-            or entry.get("profile_hash") != digest(profile)
-            or entry.get("mod_source_hash") != installed["source_hash"]
-            or entry.get("reset_checks_passed", 0) < 20
-        ):
-            raise ValueError("Navigation reset qualification is missing or stale")
     return profile

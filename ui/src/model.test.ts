@@ -52,8 +52,9 @@ it("reloads saved entries and seed text even when the first test is unchanged", 
   expect(loadedSuite(saved).seedText).toBe("4, 5");
 });
 it("limits seeds and locks to supported fields", () => {
-  expect(supportsSeeds("natural")).toBe(true);
-  expect(supportsSeeds("models")).toBe(false);
+  expect(supportsSeeds("gather")).toBe(true);
+  expect(supportsSeeds("build")).toBe(true);
+  expect(supportsSeeds("courses")).toBe(false);
   expect(supportsSeeds("companion")).toBe(false);
   expect(supportsSeeds("battery")).toBe(false);
   expect(isLocked(["run", "check"], ["run.check"])).toBe(true);

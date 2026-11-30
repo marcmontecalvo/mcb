@@ -1,4 +1,4 @@
-"""Event timeline (requests, routes, steps, prefetches) and positions per tick.
+"""Event timeline (requests and server events) and positions per tick.
 
 Usage: uv run --locked python scripts/analysis/timeline.py <events.jsonl> <out.txt> <positions.pkl>
 """
@@ -13,19 +13,7 @@ out = open(sys.argv[2], "w", encoding="utf-8")
 SKIP_OPS = {"heartbeat"}
 tick = None
 pos_by_tick = {}
-TYPES = [
-    "policy_observation",
-    "navigation_tick",
-    "server_event",
-    "native_route_finished",
-    "terrain_step_finished",
-    "terrain_step_planned",
-    "native_step_confirmed",
-    "terrain_route_planned",
-    "route_prefetch_started",
-    "route_prefetch_adopted",
-    "request",
-]
+TYPES = ["policy_observation", "server_event", "request"]
 for d in event_log.records(p, types=TYPES):
     t = d["type"]
     pl = d["payload"]
@@ -40,10 +28,6 @@ for d in event_log.records(p, types=TYPES):
             pl.get("state"),
             pl.get("episode", {}).get("status"),
         )
-        continue
-    if t == "navigation_tick":
-        tick = pl.get("tick")
-        out.write(f"T{tick} NAVMODE {pl.get('mode')}\n")
         continue
     if t == "server_event":
         if pl.get("tick") is not None:
@@ -81,34 +65,6 @@ for d in event_log.records(p, types=TYPES):
             out.write(
                 f"T{tick} REQ {op} {json.dumps({k: v for k, v in pl.items() if k not in ('schema_version', 'run_id', 'episode_id', 'body_id')})[:200]}\n"
             )
-        continue
-    if t == "native_route_finished":
-        out.write(
-            f"T{tick} ROUTE_DONE {pl.get('route_id')} state={pl.get('state')} reason={pl.get('reason')} len={pl.get('length')} next={pl.get('next_index')} motor={pl.get('motor_ticks')}\n"
-        )
-        continue
-    if t == "terrain_step_finished":
-        out.write(
-            f"T{tick} STEP_FIN state={pl.get('state')} reason={pl.get('reason')} target={pl.get('target')} br={pl.get('breaks_confirmed')} pl={pl.get('places_confirmed')}\n"
-        )
-        continue
-    if t == "terrain_step_planned":
-        out.write(
-            f"T{tick} STEP_PLAN {pl.get('source')}->{pl.get('target')} br={len(pl.get('breaks', []))} pl={len(pl.get('places', []))} kind={pl.get('kind')}\n"
-        )
-        continue
-    if t == "native_step_confirmed":
-        out.write(
-            f"T{tick} STEP_CONF {pl.get('step_id')} state={pl.get('state')} reason={pl.get('reason')} finished_tick={pl.get('finished_tick')} broke={len(pl.get('broken_positions', []))} placed={len(pl.get('placed_positions', []))}\n"
-        )
-        continue
-    if t == "terrain_route_planned":
-        out.write(
-            f"T{tick} ROUTE_PLAN status={pl.get('status')} steps={len(pl.get('steps', []))}\n"
-        )
-        continue
-    if t in ("route_prefetch_started", "route_prefetch_adopted"):
-        out.write(f"T{tick} {t} {json.dumps(pl)[:160]}\n")
         continue
 out.close()
 import pickle

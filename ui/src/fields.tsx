@@ -54,14 +54,6 @@ export const WhereCtx = createContext<Where>({});
 
 const words = (s: string) =>
   s.replaceAll("_", " ").replace(/\b\w/g, (c) => c.toUpperCase());
-// Filled in from the backend the model runs on; never set by hand.
-const derived = new Set([
-  "model.model",
-  "model.deadline_s",
-  "model.planner_model",
-  "model.prompt_identity",
-  "model.planner_prompt_identity",
-]);
 const CUSTOM = "__custom__";
 type Validity = (id: string, valid: boolean) => void;
 
@@ -759,7 +751,6 @@ export function Fields({
   const node = nonNullSchema(schema);
   if (schema.supported_tests && !schema.supported_tests.includes(family)) return null;
   if (isLocked(path, locked) || skip.includes(path.join("."))) return null;
-  if (path.length && derived.has(path.join("."))) return null;
   // Drawn inside the field that offers it (custom waves under Waves).
   if (node.format === "waves") return null;
   const read = (at: string[]) => {
@@ -774,7 +765,7 @@ export function Fields({
   if (node.properties) {
     return (
       <div className={path.length ? "field-group" : ""}>
-        {/* The run's own settings need no heading; body, planner and model do. */}
+        {/* The run's own settings need no heading; body and planner do. */}
         {path.length > 0 && path.join(".") !== "run" && (
           <h4>{schema.label || words(path.at(-1)!)}</h4>
         )}

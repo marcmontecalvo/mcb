@@ -13,8 +13,8 @@ qualification separately from code availability. Provider adapters are implement
 real provider probes and scoped C1 model trials are recorded. G4 remains open;
 no learned policy or external baseline has been live-qualified.
 **G0–G3 passed for initial C1; the final configuration completed 10/10 scored attempts.**
-The frozen deterministic C2–C5 navigation cohort passed **80/80**. Optional tandem
-model coordination is locally tested, with no live tandem performance claim.
+The frozen deterministic C2–C5 navigation cohort passed **80/80** (history: the
+Python controller that ran it is deleted).
 Earlier failed configurations remain in the report, grouped by timing/source profile.
 See [setup status](docs/SETUP_STATUS.md) and
 [implementation decisions](docs/DECISIONS.md).
@@ -80,29 +80,16 @@ findings; its source hashes are out of date. Verify installed identity against
 Development terrain sensing supports configurable visible, chunk and `sections`
 (whole loaded sections, the current development preset) awareness modes, separate
 entity settings, and native boundary checks. See
-[awareness modes](docs/AWARENESS_MODES.md) for configuration and natural-run usage.
+[awareness modes](docs/AWARENESS_MODES.md) for configuration.
 
-The development segmented controller adds [durable spatial recall](docs/SPATIAL_NAVIGATION.md)
-and [bounded hill excavation/foothold placement](docs/HILL_NAVIGATION.md).
-These capabilities have separate development evidence; the full movement sprint
-and fresh natural-terrain comparison remain in progress.
-Legacy scored profiles retain their frozen sensor contract.
-
-Terrain work now uses [four-move forecasts](docs/ROLLING_TERRAIN_PLANNING.md),
-including downstream cuts, placements and resource reservations. The full sprint
-checklist is [SPRINT_ACCEPTANCE.json](docs/SPRINT_ACCEPTANCE.json). New server
-changes require source-bound requalification before legacy scored admission.
-
-The development path now includes background map admission/search, segment
-prefetch, compressed map sections, retention/history/byte-budget controls and
-compact section-palette transport. Its measured performance and unfinished sprint
-requirements are reported separately from historical qualification.
-
-Segmented navigation now plans in the Java body for position and interaction
-goals, survival weights and terrain forecasts; Python coordinates admitted map
-snapshots and checks execution. The Python search code is retained for offline
-comparison only. The changed body is development code and requires independent
-review and source-bound requalification before scored use.
+Bots walk with the Java `goto` op (`src/mclab/body_walk.py`): the planner, the
+motors and the recovery all run in the `mcb-body` mod. The Python planner, control
+loop and motors are deleted, and with them the hill, spatial and natural-terrain
+comparison runs; [the deletion plan](docs/migration/py_nav_delete_plan.md) records
+what went. The earlier sprint checklist is
+[SPRINT_ACCEPTANCE.json](docs/SPRINT_ACCEPTANCE.json), with the entries that only
+the deleted code could meet marked historical. Python keeps compressed map sections
+with retention, history and byte-budget controls for the gather and build jobs.
 
 Run from this directory in PowerShell with Git and uv installed:
 
@@ -308,29 +295,19 @@ physics. Its reset qualification is in `docs/NAVIGATION_QUALIFICATION.json`;
 execution results and raw audits are in `docs/G5_NAVIGATION_PROOF.json`.
 The frozen v8 baseline passed 20/20 distinct development layouts per course
 (80/80 total), with complete raw audits. This is deterministic navigation evidence;
-model comparisons, learned policies and holdouts remain separate.
-The motor uses local observed-map memory, committed routes, fresh support checks
-and level-path lookahead. It plans clear mining viewpoints and approaches
-observed drops over known support. It is a deterministic baseline. Cyclic garbage
-collection is scheduled between episodes, with the policy recorded per run.
-The bridge reuses an authenticated HTTP connection during polling; transport
-failures invalidate attempts without retrying potentially admitted commands.
+model comparisons, learned policies and holdouts remain separate. The controller
+that ran it is deleted, so C2–C5 can no longer be scored: the courses, their
+generators and the reset qualification remain, and the 80/80 result is history.
 
-With the server reporting `running`, run one development batch at a time:
+With the server reporting `running`, qualify one course's resets at a time:
 
 ```powershell
-uv run --locked python -c "from mclab.navigation_runner import execute; r=execute('C2',list(range(5,25)),scored=True); print(r['status'],r['successes'],r['attempted_episodes'],r['recording'])"
-uv run --locked python -m mclab.navigationproof --help
+uv run --locked python -c "from mclab.navigation_runner import qualify_resets; r=qualify_resets('C2',101,count=5); print(r['status'],r['recording'])"
 ```
 
-Use C2, C3, C4 or C5. Seeds 5–24 are the paired development set, not holdouts.
-Smoke seeds are 101–105. Restart before exceeding 32 retained body identities;
-a five-attempt smoke plus a twenty-attempt batch uses 27 including cleanup.
-Each batch restores C1 and saves a `summary.json`, JSONL and SQLite ledger.
-Pass completed summary paths to the audit command with `--output`; invalid
-evidence exits nonzero. A valid smoke is not a gate pass. G5 requires at least
-18/20 per course under one frozen controller, execution stack and course inputs.
-No audit command changes the gate ledger automatically.
+Use C2, C3, C4 or C5, or the `courses` run with operation `reset` (`mclab run`).
+Restart before exceeding 32 retained body identities. Each run restores C1 and
+saves a `summary.json`, JSONL and SQLite ledger.
 
 ## C1 execution and later experiments
 
@@ -376,18 +353,9 @@ That option is recorded in provenance; no reasoning text is interpreted as a
 legal action. See [the Atom probe evidence](docs/G4_ATOM_PROBE.json) for live
 readiness, the bounded choice smoke checks and retained failed attempts.
 
-Live local tactical integration is available as a separately recorded development
-experiment:
-
-```powershell
-uv run --env-file .env --locked mclab models live-smoke --backend atom-qwen-chat --count 1 --request-limit 40
-```
-
-The final compact-JSON configuration completed three consecutive C1 seed0 runs;
-all five historical live attempts remain in the report. Inference is asynchronous
-and every motor action is revalidated against current observations. This visible
-target behavior baseline does not establish learned control or later-course skill.
-See [live integration and results](docs/G4_LIVE_INTEGRATION.md). G4 remains open.
+The live C1 model trials (`models live-smoke`) and the tandem experiment ran on the
+deleted Python controller and are gone with it; their
+[results](docs/G4_LIVE_INTEGRATION.md) remain as history. G4 remains open.
 
 OpenRouter Jev uses `OPENROUTER_API_KEY` in the same ignored `.env`. The pinned
 `typesafe/jev-1.14` SystemOne route passed its probes and one live C1 attempt.
@@ -410,13 +378,9 @@ states can be exported with `experiments export-screening --recording <JSONL>
 --output <JSON>`. Their valid-action labels require independent review, and they
 are not synchronized human demonstrations or training-ready data.
 
-The Baritone 26.3 artifact/API is pinned in `config/baselines.lock.json`; a client
-bridge (`client-bridge/`, `mclab baritone prepare|launch|status|goto|cancel`) runs
-Baritone in a Prism-authenticated client; it joined the lab and passed a live
-goto/cancel probe. Server-scored reference runs went 80/80 on C2–C5 at 2–4x fewer
-ticks than V8; see [Baritone reference](docs/BARITONE_REFERENCE.md).
-On natural terrain (seed 1337, five rugged routes, calm and night-with-mobs),
-Baritone reached 10/10 goals and a V8 goal mode 0/10; see
+The Baritone client bridge, the natural-terrain comparison and the Python V8
+controller they compared are deleted; their results stay as history in
+[Baritone reference](docs/BARITONE_REFERENCE.md) and
 [natural-terrain comparison](docs/NATURAL_TERRAIN_COMPARISON.md).
 
 The broader [synthetic tactical screen](docs/G4_SCREENING.md) contains 48 reviewed

@@ -5,6 +5,7 @@ import threading
 import time
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -14,57 +15,19 @@ from mclab import dashboard_runs as runs
 from mclab.paths import read_json, write_json
 
 
-def test_dashboard_exposes_all_runner_control_profiles_with_native_default():
-    from html.parser import HTMLParser
-    from pathlib import Path
+def test_old_page_offers_only_what_the_lab_can_launch():
+    """Every id the script reads exists, and every setup button is planned."""
+    import re
 
-    from mclab.control_loop import NATIVE, PROFILES
-
-    class ControlOptions(HTMLParser):
-        def __init__(self):
-            super().__init__()
-            self.active = False
-            self.values = []
-            self.selected = []
-
-        def handle_starttag(self, tag, attrs):
-            attrs = dict(attrs)
-            if tag == "select":
-                self.active = attrs.get("id") == "control-profile"
-            if tag == "option" and self.active:
-                self.values.append(attrs["value"])
-                if "selected" in attrs:
-                    self.selected.append(attrs["value"])
-
-        def handle_endtag(self, tag):
-            if tag == "select":
-                self.active = False
-
-    parser = ControlOptions()
-    parser.feed(Path(ui.__file__).with_name("dashboard.html").read_text("utf-8"))
-    assert set(parser.values) == set(PROFILES)
-    assert parser.selected == [NATIVE]
-
-
-def test_native_dashboard_selection_reaches_natural_runner(workspace, monkeypatch):
-    from mclab import natural
-    from mclab.control_loop import NATIVE
-
-    routes = [{"route_id": "R1", "start": [0, 70, 0], "goal": [100, 70, 0], "yaw": 0}]
-    write_json(workspace / "routes.json", routes)
-    job = runs.plan(
-        {
-            "kind": "natural",
-            "entrants": ["segmented_goal"],
-            "seed": 1337,
-            "routes": "routes.json",
-            "control_profile": NATIVE,
-        }
-    )[0]
-    calls = []
-    monkeypatch.setattr(natural, "run", lambda *a, **kw: calls.append((a, kw)))
-    runs.execute(job)
-    assert calls[0][1]["control_profile"] == NATIVE
+    html = Path(ui.__file__).with_name("dashboard.html").read_text("utf-8")
+    ids = set(re.findall(r'\bid="([a-z-]+)"', html))
+    read = set(re.findall(r"\$\('([a-z-]+)'\)", html))
+    assert read <= ids | {"use-last"}
+    setups = set(re.findall(r'data-setup="([a-z-]+)"', html))
+    assert setups == {"server-start"}
+    for operation in setups:
+        assert runs.plan({"kind": "setup", "operation": operation})
+    assert "baritone-launch" not in html and "natural-options" not in html
 
 
 @pytest.fixture
@@ -78,104 +41,54 @@ def workspace(tmp_path, monkeypatch):
     return tmp_path
 
 
-def test_matched_course_matrix_and_unsupported_selections(workspace):
-    request = {
-        "kind": "courses",
-        "entrants": ["v8_goal", "baritone"],
-        "courses": ["C2", "C5"],
-        "seeds": [101, 102],
-    }
-    jobs = runs.plan(request)
-    assert [(j["course"], j["entrant"]) for j in jobs] == [
-        ("C2", "v8_goal"),
-        ("C2", "baritone"),
-        ("C5", "v8_goal"),
-        ("C5", "baritone"),
-    ]
-    assert all(j["seeds"] == [101, 102] for j in jobs)
+def test_course_requests_run_through_one_shared_config(workspace, monkeypatch):
+    from mclab import run_launch
+
+    [job] = runs.plan({"kind": "courses", "course": "C1", "count": 3})
+    run = job["run_config"]["run"]
+    assert (job["kind"], job["course"], job["shared_launch"]) == ("courses", "C1", True)
+    assert (run["operation"], run["course"], run["count"]) == ("execute", "C1", 3)
+    assert runs.folder(job) == "execution"
+    monkeypatch.setattr(run_launch, "execute_config", lambda config: {"status": "x"})
+    monkeypatch.setattr(run_launch, "prepare_config", lambda config: config)
+    assert runs.execute(job) == {"status": "x"}
     for changes in (
-        {"seeds": [1, 1]},
-        {"seeds": [True]},
-        {"entrants": ["mineflayer"]},
-        {"entrants": [{}]},
-        {"courses": ["C1"]},
+        {"course": "C2"},  # C2-C5 are reset qualification only
+        {"count": 0},
+        {"count": True},
+        {"count": 21},
     ):
         with pytest.raises(ValueError):
-            runs.plan({**request, **changes})
+            runs.plan({"kind": "courses", "course": "C1", **changes})
 
 
-def test_catalog_discovers_evidence_profiles_without_scanning_archives(workspace):
-    from mclab.awareness import Awareness
-    from mclab.movement_policy import MovementPolicy
+def test_course_reset_qualification_is_planned_with_its_own_results_folder(workspace):
+    def reset(course):
+        config = {"run": {"test": "courses", "course": course, "operation": "reset"}}
+        [job] = runs.plan({"run_config": config})
+        return job
 
-    write_json(workspace / "config/backends.json", {"backends": []})
-    write_json(workspace / "courses/profiles.json", {"courses": []})
-    directory = "docs/evidence/2026-10-28-phase0"
-    awareness = f"{directory}/awareness-chunk-64.json"
-    movement = f"{directory}/movement-passing-families.json"
-    terrain = f"{directory}/terrain-passing-families.json"
-    write_json(workspace / awareness, Awareness.resolve("chunk").payload())
-    write_json(workspace / movement, MovementPolicy(allow_sprint=True).payload())
-    write_json(workspace / terrain, {"allow_bridge": True, "max_support_stack": 3})
-    write_json(workspace / directory / "invalid.json", {"allow_sprint": "yes"})
-    write_json(
-        workspace / directory / "20261028-summary.json",
-        {"routes": [{"route_id": "R1"}]},
-    )
-    write_json(
-        workspace / directory / "sources/archived-movement.json",
-        MovementPolicy().payload(),
-    )
-    profiles = runs.catalog()["profiles"]
-    assert profiles["awareness"] == [awareness]
-    assert profiles["movement"] == [movement]
-    assert profiles["terrain"] == [terrain]
-    assert profiles["memory"] == []
-    assert profiles["routes"] == []
+    assert runs.folder(reset("C1")) == "qualification"
+    assert runs.folder(reset("C3")) == "navigation"
 
 
-def test_original_backend_is_reread_at_batch_start(workspace, monkeypatch):
-    from mclab import model_execution
-
-    path = workspace / "config/backends.json"
-    write_json(
-        path, {"backends": [{"name": "local", "enabled": True, "request_limit": 4}]}
-    )
-    job = runs.plan({"kind": "models", "backends": ["local"]})[0]
-    write_json(
-        path, {"backends": [{"name": "local", "enabled": True, "request_limit": 7}]}
-    )
-    calls = []
-    monkeypatch.setattr(model_execution, "run", lambda *a, **kw: calls.append((a, kw)))
-    runs.execute(job)
-    assert calls == [(("local",), {"count": 1, "request_limit": 7})]
-    assert "configuration" not in job
+@pytest.mark.parametrize("kind", ["natural", "models", "nope", None])
+def test_deleted_run_kinds_are_refused(workspace, kind):
+    with pytest.raises(ValueError):
+        runs.plan({"kind": kind})
 
 
-def test_natural_profiles_are_paths_and_objects_are_reread(workspace, monkeypatch):
-    from mclab import natural
-    from mclab.awareness import Awareness
+@pytest.mark.parametrize("operation", ["baritone-prepare", "baritone-launch", ""])
+def test_deleted_setup_actions_are_refused(workspace, operation):
+    with pytest.raises(ValueError, match="Unknown setup action"):
+        runs.plan({"kind": "setup", "operation": operation})
 
-    routes = [{"route_id": "R1", "start": [0, 70, 0], "goal": [100, 70, 0], "yaw": 0}]
-    write_json(workspace / "routes.json", routes)
-    write_json(workspace / "awareness.json", Awareness.resolve("chunk").payload())
-    job = runs.plan(
-        {
-            "kind": "natural",
-            "entrants": ["segmented_goal"],
-            "seed": 1337,
-            "routes": "routes.json",
-            "awareness_profile": "awareness.json",
-        }
-    )[0]
-    assert job["awareness_profile"] == "awareness.json"
-    changed = Awareness.resolve("visible")
-    write_json(workspace / "awareness.json", changed.payload())
-    calls = []
-    monkeypatch.setattr(natural, "run", lambda *a, **kw: calls.append((a, kw)))
-    runs.execute(job)
-    assert calls[0][1]["awareness"].payload() == changed.payload()
-    assert calls[0][0] == (1337, routes)
+
+def test_catalog_lists_only_existing_config_files(workspace):
+    found = runs.catalog()
+    assert "houses" in found and "tests" in found
+    real = Path(__file__).parents[1]
+    assert all((real / name).is_file() for name in found["config_files"])
 
 
 def test_reject_outside_and_archived_inputs(workspace, tmp_path_factory):
@@ -219,14 +132,14 @@ def test_progress_before_first_summary_and_recorded_timeout(workspace, monkeypat
     path = workspace / "results/sessions/test/session.json"
     job = {
         "kind": "courses",
-        "course": "C2",
-        "entrant": "v8_goal",
+        "course": "C1",
+        "entrant": "courses",
         "before": [],
         "status": "running",
         "expected": 3,
     }
     write_json(path, {"id": "test", "status": "running", "jobs": [job]})
-    events = workspace / "results/navigation/new/events.jsonl"
+    events = workspace / "results/execution/new/events.jsonl"
     events.parent.mkdir(parents=True)
     events.write_text(
         json.dumps(
@@ -252,8 +165,8 @@ def test_progress_before_first_summary_and_recorded_timeout(workspace, monkeypat
 def test_worker_keeps_error_and_does_not_launch_remaining_jobs(workspace, monkeypatch):
     path = workspace / "results/sessions/test/session.json"
     jobs = [
-        {"kind": "courses", "course": "C2", "entrant": name, "status": "queued"}
-        for name in ("v8_goal", "baritone")
+        {"kind": "companion", "companion": name, "entrant": name, "status": "queued"}
+        for name in ("crafting", "placement")
     ]
     write_json(path, {"id": "test", "status": "queued", "jobs": jobs})
     calls = []
@@ -265,7 +178,7 @@ def test_worker_keeps_error_and_does_not_launch_remaining_jobs(workspace, monkey
     monkeypatch.setattr(runs, "execute", fail)
     ui.worker(path)
     session = read_json(path)
-    assert calls == ["v8_goal"]
+    assert calls == ["crafting"]
     assert session["status"] == "error"
     assert session["jobs"][0]["error"] == "current source is not installed"
     assert session["jobs"][1]["status"] == "not run"
@@ -274,8 +187,8 @@ def test_worker_keeps_error_and_does_not_launch_remaining_jobs(workspace, monkey
 def test_stop_allows_current_batch_to_finish_cleanup(workspace, monkeypatch):
     path = workspace / "results/sessions/test/session.json"
     jobs = [
-        {"kind": "courses", "course": "C2", "entrant": name, "status": "queued"}
-        for name in ("v8_goal", "baritone")
+        {"kind": "companion", "companion": name, "entrant": name, "status": "queued"}
+        for name in ("crafting", "placement")
     ]
     write_json(path, {"id": "test", "status": "queued", "jobs": jobs})
     calls = []
@@ -283,12 +196,12 @@ def test_stop_allows_current_batch_to_finish_cleanup(workspace, monkeypatch):
     def finish(job):
         calls.append(job["entrant"])
         path.with_name("stop-after-batch").touch()
-        return {"status": "completed_navigation_execution"}
+        return {"status": "completed_companion"}
 
     monkeypatch.setattr(runs, "execute", finish)
     ui.worker(path)
     session = read_json(path)
-    assert calls == ["v8_goal"]
+    assert calls == ["crafting"]
     assert session["status"] == "stopped"
     assert [j["status"] for j in session["jobs"]] == ["completed", "not run"]
 
@@ -374,9 +287,8 @@ def test_launch_uses_existing_python_and_blocks_second_session(workspace, monkey
     dashboard = ui.Dashboard()
     request = {
         "kind": "courses",
-        "entrants": ["v8_goal"],
-        "courses": ["C2"],
-        "seeds": [101],
+        "course": "C1",
+        "count": 2,
     }
     session_id = dashboard.start(request)["id"]
     assert launched[0][0][:4] == [ui.sys.executable, "-u", "-m", "mclab.dashboard"]
@@ -385,7 +297,7 @@ def test_launch_uses_existing_python_and_blocks_second_session(workspace, monkey
         dashboard.start(request)
     assert len(launched) == 1
     value = read_json(workspace / "results/sessions" / session_id / "session.json")
-    assert value["jobs"][0]["seeds"] == [101]
+    assert value["jobs"][0]["run_config"]["run"]["count"] == 2
 
 
 @pytest.mark.parametrize(
@@ -478,12 +390,12 @@ def test_worker_links_original_summary_and_preserves_task_failure(
     workspace, monkeypatch
 ):
     path = workspace / "results/sessions/test/session.json"
-    job = {"kind": "courses", "course": "C2", "entrant": "v8_goal", "status": "queued"}
+    job = {"kind": "courses", "course": "C1", "entrant": "courses", "status": "queued"}
     write_json(path, {"id": "test", "status": "queued", "jobs": [job]})
-    artifact = workspace / "results/navigation/new/summary.json"
+    artifact = workspace / "results/execution/new/summary.json"
     original = {
         "run_id": "run-1",
-        "status": "completed_navigation_execution",
+        "status": "completed_development_execution",
         "episodes": [{"status": "failed", "reason": "tick_limit"}],
     }
 
@@ -495,7 +407,7 @@ def test_worker_links_original_summary_and_preserves_task_failure(
     ui.worker(path)
     session = read_json(path)
     assert session["status"] == "completed"
-    assert session["jobs"][0]["artifacts"] == ["results/navigation/new/summary.json"]
+    assert session["jobs"][0]["artifacts"] == ["results/execution/new/summary.json"]
     assert read_json(artifact) == original
 
 
@@ -548,8 +460,8 @@ def test_http_rejects_foreign_origins_hosts_and_arbitrary_files(workspace, monke
                 request("GET", "/api/results", headers={"Host": "evil.example"})[0]
                 == 403
             )
-            write_json(workspace / "runtime/client-bridge.json", {"token": "private"})
-            status, body = request("GET", "/api/detail?path=runtime/client-bridge.json")
+            write_json(workspace / "runtime/private.json", {"token": "private"})
+            status, body = request("GET", "/api/detail?path=runtime/private.json")
             assert status == 400
             assert b"private" not in body
         finally:
@@ -621,8 +533,8 @@ def test_shutdown_requires_local_token_and_stops_http_server(workspace):
 def test_kill_now_interrupts_current_run_and_skips_the_rest(workspace, monkeypatch):
     path = workspace / "results/sessions/20261029T000000-0000abcd/session.json"
     jobs = [
-        {"kind": "courses", "course": "C2", "entrant": name, "status": "queued"}
-        for name in ("v8_goal", "baritone")
+        {"kind": "companion", "companion": name, "entrant": name, "status": "queued"}
+        for name in ("crafting", "placement")
     ]
     write_json(path, {"id": path.parent.name, "status": "running", "jobs": jobs})
     calls = []
@@ -638,7 +550,7 @@ def test_kill_now_interrupts_current_run_and_skips_the_rest(workspace, monkeypat
     monkeypatch.setattr(runs, "execute", hang)
     ui.worker(path)
     session = read_json(path)
-    assert calls == ["v8_goal"]
+    assert calls == ["crafting"]
     assert session["status"] == "killed"
     assert [j["status"] for j in session["jobs"]] == ["killed", "not run"]
 
@@ -646,22 +558,22 @@ def test_kill_now_interrupts_current_run_and_skips_the_rest(workspace, monkeypat
 def test_delete_session_removes_its_results_but_keeps_cited_evidence(workspace):
     sid = "20261029T000000-0000abcd"
     path = workspace / f"results/sessions/{sid}/session.json"
-    own = workspace / "results/natural/run-own"
-    cited = workspace / "results/natural/run-cited"
-    other = workspace / "results/natural/run-other"
+    own = workspace / "results/companion/run-own"
+    cited = workspace / "results/companion/run-cited"
+    other = workspace / "results/companion/run-other"
     for d in (own, cited, other):
         (d / "summary.json").parent.mkdir(parents=True)
         (d / "summary.json").write_text("{}")
     (workspace / "docs").mkdir()
-    (workspace / "docs/ledger.md").write_text("see results/natural/run-cited")
+    (workspace / "docs/ledger.md").write_text("see results/companion/run-cited")
     jobs = [
         {
-            "kind": "natural",
-            "entrant": "segmented_goal",
+            "kind": "companion",
+            "entrant": "gather",
             "status": "killed",
             "outputs": [
-                "results/natural/run-own",
-                "results/natural/run-cited",
+                "results/companion/run-own",
+                "results/companion/run-cited",
                 "results",  # never anything wider than results/<suite>/<run>
             ],
         }
@@ -669,8 +581,8 @@ def test_delete_session_removes_its_results_but_keeps_cited_evidence(workspace):
     write_json(path, {"id": sid, "status": "killed", "jobs": jobs})
     result = ui.delete_session(sid)
     assert result == {
-        "deleted": ["results/natural/run-own"],
-        "kept_cited_in_docs": ["results/natural/run-cited"],
+        "deleted": ["results/companion/run-own"],
+        "kept_cited_in_docs": ["results/companion/run-cited"],
     }
     assert not own.exists() and cited.exists() and other.exists()
     assert not path.parent.exists()
@@ -684,55 +596,6 @@ def test_delete_refuses_active_or_malformed_sessions(workspace):
         ui.delete_session(sid)
     with pytest.raises(ValueError, match="Unknown session"):
         ui.delete_session("../../config")
-
-
-def test_natural_route_selection_markers_and_stall_reach_runner(workspace, monkeypatch):
-    from mclab import natural
-
-    routes = [
-        {"route_id": rid, "start": [0, 70, 0], "goal": [100, 70, 0], "yaw": 0}
-        for rid in ("R1", "R2", "R3")
-    ]
-    write_json(workspace / "routes.json", routes)
-    request = {
-        "kind": "natural",
-        "entrants": ["segmented_goal"],
-        "seed": 1337,
-        "routes": "routes.json",
-        "route_ids": ["R3", "R1"],
-        "show_markers": True,
-        "stall_seconds": 5,
-    }
-    job = runs.plan(request)[0]
-    assert job["route_ids"] == ["R1", "R3"]  # file order
-    assert job["expected"] == 2
-    calls = []
-    monkeypatch.setattr(natural, "run", lambda *a, **kw: calls.append((a, kw)))
-    runs.execute(job)
-    assert [r["route_id"] for r in calls[0][0][1]] == ["R1", "R3"]
-    assert calls[0][1]["show_markers"] is True
-    assert calls[0][1]["stall_seconds"] == 5
-    for bad in (
-        {"route_ids": []},
-        {"route_ids": ["R9"]},
-        {"stall_seconds": 2},
-        {"show_markers": "yes"},
-    ):
-        with pytest.raises(ValueError):
-            runs.plan({**request, **bad})
-    # Without a selection every route in the file runs, as before.
-    del request["route_ids"]
-    assert runs.plan(request)[0]["expected"] == 3
-
-
-def test_catalog_lists_route_ids_per_route_file(workspace):
-    write_json(
-        workspace / "config/routes.json",
-        {"routes": [{"route_id": "A"}, {"route_id": "B"}]},
-    )
-    write_json(workspace / "config/backends.json", {"backends": []})
-    write_json(workspace / "courses/profiles.json", {"courses": {}})
-    assert runs.catalog()["route_ids"] == {"config/routes.json": ["A", "B"]}
 
 
 def test_companion_check_list_is_a_readable_run():
@@ -853,7 +716,7 @@ def test_shared_gather_admission_uses_same_defaults_as_existing_form(companion):
 @pytest.mark.parametrize("config", [[], {"run": []}, "invalid"])
 def test_shared_admission_rejects_malformed_config(workspace, config):
     with pytest.raises(ValueError, match="Run config"):
-        runs.plan({"kind": "natural", "run_config": config})
+        runs.plan({"kind": "battery", "run_config": config})
 
 
 def test_convert_schematic_stays_inside_allowed_folders(companion, monkeypatch):
@@ -1092,6 +955,6 @@ def test_a_job_starts_its_log_with_its_label_when_it_has_one():
         "course": None,
     }
     assert ui.start_line(hunt) == "Starting Bot clears an arena"
-    course = {"entrant": "v8_goal", "kind": "courses", "course": "C2"}
-    assert ui.start_line(course) == "Starting v8_goal / C2"
+    course = {"entrant": "courses", "kind": "courses", "course": "C1"}
+    assert ui.start_line(course) == "Starting courses / C1"
     assert ui.start_line({"entrant": "x", "kind": "setup"}) == "Starting x / setup"

@@ -671,7 +671,7 @@ class Dashboard:
                 for check in requested
             ]
             worker_target = "qualification"
-        elif kind in {"courses", "natural", "models", "companion", "setup", "session"}:
+        elif kind in {"courses", "companion", "setup", "session"}:
             if kind == "session":
                 request = {**request, "kind": "setup"}
             jobs = runs.plan(request)

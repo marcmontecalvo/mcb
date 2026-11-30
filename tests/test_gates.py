@@ -90,11 +90,6 @@ def navigation_candidate(qualified):
     write_json(qualified / "config/initial_body_profile.json", base)
     ledger = read_json(qualified / "docs/gates.json")
     ledger["G1"]["profile_hash"] = digest(base)
-    ledger["G2"] = {
-        "status": "passed",
-        "mod_source_hash": "native-v1",
-        "sensor_profile": "local-visibility-v1",
-    }
     write_json(qualified / "docs/gates.json", ledger)
     profile = {
         "profile_id": "navigation-c2-c5-survival-v1",
@@ -108,7 +103,6 @@ def navigation_candidate(qualified):
         "candidate_courses": ["C2", "C3", "C4", "C5"],
     }
     write_json(qualified / "config/navigation_body_profile.json", profile)
-    write_json(qualified / "runtime/mod-build.json", {"source_hash": "native-v1"})
     return qualified, profile
 
 
@@ -119,29 +113,6 @@ def test_navigation_candidate_does_not_widen_initial_body_gate(navigation_candid
         gates.require_initial_profile("C2")
     with pytest.raises(ValueError, match="outside"):
         gates.require_navigation_profile("C6")
-    with pytest.raises(ValueError, match="has not passed"):
-        gates.require_navigation_profile("C2", scored=True)
-
-
-def test_navigation_scoring_requires_twenty_current_resets(navigation_candidate):
-    root, profile = navigation_candidate
-    entry = {
-        "status": "passed",
-        "profile_hash": digest(profile),
-        "mod_source_hash": "native-v1",
-        "reset_checks_passed": 20,
-    }
-    path = root / "docs/NAVIGATION_QUALIFICATION.json"
-    write_json(path, {"courses": {"C2": entry}})
-    assert gates.require_navigation_profile("C2", scored=True) == profile
-    for field, value in (
-        ("reset_checks_passed", 19),
-        ("mod_source_hash", "old"),
-        ("profile_hash", "old"),
-    ):
-        write_json(path, {"courses": {"C2": {**entry, field: value}}})
-        with pytest.raises(ValueError, match="missing or stale"):
-            gates.require_navigation_profile("C2", scored=True)
 
 
 def test_navigation_cannot_add_unqualified_physics_capabilities(navigation_candidate):

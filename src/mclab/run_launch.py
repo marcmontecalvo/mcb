@@ -12,7 +12,6 @@ import sys
 import tempfile
 from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import asdict
 from datetime import UTC, datetime
 from functools import wraps
 from pathlib import Path
@@ -27,19 +26,16 @@ CHECKS = {
     "companion-wading",
     "containers",
     "crafting",
-    "hill-navigation",
     "natural-ops",
     "natural-reporting",
     "placement",
     "scaffold-challenges",
     "site-fill",
-    "spatial-navigation",
 }
 CHECKS_WITH_FLAGS = {
     "companion-scaffold-course",  # --origin
     "companion-wading",
     "goto",  # --only (the battery's hill-* checks)
-    "hill-navigation",
     "natural-ops",
     "scaffold-challenges",  # names, --level, --subject, --player, --origin, ...
 }
@@ -177,94 +173,23 @@ def attach_run(folder):
     state["attached"].add(folder)
 
 
-def _runtime_config(
-    family, values, *, entrant=None, operation="execute", root=None, backend_specs=None
-):
+def _runtime_config(family, values, *, operation="execute", root=None):
     from mclab.run_config import resolve_config
 
-    run, body, planner, model = {}, {}, {}, {}
-    if family == "natural":
-        from mclab.awareness import Awareness
-        from mclab.memory_policy import MemoryPolicy
-        from mclab.movement_policy import MovementPolicy
-        from mclab.terrain_steps import TerrainPolicy
-
-        run = {
-            key: values[key]
-            for key in ("seed", "repetitions", "show_markers", "stall_seconds")
-        }
-        run.update(
-            route_data=[
-                {k: route[k] for k in ("route_id", "start", "goal", "yaw")}
-                for route in values["routes"]
-            ],
-            entrants=list(values["entrants"]),
-            conditions=list(values["conditions"]),
-            baritone_settings=values.get("baritone_settings"),
-            flee=values.get("flee"),
-        )
-        body = {
-            "awareness": (values["awareness"] or Awareness()).payload(),
-            "control_profile": values["control_profile"],
-            "view_distance": values["view_distance"],
-        }
-        if "segmented_goal" in values["entrants"]:
-            planner = {
-                "terrain": asdict(values["terrain_policy"] or TerrainPolicy()),
-                "movement": (values["movement_policy"] or MovementPolicy()).payload(),
-                "memory": (values["memory_policy"] or MemoryPolicy()).payload(),
-            }
-    elif family == "courses":
+    run = {}
+    if family == "courses":
         run = {
             "course": values.get("course", "C1"),
-            "entrant": entrant or "mcb",
-            "seeds": values.get("seeds"),
             "count": values.get("count", 1),
             "operation": operation,
+            "development": values.get("development", False),
         }
-        run.update(
-            development=values.get("development", False),
-            scored=values.get("scored", False),
-        )
         if operation == "reset":
             run["seed"] = values.get("seed", 0)
-    elif family == "models":
-        run = {"count": values["count"]}
-        model = {
-            "backend": values.get("backend_name", values.get("tactical_backend_name")),
-            "request_limit": values["request_limit"],
-        }
-        if operation == "tandem":
-            from mclab.run_config import PlannerSettings
-
-            model.update(
-                planner_backend=values["planner_backend_name"],
-                planner_request_limit=values["planner_request_limit"],
-                planner_profile={
-                    **asdict(PlannerSettings()),
-                    **values["planner_profile"],
-                },
-            )
-    overrides = json.loads(
-        json.dumps(
-            {
-                "run": run,
-                "body": body,
-                **({"planner": planner} if planner else {}),
-                "model": model,
-            },
-            allow_nan=False,
-        )
-    )
-    return resolve_config(
-        family,
-        overrides=overrides,
-        root=root,
-        **({"backend_specs": backend_specs} if backend_specs is not None else {}),
-    )
+    return resolve_config(family, overrides={"run": run}, root=root)
 
 
-def recorded(family, *, entrant=None, operation="execute", check=None):
+def recorded(family, *, operation="execute", check=None):
     """Give existing direct Python/CLI entry points the shared launch contract."""
 
     def decorate(function):
@@ -277,11 +202,6 @@ def recorded(family, *, entrant=None, operation="execute", check=None):
                 return function(*args, **kwargs)
             bound = signature.bind(*args, **kwargs)
             bound.apply_defaults()
-            catalog = None
-            if family == "models":
-                catalog = function.__globals__["read_json"](
-                    function.__globals__["ROOT"] / "config/backends.json"
-                )["backends"]
             if check is not None:
                 from mclab.run_config import resolve_config
 
@@ -292,10 +212,8 @@ def recorded(family, *, entrant=None, operation="execute", check=None):
                 config = _runtime_config(
                     family,
                     bound.arguments,
-                    entrant=entrant,
                     operation=operation,
                     root=function.__globals__.get("ROOT", ROOT),
-                    backend_specs=catalog,
                 )
             with launch_record(config):
                 result = function(*args, **kwargs)
@@ -379,9 +297,7 @@ def _script(path, arguments):
 
 def execute_config(config):
     """Dispatch a fully resolved config through the canonical runner APIs."""
-    from mclab.run_config import policies
-
-    run, body, model = config["run"], config["body"], config["model"]
+    run = config["run"]
     family = run["test"]
     if family in {"gather", "build"}:
         with tempfile.TemporaryDirectory(prefix="mcb-run-config-") as temporary:
@@ -408,43 +324,8 @@ def execute_config(config):
         if run["timeout"] is not None:
             args += ["--timeout", str(run["timeout"])]
         return _script(ROOT / "scripts/run-battery.py", args)
-    if family == "natural":
-        from mclab import natural
-
-        kwargs = policies(config)
-        return natural.run(
-            run["seed"],
-            run["route_data"],
-            entrants=tuple(run["entrants"]),
-            conditions=tuple(run["conditions"]),
-            repetitions=run["repetitions"],
-            view_distance=body["view_distance"],
-            control_profile=body["control_profile"],
-            show_markers=run["show_markers"],
-            stall_seconds=run["stall_seconds"],
-            baritone_settings=run["baritone_settings"],
-            flee=run["flee"],
-            **kwargs,
-        )
-    if family == "models":
-        from mclab.model_execution import run as smoke
-
-        if model["planner_backend"]:
-            from mclab.model_execution import run_tandem
-
-            return run_tandem(
-                model["backend"],
-                model["planner_backend"],
-                planner_profile=model["planner_profile"],
-                count=run["count"],
-                request_limit=model["request_limit"],
-                planner_request_limit=model["planner_request_limit"],
-            )
-        return smoke(
-            model["backend"], count=run["count"], request_limit=model["request_limit"]
-        )
     if family == "courses":
-        from mclab import baritone_runner, execution, navigation_runner
+        from mclab import execution, navigation_runner
 
         if run["operation"] == "episodes":
             from mclab.episodeproof import qualify_episodes
@@ -454,18 +335,11 @@ def execute_config(config):
             from mclab.resetcheck import qualify_resets
 
             return qualify_resets(run["count"])
-        if run["course"] == "C1":
-            return execution.qualify_execution(
-                run["count"], development=run["development"]
-            )
         if run["operation"] == "reset":
             return navigation_runner.qualify_resets(
                 run["course"], run["seed"] or 0, run["count"]
             )
-        runner = baritone_runner if run["entrant"] == "baritone" else navigation_runner
-        if runner is navigation_runner:
-            return runner.execute(run["course"], run["seeds"], scored=run["scored"])
-        return runner.execute(run["course"], run["seeds"])
+        return execution.qualify_execution(run["count"], development=run["development"])
     from mclab import play_runs
 
     if family in play_runs.FAMILIES:
@@ -521,59 +395,16 @@ def validate_launch(config):
         raise ValueError("Gather requires run.start")
     if test == "build" and run["start"] is None and run["resume"] is None:
         raise ValueError("Build requires run.start or run.resume")
-    if test == "natural" and (run["seed"] is None or not run["route_data"]):
-        raise ValueError("Natural run requires seed and route_data")
     if test == "courses":
+        # run_config.resolve_config already checked the course and the operation.
         if not run["course"]:
             raise ValueError("Course selection required")
-        if run["operation"] not in {"execute", "reset", "episodes"}:
-            raise ValueError("Invalid course operation")
-        if run["course"] != "C1" and run["operation"] == "execute" and not run["seeds"]:
-            raise ValueError("Course execution requires explicit seeds")
-        if run["course"] not in {"C1", "C2", "C3", "C4", "C5"}:
-            raise ValueError("Unknown course")
-        if run["operation"] == "episodes":
-            if (
-                run["course"] != "C1"
-                or run["count"] != 1
-                or run["entrant"] == "baritone"
-                or run["scored"]
-                or run["development"]
-                or run["seeds"] is not None
-                or run["seed"] is not None
-            ):
-                raise ValueError("Episode checks use their fixed C1 cases")
-        elif run["operation"] == "reset":
-            if run["entrant"] == "baritone" or run["development"] or run["scored"]:
-                raise ValueError(
-                    "Reset qualification has no entrant or scoring overrides"
-                )
-            if run["seeds"] is not None:
-                raise ValueError("Reset qualification uses seed, not seeds")
-            if run["course"] == "C1" and run["seed"] not in (None, 0):
-                raise ValueError("C1 reset uses the frozen seed zero")
-        elif run["course"] == "C1":
-            if run["entrant"] == "baritone" or run["scored"]:
-                raise ValueError("C1 execution supports only its deterministic entrant")
-            if run["seeds"] not in (None, [0]) or run["seed"] not in (None, 0):
-                raise ValueError("C1 execution uses the frozen seed zero")
-        else:
-            if run["count"] != 1 or run["development"] or run["seed"] is not None:
-                raise ValueError(
-                    "Course execution uses seeds, not count/seed/development"
-                )
-            if run["entrant"] == "baritone" and run["scored"]:
-                raise ValueError("Baritone execution does not support scored mode")
-        if run["seeds"] is not None and (
-            not 1 <= len(run["seeds"]) <= 20
-            or len(set(run["seeds"])) != len(run["seeds"])
-            or any(not 0 <= seed < 2**31 for seed in run["seeds"])
-        ):
-            raise ValueError(
-                "Course seeds must be distinct 31-bit nonnegative integers"
-            )
-    if test == "models" and not config["model"]["backend"]:
-        raise ValueError("Model run requires a configured backend")
+        if run["operation"] == "reset" and run["development"]:
+            raise ValueError("Reset qualification has no scoring overrides")
+        if run["course"] == "C1" and run["seed"] not in (None, 0):
+            raise ValueError("C1 uses the frozen seed zero")
+        if run["seed"] is not None and not 0 <= run["seed"] < 2**31:
+            raise ValueError("Course seed must be a 31-bit nonnegative integer")
     if test == "battery":
         if not run["output"]:
             raise ValueError("Battery requires an output folder")
@@ -666,8 +497,6 @@ def main(argv=None):
     parser.add_argument("--seed", type=int)
     parser.add_argument("--start", nargs=3, type=int)
     parser.add_argument("--count", type=int)
-    parser.add_argument("--backend")
-    parser.add_argument("--request-limit", type=int)
     args = parser.parse_args(argv)
     try:
         base = (
@@ -681,12 +510,7 @@ def main(argv=None):
                 k: getattr(args, k)
                 for k in ("seed", "start", "count")
                 if getattr(args, k) is not None
-            },
-            "model": {
-                k: getattr(args, k)
-                for k in ("backend", "request_limit")
-                if getattr(args, k) is not None
-            },
+            }
         }
         config = resolve_config(
             test, preset=args.preset, base=base, overrides=overrides
