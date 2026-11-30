@@ -1,0 +1,149 @@
+package com.vulpine.mcb.core.supply;
+
+import com.vulpine.mcb.core.body.Action;
+import com.vulpine.mcb.core.body.Body;
+import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.job.ClaimKey;
+import com.vulpine.mcb.core.job.Task;
+import com.vulpine.mcb.core.world.Cell;
+import java.util.Comparator;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
+
+/**
+ * Gets the job its one crafting table (see API.md): DONE as soon as {@code ledger.station} has
+ * one, whoever placed it. If another body holds the placement it waits (RUNNING); otherwise it
+ * takes a spot from {@code ledger.spots()}, claims it while it walks and places there. A spot
+ * that cannot be used (protected, claimed, blocked, unreachable) is added to {@code taken} and
+ * another is asked for, up to {@link #SPOT_TRIES} placements, then FAILED {@code no_free_spot}.
+ */
+final class StationPlacement implements Task {
+    static final int SPOT_TRIES = 4;
+    static final String NO_TABLE = "no_table";
+    private static final int MAX_ASKS = 32;
+    private static final long CLAIM_TTL = 20;
+    private static final Recipe.Station KIND = Recipe.Station.CRAFTING_TABLE;
+
+    private enum Phase { CHOOSE, WALK, PLACE }
+
+    private final SupplyLedger ledger;
+    private final Body body;
+    private final Set<Cell> taken = new TreeSet<>();
+    private Status status = Status.RUNNING;
+    private String reason = "";
+    private Phase phase = Phase.CHOOSE;
+    private Cell spot;
+    private Action action;
+    private int tries;
+
+    StationPlacement(SupplyLedger ledger, Body body) {
+        this.ledger = ledger;
+        this.body = body;
+    }
+
+    @Override
+    public Status tick(long tick) {
+        if (status != Status.RUNNING) return status;
+        for (int i = 0; i < 4 && status == Status.RUNNING; i++) {
+            if (action == null && ledger.station(KIND).isPresent()) {
+                release();
+                status = Status.DONE;
+            } else if (spot == null) {
+                if (!choose(tick)) return status;
+            } else if (!ledger.claims().claim(ClaimKey.station(spot), body.id(), tick, CLAIM_TTL)) {
+                spotFailed(); // the claim lapsed and someone else took the spot
+            } else if (!proceed(tick)) {
+                return status;
+            }
+        }
+        return status;
+    }
+
+    @Override
+    public String reason() {
+        return reason;
+    }
+
+    @Override
+    public void cancel() {
+        if (status != Status.RUNNING) return;
+        if (action != null && action.status() == Action.Status.RUNNING) body.cancel();
+        release();
+        fail("cancelled");
+    }
+
+    /** Picks and claims a spot; false when the tick must stop (waiting for another body, or ended). */
+    private boolean choose(long tick) {
+        if (ledger.placing(KIND, body.id(), tick).isPresent()) return false; // another body is placing it
+        if (Crafting.spareTable(ledger, body.id()) == 0) return fail(NO_TABLE);
+        if (tries >= SPOT_TRIES) return fail(Crafting.NO_SPOT);
+        for (int asks = 0; asks < MAX_ASKS; asks++) {
+            Optional<Cell> found = ledger.spots().near(center(), body.pose().cell(), taken);
+            if (found.isEmpty()) return fail(Crafting.NO_SPOT);
+            Cell c = found.get();
+            if (ledger.isProtected(c) || !ledger.claims().claim(ClaimKey.station(c), body.id(), tick, CLAIM_TTL)) {
+                taken.add(c);
+                continue;
+            }
+            spot = c;
+            ledger.markPlacing(KIND, c);
+            phase = Phase.WALK;
+            return true;
+        }
+        return fail(Crafting.NO_SPOT);
+    }
+
+    /** Walks, then places; false while an action runs. */
+    private boolean proceed(long tick) {
+        if (action == null) {
+            action = phase == Phase.WALK ? body.goTo(Goal.reachToPlace(spot, KIND.block()))
+                : body.placeBlock(spot, KIND.block());
+        }
+        if (action.status() == Action.Status.RUNNING) return false;
+        Action done = action;
+        action = null;
+        if (done.status() == Action.Status.FAILED) {
+            if (done.reason().equals("busy")) return false; // asked again next tick
+            spotFailed();
+            return true;
+        }
+        if (phase == Phase.WALK) {
+            phase = Phase.PLACE;
+            return true;
+        }
+        ledger.noteStation(KIND, spot);
+        release();
+        status = Status.DONE;
+        return true;
+    }
+
+    private void spotFailed() {
+        taken.add(spot);
+        tries++;
+        release();
+        phase = Phase.CHOOSE;
+    }
+
+    /** Frees the claim and the pending marker of the spot in hand. */
+    private void release() {
+        if (spot == null) return;
+        ledger.clearPlacing(KIND, spot);
+        ledger.claims().release(ClaimKey.station(spot), body.id());
+        spot = null;
+    }
+
+    private boolean fail(String why) {
+        status = Status.FAILED;
+        reason = why;
+        return false;
+    }
+
+    /** The nearest known container (stations go by the supply chests), else where the body stands. */
+    private Cell center() {
+        return ledger.containers().stream()
+            .min(Comparator.comparingDouble((SupplyLedger.Container c) -> body.pose().distanceTo(c.cell()))
+                .thenComparing(SupplyLedger.Container::cell))
+            .map(SupplyLedger.Container::cell).orElse(body.pose().cell());
+    }
+}

@@ -1,0 +1,114 @@
+package com.vulpine.mcb.core.nav;
+
+import com.vulpine.mcb.body.RoutePlanner;
+import com.vulpine.mcb.body.RoutePlanner.Node;
+import com.vulpine.mcb.body.RouteReflex;
+import com.vulpine.mcb.core.job.ClaimKey;
+import com.vulpine.mcb.core.job.ClaimTable;
+import com.vulpine.mcb.core.world.Cell;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+
+/**
+ * Other bodies, people, animals and other bodies' claimed standing cells, as planner costs.
+ * They are costs, not walls: a corridor another bot merely crosses stays usable (Python banned
+ * such an edge for up to 6400 ticks and left a bot with no way through). Hostile mobs are not
+ * here: the reflex retreats from them.
+ */
+final class Crowd {
+    /** Ticks it costs to wait for or walk around a body standing in a stance. */
+    static final double BODY_COST = 40.0;
+    /** Ticks for a stand another body has claimed: it will probably be there, but may not. */
+    static final double CLAIM_COST = 20.0;
+    private static final int CLAIM_RADIUS = 16, CLAIM_HEIGHT = 4;
+    /** A passing body is cleared by this much beside the swept box before it counts as in the way. */
+    private static final double MARGIN = 0.3;
+    private static final double BODY_HEIGHT = 1.8;
+
+    private final List<Entity> bodies;
+    private final Set<Cell> occupied;
+    private final Set<Cell> claimed;
+
+    private Crowd(List<Entity> bodies, Set<Cell> occupied, Set<Cell> claimed) {
+        this.bodies = bodies;
+        this.occupied = occupied;
+        this.claimed = claimed;
+    }
+
+    static Crowd of(List<Entity> entities, ClaimTable claims, String bodyId, long tick, Cell around) {
+        List<Entity> bodies = new ArrayList<>();
+        Set<Cell> occupied = new TreeSet<>();
+        for (Entity e : entities) {
+            if (RouteReflex.HOSTILES.contains(e.type())) continue;
+            bodies.add(e);
+            cover(e, occupied);
+        }
+        Set<Cell> claimed = new TreeSet<>();
+        for (int x = -CLAIM_RADIUS; x <= CLAIM_RADIUS; x++) {
+            for (int y = -CLAIM_HEIGHT; y <= CLAIM_HEIGHT; y++) {
+                for (int z = -CLAIM_RADIUS; z <= CLAIM_RADIUS; z++) {
+                    Cell c = around.offset(x, y, z);
+                    if (claims.heldByOther(ClaimKey.stand(c), bodyId, tick)) claimed.add(c);
+                }
+            }
+        }
+        return new Crowd(List.copyOf(bodies), Set.copyOf(occupied), Set.copyOf(claimed));
+    }
+
+    /** Feet and head level, so a stance fails when its feet or its head cell would be inside someone. */
+    private static void cover(Entity e, Set<Cell> into) {
+        int x0 = (int) Math.floor(e.x() - e.width() / 2), x1 = (int) Math.floor(e.x() + e.width() / 2 - 1e-9);
+        int z0 = (int) Math.floor(e.z() - e.width() / 2), z1 = (int) Math.floor(e.z() + e.width() / 2 - 1e-9);
+        int feet = (int) Math.floor(e.y());
+        for (int x = x0; x <= x1; x++) {
+            for (int z = z0; z <= z1; z++) {
+                into.add(new Cell(x, feet, z));
+                into.add(new Cell(x, feet + 1, z));
+            }
+        }
+    }
+
+    /** Extra ticks per stance (planner key = the cell the feet are in). */
+    Map<Long, Double> stanceCosts() {
+        Map<Long, Double> costs = new HashMap<>();
+        for (Cell c : occupied) {
+            // The cell itself as feet, and the one below it, whose head would be in it.
+            costs.merge(key(c), BODY_COST, Math::max);
+            costs.merge(key(c.offset(0, -1, 0)), BODY_COST, Math::max);
+        }
+        for (Cell c : claimed) costs.merge(key(c), CLAIM_COST, Math::max);
+        return Map.copyOf(costs);
+    }
+
+    Set<Cell> occupied() {
+        return occupied;
+    }
+
+    Set<Cell> claimed() {
+        return claimed;
+    }
+
+    /**
+     * Some body's box is in the way of the walk between two nodes. Used to tell "a body was in
+     * the way" (do not blame the edge) from "the edge is bad" (exclude it).
+     */
+    boolean blocks(Node a, Node b) {
+        double x0 = Math.min(a.x(), b.x()) + 0.5 - 0.3, x1 = Math.max(a.x(), b.x()) + 0.5 + 0.3;
+        double z0 = Math.min(a.z(), b.z()) + 0.5 - 0.3, z1 = Math.max(a.z(), b.z()) + 0.5 + 0.3;
+        double y0 = Math.min(a.y(), b.y()), y1 = Math.max(a.y(), b.y()) + BODY_HEIGHT;
+        for (Entity e : bodies) {
+            double r = e.width() / 2 + MARGIN;
+            if (e.x() + r > x0 && e.x() - r < x1 && e.z() + r > z0 && e.z() - r < z1
+                && e.y() + e.height() > y0 && e.y() < y1) return true;
+        }
+        return false;
+    }
+
+    private static long key(Cell c) {
+        return RoutePlanner.key(c.x(), c.y(), c.z());
+    }
+}

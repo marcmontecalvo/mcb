@@ -59,6 +59,14 @@ final class BuildingMoves {
 
     /** Open closed wooden doors and fence gates around the body's feet and head. */
     static void openNear(ServerPlayer player) {
+        openNear(player, Set.of());
+    }
+
+    /**
+     * As {@link #openNear(ServerPlayer)}, leaving shut the doors the walk's owner keeps shut (NavPolicy.keepShut): either
+     * half of a door may be the listed cell, and the navigator planned around the door as a wall.
+     */
+    static void openNear(ServerPlayer player, Set<BlockPos> keepShut) {
         var level = player.level();
         BlockPos feet = player.blockPosition();
         for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) for (int dy = 0; dy <= 1; dy++) {
@@ -66,6 +74,10 @@ final class BuildingMoves {
             BlockState state = level.getBlockState(pos);
             String id = BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
             if (!opensByHand(id) || !state.hasProperty(BlockStateProperties.OPEN) || state.getValue(BlockStateProperties.OPEN))
+                continue;
+            if (keepShut.contains(pos) || (state.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF)
+                    && keepShut.contains(state.getValue(BlockStateProperties.DOUBLE_BLOCK_HALF)
+                        == net.minecraft.world.level.block.state.properties.DoubleBlockHalf.LOWER ? pos.above() : pos.below())))
                 continue;
             if (player.position().distanceTo(Vec3.atBottomCenterOf(pos)) > OPEN_REACH) continue;
             state.useWithoutItem(level, player, new BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos, false));

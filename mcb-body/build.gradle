@@ -19,6 +19,28 @@ dependencies {
     compileOnly files('../runtime/downloads/' + pins.artifacts.carpet.name)
 }
 
+// mcb-core units the mod runs (sim is for tests and the bench only). Their classes go into
+// this jar so the server still loads one mod jar; Gson is not bundled, Minecraft provides it.
+// Every directory with a build.gradle is a unit, so a new unit ships without listing it here.
+def coreUnits = file('../mcb-core').listFiles()
+    .findAll { it.isDirectory() && new File(it, 'build.gradle').exists() && it.name != 'sim' }
+    .collect { it.name }.sort()
+// -PcoreUnits=base,route,reach bundles only these units (mcb-body uses all three): a development loop that does not wait on
+// another unit's code in flux. The default (no property) bundles every unit; release builds use it.
+def onlyUnits = (project.findProperty('coreUnits') ?: '').toString().tokenize(',')*.trim().findAll { it }
+if (onlyUnits) {
+    def unknown = onlyUnits - coreUnits
+    if (unknown) throw new GradleException("coreUnits names no such mcb-core unit: ${unknown}")
+    coreUnits = coreUnits.findAll { it in onlyUnits }
+}
+configurations { coreBundle { transitive = false } }
+dependencies {
+    coreUnits.each { unit ->
+        implementation "com.vulpine.mcb.core:${unit}"
+        coreBundle "com.vulpine.mcb.core:${unit}"
+    }
+}
+
 java {
     sourceCompatibility = JavaVersion.VERSION_25
     targetCompatibility = JavaVersion.VERSION_25
@@ -34,6 +56,11 @@ tasks.named('jar') {
     inputs.dir('src')
     inputs.file('build.gradle')
     inputs.file('../config/dependencies.lock.json')
+    // The same mcb-core files src/mclab/modbuild.py counts as this mod's sources.
+    inputs.files(fileTree('../mcb-core') { exclude '**/build/**', '**/.gradle/**', 'golden/**' })
+        .withPropertyName('coreSources').withPathSensitivity(PathSensitivity.RELATIVE)
+    dependsOn configurations.coreBundle
+    from({ configurations.coreBundle.collect { zipTree(it) } }) { exclude 'META-INF/**' }
     preserveFileTimestamps = false
     reproducibleFileOrder = true
 }
@@ -51,7 +78,7 @@ sourceSets {
     }
 }
 
-['AwarenessConfig', 'TerrainBatch', 'ServedTerrain', 'SectionScheduler', 'RouteMotor', 'StepMotor', 'GapMotor', 'RouteReflex', 'RoutePlanner', 'RoutePermissions', 'PlannerMap', 'LiveTerrain', 'PlanData', 'PlanSets', 'TerrainPlanner', 'KnowledgeLogic', 'PlacementLogic', 'ActionLogic', 'FightLogic', 'CombatLogic', 'CritForecast', 'LanceLogic', 'GearLogic', 'ShieldLogic', 'EscapeLogic', 'TrialLogic', 'PotionLogic', 'ThrowLogic', 'ArenaLogic', 'ArenaLobbyMenu', 'ArenaRecap', 'BreakTask', 'BodyRuntime', 'BodyRegistry', 'EventLog', 'BodyHub', 'CompanionChat'].each { name ->
+['AwarenessConfig', 'TerrainBatch', 'ServedTerrain', 'SectionScheduler', 'RouteMotor', 'StepMotor', 'GapMotor', 'RouteReflex', 'RoutePlanner', 'RoutePermissions', 'PlannerMap', 'LiveTerrain', 'PlanData', 'PlanSets', 'TerrainPlanner', 'KnowledgeLogic', 'PlacementLogic', 'ActionLogic', 'FightLogic', 'CombatLogic', 'CritForecast', 'LanceLogic', 'GearLogic', 'ShieldLogic', 'EscapeLogic', 'TrialLogic', 'PotionLogic', 'ThrowLogic', 'ArenaLogic', 'ArenaLobbyMenu', 'ArenaRecap', 'BreakTask', 'BodyRuntime', 'BodyRegistry', 'EventLog', 'BodyHub', 'CompanionChat', 'OpOutcome', 'ScriptJob', 'ServerJobs', 'JobPayload', 'GuardedJob', 'RegionDump', 'LiveShapes', 'MotorOrders', 'GotoOp'].each { name ->
 
     def task = tasks.register("verify${name}", JavaExec) {
         dependsOn tasks.named('geometryVerificationClasses')

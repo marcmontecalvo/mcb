@@ -1,0 +1,30 @@
+package com.vulpine.mcb.core.body;
+
+import java.util.Map;
+
+/** Handle of one body action, polled each tick until it settles. */
+public interface Action {
+    enum Status {
+        RUNNING, DONE, FAILED;
+
+        public boolean terminal() {
+            return this != RUNNING;
+        }
+    }
+
+    Status status();
+
+    /** Why it failed (a short code such as {@code unreachable}); empty unless FAILED. */
+    String reason();
+
+    /** Free text for logs and reports; empty when there is nothing to say. */
+    String detail();
+
+    /**
+     * For a container action, the container's contents once it settled (what the supply ledger
+     * learns); empty for every other action.
+     */
+    default Map<String, Integer> items() {
+        return Map.of();
+    }
+}

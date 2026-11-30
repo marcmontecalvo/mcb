@@ -1,0 +1,129 @@
+package com.vulpine.mcb.core.reach;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.MemoryWorld;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.Test;
+
+class ReachWorldTest {
+    private static final Cell C = new Cell(0, 64, 0);
+
+    private static MemoryWorld flat() {
+        return new MemoryWorld().fill(new com.vulpine.mcb.core.world.Box(new Cell(-3, 63, -3), new Cell(3, 63, 3)), "minecraft:stone");
+    }
+
+    @Test
+    void readsTheViewAndKnowsUnloadedCells() {
+        var world = ReachFixtures.world(flat().unload(C));
+        assertEquals("minecraft:stone", world.state(new Cell(0, 63, 0)));
+        assertNull(world.state(C));
+        assertTrue(world.collision(C).isEmpty(), "an unknown cell has no collision to report");
+        assertTrue(world.outline(C, false).isEmpty());
+        assertNull(world.routeFacts(C));
+    }
+
+    @Test
+    void readsEachCellOncePerWorld() {
+        var reads = new AtomicInteger();
+        var world = new ReachWorld(c -> { reads.incrementAndGet(); return "minecraft:air"; }, ShapeTable.vanilla(), ReachFixtures.blocks());
+        world.state(C);
+        world.state(C);
+        world.outline(C, false);
+        assertEquals(1, reads.get(), "one decision asks for the same cell again and again");
+    }
+
+    @Test
+    void virtualCellsWinAndNullMeansUnknown() {
+        var base = ReachWorld.class.cast(ReachFixtures.world(flat()));
+        var virtual = new HashMap<Cell, String>();
+        virtual.put(C, "minecraft:stone");
+        virtual.put(new Cell(0, 63, 0), null);
+        var layered = base.with(virtual);
+        assertEquals("minecraft:stone", layered.state(C));
+        assertNull(layered.state(new Cell(0, 63, 0)));
+        assertEquals("minecraft:air", base.state(C), "the base world is untouched");
+        assertSame(base.shapes(), layered.shapes());
+        assertSame(base.blocks(), layered.blocks());
+        // layers stack: the second layer keeps the first one's cells
+        var second = layered.with(Map.of(new Cell(1, 64, 0), "minecraft:dirt[snowy=false]"));
+        assertEquals("minecraft:stone", second.state(C));
+        assertEquals("minecraft:dirt[snowy=false]", second.state(new Cell(1, 64, 0)));
+    }
+
+    @Test
+    void virtualStatesAreCanonical() {
+        var layered = ReachFixtures.world(flat()).with(Map.of(C, "oak_slab[waterlogged=false,type=top]"));
+        assertEquals("minecraft:oak_slab[type=top,waterlogged=false]", layered.state(C));
+    }
+
+    @Test
+    void shapesComeFromTheTable() {
+        var world = ReachFixtures.world(flat().set(C, "minecraft:oak_slab[type=bottom,waterlogged=false]"));
+        assertEquals(List.of(new Box3(0, 0, 0, 1, 0.5, 1)), world.collision(C));
+        assertEquals(List.of(new Box3(0, 0, 0, 1, 0.5, 1)), world.outline(C, false));
+    }
+
+    @Test
+    void heldScaffoldingIsAFullCubeToClicksOnly() {
+        var scaffold = "minecraft:scaffolding[bottom=false,distance=0,waterlogged=false]";
+        var world = ReachFixtures.world(flat().set(C, scaffold));
+        assertEquals(List.of(Box3.FULL), world.outline(C, true));
+        assertFalse(world.outline(C, false).contains(Box3.FULL), "empty hand: the top and four legs");
+        assertEquals(5, world.outline(C, false).size());
+        // another block is unchanged by what is held
+        assertEquals(world.outline(new Cell(0, 63, 0), true), world.outline(new Cell(0, 63, 0), false));
+    }
+
+    @Test
+    void routeFactsAreWhatTheRoutePlannerReads() {
+        var world = ReachFixtures.world(flat()
+            .set(C, "minecraft:oak_slab[type=bottom,waterlogged=false]")
+            .set(C.offset(1, 0, 0), "minecraft:water[level=3]")
+            .set(C.offset(2, 0, 0), "minecraft:lava")
+            .set(C.offset(0, 0, 1), "minecraft:seagrass")
+            .set(C.offset(0, 0, 2), "minecraft:oak_stairs[facing=north,half=bottom,shape=straight,waterlogged=true]")
+            .set(C.offset(0, 0, 3), "minecraft:water"));
+        var slab = world.routeFacts(C);
+        assertEquals("minecraft:oak_slab", slab.get("block"));
+        assertEquals("minecraft:oak_slab[type=bottom,waterlogged=false]", slab.get("state"));
+        assertEquals("minecraft:empty", slab.get("fluid"));
+        assertEquals(List.of(List.of(0.0, 0.0, 0.0, 1.0, 0.5, 1.0)), slab.get("collision_boxes"));
+        assertEquals(Map.of("type", "bottom", "waterlogged", "false"), slab.get("properties"));
+        assertEquals("minecraft:flowing_water", world.routeFacts(C.offset(1, 0, 0)).get("fluid"));
+        assertEquals("minecraft:water", world.routeFacts(C.offset(0, 0, 3)).get("fluid"));
+        assertEquals("minecraft:lava", world.routeFacts(C.offset(2, 0, 0)).get("fluid"));
+        assertEquals("minecraft:water", world.routeFacts(C.offset(0, 0, 1)).get("fluid"));
+        assertEquals("minecraft:water", world.routeFacts(C.offset(0, 0, 2)).get("fluid"), "a waterlogged block holds water");
+        assertEquals(List.of(), world.routeFacts(C.offset(1, 0, 0)).get("collision_boxes"));
+    }
+
+    @Test
+    void standsOnFloorsAndNotInStone() {
+        var world = ReachFixtures.world(flat());
+        assertTrue(world.standable(C));
+        assertFalse(world.standable(new Cell(0, 63, 0)), "inside the floor");
+        assertFalse(world.standable(C.offset(0, 1, 0)), "in the air, no support below");
+        assertFalse(ReachFixtures.world(flat().unload(new Cell(0, 63, 0))).standable(C), "unknown support is not support");
+    }
+
+    @Test
+    void standsOnTheTopOfAScaffoldingTower() {
+        // scaffolding has no collision for a body beside it, so only the tower-top rule offers its top
+        var tower = "minecraft:scaffolding[bottom=false,distance=0,waterlogged=false]";
+        var world = ReachFixtures.world(flat().set(C, tower).set(C.offset(0, 1, 0), tower));
+        assertTrue(world.standable(C.offset(0, 2, 0)), "air over scaffolding with air above");
+        var capped = ReachFixtures.world(flat().set(C, tower).set(C.offset(0, 1, 0), tower).set(C.offset(0, 3, 0), "minecraft:stone"));
+        assertFalse(capped.standable(C.offset(0, 2, 0)), "no head room above the top is not a tower top");
+        var unknownAbove = ReachFixtures.world(flat().set(C, tower).unload(C.offset(0, 2, 0)));
+        assertFalse(unknownAbove.standable(C.offset(0, 1, 0)));
+    }
+}

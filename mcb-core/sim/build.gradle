@@ -1,0 +1,16 @@
+// The simulator: test equipment, never copied into the mod jar (see ../README.md), so it may use
+// Gson freely to read stage files, golden worlds and its calibration resource.
+dependencies {
+    api project(':base')
+    // ReachRules answers SimRules from reach's checks; reach brings route (RouteGeometry) with it.
+    implementation project(':reach')
+    implementation "com.google.code.gson:gson:${rootProject.versions.gson}"
+}
+
+// gradlew -p mcb-core :sim:bench --args="clear-far 1,2,3 --json"
+tasks.register('bench', JavaExec) {
+    group = 'verification'
+    description = 'Runs a built-in simulator scenario with 1..N bodies and prints the speedup.'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'com.vulpine.mcb.core.sim.Bench'
+}

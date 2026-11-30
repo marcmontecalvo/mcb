@@ -1,0 +1,197 @@
+package com.vulpine.mcb.core.nav;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.vulpine.mcb.core.body.Action;
+import com.vulpine.mcb.core.world.Cell;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+/** What the navigator does when the motor says needs_replan, when the world changes, and when the walk goes nowhere. */
+class NavigatorReplanTest {
+    private static NavRig wide() {
+        return NavRig.walking().floor(0, 45, -3, 3, 64);
+    }
+
+    private static int excludedInPlan(NavRig rig, int plan) {
+        return (int) rig.named("plan_accepted").get(plan).fields().get("excluded");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"route_no_progress", "route_step_deadline", "route_swept_geometry_unknown_or_unsafe",
+        "route_drop_requires_water", "route_target_unknown_or_changed"})
+    void aMotorFailureThatBlamesTheEdgeExcludesItFromTheNextPlan(String reason) {
+        NavRig rig = wide();
+        rig.walking.failNextRouteAt(3, reason);
+        GoToAction walk = rig.goTo(NavRig.standOn(14, 64, 0));
+        rig.run(walk, 600);
+        assertEquals(Action.Status.DONE, walk.status());
+        assertEquals(2, rig.count("plan_accepted"));
+        assertEquals(0, excludedInPlan(rig, 0));
+        assertEquals(1, excludedInPlan(rig, 1));
+        assertEquals(reason, walk.outcome().motorReason());
+        assertEquals(1, walk.outcome().replans());
+        NavRig.Event failed = rig.named("native_route_finished").get(0);
+        assertEquals("needs_replan", failed.fields().get("state"));
+        assertEquals(reason, failed.fields().get("reason"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"route_center_not_grounded", "route_start_displaced", "route_unexpected_fall",
+        "threat_reflex", "cancelled:something", "route_drop_hurts"})
+    void anyOtherMotorFailureIsAPlainReplanThatExcludesNothing(String reason) {
+        NavRig rig = wide();
+        rig.walking.failNextRouteAt(3, reason);
+        GoToAction walk = rig.goTo(NavRig.standOn(14, 64, 0));
+        rig.run(walk, 600);
+        assertEquals(Action.Status.DONE, walk.status());
+        assertEquals(2, rig.count("plan_accepted"));
+        assertEquals(0, excludedInPlan(rig, 1));
+    }
+
+    @Test
+    void aBodyInTheWayOfAnEdgeThatMadeNoProgressIsNotTheEdgesFault() {
+        NavRig rig = NavRig.walking().floor(0, 12, 0, 0, 64);
+        rig.entities.add(new Entity("u1", "minecraft:cow", 3.5, 64, 0.5, .9, 1.4, null, false, false));
+        rig.walking.failNextRouteAt(3, "route_no_progress");
+        GoToAction walk = rig.goTo(NavRig.standOn(8, 64, 0));
+        rig.run(walk, 600);
+        assertEquals(Action.Status.DONE, walk.status());
+        assertEquals(2, rig.count("plan_accepted"), "a plain replan: the only way is still open");
+        assertEquals(0, excludedInPlan(rig, 1));
+    }
+
+    @Test
+    void theSameFailureWithNobodyInTheWayDoesExcludeTheEdge() {
+        NavRig rig = NavRig.walking().floor(0, 12, 0, 0, 64);
+        rig.entities.add(new Entity("u1", "minecraft:cow", 3.5, 64, 4.5, .9, 1.4, null, false, false));
+        rig.walking.failNextRouteAt(3, "route_no_progress");
+        GoToAction walk = rig.goTo(NavRig.standOn(8, 64, 0));
+        rig.run(walk, 600);
+        assertEquals(1, excludedInPlan(rig, 1));
+    }
+
+    @Test
+    void whenExcludingLeavesNoWayTheExclusionsAreClearedOnceAndThePlanTriedAgain() {
+        NavRig rig = NavRig.scripted().floor(0, 12, 0, 0, 64);
+        GoToAction walk = rig.goTo(NavRig.standOn(8, 64, 0));
+        rig.tick();
+        rig.report(MotorStatus.Kind.ROUTE, MotorStatus.State.NEEDS_REPLAN, "route_no_progress", 1, List.of(), List.of());
+        rig.tick();
+        // plan 2 died (the only edge was excluded), the exclusions were cleared, plan 3 found the way again.
+        assertEquals(3, rig.count("plan_accepted"));
+        assertEquals("unreachable", rig.named("plan_finished").get(1).fields().get("status"));
+        assertEquals(2, rig.motor.routes.size());
+        assertEquals(Action.Status.RUNNING, walk.status());
+        rig.report(MotorStatus.Kind.ROUTE, MotorStatus.State.NEEDS_REPLAN, "route_no_progress", 1, List.of(), List.of());
+        rig.tick();
+        // The same edge failed again after the clear: nothing left to try.
+        assertEquals(Action.Status.FAILED, walk.status());
+        assertEquals(GoToAction.UNREACHABLE, walk.reason());
+        assertEquals(4, rig.count("plan_accepted"));
+    }
+
+    @Test
+    void aBlockPlacedAheadOfTheBodyCancelsTheRouteAndReplansInTheNextTick() {
+        NavRig rig = wide();
+        GoToAction walk = rig.goTo(NavRig.standOn(20, 64, 0));
+        for (int i = 0; i < 20; i++) rig.tick();
+        long cancels = rig.motor.cancels.size();
+        rig.block(12, 64, 0, "minecraft:stone");
+        rig.tick();
+        assertEquals(cancels + 1, rig.motor.cancels.size());
+        assertEquals("world_changed", rig.motor.cancels.get(rig.motor.cancels.size() - 1));
+        assertEquals(2, rig.count("plan_accepted"), "replanned in the same tick the change was seen");
+        rig.run(walk, 600);
+        assertEquals(Action.Status.DONE, walk.status());
+        for (RouteOrder r : rig.motor.routes.subList(1, rig.motor.routes.size())) {
+            assertTrue(r.points().stream().noneMatch(p -> p.x() == 12 && p.z() == 0), "walks around the new block");
+        }
+    }
+
+    @Test
+    void aChangeBesideOrBehindTheBodyOrFarFromTheRouteDoesNotReplan() {
+        NavRig rig = wide();
+        GoToAction walk = rig.goTo(NavRig.standOn(20, 64, 0));
+        for (int i = 0; i < 20; i++) rig.tick();
+        rig.block(10, 64, 3, "minecraft:stone");
+        rig.block(1, 64, 0, "minecraft:stone");
+        rig.block(15, 80, 0, "minecraft:stone");
+        rig.run(walk, 600);
+        assertEquals(Action.Status.DONE, walk.status());
+        assertEquals(1, rig.count("plan_accepted"));
+    }
+
+    @Test
+    void aDoorSwingingNextToTheRouteIsNotAChangeButAnyOtherBlockThereIs() {
+        NavRig rig = wide();
+        rig.block(12, 64, 1, "minecraft:oak_door[facing=north,half=lower,open=false]");
+        GoToAction walk = rig.goTo(NavRig.standOn(20, 64, 0));
+        for (int i = 0; i < 20; i++) rig.tick();
+        rig.block(12, 64, 1, "minecraft:oak_door[facing=north,half=lower,open=true]");
+        rig.tick();
+        assertEquals(1, rig.count("plan_accepted"), "the motor opens doors on the way; that is not a new world");
+        rig.block(12, 64, 1, "minecraft:stone");
+        rig.tick();
+        assertEquals(2, rig.count("plan_accepted"));
+        rig.run(walk, 600);
+        assertEquals(Action.Status.DONE, walk.status());
+    }
+
+    @Test
+    void aChangeNearAnExcludedEdgeFreesItForTheNextPlan() {
+        NavRig rig = wide();
+        rig.walking.failNextRouteAt(3, "route_no_progress");
+        GoToAction walk = rig.goTo(NavRig.standOn(20, 64, 0));
+        for (int i = 0; i < 60 && rig.count("plan_accepted") < 2; i++) rig.tick();
+        assertEquals(2, rig.count("plan_accepted"));
+        assertEquals(1, excludedInPlan(rig, 1));
+        rig.block(3, 66, 0, "minecraft:glass");
+        rig.tick();
+        assertEquals(3, rig.count("plan_accepted"));
+        assertEquals(0, excludedInPlan(rig, 2), "the change may be what made the edge fail: try it again");
+        rig.run(walk, 600);
+        assertEquals(Action.Status.DONE, walk.status());
+    }
+
+    @Test
+    void aMotorThatNeverMovesEndsStuckAfterTwoHundredTicks() {
+        NavRig rig = NavRig.scripted().floor(0, 20, -1, 1, 64);
+        GoToAction walk = rig.goTo(NavRig.standOn(10, 64, 0));
+        for (int i = 0; i < 400 && walk.status() == Action.Status.RUNNING; i++) {
+            rig.tick();
+            rig.report(MotorStatus.Kind.ROUTE, MotorStatus.State.FOLLOWING, "", 1, List.of(), List.of());
+        }
+        assertEquals(GoToAction.STUCK, walk.reason());
+        assertTrue(rig.now >= 199 && rig.now <= 203, "ended at tick " + rig.now);
+    }
+
+    @Test
+    void aBodyThatWobblesWithoutGettingNearerEndsNoProgressAfterTwelveHundredTicks() {
+        NavRig rig = NavRig.scripted().floor(0, 20, -1, 1, 64);
+        GoToAction walk = rig.goTo(NavRig.standOn(15, 64, 0));
+        for (int i = 0; i < 1500 && walk.status() == Action.Status.RUNNING; i++) {
+            rig.tick();
+            rig.body.at(i % 10 < 5 ? 0.5 : 1.4, 64, 0.5);
+            rig.report(MotorStatus.Kind.ROUTE, MotorStatus.State.FOLLOWING, "", 1, List.of(), List.of());
+        }
+        assertEquals(GoToAction.NO_PROGRESS, walk.reason());
+        assertTrue(rig.now >= 1199 && rig.now <= 1205, "ended at tick " + rig.now);
+    }
+
+    @Test
+    void reachingRoutePointsKeepsTheStuckClockFromFiring() {
+        NavRig rig = NavRig.scripted().floor(0, 20, -1, 1, 64);
+        GoToAction walk = rig.goTo(NavRig.standOn(15, 64, 0));
+        rig.tick();
+        for (int i = 0; i < 1500 && walk.status() == Action.Status.RUNNING; i++) {
+            // The motor advances a point every 100 ticks without the body moving.
+            rig.report(MotorStatus.Kind.ROUTE, MotorStatus.State.FOLLOWING, "", 1 + i / 100, List.of(), List.of());
+            rig.tick();
+        }
+        assertEquals(GoToAction.NO_PROGRESS, walk.reason(), "stuck stayed quiet; only the no-gain clock ended it");
+    }
+}

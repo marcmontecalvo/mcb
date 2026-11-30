@@ -6,7 +6,8 @@
     "ActionPackTraceMixin",
     "PlayerStateAccessor",
     "GameModeObserverMixin",
-    "InteractionObserverMixin"
+    "InteractionObserverMixin",
+    "BlockChangeMixin"
   ],
   "injectors": {
     "defaultRequire": 1

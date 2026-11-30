@@ -1,0 +1,5 @@
+// Contracts and shared mechanisms (world, body, job). Main code depends on nothing.
+// Test fixtures (src/testFixtures) are the shared test equipment every unit's tests use.
+dependencies {
+    testFixturesApi "com.google.code.gson:gson:${rootProject.versions.gson}"
+}

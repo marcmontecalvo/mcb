@@ -1,0 +1,202 @@
+package com.vulpine.mcb.core.supply;
+
+import static com.vulpine.mcb.core.supply.Rig.ANDESITE;
+import static com.vulpine.mcb.core.supply.Rig.FAR;
+import static com.vulpine.mcb.core.supply.Rig.MID;
+import static com.vulpine.mcb.core.supply.Rig.NEAR;
+import static com.vulpine.mcb.core.supply.Rig.PLANKS;
+import static com.vulpine.mcb.core.supply.Rig.map;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.vulpine.mcb.core.body.Body.ContainerOp;
+import com.vulpine.mcb.core.job.Task.Status;
+import com.vulpine.mcb.core.world.Cell;
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Outcomes the simulator never produces: a walk that cannot arrive, a chest the world calls a
+ * chest but the body cannot open, a deposit that moves part of the stack and then fails (the live
+ * body's container ops are partial, the simulator's are all or nothing), a walk longer than a
+ * reservation lives. Each test says exactly how every action ends.
+ */
+class ScriptedOutcomesTest {
+    private Rig rig;
+    private Scripted bot;
+    private Ticker clock;
+
+    @BeforeEach
+    void setUp() {
+        rig = new Rig();
+        bot = rig.scripted("a");
+        clock = bot.ticker();
+    }
+
+    private static String at(ContainerOp op, Cell c) {
+        return op + "@" + c.text();
+    }
+
+    private Fetch fetch(Object... kv) {
+        return rig.ledger.fetch(bot.body, map(kv));
+    }
+
+    // ---- walking ----
+
+    @Test
+    void walkFailureSkipsTheChestForThisFetch() {
+        rig.known(NEAR, PLANKS, 100);
+        rig.known(FAR, PLANKS, 100);
+        bot.unreachable.add(NEAR);
+        Fetch f = fetch(PLANKS, 64);
+
+        assertEquals(Status.DONE, clock.run(f));
+
+        assertEquals(List.of(at(ContainerOp.WITHDRAW, FAR)), bot.ops());
+        assertEquals(2, bot.calls("goTo").size());
+        assertTrue(rig.ledger.reservations(clock.tick()).isEmpty());
+    }
+
+    @Test
+    void everyChestUnreachableFailsWithThatReason() {
+        rig.known(NEAR, PLANKS, 100);
+        rig.known(FAR, PLANKS, 100);
+        bot.unreachable.add(NEAR);
+        bot.unreachable.add(FAR);
+        Fetch f = fetch(PLANKS, 64);
+
+        assertEquals(Status.FAILED, clock.run(f));
+
+        assertEquals("unreachable", f.reason());
+        assertTrue(f.result().got().isEmpty());
+        assertEquals(map(PLANKS, 64), f.result().shortBy());
+        assertTrue(rig.ledger.reservations(clock.tick()).isEmpty());
+        assertTrue(rig.ledger.shortfall().isEmpty());
+        assertEquals(Status.FAILED, f.tick(9999));
+    }
+
+    @Test
+    void unreachableChestAfterSomethingWasGainedStillEndsDone() {
+        rig.known(NEAR, PLANKS, 40);
+        rig.known(FAR, PLANKS, 100);
+        bot.unreachable.add(FAR);
+        Fetch f = fetch(PLANKS, 64);
+
+        assertEquals(Status.DONE, clock.run(f));
+
+        assertEquals(40, bot.count(PLANKS));
+        assertEquals(map(PLANKS, 24), f.result().shortBy());
+    }
+
+    @Test
+    void peekFailureSkipsTheUnknownChest() {
+        rig.unknown(NEAR);
+        rig.known(FAR, PLANKS, 100);
+        bot.unreachable.add(NEAR);
+
+        assertEquals(Status.DONE, clock.run(fetch(PLANKS, 64)));
+
+        assertEquals(64, bot.count(PLANKS));
+    }
+
+    @Test
+    void aWalkLongerThanAReservationLivesKeepsTheReservation() {
+        rig.known(NEAR, PLANKS, 100);
+        bot.walkTicks = 700;
+        Fetch f = fetch(PLANKS, 64);
+        List<Integer> heldAt700 = new ArrayList<>();
+
+        Status[] end = clock.run(5000, t -> {
+            if (t == 700) heldAt700.add(rig.ledger.reservations(t).size());
+        }, f);
+
+        assertEquals(Status.DONE, end[0]);
+        assertEquals(List.of(1), heldAt700);
+        assertEquals(List.of(at(ContainerOp.WITHDRAW, NEAR)), bot.ops());
+    }
+
+    // ---- the chest is not what the ledger thinks ----
+
+    @Test
+    void notAContainerForgetsTheCell() {
+        rig.known(FAR, PLANKS, 100);
+        Cell ghost = new Cell(5, 64, 0);
+        rig.world.set(ghost, "minecraft:chest"); // the world says chest, the body finds none
+        rig.ledger.addContainer(ghost);
+        bot.container = (call, op, chest, asked) -> {
+            if (chest.equals(ghost)) call.handle().fail("not_a_container", "");
+            else bot.moveAsked(call, op, chest, asked);
+        };
+        Fetch f = fetch(PLANKS, 64);
+
+        assertEquals(Status.DONE, clock.run(f));
+
+        assertTrue(rig.ledger.container(ghost).isEmpty());
+        assertEquals(64, bot.count(PLANKS));
+    }
+
+    @Test
+    void inventoryFullWithNoMovementSkipsTheChestInsteadOfLooping() {
+        // Two split stacks the inventory cannot report: the load believes 3 slots, only 1 is free.
+        bot.reporting(map("minecraft:dirt", 64 * 33), 3);
+        rig.known(NEAR, PLANKS, 192);
+        int[] withdraws = {0};
+        bot.container = (call, op, chest, asked) -> {
+            if (op == ContainerOp.PEEK) {
+                call.handle().done("", rig.contents(chest));
+            } else if (withdraws[0]++ == 0) { // one stack fits, then the live body stops
+                rig.world.container(chest).orElseThrow().remove(PLANKS, 64);
+                bot.reporting(map("minecraft:dirt", 64 * 33, PLANKS, 64), 2);
+                call.handle().fail("inventory_full", "moved 64");
+            } else {
+                call.handle().fail("inventory_full", "moved nothing");
+            }
+        };
+        Fetch f = fetch(PLANKS, 192);
+
+        assertEquals(Status.DONE, clock.run(f));
+
+        assertEquals(64, bot.count(PLANKS));
+        assertEquals(map(PLANKS, 128), f.result().shortBy());
+        assertEquals(map(PLANKS, 64), f.result().got());
+        assertTrue(rig.ledger.shortfall().isEmpty());
+    }
+
+    // ---- stow ----
+
+    @Test
+    void stowSkipsAChestItCannotWalkTo() {
+        rig.known(NEAR);
+        rig.known(MID);
+        bot.unreachable.add(NEAR);
+        bot.give(ANDESITE, 10);
+        Stow s = rig.ledger.stow(bot.body);
+
+        assertEquals(Status.DONE, clock.run(s));
+
+        assertEquals(10, rig.count(MID, ANDESITE));
+        assertEquals(map(ANDESITE, 10), s.stowed());
+    }
+
+    @Test
+    void stowCountsWhatAPartialDepositMovedBeforeTheChestWasFull() {
+        // The ledger saw NEAR empty; a human then filled 24 of its 27 slots. The body's deposit
+        // moves the 3 slots that fit and fails container_full, as the live body does.
+        rig.known(NEAR);
+        rig.put(NEAR, "minecraft:cobblestone", 64 * 24);
+        bot.give(ANDESITE, 64 * 5);
+        bot.container = (call, op, chest, asked) -> {
+            if (op == ContainerOp.DEPOSIT) bot.depositPart(call, chest, ANDESITE, 64 * 3, "container_full");
+            else bot.moveAsked(call, op, chest, asked);
+        };
+        Stow s = rig.ledger.stow(bot.body);
+
+        assertEquals(Status.DONE, clock.run(s));
+
+        assertEquals(64 * 3, rig.count(NEAR, ANDESITE));
+        assertEquals(64 * 2, bot.count(ANDESITE));
+        assertEquals(map(ANDESITE, 64 * 3), s.stowed());
+    }
+}

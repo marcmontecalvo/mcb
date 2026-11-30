@@ -2,6 +2,7 @@ package com.vulpine.mcb.body;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.vulpine.mcb.core.nav.TerrainBlocks;
 
 /** Plan admission must reject policy/shape violations before any player input. */
 public final class StepMotorTest {
@@ -9,6 +10,10 @@ public final class StepMotorTest {
     private static void reject(JsonObject request) {
         try { new StepMotor(request); throw new AssertionError("Bad native step admitted"); }
         catch(IllegalArgumentException|IllegalStateException expected) { checks++; }
+    }
+    private static JsonObject bad2(JsonObject request,String key,String json) {
+        var copy=request.deepCopy(); var plan=copy.getAsJsonObject("plan");
+        plan.add(key,JsonParser.parseString(json.startsWith("[")?json:"\""+json+"\"")); return copy;
     }
     public static void main(String[] args) {
         var request=JsonParser.parseString("""
@@ -53,6 +58,21 @@ public final class StepMotorTest {
         dp.add("source",JsonParser.parseString("[0,2,0]")); dp.add("target",JsonParser.parseString("[0,1,0]"));
         dp.add("breaks",JsonParser.parseString("[[0,1,0]]")); dp.addProperty("kind","downward");
         if(!new StepMotor(down).active()) throw new AssertionError("valid downward"); checks++;
+        // Behaviour change (StepShape is now the one shape rule for planner and motor): a downward may fall through open
+        // cells under the cut floor, 1 to 1 + LANDING_MAX blocks, priced by health. It used to be exactly one block.
+        var deepDown=down.deepCopy();
+        deepDown.getAsJsonObject("plan").add("source",JsonParser.parseString("[0,10,0]"));
+        deepDown.getAsJsonObject("plan").add("target",JsonParser.parseString("[0,4,0]"));
+        deepDown.getAsJsonObject("plan").add("breaks",JsonParser.parseString("[[0,9,0]]"));
+        if(!new StepMotor(deepDown).active()) throw new AssertionError("a six-block downward"); checks++;
+        int deepest=1+RoutePlanner.LANDING_MAX;
+        deepDown.getAsJsonObject("plan").add("source",JsonParser.parseString("[0,"+(deepest+1)+",0]"));
+        deepDown.getAsJsonObject("plan").add("target",JsonParser.parseString("[0,1,0]"));
+        deepDown.getAsJsonObject("plan").add("breaks",JsonParser.parseString("[[0,"+deepest+",0]]"));
+        if(!new StepMotor(deepDown).active()) throw new AssertionError("the deepest downward"); checks++;
+        deepDown.getAsJsonObject("plan").add("source",JsonParser.parseString("[0,"+(deepest+2)+",0]"));
+        reject(deepDown);
+        bad=down.deepCopy(); bad.getAsJsonObject("plan").add("target",JsonParser.parseString("[0,2,0]")); reject(bad);
         bad=down.deepCopy(); bad.getAsJsonObject("plan").add("target",JsonParser.parseString("[1,1,0]")); reject(bad);
         bad=down.deepCopy(); bad.getAsJsonObject("plan").add("breaks",JsonParser.parseString("[[0,2,1]]")); reject(bad);
         bad=down.deepCopy(); bad.getAsJsonObject("plan").add("breaks",JsonParser.parseString("[[0,1,0],[0,0,0]]")); reject(bad);
@@ -172,6 +192,32 @@ public final class StepMotorTest {
         if(StepMotor.fullTop(bottomSlab) || StepMotor.fullTop(bottomStair) || StepMotor.fullTop(shape.apply("[]"))
                 || StepMotor.fullTop(wet) || StepMotor.fullTop(null))
             throw new AssertionError("a bottom slab, bottom stair, an empty or a wet cell has no full top face"); checks++;
+        // The motor cuts exactly the blocks nav plans to break (one list), and refuses with StepShape's own codes.
+        if(!StepMotor.TOOLS.keySet().equals(new java.util.HashSet<>(TerrainBlocks.BREAKABLE)))
+            throw new AssertionError("the step motor's tool table must list the planner's break set"); checks++;
+        for(var block:java.util.List.of("minecraft:pale_oak_planks","minecraft:crimson_stem","minecraft:bamboo_block",
+                "minecraft:cobbled_deepslate","minecraft:bricks","minecraft:white_wool","minecraft:glass","minecraft:scaffolding"))
+            if(!StepMotor.TOOLS.containsKey(block)) throw new AssertionError(block+" is cut by the planner, so by the motor"); checks++;
+        for(var block:java.util.List.of("minecraft:chest","minecraft:spawner","minecraft:oak_door","minecraft:white_bed","minecraft:crafting_table"))
+            if(StepMotor.TOOLS.containsKey(block)) throw new AssertionError(block+" is never cut"); checks++;
+        try { new StepMotor(bad2(request,"kind","hop")); throw new AssertionError("an unknown kind"); }
+        catch(IllegalArgumentException expected) { if(!expected.getMessage().equals("native_step_shape")) throw expected; checks++; }
+        try { new StepMotor(bad2(request,"target","[1,3,0]")); throw new AssertionError("a three-block climb"); }
+        catch(IllegalArgumentException expected) { if(!expected.getMessage().equals("native_step_shape")) throw expected; checks++; }
+        // A deep downward re-reads health before it cuts the floor.
+        var column=new RouteGeometry((x,y,z)->java.util.Map.<String,Object>of("block",y<=0?"minecraft:stone":"minecraft:air",
+                "fluid","minecraft:empty","collision_boxes",y<=0?java.util.List.of(java.util.List.of(0.0,0.0,0.0,1.0,1.0,1.0)):java.util.List.of()));
+        var from=new net.minecraft.core.BlockPos(0,9,0); var to=new net.minecraft.core.BlockPos(0,1,0);
+        if(StepMotor.dropHurts(column,from,to,new FallDamage.Body(20,0,3,1,0,0,false)))
+            throw new AssertionError("an eight-block drop (5 hp) leaves a healthy body well above the floor"); checks++;
+        if(!StepMotor.dropHurts(column,from,to,new FallDamage.Body(10,0,3,1,0,0,false)))
+            throw new AssertionError("5 hp off 10 leaves 5, under the floor of "+FallDamage.HEALTH_FLOOR); checks++;
+        if(StepMotor.dropHurts(column,from,to,new FallDamage.Body(10,1,3,1,0,0,false)))
+            throw new AssertionError("absorption counts as hit points: 11 - 5 = 6 is the floor"); checks++;
+        if(StepMotor.dropHurts(column,from,to,new FallDamage.Body(6,0,3,1,0,0,true)))
+            throw new AssertionError("slow falling takes no damage"); checks++;
+        if(StepMotor.dropHurts(column,new net.minecraft.core.BlockPos(0,2,0),new net.minecraft.core.BlockPos(0,1,0),new FallDamage.Body(1,0,3,1,0,0,false)))
+            throw new AssertionError("the one block a cut drops never hurts"); checks++;
         System.out.println("StepMotor: "+checks+" admission checks passed");
     }
 }

@@ -1,0 +1,46 @@
+package com.vulpine.mcb.core.body;
+
+import java.util.Collections;
+import java.util.Map;
+import java.util.TreeMap;
+
+/** The one {@link Action} implementation bodies hand out: RUNNING until settled once. */
+public final class ActionHandle implements Action {
+    private Status status = Status.RUNNING;
+    private String reason = "";
+    private String detail = "";
+    private Map<String, Integer> items = Map.of();
+
+    /** An action refused before it started (busy, bad request). */
+    public static ActionHandle failed(String reason, String detail) {
+        ActionHandle a = new ActionHandle();
+        a.fail(reason, detail);
+        return a;
+    }
+
+    public void done(String detail) {
+        done(detail, Map.of());
+    }
+
+    public void done(String detail, Map<String, Integer> items) {
+        settle(Status.DONE, "", detail);
+        this.items = Collections.unmodifiableMap(new TreeMap<>(items));
+    }
+
+    public void fail(String reason, String detail) {
+        if (reason.isEmpty()) throw new IllegalArgumentException("a failure needs a reason");
+        settle(Status.FAILED, reason, detail);
+    }
+
+    private void settle(Status to, String reason, String detail) {
+        if (status != Status.RUNNING) throw new IllegalStateException("action already " + status);
+        this.status = to;
+        this.reason = reason;
+        this.detail = detail;
+    }
+
+    @Override public Status status() { return status; }
+    @Override public String reason() { return reason; }
+    @Override public String detail() { return detail; }
+    @Override public Map<String, Integer> items() { return items; }
+}

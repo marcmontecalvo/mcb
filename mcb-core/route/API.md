@@ -1,0 +1,70 @@
+# route API (package `com.vulpine.mcb.body`, moved from mcb-body)
+
+Pure route search and following. Everything not listed here stays package-private (mcb-body,
+same package, still sees all of it). Public for `nav` and `reach`; all `done`.
+
+## RouteGeometry (the one notion of "standable": motor, planner start, reach spots)
+- `public final class RouteGeometry implements RouteMotor.Geometry`
+- `public interface Reader { Map<String,Object> cell(int x, int y, int z); }`: sensor facts
+  (`block`, `fluid`, `collision_boxes` [[x0,y0,z0,x1,y1,z1],...], `properties`), null = unknown.
+- `public RouteGeometry(Reader)`: caches every cell it reads; one per decision, never across ticks.
+- `public boolean clear(double x, double z, double bottom, double top)`: the 0.6-wide body column.
+- The `RouteMotor.Geometry` methods (public): `standable(Point)`, `safe`, `safeDiagonal`,
+  `cornerSprintOk`, `swimSurface`, `deepWater`, `waterLanding`, `climbable`, `scaffolding`,
+  `scaffoldTop`, `swimSafe`, `openAbove`, `surfaceStep`.
+
+- `public double fallDamage(Point source, Point target, FallDamage.Body body)` (also a `Geometry` default): hit
+  points a fall costs in the target's column. Fall distance is capped by any fall-resetting cell (climbable, cobweb,
+  berry bush, bubble column, water) at that cell's top; the landing block is cell floor(y - .2); water landing = 0.
+  The planner and the motor both call this, so they agree.
+
+## FallDamage (done; vanilla 26.3 maths)
+- `Body(health, absorption, safeFall, multiplier, protection, resistance, slowFalling)`, `Body.HEALTHY`,
+  `damage(fall, landingBlock|null, body)`, `leaves(body, hp)` (keeps `HEALTH_FLOOR` = 6), `deepestDrop(body, harmless, cap)`.
+
+## RouteMotor (types only; the motor itself is built by mcb-body)
+- `public final class RouteMotor`; `public record Point(double x, double y, double z)`;
+  `public record Pose(x, y, z, vx, vz, yaw, grounded, food, inWater)`; `public interface Geometry`.
+- Motor `tick(pose, geometry, FallDamage.Body)` (package-private; the 2-arg form is a healthy body, for tests). A drop
+  edge deeper than `policy.maxDrop` still needs a water landing (`route_drop_requires_water`); any other drop whose
+  `geometry.fallDamage` would not `leaves` the body stops `route_drop_hurts`, only while grounded on the source.
+  `HURT_DROP_MAX` is now `RoutePlanner.LANDING_MAX` (20).
+
+## StepShape (done)
+- `public static String refusal(kind, int[] source, int[] target, breaks, places, scaffold)`: "" or the step motor's
+  geometric refusal code (`native_downward_plan`, `_descend_plan`, `_pillar_plan`, `_scaffold_drop_plan`,
+  `_step_shape`, `_step_protected_or_bounds`, `_step_requires_edits`). Policy (allow_*, budgets, stack, materials) stays
+  in the motor. One change from before: a downward may fall 1 to `1 + LANDING_MAX` blocks (break only source.below).
+  The planner offers no edit with a refusal.
+
+## RoutePlanner
+- `public final class RoutePlanner`
+- `public record Node(int x, double y, int z)`; `public record Result(String status, List<Node> route,
+  int expanded, double cost, List<Edit> steps)`, status `searching|reached|segment|incomplete|unreachable`;
+  `public record Edit(Node source, Node target, List<int[]> breaks, List<int[]> places, String kind,
+  List<int[]> scaffold)`.
+- `public RoutePlanner(Reader, Node start, Node goal, double radius, int maxDrop, boolean sprint, double unknownPenalty)`;
+  `maxDrop` is now only how far below a stance landings are searched (pass `FallDamage.deepestDrop(body, harmless,
+  LANDING_MAX)`, or `LANDING_MAX` to also see soft landings and get a shortfall); health decides which drops are taken.
+- `withFalls(FallDamage.Body, boolean harmless)`: drops are priced by damage (40 ticks per hit point), summed along the
+  route, and refused when the sum would leave under `HEALTH_FLOOR`; harmless offers no drop that hurts. Default: a
+  healthy body, not harmless. `healthShortfall()`: fewest extra hit points that would let a refused drop through (0 if
+  none). A final route whose falls add up too far (stale after a node reopened) is cut and returns "incomplete".
+- builders: `withMoves(swim, extra)`, `withClimb`, `withSurvival(hazard, mobCoefficient, mobRadius, threats)`,
+  `withPolicy(ticks, baritoneSearch, baritoneDiagonal, diagonals, shapes, heuristicWeight)`, `withGaps(maxGap)`,
+  `withHistory(favored, excluded edges [source,target])`, `withEdits(EditPolicy)`,
+  `withStanceCosts(Map<Long,Double>)` (new: extra ticks for standing in a cell, key = `key(x, floor(y), z)`;
+  other bodies and their claimed stands are costs, not walls).
+- `public Result advance(int nodeLimit, long deadlineNanos)` (resumable; "searching" = call again);
+  `public int expanded()`; `public static long key(int x, int y, int z)`.
+- `public record EditPolicy(stepEdits, breakCosts, fallCosts, allowPlace, allowBridge, allowPillar, maxStack,
+  breakBudget, placeBudget, placeSupply, Set<Long> protectedCells, protectedBlocks, material, materials,
+  Map<Long,Double> extraCosts, scaffoldSupply)` (canonical constructor only).
+
+## RouteReflex
+- `public final class RouteReflex`; `public static final Set<String> HOSTILES`;
+  `public static List<RouteMotor.Point> retreat(RouteMotor.Pose, List<Map<String,Object>> entities, RouteMotor.Geometry)`
+  (entities: `type`, `position` [x,y,z]; empty = no retreat).
+
+Not public (no core caller): `TerrainPlanner`, `LiveTerrain`, `PlannerMap`, `PlanData`, `PlanSets`,
+`RouteMotor`'s constructor and tick, `RoutePlanner.search` / `withInteraction` / `withAvoidStances`.

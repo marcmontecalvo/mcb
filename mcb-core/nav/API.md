@@ -1,0 +1,44 @@
+# nav API (`com.vulpine.mcb.core.nav`)
+
+One body's walk inside the server tick. Status per type: `done` or `stub`.
+
+## Driving it (callers: Body.goTo, jobs, the bridge `goto` op)
+- `Navigator(String bodyId, NavPorts ports)`; `tick(long tick)` once per server tick, BEFORE the motors tick; `onChange(Cell, old, new)` (it is a `WorldChanges`) for every block change near the body (door/gate open swings are ignored). `done` (the public constructor's reach adapter calls `ReachWorld` / `Spots`, which are still reach `stub`s: it works once reach lands)
+- `GoToAction goTo(Goal)` (base `Goal.StandOn` / `Goal.Reach`); a running walk ends `cancelled`. `cancel()`, `busy()`. `done`
+- Reach goals: the walk claims `ClaimKey.stand(spot)` each tick (claim or renew), releases it on failure, lets it expire on arrival. A spot that fails moves on to the reach unit's next ranked spot.
+- `policy(NavPolicy)`: only what the caller RESTRICTS: `NavPolicy(protectedCells, costlyCells, keepShut, Map<String,Integer> reserved, boolean noFallDamage)`; `NavPolicy.OPEN` (the default) = nothing restricted. Everything else is on: the walk breaks the natural-terrain set, places what the body carries (minus `reserved`, never containers/stations/ores/TNT/shulkers/gravity blocks), pillars, bridges, jumps, swims, climbs, opens doors, and takes drops its health allows (`FallDamage.HEALTH_FLOOR`). Abilities (package-private `Abilities`) are derived each plan from the block table and the inventory, never passed in. `done`
+- Health: the planner scans landings to `RoutePlanner.LANDING_MAX` and `withFalls(vitals.fall(), noFallDamage)` refuses by health. A dead end whose `healthShortfall() > 0` enters phase HEAL: wait until hit points reach the refusal's need (eating through `Meals` when food < 20), then replan. Food < 18 and nothing to eat: `unreachable` with motorReason `too_hurt_to_drop`; a need above full health: motorReason `drop_too_deep`. Both stall clocks are held during HEAL; `walk_healing {health, needed, food, eating}` on entry and every 100 ticks. The motor's `route_drop_hurts` is a plain replan (the edge is not excluded). `done`
+- A walk does not plan from the air (not on ground, not in water, not on a climbable): it waits for the landing with the clocks running. `done`
+- Reach goals already satisfied are DONE, not `no_spot`: break target is air/fluid, or place cell already holds the state (read from the live cell). `no_spot` detail carries the reach unit's `Spots.refusals` (`refusals=no_line_of_sight=27 out_of_reach=40`). `done`
+- `GoToAction implements Action`: `reason()` one of `unreachable`, `no_spot`, `no_progress`, `stuck`, `cancelled`, `refused`; `detail()` one log line; `outcome()` -> `NavOutcome(reason, end Pose, spot, ticks, plans, replans, lastPlan, motorReason, boxedIn, placed, broken{cell->prior state}, damage, noSpotWhy)` (`damage` = hit points lost during the walk). `done`
+
+## Ports the LIVE side implements (mcb-body), all `done`
+`NavPorts(MotorPort motor, BodySense body, NavTerrain terrain, EntityView entities, PlanBudget budget, ClaimTable claims, NavEvents events, Meals meals)`; `Meals { boolean hasFood(); Action eat(); }` (the body's own eat action; one at a time)
+- `MotorPort` (one order at a time; a start replaces the running order; motors tick after the navigator):
+  - `String startRoute(RouteOrder)`: build `RouteMotor(id, points, Policy(diagonals, sprint, shapes, maxDrop, swim, climb), centerOnly, arrivalRadius)`; open doors on the way except `keepShut`. Return "" or the constructor's `IllegalArgumentException` message.
+  - `String startStep(StepOrder)`: `StepMotor` from the order (the JSON fields map 1:1: plan source/target/kind/breaks/places/scaffold/exit; terrain_policy = `StepRules` with `material_allowlist` = materials, `interaction_tick_limit` = tickLimit; tools). "" or refusal code.
+  - `String startGap(GapOrder)`: `GapMotor` (movement_policy max_gap / allow_sprint from `policy`). "" or refusal.
+  - `void cancel(String reason)`; `MotorStatus status()`: `(kind NONE|ROUTE|STEP|GAP, id, state IDLE|FOLLOWING|DONE|EDITS_READY|NEEDS_REPLAN, reason, nextIndex, placed, broken)`. After a step, `placed` / `broken` are the cells it edited. The reflex is NOT the motor's job any more (the navigator retreats through `startRoute`).
+- `BodySense`: `Pose pose()` (base), `Vitals vitals()` = `(vx, vz, inWater, eyeInWater, air, maxAir, food, FallDamage.Body fall)` (`health()` kept), `Inventory inventory()` (36 slots).
+- `NavTerrain`: `WorldView world()` (live canonical states, null = unloaded), `BlockShapes shapes()` (the reach port mcb-body implements once for reach and nav), `BlockTable blocks()` (the KnowledgeDump pack). Nav reads the planner's facts through `ReachWorld.routeFacts` over these, and presents openable doors / gates (not iron) as open passages unless in `NavPolicy.keepShut`; the motor opens them on the way. `NavFacts.reader(terrain, keepShut)` is that same fact reader (plus `replaceable` from the block table) for the live motors, so the motor and the planner judge the same cells.
+- `EntityView.near(x, y, z, radius)` -> `Entity(uuid, type, x, y, z, width, height, bodyId|null, player, named)`, the asking body excluded.
+- `PlanBudget.sliceDeadlineNanos()`: `System.nanoTime() + 10_000_000` per body per tick. A walk holds one plan at a time, advanced once per tick with this deadline.
+- `NavEvents.event(name, fields)`: append to the body event log.
+- `ClaimTable`: the shared base table (`ClaimKey.stand(cell)` of other bodies = planner cost).
+
+## Value types (`done`)
+`Spot(int x, double y, int z)` standing point (y = floor height, fractional on slabs) with `cell()`, `Spot.of(Cell)`;
+`MovePolicy(diagonals, sprint, shapes, maxDrop 0..LANDING_MAX (20; landing-scan depth only), maxGap 0..2, swim, climb)`;
+`RouteOrder(id, points 2..32, policy, centerOnly, arrivalRadius, keepShut)`;
+`StepOrder(id, source, target, kind, breaks, places, scaffold, exit|null, StepRules, tools)`;
+`StepRules(allowBreak, allowPlace, allowBridge, allowPillar, breakBudget, placeBudget, reserveBlocks, maxSupportStack, tickLimit, materials, protectedBlocks, protectedCells)`;
+`GapOrder(id, source, target, policy)`.
+
+## Events emitted
+`plan_accepted {plan_id, start, goal, node_limit, edits, place_supply, excluded}`, `plan_finished {plan_id, status, expanded, length}`,
+`native_route_finished {route_id, state, reason}`, `native_step_confirmed` / `native_step_failed {step_id, reason}`,
+`native_gap_finished {gap_id, state, reason}`, `route_edge_unfollowable {from, to}` (a planner edge no motor walks: never in a healthy run), `reflex_retreat {route_id, points}`, `walk_healing {health, needed, food, eating}`, `walk_finished {ok, why, detail}` (not `goto_done`: that is mcb-body's goto op reply, and a walk may serve a job). `done`
+
+Route edges: a straight drop of more than one block in one column is the planner's let-go off a ladder or vine's bottom rung. `RouteFeed` passes it to the motor, and `RouteMotor` follows it (no jump, centred) under the policy's `maxDrop` / water landing rule; the motor refuses it with `route_drop_not_off_climbable` when the source is no longer climbable, which `Following` counts as a blame on the edge.
+
+MotorStatus contract the live side must keep: `id` = the running order's id (a mismatch fails the walk `refused` / `motor_lost_order`); for routes `nextIndex` = RouteMotor's index (1-based, the point it heads for; the failing edge is points[nextIndex-1..nextIndex]).

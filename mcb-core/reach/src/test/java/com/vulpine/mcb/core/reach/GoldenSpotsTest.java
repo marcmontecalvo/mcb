@@ -1,0 +1,238 @@
+package com.vulpine.mcb.core.reach;
+
+import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.world.BlockState;
+import com.vulpine.mcb.core.world.Cell;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.TreeMap;
+import org.junit.jupiter.api.Test;
+
+/**
+ * CompanionBody.stances as recorded in golden/reach/stances.json.gz against Spots.find: the ranked
+ * list, the walk costs, each spot's soundness and cover count. Differences are named and pinned;
+ * each pinned case is checked to have its reason before it is accepted.
+ */
+class GoldenSpotsTest {
+    private static final String STONE = GoldenSpotCases.STONE;
+
+    @Test
+    void stancesAgainstTheRecordedPython() {
+        var file = GoldenReach.file("reach/stances.json.gz");
+        var worlds = GoldenSpotCases.worlds(file, false);
+        var air = GoldenSpotCases.worlds(file, true);
+        var cases = GoldenReach.cases(file);
+        var tally = new GoldenReach.Tally("stances", cases.size());
+        for (int i = 0; i < cases.size(); i++) {
+            var c = cases.get(i);
+            var run = new Run(c, worlds.get((String) c.get("world")), air.get((String) c.get("world")));
+            String category = run.category();
+            run.compareWalk(tally, i);
+            if (category != null) {
+                tally.differ(category, i, c.get("source") + " placing=" + run.place + " target=" + run.plain.state(run.target) + " " + run.diff());
+                continue;
+            }
+            run.compareFields(tally, i);
+        }
+        System.out.println("stances agreement " + (cases.size() - tally.differing()) + "/" + cases.size());
+        GoldenSpotCases.expect(tally, pinned());
+    }
+
+    private static Map<String, Set<Integer>> pinned() {
+        // each category's reason is checked per case in Run.category / compareWalk / compareFields; the ids are the recording's
+        var out = new TreeMap<String, Set<Integer>>();
+        out.put("executor_sight_rule", Set.of(0, 1, 5, 15, 24, 25, 30, 35, 40, 45, 50, 59, 64, 69, 74, 79, 84, 93, 98, 103, 108, 113, 118));
+        out.put("none_target_is_air_to_place_and_solid_to_walk", Set.of(6));
+        out.put("sound_at_the_reach_limit", Set.of(100));
+        out.put("stands_inside_a_scaffolding_tower", Set.of(123, 124));
+        out.put("stands_inside_a_scaffolding_tower+executor_sight_rule", Set.of(16));
+        out.put("walk_through_a_scaffolding_tower", Set.of(16, 17, 123, 124));
+        return out;
+    }
+
+    /** One recorded case asked of Java in its two readings of the world. */
+    private static final class Run {
+        final Map<String, Object> c;
+        final Cell target;
+        final double reach;
+        final boolean place;
+        final ReachWorld plain;
+        /**
+         * Python's {@code interacts} rays at any cell, air included, where the executor has no block to use. A
+         * non-place case whose target is not a block is asked with stone there so the ranking is still compared.
+         */
+        final boolean stoneTarget;
+        final ReachWorld strict, asAir;
+        final SpotRequest request;
+        final List<Cell> python;
+        final List<Spot> javaSpots;
+        final List<Cell> java, javaAir;
+
+        @SuppressWarnings("unchecked")
+        Run(Map<String, Object> c, ReachWorld strictWorld, ReachWorld airWorld) {
+            this.c = c;
+            this.target = GoldenReach.cell(c.get("target"));
+            this.reach = ((Number) c.get("reach")).doubleValue();
+            this.plain = strictWorld;
+            Goal.Reach goal = GoldenSpotCases.goal(c, target);
+            this.place = goal.purpose() == Goal.Purpose.PLACE;
+            String state = strictWorld.state(target);
+            this.stoneTarget = !place && (state == null || BlockState.isAir(state) || strictWorld.blocks().liquid(state));
+            this.strict = stoneTarget ? strictWorld.with(Map.of(target, STONE)) : strictWorld;
+            this.asAir = stoneTarget ? airWorld.with(Map.of(target, STONE)) : airWorld;
+            var cover = new TreeMap<Cell, String>();
+            for (Object o : (List<Object>) c.get("stance_cover")) {
+                var row = (List<Object>) o;
+                cover.put(GoldenReach.cell(row.get(0)), row.get(2) == null ? STONE : (String) row.get(2));
+            }
+            this.request = new SpotRequest(goal, GoldenSpotCases.here(c.get("position")), Set.of(), Set.of(),
+                GoldenReach.cellSet(c.get("required_support")), cover, ((Number) c.get("max_drop")).intValue());
+            this.python = GoldenSpotCases.cellList(c.get("stances"));
+            this.javaSpots = new Spots(strict, reach).find(request);
+            this.java = stands(javaSpots);
+            this.javaAir = stands(new Spots(asAir, reach).find(request));
+        }
+
+        List<Cell> stands(List<Spot> spots) {
+            var out = new ArrayList<Cell>();
+            // the stone put in an empty target is a floor Python's air never gave
+            for (Spot s : spots) if (!(stoneTarget && s.stand().equals(target.offset(0, 1, 0)))) out.add(s.stand());
+            return out;
+        }
+
+        /** null when the lists agree; otherwise the named reason, or "stances_differ" when nothing explains it. */
+        String category() {
+            if (python.equals(java)) return null;
+            if (python.equals(javaAir)) return "unlisted_cells_are_unknown";
+            // python's recording lists an empty target as a None entry: air to place into, yet no floor and no
+            // passage to its walk (the walk matches in the strict world); Java's air world walks through it, so only
+            // the order among equal-looking stands moves, never the set
+            if (place && plain.state(target) == null && Set.copyOf(python).equals(Set.copyOf(javaAir))) {
+                return "none_target_is_air_to_place_and_solid_to_walk";
+            }
+            String viaStrict = explain(java);
+            if (viaStrict != null) return viaStrict;
+            String viaAir = explain(javaAir);
+            if (viaAir != null) return "unlisted_cells_are_unknown+" + viaAir;
+            return "stances_differ";
+        }
+
+        /**
+         * Names why every stand only one side lists differs, or null when some stand is unexplained or the stands
+         * both list change order. A stand inside a scaffolding tower is one RouteGeometry lets a body stand in (the
+         * recording's tower top is no collision); any other, in a non-place case, is where Python's ray to the
+         * target's centre and the executor's nearest visible point disagree (the interacts.json categories).
+         */
+        String explain(List<Cell> got) {
+            var check = new ReachCheck(strict, reach);
+            var all = new ArrayList<>(python);
+            for (Cell s : got) if (!all.contains(s)) all.add(s);
+            boolean tower = false, sight = false;
+            for (Cell s : all) {
+                boolean inPython = python.contains(s), inJava = got.contains(s);
+                if (inPython == inJava) continue;
+                if (Stands.isScaffolding(plain.state(s))) {
+                    tower = true;
+                    continue;
+                }
+                if (place) return null;
+                // the Python rule as re-expressed must reproduce the recording, and the executor must give the other answer
+                if (PythonInteracts.interacts(plain, s, target, reach) != inPython) return null;
+                if (check.useFrom(ReachCheck.eyeAt(s), target).ok() != inJava) return null;
+                sight = true;
+            }
+            var common = new ArrayList<>(python);
+            common.retainAll(got);
+            var commonJava = new ArrayList<>(got);
+            commonJava.retainAll(python);
+            // a tower moves the walk costs the ranking is built on, so only a tower-free case must keep its order
+            if (!(tower || sight) || (!tower && !common.equals(commonJava))) return null;
+            return tower && sight ? "stands_inside_a_scaffolding_tower+executor_sight_rule" : tower ? "stands_inside_a_scaffolding_tower" : "executor_sight_rule";
+        }
+
+        String diff() {
+            return diff(java) + " | asAir: " + diff(javaAir);
+        }
+
+        private String diff(List<Cell> got) {
+            var missing = new ArrayList<>(python);
+            missing.removeAll(got);
+            var extra = new ArrayList<>(got);
+            extra.removeAll(python);
+            String order = "";
+            if (missing.isEmpty() && extra.isEmpty()) {
+                for (int k = 0; k < python.size(); k++) {
+                    if (!python.get(k).equals(got.get(k))) {
+                        order = " order@" + k + " python=" + python.get(k) + " java=" + got.get(k);
+                        break;
+                    }
+                }
+            }
+            return "missing=" + missing + " extra=" + extra + order;
+        }
+
+        @SuppressWarnings("unchecked")
+        void compareFields(GoldenReach.Tally tally, int i) {
+            var sound = (List<Object>) c.get("sound");
+            var covers = (List<Object>) c.get("covers");
+            for (int k = 0; k < javaSpots.size(); k++) {
+                if (sound.get(k) != null && javaSpots.get(k).sound() != (Boolean) sound.get(k)) {
+                    // a stand at the very end of the reach: an eye 0.15 off the centre decides on a hair, and the two
+                    // click-point searches round it differently. Asked with 0.3 less reach, Java's answer is python's.
+                    var tighter = new Spots(strict, reach - 0.3).find(request);
+                    Cell stand = javaSpots.get(k).stand();
+                    boolean expected = (Boolean) sound.get(k);
+                    boolean agreesWhenTight = tighter.stream().filter(s -> s.stand().equals(stand)).allMatch(s -> s.sound() == expected);
+                    tally.differ(agreesWhenTight ? "sound_at_the_reach_limit" : "sound", i, c.get("source") + " " + stand);
+                    break;
+                }
+            }
+            for (int k = 0; k < javaSpots.size(); k++) {
+                if (javaSpots.get(k).covers() != ((Number) covers.get(k)).intValue()) {
+                    tally.differ("covers", i, c.get("source") + " " + javaSpots.get(k).stand());
+                    break;
+                }
+            }
+        }
+
+        @SuppressWarnings("unchecked")
+        void compareWalk(GoldenReach.Tally tally, int i) {
+            var javaCosts = WalkFlood.costs(plain, request.from(), request.maxDrop(), WalkFlood.LIMIT);
+            var pythonCosts = new HashMap<Cell, Integer>();
+            for (Object o : (List<Object>) c.get("walk")) {
+                var row = (List<Object>) o;
+                pythonCosts.put(GoldenReach.cell(row), ((Number) row.get(3)).intValue());
+            }
+            var seen = new HashMap<Cell, Integer>();
+            javaCosts.forEach((cell, cost) -> {
+                int far = Math.max(Math.abs(cell.x() - target.x()), Math.max(Math.abs(cell.y() - target.y()), Math.abs(cell.z() - target.z())));
+                if (far <= 6) seen.put(cell, cost);
+            });
+            if (seen.equals(pythonCosts)) return;
+            // a cell in or beside a scaffolding column is one RouteGeometry lets a body stand in and climb through,
+            // where python's walk saw no floor; costs elsewhere agree
+            var cells = new HashSet<Cell>(seen.keySet());
+            cells.addAll(pythonCosts.keySet());
+            boolean tower = cells.stream().filter(n -> !Objects.equals(seen.get(n), pythonCosts.get(n)))
+                .allMatch(n -> nearScaffolding(n));
+            tally.differ(tower ? "walk_through_a_scaffolding_tower" : "walk", i, c.get("source") + " " + walkDiff(seen, pythonCosts));
+        }
+
+        private boolean nearScaffolding(Cell n) {
+            for (int dy = -1; dy <= 1; dy++) if (Stands.isScaffolding(plain.state(n.offset(0, dy, 0)))) return true;
+            return false;
+        }
+
+        private static String walkDiff(Map<Cell, Integer> java, Map<Cell, Integer> python) {
+            var out = new ArrayList<String>();
+            for (var e : java.entrySet()) if (!e.getValue().equals(python.get(e.getKey()))) out.add(e.getKey() + " java=" + e.getValue() + " python=" + python.get(e.getKey()));
+            for (var e : python.entrySet()) if (!java.containsKey(e.getKey())) out.add(e.getKey() + " java=null python=" + e.getValue());
+            return out.size() > 6 ? out.subList(0, 6).toString() : out.toString();
+        }
+    }
+}

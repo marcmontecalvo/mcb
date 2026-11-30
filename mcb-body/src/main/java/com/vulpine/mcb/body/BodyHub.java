@@ -66,9 +66,16 @@ public final class BodyHub implements AutoCloseable {
     private volatile List<Map<String, Object>> roster = List.of();
     /** The body id whose arena op the server thread is handling right now: its acknowledgement is that body's alone. */
     private String arenaRequester;
+    /** Jobs several bodies (and players) work on; ticked in {@link #preTick}. */
+    private final ServerJobs jobs;
+    /** Each body's navigator (mcb-core/nav/API.md): job walks and goto ops; ticked in {@link #preTick}. */
+    private final Walks walks = new Walks(this);
+    private static final java.lang.reflect.Type JSON_MAP = new com.google.gson.reflect.TypeToken<Map<String, Object>>() { }.getType();
 
     public BodyHub(MinecraftServer server) throws IOException {
         this.server = server;
+        this.jobs = new ServerJobs(launchId, JobKinds.defaults(), this::jobBody, new LiveWorlds(server),
+                (type, data) -> emitShared(type, "fabric_start", data));
         this.blank = new BodyRuntime(server, this);
         int port = Integer.parseInt(System.getProperty("mclab.bridge_port", "8765"));
         String token = System.getProperty("mclab.bridge_token", "");
@@ -90,6 +97,24 @@ public final class BodyHub implements AutoCloseable {
     String launchId() { return launchId; }
 
     MinecraftServer server() { return server; }
+
+    ServerJobs jobs() { return jobs; }
+
+    Walks walks() { return walks; }
+
+    /** The id of the body this player is, or null for a real player (or anything else). */
+    String bodyIdOf(ServerPlayer player) {
+        for (var body : bodies.all()) if (body.owns(player)) return body.bodyId();
+        return null;
+    }
+
+    /** A held, ready body as a job body. */
+    private com.vulpine.mcb.core.body.Body jobBody(String bodyId) {
+        var engine = bodies.get(bodyId);
+        if (engine == null) throw new IllegalStateException("unknown_body: " + bodyId);
+        if (!engine.ready()) throw new IllegalStateException("body_not_ready: " + bodyId);
+        return engine.liveBody(walks);
+    }
 
     // ---- the HTTP thread
 
@@ -115,6 +140,13 @@ public final class BodyHub implements AutoCloseable {
                 if (path.equals("/events")) {
                     long after = query.containsKey("after") ? Long.parseLong(query.get("after")) : 0;
                     respond(exchange, 200, eventBatch(after, query.get("body")));
+                    return;
+                }
+                if (path.equals("/jobs")) {
+                    String id = query.get("id");
+                    String json = id == null ? jobs.indexJson() : jobs.snapshotJson(id);
+                    if (json == null) respond(exchange, 404, Map.of("error", "unknown_job", "launch_id", launchId));
+                    else respondJson(exchange, 200, json);
                     return;
                 }
             }
@@ -184,7 +216,11 @@ public final class BodyHub implements AutoCloseable {
     }
 
     private static void respond(HttpExchange exchange, int code, Object payload) throws IOException {
-        byte[] data = GSON.toJson(payload).getBytes(StandardCharsets.UTF_8);
+        respondJson(exchange, code, GSON.toJson(payload));
+    }
+
+    private static void respondJson(HttpExchange exchange, int code, String json) throws IOException {
+        byte[] data = json.getBytes(StandardCharsets.UTF_8);
         exchange.getResponseHeaders().set("Content-Type", "application/json");
         exchange.sendResponseHeaders(code, data.length);
         exchange.getResponseBody().write(data);
@@ -250,6 +286,16 @@ public final class BodyHub implements AutoCloseable {
                 reject(request.json(), error);
             }
         }
+        // Jobs tick after the drain and before the bodies' tails. After the drain: a job_cancel or job_leave sent
+        // during the last tick takes effect before the job acts again, and the world changes of the whole last tick
+        // (flushed first) are in every board before it chooses. Before the tails: an op a job starts this tick (a
+        // break, a walk) gets its first step from tickBreak / the motors in this same tick, and an op that settles
+        // in a tail (a break that ends) is seen by the job at the next tick's job step.
+        WorldWatch.flush();
+        jobs.tick(tick);
+        // Navigators after the jobs (a walk a job starts this tick plans now) and before the tails (the motor order
+        // a navigator gives this tick takes its first step in this same tick), as nav/API.md asks: tick, then motors.
+        walks.tick(tick);
         // After the drain, so a request queued during a long tick counts as contact.
         bodies.all().forEach(BodyRuntime::preTickTail);
         if (tick % SWEEP_EVERY == 0) sweep(tick);
@@ -287,6 +333,11 @@ public final class BodyHub implements AutoCloseable {
                     ? request.get("body_id").getAsString() : null;
             try { arena.handle(op, request, sequence); }
             finally { arenaRequester = null; }
+            return;
+        }
+        if (inbound.admin() && ServerJobs.handles(op)) {
+            // Jobs belong to no one body: they name theirs in the request and answer by sequence.
+            jobs.handle(op, GSON.fromJson(request, JSON_MAP), sequence);
             return;
         }
         if (inbound.admin() && op.equals("spawn")) {
@@ -455,6 +506,9 @@ public final class BodyHub implements AutoCloseable {
 
     @Override public void close() {
         active = null;
+        jobs.close();
+        walks.close();
+        WorldWatch.clear();
         bodies.all().forEach(BodyRuntime::close);
         blank.close();
         http.stop(0);

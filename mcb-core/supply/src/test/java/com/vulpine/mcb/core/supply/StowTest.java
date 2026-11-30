@@ -1,0 +1,188 @@
+package com.vulpine.mcb.core.supply;
+
+import static com.vulpine.mcb.core.supply.Rig.ANDESITE;
+import static com.vulpine.mcb.core.supply.Rig.MID;
+import static com.vulpine.mcb.core.supply.Rig.NEAR;
+import static com.vulpine.mcb.core.supply.Rig.PLANKS;
+import static com.vulpine.mcb.core.supply.Rig.map;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.vulpine.mcb.core.body.Action;
+import com.vulpine.mcb.core.job.Task.Status;
+import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+class StowTest {
+    private static final String PICKAXE = "minecraft:iron_pickaxe";
+    private static final String BREAD = "minecraft:bread";
+    private static final String COBBLE = "minecraft:cobblestone";
+
+    private Rig rig;
+    private Seen a;
+    private Ticker clock;
+
+    @BeforeEach
+    void setUp() {
+        rig = new Rig();
+        a = rig.body("a");
+        clock = rig.ticker();
+    }
+
+    @Test
+    void depositsJunkAndKeepsToolsFoodScaffoldingAndWhatTheJobNeeds() {
+        rig.known(NEAR);
+        a.give(ANDESITE, 200).give("minecraft:glass", 5).give(PICKAXE, 1).give(BREAD, 8)
+            .give(Items.SCAFFOLDING, 10).give(PLANKS, 20);
+        rig.ledger.setNeed(map(PLANKS, 20));
+        Stow s = rig.ledger.stow(a);
+
+        assertEquals(Status.DONE, clock.run(s));
+
+        assertEquals(map(ANDESITE, 200, "minecraft:glass", 5), s.stowed());
+        assertEquals(200, rig.count(NEAR, ANDESITE));
+        assertEquals(0, a.count(ANDESITE));
+        assertEquals(1, a.count(PICKAXE));
+        assertEquals(8, a.count(BREAD));
+        assertEquals(10, a.count(Items.SCAFFOLDING));
+        assertEquals(20, a.count(PLANKS));
+        assertEquals(200, rig.ledger.container(NEAR).orElseThrow().contents().get(ANDESITE));
+        assertTrue(rig.ledger.claims().keysOf("a", clock.tick()).isEmpty());
+    }
+
+    @Test
+    void dirtGoesOnlyWhenScaffoldingIsCarried() {
+        rig.known(NEAR);
+        a.give(Items.DIRT, 50);
+        assertEquals(Status.DONE, clock.run(rig.ledger.stow(a)));
+        assertEquals(50, a.count(Items.DIRT));
+        assertTrue(a.calls().isEmpty());
+
+        a.give(Items.SCAFFOLDING, 10);
+        Stow s = rig.ledger.stow(a);
+        assertEquals(Status.DONE, clock.run(s));
+        assertEquals(0, a.count(Items.DIRT));
+        assertEquals(50, rig.count(NEAR, Items.DIRT));
+        assertEquals(map(Items.DIRT, 50), s.stowed());
+    }
+
+    @Test
+    void movesOnToTheNextChestWhenOneIsFull() {
+        rig.known(NEAR);
+        rig.known(MID);
+        rig.put(NEAR, COBBLE, 64 * 27); // filled behind the ledger's back
+        a.give(ANDESITE, 100);
+        Stow s = rig.ledger.stow(a);
+
+        assertEquals(Status.DONE, clock.run(s));
+
+        assertEquals(List.of("DEPOSIT@" + NEAR.text(), "PEEK@" + NEAR.text(), "DEPOSIT@" + MID.text()), a.ops());
+        assertEquals(100, rig.count(MID, ANDESITE));
+        assertEquals(map(ANDESITE, 100), s.stowed());
+        assertEquals(64 * 27, rig.ledger.container(NEAR).orElseThrow().contents().get(COBBLE));
+    }
+
+    @Test
+    void prefersTheNearestChestThatHasRoomForAllOfIt() {
+        rig.known(NEAR, COBBLE, 64 * 24); // 3 free slots
+        rig.known(MID);
+        a.give(ANDESITE, 64 * 5);
+
+        assertEquals(Status.DONE, clock.run(rig.ledger.stow(a)));
+
+        assertEquals(List.of("DEPOSIT@" + MID.text()), a.ops());
+    }
+
+    @Test
+    void whenNoChestHasRoomForAllItFillsWhatItCanAndEndsDone() {
+        rig.known(NEAR, COBBLE, 64 * 24); // 3 free slots
+        rig.known(MID, COBBLE, 64 * 26); // 1 free slot
+        a.give(ANDESITE, 64 * 5);
+        Stow s = rig.ledger.stow(a);
+
+        assertEquals(Status.DONE, clock.run(s));
+
+        assertEquals(64 * 4, s.stowed().get(ANDESITE));
+        assertEquals(64, a.count(ANDESITE));
+    }
+
+    /** One chest, room for 3 of the 5 slots the body carries: it takes 3, the body keeps 2, nothing loops. */
+    @Test
+    void aChestWithRoomForOnlyPartOfTheLoadTakesThatPart() {
+        rig.known(NEAR, COBBLE, 64 * 24); // 3 free slots
+        a.give(ANDESITE, 64 * 5).give(PICKAXE, 1);
+        Stow s = rig.ledger.stow(a);
+
+        assertEquals(Status.DONE, clock.run(s));
+
+        assertEquals(map(ANDESITE, 64 * 3), s.stowed());
+        assertEquals(64 * 3, rig.count(NEAR, ANDESITE));
+        assertEquals(64 * 2, a.count(ANDESITE));
+        assertEquals(1, a.count(PICKAXE));
+        assertEquals(List.of("DEPOSIT@" + NEAR.text()), a.ops());
+        assertTrue(a.calls("container").stream().allMatch(c -> c.result().status() == Action.Status.DONE));
+        assertEquals(64 * 3, rig.ledger.container(NEAR).orElseThrow().contents().get(ANDESITE));
+        assertTrue(rig.ledger.claims().keysOf("a", clock.tick()).isEmpty());
+    }
+
+    /** The same, but the ledger thought the chest was empty: the refusal is peeked and the part that fits goes in. */
+    @Test
+    void aStaleChestThatTakesOnlyPartOfTheLoadStillGetsThatPart() {
+        rig.known(NEAR);
+        rig.put(NEAR, COBBLE, 64 * 24); // filled behind the ledger's back: 3 slots left
+        a.give(ANDESITE, 64 * 5);
+        Stow s = rig.ledger.stow(a);
+
+        assertEquals(Status.DONE, clock.run(s));
+
+        assertEquals(map(ANDESITE, 64 * 3), s.stowed());
+        assertEquals(64 * 3, rig.count(NEAR, ANDESITE));
+        assertEquals(64 * 2, a.count(ANDESITE));
+    }
+
+    @Test
+    void aChestThatIsGoneIsForgottenAndTheNextOneUsed() {
+        rig.known(NEAR);
+        rig.known(MID);
+        rig.remove(NEAR);
+        a.give(ANDESITE, 10);
+
+        assertEquals(Status.DONE, clock.run(rig.ledger.stow(a)));
+
+        assertEquals(10, rig.count(MID, ANDESITE));
+        assertTrue(rig.ledger.container(NEAR).isEmpty());
+    }
+
+    @Test
+    void nothingToStowOrNowhereToPutItEndsDoneAtOnce() {
+        a.give(PICKAXE, 1);
+        Stow none = rig.ledger.stow(a);
+        assertEquals(Status.DONE, none.tick(0));
+        assertTrue(none.stowed().isEmpty());
+        assertEquals("", none.reason());
+
+        a.give(ANDESITE, 10);
+        Stow nowhere = rig.ledger.stow(a);
+        assertEquals(Status.DONE, nowhere.tick(1));
+        assertTrue(nowhere.stowed().isEmpty());
+        assertTrue(a.calls().isEmpty());
+        assertEquals(Status.DONE, nowhere.tick(2));
+    }
+
+    @Test
+    void cancelFailsARunningStowAndStaysFailed() {
+        rig.known(MID);
+        a.give(ANDESITE, 10);
+        Stow s = rig.ledger.stow(a);
+        assertEquals(Status.RUNNING, s.tick(0));
+
+        s.cancel();
+
+        assertEquals(Status.FAILED, s.tick(1));
+        assertEquals("cancelled", s.reason());
+        s.cancel();
+        assertEquals("cancelled", s.reason());
+        assertEquals(10, a.count(ANDESITE));
+    }
+}

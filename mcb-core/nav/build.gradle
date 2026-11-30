@@ -1,0 +1,7 @@
+dependencies {
+    api project(':base')
+    api project(':route')
+    api project(':reach')
+    testImplementation project(':sim')
+    testImplementation testFixtures(project(':reach'))
+}

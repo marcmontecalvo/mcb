@@ -1,0 +1,83 @@
+package com.vulpine.mcb.core.nav;
+
+import com.vulpine.mcb.body.RouteGeometry;
+import com.vulpine.mcb.body.RouteMotor;
+import com.vulpine.mcb.body.RoutePlanner.Node;
+import com.vulpine.mcb.core.body.Pose;
+import java.util.Comparator;
+import java.util.LinkedHashSet;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * The node the planner starts from: the stance the body really rests on, not just the cell
+ * under its centre. Each rule below exists because a run stood in that spot and every plan from
+ * the naive start was refused ("unreachable, 0 expanded") until the build stalled.
+ */
+final class StartNode {
+    /** Half the body width less a hair, so a hitbox edge exactly on a block line touches one column. */
+    private static final double REACH = 0.3 - 1e-6;
+
+    private StartNode() { }
+
+    static Node of(Pose pose, Vitals vitals, RouteGeometry g) {
+        Node node = stance(pose, g);
+        if (standable(g, node)) return node;
+        int cx = (int) Math.floor(pose.x()), cz = (int) Math.floor(pose.z());
+        Node feet = new Node(cx, Math.floor(pose.y()), cz);
+        // Inside a ladder or scaffolding column the planner climbs from the feet cell; the water
+        // surface a block lower would put the start inside the column's floor.
+        if (g.climbable(point(feet))) return feet;
+        // Only when no block holds the body: a body on a pond rim with its centre over the water
+        // already returned the rim column above. The planner lifts a wet start itself.
+        if (vitals.inWater()) return feet;
+        return node;
+    }
+
+    private static Node stance(Pose pose, RouteGeometry g) {
+        // Quarter-pixel heights: lily pads (3/32), carpet and slabs rest off the half-block lattice,
+        // and rounding to the block left the start with no floor (trapped on a lily pad).
+        double h = Math.rint(pose.y() * 64) / 64;
+        int cx = (int) Math.floor(pose.x()), cz = (int) Math.floor(pose.z());
+        Node centre = new Node(cx, h, cz);
+        if (standable(g, centre)) return centre;
+
+        Set<Node> touched = new LinkedHashSet<>();
+        for (double ox : new double[] {-REACH, REACH}) {
+            for (double oz : new double[] {-REACH, REACH}) {
+                touched.add(new Node((int) Math.floor(pose.x() + ox), h, (int) Math.floor(pose.z() + oz)));
+            }
+        }
+        touched.remove(centre);
+        Optional<Node> rested = nearest(pose, g, touched, 0);
+        if (rested.isPresent()) return rested.get();
+
+        // A stair's low step is not a stance (its high half is in the body's column): plan from the
+        // stair top, half a block up, a plain step.
+        Node top = new Node(cx, h + 0.5, cz);
+        if (standable(g, top)) return top;
+        // Feet on a neighbour's low step with the centre over a stair's high half: the stance is
+        // half a block down.
+        Node low = new Node(cx, h - 0.5, cz);
+        if (standable(g, low)) return low;
+        // A sliver of a neighbouring stair's low step whose high half fills that column.
+        return nearest(pose, g, touched, 0.5).orElse(centre);
+    }
+
+    /** The standable column among {@code columns} (raised by {@code lift}) nearest the feet, ties by x then z. */
+    private static Optional<Node> nearest(Pose pose, RouteGeometry g, Set<Node> columns, double lift) {
+        return columns.stream()
+            .map(c -> new Node(c.x(), c.y() + lift, c.z()))
+            .filter(c -> standable(g, c))
+            .min(Comparator.comparingDouble((Node c) -> Math.hypot(c.x() + 0.5 - pose.x(), c.z() + 0.5 - pose.z()))
+                .thenComparingInt(Node::x).thenComparingInt(Node::z));
+    }
+
+    private static boolean standable(RouteGeometry g, Node n) {
+        return g.standable(point(n));
+    }
+
+    private static RouteMotor.Point point(Node n) {
+        return new RouteMotor.Point(n.x(), n.y(), n.z());
+    }
+}

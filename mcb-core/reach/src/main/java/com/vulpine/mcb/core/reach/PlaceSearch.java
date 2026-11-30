@@ -1,0 +1,210 @@
+package com.vulpine.mcb.core.reach;
+
+import com.vulpine.mcb.core.world.BlockState;
+import com.vulpine.mcb.core.world.Cell;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * BodyBuild.place's search, without the player: which block to click, on which face, at which
+ * point, so that the item puts {@code state} into the target. The order (neighbours in
+ * {@link #PLACE_ORDER}, hit points centre first) is the executor's, so the click reach predicts is
+ * the click the executor makes.
+ */
+final class PlaceSearch {
+    private static final List<Face> PLACE_ORDER = List.of(Face.DOWN, Face.NORTH, Face.EAST, Face.SOUTH, Face.WEST, Face.UP);
+    private static final List<Face> SIDES = List.of(Face.NORTH, Face.SOUTH, Face.EAST, Face.WEST);
+    private static final List<Face> HORIZONTAL = List.of(Face.NORTH, Face.EAST, Face.SOUTH, Face.WEST);
+    private static final String SCAFFOLDING = "minecraft:scaffolding";
+    private static final String AIR = "minecraft:air";
+    /** ScaffoldingBlockItem walks at most this many cells sideways along a run. */
+    private static final int SCAFFOLD_SIDEWAYS = 7;
+
+    /** A block to click and the faces of it to click on. */
+    private record Source(Cell cell, List<Face> faces) {}
+
+    /** What a scan of the sources found. */
+    private record Scan(Click click, int inReach, int visible, boolean unknown) {}
+
+    /** Does a click on this face of this source, at this point, put the state into the target? */
+    @FunctionalInterface
+    private interface Accept {
+        boolean test(Source source, Face face, Vec hit, boolean sneak);
+    }
+
+    private final ReachWorld world;
+    private final double reach;
+
+    PlaceSearch(ReachWorld world, double reach) {
+        this.world = world;
+        this.reach = reach;
+    }
+
+    Verdict run(Vec eye, Cell target, String state, Set<Cell> allowed) {
+        String occupant = world.state(target);
+        if (occupant == null) return Verdict.no("unknown");
+        BlockState wanted = BlockState.parse(state);
+        if (isDoubleSlab(wanted)) return doubleSlab(eye, target, wanted, occupant, allowed);
+        if (!world.blocks().replaceable(occupant)) return Verdict.no("occupied");
+        if (world.blocks().item(state) == null) return Verdict.no("unplaceable");
+        boolean scaffolding = wanted.name().equals(SCAFFOLDING);
+        // BodyBuild punches out a dry, instantly broken occupant (grass, flowers) first: it hides nothing.
+        ReachWorld sight = world.blocks().sweptOnPlace(occupant) ? world.with(Map.of(target, AIR)) : world;
+        boolean[] unknown = {false};
+        List<Source> sources = sources(sight, target, scaffolding, allowed, unknown);
+        if (sources.isEmpty()) return Verdict.no(unknown[0] ? "unknown" : "no_support_face");
+        switch (Attach.fits(sight, target, state)) {
+            case NO -> { return Verdict.no("unplaceable"); }
+            case UNKNOWN -> { return Verdict.no("unknown"); }
+            case OK -> { }
+        }
+        // ScaffoldingBlockItem reads the sneak key: only a click that is not sneaking climbs a column
+        boolean[] sneaks = scaffolding ? new boolean[] {true, false} : new boolean[] {true};
+        Scan scan = scan(sight, eye, scaffolding, sources, sneaks, (source, face, hit, sneak) ->
+            lands(sight, source, face, sneak, scaffolding, target) && ClickRules.makes(state, face, hit.y() - target.y()));
+        return outcome(scan, unknown[0]);
+    }
+
+    private static Verdict outcome(Scan scan, boolean sourceUnknown) {
+        if (scan.click() != null) return Verdict.placed(scan.click());
+        // a ray that had to cross an unloaded cell might have been the one that works: say so rather than refuse
+        if (scan.unknown() || sourceUnknown) return Verdict.no("unknown");
+        if (scan.visible() > 0) return Verdict.no("state_unreachable");
+        return Verdict.no(scan.inReach() == 0 ? "out_of_reach" : "no_line_of_sight");
+    }
+
+    /**
+     * A neighbour is clickable when it is not replaceable and has collision; scaffolding has none
+     * from the side yet is clicked like any block. For scaffolding the column below and the runs
+     * beside the cell are sources too (a body on a tower sees only their top or side).
+     */
+    private List<Source> sources(ReachWorld sight, Cell target, boolean scaffolding, Set<Cell> allowed, boolean[] unknown) {
+        var out = new ArrayList<Source>();
+        for (Face d : PLACE_ORDER) {
+            Cell n = d.step(target);
+            if (!allowed.isEmpty() && !allowed.contains(n)) continue;
+            String s = sight.state(n);
+            if (s == null) { unknown[0] = true; continue; }
+            if (world.blocks().replaceable(s)) continue;
+            if (sight.shapes().collision(s).isEmpty() && !isScaffolding(s)) continue;
+            out.add(new Source(n, List.of(d.opposite())));
+        }
+        if (!scaffolding) return out;
+        // A column of scaffolding is extended by clicking its side: the top is above a body beside a tall column
+        for (Cell c = target.offset(0, -1, 0); isScaffolding(sight.state(c)); c = c.offset(0, -1, 0)) out.add(new Source(c, SIDES));
+        // A bridge: the top of a run beside the cell, clicked with the heading toward the cell, puts the block past the run
+        for (Face d : HORIZONTAL) {
+            int run = 0;
+            while (run < SCAFFOLD_SIDEWAYS && isScaffolding(sight.state(offset(target, d, run + 1)))) run++;
+            for (int k = 1; k <= run; k++) out.add(new Source(offset(target, d, k), List.of(Face.UP)));
+        }
+        return out;
+    }
+
+    private static Cell offset(Cell c, Face d, int k) {
+        return c.offset(d.dx * k, d.dy * k, d.dz * k);
+    }
+
+    private static boolean isScaffolding(String state) {
+        return state != null && BlockState.name(state).equals(SCAFFOLDING);
+    }
+
+    /** BodyBuild.hits and the item test: the first click, in executor order, that {@code accepts}. */
+    private Scan scan(ReachWorld sight, Vec eye, boolean holding, List<Source> sources, boolean[] sneaks, Accept accepts) {
+        int inReach = 0, visible = 0;
+        boolean unknown = false;
+        for (Source source : sources) {
+            var outline = sight.outline(source.cell(), holding);
+            for (Face face : source.faces()) {
+                for (Vec point : Sight.facePoints(source.cell(), face, outline)) {
+                    if (eye.distance(point) > reach) continue;
+                    inReach++;
+                    Sight.Clip clip = Sight.clip(sight, holding, eye, Sight.beyond(eye, point));
+                    unknown |= clip.unknown();
+                    Sight.Hit hit = clip.hit();
+                    if (hit == null || !hit.cell().equals(source.cell()) || hit.face() != face) continue;
+                    if (eye.distance(hit.point()) > reach) continue;
+                    visible++;
+                    for (boolean sneak : sneaks) {
+                        if (accepts.test(source, face, hit.point(), sneak)) {
+                            return new Scan(new Click(source.cell(), face, hit.point(), sneak), inReach, visible, unknown);
+                        }
+                    }
+                }
+            }
+        }
+        return new Scan(null, inReach, visible, unknown);
+    }
+
+    /**
+     * Which cell the item fills for this click: the one beside the clicked face. The scaffolding
+     * item moves it: a click on scaffolding goes to the first free cell along the clicked face
+     * when sneaking, and when not, up the column (a side click) or along the run in the heading's
+     * direction (a top click). The cardinal yaws make every heading, so any of them counts.
+     */
+    private boolean lands(ReachWorld sight, Source source, Face face, boolean sneak, boolean scaffolding, Cell target) {
+        boolean onScaffold = isScaffolding(sight.state(source.cell()));
+        Cell start = scaffolding && onScaffold ? source.cell() : face.step(source.cell());
+        if (!scaffolding || !isScaffolding(sight.state(start))) return start.equals(target);
+        if (sneak) return walk(sight, start, face, target);
+        if (face != Face.UP) return walk(sight, start, Face.UP, target);
+        for (Face heading : HORIZONTAL) if (walk(sight, start, heading, target)) return true;
+        return false;
+    }
+
+    /** ScaffoldingBlockItem.updatePlacementContext: from a scaffolding block along {@code dir} to the first cell that is not one. */
+    private boolean walk(ReachWorld sight, Cell from, Face dir, Cell target) {
+        int sideways = 0;
+        Cell at = dir.step(from);
+        for (int steps = 0; sideways < SCAFFOLD_SIDEWAYS && steps < 512; steps++) {
+            String s = sight.state(at);
+            if (s == null) return false;
+            if (!isScaffolding(s)) return world.blocks().replaceable(s) && at.equals(target);
+            if (dir.horizontal()) sideways++;
+            at = dir.step(at);
+        }
+        return false;
+    }
+
+    // ---- double slab
+
+    private static boolean isDoubleSlab(BlockState wanted) {
+        return wanted.name().endsWith("_slab") && "double".equals(wanted.property("type"));
+    }
+
+    /**
+     * A double slab is two uses: a half slab (bottom if it can go in, else top), then a second
+     * slab clicked onto the open half of the first: its own {@code canBeReplaced}. Only a click on
+     * the half's flat face counts (its top for a bottom half), as BodyBuild's single source says.
+     */
+    private Verdict doubleSlab(Vec eye, Cell target, BlockState wanted, String occupant, Set<Cell> allowed) {
+        BlockState there = BlockState.parse(occupant);
+        if (there.name().equals(wanted.name())) {
+            String type = there.property("type");
+            if (type == null || type.equals("double")) return Verdict.no("occupied");
+            return secondUse(eye, target, wanted, type);
+        }
+        if (!world.blocks().replaceable(occupant)) return Verdict.no("occupied");
+        Verdict first = null;
+        for (String type : List.of("bottom", "top")) {
+            Verdict half = run(eye, target, wanted.with("type", type).toString(), allowed);
+            if (!half.ok()) {
+                if (first == null) first = half;
+                continue;
+            }
+            Verdict second = secondUse(eye, target, wanted, type);
+            return second.ok() ? half : second;
+        }
+        return first;
+    }
+
+    private Verdict secondUse(Vec eye, Cell target, BlockState wanted, String type) {
+        // the half is not in the world yet when this is a prediction
+        ReachWorld sight = world.with(Map.of(target, wanted.with("type", type).toString()));
+        Face flat = type.equals("bottom") ? Face.UP : Face.DOWN;
+        Scan scan = scan(sight, eye, false, List.of(new Source(target, List.of(flat))), new boolean[] {true}, (s, f, h, k) -> true);
+        return outcome(scan, false);
+    }
+}

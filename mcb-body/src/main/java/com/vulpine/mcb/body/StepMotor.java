@@ -2,6 +2,7 @@ package com.vulpine.mcb.body;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.vulpine.mcb.core.nav.TerrainBlocks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerPlayer;
@@ -21,8 +22,6 @@ import java.util.Set;
 
 /** Executes a bounded planned edit through normal inputs; Python confirms stock/geometry. */
 final class StepMotor {
-    // Must match terrain_steps.WIDE_EXCAVATABLE (tests/test_planner_core.py checks).
-    // Python decides which blocks a plan may cut; this is the body-side allowlist.
     /** Non-colliding ground cover the body clears by hand when it blocks the edit ray. */
     private static final Set<String> COVER = Set.of("minecraft:short_grass","minecraft:tall_grass",
             "minecraft:fern","minecraft:large_fern","minecraft:dead_bush","minecraft:vine",
@@ -34,82 +33,12 @@ final class StepMotor {
             "minecraft:orange_tulip","minecraft:white_tulip","minecraft:pink_tulip","minecraft:oxeye_daisy",
             "minecraft:cornflower","minecraft:lily_of_the_valley","minecraft:lilac","minecraft:rose_bush",
             "minecraft:peony","minecraft:sunflower","minecraft:sweet_berry_bush");
-    private static final Map<String,String> TOOLS = Map.ofEntries(
-            Map.entry("minecraft:oak_planks","minecraft:iron_axe"),
-            Map.entry("minecraft:spruce_planks","minecraft:iron_axe"),
-            Map.entry("minecraft:birch_planks","minecraft:iron_axe"),
-            Map.entry("minecraft:jungle_planks","minecraft:iron_axe"),
-            Map.entry("minecraft:acacia_planks","minecraft:iron_axe"),
-            Map.entry("minecraft:dark_oak_planks","minecraft:iron_axe"),
-            Map.entry("minecraft:mangrove_planks","minecraft:iron_axe"),
-            Map.entry("minecraft:cherry_planks","minecraft:iron_axe"),
-            Map.entry("minecraft:stripped_oak_log","minecraft:iron_axe"),
-            Map.entry("minecraft:stripped_spruce_log","minecraft:iron_axe"),
-            Map.entry("minecraft:stripped_birch_log","minecraft:iron_axe"),
-            Map.entry("minecraft:stripped_jungle_log","minecraft:iron_axe"),
-            Map.entry("minecraft:stripped_acacia_log","minecraft:iron_axe"),
-            Map.entry("minecraft:stripped_dark_oak_log","minecraft:iron_axe"),
-            Map.entry("minecraft:stripped_mangrove_log","minecraft:iron_axe"),
-            Map.entry("minecraft:stripped_cherry_log","minecraft:iron_axe"),
-            Map.entry("minecraft:stone_bricks","minecraft:iron_pickaxe"),
-            Map.entry("minecraft:acacia_leaves","minecraft:iron_axe"),
-            Map.entry("minecraft:acacia_log","minecraft:iron_axe"),
-            Map.entry("minecraft:andesite","minecraft:iron_pickaxe"),
-            Map.entry("minecraft:azalea_leaves","minecraft:iron_axe"),
-            Map.entry("minecraft:birch_leaves","minecraft:iron_axe"),
-            Map.entry("minecraft:birch_log","minecraft:iron_axe"),
-            Map.entry("minecraft:black_terracotta","minecraft:iron_pickaxe"),
-            Map.entry("minecraft:blue_terracotta","minecraft:iron_pickaxe"),
-            Map.entry("minecraft:brown_terracotta","minecraft:iron_pickaxe"),
-            Map.entry("minecraft:calcite","minecraft:iron_pickaxe"),
-            Map.entry("minecraft:cherry_leaves","minecraft:iron_axe"),
-            Map.entry("minecraft:cherry_log","minecraft:iron_axe"),
-            Map.entry("minecraft:clay","minecraft:iron_shovel"),
-            Map.entry("minecraft:coal_ore","minecraft:iron_pickaxe"),
-            Map.entry("minecraft:coarse_dirt","minecraft:iron_shovel"),
-            Map.entry("minecraft:cobblestone","minecraft:iron_pickaxe"),
-            Map.entry("minecraft:cyan_terracotta","minecraft:iron_pickaxe"),
-            Map.entry("minecraft:dark_oak_leaves","minecraft:iron_axe"),
-            Map.entry("minecraft:dark_oak_log","minecraft:iron_axe"),
-            Map.entry("minecraft:deepslate","minecraft:iron_pickaxe"),
-            Map.entry("minecraft:diorite","minecraft:iron_pickaxe"),
-            Map.entry("minecraft:dirt","minecraft:iron_shovel"),
-            Map.entry("minecraft:granite","minecraft:iron_pickaxe"),
-            Map.entry("minecraft:grass_block","minecraft:iron_shovel"),
-            Map.entry("minecraft:gravel","minecraft:iron_shovel"),
-            Map.entry("minecraft:gray_terracotta","minecraft:iron_pickaxe"),
-            Map.entry("minecraft:green_terracotta","minecraft:iron_pickaxe"),
-            Map.entry("minecraft:iron_ore","minecraft:iron_pickaxe"),
-            Map.entry("minecraft:jungle_leaves","minecraft:iron_axe"),
-            Map.entry("minecraft:jungle_log","minecraft:iron_axe"),
-            Map.entry("minecraft:light_blue_terracotta","minecraft:iron_pickaxe"),
-            Map.entry("minecraft:light_gray_terracotta","minecraft:iron_pickaxe"),
-            Map.entry("minecraft:lime_terracotta","minecraft:iron_pickaxe"),
-            Map.entry("minecraft:magenta_terracotta","minecraft:iron_pickaxe"),
-            Map.entry("minecraft:mangrove_leaves","minecraft:iron_axe"),
-            Map.entry("minecraft:mangrove_log","minecraft:iron_axe"),
-            Map.entry("minecraft:mud","minecraft:iron_shovel"),
-            Map.entry("minecraft:mycelium","minecraft:iron_shovel"),
-            Map.entry("minecraft:oak_leaves","minecraft:iron_axe"),
-            Map.entry("minecraft:oak_log","minecraft:iron_axe"),
-            Map.entry("minecraft:orange_terracotta","minecraft:iron_pickaxe"),
-            Map.entry("minecraft:pink_terracotta","minecraft:iron_pickaxe"),
-            Map.entry("minecraft:podzol","minecraft:iron_shovel"),
-            Map.entry("minecraft:purple_terracotta","minecraft:iron_pickaxe"),
-            Map.entry("minecraft:red_sand","minecraft:iron_shovel"),
-            Map.entry("minecraft:red_sandstone","minecraft:iron_pickaxe"),
-            Map.entry("minecraft:red_terracotta","minecraft:iron_pickaxe"),
-            Map.entry("minecraft:rooted_dirt","minecraft:iron_shovel"),
-            Map.entry("minecraft:sand","minecraft:iron_shovel"),
-            Map.entry("minecraft:sandstone","minecraft:iron_pickaxe"),
-            Map.entry("minecraft:snow_block","minecraft:iron_shovel"),
-            Map.entry("minecraft:spruce_leaves","minecraft:iron_axe"),
-            Map.entry("minecraft:spruce_log","minecraft:iron_axe"),
-            Map.entry("minecraft:stone","minecraft:iron_pickaxe"),
-            Map.entry("minecraft:terracotta","minecraft:iron_pickaxe"),
-            Map.entry("minecraft:tuff","minecraft:iron_pickaxe"),
-            Map.entry("minecraft:white_terracotta","minecraft:iron_pickaxe"),
-            Map.entry("minecraft:yellow_terracotta","minecraft:iron_pickaxe"));
+    /**
+     * Block -> the iron tool that cuts it, for every block a walk may break. Built from the one list nav plans with
+     * ({@link TerrainBlocks#BREAKABLE}), so the planner never offers a cut this motor refuses; StepMotorTest pins that.
+     */
+    static final Map<String,String> TOOLS = TerrainBlocks.BREAKABLE.stream()
+            .collect(java.util.stream.Collectors.toUnmodifiableMap(b->b,TerrainBlocks::defaultTool));
     private static final Set<String> FALLING = Set.of("minecraft:gravel","minecraft:red_sand","minecraft:sand","minecraft:suspicious_gravel","minecraft:suspicious_sand");
     private record Operation(boolean place, BlockPos point) { }
     private final String id, kind;
@@ -175,60 +104,21 @@ final class StepMotor {
         if (breaks.size()>integer(policy,"break_budget",0,64) || places.size()>integer(policy,"place_budget",0,64)
                 || (breaks.size()>0 && !bool(policy,"allow_break")) || (places.size()>0 && !bool(policy,"allow_place")))
             throw new IllegalArgumentException("native_step_budget");
-        int horizontal = Math.abs(source.getX()-target.getX())+Math.abs(source.getZ()-target.getZ());
-        int rise=target.getY()-source.getY();
         downward = kind.equals("downward");
         scaffoldDrop = kind.equals("scaffold_drop");
-        if (downward) {
-            // Baritone MovementDownward: break the block under the feet and drop one.
-            if (!bool(policy,"allow_break") || horizontal!=0 || rise!=-1 || breaks.size()!=1 || places.size()!=0
-                    || !point(breaks.get(0).getAsJsonArray()).equals(source.below())) throw new IllegalArgumentException("native_downward_plan");
-        } else if (kind.equals("descend")) {
-            // Baritone MovementDescend: clear the lower target's feet, head and the
-            // two cells above (the fourth keeps the +1 ascent edge legal on return).
-            if (horizontal!=1 || rise!=-1 || places.size()!=0 || breaks.size()<1 || breaks.size()>4)
-                throw new IllegalArgumentException("native_descend_plan");
-            for (var value:breaks) {
-                var b=point(value.getAsJsonArray());
-                if (b.getX()!=target.getX() || b.getZ()!=target.getZ() || b.getY()<target.getY() || b.getY()>target.getY()+3)
-                    throw new IllegalArgumentException("native_descend_plan");
-            }
-        } else if (kind.equals("pillar")) {
-            if (!bool(policy,"allow_pillar") || horizontal!=0 || rise!=1 || exit==null || breaks.size()!=0
-                    || places.size()!=1 || !point(places.get(0).getAsJsonArray()).equals(source))
-                throw new IllegalArgumentException("native_pillar_plan");
-        } else if (scaffoldDrop) {
-            // Drop-scaffolding shaft column (ROADMAP B2a): 5-block overhang crane
-            // [(bx,y,bz)..(bx,y+2,bz), (x,y+2,z), (tx,y+2,tz)] plus contiguous vertical
-            // shaft column [(tx,floorY,tz)..(tx,y-1,tz)] dropped from (tx,y+2,tz)'s DOWN face.
-            int crane = RoutePlanner.SCAFFOLD_DROP_CRANE;
-            if (horizontal!=1 || rise!=-1 || breaks.size()!=0
-                    || places.size()<crane+2 || places.size()>crane+RoutePlanner.SCAFFOLD_DROP_MAX)
-                throw new IllegalArgumentException("native_scaffold_drop_plan");
-            int sdx=target.getX()-source.getX(), sdz=target.getZ()-source.getZ();
-            int bx=source.getX()-sdx, bz=source.getZ()-sdz, y=source.getY();
-            BlockPos[] expectedCrane = {
-                    new BlockPos(bx,y,bz), new BlockPos(bx,y+1,bz), new BlockPos(bx,y+2,bz),
-                    new BlockPos(source.getX(),y+2,source.getZ()),
-                    new BlockPos(target.getX(),y+2,target.getZ())
-            };
-            for (int i=0;i<crane;i++) {
-                var p=point(places.get(i).getAsJsonArray());
-                if (!p.equals(expectedCrane[i]) || !scaffoldCells.contains(p))
-                    throw new IllegalArgumentException("native_scaffold_drop_plan");
-            }
-            int depth=places.size()-crane, floorY=y-depth;
-            for (int i=0;i<depth;i++) {
-                var p=point(places.get(crane+i).getAsJsonArray());
-                if (p.getX()!=target.getX() || p.getZ()!=target.getZ() || p.getY()!=floorY+i || !scaffoldCells.contains(p))
-                    throw new IllegalArgumentException("native_scaffold_drop_plan");
-            }
-        } else if (!kind.equals("step") || horizontal!=1 || rise<0 || rise>1
-                || places.size()>integer(policy,"max_support_stack",1,3)) throw new IllegalArgumentException("native_step_shape");
-        var unique=new HashSet<BlockPos>();
-        for (var value:breaks) addOperation(false,point(value.getAsJsonArray()),unique);
-        for (var value:places) addOperation(true,point(value.getAsJsonArray()),unique);
-        if (operations.isEmpty()) throw new IllegalArgumentException("native_step_requires_edits");
+        // One rule for planner and motor: the geometric shape of every kind lives in StepShape. What stays here is
+        // permission (what this walk may break, place and stack).
+        var breakCells=new ArrayList<int[]>(); var placeCells=new ArrayList<int[]>(); var scaffoldList=new ArrayList<int[]>();
+        for (var value:breaks) breakCells.add(cellOf(point(value.getAsJsonArray())));
+        for (var value:places) placeCells.add(cellOf(point(value.getAsJsonArray())));
+        for (var b:scaffoldCells) scaffoldList.add(cellOf(b));
+        String shape=StepShape.refusal(kind,cellOf(source),cellOf(target),breakCells,placeCells,scaffoldList);
+        if (!shape.isEmpty()) throw new IllegalArgumentException(shape);
+        if (downward && !bool(policy,"allow_break")) throw new IllegalArgumentException("native_downward_plan");
+        if (kind.equals("pillar") && (!bool(policy,"allow_pillar") || exit==null)) throw new IllegalArgumentException("native_pillar_plan");
+        if (kind.equals("step") && places.size()>integer(policy,"max_support_stack",1,3)) throw new IllegalArgumentException("native_step_shape");
+        for (var value:breaks) addOperation(false,point(value.getAsJsonArray()));
+        for (var value:places) addOperation(true,point(value.getAsJsonArray()));
         int extraDrop=0;
         if (scaffoldDrop) {
             for (int i=0;i<operations.size();i++) {
@@ -246,12 +136,18 @@ final class StepMotor {
         // Highest cell first so each cut exposes the next and nothing is mined through.
         if (kind.equals("descend")) operations.sort(java.util.Comparator.comparingInt((Operation o)->o.point.getY()).reversed());
     }
-    private void addOperation(boolean place,BlockPos p,Set<BlockPos> unique) {
-        int minY = scaffoldDrop ? source.getY() - RoutePlanner.SCAFFOLD_DROP_MAX : source.getY() - 3;
-        if (!unique.add(p) || protectedPositions.contains(p) || Math.abs(p.getX()-source.getX())>1
-                || Math.abs(p.getZ()-source.getZ())>1 || p.getY()<minY || p.getY()>source.getY()+3
-                || (!place && !downward && p.equals(source.below()))) throw new IllegalArgumentException("native_step_protected_or_bounds");
+    /** Cells the caller protects are never edited; the geometry (bounds, uniqueness) was checked by StepShape. */
+    private void addOperation(boolean place,BlockPos p) {
+        if (protectedPositions.contains(p)) throw new IllegalArgumentException("native_step_protected_or_bounds");
         operations.add(new Operation(place,p));
+    }
+    private static int[] cellOf(BlockPos p) { return new int[]{p.getX(),p.getY(),p.getZ()}; }
+    /** A downward that falls more than the one block it cuts out costs health; true when that would leave too little. */
+    static boolean dropHurts(RouteGeometry geometry,BlockPos source,BlockPos target,FallDamage.Body body) {
+        if(source.getY()-target.getY()<=1) return false;
+        var from=new RouteMotor.Point(target.getX()+.5,source.getY(),target.getZ()+.5);
+        var to=new RouteMotor.Point(target.getX()+.5,target.getY(),target.getZ()+.5);
+        return !FallDamage.leaves(body,geometry.fallDamage(from,to,body));
     }
     private static boolean bool(JsonObject p,String key) {
         var v=p.get(key);
@@ -546,8 +442,12 @@ final class StepMotor {
         Vec3 aim; BlockPos expected=op.point; String face=null; int selected;
         boolean sneak=false, directReplace=false, stackOnScaffold=false;
         if(!op.place) {
-            if(!cube(cell) || !TOOLS.containsKey(cell.get("block"))) return stopInput(tick,"native_cut_not_permitted");
+            // Scaffolding senses as empty collision but is cut like any block of the list.
+            if(!(cube(cell) || scaffolding(cell)) || !TOOLS.containsKey(cell.get("block"))) return stopInput(tick,"native_cut_not_permitted");
             if(downward && !cube(read(reader,target.below()))) return stopInput(tick,"native_downward_landing_changed");
+            // The planner priced this fall under the health it saw; a mob's hit since then may leave too little. The
+            // edge is fine and the walk replans (waiting to heal when it must), so this is the route motor's refusal.
+            if(downward && dropHurts(geometry,source,target,LiveSense.fallBody(p))) return stopInput(tick,"route_drop_hurts");
             for(var direction:List.of(net.minecraft.core.Direction.UP,net.minecraft.core.Direction.NORTH,
                     net.minecraft.core.Direction.SOUTH,net.minecraft.core.Direction.EAST,net.minecraft.core.Direction.WEST)) {
                 var neighbor=read(reader,op.point.relative(direction));

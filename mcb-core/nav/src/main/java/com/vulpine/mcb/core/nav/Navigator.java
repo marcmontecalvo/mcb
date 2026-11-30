@@ -1,0 +1,173 @@
+package com.vulpine.mcb.core.nav;
+
+import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.body.Pose;
+import com.vulpine.mcb.core.world.BlockState;
+import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.WorldChanges;
+import java.util.Map;
+import java.util.Objects;
+
+/**
+ * One body's walk, start to finish, inside the server tick: plan on the live world, follow
+ * through the motors, replan when the motor or the world says so, decide arrival. Call
+ * {@link #tick} once per server tick before the motors tick; forward block changes in the
+ * body's surroundings to {@link #onChange}.
+ */
+public final class Navigator implements WorldChanges {
+    /** Plan -> follow -> plan can all happen in one tick; this only bounds a pathological loop. */
+    private static final int HOPS_PER_TICK = 4;
+
+    private final Env env;
+    private final Planning planning;
+    private final Healing healing;
+    private final Following following;
+    private final Reflex reflex;
+    private Walk walk;
+    private long now;
+
+    /** Over the reach unit: the live adapter mcb-body uses. */
+    public Navigator(String bodyId, NavPorts ports) {
+        this(bodyId, ports, new ReachSurroundings(ports.terrain()));
+    }
+
+    private Navigator(String bodyId, NavPorts ports, ReachSurroundings surroundings) {
+        this(bodyId, ports, surroundings, surroundings);
+    }
+
+    /** Tests give fakes for the reach seams. */
+    Navigator(String bodyId, NavPorts ports, Stances stances, Sight sight) {
+        if (bodyId.isEmpty()) throw new IllegalArgumentException("navigator needs a body id");
+        this.env = new Env(bodyId, Objects.requireNonNull(ports, "ports"), stances, sight);
+        this.healing = new Healing(env);
+        this.planning = new Planning(env, healing);
+        this.following = new Following(env);
+        this.reflex = new Reflex(env);
+    }
+
+    public String bodyId() {
+        return env.bodyId;
+    }
+
+    /** Applies from the next plan on (a running walk replans with it). */
+    public void policy(NavPolicy policy) {
+        env.policy = Objects.requireNonNull(policy, "policy");
+    }
+
+    public NavPolicy policy() {
+        return env.policy;
+    }
+
+    /** Starts a walk; a running one ends FAILED cancelled. The first tick picks the spot and plans. */
+    public GoToAction goTo(Goal goal) {
+        cancel();
+        walk = new Walk(goal);
+        return walk.action;
+    }
+
+    /** Ends the running walk FAILED cancelled and stops the motor; nothing if idle. */
+    public void cancel() {
+        if (busy()) settle(walk, GoToAction.CANCELLED, env.ports.body().pose());
+    }
+
+    /** A walk is RUNNING. */
+    public boolean busy() {
+        return walk != null && walk.running();
+    }
+
+    public void tick(long tick) {
+        now = tick;
+        Walk w = walk;
+        if (w == null || !w.running()) {
+            env.changes.clear();
+            return;
+        }
+        Frame f = new Frame(env, tick);
+        w.observe(f.vitals);
+        if (w.phase == Walk.Phase.START) begin(w, f);
+        if (w.ending == null) run(w, f);
+        env.changes.clear();
+        if (w.ending != null) settle(w, w.ending, f.pose);
+    }
+
+    /** Picks the spots and starts the clocks, or ends the walk where it stands (already there, or nowhere to stand). */
+    private void begin(Walk w, Frame f) {
+        w.startTick = f.tick;
+        if (env.arrived(w.goal, f)) {
+            w.arrive();
+            return;
+        }
+        w.candidates = SpotChoice.candidates(w.goal, f, env);
+        if (w.candidates.isEmpty()) {
+            if (w.goal instanceof Goal.Reach r) w.noSpotWhy = SpotChoice.refusals(env, r, f);
+            w.fail(GoToAction.NO_SPOT);
+            return;
+        }
+        w.clock.start(f.tick, f.pose, f.pose.distanceTo(w.target()));
+        w.phase = Walk.Phase.PLAN;
+    }
+
+    private void run(Walk w, Frame f) {
+        SpotChoice.claim(env, w, f.tick);
+        // Editing or gap-jumping in place, and waiting for a plan, are not "stuck". Waiting for a landing is:
+        // a body that never comes down is a real stall.
+        w.clock.pauseStuck((w.phase == Walk.Phase.PLAN && !w.airborne) || w.kind == Walk.Kind.STEP || w.kind == Walk.Kind.GAP);
+        // Waiting for health is nobody's stall: both clocks stand still until the wait ends.
+        if (w.phase == Walk.Phase.HEAL) w.clock.hold(f.tick);
+        String why = w.clock.update(f.tick, f.pose, f.pose.distanceTo(w.target()));
+        if (!why.isEmpty()) {
+            w.fail(why);
+            return;
+        }
+        if (reflex.check(w, f)) return;
+        for (int hop = 0; hop < HOPS_PER_TICK && w.ending == null; hop++) {
+            w.again = false;
+            switch (w.phase) {
+                case PLAN -> planning.tick(w, f);
+                case FOLLOW -> following.tick(w, f);
+                case REFLEX -> reflex.tick(w);
+                case HEAL -> healing.tick(w, f);
+                case START -> throw new IllegalStateException("walk not started");
+            }
+            if (!w.again) return;
+        }
+    }
+
+    /** Ends the walk: stop what the motor is doing, give the spot back on failure, tell the log. */
+    private void settle(Walk w, String reason, Pose end) {
+        w.ending = reason;
+        if (w.kind != Walk.Kind.NONE) env.ports.motor().cancel(reason.isEmpty() ? "arrived" : reason);
+        if (!reason.isEmpty()) SpotChoice.release(env, w);
+        NavOutcome outcome = w.outcome(end, now);
+        w.action.settle(outcome);
+        // Not "goto_done": that is the body op's reply, and one walk may serve a job rather than the op.
+        env.emit("walk_finished", "ok", outcome.arrived(), "why", reason.isEmpty() ? "arrived" : reason, "detail", outcome.text());
+    }
+
+    /**
+     * Lifts excluded edges the change touches at once; a change next to the route still to walk
+     * is held until the next tick, which cancels the route order and plans again in that tick.
+     */
+    @Override
+    public void onChange(Cell c, String oldState, String newState) {
+        if (walk == null || !walk.running() || doorSwing(oldState, newState)) return;
+        walk.edges.lift(c);
+        env.changes.add(c);
+    }
+
+    /**
+     * A door or gate the motor opened is not a change to the route: facts already read it as an
+     * open passage, and replanning for it would cancel the walk at every door.
+     */
+    private static boolean doorSwing(String oldState, String newState) {
+        if (oldState == null || newState == null) return false;
+        BlockState a = BlockState.parse(oldState), b = BlockState.parse(newState);
+        if (!a.name().equals(b.name()) || !(a.name().endsWith("_door") || a.name().endsWith("_fence_gate"))) return false;
+        Map<String, String> pa = new java.util.TreeMap<>(a.properties()), pb = new java.util.TreeMap<>(b.properties());
+        for (String k : new String[] {"open", "powered"}) {
+            pa.remove(k);
+            pb.remove(k);
+        }
+        return pa.equals(pb);
+    }
+}

@@ -6,3 +6,5 @@ pluginManagement {
     }
 }
 rootProject.name = 'mcb-body'
+// The pure decision logic; its classes ship inside this mod's jar (see build.gradle).
+includeBuild('../mcb-core')

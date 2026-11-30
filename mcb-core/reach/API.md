@@ -1,0 +1,90 @@
+# reach API (`com.vulpine.mcb.core.reach`)
+
+The one implementation of "where can a body stand to break / place / use this cell, and can it
+do it from there", matching the executor (mcb-body BodyBuild.place / hits / nearestHit,
+BreakTask.start). Status per item: `done` (all items implemented and tested).
+
+## World and facts
+| Type | Members | Status |
+|---|---|---|
+| `BlockShapes` (PORT) | `collision(state)`, `outline(state)` -> `List<Box3>`; `sturdy(state, Face, Support)` default from collision | done |
+| `ShapeTable implements BlockShapes` | `vanilla()`, `of(Map collision, Map outline)` (exact entries over vanilla) | done |
+| `BlockTable` | `fromPack(blocksJson, tagsJson, itemsJson)`, `fromPackDir(Path)`; per state: `known item gravity support replaceable fluid liquid fullCube hardness sweptOnPlace toolKinds harvestable(state, tool) breakTicks(state, tool, onGround, inWater) bestTool(state, Inventory)` | done |
+| `ReachWorld` | `new ReachWorld(WorldView, BlockShapes, BlockTable)`, `with(Map<Cell,String> virtual)`, `state collision outline(c, holdingScaffold) routeFacts(c) standable(feet)` | done |
+| `Box3`, `Vec`, `Face` | value types (cell-local boxes, world points, six faces) | done |
+
+`BlockShapes` is the port mcb-body must implement: `getCollisionShape` / `getShape` on
+`EmptyBlockGetter.INSTANCE` at `BlockPos.ZERO` with `CollisionContext.empty()` (scaffolding:
+no collision, outline top+legs, plate when `bottom=true`), and `isFaceSturdy`. `BlockTable`
+needs no port: mcb-body passes the KnowledgeDump pack (blocks.json, tags.json, items.json).
+Tests and the sim use `ShapeTable.vanilla()` and the pack copy in `golden/reach/pack/`.
+Make one `ReachWorld` per decision (it caches reads within it; never keep it across ticks).
+
+`ReachWorld.routeFacts(c)` is the RouteGeometry/RoutePlanner cell map (`block`, `state`,
+`fluid`, `collision_boxes`, `properties`): nav can build its planner reader from it.
+
+## Checks
+| Type | Members | Status |
+|---|---|---|
+| `ReachCheck` | `REACH=4.5`, `EYE_HEIGHT=1.62`, `eye(Pose)`, `eyeAt(Cell stand)`, `crowded(Pose, Cell)` | done |
+| | `breakFrom(eye, target)`, `useFrom(eye, target)`, `placeFrom(eye, target, state, sources)`, `check(eye, Goal.Reach, sources)` -> `Verdict` | done |
+| `Verdict(ok, reason, Click click, Vec hit)` | reasons = executor reasons (`out_of_reach`, `no_line_of_sight`, `state_unreachable`, `no_support_face`, `occupied`, ...) + `unknown`, `unplaceable`, `crowded`, `avoided` | done |
+| `Click(source, face, hit, sneak)` | the click BodyBuild.place would make | done |
+
+`sources` empty = any neighbour (a build's required support passes its cell). A PLACE into a
+cell holding a non-replaceable block is `occupied`: break it first (purpose BREAK).
+
+## Spots
+| Type | Members | Status |
+|---|---|---|
+| `SpotRequest(goal, from, occupied, claimed, supports, cover, maxDrop)` | `of(goal, from)` + withers | done |
+| `Spot(stand, walk, sound, covers, claimed)` | `walk` -1 = not walkable without edits | done |
+| `Spots` | `find(SpotRequest)` -> ranked `List<Spot>`; `arrived(Pose, Goal.Reach, supports)` -> `Verdict`; `refusals(SpotRequest)` -> reason -> count of candidate cells (why `find` is empty: log it with `no_spot`; `nothing_to_break` everywhere = target already gone) | done |
+| `WalkFlood` | `costs(world, from, maxDrop, limit)`, `LIMIT=2500` | done |
+
+Never offered: unstandable cells (RouteGeometry.standable or a scaffolding tower top), the
+target and the cell under it, `goal.avoid()`, `occupied`. Ranking: walkable first, clean feet,
+`walk - 3*covers`, walk, distance, cell; claimed after unclaimed; for a place the first 8 are
+re-sorted sound-first. Arrival = the goal works from the real eye, the body is not in
+`goal.avoid()` and (place) does not crowd the target.
+
+## Batching, scaffolding, stations
+| Type | Members | Status |
+|---|---|---|
+| `Work(cell, purpose, state)`, `SpotWork(spot, works)` | `Work.place/breakAt/use`, `goal()` | done |
+| `Batch` | `from(stand, pending)` -> works doable in order; `plan(from, pending, occupied, claimed, maxDrop, limit)` -> `List<SpotWork>` | done |
+| `ScaffoldSpots` | `bridge(goal, from, supports)`, `fromTower(goal, foot, tower, scaffolding, supports)` 0/1/2, `prop(prop, propState, goal, from, maxDrop)`, `propFrom(eye, prop, propState, goal)` | done |
+| `FreeSpot` | `near(world, center, bodyFeet, taken)` -> `Optional<Cell>` (taken = tried + claimed + occupied) | done |
+
+## Needs from route (request, not done)
+- `RouteGeometry`, its constructor and `Reader` public (reach reads `standable(Point)` through
+  its own adapter `com.vulpine.mcb.body.RouteStanding` until then; delete it after).
+
+## Test fixtures
+`testFixtures(project(':reach'))`: `ReachFixtures.world(WorldView)` (a MemoryWorld or any view)
+-> a `ReachWorld` over `ShapeTable.vanilla()` and the golden pack; `ReachFixtures.blocks()` the
+pack's `BlockTable`; `GoldenWorlds` builds a `ReachWorld` from a golden file's `worlds`/`shapes`
+(done). The test JVM must have `mcb.golden` set (the root build does this).
+
+## Reach parameter
+`ReachCheck`, `Spots`, `ScaffoldSpots` and `Batch` take an optional `(world, reach)`; the
+one-argument constructors use `REACH` (4.5, survival). Other reaches exist for creative and tests.
+
+## Where reach deliberately differs from the Python it replaces
+Golden agreement and each pinned difference are in the tests (`GoldenReach*Test`,
+`GoldenSpotsTest`, `GoldenScaffoldSpotsTest`, `GoldenFreeSpotTest`).
+- A cell nobody loaded is `unknown`, not air. Re-asked with those cells as air, the answers match.
+- Break and use follow the executor (`nearestHit`: any visible outline point, reach measured to
+  that point), not Python's centre ray against collision boxes.
+- Standing inside a scaffolding tower is standable, as RouteGeometry (the motor) says.
+- Replaceable and swept-on-place come from the vanilla `#replaceable` tag and hardness 0, not
+  Python's hand lists (snow is replaceable only at `layers=1`).
+- Scaffolding counts as a full cube only while the body holds scaffolding, as vanilla does.
+- A wall sign or wall banner hangs on any block whose collision bounds are "legacy solid" (average
+  size >= 0.729 or a block tall): a bed, a bottom slab; the other wall blocks (ladder, torch, coral
+  fan) still want a full sturdy face.
+- Not ported: the five-eye soundness margin of the scaffold column (the four 0.15 eyes of
+  `Spots` stand for it), the `distance`=7 refusal (vanilla refuses the place itself, which
+  `Attach` does not model), bed and door hinge sides, plant soil rules (any solid block).
+
+`Batch.plan` plans each later spot on the world with the earlier spots' work done.

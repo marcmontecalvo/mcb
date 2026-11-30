@@ -1,0 +1,119 @@
+package com.vulpine.mcb.body;
+
+import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.body.Pose;
+import com.vulpine.mcb.core.nav.NavOutcome;
+import com.vulpine.mcb.core.nav.NavPolicy;
+import com.vulpine.mcb.core.world.Cell;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/** The goto op's request (goal and walk policy) and its reply (the walk's outcome). */
+public final class GotoOpTest {
+    private static int checks;
+    private static void check(boolean yes, String label) { checks++; if (!yes) throw new AssertionError(label); }
+    private static void bad(Runnable call, String field) { JobPayloadTest.bad(call, field); checks++; }
+
+    private static Map<String, Object> request(Map<String, Object> goal) {
+        var r = new HashMap<String, Object>();
+        r.put("op", "goto");
+        r.put("goal", goal);
+        return r;
+    }
+    private static List<Object> c(int x, int y, int z) { return List.of((double) x, (double) y, (double) z); }
+
+    public static void main(String[] args) {
+        goals();
+        policies();
+        replies();
+        System.out.println("GotoOp: " + checks + " checks passed");
+    }
+
+    private static void goals() {
+        var stand = GotoRequest.parse(request(Map.of("stand_on", List.of(c(1, 64, 2), c(1, 64, 3)))));
+        check(stand.goal().equals(Goal.standOn(new Cell(1, 64, 2), new Cell(1, 64, 3))), "stand on two cells");
+        check(stand.policy().equals(NavPolicy.OPEN), "no policy is the open policy: nothing restricted, nothing kept from an earlier request");
+        var reach = GotoRequest.parse(request(Map.of("reach", c(5, 65, 0), "purpose", "break")));
+        check(reach.goal().equals(Goal.reachToBreak(new Cell(5, 65, 0))), "reach to break");
+        var place = GotoRequest.parse(request(Map.of("reach", c(5, 65, 0), "purpose", "place", "state", "minecraft:stone",
+                "avoid", List.of(c(5, 64, 1)))));
+        check(place.goal().equals(Goal.reachToPlace(new Cell(5, 65, 0), "minecraft:stone", Set.of(new Cell(5, 64, 1)))), "reach to place");
+        check(GotoRequest.parse(request(Map.of("reach", c(0, 64, 0), "purpose", "use"))).goal()
+                .equals(Goal.reachToUse(new Cell(0, 64, 0))), "reach to use");
+        bad(() -> GotoRequest.parse(Map.of("op", "goto")), "goal");
+        bad(() -> GotoRequest.parse(request(Map.of())), "goal");
+        bad(() -> GotoRequest.parse(request(Map.of("stand_on", List.of()))), "goal.stand_on");
+        bad(() -> GotoRequest.parse(request(Map.of("stand_on", List.of(c(0, 64, 0)), "reach", c(0, 64, 0)))), "goal");
+        bad(() -> GotoRequest.parse(request(Map.of("stand_on", List.of(List.of(0.5, 64.0, 0.0))))), "goal.stand_on");
+        bad(() -> GotoRequest.parse(request(Map.of("reach", c(0, 64, 0), "purpose", "dig"))), "goal.purpose");
+        bad(() -> GotoRequest.parse(request(Map.of("reach", c(0, 64, 0), "purpose", "place"))), "goal.state");
+        bad(() -> GotoRequest.parse(request(Map.of("reach", c(0, 64, 0), "purpose", "break", "state", "minecraft:stone"))), "goal.state");
+        bad(() -> GotoRequest.parse(request(Map.of("reach", c(0, 64, 0), "purpose", "use", "jump", true))), "goal.jump");
+    }
+
+    private static void policies() {
+        var r = request(Map.of("stand_on", List.of(c(0, 64, 0))));
+        r.put("policy", Map.of("protected", List.of(c(1, 64, 0)), "keep_shut", List.of(c(2, 64, 0)),
+                "reserve", Map.of("minecraft:cobblestone", 4.0, "minecraft:dirt", 2.0), "no_fall_damage", true));
+        var p = GotoRequest.parse(r).policy();
+        check(p.protectedCells().equals(Set.of(new Cell(1, 64, 0))), "protected cells");
+        check(p.keepShut().equals(Set.of(new Cell(2, 64, 0))), "keep shut");
+        check(p.reserved().equals(Map.of("minecraft:cobblestone", 4, "minecraft:dirt", 2)), "reserve is item -> count");
+        check(p.noFallDamage(), "no fall damage");
+        check(!NavPolicy.OPEN.noFallDamage(), "drops that hurt are allowed by default");
+        var costly = request(Map.of("stand_on", List.of(c(0, 64, 0))));
+        costly.put("policy", Map.of("costly", List.of(List.of(3.0, 64.0, 1.0, 12.5), List.of(4.0, 65.0, 1.0, 8.0))));
+        check(GotoRequest.parse(costly).policy().costlyCells()
+                .equals(Map.of(new Cell(3, 64, 1), 12.5, new Cell(4, 65, 1), 8.0)), "costly cells");
+        for (var wrong : List.<Object>of("x", List.of(c(1, 64, 1)), List.of(List.of(1.0, 64.0, 1.0, 0.0)),
+                List.of(List.of(1.0, 64.0, 1.0, -2.0)), List.of(List.of(1.0, 64.0, 1.0, "a")),
+                List.of(List.of(1.5, 64.0, 1.0, 2.0)), List.of(List.of(1.0, 64.0, 1.0, Double.POSITIVE_INFINITY)))) {
+            var bad = request(Map.of("stand_on", List.of(c(0, 64, 0))));
+            bad.put("policy", Map.of("costly", wrong));
+            bad(() -> GotoRequest.parse(bad), "policy.costly");
+        }
+        var empty = request(Map.of("stand_on", List.of(c(0, 64, 0))));
+        empty.put("policy", Map.of());
+        check(GotoRequest.parse(empty).policy().equals(NavPolicy.OPEN), "an empty policy is open");
+        // The retired keys are refused by name, not ignored: a caller still sending them is wrong about what the walk does.
+        for (var wrong : List.<Map<String, Object>>of(Map.of("max_drop", 6.0), Map.of("materials", List.of("minecraft:dirt")),
+                Map.of("break_costs", Map.of("minecraft:stone", 20.0)), Map.of("tools", Map.of("minecraft:stone", "minecraft:iron_pickaxe")),
+                Map.of("reserve", 4.0), Map.of("reserve", List.of("minecraft:dirt")), Map.of("reserve", Map.of("dirt", 4.0)),
+                Map.of("reserve", Map.of("minecraft:dirt", -1.0)), Map.of("reserve", Map.of("minecraft:dirt", 1.5)),
+                Map.of("no_fall_damage", "yes"), Map.of("fly", true))) {
+            var bad = request(Map.of("stand_on", List.of(c(0, 64, 0))));
+            bad.put("policy", wrong);
+            String field = "policy." + wrong.keySet().iterator().next();
+            bad(() -> GotoRequest.parse(bad), field);
+        }
+    }
+
+    private static void replies() {
+        var arrived = new NavOutcome("", new Pose(1.5, 64, 2.5, 0, 0, true), new Cell(1, 64, 2), 40, 1, 0, "reached", "", false,
+                List.of(new Cell(3, 63, 2)), Map.of(new Cell(4, 64, 2), "minecraft:stone"), 3.5, "");
+        var out = GotoReply.outcome(arrived);
+        check(out.get("damage").equals(3.5), "damage taken on the walk");
+        check(out.get("no_spot_why").equals(""), "no refusals on a walk that arrived");
+        check(out.get("end").equals(List.of(1.5, 64.0, 2.5)) && out.get("spot").equals(List.of(1, 64, 2)), "end and spot");
+        check(out.get("ticks").equals(40L) && out.get("plans").equals(1) && out.get("replans").equals(0), "counts");
+        check(out.get("last_plan").equals("reached") && out.get("motor_reason").equals("") && out.get("boxed_in").equals(false), "plan facts");
+        check(out.get("placed").equals(List.of(List.of(3, 63, 2))), "placed cells");
+        check(out.get("broken").equals(List.of(List.of(4, 64, 2, "minecraft:stone"))), "broken cells with their old state");
+        var done = GotoReply.finished(7, arrived);
+        check(GotoReply.type(arrived).equals("goto_done") && done.get("request_sequence").equals(7L) && done.get("reason").equals("")
+                && done.get("detail").equals(arrived.text()), "done reply");
+        var lost = new NavOutcome("unreachable", new Pose(0.5, 64, 0.5, 0, 0, true), null, 12, 2, 1, "unreachable", "", true,
+                List.of(), Map.of(), 0, "no_line_of_sight=27 out_of_reach=40");
+        var failed = GotoReply.finished(8, lost);
+        check(GotoReply.type(lost).equals("goto_failed") && failed.get("reason").equals("unreachable"), "failed reply");
+        check(GotoReply.outcome(lost).get("no_spot_why").equals("no_line_of_sight=27 out_of_reach=40")
+                && GotoReply.outcome(lost).get("damage").equals(0.0), "a failed walk reports its damage and the reach refusals");
+        check(!GotoReply.outcome(lost).containsKey("spot"), "no spot is left out");
+        var refused = GotoReply.refused(9, "body_busy", "break_block running");
+        check(refused.get("reason").equals("body_busy") && refused.get("detail").equals("break_block running")
+                && !refused.containsKey("outcome"), "a refusal before any walk has no outcome");
+    }
+}

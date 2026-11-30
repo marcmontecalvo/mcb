@@ -1,0 +1,92 @@
+package com.vulpine.mcb.body;
+
+import com.vulpine.mcb.core.nav.GapOrder;
+import com.vulpine.mcb.core.nav.MotorPort;
+import com.vulpine.mcb.core.nav.MotorStatus;
+import com.vulpine.mcb.core.nav.NavFacts;
+import com.vulpine.mcb.core.nav.NavTerrain;
+import com.vulpine.mcb.core.nav.RouteOrder;
+import com.vulpine.mcb.core.nav.StepOrder;
+import com.vulpine.mcb.core.world.Cell;
+import net.minecraft.core.BlockPos;
+
+import java.util.HashSet;
+import java.util.Set;
+import java.util.function.Supplier;
+
+/**
+ * nav's {@link MotorPort} over one body's motor slots: the navigator's orders become the same RouteMotor, StepMotor
+ * and GapMotor the bridge's follow ops run ({@link MotorOrders}), ticked by the body's tail after the navigator.
+ * The motors read nav's own facts ({@link NavFacts}) so they judge the same cells the planner did, and open doors
+ * except the ones the walk keeps shut. No decisions here.
+ */
+final class LiveMotors implements MotorPort {
+    private final BodyRuntime runtime;
+    private final NavTerrain terrain;
+    /** The walk's keep-shut cells, read at each order (the policy may change between walks). */
+    private final Supplier<Set<Cell>> keepShut;
+    private MotorStatus.Kind kind = MotorStatus.Kind.NONE;
+
+    LiveMotors(BodyRuntime runtime, NavTerrain terrain, Supplier<Set<Cell>> keepShut) {
+        this.runtime = runtime;
+        this.terrain = terrain;
+        this.keepShut = keepShut;
+    }
+
+    @Override
+    public String startRoute(RouteOrder order) {
+        try {
+            var motor = MotorOrders.route(order);
+            var shut = keepShut.get();
+            runtime.walkRoute(motor, () -> NavFacts.reader(terrain, shut), positions(shut));
+        } catch (IllegalArgumentException refused) {
+            return refused.getMessage();
+        }
+        kind = MotorStatus.Kind.ROUTE;
+        return "";
+    }
+
+    @Override
+    public String startStep(StepOrder order) {
+        try {
+            var motor = new StepMotor(MotorOrders.step(order));
+            var shut = keepShut.get();
+            runtime.walkStep(motor, () -> NavFacts.reader(terrain, shut), positions(shut));
+        } catch (IllegalArgumentException refused) {
+            return refused.getMessage();
+        }
+        kind = MotorStatus.Kind.STEP;
+        return "";
+    }
+
+    @Override
+    public String startGap(GapOrder order) {
+        try {
+            var motor = new GapMotor(MotorOrders.gap(order));
+            var shut = keepShut.get();
+            runtime.walkGap(motor, () -> NavFacts.reader(terrain, shut), positions(shut));
+        } catch (IllegalArgumentException refused) {
+            return refused.getMessage();
+        }
+        kind = MotorStatus.Kind.GAP;
+        return "";
+    }
+
+    @Override
+    public void cancel(String reason) {
+        runtime.walkStop(reason);
+    }
+
+    /** The last order's slot; IDLE before any order, or once a bridge follow op took the slots. */
+    @Override
+    public MotorStatus status() {
+        var raw = runtime.walkStatus(kind);
+        return raw == null ? MotorStatus.IDLE : MotorOrders.status(kind, raw);
+    }
+
+    private static Set<BlockPos> positions(Set<Cell> cells) {
+        var out = new HashSet<BlockPos>();
+        for (Cell c : cells) out.add(new BlockPos(c.x(), c.y(), c.z()));
+        return Set.copyOf(out);
+    }
+}

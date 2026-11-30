@@ -126,6 +126,19 @@ final class KnowledgeDump {
         return out;
     }
 
+    /**
+     * The pack's block table built in memory from this server's registries: the same JSON dump_knowledge writes, so
+     * the navigator reads the server it runs on rather than a pack file that may be from another version.
+     */
+    static com.vulpine.mcb.core.reach.BlockTable blockTable(MinecraftServer server) {
+        var dump = new KnowledgeDump(server, null);
+        var counts = new LinkedHashMap<String, Object>();
+        String blocks = GSON.toJson(wrap("blocks", dump.blocks(dump.mineableKinds(), counts)));
+        String tags = GSON.toJson(dump.tags(counts));
+        String items = GSON.toJson(wrap("items", dump.items(counts)));
+        return com.vulpine.mcb.core.reach.BlockTable.fromPack(blocks, tags, items);
+    }
+
     private static JsonObject wrap(String key, JsonElement body) {
         var out = new JsonObject();
         out.addProperty("schema", 1);

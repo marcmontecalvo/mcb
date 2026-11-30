@@ -1,0 +1,353 @@
+package com.vulpine.mcb.core.reach;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.vulpine.mcb.core.world.Box;
+import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.MemoryWorld;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+
+/** BodyBuild.place's search: which click, and why not. */
+class ReachCheckPlaceTest {
+    private static final Cell STAND = new Cell(0, 64, 0);
+    private static final Vec EYE = ReachCheck.eyeAt(STAND);
+    /** The cell one step ahead of the body, on the floor. */
+    private static final Cell AHEAD = new Cell(0, 64, 2);
+    private static final String SCAFFOLD = "minecraft:scaffolding[bottom=false,distance=0,waterlogged=false]";
+    private static final String SLAB_BOTTOM = "minecraft:oak_slab[type=bottom,waterlogged=false]";
+    private static final String SLAB_TOP = "minecraft:oak_slab[type=top,waterlogged=false]";
+    private static final String GRASS = "minecraft:short_grass";
+
+    private static MemoryWorld flat() {
+        return new MemoryWorld().fill(new Box(new Cell(-8, 63, -8), new Cell(8, 63, 8)), "minecraft:stone");
+    }
+
+    private static Verdict place(MemoryWorld w, Vec eye, Cell target, String state) {
+        return new ReachCheck(ReachFixtures.world(w)).placeFrom(eye, target, state, Set.of());
+    }
+
+    private static Verdict place(MemoryWorld w, Cell target, String state) {
+        return place(w, EYE, target, state);
+    }
+
+    @Test
+    void placesOnTheFloorWithTheFloorClickedSneaking() {
+        var verdict = place(flat(), AHEAD, "minecraft:stone");
+        assertTrue(verdict.ok(), verdict.reason());
+        var click = verdict.click();
+        assertEquals(new Cell(0, 63, 2), click.source());
+        assertEquals(Face.UP, click.face());
+        assertTrue(click.sneak(), "every place but a scaffolding click is sneaked");
+        assertEquals(64.0, click.hit().y(), 1e-9);
+        assertEquals(click.hit(), verdict.hit());
+    }
+
+    @Test
+    void theFirstSourceInExecutorOrderWins() {
+        // DOWN comes before NORTH: with a block beside it as well, the floor is still clicked
+        var verdict = place(flat().set(new Cell(0, 64, 3), "minecraft:stone"), AHEAD, "minecraft:stone");
+        assertEquals(Face.UP, verdict.click().face());
+    }
+
+    @Test
+    void aSolidTargetIsOccupied() {
+        assertEquals("occupied", place(flat().set(AHEAD, "minecraft:stone"), AHEAD, "minecraft:stone").reason());
+        assertEquals("occupied", place(flat().set(AHEAD, "minecraft:poppy"), AHEAD, "minecraft:stone").reason(),
+            "a flower is replaceable in vanilla only through #replaceable: poppy is not in it");
+    }
+
+    @Test
+    void aBlockWithoutAnItemIsUnplaceable() {
+        assertEquals("unplaceable", place(flat(), AHEAD, "minecraft:water").reason());
+        assertEquals("unplaceable", place(flat(), AHEAD, "minecraft:not_a_block").reason());
+    }
+
+    @Test
+    void noNeighbourAtAllIsNoSupportFace() {
+        var floating = new Cell(0, 70, 2);
+        assertEquals("no_support_face", place(flat(), new Vec(0.5, 71.62, 0.5), floating, "minecraft:stone").reason());
+    }
+
+    @Test
+    void anUnloadedNeighbourIsUnknownWhenNothingElseWorks() {
+        var floating = new Cell(0, 70, 2);
+        var w = flat().unload(floating.offset(0, -1, 0));
+        assertEquals("unknown", place(w, new Vec(0.5, 71.62, 0.5), floating, "minecraft:stone").reason());
+    }
+
+    @Test
+    void aSourceAwayFromTheBodyIsOutOfReach() {
+        var far = new Cell(0, 64, 12);
+        var w = new MemoryWorld().fill(new Box(new Cell(-8, 63, -8), new Cell(8, 63, 14)), "minecraft:stone");
+        assertEquals("out_of_reach", place(w, far, "minecraft:stone").reason());
+    }
+
+    @Test
+    void aSourceInReachButBehindAWallIsNoLineOfSight() {
+        var w = flat().fill(new Box(new Cell(-3, 64, 1), new Cell(3, 66, 1)), "minecraft:stone");
+        assertEquals("no_line_of_sight", place(w, AHEAD, "minecraft:stone").reason());
+    }
+
+    @Test
+    void anEyeBehindTheFaceSeesNoPointOfIt() {
+        // the eye below the floor's top plane: the ray enters the floor by another face first
+        var w = new MemoryWorld().fill(new Box(new Cell(-8, 60, -8), new Cell(8, 63, 8)), "minecraft:stone");
+        var inside = new Vec(0.5, 62.2, 0.5);
+        var verdict = place(w, new Cell(0, 64, 1), "minecraft:stone", inside);
+        assertFalse(verdict.ok());
+    }
+
+    private static Verdict place(MemoryWorld w, Cell target, String state, Vec eye) {
+        return place(w, eye, target, state);
+    }
+
+    @Test
+    void sweptGrassInTheTargetHidesNothing() {
+        // run 20261102T215645669803Z: every floor cell on grass read as invisible; a player punches it out first
+        var w = flat().set(AHEAD, GRASS);
+        var verdict = place(w, AHEAD, "minecraft:stone");
+        assertTrue(verdict.ok(), verdict.reason());
+        assertEquals(new Cell(0, 63, 2), verdict.click().source());
+    }
+
+    @Test
+    void aReplaceableOccupantThatIsNotBrokenAtOnceStaysInTheWay() {
+        // a vine is replaceable but takes time to break: only grass-like blocks are punched out first
+        var vine = "minecraft:vine[down=false,east=false,north=true,south=false,up=false,west=false]";
+        assertEquals("no_line_of_sight", place(flat().set(AHEAD, vine), AHEAD, "minecraft:stone").reason());
+        // seagrass is waterlogged: not dry, so not punched out either. Its outline hides the middle of the floor
+        // but not the rim, where the executor's last sample points lie
+        var seagrass = place(flat().set(AHEAD, "minecraft:seagrass"), AHEAD, "minecraft:stone");
+        assertTrue(seagrass.ok(), seagrass.reason());
+        assertFalse(Math.abs(seagrass.click().hit().x() - 0.5) < 0.2 && Math.abs(seagrass.click().hit().z() - 2.5) < 0.2);
+    }
+
+    @Test
+    void waterInTheTargetIsReplaceableAndInvisibleToTheRay() {
+        assertTrue(place(flat().set(AHEAD, "minecraft:water[level=0]"), AHEAD, "minecraft:stone").ok());
+    }
+
+    @Test
+    void thePlaneOfAChestTopIsItsOwn() {
+        // placing on a chest top: the point is at 0.875, where the ray meets the outline
+        var chest = new Cell(0, 64, 2);
+        var w = flat().set(chest, "minecraft:chest[facing=north,type=single,waterlogged=false]");
+        var verdict = place(w, chest.offset(0, 1, 0), "minecraft:stone");
+        assertTrue(verdict.ok(), verdict.reason());
+        assertEquals(64.875, verdict.click().hit().y(), 1e-9);
+    }
+
+    @Test
+    void sourcesLimitTheNeighboursClicked() {
+        var side = new Cell(0, 64, 3);
+        var check = new ReachCheck(ReachFixtures.world(flat().set(side, "minecraft:stone")));
+        var viaSide = check.placeFrom(EYE, AHEAD, "minecraft:stone", Set.of(side));
+        assertTrue(viaSide.ok(), viaSide.reason());
+        assertEquals(side, viaSide.click().source());
+        assertEquals("no_support_face", check.placeFrom(EYE, AHEAD, "minecraft:stone", Set.of(new Cell(5, 64, 5))).reason());
+    }
+
+    // ---- which state a click makes
+
+    @Test
+    void aTopSlabNeedsAHighClickAndAFloorOnlyMakesBottom() {
+        assertTrue(place(flat(), AHEAD, SLAB_BOTTOM).ok());
+        var top = place(flat(), AHEAD, SLAB_TOP);
+        assertEquals("state_unreachable", top.reason(), "the floor face makes a bottom slab");
+        // a wall beside the cell, clicked on its upper half, makes the top slab
+        var wall = flat().fill(new Box(new Cell(0, 64, 3), new Cell(0, 66, 3)), "minecraft:stone");
+        var viaWall = place(wall, AHEAD, SLAB_TOP);
+        assertTrue(viaWall.ok(), viaWall.reason());
+        assertEquals(Face.NORTH, viaWall.click().face());
+        assertTrue(viaWall.click().hit().y() - AHEAD.y() > 0.5);
+    }
+
+    @Test
+    void stairsFollowTheSameHalfRule() {
+        assertTrue(place(flat(), AHEAD, "minecraft:oak_stairs[facing=south,half=bottom,shape=straight,waterlogged=false]").ok());
+        assertEquals("state_unreachable", place(flat(), AHEAD, "minecraft:oak_stairs[facing=south,half=top,shape=straight,waterlogged=false]").reason());
+    }
+
+    @Test
+    void aTrapdoorOnASideFaceFacesThatFace() {
+        // no floor under the cell: only the block south of it can be clicked, on its north face
+        var w = new MemoryWorld().fill(new Box(new Cell(-8, 60, -8), new Cell(8, 60, 8)), "minecraft:stone").set(new Cell(0, 64, 3), "minecraft:stone");
+        String open = "open=false,powered=false,waterlogged=false]";
+        var north = place(w, AHEAD, "minecraft:oak_trapdoor[facing=north,half=bottom," + open);
+        assertTrue(north.ok(), north.reason());
+        assertEquals(Face.NORTH, north.click().face());
+        assertTrue(north.click().hit().y() - AHEAD.y() < 0.5, "a bottom trapdoor is the lower half of the clicked face");
+        assertEquals("state_unreachable", place(w, AHEAD, "minecraft:oak_trapdoor[facing=south,half=bottom," + open).reason());
+        var top = place(w, AHEAD, "minecraft:oak_trapdoor[facing=north,half=top," + open);
+        assertTrue(top.click().hit().y() - AHEAD.y() > 0.5);
+    }
+
+    @Test
+    void aTrapdoorOnTheFloorFacesAnyWayTheYawTurns() {
+        String open = "open=false,powered=false,waterlogged=false]";
+        assertTrue(place(flat(), AHEAD, "minecraft:oak_trapdoor[facing=south,half=bottom," + open).ok());
+        assertEquals("state_unreachable", place(flat(), AHEAD, "minecraft:oak_trapdoor[facing=south,half=top," + open).reason());
+    }
+
+    @Test
+    void aLogsAxisIsTheClickedFacesAxis() {
+        assertTrue(place(flat(), AHEAD, "minecraft:oak_log[axis=y]").ok());
+        assertEquals("state_unreachable", place(flat(), AHEAD, "minecraft:oak_log[axis=x]").reason());
+        var side = flat().set(new Cell(1, 64, 2), "minecraft:stone");
+        var viaSide = place(side, AHEAD, "minecraft:oak_log[axis=x]");
+        assertTrue(viaSide.ok(), viaSide.reason());
+        assertEquals(Face.WEST, viaSide.click().face());
+    }
+
+    @Test
+    void facingTheExecutorsFourYawsAreAllReachable() {
+        for (String facing : new String[] {"north", "south", "east", "west"}) {
+            assertTrue(place(flat(), AHEAD, "minecraft:furnace[facing=" + facing + ",lit=false]").ok(), facing);
+        }
+    }
+
+    @Test
+    void ignoredPropertiesDoNotMatter() {
+        assertTrue(place(flat(), AHEAD, "minecraft:oak_fence[east=true,north=true,south=true,waterlogged=true,west=true]").ok());
+    }
+
+    @Test
+    void aStandingSignTakesOnlyTheRotationsTheCardinalYawsMake() {
+        var w = flat();
+        assertTrue(place(w, AHEAD, "minecraft:oak_sign[rotation=4,waterlogged=false]").ok());
+        assertEquals("state_unreachable", place(w, AHEAD, "minecraft:oak_sign[rotation=3,waterlogged=false]").reason());
+    }
+
+    // ---- what can exist there
+
+    @Test
+    void aTorchStandsOnACentreSturdyTopOnly() {
+        assertTrue(place(flat(), AHEAD, "minecraft:torch").ok());
+        // a post is centre sturdy; the top half of a slab is a flat top; a bottom slab's top is not at the cell's top
+        var post = "minecraft:oak_fence[east=false,north=false,south=false,waterlogged=false,west=false]";
+        assertTrue(place(flat().set(AHEAD, post), AHEAD.offset(0, 1, 0), "minecraft:torch").ok());
+        assertTrue(place(flat().set(AHEAD, SLAB_TOP), AHEAD.offset(0, 1, 0), "minecraft:torch").ok());
+        assertEquals("unplaceable", place(flat().set(AHEAD, SLAB_BOTTOM), AHEAD.offset(0, 1, 0), "minecraft:torch").reason());
+    }
+
+    @Test
+    void aWallTorchNeedsAFullFaceBehindIt() {
+        var wall = flat().set(new Cell(0, 64, 3), "minecraft:stone");
+        var good = place(wall, AHEAD, "minecraft:wall_torch[facing=north]");
+        assertTrue(good.ok(), good.reason());
+        // behind a wall torch facing south is (0,64,1): air
+        assertEquals("unplaceable", place(wall, AHEAD, "minecraft:wall_torch[facing=south]").reason());
+        var slabBehind = flat().set(new Cell(0, 64, 3), SLAB_BOTTOM);
+        assertEquals("unplaceable", place(slabBehind, AHEAD, "minecraft:wall_torch[facing=north]").reason(), "a slab's side is not a full face");
+    }
+
+    @Test
+    void doorHalvesAndBedHeadsAreNotPlacedInTheirOwnCell() {
+        assertEquals("unplaceable", place(flat(), AHEAD, "minecraft:oak_door[facing=north,half=upper,hinge=left,open=false,powered=false]").reason());
+        assertTrue(place(flat(), AHEAD, "minecraft:oak_door[facing=north,half=lower,hinge=left,open=false,powered=false]").ok());
+        var roofed = flat().set(AHEAD.offset(0, 1, 0), "minecraft:stone");
+        assertEquals("unplaceable", place(roofed, AHEAD, "minecraft:oak_door[facing=north,half=lower,hinge=left,open=false,powered=false]").reason(),
+            "the item also fills the cell above");
+        assertEquals("unplaceable", place(flat(), AHEAD, "minecraft:red_bed[facing=north,occupied=false,part=head]").reason());
+        assertTrue(place(flat(), AHEAD, "minecraft:red_bed[facing=north,occupied=false,part=foot]").ok());
+        var headBlocked = flat().set(AHEAD.offset(0, 0, -1), "minecraft:stone");
+        assertEquals("unplaceable", place(headBlocked, AHEAD, "minecraft:red_bed[facing=north,occupied=false,part=foot]").reason());
+    }
+
+    @Test
+    void aCarpetNeedsOnlyANonAirBlockBelow() {
+        assertTrue(place(flat(), AHEAD, "minecraft:white_carpet").ok());
+    }
+
+    @Test
+    void aLanternHangsOrStands() {
+        assertTrue(place(flat(), AHEAD, "minecraft:lantern[hanging=false,waterlogged=false]").ok());
+        assertEquals("unplaceable", place(flat(), AHEAD, "minecraft:lantern[hanging=true,waterlogged=false]").reason(),
+            "nothing above to hang from");
+    }
+
+    // ---- double slabs
+
+    @Test
+    void aDoubleSlabIsAHalfThenAClickOnTheOpenHalf() {
+        var verdict = place(flat(), AHEAD, "minecraft:oak_slab[type=double,waterlogged=false]");
+        assertTrue(verdict.ok(), verdict.reason());
+        assertEquals(Face.UP, verdict.click().face(), "the first use clicks the floor");
+    }
+
+    @Test
+    void aDoubleSlabOnAHalfSlabClicksItsFlatFace() {
+        var verdict = place(flat().set(AHEAD, SLAB_BOTTOM), AHEAD, "minecraft:oak_slab[type=double,waterlogged=false]");
+        assertTrue(verdict.ok(), verdict.reason());
+        assertEquals(AHEAD, verdict.click().source());
+        assertEquals(Face.UP, verdict.click().face());
+        assertEquals("occupied", place(flat().set(AHEAD, "minecraft:oak_slab[type=double,waterlogged=false]"), AHEAD,
+            "minecraft:oak_slab[type=double,waterlogged=false]").reason());
+        assertEquals("occupied", place(flat().set(AHEAD, "minecraft:stone"), AHEAD, "minecraft:oak_slab[type=double,waterlogged=false]").reason());
+    }
+
+    @Test
+    void aTopHalfsOpenFaceIsItsUndersideWhichAnEyeAboveCannotSee() {
+        var verdict = place(flat().set(AHEAD, SLAB_TOP), AHEAD, "minecraft:oak_slab[type=double,waterlogged=false]");
+        assertEquals("no_line_of_sight", verdict.reason());
+    }
+
+    @Test
+    void aDoubleSlabFailsWithTheFirstHalfsReasonWhenNeitherGoesIn() {
+        var floating = new Cell(0, 70, 2);
+        assertEquals("no_support_face", place(flat(), new Vec(0.5, 71.62, 0.5), floating, "minecraft:oak_slab[type=double,waterlogged=false]").reason());
+    }
+
+    // ---- scaffolding
+
+    @Test
+    void heldScaffoldingIsAFullCubeToTheRay() {
+        // a ray through the middle of a scaffolding cell passes between its legs: not when scaffolding is held
+        var eye = new Vec(0.5, 64.5, 0.5);
+        var target = new Cell(3, 64, 0);
+        var w = flat().set(new Cell(1, 64, 0), SCAFFOLD).set(new Cell(2, 64, 0), SCAFFOLD);
+        assertTrue(place(w, eye, target, "minecraft:stone").ok());
+        // (the run beside the target is below the eye, so its tops cannot be seen either)
+        assertEquals("no_line_of_sight", place(w, eye, target, SCAFFOLD).reason());
+    }
+
+    @Test
+    void aColumnIsExtendedByASideClickThatIsNotSneaking() {
+        // two scaffolding blocks stand on the floor at (2,64,0); the third goes on top. The body beside it
+        // clicks a side of the column, not sneaking: ScaffoldingBlockItem puts it on the top
+        var w = flat().set(new Cell(2, 64, 0), SCAFFOLD).set(new Cell(2, 65, 0), SCAFFOLD);
+        var verdict = place(w, new Vec(0.5, 65.62, 0.5), new Cell(2, 66, 0), SCAFFOLD);
+        assertTrue(verdict.ok(), verdict.reason());
+        assertFalse(verdict.click().sneak());
+        assertTrue(verdict.click().face().horizontal());
+    }
+
+    @Test
+    void aBridgeClicksTheTopOfARunBeside() {
+        // a body on top of a tower sees the top of the block under it; the heading puts the new one past the run
+        var w = flat().set(new Cell(0, 64, 0), SCAFFOLD).set(new Cell(1, 64, 0), SCAFFOLD);
+        var verdict = place(w, new Vec(0.5, 65.62, 0.5), new Cell(2, 64, 0), SCAFFOLD);
+        assertTrue(verdict.ok(), verdict.reason());
+        assertEquals(Face.UP, verdict.click().face());
+    }
+
+    @Test
+    void scaffoldingOnAFloorIsAnOrdinarySneakedClick() {
+        var verdict = place(flat(), AHEAD, SCAFFOLD);
+        assertTrue(verdict.ok(), verdict.reason());
+        assertTrue(verdict.click().sneak());
+        assertEquals(Face.UP, verdict.click().face());
+    }
+
+    @Test
+    void aBridgeClicksTheNearestBlockOfARunFirst() {
+        var w = flat();
+        for (int x = 0; x <= 8; x++) w.set(new Cell(x, 64, 0), SCAFFOLD);
+        var verdict = place(w, new Vec(7.5, 65.62, 0.5), new Cell(9, 64, 0), SCAFFOLD);
+        assertTrue(verdict.ok(), verdict.reason());
+        assertEquals(new Cell(8, 64, 0), verdict.click().source());
+    }
+}

@@ -1,0 +1,26 @@
+package com.vulpine.mcb.core.reach;
+
+import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.world.Cell;
+import java.util.Objects;
+
+/** One pending edit: break, place {@code state} into, or use {@code cell}. */
+public record Work(Cell cell, Goal.Purpose purpose, String state) {
+    public Work {
+        Objects.requireNonNull(cell, "cell");
+        Objects.requireNonNull(purpose, "purpose");
+        if (purpose == Goal.Purpose.PLACE) Objects.requireNonNull(state, "a place needs the state");
+        else if (state != null) throw new IllegalArgumentException("only a place carries a state");
+    }
+
+    public static Work place(Cell c, String state) { return new Work(c, Goal.Purpose.PLACE, state); }
+
+    public static Work breakAt(Cell c) { return new Work(c, Goal.Purpose.BREAK, null); }
+
+    public static Work use(Cell c) { return new Work(c, Goal.Purpose.USE, null); }
+
+    /** As a goal with nothing avoided. */
+    public Goal.Reach goal() {
+        return new Goal.Reach(cell, purpose, state, java.util.Set.of());
+    }
+}

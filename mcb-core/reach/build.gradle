@@ -1,0 +1,7 @@
+dependencies {
+    api project(':base')
+    // RouteGeometry is the one notion of "standable" (the motor's and the planner's); reach never
+    // offers a standing spot it refuses. Gson (route's api) reads the KnowledgeDump block pack.
+    implementation project(':route')
+    testImplementation project(':sim')
+}

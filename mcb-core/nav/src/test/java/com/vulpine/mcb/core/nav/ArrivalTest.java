@@ -1,0 +1,130 @@
+package com.vulpine.mcb.core.nav;
+
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.vulpine.mcb.body.FallDamage;
+import com.vulpine.mcb.body.RouteGeometry;
+import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.body.Pose;
+import com.vulpine.mcb.core.world.Box;
+import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.MemoryWorld;
+import java.util.List;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+
+class ArrivalTest {
+    private final MemoryWorld world = new MemoryWorld().fill(new Box(new Cell(-3, 61, -3), new Cell(5, 63, 5)), "minecraft:stone");
+    private final RouteGeometry g = new RouteGeometry(TestFacts.of(world));
+
+    private static Pose pose(double x, double y, double z, boolean ground) {
+        return new Pose(x, y, z, 0f, 0f, ground);
+    }
+
+    private static Goal.StandOn goal(Cell... cells) {
+        return (Goal.StandOn) Goal.standOn(cells);
+    }
+
+    @Test
+    void standingInAGoalCellOnGroundArrives() {
+        assertTrue(Arrival.standOn(goal(new Cell(1, 64, 1)), pose(1.5, 64, 1.5, true), Vitals.STILL, g));
+    }
+
+    @Test
+    void aNeighbouringCellIsNotArrival() {
+        assertFalse(Arrival.standOn(goal(new Cell(1, 64, 1)), pose(2.5, 64, 1.5, true), Vitals.STILL, g));
+        assertFalse(Arrival.standOn(goal(new Cell(1, 64, 1)), pose(1.5, 65, 1.5, true), Vitals.STILL, g));
+    }
+
+    @Test
+    void anyCellOfTheGoalSetCounts() {
+        assertTrue(Arrival.standOn(goal(new Cell(0, 64, 0), new Cell(1, 64, 1)), pose(1.5, 64, 1.5, true), Vitals.STILL, g));
+    }
+
+    @Test
+    void feetAHairBelowTheCellLineStillCountAsThatCell() {
+        // A body resting on a slab or after a landing sits a few thousandths off the block line.
+        assertTrue(Arrival.standOn(goal(new Cell(1, 64, 1)), pose(1.5, 63.9995, 1.5, true), Vitals.STILL, g));
+    }
+
+    @Test
+    void airborneIsNotArrival() {
+        assertFalse(Arrival.standOn(goal(new Cell(1, 64, 1)), pose(1.5, 64, 1.5, false), Vitals.STILL, g));
+    }
+
+    @Test
+    void floatingOnTheSurfaceArrivesButHeadUnderWaterDoesNot() {
+        world.set(new Cell(1, 62, 1), "minecraft:water").set(new Cell(1, 63, 1), "minecraft:water");
+        Goal.StandOn pond = goal(new Cell(1, 63, 1));
+        Pose floating = pose(1.5, 63.3, 1.5, false);
+        assertTrue(Arrival.standOn(pond, floating, new Vitals(0, 0, true, false, 300, 300, 20, FallDamage.Body.HEALTHY), g));
+        assertFalse(Arrival.standOn(pond, floating, new Vitals(0, 0, true, true, 100, 300, 20, FallDamage.Body.HEALTHY), g));
+        assertFalse(Arrival.standOn(pond, floating, Vitals.STILL, g));
+    }
+
+    @Test
+    void floatingOverDeepWaterWithNoStillWaterBelowIsNotASurfaceStance() {
+        world.set(new Cell(1, 63, 1), "minecraft:water[level=2]");
+        assertFalse(Arrival.standOn(goal(new Cell(1, 63, 1)), pose(1.5, 63.3, 1.5, false),
+            new Vitals(0, 0, true, false, 300, 300, 20, FallDamage.Body.HEALTHY), g));
+    }
+
+    @Test
+    void wadingOnTheBedOfShallowWaterArrives() {
+        // Battery wading 20261130T124630118993Z: feet in the goal's water cell, bed under them, head in
+        // air, and the server's onGround false for a body in water. The walk ended unreachable there.
+        world.set(new Cell(1, 64, 1), "minecraft:water");
+        Goal.StandOn shallow = goal(new Cell(1, 64, 1));
+        Vitals wading = new Vitals(0, 0, true, false, 300, 300, 20, FallDamage.Body.HEALTHY);
+        assertTrue(Arrival.standOn(shallow, pose(1.5, 64.0, 1.5, false), wading, g));
+        assertTrue(Arrival.standOn(shallow, pose(1.5, 64.15, 1.5, false), wading, g), "settling onto the bed");
+    }
+
+    @Test
+    void wadingNeedsTheHeadOutAndTheBodyDownOnTheBed() {
+        world.set(new Cell(1, 64, 1), "minecraft:water");
+        Goal.StandOn shallow = goal(new Cell(1, 64, 1));
+        assertFalse(Arrival.standOn(shallow, pose(1.5, 64.0, 1.5, false), new Vitals(0, 0, true, true, 100, 300, 20, FallDamage.Body.HEALTHY), g));
+        assertFalse(Arrival.standOn(shallow, pose(1.5, 64.6, 1.5, false), new Vitals(0, 0, true, false, 300, 300, 20, FallDamage.Body.HEALTHY), g),
+            "bobbing up off the bed");
+        assertFalse(Arrival.standOn(shallow, pose(1.5, 64.0, 1.5, false), Vitals.STILL, g), "out of the water and not grounded: in the air");
+    }
+
+    @Test
+    void floatingWithTheFeetJustUnderTheSurfaceStanceArrives() {
+        // Battery wading-trapped 20261130T124720047186Z: goal is the surface stance over a tall-seagrass
+        // column; the floating body bobbed with its feet at 62.97, a hair under the stance's line, so its
+        // feet cell was the water cell under the goal and the walk ended unreachable. The route motor
+        // takes a surface stance as reached from a quarter block under it; arrival agrees.
+        world.set(new Cell(1, 63, 1), "minecraft:water");
+        Goal.StandOn surface = goal(new Cell(1, 64, 1));
+        Vitals swimming = new Vitals(0, 0, true, false, 300, 300, 20, FallDamage.Body.HEALTHY);
+        assertTrue(Arrival.standOn(surface, pose(1.5, 63.97, 1.5, false), swimming, g));
+        assertFalse(Arrival.standOn(surface, pose(1.5, 63.7, 1.5, false), swimming, g), "sunk under the surface");
+        assertFalse(Arrival.standOn(surface, pose(1.5, 63.97, 1.5, false), new Vitals(0, 0, true, true, 100, 300, 20, FallDamage.Body.HEALTHY), g));
+    }
+
+    @Test
+    void reachNeedsGroundAndTheReachUnitsAgreement() {
+        Goal.Reach goal = (Goal.Reach) Goal.reachToBreak(new Cell(3, 64, 1));
+        Stances yes = new FixedStances(true), no = new FixedStances(false);
+        assertTrue(Arrival.reach(goal, pose(1.5, 64, 1.5, true), yes));
+        assertFalse(Arrival.reach(goal, pose(1.5, 64, 1.5, false), yes));
+        assertFalse(Arrival.reach(goal, pose(1.5, 64, 1.5, true), no));
+    }
+
+    private record FixedStances(boolean reaches) implements Stances {
+        @Override public List<Cell> spots(Goal.Reach goal, Cell from, Set<Cell> occupied, Set<Cell> claimed, int maxDrop) {
+            return List.of();
+        }
+
+        @Override public java.util.Map<String, Integer> refusals(Goal.Reach goal, Cell from, Set<Cell> occupied, Set<Cell> claimed, int maxDrop) {
+            return java.util.Map.of();
+        }
+
+        @Override public boolean reaches(Goal.Reach goal, Pose pose) {
+            return reaches;
+        }
+    }
+}

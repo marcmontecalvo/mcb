@@ -1,0 +1,45 @@
+package com.vulpine.mcb.body;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * A box of cells as sensor facts for route tests. Everything inside the box starts as air; outside it a cell is
+ * unknown (null), which the planner never plans through, so a scene needs no walls.
+ */
+final class TestWorld implements RouteGeometry.Reader {
+    private static final Map<String, Object> AIR = Map.of("block", "minecraft:air", "fluid", "minecraft:empty",
+            "collision_boxes", List.of());
+    private final Map<List<Integer>, Map<String, Object>> cells = new HashMap<>();
+
+    TestWorld(int x0, int x1, int y0, int y1, int z0, int z1) {
+        for (int x = x0; x <= x1; x++) for (int y = y0; y <= y1; y++) for (int z = z0; z <= z1; z++)
+            cells.put(List.of(x, y, z), AIR);
+    }
+
+    /** Full cubes of one block over the inclusive box. */
+    TestWorld fill(String block, int x0, int x1, int y0, int y1, int z0, int z1) {
+        var cube = Map.<String, Object>of("block", block, "fluid", "minecraft:empty",
+                "collision_boxes", List.of(List.of(0, 0, 0, 1, 1, 1)));
+        return put(cube, x0, x1, y0, y1, z0, z1);
+    }
+
+    /** Still water source blocks over the inclusive box. */
+    TestWorld water(int x0, int x1, int y0, int y1, int z0, int z1) {
+        var water = Map.<String, Object>of("block", "minecraft:water", "fluid", "minecraft:water",
+                "collision_boxes", List.of(), "properties", Map.of("level", "0"));
+        return put(water, x0, x1, y0, y1, z0, z1);
+    }
+
+    private TestWorld put(Map<String, Object> facts, int x0, int x1, int y0, int y1, int z0, int z1) {
+        for (int x = x0; x <= x1; x++) for (int y = y0; y <= y1; y++) for (int z = z0; z <= z1; z++)
+            cells.put(List.of(x, y, z), facts);
+        return this;
+    }
+
+    @Override
+    public Map<String, Object> cell(int x, int y, int z) {
+        return cells.get(List.of(x, y, z));
+    }
+}

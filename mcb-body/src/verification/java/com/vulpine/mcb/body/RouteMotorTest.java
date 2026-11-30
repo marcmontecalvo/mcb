@@ -245,6 +245,57 @@ public final class RouteMotorTest {
         var lowCeiling=motor(route).tick(fast,geometry(capped));
         check(!lowCeiling.sprint(),"low ceiling over the step cancels the sprint ascent");
     }
+    /** Ladder rungs at (3,low..high,0) over open air down to the y=0 floor. */
+    private static Map<Key,Map<String,Object>> hangingLadder(int low,int high) {
+        var cells=floor();
+        for(int y=low;y<=high;y++) cells.put(new Key(3,y,0),Map.of("block","minecraft:ladder","fluid","minecraft:empty",
+                "properties",Map.of("facing","south"),"collision_boxes",List.of(List.of(0,0,0,1,1,.1875))));
+        return cells;
+    }
+    /**
+     * RoutePlanner.letGo plans a straight drop of several blocks off a ladder's bottom rung; the motor
+     * used to refuse that edge (route_edge_permission), so nav reported route_edge_unfollowable and the
+     * body hung on the ladder with the planner's only way down excluded.
+     */
+    private static void letGoChecks() {
+        var climb=new RouteMotor.Policy(true,true,true,3,false,true);
+        var cells=hangingLadder(4,5);
+        var g=geometry(cells);
+        var planned=new RoutePlanner((x,y,z)->cells.get(new Key(x,y,z)),new RoutePlanner.Node(3,4,0),
+                new RoutePlanner.Node(6,1,0),0,3,true).search(100_000);
+        check(planned.status().equals("reached"),"planner finds the way off the hanging ladder: "+planned.status());
+        var points=planned.route().stream().map(n->new RouteMotor.Point(n.x(),n.y(),n.z())).toList();
+        boolean dropEdge=false;
+        for(int i=1;i<points.size();i++) {
+            var a=points.get(i-1); var b=points.get(i);
+            if(a.x()==b.x() && a.z()==b.z() && a.y()-b.y()>1) dropEdge=true;
+        }
+        check(dropEdge,"the planned way down is a straight let-go drop: "+points);
+        var whole=new RouteMotor("planned",points,climb);
+        check(whole.active(),"the motor takes the planner's let-go route whole");
+        var down=List.of(new RouteMotor.Point(3,4,0),new RouteMotor.Point(3,1,0),new RouteMotor.Point(4,1,0));
+        var letGo=new RouteMotor("letgo",down,climb);
+        var hold=letGo.tick(new RouteMotor.Pose(3.5,4,.5,0,0,0,false,20),g);
+        check(letGo.active() && !hold.jump() && !hold.sprint(),"letting go releases jump on the bottom rung");
+        letGo.tick(new RouteMotor.Pose(3.5,2.6,.5,0,0,0,false,20),g);
+        check(letGo.active() && (int)letGo.status().get("next_index")==1,"falling is not arrival");
+        letGo.tick(new RouteMotor.Pose(3.5,1,.5,0,0,0,true,20),g);
+        check((int)letGo.status().get("next_index")==2,"landing on the floor below arrives");
+        letGo.tick(new RouteMotor.Pose(4.5,1,.5,0,0,0,true,20),g);
+        check(letGo.status().get("state").equals("done"),"the walk after the drop completes");
+        var notHanging=new RouteMotor("air",down,climb);
+        notHanging.tick(new RouteMotor.Pose(3.5,4,.5,0,0,0,false,20),geometry(floor()));
+        check(!notHanging.active() && notHanging.status().get("reason").equals("route_drop_not_off_climbable"),
+                "a straight drop needs a climbable to let go of: "+notHanging.status());
+        var tall=List.of(new RouteMotor.Point(3,5,0),new RouteMotor.Point(3,1,0));
+        reject(()->new RouteMotor("tall",tall,climb),"a let-go beyond maxDrop onto land is refused");
+        reject(()->new RouteMotor("tall",tall,new RouteMotor.Policy(true,true,true,3,false,false)),"a let-go needs the climb policy");
+        var wetPolicy=new RouteMotor.Policy(true,true,true,3,true,true);
+        var dry=new RouteMotor("tall",tall,wetPolicy);
+        dry.tick(new RouteMotor.Pose(3.5,5,.5,0,0,0,false,20),geometry(hangingLadder(5,6)));
+        check(!dry.active() && dry.status().get("reason").equals("route_drop_requires_water"),
+                "a swim policy lets go beyond maxDrop only into water: "+dry.status());
+    }
     private static void climbChecks() {
         var cells=floor();
         for(int y=1;y<=4;y++) cells.put(new Key(3,y,0),Map.of("block","minecraft:ladder","fluid","minecraft:empty",
@@ -850,7 +901,7 @@ public final class RouteMotorTest {
         var walledCorner=floor(); wall(walledCorner,1,1);
         check(!motor(List.of(new RouteMotor.Point(0,1,0),new RouteMotor.Point(1,1,0),new RouteMotor.Point(2,1,1)))
                 .tick(new RouteMotor.Pose(.9,1,.5,.2,0,-90,true,20),geometry(walledCorner)).sprint(),"no sprint when the post-corner sweep clips");
-        surfaceChecks(); swimAndLandingChecks(); nativeSpeedChecks(); sprintAscentChecks(); climbChecks(); diagonalChecks(); resyncAndSwimChecks();
+        surfaceChecks(); swimAndLandingChecks(); nativeSpeedChecks(); sprintAscentChecks(); climbChecks(); letGoChecks(); diagonalChecks(); resyncAndSwimChecks();
         shapeHeightChecks(); centerOnlyClimbableChecks(); climbStaysInColumnChecks(); descentStaysInColumnChecks(); wetClimbEdgeSwimsUpChecks();
         scaffoldTopChecks();
         System.out.println("RouteMotor: "+checks+" safety/state checks passed");

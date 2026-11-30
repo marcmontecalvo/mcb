@@ -1,0 +1,105 @@
+package com.vulpine.mcb.core.nav;
+
+import com.vulpine.mcb.body.FallDamage;
+import com.vulpine.mcb.body.RouteGeometry;
+import com.vulpine.mcb.body.RoutePlanner;
+import com.vulpine.mcb.body.RoutePlanner.Node;
+import com.vulpine.mcb.core.world.Cell;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/** Builds the RoutePlanner for one plan from the body's state and its owner's policy. */
+final class PlanRequests {
+    /** A search with edit edges branches far more, so it gets a larger node budget. */
+    private static final int NODES_WITH_EDITS = 10_000, NODES_WALKING = 4_000;
+    /** The planner refuses larger supplies as malformed. */
+    private static final int MAX_SUPPLY = 4096;
+    private static final int MAX_STACK = 3, BREAK_BUDGET = 64, PLACE_BUDGET = 64;
+    /** Walking sprints only while food allows it (vanilla stops sprinting at 6 or less). */
+    private static final int SPRINT_FOOD_ABOVE = 6;
+    private static final String COBBLESTONE = "minecraft:cobblestone";
+
+    private PlanRequests() { }
+
+    /**
+     * Everything one plan reads. favored: the previous route's nodes (kept routes are cheaper, so
+     * replans do not flip-flop); excluded: [source, target] edges the motor just proved fail;
+     * stanceCosts: other bodies and claimed stands as extra ticks; ownFootholds: blocks this walk
+     * placed itself, which a later step must not cut away.
+     */
+    record PlanInput(RouteGeometry.Reader reader, Node start, Cell target, NavPolicy policy, Abilities abilities,
+                     Vitals vitals, Set<List<Node>> excluded, List<Node> favored, Map<Long, Double> stanceCosts,
+                     Set<Cell> ownFootholds) { }
+
+    record Built(RoutePlanner planner, int nodeLimit, boolean edits, int placeSupply) { }
+
+    /** The plan and the orders it becomes must agree on sprinting, or the motor refuses the gaps. */
+    static boolean sprint(Vitals vitals) {
+        return vitals.food() > SPRINT_FOOD_ABOVE;
+    }
+
+    static int nodeLimit(boolean edits) {
+        return edits ? NODES_WITH_EDITS : NODES_WALKING;
+    }
+
+    /**
+     * How deep below a stance the planner and the motors look for a landing: the deepest drop this
+     * body's health allows (never below the health floor), or the deepest harmless one when the
+     * owner forbids damage. It goes to the motor orders and the spot search (the planner scans to
+     * LANDING_MAX and refuses by health itself).
+     */
+    static int dropDepth(Vitals vitals, NavPolicy policy) {
+        return FallDamage.deepestDrop(vitals.fall(), policy.noFallDamage(), RoutePlanner.LANDING_MAX);
+    }
+
+    static Built build(PlanInput in) {
+        int supply = placeSupply(in);
+        boolean edits = in.abilities().mayBreak() || supply > 0;
+        boolean sprint = sprint(in.vitals());
+        Node goal = new Node(in.target().x(), in.target().y(), in.target().z());
+        // Unloaded space is planned through at a price (2.0) and ends a segment at the loaded
+        // edge: the walk extends it as the body moves, so no goal is "too far" to try.
+        // The planner scans every landing down to LANDING_MAX and lets withFalls refuse the ones health forbids:
+        // a drop it never saw could not be reported as "refused for health", and the walk could not wait to heal.
+        RoutePlanner planner = new RoutePlanner(in.reader(), in.start(), goal, 0, RoutePlanner.LANDING_MAX, sprint, 2.0)
+            .withMoves(true, true)
+            .withClimb(true)
+            .withGaps(sprint ? 2 : 1)
+            .withPolicy(true, true, true, true, true, edits ? 4 : 1)
+            .withSurvival(0, 1, 8, List.of())
+            .withFalls(in.vitals().fall(), in.policy().noFallDamage())
+            .withHistory(Set.copyOf(in.favored()), in.excluded())
+            .withStanceCosts(in.stanceCosts());
+        if (edits) planner.withEdits(editPolicy(in));
+        return new Built(planner, nodeLimit(edits), edits, supply);
+    }
+
+    /** Blocks placeable in a row: the spendable solids (beyond the owner's reserve) plus scaffolding. */
+    static int placeSupply(PlanInput in) {
+        return Math.min(MAX_SUPPLY, in.abilities().solids() + in.abilities().scaffolding());
+    }
+
+    static RoutePlanner.EditPolicy editPolicy(PlanInput in) {
+        NavPolicy p = in.policy();
+        Abilities a = in.abilities();
+        int supply = placeSupply(in);
+        boolean place = supply > 0;
+        List<String> materials = a.materials();
+        Set<Long> protectedCells = new HashSet<>();
+        for (Cell c : p.protectedCells()) protectedCells.add(key(c));
+        for (Cell c : in.ownFootholds()) protectedCells.add(key(c));
+        Map<Long, Double> costly = new HashMap<>();
+        p.costlyCells().forEach((c, cost) -> costly.put(key(c), cost));
+        // No protected block ids: the break set is natural terrain only, so a chest or a station is never cut.
+        return new RoutePlanner.EditPolicy(true, a.breakCosts(), a.fallCosts(), place, place, place, MAX_STACK,
+            BREAK_BUDGET, PLACE_BUDGET, supply, protectedCells, Set.of(),
+            materials.isEmpty() ? COBBLESTONE : materials.get(0), materials, costly, Math.min(MAX_SUPPLY, a.scaffolding()));
+    }
+
+    private static long key(Cell c) {
+        return RoutePlanner.key(c.x(), c.y(), c.z());
+    }
+}

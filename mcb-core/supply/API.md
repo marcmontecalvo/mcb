@@ -1,0 +1,81 @@
+# supply API (`com.vulpine.mcb.core.supply`)
+
+How bodies on one job get and hold materials. One `SupplyLedger` per job, shared by all workers.
+Every entry is `done` (implemented and tested).
+
+## SupplyLedger (done)
+`new SupplyLedger(jobId, ClaimTable claims, WorldView world, ItemFacts facts, RecipeBook recipes, StationSpots spots)`
+(`StationSpots.reach(() -> new ReachWorld(...))` binds reach's `FreeSpot.near`; use the job's ClaimTable.)
+- Containers, learned only from action results: `addContainer(cell)` (known spot, contents unknown),
+  `observe(cell, contents, tick)` (any peek/withdraw/deposit result: `Action.items()`), `forget(cell)`,
+  `container(cell)`, `containers()` -> `Container(cell, contents, seenTick)` (`seenTick` -1 = never seen),
+  `stored()` total known, `available(cell, item, forBody, tick)` = known minus other bodies' reservations.
+  A cell whose live block is no longer a chest/barrel/shulker box is forgotten on read.
+- Bodies: `track(body)`, `untrack(id)`, `bodies()`, `carried(id)` (live `Body.inventory()`, never remembered).
+- Reservations (`RESERVE_TTL` 600 ticks, renewed by the running fetch): `reserve(body, cell, items, tick)`,
+  `renew(body, tick)`, `release(body, cell)`, `releaseAll(body)`, `reservations(tick)`. Fetch does this for you.
+- Need: `setNeed(item -> count)` = what the job still has to place (caller recomputes as the board changes).
+  `share(body, want, tick)` caps a want so all bodies together never carry more than the need
+  (items outside the need are not capped). `cannotGet(body, need, tick)` = what of `need` this body
+  cannot get from what it carries + available stock + recipes over that stock (empty = all obtainable);
+  crafting never uses what `need()` still holds, and a table that can be neither found nor made means no table recipe.
+- Shortfall: `reportShortfall(items, tick)` true when an item is new to the list (each reported once;
+  an item leaves the list when stock for it is seen again), `shortfall()`, `onShortfall(listener)`.
+  Fetch reports for you; the caller's worker then moves on to work it can do.
+- Stations: `protect(cellPredicate)` (cells a station must never go: the template), `station(kind)`
+  (known and still standing in the live world), `noteStation(kind, cell)`. One station per kind per job,
+  shared by all workers. Package-private pending marker (`markPlacing`/`placing`/`clearPlacing`, class
+  `Stations`): the spot one body is placing at, valid only while its `ClaimKey.station(spot)` claim is live.
+- Tasks: `fetch(body, want)` -> `Fetch`; `stow(body)` -> `Stow`; `topups(body)` = food + scaffolding
+  top-up wants (merge into a fetch's want).
+- `snapshot(tick)`: JSON-shaped map `{containers:[{cell:"x,y,z", contents:{}, seen_tick}], stored:{},
+  carried:{body:{}}, reservations:[{body, cell, item, count, expires}], need:{}, shortfall:{},
+  stations:{kind:"x,y,z"}}`.
+
+## Fetch implements base `Task` (done, including crafting)
+`ledger.fetch(body, want)`; `want` = item -> count the body should CARRY afterwards (totals, not deltas),
+iteration order = priority. Optional `.first(items)` (needed right now, loaded first), `.keep(items)`.
+Tick once per server tick (at most 8 decisions per tick, a settled op hands over at once). Each decision (pure, `TripPlan.next`) re-reads the live inventory and the ledger:
+`share` caps the want by the job's need, then: deposit trip if the load needs room (nearest chest with
+room for all of it, else the roomiest given only what fits), else peek an unknown container (when known unreserved stock does not cover the
+want, or an unopened one is nearer than the next visit), else the next withdraw visit (nearest first).
+A withdraw reserves its items, walks with `Goal.reachToUse`, claims `ClaimKey.container` (ttl 20) only
+for the op, re-caps the op by `ledger.available`, releases claim and reservation after it settles.
+A stale ledger is never a failure: `missing_item`, `inventory_full`, `container_full` peek the same
+chest at once and re-plan (full-with-nothing-moved and no-change withdraws skip the chest);
+`not_a_container` forgets the cell; `busy` retries next tick; any walk/reach failure skips the chest
+for this fetch. Ends DONE when the want is carried or nothing more can be had (rest in
+`result().shortBy()`; items no known chest holds and no recipe makes are `reportShortfall`ed, stock
+that is only reserved or room-limited is not); FAILED on `cancel`, or when every chest holding the
+missing items was skipped for walk/reach reasons and nothing was gained (reason = the first such
+failure). A backstop of 40 ops per fetch ends DONE short. The op mechanics (walk, claim, op, observe,
+peek on a stale chest) live in package-private `ContainerRun`, shared with Stow. `result()` -> `Fetch.Result(got, shortBy)`.
+
+Crafting (`Crafting`, run when the fetch would end short and a recipe can make a remaining item; at most
+3 runs, 2 failures per fetch). Pool = carried + available stock - `need()`; items the fetch wants are
+never consumed. A nested Fetch carries the plan's inputs, the body re-plans from what it holds,
+`StationPlacement` gets the shared table (waits while another body holds the pending spot; else
+`ledger.spots().near(nearest container, feet, taken)`, protected/claimed spots go to `taken`, claim
+`ClaimKey.station`, place, `noteStation`; 4 placements then `no_free_spot`), then steps run in plan
+order (table steps walk `reachToUse(table)` first). A table is planned first when a step needs one and
+none stands, pends or is carried spare. A failed craft ends the run and the fetch re-plans;
+`no_free_spot`/`no_plan` stop crafting for that fetch and the items become shortfall. No furnace plans.
+## Stow implements `Task` (done)
+`ledger.stow(body)`: deposits `SupplyRules.junk(inventory, need(), facts, stowDirt = carries scaffolding)`
+into known containers: nearest with room (27 slots - `facts.slots(contents)`) for all of it, else the
+roomiest given only the part that fits (`SupplyRules.fitSlots`); a refused deposit peeks and observes the
+chest and asks again for what fits, a second refusal leaves it out; what a partial deposit moved is
+counted; claims per op only. A fetch's withdraw is sized to the body's free slots (`SupplyRules.fitFree`). DONE when
+nothing is left or no chest takes it; FAILED only on `cancel`. `stowed()` = what went. The caller decides
+when (end of job, or mid-job leftovers).
+## Rules and tables
+- `SupplyRules` (done): `load`, `makeRoom`, `withdrawPlan`, `foodTopup`, `scaffoldTopup`, `junk`,
+  `keeping`; constants `INVENTORY_SLOTS` 36, `FOOD_KEEP` 16, `SCAFFOLD_CARRY` 128. Pure, golden-tested.
+- `ItemFacts` (done): `stackSize`, `nutrition`, `foods()`, `isFood`, `slots(counts)`; `ItemFacts.of(stacks, foods)`,
+  `ItemFacts.vanilla()`.
+- `Items` (done): `SCAFFOLDING`, `DIRT`, `SHULKER`, `CRAFTING_TABLE`, `FURNACE`, `SCAFFOLD_ITEMS`,
+  `isTool`, `isScaffold`, `isDetail(itemOrState)` (build_plan.DETAIL_WORDS), `essential(item, facts)`.
+- `Recipe(id, inputs, output, count, station)` with `Ingredient(options, count)`, `Station`
+  {INVENTORY, CRAFTING_TABLE, FURNACE} (done). `RecipeBook`: `add`, `producing(item)` (done),
+  `plan(want, have, usableStations)` -> `CraftPlan(steps, inputs, stations, missing)`, `vanilla()` (done).
+  FURNACE recipes are modelled but never planned: `Body` has no smelting action yet.

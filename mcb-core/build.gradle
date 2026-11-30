@@ -1,0 +1,97 @@
+// One convention for every unit: Java 25, JUnit 5, JaCoCo line coverage gated in `check`,
+// deterministic test JVMs, dependency locking and the golden folder for tests.
+def versions = [
+    junit : '5.14.2',
+    jacoco: '0.8.14', // first JaCoCo release with official Java 25 class-file support
+    // Must equal the Gson Minecraft ships (mcb-body/gradle.lockfile): the mod jar does not
+    // bundle Gson, so route compiles against the copy the server provides.
+    gson  : '2.14.0',
+]
+ext.versions = versions
+def golden = file('golden')
+// These must never reach mcb-core: logic here has to run in tests and the simulator alone.
+def forbiddenGroups = ~/^(net\.minecraft|net\.fabricmc|com\.mojang|carpet|fabric-carpet).*/
+
+subprojects {
+    apply plugin: 'java-library'
+    apply plugin: 'java-test-fixtures'
+    apply plugin: 'jacoco'
+
+    group = 'com.vulpine.mcb.core'
+    version = '0.1.0'
+
+    java {
+        sourceCompatibility = JavaVersion.VERSION_25
+        targetCompatibility = JavaVersion.VERSION_25
+    }
+    tasks.withType(JavaCompile).configureEach {
+        options.release = 25
+        options.encoding = 'UTF-8'
+        options.compilerArgs += ['-Xlint:deprecation']
+    }
+    tasks.withType(Jar).configureEach {
+        preserveFileTimestamps = false
+        reproducibleFileOrder = true
+    }
+
+    dependencies {
+        testImplementation platform("org.junit:junit-bom:${versions.junit}")
+        testImplementation 'org.junit.jupiter:junit-jupiter'
+        testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+        testFixturesImplementation platform("org.junit:junit-bom:${versions.junit}")
+        testFixturesImplementation 'org.junit.jupiter:junit-jupiter-api'
+        if (project.name != 'base') {
+            testImplementation testFixtures(project(':base'))
+        }
+    }
+
+    configurations.configureEach {
+        resolutionStrategy.eachDependency { details ->
+            if (details.requested.group ==~ forbiddenGroups) {
+                throw new GradleException("mcb-core must not depend on ${details.requested}: " +
+                    'Minecraft-typed code belongs in mcb-body')
+            }
+        }
+    }
+
+    dependencyLocking {
+        lockAllConfigurations()
+        lockMode = LockMode.STRICT
+    }
+
+    jacoco { toolVersion = versions.jacoco }
+
+    tasks.named('test', Test) {
+        useJUnitPlatform()
+        // Same JVM facts on every machine and every run: tests must not see locale, zone or order.
+        maxParallelForks = 1
+        systemProperty 'user.timezone', 'UTC'
+        systemProperty 'user.language', 'en'
+        systemProperty 'user.country', 'US'
+        systemProperty 'file.encoding', 'UTF-8'
+        systemProperty 'junit.jupiter.execution.parallel.enabled', 'false'
+        systemProperty 'junit.jupiter.testmethod.order.default',
+            'org.junit.jupiter.api.MethodOrderer$MethodName'
+        systemProperty 'mcb.golden', golden.absolutePath
+        inputs.files(fileTree(golden)).withPropertyName('golden').withPathSensitivity(PathSensitivity.RELATIVE)
+        finalizedBy tasks.named('jacocoTestReport')
+    }
+    tasks.named('jacocoTestReport') {
+        dependsOn tasks.named('test')
+        reports { xml.required = true; html.required = true }
+    }
+    tasks.named('jacocoTestCoverageVerification') {
+        dependsOn tasks.named('test')
+        violationRules {
+            rule {
+                element = 'PACKAGE'
+                limit { counter = 'LINE'; value = 'COVEREDRATIO'; minimum = 0.80 }
+            }
+        }
+    }
+    // route is exempt for now: its classes moved in from mcb-body unchanged and their tests
+    // are still the main()-style verify* tasks in mcb-body, which JaCoCo here cannot see.
+    if (project.name != 'route') {
+        tasks.named('check') { dependsOn tasks.named('jacocoTestCoverageVerification') }
+    }
+}

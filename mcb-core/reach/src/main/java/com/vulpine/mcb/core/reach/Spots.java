@@ -1,0 +1,113 @@
+package com.vulpine.mcb.core.reach;
+
+import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.body.Pose;
+import com.vulpine.mcb.core.world.Cell;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/** Standing spots for a {@link Goal.Reach}, and the arrival test. */
+public final class Spots {
+    /** The head of the ranking re-sorted sound-first for a place (four off-centre eyes each). */
+    public static final int SOUND_RANKED = 8;
+    /** Eye offset a sound spot must still work from: the motor stops within 0.2 of the centre. */
+    public static final double SOUND_OFFSET = 0.15;
+
+    private final ReachWorld world;
+    private final ReachCheck check;
+    private final SpotSearch search;
+    /** Walk floods by (from, maxDrop): a batch asks about the same body many times in one decision. */
+    private final Map<FloodKey, Map<Cell, Integer>> floods = new HashMap<>();
+
+    public Spots(ReachWorld world) {
+        this(world, ReachCheck.REACH);
+    }
+
+    /** A different reach (creative 5.0, a test's short arm); the body's own is {@link ReachCheck#REACH}. */
+    public Spots(ReachWorld world, double reach) {
+        this.world = world;
+        this.check = new ReachCheck(world, reach);
+        this.search = new SpotSearch(world, check, reach);
+    }
+
+    /** Ranked spots, best first; empty when no known cell works. */
+    public List<Spot> find(SpotRequest request) {
+        List<Cell> stands = search.stands(request);
+        if (stands.isEmpty()) return List.of();
+        Map<Cell, Integer> flood = flood(request.from(), request.maxDrop());
+        var ranked = new ArrayList<Stands.Ranked>(stands.size());
+        for (Cell stand : stands) {
+            ranked.add(new Stands.Ranked(stand, flood.getOrDefault(stand, -1), stand.distanceSquared(request.from()),
+                Stands.cleanFeet(world, stand), request.claimed().contains(stand), covers(request, stand)));
+        }
+        ranked.sort(Stands.ORDER);
+        boolean place = request.goal().purpose() == Goal.Purpose.PLACE;
+        var spots = new ArrayList<Spot>(ranked.size());
+        for (Stands.Ranked r : ranked) {
+            boolean sound = place && Stands.sound(check, r.stand(), request.goal(), request.supports());
+            spots.add(new Spot(r.stand(), r.walk(), sound, r.covers(), r.claimed()));
+        }
+        if (place) soundFirst(spots);
+        return List.copyOf(spots);
+    }
+
+    /**
+     * Why {@link #find} came back empty, for a log line: how many candidate cells around the target
+     * each refusal (a {@link Verdict} reason, {@code unstandable}, {@code occupied}, {@code avoided},
+     * {@code crowded}) took out. {@code nothing_to_break} on every cell means the target is already
+     * gone: the goal is done, not unreachable.
+     */
+    public Map<String, Integer> refusals(SpotRequest request) {
+        return search.refusals(request);
+    }
+
+    /** Can the body do the goal from where it is now: real eye, not crowding a place target, not standing in an avoided cell. */
+    public Verdict arrived(Pose body, Goal.Reach goal, Set<Cell> supports) {
+        if (goal.avoid().contains(body.cell())) return Verdict.no("avoided");
+        if (goal.purpose() == Goal.Purpose.PLACE && ReachCheck.crowded(body, goal.target())) return Verdict.no("crowded");
+        return check.check(ReachCheck.eye(body), goal, supports);
+    }
+
+    /** The stands that work for a goal, unranked (a batch scores them its own way). */
+    List<Cell> stands(SpotRequest request) {
+        return search.stands(request);
+    }
+
+    /** Walking costs from a body's cell, shared between asks of one decision. */
+    Map<Cell, Integer> flood(Cell from, int maxDrop) {
+        return floods.computeIfAbsent(new FloodKey(from, maxDrop), k -> WalkFlood.costs(world, from, maxDrop, WalkFlood.LIMIT));
+    }
+
+    /**
+     * Within the head of the list a stand that still places from an eye off its centre goes before
+     * one that places only from the exact centre (run 20261120T083111010944Z); the sort is stable.
+     */
+    private static void soundFirst(List<Spot> spots) {
+        int head = Math.min(SOUND_RANKED, spots.size());
+        var sorted = new ArrayList<>(spots.subList(0, head));
+        sorted.sort((a, b) -> Boolean.compare(!a.sound(), !b.sound()));
+        for (int i = 0; i < head; i++) spots.set(i, sorted.get(i));
+    }
+
+    /**
+     * How many of the cover cells (the cells to be placed soon) a body standing here also places.
+     * A cell the body would stand in is not one.
+     */
+    private int covers(SpotRequest request, Cell stand) {
+        if (request.cover().isEmpty()) return 0;
+        Vec eye = ReachCheck.eyeAt(stand);
+        Cell head = stand.offset(0, 1, 0);
+        int n = 0;
+        for (var cover : request.cover().entrySet()) {
+            Cell cell = cover.getKey();
+            if (cell.equals(stand) || cell.equals(head)) continue;
+            if (check.placeFrom(eye, cell, cover.getValue(), request.supports()).ok()) n++;
+        }
+        return n;
+    }
+
+    private record FloodKey(Cell from, int maxDrop) {}
+}

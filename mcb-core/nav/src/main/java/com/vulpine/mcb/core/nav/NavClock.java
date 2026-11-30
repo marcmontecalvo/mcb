@@ -1,0 +1,74 @@
+package com.vulpine.mcb.core.nav;
+
+import com.vulpine.mcb.core.body.Pose;
+
+/**
+ * The two clocks that end a walk nobody can finish, both in ticks. STUCK: nothing at all
+ * happened (no route point reached, no edit confirmed, the body did not move). NO_PROGRESS: the
+ * body keeps moving but gets no nearer, which the stuck clock cannot see (a walk in a loop).
+ */
+final class NavClock {
+    static final long STUCK_TICKS = 200;
+    static final long NO_GAIN_TICKS = 1200;
+    /** Half a block of travel is progress; less is drift, a push or a slab edge wobble. */
+    private static final double MOVED = 0.5;
+    /** The goal must come this much nearer to count as gain. */
+    private static final double GAIN = 1.0;
+
+    private long lastProgress, bestTick;
+    private double anchorX, anchorY, anchorZ, bestGoal;
+    private boolean paused;
+
+    void start(long tick, Pose pose, double goalDistance) {
+        lastProgress = tick;
+        bestTick = tick;
+        bestGoal = goalDistance;
+        anchor(pose);
+        paused = false;
+    }
+
+    /** A route point was reached or an edit was confirmed: the walk advanced even if the body stood still. */
+    void moved(long tick) {
+        lastProgress = tick;
+    }
+
+    /**
+     * While a plan is searching or a step is editing the body legitimately stands still, so the
+     * stuck clock does not run; it starts again from the moment the pause ends.
+     */
+    void pauseStuck(boolean paused) {
+        this.paused = paused;
+    }
+
+    /**
+     * The walk is waiting for something that is not the walk's to hurry (healing): neither clock
+     * may run, so both restart from this tick. Called every tick of the wait.
+     */
+    void hold(long tick) {
+        lastProgress = tick;
+        bestTick = tick;
+    }
+
+    /** "" while the walk may go on, else {@link GoToAction#STUCK} or {@link GoToAction#NO_PROGRESS}. */
+    String update(long tick, Pose pose, double goalDistance) {
+        if (paused) lastProgress = tick;
+        double dx = pose.x() - anchorX, dy = pose.y() - anchorY, dz = pose.z() - anchorZ;
+        if (Math.sqrt(dx * dx + dy * dy + dz * dz) >= MOVED) {
+            anchor(pose);
+            lastProgress = tick;
+        }
+        if (goalDistance <= bestGoal - GAIN) {
+            bestGoal = goalDistance;
+            bestTick = tick;
+        }
+        if (tick - lastProgress >= STUCK_TICKS) return GoToAction.STUCK;
+        if (tick - bestTick >= NO_GAIN_TICKS) return GoToAction.NO_PROGRESS;
+        return "";
+    }
+
+    private void anchor(Pose pose) {
+        anchorX = pose.x();
+        anchorY = pose.y();
+        anchorZ = pose.z();
+    }
+}

@@ -1,0 +1,15 @@
+package com.vulpine.mcb.core.nav;
+
+import com.vulpine.mcb.body.RouteGeometry;
+import com.vulpine.mcb.core.world.Cell;
+import java.util.Set;
+
+/**
+ * The navigator's one door to the facts the planner and motors read. Called once at the start
+ * of every tick: the reader it returns is valid for that tick only (it may cache), so nothing
+ * keeps it across ticks. keepShut doors are reported closed; every other openable door reads
+ * as an open passage because the motor opens it on the way.
+ */
+interface Sight {
+    RouteGeometry.Reader facts(Set<Cell> keepShut);
+}

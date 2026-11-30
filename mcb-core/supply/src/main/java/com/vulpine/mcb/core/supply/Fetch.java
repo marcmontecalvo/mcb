@@ -1,0 +1,245 @@
+package com.vulpine.mcb.core.supply;
+
+import com.vulpine.mcb.core.body.Body;
+import com.vulpine.mcb.core.body.Body.ContainerOp;
+import com.vulpine.mcb.core.job.Task;
+import com.vulpine.mcb.core.world.Cell;
+import java.util.Collection;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
+
+/**
+ * Drives one body through container trips until it carries its want (see API.md). The ledger
+ * is only a belief: a chest that is not what it says makes this fetch re-plan, never fail.
+ * It fails only when cancelled or when every chest holding what is missing is out of reach.
+ * Container ops settle on the tick they are admitted, so a settled op hands over to the next
+ * decision on the same tick (a ~400 tick round trip has no room for idle ticks).
+ */
+public final class Fetch implements Task {
+    /** What the fetch brought ({@code got}: item -> count gained) and what it could not ({@code shortBy}). */
+    public record Result(Map<String, Integer> got, Map<String, Integer> shortBy) {}
+
+    private enum Phase { PLAN, RUN, CRAFT }
+
+    /** Decisions per tick: bounds a loop of instantly settling ops that never make progress. */
+    private static final int MAX_DECISIONS = 8;
+    /** Ops per fetch: a backstop against ping-pong (deposit what the next plan loads again). */
+    private static final int MAX_OPS = 40;
+    /** Crafting runs per fetch, and how many of them may fail before the fetch ends short. */
+    private static final int MAX_CRAFTS = 3;
+    private static final int MAX_CRAFT_FAILURES = 2;
+
+    private final SupplyLedger ledger;
+    private final Body body;
+    private final ContainerRun run;
+    private final Map<String, Integer> want;
+    private final Set<String> first = new LinkedHashSet<>();
+    private final Set<String> keep = new LinkedHashSet<>();
+    /** Chests this fetch gave up on; the next fetch starts fresh (the world may have changed). */
+    private final Set<Cell> skipped = new TreeSet<>();
+    private final Set<Cell> noDeposit = new TreeSet<>();
+    private final Map<Cell, String> blocked = new TreeMap<>();
+
+    private Status status = Status.RUNNING;
+    private String reason = "";
+    private Result ended;
+    private Map<String, Integer> start;
+    private Phase phase = Phase.PLAN;
+    private Cell cell;
+    private Crafting crafting;
+    private int crafts;
+    private int craftFailures;
+    private boolean craftOff;
+    private int ops;
+    private long now;
+
+    Fetch(SupplyLedger ledger, Body body, Map<String, Integer> want) {
+        this.ledger = ledger;
+        this.body = body;
+        this.run = new ContainerRun(ledger, body);
+        this.want = new LinkedHashMap<>(want);
+    }
+
+    /** A fetch that only visits chests (Crafting's input trips: no crafting inside crafting). */
+    Fetch withoutCrafting() {
+        craftOff = true;
+        return this;
+    }
+
+    /** Items the body needs right now: loaded before the rest. */
+    public Fetch first(Collection<String> items) {
+        first.addAll(items);
+        return this;
+    }
+
+    /** Items never deposited to make room (on top of the want and the essentials). */
+    public Fetch keep(Collection<String> items) {
+        keep.addAll(items);
+        return this;
+    }
+
+    @Override
+    public Status tick(long tick) {
+        if (status != Status.RUNNING) return status;
+        now = tick;
+        if (start == null) start = new TreeMap<>(body.inventory().counts());
+        ledger.renew(body.id(), tick);
+        for (int i = 0; i < MAX_DECISIONS; i++) {
+            if (!step(tick)) return status;
+        }
+        return status;
+    }
+
+    @Override
+    public String reason() {
+        return reason;
+    }
+
+    @Override
+    public void cancel() {
+        if (status != Status.RUNNING) return;
+        run.cancel();
+        if (crafting != null) crafting.cancel();
+        finish(Status.FAILED, "cancelled");
+    }
+
+    /** Final once the task ended; before that, progress so far. */
+    public Result result() {
+        if (ended != null) return ended;
+        return new Result(gained(), TripPlan.remaining(ledger.share(body.id(), want, now), body.inventory()));
+    }
+
+    // ---- deciding ----
+
+    /** Takes the next step; false when the tick must stop (ended, or waiting for the next tick). */
+    private boolean step(long tick) {
+        return switch (phase) {
+            case PLAN -> plan(tick);
+            case RUN -> run(tick);
+            case CRAFT -> craft(tick);
+        };
+    }
+
+    private boolean plan(long tick) {
+        Map<String, Integer> target = ledger.share(body.id(), want, tick);
+        if (TripPlan.remaining(target, body.inventory()).isEmpty()) {
+            finish(Status.DONE, "");
+            return false;
+        }
+        TripPlan.Step step = ops >= MAX_OPS ? TripPlan.Step.END : TripPlan.next(target, body.inventory(), body.pose(),
+            ledger.containers().stream().filter(c -> !skipped.contains(c.cell())).toList(), noDeposit,
+            first, keep, ledger.facts(), (cell, item) -> ledger.available(cell, item, body.id(), tick));
+        if (step.end()) return endShort(target, tick);
+        ops++;
+        cell = step.cell();
+        if (step.op() == ContainerOp.WITHDRAW) ledger.reserve(body.id(), cell, step.items(), tick);
+        run.start(cell, step.op(), step.items());
+        phase = Phase.RUN;
+        return true;
+    }
+
+    /**
+     * Nothing more can be had from chests: craft what stock can make, else DONE short (unless chests
+     * with stock were all out of reach and nothing came). True when crafting started.
+     */
+    private boolean endShort(Map<String, Integer> target, long tick) {
+        Map<String, Integer> missing = TripPlan.remaining(target, body.inventory());
+        if (canCraft()) {
+            Crafting c = Crafting.start(ledger, body, missing, want.keySet(), keepForCrafting(), tick);
+            if (c != null) {
+                crafting = c;
+                phase = Phase.CRAFT;
+                return true;
+            }
+        }
+        if (gained().isEmpty()) {
+            for (Map.Entry<Cell, String> b : blocked.entrySet()) {
+                var box = ledger.container(b.getKey());
+                if (box.isPresent() && (!box.get().known()
+                    || missing.keySet().stream().anyMatch(i -> box.get().contents().containsKey(i)))) {
+                    finish(Status.FAILED, b.getValue());
+                    return false;
+                }
+            }
+        }
+        ledger.reportShortfall(ledger.unobtainable(body.id(), missing, tick, canCraft()), tick);
+        finish(Status.DONE, "");
+        return false;
+    }
+
+    private boolean canCraft() {
+        return crafts < MAX_CRAFTS && craftFailures < MAX_CRAFT_FAILURES && !craftOff;
+    }
+
+    /** What a crafting trip must not deposit: this fetch's want, its keeps and what the job places. */
+    private Set<String> keepForCrafting() {
+        Set<String> out = new LinkedHashSet<>(want.keySet());
+        out.addAll(keep);
+        out.addAll(ledger.need().keySet());
+        return out;
+    }
+
+    private boolean craft(long tick) {
+        Status s = crafting.tick(tick);
+        if (s == Status.RUNNING) return false;
+        String why = crafting.reason();
+        crafting = null;
+        crafts++;
+        if (s == Status.FAILED) {
+            craftFailures++;
+            if (why.equals(Crafting.NO_SPOT) || why.equals(Crafting.NO_PLAN)) craftOff = true;
+        }
+        phase = Phase.PLAN;
+        return true;
+    }
+
+    // ---- container ops ----
+
+    private boolean run(long tick) {
+        ContainerRun.Result r = run.tick(tick);
+        if (r == null) return false;
+        switch (r.kind()) {
+            case STALE -> {
+                if (r.reason().equals("container_full")) noDeposit.add(cell);
+                // A full inventory that took nothing would fail the same way again: leave this chest.
+                if (r.reason().equals("inventory_full") && !r.moved()) skipped.add(cell);
+                return true; // the run goes on as a peek
+            }
+            case BLOCKED -> {
+                blocked.putIfAbsent(cell, r.reason());
+                skipped.add(cell);
+            }
+            case OK -> {
+                if (r.op() == ContainerOp.WITHDRAW && !r.moved()) skipped.add(cell); // loop guard
+            }
+            default -> { }
+        }
+        ledger.release(body.id(), cell);
+        phase = Phase.PLAN;
+        return true;
+    }
+
+    private void finish(Status to, String why) {
+        ledger.releaseAll(body.id());
+        Map<String, Integer> got = gained();
+        // The share is final here: a later change of the need must not rewrite what this fetch lacked.
+        Map<String, Integer> shortBy = TripPlan.remaining(ledger.share(body.id(), want, now), body.inventory());
+        ended = new Result(got, shortBy);
+        status = to;
+        reason = why;
+    }
+
+    private Map<String, Integer> gained() {
+        Map<String, Integer> out = new TreeMap<>();
+        if (start == null) return out;
+        body.inventory().counts().forEach((item, n) -> {
+            int d = n - start.getOrDefault(item, 0);
+            if (d > 0) out.put(item, d);
+        });
+        return out;
+    }
+}

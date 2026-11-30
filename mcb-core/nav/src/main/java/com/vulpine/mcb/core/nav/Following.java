@@ -1,0 +1,235 @@
+package com.vulpine.mcb.core.nav;
+
+import com.vulpine.mcb.body.RoutePlanner.Node;
+import com.vulpine.mcb.core.world.Cell;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Walks the planned route through the motors: hands over one order at a time (a window of
+ * walking, a step, a gap, a centring), reads the motor's verdict back, and turns it into the
+ * next order, a replan with the failing edge excluded, or arrival.
+ */
+final class Following {
+    /** The motors' refusal when the body's health no longer allows a planned drop. */
+    private static final String HURT = "route_drop_hurts";
+    private final Env env;
+
+    Following(Env env) {
+        this.env = env;
+    }
+
+    void tick(Walk w, Frame f) {
+        if (w.kind == Walk.Kind.NONE) {
+            next(w, f);
+            return;
+        }
+        MotorStatus s = env.ports.motor().status();
+        if (!s.id().equals(w.orderId)) {
+            // The motor is running something we did not ask for, or nothing: do not wait on it.
+            w.refused("motor_lost_order");
+            return;
+        }
+        switch (w.kind) {
+            case ROUTE -> route(w, f, s);
+            case CENTRE -> centre(w, f, s);
+            case STEP -> step(w, f, s);
+            case GAP -> gap(w, f, s);
+            default -> throw new IllegalStateException("following with " + w.kind);
+        }
+    }
+
+    // What to hand the motor next.
+
+    private void next(Walk w, Frame f) {
+        switch (w.feed.next(w.index)) {
+            case RouteFeed.Walk walk -> {
+                RouteOrder order = Orders.route(env.id("route"), walk.points(), env.policy, f.vitals);
+                start(w, Walk.Kind.ROUTE, order.id(), env.ports.motor().startRoute(order));
+                w.from = walk.from();
+                w.to = walk.to();
+            }
+            case RouteFeed.Edit e -> {
+                StepOrder order = Orders.step(env.id("step"), e.edit(), env.policy, f.abilities(), w.ownFootholds());
+                // Remember what the cells were: the job may have to put them back.
+                Map<Cell, String> before = new LinkedHashMap<>();
+                for (Cell c : order.breaks()) before.put(c, env.ports.terrain().world().state(c));
+                w.priorStates = before;
+                start(w, Walk.Kind.STEP, order.id(), env.ports.motor().startStep(order));
+                w.edit = e.edit();
+                w.from = e.from();
+            }
+            case RouteFeed.Jump j -> {
+                GapOrder order = Orders.gap(env.id("gap"), w.feed.node(j.from()), w.feed.node(j.from() + 1), env.policy, f.vitals);
+                start(w, Walk.Kind.GAP, order.id(), env.ports.motor().startGap(order));
+                w.from = j.from();
+            }
+            case RouteFeed.Unfollowable u -> {
+                env.emit("route_edge_unfollowable", "from", Orders.text(u.a()), "to", Orders.text(u.b()));
+                w.edges.exclude(u.a(), u.b());
+                w.replans++;
+                w.replan();
+            }
+            case RouteFeed.End end -> end(w, f);
+        }
+    }
+
+    private void start(Walk w, Walk.Kind kind, String id, String refusal) {
+        if (!refusal.isEmpty()) {
+            w.refused(refusal);
+            return;
+        }
+        w.order(kind, id);
+    }
+
+    /** The route is over. A segment is planned on from here; a complete route must also pass the arrival check. */
+    private void end(Walk w, Frame f) {
+        if (!w.feed.reached()) {
+            w.replan();
+            return;
+        }
+        if (env.arrived(w.goal, f)) {
+            w.arrive();
+            return;
+        }
+        // The planner's node is a cell; the reach unit wants the exact spot. Centre once, then it works or it is given up.
+        if (w.centred.add(w.target())) {
+            RouteOrder order = Orders.centre(env.id("route"), Orders.spot(w.feed.last()), env.policy, f.vitals);
+            start(w, Walk.Kind.CENTRE, order.id(), env.ports.motor().startRoute(order));
+            return;
+        }
+        SpotChoice.failed(env, w, f, GoToAction.UNREACHABLE);
+    }
+
+    // Reading the motor back.
+
+    private void route(Walk w, Frame f, MotorStatus s) {
+        switch (s.state()) {
+            case FOLLOWING -> {
+                if (s.nextIndex() > w.lastNext) {
+                    w.lastNext = s.nextIndex();
+                    w.clock.moved(f.tick);
+                }
+                if (changedAhead(w, s)) {
+                    env.ports.motor().cancel("world_changed");
+                    w.replan();
+                } else if (env.arrived(w.goal, f)) {
+                    // Close enough already: do not walk on to the end of the window.
+                    env.ports.motor().cancel("arrived");
+                    env.emit("native_route_finished", "route_id", s.id(), "state", "cancelled", "reason", "arrived");
+                    w.idle();
+                    w.arrive();
+                }
+            }
+            case DONE -> {
+                routeFinished(s);
+                w.clock.moved(f.tick);
+                w.index = w.to;
+                w.idle();
+                next(w, f);
+            }
+            default -> replanAfter(w, f, s);
+        }
+    }
+
+    /** A cell next to a node not yet passed changed: the plan may be stale. Changes made by our own steps never get here. */
+    private boolean changedAhead(Walk w, MotorStatus s) {
+        int passed = w.from + Math.max(0, s.nextIndex() - 1);
+        for (Cell c : env.changes) if (w.feed.ahead(c, passed)) return true;
+        return false;
+    }
+
+    /** Failing edge: the two route nodes the motor was walking between ({@code nextIndex} is the point it heads for; points[0] is the start). */
+    private Node[] edge(Walk w, MotorStatus s) {
+        int k = s.nextIndex();
+        if (k < 1 || k > w.to - w.from) return null;
+        return new Node[] {w.feed.node(w.from + k - 1), w.feed.node(w.from + k)};
+    }
+
+    private void replanAfter(Walk w, Frame f, MotorStatus s) {
+        routeFinished(s);
+        String reason = s.reason();
+        w.motorReason = reason;
+        w.replans++;
+        Node[] edge = edge(w, s);
+        if (edge != null && blames(reason, f, edge)) w.edges.exclude(edge[0], edge[1]);
+        w.replan();
+    }
+
+    /**
+     * Does this failure prove the edge bad? A body in the way of a walk that made no progress
+     * proves nothing about the edge; the rest of the listed reasons are the motor's own verdict on it.
+     * "route_drop_hurts" is deliberately not listed: the edge is fine, the body's health changed since
+     * the plan (a mob's hit on the way), so the replan under the new health decides, or waits to heal.
+     */
+    private boolean blames(String reason, Frame f, Node[] edge) {
+        return switch (reason) {
+            case "route_no_progress" -> !f.crowd().blocks(edge[0], edge[1]);
+            case "route_step_deadline", "route_swept_geometry_unknown_or_unsafe", "route_drop_requires_water",
+                 "route_drop_not_off_climbable", "route_target_unknown_or_changed" -> true;
+            default -> false;
+        };
+    }
+
+    private void routeFinished(MotorStatus s) {
+        env.emit("native_route_finished", "route_id", s.id(), "state", s.state().name().toLowerCase(java.util.Locale.ROOT),
+            "reason", s.reason());
+    }
+
+    private void centre(Walk w, Frame f, MotorStatus s) {
+        if (s.state() == MotorStatus.State.FOLLOWING) return;
+        routeFinished(s);
+        w.idle();
+        if (s.state() == MotorStatus.State.DONE && env.arrived(w.goal, f)) {
+            w.arrive();
+            return;
+        }
+        w.motorReason = s.reason();
+        SpotChoice.failed(env, w, f, GoToAction.UNREACHABLE);
+    }
+
+    private void step(Walk w, Frame f, MotorStatus s) {
+        List<MotorStatus.State> finished = List.of(MotorStatus.State.EDITS_READY, MotorStatus.State.DONE);
+        if (s.state() == MotorStatus.State.FOLLOWING) return;
+        String bad = finished.contains(s.state()) ? EditCheck.confirm(w.edit, s, f.facts)
+            : s.reason().isEmpty() ? "motor_idle" : s.reason();
+        if (bad.isEmpty()) {
+            w.record(s);
+            w.feed.markDone(w.edit);
+            w.clock.moved(f.tick);
+            env.emit("native_step_confirmed", "step_id", s.id());
+            // A pillar or a cut straight down moves the body onto the target itself; the rest walk onto it.
+            if (w.edit.kind().equals("pillar") || w.edit.kind().equals("downward")) w.index = w.from + 1;
+            else w.index = w.from;
+            w.idle();
+            next(w, f);
+            return;
+        }
+        env.emit("native_step_failed", "step_id", s.id(), "reason", bad);
+        w.motorReason = bad;
+        // A deep cut refused for health (the motor re-reads it before breaking the floor) says nothing against the
+        // edge: the replan under the new health takes it, or waits to heal, as for a route's drop.
+        if (!bad.equals(HURT)) w.edges.exclude(w.edit.source(), w.edit.target());
+        w.replans++;
+        w.replan();
+    }
+
+    private void gap(Walk w, Frame f, MotorStatus s) {
+        if (s.state() == MotorStatus.State.FOLLOWING) return;
+        env.emit("native_gap_finished", "gap_id", s.id(), "state", s.state().name().toLowerCase(java.util.Locale.ROOT),
+            "reason", s.reason());
+        if (s.state() == MotorStatus.State.DONE) {
+            w.clock.moved(f.tick);
+            w.index = w.from + 1;
+            w.idle();
+            next(w, f);
+            return;
+        }
+        // A failed jump is a bad edge, not a failed walk: the planner finds another way or says there is none.
+        w.motorReason = s.reason();
+        w.edges.exclude(w.feed.node(w.from), w.feed.node(w.from + 1));
+        w.replans++;
+        w.replan();
+    }
+}

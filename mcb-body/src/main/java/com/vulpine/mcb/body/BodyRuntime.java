@@ -110,8 +110,127 @@ public final class BodyRuntime implements AutoCloseable {
     /** The /policy observation; marks its terrain batch served in the same step so a scan cannot resend it. */
     Map<String, Object> servePolicy() { return servedTerrain.serve(() -> policySnapshot); }
 
-    /** One event of this body, tagged with its identity. */
-    private void emit(String type, String phase, Map<String, Object> data) { hub.emit(this, type, phase, data); }
+    /** One event of this body, tagged with its identity; an op a job started also settles that job's action. */
+    private void emit(String type, String phase, Map<String, Object> data) {
+        hub.emit(this, type, phase, data);
+        if (!jobOps.isEmpty() && OpOutcome.settles(type) && data.get("request_sequence") instanceof Long sequence) {
+            var handle = jobOps.remove(sequence);
+            if (handle != null) OpOutcome.settle(handle, type, data);
+        }
+    }
+
+    // ---- jobs: this body as an mcb-core Body (LiveBody); its ops run through the same dispatch as bridge requests
+
+    /** Ops a body in a job still takes from the bridge: they read, keep it alive, or stop it (cancel always works). */
+    static final Set<String> JOB_SAFE_OPS = Set.of("heartbeat", "cancel_route", "release", "despawn", "trace",
+            "dump_knowledge", "region_dump");
+    /** Job-issued ops by their sequence: negative, so they never meet a client's (which are positive). */
+    private final Map<Long, com.vulpine.mcb.core.body.ActionHandle> jobOps = new HashMap<>();
+    private long jobSequence;
+    private LiveBody liveBody;
+
+    ServerPlayer player() { return body == null ? null : body.player(); }
+
+    /** Spawned, ready and with a player: what a job needs of a body it takes. */
+    boolean ready() { return body != null && body.player() != null && readyState.equals("ready"); }
+
+    LiveBody liveBody(Walks walks) {
+        if (liveBody == null) liveBody = new LiveBody(this, walks);
+        return liveBody;
+    }
+
+    // ---- nav walks (Walks): the navigator's orders run in the same motor slots as the bridge's follow ops
+
+    /** The cells a nav order's motor reads (nav's own facts, so motor and planner agree); null for a bridge order. */
+    private java.util.function.Supplier<RouteGeometry.Reader> walkFacts;
+    private Set<net.minecraft.core.BlockPos> walkShut = Set.of();
+
+    /** What drives this body now, "" when nothing: a goto must not take a body another driver holds. */
+    String driver() {
+        if (routeMotor != null && routeMotor.active() && walkFacts == null) return "follow_route";
+        if (stepMotor != null && stepMotor.active() && walkFacts == null) return "follow_step";
+        if (gapMotor != null && gapMotor.active() && walkFacts == null) return "follow_gap";
+        if (reflexMotor != null && reflexMotor.active()) return "threat_reflex";
+        if (breakTask != null) return "break_block";
+        if (actionTask != null) return actionTask.name();
+        if (!scheduled.isEmpty()) return "controls";
+        return "";
+    }
+
+    void walkRoute(RouteMotor motor, java.util.function.Supplier<RouteGeometry.Reader> facts, Set<net.minecraft.core.BlockPos> keepShut) {
+        walkStart(facts, keepShut);
+        routeMotor = motor;
+    }
+
+    void walkStep(StepMotor motor, java.util.function.Supplier<RouteGeometry.Reader> facts, Set<net.minecraft.core.BlockPos> keepShut) {
+        walkStart(facts, keepShut);
+        stepMotor = motor;
+    }
+
+    void walkGap(GapMotor motor, java.util.function.Supplier<RouteGeometry.Reader> facts, Set<net.minecraft.core.BlockPos> keepShut) {
+        walkStart(facts, keepShut);
+        gapMotor = motor;
+    }
+
+    private void walkStart(java.util.function.Supplier<RouteGeometry.Reader> facts, Set<net.minecraft.core.BlockPos> keepShut) {
+        cancelRoute("replaced");
+        scheduled.clear();
+        if (body != null) body.release();
+        expiryTick = -1;
+        walkFacts = facts;
+        walkShut = keepShut;
+    }
+
+    /** The navigator stops its order: the motor reads NEEDS_REPLAN with this reason. */
+    void walkStop(String reason) {
+        cancelRoute(reason);
+        if (body != null) body.release();
+        expiryTick = -1;
+    }
+
+    /** A motor slot's status (a stopped order stays readable), or null when the slots hold a bridge order. */
+    Map<String, Object> walkStatus(com.vulpine.mcb.core.nav.MotorStatus.Kind kind) {
+        if (walkFacts == null) return null;
+        return switch (kind) {
+            case ROUTE -> routeMotor == null ? null : routeMotor.status();
+            case STEP -> stepMotor == null ? null : stepMotor.status();
+            case GAP -> gapMotor == null ? null : gapMotor.status();
+            case NONE -> null;
+        };
+    }
+
+    /** A bridge follow op takes the slots: its motors read the awareness-limited sensor again. */
+    private void bridgeOrder() {
+        walkFacts = null;
+        walkShut = Set.of();
+    }
+
+    private RouteGeometry.Reader motorReader(ServerPlayer p) {
+        return walkFacts != null ? walkFacts.get() : localReader(p);
+    }
+
+    private void openDoors(ServerPlayer p) {
+        if (walkFacts != null) BuildingMoves.openNear(p, walkShut);
+        else if (routePermissions.doors()) BuildingMoves.openNear(p);
+    }
+
+    /** Runs a job's op as an admin request would; {@code handle} settles from the op's own reply event. */
+    void jobOp(String op, JsonObject request, com.vulpine.mcb.core.body.ActionHandle handle) {
+        long sequence = -(++jobSequence);
+        jobOps.put(sequence, handle);
+        try {
+            dispatch(request, sequence, op);
+        } catch (Exception error) {
+            if (jobOps.remove(sequence) != null) handle.fail("invalid_request", String.valueOf(error.getMessage()));
+        }
+    }
+
+    /** A job stops this body's running action (its reply reads cancelled:job_cancel). */
+    void cancelForJob() {
+        cancelRoute("job_cancel");
+        if (body != null) body.release();
+        expiryTick = -1;
+    }
 
     /**
      * An event's immutable data with null values left out (absent, not null). emit runs on the server tick, so a
@@ -124,7 +243,10 @@ public final class BodyRuntime implements AutoCloseable {
     }
 
     /** A player's /mcb stop: cancels whatever this body is doing; with no body spawned nothing is active, a no-op. */
-    void cancelAll(String reason) { cancelRoute(reason); }
+    void cancelAll(String reason) {
+        hub.walks().stop(bodyId, reason);
+        cancelRoute(reason);
+    }
 
     /**
      * This body's player died (Fabric AFTER_DEATH, server thread). Carpet then removes the fake player, so the state
@@ -138,6 +260,7 @@ public final class BodyRuntime implements AutoCloseable {
         data.put("cause", player.getCombatTracker().getDeathMessage().getString());
         BodyHub.addSender(data, player);
         emit("body_died", "fabric_start", data);
+        hub.jobs().bodyGone(bodyId);
         if (actionTask != null) actionTask.died(player, BodyEntity.hurtSource(player, source));
         actionDied(player);
     }
@@ -194,7 +317,9 @@ public final class BodyRuntime implements AutoCloseable {
     /** The rest of this body's tick, after the hub drained the inbox: a request queued during a long tick counts as contact. */
     void preTickTail() {
         int tick = server.getTickCount();
-        if (body != null && watchdogDue(lastContactNanos, System.nanoTime())) {
+        // A body in a job or on a goto is driven inside the server: a silent client is no reason to stop it.
+        if (body != null && hub.jobs().jobOf(bodyId).isEmpty() && !hub.walks().driving(bodyId)
+                && watchdogDue(lastContactNanos, System.nanoTime())) {
             cancelRoute("watchdog");
             legacyMoving = false;
             body.release();
@@ -241,7 +366,7 @@ public final class BodyRuntime implements AutoCloseable {
 
     // Compiled planner core (ROADMAP item 8, stage E): searches run on the server thread in a
     // bounded slice per tick, reading the same awareness-limited cells as the motors.
-    private static final long PLAN_SLICE_NANOS = 10_000_000L;
+    static final long PLAN_SLICE_NANOS = 10_000_000L;
     // Threat reflex setting from the cost profile (follow_route "flee"); default one block.
     private RouteReflex.Flee flee = RouteReflex.Flee.DEFAULT;
     private static final int MAX_PLANS = 4;
@@ -588,7 +713,7 @@ public final class BodyRuntime implements AutoCloseable {
         }
         if(reflexMotor==null || !reflexMotor.active()) return false;
         try {
-            var input=reflexMotor.tick(pose,geometry);
+            var input=reflexMotor.tick(pose,geometry,LiveSense.fallBody(p));
             if(reflexMotor.active()) {
                 int tick=server.getTickCount();
                 body.controls(new Controls("native-reflex",tick,tick,tick+2,2,input.forward(),0,input.yaw(),0,false,false,false,false,false,false,false,0));
@@ -608,8 +733,8 @@ public final class BodyRuntime implements AutoCloseable {
         }
         var previous = stepMotor.status();
         try {
-            if (routePermissions.doors()) BuildingMoves.openNear(body.player());
-            var controls = stepMotor.tick(body.player(),server.getTickCount(),localReader(body.player()));
+            openDoors(body.player());
+            var controls = stepMotor.tick(body.player(),server.getTickCount(),motorReader(body.player()));
             if (stepMotor.active()) { body.controls(controls); expiryTick=server.getTickCount()+2; }
             else { body.release(); expiryTick=-1; }
             if (!previous.get("state").equals(stepMotor.status().get("state"))
@@ -627,8 +752,8 @@ public final class BodyRuntime implements AutoCloseable {
         }
         var previous=gapMotor.status();
         try {
-            if (routePermissions.doors()) BuildingMoves.openNear(body.player());
-            var controls=gapMotor.tick(body.player(),server.getTickCount(),localReader(body.player()));
+            openDoors(body.player());
+            var controls=gapMotor.tick(body.player(),server.getTickCount(),motorReader(body.player()));
             if(gapMotor.active()) { body.controls(controls); expiryTick=server.getTickCount()+2; }
             else { body.release(); expiryTick=-1; }
             if(!previous.get("state").equals(gapMotor.status().get("state"))
@@ -678,11 +803,11 @@ public final class BodyRuntime implements AutoCloseable {
         var p = body.player();
         var prior = routeMotor.status();
         try {
-            if (routePermissions.doors()) BuildingMoves.openNear(p);
-            var geometry = new RouteGeometry(localReader(p));
+            openDoors(p);
+            var geometry = new RouteGeometry(motorReader(p));
             var velocity = p.getDeltaMovement();
             var input = routeMotor.tick(new RouteMotor.Pose(p.getX(),p.getY(),p.getZ(),velocity.x,velocity.z,
-                    p.getYRot(),p.onGround(),p.getFoodData().getFoodLevel(),p.isInWater()),geometry);
+                    p.getYRot(),p.onGround(),p.getFoodData().getFoodLevel(),p.isInWater()),geometry,LiveSense.fallBody(p));
             if (!routeMotor.active()) {
                 body.release(); expiryTick = -1;
             } else {
@@ -718,6 +843,7 @@ public final class BodyRuntime implements AutoCloseable {
         if (body == null) {
             // Without a body only liveness and an idempotent despawn are meaningful.
             if (inbound.admin() && op.equals("dump_knowledge")) { dumpKnowledge(request, sequence); return; }
+            if (inbound.admin() && op.equals("region_dump")) { regionDump(request, sequence); return; }
             if (inbound.admin() && (op.equals("heartbeat") || op.equals("despawn"))) {
                 emit("received", "fabric_start", Map.of("op", op, "request_sequence", sequence));
                 if (op.equals("despawn")) emit("despawned", "fabric_start", Map.of("request_sequence", sequence));
@@ -728,6 +854,12 @@ public final class BodyRuntime implements AutoCloseable {
         lastContactNanos = inbound.receivedNanos();
         emit("received", "fabric_start", Map.of("op", op, "request_sequence", sequence,
                 "queue_delay_ms", (System.nanoTime() - inbound.receivedNanos()) / 1_000_000.0));
+        var job = hub.jobs().jobOf(bodyId);
+        if (job.isPresent() && !(inbound.admin() && JOB_SAFE_OPS.contains(op)))
+            throw new IllegalStateException("body_in_job:" + job.get());
+        // One driver per body: a goto's walk owns the motors until it ends or is cancelled; a new goto replaces it.
+        if (hub.walks().driving(bodyId) && !(inbound.admin() && (JOB_SAFE_OPS.contains(op) || op.equals("goto"))))
+            throw new IllegalStateException("body_in_goto");
         if (!inbound.admin()) {
             if (!op.equals("controls")) throw new IllegalArgumentException("controls_endpoint_only");
             if (nativeMode || (routeMotor != null && routeMotor.active()) || (stepMotor != null && stepMotor.active())
@@ -752,6 +884,11 @@ public final class BodyRuntime implements AutoCloseable {
             scheduled.add(new Scheduled(controls.intended_apply_tick(), request, controls));
             return;
         }
+        dispatch(request, sequence, op);
+    }
+
+    /** One admin op of a spawned body: a bridge request (already admitted) or a job's ({@link #jobOp}). */
+    private void dispatch(JsonObject request, long sequence, String op) throws Exception {
         switch (op) {
             case "heartbeat" -> { }
             case "plug_keep" -> {
@@ -775,7 +912,7 @@ public final class BodyRuntime implements AutoCloseable {
                     nextFlee = new RouteReflex.Flee(f.get("trigger").getAsDouble(), f.get("creeper_trigger").getAsDouble(),
                             f.get("steps").getAsInt());
                 }
-                cancelRoute("replaced");
+                cancelRoute("replaced"); bridgeOrder();
                 scheduled.clear(); body.release(); expiryTick = -1;
                 routePermissions = permissions; flee = nextFlee;
                 routeMotor = candidate;
@@ -787,7 +924,7 @@ public final class BodyRuntime implements AutoCloseable {
                     throw new IllegalStateException("native_step_requires_development_body");
                 var candidate = new StepMotor(request);
                 var permissions = RoutePermissions.route(request.getAsJsonObject("terrain_policy"));
-                cancelRoute("replaced");
+                cancelRoute("replaced"); bridgeOrder();
                 scheduled.clear(); body.release(); expiryTick=-1;
                 routePermissions = permissions;
                 stepMotor=candidate;
@@ -799,7 +936,7 @@ public final class BodyRuntime implements AutoCloseable {
                     throw new IllegalStateException("native_gap_requires_development_body");
                 var candidate=new GapMotor(request);
                 var permissions = RoutePermissions.route(request);
-                cancelRoute("replaced"); scheduled.clear(); body.release(); expiryTick=-1;
+                cancelRoute("replaced"); bridgeOrder(); scheduled.clear(); body.release(); expiryTick=-1;
                 routePermissions = permissions;
                 gapMotor=candidate;
                 nativeMode=true;
@@ -861,6 +998,7 @@ public final class BodyRuntime implements AutoCloseable {
                 emit("plan_cancelled", "fabric_start", Map.of("request_sequence", sequence, "plan_id", id));
             }
             case "dump_knowledge" -> dumpKnowledge(request, sequence);
+            case "region_dump" -> regionDump(request, sequence);
             case "craft" -> bodyAction("craft", sequence, player -> BodyActions.craft(server, player, request));
             case "furnace" -> bodyAction("furnace", sequence, player -> BodyActions.furnace(server, player, request));
             case "equip" -> bodyAction("equip", sequence, player -> BodyActions.equip(player, request));
@@ -885,12 +1023,15 @@ public final class BodyRuntime implements AutoCloseable {
             case "throw_potion" -> bodyAction("throw_potion", sequence, player -> { requireFree(); return BodyPotion.throwPotion(player, request); });
             case "use_entity" -> bodyAction("use_entity", sequence, player -> { requireFree(); return BodyEntity.use(player, request); });
             case "container" -> bodyAction("container", sequence, player -> { requireFree(); return BodyContainer.run(player, request); });
+            case "goto" -> hub.walks().handle(this, request, sequence);
             case "cancel_route" -> {
+                hub.walks().stop(bodyId, "cancel_route");
                 cancelRoute("explicit");
                 body.release(); expiryTick = -1;
                 emit("route_cancelled", "fabric_start", Map.of("request_sequence",sequence,"route",routeStatus()));
             }
             case "release" -> {
+                hub.walks().stop(bodyId, "release");
                 cancelRoute("explicit_release");
                 scheduled.clear(); body.release(); expiryTick = -1;
                 emit("released", "fabric_start", Map.of("reason", "explicit", "request_sequence", sequence));
@@ -935,6 +1076,11 @@ public final class BodyRuntime implements AutoCloseable {
             emit("knowledge_failed", "fabric_start", Map.of("request_sequence", sequence, "reason",
                     String.valueOf(error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage())));
         }
+    }
+
+    /** A box's blocks and containers in stage-file shape ({@link RegionDump}); needs no body. */
+    private void regionDump(JsonObject request, long sequence) {
+        RegionDump.run(server, request, sequence, (type, data) -> emit(type, "fabric_start", data));
     }
 
     /** Legal actions of the body (craft, furnace, equip, place, use); emits &lt;name&gt;_done or &lt;name&gt;_failed. */
@@ -1213,6 +1359,7 @@ public final class BodyRuntime implements AutoCloseable {
         routePermissions = RoutePermissions.defaults(); flee = RouteReflex.Flee.DEFAULT;
         legacyMoving = false;
         plans.clear(); terrainPlans.clear(); planLimits.clear(); planResults.clear();
+        liveBody = null; jobOps.clear(); // a new identity is a new job body
         runId = text(request, "run_id"); episodeId = text(request, "episode_id"); bodyId = text(request, "body_id");
         lastRequestSequence = sequence; lastContactNanos = receivedNanos; actionIds.clear();
         resetAwareness(nextAwareness);
@@ -1233,6 +1380,8 @@ public final class BodyRuntime implements AutoCloseable {
     }
 
     private void retireBody() {
+        if (body != null) hub.jobs().bodyGone(bodyId);
+        hub.walks().forget(bodyId); // a new identity starts with no navigator, claims or op walk
         cancelRoute("retired"); routeMotor = null; stepMotor = null; gapMotor = null; reflexMotor = null;
         scheduled.clear(); expiryTick = -1;
         if (body != null) { body.retire(); retired.add(body); body = null; }
