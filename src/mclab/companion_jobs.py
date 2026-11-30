@@ -14,8 +14,8 @@
 5. ``run_build`` with the footprint survey, whose ``on_need_materials`` plans and runs a
    gather for the shortfall (``MAX_REFILLS`` times), then resumes building.
 The body is any object that is both a ``GatherBody`` and a ``BuildBody``. A body that
-digs (``terrain_policy``) gets every template cell, air included, added to its
-protected positions first, so the route planner never breaks, pillars or bridges
+walks by plan (``protected_positions``) gets every template cell, air included, added
+to them first, so the route planner never breaks, pillars or bridges
 inside the build, before or during it.
 """
 
@@ -25,7 +25,7 @@ import json
 import time
 from collections import Counter
 from collections.abc import Callable, Collection
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from mclab import build_plan as bp
@@ -920,18 +920,18 @@ def protect(
     site_margin: int | None = None,
     blocks: dict | None = None,
 ) -> None:
-    """Keep a digging body's route planner, and its gathering, out of the template's
-    cells and out of the ground of the site to be levelled: dirt dug for fill must
-    come from outside it (run 20261110T001441278034Z dug holes in its own site)."""
-    policy = getattr(body, "terrain_policy", None)
-    if policy is None:
+    """Keep the body's walks, and its gathering, out of the template's cells and out
+    of the ground of the site to be levelled: dirt dug for fill must come from outside
+    it (run 20261110T001441278034Z dug holes in its own site)."""
+    owned = getattr(body, "protected_positions", None)
+    if owned is None:
         return
-    cells = set(policy.protected_positions) | set(template.cells)
+    cells = set(owned) | set(template.cells)
     if site_margin is not None:
         site = site_area(template, site_margin)
         cells |= {(x, site.ground_y, z) for x, z in site.columns()}
-    # The planner may break a standing wall cell at a price (CompanionBody._planner_terrain);
-    # the build loop re-places it.
+    # A walk may break a standing wall cell at a price (CompanionBody._guarded); the
+    # build loop re-places it.
     body.build_cells = {
         p: st for p, st in template.cells.items() if bp.parse_state(st)[0] not in bp.AIR
     }
@@ -947,7 +947,7 @@ def protect(
         for p, st in template.cells.items()
         if bp.parse_state(st)[0] in bp.AIR and p not in sealed
     }
-    body.terrain_policy = replace(policy, protected_positions=tuple(sorted(cells)))
+    body.protected_positions = tuple(sorted(cells))
     # From the first site-prep edit on, the water plug spares the house's blocks.
     if (sync := getattr(body, "sync_plug_keep", None)) is not None:
         sync()

@@ -134,6 +134,8 @@ def test_pillar_followed_by_bridge_keeps_pillar_target_as_exit():
 def test_live_scaffold_course_holds_and_allows_dirt():
     from pathlib import Path
 
+    from mclab.companion_body import TEMPORARY_ITEMS
+
     source = (
         Path(__file__).resolve().parents[1]
         / "scripts"
@@ -141,5 +143,5 @@ def test_live_scaffold_course_holds_and_allows_dirt():
     ).read_text(encoding="utf-8")
     assert 'DIRT = "minecraft:dirt"' in source
     assert '{"item": DIRT, "count": START}' in source
-    assert "material_allowlist=(DIRT,)" in source
+    assert "minecraft:dirt" in TEMPORARY_ITEMS  # the walk's own items allow it
     assert "dirt_held == START" in source

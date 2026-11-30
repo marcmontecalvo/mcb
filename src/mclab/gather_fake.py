@@ -47,7 +47,7 @@ class FakeGatherBody:
         # stances as the real body: standable + line of sight
         self.strict_stance = strict_stance
         self.slots = slots  # main inventory size
-        self.can_dig = can_dig  # dig_to works (a real body with DIG_TERRAIN)
+        self.can_dig = can_dig  # dig_to works (as on a real body)
         self.sight = sight  # find_blocks / entities only within this distance
         self.k, self.w, self.inv = knowledge, dict(world), dict(inventory or {})
         self.pos, self.ents, self._food = pos, [dict(e) for e in entities or []], food

@@ -433,7 +433,7 @@ def test_http_rejects_foreign_origins_hosts_and_arbitrary_files(workspace, monke
             assert status == 200
             status, schema_body = request("GET", "/api/schema")
             assert status == 200
-            assert json.loads(schema_body)["schema_version"] == 1
+            assert json.loads(schema_body)["schema_version"] == 2
             assert (
                 request("GET", "/api/schema", headers={"Host": "evil.example"})[0]
                 == 403
@@ -482,12 +482,12 @@ def test_shared_companion_config_preserves_defaults_and_applies_overrides(compan
             "seed": 1337,
             "run_config": {
                 "run": {"seed": None},
-                "planner": {"movement": {"max_gap": 0}},
+                "planner": {"memory": {"active_map_budget_mb": 64}},
             },
         }
     )
     assert job["run_config"]["run"]["seed"] == 1337
-    assert job["run_config"]["planner"]["movement"]["max_gap"] == 0
+    assert job["run_config"]["planner"]["memory"]["active_map_budget_mb"] == 64
     kept = runs.companion_job({"job": "gather", "run_config": {"run": {"seed": None}}})
     assert kept["run_config"]["run"]["seed"] is None
 

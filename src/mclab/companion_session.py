@@ -39,8 +39,6 @@ from mclab import companion_squad as squad
 from mclab import paths
 from mclab.build_runner import Result
 from mclab.companion_body import (
-    DIG_TERRAIN,
-    NATURAL_MOVEMENT,
     REGEN_FOOD,
     CompanionBody,
     await_sampled_stream,
@@ -577,12 +575,7 @@ class Session:
         )
         self.bridge.acknowledge(request, "spawn_requested", timeout=10)
         await_sampled_stream(self.bridge, timeout=SPAWN_TIMEOUT_S)
-        body = self._make_body(
-            self.bridge,
-            self.memory,
-            movement_policy=NATURAL_MOVEMENT,
-            terrain_policy=DIG_TERRAIN,
-        )
+        body = self._make_body(self.bridge, self.memory)
         body.places = self.places
         self.body = body
         body.observe()

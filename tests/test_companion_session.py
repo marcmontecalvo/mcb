@@ -112,9 +112,8 @@ class FakePlaces:
 
 
 class FakeBody:
-    def __init__(self, bridge, memory, *, movement_policy, terrain_policy):
+    def __init__(self, bridge, memory):
         self.bridge, self.memory = bridge, memory
-        self.policies = (movement_policy, terrain_policy)
         self.places = None
         self.follow = None
         self.pos = (0, 64, 0)

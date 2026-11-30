@@ -13,14 +13,12 @@ from typing import get_args, get_origin, get_type_hints
 from mclab import build_checkpoint as ck
 from mclab import multi_build, play_runs
 from mclab.awareness import Awareness
-from mclab.companion_body import DIG_TERRAIN, NATURAL_MOVEMENT
 from mclab.gather_options import GatherOptions
 from mclab.memory_policy import MemoryPolicy
-from mclab.movement_policy import MovementPolicy
 from mclab.paths import ROOT
-from mclab.terrain_steps import TerrainPolicy
 
-SCHEMA_VERSION = 1
+# 2: no planner.terrain or planner.movement; the Java walk has no per-run switches.
+SCHEMA_VERSION = 2
 
 
 @dataclass
@@ -104,18 +102,11 @@ TESTS = (
     "companion",
     *play_runs.FAMILIES,
 )
-# Families that carry planner and awareness policies.
+# Families that carry memory and awareness policies.
 _POLICIES = ("gather", "build")
 _NO_POLICIES = tuple(t for t in TESTS if t not in _POLICIES)
 
 
-_TUPLE_TYPES = {
-    "material_allowlist": list[str],
-    "scaffold_materials": list[str],
-    "protected_blocks": list[str],
-    "protected_positions": list[list[int]],
-    "costly_positions": list[list[int]],
-}
 _ENUMS = {
     "operation": ["execute", "reset", "episodes"],
     "coal": ["item", "block", "ore"],
@@ -132,8 +123,6 @@ _PATTERNS = {
     "until": ck.UNTIL_PATTERN,
 }
 _METADATA = {
-    (MovementPolicy, "max_drop"): {"minimum": 0, "maximum": 3, "units": "blocks"},
-    (MovementPolicy, "max_gap"): {"minimum": 0, "maximum": 2, "units": "blocks"},
     (GatherOptions, "vision_radius"): {"minimum": 1, "maximum": 64, "units": "blocks"},
     (RunSettings, "margin"): {"minimum": 0, "units": "blocks"},
     (Awareness, "horizontal_radius_blocks"): {
@@ -181,15 +170,21 @@ def _defaults(test: str) -> dict:
             "schema_version": SCHEMA_VERSION,
             "run": run,
             "body": {"awareness": awareness},
-            "planner": {
-                "terrain": asdict(DIG_TERRAIN),
-                "movement": asdict(NATURAL_MOVEMENT),
-                "memory": asdict(MemoryPolicy()),
-            }
+            "planner": {"memory": asdict(MemoryPolicy())}
             if test in _POLICIES
             else None,
         }
     )
+
+
+def _merge_layer(target: dict, layer: dict) -> None:
+    """Merge one config layer; one written for another schema is refused by its
+    version, before its fields are looked at."""
+    if type(layer) is dict and "schema_version" in layer:
+        version = layer["schema_version"]
+        if type(version) is not int or version != SCHEMA_VERSION:
+            raise ValueError("Unsupported config schema version")
+    _merge(target, layer)
 
 
 def _merge(target: dict, source: dict, path: str = "config") -> None:
@@ -247,10 +242,7 @@ def _validate_fields(value, cls, path):
     if value.keys() != names:
         raise ValueError(f"Invalid fields in {path}")
     for name, item in value.items():
-        annotation = (
-            _TUPLE_TYPES.get(name, hints[name]) if cls is TerrainPolicy else hints[name]
-        )
-        _check(item, annotation, f"{path}.{name}")
+        _check(item, hints[name], f"{path}.{name}")
         if name in _ENUMS and item not in _ENUMS[name] and item is not None:
             raise ValueError(f"Invalid value for {path}.{name}")
         if (
@@ -275,7 +267,7 @@ def resolve_config(
         raise ValueError(f"Unsupported test: {test}")
     result = _defaults(test)
     if defaults is not None:
-        _merge(result, defaults)
+        _merge_layer(result, defaults)
     if preset is not None:
         if (
             not isinstance(preset, str)
@@ -293,16 +285,11 @@ def resolve_config(
             )
         except (OSError, json.JSONDecodeError) as exc:
             raise ValueError(f"Cannot read preset {preset}: {exc}") from exc
-        _merge(result, data)
+        _merge_layer(result, data)
     if base is not None:
-        _merge(result, base)
+        _merge_layer(result, base)
     if overrides is not None:
-        _merge(result, overrides)
-    if (
-        type(result["schema_version"]) is not int
-        or result["schema_version"] != SCHEMA_VERSION
-    ):
-        raise ValueError("Unsupported config schema version")
+        _merge_layer(result, overrides)
     _validate_fields(result["run"], RunSettings, "run")
     if result["body"]["awareness"] is not None:
         _validate_fields(result["body"], BodySettings, "body")
@@ -310,12 +297,7 @@ def resolve_config(
         raise ValueError("run.test must match requested test")
     if test in _POLICIES:
         _validate_fields(result["body"]["awareness"], Awareness, "body.awareness")
-        for name, cls in (
-            ("terrain", TerrainPolicy),
-            ("movement", MovementPolicy),
-            ("memory", MemoryPolicy),
-        ):
-            _validate_fields(result["planner"][name], cls, "planner." + name)
+        _validate_fields(result["planner"]["memory"], MemoryPolicy, "planner.memory")
         policies(result)
     if test in _POLICIES and result["body"]["awareness"]["preset"] != "sections":
         raise ValueError("Only sections awareness is supported by companion")
@@ -410,10 +392,6 @@ def resolve_config(
             raise ValueError(f"run.{name} must contain three coordinates")
         if run[name] is not None and any(abs(v) > 30_000_000 for v in run[name]):
             raise ValueError(f"run.{name} coordinates are out of bounds")
-    if result["planner"] is not None and any(
-        len(p) != 3 for p in result["planner"]["terrain"]["protected_positions"]
-    ):
-        raise ValueError("Protected positions must contain three coordinates")
     if (
         run["margin"] < 0
         or (run["stage"] and not (run["resume"] or run["start_from"]))
@@ -461,8 +439,6 @@ def policies(config: dict) -> dict:
     """Return the policy keyword arguments accepted by start_session."""
     return {
         "awareness": Awareness.from_payload(config["body"]["awareness"]),
-        "movement_policy": MovementPolicy.from_payload(config["planner"]["movement"]),
-        "terrain_policy": TerrainPolicy.from_payload(config["planner"]["terrain"]),
         "memory_policy": MemoryPolicy.from_payload(config["planner"]["memory"]),
     }
 
@@ -495,12 +471,7 @@ def _class_schema(cls):
     hints = get_type_hints(cls)
     props = {}
     for field in fields(cls):
-        typ = (
-            _TUPLE_TYPES.get(field.name, hints[field.name])
-            if cls is TerrainPolicy
-            else hints[field.name]
-        )
-        spec = _type_schema(typ)
+        spec = _type_schema(hints[field.name])
         spec.update(
             {
                 "label": field.name.replace("_", " ").title(),
@@ -528,11 +499,7 @@ def config_schema() -> dict:
             "body": _class_schema(BodySettings),
             "planner": {
                 "type": "object",
-                "properties": {
-                    "terrain": _class_schema(TerrainPolicy),
-                    "movement": _class_schema(MovementPolicy),
-                    "memory": _class_schema(MemoryPolicy),
-                },
+                "properties": {"memory": _class_schema(MemoryPolicy)},
                 "additionalProperties": False,
             },
         },

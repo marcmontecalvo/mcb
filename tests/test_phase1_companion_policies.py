@@ -8,8 +8,6 @@ from mclab.memory_policy import MemoryPolicy
 
 
 class _Body:
-    terrain_policy = None
-
     def __init__(self, inventory=None):
         self._inventory = inventory or {}
         self.precise_stance = False

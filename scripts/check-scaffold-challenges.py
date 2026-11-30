@@ -19,14 +19,13 @@ import argparse
 import json
 import math
 import time
-from dataclasses import replace
 from datetime import UTC, datetime
 
 from live_common import kit
 
 from mclab import scaffold_challenges as sch
 from mclab import temporary_blocks
-from mclab.companion_body import WALK_TERRAIN, end_session, open_bridge, start_session
+from mclab.companion_body import end_session, open_bridge, start_session
 from mclab.companion_jobs import load_vanilla_pack
 from mclab.execution import new_identity
 from mclab.markers import run_switch
@@ -101,7 +100,6 @@ def run_bot(folder, c, origin, show_markers):
             bridge,
             folder,
             origin,
-            terrain_policy=WALK_TERRAIN,
             world_memory=False,
             markers=run_switch(folder, on=show_markers),
         )
@@ -111,19 +109,8 @@ def run_bot(folder, c, origin, show_markers):
         body.observe()
         built = tuple(c.at(origin, p) for p in c.built())
         body.temporary_ok = temporary_blocks.eligible(load_vanilla_pack())
-        body.terrain_policy = replace(
-            body.terrain_policy,
-            allow_place=True,
-            allow_bridge=True,
-            allow_pillar=True,
-            place_budget=c.scaffolding,
-            material_allowlist=(),
-            scaffold_materials=(sch.SCAFFOLDING,),
-            # the course is not the bot's to edit (a changed cell fails it)
-            protected_positions=tuple(
-                sorted({*body.terrain_policy.protected_positions, *built})
-            ),
-        )
+        # the course is not the bot's to edit (a changed cell fails it)
+        body.protected_positions = tuple(sorted({*body.protected_positions, *built}))
         bridge.record("job_started", {"job": f"scaffold-challenge:{c.name}"})
         goal = c.at(origin, c.goal)
         start, t0 = len(bridge.samples), time.monotonic()

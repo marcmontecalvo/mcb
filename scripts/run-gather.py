@@ -46,12 +46,6 @@ def main() -> int:
         help="run in a fresh copy of this natural seed's world (the lab world is flat)",
     )
     parser.add_argument(
-        "--no-climb",
-        action="store_true",
-        help="disable climbing (ladders/scaffolding) for this run; the seed 20261026 "
-        "iron baseline dropped 9/9 to 7/9 when climbing turned on (Nov 3 suspect)",
-    )
-    parser.add_argument(
         "--tool-choice",
         choices=("lowest_sufficient", "best"),
         default="lowest_sufficient",
@@ -98,7 +92,6 @@ def run(args, config):
                 bridge,
                 folder,
                 args.start,
-                dig=True,
                 **policies(config),
             )
             kit(bridge, inventory=[])

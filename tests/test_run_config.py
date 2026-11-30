@@ -3,8 +3,8 @@ from dataclasses import asdict
 
 import pytest
 
-from mclab.companion_body import DIG_TERRAIN, NATURAL_MOVEMENT
 from mclab.gather_options import GatherOptions
+from mclab.memory_policy import MemoryPolicy
 from mclab.run_config import config_schema, policies, resolve_config
 
 
@@ -12,27 +12,52 @@ def test_defaults_are_effective_companion_policies_and_json_safe():
     config = resolve_config("gather")
     assert config["run"]["gather"] == asdict(GatherOptions())
     actual = policies(config)
-    assert actual["movement_policy"] == NATURAL_MOVEMENT
-    assert actual["terrain_policy"] == DIG_TERRAIN
+    assert set(actual) == {"awareness", "memory_policy"}
+    assert actual["memory_policy"] == MemoryPolicy()
     assert actual["awareness"].preset == "sections"
     assert json.loads(json.dumps(config)) == config
+
+
+@pytest.mark.parametrize("test", ["gather", "build"])
+def test_no_run_setting_switches_a_movement_ability(test):
+    assert set(resolve_config(test)["planner"]) == {"memory"}
+    planner = config_schema()["properties"]["planner"]["properties"]
+    assert set(planner) == {"memory"}
+    for gone in ("movement", "terrain"):
+        with pytest.raises(ValueError, match="Unknown field"):
+            resolve_config(test, overrides={"planner": {gone: {}}})
+
+
+@pytest.mark.parametrize("layer", ["base", "defaults", "overrides"])
+def test_a_config_of_the_old_schema_is_refused_by_its_version(layer):
+    # It also carries sections this schema no longer has: the version is the reason
+    # to show, not whichever field happens to be unknown first.
+    old = {"schema_version": 1, "planner": {"movement": {"max_gap": 1}}}
+    with pytest.raises(ValueError, match="schema version"):
+        resolve_config("gather", **{layer: old})
+    assert resolve_config("gather")["schema_version"] == 2
 
 
 def test_base_preset_overrides_precedence(tmp_path):
     directory = tmp_path / "config" / "presets"
     directory.mkdir(parents=True)
     (directory / "test.json").write_text(
-        json.dumps({"run": {"seed": 2}, "planner": {"movement": {"max_gap": 1}}})
+        json.dumps(
+            {"run": {"seed": 2}, "planner": {"memory": {"active_map_budget_mb": 64}}}
+        )
     )
     config = resolve_config(
         "build",
         root=tmp_path,
         preset="test",
         base={"run": {"seed": 1}},
-        overrides={"run": {"seed": 3}, "planner": {"movement": {"max_gap": 0}}},
+        overrides={
+            "run": {"seed": 3},
+            "planner": {"memory": {"active_map_budget_mb": 32}},
+        },
     )
     assert config["run"]["seed"] == 3
-    assert policies(config)["movement_policy"].max_gap == 0
+    assert policies(config)["memory_policy"].active_map_budget_mb == 32
     assert (
         resolve_config(
             "build", root=tmp_path, preset="test", base={"run": {"seed": 1}}
@@ -48,9 +73,10 @@ def test_base_preset_overrides_precedence(tmp_path):
         {"run": {"seed": True}},
         {"run": {"start": [1, 2]}},
         {"run": {"gather": {"tool_choice": "invalid"}}},
-        {"planner": {"terrain": {"protected_positions": [[1, "2", 3]]}}},
-        {"planner": {"movement": {"max_gap": 9}}},
-        {"schema_version": 2},
+        {"planner": {"memory": {"active_map_budget_mb": 0}}},
+        {"planner": {"memory": {"memory_mode": "forever"}}},
+        {"schema_version": 3},
+        {"schema_version": True},
         {"run": {"seed": 2**63}},
         {"run": {"start": [30_000_001, 0, 0]}},
         {"run": {"raw_iron": 0}},
@@ -80,8 +106,6 @@ def test_schema_exposes_nested_fields_and_unsupported_memory():
     assert "tool_choice" in schema["run"]["properties"]["gather"]["properties"]
     planner = schema["planner"]["properties"]
     assert "memory_mode" in planner["memory"]["properties"]
-    positions = planner["terrain"]["properties"]["protected_positions"]
-    assert positions["items"]["items"]["type"] == "integer"
     assert schema["run"]["properties"]["iron"]["supported_tests"] == ["gather"]
     assert schema["run"]["properties"]["seed"]["defaults"]["gather"] is None
 

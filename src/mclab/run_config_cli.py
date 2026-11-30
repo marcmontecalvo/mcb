@@ -38,11 +38,7 @@ def parse_run(parser, test, argv=None):
     print_config = explicit.pop("print_config", False)
     overrides = {"run": {}}
     for name, value in explicit.items():
-        if name == "no_climb":
-            overrides.setdefault("planner", {}).setdefault("movement", {})[
-                "allow_climb"
-            ] = not value
-        elif name == "no_ore_vision":
+        if name == "no_ore_vision":
             overrides["run"].setdefault("gather", {})["ore_vision"] = not value
         elif test == "gather" and name in GATHER_FLAGS:
             if name == "strip_max_legs" and value == 0:
