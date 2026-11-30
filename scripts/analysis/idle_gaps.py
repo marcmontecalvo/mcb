@@ -12,6 +12,10 @@ shorter than --min-seconds. Evidence (wall time):
            break_block_done|failed for that block, or a later START elsewhere (cap 10 s)
   place  : place_block_done, or growth of step_progress.placed_positions; +-0.5 s each (chained if < 1 s apart)
   craft  : craft/furnace request received until its *_done / *_failed (same request_sequence)
+  heal   : a walk waiting for health: from walk_healing until the body's next plan_accepted /
+           walk_finished / goto_done / goto_failed; each walk_healing covers at most 6 s past
+           itself (the walk re-reports every 100 ticks), so a wait that stops reporting is not excused
+  others : bounded actions (attack_entity, eat, drop_wait, smelt_wait), capped per kind
 Thinking, planning, map uploads, rejected routes, retries are never evidence.
 A hole between samples shorter than --min-seconds is bridged (the body counts as
 standing still across it); a hole that long or longer is "unknown" and cuts windows.
@@ -81,6 +85,10 @@ COUNTED = (
 )
 END_EVENTS = ("stopped", "despawned", "course_episode_complete")
 PLACE_PAD, BREAK_CAP, SPARSE_TICKS, SPARSE_WALL = 0.5, 10.0, 5, 1.0
+# Healing.REPORT_EVERY (100 ticks) plus a second of slack: how far one walk_healing reaches.
+HEAL_COVER = 100 / 20 + 1.0
+# The walk planning again, or ending, ends its wait for health.
+HEAL_END = ("plan_accepted", "walk_finished", "goto_done", "goto_failed")
 
 
 def short(d: dict) -> str:
@@ -108,7 +116,7 @@ def short(d: dict) -> str:
 
 
 def load(path: Path) -> dict:
-    """-> {body_id: dict(samples, events, ready, end, craft, breaks, places)}; wall in seconds."""
+    """-> {body_id: dict(samples, events, ready, end, craft, breaks, places, heals)}; wall in seconds."""
     bodies: dict = {}
     launches: dict = {}
     for e in event_log.records(path, types=sorted(PARSE)):
@@ -136,6 +144,8 @@ def load(path: Path) -> dict:
                 open_smelt=None,
                 breaks=[],
                 places=[],
+                heals=[],
+                open_heal=None,
                 seq_op={},
                 last_tick=0,
                 placed_n=0,
@@ -261,6 +271,16 @@ def load(path: Path) -> dict:
         ):
             b["breaks"].append((b["open_break"][0], w))
             b["open_break"] = None
+        heal = b["open_heal"]  # (opened at, latest walk_healing)
+        if k == "walk_healing":
+            if heal is not None and w - heal[1] > HEAL_COVER:
+                # the reports stopped for a while: only the reach of the last one counts
+                b["heals"].append((heal[0], heal[1] + HEAL_COVER))
+                heal = None
+            b["open_heal"] = (w if heal is None else heal[0], w)
+        elif k in HEAL_END and heal is not None:
+            b["heals"].append((heal[0], min(w, heal[1] + HEAL_COVER)))
+            b["open_heal"] = None
         if k == "place_block_done":
             b["places"].append(w)
         elif k == "step_progress":
@@ -273,6 +293,8 @@ def load(path: Path) -> dict:
         if b["open_break"]:
             b["breaks"].append((b["open_break"][0], b["open_break"][0] + BREAK_CAP))
         b["breaks"] = [(a, min(z, a + BREAK_CAP)) for a, z in b["breaks"]]
+        if b["open_heal"]:  # still waiting when the log ends: covered as far as the last report reaches
+            b["heals"].append((b["open_heal"][0], b["open_heal"][1] + HEAL_COVER))
         for w0, op in b[
             "open_craft"
         ].values():  # never finished: covers until run end only
@@ -360,6 +382,7 @@ def classify(b, w0, w1):
         + [(w - PLACE_PAD, w + PLACE_PAD, "place") for w in b["places"]]
         + [(a, max(z, a), "craft") for a, z, _ in b["craft"]]
         + [(a, z, op) for a, z, op in b["actions"]]
+        + [(a, z, "heal") for a, z in b["heals"]]
     )
     ev = [(max(a, w0), min(z, w1), k) for a, z, k in ev if z > w0 and a < w1]
     cov = merge([(a, z) for a, z, _ in ev])
