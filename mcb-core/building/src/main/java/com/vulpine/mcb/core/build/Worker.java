@@ -49,8 +49,7 @@ final class Worker {
     private Fetch fetch;
     private Stow stow;
     private WalkThenAct survey;
-    private Fell fell;
-    private Tree tree;
+    private Feller fell;
     private Cell surveyedChest;
     private Map<String, Integer> errand = Map.of();
     private Zone zone;
@@ -175,7 +174,7 @@ final class Worker {
         if (fetch != null) fetch.cancel();
         if (stow != null) stow.cancel();
         if (survey != null) survey.cancel();
-        if (fell != null) fell.cancel();
+        if (fell != null) fell.end();
         if (action != null && action.status() == Action.Status.RUNNING) body.cancel();
         fetch = null;
         stow = null;
@@ -202,7 +201,7 @@ final class Worker {
         if (next.isPresent()) return fell(next.get(), tick);
         boolean marooned = wayOut.marooned(feet);
         boolean more = work.pool().tasks().stream().anyMatch(t -> !wayDown(t));
-        if (marooned && more && again && Scout.climbOut(crew, id, feet, body.inventory(), tick)) return decide(tick, false);
+        if (marooned && more && again && ScaffoldMoves.climbOut(crew, id, feet, body.inventory(), tick)) return decide(tick, false);
         List<BuildTask> open = open(work, tick);
         // a shut-in body's way out comes down last: until then it would only have to go up again
         if (more) open.removeIf(this::wayDown);
@@ -375,37 +374,27 @@ final class Worker {
 
     private WorkerStats.Use fell(Tree t, long tick) {
         releaseSpot(tick);
-        crew.claims().claim(Felling.key(t), id, tick);
-        tree = t;
-        // not the walls' cells: the tree stands where some of them go
-        fell = new Fell(body, crew.board.world(), t, crew.walkRules(tick).withProtected(crew.felling.kept()));
         begin(tick, "fell " + t.base().text());
         stats.state = "felling";
+        fell = new Feller(crew, body, stats, t, tick);
         return felling(tick);
     }
 
     /** One tick of the tree: every op of it is judged by the stall rule like an op of the worker's own. */
     private WorkerStats.Use felling(long tick) {
-        Task.Status s = fell.tick(tick);
+        WorkerStats.Use use = fell.tick(tick);
         Fell.Ended e = fell.ended();
         if (e != null) {
-            if (!e.ok()) stats.failure(e.reason());
-            else if (!e.op().equals(StallWatch.WALK)) stats.broken();
             judgeOp(tick, e.op(), e.target(), e.ok());
             startTick = tick;
             startPose = body.pose();
         }
-        if (stopReason != null) fell.cancel();
-        else if (s == Task.Status.RUNNING) {
+        if (stopReason == null && use != WorkerStats.Use.IDLE) {
             renew(tick);
-            boolean walks = fell.op().equals(StallWatch.WALK);
-            if (!walks) crew.board.expect(fell.target(), BlockState.AIR, id, tick);
-            return walks ? WorkerStats.Use.WALK : WorkerStats.Use.ACT;
-        } else if (s == Task.Status.FAILED) {
-            crew.felling.giveUp(tree, id);
+            return use;
         }
+        fell.end();
         fell = null;
-        crew.claims().release(Felling.key(tree), id);
         return stopReason != null ? retire(tick) : decide(tick, true);
     }
 

@@ -6,8 +6,6 @@ import com.vulpine.mcb.core.build.rules.Verdict;
 import com.vulpine.mcb.core.build.rules.Zone;
 import com.vulpine.mcb.core.build.rules.Zones;
 import com.vulpine.mcb.core.job.ClaimKey;
-import com.vulpine.mcb.core.supply.SupplyLedger;
-import com.vulpine.mcb.core.supply.SupplyRules;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -98,9 +96,9 @@ final class Scout {
         int part = Math.max(MIN_PART, (open.size() + members - 1) / members);
         int searches = 0;
         Search look = new Search(crew, egress, self, feet, part, tick);
-        if (look.marooned && leavePlan(work, look)) return new Planned();
+        if (look.marooned && ScaffoldMoves.leavePlan(work, look)) return new Planned();
         if (!look.marooned && !crew.supplies.waitsForChest(self, tick)) {
-            Load stock = planLoad(crew, self, inv, tick);
+            Load stock = ScaffoldMoves.load(crew, self, inv, tick);
             if (stock != null && crew.supplies.canAsk(self, stock.want())) return stock;
         }
         Map<String, Integer> give = look.marooned ? Map.of() : crew.supplies.gift(body, assignment, false);
@@ -139,7 +137,7 @@ final class Scout {
         }
         Move entry = enter(look, inv);
         if (entry != null) return entry;
-        Move tower = scaffold(look, inv);
+        Move tower = ScaffoldMoves.plan(look, inv);
         if (tower != null) return tower;
         give = crew.supplies.gift(body, assignment, true);
         if (!give.isEmpty()) return new Store(give);
@@ -183,7 +181,7 @@ final class Scout {
         return s;
     }
 
-    private static double flat(Cell a, Cell b) {
+    static double flat(Cell a, Cell b) {
         double dx = a.x() - b.x(), dz = a.z() - b.z();
         return Math.sqrt(dx * dx + dz * dz);
     }
@@ -219,7 +217,7 @@ final class Scout {
     }
 
     /** One body's decision: what every spot search of it has in common, and what it came across. */
-    private static final class Search {
+    static final class Search {
         final Crew crew;
         final String self;
         final Cell feet;
@@ -343,36 +341,12 @@ final class Scout {
     }
 
     /**
-     * A marooned body holds a plan whose next cell it cannot reach: it lets go of it, so that a body which can
-     * (or this one, once it is out) makes the plan anew. Held, it kept every other body from the cells it serves.
-     */
-    private static boolean leavePlan(Crew.Work work, Search look) {
-        Crew crew = look.crew;
-        ScaffoldPlans.Plan own = crew.scaffolding.of(look.self);
-        if (own == null || own.out()) return false;
-        if (work.pool().tasks().stream().filter(t -> own.cells().contains(t.cell())).allMatch(look::reaches)) return false;
-        crew.scaffolding.drop(look.self);
-        for (Cell c : own.cells()) crew.claims().release(ClaimKey.cell(c), look.self);
-        return true;
-    }
-
-    /** The marooned body puts up the scaffolding it can leave from the top of; false when it cannot (or already does). */
-    static boolean climbOut(Crew crew, String self, Cell feet, Inventory inv, long tick) {
-        ScaffoldPlans.Plan now = crew.scaffolding.of(self);
-        if (now != null && now.out()) return false;
-        List<Cell> column = new Egress(crew).climb(feet);
-        if (column.isEmpty() || inv.count(ScaffoldPlans.ITEM) < column.size()) return false;
-        if (now != null) crew.scaffolding.drop(self); // a plan it can only carry out once it is out
-        return Scaffolder.register(crew, new ScaffoldPlans.Plan(self, column.getLast().offset(0, 1, 0), column, false, true), tick);
-    }
-
-    /**
      * Cells of the layer that no standing spot reaches are set aside {@code no_stance} while the rest of
      * the build goes on: the deferral clears when a block near them changes, which is how a new floor
      * makes them reachable, and it opens the layer above them in the plan. A cell a standing plan's
      * scaffold will serve waits undeferred. A plan's own cell that no one reaches ends that plan: it is
      * the scaffold that cannot be placed. Towers come only when everything else is done
-     * ({@link #scaffold}).
+     * ({@link ScaffoldMoves#plan}).
      */
     static void unreached(Crew crew, List<BuildTask> tasks, Set<Cell> reached, Cell feet, long tick, String self) {
         for (BuildTask t : tasks) {
@@ -400,56 +374,7 @@ final class Scout {
         crew.ctx.hub().emit(crew.jobId, "job_no_stance", Map.of("cell", c.text(), "refusals", why));
     }
 
-    /**
-     * Nothing is doable and the only thing set aside is cells no stance reaches: scaffolding puts a
-     * stance there. The nearest such cell that no plan serves gets a bridge or a tower (Python's
-     * {@code _tower}, which also ran only when every other action was gone), so a body never builds
-     * scaffolding for a cell that the next floor would have made reachable anyway.
-     */
-    private static Move scaffold(Search look, Inventory inv) {
-        Crew crew = look.crew;
-        String self = look.self;
-        Cell feet = look.feet;
-        long tick = look.tick;
-        if (crew.phase() == Phase.SITE || crew.scaffolding.of(self) != null) return null;
-        List<BuildTask> lost = crew.stanceless(tick);
-        lost.sort(Comparator.comparingDouble((BuildTask t) -> flat(feet, t.cell())).thenComparing(BuildTask::cell));
-        for (BuildTask t : lost) {
-            if (crew.scaffolding.served(t.cell()) || crew.scaffolding.settled(t.cell(), self)) continue;
-            // a body shut in puts up only what it can begin from in there
-            if (Scaffolder.plan(crew, self, t, inv, c -> !look.marooned || look.reaches(ScaffoldPlans.task(crew, t.cell(), c)), tick)) return new Planned();
-        }
-        return null;
-    }
-
-    /**
-     * A body whose plan needs more scaffolding than it holds goes for it first: a tower of six blocks
-     * with three in hand would stop half way. Null when it holds enough or has no plan; a plan the job
-     * cannot supply is given up and its target set aside.
-     */
-    static Load planLoad(Crew crew, String self, Inventory inv, long tick) {
-        ScaffoldPlans.Plan p = crew.scaffolding.of(self);
-        if (p == null) return null;
-        int need = crew.scaffolding.missing(p, crew);
-        int held = inv.count(ScaffoldPlans.ITEM);
-        if (held >= need) return null;
-        SupplyLedger ledger = crew.ledger();
-        Map<String, Integer> stored = ledger.stored();
-        int total = Math.max(need, held + SupplyRules.scaffoldTopup(inv, stored).getOrDefault(ScaffoldPlans.ITEM, 0));
-        Map<String, Integer> want = ledger.share(self, Map.of(ScaffoldPlans.ITEM, total), tick);
-        int missing = want.getOrDefault(ScaffoldPlans.ITEM, 0) - held;
-        boolean allSeen = ledger.containers().stream().allMatch(SupplyLedger.Container::known);
-        if (allSeen && stored.getOrDefault(ScaffoldPlans.ITEM, 0) + held < need) {
-            crew.scaffolding.drop(self);
-            crew.deferrals.noStance(p.target(), tick);
-            return null;
-        }
-        if (missing <= 0) return null;
-        return new Load(Zones.zoneOf(crew.board.template(), p.target()), want);
-    }
-
     private static boolean pendingAt(Crew crew, Cell stand) {
         return crew.board.verdict(stand) == Verdict.PLACE || crew.board.verdict(stand.offset(0, 1, 0)) == Verdict.PLACE;
     }
-
 }
