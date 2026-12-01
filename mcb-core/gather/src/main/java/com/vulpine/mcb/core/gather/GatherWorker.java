@@ -183,7 +183,7 @@ final class GatherWorker {
         if (drop == null) return false;
         fetching = drop.uuid();
         begin(tick, FLOATED, new CollectDrops(ops, ops.sunk, List.of(drop.item()), job.rules(), tick,
-            d -> d.uuid().equals(drop.uuid())), null);
+            d -> d.uuid().equals(drop.uuid())).spare(), null);
         return true;
     }
 
@@ -350,12 +350,15 @@ final class GatherWorker {
     private void finish(long tick, Task.Status status) {
         Task completed = task;
         var work = step;
-        boolean done = status == Task.Status.DONE;
+        // A task stopped short at a clean point did no step and failed none: it is neither done nor failed.
+        boolean stopped = completed instanceof WorkTask stop && stop.stoppedShort();
+        boolean done = status == Task.Status.DONE && !stopped;
         task = null;
         step = null;
         ops.board.releaseAll();
         // Fetched once: what was not brought in is left, unless it sank again.
-        if (fetching != null && !ops.sunk.sunk(fetching)) ops.sunk.leave(fetching);
+        // A fetch stopped short leaves the drop to be fetched again.
+        if (fetching != null && !stopped && !ops.sunk.sunk(fetching)) ops.sunk.leave(fetching);
         fetching = null;
         // A place searched is progress whether or not it could be stood on: the places to search are finite.
         boolean gained = completed instanceof Explore;
@@ -373,10 +376,10 @@ final class GatherWorker {
                 lastFinished = work.getClass().getSimpleName();
                 job.context.hub().emit(job.id(), "job_step_done", Map.of("step", ++sequence, "body", body().id(), "kind", lastFinished));
             }
-        } else {
+        } else if (!stopped) {
             failed((WorkTask) completed, work, tick);
         }
-        if (!((WorkTask) completed).deferred()) judge(tick, done ? "no_item_change" : completed.reason());
+        if (!stopped && !((WorkTask) completed).deferred()) judge(tick, done ? "no_item_change" : completed.reason());
     }
 
     private void failed(WorkTask completed, GatherStep work, long tick) {

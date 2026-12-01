@@ -33,6 +33,7 @@ final class CollectDrops extends WorkTask {
     private Drop chosen;
     private long pickup;
     private boolean seen;
+    private boolean spare;
 
     /** Collects all that {@code watch} follows; until {@code appear} more may come. */
     CollectDrops(GatherOps ops, DropWatch watch, Collection<String> items, WalkRules rules, long appear, Predicate<Drop> worth) {
@@ -51,6 +52,22 @@ final class CollectDrops extends WorkTask {
         var watch = new DropWatch(drops, items);
         watch.at(origin, tick);
         return new CollectDrops(ops, watch, items, rules, tick + (mayAppear ? DropWatch.APPEAR_TICKS : 0), drop -> true);
+    }
+
+    /**
+     * Marks the fetch as one of its own, for a drop that is no part of another task: on wrap-up it stops where it is.
+     * Embedded in another task the collection is that task's clean point, and it goes on to the end.
+     */
+    CollectDrops spare() {
+        spare = true;
+        return this;
+    }
+
+    @Override void wrapUp() {
+        if (!spare) return;
+        ops.cancel();
+        chosen = null;
+        stopShort();
     }
 
     @Override void advance(long tick) {

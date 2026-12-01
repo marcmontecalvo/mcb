@@ -119,8 +119,6 @@ Fidelity notes: Python food table has 16 foods vs Java 28; costs compared with 1
 - Touching crowns and branches join trees (up to 5 columns): claimed as one, mined log by log above 40 logs.
 - The planner and job ignore tool wear.
 - A felled log belongs to a body by owner, not by tree.
-- The tasks `HuntAnimals`, `FellTree`, `CollectDrops`, `CollectFurnace`, `LoadFurnace`, `CraftItems`, `TransformBlocks`,
-  `GatherStation`, `Delivery` and `ThrowAway` do not react to the wrap-up signal; a body that died counts what it held.
 - Sunk drops: bodies swim only at the surface, so a sunk drop is left until it floats up. One that comes to rest more than
   2 blocks above the body, or moves more than 10 blocks between looks, is forgotten. `CollectDrops.from` (craft, hunt,
   transform) has no world, so its drops never count as sunk.

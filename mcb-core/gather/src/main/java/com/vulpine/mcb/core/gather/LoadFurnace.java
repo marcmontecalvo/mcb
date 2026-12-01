@@ -111,6 +111,17 @@ final class LoadFurnace extends WorkTask {
         ops.start(tick, "furnace_" + order.kind().name().toLowerCase(Locale.ROOT), furnace, () -> ops.body.furnace(furnace, order));
     }
 
+    /**
+     * Before the input is touched (the walk, the look) it stops and gives the furnace back. From the fuel on, finishing
+     * is the clean point: the fuel is in, and the batch is booked as cooking for {@link CollectFurnace}.
+     */
+    @Override void wrapUp() {
+        if (phase == Phase.FUEL || phase == Phase.LOAD) return;
+        ops.cancel();
+        if (batch != null) book.close(furnace);
+        stopShort();
+    }
+
     private void stop(String why) {
         book.close(furnace);
         fail(why);

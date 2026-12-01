@@ -122,6 +122,28 @@ to see a log. What the step wants is collected; saplings, sticks and apples are 
 its claims, and the others take what still stands. Giants (2x2 trunks, more than 40 logs) and stands without grown
 leaves (maybe a build) are mined log by log.
 
+## Wrap-up
+
+When the need is met while a worker is mid-task, the worker passes `wrapUp` to the task (`WorkTask.wrapUp`). The task stops
+at its first clean point. `stopShort` ends it as neither a step done nor a failure: claims go back, the chooser is not
+judged, nothing is counted as collected. Where finishing is the clean point, the task finishes as it would.
+
+| Task | On wrap-up |
+|---|---|
+| `MineBlocks`, `Explore` | As before. `MineBlocks` ends after the block or tree under way. |
+| `FellTree` | Owned by `MineBlocks`, which finishes the whole tree: a tree is never left with a top hanging. |
+| `HuntAnimals` | Walking: stops. A fight and the pick-up after it finish; no new animal is chosen. |
+| `CollectDrops` | A spare fetch (sunk drops floated up) stops. A fetch of what the step wants goes on. |
+| `CollectFurnace` | Walking: stops, the batch stays. Taking the output finishes. |
+| `LoadFurnace` | Walking: stops, the batch is closed. Fuel and load finish. |
+| `CraftItems` | Walking to a table or placing a local one: stops. A craft under way finishes. |
+| `TransformBlocks` | Walking: stops and the station claim is released. A transform under way finishes. |
+| `GatherStation` | Walking: stops. Placing or digging for it finishes. |
+| `Delivery` | Walking: stops, the items stay held. At the chest it finishes. |
+| `ThrowAway` | Before the throw: stops. The throw finishes. |
+
+`GatherOps.cancel` counts the ticks of the walk it ends, once, up to the last tick the action was started or polled at.
+
 ## Claims
 
 `cell(block)` for the block being broken, `zone("patch:<cell>")` soft claim on the 6-cell patch of the

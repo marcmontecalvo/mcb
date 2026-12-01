@@ -29,6 +29,8 @@ final class GatherOps {
     private Pose lastMove;
     private long advances;
     private long startTick;
+    /** The last tick this was started or polled at: what a cancel counts the action's ticks up to. */
+    private long now;
     private long motionTick;
     /** Ticks spent in waits that name what ends them, and operations that failed: what {@link UsefulWork} is judged by. */
     long declaredTicks;
@@ -64,7 +66,7 @@ final class GatherOps {
         op = name;
         target = at;
         lastMove = start = body.pose();
-        motionTick = startTick = tick;
+        motionTick = startTick = now = tick;
         advances = 0;
         wait = name.equals(StallWatch.WALK) ? "walking" : name;
         action = call.get();
@@ -72,6 +74,7 @@ final class GatherOps {
 
     Result poll(long tick) {
         if (action == null) throw new IllegalStateException("no gather action");
+        now = tick;
         Pose here = body.pose();
         double movement = Math.max(Math.abs(here.x() - lastMove.x()),
             Math.max(Math.abs(here.y() - lastMove.y()), Math.abs(here.z() - lastMove.z())));
@@ -103,7 +106,7 @@ final class GatherOps {
 
     /** Ends the action under way: what it was for is done or gone. */
     void stop(long tick) {
-        used(tick);
+        now = tick;
         cancel();
     }
 
@@ -132,8 +135,11 @@ final class GatherOps {
         if (reason != null && !reason.isEmpty()) failures.merge(reason, 1, Integer::sum);
     }
 
+    /** Ends the action under way, if any, and counts its ticks up to the last tick it was seen at: once, here. */
     void cancel() {
-        if (action != null && action.status() == Action.Status.RUNNING) body.cancel();
+        if (action == null) return;
+        used(now);
+        if (action.status() == Action.Status.RUNNING) body.cancel();
         action = null;
     }
 
