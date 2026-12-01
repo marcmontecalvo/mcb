@@ -224,14 +224,10 @@ final class BodyActions {
         Vec3 eye = player.getEyePosition(), at = Vec3.atCenterOf(pos);
         BodyBuild.aim(player, (float) Math.toDegrees(Math.atan2(-(at.x - eye.x), at.z - eye.z)),
                 PlacementLogic.pitchTo(at.x - eye.x, at.y - eye.y, at.z - eye.z));
-        for (var e : wanted.entrySet()) {
-            int left = e.getValue();
-            for (int i = 0; i < 36 && left > 0; i++) {
-                if (!itemId(inventory.getItem(i)).equals(e.getKey())) continue;
-                var stack = inventory.removeItem(i, left);
-                left -= stack.getCount();
-                player.drop(stack, true, net.minecraft.util.Prediction.SERVER_ONLY);
-            }
+        // Smallest stacks first, so a surplus the size of a partial stack frees its slot (20261201T154922712741Z).
+        for (var take : ActionLogic.dropPlan(held, wanted)) {
+            var stack = inventory.removeItem(take.slot(), take.count());
+            player.drop(stack, true, net.minecraft.util.Prediction.SERVER_ONLY);
         }
         var out = new LinkedHashMap<String, Object>();
         out.put("toward", java.util.List.of(pos.getX(), pos.getY(), pos.getZ()));
