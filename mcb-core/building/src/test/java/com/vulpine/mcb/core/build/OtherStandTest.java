@@ -3,6 +3,7 @@ package com.vulpine.mcb.core.build;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
+import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.ScriptedBody;
 import com.vulpine.mcb.core.build.testing.BuildRig;
 import com.vulpine.mcb.core.build.testing.Facts;
@@ -17,7 +18,7 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
-/** A stand that did not work for a cell is left alone for a while; the cell is done from another one at once. */
+/** A walk that did not work, or cannot any more, is followed by another at once; a stand that did not work for a cell is left alone for a while. */
 class OtherStandTest {
     private static final String COBBLE = "minecraft:cobblestone";
     private static final Cell CELL = new Cell(0, 65, 0);
@@ -61,5 +62,19 @@ class OtherStandTest {
         assertNotEquals(first, second);
         assertEquals("goTo", second.op());
         assertNotEquals(first.args().get(0), second.args().get(0));
+    }
+
+    /** The way is closed before it set out: a planner would look through the whole country for another. */
+    @Test
+    void aWalkWhoseWayIsClosedBeforeItSetsOutIsGivenUp() {
+        next(0);
+        Action walk = body.last();
+        world.set(new Cell(5, 65, 5), "minecraft:stone");
+        for (int i = 0; i < 5; i++) hub.tick(++tick);
+        assertEquals(Action.Status.RUNNING, walk.status(), "its way is open");
+        world.fill(Box.of(new Cell(-1, 65, 7), new Cell(1, 67, 9)), "minecraft:stone");
+        world.fill(Box.of(new Cell(0, 65, 8), new Cell(0, 67, 8)), "minecraft:air");
+        for (int i = 0; i < 2; i++) hub.tick(++tick);
+        assertEquals("cancelled", walk.reason());
     }
 }

@@ -55,10 +55,12 @@ final class Worker {
     private Pose arrived;
     /** The stand it walked to last and what for, until something else is begun; null once looked at. */
     private Scout.Walk reached;
-    /** The walk was cancelled by this worker because nothing it was for is left to do: not a failure. */
+    /** The walk was cancelled by this worker because nothing it was for is left to do, or no way leads there any more: not a failure. */
     private boolean abandoned;
     private long startTick;
     private Pose startPose;
+    /** The board as it was when the walk's way was last known to be open. */
+    private long wayVersion;
     private Map<String, Integer> setOutWith = Map.of();
     private Fetch fetch;
     private Stow stow;
@@ -158,7 +160,7 @@ final class Worker {
         if (fell != null) return felling(tick);
         if (action != null) {
             if (action.status() == Action.Status.RUNNING) {
-                if (walkPointless(tick)) {
+                if (walkPointless(tick) || walkCutOff()) {
                     abandoned = true;
                     body.cancel();
                     return WorkerStats.Use.WALK;
@@ -195,6 +197,18 @@ final class Worker {
             }
         }
         return true;
+    }
+
+    /**
+     * The way was open when it decided and another body's block closed it before it set out: the planner would look
+     * for another through all the country round the house (300 ticks) before it gave up.
+     */
+    private boolean walkCutOff() {
+        if (walk == null || abandoned || wayVersion == crew.board.version()) return false;
+        Cell feet = body.pose().cell();
+        if (!feet.equals(startPose.cell())) return false;
+        wayVersion = crew.board.version();
+        return !crew.reach().ways(feet).to(walk.spot().stand(), List.of());
     }
 
     /** Stops whatever is in flight and lets go of every claim (leaving, cancelled, job over). */
@@ -488,6 +502,7 @@ final class Worker {
     private void begin(long tick, String what) {
         startTick = tick;
         startPose = body.pose();
+        wayVersion = crew.board.version();
         setOutWith = body.inventory().counts();
         stats.task = what;
         idleWork = null;
