@@ -1,0 +1,434 @@
+# ruff: noqa: E501
+"""Live check: the companion's Java jobs (goto and follow; queue, replace and job_stop) over three coexisting bodies:
+two followers and a leader, who is the player they go to and follow."""
+
+import argparse
+import math
+import sys
+import time
+import uuid
+
+from live_common import (
+    at,
+    call,
+    feet_cell,
+    finish,
+    kit,
+    open_bridge,
+    record_crash,
+    results_folder,
+    spawn_ready,
+)  # fmt: skip
+
+from mclab import jobs_client
+from mclab.bridge import Bridge
+from mclab.jobs_client import JobError
+from mclab.recorder import exclusive_arena
+from mclab.run_launch import script_run
+
+# Job ids stay unique for the server's launch: a fresh one per run, so the check runs twice per launch.
+RUN = uuid.uuid4().hex[:8]
+CASES = (
+    "goto_place", "goto_player", "goto_unseen", "follow_walker", "follow_two", "follow_logout", "stop_walk", "stop_edit",
+    "replace", "queue",
+)  # fmt: skip
+WALL_S = 40  # every case ends well inside it on a healthy server
+FOLLOW = 3  # blocks behind the leader
+NEAR = (
+    FOLLOW + 1.5
+)  # a follower stands within its distance and the block it waits before walking again
+BEHIND = 9.0  # the furthest a follower may fall behind someone who walks
+STILL_TICKS = 20
+EAST = 18  # how far the leader walks
+CLEAR = [24, 6, 9]
+
+
+def options(argv):
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--only", nargs="+", choices=CASES, help="run only these cases")
+    return parser.parse_args(argv)
+
+
+def gap(a: dict, b: dict) -> float:
+    return math.dist(a["body"]["position"], b["body"]["position"])
+
+
+class Check:
+    """The three bodies, the arena round the first one's spawn, and the rows of the report."""
+
+    def __init__(self, folder):
+        self.folder, self.rows = folder, []
+        self.bridges: dict[str, Bridge] = {}
+        self.origin: list[int] | None = None
+        self.job: str | None = None  # the one a case started last
+
+    # ---- the report
+
+    def record(self, case, ok, detail):
+        print(f"RESULT {case} {'PASS' if ok else 'FAIL'} {detail}", flush=True)
+        self.rows.append({"case": case, "pass": bool(ok), "detail": str(detail)})
+
+    # ---- the bodies
+
+    def spawn(self):
+        first = self.bridges["first"] = open_bridge(self.folder)
+        self.origin = feet_cell(spawn_ready(first))
+        for name, z in (("second", 2), ("leader", -2)):
+            bridge = self.bridges[name] = Bridge(self.folder / f"events-{name}.sqlite3")
+            bridge.budget = 12000
+            bridge.synchronize()
+            bridge.lab, bridge.scoped = False, True
+            self.enter(name, 2, z)
+
+    def enter(self, name, dx, dz):
+        x, y, z = at(self.origin, dx, 0, dz)
+        bridge = self.bridges[name]
+        bridge.send(
+            "spawn",
+            name=bridge.body_name,
+            position=[x + 0.5, y, z + 0.5],
+            coexist=True,
+            replace=True,
+            stream=True,
+        )
+        bridge.wait(lambda s: s.get("body_state") == "ready", timeout=40)
+
+    def leave(self, name):
+        bridge = self.bridges[name]
+        payload = bridge.send("despawn")
+        bridge.acknowledge(payload, "despawned", timeout=10)
+
+    def body(self, name) -> str:
+        return self.bridges[name].body_id
+
+    def player(self, name) -> str:
+        return self.bridges[name].body_name
+
+    def states(self) -> dict:
+        return {name: bridge.state() for name, bridge in self.bridges.items()}
+
+    def to_leader(self, *names) -> list[float]:
+        states = self.states()
+        return [round(gap(states[n], states["leader"]), 1) for n in names]
+
+    def home(self, *, place=()):
+        """Every body free, on its spot (first at 0, second and leader beside it), and the arena bare."""
+        for name in self.bridges:
+            self.stop(name)
+        first = self.bridges["first"]
+        kit(first, at=self.origin, home=True, clear=CLEAR)
+        for name, z in (("second", 2), ("leader", -2)):
+            kit(
+                first,
+                player=self.player(name),
+                at=at(self.origin, 0, 0, z),
+                home=True,
+            )
+        if place:
+            kit(first, at=self.origin, place=list(place))
+        kit(
+            first,
+            inventory=[
+                {"item": "minecraft:diamond_pickaxe", "count": 1},
+                {"item": "minecraft:cobblestone", "count": 32},
+            ],
+        )
+        for bridge in self.bridges.values():
+            bridge.ticks(2)
+            bridge.wait(lambda s: s.get("body_state") == "ready", timeout=10)
+
+    # ---- the jobs
+
+    def start(self, kind, bodies, *, name="", **payload) -> str:
+        self.job = f"check-companion-{RUN}-{uuid.uuid4().hex[:6]}{name}"
+        jobs_client.start_job(
+            self.bridges["first"],
+            self.job,
+            kind,
+            [self.body(b) for b in bodies],
+            **payload,
+        )
+        return self.job
+
+    def follow(self, *bodies, **fields):
+        return self.start(
+            "follow",
+            bodies,
+            player=self.player("leader"),
+            distance=FOLLOW,
+            **fields,
+        )
+
+    def go(self, body, dx, dz=0, **fields):
+        target = {"pos": at(self.origin, dx, 0, dz)}
+        return self.start("goto", [body], target=target, radius=1, **fields)
+
+    def snapshot(self, job=None) -> dict:
+        return jobs_client.job_snapshot(self.bridges["first"], job or self.job)
+
+    def stop(self, name) -> dict:
+        return jobs_client.stop_job(self.bridges["first"], self.body(name), "check")
+
+    def until(self, predicate, seconds=WALL_S):
+        """The first true value of ``predicate``, every body polled meanwhile; None when it never comes."""
+        deadline = time.monotonic() + seconds
+        while time.monotonic() < deadline:
+            self.states()
+            value = predicate()
+            if value:
+                return value
+            time.sleep(0.05)
+        return None
+
+    def ended(self, job=None) -> dict:
+        """The job's snapshot once it is over (or as it stands when it never is)."""
+        job = job or self.job
+        self.until(lambda: self.snapshot(job)["status"] not in ("RUNNING", "QUEUED"))
+        return self.snapshot(job)
+
+    def stage(self, wanted, seconds=WALL_S):
+        return self.until(lambda: self.snapshot()["state"]["stage"] == wanted, seconds)
+
+    def lead(self, dx, dz=0) -> int:
+        """The leader starts walking there by itself; the sequence to wait for."""
+        return jobs_client.send_goto(
+            self.bridges["leader"],
+            jobs_client.near(at(self.origin, dx, 0, dz), 1),
+        )
+
+    def rests(self, name) -> bool:
+        """The body holds still for a second and takes direct ops again."""
+        bridge = self.bridges[name]
+        bridge.ticks(5)
+        before = bridge.state()["body"]["position"]
+        bridge.ticks(STILL_TICKS)
+        still = math.dist(before, bridge.state()["body"]["position"]) < 0.05
+        reply = call(bridge, "equip", item="minecraft:cobblestone")
+        return still and reply["type"] == "equip_done"
+
+    # ---- the cases
+
+    def goto_place(self):
+        self.go("first", EAST)
+        end = self.ended()
+        where = end["state"]["bodies"][self.body("first")]["end_pose"]
+        self.record(
+            "goto a place ends there",
+            end["status"] == "DONE"
+            and end["state"]["stage"] == "arrived"
+            and math.dist(where, at(self.origin, EAST, 0, 0)) < 3,
+            end,
+        )
+
+    def goto_player(self):
+        sequence = self.lead(EAST)
+        self.start(
+            "goto", ["first"], target={"player": self.player("leader")}, radius=2
+        )
+        end = self.ended()
+        jobs_client.wait_goto(self.bridges["leader"], sequence)
+        self.record(
+            "goto a walking player ends beside them",
+            end["status"] == "DONE" and self.to_leader("first")[0] < 6,
+            [end["state"], self.to_leader("first")],
+        )
+
+    def goto_unseen(self):
+        self.start("goto", ["first"], target={"player": "NobodyHere"}, radius=2)
+        end = self.ended()
+        self.record(
+            "goto a player nobody sees fails not_seen",
+            end["status"] == "FAILED" and end["state"]["reason"] == "not_seen",
+            end["state"],
+        )
+
+    def follow_case(self, case, *followers):
+        self.follow(*followers)
+        furthest = 0.0
+        for dx, dz in ((EAST, 0), (EAST, 4), (4, -3)):
+            walk = self.lead(dx, dz)
+            arrived = []
+
+            def walking(walk=walk, arrived=arrived):
+                nonlocal furthest
+                furthest = max(furthest, *self.to_leader(*followers))
+                arrived[:] = [
+                    e
+                    for e in self.bridges["leader"].events
+                    if e["type"] in ("goto_done", "goto_failed")
+                    and int(e["data"].get("request_sequence", -1)) == walk
+                ]
+                return arrived
+
+            self.until(walking)
+            if not arrived or arrived[0]["type"] != "goto_done":
+                raise RuntimeError(f"the leader did not get to {dx} {dz}: {arrived}")
+        waited = self.stage("waiting", 10)
+        gaps = self.to_leader(*followers)
+        # the second follower keeps off the first: each stands one block further out
+        allowed = [NEAR + k for k in range(len(followers))]
+        state = self.snapshot()["state"]
+        self.record(
+            f"{case}: stays close",
+            furthest <= BEHIND + len(followers) - 1,
+            f"furthest {furthest}",
+        )
+        self.record(
+            f"{case}: ends beside them, waiting",
+            waited and all(g <= a for g, a in zip(gaps, allowed, strict=True)),
+            [gaps, state],
+        )
+        self.record(
+            f"{case}: still runs until it is stopped",
+            self.snapshot()["status"] == "RUNNING",
+            self.snapshot()["status"],
+        )
+
+    def follow_walker(self):
+        self.follow_case("follow", "first")
+
+    def follow_two(self):
+        self.follow_case("two followers", "first", "second")
+
+    def follow_logout(self):
+        self.follow("first")
+        self.stage("waiting", 10)
+        self.leave("leader")
+        lost = self.stage("lost sight", 10)
+        state = self.snapshot()["state"]
+        self.record(
+            "a leader who logs out is waited for",
+            lost and state["online"] is False and state["seen"] is False,
+            state,
+        )
+        self.enter("leader", 10, 0)
+        back = self.stage("waiting")
+        self.record(
+            "...and followed again when they are back",
+            back and self.to_leader("first")[0] <= NEAR,
+            [self.snapshot()["state"], self.to_leader("first")],
+        )
+
+    def stop_walk(self):
+        self.go("first", EAST)
+        self.until(lambda: self.snapshot()["state"].get("gap", EAST) < EAST - 4)
+        stopped = self.stop("first")
+        end = self.snapshot()
+        self.record(
+            "job_stop ends a walk and names its job",
+            stopped["stopped"] == self.job
+            and end["status"] == "CANCELLED"
+            and end["state"]["gap"] > 4,
+            [stopped, end["state"]],
+        )
+        self.record("...and the body rests where it is", self.rests("first"), "")
+
+    def stop_edit(self):
+        # the body sealed in a stone shell: the way out is through it
+        around = [(x, z) for x in (-1, 0, 1) for z in (-1, 0, 1)]
+        shell = [(x, y, z) for x, z in around for y in (0, 1) if (x, z) != (0, 0)]
+        shell += [(x, 2, z) for x, z in around]
+        self.home(
+            place=[{"state": "minecraft:stone", "offset": list(c)} for c in shell]
+        )
+        box = [at(self.origin, -3, -2, -3), at(self.origin, 3, 4, 3)]
+
+        def cells():
+            dump = jobs_client.region_dump(self.bridges["first"], box)
+            return sorted(map(tuple, dump["cells"]))
+
+        whole = cells()
+        self.go("first", EAST)
+        edited = self.until(lambda: cells() != whole)
+        self.stop("first")
+        self.record(
+            "job_stop ends a walk at its edits",
+            edited and self.rests("first") and self.snapshot()["status"] == "CANCELLED",
+            self.snapshot()["state"],
+        )
+        left = cells()
+        self.bridges["first"].ticks(60)
+        self.record("...and nothing more is edited", cells() == left, len(left))
+
+    def replace(self):
+        old = self.follow("first")
+        try:
+            self.go("first", EAST)
+            self.record("a start on a busy body is refused", False, "accepted")
+        except JobError as error:
+            self.record(
+                "a start on a busy body is refused", "job" in error.reason, error
+            )
+        self.go("first", 6, replace=True)
+        self.record(
+            "replace ends the job it replaces",
+            self.snapshot(old)["status"] == "CANCELLED",
+            self.snapshot(old)["status"],
+        )
+        end = self.ended()
+        self.record("...and runs itself", end["status"] == "DONE", end["state"])
+
+    def queue(self):
+        running = self.go("first", 8)
+        waiting = self.go("first", 0, when="queue")
+        index = jobs_client.job_index(self.bridges["first"])
+        self.record(
+            "a queued job is listed behind the running one",
+            running in index["running"]
+            and any(q["id"] == waiting for q in index["queued"])
+            and self.snapshot(waiting)["status"] == "QUEUED",
+            index,
+        )
+        first, second = self.ended(running), self.ended(waiting)
+        self.record(
+            "...and starts when the body is free",
+            first["status"] == second["status"] == "DONE",
+            [first["status"], second["status"], second["state"]],
+        )
+        running = self.go("first", 8)
+        waiting = self.go("first", 0, when="queue")
+        stopped = self.stop("first")
+        self.record(
+            "job_stop drops the queued ones with it",
+            stopped["stopped"] == running and waiting in stopped["cancelled"],
+            stopped,
+        )
+
+    def close(self):
+        for name in self.bridges:
+            try:
+                self.stop(name)
+            except Exception:  # noqa: BLE001 - cleanup must reach despawn
+                pass
+        try:
+            if self.origin is not None:
+                kit(self.bridges["first"], at=self.origin, clear=CLEAR)
+        except Exception:  # noqa: BLE001
+            pass
+        for bridge in reversed(list(self.bridges.values())):
+            try:
+                if bridge.body_name:
+                    bridge.send("despawn")
+            finally:
+                bridge.close()
+
+
+@script_run("companion-jobs")
+def main(argv=None) -> int:
+    args = options(sys.argv[1:] if argv is None else argv)
+    check = Check(results_folder())
+    with exclusive_arena():
+        try:
+            check.spawn()
+            for case in args.only or CASES:
+                check.home()
+                getattr(check, case)()
+        except Exception as error:  # noqa: BLE001 - keep the evidence of a crashed driver
+            record_crash(check.folder, check.rows, error)
+        finally:
+            check.close()
+    return finish(check.folder, check.rows, "check-companion-jobs")
+
+
+if __name__ == "__main__":
+    sys.exit(main())
