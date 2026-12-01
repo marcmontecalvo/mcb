@@ -6,6 +6,7 @@ import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.crew.CrewStock;
 import com.vulpine.mcb.core.crew.CrewStock.Container;
 import com.vulpine.mcb.core.crew.CrewStock.Reservation;
+import com.vulpine.mcb.core.item.BoxSlots;
 import com.vulpine.mcb.core.item.ItemFacts;
 import com.vulpine.mcb.core.item.Recipe;
 import com.vulpine.mcb.core.job.ClaimTable;
@@ -126,6 +127,16 @@ public final class SupplyLedger {
         for (Container box : stock.containers()) if (inScope(box.cell())) out.add(asSeen(box));
         // A doubt whose record was replaced or forgotten is over.
         doubts.entrySet().removeIf(e -> stock.container(e.getKey()).map(box -> box != e.getValue()).orElse(true));
+        return out;
+    }
+
+    /** Every block of the containers this job reads (both halves of a double chest): what its work must leave standing. */
+    public Set<Cell> containerCells() {
+        Set<Cell> out = new TreeSet<>();
+        for (Container box : containers()) {
+            out.add(box.cell());
+            if (world() != null) BoxSlots.otherHalf(box.cell(), world()::state).ifPresent(out::add);
+        }
         return out;
     }
 

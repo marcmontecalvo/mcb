@@ -77,6 +77,9 @@ final class Crew {
     private long workPlans = -1;
     private long workTrees = -1;
     private Set<Cell> reserved;
+    private Set<Cell> guarded;
+    /** The container blocks {@link #guarded} and {@link #reserved} were last built with. */
+    private Set<Cell> guardedBoxes;
     private final Map<String, Walking> walking = new HashMap<>();
     private Map<String, Integer> workStock = Map.of();
     private int plans;
@@ -162,16 +165,34 @@ final class Crew {
         supplies.gone(id);
     }
 
+    /**
+     * Cells the job must not edit: its protected cells and every block of the crew's containers it reads,
+     * which come and go as the crew learns of them (a chest it fetches from is kept standing like a supply chest).
+     */
+    Set<Cell> guarded() {
+        refresh();
+        return guarded;
+    }
+
     /** Cells no scaffold may use: what the template builds (not its air) and what the job must not edit. */
     Set<Cell> reserved() {
-        if (reserved == null) {
-            Set<Cell> r = new TreeSet<>(options.protectedCells()); // in cell order: every walk copies it
-            board.template().cells().forEach((c, state) -> {
-                if (!com.vulpine.mcb.core.build.rules.States.AIR.contains(com.vulpine.mcb.core.build.rules.States.parse(state).name())) r.add(c);
-            });
-            reserved = r;
-        }
+        refresh();
         return reserved;
+    }
+
+    /** Rebuilds both sets in place when the containers change: the site keeps the reserved set it was given. */
+    private void refresh() {
+        Set<Cell> boxes = ctx.ledger().containerCells();
+        if (reserved != null && boxes.equals(guardedBoxes)) return;
+        guardedBoxes = boxes;
+        guarded = new TreeSet<>(options.protectedCells());
+        guarded.addAll(boxes);
+        if (reserved == null) reserved = new TreeSet<>(); // in cell order: every walk copies it
+        else reserved.clear();
+        reserved.addAll(guarded);
+        board.template().cells().forEach((c, state) -> {
+            if (!com.vulpine.mcb.core.build.rules.States.AIR.contains(com.vulpine.mcb.core.build.rules.States.parse(state).name())) reserved.add(c);
+        });
     }
 
     /**

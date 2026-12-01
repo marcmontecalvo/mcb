@@ -67,6 +67,20 @@ class SupplyLedgerTest {
         ledger = new SupplyLedger("job", claims, world, FACTS, book, (c, f, t) -> Optional.empty());
     }
 
+    @Test
+    void containerCellsAreEveryBlockOfTheContainersInScope() {
+        Cell left = new Cell(10, 64, 0), right = new Cell(11, 64, 0), far = new Cell(40, 64, 0);
+        world.set(left, "minecraft:chest[facing=north,type=left]").set(right, "minecraft:chest[facing=north,type=right]");
+        see(left, map(PLANKS, 1), 0);
+        see(far, map(PLANKS, 1), 0);
+        ledger.addContainer(A);
+        ledger.scope(c -> c.x() < 20);
+        assertEquals(java.util.Set.of(A, left, right), ledger.containerCells());
+        var blind = new SupplyLedger("j", new ClaimTable(), (WorldView) null, FACTS, book, (c, f, t) -> Optional.empty());
+        blind.addContainer(A);
+        assertEquals(java.util.Set.of(A), blind.containerCells());
+    }
+
     // ---- constructor and accessors ----
 
     @Test

@@ -53,6 +53,8 @@ public final class BuildJob implements Job {
      * board, so never cleaned up.
      */
     static final int SCAFFOLD_ROOM = 8;
+    /** How far from the template's box the job reads its crew's containers. */
+    static final int CHEST_RANGE = 64;
 
     private long idleTicks;
     /** The board as it was when the cells set aside were last all looked at again. */
@@ -68,6 +70,9 @@ public final class BuildJob implements Job {
         // the box reaches the hill dirt the site may cut (a block there that nobody reports would leave the plan stale)
         int room = Math.max(options.margin() + SiteRules.BORROW_RADIUS, SCAFFOLD_ROOM);
         BuildBoard board = new BuildBoard(template, ctx.facts(), ctx.world(), BuildBoard.watchBox(template, room));
+        // the crew's chests near the site are the job's to read; one inside the template is in the way, not a store
+        Box site = BuildBoard.watchBox(template, 0);
+        ctx.ledger().scope(c -> !site.contains(c) && near(site, c, CHEST_RANGE));
         this.crew = new Crew(id, board, ctx, options, TaskSource.standard());
         siteReady = first != Phase.SITE;
         crew.phase(first);
@@ -78,6 +83,14 @@ public final class BuildJob implements Job {
         ctx.ledger().protect(c -> board.index(c) >= 0);
         ctx.ledger().walkRules(this::walkRules);
         ctx.ledger().onShortfall(items -> ctx.hub().emit(id, "job_shortfall", Map.of("items", new LinkedHashMap<>(items))));
+    }
+
+    /** Whether {@code c} is within {@code range} blocks (straight line) of the nearest cell of {@code box}. */
+    static boolean near(Box box, Cell c, int range) {
+        long dx = Math.max(0, Math.max(box.min().x() - c.x(), c.x() - box.max().x()));
+        long dy = Math.max(0, Math.max(box.min().y() - c.y(), c.y() - box.max().y()));
+        long dz = Math.max(0, Math.max(box.min().z() - c.z(), c.z() - box.max().z()));
+        return dx * dx + dy * dy + dz * dz <= (long) range * range;
     }
 
     public static BuildJob create(String id, Template template, BuildOptions options, BuildContext ctx) {
@@ -115,7 +128,7 @@ public final class BuildJob implements Job {
     /** What the template builds or leaves empty, the job's protected cells and its scaffolds. */
     @Override
     public boolean owns(Cell c) {
-        return crew.board.index(c) >= 0 || crew.options.protectedCells().contains(c) || crew.board.scaffolds().containsKey(c);
+        return crew.board.index(c) >= 0 || crew.guarded().contains(c) || crew.board.scaffolds().containsKey(c);
     }
 
     /** What the job still needs for its remaining cells (a walk must not spend it). */

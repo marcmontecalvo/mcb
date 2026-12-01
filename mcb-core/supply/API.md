@@ -3,16 +3,34 @@
 How bodies on one job get and hold materials. One `SupplyLedger` per job, shared by all workers.
 Every entry is `done` (implemented and tested).
 
+## Crew memory (package `com.vulpine.mcb.core.crew`, done)
+What a crew of bodies knows of its chests outlives any one job (docs/CREW_MEMORY.md).
+- `CrewStock(WorldView)`: one crew's containers in one dimension. `addContainer`, `observe(cell, contents, tick, by)`,
+  `forget`, `container`, `containers()` -> `Container(cell, contents, seenTick, seenBy)` (`seenTick` -1 = never seen),
+  `slots`, `stored`, `available(cell, item, forBody, tick)`, reservations (`RESERVE_TTL` 600: `reserve`, `renew`,
+  `release`, `releaseAll`, `reservations(tick)`). A double chest is one container keyed by `key(cell)`, its smaller
+  half; either half's cell finds it. A cell whose live block is no longer a chest/barrel/shulker box is forgotten on read.
+- `Crews(dimension -> WorldView)`: `DEFAULT` = "all". `assign(body, crew)`, `crewOf`, `attach(body, dimension)`,
+  `detach`, `dimensionOf`, `stockOf(body)`, `members(crew, dimension)`, `stock(crew, dimension)` (one object per
+  pair, made on first use), `snapshot(tick)`; `save()` / `load(map)` keep only seen containers (`seen_by` kept,
+  loaded `seenTick` 0) and load refills the same stock objects. Leaving a stock (detach, dimension change,
+  `assign`) releases the body's reservations there.
+- `CrewStocks { CrewStock of(JobRequest, JobContext) }`: how a job factory gets its crew's stock; `own()` = a
+  fresh stock per job (tests and standalone use).
+
 ## SupplyLedger (done)
-`new SupplyLedger(jobId, ClaimTable claims, WorldView world, ItemFacts facts, RecipeBook recipes, StationSpots spots)`
-(`StationSpots.reach(() -> new ReachWorld(...))` binds reach's `FreeSpot.near`; use the job's ClaimTable.)
-- Containers, learned only from action results: `addContainer(cell)` (known spot, contents unknown),
-  `observe(cell, contents, tick)` (any peek/withdraw/deposit result: `Action.items()`), `forget(cell)`,
-  `container(cell)`, `containers()` -> `Container(cell, contents, seenTick)` (`seenTick` -1 = never seen),
-  `stored()` total known, `available(cell, item, forBody, tick)` = known minus other bodies' reservations.
-  A cell whose live block is no longer a chest/barrel/shulker box is forgotten on read.
+`new SupplyLedger(jobId, ClaimTable claims, CrewStock stock, ItemFacts facts, RecipeBook recipes, StationSpots spots)`
+(or a `WorldView` for a private stock; `StationSpots.reach(() -> new ReachWorld(...))` binds reach's `FreeSpot.near`;
+use the job's ClaimTable.) Containers and reservations live in the crew's `CrewStock` (`stock()`), shared by
+every job of the crew; the ledger is the job's view of it.
+- Containers: `addContainer(cell)` (told of it: always in scope), `observe(cell, contents, tick, by)` (any
+  peek/withdraw/deposit result: `Action.items()`; written to the crew), `forget(cell)`, `scope(cell -> bool)`
+  (which of the crew's other containers this job reads, asked of the kept cell; default all), `inScope(cell)`,
+  `container(cell)`, `containers()` (in scope only), `containerCells()` (both halves of each: what the job's work
+  must leave standing), `doubt(cell)` (this job treats it as unopened until any body looks again),
+  `stored()`, `available(cell, item, forBody, tick)` = known minus other bodies' reservations.
 - Bodies: `track(body)`, `untrack(id)`, `bodies()`, `carried(id)` (live `Body.inventory()`, never remembered).
-- Reservations (`RESERVE_TTL` 600 ticks, renewed by the running fetch): `reserve(body, cell, items, tick)`,
+- Reservations (in the crew's stock, renewed by the running fetch): `reserve(body, cell, items, tick)`,
   `renew(body, tick)`, `release(body, cell)`, `releaseAll(body)`, `reservations(tick)`. Fetch does this for you.
 - Need: `setNeed(item -> count)` = what the job still has to place (caller recomputes as the board changes).
   `share(body, want, tick)` caps a want so all bodies together never carry more than the need
@@ -36,7 +54,8 @@ Every entry is `done` (implemented and tested).
 
 ## Fetch implements base `Task` (done, including crafting)
 `ledger.fetch(body, want)`; `want` = item -> count the body should CARRY afterwards (totals, not deltas),
-iteration order = priority. Optional `.first(items)` (needed right now, loaded first), `.keep(items)`.
+iteration order = priority. Optional `.first(items)` (needed right now, loaded first), `.keep(items)`,
+`.withoutCrafting()` (chest visits only), `.avoid(cells)` (chests it neither takes from nor puts into).
 Tick once per server tick (at most 8 decisions per tick, a settled op hands over at once). Each decision (pure, `TripPlan.next`) re-reads the live inventory and the ledger:
 `share` caps the want by the job's need, then: deposit trip if the load needs room (nearest chest with
 room for all of it, else the roomiest given only what fits), else peek an unknown container (when known unreserved stock does not cover the

@@ -307,7 +307,7 @@ final class Worker {
     /** Pool tasks this worker may take: not held by another body, not protected, not set aside. */
     private List<BuildTask> open(Crew.Work work, long tick) {
         ClaimTable claims = crew.claims();
-        Set<Cell> guarded = crew.options.protectedCells();
+        Set<Cell> guarded = crew.guarded();
         List<BuildTask> out = new ArrayList<>();
         for (BuildTask t : work.pool().tasks()) {
             if (guarded.contains(t.cell()) || crew.deferrals.deferred(t.cell(), tick)) continue;
