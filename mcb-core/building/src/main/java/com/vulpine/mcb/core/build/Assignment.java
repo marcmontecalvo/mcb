@@ -133,11 +133,14 @@ final class Assignment {
     /**
      * What {@code id} is to carry when it comes back from the chests, as totals: the cells it can pay now
      * and then, in order, each cell it fetches for while the load fits (the first always); empty when it has
-     * nothing to fetch. {@code ahead} false: cells that cannot go in yet are left for a later load.
+     * nothing to fetch. {@code ahead} false: cells that cannot go in yet are left for a later load. Nor are they
+     * worth a trip of their own to a body that carries things for some of them: a body with nothing to do went for
+     * one item at a time, as the cells changed hands.
      */
     Map<String, Integer> load(String id, boolean ahead, Predicate<Map<String, Integer>> fits) {
         Map<String, Integer> out = new LinkedHashMap<>();
         for (Want w : carried.getOrDefault(id, List.of())) w.cost().forEach((item, n) -> out.merge(item, n, Integer::sum));
+        if (carriesLater(id) && fetches(id).stream().allMatch(Want::later)) return Map.of();
         boolean any = false;
         for (Want w : fetches(id)) {
             if (w.later() && !ahead) continue;
@@ -148,6 +151,11 @@ final class Assignment {
             any = true;
         }
         return any ? out : Map.of();
+    }
+
+    /** It holds the items of cells that cannot go in yet. */
+    boolean carriesLater(String id) {
+        return carried.getOrDefault(id, List.of()).stream().anyMatch(Want::later);
     }
 
     private boolean anyPays(Want w, How how, String owner) {

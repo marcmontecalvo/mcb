@@ -54,6 +54,20 @@ class AssignmentTest {
         assertEquals(Map.of(PLANK, 5), a.load("b", true, i -> true));
     }
 
+    /** What cannot go in yet is fetched in one load: a cell that comes to the body's part later is no trip of its own. */
+    @Test
+    void aBodyThatCarriesThingsForLaterGoesForNoMoreOfThem() {
+        List<Want> wants = new ArrayList<>();
+        for (int x = 0; x < 4; x++) wants.add(new Want(cell(x), Map.of(POT, 1), true));
+        Assignment none = of(wants, purses("a", Map.of()), c -> "a", Map.of(POT, 4));
+        assertEquals(Map.of(POT, 4), none.load("a", true, i -> true));
+        Assignment some = of(wants, purses("a", Map.of(POT, 3)), c -> "a", Map.of(POT, 4));
+        assertEquals(Map.of(), some.load("a", true, i -> true));
+        wants.add(0, new Want(cell(9), Map.of(PLANK, 1)));
+        Assignment now = of(wants, purses("a", Map.of(POT, 3)), c -> "a", Map.of(POT, 4, PLANK, 1));
+        assertEquals(Map.of(POT, 4, PLANK, 1), now.load("a", true, i -> true), "on a trip it makes anyway it takes them along");
+    }
+
     @Test
     void whatIsCarriedIsSpentFirstAndCountsInTheLoad() {
         Assignment a = of(row(10, PLANK), purses("a", Map.of(PLANK, 3), "b", Map.of()), owner(5), Map.of(PLANK, 64));
