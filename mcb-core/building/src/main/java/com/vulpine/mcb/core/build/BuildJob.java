@@ -55,6 +55,8 @@ public final class BuildJob implements Job {
     static final int SCAFFOLD_ROOM = 8;
 
     private long idleTicks;
+    /** The board as it was when the cells set aside were last all looked at again. */
+    private long raisedAt = -1;
     private long tick;
     private long firstTick = -1;
     /** The site audit passed once; the site is never entered again (the structure's own edits are not site work). */
@@ -240,13 +242,26 @@ public final class BuildJob implements Job {
         ctx.hub().emit(id, "job_phase", Map.of("phase", now.text()));
     }
 
+    /**
+     * Nobody can do anything, but a block has changed since the cells set aside were all last looked at: what
+     * kept a body from them may be far from them (a bridge, a door, a tunnel), so they are looked at once more
+     * before the job is called blocked. Without a change the answer would be the same.
+     */
+    private boolean raiseAgain() {
+        long version = crew.board.version();
+        if (version == raisedAt || !crew.deferrals.raise()) return false;
+        raisedAt = version;
+        idleTicks = 0;
+        return true;
+    }
+
     /** The site ended the job: stuck on cells nothing can reach or break, or cells that never loaded. */
     private void siteEnds(long tick) {
         if (stalledOut && workers.isEmpty()) {
             end(JobStatus.FAILED, "stalled");
         } else if (idleTicks >= BLOCKED_TICKS && crew.deferrals.onlyNoStance(tick) && !crew.occupiedTarget(tick)
-            && workers.values().stream().noneMatch(w -> w.backingOff(tick))) {
-            end(JobStatus.FAILED, crew.siteAudit(tick).stop() ==SiteTasks.Stop.UNKNOWN ? "site_unknown" : "site_blocked");
+            && workers.values().stream().noneMatch(w -> w.backingOff(tick)) && !raiseAgain()) {
+            end(JobStatus.FAILED, crew.siteAudit(tick).stop() == SiteTasks.Stop.UNKNOWN ? "site_unknown" : "site_blocked");
         }
     }
 
@@ -276,7 +291,7 @@ public final class BuildJob implements Job {
         else if (stalledOut && workers.isEmpty()) end(JobStatus.FAILED, "stalled");
         else if (idleTicks >= BLOCKED_TICKS && crew.deferrals.onlyNoStance(tick) && !crew.occupiedTarget(tick)
             && !crew.towersPending(crew.deferrals.active(tick), tick)
-            && workers.values().stream().noneMatch(w -> w.backingOff(tick))) {
+            && workers.values().stream().noneMatch(w -> w.backingOff(tick)) && !raiseAgain()) {
             end(JobStatus.FAILED, "blocked");
         }
     }

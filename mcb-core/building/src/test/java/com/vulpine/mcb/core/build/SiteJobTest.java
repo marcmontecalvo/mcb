@@ -182,6 +182,26 @@ class SiteJobTest {
         assertTrue(String.valueOf(r.job().snapshot().get("site_blocked")).contains("reason="), String.valueOf(r.job().snapshot()));
     }
 
+    /** What keeps a body from a cell can be far from it: the cell is looked at again before the site is given up. */
+    @Test
+    void aCellSetAsideIsRaisedAgainWhenTheWorldChangedFarFromIt() {
+        SimWorld w = ground();
+        Cell target = new Cell(3, 65, 3);
+        w.set(target, "minecraft:stone");
+        w.fill(Box.of(new Cell(-5, 50, -12), new Cell(-3, 64, 16)), "minecraft:air"); // a chasm between the body and the site
+        Map<Cell, String> house = new LinkedHashMap<>();
+        for (int x = 0; x <= 2; x++) for (int z = 0; z <= 2; z++) house.put(new Cell(x, 65, z), "minecraft:oak_planks");
+        SimBuild b = new SimBuild(w, BuildRig.template(house), BuildOptions.defaults().withUntil(BuildOptions.UNTIL_SITE), List.of());
+        b.add("b0", new Cell(-7, 65, 1), KIT);
+        b.start();
+        b.run(30);
+        assertTrue(b.job.snapshot().get("deferred").toString().contains("no_stance"), String.valueOf(b.job.snapshot()));
+        for (int x = -5; x <= -3; x++) w.set(new Cell(x, 64, 1), "minecraft:stone"); // somebody bridges it
+        b.run(1000);
+        assertEquals("until_site", b.job.snapshot().get("stop"), String.valueOf(b.job.snapshot()));
+        assertEquals("minecraft:air", w.state(target));
+    }
+
     @Test
     void aLevelSiteIsReadyAtOnceAndTheStructureStarts() {
         SimWorld w = ground();

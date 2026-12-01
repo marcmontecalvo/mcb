@@ -85,6 +85,13 @@ final class Deferrals {
         if (active.remove(cell) != null) generation++;
     }
 
+    /** Every cell no stance reached is looked at again; false when there is none. */
+    boolean raise() {
+        boolean any = active.values().removeIf(d -> d.reason().equals(NO_STANCE));
+        if (any) generation++;
+        return any;
+    }
+
     /** A block changed: deferrals next to it may work now. */
     void changed(Cell c) {
         boolean dropped = active.values().removeIf(d -> {
