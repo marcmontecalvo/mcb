@@ -116,7 +116,7 @@ final class Walk {
         return ending.isEmpty() && ends.prices().containsKey(Arrival.feet(end)) ? Arrival.feet(end) : ends.last();
     }
 
-    /** A route point was reached or an edit was confirmed. */
+    /** A route point was reached, a step broke or placed a block, or an edit was confirmed. */
     void advanced(long tick) {
         clock.moved(tick);
         action.advance();
