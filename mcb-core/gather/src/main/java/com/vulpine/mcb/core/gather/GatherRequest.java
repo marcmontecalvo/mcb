@@ -13,7 +13,8 @@ import java.util.stream.Collectors;
 record GatherRequest(Map<String, Integer> wants, Cell home, int exploreCap, int visionRadius,
                      Set<String> keep, boolean deliver, Cell container, boolean starter, GatherPlanner.Kit kit,
                      Set<Cell> protectedCells) {
-    private static final int MAX_PROTECTED = 1024;
+    /** As many as the largest template a build takes. */
+    private static final int MAX_PROTECTED = 32_768;
 
     static GatherRequest read(Map<String, Object> payload) {
         var wants = new LinkedHashMap<String, Integer>();

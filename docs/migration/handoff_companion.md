@@ -15,10 +15,12 @@ Read first: `companion_port_spec.md` (2 = reply shapes, 4 = fleet and queue, 7 =
   `jobs_client.stop_job`; `Session.goto/follow/halt` use them. `follow.py`, `FOLLOW_*`, `Session._seen`,
   `CompanionBody.go_to` and their tests are gone. MCP and HTTP API are unchanged.
 - `scripts/check-companion-jobs.py`: live check, **never run**.
+- For the switch: a `build` that ends `blocked` with no chest reports its `shortfall` (it was empty), and `gather` takes
+  32768 `protected_cells` (as many as the largest template; it was 1024).
 
 ## Left, in order
 1. Live: `scripts/check-companion-jobs.py` (cases in its docstring; `--only` picks some).
-2. Live-qualify the Java gather and build kinds, then merge `t3/companion-jobs-java-switch`.
+2. Live-qualify the Java gather and build kinds, then merge `t3/companion-jobs-java-switch` (one commit on top of this).
 3. Step 8: combat in Java. Then the Host worker's own queue, `PlaceGraph.put_connection/route` (only tests call them) and
    the interim `Session` go. Java's queue (`when:"queue"`) exists and the Host does not use it yet.
 

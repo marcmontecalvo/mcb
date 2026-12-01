@@ -27,7 +27,7 @@ vision_radius:  1..64 (default 32)          block search radius around the body
 deliver:        {container: [x,y,z]|null}   present = deposit the wanted items into that chest
                                             (null: nearest chest within 24 of home, else place one);
                                             a full or destroyed chest is given up for another
-protected_cells: [[x,y,z]...]               up to 1024 cells never taken, built on or cut through
+protected_cells: [[x,y,z]...]               up to 32768 cells never taken, built on or cut through
 keep:           [items]                     never put away to make room; delivery only sends wanted items
 starter_tools:  bool (default true)         plan the starter shovel/axe with a stone pickaxe
 spare_pickaxes: 0..64 (default 3), carry_logs: 0..2304 (default 16)   kit when ore is ahead

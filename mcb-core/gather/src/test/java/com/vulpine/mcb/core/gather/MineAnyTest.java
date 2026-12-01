@@ -211,6 +211,17 @@ class MineAnyTest {
         assertTrue(((WalkRules) body.calls().getLast().args().get(1)).protectedCells().contains(new Cell(2, 64, 0)));
     }
 
+    /** A gather for a half-built house is told all of its cells; no job owns them while nobody builds. */
+    @Test
+    void aWholeHouseCanBeProtected() {
+        var cells = new java.util.ArrayList<List<Integer>>();
+        for (int i = 0; i < 20_000; i++) cells.add(List.of(i, 10, 0));
+        rig.hub.register(GatherJob.KIND, GatherJob.factory(rig.pack, ReachFixtures::world));
+        rig.hub.start(new JobRequest("g", GatherJob.KIND, Map.of("want", Map.of(SAND, 1), "protected_cells", cells)),
+            rig, List.of(body));
+        assertTrue(rig.hub.running().contains("g"));
+    }
+
     @Test
     void aProtectedCellIsThreeNumbers() {
         rig.hub.register(GatherJob.KIND, GatherJob.factory(rig.pack, ReachFixtures::world));

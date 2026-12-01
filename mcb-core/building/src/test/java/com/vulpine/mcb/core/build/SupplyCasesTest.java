@@ -82,6 +82,18 @@ class SupplyCasesTest {
         assertTrue(stat(b, "a", "empty_fetches") + stat(b, "c", "empty_fetches") <= 2, String.valueOf(b.job.snapshot().get("bodies")));
     }
 
+    /** A companion's build: no chest to ask, only what the body carries. What it lacks is what it has to gather. */
+    @Test
+    void withNoChestAtAllTheJobBuildsWhatTheBodyCarriesAndSaysWhatItLacks() {
+        SimBuild b = new SimBuild(world, BuildRig.template(wall(8, PLANKS)), BuildOptions.defaults(), List.of());
+        b.add("a", new Cell(-6, 65, 4), Map.of(PLANKS, 6));
+        b.start();
+        b.run(3000);
+        assertEquals("blocked", b.job.snapshot().get("stop"));
+        assertEquals(6, b.job.board().progress().correct());
+        assertEquals(Map.of(PLANKS, 10), b.job.snapshot().get("shortfall"));
+    }
+
     @Test
     void whatAPersonPutsInAChestLaterIsFoundByTheBodyThatWaitsForIt() {
         Map<Cell, String> cells = wall(8, PLANKS);
