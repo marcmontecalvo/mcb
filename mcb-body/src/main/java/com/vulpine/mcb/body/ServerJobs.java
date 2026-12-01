@@ -4,6 +4,7 @@ import com.google.gson.Gson;
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.job.JobHub;
 import com.vulpine.mcb.core.job.JobPayload;
+import com.vulpine.mcb.core.job.JobQueue;
 import com.vulpine.mcb.core.job.JobRequest;
 import com.vulpine.mcb.core.world.WorldFeed;
 import org.slf4j.LoggerFactory;
@@ -30,6 +31,12 @@ final class ServerJobs {
     interface Bodies {
         /** @throws IllegalStateException {@code unknown_body: <id>} or {@code body_not_ready: <id>} */
         Body body(String id);
+
+        /** The dimension a held body is in; null when it has no player now. */
+        String dimension(String id);
+
+        /** Ends the body's own walk or op, the one no job gave it. */
+        void stop(String id, String why);
     }
 
     @FunctionalInterface
@@ -42,10 +49,11 @@ final class ServerJobs {
         void emit(String type, Map<String, Object> data);
     }
 
-    static final Set<String> OPS = Set.of("job_start", "job_join", "job_leave", "job_cancel");
+    static final Set<String> OPS = Set.of("job_start", "job_join", "job_leave", "job_cancel", "job_stop");
     private static final Gson GSON = new Gson();
 
     private final JobHub hub;
+    private final JobQueue queue;
     private final Bodies bodies;
     private final Worlds worlds;
     private final Events events;
@@ -62,11 +70,12 @@ final class ServerJobs {
     ServerJobs(String launchId, JobHub hub, Bodies bodies, Worlds worlds, Events events) {
         this.launchId = launchId;
         this.hub = hub;
+        this.queue = new JobQueue(hub, this::startQueued);
         this.bodies = bodies;
         this.worlds = worlds;
         this.events = events;
         hub.onError((job, where, error) -> LoggerFactory.getLogger("mcb-body").error("Job {} failed in {}", job, where, error));
-        this.index = stamped(Map.of("running", List.of(), "finished", List.of()));
+        this.index = stamped(Map.of("running", List.of(), "queued", List.of(), "finished", List.of()));
     }
 
     static boolean handles(String op) { return OPS.contains(op); }
@@ -88,6 +97,7 @@ final class ServerJobs {
         }
         departed.clear();
         hub.tick(tick);
+        queue.tick();
         sync();
     }
 
@@ -100,6 +110,7 @@ final class ServerJobs {
                 case "job_join" -> join(request);
                 case "job_leave" -> leave(request);
                 case "job_cancel" -> cancel(request);
+                case "job_stop" -> stop(request);
                 default -> throw new IllegalArgumentException("unknown_job_op: " + op);
             };
             reply.put("request_sequence", sequence);
@@ -117,18 +128,56 @@ final class ServerJobs {
         sync();
     }
 
+    /**
+     * Starts a job: {@code when: "queue"} waits for bodies that are busy, {@code replace: true} takes them out of what they
+     * do (their queued jobs too), and without either a busy body refuses it.
+     */
     private Map<String, Object> start(Map<String, Object> request) {
-        String id = JobPayload.id(request, "job_id");
-        String kind = JobPayload.id(request, "kind");
-        var members = new ArrayList<Body>();
-        for (String bodyId : JobPayload.ids(request, "bodies")) members.add(bodies.body(bodyId));
-        String dimension = request.get("dimension") instanceof String d ? d : null;
-        hub.start(new JobRequest(id, kind, request), worlds.feed(dimension), members);
+        var job = new JobRequest(JobPayload.id(request, "job_id"), JobPayload.id(request, "kind"), request);
+        var ids = JobPayload.ids(request, "bodies");
+        boolean replace = Boolean.TRUE.equals(request.get("replace"));
+        Object when = request.getOrDefault("when", "now");
+        if (!when.equals("now") && !when.equals("queue")) throw JobPayload.bad("when");
+        boolean wait = when.equals("queue");
+        if (wait && replace) throw JobPayload.bad("replace");
+        queue.requireNew(job.id());
         var reply = new LinkedHashMap<String, Object>();
-        reply.put("job_id", id);
-        reply.put("kind", kind);
-        reply.put("bodies", members.stream().map(Body::id).toList());
+        if (wait) {
+            reply.put("queued", !queue.add(job, ids));
+        } else {
+            var members = members(ids);
+            if (replace) hub.replace(job, feed(job, ids), members, "replaced");
+            else hub.start(job, feed(job, ids), members);
+            if (replace) ids.forEach(id -> queue.drop(id, "replaced"));
+        }
+        reply.put("job_id", job.id());
+        reply.put("kind", job.kind());
+        reply.put("bodies", ids);
         return reply;
+    }
+
+    private boolean startQueued(JobRequest job, List<String> ids) {
+        List<Body> members;
+        try {
+            members = members(ids);
+        } catch (IllegalStateException notReady) {
+            if (notReady.getMessage().startsWith("body_not_ready")) return false;
+            throw notReady;
+        }
+        hub.start(job, feed(job, ids), members);
+        return true;
+    }
+
+    private List<Body> members(List<String> ids) {
+        var members = new ArrayList<Body>();
+        for (String id : ids) members.add(bodies.body(id));
+        return members;
+    }
+
+    /** The world the request names, else the one its first body is in. */
+    private WorldFeed feed(JobRequest job, List<String> ids) {
+        if (job.payload().get("dimension") instanceof String named) return worlds.feed(named);
+        return worlds.feed(ids.isEmpty() ? null : bodies.dimension(ids.getFirst()));
     }
 
     private Map<String, Object> join(Map<String, Object> request) {
@@ -148,10 +197,29 @@ final class ServerJobs {
     private Map<String, Object> cancel(Map<String, Object> request) {
         String id = JobPayload.id(request, "job_id");
         String why = request.get("why") instanceof String w && !w.isBlank() ? w : "requested";
-        if (!hub.cancel(id, why)) throw new IllegalStateException("no_running_job: " + id);
+        if (!hub.cancel(id, why) && !queue.cancel(id, why)) throw new IllegalStateException("no_running_job: " + id);
         var reply = new LinkedHashMap<String, Object>();
         reply.put("job_id", id);
         return reply;
+    }
+
+    /** Ends whatever one body does and all it was going to: its queued jobs, its part in a job, its own walk or op. */
+    private Map<String, Object> stop(Map<String, Object> request) {
+        String bodyId = JobPayload.id(request, "body");
+        String why = request.get("why") instanceof String w && !w.isBlank() ? w : "stop";
+        var reply = new LinkedHashMap<String, Object>();
+        reply.put("body", bodyId);
+        reply.put("cancelled", queue.drop(bodyId, why));
+        hub.stop(bodyId, why).ifPresent(job -> reply.put("stopped", job));
+        bodies.stop(bodyId, why);
+        return reply;
+    }
+
+    /** Ends every job, waiting ones too. */
+    void stopAll(String why) {
+        for (var entry : queue.entries()) queue.cancel((String) entry.get("id"), why);
+        for (String id : hub.running()) hub.cancel(id, why);
+        sync();
     }
 
     private static Map<String, Object> reply(String id, String bodyId) {
@@ -173,13 +241,16 @@ final class ServerJobs {
         cursor = hub.cursor();
         var running = hub.running();
         var finished = hub.finished();
+        var queued = queue.entries();
+        for (var entry : queued) queue.snapshot((String) entry.get("id")).ifPresent(snap -> published.put((String) entry.get("id"), stamped(snap)));
         for (String id : running) publish(id);
         for (String id : finished) if (closed.add(id)) publish(id);
         closed.retainAll(Set.copyOf(finished));
         var known = new LinkedHashSet<>(running);
         known.addAll(finished);
+        queued.forEach(entry -> known.add((String) entry.get("id")));
         published.keySet().retainAll(known);
-        index = stamped(Map.of("running", running, "finished", finished));
+        index = stamped(Map.of("running", running, "queued", queued, "finished", finished));
     }
 
     private void publish(String id) {
@@ -198,12 +269,11 @@ final class ServerJobs {
     /** The job's latest snapshot as JSON, or null; any thread. */
     String snapshotJson(String id) { return published.get(id); }
 
-    /** {@code {"running": [...], "finished": [...]}}; any thread. */
+    /** {@code {"running": [ids], "queued": [{id, kind, bodies, position}], "finished": [ids]}}; any thread. */
     String indexJson() { return index; }
 
     /** The server stops: every job is cancelled, which closes its watches. */
     void close() {
-        for (String id : hub.running()) hub.cancel(id, "server_stopping");
-        sync();
+        stopAll("server_stopping");
     }
 }

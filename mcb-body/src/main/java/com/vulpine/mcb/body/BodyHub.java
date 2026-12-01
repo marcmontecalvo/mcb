@@ -5,6 +5,8 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import com.vulpine.mcb.core.companion.FollowJob;
+import com.vulpine.mcb.core.companion.GotoJob;
 import com.vulpine.mcb.core.gather.GatherJob;
 import com.vulpine.mcb.core.item.GamePack;
 import com.vulpine.mcb.core.job.JobHub;
@@ -85,7 +87,10 @@ public final class BodyHub implements AutoCloseable {
         // Walks is built first: the gather job reads its block table for reach checks.
         jobHub.register(GatherJob.KIND, GatherJob.factory(GamePack.vanilla(),
                 world -> new ReachWorld(world, LiveShapes.INSTANCE, walks.table())));
-        this.jobs = new ServerJobs(launchId, jobHub, this::jobBody, new LiveWorlds(server, this::bodyIdOf),
+        var players = new LivePlayers(server, this::bodyPlayer);
+        jobHub.register(GotoJob.KIND, GotoJob.factory(players));
+        jobHub.register(FollowJob.KIND, FollowJob.factory(players));
+        this.jobs = new ServerJobs(launchId, jobHub, new JobBodies(), new LiveWorlds(server, this::bodyIdOf),
                 (type, data) -> emitShared(type, "fabric_start", data));
         this.blank = new BodyRuntime(server, this);
         int port = Integer.parseInt(System.getProperty("mclab.bridge_port", "8765"));
@@ -119,12 +124,38 @@ public final class BodyHub implements AutoCloseable {
         return null;
     }
 
-    /** A held, ready body as a job body. */
-    private com.vulpine.mcb.core.body.Body jobBody(String bodyId) {
+    /** The living player of a held body; null when it has none now. */
+    private ServerPlayer bodyPlayer(String bodyId) {
         var engine = bodies.get(bodyId);
-        if (engine == null) throw new IllegalStateException("unknown_body: " + bodyId);
-        if (!engine.ready()) throw new IllegalStateException("body_not_ready: " + bodyId);
-        return engine.liveBody(walks);
+        var player = engine == null ? null : engine.player();
+        return player == null || player.isDeadOrDying() ? null : player;
+    }
+
+    /** The held bodies as job bodies. */
+    private final class JobBodies implements ServerJobs.Bodies {
+        @Override
+        public com.vulpine.mcb.core.body.Body body(String bodyId) {
+            var engine = held(bodyId);
+            if (!engine.ready()) throw new IllegalStateException("body_not_ready: " + bodyId);
+            return engine.liveBody(walks);
+        }
+
+        @Override
+        public String dimension(String bodyId) {
+            var player = bodyPlayer(bodyId);
+            return player == null ? null : LiveWorlds.name(player.level());
+        }
+
+        @Override
+        public void stop(String bodyId, String why) {
+            held(bodyId).cancelAll(why);
+        }
+
+        private BodyRuntime held(String bodyId) {
+            var engine = bodies.get(bodyId);
+            if (engine == null) throw new IllegalStateException("unknown_body: " + bodyId);
+            return engine;
+        }
     }
 
     // ---- the HTTP thread
@@ -420,7 +451,7 @@ public final class BodyHub implements AutoCloseable {
             entry.put("name", player.getName().getString());
             entry.put("uuid", player.getUUID().toString());
             entry.put("position", List.of(player.getX(), player.getY(), player.getZ()));
-            entry.put("dimension", player.level().dimension().identifier().toString());
+            entry.put("dimension", LiveWorlds.name(player.level()));
             entry.put("mode", player.isSpectator() ? "spectator" : player.isCreative() ? "creative" : "survival");
             entry.put("invulnerable", player.isInvulnerable());
             entry.put("fake", CarpetBodyAdapter.isFakePlayer(player));
@@ -434,7 +465,7 @@ public final class BodyHub implements AutoCloseable {
 
     /**
      * A player's /mcb command. Always recorded for the Python service, which owns authority (owner and allowlist).
-     * stop also cancels every body here, so it needs neither Python nor a model.
+     * stop also ends every job and every body's own walk here, so it needs neither Python nor a model.
      */
     static void playerCommand(ServerPlayer player, String sub, Map<String, Object> args) {
         var hub = active;
@@ -445,7 +476,9 @@ public final class BodyHub implements AutoCloseable {
         data.put("command", sub);
         addSender(data, player);
         hub.emitShared("player_command", "fabric_start", data);
-        if (sub.equals("stop")) hub.bodies.all().forEach(body -> body.cancelAll("player_stop")); // none spawned: a no-op
+        if (!sub.equals("stop")) return;
+        hub.jobs.stopAll("player_stop");
+        hub.bodies.all().forEach(body -> body.cancelAll("player_stop"));
     }
 
     /**
@@ -462,7 +495,7 @@ public final class BodyHub implements AutoCloseable {
     /** The sender's position and dimension, shared by player_command and player_chat. */
     static void addSender(Map<String, Object> data, ServerPlayer player) {
         data.put("position", List.of(player.getX(), player.getY(), player.getZ()));
-        data.put("dimension", player.level().dimension().identifier().toString());
+        data.put("dimension", LiveWorlds.name(player.level()));
     }
 
     /**

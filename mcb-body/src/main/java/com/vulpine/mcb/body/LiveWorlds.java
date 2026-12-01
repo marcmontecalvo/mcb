@@ -11,6 +11,7 @@ import com.vulpine.mcb.core.world.WorldView;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.Level;
 
 import java.util.function.Function;
 
@@ -28,11 +29,16 @@ final class LiveWorlds implements ServerJobs.Worlds {
         this.bodyIdOf = bodyIdOf;
     }
 
+    /** The id of a level's dimension, {@code minecraft:overworld}. */
+    static String name(Level level) {
+        return level.dimension().identifier().toString();
+    }
+
     /** The level a dimension id names ({@code minecraft:the_nether}); null names the overworld. */
     static ServerLevel level(MinecraftServer server, String dimension) {
         if (dimension == null) return server.overworld();
         for (var level : server.getAllLevels()) {
-            if (level.dimension().identifier().toString().equals(dimension)) return level;
+            if (name(level).equals(dimension)) return level;
         }
         throw new IllegalArgumentException("unknown_dimension: " + dimension);
     }

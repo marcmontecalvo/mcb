@@ -30,6 +30,8 @@ public final class ServerJobsTest {
     private static final Map<String, ScriptJobTest.FakeBody> BODIES = new HashMap<>();
     private static final List<String> EVENT_TYPES = new ArrayList<>();
     private static final List<Map<String, Object>> EVENT_DATA = new ArrayList<>();
+    private static final List<String> STOPPED = new ArrayList<>(), FEEDS = new ArrayList<>();
+    private static final java.util.Set<String> NOT_READY = new java.util.HashSet<>();
     private static int opened, closed;
     private static long seq;
 
@@ -73,12 +75,20 @@ public final class ServerJobsTest {
 
     private static ServerJobs server(JobHub hub) {
         for (String id : List.of("a", "b", "c")) BODIES.put(id, new ScriptJobTest.FakeBody(id));
-        ServerJobs.Bodies bodies = id -> {
-            var body = BODIES.get(id);
-            if (body == null) throw new IllegalStateException("unknown_body: " + id);
-            return body;
+        var bodies = new ServerJobs.Bodies() {
+            @Override
+            public Body body(String id) {
+                var body = BODIES.get(id);
+                if (body == null) throw new IllegalStateException("unknown_body: " + id);
+                if (NOT_READY.contains(id)) throw new IllegalStateException("body_not_ready: " + id);
+                return body;
+            }
+
+            @Override public String dimension(String id) { return id.equals("c") ? "minecraft:the_nether" : null; }
+            @Override public void stop(String id, String why) { body(id); STOPPED.add(id + " " + why); }
         };
         ServerJobs.Worlds worlds = dimension -> {
+            FEEDS.add(String.valueOf(dimension));
             if ("nowhere".equals(dimension)) throw new IllegalArgumentException("unknown_dimension: nowhere");
             return new Feed();
         };
@@ -206,6 +216,9 @@ public final class ServerJobsTest {
 
         brokenJob();
         overAtOnce();
+        queued();
+        stopped();
+        dimensions();
         buildKind();
 
         // Retention is the hub's: what it forgets is not served.
@@ -341,6 +354,92 @@ public final class ServerJobsTest {
         check(s.jobOf("a").isEmpty() && s.jobOf("b").isPresent(), "the broken job's body is free");
         s.tick(2);
         check(made.get("good").ticks == 2 && made.get("bad").ticks == 1, "the broken job is not ticked again");
+    }
+
+    private static JsonObject queuedEntry(ServerJobs s, int i) {
+        return GSON.fromJson(s.indexJson(), JsonObject.class).getAsJsonArray("queued").get(i).getAsJsonObject();
+    }
+
+    private static int queuedCount(ServerJobs s) {
+        return GSON.fromJson(s.indexJson(), JsonObject.class).getAsJsonArray("queued").size();
+    }
+
+    /** A job for a busy body waits and starts by itself; it can be cancelled and replaced. */
+    private static void queued() {
+        var s = server(hub());
+        op(s, "job_start", "job_id", "q1", "kind", "script", "bodies", List.of("a"), "hold", true, "when", "queue");
+        ok("job_start_done");
+        check(reply().get("queued").equals(false) && index(s, "running").equals(List.of("q1")), "a free body starts at once");
+        op(s, "job_start", "job_id", "q2", "kind", "script", "bodies", List.of("a"), "hold", true, "when", "queue");
+        ok("job_start_done");
+        check(reply().get("queued").equals(true) && EVENT_TYPES.contains("job_queued"), "a busy one waits: " + EVENT_TYPES);
+        check(queuedEntry(s, 0).get("id").getAsString().equals("q2") && queuedEntry(s, 0).get("position").getAsInt() == 1, "indexed queued");
+        check(snapshot(s, "q2").get("status").getAsString().equals("QUEUED"), "its snapshot says so");
+        op(s, "job_start", "job_id", "q2", "kind", "script", "bodies", List.of("b")); failed("job_start", "job_exists");
+        op(s, "job_start", "job_id", "q9", "kind", "script", "bodies", List.of("b"), "when", "soon"); failed("job_start", "bad_request");
+        op(s, "job_start", "job_id", "q9", "kind", "script", "bodies", List.of("b"), "when", "queue", "replace", true); failed("job_start", "bad_request");
+        op(s, "job_start", "job_id", "q9", "kind", "script", "bodies", List.of("zz"), "when", "queue"); failed("job_start", "unknown_body");
+        op(s, "job_start", "job_id", "q3", "kind", "script", "bodies", List.of("a"), "hold", "x", "when", "queue");
+        op(s, "job_cancel", "job_id", "q1");
+        s.tick(1);
+        check(index(s, "running").equals(List.of("q2")) && s.jobOf("a").orElse("").equals("q2"), "the next one started");
+        op(s, "job_cancel", "job_id", "q2");
+        s.tick(2);
+        check(snapshot(s, "q3").get("status").getAsString().equals("FAILED") && queuedCount(s) == 0, "one that cannot start ends: " + snapshot(s, "q3"));
+        check(snapshot(s, "q3").getAsJsonObject("state").get("reason").getAsString().equals("bad_request"), "with the reason");
+
+        NOT_READY.add("a");
+        op(s, "job_start", "job_id", "q4", "kind", "script", "bodies", List.of("a"), "hold", true, "when", "queue");
+        s.tick(3);
+        check(queuedCount(s) == 1, "a respawning body is waited for");
+        NOT_READY.clear();
+        s.tick(4);
+        check(index(s, "running").equals(List.of("q4")), "and works once it is back");
+
+        op(s, "job_start", "job_id", "q5", "kind", "script", "bodies", List.of("a"), "hold", true, "when", "queue");
+        op(s, "job_start", "job_id", "q6", "kind", "script", "bodies", List.of("a"), "hold", "x", "replace", true); failed("job_start", "bad_request");
+        check(index(s, "running").equals(List.of("q4")) && queuedCount(s) == 1, "a bad replacement changes nothing");
+        op(s, "job_start", "job_id", "q6", "kind", "script", "bodies", List.of("a"), "hold", true, "replace", true);
+        ok("job_start_done");
+        check(index(s, "running").equals(List.of("q6")) && queuedCount(s) == 0, "a replacement ends what runs and what waits");
+        check(snapshot(s, "q5").get("status").getAsString().equals("CANCELLED"), "the one that waited is cancelled");
+        op(s, "job_start", "job_id", "q7", "kind", "script", "bodies", List.of("a"), "when", "queue");
+        op(s, "job_cancel", "job_id", "q7");
+        ok("job_cancel_done");
+        check(EVENT_TYPES.contains("job_dequeued") && queuedCount(s) == 0, "a waiting job is cancelled by id: " + EVENT_TYPES);
+        op(s, "job_start", "job_id", "q8", "kind", "script", "bodies", List.of("a"), "when", "queue");
+        s.stopAll("player_stop");
+        check(index(s, "running").isEmpty() && queuedCount(s) == 0 && s.jobOf("a").isEmpty(), "stopAll ends everything");
+    }
+
+    /** job_stop ends what one body does, and only that. */
+    private static void stopped() {
+        var s = server(hub());
+        op(s, "job_start", "job_id", "s1", "kind", "script", "bodies", List.of("a", "b"), "hold", true);
+        op(s, "job_start", "job_id", "s2", "kind", "script", "bodies", List.of("a"), "when", "queue");
+        STOPPED.clear();
+        op(s, "job_stop", "body", "a", "why", "stop_now");
+        ok("job_stop_done");
+        check(reply().get("stopped").equals("s1") && reply().get("cancelled").equals(List.of("s2")), "what it ended: " + reply());
+        check(index(s, "running").equals(List.of("s1")) && s.jobOf("a").isEmpty() && s.jobOf("b").isPresent(), "the crew goes on without it");
+        check(STOPPED.equals(List.of("a stop_now")), "its own walk is stopped too: " + STOPPED);
+        op(s, "job_stop", "body", "b");
+        check(snapshot(s, "s1").get("status").getAsString().equals("CANCELLED"), "the last body's stop cancels the job");
+        op(s, "job_stop", "body", "b");
+        ok("job_stop_done");
+        check(!reply().containsKey("stopped") && reply().get("cancelled").equals(List.of()), "stopping an idle body is fine");
+        op(s, "job_stop", "body", "zz"); failed("job_stop", "unknown_body");
+        op(s, "job_stop"); failed("job_stop", "bad_request");
+    }
+
+    /** A job is in the world its request names, else where its first body is. */
+    private static void dimensions() {
+        var s = server(hub());
+        FEEDS.clear();
+        op(s, "job_start", "job_id", "d1", "kind", "script", "bodies", List.of("c", "a"));
+        op(s, "job_start", "job_id", "d2", "kind", "script", "bodies", List.of("c"), "dimension", "minecraft:the_end", "replace", true);
+        op(s, "job_start", "job_id", "d3", "kind", "script");
+        check(FEEDS.equals(List.of("minecraft:the_nether", "minecraft:the_end", "null")), "dimensions: " + FEEDS);
     }
 
     /** A job that is over as it starts is published too, though it never ran. */
