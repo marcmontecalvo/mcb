@@ -19,6 +19,7 @@ import java.util.Set;
  */
 public final class RoutePlanner {
     public record Node(int x, double y, int z) {
+        @Override public int hashCode() { return Long.hashCode(key(x, (int) Math.floor(y), z)); }
         double distance(Node o) { return Math.sqrt(sq(x - o.x) + sq(y - o.y) + sq(z - o.z)); }
     }
     /** status: searching (call again), reached, segment (exit through unknown), incomplete, unreachable. */
@@ -1803,8 +1804,10 @@ public final class RoutePlanner {
 
     // --- collision geometry (mclab.collision_geometry) ---
 
+    /** One number per cell, mixed so that neighbouring cells do not share hash buckets ({@code Long.hashCode} folds x onto z). */
     public static long key(int x, int y, int z) {
-        return (((long) x & 0x3FFFFFF) << 38) | (((long) y & 0xFFF) << 26) | ((long) z & 0x3FFFFFF);
+        long packed = (((long) x & 0x3FFFFFF) << 38) | (((long) y & 0xFFF) << 26) | ((long) z & 0x3FFFFFF);
+        return packed * 0x9E3779B97F4A7C15L;
     }
     private static long key(int[] p) { return key(p[0], p[1], p[2]); }
     private Map<String, Object> cell(int x, int y, int z) {
@@ -1817,8 +1820,11 @@ public final class RoutePlanner {
     }
     private Map<String, Object> baseCell(int x, int y, int z) {
         long key = key(x, y, z);
-        if (!cells.containsKey(key)) cells.put(key, reader.cell(x, y, z));
-        return cells.get(key);
+        var known = cells.get(key);
+        if (known != null || cells.containsKey(key)) return known;
+        var read = reader.cell(x, y, z);
+        cells.put(key, read);
+        return read;
     }
     private static boolean safe(Map<String, Object> cell) {
         return cell != null && "minecraft:empty".equals(cell.getOrDefault("fluid", "minecraft:empty"))

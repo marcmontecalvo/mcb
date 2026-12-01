@@ -29,13 +29,16 @@ public final class NavFacts {
     }
 
     static RouteGeometry.Reader reader(ReachWorld world, Set<Cell> keepShut) {
+        Map<String, Map<String, Object>> states = new HashMap<>(); // what a state reads as is the same in every cell
         return (x, y, z) -> {
             Cell c = new Cell(x, y, z);
             Map<String, Object> facts = world.routeFacts(c);
             if (facts == null) return null;
-            Map<String, Object> out = new HashMap<>(facts);
-            out.put("replaceable", world.blocks().replaceable((String) facts.get("state")));
-            return openable(out, c, keepShut);
+            return openable(states.computeIfAbsent((String) facts.get("state"), state -> {
+                Map<String, Object> out = new HashMap<>(facts);
+                out.put("replaceable", world.blocks().replaceable(state));
+                return out;
+            }), c, keepShut);
         };
     }
 

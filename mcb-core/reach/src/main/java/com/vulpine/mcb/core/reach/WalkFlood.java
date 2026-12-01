@@ -32,7 +32,7 @@ public final class WalkFlood {
     /** The cell each cell was reached from; the start has none. */
     private final Map<Cell, Cell> parents = new HashMap<>();
     private final PriorityQueue<Node> heap = new PriorityQueue<>(Comparator.comparingInt(Node::cost).thenComparing(Node::cell));
-    private final Map<Cell, Integer> costs;
+    private Map<Cell, Integer> costs;
     private final boolean limited;
     private final Cell found;
 
@@ -58,7 +58,6 @@ public final class WalkFlood {
             if (top.cost() == cost.get(top.cell()) && until.test(top.cell())) at = top.cell();
         }
         this.found = at;
-        this.costs = Collections.unmodifiableMap(new TreeMap<>(cost));
         heap.clear();
     }
 
@@ -84,14 +83,17 @@ public final class WalkFlood {
     public Cell from() { return from; }
 
     /** The cost of every cell walked to, in cell order. */
-    public Map<Cell, Integer> costs() { return costs; }
+    public Map<Cell, Integer> costs() {
+        if (costs == null) costs = Collections.unmodifiableMap(new TreeMap<>(cost));
+        return costs;
+    }
 
     /** The cost of the walk to a cell; -1 when the flood did not reach it. */
-    public int cost(Cell cell) { return costs.getOrDefault(cell, -1); }
+    public int cost(Cell cell) { return cost.getOrDefault(cell, -1); }
 
     /** The cells the feet pass, the start and {@code cell} included; null when the flood did not reach it. */
     public List<Cell> route(Cell cell) {
-        if (!costs.containsKey(cell)) return null;
+        if (!cost.containsKey(cell)) return null;
         var route = new LinkedList<Cell>();
         for (Cell at = cell; at != null; at = parents.get(at)) route.addFirst(at);
         return List.copyOf(route);

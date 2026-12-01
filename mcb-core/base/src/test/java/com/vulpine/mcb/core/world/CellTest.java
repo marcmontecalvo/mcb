@@ -34,4 +34,16 @@ class CellTest {
         assertThrows(IllegalArgumentException.class, () -> Cell.parse("1,2"));
         assertThrows(IllegalArgumentException.class, () -> Cell.parse("1,2,x"));
     }
+
+    /** A plan's maps hold boxes of neighbouring cells: their hashes must not fall together. */
+    @Test
+    void theCellsOfAHouseHaveHashesOfTheirOwn() {
+        var buckets = new java.util.HashSet<Integer>();
+        int n = 0;
+        for (int x = -40; x < 24; x++) for (int y = 60; y < 92; y++) for (int z = 30; z < 94; z++, n++) {
+            int h = new Cell(x, y, z).hashCode();
+            buckets.add((h ^ h >>> 16) & (1 << 18) - 1);
+        }
+        assertTrue(buckets.size() > n / 2, buckets.size() + " buckets for " + n + " cells");
+    }
 }

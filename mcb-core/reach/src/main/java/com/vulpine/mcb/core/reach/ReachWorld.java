@@ -20,37 +20,54 @@ public final class ReachWorld {
     private final WorldView view;
     private final BlockShapes shapes;
     private final BlockTable blocks;
+    /** The world without the virtual cells, whose reads every world made from it shares; itself for a plain one. */
+    private final ReachWorld plain;
     /** Virtual cells; a null value is a cell made unknown. Empty for a plain world. */
     private final Map<Cell, String> virtual;
     // A decision reads the same few hundred cells over and over (every ray, every spot); containsKey
     // because a null state (unknown) is a result worth remembering too.
     private final Map<Cell, String> states = new HashMap<>();
     private final Map<Cell, Map<String, Object>> facts = new HashMap<>();
+    /** What {@link #describe} says of a state, whichever cell it is in; the plain world's, shared. */
+    private final Map<String, Map<String, Object>> described;
+    private final Map<Cell, Boolean> stands = new HashMap<>();
     private RouteGeometry geometry;
 
     public ReachWorld(WorldView view, BlockShapes shapes, BlockTable blocks) {
-        this(view, shapes, blocks, Map.of());
-    }
-
-    private ReachWorld(WorldView view, BlockShapes shapes, BlockTable blocks, Map<Cell, String> virtual) {
         this.view = view;
         this.shapes = shapes;
         this.blocks = blocks;
+        this.plain = this;
+        this.virtual = Map.of();
+        this.described = new HashMap<>();
+    }
+
+    private ReachWorld(ReachWorld plain, Map<Cell, String> virtual) {
+        this.view = plain.view;
+        this.shapes = plain.shapes;
+        this.blocks = plain.blocks;
+        this.plain = plain;
         this.virtual = virtual;
+        this.described = plain.described;
     }
 
     /** This world with {@code cells} reading as the given states (null = unknown). */
     public ReachWorld with(Map<Cell, String> cells) {
         var merged = new HashMap<>(virtual);
         cells.forEach((cell, state) -> merged.put(cell, state == null ? null : BlockState.canonical(state)));
-        // A fresh instance: its caches start empty, so the new cells cannot hide behind an old read.
-        return new ReachWorld(view, shapes, blocks, merged);
+        // A fresh instance whose own cells come before the plain world's reads, so they cannot hide behind one.
+        return new ReachWorld(plain, merged);
     }
 
     /** Canonical state, or null when the cell is not loaded. */
     public String state(Cell c) {
-        if (states.containsKey(c)) return states.get(c);
-        String s = virtual.containsKey(c) ? virtual.get(c) : view.state(c);
+        if (plain != this) {
+            String there = virtual.get(c);
+            return there != null || virtual.containsKey(c) ? there : plain.state(c);
+        }
+        String known = states.get(c);
+        if (known != null || states.containsKey(c)) return known;
+        String s = view.state(c);
         states.put(c, s);
         return s;
     }
@@ -86,9 +103,11 @@ public final class ReachWorld {
      * nav's planner reader can use this so planner and reach read one world the same way.
      */
     public Map<String, Object> routeFacts(Cell c) {
-        if (facts.containsKey(c)) return facts.get(c);
+        if (plain != this && !virtual.containsKey(c)) return plain.routeFacts(c);
+        Map<String, Object> known = facts.get(c);
+        if (known != null || facts.containsKey(c)) return known;
         String s = state(c);
-        Map<String, Object> out = s == null ? null : describe(s);
+        Map<String, Object> out = s == null ? null : described.computeIfAbsent(s, this::describe);
         facts.put(c, out);
         return out;
     }
@@ -119,6 +138,18 @@ public final class ReachWorld {
 
     /** Feet may stand in {@code feet}: RouteGeometry.standable, or the top of a scaffolding tower. */
     public boolean standable(Cell feet) {
+        // asked for the same few thousand cells by every flood and search of a decision; it reads the cell, the one under it and the one over it
+        if (plain != this && !virtual.containsKey(feet) && !virtual.containsKey(feet.offset(0, -1, 0)) && !virtual.containsKey(feet.offset(0, 1, 0))) {
+            return plain.standable(feet);
+        }
+        Boolean known = stands.get(feet);
+        if (known != null) return known;
+        boolean stand = canStand(feet);
+        stands.put(feet, stand);
+        return stand;
+    }
+
+    private boolean canStand(Cell feet) {
         return geometry().standable(new RouteMotor.Point(feet.x(), feet.y(), feet.z())) || towerTop(feet);
     }
 
