@@ -26,7 +26,7 @@ public final class BodyRegistryTest {
         var decision = r.admitSpawn(id, name, coexist, replace);
         var engine = decision.target() != null ? decision.target() : new Engine(name);
         // a replaced body keeps its engine but takes the new name, as a respawn under a new identity does
-        r.bind(id, engine, coexist);
+        r.bind(id, engine, coexist, false);
         engine.live = true;
         return engine;
     }
@@ -41,7 +41,7 @@ public final class BodyRegistryTest {
                 "a live legacy body refuses another legacy spawn");
         var again = r.admitSpawn("body-2", "Lab2", false, true);
         check(again.target() == lab, "replace reuses the legacy engine, whatever the new id");
-        r.bind("body-2", lab, false);
+        r.bind("body-2", lab, false, false);
         check(r.get("body-1") == null && r.get("body-2") == lab && r.size() == 1, "rekeyed, not duplicated");
         lab.live = false;
         check(r.admitSpawn("body-3", "Lab3", false, false).target() == lab, "a despawned legacy body is spawned over");
@@ -60,7 +60,7 @@ public final class BodyRegistryTest {
         // the same bot back under a fresh identity (a new session): replace takes over its engine
         var back = shared.admitSpawn("session-2", "MCBot2", true, true);
         check(back.target() == b, "replace by name finds the bot's engine");
-        shared.bind("session-2", b, true);
+        shared.bind("session-2", b, true, false);
         check(shared.get("MCBot2") == null && shared.get("session-2") == b && shared.size() == 2, "rekeyed by name");
         check(shared.first() == a, "rekeying keeps the order");
         check("name_in_use".equals(refusal(() -> shared.admitSpawn("MCBot", "MCBot2", true, true))),
@@ -88,6 +88,20 @@ public final class BodyRegistryTest {
         check("too_many_bodies".equals(refusal(() -> full.admitSpawn("extra", "Extra", true, false))), "the cap");
         check(full.admitSpawn("id3", "Bot3", true, true).target() != null, "replacing at the cap is allowed");
         check(full.idOf(full.get("id5")).equals("id5") && full.idOf(new Engine("x")) == null, "idOf");
+
+        // --- companions: the bodies whose spawn said so, whatever else shares the server
+        var world = registry();
+        var moss = new Engine("Moss");
+        world.bind("crew", new Engine("Lab1"), true, false);
+        world.bind("moss", moss, true, true);
+        world.bind("fern", new Engine("Fern"), true, true);
+        check(world.companions().equals(List.of("moss", "fern")), "only the spawns that say so: " + world.companions());
+        world.bind("moss-2", moss, true, true);
+        check(world.companions().equals(List.of("moss-2", "fern")), "under its new id");
+        world.bind("moss-2", moss, true, false);
+        check(world.companions().equals(List.of("fern")), "each spawn says it anew");
+        world.remove("fern");
+        check(world.companions().isEmpty(), "gone with its body");
         System.out.println("BodyRegistryTest ok");
     }
 }

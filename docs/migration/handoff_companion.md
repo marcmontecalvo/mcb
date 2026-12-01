@@ -8,7 +8,7 @@ Read first: `companion_port_spec.md` (2 = reply shapes, 4 = fleet and queue, 7 =
 - 25db4ce: unit `mcb-core/companion` (`GotoJob`, `FollowJob`, `Target`, `Walker`); in `settings.gradle` and `CORE_UNITS`.
 - 4e8185d: base `JobQueue`, `JobHub.replace` and `JobHub.stop`.
 - 04d226b: mod: `LivePlayers`, kinds registered in `BodyHub`, ops `job_stop` and `job_start {when, replace}`, queued jobs in
-  `/jobs`, `dimension` defaults to the first body's, `/mcb stop` ends every job.
+  `/jobs`, `dimension` defaults to the first body's, `/mcb stop` stops companions only (below).
 - 6b998ba: simulator: scripted people walk, jump, fly, teleport, log out and change dimension; scenarios for follow (water,
   ladder, door, two followers), goto a place and a player, stop mid-walk and mid-edit.
 - Python: `companion_java.run_job` (start a job on one body, look, read its snapshot, say what changed);
@@ -54,7 +54,9 @@ Read first: `companion_port_spec.md` (2 = reply shapes, 4 = fleet and queue, 7 =
 - Only goto and follow ask it for their walks. The walks of a gather or build job and of the `goto` op do not (the known
   limit of `handoff_gather.md`).
 - When the only way leads through a running job's cells, goto ends `unreachable` and follow tries again each second.
-- `/mcb stop` now ends lab jobs on that server too.
+- `/mcb stop` reaches companions only (bodies spawned with `companion: true`): bare with one companion, `/mcb stop <name>`,
+  `/mcb stop all`. With several, bare stops none and lists them. A lab job is stopped from the lab page.
+- A "stop" said in chat still reaches every companion that hears it.
 
 ## Tests
 JaCoCo gate 80% per package is met. Python (`coverage run`): `companion_java.py` and `jobs_client.py` 100%,

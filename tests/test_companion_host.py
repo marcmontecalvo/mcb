@@ -1266,14 +1266,13 @@ def _fake_adapters(monkeypatch, log, *, fail=()):
         log.append(("talker", bot["name"], instance, sorted(kwargs)))
         return Adapter(log, "talker")
 
-    def ingress(host, talker, source, *, players, stop_all, **kwargs):
+    def ingress(host, talker, source, *, players, **kwargs):
         log.append(
             (
                 "ingress",
                 host is talker,
                 source,
                 players,
-                stop_all,
                 kwargs.get("lobby"),
                 kwargs.get("board"),
                 kwargs.get("publisher"),
@@ -1310,14 +1309,12 @@ def test_adapters_are_wired_and_the_handshake_written(tmp_path, monkeypatch):
     assert log == [
         ("serve", 8777, "tok"),
         ("on_shutdown", hook),
-        # one ingress for the fleet: the fleet is its host and its talker, and a
-        # stop names every bot
+        # one ingress for the fleet: the fleet is its host and its talker
         (
             "ingress",
             True,
             "events-source",
             "players-source",
-            True,
             None,
             None,
             None,
@@ -1343,7 +1340,6 @@ def test_a_failing_adapter_does_not_stop_the_others(tmp_path, monkeypatch):
             True,
             "events-source",
             "players-source",
-            True,
             None,
             None,
             None,
@@ -1371,8 +1367,8 @@ def test_arena_instance_wires_lobby_and_board_into_ingress(tmp_path, monkeypatch
         "fleet", {"companion_port": 8777}, "tok", tmp_path
     )
     ingress_call = next(e for e in log if e[0] == "ingress")
-    lobby_obj, board_cb = ingress_call[5], ingress_call[6]
-    publisher, poll_s = ingress_call[7], ingress_call[8]
+    lobby_obj, board_cb = ingress_call[4], ingress_call[5]
+    publisher, poll_s = ingress_call[6], ingress_call[7]
     for _ in range(100):  # the refresh runs on its own thread
         if refreshed:
             break

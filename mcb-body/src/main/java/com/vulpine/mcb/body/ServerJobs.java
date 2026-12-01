@@ -203,10 +203,19 @@ final class ServerJobs {
         return reply;
     }
 
-    /** Ends whatever one body does and all it was going to: its queued jobs, its part in a job, its own walk or op. */
     private Map<String, Object> stop(Map<String, Object> request) {
         String bodyId = JobPayload.id(request, "body");
-        String why = request.get("why") instanceof String w && !w.isBlank() ? w : "stop";
+        return end(bodyId, request.get("why") instanceof String w && !w.isBlank() ? w : "stop");
+    }
+
+    /** Ends whatever one body does and all it was going to: its queued jobs, its part in a job, its own walk or op. */
+    Map<String, Object> stop(String bodyId, String why) {
+        var ended = end(bodyId, why);
+        sync();
+        return ended;
+    }
+
+    private Map<String, Object> end(String bodyId, String why) {
         var reply = new LinkedHashMap<String, Object>();
         reply.put("body", bodyId);
         reply.put("cancelled", queue.drop(bodyId, why));

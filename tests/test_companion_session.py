@@ -257,6 +257,7 @@ def test_spawn_sends_the_kept_body_and_records_home(make):
     assert op == "spawn"
     assert fields["name"] == "MCBot"
     assert fields["keep_state"] is True
+    assert fields["companion"] is True  # a player's /mcb stop may name it
     assert fields["replace"] is True and fields["stream"] is True
     assert fields["extended_observation"] is True
     assert fields["terrain_encoding"] == "sections-v1"

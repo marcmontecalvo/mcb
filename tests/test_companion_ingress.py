@@ -135,7 +135,7 @@ def test_relaunch_restarts_the_cursor():
     assert ingress.cursor == 1
 
 
-def test_stop_command():
+def test_stop_command_to_a_host_of_one_bot():
     ingress, host, _, _ = make(batch([command(11, "stop")]))
     ingress.poll_once()
     intent, args, actor = host.non_say()[0]
@@ -145,40 +145,104 @@ def test_stop_command():
     assert host.calls[-1][2].source == "api"
 
 
-class Routed(FakeHost):
-    """A host of several bots: remembers which bot each call named."""
+class Crew(FakeHost):
+    """A host of several companions: remembers which one each call named."""
 
-    def __init__(self):
+    def __init__(self, **companions):
         super().__init__()
+        self.here = companions
         self.routes = []
 
+    def companions(self):
+        return dict(self.here)
+
     def call(self, intent, args, actor, *, key=None, bot=None):
-        self.routes.append((intent, bot))
+        if intent != "say":
+            self.routes.append((intent, bot))
         return super().call(intent, args, actor, key=key)
 
 
-def test_stop_stops_every_bot_when_there_are_several():
-    host, talker = Routed(), FakeTalker()
-    source = Source(
-        batch(latest=10), batch([command(11, "stop"), command(12, "status")])
-    )
-    ingress = Ingress(host, talker, source, bot=None, stop_all=True)
+def crew(*events, **companions):
+    """The host and what the player was told, after these events."""
+    host = Crew(**(companions or {"default": "Fern", "mcbot2": "Moss"}))
+    ingress, _, _, _ = make(batch(events), host=host)
     ingress.poll_once()
-    ingress.poll_once()
-    # stop reaches every bot; anything else goes to the first (no bot named)
-    assert [r for r in host.routes if r[0] != "say"] == [
-        ("stop", "all"),
-        ("status", None),
+    return host
+
+
+@pytest.mark.parametrize("bot", ["Moss", "moss", "mcbot2"])
+def test_stop_reaches_the_companion_it_names(bot):
+    host = crew(command(11, "stop", bot=bot))
+    assert host.routes == [("stop", "mcbot2")]
+    assert host.tells() == [("Owner", "Stopped Moss.")]
+
+
+def test_stop_all_reaches_every_companion():
+    host = crew(command(11, "stop", bot="all"))
+    assert host.routes == [("stop", "all")]
+    assert host.tells() == [("Owner", "Stopped Fern, Moss.")]
+
+
+def test_a_bare_stop_with_several_companions_stops_none_and_asks_which():
+    host = crew(command(11, "stop"))
+    assert host.routes == []
+    assert host.tells() == [
+        ("Owner", "Which companion? /mcb stop <Fern|Moss> or /mcb stop all.")
     ]
 
 
-def test_stop_names_no_bot_with_one():
-    host, talker = Routed(), FakeTalker()
-    source = Source(batch(latest=10), batch([command(11, "stop")]))
-    ingress = Ingress(host, talker, source, bot=BOT)
+def test_a_stop_the_game_already_asked_about_is_left_alone():
+    host = crew(command(11, "stop", asked=True, stopped=[]))
+    assert host.routes == [] and host.tells() == []
+
+
+def test_a_bare_stop_follows_the_one_the_game_stopped():
+    # one body in the world, though a second companion is still coming in
+    host = crew(command(11, "stop", asked=False, stopped=["Moss"]))
+    assert host.routes == [("stop", "mcbot2")]
+
+
+def test_a_stop_the_game_answered_is_not_answered_twice():
+    for data in ({"bot": "Moss"}, {"bot": "all"}):
+        host = crew(command(11, "stop", stopped=["Moss"], asked=False, **data))
+        assert len(host.routes) == 1 and host.tells() == []
+
+
+def test_a_refused_stop_is_told_even_when_the_game_answered():
+    host = Crew(default="Fern", mcbot2="Moss")
+    host.results["stop"] = {"ok": False, "error": "not allowed"}
+    ingress, _, _, _ = make(
+        batch([command(11, "stop", bot="Moss", stopped=["Moss"])]), host=host
+    )
     ingress.poll_once()
+    assert host.tells() == [("Owner", "Can't do that: not allowed")]
+
+
+@pytest.mark.parametrize("bot", ["Reed", 7, ""])
+def test_a_stop_for_nobody_here_stops_nobody(bot):
+    host = crew(command(11, "stop", bot=bot))
+    assert host.routes == []
+    assert host.tells() == [
+        ("Owner", f"Can't do that: no companion {bot}; here: Fern, Moss")
+    ]
+
+
+def test_a_bare_stop_reaches_the_only_companion():
+    host = crew(command(11, "stop"), mcbot2="Moss")
+    assert host.routes == [("stop", "mcbot2")]
+    assert host.tells() == [("Owner", "Stopped Moss.")]
+
+
+def test_a_stop_with_no_companion_here_is_told():
+    host = Crew()
+    ingress, _, _, _ = make(batch([command(11, "stop")]), host=host)
     ingress.poll_once()
-    assert ("stop", None) in host.routes
+    assert host.routes == []
+    assert host.tells() == [("Owner", "Can't do that: no companion is here")]
+
+
+def test_other_commands_still_reach_the_first_companion():
+    assert crew(command(11, "status")).routes == [("status", None)]
 
 
 def test_stop_error_is_told():

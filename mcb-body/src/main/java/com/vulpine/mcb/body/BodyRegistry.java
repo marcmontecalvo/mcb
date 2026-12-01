@@ -26,8 +26,8 @@ final class BodyRegistry<T> {
     record Decision<T>(T target) {}
 
     private static final class Entry<T> {
-        String id; boolean coexist; final T engine;
-        Entry(String id, boolean coexist, T engine) { this.id = id; this.coexist = coexist; this.engine = engine; }
+        String id; boolean coexist; boolean companion; final T engine;
+        Entry(T engine) { this.engine = engine; }
     }
 
     private final List<Entry<T>> entries = new ArrayList<>();
@@ -89,12 +89,21 @@ final class BodyRegistry<T> {
         return new Decision<>(target == null ? null : target.engine);
     }
 
-    /** Registers {@code engine} under {@code bodyId}; an engine already here is rekeyed and keeps its place in the order. */
-    synchronized void bind(String bodyId, T engine, boolean coexist) {
-        for (var entry : entries) {
-            if (entry.engine == engine) { entry.id = bodyId; entry.coexist = coexist; return; }
-        }
-        entries.add(new Entry<>(bodyId, coexist, engine));
+    /**
+     * Registers {@code engine} under {@code bodyId}; an engine already here is rekeyed and keeps its place in the order.
+     * {@code companion} is whether a player's own commands reach it ({@link #companions}): each spawn says it anew.
+     */
+    synchronized void bind(String bodyId, T engine, boolean coexist, boolean companion) {
+        var entry = entries.stream().filter(held -> held.engine == engine).findFirst().orElse(null);
+        if (entry == null) entries.add(entry = new Entry<>(engine));
+        entry.id = bodyId;
+        entry.coexist = coexist;
+        entry.companion = companion;
+    }
+
+    /** The ids of the companions' bodies, in spawn order; a lab or build body is not one, though it may share the server. */
+    synchronized List<String> companions() {
+        return entries.stream().filter(entry -> entry.companion).map(entry -> entry.id).toList();
     }
 
     synchronized void remove(String bodyId) { entries.removeIf(entry -> entry.id.equals(bodyId)); }
