@@ -210,6 +210,13 @@ class StallWatchTest {
     }
 
     @Test
+    void aResetBeforeTheFirstOpStartsNoClock() {
+        StallWatch w = new StallWatch();
+        w.reset(50);
+        assertEquals(Kind.IDLE, w.check(300, "breakBlock", HOLE, false, 250, AT, AT).kind());
+    }
+
+    @Test
     void longStopRecordsCarryWhereAndHowLong() {
         StallWatch w = new StallWatch();
         w.check(150, "breakBlock", HOLE, false, 0, AT, AT);

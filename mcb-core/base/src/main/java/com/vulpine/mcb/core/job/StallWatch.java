@@ -74,7 +74,8 @@ public final class StallWatch {
     public void reset(long tick) {
         streak = 0;
         key = null;
-        last = tick;
+        // Before the first op there is no clock to set forward.
+        if (last != null) last = tick;
     }
 
     /** The recovery offered by the last STALL worked: that is progress. */

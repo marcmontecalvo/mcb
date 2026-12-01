@@ -4,6 +4,7 @@ import com.vulpine.mcb.body.RouteGeometry;
 import com.vulpine.mcb.body.RouteMotor;
 import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.body.WalkRules;
+import com.vulpine.mcb.core.world.Entity;
 import java.util.List;
 
 /** Everything read once at the start of a tick; nothing in it outlives the tick. */

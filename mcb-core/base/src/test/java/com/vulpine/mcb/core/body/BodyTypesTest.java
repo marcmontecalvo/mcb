@@ -61,6 +61,31 @@ class BodyTypesTest {
     }
 
     @Test
+    void inventoryKnowsWhatIsLeftOfEachPieceThatWears() {
+        Inventory inv = new Inventory(Map.of("minecraft:iron_pickaxe", 3), 10, Map.of("minecraft:iron_pickaxe", List.of(12, 250, 80)));
+        assertEquals(List.of(250, 80, 12), inv.uses("minecraft:iron_pickaxe"), "the best piece first");
+        assertEquals(342, inv.usesLeft("minecraft:iron_pickaxe"));
+        assertEquals(List.of(), inv.uses("minecraft:stone"));
+        assertEquals(0, inv.usesLeft("minecraft:stone"));
+        assertThrows(UnsupportedOperationException.class, () -> inv.uses().put("x", List.of(1)));
+        assertThrows(UnsupportedOperationException.class, () -> inv.uses("minecraft:iron_pickaxe").add(1));
+    }
+
+    @Test
+    void anInventoryWithNoWearKnownSaysNothingOfIt() {
+        Inventory inv = new Inventory(Map.of("minecraft:iron_pickaxe", 1), 10);
+        assertEquals(Map.of(), inv.uses());
+        assertEquals(new Inventory(Map.of("minecraft:iron_pickaxe", 1), 10, Map.of()), inv);
+    }
+
+    @Test
+    void inventoryRejectsWearThatCannotBe() {
+        assertThrows(IllegalArgumentException.class, () -> new Inventory(Map.of("a", 1), 0, Map.of("a", List.of(0))));
+        assertThrows(IllegalArgumentException.class, () -> new Inventory(Map.of("a", 1), 0, Map.of("a", List.of(4, 5))),
+            "more pieces than carried");
+    }
+
+    @Test
     void standOnGoalKeepsASortedImmutableCopy() {
         Goal g = Goal.standOn(new Cell(1, 0, 0), new Cell(0, 0, 0));
         Goal.StandOn s = assertInstanceOf(Goal.StandOn.class, g);

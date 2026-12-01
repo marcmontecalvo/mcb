@@ -134,3 +134,19 @@ from the body's cell, restricted to cells within 6 (Chebyshev) of the target, `[
 - `can_reach_from_tower` never returned 1 (centre-only) in the recorded cases (26 x 0, 14 x 2); no hand-built 1 case exists.
 - `free_spot` records only the `has_face` (sensor) rule of `_face`, not the name-based fallback.
 - Floating-point ties: stance ranking uses `math.dist`; compare with the same hypot or tolerate last-bit ties.
+
+## gather (planner, helpers, candidate cells)
+
+Generator `generators/gen_gather.py` (it sets `common.OUT` and `sys.path` to its own checkout, since `common.REPO` names another one); seed prefix
+`gather-v1|<topic>|<i>` (topics `plan`, `schedule`, `kit`, `tool`, `weapon`, `world`, `range`). Reruns are byte-identical. Loaded by `mcb-core/gather` tests.
+
+| File | Cases | Python |
+|---|---|---|
+| `gather/plan.json` | `cases`: 174 (hand cases + seeded) with `targets, inventory, stations, known, prefer, food, starter, kit` in and `tasks, missing, cost, surplus` out; `schedules`: 24 `{groups, deps, order}` | `mclab.gather_plan.plan(...)`, `_schedule` |
+| `gather/helpers.json` | `margin` 36, `food_needed` 42, `pickaxe_for` 7, `harvest_rank` 1270 rows (+ `harvest_rank_unlisted`), `kit` 40, `pick_tool` 60, `hunt` 120 | `margin_for`, `food_needed`, `gather_options.harvest_rank / pick_tool`, `gather_kit.kit_targets`, `hunt_weapon` + `tactic` |
+| `gather/candidates.json` | `worlds`: 24 seeded 7x7x7 worlds (`sealed`, `floored`, `buried`, `by_yield`); `ranges`: 60 rows (`near`, `seen`) | `gather_plan._sealed`, `_floored`, `buried_tops`, `_by_yield`, `_near`, `_seen_near` |
+
+Caveats:
+- The storage pass (`add_storage`) is replaced by a pass-through, so no container steps are recorded and `_chest_first` is never triggered.
+- Python's food table has 16 foods, Java's pack 28; the extra Java foods are unreachable in these cases.
+- Costs are compensated float sums in Python; compare with a 1e-6 tolerance.

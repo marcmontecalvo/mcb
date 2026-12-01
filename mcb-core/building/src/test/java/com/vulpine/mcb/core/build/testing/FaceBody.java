@@ -3,6 +3,7 @@ package com.vulpine.mcb.core.build.testing;
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.ActionHandle;
 import com.vulpine.mcb.core.body.Body;
+import com.vulpine.mcb.core.body.FightOrder;
 import com.vulpine.mcb.core.body.FurnaceOrder;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Inventory;
@@ -121,6 +122,10 @@ public final class FaceBody implements Body {
     @Override public Action craft(String recipe, int times, Cell table) { return body.craft(recipe, times, table); }
 
     @Override public Action equip(String item) { return body.equip(item); }
+
+    @Override public Action fight(FightOrder order) { return body.fight(order); }
+
+    @Override public Action useEntity(String entity, String item) { return body.useEntity(entity, item); }
 
     @Override public Action eat(String item) { return body.eat(item); }
 

@@ -1,6 +1,7 @@
 package com.vulpine.mcb.body;
 
 import com.vulpine.mcb.core.body.ActionHandle;
+import com.vulpine.mcb.core.body.FightReport;
 import com.vulpine.mcb.core.body.FurnaceState;
 
 import java.util.List;
@@ -32,7 +33,17 @@ final class OpOutcome {
             return;
         }
         if (data.get("furnace") instanceof Map<?, ?> furnace) handle.done(detail(data), furnace(furnace));
+        else if (type.equals("fight_done")) handle.done(detail(data), fight(data));
         else handle.done(detail(data), contents(data.get("contents")));
+    }
+
+    /** The {@code fight} op's counters: {@code kills}, and for a fight with one target {@code killed} and {@code at}. */
+    private static FightReport fight(Map<String, Object> data) {
+        FightReport.At where = null;
+        if (data.get("at") instanceof List<?> at) {
+            where = new FightReport.At(((Number) at.get(0)).doubleValue(), ((Number) at.get(1)).doubleValue(), ((Number) at.get(2)).doubleValue());
+        }
+        return new FightReport(((Number) data.getOrDefault("kills", 0)).intValue(), Boolean.TRUE.equals(data.get("killed")), where);
     }
 
     /** The {@code furnace} op's state: {@code {input, fuel, output: {item, count}, lit, cook_progress}}. */

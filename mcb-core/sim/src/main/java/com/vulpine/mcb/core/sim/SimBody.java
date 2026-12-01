@@ -3,6 +3,7 @@ package com.vulpine.mcb.core.sim;
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.ActionHandle;
 import com.vulpine.mcb.core.body.Body;
+import com.vulpine.mcb.core.body.FightOrder;
 import com.vulpine.mcb.core.body.FurnaceOrder;
 import com.vulpine.mcb.core.body.FurnaceState;
 import com.vulpine.mcb.core.body.Goal;
@@ -157,6 +158,11 @@ public final class SimBody implements Body {
     @Override public Action craft(String recipe, int times, Cell table) { return instant(() -> BodyOps.craft(this, recipe, times, table)); }
 
     @Override public Action equip(String item) { return instant(() -> BodyOps.equip(this, item)); }
+
+    /** Nothing is alive in this simulator yet but its bodies and people, and they are not fought. */
+    @Override public Action fight(FightOrder order) { return refuse(SimReasons.NOT_SIMULATED, "this simulator has no creatures to fight"); }
+
+    @Override public Action useEntity(String entity, String item) { return refuse(SimReasons.NOT_SIMULATED, "this simulator has no creatures to use"); }
 
     @Override public Action furnace(Cell c, FurnaceOrder order) { return instant(() -> BodyOps.furnace(this, c, order)); }
 

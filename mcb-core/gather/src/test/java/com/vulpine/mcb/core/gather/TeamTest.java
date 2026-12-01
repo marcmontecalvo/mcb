@@ -1,0 +1,136 @@
+package com.vulpine.mcb.core.gather;
+
+import com.vulpine.mcb.core.world.Cell;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+
+import static com.vulpine.mcb.core.gather.GatherRig.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+class TeamTest {
+    private final GatherRig rig = new GatherRig();
+    private final ActingBody bot = rig.body("bot", 0, 0);
+    private static final Cell NEAR = new Cell(-3, 64, 0);
+
+    private static Map<String, Integer> full() {
+        var full = new LinkedHashMap<String, Integer>();
+        full.put("minecraft:dirt", 27 * 64);
+        return full;
+    }
+
+    @Test
+    void twoBodiesSplitAndFinish() {
+        for (int x = 3; x < 11; x++) for (int z = -4; z < 5; z++) rig.put(x, 64, z, "minecraft:sand");
+        var second = rig.body("second", 0, 2);
+        rig.start(Map.of("want", Map.of("minecraft:sand", 64), "starter_tools", false));
+        assertEquals("done", rig.run(4000).stop());
+        assertEquals(32, bot.count("minecraft:sand"));
+        assertEquals(32, second.count("minecraft:sand"));
+    }
+
+    @Test
+    void aHelpersStockIsFetchedAndOthersStockIsNot() {
+        var second = rig.body("second", 1, 1);
+        bot.give(PICKAXE, 1).give(TABLE, 1);
+        second.give(PICKAXE, 1);
+        for (int x = 3; x < 9; x++) for (int z = -3; z < 4; z++) rig.put(x, 64, z, STONE);
+        rig.chest(NEAR.x(), NEAR.y(), NEAR.z(), Map.of(COBBLE, 640)).start(Map.of("want", Map.of(FURNACE, 1)));
+        assertEquals("done", rig.run(3000).stop(), rig.missing().toString());
+        assertTrue(rig.chests.get(NEAR).get(COBBLE) >= 640, rig.chests.get(NEAR).toString());
+        assertTrue(second.asked("container DEPOSIT") >= 1);
+        assertTrue(bot.asked("break") + second.asked("break") <= 12, "mined " + bot.asked("break") + "+" + second.asked("break"));
+    }
+
+    @Test
+    void aFullChestIsPassedOver() {
+        bot.give(LOG, 2);
+        rig.chest(NEAR.x(), NEAR.y(), NEAR.z(), full()).chest(6, 64, 0, Map.of())
+            .start(Map.of("want", Map.of(LOG, 2), "deliver", Map.of()));
+        assertEquals("done", rig.run(800).stop());
+        assertEquals(2, rig.chests.get(new Cell(6, 64, 0)).get(LOG));
+    }
+
+    @Test
+    void aDestroyedChestIsReplaced() {
+        bot.give(CHEST, 1);
+        rig.put(4, 64, 0, LOG).chest(NEAR.x(), NEAR.y(), NEAR.z(), Map.of())
+            .start(Map.of("want", Map.of(LOG, 1), "deliver", Map.of())).run(3);
+        rig.world.set(NEAR, "minecraft:air");
+        rig.chests.remove(NEAR);
+        assertEquals("done", rig.run(800).stop());
+        assertEquals(1, rig.chests.values().iterator().next().get(LOG));
+    }
+
+    @Test
+    void bothHalvesOfADoubleChestCount() {
+        bot.give(LOG, 1);
+        rig.put(NEAR.x(), NEAR.y(), NEAR.z(), "minecraft:chest[type=left]");
+        rig.chests.put(NEAR, full());
+        rig.start(Map.of("want", Map.of(LOG, 1), "deliver", Map.of("container", java.util.List.of(-3, 64, 0))));
+        assertEquals("done", rig.run(400).stop());
+    }
+
+    @Test
+    void onlyOneSharedTableIsPlaced() {
+        var second = rig.body("second", 1, 1);
+        for (var body : new ActingBody[] {bot, second}) body.give(TABLE, 1).give("minecraft:oak_planks", 8 * 32);
+        rig.start(Map.of("want", Map.of(CHEST, 64)));
+        for (int i = 0; i < 600 && rig.running(); i++) {
+            rig.tick();
+            assertTrue(rig.placed(TABLE) <= 1, "tick " + rig.now);
+        }
+        assertEquals("done", rig.stop());
+    }
+
+    @Test
+    void aGroupAndItsMemberAreBothFilled() {
+        for (int x = 3; x < 9; x++) rig.put(x, 64, 0, LOG);
+        rig.start(Map.of("want", Map.of(LOG, 2, "#minecraft:logs", 2)));
+        assertEquals("done", rig.run(800).stop());
+        assertEquals(4, bot.count(LOG));
+    }
+
+    @Test
+    void aBodyJoinsAndLeavesMidJob() {
+        for (int x = 3; x < 13; x++) for (int z = -4; z < 4; z++) rig.put(x, 64, z, "minecraft:sand");
+        rig.start(Map.of("want", Map.of("minecraft:sand", 64), "starter_tools", false)).run(60);
+        var second = rig.body("second", 0, 2);
+        rig.hub.join("g", second);
+        rig.run(60);
+        rig.hub.leave("g", "second");
+        rig.bodies.remove("second");
+        assertEquals("done", rig.run(6000).stop());
+        assertEquals(64, bot.count("minecraft:sand"));
+    }
+
+    @Test
+    void noChestToBeHadEndsDeclared() {
+        bot.give("minecraft:sand", 2);
+        rig.start(Map.of("want", Map.of("minecraft:sand", 2), "deliver", Map.of(), "explore_cap", 8));
+        assertEquals("missing", rig.run(3000).stop());
+        assertEquals(java.util.List.of(Map.of("item", "minecraft:sand", "reason", "no_delivery_chest")), rig.missing());
+    }
+
+    @Test
+    void aTableFarFromTheSharedOneIsPlacedAndTakenBack() {
+        var far = rig.body("second", 15, 15);
+        for (var body : new ActingBody[] {bot, far}) body.give(TABLE, 1).give("minecraft:oak_planks", 8 * 32);
+        rig.start(Map.of("want", Map.of(CHEST, 64)));
+        assertEquals("done", rig.run(2000).stop());
+        assertTrue(far.asked("place " + TABLE) == 1 && bot.asked("place " + TABLE) == 1, far.log.toString());
+        assertEquals(1, rig.placed(TABLE));
+        assertEquals(1, bot.count(TABLE) + far.count(TABLE));
+    }
+
+    @Test
+    void aSpotThatCannotBeReachedIsNotTheOnlyOne() {
+        bot.give(TABLE, 1).give("minecraft:oak_planks", 8);
+        Cell feet = new Cell(0, 64, 0);
+        Cell spot = com.vulpine.mcb.core.supply.StationSpots.reach(() -> com.vulpine.mcb.core.reach.ReachFixtures.world(rig.world))
+            .near(feet, feet, java.util.Set.of()).orElseThrow();
+        bot.unreachable.add(spot);
+        rig.start(Map.of("want", Map.of(CHEST, 1)));
+        assertEquals("done", rig.run(800).stop());
+    }
+}

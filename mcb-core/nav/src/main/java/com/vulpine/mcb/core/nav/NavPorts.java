@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.nav;
 
 import com.vulpine.mcb.core.job.ClaimTable;
+import com.vulpine.mcb.core.world.EntityView;
 import java.util.Objects;
 
 /**

@@ -54,6 +54,12 @@ public interface Body {
 
     Action equip(String item);
 
+    /** Fights until the order's end; the settled action's fight() is how it went. */
+    Action fight(FightOrder order);
+
+    /** Uses an entity in reach (shears on a sheep, a bucket on a cow) with {@code item}, or with an empty hand when null. */
+    Action useEntity(String entity, String item);
+
     /** Eats one {@code item}, or the food the body judges best when null. */
     Action eat(String item);
 
