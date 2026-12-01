@@ -10,6 +10,7 @@ import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -19,7 +20,7 @@ import java.util.stream.Stream;
 
 /** One body's share of the job: what it does next, until its wants are had or cannot be. */
 final class GatherWorker {
-    private static final String EAT = "eat", EXPLORE = "explore", COLLECT = "collect";
+    private static final String EAT = "eat", EXPLORE = "explore", COLLECT = "collect", FURNACE_COOKING = "furnace_cooking";
 
     final GatherOps ops;
     private final GatherJob job;
@@ -38,6 +39,8 @@ final class GatherWorker {
     private long idleUntil;
     private boolean idleDeclared;
     private String idleReason;
+    /** The declared wait last told to the job's events ({@code reason@end}); null when none goes on. */
+    private String declaredWait;
     private boolean settled;
     private String lastFinished = "";
     private long sequence;
@@ -207,25 +210,50 @@ final class GatherWorker {
     /** Waits for whatever will pass by itself; false when nothing will. */
     private boolean pause(List<FurnaceBook.Batch> kept, List<Block> blocks, long tick) {
         var waits = new ArrayList<>(blocks.stream().filter(b -> b.why() == Why.WAIT || b.why() == Why.FAILED).toList());
+        var furnaceOf = new IdentityHashMap<Block, Cell>();
         for (var batch : kept) {
-            if (batch.busy) waits.add(new Block(batch.step, COLLECT, Why.WAIT, "furnace_collecting", tick + StepChooser.RETRY_TICKS));
+            Block wait = null;
+            if (batch.busy) wait = new Block(batch.step, COLLECT, Why.WAIT, "furnace_collecting", tick + StepChooser.RETRY_TICKS);
             // Cooking is a wait with an end; a furnace that could not be emptied is a failure to try again.
-            else if (batch.readyTick > tick) waits.add(new Block(batch.step, COLLECT, Why.WAIT, "furnace_cooking", batch.due()));
-            else if (batch.retryTick > tick) waits.add(new Block(batch.step, COLLECT, Why.FAILED, "furnace_not_emptied", batch.retryTick));
+            else if (batch.readyTick > tick) wait = new Block(batch.step, COLLECT, Why.WAIT, "furnace_cooking", batch.due());
+            else if (batch.retryTick > tick) wait = new Block(batch.step, COLLECT, Why.FAILED, "furnace_not_emptied", batch.retryTick);
+            if (wait != null) {
+                waits.add(wait);
+                furnaceOf.put(wait, batch.cell);
+            }
         }
         if (waits.isEmpty()) return false;
-        Block shown = waits.stream().filter(b -> b.reason().equals("furnace_cooking")).findFirst()
+        Block shown = waits.stream().filter(b -> b.reason().equals(FURNACE_COOKING)).findFirst()
             .or(() -> waits.stream().filter(b -> b.why() == Why.WAIT).findFirst()).orElse(waits.getFirst());
         idleUntil = waits.stream().mapToLong(Block::until).min().orElseThrow();
         idleReason = shown.reason();
         idleDeclared = shown.why() == Why.WAIT;
         if (idleDeclared) {
+            declare(furnaceOf.containsKey(shown) ? furnaceOf.get(shown)
+                : FurnaceBook.next(job.furnaces.batches()).map(b -> b.cell).orElse(null));
             ops.waiting(tick, idleReason);
         } else {
+            declaredWait = null;
             ops.rest(idleReason);
             judge(tick, idleReason);
         }
         return true;
+    }
+
+    /**
+     * Tells the job's event log of a declared wait once, when it starts or its reason or end changes: the log's
+     * standstill check excuses a wait only on this word. {@code furnace} is the cooking furnace's cell.
+     */
+    private void declare(Cell furnace) {
+        String wait = idleReason + "@" + idleUntil;
+        if (wait.equals(declaredWait)) return;
+        declaredWait = wait;
+        var data = new LinkedHashMap<String, Object>();
+        data.put("body", body().id());
+        data.put("reason", idleReason);
+        data.put("end", idleUntil);
+        if (idleReason.equals(FURNACE_COOKING) && furnace != null) data.put("cell", furnace.text());
+        job.context.hub().emit(job.id(), "job_wait", data);
     }
 
     /**
@@ -281,6 +309,7 @@ final class GatherWorker {
     }
 
     private void begin(long tick, String key, Task next, GatherStep work) {
+        declaredWait = null;
         task = next;
         taskKey = key;
         step = work;
