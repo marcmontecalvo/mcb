@@ -1,14 +1,24 @@
 package com.vulpine.mcb.core.gather;
 
 import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.body.WalkRules;
+import com.vulpine.mcb.core.job.ClaimKey;
+import com.vulpine.mcb.core.job.JobContext;
+import com.vulpine.mcb.core.job.JobHub;
 import com.vulpine.mcb.core.job.Task;
 import com.vulpine.mcb.core.reach.ReachFixtures;
 import com.vulpine.mcb.core.supply.RecipeBook;
 import com.vulpine.mcb.core.supply.StationSpots;
 import com.vulpine.mcb.core.supply.SupplyLedger;
 import java.util.Map;
+import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.DropView;
+import com.vulpine.mcb.core.world.EntityView;
+import com.vulpine.mcb.core.world.WorldChanges;
+import com.vulpine.mcb.core.world.WorldScan;
+import com.vulpine.mcb.core.world.WorldView;
 import org.junit.jupiter.api.Test;
 
 import static com.vulpine.mcb.core.gather.GatherRig.*;
@@ -135,6 +145,249 @@ class WrapUpTest {
         wanted.wrapUp();
         assertEquals(Task.Status.RUNNING, wanted.tick(2));
         assertFalse(wanted.stoppedShort());
+    }
+
+    private <T extends GatherStep> T planned(Class<T> kind, String want, Map<String, Integer> held) {
+        var plan = new GatherPlanner(rig.pack).plan(Map.of(want, 1), new Inventory(held, 36), GatherPlanner.Options.DEFAULT);
+        return plan.steps().stream().filter(kind::isInstance).map(kind::cast).findFirst().orElseThrow();
+    }
+
+    /** Ticks the task until the body was asked for something starting with {@code asked}; the next tick to run. */
+    private long tickUntilAsked(WorkTask task, String asked) {
+        long tick = 1;
+        while (bot.asked(asked) == 0 && tick < 300) tickTo(task, rig, tick++, 1);
+        assertEquals(1, bot.asked(asked));
+        return tick;
+    }
+
+    private void finishOff(WorkTask task, long tick) {
+        for (; tick < 600 && task.tick(tick) == Task.Status.RUNNING; tick++) rig.tick();
+        assertEquals(Task.Status.DONE, task.tick(tick));
+    }
+
+    private JobContext context() {
+        return new JobContext() {
+            @Override public WorldView world() { return rig.world; }
+            @Override public EntityView entities() { return rig.entities(); }
+            @Override public DropView drops() { return rig.drops(); }
+            @Override public WorldScan scan() { return rig.scan(); }
+            @Override public void watch(Box box, WorldChanges changes) { }
+            @Override public JobHub hub() { return rig.hub; }
+        };
+    }
+
+    private FurnaceBook book() { return new FurnaceBook("g", rig.hub.claims(), rig.world, rig.pack); }
+
+    private GatherStep.Smelt smelt() {
+        return planned(GatherStep.Smelt.class, IRON, Map.of(RAW, 1, COAL, 1, FURNACE, 1));
+    }
+
+    private FurnaceBook.Batch cooked(FurnaceBook book, Cell at) {
+        var batch = book.open(at, smelt(), "bot", 1);
+        batch.count = 1;
+        batch.readyTick = 0;
+        batch.busy = false;
+        return batch;
+    }
+
+    private Cell furnaceAt(int x) {
+        var cell = new Cell(x, 64, 0);
+        rig.put(x, 64, 0, FURNACE);
+        var furnace = new GatherRig.Furnace();
+        furnace.input = RAW;
+        furnace.inputs = 1;
+        furnace.fuel = COAL;
+        furnace.fuels = 1;
+        furnace.started = -400;
+        rig.furnaces.put(cell, furnace);
+        return cell;
+    }
+
+    @Test
+    void aBatchOnItsWayToIsLeftForLaterAndItsRecordKept() {
+        var book = book();
+        var batch = cooked(book, far);
+        var task = new CollectFurnace(ops, batch, book, 200, WalkRules.OPEN);
+        tickTo(task, rig, 1, 5);
+        assertEquals(Task.Status.RUNNING, task.tick(6));
+        assertTrue(batch.busy);
+        task.wrapUp();
+        assertEquals(Task.Status.DONE, task.tick(7));
+        assertTrue(task.stoppedShort());
+        assertFalse(ops.active());
+        assertTrue(ops.walkTicks > 0);
+        assertFalse(batch.busy);
+        assertEquals(java.util.List.of(batch), book.batches());
+        assertEquals(0, bot.asked("furnace"));
+    }
+
+    @Test
+    void aBatchBeingTakenOutIsTakenOut() {
+        var book = book();
+        var batch = cooked(book, furnaceAt(2));
+        var task = new CollectFurnace(ops, batch, book, 200, WalkRules.OPEN);
+        long tick = tickUntilAsked(task, "furnace TAKE");
+        task.wrapUp();
+        finishOff(task, tick);
+        assertFalse(task.stoppedShort());
+        assertEquals(1, bot.count(IRON));
+        assertEquals(1, ops.smelted);
+        assertTrue(book.batches().isEmpty());
+    }
+
+    @Test
+    void aLoadOnItsWayGivesTheFurnaceBack() {
+        bot.give(RAW, 1).give(COAL, 1);
+        var book = book();
+        var task = new LoadFurnace(ops, smelt(), far, book, rig.pack, WalkRules.OPEN);
+        tickTo(task, rig, 1, 5);
+        assertEquals(1, book.batches().size());
+        assertTrue(rig.hub.claims().heldByOther(ClaimKey.zone("furnace:" + far.text()), "other", rig.now));
+        task.wrapUp();
+        assertEquals(Task.Status.DONE, task.tick(6));
+        assertTrue(task.stoppedShort());
+        assertFalse(ops.active());
+        assertTrue(book.batches().isEmpty());
+        assertFalse(rig.hub.claims().heldByOther(ClaimKey.zone("furnace:" + far.text()), "other", rig.now));
+        assertEquals(1, bot.count(RAW));
+        assertEquals(1, bot.count(COAL));
+        assertEquals(0, bot.asked("furnace FUEL") + bot.asked("furnace LOAD"));
+    }
+
+    @Test
+    void aLoadAlreadyBeingFueledIsFinishedAndBooked() {
+        bot.give(RAW, 1).give(COAL, 1);
+        var cell = new Cell(2, 64, 0);
+        rig.put(2, 64, 0, FURNACE);
+        rig.furnaces.put(cell, new GatherRig.Furnace());
+        var book = book();
+        var task = new LoadFurnace(ops, smelt(), cell, book, rig.pack, WalkRules.OPEN);
+        long tick = tickUntilAsked(task, "furnace FUEL");
+        task.wrapUp();
+        finishOff(task, tick);
+        assertFalse(task.stoppedShort());
+        assertEquals(1, bot.asked("furnace LOAD"));
+        assertEquals(1, rig.furnaces.get(cell).inputs);
+        assertEquals(1, book.batches().size());
+        assertTrue(book.batches().getFirst().cooking());
+        assertFalse(book.batches().getFirst().busy);
+    }
+
+    private GatherStep.Craft axe() {
+        return planned(GatherStep.Craft.class, "minecraft:wooden_axe", Map.of("minecraft:oak_planks", 3, "minecraft:stick", 2, TABLE, 1));
+    }
+
+    private CraftItems craft(SupplyLedger supply) {
+        return new CraftItems(ops, axe(), rig.pack, supply, WalkRules.OPEN, rig.drops());
+    }
+
+    @Test
+    void aCraftOnItsWayToATableStops() {
+        bot.give("minecraft:oak_planks", 3).give("minecraft:stick", 2);
+        rig.put(12, 64, 0, TABLE);
+        var supply = ledger();
+        supply.noteStation(com.vulpine.mcb.core.item.Recipe.Station.CRAFTING_TABLE, far);
+        var task = craft(supply);
+        tickTo(task, rig, 1, 5);
+        assertEquals(Task.Status.RUNNING, task.tick(6), task.reason());
+        task.wrapUp();
+        assertEquals(Task.Status.DONE, task.tick(7));
+        assertTrue(task.stoppedShort());
+        assertFalse(ops.active());
+        assertTrue(ops.walkTicks > 0);
+        assertEquals(3, bot.count("minecraft:oak_planks"));
+        assertEquals(0, bot.asked("craft"));
+    }
+
+    @Test
+    void aCraftAtAFarTableOnItsWayToPlaceItsOwnStops() {
+        bot.give("minecraft:oak_planks", 3).give("minecraft:stick", 2).give(TABLE, 1);
+        rig.put(12, 64, 0, TABLE);
+        var supply = ledger();
+        supply.noteStation(com.vulpine.mcb.core.item.Recipe.Station.CRAFTING_TABLE, far);
+        var task = craft(supply);
+        assertEquals(Task.Status.RUNNING, task.tick(1), task.reason());
+        assertTrue(ops.active());
+        task.wrapUp();
+        assertEquals(Task.Status.DONE, task.tick(2), task.reason());
+        assertTrue(task.stoppedShort());
+        assertFalse(ops.active());
+        assertEquals(1, bot.count(TABLE));
+        assertEquals(0, bot.asked("place"));
+        assertEquals(0, bot.asked("craft"));
+    }
+
+    @Test
+    void aCraftUnderWayIsMadeAndItsOwnTableTakenUp() {
+        bot.give("minecraft:oak_planks", 3).give("minecraft:stick", 2).give(TABLE, 1);
+        var task = craft(ledger());
+        long tick = tickUntilAsked(task, "craft");
+        task.wrapUp();
+        finishOff(task, tick);
+        assertFalse(task.stoppedShort());
+        assertEquals(1, bot.count("minecraft:wooden_axe"));
+        assertEquals(1, bot.asked("break"));
+        assertEquals(1, bot.count(TABLE));
+        assertEquals(0, rig.placed(TABLE));
+    }
+
+    @Test
+    void aTransformOnItsWayStopsAndFreesItsSpot() {
+        bot.give("minecraft:stone_axe", 1).give(LOG, 1);
+        var step = planned(GatherStep.Transform.class, "minecraft:stripped_oak_log", Map.of("minecraft:stone_axe", 1, LOG, 1));
+        var task = new TransformBlocks(ops, step, context(), ledger(), new ToolPolicy(rig.pack), WalkRules.OPEN);
+        task.tick(1);
+        assertTrue(ops.active());
+        assertFalse(rig.hub.claims().keysOf("bot", rig.now).isEmpty());
+        task.wrapUp();
+        assertEquals(Task.Status.DONE, task.tick(2));
+        assertTrue(task.stoppedShort());
+        assertFalse(ops.active());
+        assertTrue(rig.hub.claims().keysOf("bot", rig.now).isEmpty());
+        assertEquals(1, bot.count(LOG));
+        assertEquals(0, bot.asked("place"));
+    }
+
+    @Test
+    void aTransformUnderWayIsUsedBrokenAndCollected() {
+        bot.give("minecraft:stone_axe", 1).give(LOG, 1);
+        var step = planned(GatherStep.Transform.class, "minecraft:stripped_oak_log", Map.of("minecraft:stone_axe", 1, LOG, 1));
+        var task = new TransformBlocks(ops, step, context(), ledger(), new ToolPolicy(rig.pack), WalkRules.OPEN);
+        long tick = tickUntilAsked(task, "place " + LOG);
+        task.wrapUp();
+        finishOff(task, tick);
+        assertFalse(task.stoppedShort());
+        assertEquals(1, bot.asked("use"));
+        assertEquals(1, bot.asked("break"));
+        assertEquals(0, rig.placed(LOG));
+        assertEquals(0, rig.placed("minecraft:stripped_oak_log"));
+    }
+
+    @Test
+    void aStationOnItsWayToItsSpotStops() {
+        bot.give(FURNACE, 1);
+        var task = GatherStation.shared(ops, ledger(), rig.pack, FURNACE, java.util.Optional::empty, WalkRules.OPEN);
+        task.tick(1);
+        assertTrue(ops.active());
+        task.wrapUp();
+        assertEquals(Task.Status.DONE, task.tick(2));
+        assertTrue(task.stoppedShort());
+        assertFalse(ops.active());
+        assertEquals(1, bot.count(FURNACE));
+        assertEquals(0, bot.asked("place"));
+    }
+
+    @Test
+    void aStationBeingPlacedIsPlaced() {
+        bot.give(FURNACE, 1);
+        var task = GatherStation.shared(ops, ledger(), rig.pack, FURNACE, java.util.Optional::empty, WalkRules.OPEN);
+        long tick = tickUntilAsked(task, "place " + FURNACE);
+        task.wrapUp();
+        finishOff(task, tick);
+        assertFalse(task.stoppedShort());
+        assertEquals(0, bot.count(FURNACE));
+        assertEquals(1, rig.placed(FURNACE));
+        assertNotNull(task.cell());
     }
 
     @Test
