@@ -11,6 +11,8 @@ What a crew of bodies knows of its chests outlives any one job (docs/CREW_MEMORY
   cell are read in the world), `slots`, `stored`, `available(cell, item, forBody, tick)`, reservations (`RESERVE_TTL` 600: `reserve`, `renew`,
   `release`, `releaseAll`, `reservations(tick)`). A double chest is one container keyed by `key(cell)`, its smaller
   half; either half's cell finds it. A cell whose live block is no longer a chest/barrel/shulker box is forgotten on read.
+  A reservation follows its container's record: when chests join, or the half a reservation was made at breaks, it
+  moves to the cell the record is kept at (`reservations(tick)` settles the cells it reports first).
   When one half of a double is broken, the half still standing is a single chest of its own: known empty if the
   double was known empty, otherwise unopened (a record holds totals, not slots).
 - `Crews(dimension -> WorldView)`: `DEFAULT` = "all". `assign(body, crew)`, `crewOf`, `attach(body, dimension)`,

@@ -78,7 +78,11 @@ public final class CrewStock {
     public void observe(Cell c, Map<String, Integer> contents, long tick, String by) {
         Optional<Cell> other = otherHalf(c);
         Cell k = keyOf(c, other);
-        other.ifPresent(o -> drop(k.equals(c) ? o : c));
+        other.ifPresent(o -> {
+            Cell swallowed = k.equals(c) ? o : c;
+            drop(swallowed);
+            rehome(swallowed, k);
+        });
         containers.put(k, new Container(k, positive(contents), tick, by));
         if (other.isEmpty() && single(c)) singles.add(k);
         else singles.remove(k);
@@ -211,6 +215,7 @@ public final class CrewStock {
         Cell other = k.equals(a) ? b : a;
         Container half = containers.remove(other);
         singles.remove(other);
+        rehome(other, k);
         mate(k, other);
         boolean keptSingle = singles.remove(k);
         if (half == null && !keptSingle) return;
@@ -232,6 +237,8 @@ public final class CrewStock {
         if (otherHalf(k).filter(m::equals).isPresent()) return false;
         halves.remove(k);
         halves.remove(m);
+        boolean kStands = BoxSlots.of(world.state(k)) == BoxSlots.SINGLE;
+        if (!kStands && BoxSlots.of(world.state(m)) == BoxSlots.SINGLE) rehome(k, m);
         Container was = containers.remove(k);
         singles.remove(k);
         if (was == null) return true;
@@ -294,6 +301,13 @@ public final class CrewStock {
         });
     }
 
+    /** The record that was kept under {@code from} is now kept under {@code to}: what was reserved at it goes along. */
+    private void rehome(Cell from, Cell to) {
+        if (from.equals(to)) return;
+        reservations.replaceAll(r -> r.cell().equals(from)
+            ? new Reservation(r.body(), to, r.item(), r.count(), r.expires()) : r);
+    }
+
     public void renew(String bodyId, long tick) {
         reservations.replaceAll(r -> r.body().equals(bodyId)
             ? new Reservation(r.body(), r.cell(), r.item(), r.count(), tick + RESERVE_TTL) : r);
@@ -317,7 +331,9 @@ public final class CrewStock {
         reservations.removeIf(r -> r.body().equals(bodyId));
     }
 
+    /** The live reservations, each under the cell its container's record is kept at now. */
     public List<Reservation> reservations(long tick) {
+        for (Cell c : new TreeSet<>(reservations.stream().map(Reservation::cell).toList())) container(c);
         List<Reservation> live = new ArrayList<>();
         for (Reservation r : reservations) if (tick < r.expires()) live.add(r);
         live.sort(ORDER);
