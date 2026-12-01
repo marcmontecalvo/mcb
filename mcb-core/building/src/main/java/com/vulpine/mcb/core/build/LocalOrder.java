@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.build;
 
 import com.vulpine.mcb.core.body.Inventory;
+import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.build.order.PlaceCell;
 import com.vulpine.mcb.core.build.rules.Zones;
 import com.vulpine.mcb.core.build.scaffold.Exits;
@@ -46,22 +47,22 @@ final class LocalOrder {
         return c != null && c.insideCorner();
     }
 
-    /** The best task doable from {@code feet} now, or null. */
-    static BuildTask best(Crew crew, Crew.Work work, List<BuildTask> open, Cell feet, Inventory inv, Cell last,
+    /** The best task doable from {@code at} (where the body really is) now, or null. */
+    static BuildTask best(Crew crew, Crew.Work work, List<BuildTask> open, Pose at, Inventory inv, Cell last,
                           String lastItem, long tick) {
         BuildTask best = null;
         Comparator<BuildTask> order = order(work.cells(), last, lastItem);
         for (BuildTask t : open) {
             if (best != null && order.compare(t, best) >= 0) continue;
-            if (doable(crew, work, t, feet, inv, tick)) best = t;
+            if (doable(crew, work, t, at, inv, tick)) best = t;
         }
         return best;
     }
 
     /** Everything but reach first (cheap), then reach. */
-    static boolean doable(Crew crew, Crew.Work work, BuildTask t, Cell feet, Inventory inv, long tick) {
-        if (!fromHere(crew, work, t, feet, inv, tick)) return false;
-        return crew.reach().check(feet, t) == null;
+    static boolean doable(Crew crew, Crew.Work work, BuildTask t, Pose at, Inventory inv, long tick) {
+        if (!fromHere(crew, work, t, at.cell(), inv, tick)) return false;
+        return crew.reach().check(at, t) == null;
     }
 
     /** The checks of {@link #doable} that need no reach question: items, bodies, traps, pairings, the layer rule. */

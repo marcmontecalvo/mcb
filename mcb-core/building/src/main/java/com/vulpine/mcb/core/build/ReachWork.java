@@ -79,7 +79,11 @@ public final class ReachWork implements WorkReach {
     /** Arrival as the executor sees it: the real eye, not crowding a place target. */
     @Override
     public String check(Cell feet, BuildTask task) {
-        Pose body = new Pose(feet.x() + 0.5, feet.y(), feet.z() + 0.5, 0, 0, true);
+        return check(new Pose(feet.x() + 0.5, feet.y(), feet.z() + 0.5, 0, 0, true), task);
+    }
+
+    @Override
+    public String check(Pose body, BuildTask task) {
         Verdict v = new com.vulpine.mcb.core.reach.Spots(reachWorld()).arrived(body, workOf(task).goal(), Set.of());
         return v.ok() ? null : v.reason();
     }

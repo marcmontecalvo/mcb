@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.build;
 
+import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.Collection;
 import java.util.List;
@@ -37,6 +38,15 @@ public interface WorkReach {
      * would give ({@code out_of_reach}, {@code no_line_of_sight}, {@code entity_in_way}, {@code no_support_face}).
      */
     String check(Cell feet, BuildTask task);
+
+    /**
+     * {@link #check(Cell, BuildTask)} from where a body really is. A walk that ends in reach of a cell ends
+     * wherever the body is then, up to half a block from the centre {@code spots} and {@code check(Cell)} judge
+     * from, and a corner can be in the way from the one and not from the other.
+     */
+    default String check(Pose body, BuildTask task) {
+        return check(body.cell(), task);
+    }
 
     /**
      * Spots reachable on foot from {@code from} (the start itself included, walk 0), each with the tasks

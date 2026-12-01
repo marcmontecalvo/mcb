@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.build.testing;
 
+import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.build.BuildTask;
 import com.vulpine.mcb.core.build.ReachWork;
 import com.vulpine.mcb.core.build.WorkReach;
@@ -28,6 +29,11 @@ public final class MeteredReach implements WorkReach {
     @Override
     public String check(Cell feet, BuildTask task) {
         return real.check(feet, task);
+    }
+
+    @Override
+    public String check(Pose body, BuildTask task) {
+        return real.check(body, task);
     }
 
     @Override

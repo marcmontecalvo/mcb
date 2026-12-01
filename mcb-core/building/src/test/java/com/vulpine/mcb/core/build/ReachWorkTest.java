@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.reach.ReachFixtures;
 import com.vulpine.mcb.core.reach.ShapeTable;
 import com.vulpine.mcb.core.world.Box;
@@ -55,6 +56,20 @@ class ReachWorkTest {
         BuildTask t = place(new Cell(1, 66, 1), STONE); // against the wall's front face
         assertNull(work.check(FEET, t));
         assertTrue(covers(work.spots(FEET, List.of(t), Set.of()), t.cell()));
+    }
+
+    /** A body off the middle of its cell sees past other edges, and stands in the way of other cells. */
+    @Test
+    void aBodyIsJudgedFromWhereItStandsInItsCell() {
+        world.set(new Cell(2, 65, 0), STONE);
+        world.set(new Cell(2, 66, 0), STONE);
+        BuildTask beside = task(BuildTask.Kind.PLACE, new Cell(0, 65, 0));
+        assertNull(work.check(FEET, beside));
+        assertNull(work.check(new Pose(1.5, 65, 0.5, 0, 0, true), beside));
+        assertEquals("crowded", work.check(new Pose(1.1, 65, 0.5, 0, 0, true), beside), "its box overlaps the cell");
+        BuildTask behind = task(BuildTask.Kind.BREAK, new Cell(3, 64, 1));
+        assertNull(work.check(new Pose(1.7, 65, 0.95, 0, 0, true), behind), "past the pillar's edge");
+        assertEquals("no_line_of_sight", work.check(new Pose(1.7, 65, 0.05, 0, 0, true), behind), "behind the pillar");
     }
 
     @Test
