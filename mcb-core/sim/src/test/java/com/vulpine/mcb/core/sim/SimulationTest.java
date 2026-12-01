@@ -213,7 +213,8 @@ class SimulationTest {
         T.steps(sim, 20);
         SimResult.BodyStats s = sim.result().bodies().get("a");
         assertEquals(0, s.walking() + s.acting() + s.idle());
-        assertEquals(3.0, s.walkedBlocks(), .4);
+        // the three blocks, and the little it goes to and fro until it is at rest on the centre
+        assertTrue(s.walkedBlocks() >= 2.9 && s.walkedBlocks() < 3.8, "walked " + s.walkedBlocks());
     }
 
     @Test

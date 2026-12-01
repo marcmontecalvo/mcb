@@ -1,17 +1,32 @@
 package com.vulpine.mcb.body;
 
 import com.vulpine.mcb.core.world.Box;
+import com.vulpine.mcb.core.world.DropView;
+import com.vulpine.mcb.core.world.EntityView;
+import com.vulpine.mcb.core.world.SectionScan;
 import com.vulpine.mcb.core.world.WorldChanges;
 import com.vulpine.mcb.core.world.WorldFeed;
+import com.vulpine.mcb.core.world.WorldScan;
 import com.vulpine.mcb.core.world.WorldView;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 
-/** The server's dimensions as jobs see them: each a live {@link LiveWorld} and its {@link WorldWatch} change feed. */
+import java.util.function.Function;
+
+/**
+ * The server's dimensions as jobs see them: each a live {@link LiveWorld}, its {@link WorldWatch} change feed, what
+ * lives and lies in it ({@link LiveEntities}) and the search for blocks of a kind ({@link LiveSections}).
+ */
 final class LiveWorlds implements ServerJobs.Worlds {
     private final MinecraftServer server;
+    private final Function<ServerPlayer, String> bodyIdOf;
 
-    LiveWorlds(MinecraftServer server) { this.server = server; }
+    /** {@code bodyIdOf}: which body a player is, null for a real player. */
+    LiveWorlds(MinecraftServer server, Function<ServerPlayer, String> bodyIdOf) {
+        this.server = server;
+        this.bodyIdOf = bodyIdOf;
+    }
 
     /** The level a dimension id names ({@code minecraft:the_nether}); null names the overworld. */
     static ServerLevel level(MinecraftServer server, String dimension) {
@@ -26,8 +41,13 @@ final class LiveWorlds implements ServerJobs.Worlds {
     public WorldFeed feed(String dimension) {
         var level = level(server, dimension);
         var view = new LiveWorld(level);
+        var living = new LiveEntities(level, bodyIdOf);
+        var scan = new SectionScan(new LiveSections(level));
         return new WorldFeed() {
             @Override public WorldView world() { return view; }
+            @Override public EntityView entities() { return (x, y, z, radius) -> living.near(x, y, z, radius, null); }
+            @Override public DropView drops() { return living::drops; }
+            @Override public WorldScan scan() { return scan; }
 
             @Override
             public Watch watch(Box box, WorldChanges changes) {

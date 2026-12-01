@@ -3,6 +3,8 @@ package com.vulpine.mcb.core.sim;
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.ActionHandle;
 import com.vulpine.mcb.core.body.Body;
+import com.vulpine.mcb.core.body.FightOrder;
+import com.vulpine.mcb.core.body.FightReport;
 import com.vulpine.mcb.core.body.FurnaceOrder;
 import com.vulpine.mcb.core.body.FurnaceState;
 import com.vulpine.mcb.core.body.Goal;
@@ -152,13 +154,13 @@ public final class SimBody implements Body {
 
     @Override public Action equip(String item) { return instant(() -> BodyOps.equip(this, item)); }
 
+    /** A hunt: one blow kills an animal in reach and gives or spawns its drops. Nothing here fights back or is fought. */
+    @Override public Action fight(FightOrder order) { return instant(() -> BodyOps.hunt(this, order.entity())); }
+
+    /** Takes the wool from an animal in reach with carried shears; nothing else is done to one. */
+    @Override public Action useEntity(String entity, String item) { return instant(() -> BodyOps.shear(this, entity, item)); }
+
     @Override public Action furnace(Cell c, FurnaceOrder order) { return instant(() -> BodyOps.furnace(this, c, order)); }
-
-    /** Takes wool from a nearby unshorn animal using carried shears. */
-    public Action shear(SimAnimal animal) { return instant(() -> BodyOps.animal(this, animal, true)); }
-
-    /** Removes a nearby passive animal and gives or spawns its drops. */
-    public Action harvest(SimAnimal animal) { return instant(() -> BodyOps.animal(this, animal, false)); }
 
     /** One meal; null picks the most nourishing food carried (ties in item id order). */
     @Override
@@ -305,6 +307,12 @@ public final class SimBody implements Body {
     private ActionHandle gate() {
         sim.metrics().action(id);
         return busy() ? refuse(SimReasons.BUSY, "busy with " + op.text) : null;
+    }
+
+    ActionHandle completed(String detail, FightReport report) {
+        ActionHandle h = new ActionHandle();
+        h.done(detail, report);
+        return h;
     }
 
     ActionHandle completed(String detail, FurnaceState holds) {

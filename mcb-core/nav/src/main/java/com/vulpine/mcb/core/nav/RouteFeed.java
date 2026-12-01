@@ -54,6 +54,11 @@ final class RouteFeed {
         return result.status().equals("reached");
     }
 
+    /** The way to the nearest place a search that ran out of nodes found. */
+    boolean partial() {
+        return result.status().equals("incomplete");
+    }
+
     Node last() {
         return nodes.get(nodes.size() - 1);
     }

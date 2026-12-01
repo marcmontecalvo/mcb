@@ -1,4 +1,5 @@
 import functools
+from types import SimpleNamespace
 
 import pytest
 from test_build_plan import (
@@ -1128,6 +1129,20 @@ def test_a_door_upper_half_the_map_has_not_seen_is_looked_for_before_blocked():
     report = br.run_build(template, body, BLOCKS)
     assert report.stop == "done", report.diff
     assert not unseen
+
+
+def test_a_settle_for_a_clean_audit_ends_as_soon_as_the_sensor_shows_it():
+    # run 20261201T045312165965Z: the whole 60 ticks were waited out for a door half
+    # that showed at once, and with the next settle the body stood still for 5.8 s.
+    looks = []
+    body = SimpleNamespace(
+        wait_ticks=lambda n: looks.append(n), observe=lambda: None, world=None
+    )
+    br._settler(body)(60, until=lambda: len(looks) == 2)
+    assert sum(looks) == 2 * br.SETTLE_STEP
+    looks.clear()
+    br._settler(body)(60, until=lambda: False)
+    assert sum(looks) == 60
 
 
 def test_cleanup_may_open_doors_and_a_blocked_loop_still_repairs_them(

@@ -1,0 +1,93 @@
+package com.vulpine.mcb.body;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.vulpine.mcb.body.RoutePlanner.Node;
+import java.util.Map;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+
+/** What a search that ran out of nodes still knows: the way to the node nearest the goal by its own estimate. */
+class PartialRouteTest {
+    private static final String STONE = "minecraft:stone", BEDROCK = "minecraft:bedrock";
+
+    private static RoutePlanner planner(TestWorld world, Node start, Node goal) {
+        var dig = new RoutePlanner.EditPolicy(true, Map.of(STONE, 150.0), Map.of(), false, false, false, 3, 300, 300, 0,
+                Set.of(), Set.of(), "minecraft:cobblestone");
+        return new RoutePlanner(world, start, goal, 0, RoutePlanner.LANDING_MAX, true)
+                .withMoves(true, true).withClimb(true).withGaps(2).withPolicy(true, true, true, true, true, 4).withEdits(dig);
+    }
+
+    private static TestWorld rock() {
+        return new TestWorld(-4, 60, -2, 20, -8, 8).fill(STONE, -4, 60, -2, 20, -8, 8).clear(0, 0, 1, 2, 0, 0);
+    }
+
+    @Test
+    void aSearchCutShortKnowsTheWayToTheNearestNodeItFound() {
+        Node start = new Node(0, 1, 0), goal = new Node(50, 1, 0);
+        var p = planner(rock(), start, goal);
+        assertEquals("incomplete", p.search(20).status());
+        var partial = p.partial();
+        assertEquals(start, partial.result().route().getFirst());
+        Node end = partial.result().route().getLast();
+        assertTrue(end.x() > 5, "well on the way: " + end);
+        assertTrue(partial.left() < partial.from(), partial.left() + " of " + partial.from());
+        assertTrue(partial.result().steps().size() >= end.x() - 1, "with the cuts to get there");
+    }
+
+    @Test
+    void theEstimateIsOfThePlaceNotOfTheRouteToIt() {
+        Node start = new Node(0, 1, 0), goal = new Node(50, 1, 0);
+        var first = planner(rock(), start, goal);
+        first.search(20);
+        Node end = first.partial().result().route().getLast();
+        var next = planner(rock(), end, goal);
+        next.search(1);
+        // Searched on from there, the place is about as far as the first search said: no edit chain of the way in it.
+        assertEquals(first.partial().left(), next.partial().from(), 300);
+        assertTrue(next.partial().from() < first.partial().from() - 500);
+    }
+
+    @Test
+    void whereTheTerrainIsTooMuchToPriceTheEstimateIsTheLinesAlone() {
+        // More rock between the two pockets than the field's budget prices: beyond it every cell has one value.
+        var world = new TestWorld(-40, 260, -40, 80, -40, 40).fill(STONE, -40, 260, -40, 80, -40, 40).clear(0, 0, 1, 2, 0, 0);
+        var far = planner(world, new Node(0, 1, 0), new Node(200, 40, 0));
+        assertEquals("incomplete", far.search(200).status());
+        assertTrue(far.partial().byLine());
+        assertTrue(far.partial().left() < far.partial().from() - RoutePlanner.PARTIAL_GAIN, far.partial().toString());
+        var near = planner(rock(), new Node(0, 1, 0), new Node(50, 1, 0));
+        near.search(20);
+        assertFalse(near.partial().byLine());
+    }
+
+    @Test
+    void anExhaustedSearchHasNoPartial() {
+        var world = rock().fill(BEDROCK, -1, 1, 0, 3, -1, 1).clear(0, 0, 1, 2, 0, 0);
+        var p = planner(world, new Node(0, 1, 0), new Node(50, 1, 0));
+        assertEquals("unreachable", p.search(10_000).status());
+        assertNull(p.partial());
+    }
+
+    @Test
+    void aReachedGoalHasNoPartialAndNeitherHasASearchStillRunning() {
+        var p = planner(rock(), new Node(0, 1, 0), new Node(4, 1, 0));
+        assertNull(p.partial());
+        assertEquals("reached", p.search(10_000).status());
+        assertNull(p.partial());
+    }
+
+    @Test
+    void aSetOfGoalsIsMeasuredToTheNearest() {
+        Node start = new Node(0, 1, 0);
+        var one = planner(rock(), start, start).withGoals(Map.of(new Node(30, 1, 0), 0.0));
+        var two = planner(rock(), start, start).withGoals(Map.of(new Node(30, 1, 0), 0.0, new Node(50, 1, 4), 0.0));
+        assertEquals("incomplete", one.search(20).status());
+        assertEquals("incomplete", two.search(20).status());
+        assertEquals(one.partial().from(), two.partial().from(), 1e-9);
+        assertEquals(one.partial().result().route(), two.partial().result().route());
+    }
+}

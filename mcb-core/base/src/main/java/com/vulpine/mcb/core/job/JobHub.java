@@ -2,8 +2,11 @@ package com.vulpine.mcb.core.job;
 
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.world.Box;
+import com.vulpine.mcb.core.world.DropView;
+import com.vulpine.mcb.core.world.EntityView;
 import com.vulpine.mcb.core.world.WorldChanges;
 import com.vulpine.mcb.core.world.WorldFeed;
+import com.vulpine.mcb.core.world.WorldScan;
 import com.vulpine.mcb.core.world.WorldView;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -332,6 +335,9 @@ public final class JobHub {
         }
 
         @Override public WorldView world() { return feed.world(); }
+        @Override public EntityView entities() { return feed.entities(); }
+        @Override public DropView drops() { return feed.drops(); }
+        @Override public WorldScan scan() { return feed.scan(); }
         @Override public JobHub hub() { return JobHub.this; }
 
         @Override

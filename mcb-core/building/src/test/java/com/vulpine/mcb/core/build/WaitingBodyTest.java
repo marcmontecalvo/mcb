@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.ActionHandle;
 import com.vulpine.mcb.core.body.Body;
+import com.vulpine.mcb.core.body.FightOrder;
 import com.vulpine.mcb.core.body.FurnaceOrder;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Inventory;
@@ -51,6 +52,8 @@ class WaitingBodyTest {
         @Override public Action furnace(Cell c, FurnaceOrder order) { return real.furnace(c, order); }
         @Override public Action equip(String item) { return real.equip(item); }
         @Override public Action eat(String item) { return real.eat(item); }
+        @Override public Action fight(FightOrder order) { return real.fight(order); }
+        @Override public Action useEntity(String entity, String item) { return real.useEntity(entity, item); }
         @Override public void cancel() { real.cancel(); }
 
         @Override

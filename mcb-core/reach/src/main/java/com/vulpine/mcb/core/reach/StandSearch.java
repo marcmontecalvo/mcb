@@ -1,0 +1,150 @@
+package com.vulpine.mcb.core.reach;
+
+import com.vulpine.mcb.body.CutRule;
+import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.world.BlockState;
+import com.vulpine.mcb.core.world.Cell;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.SortedMap;
+import java.util.TreeMap;
+import java.util.TreeSet;
+
+/**
+ * Every stand of a goal, with the targets each serves. Besides the cells a body can stand in now it offers, for
+ * breaking and using, cells a walk could dig out: the body's two cells open or cuttable, with a floor, and the target
+ * in sight once they are open. Nothing but those two cells is ever opened for a stand, so the step that takes the body
+ * into it makes every cut it needs: a carved stand costs no more than the planner already charges for that step, and
+ * arrival stays a plain look from the body's real eye.
+ *
+ * <p>Carved stands are offered beside a target (it touches the body's feet or head cell). One that sees the target
+ * across open space is offered only for a target with no stand at all otherwise: on open ground every visible target
+ * would offer dozens of pits beside the ground a body can simply stand on.
+ */
+final class StandSearch {
+    private static final String AIR = "minecraft:air";
+    private static final Cell[] SIDES = {new Cell(1, 0, 0), new Cell(-1, 0, 0), new Cell(0, 1, 0), new Cell(0, -1, 0), new Cell(0, 0, 1), new Cell(0, 0, -1)};
+
+    /** One cell as a place to stand: how the world reads with a body's room made there; null when it is none. */
+    private record Place(ReachWorld world, SpotSearch search, boolean carved) { }
+
+    private final ReachWorld world;
+    private final double reach;
+    private final CutRule cuts;
+    private final Set<Cell> occupied;
+    private final ReachCheck check;
+    private final SpotSearch search;
+    private final Place plain;
+    private final Map<Cell, Place> places = new HashMap<>();
+    private final SortedMap<Cell, TreeSet<Cell>> served = new TreeMap<>();
+
+    /** @param cuts what a walk may dig; null: only stands that are standable now */
+    StandSearch(ReachWorld world, double reach, Set<Cell> occupied, CutRule cuts) {
+        this.world = world;
+        this.reach = reach;
+        this.occupied = occupied;
+        this.cuts = cuts;
+        this.check = new ReachCheck(world, reach, true);
+        this.search = new SpotSearch(world, check);
+        this.plain = new Place(world, search, false);
+    }
+
+    SortedMap<Cell, Stand> run(Goal goal) {
+        List<Goal.Reach> left = new ArrayList<>();
+        for (Goal.Reach one : Spots.parts(goal)) {
+            if (one.purpose() == Goal.Purpose.PLACE) {
+                visit(one, false);
+                continue;
+            }
+            if (!present(one.target())) continue;
+            // A stand that does not touch the target opens none of the cells around it.
+            boolean hidden = hidden(one.target());
+            boolean found = !hidden && visit(one, false);
+            if (cuts == null) continue;
+            found |= carve(one);
+            if (!found && !hidden) left.add(one);
+        }
+        for (Goal.Reach one : left) visit(one, true);
+        SortedMap<Cell, Stand> out = new TreeMap<>();
+        served.forEach((stand, targets) -> {
+            boolean carved = places.get(stand).carved();
+            out.put(stand, new Stand(targets, !carved && awkward(goal, stand) ? Stand.AWKWARD : 0, carved));
+        });
+        return out;
+    }
+
+    private boolean present(Cell target) {
+        String state = world.state(target);
+        return state != null && !BlockState.isAir(state) && !world.blocks().liquid(state);
+    }
+
+    /** All cells around the target; carved ones too, or only the ones standable now. */
+    private boolean visit(Goal.Reach goal, boolean carved) {
+        boolean found = false;
+        for (Cell stand : search.around(goal)) {
+            Place place = place(stand, goal.avoid());
+            if (place != null && (carved || !place.carved())) found |= serves(stand, place, goal);
+        }
+        return found;
+    }
+
+    /** The carved stands that touch the target: feet or head beside it, on it, or under it. */
+    private boolean carve(Goal.Reach goal) {
+        boolean found = false;
+        for (Cell side : SIDES) {
+            Cell body = goal.target().offset(side.x(), side.y(), side.z());
+            // The body's feet there, or its head: below the target only a head, above it only feet.
+            if (side.y() != -1) found |= carved(body, goal);
+            if (side.y() != 1) found |= carved(body.offset(0, -1, 0), goal);
+        }
+        return found;
+    }
+
+    private boolean carved(Cell stand, Goal.Reach goal) {
+        if (Math.abs(stand.y() - goal.target().y()) > Stands.radius(check.reach(goal))) return false;
+        Place place = place(stand, goal.avoid());
+        return place != null && place.carved() && serves(stand, place, goal);
+    }
+
+    private boolean serves(Cell stand, Place place, Goal.Reach goal) {
+        if (place.search().refused(stand, goal, Set.of()) != null) return false;
+        served.computeIfAbsent(stand, __ -> new TreeSet<>()).add(goal.target());
+        return true;
+    }
+
+    /** Full cubes on all six sides: no ray reaches the block, whatever its shape. */
+    private boolean hidden(Cell target) {
+        for (Cell side : SIDES) {
+            if (!world.outline(target.offset(side.x(), side.y(), side.z()), false).contains(Box3.FULL)) return false;
+        }
+        return true;
+    }
+
+    private Place place(Cell stand, Set<Cell> avoid) {
+        // The goals of one search avoid the same cells, so a place is the same for all of them.
+        if (places.containsKey(stand)) return places.get(stand);
+        Place place = null;
+        if (!avoid.contains(stand) && !occupied.contains(stand)) place = world.standable(stand) ? plain : dugOut(stand);
+        places.put(stand, place);
+        return place;
+    }
+
+    private Place dugOut(Cell feet) {
+        if (cuts == null) return null;
+        Map<Cell, String> opened = new HashMap<>();
+        for (Cell c : List.of(feet, feet.offset(0, 1, 0))) {
+            if (cuts.allows(c.x(), c.y(), c.z())) opened.put(c, AIR);
+            else if (world.state(c) == null || !world.collision(c).isEmpty()) return null;
+        }
+        if (opened.isEmpty()) return null;
+        ReachWorld dug = world.with(opened);
+        return dug.standable(feet) ? new Place(dug, new SpotSearch(dug, new ReachCheck(dug, reach, true)), true) : null;
+    }
+
+    private boolean awkward(Goal goal, Cell stand) {
+        return goal instanceof Goal.Reach r && r.purpose() == Goal.Purpose.PLACE && !Stands.sound(check, stand, r, Set.of());
+    }
+}

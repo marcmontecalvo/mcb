@@ -1,6 +1,9 @@
 package com.vulpine.mcb.core.nav;
 
 import com.vulpine.mcb.core.body.Pose;
+import com.vulpine.mcb.core.world.Cell;
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * The two clocks that end a walk nobody can finish, both in ticks. STUCK: nothing at all
@@ -16,13 +19,15 @@ final class NavClock {
     private static final double GAIN = 1.0;
 
     private long lastProgress, bestTick;
-    private double anchorX, anchorY, anchorZ, bestGoal;
+    private double anchorX, anchorY, anchorZ;
+    /** Nearest the body ever was to each cell it headed for: turning to another one and back is no gain. */
+    private final Map<Cell, Double> best = new HashMap<>();
     private boolean paused;
 
-    void start(long tick, Pose pose, double goalDistance) {
+    void start(long tick, Pose pose) {
         lastProgress = tick;
         bestTick = tick;
-        bestGoal = goalDistance;
+        best.clear();
         anchor(pose);
         paused = false;
     }
@@ -30,6 +35,11 @@ final class NavClock {
     /** A route point was reached or an edit was confirmed: the walk advanced even if the body stood still. */
     void moved(long tick) {
         lastProgress = tick;
+    }
+
+    /** The walk got nearer its end in a way distance does not show: a stand ruled out, a route that ends nearer than any before. */
+    void gained(long tick) {
+        bestTick = tick;
     }
 
     /**
@@ -49,21 +59,30 @@ final class NavClock {
         bestTick = tick;
     }
 
-    /** "" while the walk may go on, else {@link GoToAction#STUCK} or {@link GoToAction#NO_PROGRESS}. */
-    String update(long tick, Pose pose, double goalDistance) {
+    /**
+     * "" while the walk may go on, else {@link GoToAction#STUCK} or {@link GoToAction#NO_PROGRESS}.
+     *
+     * @param focus    the cell the walk heads for; null while it does not know yet
+     * @param distance from the body to it
+     */
+    String update(long tick, Pose pose, Cell focus, double distance) {
         if (paused) lastProgress = tick;
         double dx = pose.x() - anchorX, dy = pose.y() - anchorY, dz = pose.z() - anchorZ;
         if (Math.sqrt(dx * dx + dy * dy + dz * dz) >= MOVED) {
             anchor(pose);
             lastProgress = tick;
         }
-        if (goalDistance <= bestGoal - GAIN) {
-            bestGoal = goalDistance;
-            bestTick = tick;
-        }
+        if (focus != null) gain(tick, focus, distance);
         if (tick - lastProgress >= STUCK_TICKS) return GoToAction.STUCK;
         if (tick - bestTick >= NO_GAIN_TICKS) return GoToAction.NO_PROGRESS;
         return "";
+    }
+
+    private void gain(long tick, Cell focus, double distance) {
+        Double before = best.putIfAbsent(focus, distance);
+        if (before == null || distance > before - GAIN) return;
+        best.put(focus, distance);
+        bestTick = tick;
     }
 
     private void anchor(Pose pose) {

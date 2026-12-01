@@ -7,11 +7,14 @@ import com.vulpine.mcb.body.RoutePlanner.Node;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.body.CutRule;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.SortedMap;
 
 /** Builds the RoutePlanner for one plan from the body's state and the caller's rules. */
 final class PlanRequests {
@@ -27,14 +30,21 @@ final class PlanRequests {
     private PlanRequests() { }
 
     /**
-     * Everything one plan reads. target: the cells it may end in (one cell is a radius of 0); favored: the previous route's nodes (kept routes are cheaper, so
-     * replans do not flip-flop); excluded: [source, target] edges the motor just proved fail;
-     * stanceCosts: other bodies and claimed stands as extra ticks; ownFootholds: blocks this walk
-     * placed itself, which a later step must not cut away.
+     * Everything one plan reads. target: the cells it may end in (one cell is a radius of 0), unless it has ends: stands
+     * it may end on instead, with the extra ticks each costs; favored: the previous route's nodes (kept routes are
+     * cheaper, so replans do not flip-flop); excluded: [source, target] edges the motor just proved fail;
+     * stanceCosts: other bodies and claimed stands as extra ticks; kept: cells no step may cut away (footholds this
+     * walk placed, the targets it walks to).
      */
     record PlanInput(RouteGeometry.Reader reader, Node start, Goal.Near target, WalkRules rules, Abilities abilities,
                      Condition body, Set<List<Node>> excluded, List<Node> favored, Map<Long, Double> stanceCosts,
-                     Set<Cell> ownFootholds) { }
+                     Set<Cell> kept, SortedMap<Cell, Double> ends) {
+        /** To the target itself. */
+        PlanInput(RouteGeometry.Reader reader, Node start, Goal.Near target, WalkRules rules, Abilities abilities,
+                  Condition body, Set<List<Node>> excluded, List<Node> favored, Map<Long, Double> stanceCosts, Set<Cell> kept) {
+            this(reader, start, target, rules, abilities, body, excluded, favored, stanceCosts, kept, Collections.emptySortedMap());
+        }
+    }
 
     record Built(RoutePlanner planner, int nodeLimit, boolean edits, int placeSupply) { }
 
@@ -78,23 +88,39 @@ final class PlanRequests {
             .withStanceCosts(in.stanceCosts());
         if (in.target().radius() > 0) planner.withRegion(in.target().height());
         if (edits) planner.withEdits(editPolicy(in));
+        if (!in.ends().isEmpty()) {
+            Map<Node, Double> ends = new HashMap<>();
+            in.ends().forEach((c, cost) -> ends.put(new Node(c.x(), c.y(), c.z()), cost));
+            planner.withGoals(ends);
+        }
         return new Built(planner, nodeLimit(edits), edits, supply);
+    }
+
+    /** What the walk's own steps may dig, as the planner decides it: the reach unit asks it for stands to dig out. */
+    static CutRule cuts(RouteGeometry.Reader reader, WalkRules rules, Abilities abilities, Set<Cell> kept) {
+        return new CutRule(reader, editPolicy(rules, abilities, kept));
     }
 
     /** Blocks placeable in a row: the spendable solids (beyond the owner's reserve) plus scaffolding. */
     static int placeSupply(PlanInput in) {
-        return Math.min(MAX_SUPPLY, in.abilities().solids() + in.abilities().scaffolding());
+        return placeSupply(in.abilities());
+    }
+
+    private static int placeSupply(Abilities a) {
+        return Math.min(MAX_SUPPLY, a.solids() + a.scaffolding());
     }
 
     static RoutePlanner.EditPolicy editPolicy(PlanInput in) {
-        WalkRules rules = in.rules();
-        Abilities a = in.abilities();
-        int supply = placeSupply(in);
+        return editPolicy(in.rules(), in.abilities(), in.kept());
+    }
+
+    private static RoutePlanner.EditPolicy editPolicy(WalkRules rules, Abilities a, Set<Cell> kept) {
+        int supply = placeSupply(a);
         boolean place = supply > 0;
         List<String> materials = a.materials();
         Set<Long> protectedCells = new HashSet<>();
-        for (Cell c : rules.protectedCells())protectedCells.add(key(c));
-        for (Cell c : in.ownFootholds()) protectedCells.add(key(c));
+        for (Cell c : rules.protectedCells()) protectedCells.add(key(c));
+        for (Cell c : kept) protectedCells.add(key(c));
         Map<Long, Double> costly = new HashMap<>();
         rules.costlyCells().forEach((c, cost) -> costly.put(key(c), cost));
         // No protected block ids: the break set is natural terrain only, so a chest or a station is never cut.

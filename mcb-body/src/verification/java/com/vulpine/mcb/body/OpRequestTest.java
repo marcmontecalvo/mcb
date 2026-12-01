@@ -3,6 +3,7 @@ package com.vulpine.mcb.body;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.vulpine.mcb.core.body.Body;
+import com.vulpine.mcb.core.body.FightOrder;
 import com.vulpine.mcb.core.body.FurnaceOrder;
 import com.vulpine.mcb.core.world.Cell;
 
@@ -39,6 +40,29 @@ public final class OpRequestTest {
         is(OpRequest.furnace(AT, FurnaceOrder.fuel("minecraft:coal", 2)),
                 "{\"pos\":[1,64,-2],\"action\":\"load\",\"fuel\":\"minecraft:coal\",\"fuel_count\":2}");
         is(OpRequest.furnace(AT, FurnaceOrder.take()), "{\"pos\":[1,64,-2],\"action\":\"collect\"}");
+
+        is(OpRequest.useEntity("u1", "shears"), "{\"entity\":\"u1\",\"item\":\"minecraft:shears\"}");
+        is(OpRequest.useEntity("u1", null), "{\"entity\":\"u1\"}");
+        is(OpRequest.fight(FightOrder.target("u1", "stone_sword", FightOrder.Tactic.hunt(true)).radius(16)),
+                "{\"entity\":\"u1\",\"weapon\":\"minecraft:stone_sword\",\"radius\":16,\"floor\":6,\"max_ticks\":600,"
+                        + "\"tactic\":{\"style\":\"hunt\",\"crit\":true,\"sweep\":false,\"no_gaze\":false}}");
+        is(OpRequest.fight(new FightOrder(null, null, new FightOrder.Tactic(FightOrder.Style.HIT_AND_BACK, false, true, 0, 0, "axe", true), 8, 4, 100)),
+                "{\"radius\":8,\"floor\":4,\"max_ticks\":100,"
+                        + "\"tactic\":{\"style\":\"hit_and_back\",\"crit\":false,\"sweep\":true,\"melee\":\"minecraft:axe\",\"no_gaze\":true}}");
+        var snipe = OpRequest.fight(FightOrder.target("11111111-1111-1111-1111-111111111111", "bow", FightOrder.Tactic.snipe(0, 8)));
+        is(snipe, "{\"entity\":\"11111111-1111-1111-1111-111111111111\",\"weapon\":\"minecraft:bow\",\"radius\":12,\"floor\":6,\"max_ticks\":600,"
+                + "\"tactic\":{\"style\":\"snipe\",\"crit\":false,\"sweep\":true,\"keep\":[0.0,8.0],\"no_gaze\":false}}");
+        // What the order says is what the op reads.
+        var params = FightLogic.parse(snipe);
+        var tactic = CombatLogic.parseTactic(snipe);
+        checks++;
+        if (!params.weapon().equals("minecraft:bow") || params.radius() != 12 || params.floor() != 6 || params.maxTicks() != 600
+                || !tactic.equals(new CombatLogic.Tactic("snipe", false, true, 0, 8, null, false)))
+            throw new AssertionError("the fight op reads " + params + " " + tactic);
+        for (var style : FightOrder.Style.values()) {
+            checks++;
+            CombatLogic.parseTactic(OpRequest.fight(FightOrder.target("u1", null, new FightOrder.Tactic(style, false, false, 0, 0, null, false))));
+        }
 
         is(OpRequest.item("minecraft:torch"), "{\"item\":\"minecraft:torch\"}");
         is(OpRequest.item(null), "{}");

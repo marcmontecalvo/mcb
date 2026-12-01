@@ -2,11 +2,15 @@ package com.vulpine.mcb.core.sim;
 
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Body.ContainerOp;
+import com.vulpine.mcb.core.body.FightOrder;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.Drop;
+import com.vulpine.mcb.core.world.Entity;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
@@ -102,14 +106,34 @@ class WorldBehaviourTest {
         var sim = flat();
         var body = sim.addBody("shepherd", START, Map.of("minecraft:shears", 1));
         var sheep = sim.addAnimal("sheep", "minecraft:sheep", new Cell(2, 1, 0), 12);
-        settle(sim, body.shear(sheep));
+        assertEquals(List.of("sheep", "shepherd"), sim.world().entities().near(START, 8).stream().map(Entity::uuid).toList());
+        settle(sim, body.useEntity("sheep", "minecraft:shears"));
         assertTrue(body.items().count("minecraft:white_wool") >= 1);
-        assertEquals("already_sheared", body.shear(sheep).reason());
+        assertEquals("already_sheared", body.useEntity("sheep", "minecraft:shears").reason());
+        assertTrue(sheep.sheared());
+        assertEquals(SimReasons.NOT_SIMULATED, body.useEntity("sheep", "minecraft:wheat").reason());
+        assertEquals("no_animal", body.useEntity("cow", "minecraft:shears").reason());
+        assertEquals(SimReasons.NOT_SIMULATED, body.fight(new FightOrder(null, null, FightOrder.Tactic.MELEE, 8, 6, 100)).reason());
         int wool = body.items().count("minecraft:white_wool");
-        settle(sim, body.harvest(sheep));
+        Action hunt = body.fight(FightOrder.target("sheep", null, FightOrder.Tactic.hunt(false)));
+        settle(sim, hunt);
+        assertTrue(hunt.fight().orElseThrow().killed());
+        assertEquals(1, hunt.fight().orElseThrow().kills());
         assertEquals(wool, body.items().count("minecraft:white_wool"));
         assertTrue(body.items().count("minecraft:mutton") >= 1);
         assertTrue(sim.animals().isEmpty());
+    }
+
+    @Test
+    void whatLiesOnTheGroundIsSeenByJobs() {
+        var sim = flat();
+        sim.world().drops(SimWorld.DropMode.ENTITIES);
+        sim.world().drop(new Cell(5, 1, 5), Map.of("minecraft:mutton", 2), null);
+        List<Drop> seen = sim.world().drops().near(new Cell(5, 1, 5), 3);
+        assertEquals(1, seen.size());
+        assertEquals("minecraft:mutton", seen.getFirst().item());
+        assertEquals(2, seen.getFirst().count());
+        assertTrue(sim.world().drops().near(START, 2).isEmpty());
     }
 
     private static void settle(Simulation sim, Action action) {

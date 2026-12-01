@@ -60,6 +60,7 @@ final class Env {
             case Goal.StandOn s -> Arrival.stands(s.cells()::contains, f.pose, f.body, f.geometry);
             case Goal.Near n -> Arrival.stands(n::contains, f.pose, f.body, f.geometry);
             case Goal.Reach r -> goalHolds(r) || Arrival.reach(r, f.pose, stances);
+            case Goal.ReachAny any -> any.targets().stream().allMatch(t -> goalHolds(any.reach(t))) || Arrival.reach(any, f.pose, stances);
         };
     }
 
@@ -75,8 +76,8 @@ final class Env {
 
     /**
      * A reach goal whose work is already done is complete, not unreachable: a block to break that is
-     * gone (air or a fluid, as the reach unit's break check reads it) or a block to place that is
-     * already there. Decided from the goal and the live cell, not from the reach unit's refusal
+     * gone (air or a fluid, as the reach unit's break check reads it; all of them, when it is any of
+     * many) or a block to place that is already there. Decided from the goal and the live cell, not from the reach unit's refusal
      * counts: a count mixes "nothing to do" with real refusals, the cell state does not. An unloaded
      * cell proves nothing.
      */

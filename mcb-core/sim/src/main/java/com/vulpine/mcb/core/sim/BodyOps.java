@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.sim;
 
 import com.vulpine.mcb.core.body.ActionHandle;
+import com.vulpine.mcb.core.body.FightReport;
 import com.vulpine.mcb.core.body.Body.ContainerOp;
 import com.vulpine.mcb.core.body.FurnaceOrder;
 import com.vulpine.mcb.core.body.FurnaceState;
@@ -215,28 +216,38 @@ final class BodyOps {
         return b.reach(target, purpose, null);
     }
 
-    static ActionHandle animal(SimBody b, SimAnimal animal, boolean shear) {
-        var sim = b.sim();
-        String id = animal.id();
-        if (!sim.contains(animal)) return b.refuse("no_animal", id);
+    static ActionHandle hunt(SimBody b, String id) {
+        if (id == null) return b.refuse(SimReasons.NOT_SIMULATED, "nothing here attacks");
+        SimAnimal animal = b.sim().animal(id);
+        ActionHandle no = outOfReach(b, id, animal);
+        if (no != null) return no;
+        b.sim().remove(animal);
+        Cell at = animal.feet();
+        String lost = b.sim().world().drop(at, animal.killed(), b.items());
+        return b.completed("killed " + id + lost, new FightReport(1, true, new FightReport.At(at.x() + .5, at.y(), at.z() + .5)));
+    }
+
+    static ActionHandle shear(SimBody b, String id, String item) {
+        String shears = "minecraft:shears";
+        if (!shears.equals(item)) return b.refuse(SimReasons.NOT_SIMULATED, item + " on an animal");
+        SimAnimal animal = b.sim().animal(id);
+        ActionHandle no = outOfReach(b, id, animal);
+        if (no != null) return no;
+        if (animal.sheared()) return b.refuse("already_sheared", id);
+        if (b.items().count(shears) == 0) return b.refuse(SimReasons.MISSING_ITEM, shears);
+        Map<String, Integer> wool = animal.wool();
+        if (wool.isEmpty()) return b.refuse("not_shearable", id);
+        b.items().wear(shears);
+        return b.completed("sheared " + id + b.sim().world().drop(animal.feet(), wool, b.items()));
+    }
+
+    private static ActionHandle outOfReach(SimBody b, String id, SimAnimal animal) {
+        if (animal == null) return b.refuse("no_animal", id);
         Vec eye = ReachCheck.eye(b.pose());
         Cell feet = animal.feet();
         Vec point = new Vec(feet.x() + .5, feet.y() + .65, feet.z() + .5);
-        if (eye.distance(point) > sim.costs().reach()) return b.refuse(SimReasons.OUT_OF_REACH, id);
-        if (sim.reachWorld().look(eye, point, false) != null) return b.refuse(SimReasons.NO_LINE_OF_SIGHT, id);
-        Map<String, Integer> loot;
-        if (shear) {
-            String shears = "minecraft:shears";
-            if (animal.sheared()) return b.refuse("already_sheared", id);
-            if (b.items().count(shears) == 0) return b.refuse(SimReasons.MISSING_ITEM, shears);
-            loot = animal.wool();
-            if (loot.isEmpty()) return b.refuse("not_shearable", id);
-            b.items().wear(shears);
-        } else {
-            loot = animal.killed();
-            sim.remove(animal);
-        }
-        return b.completed((shear ? "sheared " : "harvested ") + id + sim.world().drop(feet, loot, b.items()));
+        if (eye.distance(point) > b.sim().costs().reach()) return b.refuse(SimReasons.OUT_OF_REACH, id);
+        return b.sim().reachWorld().look(eye, point, false) != null ? b.refuse(SimReasons.NO_LINE_OF_SIGHT, id) : null;
     }
 
     static boolean motorPlace(SimBody body, Cell cell, String item) {

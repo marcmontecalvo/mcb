@@ -16,6 +16,7 @@ import com.vulpine.mcb.core.item.Recipe;
 import com.vulpine.mcb.core.item.Recipe.Ingredient;
 import com.vulpine.mcb.core.item.Recipe.Station;
 import com.vulpine.mcb.core.job.Task.Status;
+import com.vulpine.mcb.core.sim.SimHuman;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
 import java.util.List;
@@ -259,7 +260,7 @@ class CraftingTest {
 
     @Test
     void aFailedPlacementTriesAnotherSpot() {
-        rig.world.set(SPOT, "minecraft:stone");
+        rig.sim.addHuman(SimHuman.scripted("person", SPOT)); // nothing is placed where someone stands
         rig.spotsAt(SPOT, SPOT2);
         rig.known(NEAR, NUGGET, 8, TORCH, 1, PLANKS, 4);
         Fetch f = rig.ledger.fetch(a, map(LANTERN, 1));
@@ -293,7 +294,7 @@ class CraftingTest {
         Cell[] spots = new Cell[6];
         for (int i = 0; i < spots.length; i++) {
             spots[i] = new Cell(12, 64, 10 + 2 * i);
-            rig.world.set(spots[i], "minecraft:stone");
+            rig.sim.addHuman(SimHuman.scripted("person" + i, spots[i]));
         }
         rig.spotsAt(spots);
         rig.known(NEAR, NUGGET, 8, TORCH, 1, PLANKS, 4);

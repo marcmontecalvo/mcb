@@ -3,6 +3,7 @@ package com.vulpine.mcb.core.nav;
 import com.vulpine.mcb.body.RouteMotor;
 import com.vulpine.mcb.body.RouteReflex;
 import com.vulpine.mcb.core.body.Pose;
+import com.vulpine.mcb.core.world.Entity;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;

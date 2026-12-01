@@ -84,7 +84,7 @@ class ClearBoxJobTest {
     void aCellNobodyCanReachIsGivenUpAfterThreeFailures() {
         Simulation sim = T.flat();
         Cell sealed = c(10, 2, 5);
-        sim.world().fill(new Box(c(9, 1, 4), c(11, 3, 6)), T.STONE);
+        sim.world().fill(new Box(c(9, 1, 4), c(11, 3, 6)), "minecraft:bedrock"); // what could be cut through is no seal
         sim.world().set(sealed, T.DIRT);
         Box easy = new Box(c(3, 1, 3), c(3, 1, 3));
         sim.world().set(c(3, 1, 3), T.DIRT);

@@ -3,7 +3,7 @@ package com.vulpine.mcb.core.sim;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.vulpine.mcb.core.item.ItemIds;
-import com.vulpine.mcb.core.nav.Entity;
+import com.vulpine.mcb.core.world.Entity;
 import com.vulpine.mcb.core.reach.Face;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.Map;

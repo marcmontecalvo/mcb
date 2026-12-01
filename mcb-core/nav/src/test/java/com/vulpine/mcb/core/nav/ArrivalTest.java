@@ -3,14 +3,20 @@ package com.vulpine.mcb.core.nav;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.vulpine.mcb.body.CutRule;
 import com.vulpine.mcb.body.RouteGeometry;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Pose;
+import com.vulpine.mcb.core.reach.Stand;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.MemoryWorld;
-import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.SortedMap;
+import java.util.SortedSet;
+import java.util.TreeMap;
+import java.util.TreeSet;
 import org.junit.jupiter.api.Test;
 
 class ArrivalTest {
@@ -126,16 +132,16 @@ class ArrivalTest {
     }
 
     private record FixedStances(boolean reaches) implements Stances {
-        @Override public List<Cell> spots(Goal.Reach goal, Cell from, Set<Cell> occupied, Set<Cell> claimed, int maxDrop) {
-            return List.of();
+        @Override public SortedMap<Cell, Stand> stands(Goal goal, Set<Cell> occupied, CutRule cuts) {
+            return new TreeMap<>();
         }
 
-        @Override public java.util.Map<String, Integer> refusals(Goal.Reach goal, Cell from, Set<Cell> occupied, Set<Cell> claimed, int maxDrop) {
-            return java.util.Map.of();
+        @Override public Map<String, Integer> refusals(Goal goal, Set<Cell> occupied) {
+            return Map.of();
         }
 
-        @Override public boolean reaches(Goal.Reach goal, Pose pose) {
-            return reaches;
+        @Override public SortedSet<Cell> served(Goal goal, Pose pose) {
+            return reaches ? new TreeSet<>(Set.of(((Goal.Reach) goal).target())) : new TreeSet<>();
         }
     }
 }

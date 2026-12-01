@@ -13,6 +13,7 @@ public final class ActionHandle implements Action {
     private Map<String, Integer> items = Map.of();
     private Map<String, Integer> moved = Map.of();
     private Optional<FurnaceState> furnace = Optional.empty();
+    private Optional<FightReport> fight = Optional.empty();
 
     /** An action refused before it started (busy, bad request). */
     public static ActionHandle failed(String reason, String detail) {
@@ -33,6 +34,11 @@ public final class ActionHandle implements Action {
     public void done(String detail, FurnaceState furnace) {
         settle(Status.DONE, "", detail);
         this.furnace = Optional.of(furnace);
+    }
+
+    public void done(String detail, FightReport fight) {
+        settle(Status.DONE, "", detail);
+        this.fight = Optional.of(fight);
     }
 
     public void fail(String reason, String detail) {
@@ -60,4 +66,5 @@ public final class ActionHandle implements Action {
     @Override public Map<String, Integer> items() { return items; }
     @Override public Map<String, Integer> moved() { return moved; }
     @Override public Optional<FurnaceState> furnace() { return furnace; }
+    @Override public Optional<FightReport> fight() { return fight; }
 }

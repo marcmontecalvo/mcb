@@ -8,13 +8,14 @@ import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 
 /**
  * Everything one walk knows: its goal and spots, the plan and route being followed, the order
@@ -30,10 +31,12 @@ final class Walk {
     final GoToAction action;
     final Goal goal;
     final WalkRules rules;
+    /** Cells to break or use. */
+    private final Set<Cell> targets;
     final EdgeMemory edges = new EdgeMemory();
     final NavClock clock = new NavClock();
-    /** How often each spot was centred on; one that does not work after that is given up. */
-    final Map<Cell, Integer> centred = new HashMap<>();
+    final Ends ends;
+    final Progress progress = new Progress();
     /** Ticks it has waited at the end of its route for the body to come to rest. */
     int resting;
 
@@ -42,10 +45,7 @@ final class Walk {
     boolean again;
     long startTick = -1;
 
-    /** Spots to try in order; candidate is the one in play. */
-    List<Cell> candidates = List.of();
-    int candidate;
-    /** The exclusions were cleared once for this spot: a second dead end is final. */
+    /** The exclusions were cleared once since a stand was last dropped: a second dead end is final. */
     boolean cleared;
 
     // Plan in progress.
@@ -95,21 +95,25 @@ final class Walk {
         this.goal = goal;
         this.rules = Objects.requireNonNull(rules, "rules");
         this.action = new GoToAction(goal);
+        this.ends = new Ends(goal);
+        this.targets = switch (goal) {
+            case Goal.Reach r -> r.purpose() == Goal.Purpose.PLACE ? Set.of() : Set.of(r.target());
+            case Goal.ReachAny any -> any.targets();
+            case Goal.StandOn s -> Set.of();
+            case Goal.Near n -> Set.of();
+        };
     }
 
-    Cell target() {
-        return candidates.get(candidate);
-    }
-
-    /** The cells a plan may end in: the spot in play, or a near goal's whole region. */
+    /** A near goal's region; for other goals the nearest stand (the plan ends on any of them). */
     Goal.Near destination() {
-        return goal instanceof Goal.Near n ? n : Goal.near(target(), 0);
+        return goal instanceof Goal.Near n ? n : Goal.near(ends.focus(), 0);
     }
 
     private Cell spotOrNull(Pose end) {
         // A near goal is not a spot: the body's own cell is where the walk ended up.
         if (goal instanceof Goal.Near) return ending.isEmpty() ? Arrival.feet(end) : null;
-        return candidates.isEmpty() ? null : candidates.get(Math.min(candidate, candidates.size() - 1));
+        // A body may arrive in passing, on another stand than the one it walked to.
+        return ending.isEmpty() && ends.prices().containsKey(Arrival.feet(end)) ? Arrival.feet(end) : ends.last();
     }
 
     boolean running() {
@@ -153,9 +157,14 @@ final class Walk {
         ending = GoToAction.REFUSED;
     }
 
-    /** Footholds as the planner must protect them: a later step never cuts away what this walk placed. */
-    Set<Cell> ownFootholds() {
-        return placed;
+    /**
+     * Cells no step of this walk may cut away: the footholds it placed, and the targets it walks to (breaking those is
+     * the caller's work, with the caller's tool; a chest to open must not be dug through).
+     */
+    Set<Cell> kept() {
+        Set<Cell> kept = new HashSet<>(placed);
+        kept.addAll(targets);
+        return kept;
     }
 
     /** A step finished: cells it placed and broke join the ledger. A block this walk placed and then broke nets out. */
@@ -175,8 +184,8 @@ final class Walk {
         lastHitPoints = hp;
     }
 
-    NavOutcome outcome(Pose end, long now) {
+    NavOutcome outcome(Pose end, long now, Set<Cell> served) {
         return new NavOutcome(ending, end, spotOrNull(end), startTick < 0 ? 0 : now - startTick, plans,
-            replans, lastPlan, motorReason, boxedIn, List.copyOf(placed), broken, damage, noSpotWhy);
+            replans, lastPlan, motorReason, boxedIn, List.copyOf(placed), broken, damage, noSpotWhy, new TreeSet<>(served));
     }
 }

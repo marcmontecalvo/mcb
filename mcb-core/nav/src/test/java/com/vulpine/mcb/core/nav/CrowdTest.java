@@ -9,6 +9,7 @@ import com.vulpine.mcb.body.RoutePlanner.Node;
 import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.job.ClaimTable;
 import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.Entity;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -77,6 +78,13 @@ class CrowdTest {
         claims.claim(ClaimKey.stand(new Cell(0, 69, 0)), "other", 5);
         claims.claim(ClaimKey.stand(new Cell(16, 68, -16)), "other", 5);
         assertEquals(Set.of(new Cell(16, 68, -16)), crowd().claimed());
+    }
+
+    @Test
+    void everyStandAnotherBodyClaimedIsKnownHoweverFar() {
+        claims.claim(ClaimKey.stand(new Cell(170, 64, 0)), "other", 5);
+        claims.claim(ClaimKey.stand(new Cell(1, 64, 0)), "me", 5);
+        assertEquals(Set.of(new Cell(170, 64, 0)), Crowd.claims(claims, "me", 10));
     }
 
     @Test

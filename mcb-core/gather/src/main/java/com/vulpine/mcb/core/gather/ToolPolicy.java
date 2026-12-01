@@ -1,0 +1,125 @@
+package com.vulpine.mcb.core.gather;
+
+import com.vulpine.mcb.core.body.Inventory;
+import com.vulpine.mcb.core.item.GamePack;
+import com.vulpine.mcb.core.item.ItemFacts;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+
+final class ToolPolicy {
+    static final Set<String> KINDS = Set.of("axe", "pickaxe", "shovel", "hoe", "shears");
+
+    record Tool(String item, String kind, int rank, double speed, int durability) {}
+
+    private final GamePack pack;
+
+    ToolPolicy(GamePack pack) {
+        this.pack = pack;
+    }
+
+    Tool tool(String item) {
+        var info = pack.items().tool(item);
+        if (info == null) return null;
+        int durability = pack.items().durability(item);
+        return new Tool(item, info.kind(), rank(info.tier()), info.speed(), durability > 0 ? durability : 1000);
+    }
+
+    static int rank(String tier) {
+        return switch (tier) {
+            case "hand" -> 0;
+            case "wood", "gold" -> 1;
+            case "stone", "copper" -> 2;
+            case "diamond" -> 4;
+            case "netherite" -> 5;
+            default -> 3;
+        };
+    }
+
+    static int heldUses(Inventory inv, Tool tool) {
+        int known = inv.uses(tool.item()).size();
+        return inv.usesLeft(tool.item()) + (inv.count(tool.item()) - known) * tool.durability();
+    }
+
+    int harvestRank(String block) {
+        for (String tier : pack.drops().harvestTiers()) if (!pack.drops().of(block, tier).isEmpty()) return rank(tier);
+        return 99;
+    }
+
+    ItemFacts items() { return pack.items(); }
+
+    /** The tool to break a block with, and whether the body can get its drop at all. */
+    record Breaking(String tool, boolean able) {}
+
+    Breaking breaking(String block, String minTier, Inventory inventory) {
+        var source = pack.sources().get(block);
+        String required = source == null ? null : source.requiresTool();
+        String kind = required != null ? required : pack.blocks().of(block).mineable().stream().findFirst().orElse(null);
+        int tier = required == null ? Math.max(harvestRank(block), rank(minTier)) : 0;
+        String tool = lowest(kind, tier, inventory);
+        return new Breaking(tool, tool != null || required == null && tier <= 0);
+    }
+
+    String lowest(String kind, int minimum, Inventory inventory) {
+        if (kind == null) return null;
+        return inventory.counts().keySet().stream().map(this::tool).filter(Objects::nonNull)
+            .filter(t -> t.kind().equals(kind) && t.rank() >= minimum)
+            .min(Comparator.comparingInt(Tool::rank).thenComparing(Tool::item)).map(Tool::item).orElse(null);
+    }
+
+    String pickaxeFor(int rank) {
+        for (String tier : List.of("wooden", "stone", "iron", "diamond", "netherite")) {
+            String item = "minecraft:" + tier + "_pickaxe";
+            var tool = tool(item);
+            if (tool != null && tool.rank() >= rank) return item;
+        }
+        return null;
+    }
+
+    String huntingWeapon(Inventory inventory) {
+        if (inventory.has("minecraft:bow", 1) && inventory.counts().keySet().stream()
+            .anyMatch(i -> i.equals("minecraft:arrow") || i.equals("minecraft:spectral_arrow") || i.equals("minecraft:tipped_arrow"))) {
+            return "minecraft:bow";
+        }
+        return inventory.counts().keySet().stream().map(ToolPolicy::strike).filter(Objects::nonNull)
+            .filter(s -> inventory.uses(s.item()).size() < inventory.count(s.item())
+                || inventory.uses(s.item()).getFirst() >= s.wear())
+            .min(Comparator.comparingDouble(Strike::killTicks).thenComparingInt(Strike::wear)
+                .thenComparing(Strike::damage, Comparator.reverseOrder()).thenComparing(Strike::item, Comparator.reverseOrder()))
+            .map(Strike::item).orElse(null);
+    }
+
+    private record Strike(String item, double killTicks, int wear, double damage) {}
+
+    // The hunt decision compares time to kill a typical 10-health animal, including the opening crit.
+    private static Strike strike(String item) {
+        if (item.equals("minecraft:trident")) return new Strike(item, 0, 1, 13.5);
+        if (!item.startsWith("minecraft:")) return null;
+        String[] name = item.substring("minecraft:".length()).split("_", 2);
+        if (name.length != 2) return null;
+        int tier = List.of("wooden", "golden", "stone", "copper", "iron", "diamond", "netherite").indexOf(name[0]);
+        if (tier < 0) return null;
+        double damage;
+        double cycle;
+        int wear = 1;
+        switch (name[1]) {
+            case "sword" -> {
+                damage = 1.5 * new int[] {4, 4, 5, 5, 6, 7, 8}[tier];
+                cycle = 12.5;
+            }
+            case "axe" -> {
+                damage = 1.5 * new int[] {7, 7, 9, 9, 9, 9, 10}[tier];
+                cycle = 20 / new double[] {0.8, 1.0, 0.8, 0.8, 0.9, 1.0, 1.0}[tier];
+                wear = 2;
+            }
+            case "spear" -> {
+                damage = 1 + Math.floor(5.6 * new double[] {0.7, 0.7, 0.82, 0.82, 0.95, 1.075, 1.2}[tier]);
+                cycle = 20;
+            }
+            default -> { return null; }
+        }
+        int hits = CostModel.units(10, damage);
+        return new Strike(item, (hits - 1) * cycle, hits * wear, damage);
+    }
+}

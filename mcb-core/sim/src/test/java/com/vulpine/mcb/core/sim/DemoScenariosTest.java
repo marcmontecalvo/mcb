@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class DemoScenariosTest {
@@ -57,7 +58,8 @@ class DemoScenariosTest {
         assertEquals(0, three.bodies().get("bot-2").acting());
         assertEquals(0, three.bodies().get("bot-3").acting());
         assertFalse(three.failures().isEmpty());
-        assertEquals(List.of(SimReasons.NO_SPOT), List.copyOf(three.failures().keySet()));
+        // no stand at all, or the one there is and nobody else gets to it
+        assertTrue(Set.of(SimReasons.NO_SPOT, SimReasons.UNREACHABLE).containsAll(three.failures().keySet()), three.table());
     }
 
     @Test

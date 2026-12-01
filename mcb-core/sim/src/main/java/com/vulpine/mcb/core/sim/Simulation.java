@@ -2,7 +2,7 @@ package com.vulpine.mcb.core.sim;
 
 import com.vulpine.mcb.core.job.Job;
 import com.vulpine.mcb.core.job.JobHub;
-import com.vulpine.mcb.core.nav.Entity;
+import com.vulpine.mcb.core.world.Entity;
 import com.vulpine.mcb.core.nav.NavTerrain;
 import com.vulpine.mcb.core.nav.NavEvents;
 import com.vulpine.mcb.core.reach.BlockShapes;
@@ -64,6 +64,7 @@ public final class Simulation {
         this.terrain = new Terrain(world, geometry.shapes(), geometry.blocks());
         this.physics = new PhysicsWorld(world, terrain.shapes(), terrain.blocks());
         world.geometry(terrain.shapes(), terrain.blocks());
+        world.living((x, y, z, radius) -> entitiesNear("", x, y, z, radius));
     }
 
     public SimWorld world() { return world; }
@@ -143,7 +144,7 @@ public final class Simulation {
 
     public List<SimAnimal> animals() { return List.copyOf(animals.values()); }
 
-    boolean contains(SimAnimal animal) { return animals.get(animal.id()) == animal; }
+    SimAnimal animal(String id) { return animals.get(id); }
 
     void remove(SimAnimal animal) { animals.remove(animal.id(), animal); }
 

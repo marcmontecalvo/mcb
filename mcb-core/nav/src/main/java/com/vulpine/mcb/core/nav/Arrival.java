@@ -56,7 +56,7 @@ final class Arrival {
     }
 
     /** From the real pose, not a planned stance: the reach unit checks eye position, line and the body's own box. */
-    static boolean reach(Goal.Reach goal, Pose pose, Stances stances) {
-        return pose.onGround() && stances.reaches(goal, pose);
+    static boolean reach(Goal goal, Pose pose, Stances stances) {
+        return pose.onGround() && !stances.served(goal, pose).isEmpty();
     }
 }

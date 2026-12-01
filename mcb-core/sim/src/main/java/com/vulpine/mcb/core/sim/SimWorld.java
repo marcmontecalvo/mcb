@@ -3,8 +3,12 @@ package com.vulpine.mcb.core.sim;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.Drop;
+import com.vulpine.mcb.core.world.DropView;
+import com.vulpine.mcb.core.world.EntityView;
 import com.vulpine.mcb.core.world.WorldChanges;
 import com.vulpine.mcb.core.world.WorldFeed;
+import com.vulpine.mcb.core.world.WorldScan;
 import com.vulpine.mcb.core.world.WorldView;
 import com.vulpine.mcb.core.reach.BlockShapes;
 import com.vulpine.mcb.core.reach.BlockTable;
@@ -55,6 +59,7 @@ public final class SimWorld implements WorldView, WorldFeed {
     private BlockTable blocks;
     private BlockShapes shapes;
     private DropMode dropMode = DropMode.DIRECT;
+    private EntityView living = (x, y, z, radius) -> List.of();
 
     BlockShapes shapes() { return shapes == null ? ShapeTable.vanilla() : shapes; }
 
@@ -207,6 +212,22 @@ public final class SimWorld implements WorldView, WorldFeed {
     }
 
     @Override public WorldView world() { return this; }
+
+    /** Who lives in the simulation this world is in: bodies, people, animals. Nobody without one. */
+    @Override public EntityView entities() { return living; }
+
+    void living(EntityView living) { this.living = living; }
+
+    /** What lies on the ground: nothing with {@link DropMode#DIRECT}, where what is broken goes to its breaker. */
+    @Override
+    public DropView drops() {
+        return (x, y, z, radius) -> drops.items().stream()
+            .map(i -> new Drop("drop-" + i.id(), i.item(), i.count(), i.x(), i.y(), i.z()))
+            .filter(d -> Math.pow(d.x() - x, 2) + Math.pow(d.y() - y, 2) + Math.pow(d.z() - z, 2) <= radius * radius)
+            .sorted(Comparator.comparing(Drop::uuid)).toList();
+    }
+
+    @Override public WorldScan scan() { return WorldScan.over(this); }
 
     @Override
     public Watch watch(Box box, WorldChanges changes) {

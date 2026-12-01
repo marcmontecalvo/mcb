@@ -863,3 +863,25 @@ claims in `mcb-core`); see IMPLEMENTED.md for what is and is not done.
   before it is centred or replanned (`Frame.airborne()`); `STUCK_TICKS` bounds a body that never
   lands. A wait to heal before a drop is standstill evidence, not a standstill.
 - **A live check removes what it builds**, in `finally`. Leftovers failed the next check.
+- **One plan over all the stands of a goal.** Reach, ReachAny and StandOn goals are one search over a
+  set of ends, each with a price (unsound place stand, another body's claim or presence). A stand the
+  motor proves bad is dropped until a block near it changes. Only the stand walked to is claimed.
+- **A stand a walk could dig out is a stand.** Its two body cells may be cut by the planner's own
+  `CutRule`, it is floored, and the target is in sight with those two cells open, so no edits are left
+  after arriving. Stands whose sight needs more cuts are not offered. A walk never cuts the blocks it is
+  asked to reach, nor its own footholds.
+- **A partial route must beat every place before it.** A search that hits the node cap is followed to the
+  node with the least estimate left only if that estimate is below the least so far by `PARTIAL_GAIN`. The
+  bar falls only when the partial route is walked to its end, so it ends without counting retries. Where
+  the dig field does not reach the start, the straight-line estimate has its own bar; the two are never
+  compared. An exhausted search is a true `unreachable`.
+- **Build: cells go to one body whole, with their items.** A pot and its plant split across bodies
+  never got placed. A body loads only what the chests can fill, and site work is split into
+  contiguous regions. A body must keep a way out of where it stands (`Egress`).
+- **Gather: a want is split across bodies by quantity,** not as one shared step graph. Crafting is
+  instant; walking is the cost. Delivery into a chest replaces the storage pass. Strip mining is
+  dropped. A failed step replans; there are no failure limits.
+- **One flood rule for cuts** (`RoutePlanner.floods`): fluid beside or above a cell floods it, fluid
+  below does not.
+- **A wait for the sensor ends when the sensor shows it.** A blind wait remains only where a clean
+  reading may still be stale (before the final door repair).

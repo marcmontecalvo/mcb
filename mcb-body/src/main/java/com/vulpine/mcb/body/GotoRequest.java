@@ -22,7 +22,8 @@ record GotoRequest(Goal goal, WalkRules rules) {
     private static final Map<String, Set<String>> GOAL_KEYS = Map.of(
             "stand_on", Set.of("stand_on"),
             "near", Set.of("near", "radius", "height"),
-            "reach", Set.of("reach", "purpose", "state", "avoid", "distance"));
+            "reach", Set.of("reach", "purpose", "state", "avoid", "distance"),
+            "reach_any", Set.of("reach_any", "purpose", "avoid", "distance"));
     private static final Set<String> POLICY_KEYS = Set.of("protected", "keep_shut", "costly", "reserve", "no_fall_damage");
 
     static GotoRequest parse(Map<String, Object> request) {
@@ -43,6 +44,10 @@ record GotoRequest(Goal goal, WalkRules rules) {
                 yield Goal.standOn(cells);
             }
             case "near" -> near(g);
+            case "reach_any" -> {
+                var any = reachAny(g);
+                yield g.containsKey("distance") ? any.within(positive(g.get("distance"), "goal.distance")) : any;
+            }
             default -> {
                 var reach = reach(g);
                 yield g.containsKey("distance") ? reach.within(positive(g.get("distance"), "goal.distance")) : reach;
@@ -71,6 +76,17 @@ record GotoRequest(Goal goal, WalkRules rules) {
                 if (state != null) throw JobPayload.bad("goal.state");
                 yield purpose.equals("break") ? Goal.reachToBreak(target, avoid) : Goal.reachToUse(target, avoid);
             }
+            default -> throw JobPayload.bad("goal.purpose");
+        };
+    }
+
+    private static Goal.ReachAny reachAny(Map<String, Object> g) {
+        var targets = cells(g.get("reach_any"), "goal.reach_any", MAX_CELLS);
+        if (targets.isEmpty()) throw JobPayload.bad("goal.reach_any");
+        var avoid = g.containsKey("avoid") ? cells(g.get("avoid"), "goal.avoid", MAX_CELLS) : Set.<Cell>of();
+        return switch (g.get("purpose") instanceof String purpose ? purpose : "") {
+            case "break" -> Goal.reachToBreakAny(targets, avoid);
+            case "use" -> Goal.reachToUseAny(targets, avoid);
             default -> throw JobPayload.bad("goal.purpose");
         };
     }

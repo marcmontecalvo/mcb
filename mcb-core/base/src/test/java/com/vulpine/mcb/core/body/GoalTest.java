@@ -58,4 +58,32 @@ class GoalTest {
         assertThrows(IllegalArgumentException.class, () -> close.within(Double.NaN));
         assertThrows(IllegalArgumentException.class, () -> close.within(Double.POSITIVE_INFINITY));
     }
+
+    @Test
+    void oneGoalNamesEveryEqualTarget() {
+        Cell d = new Cell(1, 64, 0), avoid = new Cell(2, 64, 0);
+        Goal.ReachAny ores = Goal.reachToBreakAny(Set.of(C, d), Set.of(avoid));
+        assertEquals(java.util.List.of(d, C), java.util.List.copyOf(ores.targets()), "in cell order");
+        assertEquals(Goal.Purpose.BREAK, ores.purpose());
+        assertEquals(Goal.DEFAULT_REACH, ores.distance());
+        assertEquals(Goal.reachToBreak(C, Set.of(avoid)), ores.reach(C), "one target of it, as its own goal");
+        assertEquals(Goal.reachToBreak(C, Set.of(avoid)).within(2.5), ores.within(2.5).reach(C));
+        assertEquals(Goal.reachToUse(d), Goal.reachToUseAny(Set.of(d)).reach(d));
+        assertEquals(Goal.reachToBreakAny(Set.of(d)), Goal.reachToBreakAny(Set.of(d), Set.of()));
+    }
+
+    @Test
+    void aGoalOfManyTargetsIsReadOnlyAndRefusesNonsense() {
+        java.util.TreeSet<Cell> cells = new java.util.TreeSet<>(Set.of(C));
+        Goal.ReachAny goal = Goal.reachToUseAny(cells);
+        cells.clear();
+        assertEquals(Set.of(C), goal.targets());
+        assertThrows(UnsupportedOperationException.class, () -> goal.targets().clear());
+        assertThrows(IllegalArgumentException.class, () -> Goal.reachToBreakAny(Set.of()));
+        // A place has its own state per cell: one goal per cell.
+        assertThrows(IllegalArgumentException.class,
+            () -> new Goal.ReachAny(new java.util.TreeSet<>(Set.of(C)), Goal.Purpose.PLACE, Set.of(), 4));
+        assertThrows(IllegalArgumentException.class, () -> goal.within(0));
+        assertThrows(IllegalArgumentException.class, () -> goal.reach(new Cell(0, 0, 0)));
+    }
 }

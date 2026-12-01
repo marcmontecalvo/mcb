@@ -6,6 +6,7 @@ import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 
 /** The stands from which a goal works: candidate cells around the target filtered by what a body may and can do there. */
@@ -34,30 +35,34 @@ final class SpotSearch {
 
     private List<Cell> stands(SpotRequest request, Map<String, Integer> why) {
         Goal.Reach goal = request.goal();
-        Cell target = goal.target();
-        Cell under = target.offset(0, -1, 0);
-        boolean place = goal.purpose() == Goal.Purpose.PLACE;
-        boolean column = place && Stands.isScaffolding(goal.state()) && Stands.isScaffolding(world.state(under));
-        int radius = Stands.radius(check.reach(goal));
         var out = new ArrayList<Cell>();
-        for (Cell stand : Stands.around(target, radius, minDy(goal, radius), maxDy(goal))) {
-            // never inside the target: the feet cell, or the one below (head in it)
-            if (stand.equals(target) || stand.equals(under)) continue;
-            if (goal.avoid().contains(stand)) { refuse(why, "avoided"); continue; }
-            if (request.occupied().contains(stand)) { refuse(why, "occupied"); continue; }
-            if (!world.standable(stand)) { refuse(why, "unstandable"); continue; }
-            if (place && ReachCheck.crowded(new Pose(stand.x() + 0.5, stand.y(), stand.z() + 0.5, 0, 0, true), target)) { refuse(why, "crowded"); continue; }
-            Verdict verdict = check.check(ReachCheck.eyeAt(stand), goal, request.supports());
-            if (!verdict.ok()) { refuse(why, verdict.reason()); continue; }
-            if (column && !marginOnColumn(stand, goal, request)) { refuse(why, "column_margin"); continue; }
-            out.add(stand);
+        for (Cell stand : around(goal)) {
+            String refused = goal.avoid().contains(stand) ? "avoided" : request.occupied().contains(stand) ? "occupied"
+                : !world.standable(stand) ? "unstandable" : refused(stand, goal, request.supports());
+            if (refused == null) out.add(stand);
+            else if (why != null) why.merge(refused, 1, Integer::sum);
         }
         out.sort(null);
         return out;
     }
 
-    private static void refuse(Map<String, Integer> why, String reason) {
-        if (why != null) why.merge(reason, 1, Integer::sum);
+    /** The cells a goal may be worked from, never inside the target (the feet cell, or the one below: head in it). */
+    List<Cell> around(Goal.Reach goal) {
+        int radius = Stands.radius(check.reach(goal));
+        List<Cell> out = Stands.around(goal.target(), radius, minDy(goal, radius), maxDy(goal));
+        out.remove(goal.target());
+        out.remove(goal.target().offset(0, -1, 0));
+        return out;
+    }
+
+    /** Why a body standing in {@code stand} cannot do the goal; null when it can. Says nothing about standing there. */
+    String refused(Cell stand, Goal.Reach goal, Set<Cell> supports) {
+        boolean place = goal.purpose() == Goal.Purpose.PLACE;
+        if (place && ReachCheck.crowded(new Pose(stand.x() + 0.5, stand.y(), stand.z() + 0.5, 0, 0, true), goal.target())) return "crowded";
+        Verdict verdict = check.check(ReachCheck.eyeAt(stand), goal, supports);
+        if (!verdict.ok()) return verdict.reason();
+        boolean column = place && Stands.isScaffolding(goal.state()) && Stands.isScaffolding(world.state(goal.target().offset(0, -1, 0)));
+        return column && !marginOnColumn(stand, goal, supports) ? "column_margin" : null;
     }
 
     /**
@@ -65,10 +70,10 @@ final class SpotSearch {
      * stand's centre, so the stand must still see the column from the four corners at that offset
      * (companion_body._reaches_scaffold_column wanted all five eyes).
      */
-    private boolean marginOnColumn(Cell stand, Goal.Reach goal, SpotRequest request) {
+    private boolean marginOnColumn(Cell stand, Goal.Reach goal, Set<Cell> supports) {
         Vec centre = ReachCheck.eyeAt(stand);
         for (double[] o : new double[][] {{COLUMN_MARGIN, COLUMN_MARGIN}, {-COLUMN_MARGIN, COLUMN_MARGIN}, {COLUMN_MARGIN, -COLUMN_MARGIN}, {-COLUMN_MARGIN, -COLUMN_MARGIN}}) {
-            if (!check.check(centre.add(o[0], 0, o[1]), goal, request.supports()).ok()) return false;
+            if (!check.check(centre.add(o[0], 0, o[1]), goal, supports).ok()) return false;
         }
         return true;
     }

@@ -10,6 +10,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 
 /** The goto op's request (goal and walk rules) and its reply (the walk's outcome). */
 public final class GotoOpTest {
@@ -29,6 +30,7 @@ public final class GotoOpTest {
         goals();
         nearGoals();
         reachDistances();
+        reachAny();
         rules();
         replies();
         System.out.println("GotoOp: " + checks + " checks passed");
@@ -86,8 +88,28 @@ public final class GotoOpTest {
         }
     }
 
+    private static void reachAny() {
+        Set<Cell> two = Set.of(new Cell(5, 65, 0), new Cell(9, 12, -4));
+        var any = GotoRequest.parse(request(Map.of("reach_any", List.of(c(5, 65, 0), c(9, 12, -4)), "purpose", "break")));
+        check(any.goal().equals(Goal.reachToBreakAny(two)), "any of two to break");
+        var use = GotoRequest.parse(request(Map.of("reach_any", List.of(c(5, 65, 0), c(9, 12, -4)), "purpose", "use",
+                "avoid", List.of(c(5, 64, 1)), "distance", 3.0)));
+        check(use.goal().equals(Goal.reachToUseAny(two, Set.of(new Cell(5, 64, 1))).within(3)), "any of two to use, nearer");
+        var many = new java.util.ArrayList<Object>();
+        for (int x = 0; x <= 64; x++) many.add(c(x, 64, 0));
+        bad(() -> GotoRequest.parse(request(Map.of("reach_any", many, "purpose", "break"))), "goal.reach_any");
+        bad(() -> GotoRequest.parse(request(Map.of("reach_any", List.of(), "purpose", "break"))), "goal.reach_any");
+        bad(() -> GotoRequest.parse(request(Map.of("reach_any", c(5, 65, 0), "purpose", "break"))), "goal.reach_any");
+        // Many places to put one block have one state each: that is a plan, not one walk.
+        bad(() -> GotoRequest.parse(request(Map.of("reach_any", List.of(c(5, 65, 0)), "purpose", "place"))), "goal.purpose");
+        bad(() -> GotoRequest.parse(request(Map.of("reach_any", List.of(c(5, 65, 0))))), "goal.purpose");
+        bad(() -> GotoRequest.parse(request(Map.of("reach_any", List.of(c(5, 65, 0)), "purpose", "use", "state", "x"))), "goal.state");
+        bad(() -> GotoRequest.parse(request(Map.of("reach_any", List.of(c(5, 65, 0)), "purpose", "use", "distance", 0.0))), "goal.distance");
+        bad(() -> GotoRequest.parse(request(Map.of("reach_any", List.of(c(5, 65, 0)), "reach", c(5, 65, 0), "purpose", "use"))), "goal");
+    }
+
     private static void rules() {
-        var r = request(Map.of("stand_on", List.of(c(0, 64, 0))));
+        var r =request(Map.of("stand_on", List.of(c(0, 64, 0))));
         r.put("policy", Map.of("protected", List.of(c(1, 64, 0)), "keep_shut", List.of(c(2, 64, 0)),
                 "reserve", Map.of("minecraft:cobblestone", 4.0, "minecraft:dirt", 2.0), "no_fall_damage", true));
         var p = GotoRequest.parse(r).rules();
@@ -125,8 +147,10 @@ public final class GotoOpTest {
 
     private static void replies() {
         var arrived = new NavOutcome("", new Pose(1.5, 64, 2.5, 0, 0, true), new Cell(1, 64, 2), 40, 1, 0, "reached", "", false,
-                List.of(new Cell(3, 63, 2)), Map.of(new Cell(4, 64, 2), "minecraft:stone"), 3.5, "");
+                List.of(new Cell(3, 63, 2)), Map.of(new Cell(4, 64, 2), "minecraft:stone"), 3.5, "",
+                new TreeSet<>(Set.of(new Cell(2, 66, 2), new Cell(1, 66, 2))));
         var out = GotoReply.outcome(arrived);
+        check(out.get("targets").equals(List.of(List.of(1, 66, 2), List.of(2, 66, 2))), "what the stand serves");
         check(out.get("damage").equals(3.5), "damage taken on the walk");
         check(out.get("no_spot_why").equals(""), "no refusals on a walk that arrived");
         check(out.get("end").equals(List.of(1.5, 64.0, 2.5)) && out.get("spot").equals(List.of(1, 64, 2)), "end and spot");
@@ -138,7 +162,8 @@ public final class GotoOpTest {
         check(GotoReply.type(arrived).equals("goto_done") && done.get("request_sequence").equals(7L) && done.get("reason").equals("")
                 && done.get("detail").equals(arrived.text()), "done reply");
         var lost = new NavOutcome("unreachable", new Pose(0.5, 64, 0.5, 0, 0, true), null, 12, 2, 1, "unreachable", "", true,
-                List.of(), Map.of(), 0, "no_line_of_sight=27 out_of_reach=40");
+                List.of(), Map.of(), 0, "no_line_of_sight=27 out_of_reach=40", new TreeSet<>());
+        check(GotoReply.outcome(lost).get("targets").equals(List.of()), "a failed walk serves nothing");
         var failed = GotoReply.finished(8, lost);
         check(GotoReply.type(lost).equals("goto_failed") && failed.get("reason").equals("unreachable"), "failed reply");
         check(GotoReply.outcome(lost).get("no_spot_why").equals("no_line_of_sight=27 out_of_reach=40")
