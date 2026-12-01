@@ -57,7 +57,7 @@ worktrees. Where everything stands and what comes next:
    stone-sealed cell by hand, 175 ticks for the first block (run `20261130T164710714920Z`).
 2. Shared-contract changes in `base`: `Body.goTo(Goal, WalkRules)` with everything on by
    default (protected cells, costly cells, keep-shut doors, reserved items, no-fall-damage
-   flag); a radius goal (`Goal.near`; Python sends a list of up to 64 cells meanwhile);
+   flag); a radius goal (`Goal.near`; Python walks use it, except where cells must be avoided);
    health and food on the body; break with a chosen tool; furnace action; eat a chosen item;
    job factory and per-job error isolation in `JobHub` (replacing the mod's `GuardedJob`),
    bounded snapshot retention; claim listing by kind; one shared item/block/recipe table

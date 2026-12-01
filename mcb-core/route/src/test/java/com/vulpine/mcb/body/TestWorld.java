@@ -37,6 +37,13 @@ final class TestWorld implements RouteGeometry.Reader {
         return put(water, x0, x1, y0, y1, z0, z1);
     }
 
+    /** A ladder in column (x, z), on its south wall. */
+    TestWorld ladder(int x, int y0, int y1, int z) {
+        var ladder = Map.<String, Object>of("block", "minecraft:ladder", "fluid", "minecraft:empty",
+                "collision_boxes", List.of(List.of(0.0, 0.0, 0.8125, 1.0, 1.0, 1.0)), "properties", Map.of("facing", "north"));
+        return put(ladder, x, x, y0, y1, z, z);
+    }
+
     private TestWorld put(Map<String, Object> facts, int x0, int x1, int y0, int y1, int z0, int z1) {
         for (int x = x0; x <= x1; x++) for (int y = y0; y <= y1; y++) for (int z = z0; z <= z1; z++)
             cells.put(List.of(x, y, z), facts);

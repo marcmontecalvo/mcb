@@ -38,7 +38,7 @@ class SiteTasksTest {
     }
 
     static SiteTasks.Result eval(SimWorld w, Map<String, Integer> stock) {
-        return site().evaluate(w, Set.of(), Set.of(), stock, 0);
+        return site().evaluate(w, Set.of(), Set.of(), Map.of(), stock, t -> false, 0);
     }
 
     static List<Cell> cells(SiteTasks.Result r, BuildTask.Kind kind) {
@@ -63,9 +63,37 @@ class SiteTasksTest {
         w.set(new Cell(2, 64, 2), "minecraft:air"); // a hole as well: it must wait for the tree
         SiteTasks.Result r = eval(w, Map.of(DIRT, 5));
         assertEquals(List.of(new Cell(-1, 65, 3), new Cell(-1, 66, 3), new Cell(-1, 67, 3), new Cell(-1, 68, 3)),
-            cells(r, BuildTask.Kind.BREAK), "every log of the tree, lowest first, and nothing else");
+            r.trees().getFirst().logsBottomUp(w), "every log of the tree");
+        assertEquals(1, r.trees().size());
+        assertTrue(cells(r, BuildTask.Kind.BREAK).isEmpty(), "its feller's, and there is nothing else to do");
         assertTrue(cells(r, BuildTask.Kind.PLACE).isEmpty());
         assertFalse(r.audit().ready());
+        // the low logs are gone: what hangs over the site still belongs to it
+        SiteTasks s = site();
+        s.evaluate(w, Set.of(), Set.of(), Map.of(), Map.of(DIRT, 5), t -> false, 0);
+        for (int y = 65; y <= 67; y++) w.set(new Cell(-1, y, 3), "minecraft:air");
+        assertEquals(1, s.evaluate(w, Set.of(), Set.of(), Map.of(), Map.of(DIRT, 5), t -> false, 0).trees().size());
+    }
+
+    @Test
+    void aTreeSomebodyGaveUpIsWorkLogByLogLowestFirst() {
+        SimWorld w = ground();
+        for (int y = 65; y <= 68; y++) w.set(new Cell(-1, y, 3), LOG);
+        SiteTasks.Result r = site().evaluate(w, Set.of(), Set.of(), Map.of(), Map.of(), t -> true, 0);
+        assertEquals(List.of(new Cell(-1, 65, 3), new Cell(-1, 66, 3), new Cell(-1, 67, 3), new Cell(-1, 68, 3)),
+            cells(r, BuildTask.Kind.BREAK));
+        assertEquals(1, r.trees().size(), "and still a tree for whoever did not try it");
+    }
+
+    @Test
+    void groundAwayFromTheTreesIsCutWhileTheyStand() {
+        SimWorld w = ground();
+        for (int y = 65; y <= 68; y++) w.set(new Cell(-1, y, -1), LOG);
+        w.set(new Cell(1, 65, 0), DIRT);
+        w.set(new Cell(3, 65, 3), DIRT);
+        assertEquals(List.of(new Cell(3, 65, 3)), cells(eval(w, Map.of()), BuildTask.Kind.BREAK), "a feller stands by the other");
+        for (int y = 65; y <= 68; y++) w.set(new Cell(-1, y, -1), "minecraft:air");
+        assertEquals(2, cells(eval(w, Map.of()), BuildTask.Kind.BREAK).size());
     }
 
     @Test
@@ -89,6 +117,16 @@ class SiteTasksTest {
         assertEquals(List.of(new Cell(1, 63, 3)), cells(r, BuildTask.Kind.PLACE), "the cell above waits for its support");
         w.set(new Cell(1, 63, 3), DIRT);
         assertEquals(List.of(new Cell(1, 64, 3)), cells(eval(w, Map.of(DIRT, 4)), BuildTask.Kind.PLACE));
+    }
+
+    @Test
+    void whatTheBodiesCarryGoesInBeforeAnythingIsFetched() {
+        SimWorld w = ground();
+        for (int x = -1; x <= 1; x++) for (int y = 63; y <= 64; y++) w.set(new Cell(x, y, 3), "minecraft:air");
+        Map<String, Integer> stock = Map.of(DIRT, 2, "minecraft:cobblestone", 20);
+        List<String> items = new ArrayList<>();
+        for (BuildTask t : site().evaluate(w, Set.of(), Set.of(), Map.of(DIRT, 2), stock, t -> false, 0).pool().tasks()) items.add(t.item());
+        assertEquals(List.of(DIRT, DIRT, "minecraft:cobblestone"), items, "two in hand, the third from the chest");
     }
 
     @Test
@@ -142,7 +180,7 @@ class SiteTasksTest {
         cells.put(new Cell(0, 65, 0), "minecraft:cobblestone");
         cells.put(new Cell(1, 65, 0), "minecraft:cobblestone");
         SiteTasks s = new SiteTasks(BuildRig.template(cells), 1, Set.of());
-        SiteTasks.Result r = s.evaluate(w, Set.of(), Set.of(), Map.of("minecraft:cobblestone", 2), 0);
+        SiteTasks.Result r = s.evaluate(w, Set.of(), Set.of(), Map.of(), Map.of("minecraft:cobblestone", 2), t -> false, 0);
         assertTrue(cells(r, BuildTask.Kind.PLACE).isEmpty(), "both cobblestones belong to the house");
     }
 
@@ -159,7 +197,7 @@ class SiteTasksTest {
     void aSetAsideCellKeepsTheSiteFromBeingReady() {
         SimWorld w = ground();
         w.set(new Cell(3, 65, 3), "minecraft:stone");
-        SiteTasks.Result r = site().evaluate(w, Set.of(new Cell(3, 65, 3)), Set.of(), Map.of(), 0);
+        SiteTasks.Result r = site().evaluate(w, Set.of(new Cell(3, 65, 3)), Set.of(), Map.of(), Map.of(), t -> false, 0);
         assertTrue(r.pool().tasks().isEmpty());
         assertEquals(SiteTasks.Stop.BLOCKED, r.audit().stop());
     }

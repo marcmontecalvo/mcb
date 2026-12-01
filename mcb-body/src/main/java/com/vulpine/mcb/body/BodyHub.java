@@ -82,6 +82,7 @@ public final class BodyHub implements AutoCloseable {
         var jobHub = new JobHub();
         this.walks = new Walks(this, jobHub.claims());
         jobHub.register(ScriptJob.KIND, ScriptJob::create);
+        jobHub.register(com.vulpine.mcb.core.build.BuildJob.KIND, new BuildJobs(() -> KnowledgeDump.blockTable(server)));
         // Walks is built first: the gather job reads its block table for reach checks.
         jobHub.register(GatherJob.KIND, GatherJob.factory(GamePack.vanilla(),
                 world -> new ReachWorld(world, LiveShapes.INSTANCE, walks.table()), TreeFelling.SINGLE_LOG));

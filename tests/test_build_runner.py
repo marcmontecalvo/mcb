@@ -1106,6 +1106,30 @@ def test_a_final_audit_waits_for_the_sensor_before_calling_a_built_house_blocked
     assert report.stop == "done"
 
 
+def test_a_door_upper_half_the_map_has_not_seen_is_looked_for_before_blocked():
+    # run 20261201T020401367420Z: the door was the last placement; vanilla set its
+    # upper half at once, but the settles only waited and never read the sensor
+    # again, so a stale map ended the build "blocked" with 83 of 84.
+    body, template = small_house_body()
+    unseen: dict = {}
+    place = body.place_block
+
+    def place_block(pos, state, item):
+        result = place(pos, state, item)
+        if result.ok and "_door[" in state and "half=lower" in state:
+            unseen[bp._add(pos, (0, 1, 0))] = AIR  # not sampled yet
+        return result
+
+    world = body.world
+    body.place_block = place_block
+    body.world = lambda x, y, z: unseen.get((x, y, z), world(x, y, z))
+    body.wait_ticks = lambda n: None  # waiting alone reads nothing
+    body.observe = unseen.clear  # a fresh sample shows the upper half
+    report = br.run_build(template, body, BLOCKS)
+    assert report.stop == "done", report.diff
+    assert not unseen
+
+
 def test_cleanup_may_open_doors_and_a_blocked_loop_still_repairs_them(
     monkeypatch,
 ):

@@ -17,6 +17,25 @@ import org.junit.jupiter.api.Test;
 
 /** The site phase end to end in the simulator, on a 3x3 plank floor over stone ground (site x,z -1..3). */
 class SiteJobTest {
+    @Test
+    void aWorkerMovesOutOfTheLastFillAndFindsFillerInAnUnopenedChest() {
+        SimWorld world = new SimWorld();
+        world.fill(Box.of(new Cell(-8, 63, -8), new Cell(8, 64, 8)), "minecraft:stone");
+        Cell hole = new Cell(0, 64, 0);
+        world.set(hole, "minecraft:air");
+        Cell chest = new Cell(-4, 65, -3);
+        world.putContainer(chest, "minecraft:barrel", Map.of("minecraft:dirt", 4));
+        SimBuild build = new SimBuild(world, BuildRig.template(Map.of(new Cell(0, 65, 0), "minecraft:oak_planks")),
+            BuildOptions.defaults().withUntil(BuildOptions.UNTIL_SITE), List.of(chest));
+        build.add("blocking", hole, Map.of());
+        build.add("helper", new Cell(3, 65, 1), Map.of());
+        build.start();
+
+        build.run(1000);
+
+        assertEquals("until_site", build.job.snapshot().get("stop"), String.valueOf(build.job.snapshot()));
+        assertEquals("minecraft:dirt", world.state(hole));
+    }
     static final String LOG = "minecraft:oak_log[axis=y]";
     static final String LEAVES = "minecraft:oak_leaves[distance=1,persistent=false,waterlogged=false]";
     static final Map<String, Integer> KIT = Map.of("minecraft:iron_axe", 1, "minecraft:iron_shovel", 1,
@@ -109,15 +128,55 @@ class SiteJobTest {
         for (int i = 0; i < r.edits().size(); i++) {
             String was = r.edits().get(i).was();
             if (was != null && was.contains("_log")) lastLog = i;
-            else firstOther = Math.min(firstOther, i);
+            else if (was == null || !was.contains("_leaves")) firstOther = Math.min(firstOther, i); // a leaf that hides a log is the feller's
         }
-        assertTrue(lastLog < firstOther, "every log before any other edit: " + r.edits());
+        assertTrue(lastLog < firstOther, "every log before any cut or fill: " + r.edits());
         // one tree is finished before the other is started
         int a = r.indexOf(new Cell(-1, 68, -1)), b = r.indexOf(new Cell(3, 65, 3));
         boolean aFirst = a < b;
         Cell[] first = aFirst ? new Cell[] {new Cell(-1, 65, -1), new Cell(-1, 68, -1)} : new Cell[] {new Cell(3, 65, 3), new Cell(3, 68, 3)};
         Cell[] second = aFirst ? new Cell[] {new Cell(3, 65, 3), new Cell(3, 68, 3)} : new Cell[] {new Cell(-1, 65, -1), new Cell(-1, 68, -1)};
         assertTrue(r.indexOf(first[1]) < r.indexOf(second[0]), "one tree whole before the next: " + r.edits());
+    }
+
+    /** One body, one tree: each body's logs are one tree's, all of them. */
+    @Test
+    void eachBodyFellsATreeOfItsOwn() {
+        SimWorld w = ground();
+        tree(w, -1, -1);
+        tree(w, 3, 3);
+        Map<Cell, String> by = new LinkedHashMap<>();
+        Map<Cell, String> house = new LinkedHashMap<>();
+        for (int x = 0; x <= 2; x++) for (int z = 0; z <= 2; z++) house.put(new Cell(x, 65, z), "minecraft:oak_planks");
+        SimBuild b = new SimBuild(w, BuildRig.template(house), BuildOptions.defaults().withUntil(BuildOptions.UNTIL_SITE), List.of());
+        b.add("b0", new Cell(-3, 65, -3), KIT);
+        b.add("b1", new Cell(5, 65, 5), KIT);
+        b.start();
+        b.run(job -> {
+            b.rig.claims.ofKind(Felling.TREE, b.job.now()).forEach((k, who) -> by.put(Cell.parse(k.value()), who));
+            return false;
+        }, 3000);
+        assertEquals("until_site", b.job.snapshot().get("stop"), String.valueOf(b.job.snapshot()));
+        assertEquals(Map.of(new Cell(-1, 65, -1), "b0", new Cell(3, 65, 3), "b1"), by);
+        for (int y = 65; y <= 68; y++) assertEquals("minecraft:air", w.state(new Cell(3, y, 3)));
+        assertEquals(0, b.rig.claims.ofKind(Felling.TREE, b.job.now()).size());
+    }
+
+    /** The body that cannot get to a tree leaves it to one that can, log by log through the pool or whole. */
+    @Test
+    void aTreeOneBodyCannotGetToIsAnothers() {
+        SimWorld w = ground();
+        tree(w, 3, 3);
+        w.fill(Box.of(new Cell(-8, 50, -12), new Cell(-6, 64, 16)), "minecraft:air"); // b0 is cut off from the site
+        Map<Cell, String> house = new LinkedHashMap<>();
+        for (int x = 0; x <= 2; x++) for (int z = 0; z <= 2; z++) house.put(new Cell(x, 65, z), "minecraft:oak_planks");
+        SimBuild b = new SimBuild(w, BuildRig.template(house), BuildOptions.defaults().withUntil(BuildOptions.UNTIL_SITE), List.of());
+        b.add("b0", new Cell(-10, 65, 1), KIT);
+        b.add("b1", new Cell(8, 65, 12), KIT);
+        b.start();
+        b.run(3000);
+        assertEquals("until_site", b.job.snapshot().get("stop"), String.valueOf(b.job.snapshot()));
+        for (int y = 65; y <= 68; y++) assertEquals("minecraft:air", w.state(new Cell(3, y, 3)));
     }
 
     @Test
@@ -159,6 +218,28 @@ class SiteJobTest {
         assertEquals(JobStatus.FAILED, r.job().status(), String.valueOf(r.job().snapshot()));
         assertEquals("site_blocked", r.job().snapshot().get("stop"));
         assertTrue(r.job().milestones().isEmpty());
+        assertTrue((int) r.job().snapshot().get("site_blocked_count") > 0, "the snapshot says which cells");
+        assertTrue(String.valueOf(r.job().snapshot().get("site_blocked")).contains("reason="), String.valueOf(r.job().snapshot()));
+    }
+
+    /** What keeps a body from a cell can be far from it: the cell is looked at again before the site is given up. */
+    @Test
+    void aCellSetAsideIsRaisedAgainWhenTheWorldChangedFarFromIt() {
+        SimWorld w = ground();
+        Cell target = new Cell(3, 65, 3);
+        w.set(target, "minecraft:stone");
+        w.fill(Box.of(new Cell(-5, 50, -12), new Cell(-3, 64, 16)), "minecraft:air"); // a chasm between the body and the site
+        Map<Cell, String> house = new LinkedHashMap<>();
+        for (int x = 0; x <= 2; x++) for (int z = 0; z <= 2; z++) house.put(new Cell(x, 65, z), "minecraft:oak_planks");
+        SimBuild b = new SimBuild(w, BuildRig.template(house), BuildOptions.defaults().withUntil(BuildOptions.UNTIL_SITE), List.of());
+        b.add("b0", new Cell(-7, 65, 1), KIT);
+        b.start();
+        b.run(30);
+        assertTrue(b.job.snapshot().get("deferred").toString().contains("no_stance"), String.valueOf(b.job.snapshot()));
+        for (int x = -5; x <= -3; x++) w.set(new Cell(x, 64, 1), "minecraft:stone"); // somebody bridges it
+        b.run(1000);
+        assertEquals("until_site", b.job.snapshot().get("stop"), String.valueOf(b.job.snapshot()));
+        assertEquals("minecraft:air", w.state(target));
     }
 
     @Test

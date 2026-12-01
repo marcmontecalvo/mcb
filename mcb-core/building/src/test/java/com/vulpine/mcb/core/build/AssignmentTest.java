@@ -1,0 +1,152 @@
+package com.vulpine.mcb.core.build;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.vulpine.mcb.core.build.Assignment.Due;
+import com.vulpine.mcb.core.build.Assignment.Want;
+import com.vulpine.mcb.core.world.Cell;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import org.junit.jupiter.api.Test;
+
+/** Every cell goes whole to one body, with all it costs: who pays, who fetches, who hands over. */
+class AssignmentTest {
+    private static final String POT = "pot", LILY = "lily", ORCHID = "orchid", PLANK = "plank";
+
+    private static Cell cell(int x) {
+        return new Cell(x, 65, 0);
+    }
+
+    private static List<Want> row(int n, String item) {
+        List<Want> out = new ArrayList<>();
+        for (int x = 0; x < n; x++) out.add(new Want(cell(x), Map.of(item, 1)));
+        return out;
+    }
+
+    /** Bodies in the given order, "a" first; a null map is a body with nothing. */
+    private static Map<String, Map<String, Integer>> purses(Object... idAndItems) {
+        Map<String, Map<String, Integer>> out = new LinkedHashMap<>();
+        for (int i = 0; i < idAndItems.length; i += 2) {
+            @SuppressWarnings("unchecked") Map<String, Integer> m = (Map<String, Integer>) idAndItems[i + 1];
+            out.put((String) idAndItems[i], m);
+        }
+        return out;
+    }
+
+    private static Function<Cell, String> owner(int aUpTo) {
+        return c -> c.x() < aUpTo ? "a" : "b";
+    }
+
+    private static Assignment of(List<Want> wants, Map<String, Map<String, Integer>> purses, Function<Cell, String> owner, Map<String, Integer> chests) {
+        return Assignment.of(wants, purses, owner, chests, false);
+    }
+
+    @Test
+    void ownersFetchTheirOwnCellsFromTheChests() {
+        Assignment a = of(row(10, PLANK), purses("a", Map.of(), "b", Map.of()), owner(5), Map.of(PLANK, 64));
+        assertEquals(new Due("a", Assignment.How.FETCH), a.due(cell(0)));
+        assertEquals(new Due("b", Assignment.How.FETCH), a.due(cell(9)));
+        assertEquals(Map.of(PLANK, 5), a.load("a", true, i -> true));
+        assertEquals(Map.of(PLANK, 5), a.load("b", true, i -> true));
+    }
+
+    @Test
+    void whatIsCarriedIsSpentFirstAndCountsInTheLoad() {
+        Assignment a = of(row(10, PLANK), purses("a", Map.of(PLANK, 3), "b", Map.of()), owner(5), Map.of(PLANK, 64));
+        assertEquals(new Due("a", Assignment.How.CARRIED), a.due(cell(2)));
+        assertEquals(new Due("a", Assignment.How.FETCH), a.due(cell(3)));
+        assertEquals(Map.of(PLANK, 5), a.load("a", true, i -> true), "totals to carry, not what is missing");
+    }
+
+    @Test
+    void aBodyThatCarriesAllItsCellsCostHasNoLoad() {
+        Assignment a = of(row(4, PLANK), purses("a", Map.of(PLANK, 4)), c -> "a", Map.of(PLANK, 64));
+        assertTrue(a.load("a", true, i -> true).isEmpty());
+        assertTrue(a.fetches("a").isEmpty());
+    }
+
+    @Test
+    void allBodiesTogetherNeverCarryMoreThanTheCellsUse() {
+        // a holds the whole bill: nothing is fetched although the chest is full; a places b's cells too
+        Assignment a = of(row(10, PLANK), purses("a", Map.of(PLANK, 10), "b", Map.of()), owner(5), Map.of(PLANK, 64));
+        assertTrue(a.fetches("b").isEmpty());
+        assertEquals(new Due("a", Assignment.How.CARRIED), a.due(cell(9)));
+        assertEquals(5, a.helping("a", "b").size());
+    }
+
+    @Test
+    void aLoadStopsAtWhatTheChestsHold() {
+        Assignment a = of(row(10, PLANK), purses("a", Map.of(), "b", Map.of()), owner(5), Map.of(PLANK, 7));
+        assertEquals(5, a.fetches("a").size());
+        assertEquals(2, a.fetches("b").size());
+        assertEquals(3, a.unpaid("b").size());
+    }
+
+    @Test
+    void anUnopenedChestMayHoldAnything() {
+        Assignment a = Assignment.of(row(10, PLANK), purses("a", Map.of(), "b", Map.of()), owner(5), Map.of(), true);
+        assertEquals(5, a.fetches("a").size());
+        assertEquals(5, a.fetches("b").size());
+    }
+
+    @Test
+    void aCellOfTwoItemsGoesWholeToOneBody() {
+        List<Want> pots = List.of(new Want(cell(0), Map.of(POT, 1, LILY, 1)), new Want(cell(9), Map.of(POT, 1, ORCHID, 1)));
+        Assignment a = of(pots, purses("a", Map.of(), "b", Map.of(), "c", Map.of()), owner(5), Map.of(POT, 2, LILY, 1, ORCHID, 1));
+        assertEquals(Map.of(POT, 1, LILY, 1), a.load("a", true, i -> true));
+        assertEquals(Map.of(POT, 1, ORCHID, 1), a.load("b", true, i -> true));
+        assertTrue(a.load("c", true, i -> true).isEmpty());
+    }
+
+    @Test
+    void halfACellThatCannotBeCompletedIsNeverFetched() {
+        List<Want> pots = List.of(new Want(cell(0), Map.of(POT, 1, LILY, 1)));
+        Assignment a = of(pots, purses("a", Map.of()), c -> "a", Map.of(POT, 1));
+        assertTrue(a.load("a", true, i -> true).isEmpty());
+        assertEquals(1, a.unpaid("a").size());
+    }
+
+    @Test
+    void itemsHeldApartGoToTheBodyWithMostOfTheCell() {
+        List<Want> pots = List.of(new Want(cell(0), Map.of(POT, 1, LILY, 1)), new Want(cell(9), Map.of(POT, 1, ORCHID, 1)));
+        Assignment a = of(pots, purses("a", Map.of(POT, 2), "b", Map.of(LILY, 1, ORCHID, 1)), owner(5), Map.of());
+        assertEquals(new Due("a", Assignment.How.HANDOVER), a.due(cell(0)), "a tie goes to the owner");
+        assertEquals(new Due("b", Assignment.How.HANDOVER), a.due(cell(9)));
+        assertEquals(Map.of(LILY, 1), a.gives("b"));
+        assertEquals(Map.of(POT, 1), a.gives("a"));
+    }
+
+    @Test
+    void aCellPaidPartlyFromAPurseAndPartlyFromAChestGoesToTheBodyWithThePurse() {
+        List<Want> pots = List.of(new Want(cell(9), Map.of(POT, 1, ORCHID, 1)));
+        Assignment a = of(pots, purses("a", Map.of(POT, 1), "b", Map.of()), owner(5), Map.of(ORCHID, 1));
+        assertEquals(new Due("a", Assignment.How.FETCH), a.due(cell(9)));
+        assertEquals(Map.of(POT, 1, ORCHID, 1), a.load("a", true, i -> true));
+    }
+
+    @Test
+    void aLoadTakesCellsInOrderWhileTheyFit() {
+        List<Want> wants = new ArrayList<>(row(3, PLANK));
+        wants.add(new Want(cell(3), Map.of(POT, 1)));
+        wants.add(new Want(cell(4), Map.of(PLANK, 1)));
+        Assignment a = of(wants, purses("a", Map.of()), c -> "a", Map.of(PLANK, 64, POT, 1));
+        assertEquals(Map.of(PLANK, 4), a.load("a", true, m -> m.size() <= 1), "the pot does not fit; the cells after it still do");
+    }
+
+    @Test
+    void whatNobodyOwnsGoesToWhoeverCarriesIt() {
+        Assignment a = of(row(2, PLANK), purses("a", Map.of(), "b", Map.of(PLANK, 2)), c -> null, Map.of());
+        assertEquals(new Due("b", Assignment.How.CARRIED), a.due(cell(0)));
+    }
+
+    @Test
+    void aCellWhoseItemsAreNowhereStaysUnpaid() {
+        Assignment a = of(row(1, PLANK), purses("a", Map.of()), c -> "a", Map.of());
+        assertEquals(null, a.due(cell(0)));
+        assertEquals(List.of(cell(0)), a.unpaid("a").stream().map(Want::cell).toList());
+    }
+}

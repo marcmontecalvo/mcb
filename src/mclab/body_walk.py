@@ -115,8 +115,8 @@ def cells_around(
     now first, then the nearest to the body, so a caller who knows the height gives
     a narrow band.
 
-    Interim radius goal: base has no radius goal yet (planned), so a radius is this
-    list of cells."""
+    For a walk that must keep out of ``avoid``; one that need not sends a ``near``
+    goal, which is one plan instead of one per cell."""
     cx, cy, cz = (int(v) for v in centre)
     r = math.ceil(radius)
     columns = sorted(

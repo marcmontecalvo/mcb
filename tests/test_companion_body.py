@@ -434,25 +434,28 @@ def test_a_failed_walk_is_a_failed_stance(monkeypatch):
 
 
 def test_walk_to_stands_within_the_radius_of_the_cell(monkeypatch):
+    # One region, one plan. As a list of cells the navigator planned each in turn:
+    # 29 capped searches, 191 s of standing (run 20261201T013615057221Z, plan:210-238).
     b, log = walking(monkeypatch)
 
-    def around(pos, radius, band):
+    def around(pos, radius):
         x, y, z = pos
-        centre = (x, b._stand_y(x, y, z), z)
-        cells = body_walk.cells_around(centre, radius, band=band)
-        return jobs_client.stand_on(*cells)
+        return jobs_client.near((x, b._stand_y(x, y, z), z), radius, height=1)
 
     assert b.walk_to((3, 0, 3), 2.0) is True
-    assert log.goal == around((3, 0, 3), 2.0, 1)
+    assert log.goal == around((3, 0, 3), 2.0)
     b.walk_to((3, 0, 3))
-    assert log.goal == around((3, 0, 3), 1.5, 1)
+    assert log.goal == around((3, 0, 3), 1.5)
     # under a block of radius: the one cell named, at its standing height
     b.walk_to((3, 0, 3), 0.5)
     assert log.goal == jobs_client.stand_on((3, b._stand_y(3, 0, 3), 3))
     # a far walk is the same one goto
     assert b.walk_far((50, 0, 50), 3.0) is True
-    assert log.goal == around((50, 0, 50), 3.0, 1)
+    assert log.goal == around((50, 0, 50), 3.0)
     assert len(log.calls) == 4
+    # no wider than the body's own limit
+    assert b.walk_to((3, 0, 3), 50.0) is True
+    assert log.goal == around((3, 0, 3), jobs_client.MAX_NEAR_RADIUS)
 
 
 def test_dig_to_walks_to_the_cell_digging_is_always_on(monkeypatch):

@@ -803,8 +803,15 @@ class _Exec:
             if known and places is not None:  # remember the nearest finds
                 finds = sorted(known, key=lambda p: _dist(p, here))[:SCAN_BATCH]
                 places.note_sightings(t.item, finds)
-            elif places is not None and (
-                seen := places.nearest_sighting(t.item, here, tried_sights)
+            elif (
+                places is not None
+                and (
+                    seen := places.nearest_sighting(t.item, near or here, tried_sights)
+                )
+                # kept near a place (a smelt's idle work): the sightings are too, and
+                # one further off stays stored for a gather that may go there (run
+                # 20261201T013615057221Z climbed 30 for one while its smelt ran out)
+                and (near is None or _dist(seen, near) <= radius)
             ):
                 # a stored sighting beats exploring; it is forgotten once visited,
                 # so a block that is gone does not draw the bot back
