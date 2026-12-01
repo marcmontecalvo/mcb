@@ -459,7 +459,7 @@ server tick count, for job and direct observations alike.
 - **`GET /crews`**: `{schema_version, launch_id, crews:[{crew, dimension, containers:[{cell:"x,y,z", contents:{},
   seen_by, seen_tick}], members:{<body>:{item:count}}, reservations:[{body, cell, item, count, expires}]}]}`, one
   entry per crew and dimension with a stock or members. Published on the server thread like `/jobs`.
-- **Saved** in the world folder as `mcb-crews.json` (`{crews:{<crew>:{<dimension>:[{cell, contents, seen_by}]}}}`;
+- **Saved** in the world folder as `mcb-crews.json` (`{crews:{<crew>:{<dimension>:[{cell, contents, seen_by, single?, other?}]}}}`;
   seen containers only) after every world save and when the server stops, written to `mcb-crews.json.tmp` and then
   moved. Loaded when the server starts (a loaded container has `seen_tick` 0). An unreadable file is moved to
   `mcb-crews.json.broken` and logged; the server starts with empty crews.

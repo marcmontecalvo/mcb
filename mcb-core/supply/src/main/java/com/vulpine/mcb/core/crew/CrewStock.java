@@ -34,10 +34,12 @@ public final class CrewStock {
     private static final Comparator<Reservation> ORDER = Comparator
         .comparing(Reservation::body).thenComparing(Reservation::cell).thenComparing(Reservation::item);
 
-    private final WorldView world;
+    private WorldView world;
     private final Map<Cell, Container> containers = new TreeMap<>();
     /** Keys whose record was last seen while the block was a single container: a chest joined to it later is half seen. */
     private final Set<Cell> singles = new TreeSet<>();
+    /** Both ways, for each double chest kept: its smaller half to its larger, and back. Lets a broken half be found. */
+    private final Map<Cell, Cell> halves = new TreeMap<>();
     private final List<Reservation> reservations = new ArrayList<>();
 
     /** {@code world} null: nothing is pruned and no chest is seen joined (slots are a single chest's). */
@@ -46,6 +48,11 @@ public final class CrewStock {
     }
 
     public WorldView world() { return world; }
+
+    /** A stock made without a world takes the one its dimension has now; one that has a world keeps it. */
+    void adopt(WorldView found) {
+        if (world == null) world = found;
+    }
 
     /** The cell the container at {@code c} is kept under: the smaller half of a double chest, else {@code c}. */
     public Cell key(Cell c) {
@@ -75,11 +82,34 @@ public final class CrewStock {
         containers.put(k, new Container(k, positive(contents), tick, by));
         if (other.isEmpty() && single(c)) singles.add(k);
         else singles.remove(k);
+        other.ifPresent(o -> mate(k, k.equals(c) ? o : c));
     }
 
-    /** A container from a saved memory: known, but seen so long ago that anyone relying on it looks again. */
-    public void restore(Cell c, Map<String, Integer> contents, String by) {
+    /**
+     * A container from a saved memory: known, but seen so long ago that anyone relying on it looks again.
+     * {@code single}: it was seen as a single chest. {@code other}: the larger half it was kept with, if a double.
+     */
+    public void restore(Cell c, Map<String, Integer> contents, String by, boolean single, Cell other) {
         observe(c, contents, 0, by);
+        Cell k = key(c);
+        if (single) singles.add(k);
+        else singles.remove(k);
+        if (other != null && !halves.containsKey(k)) mate(k, other);
+    }
+
+    /** Whether the record kept under {@code key} was last seen while the block was a single container. */
+    public boolean seenSingle(Cell key) {
+        return singles.contains(key);
+    }
+
+    /** The larger half the record kept under {@code key} stands for, when it is a double chest. */
+    public Optional<Cell> otherOf(Cell key) {
+        return Optional.ofNullable(halves.get(key)).filter(o -> o.compareTo(key) > 0);
+    }
+
+    private void mate(Cell small, Cell large) {
+        halves.put(small, large);
+        halves.put(large, small);
     }
 
     /** The container at {@code c} is gone: what either half of a double chest said goes with it. */
@@ -92,6 +122,7 @@ public final class CrewStock {
     void clearContainers() {
         containers.clear();
         singles.clear();
+        halves.clear();
     }
 
     /** The container at {@code c}, either half of a double chest; only that cell and its other half are checked live. */
@@ -138,6 +169,8 @@ public final class CrewStock {
             String state = world.state(c);
             if (state == null) continue; // unloaded: kept as it is
             int slots = BoxSlots.of(state);
+            Cell mate = halves.get(c);
+            if (mate != null && split(c, mate)) continue;
             if (slots == 0) drop(c);
             else if (slots == 2 * BoxSlots.SINGLE) otherHalf(c).ifPresent(o -> join(c, o));
         }
@@ -145,6 +178,8 @@ public final class CrewStock {
 
     /** Drops the container kept under {@code c} if its live block is loaded and is no longer a container. */
     private void settle(Cell c) {
+        Cell mate = halves.get(c);
+        if (mate != null && split(c, mate)) return;
         if (containers.containsKey(c) && gone(c)) drop(c);
     }
 
@@ -158,10 +193,39 @@ public final class CrewStock {
         Cell other = k.equals(a) ? b : a;
         Container half = containers.remove(other);
         singles.remove(other);
+        mate(k, other);
         boolean keptSingle = singles.remove(k);
         if (half == null && !keptSingle) return;
         Container kept = containers.get(k);
         containers.put(k, both(k, kept, half));
+    }
+
+    /**
+     * The double chest kept under the smaller of {@code a} and {@code b} no longer is one, both halves loaded: each
+     * half still standing is a single chest of its own. What it holds is certain only when the double was known
+     * empty; otherwise it is unopened until seen again, as the record has no slots to say which half held what.
+     * Returns whether it was split.
+     */
+    private boolean split(Cell a, Cell b) {
+        if (world == null) return false;
+        Cell k = a.compareTo(b) <= 0 ? a : b;
+        Cell m = k.equals(a) ? b : a;
+        if (world.state(k) == null || world.state(m) == null) return false;
+        if (otherHalf(k).filter(m::equals).isPresent()) return false;
+        halves.remove(k);
+        halves.remove(m);
+        Container was = containers.remove(k);
+        singles.remove(k);
+        if (was == null) return true;
+        boolean empty = was.known() && was.contents().isEmpty();
+        for (Cell half : List.of(k, m)) {
+            if (BoxSlots.of(world.state(half)) != BoxSlots.SINGLE) continue;
+            containers.put(half, empty
+                ? new Container(half, Map.of(), was.seenTick(), was.seenBy())
+                : new Container(half, Map.of(), -1, null));
+            if (empty) singles.add(half);
+        }
+        return true;
     }
 
     private static Container both(Cell k, Container kept, Container half) {
@@ -175,6 +239,8 @@ public final class CrewStock {
     private void drop(Cell c) {
         containers.remove(c);
         singles.remove(c);
+        Cell mate = halves.remove(c);
+        if (mate != null) halves.remove(mate);
     }
 
     private boolean gone(Cell c) {

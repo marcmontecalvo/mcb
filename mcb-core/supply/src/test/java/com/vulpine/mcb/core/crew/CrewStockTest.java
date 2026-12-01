@@ -252,11 +252,85 @@ class CrewStockTest {
 
     @Test
     void restoreLoadsAKnownContainerUnderItsKey() {
-        stock.restore(R, map(LOG, 2, PLANKS, 0), "ann");
+        stock.restore(R, map(LOG, 2, PLANKS, 0), "ann", false, null);
         Container c = stock.container(L).orElseThrow();
         assertEquals(map(LOG, 2), c.contents());
         assertEquals(0, c.seenTick());
         assertTrue(c.known());
         assertEquals("ann", c.seenBy());
+    }
+
+    private static void breakHalf(MemoryWorld w, Cell gone, Cell left) {
+        w.set(gone, "minecraft:air").set(left, "minecraft:chest[facing=north,type=single]");
+    }
+
+    @Test
+    void theLargerHalfStaysKnownAsASingleChestWhenTheSmallerIsBroken() {
+        stock.observe(R, map(PLANKS, 40), 3, "ann");
+        breakHalf(world, L, R);
+        Container half = stock.container(R).orElseThrow();
+        assertEquals(R, half.cell());
+        assertFalse(half.known(), "which of the 40 planks were in this half is not known");
+        assertTrue(half.contents().isEmpty());
+        assertEquals(R, stock.key(R));
+        assertEquals(27, stock.slots(R));
+        assertTrue(stock.container(L).isEmpty());
+        assertEquals(List.of(new Container(R, Map.of(), -1, null)), stock.containers());
+        stock.observe(R, map(LOG, 2), 9, "bob");
+        assertEquals(List.of(new Container(R, map(LOG, 2), 9, "bob")), stock.containers());
+    }
+
+    @Test
+    void anEmptyDoubleLeavesItsSurvivingHalfKnownEmpty() {
+        stock.observe(L, map(), 3, "ann");
+        breakHalf(world, L, R);
+        assertEquals(List.of(new Container(R, Map.of(), 3, "ann")), stock.containers());
+        // A chest joined to it later is half seen, as for any chest seen single.
+        var again = new CrewStock(world);
+        again.observe(R, map(), 4, "ann");
+        breakHalf(world, L, R);
+        again.containers();
+        world.set(L, "minecraft:chest[facing=north,type=left]").set(R, "minecraft:chest[facing=north,type=right]");
+        assertFalse(again.container(L).orElseThrow().known());
+    }
+
+    @Test
+    void theSmallerHalfStaysKnownWhenTheLargerIsBroken() {
+        stock.observe(L, map(PLANKS, 40), 3, "ann");
+        breakHalf(world, R, L);
+        assertEquals(List.of(new Container(L, Map.of(), -1, null)), stock.containers());
+        var empty = new CrewStock(world);
+        world.set(L, "minecraft:chest[facing=north,type=left]").set(R, "minecraft:chest[facing=north,type=right]");
+        empty.observe(L, map(), 5, "ann");
+        breakHalf(world, R, L);
+        assertEquals(new Container(L, Map.of(), 5, "ann"), empty.container(L).orElseThrow());
+    }
+
+    @Test
+    void aDoubleWithAnUnloadedHalfIsKeptAsItIs() {
+        stock.observe(L, map(PLANKS, 40), 3, "ann");
+        world.unload(R);
+        assertEquals(List.of(new Container(L, map(PLANKS, 40), 3, "ann")), stock.containers());
+        assertEquals(40, stock.container(L).orElseThrow().contents().get(PLANKS));
+    }
+
+    @Test
+    void aDoubleWhoseHalfIsBrokenAndReplacedByNothingLeavesNothing() {
+        stock.observe(L, map(PLANKS, 40), 3, "ann");
+        world.set(L, "minecraft:air").set(R, "minecraft:air");
+        assertTrue(stock.containers().isEmpty());
+        assertTrue(stock.container(R).isEmpty());
+    }
+
+    @Test
+    void aWorldAdoptedLaterPrunesAndJoins() {
+        var blind = new CrewStock(null);
+        blind.observe(A, map(PLANKS, 1), 1, "a");
+        blind.adopt(world);
+        assertEquals(world, blind.world());
+        world.set(A, "minecraft:air");
+        assertTrue(blind.containers().isEmpty());
+        blind.adopt(new MemoryWorld());
+        assertEquals(world, blind.world(), "a stock that has a world keeps it");
     }
 }

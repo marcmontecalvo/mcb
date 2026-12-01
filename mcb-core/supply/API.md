@@ -10,10 +10,13 @@ What a crew of bodies knows of its chests outlives any one job (docs/CREW_MEMORY
   `slots`, `stored`, `available(cell, item, forBody, tick)`, reservations (`RESERVE_TTL` 600: `reserve`, `renew`,
   `release`, `releaseAll`, `reservations(tick)`). A double chest is one container keyed by `key(cell)`, its smaller
   half; either half's cell finds it. A cell whose live block is no longer a chest/barrel/shulker box is forgotten on read.
+  When one half of a double is broken, the half still standing is a single chest of its own: known empty if the
+  double was known empty, otherwise unopened (a record holds totals, not slots).
 - `Crews(dimension -> WorldView)`: `DEFAULT` = "all". `assign(body, crew)`, `crewOf`, `attach(body, dimension)`,
   `detach`, `dimensionOf`, `stockOf(body)`, `members(crew, dimension)`, `stock(crew, dimension)` (one object per
-  pair, made on first use), `snapshot(tick)`; `save()` / `load(map)` keep only seen containers (`seen_by` kept,
-  loaded `seenTick` 0) and load refills the same stock objects. Leaving a stock (detach, dimension change,
+  pair, made on first use; one made without a world, for a dimension the server lacks, takes the world once the
+  dimension has one), `snapshot(tick)`; `save()` / `load(map)` keep only seen containers (`seen_by` kept, `single`
+  = seen as a single chest, `other` = larger half of a double; loaded `seenTick` 0) and load refills the same stock objects. Leaving a stock (detach, dimension change,
   `assign`) releases the body's reservations there.
 - `CrewStocks { CrewStock of(JobRequest, JobContext) }`: how a job factory gets its crew's stock; `own()` = a
   fresh stock per job (tests and standalone use).

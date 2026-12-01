@@ -93,10 +93,13 @@ public final class Crews {
     /**
      * Made on first use; everyone asking for the same crew and dimension gets the same object. A dimension the
      * server does not have (its world refused with {@link IllegalArgumentException}, as a saved memory may name
-     * one a mod no longer adds) gets a stock without a world: what was seen there is kept, and saved again.
+     * one a mod no longer adds) gets a stock without a world: what was seen there is kept, and saved again. Such a
+     * stock takes the world as soon as its dimension has one, and stays the same object.
      */
     public CrewStock stock(String crew, String dimension) {
-        return stocks.computeIfAbsent(new Place(crew, dimension), p -> new CrewStock(world(dimension)));
+        CrewStock stock = stocks.computeIfAbsent(new Place(crew, dimension), p -> new CrewStock(world(dimension)));
+        if (stock.world() == null) stock.adopt(world(dimension));
+        return stock;
     }
 
     private WorldView world(String dimension) {
@@ -149,7 +152,8 @@ public final class Crews {
     // ---- saving ----
 
     /**
-     * {@code {crews: {crew: {dimension: [{cell, contents, seen_by}]}}}}: the containers that were seen. Unseen
+     * {@code {crews: {crew: {dimension: [{cell, contents, seen_by, single?, other?}]}}}}: the containers that
+     * were seen; {@code single}: seen as a single chest, {@code other}: the larger half of a double. Unseen
      * ones, reservations and bodies are not kept.
      */
     public Map<String, Object> save() {
@@ -162,6 +166,8 @@ public final class Crews {
                 box.put("cell", c.cell().text());
                 box.put("contents", new TreeMap<>(c.contents()));
                 box.put("seen_by", c.seenBy());
+                if (stock.seenSingle(c.cell())) box.put("single", true);
+                stock.otherOf(c.cell()).ifPresent(o -> box.put("other", o.text()));
                 boxes.add(box);
             }
             if (boxes.isEmpty()) return;
@@ -192,25 +198,31 @@ public final class Crews {
         stocks.values().forEach(CrewStock::clearContainers);
         read.forEach((p, boxes) -> {
             CrewStock stock = stock(p.crew(), p.dimension());
-            boxes.forEach(b -> stock.restore(b.cell(), b.contents(), b.seenBy()));
+            boxes.forEach(b -> stock.restore(b.cell(), b.contents(), b.seenBy(), b.single(), b.other()));
         });
     }
 
-    private record Loaded(Cell cell, Map<String, Integer> contents, String seenBy) {
+    private record Loaded(Cell cell, Map<String, Integer> contents, String seenBy, boolean single, Cell other) {
         static Loaded of(Map<String, ?> m) {
-            Cell cell;
-            try {
-                cell = Cell.parse(String.valueOf(m.get("cell")));
-            } catch (RuntimeException e) {
-                throw new IllegalArgumentException("bad cell: " + m.get("cell"), e);
-            }
+            Cell cell = cell(m.get("cell"));
             Map<String, Integer> contents = new TreeMap<>();
             for (var e : asMap(m.get("contents"), "contents").entrySet()) {
                 if (!(e.getValue() instanceof Number n)) throw new IllegalArgumentException("bad count for " + e.getKey());
                 contents.put(e.getKey(), n.intValue());
             }
             Object by = m.get("seen_by");
-            return new Loaded(cell, contents, by == null ? null : by.toString());
+            if (m.get("single") != null && !(m.get("single") instanceof Boolean)) throw new IllegalArgumentException("bad single");
+            Object other = m.get("other");
+            return new Loaded(cell, contents, by == null ? null : by.toString(), Boolean.TRUE.equals(m.get("single")),
+                other == null ? null : cell(other));
+        }
+
+        private static Cell cell(Object text) {
+            try {
+                return Cell.parse(String.valueOf(text));
+            } catch (RuntimeException e) {
+                throw new IllegalArgumentException("bad cell: " + text, e);
+            }
         }
     }
 

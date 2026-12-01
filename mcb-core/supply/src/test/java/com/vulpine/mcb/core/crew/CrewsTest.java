@@ -197,4 +197,55 @@ class CrewsTest {
             "expires", 7 + CrewStock.RESERVE_TTL)), all.get("reservations"));
         assertEquals("red", snap.get(1).get("crew"));
     }
+
+    @Test
+    void seenAsASingleChestAndTheOtherHalfSurviveASaveAndLoad() {
+        Cell l = new Cell(10, 64, 0);
+        Cell r = new Cell(11, 64, 0);
+        var overworld = worlds.get(OVERWORLD);
+        overworld.set(l, "minecraft:chest[facing=north,type=single]").set(r, "minecraft:chest[facing=north,type=single]");
+        crews.stock("all", OVERWORLD).observe(l, map(PLANKS, 3), 5, "ann");
+        crews.stock("all", OVERWORLD).observe(new Cell(20, 64, 0), map(PLANKS, 1), 5, "ann");
+        overworld.set(new Cell(20, 64, 0), "minecraft:chest[facing=north,type=left]")
+            .set(new Cell(21, 64, 0), "minecraft:chest[facing=north,type=right]");
+        crews.stock("all", OVERWORLD).observe(new Cell(20, 64, 0), map(PLANKS, 7), 6, "ann");
+        Map<String, Object> saved = crews.save();
+
+        // The two singles joined while the server was down: the record seen as a single is half a look.
+        overworld.set(l, "minecraft:chest[facing=north,type=left]").set(r, "minecraft:chest[facing=north,type=right]");
+        var again = new Crews(worlds::get);
+        again.load(saved);
+        assertTrue(!again.stock("all", OVERWORLD).container(l).orElseThrow().known());
+        assertEquals(7, again.stock("all", OVERWORLD).container(new Cell(20, 64, 0)).orElseThrow().contents().get(PLANKS));
+
+        // A double whose smaller half was broken while the server was down keeps its other half.
+        var broken = new Crews(worlds::get);
+        broken.load(saved);
+        overworld.set(new Cell(20, 64, 0), "minecraft:air").set(new Cell(21, 64, 0), "minecraft:chest[facing=north,type=single]");
+        var kept = broken.stock("all", OVERWORLD).container(new Cell(21, 64, 0)).orElseThrow();
+        assertEquals(new Cell(21, 64, 0), kept.cell());
+        assertTrue(!kept.known());
+    }
+
+    @Test
+    void aStockMadeWithoutAWorldTakesTheDimensionsWorldWhenItIsKnown() {
+        crews.stock("all", OVERWORLD).observe(A, map(PLANKS, 5), 100, "ann");
+        crews.stock("all", "mod:back").observe(A, map(PLANKS, 2), 100, "ann");
+        Map<String, Object> saved = crews.save();
+
+        var late = new HashMap<String, MemoryWorld>(worlds);
+        var again = new Crews(dimension -> {
+            if (!late.containsKey(dimension)) throw new IllegalArgumentException("unknown_dimension: " + dimension);
+            return late.get(dimension);
+        });
+        again.load(saved);
+        CrewStock stock = again.stock("all", "mod:back");
+        assertEquals(null, stock.world());
+        var back = new MemoryWorld().set(A, "minecraft:chest");
+        late.put("mod:back", back);
+        assertSame(stock, again.stock("all", "mod:back"), "the same object, as a job may hold it");
+        assertSame(back, stock.world());
+        back.set(A, "minecraft:air");
+        assertTrue(stock.containers().isEmpty(), "what it knows is judged by the world now");
+    }
 }
