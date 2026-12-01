@@ -18,6 +18,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.function.Predicate;
 
 /**
  * What a worker does when nothing is doable from where it stands: walk to the spot that reaches the
@@ -46,9 +48,11 @@ final class Scout {
     static final int MIN_PART = 4;
 
     /** What to do next. */
-    sealed interface Move permits Walk, Load, Store, Survey, Idle, Planned {}
+    sealed interface Move permits Walk, Edit, Load, Store, Survey, Idle, Planned {}
 
     record Walk(Zone zone, WorkReach.Spot spot, List<BuildTask> covers) implements Move {}
+
+    record Edit(BuildTask task) implements Move {}
 
     record Load(Zone zone, Map<String, Integer> want) implements Move {}
 
@@ -67,13 +71,15 @@ final class Scout {
     /**
      * @param own       the zone the worker holds, or null
      * @param assignment the cells and material loads reserved for each body
+     * @param local     the best of some tasks doable from where the body stands, or null
      */
     static Move next(Crew crew, Crew.Work work, List<BuildTask> open, Body body, Zone own,
-                     Assignment assignment, long tick) {
+                     Assignment assignment, Function<List<BuildTask>, BuildTask> local, long tick) {
         String self = body.id();
         Cell feet = body.pose().cell();
         Inventory inv = body.inventory();
-        Walk clear = vacate(crew, work, self, feet, tick);
+        Egress egress = new Egress(crew);
+        Walk clear = vacate(crew, work, egress, self, feet, tick);
         if (clear != null) return clear;
         Map<Zone, List<BuildTask>> ready = new HashMap<>();
         for (BuildTask t : open) ready.computeIfAbsent(crew.zoneOf(t), z -> new ArrayList<>()).add(t);
@@ -90,18 +96,19 @@ final class Scout {
         int members = Math.max(1, crew.members().size());
         int part = Math.max(MIN_PART, (open.size() + members - 1) / members);
         int searches = 0;
-        if (!crew.supplies.waitsForChest(self, tick)) {
+        Search look = new Search(crew, egress, self, feet, part, tick);
+        if (!look.marooned && !crew.supplies.waitsForChest(self, tick)) {
             Load stock = planLoad(crew, self, inv, tick);
             if (stock != null && crew.supplies.canAsk(self, stock.want())) return stock;
         }
-        Map<String, Integer> give = crew.supplies.gift(body, assignment, false);
+        Map<String, Integer> give = look.marooned ? Map.of() : crew.supplies.gift(body, assignment, false);
         if (!give.isEmpty()) return new Store(give);
         for (Zone z : ranked) {
             List<BuildTask> mine = ready.getOrDefault(z, List.of()).stream()
                 .filter(t -> LocalOrder.affordable(t, inv) && crew.supplies.mine(assignment, t, self)).toList();
             if (searches < SEARCHES && mine.stream().anyMatch(t -> !t.reachOnly())) {
                 searches++;
-                Walk w = spot(crew, work, mine, z, self, feet, part, tick);
+                Walk w = spot(work, mine, z, look);
                 if (w != null) return w;
             }
         }
@@ -116,9 +123,20 @@ final class Scout {
             List<BuildTask> spare = ready.getOrDefault(z, List.of()).stream()
                 .filter(t -> LocalOrder.affordable(t, inv) && crew.supplies.canHelp(assignment, t, self)).toList();
             if (spare.stream().noneMatch(t -> !t.reachOnly())) continue;
-            Walk w = spot(crew, work, spare, z, self, feet, part, tick);
+            Walk w = spot(work, spare, z, look);
             if (w != null) return w;
         }
+        for (Zone z : ranked) {
+            List<BuildTask> trade = ready.getOrDefault(z, List.of()).stream()
+                .filter(t -> LocalOrder.affordable(t, inv) && crew.supplies.canTrade(assignment, t, body)).toList();
+            BuildTask here = local.apply(trade);
+            if (here != null) return new Edit(here);
+            if (trade.stream().noneMatch(t -> !t.reachOnly())) continue;
+            Walk w = spot(work, trade, z, look);
+            if (w != null) return w;
+        }
+        Move entry = enter(look, inv);
+        if (entry != null) return entry;
         Move tower = scaffold(crew, self, feet, inv, tick);
         if (tower != null) return tower;
         give = crew.supplies.gift(body, assignment, true);
@@ -132,10 +150,13 @@ final class Scout {
         return new Idle(why);
     }
 
-    private static Walk vacate(Crew crew, Crew.Work work, String self, Cell feet, long tick) {
+    private static Walk vacate(Crew crew, Crew.Work work, Egress egress, String self, Cell feet, long tick) {
         if (!placementAt(crew, work, feet) && !placementAt(crew, work, feet.offset(0, 1, 0))) return null;
-        List<Cell> route = crew.reach().wayOut(feet, crew.taken(self, tick), c ->
-            !placementAt(crew, work, c) && !placementAt(crew, work, c.offset(0, 1, 0)));
+        Predicate<Cell> free = c -> !placementAt(crew, work, c) && !placementAt(crew, work, c.offset(0, 1, 0));
+        Set<Cell> taken = crew.taken(self, tick);
+        List<Cell> route = crew.phase() == Phase.SITE ? null
+            : crew.reach().wayOut(feet, taken, c -> free.test(c) && egress.out(c)); // not into a place it could not leave
+        if (route == null) route = crew.reach().wayOut(feet, taken, free);
         if (route == null || route.size() < 2) return null;
         Cell stand = route.getLast();
         return new Walk(Zones.zoneOf(crew.board.template(), stand), new WorkReach.Spot(stand, route.size() - 1, List.of()), List.of());
@@ -195,17 +216,51 @@ final class Scout {
         return crew.claims().heldByOther(ClaimKey.zone(z.text()), self, tick);
     }
 
+    /** One body's decision: what every spot search of it has in common, and what it came across. */
+    private static final class Search {
+        final Crew crew;
+        final String self;
+        final Cell feet;
+        final int part;
+        final long tick;
+        final Egress egress;
+        /** The body stands where it cannot walk out of: what it does not reach says nothing about the others. */
+        final boolean marooned;
+        /** The best walk found to a stand it could not walk out of again. */
+        Walk trap;
+        double trapScore;
+
+        Search(Crew crew, Egress egress, String self, Cell feet, int part, long tick) {
+            this.crew = crew;
+            this.self = self;
+            this.feet = feet;
+            this.part = part;
+            this.tick = tick;
+            this.egress = egress;
+            marooned = crew.phase() != Phase.SITE && !egress.out(feet);
+        }
+
+        /** The body can leave the stand again (or is already somewhere it cannot leave, and may as well work there). */
+        boolean leaves(Cell stand) {
+            return marooned || crew.phase() == Phase.SITE || egress.out(stand);
+        }
+    }
+
+    private record Ranked(Walk walk, double score) {}
+
     /**
-     * The best standing spot for {@code tasks} of zone {@code z}, or null. With a complete search, a
-     * task of the layer that no spot reaches is set aside as {@code no_stance} (see {@link #unreached}).
+     * The best standing spot for {@code tasks} of zone {@code z} that the body can leave again, or null.
+     * With a complete search, a task of the layer that no spot reaches is set aside as {@code no_stance}
+     * (see {@link #unreached}).
      */
-    static Walk spot(Crew crew, Crew.Work work, List<BuildTask> tasks, Zone z, String self, Cell feet, int part,
-                     long tick) {
+    private static Walk spot(Crew.Work work, List<BuildTask> tasks, Zone z, Search look) {
+        Crew crew = look.crew;
+        String self = look.self;
+        Cell feet = look.feet;
+        long tick = look.tick;
         WorkReach.Spots found = crew.reach().spots(feet, tasks, crew.taken(self, tick));
         Set<Cell> reached = new HashSet<>();
-        WorkReach.Spot best = null;
-        List<BuildTask> bestCovers = List.of();
-        double bestScore = 0;
+        List<Ranked> ranked = new ArrayList<>();
         for (WorkReach.Spot s : found.spots()) {
             for (BuildTask t : s.covers()) reached.add(t.cell());
             if (s.stand().equals(feet)) continue; // nothing here was doable, or the worker would not ask
@@ -225,35 +280,68 @@ final class Scout {
             double value = 0;
             boolean layer = false;
             for (BuildTask t : usable) {
-                if (covers.size() >= part) break;
+                if (covers.size() >= look.part) break;
                 covers.add(t);
                 value += t.reachOnly() ? ABOVE_LAYER_VALUE : 1.0;
                 layer |= !t.reachOnly();
             }
             if (!layer) continue; // a spot for above-layer cells alone would build the layers out of order
             double score = COVER_VALUE * value + SPARE_VALUE * (usable.size() - covers.size()) - s.walk() - (pendingAt(crew, s.stand()) ? PENDING_STAND : 0);
-            if (best == null || score > bestScore || (score == bestScore && better(s, best))) {
-                best = s;
-                bestScore = score;
-                bestCovers = covers;
+            ranked.add(new Ranked(new Walk(z, s, covers), score));
+        }
+        ranked.sort(Comparator.comparingDouble((Ranked r) -> -r.score()).thenComparingDouble(r -> r.walk().spot().walk())
+            .thenComparing(r -> r.walk().spot().stand()));
+        Walk best = null;
+        for (Ranked r : ranked) {
+            if (look.leaves(r.walk().spot().stand())) {
+                best = r.walk();
+                break;
+            }
+            if (look.trap == null || r.score() > look.trapScore) {
+                look.trap = r.walk();
+                look.trapScore = r.score();
             }
         }
-        if (found.complete()) {
+        if (found.complete() && !look.marooned) {
             List<BuildTask> missing = tasks.stream().filter(t -> !t.reachOnly() && !reached.contains(t.cell())).toList();
             if (!missing.isEmpty() && !crew.taken(self, tick).isEmpty()) {
                 // A stand occupied by a worker is a scheduling conflict, not a reason to defer the cell for everyone.
                 WorkReach.Spots clear = crew.reach().spots(feet, missing, Set.of());
-                if (!clear.complete()) return best == null ? null : new Walk(z, best, bestCovers);
+                if (!clear.complete()) return best;
                 for (WorkReach.Spot stand : clear.spots()) for (BuildTask t : stand.covers()) reached.add(t.cell());
             }
             unreached(crew, tasks, reached, feet, tick, self);
         }
-        return best == null ? null : new Walk(z, best, bestCovers);
+        return best;
     }
 
-    private static boolean better(WorkReach.Spot a, WorkReach.Spot b) {
-        if (a.walk() != b.walk()) return a.walk() < b.walk();
-        return a.stand().compareTo(b.stand()) < 0;
+    /**
+     * Cells only stands without a way out reach: the body goes in with the scaffolding that gets it out
+     * again. When no scaffolding would, or there is none to be had, the cells are set aside like any
+     * other no stance reaches, and get a tower from outside.
+     */
+    private static Move enter(Search look, Inventory inv) {
+        if (look.trap == null) return null;
+        Crew crew = look.crew;
+        int need = look.egress.climb(look.trap.spot().stand()).size();
+        if (need > 0 && inv.count(ScaffoldPlans.ITEM) >= need) return look.trap;
+        if (need > 0 && Scaffolder.obtainable(crew, inv, need)) {
+            Map<String, Integer> want = Map.of(ScaffoldPlans.ITEM, need);
+            return crew.supplies.waitsForChest(look.self, look.tick) || !crew.supplies.canAsk(look.self, want) ? null
+                : new Load(look.trap.zone(), want);
+        }
+        unreached(crew, look.trap.covers(), Set.of(), look.feet, look.tick, look.self);
+        return new Planned();
+    }
+
+    /** The marooned body puts up the scaffolding it can leave from the top of; false when it cannot (or already does). */
+    static boolean climbOut(Crew crew, String self, Cell feet, Inventory inv, long tick) {
+        ScaffoldPlans.Plan now = crew.scaffolding.of(self);
+        if (now != null && now.out()) return false;
+        List<Cell> column = new Egress(crew).climb(feet);
+        if (column.isEmpty() || inv.count(ScaffoldPlans.ITEM) < column.size()) return false;
+        if (now != null) crew.scaffolding.drop(self); // a plan it can only carry out once it is out
+        return Scaffolder.register(crew, new ScaffoldPlans.Plan(self, column.getLast().offset(0, 1, 0), column, false, true), tick);
     }
 
     /**

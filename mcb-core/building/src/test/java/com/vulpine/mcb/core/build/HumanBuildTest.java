@@ -7,6 +7,7 @@ import com.vulpine.mcb.core.build.testing.BuildRig;
 import com.vulpine.mcb.core.build.testing.SimBuild;
 import com.vulpine.mcb.core.job.JobStatus;
 import com.vulpine.mcb.core.sim.SimHuman;
+import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -17,6 +18,8 @@ class HumanBuildTest {
     @Test
     void theBoardAcceptsCorrectEditsAndRepairsWrongAndPreviouslyFinishedCells() {
         var world = BuildSimTest.floor();
+        // the row and its margin reach x=20, past the hut's floor: a site over nothing is blocked, and rightly
+        world.fill(Box.of(new Cell(19, 64, -12), new Cell(24, 64, 18)), "minecraft:stone");
         var cells = new LinkedHashMap<Cell, String>();
         for (int x = 0; x < 20; x++) cells.put(new Cell(x, 65, 0), BuildSimTest.PLANKS);
         Cell already = new Cell(0, 65, 0), correct = new Cell(4, 65, 0), wrong = new Cell(6, 65, 0);

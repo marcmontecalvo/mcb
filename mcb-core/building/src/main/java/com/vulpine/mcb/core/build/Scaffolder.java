@@ -45,17 +45,22 @@ final class Scaffolder {
             crew.scaffolding.settle(pos); // nothing to put up or nothing to put it up with: ask again only after a change
             return false;
         }
+        return register(crew, new ScaffoldPlans.Plan(self, pos, cells, useBridge, false), tick);
+    }
+
+    /** Claims the plan's cells for its owner and takes it on; false when somebody else holds one of them. */
+    static boolean register(Crew crew, ScaffoldPlans.Plan plan, long tick) {
         List<ClaimKey> got = new ArrayList<>();
-        for (Cell c : cells) {
+        for (Cell c : plan.cells()) {
             ClaimKey k = ClaimKey.cell(c);
-            if (crew.claims().claim(k, self, tick)) {
+            if (crew.claims().claim(k, plan.owner(), tick)) {
                 got.add(k);
             } else {
-                for (ClaimKey g : got) crew.claims().release(g, self); // someone holds a cell of it
+                for (ClaimKey g : got) crew.claims().release(g, plan.owner()); // someone holds a cell of it
                 return false;
             }
         }
-        crew.scaffolding.add(new ScaffoldPlans.Plan(self, pos, cells, useBridge));
+        crew.scaffolding.add(plan);
         return true;
     }
 

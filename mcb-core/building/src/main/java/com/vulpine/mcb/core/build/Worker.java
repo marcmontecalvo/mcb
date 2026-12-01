@@ -190,7 +190,15 @@ final class Worker {
             && !"waiting_for_body".equals(stats.task)) {
             return WorkerStats.Use.IDLE;
         }
+        boolean marooned = wayOut.marooned(feet);
+        boolean more = work.pool().tasks().stream().anyMatch(t -> !wayDown(t));
+        if (marooned && more && again && Scout.climbOut(crew, id, feet, body.inventory(), tick)) return decide(tick, false);
         List<BuildTask> open = open(work, tick);
+        // a shut-in body's way out comes down last: until then it would only have to go up again
+        if (more) open.removeIf(this::wayDown);
+        ScaffoldPlans.Plan climb = crew.scaffolding.of(id);
+        // first the way out, then the work: what it builds next could close over the place the way out needs
+        if (marooned && climb != null) open.removeIf(t -> !climb.cells().contains(t.cell()));
         List<BuildTask> own = open.stream().filter(t -> crew.supplies.mine(assignment, t, id)).toList();
         BuildTask here = local(work, own, feet, tick);
         if (here == null) {
@@ -217,10 +225,14 @@ final class Worker {
         // its spot covered go back to the others now, not when the claims run out.
         releaseSpot(tick);
         long generation = crew.deferrals.generation();
-        Scout.Move move = Scout.next(crew, work, open, body, zone, assignment, tick);
+        Scout.Move move = Scout.next(crew, work, open, body, zone, assignment,
+            tasks -> local(work, tasks, feet, tick), tick);
         switch (move) {
             case Scout.Walk w -> {
                 return walk(w, tick);
+            }
+            case Scout.Edit e -> {
+                return edit(e.task(), tick);
             }
             case Scout.Load l -> {
                 return load(l, tick);
@@ -260,6 +272,10 @@ final class Worker {
             out.add(t);
         }
         return out;
+    }
+
+    private boolean wayDown(BuildTask t) {
+        return t.kind() == BuildTask.Kind.BREAK && crew.scaffolding.way(t.cell());
     }
 
     private WorkerStats.Use edit(BuildTask t, long tick) {

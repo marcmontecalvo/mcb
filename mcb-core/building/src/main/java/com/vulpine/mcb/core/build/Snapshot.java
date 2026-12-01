@@ -39,15 +39,22 @@ final class Snapshot {
         m.put("bodies", bodies);
         m.put("shortfall", new LinkedHashMap<>(crew.ledger().shortfall()));
         crew.ledger().station(Recipe.Station.CRAFTING_TABLE).ifPresent(c -> m.put("crafting_table", List.of(c.x(), c.y(), c.z())));
+        // what keeps the site from being ready and why: a job that ends site_blocked must say which cells
+        Map<Cell, String> blocked = crew.siteBlocked();
+        m.put("site_blocked", blocked.entrySet().stream().limit(CELL_SAMPLE)
+            .map(e -> Map.of("cell", e.getKey().text(), "reason", e.getValue())).toList());
+        m.put("site_blocked_count", blocked.size());
         List<Object> foreign = new ArrayList<>();
         board.foreign().entrySet().stream().limit(CELL_SAMPLE)
             .forEach(e -> foreign.add(Map.of("cell", e.getKey().text(), "state", e.getValue())));
         m.put("foreign", foreign);
         m.put("foreign_count", board.foreign().size());
         List<Object> scaffolds = new ArrayList<>();
-        board.scaffolds().forEach((Cell c, ScaffoldMark s) ->
-            scaffolds.add(Map.of("cell", c.text(), "owner", s.owner(), "state", s.state())));
+        // a resumed job takes over exactly these, so a driver must not save a stage whose list was cut
+        board.scaffolds().entrySet().stream().limit(BuildJob.MAX_SCAFFOLDS).forEach(e ->
+            scaffolds.add(Map.of("cell", e.getKey().text(), "owner", e.getValue().owner(), "state", e.getValue().state())));
         m.put("scaffolds", scaffolds);
+        m.put("scaffolds_count", board.scaffolds().size());
         var deferred = crew.deferrals.snapshot(job.now());
         m.put("deferred", deferred.stream().limit(CELL_SAMPLE).toList());
         m.put("deferred_count", deferred.size());

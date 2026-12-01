@@ -81,9 +81,11 @@ final class SiteTasks {
     /**
      * @param deferred the cells the job has set aside for now (reported blocked, never planned)
      * @param keep     the job's own standing scaffolds, as good as empty here
-     * @param stock    everything the members carry plus what the chests hold, by item
+     * @param carried  everything the members carry, by item
+     * @param stock    {@code carried} plus what the chests hold
      */
-    Result evaluate(WorldView world, Set<Cell> deferred, Set<Cell> keep, Map<String, Integer> stock, long version) {
+    Result evaluate(WorldView world, Set<Cell> deferred, Set<Cell> keep, Map<String, Integer> carried,
+                    Map<String, Integer> stock, long version) {
         SitePlan plan = RoundPlan.of(site, template, world, protectedCells, null, deferred, keep);
         Map<String, Integer> filler = Fill.stock(stock, template);
         List<Cell> order = new ArrayList<>();
@@ -100,7 +102,7 @@ final class SiteTasks {
         } else {
             work(world, plan, ph, order);
             if (order.isEmpty()) {
-                fills(world, plan, filler, deferred, tasks, need);
+                fills(world, plan, filler, carried, deferred, tasks, need);
                 if (tasks.isEmpty() && plan.fills().isEmpty()) order.addAll(ph.leaves()); // leaves last, once nothing fills
             }
         }
@@ -166,8 +168,8 @@ final class SiteTasks {
         return new ArrayList<>(out);
     }
 
-    private void fills(WorldView world, SitePlan plan, Map<String, Integer> filler, Set<Cell> deferred,
-                       List<BuildTask> tasks, Map<String, Integer> need) {
+    private void fills(WorldView world, SitePlan plan, Map<String, Integer> filler, Map<String, Integer> carried,
+                       Set<Cell> deferred, List<BuildTask> tasks, Map<String, Integer> need) {
         List<Cell> todo = plan.fills();
         if (todo.isEmpty()) return;
         int have = filler.values().stream().mapToInt(Integer::intValue).sum();
@@ -184,10 +186,16 @@ final class SiteTasks {
         Set<Column> open = new HashSet<>();
         for (Cell c : next) open.add(Column.of(c));
         Map<Column, Integer> floor = holeFloor(columns, ring, open);
+        // What the bodies hold goes in first, whatever the layer: the cobblestone a chest had for the lower
+        // layer was fetched by one body while three stood round the hole with the hill's dirt in hand.
+        Map<String, Integer> held = new LinkedHashMap<>();
+        filler.forEach((item, n) -> held.put(item, Math.min(n, carried.getOrDefault(item, 0))));
         int rank = 0;
         for (Cell c : next) {
             if (!ring.get(Column.of(c)).equals(floor.get(Column.of(c)))) continue; // the perimeter first
-            String item = Fill.item(filler, c.y(), site.groundY());
+            String item = Fill.item(held, c.y(), site.groundY());
+            if (item != null) held.merge(item, -1, Integer::sum);
+            else item = Fill.item(filler, c.y(), site.groundY());
             if (item == null) continue;
             tasks.add(new BuildTask(BuildTask.Kind.PLACE, c, item, item, Map.of(item, 1), Zones.zoneOf(template, c),
                 false, rank++, false, false, false, false));

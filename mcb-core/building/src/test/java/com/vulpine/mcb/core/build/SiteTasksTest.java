@@ -38,7 +38,7 @@ class SiteTasksTest {
     }
 
     static SiteTasks.Result eval(SimWorld w, Map<String, Integer> stock) {
-        return site().evaluate(w, Set.of(), Set.of(), stock, 0);
+        return site().evaluate(w, Set.of(), Set.of(), Map.of(), stock, 0);
     }
 
     static List<Cell> cells(SiteTasks.Result r, BuildTask.Kind kind) {
@@ -92,6 +92,16 @@ class SiteTasksTest {
     }
 
     @Test
+    void whatTheBodiesCarryGoesInBeforeAnythingIsFetched() {
+        SimWorld w = ground();
+        for (int x = -1; x <= 1; x++) for (int y = 63; y <= 64; y++) w.set(new Cell(x, y, 3), "minecraft:air");
+        Map<String, Integer> stock = Map.of(DIRT, 2, "minecraft:cobblestone", 20);
+        List<String> items = new ArrayList<>();
+        for (BuildTask t : site().evaluate(w, Set.of(), Set.of(), Map.of(DIRT, 2), stock, 0).pool().tasks()) items.add(t.item());
+        assertEquals(List.of(DIRT, DIRT, "minecraft:cobblestone"), items, "two in hand, the third from the chest");
+    }
+
+    @Test
     void theRimOfAHoleIsFilledBeforeItsInside() {
         SimWorld w = ground();
         for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) w.set(new Cell(x, 64, z), "minecraft:air");
@@ -142,7 +152,7 @@ class SiteTasksTest {
         cells.put(new Cell(0, 65, 0), "minecraft:cobblestone");
         cells.put(new Cell(1, 65, 0), "minecraft:cobblestone");
         SiteTasks s = new SiteTasks(BuildRig.template(cells), 1, Set.of());
-        SiteTasks.Result r = s.evaluate(w, Set.of(), Set.of(), Map.of("minecraft:cobblestone", 2), 0);
+        SiteTasks.Result r = s.evaluate(w, Set.of(), Set.of(), Map.of(), Map.of("minecraft:cobblestone", 2), 0);
         assertTrue(cells(r, BuildTask.Kind.PLACE).isEmpty(), "both cobblestones belong to the house");
     }
 
@@ -159,7 +169,7 @@ class SiteTasksTest {
     void aSetAsideCellKeepsTheSiteFromBeingReady() {
         SimWorld w = ground();
         w.set(new Cell(3, 65, 3), "minecraft:stone");
-        SiteTasks.Result r = site().evaluate(w, Set.of(new Cell(3, 65, 3)), Set.of(), Map.of(), 0);
+        SiteTasks.Result r = site().evaluate(w, Set.of(new Cell(3, 65, 3)), Set.of(), Map.of(), Map.of(), 0);
         assertTrue(r.pool().tasks().isEmpty());
         assertEquals(SiteTasks.Stop.BLOCKED, r.audit().stop());
     }

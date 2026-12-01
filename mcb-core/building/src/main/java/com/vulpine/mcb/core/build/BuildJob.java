@@ -31,6 +31,8 @@ public final class BuildJob implements Job {
     /** All members idle this long, with no deferral that time alone ends: nothing more will happen. */
     public static final long BLOCKED_TICKS = 60;
     public static final String KIND = "build";
+    /** The standing scaffolds a snapshot lists and a resumed job takes over. */
+    public static final int MAX_SCAFFOLDS = 4096;
 
     private final String id;
     private final Crew crew;

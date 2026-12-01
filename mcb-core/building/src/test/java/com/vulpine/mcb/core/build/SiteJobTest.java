@@ -178,6 +178,8 @@ class SiteJobTest {
         assertEquals(JobStatus.FAILED, r.job().status(), String.valueOf(r.job().snapshot()));
         assertEquals("site_blocked", r.job().snapshot().get("stop"));
         assertTrue(r.job().milestones().isEmpty());
+        assertTrue((int) r.job().snapshot().get("site_blocked_count") > 0, "the snapshot says which cells");
+        assertTrue(String.valueOf(r.job().snapshot().get("site_blocked")).contains("reason="), String.valueOf(r.job().snapshot()));
     }
 
     @Test

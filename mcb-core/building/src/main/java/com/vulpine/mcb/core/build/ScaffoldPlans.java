@@ -22,8 +22,11 @@ import java.util.Set;
 final class ScaffoldPlans {
     static final String ITEM = ItemIds.SCAFFOLDING;
 
-    /** {@code bridge}: cells hang off standing scaffolding instead of rising from the ground. */
-    record Plan(String owner, Cell target, List<Cell> cells, boolean bridge) {
+    /**
+     * {@code bridge}: cells hang off standing scaffolding instead of rising from the ground; {@code out}:
+     * the column a shut-in body leaves by ({@link Egress}), its target the cell on top.
+     */
+    record Plan(String owner, Cell target, List<Cell> cells, boolean bridge, boolean out) {
         Plan {
             cells = List.copyOf(cells);
         }
@@ -32,6 +35,8 @@ final class ScaffoldPlans {
     private final Map<String, Plan> byOwner = new LinkedHashMap<>();
     /** Targets a finished tower or bridge did not make reachable: not planned for again (Python's {@code towered}). */
     private final Set<Cell> towered = new HashSet<>();
+    /** The columns shut-in bodies left by, and come back by to take them down. */
+    private final Set<Cell> ways = new HashSet<>();
     private long version;
 
     Plan of(String owner) {
@@ -53,6 +58,11 @@ final class ScaffoldPlans {
         return false;
     }
 
+    /** Taking this down shuts in whoever does it from inside. */
+    boolean way(Cell c) {
+        return ways.contains(c);
+    }
+
     /** Some plan is live. */
     boolean any() {
         return !byOwner.isEmpty();
@@ -69,6 +79,7 @@ final class ScaffoldPlans {
 
     void add(Plan p) {
         byOwner.put(p.owner(), p);
+        if (p.out()) ways.addAll(p.cells());
         version++;
     }
 
@@ -107,7 +118,7 @@ final class ScaffoldPlans {
     List<BuildTask> tasks(Crew crew, long tick) {
         List<BuildTask> out = new ArrayList<>();
         for (Plan p : List.copyOf(byOwner.values())) {
-            if (!crew.members().containsKey(p.owner()) || crew.board.verdict(p.target()) == Verdict.OK) {
+            if (!crew.members().containsKey(p.owner()) || !p.out() && crew.board.verdict(p.target()) == Verdict.OK) {
                 drop(p.owner());
                 continue;
             }

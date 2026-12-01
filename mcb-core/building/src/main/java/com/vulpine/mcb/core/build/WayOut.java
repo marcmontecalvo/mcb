@@ -15,17 +15,13 @@ import java.util.Set;
  */
 final class WayOut {
     private final Crew crew;
-    /**
-     * The house and the room round it that scaffolds use, not the whole watch box: that also reaches the
-     * hill dirt site prep may cut, and a walk out of it ran off the edge of the ground in a small yard.
-     */
     private final Box room;
     private List<Cell> way;
     private long version = -1;
 
     WayOut(Crew crew) {
         this.crew = crew;
-        this.room = BuildBoard.watchBox(crew.board.template(), BuildJob.SCAFFOLD_ROOM);
+        this.room = Egress.room(crew);
     }
 
     /** The body standing in {@code feet} can still walk out of the site once {@code t} is done. */
@@ -38,7 +34,18 @@ final class WayOut {
         if (way != null && version == crew.board.version() && way.get(0).equals(feet) && !across(way, c)) return true;
         way = crew.reach().wayOut(feet, Set.of(c), cell -> !site.contains(cell));
         version = crew.board.version();
-        return way != null;
+        return way != null || marooned(feet); // a body with no way out has none to keep
+    }
+
+    /** The body standing in {@code feet} cannot walk out of the site. */
+    boolean marooned(Cell feet) {
+        if (crew.phase() == Phase.SITE || !room.contains(feet)) return false;
+        if (way != null && version == crew.board.version() && way.get(0).equals(feet)) return false;
+        List<Cell> found = crew.reach().wayOut(feet, Set.of(), cell -> !room.contains(cell));
+        if (found == null) return true;
+        way = found;
+        version = crew.board.version();
+        return false;
     }
 
     /** The block it places changes the board: the kept way still holds if the block is not on it. */

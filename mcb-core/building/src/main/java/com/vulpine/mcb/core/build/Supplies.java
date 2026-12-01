@@ -101,6 +101,17 @@ final class Supplies {
         return !mine(a, task, id) && a.due(task.cell()) == null;
     }
 
+    /**
+     * A body with nothing to do does another's cell with what it carries: the other, with the same items in
+     * hand, gets a cell of this one's in return. Held apart they waited for each other: three bodies built
+     * a hut slower than one, two of them standing by with planks while the third walked to each end of a wall.
+     */
+    boolean canTrade(Assignment a, BuildTask task, Body body) {
+        Assignment.Due d = a.due(task.cell());
+        return d != null && !d.body().equals(body.id()) && !task.cost().isEmpty()
+            && a.canSpare(body.id(), task.cost(), body.inventory().counts());
+    }
+
     private boolean unopened() {
         return !crew.ledger().containers().stream().allMatch(SupplyLedger.Container::known);
     }

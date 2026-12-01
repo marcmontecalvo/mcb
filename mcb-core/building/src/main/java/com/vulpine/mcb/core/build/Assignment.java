@@ -107,6 +107,19 @@ final class Assignment {
         return helping.getOrDefault(new Helped(id, owner), List.of());
     }
 
+    /**
+     * After doing a cell that costs {@code cost} (another body's), the body still carries all of every
+     * cell of several items it is to do: those only it can do, while a single item is as good in the
+     * other body's hands.
+     */
+    boolean canSpare(String id, Map<String, Integer> cost, Map<String, Integer> held) {
+        Map<String, Integer> whole = new HashMap<>(cost);
+        for (Want w : carried.getOrDefault(id, List.of())) {
+            if (w.cost().size() > 1) w.cost().forEach((item, n) -> whole.merge(item, n, Integer::sum));
+        }
+        return cost.keySet().stream().allMatch(item -> held.getOrDefault(item, 0) >= whole.get(item));
+    }
+
     /** The body can pay for nothing: it carries nothing the cells cost and the chests have nothing for it. */
     boolean broke(String id) {
         return carried.getOrDefault(id, List.of()).isEmpty() && fetches(id).isEmpty();

@@ -88,6 +88,11 @@ final class Crew {
         return siteResult.audit();
     }
 
+    /** The cells the site audit cannot put right, with the reasons, as of the last {@link #work}; none once the site is ready. */
+    Map<Cell, String> siteBlocked() {
+        return phase == Phase.SITE && siteResult != null ? siteResult.audit().blocked() : Map.of();
+    }
+
     boolean siteHasFills() {
         return phase == Phase.SITE && siteResult != null && !siteResult.plan().fills().isEmpty();
     }
@@ -187,7 +192,7 @@ final class Crew {
         if (phase == Phase.SITE) {
             Set<Cell> keep = new HashSet<>(options.keepCells());
             keep.addAll(board.scaffolds().keySet());
-            siteResult = site.evaluate(board.world(), deferred, keep, stock, plan.version());
+            siteResult = site.evaluate(board.world(), deferred, keep, carried(), stock, plan.version());
             pool = siteResult.pool();
         } else {
             TaskSource source = sources.get(phase);
@@ -234,7 +239,10 @@ final class Crew {
     boolean towersPending(Set<Cell> deferred, long tick) {
         if (phase == Phase.SITE) return false; // no tower is raised for the site: a cell no stance reaches ends it blocked
         if (scaffolding.any()) return true;
-        for (Cell c : deferred) if (deferrals.stanceless(c, tick) && !scaffolding.towered(c)) return true;
+        // a scaffold no stance reaches gets no tower (it would need one to come down again): it holds nothing up
+        for (Cell c : deferred) {
+            if (deferrals.stanceless(c, tick) && !scaffolding.towered(c) && !board.scaffolds().containsKey(c)) return true;
+        }
         return false;
     }
 
@@ -291,6 +299,12 @@ final class Crew {
     /** Job-wide stock: what every member carries plus what the ledger knows the chests hold. */
     Map<String, Integer> stock() {
         Map<String, Integer> out = new TreeMap<>(ledger().stored());
+        carried().forEach((item, n) -> out.merge(item, n, Integer::sum));
+        return out;
+    }
+
+    private Map<String, Integer> carried() {
+        Map<String, Integer> out = new TreeMap<>();
         for (Body b : members.values()) b.inventory().counts().forEach((item, n) -> out.merge(item, n, Integer::sum));
         return out;
     }

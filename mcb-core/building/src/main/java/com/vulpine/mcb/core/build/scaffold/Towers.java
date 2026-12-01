@@ -194,6 +194,12 @@ public final class Towers {
         return States.REPLACEABLE.contains(id) && !States.FLUIDS.contains(id) && walkRoom(p, world, facts, y);
     }
 
+    /** The scaffolding column that gives a body its feet in {@code foot}, from the ground up; empty when it cannot stand there. */
+    public static List<Cell> column(Cell foot, WorldView world, BlockFacts facts, Set<Cell> reserved) {
+        Built built = new Column(world, facts, reserved, true, foot).build(foot.x(), foot.z(), foot.y(), true);
+        return built == null ? List.of() : built.cells;
+    }
+
     private record Built(Cell foot, List<Cell> cells) {}
 
     /** One candidate column, judged against the world. */
