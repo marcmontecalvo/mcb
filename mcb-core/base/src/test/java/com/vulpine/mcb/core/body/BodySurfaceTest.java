@@ -115,6 +115,13 @@ class BodySurfaceTest {
     }
 
     @Test
+    void itemsAreThrownTowardACell() {
+        body.drop(Map.of("minecraft:dirt", 3), new Cell(1, 2, 3));
+        assertEquals("drop", body.calls().getLast().op());
+        assertEquals(List.of(Map.of("minecraft:dirt", 3), new Cell(1, 2, 3)), lastArgs());
+    }
+
+    @Test
     void vitalsAreReadableAndChecked() {
         assertEquals(Vitals.FULL, body.vitals());
         body.vitals(new Vitals(4, 20, 6, 0));

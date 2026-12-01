@@ -60,7 +60,7 @@ final class BodyContainer {
         } finally { player.closeContainer(); }
     }
 
-    private static List<ActionLogic.Stack> requested(JsonObject request) {
+    static List<ActionLogic.Stack> requested(JsonObject request) {
         if (!request.has("items")) return null;
         var out = new ArrayList<ActionLogic.Stack>();
         for (var element : request.getAsJsonArray("items")) {

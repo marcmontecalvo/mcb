@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.sim;
 
+import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.item.ItemFacts;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Box;
@@ -160,5 +161,60 @@ class ItemEntityTest {
         steps(sim, 30);
         assertEquals(left, body.items().durabilityLeft(axe), "a worn tool stays worn");
         assertTrue(left < ItemFacts.vanilla().durability(axe));
+    }
+
+    @Test
+    void aBodyThrowsItemsWhereItLooks() {
+        var sim = flat();
+        SimBody body = sim.addBody("a", SPOT, Map.of(COBBLE, 64));
+        assertEquals(Action.Status.DONE, body.drop(Map.of(COBBLE, 40), new Cell(3, 2, 0)).status());
+        assertEquals(24, body.inventory().count(COBBLE));
+        steps(sim, 60);
+        Drop lying = seen(sim).getFirst();
+        assertEquals(40, lying.count());
+        assertTrue(lying.onGround());
+        assertTrue(lying.x() > 2 && lying.x() < 5.5 && Math.abs(lying.z() - .5) < .6, () -> "thrown east, lies at " + lying);
+        steps(sim, 40);
+        assertEquals(24, body.inventory().count(COBBLE), "out of its own pickup range");
+    }
+
+    @Test
+    void whatIsThrownCannotBePickedUpForTwoSeconds() {
+        var sim = flat();
+        SimBody body = sim.addBody("a", SPOT, Map.of(COBBLE, 5));
+        sim.world().fill(new Box(new Cell(1, 1, -1), new Cell(1, 4, 1)), STONE);
+        body.drop(Map.of(COBBLE, 5), new Cell(1, 2, 0));
+        steps(sim, 39);
+        assertEquals(0, body.inventory().count(COBBLE));
+        steps(sim, 3);
+        assertEquals(5, body.inventory().count(COBBLE), "it bounced off the wall and lies at its feet");
+    }
+
+    @Test
+    void moreThanAStackIsThrownAsStacksWithTheirWear() {
+        var sim = flat();
+        String pick = "minecraft:stone_pickaxe";
+        SimBody body = sim.addBody("a", SPOT, Map.of(COBBLE, 100, pick, 1));
+        body.items().wear(pick);
+        int left = body.items().durabilityLeft(pick);
+        assertEquals(Action.Status.DONE, body.drop(Map.of(COBBLE, 100, pick, 1), new Cell(3, 2, 0)).status());
+        assertEquals(List.of(1, 36, 64), seen(sim).stream().map(Drop::count).sorted().toList());
+        assertEquals(Map.of(), body.inventory().counts());
+        SimBody other = sim.addBody("b", new Cell(3, 1, 0));
+        steps(sim, 120);
+        assertEquals(1, other.inventory().count(pick), () -> "not picked up: " + seen(sim));
+        assertEquals(left, other.items().durabilityLeft(pick));
+    }
+
+    @Test
+    void whatItDoesNotHoldItCannotThrow() {
+        var sim = flat();
+        SimBody body = sim.addBody("a", SPOT, Map.of(COBBLE, 5, "minecraft:dirt", 5));
+        assertEquals(SimReasons.MISSING_ITEM, body.drop(Map.of("minecraft:dirt", 5, COBBLE, 6), new Cell(3, 2, 0)).reason());
+        assertEquals(5, body.inventory().count("minecraft:dirt"), "nothing moved");
+        var direct = new Simulation(new SimWorld().fill(new Box(new Cell(-8, 0, -8), new Cell(8, 0, 8)), STONE));
+        SimBody builder = direct.addBody("a", SPOT, Map.of(COBBLE, 5));
+        assertEquals(SimReasons.NOT_SIMULATED, builder.drop(Map.of(COBBLE, 5), new Cell(3, 2, 0)).reason());
+        assertEquals(5, builder.inventory().count(COBBLE));
     }
 }

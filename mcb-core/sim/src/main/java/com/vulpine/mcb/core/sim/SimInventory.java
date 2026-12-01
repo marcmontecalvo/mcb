@@ -85,6 +85,20 @@ public final class SimInventory {
         return out;
     }
 
+    /** Takes out exactly {@code n} as stacks, the pieces used first coming first; empty when there are fewer. */
+    List<Stack> take(String item, int n) {
+        List<Stack> out = new ArrayList<>();
+        if (n > count(item)) return out;
+        int size = SimItems.stackSize(item);
+        for (int left = n; left > 0; left -= size) {
+            var wear = worn.get(item);
+            int count = Math.min(left, size);
+            out.add(new Stack(item, count, wear == null ? 0 : wear.getFirst()));
+            remove(item, count);
+        }
+        return out;
+    }
+
     /** Removes exactly {@code n}, or nothing and false when there are fewer. */
     public boolean remove(String item, int n) {
         if (n < 0) throw new IllegalArgumentException("negative count " + n);

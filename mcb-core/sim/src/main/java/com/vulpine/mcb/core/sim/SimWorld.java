@@ -130,6 +130,9 @@ public final class SimWorld implements WorldView, WorldFeed {
 
     void tickDrops(Iterable<SimBody> bodies) { drops.tick(bodies); }
 
+    /** A body throws a stack from its eyes. */
+    void thrown(double[] eye, double yaw, double pitch, SimInventory.Stack stack) { drops.thrown(physics(), eye, yaw, pitch, stack); }
+
     /** One tick of the leaves no log holds any more. Only where drops lie in the world: a build bench keeps its canopies. */
     void tickLeaves() {
         if (dropMode == DropMode.ENTITIES) decay.tick();

@@ -20,6 +20,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.LinkedHashMap;
 import java.util.Set;
+import java.util.TreeMap;
 
 /**
  * The actions of a {@link SimBody} that settle inside the call (the measured cost is 0 ticks):
@@ -95,6 +96,22 @@ final class BodyOps {
         }
         if (item != null) return b.completed("used " + item + " on " + c.text() + ": bone meal and the like are not modelled, nothing changes");
         return b.refuse(SimReasons.NOT_USABLE, (state == null ? "unloaded" : state) + " cannot be used by hand");
+    }
+
+    /** Throws whole stacks or parts of them from the eyes toward the middle of a cell, or nothing. */
+    static ActionHandle drop(SimBody b, Map<String, Integer> requested, Cell toward) {
+        var items = positive(requested);
+        for (var e : items.entrySet()) {
+            if (b.items().count(e.getKey()) < e.getValue()) return b.refuse(SimReasons.MISSING_ITEM, "holds too few " + e.getKey());
+        }
+        SimWorld world = b.sim().world();
+        if (world.dropMode() == SimWorld.DropMode.DIRECT) return b.refuse(SimReasons.NOT_SIMULATED, "items do not lie in this world");
+        Vec eye = ReachCheck.eye(b.pose());
+        double dx = toward.x() + .5 - eye.x(), dy = toward.y() + .5 - eye.y(), dz = toward.z() + .5 - eye.z();
+        double yaw = Math.toDegrees(Math.atan2(-dx, dz)), pitch = Math.toDegrees(-Math.atan2(dy, Math.hypot(dx, dz)));
+        items.forEach((item, n) -> b.items().take(item, n)
+            .forEach(stack -> world.thrown(new double[]{eye.x(), eye.y(), eye.z()}, yaw, pitch, stack)));
+        return b.completed("threw " + items);
     }
 
     static ActionHandle container(SimBody b, Cell c, ContainerOp op, Map<String, Integer> requested) {
@@ -350,7 +367,7 @@ final class BodyOps {
     }
 
     private static Map<String, Integer> positive(Map<String, Integer> requested) {
-        Map<String, Integer> out = new LinkedHashMap<>();
+        Map<String, Integer> out = new TreeMap<>();
         requested.forEach((item, n) -> {
             if (n > 0) out.merge(ItemIds.namespaced(item), n, Math::addExact);
         });

@@ -73,6 +73,7 @@ public final class ScriptJobTest {
         @Override public Action equip(String item) { return act("equip"); }
         @Override public Action fight(FightOrder order) { return act("fight"); }
         @Override public Action useEntity(String entity, String item) { return act("useEntity"); }
+        @Override public Action drop(Map<String, Integer> items, Cell toward) { return act("drop"); }
         @Override public Action eat(String item) { return act("eat"); }
         @Override public void cancel() { cancels++; }
     }

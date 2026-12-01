@@ -26,6 +26,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.function.BooleanSupplier;
 
 /** Carries out what it is asked on the rig: walks in a straight line, everything else takes a few ticks. */
@@ -298,6 +299,14 @@ final class ActingBody implements Body {
             rig.drops.add(new Drop("beef" + nextDrop++, GatherRig.BEEF, 2, at + 2, target.y(), target.z()));
             running.done("", new FightReport(1, true, new FightReport.At(at, target.y(), target.z())));
         }));
+    }
+
+    @Override
+    public Action drop(Map<String, Integer> thrown, Cell toward) {
+        return start("drop " + new TreeMap<>(thrown) + " " + toward.text(), () -> {
+            thrown.forEach((item, n) -> give(item, -n));
+            return true;
+        });
     }
 
     @Override public Action useEntity(String entity, String item) { return start("useEntity " + entity, () -> true); }

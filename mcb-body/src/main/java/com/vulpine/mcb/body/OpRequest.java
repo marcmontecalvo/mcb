@@ -37,16 +37,27 @@ final class OpRequest {
     static JsonObject container(Cell c, Body.ContainerOp kind, Map<String, Integer> items) {
         var request = at(c);
         request.addProperty("action", kind.name().toLowerCase(Locale.ROOT));
-        if (kind == Body.ContainerOp.PEEK || items.isEmpty()) return request;
+        if (kind != Body.ContainerOp.PEEK && !items.isEmpty()) request.add("items", rows(items));
+        return request;
+    }
+
+    static JsonObject drop(Map<String, Integer> items, Cell toward) {
+        var request = at(toward);
+        request.add("items", rows(items));
+        return request;
+    }
+
+    private static JsonArray rows(Map<String, Integer> items) {
+        var byId = new TreeMap<String, Integer>();
+        items.forEach((item, count) -> byId.merge(ItemIds.namespaced(item), count, Integer::sum));
         var rows = new JsonArray();
-        new TreeMap<>(items).forEach((item, count) -> {
+        byId.forEach((item, count) -> {
             var row = new JsonObject();
             row.addProperty("item", item);
             row.addProperty("count", count);
             rows.add(row);
         });
-        request.add("items", rows);
-        return request;
+        return rows;
     }
 
     static JsonObject craft(String recipe, int times, Cell table) {

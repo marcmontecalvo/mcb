@@ -182,6 +182,8 @@ public final class SimBody implements Body {
     /** Shears or milks an animal in reach; nothing else is done to one. */
     @Override public Action useEntity(String entity, String item) { return instant(() -> BodyOps.useEntity(this, entity, item)); }
 
+    @Override public Action drop(Map<String, Integer> items, Cell toward) { return instant(() -> BodyOps.drop(this, items, toward)); }
+
     @Override public Action furnace(Cell c, FurnaceOrder order) { return instant(() -> BodyOps.furnace(this, c, order)); }
 
     /** One meal; null picks the most nourishing food carried (ties in item id order). */
