@@ -6,6 +6,8 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.function.Consumer;
 
 /**
  * A body for tests that does nothing by itself: every action is recorded and returns a RUNNING
@@ -21,6 +23,7 @@ public final class ScriptedBody implements Body {
     private Inventory inventory = Inventory.empty(36);
     private Vitals vitals = Vitals.FULL;
     private ActionHandle running;
+    private Consumer<Call> script = call -> {};
 
     public ScriptedBody(String id) {
         this.id = id;
@@ -38,6 +41,12 @@ public final class ScriptedBody implements Body {
 
     public ScriptedBody vitals(Vitals vitals) {
         this.vitals = vitals;
+        return this;
+    }
+
+    /** Plays each accepted call after recording it. The script may update the fixture and settle the handle. */
+    public ScriptedBody onCall(Consumer<Call> script) {
+        this.script = Objects.requireNonNull(script);
         return this;
     }
 
@@ -82,9 +91,14 @@ public final class ScriptedBody implements Body {
 
     /** Like a real body, a request while busy gets an already FAILED handle; it is still recorded. */
     private Action record(String op, Object... args) {
-        ActionHandle h = busy() ? ActionHandle.failed("busy", "another action is running") : new ActionHandle();
-        if (!busy()) running = h;
-        calls.add(new Call(op, Collections.unmodifiableList(Arrays.asList(args)), h));
+        boolean accepted = !busy();
+        ActionHandle h = accepted ? new ActionHandle() : ActionHandle.failed("busy", "another action is running");
+        Call call = new Call(op, Collections.unmodifiableList(Arrays.asList(args)), h);
+        calls.add(call);
+        if (accepted) {
+            running = h;
+            script.accept(call);
+        }
         return h;
     }
 }

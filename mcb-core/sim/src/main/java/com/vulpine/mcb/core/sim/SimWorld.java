@@ -6,12 +6,16 @@ import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldChanges;
 import com.vulpine.mcb.core.world.WorldFeed;
 import com.vulpine.mcb.core.world.WorldView;
+import com.vulpine.mcb.core.reach.BlockShapes;
+import com.vulpine.mcb.core.reach.BlockTable;
+import com.vulpine.mcb.core.reach.ShapeTable;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Random;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Function;
@@ -24,6 +28,10 @@ import java.util.function.Function;
  * once.
  */
 public final class SimWorld implements WorldView, WorldFeed {
+    public enum DropMode { DIRECT, ENTITIES }
+
+    public record ItemEntity(long id, String item, int count, double x, double y, double z) {}
+
     private static final Function<Cell, String> ALL_AIR = c -> BlockState.AIR;
     private static final Function<Cell, String> ALL_UNKNOWN = c -> null;
     /** Lowest first, so a column of sand settles from the bottom up. */
@@ -34,6 +42,9 @@ public final class SimWorld implements WorldView, WorldFeed {
 
     /** Explicit entries; a null value is a cell unloaded over a non-null default. */
     private final Map<Cell, String> cells = new HashMap<>();
+    private final Scaffolds scaffolds = new Scaffolds(this);
+    private final SimDrops drops = new SimDrops();
+    private final Random lootRandom = new Random(0);
     private final Map<Cell, SimInventory> containers = new HashMap<>();
     private final Map<Cell, SimFurnace> furnaces = new TreeMap<>();
     private final List<WorldChanges> listeners = new ArrayList<>();
@@ -41,6 +52,18 @@ public final class SimWorld implements WorldView, WorldFeed {
     private final Box loaded;
     private final Function<Cell, String> defaults;
     private final boolean canUnload;
+    private BlockTable blocks;
+    private BlockShapes shapes;
+    private DropMode dropMode = DropMode.DIRECT;
+
+    BlockShapes shapes() { return shapes == null ? ShapeTable.vanilla() : shapes; }
+
+    BlockTable blocks() { return blocks == null ? BlockTable.vanilla() : blocks; }
+
+    void geometry(BlockShapes shapes, BlockTable blocks) {
+        this.shapes = shapes;
+        this.blocks = blocks;
+    }
 
     /** A world loaded everywhere (unset cells are air). */
     public SimWorld() {
@@ -72,6 +95,49 @@ public final class SimWorld implements WorldView, WorldFeed {
         return Optional.ofNullable(loaded);
     }
 
+    /** Chooses where future drops go. The default preserves the build benches' direct pickup. */
+    public SimWorld drops(DropMode mode) {
+        dropMode = java.util.Objects.requireNonNull(mode);
+        return this;
+    }
+
+    public DropMode dropMode() { return dropMode; }
+
+    public List<ItemEntity> itemEntities() { return drops.items(); }
+
+    Random lootRandom() { return lootRandom; }
+
+    void tickDrops(Iterable<SimBody> bodies) { drops.tick(this, bodies); }
+
+    double itemFloor(Cell c) {
+        String state = state(c);
+        if (state == null) return c.y() + 1;
+        return shapes().collision(state).stream().filter(b -> b.minX() <= .5 && b.maxX() >= .5 && b.minZ() <= .5 && b.maxZ() >= .5)
+            .mapToDouble(b -> c.y() + b.maxY()).max().orElse(Double.NaN);
+    }
+
+    /** Makes a deterministic fixture tree with a straight trunk and a layered canopy. */
+    public SimWorld plantTree(Cell foot, String species, int height) {
+        if (height < 3) throw new IllegalArgumentException("tree height must be at least three");
+        String log = com.vulpine.mcb.core.item.ItemIds.namespaced(species + "_log");
+        String leaves = com.vulpine.mcb.core.item.ItemIds.namespaced(species + "_leaves");
+        if (!blocks().known(log) || !blocks().known(leaves)) throw new IllegalArgumentException("unknown tree " + species);
+        for (int y = 0; y < height; y++) {
+            Cell cell = foot.offset(0, y, 0);
+            if (!fallsThrough(state(cell))) throw new IllegalArgumentException("trunk obstructed at " + cell.text());
+        }
+        for (int y = 0; y < height; y++) set(foot.offset(0, y, 0), log + "[axis=y]");
+        for (int y = height - 2; y <= height; y++) {
+            int radius = y == height ? 1 : 2;
+            for (int x = -radius; x <= radius; x++) for (int z = -radius; z <= radius; z++) {
+                if (Math.abs(x) + Math.abs(z) > radius + 1) continue;
+                Cell cell = foot.offset(x, y, z);
+                if (fallsThrough(state(cell))) set(cell, leaves + "[persistent=true]");
+            }
+        }
+        return this;
+    }
+
     @Override
     public String state(Cell c) {
         if (loaded != null && !loaded.contains(c)) return null;
@@ -98,10 +164,11 @@ public final class SimWorld implements WorldView, WorldFeed {
             if (furnace != null) furnaces.put(c, furnace);
         }
         // Only a falling block can move, and only if it was just placed or its support just changed.
-        if (Blocks.isFalling(BlockState.name(now))) unsettled.add(c);
+        if (blocks().gravity(now)) unsettled.add(c);
         Cell above = c.offset(0, 1, 0);
         String stateAbove = state(above);
-        if (stateAbove != null && Blocks.isFalling(BlockState.name(stateAbove))) unsettled.add(above);
+        if (stateAbove != null && blocks().gravity(stateAbove)) unsettled.add(above);
+        scaffolds.changed(c, was, now);
         for (WorldChanges l : List.copyOf(listeners)) l.onChange(c, was, now);
         return this;
     }
@@ -153,7 +220,9 @@ public final class SimWorld implements WorldView, WorldFeed {
             e.getValue().tick();
             String state = state(e.getKey());
             String lit = BlockState.property(state, "lit"), now = String.valueOf(e.getValue().lit());
-            if (lit != null && !lit.equals(now)) set(e.getKey(), BlockState.parse(state).with("lit", now).toString());
+            if (!now.equals(lit) && (lit != null || e.getValue().lit())) {
+                set(e.getKey(), BlockState.parse(state).with("lit", now).toString());
+            }
         }
     }
 
@@ -176,9 +245,10 @@ public final class SimWorld implements WorldView, WorldFeed {
 
     /**
      * Lets queued falling blocks (sand, gravel, concrete powder...) drop straight down onto the
-     * first cell that is not air, water, lava or a replaceable plant; each move is a reported
-     * change (old cell to air, landing cell to the block). A plant in the landing cell is
-     * replaced without a drop. Where the world below is not loaded the block stops on top of it.
+     * first cell with a collision box that is not liquid or replaceable; each move is a reported
+     * change (old cell to air, landing cell to the block). A replaceable plant in the landing cell is
+     * replaced; a flower or torch there stays and the block breaks into its item (an item entity in
+     * {@code DropMode.ENTITIES}, else gone). Where the world below is not loaded the block stops on top of it.
      * Falling is instant here (vanilla takes a few ticks).
      */
     public void settle() {
@@ -187,12 +257,33 @@ public final class SimWorld implements WorldView, WorldFeed {
         while (!unsettled.isEmpty()) {
             Cell c = unsettled.pollFirst();
             String block = state(c);
-            if (block == null || !Blocks.isFalling(BlockState.name(block))) continue;
+            if (block == null || !blocks().gravity(block)) continue;
             Cell land = landing(c);
             if (land.equals(c)) continue;
             set(c, BlockState.AIR);
-            set(land, block);
+            String there = state(land);
+            // As vanilla's FallingBlockEntity: it lands inside a flower or torch (no collision) but can only
+            // take the cell when that block is replaceable; otherwise it breaks into its item.
+            if (there == null || there.equals(BlockState.AIR) || fallsThrough(there)) set(land, block);
+            else if (dropMode == DropMode.ENTITIES) drops.spawn(land, Map.of(blocks().item(block), 1));
         }
+        scaffolds.settle();
+    }
+
+    void scaffoldDropped(Cell cell) {
+        if (dropMode == DropMode.ENTITIES) drops.spawn(cell, Map.of("minecraft:scaffolding", 1));
+    }
+
+    String drop(Cell c, Map<String, Integer> loot, SimInventory receiver) {
+        if (dropMode == DropMode.ENTITIES) {
+            drops.spawn(c, loot);
+            return "";
+        }
+        List<String> lost = new ArrayList<>();
+        loot.forEach((item, count) -> {
+            if (receiver.add(item, count) < count) lost.add(item);
+        });
+        return lost.isEmpty() ? "" : "; inventory full, lost drops " + lost;
     }
 
     private Cell landing(Cell from) {
@@ -200,15 +291,14 @@ public final class SimWorld implements WorldView, WorldFeed {
         while (true) {
             Cell below = at.offset(0, -1, 0);
             // The world has a bottom: an unbounded air world would otherwise drop sand forever.
-            if (below.y() < BOTTOM_Y || !fallsThrough(state(below))) return at;
+            String under = state(below);
+            if (below.y() < BOTTOM_Y || under == null || !(fallsThrough(under) || shapes().collision(under).isEmpty())) return at;
             at = below;
         }
     }
 
-    private static boolean fallsThrough(String state) {
-        if (state == null) return false;
-        String name = BlockState.name(state);
-        return BlockState.isAir(name) || Blocks.isFluid(name) || Blocks.isReplaceablePlant(name);
+    private boolean fallsThrough(String state) {
+        return state != null && (blocks().replaceable(state) || blocks().liquid(state));
     }
 
     public static boolean isContainerBlock(String state) {

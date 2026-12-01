@@ -4,7 +4,7 @@ import com.vulpine.mcb.core.build.rules.Template;
 import com.vulpine.mcb.core.build.site.Site;
 import com.vulpine.mcb.core.build.site.SitePlan;
 import com.vulpine.mcb.core.build.testing.SimBuild;
-import com.vulpine.mcb.core.sim.BasicRules;
+import com.vulpine.mcb.core.sim.ReachRules;
 import com.vulpine.mcb.core.sim.SimItems;
 import com.vulpine.mcb.core.sim.SimResult;
 import com.vulpine.mcb.core.sim.SimWorld;
@@ -58,7 +58,7 @@ final class SiteBench {
         SimBuild b = new SimBuild(world, t, BuildOptions.defaults().withUntil(BuildOptions.UNTIL_SITE), chests);
         int[] edits = {0};
         world.listen((c, was, now) -> edits[0]++);
-        BasicRules rules = BasicRules.measured();
+        ReachRules rules = ReachRules.measured();
         List<Cell> spots = new ArrayList<>();
         for (int r = 0; r <= 4 && spots.size() < bodies; r++) {
             for (int dx = -r; dx <= r && spots.size() < bodies; dx++) {

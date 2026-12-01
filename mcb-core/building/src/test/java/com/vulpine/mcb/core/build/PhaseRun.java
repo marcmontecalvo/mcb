@@ -7,7 +7,7 @@ import com.vulpine.mcb.core.build.testing.BuildRig;
 import com.vulpine.mcb.core.build.testing.FaceBody;
 import com.vulpine.mcb.core.build.testing.Facts;
 import com.vulpine.mcb.core.build.testing.ScaffoldPhysics;
-import com.vulpine.mcb.core.sim.BasicRules;
+import com.vulpine.mcb.core.sim.ReachRules;
 import com.vulpine.mcb.core.sim.SimBody;
 import com.vulpine.mcb.core.sim.SimCosts;
 import com.vulpine.mcb.core.sim.SimItems;
@@ -87,7 +87,7 @@ final class PhaseRun {
         if (setup.what() == What.DETAILS_CLEANUP) materials.merge("minecraft:oak_slab", 1, Integer::sum);
         List<Cell> chests = StageBench.stock(world, materials);
         SimCosts costs = setup.walkSpeed() > 0 ? SimCosts.measured().withWalkSpeed(setup.walkSpeed()) : SimCosts.measured();
-        Simulation sim = new Simulation(world, costs, BasicRules.measured());
+        Simulation sim = new Simulation(world, costs, ReachRules.measured());
         BuildRig rig = new BuildRig(world, sim.hub(), sim.rules());
         BuildOptions options = BuildOptions.defaults();
         if (site) options = options.withUntil(BuildOptions.UNTIL_SITE);
@@ -98,7 +98,7 @@ final class PhaseRun {
         world.listen(physics);
         for (Cell c : chests) rig.ledger.addContainer(c);
         if (!site) job.adoptScaffolds(s.scaffolds());
-        BasicRules rules = BasicRules.measured();
+        ReachRules rules = ReachRules.measured();
         List<Cell> spots = new ArrayList<>();
         for (int r = 0; r <= 4 && spots.size() < setup.bodies(); r++) {
             for (int dx = -r; dx <= r && spots.size() < setup.bodies(); dx++) {

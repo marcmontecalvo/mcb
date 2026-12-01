@@ -7,7 +7,7 @@ import com.vulpine.mcb.core.build.rules.Template;
 import com.vulpine.mcb.core.item.ItemFacts;
 import com.vulpine.mcb.core.job.ClaimTable;
 import com.vulpine.mcb.core.job.JobHub;
-import com.vulpine.mcb.core.sim.BasicRules;
+import com.vulpine.mcb.core.sim.ReachRules;
 import com.vulpine.mcb.core.sim.SimCosts;
 import com.vulpine.mcb.core.sim.SimRules;
 import com.vulpine.mcb.core.supply.RecipeBook;
@@ -35,7 +35,7 @@ public final class BuildRig {
     public final BuildContext ctx;
 
     public BuildRig(WorldView world, JobHub hub) {
-        this(world, hub, BasicRules.measured());
+        this(world, hub, ReachRules.measured());
     }
 
     public BuildRig(WorldView world, JobHub hub, SimRules rules) {

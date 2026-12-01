@@ -9,7 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.vulpine.mcb.core.build.testing.SimReach;
 import com.vulpine.mcb.core.reach.ReachFixtures;
 import com.vulpine.mcb.core.reach.ShapeTable;
-import com.vulpine.mcb.core.sim.BasicRules;
+import com.vulpine.mcb.core.sim.ReachRules;
 import com.vulpine.mcb.core.sim.SimCosts;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
@@ -36,7 +36,7 @@ class ReachWorkTest {
     ReachWorkTest() {
         world.fill(Box.of(new Cell(-12, 64, -12), new Cell(16, 64, 16)), STONE);
         work = new ReachWork(world, ShapeTable.vanilla(), ReachFixtures.blocks());
-        sim = new SimReach(world, BasicRules.measured(), SimCosts.measured());
+        sim = new SimReach(world, ReachRules.measured(), SimCosts.measured());
     }
 
     static BuildTask place(Cell c, String state) {

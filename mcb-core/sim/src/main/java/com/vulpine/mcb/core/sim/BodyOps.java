@@ -5,13 +5,17 @@ import com.vulpine.mcb.core.body.Body.ContainerOp;
 import com.vulpine.mcb.core.body.FurnaceOrder;
 import com.vulpine.mcb.core.body.FurnaceState;
 import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.item.BlockFacts;
 import com.vulpine.mcb.core.item.ItemIds;
 import com.vulpine.mcb.core.item.Recipe;
 import com.vulpine.mcb.core.item.RecipeTable;
+import com.vulpine.mcb.core.reach.ReachCheck;
+import com.vulpine.mcb.core.reach.Vec;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.Map;
 import java.util.Optional;
+import java.util.LinkedHashMap;
 import java.util.Set;
 import java.util.TreeMap;
 
@@ -23,10 +27,6 @@ import java.util.TreeMap;
 final class BodyOps {
     private BodyOps() {}
 
-    /** Not blocks in the way: what a placed block simply replaces. */
-    private static final Set<String> REPLACEABLE = Set.of(
-        "minecraft:water", "minecraft:short_grass", "minecraft:tall_grass", "minecraft:fern", "minecraft:dead_bush",
-        "minecraft:vine");
     private static final Set<Recipe.Station> HAND_CRAFTED = Set.of(Recipe.Station.INVENTORY, Recipe.Station.CRAFTING_TABLE);
     private static final int[][] FACES = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
 
@@ -38,17 +38,37 @@ final class BodyOps {
             return b.refuse(SimReasons.INVALID_STATE, e.getMessage());
         }
         String item = SimItems.itemFor(state);
-        if (b.items().count(item) < 1) return b.refuse(SimReasons.MISSING_ITEM, "no " + item + " to place");
-        String why = reach(b, c, Goal.Purpose.PLACE);
-        if (why != null) return b.refuse(why, "cannot place at " + c.text());
         Simulation sim = b.sim();
         String now = sim.world().state(c);
         boolean slabMerge = now != null && isSlabHalfBecomingDouble(now, state);
-        if (now == null || !(slabMerge || replaceable(now))) return b.refuse(SimReasons.OCCUPIED, c.text() + " holds " + now);
-        if (sim.occupant(c).isPresent()) return b.refuse(SimReasons.ENTITY_IN_WAY, sim.occupant(c).get() + " is at " + c.text());
-        if (!slabMerge && !hasSupportFace(sim, c)) return b.refuse(SimReasons.NO_SUPPORT_FACE, "nothing to place " + c.text() + " against");
+        boolean doubleSlab = BlockState.name(state).endsWith("_slab") && "double".equals(BlockState.property(state, "type"));
+        int count = doubleSlab && !slabMerge ? 2 : 1;
+        if (b.items().count(item) < count) return b.refuse(SimReasons.MISSING_ITEM, "need " + count + " " + item + " to place");
+        if (now == null || !(slabMerge || sim.terrain().blocks().sweptOnPlace(now) || sim.terrain().blocks().replaceable(now))) {
+            return b.refuse(SimReasons.OCCUPIED, c.text() + " holds " + now);
+        }
+        Optional<String> occupant = sim.occupant(c);
+        if (!item.equals(ItemIds.SCAFFOLDING) && occupant.isPresent()) {
+            return b.refuse(SimReasons.ENTITY_IN_WAY, occupant.get() + " is at " + c.text());
+        }
+        String why = b.reach(c, Goal.Purpose.PLACE, state);
+        if (why != null) return b.refuse(why, "cannot place at " + c.text());
+        if (!(sim.rules() instanceof ReachRules) && !slabMerge && !hasSupportFace(sim, c)) {
+            return b.refuse(SimReasons.NO_SUPPORT_FACE, "nothing to place " + c.text() + " against");
+        }
+        BlockState parsed = BlockState.parse(state);
+        boolean door = parsed.name().endsWith("_door") && "lower".equals(parsed.property("half"));
+        Cell upper = c.offset(0, 1, 0);
+        if (door) {
+            String over = sim.world().state(upper);
+            if (over == null || !sim.terrain().blocks().replaceable(over)) {
+                return b.refuse(SimReasons.OCCUPIED, "door's upper cell " + upper.text() + " holds " + over);
+            }
+            if (sim.occupant(upper).isPresent()) return b.refuse(SimReasons.ENTITY_IN_WAY, "door's upper cell is occupied");
+        }
         sim.world().set(c, state);
-        b.items().remove(item, 1);
+        if (door) sim.world().set(upper, parsed.with("half", "upper").toString());
+        b.items().remove(item, count);
         return b.completed("placed " + state + " at " + c.text());
     }
 
@@ -59,6 +79,14 @@ final class BodyOps {
         if (item != null && b.items().count(item) < 1) return b.refuse(SimReasons.MISSING_ITEM, "no " + item + " to use");
         SimWorld world = b.sim().world();
         String state = world.state(c);
+        if (ItemIds.FLOWER_POT.equals(state) && item != null) {
+            String potted = "minecraft:potted_" + Blocks.bare(item);
+            if (BlockFacts.vanilla().has(potted)) {
+                world.set(c, potted);
+                b.items().remove(item, 1);
+                return b.completed("planted " + item + " at " + c.text());
+            }
+        }
         if (state != null && isOpenable(BlockState.name(state))) {
             toggle(world, c, state);
             return b.completed("toggled " + BlockState.name(state) + " at " + c.text());
@@ -68,28 +96,38 @@ final class BodyOps {
     }
 
     static ActionHandle container(SimBody b, Cell c, ContainerOp op, Map<String, Integer> requested) {
-        String why = reach(b, c, Goal.Purpose.USE);
-        if (why != null) return b.refuse(why, "cannot reach the container at " + c.text());
         Optional<SimInventory> found = b.sim().world().container(c);
         if (found.isEmpty()) return b.refuse(SimReasons.NOT_A_CONTAINER, "no container at " + c.text());
+        String why = reach(b, c, Goal.Purpose.USE);
+        if (why != null) return b.refuse(why, "cannot reach the container at " + c.text());
         SimInventory chest = found.get();
-        Map<String, Integer> wanted = positive(requested);
-        switch (op) {
-            case PEEK -> {}
-            case WITHDRAW -> {
-                if (!has(chest, wanted)) return b.refuse(SimReasons.MISSING_ITEM, "the container lacks " + wanted);
-                if (!fits(b.items(), wanted)) return b.refuse(SimReasons.INVENTORY_FULL, "no room for " + wanted);
-                wanted.forEach(chest::remove);
-                wanted.forEach(b.items()::add);
+        String state = b.sim().world().state(c);
+        String above = b.sim().world().state(c.offset(0, 1, 0));
+        if (BlockState.name(state).endsWith("chest") && above != null && b.sim().terrain().blocks().fullCube(above)) {
+            return b.refuse("cannot_open", "the chest is blocked at " + c.text());
+        }
+        boolean deposit = op == ContainerOp.DEPOSIT;
+        SimInventory source = deposit ? b.items() : chest, target = deposit ? chest : b.items();
+        Map<String, Integer> moved = new LinkedHashMap<>();
+        String failure = null;
+        if (op != ContainerOp.PEEK) for (var entry : positive(requested).entrySet()) {
+            String item = entry.getKey();
+            int count = entry.getValue();
+            if (source.count(item) < count) {
+                failure = SimReasons.MISSING_ITEM;
+                break;
             }
-            case DEPOSIT -> {
-                if (!has(b.items(), wanted)) return b.refuse(SimReasons.MISSING_ITEM, "the body lacks " + wanted);
-                if (!fits(chest, wanted)) return b.refuse(SimReasons.CONTAINER_FULL, "the container has no room for " + wanted);
-                wanted.forEach(b.items()::remove);
-                wanted.forEach(chest::add);
+            int actual = source.transferTo(target, item, count);
+            if (actual > 0) moved.put(item, actual);
+            if (actual < count) {
+                failure = deposit ? SimReasons.CONTAINER_FULL : SimReasons.INVENTORY_FULL;
+                break;
             }
         }
-        return b.completed(op.name().toLowerCase() + " " + wanted + " at " + c.text(), chest.contents());
+        ActionHandle action = new ActionHandle();
+        if (failure != null) b.sim().metrics().failed(b.id(), failure);
+        action.transfer(failure, op.name().toLowerCase() + " moved " + moved + " at " + c.text(), chest.contents(), moved);
+        return action;
     }
 
     static ActionHandle furnace(SimBody b, Cell c, FurnaceOrder order) {
@@ -174,13 +212,41 @@ final class BodyOps {
     }
 
     private static String reach(SimBody b, Cell target, Goal.Purpose purpose) {
-        return b.sim().rules().reach(b.sim().world(), b.feet(), target, purpose);
+        return b.reach(target, purpose, null);
     }
 
-    private static boolean replaceable(String state) {
-        if (BlockState.isAir(state)) return true;
-        String name = BlockState.name(state);
-        return REPLACEABLE.contains(name) || (name.equals("minecraft:snow") && "1".equals(BlockState.property(state, "layers")));
+    static ActionHandle animal(SimBody b, SimAnimal animal, boolean shear) {
+        var sim = b.sim();
+        String id = animal.id();
+        if (!sim.contains(animal)) return b.refuse("no_animal", id);
+        Vec eye = ReachCheck.eye(b.pose());
+        Cell feet = animal.feet();
+        Vec point = new Vec(feet.x() + .5, feet.y() + .65, feet.z() + .5);
+        if (eye.distance(point) > sim.costs().reach()) return b.refuse(SimReasons.OUT_OF_REACH, id);
+        if (sim.reachWorld().look(eye, point, false) != null) return b.refuse(SimReasons.NO_LINE_OF_SIGHT, id);
+        Map<String, Integer> loot;
+        if (shear) {
+            String shears = "minecraft:shears";
+            if (animal.sheared()) return b.refuse("already_sheared", id);
+            if (b.items().count(shears) == 0) return b.refuse(SimReasons.MISSING_ITEM, shears);
+            loot = animal.wool();
+            if (loot.isEmpty()) return b.refuse("not_shearable", id);
+            b.items().wear(shears);
+        } else {
+            loot = animal.killed();
+            sim.remove(animal);
+        }
+        return b.completed((shear ? "sheared " : "harvested ") + id + sim.world().drop(feet, loot, b.items()));
+    }
+
+    static boolean motorPlace(SimBody body, Cell cell, String item) {
+        Simulation sim = body.sim();
+        String state = sim.world().state(cell);
+        if (state == null || !sim.terrain().blocks().replaceable(state)) return false;
+        if (!ItemIds.SCAFFOLDING.equals(item) && sim.occupant(cell).isPresent()) return false;
+        if (!body.items().remove(item, 1)) return false;
+        sim.world().set(cell, item);
+        return true;
     }
 
     private static boolean isSlabHalfBecomingDouble(String now, String placing) {
@@ -205,6 +271,11 @@ final class BodyOps {
     }
 
     /** Flips {@code open}; a door's other half follows. */
+    static void toggle(SimWorld world, Cell c) {
+        String state = world.state(c);
+        if (state != null && isOpenable(BlockState.name(state))) toggle(world, c, state);
+    }
+
     private static void toggle(SimWorld world, Cell c, String state) {
         BlockState s = BlockState.parse(state);
         String open = "true".equals(s.property("open")) ? "false" : "true";
@@ -217,20 +288,11 @@ final class BodyOps {
     }
 
     private static Map<String, Integer> positive(Map<String, Integer> requested) {
-        Map<String, Integer> out = new TreeMap<>();
+        Map<String, Integer> out = new LinkedHashMap<>();
         requested.forEach((item, n) -> {
-            if (n > 0) out.put(ItemIds.namespaced(item), n);
+            if (n > 0) out.merge(ItemIds.namespaced(item), n, Math::addExact);
         });
         return out;
     }
 
-    private static boolean has(SimInventory inv, Map<String, Integer> wanted) {
-        return wanted.entrySet().stream().allMatch(e -> inv.count(e.getKey()) >= e.getValue());
-    }
-
-    /** Everything fits together (stacks share slots), judged on a copy so nothing moves on a no. */
-    private static boolean fits(SimInventory inv, Map<String, Integer> wanted) {
-        SimInventory trial = SimInventory.of(inv.slots(), inv.contents());
-        return wanted.entrySet().stream().allMatch(e -> trial.add(e.getKey(), e.getValue()) == e.getValue());
-    }
 }

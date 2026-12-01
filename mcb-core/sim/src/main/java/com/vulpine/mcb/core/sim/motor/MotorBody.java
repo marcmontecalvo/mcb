@@ -1,0 +1,27 @@
+package com.vulpine.mcb.core.sim.motor;
+
+import com.vulpine.mcb.core.body.Inventory;
+import com.vulpine.mcb.core.nav.Condition;
+import com.vulpine.mcb.core.sim.physics.PlayerPhysics;
+import com.vulpine.mcb.core.world.Cell;
+
+/** The body a set of motors drives: what they read of it, and what they make its hands do. */
+public interface MotorBody {
+    PlayerPhysics physics();
+
+    /** Degrees, positive looking down. */
+    double pitch();
+
+    Condition condition();
+
+    Inventory inventory();
+
+    /** One tick of digging with this item in hand (null = bare hand); true on the tick the block breaks. */
+    boolean dig(Cell cell, String tool);
+
+    /** Puts one carried block of this kind into the cell; false when a body stands in it. */
+    boolean put(Cell cell, String item);
+
+    /** Opens or shuts the door or gate in this cell. */
+    void toggle(Cell door);
+}

@@ -5,7 +5,7 @@ import com.vulpine.mcb.core.build.order.PlaceCell;
 import com.vulpine.mcb.core.build.rules.Template;
 import com.vulpine.mcb.core.build.rules.Verdict;
 import com.vulpine.mcb.core.build.testing.SimBuild;
-import com.vulpine.mcb.core.sim.BasicRules;
+import com.vulpine.mcb.core.sim.ReachRules;
 import com.vulpine.mcb.core.sim.SimInventory;
 import com.vulpine.mcb.core.sim.SimItems;
 import com.vulpine.mcb.core.sim.SimResult;
@@ -80,7 +80,7 @@ final class StageBench {
         BuildOptions options = until == null ? BuildOptions.defaults() : BuildOptions.defaults().withUntil(until);
         SimBuild b = new SimBuild(world, t, options, chests);
         b.job.adoptScaffolds(s.scaffolds());
-        BasicRules rules = BasicRules.measured();
+        ReachRules rules = ReachRules.measured();
         List<Cell> spots = new ArrayList<>();
         for (int r = 0; r <= 3 && spots.size() < bodies; r++) {
             for (int dx = -r; dx <= r && spots.size() < bodies; dx++) {
@@ -122,7 +122,7 @@ final class StageBench {
         List<Cell> chests = new ArrayList<>(CHESTS);
         Map<String, Integer> rest = new TreeMap<>(materials);
         for (Cell c : chests) fill(world.container(c).orElseThrow(), rest);
-        BasicRules rules = BasicRules.measured();
+        ReachRules rules = ReachRules.measured();
         while (!rest.isEmpty()) {
             Cell c = chestSpot(world, rules, chests);
             world.putContainer(c, "minecraft:chest", Map.of());
@@ -133,7 +133,7 @@ final class StageBench {
     }
 
     /** An air cell on solid ground next to the chests, with ground a body can stand on beside it. */
-    private static Cell chestSpot(SimWorld world, BasicRules rules, List<Cell> chests) {
+    private static Cell chestSpot(SimWorld world, ReachRules rules, List<Cell> chests) {
         for (int r = 1; r <= 3; r++) {
             for (Cell near : chests) {
                 for (int dx = -r; dx <= r; dx++) {

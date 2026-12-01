@@ -1,6 +1,8 @@
 package com.vulpine.mcb.core.sim;
 
 import com.vulpine.mcb.core.body.Inventory;
+import com.vulpine.mcb.core.item.ItemFacts;
+import java.util.ArrayDeque;
 import java.util.Collections;
 import java.util.Map;
 import java.util.SortedMap;
@@ -17,6 +19,7 @@ public final class SimInventory {
 
     private final int slots;
     private final TreeMap<String, Integer> counts = new TreeMap<>();
+    private final Map<String, ArrayDeque<Integer>> worn = new TreeMap<>();
 
     public SimInventory(int slots) {
         if (slots <= 0) throw new IllegalArgumentException("slots must be positive: " + slots);
@@ -64,9 +67,49 @@ public final class SimInventory {
         if (n < 0) throw new IllegalArgumentException("negative count " + n);
         int have = count(item);
         if (have < n) return false;
+        ArrayDeque<Integer> wear = worn.get(item);
+        if (wear != null) {
+            for (int i = 0; i < n && !wear.isEmpty(); i++) wear.removeFirst();
+            if (wear.isEmpty()) worn.remove(item);
+        }
         if (have == n) counts.remove(item);
         else counts.put(item, have - n);
         return true;
+    }
+
+    /** Remaining uses of the first copy used by a body, or zero for an absent or non-damageable item. */
+    public int durabilityLeft(String item) {
+        if (item == null || count(item) == 0) return 0;
+        var wear = worn.get(item);
+        return ItemFacts.vanilla().durability(item) - (wear == null ? 0 : wear.getFirst());
+    }
+
+    /** Wears the active copy once and removes it when its last use is spent. */
+    void wear(String item) {
+        int left = durabilityLeft(item);
+        if (left == 0) return;
+        if (left == 1) {
+            remove(item, 1);
+        } else {
+            var wear = worn.computeIfAbsent(item, key -> new ArrayDeque<>());
+            if (!wear.isEmpty()) wear.removeFirst();
+            wear.addFirst(ItemFacts.vanilla().durability(item) - left + 1);
+        }
+    }
+
+    int transferTo(SimInventory target, String item, int requested) {
+        int moved = target.add(item, Math.min(count(item), requested));
+        ArrayDeque<Integer> damage = worn.get(item);
+        if (damage != null && moved > 0) {
+            var destination = target.worn.computeIfAbsent(item, key -> new ArrayDeque<>());
+            int remaining = moved;
+            for (int wear : damage) {
+                if (remaining-- == 0) break;
+                destination.addLast(wear);
+            }
+        }
+        remove(item, moved);
+        return moved;
     }
 
     /** Sorted item -> count, no zero entries. */

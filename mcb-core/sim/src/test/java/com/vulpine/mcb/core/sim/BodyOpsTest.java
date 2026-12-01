@@ -207,7 +207,7 @@ class BodyOpsTest {
         assertEquals("DONE", r.jobs().get("j"));
         assertEquals(1, b.items().count(DIRT));
         assertEquals("minecraft:air", sim.world().state(c(9, 1, 0)));
-        assertTrue(b.feet().x() >= 5);
+        assertTrue(r.bodies().get("a").walkedBlocks() > 3);
         assertTrue(r.bodies().get("a").acting() >= 9);
     }
 
@@ -265,24 +265,30 @@ class BodyOpsTest {
         Simulation sim = T.flat();
         SimBody b = sim.addBody("a", c(0, 1, 0), T.items(STONE, 9));
         for (String plant : List.of("minecraft:water", "minecraft:short_grass", "minecraft:tall_grass[half=lower]",
-            "minecraft:fern", "minecraft:dead_bush", "minecraft:snow[layers=1]", "minecraft:vine", "minecraft:cave_air")) {
+            "minecraft:fern", "minecraft:dead_bush", "minecraft:vine", "minecraft:cave_air")) {
             sim.world().set(c(1, 1, 0), plant);
-            done(b.placeBlock(c(1, 1, 0), STONE));
+            Action placed = b.placeBlock(c(1, 1, 0), STONE);
+            assertEquals(Action.Status.DONE, placed.status(), plant + ": " + placed.reason() + " " + placed.detail());
             sim.world().set(c(1, 1, 0), T.AIR);
         }
+        // Reach (as the mod's BodyBuild) clicks a neighbour's face, and a one-layer snow outline hides the
+        // floor's top; it does not click the replaceable snow itself as vanilla could. The sim says what reach says.
+        sim.world().set(c(1, 1, 0), "minecraft:snow[layers=1]");
+        failed(b.placeBlock(c(1, 1, 0), STONE), "no_line_of_sight");
         sim.world().set(c(1, 1, 0), "minecraft:snow[layers=2]");
         failed(b.placeBlock(c(1, 1, 0), STONE), "occupied");
+        // Lava is in vanilla's #replaceable: a block goes straight into it.
         sim.world().set(c(1, 1, 0), "minecraft:lava");
-        failed(b.placeBlock(c(1, 1, 0), STONE), "occupied");
+        done(b.placeBlock(c(1, 1, 0), STONE));
     }
 
     @Test
     void aSlabHalfTakesTheSameSlabAsADoubleWithoutASupportFace() {
         Simulation sim = T.flat();
         SimBody b = sim.addBody("a", c(0, 1, 0), T.items("minecraft:oak_slab", 4));
-        sim.world().set(c(1, 3, 1), "minecraft:oak_slab[type=bottom]");
-        done(b.placeBlock(c(1, 3, 1), "minecraft:oak_slab[type=double]"));
-        assertEquals("minecraft:oak_slab[type=double]", sim.world().state(c(1, 3, 1)));
+        sim.world().set(c(1, 1, 1), "minecraft:oak_slab[type=bottom]");
+        done(b.placeBlock(c(1, 1, 1), "minecraft:oak_slab[type=double]"));
+        assertEquals("minecraft:oak_slab[type=double]", sim.world().state(c(1, 1, 1)));
         sim.world().set(c(1, 3, 1), "minecraft:oak_slab[type=top]");
         done(b.placeBlock(c(1, 3, 1), "minecraft:oak_slab[type=double]"));
         sim.world().set(c(1, 3, 1), "minecraft:oak_slab[type=bottom]");
@@ -292,14 +298,14 @@ class BodyOpsTest {
     }
 
     @Test
-    void anyNeighbourOfTheSixGivesASupportFace() {
+    void aNeighbourGivesASupportFaceOnlyWhenThatFaceIsVisible() {
         Simulation sim = T.flat();
         SimBody b = sim.addBody("a", c(0, 1, 0), T.items(STONE, 4));
         sim.world().set(c(2, 3, 0), STONE);
-        done(b.placeBlock(c(2, 3, 1), STONE)); // south of the stone
-        sim.world().set(c(2, 3, 2), STONE);
-        done(b.placeBlock(c(2, 4, 2), STONE)); // on top of a block
-        done(b.placeBlock(c(2, 2, 2), STONE)); // underneath one
+        failed(b.placeBlock(c(2, 3, 1), STONE), "no_line_of_sight");
+        done(b.placeBlock(c(1, 3, 0), STONE));
+        sim.world().set(c(2, 1, 2), STONE);
+        done(b.placeBlock(c(2, 2, 2), STONE));
     }
 
     // --- useBlock
@@ -345,6 +351,7 @@ class BodyOpsTest {
         assertTrue(bone.detail().contains("not modelled"), bone.detail());
         assertEquals(DIRT, sim.world().state(c(2, 1, 2)));
         failed(b.useBlock(c(2, 1, 2), "minecraft:flint_and_steel"), "missing_item");
+        sim.world().set(c(30, 1, 2), DIRT);
         failed(b.useBlock(c(30, 1, 2), null), "out_of_reach");
     }
 
@@ -366,7 +373,7 @@ class BodyOpsTest {
     }
 
     @Test
-    void withdrawIsAtomic() {
+    void aMissingLineLeavesEarlierWithdrawalsInPlace() {
         Simulation sim = chestWorld();
         SimBody b = sim.addBody("a", c(0, 1, 0));
         Action ok = b.container(c(2, 1, 0), ContainerOp.WITHDRAW, T.items(DIRT, 4, "minecraft:diamond", 1));
@@ -375,31 +382,33 @@ class BodyOpsTest {
         assertEquals(4, b.items().count(DIRT));
         Action lack = b.container(c(2, 1, 0), ContainerOp.WITHDRAW, T.items(DIRT, 1, "minecraft:diamond", 5));
         failed(lack, "missing_item");
-        assertEquals(4, b.items().count(DIRT));
-        assertEquals(6, sim.world().container(c(2, 1, 0)).orElseThrow().count(DIRT));
+        assertEquals(Map.of(DIRT, 1), lack.moved());
+        assertEquals(5, b.items().count(DIRT));
+        assertEquals(5, sim.world().container(c(2, 1, 0)).orElseThrow().count(DIRT));
         // zero counts are ignored
         done(b.container(c(2, 1, 0), ContainerOp.WITHDRAW, T.items(DIRT, 0)));
     }
 
     @Test
-    void withdrawNeedsRoomForEverythingOrMovesNothing() {
+    void aFullBagStopsTheWithdrawalAfterTheFirstItemFits() {
         Simulation sim = chestWorld();
         Map<String, Integer> bag = new java.util.LinkedHashMap<>();
         for (int i = 0; i < 35; i++) bag.put("minecraft:filler_" + i, 1);
         SimBody b = sim.addBody("a", c(0, 1, 0), bag);
         failed(b.container(c(2, 1, 0), ContainerOp.WITHDRAW, T.items(DIRT, 4, "minecraft:diamond", 1)), "inventory_full");
-        assertEquals(0, b.items().count(DIRT));
-        assertEquals(10, sim.world().container(c(2, 1, 0)).orElseThrow().count(DIRT));
+        assertEquals(4, b.items().count(DIRT));
+        assertEquals(6, sim.world().container(c(2, 1, 0)).orElseThrow().count(DIRT));
         done(b.container(c(2, 1, 0), ContainerOp.WITHDRAW, T.items(DIRT, 4)));
     }
 
     @Test
-    void depositIsAtomicToo() {
+    void depositsReportTheCountsAndRefuseMissingItems() {
         Simulation sim = chestWorld();
         SimBody b = sim.addBody("a", c(0, 1, 0), T.items(STONE, 7));
         Action ok = b.container(c(2, 1, 0), ContainerOp.DEPOSIT, T.items(STONE, 3));
         done(ok);
         assertEquals(3, ok.items().get(STONE));
+        assertEquals(Map.of(STONE, 3), ok.moved());
         assertEquals(4, b.items().count(STONE));
         failed(b.container(c(2, 1, 0), ContainerOp.DEPOSIT, T.items(STONE, 9)), "missing_item");
         failed(b.container(c(2, 1, 0), ContainerOp.DEPOSIT, T.items("minecraft:diamond", 1)), "missing_item");
@@ -416,6 +425,7 @@ class BodyOpsTest {
         Simulation sim = chestWorld();
         SimBody b = sim.addBody("a", c(0, 1, 0));
         failed(b.container(c(0, 1, 3), ContainerOp.PEEK, Map.of()), "not_a_container");
+        sim.world().putContainer(c(30, 1, 0), "minecraft:chest", Map.of());
         failed(b.container(c(30, 1, 0), ContainerOp.PEEK, Map.of()), "out_of_reach");
     }
 

@@ -1,0 +1,206 @@
+package com.vulpine.mcb.core.sim.physics;
+
+import com.vulpine.mcb.body.FallDamage;
+import com.vulpine.mcb.core.item.ItemIds;
+
+/**
+ * A player's motion for one tick of held controls: vanilla's {@code LivingEntity.travel} for a survival
+ * player on foot (ground, air, ladders and scaffolding, water), with the body pushing others away. It only
+ * moves; what a fall, a sprint or a jump costs is collected by {@link #takeDamage}, {@link #takeSprinted}
+ * and {@link #takeJumped} for whoever keeps the body's health and hunger.
+ */
+public final class PlayerPhysics extends Mover {
+    public static final double WIDTH = .6, HEIGHT = 1.8, EYE = 1.62, STEP = .6;
+    private static final double WALK = .1, SPRINT = .13, JUMP = .42, SPRINT_JUMP = .2, GRAVITY = .08, AIR_DRAG = .98;
+    private static final double GROUND_FRICTION = .6, FRICTION = .91, INPUT = .98, SNEAK = .3;
+    private static final double AIR_WALK = .02, AIR_SPRINT = .025999999;
+    private static final double CLIMB = .2, CLIMB_LIMIT = .15;
+    private static final double SWIM = .02, WATER_DRAG = .8, WATER_SPRINT_DRAG = .9, WATER_SINK = GRAVITY / 16, SWIM_UP = .04;
+    /** Speeds below this read as standing still. */
+    private static final double STILL = .003;
+    private static final int JUMP_DELAY = 10;
+    private static final double SHALLOW = .4;
+
+    private double yaw;
+    private double waterDepth;
+    private boolean sneaking, sprinting, jumped;
+    private int jumpDelay;
+    private double damage, sprinted, swum;
+    private FallDamage.Body fallBody = FallDamage.Body.HEALTHY;
+
+    public PlayerPhysics(PhysicsWorld world, double x, double y, double z) {
+        super(world, x, y, z, WIDTH, HEIGHT, STEP);
+        waterDepth = world.waterOver(box());
+    }
+
+    public double yaw() { return yaw; }
+
+    public void yaw(double degrees) { yaw = degrees; }
+
+    public boolean inWater() { return waterDepth > 0; }
+
+    public boolean eyeInWater() { return world().underWater(x(), y() + EYE, z()); }
+
+    public boolean sneaking() { return sneaking; }
+
+    public boolean sprinting() { return sprinting; }
+
+    /** The block the body hangs on, by name, or null. */
+    public String climbing() { return world().climbable(x(), y(), z()); }
+
+    /** What decides a fall's cost right now (the body's health and effects). */
+    public void fallBody(FallDamage.Body body) { fallBody = body; }
+
+    /** Health lost to landings since the last call. */
+    public double takeDamage() {
+        double d = damage;
+        damage = 0;
+        return d;
+    }
+
+    /** Blocks sprinted on foot since the last call. */
+    public double takeSprinted() {
+        double d = sprinted;
+        sprinted = 0;
+        return d;
+    }
+
+    /** Blocks swum since the last call. */
+    public double takeSwum() {
+        double d = swum;
+        swum = 0;
+        return d;
+    }
+
+    /** Whether the body jumped off the ground since the last call. */
+    public boolean takeJumped() {
+        boolean j = jumped;
+        jumped = false;
+        return j;
+    }
+
+    @Override protected boolean descending() { return sneaking; }
+
+    @Override
+    protected void landed(double blocks, String block) {
+        damage += FallDamage.damage(blocks, block, fallBody);
+    }
+
+    /** One tick of motion under these controls. */
+    public void tick(Controls controls) {
+        double fromX = x(), fromZ = z();
+        if (jumpDelay > 0) jumpDelay--;
+        yaw += controls.turn();
+        sneaking = controls.sneak();
+        sprinting = controls.sprint();
+        waterDepth = world().waterOver(box());
+        settleSpeed();
+        double forward = controls.forward() * (sneaking ? SNEAK : 1) * INPUT;
+        jump(controls.jump());
+        if (inWater()) {
+            swim(forward);
+        } else {
+            walk(forward, controls.jump());
+        }
+        double travelled = Math.hypot(x() - fromX, z() - fromZ);
+        if (inWater()) swum += travelled;
+        else if (sprinting && onGround()) sprinted += travelled;
+    }
+
+    private void settleSpeed() {
+        if (vx * vx + vz * vz < STILL * STILL) vx = vz = 0;
+        if (Math.abs(vy) < STILL) vy = 0;
+    }
+
+    private void jump(boolean held) {
+        if (!held) {
+            jumpDelay = 0;
+        } else if (inWater() && (!onGround() || waterDepth > SHALLOW)) {
+            vy += SWIM_UP;
+        } else if (onGround() && jumpDelay == 0) {
+            vy = Math.max(JUMP, vy);
+            if (sprinting) accelerate(SPRINT_JUMP);
+            jumpDelay = JUMP_DELAY;
+            jumped = true;
+        }
+        if (sneaking && inWater()) vy -= SWIM_UP;
+    }
+
+    private void walk(double forward, boolean jumpHeld) {
+        boolean grounded = onGround();
+        double friction = (grounded ? GROUND_FRICTION : 1) * FRICTION;
+        double speed = sprinting ? SPRINT : WALK;
+        accelerate(forward * (grounded ? speed : sprinting ? AIR_SPRINT : AIR_WALK));
+        boolean climbing = climbing() != null;
+        if (climbing) holdOn();
+        moveByVelocity(false, sneaking);
+        if ((horizontalCollision() || jumpHeld) && climbing() != null) vy = CLIMB;
+        vy = (vy - GRAVITY) * AIR_DRAG;
+        vx *= friction;
+        vz *= friction;
+    }
+
+    /** On a ladder, vine or scaffolding a body moves slowly, slides down slowly and holds on when sneaking (not on scaffolding). */
+    private void holdOn() {
+        resetFall();
+        vx = Math.clamp(vx, -CLIMB_LIMIT, CLIMB_LIMIT);
+        vz = Math.clamp(vz, -CLIMB_LIMIT, CLIMB_LIMIT);
+        vy = Math.max(vy, -CLIMB_LIMIT);
+        if (vy < 0 && sneaking && !ItemIds.SCAFFOLDING.equals(climbing())) vy = 0;
+    }
+
+    private void swim(double forward) {
+        double before = y();
+        accelerate(forward * SWIM);
+        moveByVelocity(true, false);
+        if (horizontalCollision() && climbing() != null) vy = CLIMB;
+        double drag = sprinting ? WATER_SPRINT_DRAG : WATER_DRAG;
+        boolean falling = vy <= 0;
+        vx *= drag;
+        vz *= drag;
+        vy *= WATER_DRAG;
+        if (!sprinting) vy = falling && Math.abs(vy - .005) >= STILL && Math.abs(vy - WATER_SINK) < STILL ? -STILL : vy - WATER_SINK;
+        // At the bank: a body pressed against it hops out when there is room above.
+        if (horizontalCollision() && climbsOut(vy + .6 - y() + before)) vy = .3;
+    }
+
+    private boolean climbsOut(double up) {
+        Aabb lifted = box().move(vx, up, vz);
+        return world().free(lifted, stance(false)) && world().waterOver(lifted) == 0;
+    }
+
+    /** Adds speed along the look direction. */
+    private void accelerate(double by) {
+        double radians = Math.toRadians(yaw);
+        vx -= Math.sin(radians) * by;
+        vz += Math.cos(radians) * by;
+    }
+
+    /** {@code Entity.push}: two bodies that overlap shove each other apart (a climbing body does not budge). */
+    public void pushApart(PlayerPhysics other) {
+        if (!box().intersects(other.box())) return;
+        double[] push = shove(other.x() - x(), other.z() - z());
+        if (push == null || climbing() != null || other.climbing() != null) return;
+        vx -= push[0];
+        vz -= push[1];
+        other.vx += push[0];
+        other.vz += push[1];
+    }
+
+    /** Something that does not budge (a person) shoves this body away. */
+    public void pushedBy(Aabb other) {
+        if (!box().intersects(other) || climbing() != null) return;
+        double[] push = shove(x() - (other.minX() + other.maxX()) / 2, z() - (other.minZ() + other.maxZ()) / 2);
+        if (push == null) return;
+        vx += push[0];
+        vz += push[1];
+    }
+
+    private static double[] shove(double dx, double dz) {
+        double far = Math.max(Math.abs(dx), Math.abs(dz));
+        if (far < .01) return null;
+        double root = Math.sqrt(far);
+        double strength = Math.min(1, 1 / root) * .05;
+        return new double[] {dx / root * strength, dz / root * strength};
+    }
+}

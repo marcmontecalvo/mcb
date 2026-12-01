@@ -7,13 +7,12 @@ import com.vulpine.mcb.core.world.BlockState;
 
 /**
  * What the simulator asks about items, answered from the game's own tables ({@link ItemFacts},
- * {@link BlockFacts}). Only {@link #dropOf} adds rules of its own: the game pack lists no drops. Ids may be
- * bare; they are namespaced ({@code minecraft:}) before lookup.
+ * {@link BlockFacts}). Ids may be bare; they are namespaced before lookup.
  */
 public final class SimItems {
     private SimItems() {}
 
-    private static final String HAND = "hand", SHEARS = "shears";
+    private static final String HAND = "hand";
 
     /** Tool class of an item id: shovel, axe, pickaxe, hoe, sword, shears or {@code hand} (null or anything else). */
     public static String toolClass(String item) {
@@ -46,29 +45,11 @@ public final class SimItems {
         return Blocks.bare(name).startsWith("potted_") ? ItemIds.FLOWER_POT : name;
     }
 
-    /**
-     * What breaking {@code state} with {@code tool} gives (item id), or null for nothing. Vine and
-     * cobweb drop only to shears. A double slab still gives one item: the sim does not model two. Nor does
-     * it model a tool too weak for its block (obsidian with a wooden pickaxe).
-     */
+    /** The first item id in a repeatable sample of the pack's drops, or null for nothing. */
     public static String dropOf(String state, String tool) {
         if (state == null) return null;
-        String name = nameOf(state);
-        String b = Blocks.bare(name);
-        if (BlockState.isAir(name) || Blocks.isFluid(name)) return null;
-        if (b.endsWith("_leaves") || b.equals("vine") || b.equals("cobweb")) return toolClass(tool).equals(SHEARS) ? name : null;
-        if (b.equals("short_grass") || b.equals("tall_grass") || b.equals("fern") || b.equals("large_fern")) return null;
-        if (b.equals("glass") || b.endsWith("_glass") || b.endsWith("glass_pane")) return null;
-        if (needsTool(name) && !mines(tool, name)) return null;
-        if (b.endsWith("_door") && "upper".equals(BlockState.property(state, "half"))) return null;
-        return switch (b) {
-            case "grass_block", "podzol", "mycelium", "farmland", "dirt_path" -> ItemIds.DIRT;
-            case "stone" -> "minecraft:cobblestone";
-            case "deepslate" -> "minecraft:cobbled_deepslate";
-            case "coal_ore", "deepslate_coal_ore" -> "minecraft:coal";
-            case "diamond_ore", "deepslate_diamond_ore" -> "minecraft:diamond";
-            default -> itemFor(state);
-        };
+        return PackLoot.block(BlockState.canonical(state), tool == null ? null : ItemIds.namespaced(tool),
+            com.vulpine.mcb.core.reach.BlockTable.vanilla(), new java.util.Random(0)).keySet().stream().findFirst().orElse(null);
     }
 
     public static int stackSize(String item) {

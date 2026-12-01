@@ -11,7 +11,11 @@ dependencies {
 def gamePack = '../../knowledge/26.3-446ec6bbd497'
 tasks.named('processResources') {
     from(file(gamePack)) {
-        include 'items.json', 'tags.json', 'recipes.json', 'blocks.json'
+        include 'items.json', 'tags.json', 'recipes.json', 'blocks.json', 'drops.json', 'mobs.json'
+        into 'com/vulpine/mcb/core/item/pack'
+    }
+    from(file('../../knowledge/sources/foods-26.3.json')) {
+        rename { 'foods.json' }
         into 'com/vulpine/mcb/core/item/pack'
     }
 }

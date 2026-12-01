@@ -29,6 +29,11 @@ public interface Action {
         return Map.of();
     }
 
+    /** Actual container transfers, when the body reports them. A failed action can have moved some items. */
+    default Map<String, Integer> moved() {
+        return Map.of();
+    }
+
     /** For a furnace action that is DONE, what the furnace held after it; empty otherwise. */
     default Optional<FurnaceState> furnace() {
         return Optional.empty();
