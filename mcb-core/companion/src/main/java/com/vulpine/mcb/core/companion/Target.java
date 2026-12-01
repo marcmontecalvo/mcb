@@ -1,0 +1,130 @@
+package com.vulpine.mcb.core.companion;
+
+import com.vulpine.mcb.core.body.Body;
+import com.vulpine.mcb.core.body.Pose;
+import com.vulpine.mcb.core.job.JobPayload;
+import com.vulpine.mcb.core.world.BlockState;
+import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.Players;
+import com.vulpine.mcb.core.world.Players.Player;
+import com.vulpine.mcb.core.world.WorldView;
+import java.util.Collection;
+import java.util.Map;
+import java.util.Optional;
+
+/**
+ * The player a job walks to and what its bodies know of them: somebody is seen within {@link #SIGHT} blocks of one of
+ * the job's bodies and in its dimension, else the place they were last seen at (first of all the asker's hint) is all
+ * there is.
+ */
+final class Target {
+    /** How far a body is aware of people, in blocks. */
+    static final double SIGHT = 64;
+    /** Off the ground this long is flying or falling, not jumping: the place under the player counts from then on. */
+    private static final long JUMP_TICKS = 20;
+    /** How far under a flyer there is ground to look for. */
+    private static final int MAX_FALL = 384;
+
+    private final Players players;
+    private final WorldView world;
+    private final String asked;
+    private String name;
+    private Cell cell;
+    private double x, y, z;
+    private boolean seen, online;
+    private String elsewhere;
+    private long seenTick, supportedTick = Long.MIN_VALUE / 2;
+    /** The dimension {@code world} is: that of the first body the job had. */
+    private String worldDimension;
+
+    /** {@code hint} is where the player says they are; null when nobody said. */
+    Target(String name, Cell hint, Players players, WorldView world) {
+        this.players = players;
+        this.world = world;
+        this.asked = name;
+        this.name = name;
+        if (hint == null) return;
+        cell = hint;
+        x = hint.x() + 0.5;
+        y = hint.y();
+        z = hint.z() + 0.5;
+    }
+
+    static Target read(Map<String, Object> payload, String name, Players players, WorldView world) {
+        Object hint = payload.get("hint");
+        return new Target(name, hint == null ? null : JobPayload.cell(hint, "hint"), players, world);
+    }
+
+    /** Looks for the player with the eyes of these bodies. */
+    void look(long tick, Collection<Body> bodies) {
+        Optional<Player> found = players.find(asked);
+        online = found.isPresent();
+        seen = false;
+        boolean shared = false;
+        for (Body body : bodies) {
+            Player self = players.body(body.id()).orElse(null);
+            if (self == null) continue;
+            if (worldDimension == null) worldDimension = self.dimension();
+            if (!online || !found.get().dimension().equals(self.dimension())) continue;
+            shared = true;
+            seen |= found.get().distanceTo(self.x(), self.y(), self.z()) <= SIGHT;
+        }
+        elsewhere = online && !shared ? found.get().dimension() : null;
+        if (seen) see(found.get(), tick);
+    }
+
+    private void see(Player player, long tick) {
+        name = player.name();
+        x = player.x();
+        y = player.y();
+        z = player.z();
+        seenTick = tick;
+        boolean known = player.dimension().equals(worldDimension);
+        if (supported(player, known)) {
+            supportedTick = tick;
+            cell = player.cell();
+        } else if (cell == null || tick - supportedTick >= JUMP_TICKS) {
+            cell = known ? ground(player.cell()) : player.cell();
+        }
+    }
+
+    /** Standing, swimming or climbing: the place is one to go to. In the air it is only passed through. */
+    private boolean supported(Player player, boolean known) {
+        if (player.onGround()) return true;
+        String state = known ? world.state(player.cell()) : null;
+        return state != null && !BlockState.isAir(state);
+    }
+
+    /** The first cell down from here with something under it; the cell itself when there is nothing. */
+    private Cell ground(Cell from) {
+        for (int down = 1; down <= MAX_FALL; down++) {
+            String state = world.state(from.offset(0, -down, 0));
+            if (state == null) return from;
+            if (!BlockState.isAir(state)) return from.offset(0, 1 - down, 0);
+        }
+        return from;
+    }
+
+    /** As the game spells it, once seen. */
+    String name() { return name; }
+
+    /** Seen at some time, or told where to look. */
+    boolean known() { return cell != null; }
+
+    /** Where to go. */
+    Cell cell() { return cell; }
+
+    boolean seen() { return seen; }
+
+    boolean online() { return online; }
+
+    /** The dimension the player is in when none of the bodies is there; else null. */
+    String elsewhere() { return elsewhere; }
+
+    long seenTick() { return seenTick; }
+
+    /** From the body's feet to where the player is, or was seen last. */
+    double gap(Pose pose) {
+        return new Player(name, "", x, y, z, true).distanceTo(pose.x(), pose.y(), pose.z());
+    }
+}

@@ -1,0 +1,114 @@
+package com.vulpine.mcb.core.companion;
+
+import com.vulpine.mcb.core.body.Pose;
+import com.vulpine.mcb.core.body.ScriptedBody;
+import com.vulpine.mcb.core.job.JobHub;
+import com.vulpine.mcb.core.job.JobRequest;
+import com.vulpine.mcb.core.world.Box;
+import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.DropView;
+import com.vulpine.mcb.core.world.EntityView;
+import com.vulpine.mcb.core.world.MemoryWorld;
+import com.vulpine.mcb.core.world.Players;
+import com.vulpine.mcb.core.world.WorldChanges;
+import com.vulpine.mcb.core.world.WorldFeed;
+import com.vulpine.mcb.core.world.WorldScan;
+import com.vulpine.mcb.core.world.WorldView;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+
+/** Companion jobs on a real hub, with scripted bodies and a list of who is online. */
+final class Rig implements WorldFeed, Players {
+    static final String OVERWORLD = "minecraft:overworld", NETHER = "minecraft:the_nether";
+
+    final JobHub hub = new JobHub();
+    final MemoryWorld world = new MemoryWorld();
+    final Map<String, Player> online = new LinkedHashMap<>();
+    final Map<String, ScriptedBody> bodies = new LinkedHashMap<>();
+    /** Null: the body has no player. */
+    final Map<String, String> dimensions = new LinkedHashMap<>();
+    long now;
+
+    Rig() {
+        for (int x = -20; x <= 120; x++) for (int z = -5; z <= 5; z++) world.set(new Cell(x, 63, z), "minecraft:stone");
+        hub.register(GotoJob.KIND, GotoJob.factory(this));
+        hub.register(FollowJob.KIND, FollowJob.factory(this));
+        hub.onError((job, where, error) -> { throw new AssertionError(where, error); });
+    }
+
+    ScriptedBody body(String id, double x) {
+        var body = new ScriptedBody(id);
+        at(body, x);
+        bodies.put(id, body);
+        dimensions.put(id, OVERWORLD);
+        return body;
+    }
+
+    /** Steve stands on the ground at x. */
+    Rig steve(double x) {
+        return steve(x, 64, true, OVERWORLD);
+    }
+
+    Rig steve(double x, double y, boolean onGround, String dimension) {
+        online.put("steve", new Player("Steve", dimension, x, y, 0.5, onGround));
+        return this;
+    }
+
+    void logout() {
+        online.remove("steve");
+    }
+
+    void at(ScriptedBody body, double x) {
+        body.pose(new Pose(x, 64, 0.5, 0, 0, true));
+    }
+
+    /** Starts the job with every body added so far. */
+    Rig start(String kind, Map<String, Object> payload) {
+        hub.start(new JobRequest("j", kind, payload), this, bodies.values());
+        return this;
+    }
+
+    Rig tick() {
+        hub.tick(++now);
+        return this;
+    }
+
+    Rig ticks(int n) {
+        for (int i = 0; i < n; i++) tick();
+        return this;
+    }
+
+    String status() {
+        return (String) hub.snapshot("j").orElseThrow().get("status");
+    }
+
+    @SuppressWarnings("unchecked")
+    Map<String, Object> state() {
+        return (Map<String, Object>) hub.snapshot("j").orElseThrow().get("state");
+    }
+
+    @SuppressWarnings("unchecked")
+    Map<String, Object> state(String body) {
+        return (Map<String, Object>) ((Map<String, Object>) state().get("bodies")).get(body);
+    }
+
+    @Override public Optional<Player> find(String name) {
+        return Optional.ofNullable(online.get(name.toLowerCase(Locale.ROOT)));
+    }
+
+    @Override public Optional<Player> body(String id) {
+        String dimension = dimensions.get(id);
+        if (dimension == null) return Optional.empty();
+        Pose p = bodies.get(id).pose();
+        return Optional.of(new Player(id, dimension, p.x(), p.y(), p.z(), p.onGround()));
+    }
+
+    @Override public WorldView world() { return world; }
+    @Override public EntityView entities() { return (x, y, z, radius) -> List.of(); }
+    @Override public DropView drops() { return (x, y, z, radius) -> List.of(); }
+    @Override public WorldScan scan() { return query -> List.of(); }
+    @Override public Watch watch(Box box, WorldChanges changes) { return () -> { }; }
+}
