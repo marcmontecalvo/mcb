@@ -47,6 +47,10 @@ class GatherJobTest {
     final List<Drop> drops = new ArrayList<>();
 
     void start(Map<String, Object> payload) {
+        start(payload, List.of(body));
+    }
+
+    void start(Map<String, Object> payload, List<ScriptedBody> bodies) {
         hub.register(GatherJob.KIND, GatherJob.factory(GamePack.vanilla(), ReachFixtures::world));
         hub.start(new JobRequest("g", "gather", payload), new WorldFeed() {
             @Override public WorldView world() { return world; }
@@ -58,7 +62,7 @@ class GatherJobTest {
                     new WorldScan.Found(cell, BlockState.name(world.state(cell))))
                     .filter(found -> query.blocks().contains(found.block())).limit(query.limit()).toList();
             }
-        }, List.of(body));
+        }, bodies);
     }
 
     @Test
@@ -338,6 +342,46 @@ class GatherJobTest {
         assertEquals("stalled", state().get("stop"));
         assertEquals(0, hub.claims().size());
         assertFalse(body.busy());
+    }
+
+    @Test
+    void aJobWhoseLastBodyStalledReportsWhatThatBodyHeld() {
+        body.inventory(new Inventory(Map.of(LOG, 5), 35));
+        start(Map.of("want", Map.of(LOG, 8)));
+        for (long tick = 1; tick <= 4000; tick++) hub.tick(tick);
+        assertEquals("FAILED", hub.snapshot("g").orElseThrow().get("status"));
+        assertEquals("stalled", state().get("stop"));
+        assertEquals(Map.of(LOG, 5), state().get("have"));
+        assertEquals(Map.of(LOG, 3), state().get("short"));
+    }
+
+    @Test
+    void bodiesThatLeaveOnTheSameTickAreSummedWhenNoneIsLeft() {
+        var other = new ScriptedBody("bot2");
+        body.inventory(new Inventory(Map.of(LOG, 2), 35));
+        other.inventory(new Inventory(Map.of(LOG, 3), 35));
+        start(Map.of("want", Map.of(LOG, 8)), List.of(body, other));
+        hub.tick(1);
+        body.vitals(new Vitals(0, 20, 20, 0));
+        other.vitals(new Vitals(0, 20, 20, 0));
+        hub.tick(2);
+        assertEquals("FAILED", hub.snapshot("g").orElseThrow().get("status"));
+        assertEquals(Map.of(LOG, 5), state().get("have"));
+        assertEquals(Map.of(LOG, 3), state().get("short"));
+    }
+
+    @Test
+    void whileABodyIsLeftOnlyTheBodiesPresentCount() {
+        var other = new ScriptedBody("bot2");
+        body.inventory(new Inventory(Map.of(LOG, 2), 35));
+        other.inventory(new Inventory(Map.of(LOG, 3), 35));
+        start(Map.of("want", Map.of(LOG, 8)), List.of(body, other));
+        hub.tick(1);
+        body.vitals(new Vitals(0, 20, 20, 0));
+        hub.tick(2);
+        assertEquals("RUNNING", hub.snapshot("g").orElseThrow().get("status"));
+        assertEquals(Map.of(LOG, 3), state().get("have"));
+        assertEquals(Map.of(LOG, 5), state().get("short"));
     }
 
     @Test

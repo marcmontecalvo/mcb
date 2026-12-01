@@ -49,6 +49,8 @@ public final class GatherJob implements Job {
     private final Function<WorldView, ReachWorld> reach;
     private final Map<String, GatherWorker> workers = new LinkedHashMap<>();
     private final Map<String, Map<String, Object>> departed = new LinkedHashMap<>();
+    /** What each body that left held when it left; only the report of a job nobody is left in counts it. */
+    private final Map<String, Map<String, Integer>> heldWhenLeft = new LinkedHashMap<>();
     private final Map<String, Integer> delivered = new TreeMap<>();
     private final Map<String, Long> milestones = new LinkedHashMap<>();
     private JobStatus status = JobStatus.RUNNING;
@@ -124,6 +126,7 @@ public final class GatherJob implements Job {
     @Override public void join(Body body) {
         if (home == null) home = body.pose().cell();
         workers.put(body.id(), new GatherWorker(this, body));
+        heldWhenLeft.remove(body.id());
         supply.track(body);
         reassess = true;
     }
@@ -133,6 +136,7 @@ public final class GatherJob implements Job {
         if (worker == null) return;
         worker.cancel();
         departed.put(bodyId, worker.snapshot());
+        heldWhenLeft.put(bodyId, Map.copyOf(worker.body().inventory().counts()));
         furnaces.left(bodyId);
         help.left(bodyId);
         searched.there(bodyId);
@@ -283,8 +287,15 @@ public final class GatherJob implements Job {
         return counts;
     }
 
-    private Map<String, Integer> have() {
-        return wants.have(request.wants(), carried());
+    /**
+     * What the report counts as got: what the bodies carry, or, once nobody is left in the job, what the bodies held
+     * when they left. Nothing that decides reads this; they count only the bodies present ({@link #carried}).
+     */
+    private Map<String, Integer> reported() {
+        if (!workers.isEmpty()) return carried();
+        var counts = new TreeMap<>(delivered);
+        heldWhenLeft.values().forEach(held -> held.forEach((i, n) -> counts.merge(i, n, Integer::sum)));
+        return counts;
     }
 
     /** What the job still owes: wants not held, or not delivered when they are to be. */
@@ -308,8 +319,9 @@ public final class GatherJob implements Job {
         var result = new LinkedHashMap<String, Object>();
         result.put("phase", phase);
         result.put("want", request.wants());
-        result.put("have", have());
-        result.put("short", wants.shortage(request.wants(), carried()));
+        var reported = reported();
+        result.put("have", wants.have(request.wants(), reported));
+        result.put("short", wants.shortage(request.wants(), reported));
         result.put("plan", workers.values().stream().flatMap(w -> w.planRows().stream()).toList());
         result.put("bodies", bodies);
         result.put("stations", supply.snapshot(tick).get("stations"));
