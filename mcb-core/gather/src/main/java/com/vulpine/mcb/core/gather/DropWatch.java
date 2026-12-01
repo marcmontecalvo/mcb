@@ -1,6 +1,8 @@
 package com.vulpine.mcb.core.gather;
 
 import com.vulpine.mcb.core.body.Pose;
+import com.vulpine.mcb.core.reach.BlockTable;
+import com.vulpine.mcb.core.reach.ReachWorld;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.Drop;
 import com.vulpine.mcb.core.world.DropView;
@@ -12,6 +14,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Supplier;
 
 /** The items that came out of a body's work, followed from where they appeared to wherever they end up. */
 final class DropWatch {
@@ -42,14 +45,26 @@ final class DropWatch {
 
     private final DropView drops;
     private final Set<String> items;
+    /** The world its water is read from; null where none is known, and nothing sinks. */
+    private final Supplier<ReachWorld> world;
+    /** Where what sank is handed on, to be had when it floats up; null for nowhere. */
+    private final DropWatch keep;
     /** Where something broke or died, and until when its items may yet appear. */
     private final Map<Cell, Long> origins = new LinkedHashMap<>();
     private final Map<String, Lying> lying = new TreeMap<>();
     private final Set<String> left = new HashSet<>();
+    /** What lay under water at the last look, with no cell out of it to be picked up from. */
+    private final Set<String> sunk = new HashSet<>();
 
     DropWatch(DropView drops, Collection<String> items) {
+        this(drops, items, null, null);
+    }
+
+    DropWatch(DropView drops, Collection<String> items, Supplier<ReachWorld> world, DropWatch keep) {
         this.drops = drops;
-        this.items = Set.copyOf(items);
+        this.items = new HashSet<>(items);
+        this.world = world;
+        this.keep = keep;
     }
 
     /** Something at this cell gave, or is about to give, its items. */
@@ -68,6 +83,22 @@ final class DropWatch {
         }
         lying.keySet().retainAll(found.keySet());
         found.values().forEach(d -> note(d, tick));
+        sunk.clear();
+        if (world == null || lying.isEmpty()) return;
+        ReachWorld water = world.get();
+        for (Lying one : lying.values()) {
+            if (!sunk(one.drop, water)) continue;
+            sunk.add(one.drop.uuid());
+            if (keep != null) keep.follow(one.drop, tick);
+        }
+    }
+
+    /** Followed from now on, as it lay under water when handed over. */
+    void follow(Drop drop, long tick) {
+        if (left.contains(drop.uuid())) return;
+        items.add(drop.item());
+        note(drop, tick);
+        sunk.add(drop.uuid());
     }
 
     private void see(List<Drop> near, Map<String, Drop> found) {
@@ -93,14 +124,19 @@ final class DropWatch {
         lying.remove(uuid);
     }
 
-    boolean has(String uuid) { return lying.containsKey(uuid); }
+    /** It lies about to be had: followed, and not sunk. */
+    boolean has(String uuid) { return lying.containsKey(uuid) && !sunk.contains(uuid); }
 
+    /** Nothing appeared, sunk or not. */
     boolean isEmpty() { return lying.isEmpty(); }
 
-    List<Drop> lying() { return lying.values().stream().map(l -> l.drop).toList(); }
+    /** What lies about to be had; what sank is not, until it floats up. */
+    List<Drop> lying() { return lying.values().stream().map(l -> l.drop).filter(d -> !sunk.contains(d.uuid())).toList(); }
 
-    /** How many items lie about. */
-    int count() { return lying.values().stream().mapToInt(l -> l.drop.count()).sum(); }
+    boolean sunk(String uuid) { return sunk.contains(uuid); }
+
+    /** How many items lie about to be had. */
+    int count() { return lying().stream().mapToInt(Drop::count).sum(); }
 
     /** It is where it will stay, or will never stay anywhere. */
     boolean settled(Drop drop, long tick) {
@@ -126,6 +162,40 @@ final class DropWatch {
             }
         }
         return cells;
+    }
+
+    /** Where a body may stand to pick it up: never under water when a cell out of it would do (no walk ends under water). */
+    Set<Cell> stands(Drop drop) {
+        Set<Cell> all = around(drop);
+        if (world == null) return all;
+        ReachWorld water = world.get();
+        if (all.stream().noneMatch(c -> open(water, c))) return all;
+        var dry = new TreeSet<Cell>();
+        all.stream().filter(c -> !submerged(water, c)).forEach(dry::add);
+        return dry;
+    }
+
+    /**
+     * In water with no cell to be picked up from that is out of it: only a diver gets it there. Items float, so
+     * one that sank comes up again.
+     */
+    private static boolean sunk(Drop drop, ReachWorld water) {
+        return wet(water, drop.cell()) && around(drop).stream().noneMatch(c -> open(water, c));
+    }
+
+    /** A known cell a body can be in that is not under water: dry, or water with air over it. */
+    private static boolean open(ReachWorld water, Cell cell) {
+        return water.state(cell) != null && water.collision(cell).isEmpty() && !submerged(water, cell);
+    }
+
+    private static boolean submerged(ReachWorld water, Cell cell) { return wet(water, cell) && wet(water, cell.offset(0, 1, 0)); }
+
+    /** Water, flowing or not, a water plant or a waterlogged block: as reach reads it. */
+    private static boolean wet(ReachWorld water, Cell cell) {
+        String state = water.state(cell);
+        if (state == null) return false;
+        var fluid = water.blocks().fluid(state);
+        return fluid == BlockTable.Fluid.WATER || fluid == BlockTable.Fluid.FLOWING_WATER;
     }
 
     private static boolean inRange(Drop drop, double x, double y, double z, double side) {

@@ -7,8 +7,10 @@ import com.vulpine.mcb.core.gather.StepChooser.Why;
 import com.vulpine.mcb.core.item.Recipe.Station;
 import com.vulpine.mcb.core.job.Task;
 import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.Drop;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
@@ -20,7 +22,10 @@ import java.util.stream.Stream;
 
 /** One body's share of the job: what it does next, until its wants are had or cannot be. */
 final class GatherWorker {
-    private static final String EAT = "eat", EXPLORE = "explore", COLLECT = "collect", FURNACE_COOKING = "furnace_cooking";
+    private static final String EAT = "eat", EXPLORE = "explore", COLLECT = "collect", FURNACE_COOKING = "furnace_cooking",
+        FLOATED = "collect_floated";
+    /** A drop that sank and floated up again is fetched from no further off. */
+    private static final double FLOATED_WITHIN = 16;
 
     final GatherOps ops;
     private final GatherJob job;
@@ -45,10 +50,13 @@ final class GatherWorker {
     private String lastFinished = "";
     private long sequence;
     private int failedOps;
+    /** The floated drop being fetched; null when none is. */
+    private String fetching;
 
     GatherWorker(GatherJob job, Body body) {
         this.job = job;
         ops = new GatherOps(body, new StepBoard(job.context.hub().claims(), body.id()));
+        ops.sunk = new DropWatch(job.context.drops(), List.of(), job::reach, null);
         search = new Search(body, job.searched, job.home(), job.request.exploreCap());
         hunger = new Hunger(body, job.pack.items());
         chooser = new StepChooser(job, ops, search, hunger);
@@ -99,6 +107,8 @@ final class GatherWorker {
 
     void tick(long tick) {
         if (settled || ops.stalled != null) return;
+        // Followed every tick: one that floats up is found where it got to.
+        ops.sunk.look(tick);
         useful.tick(tick, body().pose().cell(), ops.declaredTicks);
         if (task != null) {
             Task.Status status = task.tick(tick);
@@ -153,10 +163,27 @@ final class GatherWorker {
         var targets = job.wants.planned(open, held.counts());
         if (chestWanted) targets.merge(Deliveries.CHEST, 1, Integer::sum);
         plan = planFor(targets, held);
-        if (feed(held, blocks, tick) || begin(tick, deliveries.fetchHelp(plan.steps(), tick), blocks)) return true;
+        if (floated(open, tick) || feed(held, blocks, tick) || begin(tick, deliveries.fetchHelp(plan.steps(), tick), blocks)) return true;
         if (begin(tick, chooser.choose(plan.steps(), open, tick), blocks)) return true;
         boolean full = blocks.stream().anyMatch(b -> b.why() == Why.FULL);
         return full && begin(tick, deliveries.makeRoom(open, plan.steps(), tick), blocks) || explore(blocks, tick);
+    }
+
+    /**
+     * Fetches a drop that sank and has come up again, if it lies near and its item is still short: wanted, or on the
+     * way to what is (the plan has no step for it once none is in view).
+     */
+    private boolean floated(Map<String, Integer> open, long tick) {
+        var from = body().pose();
+        var wanted = StepRules.outputs(plan.steps());
+        job.wants.shortage(open, body().inventory().counts()).keySet().forEach(want -> wanted.addAll(job.planner.members(want)));        var drop = ops.sunk.lying().stream()
+            .filter(d -> wanted.contains(d.item()) && ops.sunk.settled(d, tick) && from.distanceTo(d.cell()) <= FLOATED_WITHIN)
+            .min(Comparator.comparingDouble((Drop d) -> from.distanceTo(d.cell())).thenComparing(Drop::uuid)).orElse(null);
+        if (drop == null) return false;
+        fetching = drop.uuid();
+        begin(tick, FLOATED, new CollectDrops(ops, ops.sunk, List.of(drop.item()), job.rules(), tick,
+            d -> d.uuid().equals(drop.uuid())), null);
+        return true;
     }
 
     private boolean feed(Inventory held, List<Block> blocks, long tick) {
@@ -326,6 +353,9 @@ final class GatherWorker {
         task = null;
         step = null;
         ops.board.releaseAll();
+        // Fetched once: what was not brought in is left, unless it sank again.
+        if (fetching != null && !ops.sunk.sunk(fetching)) ops.sunk.leave(fetching);
+        fetching = null;
         // A place searched is progress whether or not it could be stood on: the places to search are finite.
         boolean gained = completed instanceof Explore;
         if (completed instanceof Explore explore) search.moved(explore.place(), explore.arrived());

@@ -107,6 +107,10 @@ anything is collected.
 `DropWatch` follows the items of the body's own work by uuid, from where they appear to wherever they fall or float, and
 gives every cell they can be picked up from; merged items are followed as one. `CollectDrops` walks to those cells. Items
 of another body's work, or that lay there before, are left.
+A drop is sunk when its own cell is water (waterlogged blocks and water plants too) and no cell it can be picked up from is
+open, i.e. free and not under water: it is neither counted as got nor walked to nor waited for, and the worker keeps it.
+Once it has floated up and settled, lies within 16 blocks and is still short, the worker fetches it first; it is dropped
+when gone, collected, or after one failed fetch. Near the surface, cells under water are no place to stand when others are.
 
 ## Trees
 

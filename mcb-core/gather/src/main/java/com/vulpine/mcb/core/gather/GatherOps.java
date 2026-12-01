@@ -43,6 +43,8 @@ final class GatherOps {
     int picked;
     String wait = "planning";
     String stalled;
+    /** What sank out of reach of this body's work, kept for when it floats up; null where nobody keeps it. */
+    DropWatch sunk;
 
     GatherOps(Body body, StepBoard board) {
         this.body = body;

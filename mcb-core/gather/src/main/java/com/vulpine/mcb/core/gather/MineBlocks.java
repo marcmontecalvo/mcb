@@ -54,7 +54,8 @@ final class MineBlocks extends WorkTask {
         this.rules = rules;
         this.targets = new MineTargets(ops, job, step.sources());
         this.targetCount = held() + step.itemCount();
-        this.watch = new DropWatch(job.context.drops(), step.outputs());
+        // What sinks is neither got nor walked to; the worker keeps it for when it floats up.
+        this.watch = new DropWatch(job.context.drops(), step.outputs(), job::reach, ops.sunk);
         this.gain = held();
     }
 

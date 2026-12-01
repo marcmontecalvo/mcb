@@ -114,7 +114,7 @@ final class CollectDrops extends WorkTask {
             return;
         }
         Cell cell = drop.cell();
-        ops.walk(tick, Goal.standOn(cell.equals(onto.get(drop.uuid())) ? Set.of(cell) : DropWatch.around(drop)), cell, rules);
+        ops.walk(tick, Goal.standOn(cell.equals(onto.get(drop.uuid())) ? Set.of(cell) : watch.stands(drop)), cell, rules);
     }
 
     private int held() { return items.stream().distinct().mapToInt(ops.body.inventory()::count).sum(); }
