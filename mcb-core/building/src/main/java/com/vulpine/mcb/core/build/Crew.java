@@ -216,7 +216,8 @@ final class Crew {
         } else {
             TaskSource source = sources.get(phase);
             pool = source == null ? new Pool(plan.version(), List.of(), new LinkedHashMap<>(), false)
-                : source.tasks(plan, board, c -> deferred.contains(c), towersPending(deferred, tick));
+                : source.tasks(plan, board, c -> deferred.contains(c),
+                    phase == Phase.STRUCTURE ? structureTowerToCome(tick) : towersPending(deferred, tick));
         }
         List<BuildTask> planned = scaffolding.tasks(this, tick); // may drop plans: read its version after
         Set<Cell> held = phase == Phase.SITE ? Set.of() : scaffolding.held(this, tick);
@@ -275,6 +276,11 @@ final class Crew {
     /** As {@link #towersPending}, of the cells a body would plan for now: what their layer waits for does not count. */
     boolean towerToCome(long tick) {
         return scaffolding.any() || phase != Phase.SITE && stanceless(tick).stream().anyMatch(t -> scaffolding.pending(t.cell(), members.keySet()));
+    }
+
+    /** As {@link #towerToCome}, for the cells of the structure alone. */
+    boolean structureTowerToCome(long tick) {
+        return scaffolding.building() || stanceless(tick).stream().anyMatch(t -> t.structure() && scaffolding.pending(t.cell(), members.keySet()));
     }
 
     /**

@@ -85,7 +85,7 @@ final class PhaseRun {
         List<Cell> chests = StageBench.stock(world, materials);
         SimCosts costs = setup.walkSpeed() > 0 ? SimCosts.measured().withWalkSpeed(setup.walkSpeed()) : SimCosts.measured();
         Simulation sim = new Simulation(world, costs, ReachRules.measured());
-        BuildRig rig = new BuildRig(world, sim.hub());
+        BuildRig rig = new BuildRig(world, sim.hub(), c -> sim.occupant(c).isPresent());
         BuildOptions options = BuildOptions.defaults();
         if (site) options = options.withUntil(BuildOptions.UNTIL_SITE);
         if (structure) options = options.withUntil(BuildOptions.UNTIL_STRUCTURE);

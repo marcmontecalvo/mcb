@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.build;
 
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.WalkRules;
+import com.vulpine.mcb.core.build.order.PlaceCell;
 import com.vulpine.mcb.core.build.order.Plan;
 import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.rules.Template;
@@ -300,14 +301,16 @@ public final class BuildJob implements Job {
             return;
         }
         Plan plan = crew.work(tick).plan();
-        // A structure cell no standing spot reaches does not hold the milestone, nor what waits only on
-        // it: until towers and bridges land nothing here can place them, and the details would wait for nothing.
-        boolean structureLeft = StructureLeft.any(plan, crew.deferrals, tick);
+        boolean open = plan.places().stream().anyMatch(PlaceCell::structure);
+        // A structure cell nobody can place holds up no detail, nor does what waits only on it; a tower still to
+        // go up for one does. A job that ends with the structure has no details to go on with.
+        boolean structureLeft = open && (BuildOptions.UNTIL_STRUCTURE.equals(crew.options.until())
+            || StructureLeft.any(plan, crew.deferrals, tick) || crew.structureTowerToCome(tick));
         Phase now = structureLeft ? Phase.STRUCTURE
             : !plan.finished() || crew.board.count(Verdict.UNKNOWN) != 0 ? Phase.DETAILS
             : !crew.board.scaffolds().isEmpty() || storeLeftovers(tick) ? Phase.CLEANUP : Phase.DONE;
         enter(now);
-        if (!structureLeft && !milestones.containsKey("structure_done")) {
+        if (!open && !milestones.containsKey("structure_done")) {
             milestones.put("structure_done", tick);
             ctx.hub().emit(id, "job_milestone", Map.of("name", "structure_done", "tick", tick));
             if (BuildOptions.UNTIL_STRUCTURE.equals(crew.options.until())) {

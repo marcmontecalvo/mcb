@@ -21,12 +21,9 @@ class BuildBenchTest {
         Map<Integer, StageBench.Run> runs = new LinkedHashMap<>();
         for (int n = 1; n <= 3; n++) runs.put(n, StageBench.run(StageBench.SITE_READY, n, BuildOptions.UNTIL_STRUCTURE, MAX_TICKS));
         print("structure", runs);
-        StageBench.Run one = runs.get(1);
-        StringBuilder left = new StringBuilder("structure cells left after one body:\n");
-        StageBench.structureLeft(one).forEach((c, w) -> left.append("  ").append(c.text()).append(' ').append(w).append('\n'));
-        System.out.println(left);
         for (StageBench.Run r : runs.values()) {
             assertEquals("until_structure", r.job().snapshot().get("stop"), String.valueOf(r.job().snapshot()));
+            assertEquals(Map.of(), StageBench.structureLeft(r));
         }
         assertTrue(runs.get(3).result().ticks() < runs.get(1).result().ticks());
     }
@@ -44,7 +41,7 @@ class BuildBenchTest {
 
     /**
      * The slab handed over, as an operator would: details, doors and the scaffolds' cleanup, under a tick cap. Reported
-     * are the cells done, the cells no stand reaches (deferred no_stance) and the cells simply not reached yet.
+     * are the cells done, the cells no stand reaches (deferred no_stance) and the cells simply not reached yet; all must be done.
      */
     @Test
     void detailsAndCleanupWithTheMissingSlab() {
@@ -57,8 +54,7 @@ class BuildBenchTest {
         for (StageBench.Run r : runs.values()) {
             Tally t = tally(r);
             System.out.println("details+cleanup bodies=" + r.bodies() + " " + t);
-            assertTrue(t.done() >= t.total() * 0.95, "cells done " + t);
-            assertTrue(t.blocked() <= t.total() * 0.02, "cells no stand reaches " + t);
+            assertEquals(new Tally(t.total(), t.total(), 0, 0, 0, 0), t);
         }
     }
 
