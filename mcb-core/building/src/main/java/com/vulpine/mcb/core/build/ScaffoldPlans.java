@@ -173,6 +173,12 @@ final class ScaffoldPlans {
         return towered.contains(target) || settled.getOrDefault(target, Set.of()).contains(self);
     }
 
+    /** The target is another question now than when it was settled. */
+    void unsettle(Cell target) {
+        towered.remove(target);
+        settled.remove(target);
+    }
+
     /** Some of the bodies may still put something up for the target. */
     boolean pending(Cell target, Set<String> bodies) {
         return !towered.contains(target) && !settled.getOrDefault(target, Set.of()).containsAll(bodies);

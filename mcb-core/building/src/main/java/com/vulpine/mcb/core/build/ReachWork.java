@@ -105,6 +105,15 @@ public final class ReachWork implements WorkReach {
     }
 
     @Override
+    public WorkReach with(Map<Cell, String> placed) {
+        Map<Cell, String> over = Map.copyOf(placed);
+        return new ReachWork(c -> {
+            String s = over.get(c);
+            return s != null ? s : world.state(c);
+        }, shapes, blocks, spotLimit);
+    }
+
+    @Override
     public Ways ways(Cell from) {
         Walks walks = new Walks(reachWorld(), from, MAX_DROP);
         return new Ways() {

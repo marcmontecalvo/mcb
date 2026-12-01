@@ -40,20 +40,24 @@ final class Scaffolder {
     private final Crew crew;
     private final BuildTask target;
     private final Cell pos;
+    private final WorkReach reach;
     private final WorldView world;
     private final BlockFacts facts;
     private final Set<Cell> reserved;
     private final WorkReach.Ways ways;
+    private final Predicate<Cell> also;
     private final long tick;
 
-    private Scaffolder(Crew crew, BuildTask target, Cell feet, long tick) {
+    private Scaffolder(Crew crew, BuildTask target, WorkReach reach, WorldView world, Cell feet, Predicate<Cell> also, long tick) {
         this.crew = crew;
         this.target = target;
         this.pos = target.cell();
-        this.world = crew.board.world();
+        this.reach = reach;
+        this.world = world;
         this.facts = crew.board.facts();
         this.reserved = crew.reserved();
-        this.ways = crew.reach().ways(feet);
+        this.ways = reach.ways(feet);
+        this.also = also;
         this.tick = tick;
     }
 
@@ -62,16 +66,30 @@ final class Scaffolder {
      * whether the body, with its feet in {@code feet}, could begin with that cell from where it is.
      */
     static boolean plan(Crew crew, String self, Cell feet, BuildTask target, Inventory inv, Predicate<Cell> mine, long tick) {
-        List<Cell> cells = new Scaffolder(crew, target, feet, tick).cells();
+        List<Cell> cells = cells(crew, target, crew.reach(), crew.board.world(), feet, c -> true, tick);
         if (!cells.isEmpty() && mine.test(cells.getFirst())) {
             boolean down = target.kind() == BuildTask.Kind.BREAK;
             if (obtainable(crew, inv, cells.size())) {
                 return register(crew, down ? ScaffoldPlans.Plan.down(self, target.cell(), cells) : ScaffoldPlans.Plan.reach(self, target.cell(), cells), tick);
             }
-            crew.scaffolding.lacks(ScaffoldPlans.ITEM, cells.size() - most(crew));
+            lacks(crew, cells.size());
+            crew.openings.inReach(target.cell());
         }
         crew.scaffolding.settle(target.cell(), self); // nothing to put up or nothing to put it up with: ask again only after a change
         return false;
+    }
+
+    /**
+     * The scaffolding for {@code target} by these answers, from the top of which {@code also} holds too; empty when
+     * there is none.
+     */
+    static List<Cell> cells(Crew crew, BuildTask target, WorkReach reach, WorldView world, Cell feet, Predicate<Cell> also, long tick) {
+        return new Scaffolder(crew, target, reach, world, feet, also, tick).cells();
+    }
+
+    /** {@code n} blocks of scaffolding would do, and nobody can get hold of as many. */
+    static void lacks(Crew crew, int n) {
+        crew.scaffolding.lacks(ScaffoldPlans.ITEM, n - most(crew));
     }
 
     /** Claims the plan's cells for its owner and takes it on; false when somebody else holds one of them. */
@@ -108,13 +126,17 @@ final class Scaffolder {
                     Cell feet = pos.offset(dx, dy, dz);
                     double ey = pos.y() + 0.5 - (feet.y() + 1.62);
                     if (dx * dx + dz * dz + ey * ey > NEAR2) continue;
-                    if (!room(feet) || crew.reach().check(feet, target) != null) continue;
+                    if (!room(feet) || !serves(feet)) continue;
                     out.add(feet);
                 }
             }
         }
         out.sort(Comparator.comparingLong((Cell c) -> c.distanceSquared(pos)).thenComparing(Comparator.naturalOrder()));
         return out;
+    }
+
+    private boolean serves(Cell feet) {
+        return reach.check(feet, target) == null && also.test(feet);
     }
 
     private boolean room(Cell feet) {
@@ -158,7 +180,7 @@ final class Scaffolder {
 
     private List<Cell> tower() {
         return Towers.towerCells(pos, world, facts, reserved, true, true,
-            (foot, cells) -> open(cells) && crew.reach().check(foot, target) == null && ways.to(foot, cells) ? 2 : 0, false);
+            (foot, cells) -> open(cells) && serves(foot) && ways.to(foot, cells) ? 2 : 0, false);
     }
 
     /** None of the cells is set aside: one nobody could put a scaffold in is no candidate until something changes. */

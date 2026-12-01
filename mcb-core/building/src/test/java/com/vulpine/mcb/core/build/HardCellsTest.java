@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import com.vulpine.mcb.core.build.testing.BuildRig;
 import com.vulpine.mcb.core.build.testing.SimBuild;
 import com.vulpine.mcb.core.job.JobStatus;
+import com.vulpine.mcb.core.sim.SimBody;
 import com.vulpine.mcb.core.sim.SimWorld;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.LinkedHashMap;
@@ -113,6 +114,86 @@ class HardCellsTest {
         done(b, w, cells);
     }
 
+
+    private static final String PLANKS = "minecraft:oak_planks";
+
+    private static Map<Cell, String> cube(String block) {
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        for (int x = -1; x <= 1; x++) for (int y = 65; y <= 67; y++) for (int z = -1; z <= 1; z++) cells.put(new Cell(x, y, z), block);
+        return cells;
+    }
+
+    /** Its neighbours were built first: one is taken out, the cell goes in through the gap, and the same block closes it. */
+    @Test
+    void aCellEnclosedOnEverySideIsBuiltThroughABlockTakenOutForIt() {
+        Map<Cell, String> cells = cube(PLANKS);
+        SimWorld w = ScaffoldingTest.ground();
+        cells.forEach(w::set);
+        w.set(new Cell(0, 66, 0), "minecraft:air");
+        SimBuild b = ScaffoldingTest.build(w, cells, Map.of(PLANKS, 1), BuildOptions.defaults());
+        b.run(3000);
+        done(b, w, cells);
+        assertEquals(0, b.sim.bodies().iterator().next().inventory().count(PLANKS));
+    }
+
+    /** Up a wall it is worked from a tower, which is put up before the block comes out. */
+    @Test
+    void anEnclosedCellUpAWallIsBuiltFromATower() {
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        cube(PLANKS).forEach((c, s) -> cells.put(c.offset(0, 9, 0), s));
+        for (int y = 65; y < 74; y++) cells.put(new Cell(0, y, 0), STONE);
+        SimWorld w = ScaffoldingTest.ground();
+        cells.forEach(w::set);
+        w.set(new Cell(0, 75, 0), "minecraft:air");
+        SimBuild b = ScaffoldingTest.build(w, cells, Map.of(PLANKS, 1, SCAFFOLDING, 40), BuildOptions.defaults());
+        b.run(6000);
+        done(b, w, cells);
+    }
+
+    /** The planks are gone by the time the block is out: the opening ends, and the block is to go back like any other. */
+    @Test
+    void anOpeningNothingCanGoThroughEnds() {
+        Map<Cell, String> cells = cube(PLANKS);
+        SimWorld w = ScaffoldingTest.ground();
+        Cell core = new Cell(0, 66, 0);
+        cells.forEach(w::set);
+        w.set(core, "minecraft:air");
+        SimBuild b = ScaffoldingTest.build(w, cells, Map.of(PLANKS, 1), BuildOptions.defaults());
+        b.run(j -> cells.keySet().stream().anyMatch(c -> !c.equals(core) && "minecraft:air".equals(w.state(c))), 3000);
+        SimBody body = b.sim.bodies().iterator().next();
+        assertEquals(2, body.inventory().count(PLANKS), "its own and the one taken out");
+        body.items().remove(PLANKS, 2);
+        b.run(3000);
+        assertEquals(JobStatus.FAILED, b.job.status(), b.job.snapshot().toString());
+        assertEquals(Map.of(PLANKS, 2), b.job.crew().whole().remaining(), "the block is to go back as well");
+    }
+
+    /** Nothing is taken out that would not be put back: these break into something else. */
+    @Test
+    void aBlockThatDropsSomethingElseIsNotTakenOut() {
+        Map<Cell, String> cells = cube("minecraft:stone");
+        SimWorld w = ScaffoldingTest.ground();
+        Cell core = new Cell(0, 66, 0);
+        cells.forEach(w::set);
+        w.set(core, "minecraft:air");
+        SimBuild b = ScaffoldingTest.build(w, cells, Map.of("minecraft:stone", 1), BuildOptions.defaults());
+        b.run(3000);
+        assertEquals(JobStatus.FAILED, b.job.status());
+        assertEquals("blocked", b.job.snapshot().get("stop"));
+        cells.forEach((c, state) -> { if (!c.equals(core)) assertEquals(state, w.state(c), c.text()); });
+    }
+
+    /** With one of them to spare it is. */
+    @Test
+    void aSpareBlockIsPutBackForOneThatDropsSomethingElse() {
+        Map<Cell, String> cells = cube("minecraft:stone");
+        SimWorld w = ScaffoldingTest.ground();
+        cells.forEach(w::set);
+        w.set(new Cell(0, 66, 0), "minecraft:air");
+        SimBuild b = ScaffoldingTest.build(w, cells, Map.of("minecraft:stone", 2), BuildOptions.defaults());
+        b.run(3000);
+        done(b, w, cells);
+    }
     /** What a body puts up on a walk of its own is the job's too: it comes down again, and is no block of somebody else's. */
     @Test
     void theFootholdsOfAWalkAreScaffoldsOfTheJob() {

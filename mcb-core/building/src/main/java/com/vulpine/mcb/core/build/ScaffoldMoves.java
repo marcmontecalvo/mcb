@@ -61,6 +61,13 @@ final class ScaffoldMoves {
             boolean made = prop.needed(t) ? prop.plan(self, t, inv, tick) : Scaffolder.plan(crew, self, look.feet, t, inv, mine, tick);
             if (made) return new Scout.Planned();
         }
+        if (look.marooned) return null;
+        // what nothing can be put up for may be shut in by what is already built
+        for (BuildTask t : lost) {
+            if (!crew.scaffolding.served(t.cell()) && !prop.needed(t) && crew.openings.make(self, look.feet, t, inv, tick)) {
+                return new Scout.Planned();
+            }
+        }
         return null;
     }
 

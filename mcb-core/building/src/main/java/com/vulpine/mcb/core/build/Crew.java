@@ -61,6 +61,7 @@ final class Crew {
     final BuildOptions options;
     final Deferrals deferrals = new Deferrals();
     final ScaffoldPlans scaffolding = new ScaffoldPlans();
+    final Openings openings = new Openings(this);
     final Supplies supplies = new Supplies(this);
     private final PlaceRules rules;
     private final Map<Phase, TaskSource> sources;
@@ -75,12 +76,16 @@ final class Crew {
     private Phase workPhase;
     private long workPlans = -1;
     private long workTrees = -1;
+    private long workOpenings = -1;
+    /** Nothing is left to do (of the structure; at all) in the work as it is. */
+    private List<Boolean> quiet = List.of(false, false);
     private Set<Cell> reserved;
     private final Map<String, Walking> walking = new HashMap<>();
     private Map<String, Integer> workStock = Map.of();
     private int plans;
     private Plan whole;
     private long wholeVersion;
+    private long wholeOpenings;
     private Map<String, Integer> wholeStock = Map.of();
 
     Crew(String jobId, BuildBoard board, BuildContext ctx, BuildOptions options, Map<Phase, TaskSource> sources) {
@@ -196,13 +201,17 @@ final class Crew {
     /** The current ready work, recomputed only when an input changed. */
     Work work(long tick) {
         if (phase == Phase.SITE) releaseVacated(tick);
-        Set<Cell> deferred = deferrals.active(tick);
-        long generation = deferrals.generation();
         Map<String, Integer> stock = stock();
-        scaffolding.settledAt(List.of(board.version(), stock));
+        List<Object> rest = List.of(board.version(), stock, quiet);
+        scaffolding.settledAt(rest);
+        openings.askedAt(rest);
+        openings.review(tick);
+        Set<Cell> deferred = deferrals.active(tick);
+        deferred.addAll(openings.held());
+        long generation = deferrals.generation();
         if (work != null && workVersion == board.version() && workGeneration == deferrals.generation()
             && workPhase == phase && workStock.equals(stock) && workPlans == scaffolding.version()
-            && workTrees == felling.version()) {
+            && workTrees == felling.version() && workOpenings == openings.version()) {
             return work;
         }
         Plan plan = rules.plan(Stock.of(stock), deferred, board.scaffolds().keySet());
@@ -226,6 +235,9 @@ final class Crew {
             left.removeIf(t -> t.kind() == BuildTask.Kind.BREAK && held.contains(t.cell()));
             pool = new Pool(pool.version(), left, pool.needs(), pool.needScaffoldItem());
         }
+        quiet = List.of(Openings.quiet(pool, board, true), Openings.quiet(pool, board, false));
+        planned = new ArrayList<>(planned);
+        planned.addAll(openings.tasks(tick));
         if (!planned.isEmpty()) {
             List<BuildTask> all = new ArrayList<>(pool.tasks());
             all.addAll(planned);
@@ -246,6 +258,7 @@ final class Crew {
         workStock = stock;
         workPlans = scaffolding.version();
         workTrees = felling.version();
+        workOpenings = openings.version();
         ledger().setNeed(siting ? siteResult.need() : plan.remaining());
         return work;
     }
@@ -265,7 +278,7 @@ final class Crew {
     /** A tower is up or still to go up: a plan stands, or a cell no stance reaches has not had its turn. */
     boolean towersPending(Set<Cell> deferred, long tick) {
         if (phase == Phase.SITE) return false; // no tower is raised for the site: a cell no stance reaches ends it blocked
-        if (scaffolding.building()) return true;
+        if (scaffolding.building() || openings.live()) return true;
         // the tower a scaffold is taken down from holds nothing up
         for (Cell c : deferred) {
             if (deferrals.stanceless(c, tick) && scaffolding.pending(c, members.keySet()) && !board.scaffolds().containsKey(c)) return true;
@@ -280,7 +293,7 @@ final class Crew {
 
     /** As {@link #towerToCome}, for the cells of the structure alone. */
     boolean structureTowerToCome(long tick) {
-        return scaffolding.building() || stanceless(tick).stream().anyMatch(t -> t.structure() && scaffolding.pending(t.cell(), members.keySet()));
+        return scaffolding.building() || openings.live() || stanceless(tick).stream().anyMatch(t -> t.structure() && scaffolding.pending(t.cell(), members.keySet()));
     }
 
     /**
@@ -298,12 +311,13 @@ final class Crew {
         return out;
     }
 
-    /** The plan with nothing set aside. */
+    /** The plan with nothing set aside but the block that is out for another. */
     Plan whole() {
         Map<String, Integer> stock = stock();
-        if (whole == null || wholeVersion != board.version() || !wholeStock.equals(stock)) {
-            whole = rules.plan(Stock.of(stock), Set.of(), board.scaffolds().keySet());
+        if (whole == null || wholeVersion != board.version() || wholeOpenings != openings.version() || !wholeStock.equals(stock)) {
+            whole = rules.plan(Stock.of(stock), openings.held(), board.scaffolds().keySet());
             wholeVersion = board.version();
+            wholeOpenings = openings.version();
             wholeStock = stock;
         }
         return whole;

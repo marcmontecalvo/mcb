@@ -70,6 +70,9 @@ public interface WorkReach {
     /** As {@link #wayOut(Cell, Set, Predicate)}, with these blocks in the world: a door is walked through, a wall is not. */
     List<Cell> wayOut(Cell from, Map<Cell, String> placed, Predicate<Cell> out);
 
+    /** The same questions with these blocks in the world (air where one is taken out). */
+    WorkReach with(Map<Cell, String> placed);
+
     /** Where a body with its feet in {@code from} could walk with scaffolding put up: for {@link Scaffolder}. */
     Ways ways(Cell from);
 

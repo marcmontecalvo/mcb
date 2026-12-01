@@ -59,6 +59,11 @@ public final class MeteredReach implements WorkReach {
     }
 
     @Override
+    public WorkReach with(Map<Cell, String> placed) {
+        return real.with(placed);
+    }
+
+    @Override
     public Ways ways(Cell from) {
         return real.ways(from);
     }

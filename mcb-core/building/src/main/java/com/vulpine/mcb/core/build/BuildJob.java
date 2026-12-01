@@ -162,6 +162,7 @@ public final class BuildJob implements Job {
         if (!board.watch().contains(c)) return;
         crew.deferrals.changed(c);
         crew.scaffolding.changed(c, oldState, newState);
+        crew.openings.changed(c, oldState, newState);
         if (board.verdict(c) == Verdict.OK) crew.deferrals.done(c);
         if (!wasForeign && board.foreign().containsKey(c)) {
             ctx.hub().emit(id, "job_foreign", Map.of("cell", c.text(), "state", newState));
@@ -284,6 +285,13 @@ public final class BuildJob implements Job {
         return true;
     }
 
+    /** Nobody can do anything with a block out: it goes back first. */
+    private boolean closeUp() {
+        if (!crew.openings.abandon()) return false;
+        idleTicks = 0;
+        return true;
+    }
+
     /** The site ended the job: stuck on cells nothing can reach or break, or cells that never loaded. */
     private void siteEnds(long tick) {
         if (stalledOut && workers.isEmpty()) {
@@ -322,7 +330,7 @@ public final class BuildJob implements Job {
         else if (stalledOut && workers.isEmpty()) end(JobStatus.FAILED, "stalled");
         else if (idleTicks >= BLOCKED_TICKS && crew.deferrals.onlyNoStance(tick) && !crew.occupiedTarget(tick)
             && !crew.towerToCome(tick)
-            && workers.values().stream().noneMatch(w -> w.backingOff(tick)) && !raiseAgain()) {
+            && workers.values().stream().noneMatch(w -> w.backingOff(tick)) && !closeUp() && !raiseAgain()) {
             end(JobStatus.FAILED, "blocked");
         }
     }
