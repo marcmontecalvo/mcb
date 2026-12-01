@@ -142,6 +142,11 @@ final class Deferrals {
         return until != null && tick < until;
     }
 
+    /** The pairings being left alone: a body that had only those to choose from looks again when one is over. */
+    int avoiding() {
+        return avoid.size();
+    }
+
     /** Bounds memory: forgets pairings that expired. */
     void prune(long tick) {
         avoid.values().removeIf(until -> tick >= until);

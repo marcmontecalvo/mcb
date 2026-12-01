@@ -7,7 +7,6 @@ import com.vulpine.mcb.core.supply.Items;
 import com.vulpine.mcb.core.supply.SupplyLedger;
 import com.vulpine.mcb.core.supply.SupplyRules;
 import com.vulpine.mcb.core.world.Cell;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -29,7 +28,10 @@ final class Supplies {
     static final long LOOK_AGAIN = 200;
     /** A body at work hands part of its load to an idle one only when that gives it this many cells to do. */
     static final int GIVE_WORTH = 24;
-    /** A chest could not be walked to: the body tries something else first. */
+    /**
+     * A chest could not be walked to: the body tries something else until the stores change (someone got to
+     * one), or this long when they do not (what closed the way may be outside all the job is told about).
+     */
     static final long UNREACHABLE = 200;
     /** Slots a load leaves free for what breaking blocks drops. */
     private static final int SPARE_SLOTS = 2;
@@ -42,7 +44,9 @@ final class Supplies {
     private final Set<String> leaving = new HashSet<>();
     /** The load (or gift) that last achieved nothing, with the stores as they were then. */
     private final Map<String, List<Object>> futile = new HashMap<>();
-    private final Map<String, Long> unreachable = new HashMap<>();
+    private final Map<String, NoWay> unreachable = new HashMap<>();
+
+    private record NoWay(long until, List<Object> stores) {}
 
     private Assignment assignment;
     private List<Object> key;
@@ -124,7 +128,7 @@ final class Supplies {
      */
     Map<String, Integer> load(Body body, Assignment a, boolean ahead, long tick) {
         String id = body.id();
-        if (tick < unreachable.getOrDefault(id, 0L)) return Map.of();
+        if (waitsForChest(id, tick)) return Map.of();
         Map<String, Integer> essentials = new TreeMap<>();
         body.inventory().counts().forEach((item, n) -> {
             if (Items.essential(item, crew.ledger().facts())) essentials.put(item, n);
@@ -190,12 +194,19 @@ final class Supplies {
     /** The errand ended because no chest could be reached. */
     void unreachable(String id, long tick) {
         underway.remove(id);
-        unreachable.put(id, tick + UNREACHABLE);
+        unreachable.put(id, new NoWay(tick + UNREACHABLE, state(Map.of())));
     }
 
-    /** Time alone will let this body try a chest again. */
+    /** This body could not get to a chest, and nothing has changed in them since. */
     boolean waitsForChest(String id, long tick) {
-        return tick < unreachable.getOrDefault(id, 0L);
+        NoWay no = unreachable.get(id);
+        return no != null && tick < no.until() && no.stores().equals(state(Map.of()));
+    }
+
+    /** The chests long enough unopened that a waiting body may look into them again. */
+    List<Cell> old(long tick) {
+        return crew.ledger().containers().stream().filter(c -> c.known() && tick - c.seenTick() >= LOOK_AGAIN)
+            .map(SupplyLedger.Container::cell).toList();
     }
 
     Cell surveyChest(String id, Cell feet, long tick) {
@@ -240,7 +251,8 @@ final class Supplies {
     /** Everything the body carries that the job still has to place (a stalled body must not take it along). */
     Map<String, Integer> needed(Body body) {
         Map<String, Integer> out = new TreeMap<>(body.inventory().counts());
-        out.keySet().removeIf(item -> !crew.ledger().need().containsKey(item));
+        Set<String> wanted = crew.unbuilt();
+        out.keySet().removeIf(item -> !wanted.contains(item) && !crew.ledger().need().containsKey(item));
         return storable(body.id(), out);
     }
 
@@ -267,15 +279,15 @@ final class Supplies {
      * is known only from the last time one was opened. True when some chest counts as unopened now.
      */
     boolean lookAgain(String id, Assignment a, long tick) {
-        if (a.unpaid(id).isEmpty() || tick < unreachable.getOrDefault(id, 0L)) return false;
+        if (a.unpaid(id).isEmpty() || waitsForChest(id, tick)) return false;
         SupplyLedger ledger = crew.ledger();
         Set<Cell> spoken = new HashSet<>();
         for (SupplyLedger.Reservation r : ledger.reservations(tick)) spoken.add(r.cell());
         boolean any = false;
-        for (SupplyLedger.Container c : new ArrayList<>(ledger.containers())) {
-            if (!c.known() || tick - c.seenTick() < LOOK_AGAIN || spoken.contains(c.cell())) continue;
-            ledger.forget(c.cell());
-            ledger.addContainer(c.cell());
+        for (Cell c : old(tick)) {
+            if (spoken.contains(c)) continue;
+            ledger.forget(c);
+            ledger.addContainer(c);
             any = true;
         }
         return any;

@@ -8,6 +8,8 @@ import com.vulpine.mcb.core.build.order.PlaceStatus;
 import com.vulpine.mcb.core.build.order.Plan;
 import com.vulpine.mcb.core.build.order.Pool;
 import com.vulpine.mcb.core.build.order.Stock;
+import com.vulpine.mcb.core.build.rules.Materials;
+import com.vulpine.mcb.core.build.rules.Verdict;
 import com.vulpine.mcb.core.build.rules.Zone;
 import com.vulpine.mcb.core.build.rules.Zones;
 import com.vulpine.mcb.core.build.site.Column;
@@ -47,6 +49,9 @@ final class Crew {
 
     /** A body walking to a spot: where from, where to and what the walk costs (walking-blocks), for the others to judge covers by. */
     record Walking(Cell from, Cell stand, double cost) {}
+
+    private static final List<String> CLAIMS =
+        List.of(ClaimKey.CELL, ClaimKey.STAND, ClaimKey.ZONE, ClaimKey.CONTAINER, Scout.COVER);
 
     final String jobId;
     final BuildBoard board;
@@ -303,9 +308,34 @@ final class Crew {
         return out;
     }
 
+    /** The items of every cell not built yet, those set aside and those the plan has given up for now among them. */
+    Set<String> unbuilt() {
+        Set<String> out = new HashSet<>();
+        board.template().cells().forEach((c, state) -> {
+            if (board.verdict(c) != Verdict.OK) out.addAll(Materials.cost(state, board.facts()).keySet());
+        });
+        return out;
+    }
+
     private Map<String, Integer> carried() {
         Map<String, Integer> out = new TreeMap<>();
         for (Body b : members.values()) b.inventory().counts().forEach((item, n) -> out.merge(item, n, Integer::sum));
+        return out;
+    }
+
+    /**
+     * What an idle decision of {@code self} rests on besides its work, its assignment and where it stands: who
+     * holds what, where the others are, what is spoken for in the chests, and the stands and chests being left
+     * alone for a while. A body with nothing to do decides again when this changes, not every so often.
+     */
+    List<Object> around(String self, long tick) {
+        List<Object> out = new ArrayList<>();
+        for (String kind : CLAIMS) out.add(claims().ofKind(kind, tick));
+        for (Body b : members.values()) if (!b.id().equals(self)) out.add(b.pose().cell());
+        out.add(ledger().reservations(tick).stream().map(r -> List.of(r.body(), r.cell(), r.item(), r.count())).toList());
+        out.add(supplies.waitsForChest(self, tick));
+        out.add(supplies.old(tick));
+        out.add(deferrals.avoiding());
         return out;
     }
 

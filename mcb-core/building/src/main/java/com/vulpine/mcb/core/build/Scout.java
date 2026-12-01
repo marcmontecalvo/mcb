@@ -44,6 +44,7 @@ final class Scout {
     static final double NOTHING_READY = 20.0;
     /** Spot searches per decision: each floods the walkable area. */
     static final int SEARCHES = 3;
+    static final String COVER = "cover";
     /** The smallest part of a layer a body walks for: fewer cells are not worth a walk of their own. */
     static final int MIN_PART = 4;
 
@@ -192,7 +193,7 @@ final class Scout {
      * ticks out held four wall cells while a body beside them, carrying planks, waited).
      */
     static ClaimKey cover(Cell c) {
-        return new ClaimKey("cover", c.text());
+        return new ClaimKey(COVER, c.text());
     }
 
     /**

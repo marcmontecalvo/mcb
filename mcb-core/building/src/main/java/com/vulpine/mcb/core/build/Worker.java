@@ -28,9 +28,6 @@ import java.util.Set;
  * starts per tick. Nothing is remembered about the world: every choice reads the board and the live cells.
  */
 final class Worker {
-    /** An idle worker looks again at least this often even if nothing it depends on changed. */
-    static final long RECHECK = 20;
-
     private final Crew crew;
     private final Body body;
     private final String id;
@@ -58,7 +55,10 @@ final class Worker {
     private Crew.Work idleWork;
     private Assignment idleAssignment;
     private Cell idleFeet;
-    private long idleSince;
+    /** What else the idle decision was made on: it is made again when this changes, and at no set time. */
+    private List<Object> idleAround;
+    /** Stopped by the stall rule, with nothing left that it can put away. */
+    private boolean retired;
 
     Worker(Crew crew, Body body, WorkerStats stats) {
         this.crew = crew;
@@ -186,8 +186,8 @@ final class Worker {
         Crew.Work work = crew.work(tick);
         Assignment assignment = crew.supplies.assignment(work, tick);
         Cell feet = body.pose().cell();
-        if (work == idleWork && assignment == idleAssignment && feet.equals(idleFeet) && tick - idleSince < RECHECK
-            && !"waiting_for_body".equals(stats.task)) {
+        if (work == idleWork && assignment == idleAssignment && feet.equals(idleFeet) && !"waiting_for_body".equals(stats.task)
+            && crew.around(id, tick).equals(idleAround)) {
             return WorkerStats.Use.IDLE;
         }
         boolean marooned = wayOut.marooned(feet);
@@ -248,12 +248,12 @@ final class Worker {
             }
             case Scout.Idle i -> {
                 // Cells it just set aside as no_stance open the layer above them in the new plan: look at
-                // that next tick, not after RECHECK (a roof of unreachable layers took 20 ticks a layer,
-                // and the job read "blocked" before the last of them was seen)
+                // that next tick (a roof of unreachable layers took 20 ticks a layer, and the job read
+                // "blocked" before the last of them was seen)
                 idleWork = crew.deferrals.generation() == generation ? crew.work(tick) : null;
                 idleAssignment = assignment;
                 idleFeet = feet;
-                idleSince = tick;
+                idleAround = crew.around(id, tick);
                 stats.state = "idle";
                 stats.task = i.why();
                 return WorkerStats.Use.IDLE;
@@ -368,11 +368,13 @@ final class Worker {
         releaseSpot(tick);
         Map<String, Integer> give = crew.supplies.needed(body);
         if (!give.isEmpty()) return store(give, tick);
+        retired = true;
         return WorkerStats.Use.IDLE;
     }
 
+    /** Not before its load is put away: an edit is refused on the tick it is made, and the body was gone with it. */
     boolean readyToLeave() {
-        return stopReason != null && stow == null && action == null && fetch == null;
+        return retired;
     }
 
     boolean storeLeftovers(long tick) {
