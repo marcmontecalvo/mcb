@@ -49,11 +49,10 @@ public final class JobHub {
     private final Map<String, String> jobOfBody = new HashMap<>();
     private final Map<String, Map<String, Object>> snapshots = new HashMap<>();
     private final Set<String> finished = new LinkedHashSet<>();
-    private final List<JobEvent> events = new ArrayList<>();
+    private final JobLog log = new JobLog(KEEP_EVENTS);
     private final ClaimTable claims = new ClaimTable();
     private final int keepFinished;
     private ErrorListener onError = (jobId, where, error) -> { };
-    private long seq;
     private long tick;
 
     public JobHub() {
@@ -90,9 +89,24 @@ public final class JobHub {
      * @throws IllegalStateException the id was used or a body is busy elsewhere; nothing changed
      */
     public void start(JobRequest request, WorldFeed feed, Collection<? extends Body> bodies) {
+        requireFree(bodies);
+        begin(made(request, feed), bodies);
+    }
+
+    /**
+     * As {@link #start}, but a body that is in another job is taken out of it first ({@link #stop}). A request that cannot
+     * be started stops nothing.
+     */
+    public void replace(JobRequest request, WorldFeed feed, Collection<? extends Body> bodies, String why) {
+        Entry entry = made(request, feed);
+        for (Body b : bodies) stop(b.id(), why);
+        begin(entry, bodies);
+    }
+
+    private Entry made(JobRequest request, WorldFeed feed) {
         JobFactory factory = kinds.get(request.kind());
         if (factory == null) throw new IllegalArgumentException("unknown_kind: " + request.kind());
-        requireStartable(request.id(), bodies);
+        requireNew(request.id());
         Entry entry = new Entry(feed);
         try {
             entry.job = factory.create(request, entry);
@@ -103,12 +117,13 @@ public final class JobHub {
             entry.close();
             throw e;
         }
-        begin(entry, bodies);
+        return entry;
     }
 
     /** Starts a job made elsewhere; refused (nothing changes) if the id was used or a body is busy elsewhere. */
     public void start(Job job, Collection<? extends Body> bodies) {
-        requireStartable(job.id(), bodies);
+        requireNew(job.id());
+        requireFree(bodies);
         Entry entry = new Entry(null);
         entry.job = job;
         begin(entry, bodies);
@@ -129,7 +144,7 @@ public final class JobHub {
         if (body == null) return false;
         free(bodyId);
         if (run(entry, "leave", () -> entry.job.leave(bodyId))) emit(jobId, "job_left", Map.of("body", bodyId));
-        else stop(body); // it left a job that could not tidy up after it
+        else halt(body); // it left a job that could not tidy up after it
         settle(entry);
         return true;
     }
@@ -142,6 +157,22 @@ public final class JobHub {
         run(entry, "cancel", () -> entry.job.cancel(why));
         settle(entry);
         return true;
+    }
+
+    /** Ends what the body does: its job is cancelled when nobody else is in it, else goes on without it. The job's id. */
+    public Optional<String> stop(String bodyId, String why) {
+        String jobId = jobOfBody.get(bodyId);
+        if (jobId == null) return Optional.empty();
+        if (running.get(jobId).bodies.size() == 1) cancel(jobId, why);
+        else leave(jobId, bodyId);
+        return Optional.of(jobId);
+    }
+
+    /** A job that ended before it started; how it ended stays readable as any finished job's end does. */
+    void unstarted(JobRequest request, JobStatus status, String reason, String detail) {
+        requireNew(request.id());
+        finish(request.id(), status);
+        record(request.id(), request.kind(), List.of(), status, Map.of("stage", "ended", "reason", reason, "detail", detail));
     }
 
     public void tick(long tick) {
@@ -195,26 +226,24 @@ public final class JobHub {
 
     /** Events with seq greater than {@code after}; pass {@link #cursor()} to read only new ones later. */
     public List<JobEvent> events(long after) {
-        long first = seq - events.size(); // seq of the newest event already dropped
-        int from = (int) Math.min(Math.max(after - first, 0), events.size());
-        return List.copyOf(events.subList(from, events.size()));
+        return log.after(after);
     }
 
     /** Seq of the newest event, 0 before any. */
     public long cursor() {
-        return seq;
+        return log.cursor();
     }
 
     /** Appends a job's own event (milestones, failures); types start with {@code job_}. */
     public void emit(String jobId, String type, Map<String, Object> data) {
-        JobEvent event = new JobEvent(seq + 1, tick, jobId, type, data);
-        seq = event.seq();
-        events.add(event);
-        if (events.size() > 2 * KEEP_EVENTS) events.subList(0, events.size() - KEEP_EVENTS).clear();
+        log.add(tick, jobId, type, data);
     }
 
-    private void requireStartable(String jobId, Collection<? extends Body> bodies) {
+    private void requireNew(String jobId) {
         if (snapshots.containsKey(jobId)) throw new IllegalStateException("job_exists: " + jobId);
+    }
+
+    private void requireFree(Collection<? extends Body> bodies) {
         for (Body b : bodies) requireFree(b.id());
     }
 
@@ -278,7 +307,7 @@ public final class JobHub {
         // Out of the running set first: nothing its own cancel does can reach the hub as a live job again.
         boolean wasRunning = running.remove(entry.job.id()) != null;
         suppress(error, () -> entry.job.cancel("job_error"));
-        bodies.forEach(JobHub::stop);
+        bodies.forEach(JobHub::halt);
         emit(entry.job.id(), "job_error", Map.of("where", where, "error", error.toString()));
         if (wasRunning) end(entry, JobStatus.FAILED);
         Map<String, Object> state = new LinkedHashMap<>();
@@ -296,7 +325,7 @@ public final class JobHub {
         }
     }
 
-    private static void stop(Body body) {
+    private static void halt(Body body) {
         if (body.busy()) body.cancel();
     }
 
@@ -306,6 +335,10 @@ public final class JobHub {
         entry.close();
         entry.bodies.keySet().forEach(this::free);
         entry.bodies.clear();
+        finish(jobId, status);
+    }
+
+    private void finish(String jobId, JobStatus status) {
         emit(jobId, "job_ended", Map.of("status", status.name()));
         finished.add(jobId);
         while (finished.size() > keepFinished) {
@@ -323,11 +356,15 @@ public final class JobHub {
     private void record(Entry entry, JobStatus status, Map<String, Object> state) {
         String jobId = entry.job.id();
         if (entry.over && !finished.contains(jobId)) return; // forgotten already
+        record(jobId, entry.job.kind(), List.copyOf(entry.bodies.keySet()), status, state);
+    }
+
+    private void record(String jobId, String kind, List<String> bodies, JobStatus status, Map<String, Object> state) {
         Map<String, Object> snap = new LinkedHashMap<>();
         snap.put("id", jobId);
-        snap.put("kind", entry.job.kind());
+        snap.put("kind", kind);
         snap.put("status", status.name());
-        snap.put("bodies", List.copyOf(entry.bodies.keySet()));
+        snap.put("bodies", bodies);
         snap.put("tick", tick);
         snap.put("state", state);
         snapshots.put(jobId, Collections.unmodifiableMap(snap));
