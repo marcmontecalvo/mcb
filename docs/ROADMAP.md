@@ -48,8 +48,8 @@ goal and partial routes (see [IMPLEMENTED.md](IMPLEMENTED.md)) are newer than th
 not run live.
 
 **Migration sequence.** On main: step 2, step 5 (S3-S6; S7 pending), step 4's unit and job kind,
-step 6's unit and job kind. In worktrees: step 3 (simulator) and the navigation change for goals
-with many stands. Where everything stands and what comes next:
+step 6's unit and job kind, and the navigation change for goals with many stands (not live yet).
+In a worktree: step 3 (simulator). Where everything stands and what comes next:
 [migration/HANDOFF_2026-11-30.md](migration/HANDOFF_2026-11-30.md).
 
 1. Finish the live requalification: rerun the one-bot site phase on the merged mod; repeat
