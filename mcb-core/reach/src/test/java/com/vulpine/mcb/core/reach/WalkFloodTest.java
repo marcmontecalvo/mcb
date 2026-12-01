@@ -161,4 +161,31 @@ class WalkFloodTest {
     void theOrderOfTheResultDoesNotChangeBetweenRuns() {
         assertEquals(flood(flat(), 3).keySet().stream().toList(), flood(flat(), 3).keySet().stream().toList());
     }
+
+    /** A body steps off its floor beside the wall: a beam at its knees or its head is in the way of the drop under it. */
+    @Test
+    void aDropGoesThroughNoBlock() {
+        for (int beam : new int[] {66, 67}) {
+            var w = flat();
+            w.fill(new Box(new Cell(0, 64, 0), new Cell(0, 65, 0)), "minecraft:stone");
+            Cell top = new Cell(0, 66, 0), under = new Cell(1, 64, 0);
+            assertEquals(1, walk(w, top, 3, WalkFlood.LIMIT).cost(under));
+            for (int[] d : WalkFlood.STEPS) for (int y = beam; y <= 67; y++) w.set(new Cell(d[0], y, d[1]), "minecraft:stone");
+            assertFalse(walk(w, top, 3, WalkFlood.LIMIT).costs().containsKey(under), "beam at " + beam);
+            assertEquals(-1, WalkBack.meet(ReachFixtures.world(w), walk(w, top, 3, WalkFlood.LIMIT), List.of(under), 3, WalkFlood.LIMIT).cost());
+        }
+    }
+
+    /** ScaffoldingBlock: the plate under a hanging block holds a sneaking body too; a column is sunk through. */
+    @Test
+    void aBodyDoesNotSinkOutOfTheBottomOfAHangingScaffold() {
+        var w = new MemoryWorld().fill(new Box(new Cell(-3, 63, -3), new Cell(3, 63, 3)), "minecraft:stone")
+            .fill(new Box(new Cell(-3, 64, -3), new Cell(3, 70, 3)), "minecraft:air");
+        Cell hanging = new Cell(0, 66, 0), below = new Cell(0, 65, 0);
+        w.set(hanging, "minecraft:scaffolding[bottom=true,distance=1,waterlogged=false]");
+        for (int[] d : WalkFlood.STEPS) for (int y = 66; y <= 70; y++) w.set(new Cell(d[0], y, d[1]), "minecraft:stone");
+        assertEquals(List.of(hanging, hanging.offset(0, 1, 0)), List.copyOf(walk(w, hanging, 3, WalkFlood.LIMIT).costs().keySet()));
+        w.set(below, SCAFFOLD).set(new Cell(0, 64, 0), SCAFFOLD);
+        assertTrue(walk(w, hanging, 3, WalkFlood.LIMIT).costs().containsKey(new Cell(1, 64, 0)));
+    }
 }

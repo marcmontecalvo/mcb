@@ -76,12 +76,13 @@ record WalkBack(Cell stand, int cost, boolean limited) {
                 for (int dy = 1; dy >= -maxDrop; dy--) {
                     // a body at this height steps onto the first floor from one above its feet down
                     if (dy < 1 && WalkFlood.passable(world, to.offset(0, 1 - dy, 0))) break;
+                    if (dy < 0 && !WalkFlood.falls(world, to, to.y() - dy)) break;
                     come(node, to.offset(-step[0], -dy, -step[1]), dy > 0 ? WalkFlood.STEP_UP : WalkFlood.STEP_LEVEL);
                 }
             }
             Cell below = to.offset(0, -1, 0), above = to.offset(0, 1, 0);
             if (Stands.isScaffolding(world.state(below))) come(node, below, WalkFlood.CLIMB);
-            if (Stands.isScaffolding(world.state(above)) || Stands.isScaffolding(world.state(to))) come(node, above, WalkFlood.DESCEND);
+            if (Stands.isScaffolding(world.state(to))) come(node, above, WalkFlood.DESCEND);
         }
 
         /** Where the flood started counts whatever it is: a body stands there. */

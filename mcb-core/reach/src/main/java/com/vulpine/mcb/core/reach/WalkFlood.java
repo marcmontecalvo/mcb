@@ -107,6 +107,7 @@ public final class WalkFlood {
             for (int dy = 1; dy >= -maxDrop; dy--) {
                 Cell node = at.offset(step[0], dy, step[1]);
                 if (!passable(world, node)) continue;
+                if (dy < 0 && !falls(world, node, at.y())) break;
                 relax(at, node, top.cost() + (dy > 0 ? STEP_UP : STEP_LEVEL));
                 break;
             }
@@ -119,7 +120,13 @@ public final class WalkFlood {
         Cell up = at.offset(0, 1, 0), down = at.offset(0, -1, 0);
         boolean inside = Stands.isScaffolding(world.state(at));
         if (inside && passable(world, up)) relax(at, up, sofar + CLIMB);
-        if ((inside || Stands.isScaffolding(world.state(down))) && passable(world, down)) relax(at, down, sofar + DESCEND);
+        // not out of the bottom of a hanging one: its plate holds a sneaking body too (ScaffoldingBlock.getCollisionShape)
+        if (Stands.isScaffolding(world.state(down)) && passable(world, down)) relax(at, down, sofar + DESCEND);
+    }
+
+    /** A body that steps off a floor at {@code fromY} gets down to {@code node}: nothing in the column between stops it. */
+    static boolean falls(ReachWorld world, Cell node, int fromY) {
+        return world.clear(node, node.y() + 1, fromY + 1.8);
     }
 
     private void relax(Cell parent, Cell node, int sofar) {

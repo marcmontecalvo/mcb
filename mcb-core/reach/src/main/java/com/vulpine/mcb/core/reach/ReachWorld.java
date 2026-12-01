@@ -26,7 +26,7 @@ public final class ReachWorld {
     // because a null state (unknown) is a result worth remembering too.
     private final Map<Cell, String> states = new HashMap<>();
     private final Map<Cell, Map<String, Object>> facts = new HashMap<>();
-    private RouteMotor.Geometry geometry;
+    private RouteGeometry geometry;
 
     public ReachWorld(WorldView view, BlockShapes shapes, BlockTable blocks) {
         this(view, shapes, blocks, Map.of());
@@ -119,8 +119,17 @@ public final class ReachWorld {
 
     /** Feet may stand in {@code feet}: RouteGeometry.standable, or the top of a scaffolding tower. */
     public boolean standable(Cell feet) {
+        return geometry().standable(new RouteMotor.Point(feet.x(), feet.y(), feet.z())) || towerTop(feet);
+    }
+
+    /** A body in the middle of {@code column}'s cell touches nothing from {@code bottom} to {@code top}. */
+    boolean clear(Cell column, double bottom, double top) {
+        return geometry().clear(column.x() + 0.5, column.z() + 0.5, bottom, top);
+    }
+
+    private RouteGeometry geometry() {
         if (geometry == null) geometry = new RouteGeometry((x, y, z) -> routeFacts(new Cell(x, y, z)));
-        return geometry.standable(new RouteMotor.Point(feet.x(), feet.y(), feet.z())) || towerTop(feet);
+        return geometry;
     }
 
     /**
