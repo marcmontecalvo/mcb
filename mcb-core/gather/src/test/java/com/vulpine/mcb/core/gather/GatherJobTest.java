@@ -362,12 +362,40 @@ class GatherJobTest {
         other.inventory(new Inventory(Map.of(LOG, 3), 35));
         start(Map.of("want", Map.of(LOG, 8)), List.of(body, other));
         hub.tick(1);
-        body.vitals(new Vitals(0, 20, 20, 0));
-        other.vitals(new Vitals(0, 20, 20, 0));
+        hub.leave("g", "bot");
+        hub.leave("g", "bot2");
         hub.tick(2);
         assertEquals("FAILED", hub.snapshot("g").orElseThrow().get("status"));
         assertEquals(Map.of(LOG, 5), state().get("have"));
         assertEquals(Map.of(LOG, 3), state().get("short"));
+    }
+
+    /** What a dead body held lies on the ground: the job does not have it. */
+    @Test
+    void whatADeadBodyHeldIsNotHad() {
+        body.inventory(new Inventory(Map.of(LOG, 5), 35));
+        start(Map.of("want", Map.of(LOG, 8)));
+        hub.tick(1);
+        body.vitals(new Vitals(0, 20, 20, 0));
+        hub.tick(2);
+        assertEquals("FAILED", hub.snapshot("g").orElseThrow().get("status"));
+        assertEquals(Map.of(), state().get("have"));
+        assertEquals(Map.of(LOG, 8), state().get("short"));
+    }
+
+    @Test
+    void ofTwoLastBodiesOnlyTheOneThatLeftAliveCounts() {
+        var other = new ScriptedBody("bot2");
+        body.inventory(new Inventory(Map.of(LOG, 2), 35));
+        other.inventory(new Inventory(Map.of(LOG, 3), 35));
+        start(Map.of("want", Map.of(LOG, 8)), List.of(body, other));
+        hub.tick(1);
+        body.vitals(new Vitals(0, 20, 20, 0));
+        hub.leave("g", "bot2");
+        hub.tick(2);
+        assertEquals("FAILED", hub.snapshot("g").orElseThrow().get("status"));
+        assertEquals(Map.of(LOG, 3), state().get("have"));
+        assertEquals(Map.of(LOG, 5), state().get("short"));
     }
 
     @Test

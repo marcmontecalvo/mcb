@@ -72,6 +72,8 @@ Events: `job_phase {phase}`, `job_step_done {step, body, kind}`, `job_missing {i
 - The walk of a miner that digs on is motion (`Action.advances`), however long it takes.
 - A body with no way to any block it sees remembers that at that place (`Rejected`) and asks again when it
   has moved 4 blocks or after 600 ticks, not each second. `help_coming`: a maker whose helper brings the rest waits, declared.
+- A body that dies leaves what it held on the ground: it is not had, its share is divided again among the bodies left, and
+  the report of a job nobody is left in does not count it (a body that leaves alive is counted at what it carried off).
 - Who is done takes over what another still has to gather, largest part first; those at work on it stay on it. Less
   than 32 of a want is not split.
 - Search: one record for the job (`Searched`) of where anybody looked: no body goes where another has been or is on its
