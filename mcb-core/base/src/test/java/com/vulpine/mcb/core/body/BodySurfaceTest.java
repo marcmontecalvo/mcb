@@ -79,6 +79,42 @@ class BodySurfaceTest {
     }
 
     @Test
+    void aFightIsOrderedAndReported() {
+        FightOrder order = FightOrder.target("u1", "minecraft:stone_sword", FightOrder.Tactic.MELEE).radius(16).floor(4);
+        assertEquals(new FightOrder("u1", "minecraft:stone_sword", FightOrder.Tactic.MELEE, 16, 4, FightOrder.DEFAULT_MAX_TICKS), order);
+        body.fight(order);
+        assertEquals("fight", body.calls().getLast().op());
+        assertEquals(List.of(order), lastArgs());
+        assertEquals(Optional.empty(), body.last().fight());
+        FightReport report = new FightReport(1, true, new FightReport.At(3.5, 64, 2.5));
+        body.last().done("", report);
+        assertEquals(Optional.of(report), body.last().fight());
+        assertEquals(Action.Status.DONE, body.last().status());
+    }
+
+    @Test
+    void aFightNeedsSense() {
+        FightOrder.Tactic melee = FightOrder.Tactic.MELEE;
+        assertThrows(NullPointerException.class, () -> FightOrder.target(null, null, melee));
+        assertThrows(IllegalArgumentException.class, () -> new FightOrder("u", null, melee, 0, 6, 100));
+        assertThrows(IllegalArgumentException.class, () -> new FightOrder("u", null, melee, 5, -1, 100));
+        assertThrows(IllegalArgumentException.class, () -> new FightOrder("u", null, melee, 5, 6, 0));
+        assertThrows(IllegalArgumentException.class, () -> FightOrder.Tactic.snipe(8, 2));
+        assertTrue(FightOrder.Tactic.snipe(0, 8).standsOff());
+        assertTrue(!melee.standsOff());
+    }
+
+    @Test
+    void anEntityIsUsedWithAnItemOrAnEmptyHand() {
+        body.useEntity("u1", "minecraft:shears");
+        assertEquals("useEntity", body.calls().getLast().op());
+        assertEquals(List.of("u1", "minecraft:shears"), lastArgs());
+        body.last().done("");
+        body.useEntity("u1", null);
+        assertEquals(Arrays.asList("u1", null), lastArgs());
+    }
+
+    @Test
     void vitalsAreReadableAndChecked() {
         assertEquals(Vitals.FULL, body.vitals());
         body.vitals(new Vitals(4, 20, 6, 0));

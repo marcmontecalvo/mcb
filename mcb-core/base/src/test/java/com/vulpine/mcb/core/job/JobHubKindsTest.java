@@ -8,9 +8,14 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.vulpine.mcb.core.body.ScriptedBody;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.Drop;
+import com.vulpine.mcb.core.world.DropView;
+import com.vulpine.mcb.core.world.Entity;
+import com.vulpine.mcb.core.world.EntityView;
 import com.vulpine.mcb.core.world.MemoryWorld;
 import com.vulpine.mcb.core.world.WorldChanges;
 import com.vulpine.mcb.core.world.WorldFeed;
+import com.vulpine.mcb.core.world.WorldScan;
 import com.vulpine.mcb.core.world.WorldView;
 import java.util.ArrayList;
 import java.util.List;
@@ -22,6 +27,8 @@ import org.junit.jupiter.api.Test;
 /** Job kinds registered by name, what a factory is given, and what the hub keeps of finished jobs. */
 class JobHubKindsTest {
     private static final Box BOX = new Box(new Cell(0, 60, 0), new Cell(5, 70, 5));
+    private static final Entity COW = new Entity("u1", "minecraft:cow", 1.5, 64, 1.5, .9, 1.4, null, false, false);
+    private static final Drop BEEF = new Drop("u2", "minecraft:beef", 2, 1.5, 64, 1.5);
 
     /** A world feed that records which boxes are watched now. */
     private static final class Feed implements WorldFeed {
@@ -29,6 +36,9 @@ class JobHubKindsTest {
         final List<Box> open = new ArrayList<>();
 
         @Override public WorldView world() { return world; }
+        @Override public EntityView entities() { return (x, y, z, radius) -> List.of(COW); }
+        @Override public DropView drops() { return (x, y, z, radius) -> List.of(BEEF); }
+        @Override public WorldScan scan() { return WorldScan.over(world); }
 
         @Override
         public Watch watch(Box box, WorldChanges changes) {
@@ -65,6 +75,20 @@ class JobHubKindsTest {
         assertEquals(Optional.of("j1"), hub.jobOf("a"));
         assertEquals(List.of("join a"), made.calls);
         assertEquals(Set.of("test"), hub.kinds());
+    }
+
+    @Test
+    void aJobSeesTheAnimalsTheDropsAndTheBlocksOfItsWorld() {
+        feed.world.set(new Cell(3, 64, 3), "minecraft:oak_log[axis=y]");
+        hub.register("test", (request, context) -> {
+            assertEquals(List.of(COW), context.entities().near(new Cell(0, 64, 0), 8));
+            assertEquals(List.of(BEEF), context.drops().near(new Cell(0, 64, 0), 8));
+            assertEquals(List.of(new WorldScan.Found(new Cell(3, 64, 3), "minecraft:oak_log")),
+                context.scan().find(new WorldScan.Query(Set.of("minecraft:oak_log"), new Cell(0, 64, 0), 8, 4, 4, 5)));
+            return make(request, context);
+        });
+        hub.start(request("j1", "test"), feed, List.of(a));
+        assertEquals(List.of("j1"), hub.running());
     }
 
     @Test

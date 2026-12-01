@@ -2,6 +2,7 @@ package com.vulpine.mcb.body;
 
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.ActionHandle;
+import com.vulpine.mcb.core.body.FightReport;
 import com.vulpine.mcb.core.body.FurnaceState;
 
 import java.util.ArrayList;
@@ -70,6 +71,14 @@ public final class OpOutcomeTest {
         check(settle("break_done", Map.of()).furnace().isEmpty(), "other replies have no furnace");
         var refused = settle("furnace_failed", Map.of("reason", "not_fuel"));
         check(refused.reason().equals("not_fuel") && refused.furnace().isEmpty(), "a refused furnace order has no state");
+
+        // A fight's reply: who died and where.
+        var fought = settle("fight_done", Map.of("kills", 2, "killed", true, "at", List.of(3.5, 64.0, -2.25), "end", "clear"));
+        check(fought.fight().orElseThrow().equals(new FightReport(2, true, new FightReport.At(3.5, 64.0, -2.25))), "a fight reply carries its report: " + fought.fight());
+        var open = settle("fight_done", Map.of("kills", 0, "end", "clear"));
+        check(open.fight().orElseThrow().equals(new FightReport(0, false, null)), "a fight with no one target");
+        check(settle("break_done", Map.of()).fight().isEmpty(), "other replies have no fight");
+        check(settle("fight_failed", Map.of("reason", "low_health", "kills", 1)).reason().equals("low_health"), "a lost fight names why");
 
         System.out.println("OpOutcomeTest ok (" + checks + " checks)");
     }

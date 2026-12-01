@@ -4,6 +4,15 @@ package com.vulpine.mcb.core.world;
 public interface WorldFeed {
     WorldView world();
 
+    /** Everything alive in it, our bodies included. */
+    EntityView entities();
+
+    /** What lies on its ground. */
+    DropView drops();
+
+    /** Where its blocks of a kind are. */
+    WorldScan scan();
+
     /** Reports every block change in {@code box}, within one tick, until the watch is closed. */
     Watch watch(Box box, WorldChanges changes);
 

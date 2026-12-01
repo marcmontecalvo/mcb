@@ -34,6 +34,8 @@ public final class SimReasons {
     public static final String MISSING_FUEL = "missing_fuel";
     public static final String SLOT_OCCUPIED = "slot_occupied";
     public static final String INVALID_STATE = "invalid_state";
+    /** The game does this; this simulator does not model it yet. */
+    public static final String NOT_SIMULATED = "not_simulated";
 
     /** No standable path to any goal cell. */
     public static final String UNREACHABLE = "unreachable";

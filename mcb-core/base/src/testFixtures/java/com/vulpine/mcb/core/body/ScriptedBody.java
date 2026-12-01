@@ -73,6 +73,8 @@ public final class ScriptedBody implements Body {
     @Override public Action furnace(Cell c, FurnaceOrder order) { return record("furnace", c, order); }
     @Override public Action craft(String recipe, int times, Cell table) { return record("craft", recipe, times, table); }
     @Override public Action equip(String item) { return record("equip", item); }
+    @Override public Action fight(FightOrder order) { return record("fight", order); }
+    @Override public Action useEntity(String entity, String item) { return record("useEntity", entity, item); }
     @Override public Action eat(String item) { return record("eat", item); }
 
     @Override

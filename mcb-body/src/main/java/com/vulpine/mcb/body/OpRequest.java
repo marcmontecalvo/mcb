@@ -3,6 +3,7 @@ package com.vulpine.mcb.body;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.vulpine.mcb.core.body.Body;
+import com.vulpine.mcb.core.body.FightOrder;
 import com.vulpine.mcb.core.body.FurnaceOrder;
 import com.vulpine.mcb.core.item.ItemIds;
 import com.vulpine.mcb.core.world.Cell;
@@ -70,6 +71,34 @@ final class OpRequest {
                 with(request, "fuel", order.item()).addProperty("fuel_count", order.count());
             }
         }
+        return request;
+    }
+
+    static JsonObject useEntity(String entity, String item) {
+        var request = new JsonObject();
+        request.addProperty("entity", entity);
+        return with(request, "item", item);
+    }
+
+    static JsonObject fight(FightOrder order) {
+        var request = new JsonObject();
+        if (order.entity() != null) request.addProperty("entity", order.entity());
+        with(request, "weapon", order.weapon());
+        request.addProperty("radius", order.radius());
+        request.addProperty("floor", order.floor());
+        request.addProperty("max_ticks", order.maxTicks());
+        var tactic = new JsonObject();
+        tactic.addProperty("style", order.tactic().style().name().toLowerCase(Locale.ROOT));
+        tactic.addProperty("crit", order.tactic().crit());
+        tactic.addProperty("sweep", order.tactic().sweep());
+        if (order.tactic().standsOff()) {
+            var keep = new JsonArray();
+            keep.add(order.tactic().keepMin());
+            keep.add(order.tactic().keepMax());
+            tactic.add("keep", keep);
+        }
+        with(tactic, "melee", order.tactic().melee()).addProperty("no_gaze", order.tactic().noGaze());
+        request.add("tactic", tactic);
         return request;
     }
 
