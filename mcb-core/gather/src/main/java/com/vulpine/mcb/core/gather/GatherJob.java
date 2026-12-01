@@ -34,6 +34,8 @@ public final class GatherJob implements Job {
     /** Further than this a new table costs less than the way to the old one. */
     private static final int TABLE_NEAR = 16;
     public static final String KIND = "gather";
+    /** The declared wait of a body that holds its share and has nothing to take over. */
+    static final String SHARE_DONE = "share_done";
 
     final GamePack pack;
     final JobContext context;
@@ -61,6 +63,8 @@ public final class GatherJob implements Job {
     final Searched searched = new Searched();
     /** The bodies whose share was done when it was last looked at. */
     private final Set<String> settled = new HashSet<>();
+    /** The bodies that said their share is done and have not been given work since. */
+    private final Set<String> shareDone = new HashSet<>();
     private boolean stalled;
     private long tick;
 
@@ -138,6 +142,7 @@ public final class GatherJob implements Job {
         departed.put(bodyId, worker.snapshot());
         heldWhenLeft.put(bodyId, Map.copyOf(worker.body().inventory().counts()));
         furnaces.left(bodyId);
+        shareDone.remove(bodyId);
         help.left(bodyId);
         searched.there(bodyId);
         supply.untrack(bodyId);
@@ -180,7 +185,21 @@ public final class GatherJob implements Job {
             }
             return;
         }
+        if (!reassess) declareShareDone();
         phase(!furnaces.batches().isEmpty() ? "smelting" : "gathering");
+    }
+
+    /**
+     * A body done with its share that was given nothing to take over says so once, while another is still at work:
+     * the log's standstill check excuses its standing on this word until it works again. The job got here without
+     * ending, so someone is still at work.
+     */
+    private void declareShareDone() {
+        for (var worker : workers.values()) {
+            String body = worker.body().id();
+            if (!worker.settled()) shareDone.remove(body);
+            else if (shareDone.add(body)) context.hub().emit(id, "job_wait", Map.of("body", body, "reason", SHARE_DONE));
+        }
     }
 
     /** A body that just finished takes over what another has still to gather, or could not. */
@@ -215,6 +234,7 @@ public final class GatherJob implements Job {
             share.keySet().removeAll(open);
             share.putAll(divided);
             workers.get(id).reassign(share);
+            if (!workers.get(id).settled()) shareDone.remove(id);
         });
     }
 
@@ -245,6 +265,7 @@ public final class GatherJob implements Job {
     private void allocate() {
         chest.current(home, tick);
         help.clearQuotas();
+        shareDone.clear();
         furnaces.adopt(workers.keySet().iterator().next());
         var remaining = wants.shortage(request.wants(), delivered);
         var bodies = workers.values().stream().map(GatherWorker::body).toList();

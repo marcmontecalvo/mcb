@@ -46,7 +46,8 @@ smelted, picked, walk_ticks, act_ticks, idle_ticks, stalls, failed{reason: n}}},
 `missing` lists exactly the wants still short (or not delivered) and why; food is never in it.
 
 Events: `job_phase {phase}`, `job_step_done {step, body, kind}`, `job_missing {items}`,
-`job_worker_stalled {body, reason}`, `job_wait {body, reason, end, cell}` (a declared wait started or changed; `cell` for `furnace_cooking`),
+`job_worker_stalled {body, reason}`, `job_wait {body, reason, end, cell}` (a declared wait started or changed; `cell` for `furnace_cooking`;
+`{body, reason: "share_done"}` without `end`, once, when a body holds its share and the rest is too small to share while another is still at work),
 `job_chest_given_up {cell, reason}`.
 
 ## When a body waits, gives up or stalls

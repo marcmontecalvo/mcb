@@ -608,6 +608,76 @@ def test_a_wait_declared_for_another_reason_is_flagged(tmp_path):
         assert [w["kind"] for w in r] == ["VIOLATION"], reason
 
 
+def _share_done(tick, body="b", recorded_by="b", reason="share_done"):
+    # oak_log_two: bot-2 held its share and stood while the other body got the rest
+    e = ev(
+        "job_wait",
+        tick,
+        {"job_id": "g", "job_tick": tick, "body": body, "reason": reason},
+    )
+    e["body_id"] = recorded_by
+    return e
+
+
+def _standing(*events):
+    return sorted(
+        [ev("course_started", 0)] + still(0, 380) + list(events),
+        key=lambda e: e["monotonic_ns"],
+    )
+
+
+def test_a_body_whose_share_is_done_may_stand_until_the_job_ends(tmp_path):
+    r = run(tmp_path, _standing(_share_done(10), ev("job_ended", 379)))
+    assert [w["kind"] for w in r] == ["EXEMPT"], r
+    assert r[0]["evidence"] == {"share_done": 1}
+    assert r[0]["wall_s"] > 18
+
+
+def test_share_done_recorded_in_another_bodys_stream_counts_for_the_body_it_names(
+    tmp_path,
+):
+    r = run(tmp_path, _standing(_share_done(10, recorded_by="first")))
+    assert [w["kind"] for w in r] == ["EXEMPT"], r
+
+
+def test_the_bodys_next_work_ends_the_share_done_excuse(tmp_path):
+    # given work again (a plan, a walk, a break, a place, a craft or another wait),
+    # it is judged from then on
+    dug = {"position": [1, 64, 1]}
+    for work in (
+        [ev("plan_accepted", 100)],
+        [ev("walk_finished", 100)],
+        [
+            ev("dig_packet", 100, {"action": "START_DESTROY_BLOCK", **dug}),
+            ev("block_broken", 101, dug),
+        ],
+        [ev("place_block_done", 100)],
+        [ev("craft_done", 100)],
+        [_job_wait(100, 120, reason="candidate_claimed")],
+        [{**ev("job_ended", 100), "body_id": "first"}],
+    ):
+        r = run(tmp_path, _standing(_share_done(10), *work))
+        assert [w["kind"] for w in r] == ["VIOLATION"], work
+        assert r[0]["unjustified_s"] > 12, work
+
+
+def test_work_of_another_body_does_not_end_the_share_done_excuse(tmp_path):
+    other = ev("plan_accepted", 100)
+    other["body_id"] = "other"
+    r = run(tmp_path, _standing(_share_done(10), other))
+    assert [w["kind"] for w in r] == ["EXEMPT"], r
+
+
+def test_another_bodys_share_done_does_not_excuse_this_one(tmp_path):
+    r = run(tmp_path, _standing(_share_done(10, body="other")))
+    assert [w["kind"] for w in r] == ["VIOLATION"]
+
+
+def test_a_wait_without_an_end_for_another_reason_excuses_nothing(tmp_path):
+    r = run(tmp_path, _standing(_share_done(10, reason="candidate_claimed")))
+    assert [w["kind"] for w in r] == ["VIOLATION"]
+
+
 def test_job_started_opens_the_window_after_the_harness_setup(tmp_path):
     # The scaffold course clears and builds its area before the body moves (run
     # 20261118T013316689139Z: 3.1 s counted against leg 0 for the kit's own work)

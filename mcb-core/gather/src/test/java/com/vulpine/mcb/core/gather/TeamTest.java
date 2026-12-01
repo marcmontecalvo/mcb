@@ -43,6 +43,65 @@ class TeamTest {
         assertTrue(bot.count("minecraft:sand") > 100, bot.count("minecraft:sand") + "+" + second.count("minecraft:sand"));
     }
 
+    private static final String SAND = "minecraft:sand";
+
+    private java.util.List<Map<String, Object>> waits() {
+        return rig.hub.events(0).stream().filter(e -> e.type().equals("job_wait")).map(e -> e.data()).toList();
+    }
+
+    /** oak_log_two: one done at its 32 stood while the other, 12 short, gathered them alone. */
+    @Test
+    void whoIsDoneTakesATreesWorthFromTheOther() {
+        field(10);
+        var second = rig.body("second", 0, 2);
+        rig.start(Map.of("want", Map.of(SAND, 64), "starter_tools", false));
+        rig.until(() -> bot.count(SAND) > 0 && second.count(SAND) > 0);
+        bot.give(SAND, 20 - bot.count(SAND));
+        bot.breakTicks = 40;
+        second.give(SAND, 32 - second.count(SAND));
+        assertEquals("done", rig.run(6000).stop());
+        assertTrue(second.count(SAND) >= 36, bot.count(SAND) + "+" + second.count(SAND) + " " + waits());
+        assertEquals(64, bot.count(SAND) + second.count(SAND));
+    }
+
+    @Test
+    void whoHasNothingLeftToTakeOverSaysSoOnce() {
+        field(4);
+        bot.give(SAND, 32);
+        var second = rig.body("second", 0, 2).give(SAND, 25);
+        rig.start(Map.of("want", Map.of(SAND, 64), "starter_tools", false));
+        assertEquals("done", rig.run(6000).stop());
+        assertEquals(java.util.List.of(Map.of("body", "second", "reason", "share_done")), waits());
+        assertEquals(39, bot.count(SAND));
+        assertEquals(25, second.count(SAND));
+    }
+
+    @Test
+    void whoIsGivenWorkAndDoneAgainSaysSoAgain() {
+        field(4);
+        bot.give(SAND, 32);
+        var second = rig.body("second", 0, 2).give(SAND, 25);
+        rig.start(Map.of("want", Map.of(SAND, 64), "starter_tools", false));
+        rig.until(() -> !waits().isEmpty());
+        rig.run(20);
+        assertEquals(1, waits().size(), waits().toString());
+        var third = rig.body("third", 1, -2);
+        rig.hub.join("g", third);
+        assertEquals("done", rig.run(6000).stop());
+        var said = waits().stream().map(w -> w.get("body")).toList();
+        assertEquals(2, java.util.Collections.frequency(said, "second"), waits().toString());
+        assertEquals(1, java.util.Collections.frequency(said, "third"), waits().toString());
+    }
+
+    @Test
+    void aBodyAloneNeverSaysItsShareIsDone() {
+        field(4);
+        bot.give(SAND, 25);
+        rig.start(Map.of("want", Map.of(SAND, 32), "starter_tools", false));
+        assertEquals("done", rig.run(6000).stop());
+        assertEquals(java.util.List.of(), waits());
+    }
+
     @Test
     void whatOneCannotGetAtTheOtherDoes() {
         field(5);

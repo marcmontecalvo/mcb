@@ -21,6 +21,9 @@ shorter than --min-seconds. Evidence (wall time):
            event naming its body): from the declaration to its end tick (or the next
            declaration), only when that body collects from a furnace (furnace_done with
            `collected`) by end + 40 ticks, or declares the same wait again and keeps that one
+  share_done : a team job's word (job_wait, no end) that the body it names holds its share and
+           has nothing to take over: until that body's first later walk, plan, break, place,
+           craft or job_wait, or the job's job_ended
 Thinking, planning, map uploads, rejected routes, retries are never evidence.
 A hole between samples shorter than --min-seconds is bridged (the body counts as
 standing still across it); a hole that long or longer is "unknown" and cuts windows.
@@ -96,8 +99,31 @@ PLACE_PAD, BREAK_CAP, SPARSE_TICKS, SPARSE_WALL = 0.5, 10.0, 5, 1.0
 HEAL_COVER = 100 / 20 + 1.0
 # The walk planning again, or ending, ends its wait for health.
 HEAL_END = ("plan_accepted", "walk_finished", "goto_done", "goto_failed")
-# The only declared job wait excused, and how many ticks past its end the collect may come.
+# The declared job wait with an end that is excused, and how many ticks past its end the collect may come.
 FURNACE_WAIT, FURNACE_COLLECT_TICKS = "furnace_cooking", 40
+# A body of a team job with its share done and nothing to take over: it may stand until it works again.
+SHARE_DONE = "share_done"
+# The body's own events that show it at work again: walks, plans, breaks, places, crafts.
+WORK_SIGNS = (
+    "walk_",
+    "goto_",
+    "plan_",
+    "route_",
+    "native_route_",
+    "req:plan_route",
+    "req:follow_route",
+    "req:planner_request",
+    "dig_packet",
+    "block_broken",
+    "break_block_",
+    "place_block_",
+    "craft_",
+    "furnace_",
+    "req:break_block",
+    "req:place_block",
+    "req:craft",
+    "req:furnace",
+)
 
 
 def short(d: dict) -> str:
@@ -130,6 +156,7 @@ def load(path: Path) -> dict:
     launches: dict = {}
     # (launch, body named, tick, reason, end) -> first wall seen: every bridge records a job event
     job_waits: dict = {}
+    jobs_ended: dict = {}  # (launch, tick) -> first wall seen
     for e in event_log.records(path, types=sorted(PARSE)):
         identity = (e.get("run_id"), e.get("episode_id"), e.get("body_id"))
         launch = e.get("launch_id") or (e.get("payload") or {}).get("launch_id")
@@ -278,13 +305,17 @@ def load(path: Path) -> dict:
             b["open_smelt"] = None
         if k == "furnace_done" and "collected" in d and isinstance(tick, (int, float)):
             b["collects"].append(tick)
+        end = d.get("end")
         if (
             k == "job_wait"
             and isinstance(tick, (int, float))
-            and isinstance(d.get("end"), (int, float))
+            and (end is None or isinstance(end, (int, float)))
         ):
-            key = (p.get("launch_id"), d.get("body"), tick, d.get("reason"), d["end"])
+            key = (p.get("launch_id"), d.get("body"), tick, d.get("reason"), end)
             job_waits[key] = min(w, job_waits.get(key, w))
+        if k == "job_ended" and isinstance(tick, (int, float)):
+            key = (p.get("launch_id"), tick)
+            jobs_ended[key] = min(w, jobs_ended.get(key, w))
         if rs in b["open_craft"] and k.split("_")[-1] in ("done", "failed"):
             w0, op = b["open_craft"].pop(rs)
             b["craft"].append((w0, w, op))
@@ -348,13 +379,20 @@ def load(path: Path) -> dict:
         )
         b["events"].sort(key=lambda x: x[0])
     for (*_, body_id, _generation), b in bodies.items():
+
+        def ours(launch, b=b):
+            return None in (launch, b["launch"]) or launch == b["launch"]
+
         own = sorted(
             (tick, w, reason, end)
             for (launch, body, tick, reason, end), w in job_waits.items()
-            if body == body_id
-            and (None in (launch, b["launch"]) or launch == b["launch"])
+            if body == body_id and ours(launch)
         )
-        b["actions"] += furnace_waits(b, own)
+        ended = sorted(
+            (tick, w) for (launch, tick), w in jobs_ended.items() if ours(launch)
+        )
+        b["actions"] += furnace_waits(b, [x for x in own if x[3] is not None])
+        b["actions"] += share_waits(b, own, ended)
     return bodies
 
 
@@ -384,6 +422,30 @@ def furnace_waits(b, waits):
         if after is not None:
             until = min(until, after[1])
         out.append((w, max(w, until), FURNACE_WAIT))
+    return out
+
+
+def share_waits(b, waits, ended):
+    """(wall from, wall to, kind) of the body's ``share_done`` declarations.
+
+    ``waits``: the body's job_wait declarations as (tick, wall, reason, end), in tick order;
+    ``ended``: its launch's job_ended as (tick, wall). One covers its declaration until the
+    body's first later sign of work (a walk, plan, break, place or craft of its own, or its
+    next declaration) or the job's end, whichever comes first; with neither, to its last sample.
+    """
+    signs = [
+        (tick, w)
+        for w, tick, k, _ in b["events"]
+        if k.startswith(WORK_SIGNS) and isinstance(tick, (int, float))
+    ] + [(tick, w) for tick, w, _, _ in waits]
+    last = max((s[1] for s in b["samples"]), default=None)
+    out = []
+    for tick, w, reason, end in waits:
+        if reason != SHARE_DONE or end is not None:
+            continue
+        later = [x for t, x in signs if t > tick] + [x for t, x in ended if t >= tick]
+        until = min(later, default=w if last is None else last)
+        out.append((w, max(w, until), SHARE_DONE))
     return out
 
 
