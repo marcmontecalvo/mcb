@@ -228,9 +228,14 @@ def main() -> int:
                 )
         finally:
             try:
-                bridge.send("despawn")
+                # The wall and pillars stand in the scaffold check's column: left
+                # behind, they failed it (battery qual-fbe3d78, 20261201T013000737802Z).
+                kit(bridge, clear=[9, 4, 9])
             finally:
-                bridge.close()
+                try:
+                    bridge.send("despawn")
+                finally:
+                    bridge.close()
     return finish(folder, rows, "check-placement")
 
 
