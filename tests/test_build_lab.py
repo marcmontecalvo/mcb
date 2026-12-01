@@ -1,5 +1,7 @@
 from types import SimpleNamespace
 
+import pytest
+
 from mclab import build_lab
 
 
@@ -57,3 +59,70 @@ def test_watch_publishes_snapshot_and_returns_the_hubs_terminal_status(monkeypat
     assert build_lab.watch(bridge, "house", progress)["status"] == "FAILED"
     assert progress.writes[-1]["done"] == 4
     assert progress.writes[-1]["stage"] == "placing"
+
+
+def test_a_resume_past_the_requested_milestone_is_refused():
+    with pytest.raises(ValueError, match="already reached"):
+        build_lab.phases({"stage": "site_ready"}, "site")
+
+
+def test_a_stage_with_unloaded_cells_is_not_saved(monkeypatch):
+    monkeypatch.setattr(
+        build_lab.jobs_client,
+        "region_dump",
+        lambda *_, **__: {"cells": [], "containers": [], "unloaded": 3},
+    )
+    body = SimpleNamespace(inventory=dict)
+    args = (object(), [body], [], [[0, 0, 0], [1, 1, 1]], {}, {})
+    with pytest.raises(RuntimeError, match="3 unloaded"):
+        build_lab.checkpoint(*args, stage="site_ready")
+    assert build_lab.checkpoint(*args)["unloaded"] == 3  # a final dump keeps the count
+
+
+def test_watch_cancels_the_job_at_the_deadline(monkeypatch):
+    bridge = SimpleNamespace(state=lambda: None)
+    progress = SimpleNamespace(write=lambda **_: None)
+    state = {"phase": "site", "bodies": {"a": {"state": "idle", "task": "waiting"}}}
+    cancelled = []
+    monkeypatch.setattr(
+        build_lab.jobs_client,
+        "job_snapshot",
+        lambda *_: {"status": "CANCELLED" if cancelled else "RUNNING", "state": state},
+    )
+    monkeypatch.setattr(
+        build_lab.jobs_client, "cancel_job", lambda *a: cancelled.append(a[1:])
+    )
+
+    result = build_lab.watch(bridge, "house", progress, deadline=0)
+
+    assert cancelled == [("house", "time_limit")]
+    assert result["status"] == "CANCELLED"
+    assert result["state"]["stop"] == "time_limit"
+
+
+def test_the_report_sums_each_bodys_phases_and_keeps_every_long_stop():
+    def run(milestone, placed, stop):
+        return {
+            "status": "DONE",
+            "state": {
+                "stop": stop,
+                "elapsed_ticks": 10,
+                "done": placed,
+                "total": 9,
+                "milestones": {milestone: 10},
+                "counts": {"wrong": 0, "missing": 9 - placed, "unknown": 0},
+                "bodies": {"a": {"placed": placed, "failed": {"occupied": 1}}},
+                "long_stops": [{"ticks": placed}],
+            },
+        }
+
+    runs = {"site": run("site_ready", 4, "until_site"), "details": run("x", 5, "done")}
+    out = build_lab.report(runs, {"site": 1.5, "details": 2.5}, ["--bots", "1"])
+
+    assert out["stop"] == "done" and out["job_duration_s"] == 4.0
+    assert out["site"] == {"stop": "ready"}
+    assert out["bots"][0]["placed"] == 9 and out["bots"][0]["fetches"] == 0
+    assert out["failure_summary"] == {"build_by_reason": {"occupied": 2}}
+    assert [row["ticks"] for row in out["long_stops"]] == [4, 5]
+    assert out["final_diff"] == {"breaks": 0, "places": 4, "unknown": 0}
+    assert out["phases_s"] == {"clearing_and_site_prep": 1.5, "placing_details": 2.5}
