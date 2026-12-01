@@ -49,8 +49,13 @@ is in `mcb-core/building/API.md`; the simulator it is benched on, in `docs/migra
    infers one (a grounded scaffold with a solid block in its head cell would count as hanging). Fault was on `main` too.
 2. Done at `e0fb0a4`: `mcb-core check` and `mcb-body build` green. Coverage %: base 98.4, reach 97.7, nav 96.4,
    supply 98.7, sim 92.9, building 98.6, gather 96.1, trees 99.2; route 61.6 (exempt from the gate by design).
-   Found on the way, not fixed: `boxedIn` is false when a plan dies at 0 expansions and building never reads it;
-   `Worker.settle` blames the (cell, stand) pair for any failed walk; `BuildBenchTest` prints no ticks or failed walks.
+   Done after it: `boxedIn` is true when a plan dies at 0 expansions from a start with no way on (`RoutePlanner.startStranded`),
+   and a shut-in body is climbed out by `WayOut.marooned`, so building needed no change for it. `Worker.settle` blames
+   the (cell, stand) pair only for unreachable, no_spot, no_progress and stuck; a boxed-in walk makes that body alone
+   leave the stand until the board changes. `BuildBenchTest` says ticks, stop, phase, cells left and failed walks by reason.
+   Found, not fixed: a body shut in outside the site room, or in the site phase, is not seen as marooned (reach's flood is
+   room-limited), so only the stall rule bounds it. The action has no reason for another body in the way, cells taken or a
+   deadline; they show as no_progress or stuck.
 3. Live: none of this branch has run on a server. `job_start kind=build` end to end, then replace `scripts/run-build.py`.
 4. Scaling (reported): structure, 3 bodies take 56% of one; walking dominates. Details, 3 bodies (3,540)
    slower than 2 (2,564); floods 1,588 against 117, ways 10,745 against 472.
