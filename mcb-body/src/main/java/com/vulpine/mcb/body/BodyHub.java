@@ -394,7 +394,8 @@ public final class BodyHub implements AutoCloseable {
     /**
      * Adds a body, or replaces one: {@link BodyRegistry} decides which engine takes the spawn. A spawn is
      * {@code coexist: true} when it shares the server with other bodies (the companion host's); without it the body is the
-     * single legacy one every older client assumes, replaced by {@code replace}.
+     * single legacy one every older client assumes, replaced by {@code replace}. {@code companion: true} is a companion's
+     * body, which a player's {@code /mcb stop} may reach.
      */
     private void spawn(JsonObject request, long sequence, long receivedNanos) throws Exception {
         String bodyId = BodyRuntime.text(request, "body_id");
@@ -403,6 +404,7 @@ public final class BodyHub implements AutoCloseable {
         if (!name.matches("[A-Za-z0-9_]{3,16}")) throw new IllegalArgumentException("invalid_name");
         request.addProperty("name", name);
         boolean coexist = request.has("coexist") && BodyRuntime.strictBoolean(request, "coexist");
+        boolean companion = request.has("companion") && BodyRuntime.strictBoolean(request, "companion");
         boolean replace = request.has("replace") && request.get("replace").getAsBoolean();
         var decision = bodies.admitSpawn(bodyId, name, coexist, replace);
         var engine = decision.target() != null ? decision.target() : new BodyRuntime(server, this);
@@ -417,7 +419,7 @@ public final class BodyHub implements AutoCloseable {
             // uninitialized placeholder {"state": "idle"}.
             if (held || engine.live()) {
                 engine.publishState();
-                bodies.bind(engine.bodyId(), engine, coexist);
+                bodies.bind(engine.bodyId(), engine, coexist, companion);
             }
         }
     }
@@ -465,20 +467,39 @@ public final class BodyHub implements AutoCloseable {
 
     /**
      * A player's /mcb command. Always recorded for the Python service, which owns authority (owner and allowlist).
-     * stop also ends every job and every body's own walk here, so it needs neither Python nor a model.
+     * stop also ends here what the companions it means do ({@link CompanionStop}), so it needs neither Python nor a model;
+     * any other body's work (a lab or build job's) goes on. Returns what to tell the player, or null for the usual answer.
      */
-    static void playerCommand(ServerPlayer player, String sub, Map<String, Object> args) {
+    static String playerCommand(ServerPlayer player, String sub, Map<String, Object> args) {
         var hub = active;
-        if (hub == null) return;
+        if (hub == null) return null;
         var data = new HashMap<String, Object>(args);
         data.put("player_uuid", player.getUUID().toString());
         data.put("player_name", player.getName().getString());
         data.put("command", sub);
         addSender(data, player);
+        var stop = sub.equals("stop") ? CompanionStop.of(hub.companions(), (String) args.get("bot")) : null;
+        if (stop != null) {
+            data.put("stopped", stop.names());
+            data.put("asked", stop.asked());
+        }
         hub.emitShared("player_command", "fabric_start", data);
-        if (!sub.equals("stop")) return;
-        hub.jobs.stopAll("player_stop");
-        hub.bodies.all().forEach(body -> body.cancelAll("player_stop"));
+        if (stop == null) return null;
+        stop.stopped().forEach(companion -> hub.jobs.stop(companion.id(), "player_stop"));
+        return stop.reply();
+    }
+
+    /** The companions with a body here, by the names players know them by. */
+    private List<CompanionStop.Companion> companions() {
+        return bodies.companions().stream()
+                .map(id -> new CompanionStop.Companion(id, bodies.get(id).name()))
+                .filter(companion -> companion.name() != null).toList();
+    }
+
+    /** The companions' names, for a command's tab completion. */
+    static List<String> companionNames() {
+        var hub = active;
+        return hub == null ? List.of() : hub.companions().stream().map(CompanionStop.Companion::name).toList();
     }
 
     /**

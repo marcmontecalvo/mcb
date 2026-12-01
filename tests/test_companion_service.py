@@ -14,14 +14,8 @@ def calls(monkeypatch, tmp_path):
     config = tmp_path / "companion.json"
     config.write_text(json.dumps({"owners": [OWNER], "allowlist": []}))
     monkeypatch.setattr(svc, "CONFIG", config)
-    log = {"start": [], "kill": 0}
+    log = {"start": []}
     monkeypatch.setattr(svc, "_start", lambda request: log["start"].append(request))
-
-    def kill():
-        log["kill"] += 1
-        return {"status": "No active session"}  # no dashboard session at all
-
-    monkeypatch.setattr(svc, "_kill", kill)
     monkeypatch.setattr(svc, "_status", lambda tail: "status line")
     return log
 
@@ -34,7 +28,7 @@ def event(sequence, command, uuid=OWNER, **args):
 def test_unauthorized_is_refused(calls):
     assert svc.handle(event(1, "build", uuid="x", name="house")) == "Not allowed."
     assert svc.handle(event(1, "stop", uuid="x")) == "Not allowed."
-    assert calls == {"start": [], "kill": 0}
+    assert calls == {"start": []}
 
 
 def test_an_empty_config_lets_every_player_command_the_bot(calls):
@@ -100,12 +94,16 @@ def test_the_shipped_config_names_the_owner():
 )
 def test_malformed_args_refused(calls, bad):
     svc.handle(bad)
-    assert calls["start"] == [] and calls["kill"] == 0
+    assert calls["start"] == []
 
 
-def test_stop_without_session(calls):
-    assert svc.handle(event(1, "stop")) == "Nothing to stop."
-    assert calls["kill"] == 1
+@pytest.mark.parametrize("args", [{}, {"bot": "Moss"}, {"bot": "all"}])
+def test_stop_leaves_a_lab_run_alone(calls, monkeypatch, args):
+    # /mcb stop is the companions'; a lab run ends from the lab page
+    from mclab import dashboard
+
+    monkeypatch.setattr(dashboard, "request_kill", lambda: pytest.fail("killed"))
+    assert svc.handle(event(1, "stop", **args)) == svc.NO_COMPANIONS
 
 
 def test_build_and_goto(calls):
@@ -133,7 +131,7 @@ def test_gap_and_restart_do_not_crash(calls):
         sent.append(text)
 
     svc.poll(state, fetch=lambda path, payload=None: batches.pop(0), tell=tell)
-    assert state["cursor"] == 90 and sent == ["Nothing to stop."]
+    assert state["cursor"] == 90 and sent == [svc.NO_COMPANIONS]
     svc.poll(state, fetch=lambda path, payload=None: batches.pop(0), tell=tell)
     assert state["cursor"] == 1  # new launch: sequences restarted
 

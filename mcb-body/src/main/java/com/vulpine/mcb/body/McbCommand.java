@@ -45,7 +45,16 @@ public final class McbCommand {
     static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("mcb")
                 .then(send("status"))
-                .then(send("stop"))
+                // /mcb stop [name|all]: companions only; bare it means the only one, and asks when there are several
+                .then(Commands.literal("stop")
+                        .executes(context -> run(context.getSource(), "stop", Map.of()))
+                        .then(Commands.literal(CompanionStop.ALL).executes(context ->
+                                run(context.getSource(), "stop", Map.of("bot", CompanionStop.ALL))))
+                        .then(Commands.argument("name", StringArgumentType.word())
+                                .suggests((context, builder) ->
+                                        SharedSuggestionProvider.suggest(BodyHub.companionNames(), builder))
+                                .executes(context -> run(context.getSource(), "stop", Map.of(
+                                        "bot", StringArgumentType.getString(context, "name"))))))
                 // /mcb ready: a waiting arena match starts once every named player has said it
                 .then(send("ready"))
                 .then(Commands.literal("goto")
@@ -263,7 +272,6 @@ public final class McbCommand {
     /** The sender's own acknowledgement; a waiting match answers ready itself. */
     static String reply(String sub) {
         return switch (sub) {
-            case "stop" -> "Stopped.";
             case "ready" -> "Ready.";
             default -> "Sent.";
         };
@@ -272,8 +280,8 @@ public final class McbCommand {
     private static int run(CommandSourceStack source, String sub, Map<String, Object> args) {
         var player = source.getPlayer();
         if (player == null) return 0; // console and command blocks are not players
-        BodyHub.playerCommand(player, sub, args);
-        player.sendSystemMessage(Component.literal(reply(sub)));
+        String answer = BodyHub.playerCommand(player, sub, args);
+        player.sendSystemMessage(Component.literal(answer != null ? answer : reply(sub)));
         return 1;
     }
 }

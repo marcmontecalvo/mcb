@@ -125,6 +125,17 @@ def _defense_text(settings):
     )
 
 
+def _companion(here, wanted):
+    """The id of the companion a player means, by its name or id in any case."""
+    if not isinstance(wanted, str):
+        return None
+    wanted = wanted.casefold()
+    for bot_id, name in here.items():
+        if wanted in (bot_id.casefold(), name.casefold()):
+            return bot_id
+    return None
+
+
 class Ingress:
     def __init__(
         self,
@@ -135,16 +146,15 @@ class Ingress:
         bot=None,
         poll_s=1.0,
         players=None,
-        stop_all=False,
         lobby=None,
         board=None,
         publisher=None,
     ):
         """``host`` and ``talker`` may be a ``Fleet`` (several bots): then ``/mcb stop``
-        names every bot (``stop_all``), and the other commands reach the first bot,
+        reaches the companions it names, and the other commands reach the first bot,
         which is also the one that tells the player the outcome."""
         self.host, self.talker, self.source = host, talker, events_source
-        self.bot, self.poll_s, self.stop_all = bot, poll_s, stop_all
+        self.bot, self.poll_s = bot, poll_s
         self.players = players  # () -> online player names, or None when unknown
         self.lobby = lobby
         self.board = board
@@ -301,10 +311,7 @@ class Ingress:
         if sub == "status":
             return self._run_intent(actor, "status", {}, self._explain)
         if sub == "stop":
-            route = {"bot": "all"} if self.stop_all else {}
-            return self._run_intent(
-                actor, "stop", {}, lambda r, a, i: "Stopped.", route=route
-            )
+            return self._stop_companions(actor, data)
         if sub == "goto":
             coords = [_int(data.get(axis)) for axis in "xyz"]
             if None in coords:
@@ -483,13 +490,51 @@ class Ingress:
     def _defense_reply(result, args, intent):
         return _defense_text(result.get("defense") or {})
 
+    def _stop_companions(self, actor, data):
+        """``/mcb stop [name|all]``, for companions only. The game has already ended
+        what those it named (``stopped``) were doing and said so; this ends their jobs
+        here. Bare, it means the only companion: with several it asks which."""
+        companions = getattr(self.host, "companions", None)
+        if companions is None:  # a host of one bot
+            return self._run_intent(actor, "stop", {}, lambda r, a, i: "Stopped.")
+        if data.get("asked"):  # the game asked the player which one
+            return
+        here, stopped = companions(), data.get("stopped") or []
+        wanted = data.get("bot")
+        if wanted is None and len(stopped) == 1:
+            wanted = stopped[0]
+        if not here:
+            return self._tell(actor, "Can't do that: no companion is here")
+        if wanted is None and len(here) > 1:
+            names = "|".join(here.values())
+            return self._tell(
+                actor, f"Which companion? /mcb stop <{names}> or /mcb stop all."
+            )
+        if wanted == "all":
+            bot, names = "all", list(here.values())
+        else:
+            bot = next(iter(here)) if wanted is None else _companion(here, wanted)
+            if bot is None:
+                return self._tell(
+                    actor,
+                    f"Can't do that: no companion {wanted}; "
+                    f"here: {', '.join(here.values())}",
+                )
+            names = [here[bot]]
+        told = None if stopped else f"Stopped {', '.join(names)}."
+        self._run_intent(actor, "stop", {}, lambda r, a, i: told, route={"bot": bot})
+
     def _run_intent(self, actor, intent, args, describe, *, route=None):
+        """Run it and tell the player how it went; ``describe`` may say None when they
+        already know that it did."""
         try:
             result = self.host.call(intent, args, actor, **(route or {}))
         except Exception:
             return self._tell(actor, "Something went wrong.")
         if result.get("ok"):
-            self._tell(actor, describe(result.get("result") or {}, args, intent))
+            text = describe(result.get("result") or {}, args, intent)
+            if text is not None:
+                self._tell(actor, text)
         else:
             self._tell(actor, f"Can't do that: {result.get('error') or 'failed'}")
 

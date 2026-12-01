@@ -1148,7 +1148,6 @@ def _start_adapters(fleet, settings, token, runtime, *, on_shutdown=None):
                 companion_ingress.bridge_events_source(),
                 players=companion_ingress.bridge_players_source(),
                 poll_s=0.25,
-                stop_all=True,
                 lobby=lobby,
                 publisher=publisher,
             )
@@ -1164,7 +1163,6 @@ def _start_adapters(fleet, settings, token, runtime, *, on_shutdown=None):
                 fleet,
                 companion_ingress.bridge_events_source(),
                 players=companion_ingress.bridge_players_source(),
-                stop_all=True,
             )
         ingress.start()
         stops.append(ingress.stop)

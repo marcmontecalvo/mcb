@@ -430,6 +430,15 @@ public final class ServerJobsTest {
         check(!reply().containsKey("stopped") && reply().get("cancelled").equals(List.of()), "stopping an idle body is fine");
         op(s, "job_stop", "body", "zz"); failed("job_stop", "unknown_body");
         op(s, "job_stop"); failed("job_stop", "bad_request");
+
+        // a player's /mcb stop of one companion: its work ends, another body's goes on
+        op(s, "job_start", "job_id", "p1", "kind", "script", "bodies", List.of("a"), "hold", true);
+        op(s, "job_start", "job_id", "p2", "kind", "script", "bodies", List.of("b"), "hold", true);
+        op(s, "job_start", "job_id", "p3", "kind", "script", "bodies", List.of("a"), "when", "queue");
+        STOPPED.clear();
+        s.stop("a", "player_stop");
+        check(index(s, "running").equals(List.of("p2")) && queuedCount(s) == 0, "only that body's work: " + index(s, "running"));
+        check(STOPPED.equals(List.of("a player_stop")), "and its walk: " + STOPPED);
     }
 
     /** A job is in the world its request names, else where its first body is. */

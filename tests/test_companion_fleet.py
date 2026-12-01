@@ -95,6 +95,15 @@ def hold(sessions, *bot_ids):
 # --- adding and removing --------------------------------------------------------------
 
 
+def test_companions_are_the_names_players_know_by_id(fleet):
+    assert fleet.companions() == {}
+    fleet.add()
+    fleet.add()
+    assert fleet.companions() == {"default": "MCBot", "mcbot2": "MCBot2"}
+    fleet.remove("default")
+    assert fleet.companions() == {"mcbot2": "MCBot2"}
+
+
 def test_the_first_bot_added_is_the_default_one(fleet):
     assert fleet.ids() == []
     added = fleet.add()

@@ -567,6 +567,7 @@ class Session:
             yaw=0.0,
             replace=True,
             coexist=True,  # other companions may be in the world: add, don't take over
+            companion=True,  # a player's /mcb stop may reach it
             stream=True,
             extended_observation=True,
             keep_state=True,  # the saved inventory, health and food stay

@@ -148,6 +148,10 @@ class Fleet:
                 raise HostError(f"{bot_id} is restarting; ask again in a moment")
             return self._members[bot_id]
 
+    def companions(self) -> dict[str, str]:
+        """The name players know each companion by, under its id, in order."""
+        return {member.id: member.name for member in self._snapshot()}
+
     def bots(self) -> list[dict]:
         rows = []
         with self._lock:

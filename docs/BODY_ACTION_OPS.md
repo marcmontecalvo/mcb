@@ -414,7 +414,9 @@ ends CANCELLED.
 `{body, why?}` (default `stop`). Ends whatever the body does, in one tick: its job (the job ends for its other bodies
 too), its queued jobs, its walk and its running action. `_done`: `{body, stopped?, cancelled:[ids]}`, where `stopped` is
 the job that ended and `cancelled` the queued ones. Failure: `unknown_body`. An idle body answers with nothing stopped.
-A player's `/mcb stop` does this for every body.
+A player's `/mcb stop` does this for each companion it means: a body spawned with `companion: true`. `/mcb stop` means the
+only companion (with several it stops none and lists them), `/mcb stop <name>` that one and `/mcb stop all` every one.
+A lab job's bodies are never stopped by it.
 
 ### Job events
 `job_started`, `job_joined`, `job_left`, `job_body_gone`, `job_cancelled`, `job_ended` `{status}`,
@@ -534,7 +536,7 @@ to the same body's event log.
 **One driver per body.** While a goto walk runs, the body refuses every op except `goto` (which replaces
 it), `heartbeat`, `cancel_route`, `release`, `despawn`, `trace`, `dump_knowledge` and `region_dump`,
 with `body_in_goto`; `/controls` is refused the same way. The reverse is `body_busy` above. A body in a
-job refuses `goto` with `body_in_job:<job id>`. `cancel_route` (and `release`, `/mcb stop`) ends the walk.
+job refuses `goto` with `body_in_job:<job id>`. `cancel_route` (and `release`, and a companion's `/mcb stop`) ends the walk.
 The idle watchdog does not run while a goto walk runs.
 
 **Hosting** (`Walks`, mcb-body). One `Navigator` per body over thin ports: `LiveMotors` (the motor slots

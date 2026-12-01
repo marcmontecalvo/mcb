@@ -1,10 +1,10 @@
 """In-game /mcb commands -> the dashboard's companion job path.
 
-The body mod records each /mcb use as a `player_command` event (stop also cancels
-the body in the mod, with no Python or model involved). This loop reads those
-events, applies the owner/allowlist from
-config/companion.json (empty lists let every player in), validates arguments and
-dispatches.
+The body mod records each /mcb use as a `player_command` event (stop also ends what the
+companions it means are doing in the mod, with no Python or model involved). This loop
+reads those events, applies the owner/allowlist from config/companion.json (empty lists
+let every player in), validates arguments and dispatches. It answers on the lab server,
+which runs no companions: stop is theirs, so it ends nothing here.
 """
 
 import json
@@ -20,6 +20,7 @@ from mclab.server import STATE
 CONFIG = ROOT / "config/companion.json"
 RUNS = ROOT / "results/companion"
 POLL_SECONDS = 1.0
+NO_COMPANIONS = "No companion is here; stop a lab run from the lab page."
 ITEM = re.compile(r"[a-z0-9_]{1,64}")
 BUILD = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,79}")
 
@@ -84,12 +85,6 @@ def _start(request):
     return dashboard.Dashboard().start(request)
 
 
-def _kill():
-    from mclab import dashboard
-
-    return dashboard.request_kill()
-
-
 def _status(tail, now=None):
     """The dashboard's session when one is active; otherwise the newest run, live
     when it still writes or holds for inspection (run-build.py has no session)."""
@@ -115,11 +110,7 @@ def handle(event, tail=()):
     try:
         command, args = parse(data)
         if command == "stop":
-            return (
-                "Stopped."
-                if "Kill requested" in _kill()["status"]
-                else "Nothing to stop."
-            )
+            return NO_COMPANIONS
         if command == "status":
             return _status(tail)
         if command == "lobby":
