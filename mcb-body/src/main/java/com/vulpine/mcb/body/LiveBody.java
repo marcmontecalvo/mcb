@@ -103,6 +103,11 @@ final class LiveBody implements Body {
     }
 
     @Override
+    public boolean redirect(Goal.Near goal) {
+        return busy() && walking && walks.redirect(runtime.bodyId(), goal);
+    }
+
+    @Override
     public Action breakBlock(Cell c, String tool) {
         return op("break_block", OpRequest.breakBlock(c, tool));
     }

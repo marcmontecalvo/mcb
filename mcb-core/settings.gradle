@@ -6,4 +6,4 @@ dependencyResolutionManagement {
 rootProject.name = 'mcb-core'
 // `building` holds the build unit: a directory named `build` would collide with every build
 // output directory (.gitignore `**/build/`, Gradle's default buildDirectory, the `:build` task).
-include 'base', 'route', 'reach', 'nav', 'trees', 'building', 'supply', 'sim', 'gather'
+include 'base', 'route', 'reach', 'nav', 'trees', 'building', 'supply', 'sim', 'gather', 'companion'

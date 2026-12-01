@@ -23,7 +23,7 @@ public final class GoToAction implements Action {
     /** A motor refused an order the navigator built: a navigator / motor disagreement to fix. */
     public static final String REFUSED = "refused";
 
-    private final Goal goal;
+    private Goal goal;
     private Status status = Status.RUNNING;
     private NavOutcome outcome;
 
@@ -31,8 +31,13 @@ public final class GoToAction implements Action {
         this.goal = Objects.requireNonNull(goal, "goal");
     }
 
+    /** Where the walk heads: the newest place once it was redirected. */
     public Goal goal() {
         return goal;
+    }
+
+    void redirected(Goal to) {
+        goal = to;
     }
 
     @Override public Status status() { return status; }

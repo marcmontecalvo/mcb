@@ -72,6 +72,17 @@ public final class Navigator implements WorldChanges {
         return walk.action;
     }
 
+    /**
+     * Sends the running walk to another place: the same action ends there. Taken at the next tick the body can turn (a
+     * search, an edit, a jump and a landing finish first). False, and nothing changes, unless a walk to a near goal is
+     * running.
+     */
+    public boolean redirect(Goal.Near goal) {
+        if (!busy() || !(walk.goal instanceof Goal.Near)) return false;
+        walk.next = Objects.requireNonNull(goal, "goal");
+        return true;
+    }
+
     /** Ends the running walk FAILED cancelled and stops the motor; nothing if idle. */
     public void cancel() {
         if (busy()) settle(walk, GoToAction.CANCELLED, env.ports.body().pose());
@@ -109,6 +120,10 @@ public final class Navigator implements WorldChanges {
     }
 
     private void run(Walk w, Frame f) {
+        if (w.next != null && w.canTurn(f)) {
+            if (w.kind == Walk.Kind.ROUTE) env.ports.motor().cancel("redirected");
+            w.turn(f.tick);
+        }
         w.ends.renew(env, f.tick);
         // Editing or gap-jumping in place, and waiting for a plan, are not "stuck". Waiting for a landing is:
         // a body that never comes down is a real stall.

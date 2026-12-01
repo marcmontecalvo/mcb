@@ -70,6 +70,15 @@ public final class ScriptedBody implements Body {
     }
 
     @Override public Action goTo(Goal goal, WalkRules rules) { return record("goTo", goal, rules); }
+
+    /** Accepted while a near walk runs; recorded as a call of the running action, its goal the new one. */
+    @Override
+    public boolean redirect(Goal.Near goal) {
+        if (!busy() || !(calls.getLast().args().getFirst() instanceof Goal.Near)) return false;
+        calls.add(new Call("redirect", List.of(goal), running));
+        return true;
+    }
+
     @Override public Action breakBlock(Cell c, String tool) { return record("breakBlock", c, tool); }
     @Override public Action placeBlock(Cell c, String state) { return record("placeBlock", c, state); }
     @Override public Action useBlock(Cell c, String item) { return record("useBlock", c, item); }

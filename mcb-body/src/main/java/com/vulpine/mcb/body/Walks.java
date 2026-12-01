@@ -170,6 +170,12 @@ final class Walks implements AutoCloseable {
         return w.action;
     }
 
+    /** Sends a job body's running walk to another place (Navigator.redirect). */
+    boolean redirect(String bodyId, Goal.Near goal) {
+        var w = walkers.get(bodyId);
+        return w != null && w.opSequence == null && w.navigator.redirect(goal);
+    }
+
     /** An op walk is running on this body: the bridge's motor ops are refused until it ends. */
     boolean driving(String bodyId) {
         var w = walkers.get(bodyId);

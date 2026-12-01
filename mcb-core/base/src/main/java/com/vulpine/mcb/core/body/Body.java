@@ -32,6 +32,15 @@ public interface Body {
         return goTo(goal, WalkRules.OPEN);
     }
 
+    /**
+     * Sends the running walk to another place without ending it: what it learned of the way, a block half broken and the
+     * stuck clock all carry over. It takes effect at the next point the body can turn (after a jump or an edit). False,
+     * and nothing changes, unless the body walks to a {@link Goal.Near}.
+     */
+    default boolean redirect(Goal.Near goal) {
+        return false;
+    }
+
     /** Breaks with {@code tool} (an item id the body carries), or with the best tool it carries when null. */
     Action breakBlock(Cell c, String tool);
 

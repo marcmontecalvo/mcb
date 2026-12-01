@@ -78,6 +78,7 @@ MODS = ("mcb-body", "mcb-lab")
 CORE = "mcb-core"
 CORE_UNITS = (
     "base", "route", "reach", "nav", "trees", "building", "supply", "sim", "gather",
+    "companion",
 )
 # Source-bound inputs archived with evidence and hashed for provenance.
 MOD_SOURCES = (

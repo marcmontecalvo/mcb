@@ -120,6 +120,11 @@ public final class SimBody implements Body {
     }
 
     @Override
+    public boolean redirect(Goal.Near goal) {
+        return op == Op.GO_TO && travel.navigator().redirect(goal);
+    }
+
+    @Override
     public Action breakBlock(Cell c, String requestedTool) {
         ActionHandle gate = gate();
         if (gate != null) return gate;

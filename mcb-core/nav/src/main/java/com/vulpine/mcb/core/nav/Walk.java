@@ -29,14 +29,17 @@ final class Walk {
     enum Kind { NONE, ROUTE, CENTRE, STEP, GAP, RETREAT }
 
     final GoToAction action;
-    final Goal goal;
+    /** Another place once the walk was redirected. */
+    Goal goal;
+    /** Where to go instead, taken at the next point the body can turn; null when it stays. */
+    Goal.Near next;
     final WalkRules rules;
     /** Cells to break or use. */
     private final Set<Cell> targets;
     final EdgeMemory edges = new EdgeMemory();
     final NavClock clock = new NavClock();
-    final Ends ends;
-    final Progress progress = new Progress();
+    Ends ends;
+    Progress progress = new Progress();
     /** Ticks it has waited at the end of its route for the body to come to rest. */
     int resting;
 
@@ -123,6 +126,24 @@ final class Walk {
     void go(Phase next) {
         phase = next;
         again = true;
+    }
+
+    /** No search, edit, jump, retreat or landing is under way: the body walks a plain route, or is between two orders. */
+    boolean canTurn(Frame f) {
+        boolean plain = kind == Kind.NONE || kind == Kind.ROUTE;
+        return plain && !f.airborne() && (phase == Phase.FOLLOW || (phase == Phase.PLAN && planner == null));
+    }
+
+    /** Heads for the next place. What the motor proved bad and the stuck clock stay; what measured the old place goes. */
+    void turn(long tick) {
+        goal = next;
+        next = null;
+        action.redirected(goal);
+        ends = new Ends(goal);
+        progress = new Progress();
+        cleared = false;
+        clock.gained(tick);
+        replan();
     }
 
     /** Back to planning from wherever the body is; the last route stays as the favoured one. */
