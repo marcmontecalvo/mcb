@@ -47,7 +47,7 @@ class GoldenSpotsTest {
     private static Map<String, Set<Integer>> pinned() {
         // each category's reason is checked per case in Run.category / compareWalk / compareFields; the ids are the recording's
         var out = new TreeMap<String, Set<Integer>>();
-        out.put("executor_sight_rule", Set.of(0, 1, 5, 15, 24, 25, 30, 35, 40, 45, 50, 59, 64, 69, 74, 84, 93, 98, 103, 108, 118));
+        out.put("executor_sight_rule", Set.of(0, 1, 5, 15, 24, 25, 30, 40, 45, 50, 59, 64, 69, 74, 79, 93, 98, 108, 113, 118));
         out.put("none_target_is_air_to_place_and_solid_to_walk", Set.of(6));
         out.put("sound_at_the_reach_limit", Set.of(100));
         out.put("stands_inside_a_scaffolding_tower", Set.of(123, 124));
@@ -55,9 +55,11 @@ class GoldenSpotsTest {
         out.put("stands_more_than_one_above", Set.of(
             36, 38, 39, 42, 46, 48, 49, 69, 70, 72, 73, 74, 76, 85, 87, 88, 90, 93, 95, 105, 108, 109, 111, 112,
             114, 116, 117));
-        // a walk that drops past a block in its way, which the body does not (checked against PythonWalk, rule by rule)
-        out.put("walk_through_a_block", Set.of(40, 41, 42, 43, 44, 74, 75, 77, 78, 79, 80, 81, 82, 83, 113, 114, 115, 116, 117));
-        out.put("walk_through_a_block+executor_sight_rule", Set.of(79, 113));
+        // a walk past a block in the way of a drop or a jump, or over a door, which the body does not make (checked
+        // against PythonWalk, rule by rule)
+        out.put("walk_through_a_block", Set.of(22, 23, 24, 31, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84,
+            85, 86, 87, 88, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117));
+        out.put("walk_through_a_block+executor_sight_rule", Set.of(35, 84, 103));
         out.put("walk_through_a_scaffolding_tower", Set.of(16, 17, 123, 124));
         return out;
     }

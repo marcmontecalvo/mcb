@@ -8,7 +8,8 @@ import java.util.PriorityQueue;
 
 /**
  * companion_body._walkable as it was recorded: a body steps down past whatever is in the way of the drop, and sinks
- * out of the bottom of a hanging scaffold. {@code real} adds the two rules Python left out.
+ * out of the bottom of a hanging scaffold, steps up with no head room for the jump and stands in the upper half of a
+ * door. {@code real} adds the four rules Python left out.
  */
 final class PythonWalk {
     private record Node(int cost, Cell cell) {}
@@ -27,7 +28,8 @@ final class PythonWalk {
             for (int[] step : WalkFlood.STEPS) {
                 for (int dy = 1; dy >= -maxDrop; dy--) {
                     Cell node = at.offset(step[0], dy, step[1]);
-                    if (!WalkFlood.passable(world, node)) continue;
+                    if (!passable(world, node, real)) continue;
+                    if (real && dy > 0 && !WalkFlood.rises(world, at, node)) continue;
                     if (real && dy < 0 && !world.clear(node, node.y() + 1, at.y() + 1.8)) break;
                     relax(cost, heap, node, top.cost() + (dy > 0 ? WalkFlood.STEP_UP : WalkFlood.STEP_LEVEL));
                     break;
@@ -35,11 +37,18 @@ final class PythonWalk {
             }
             Cell up = at.offset(0, 1, 0), down = at.offset(0, -1, 0);
             boolean inside = Stands.isScaffolding(world.state(at));
-            if (inside && WalkFlood.passable(world, up)) relax(cost, heap, up, top.cost() + WalkFlood.CLIMB);
+            if (inside && passable(world, up, real)) relax(cost, heap, up, top.cost() + WalkFlood.CLIMB);
             boolean sinks = Stands.isScaffolding(world.state(down)) || inside && !real;
-            if (sinks && WalkFlood.passable(world, down)) relax(cost, heap, down, top.cost() + WalkFlood.DESCEND);
+            if (sinks && passable(world, down, real)) relax(cost, heap, down, top.cost() + WalkFlood.DESCEND);
         }
         return cost;
+    }
+
+    private static boolean passable(ReachWorld world, Cell node, boolean real) {
+        if (WalkFlood.passable(world, node)) return true;
+        String state = world.state(node);
+        return !real && state != null && state.contains("_door[") && state.contains("half=upper") && !state.contains("iron_door")
+            && state.substring(0, state.indexOf('[')).equals(com.vulpine.mcb.core.world.BlockState.name(world.state(node.offset(0, -1, 0))));
     }
 
     private static void relax(Map<Cell, Integer> cost, PriorityQueue<Node> heap, Cell node, int sofar) {

@@ -47,7 +47,7 @@ record WalkBack(Cell stand, int cost, boolean limited) {
         }
 
         WalkBack run(Collection<Cell> stands) {
-            for (Cell s : stands) relax(s, 0, s);
+            for (Cell s : stands) if (WalkFlood.passable(world, s)) relax(s, 0, s);
             while (!heap.isEmpty()) {
                 if (cost.size() > limit) return new WalkBack(null, -1, true);
                 Node top = heap.poll();
@@ -60,7 +60,7 @@ record WalkBack(Cell stand, int cost, boolean limited) {
         }
 
         Set<Cell> all(Collection<Cell> stands) {
-            for (Cell s : stands) relax(s, 0, s);
+            for (Cell s : stands) if (WalkFlood.passable(world, s)) relax(s, 0, s);
             while (!heap.isEmpty()) {
                 if (cost.size() > limit) return Set.of();
                 Node top = heap.poll();
@@ -77,7 +77,9 @@ record WalkBack(Cell stand, int cost, boolean limited) {
                     // a body at this height steps onto the first floor from one above its feet down
                     if (dy < 1 && WalkFlood.passable(world, to.offset(0, 1 - dy, 0))) break;
                     if (dy < 0 && !WalkFlood.falls(world, to, to.y() - dy)) break;
-                    come(node, to.offset(-step[0], -dy, -step[1]), dy > 0 ? WalkFlood.STEP_UP : WalkFlood.STEP_LEVEL);
+                    Cell at = to.offset(-step[0], -dy, -step[1]);
+                    if (dy > 0 && !WalkFlood.rises(world, at, to)) continue;
+                    come(node, at, dy > 0 ? WalkFlood.STEP_UP : WalkFlood.STEP_LEVEL);
                 }
             }
             Cell below = to.offset(0, -1, 0), above = to.offset(0, 1, 0);

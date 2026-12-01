@@ -109,6 +109,7 @@ public final class WalkFlood {
             for (int dy = 1; dy >= -maxDrop; dy--) {
                 Cell node = at.offset(step[0], dy, step[1]);
                 if (!passable(world, node)) continue;
+                if (dy > 0 && !rises(world, at, node)) continue;
                 if (dy < 0 && !falls(world, node, at.y())) break;
                 relax(at, node, top.cost() + (dy > 0 ? STEP_UP : STEP_LEVEL));
                 break;
@@ -129,6 +130,12 @@ public final class WalkFlood {
     /** A body that steps off a floor at {@code fromY} gets down to {@code node}: nothing in the column between stops it. */
     static boolean falls(ReachWorld world, Cell node, int fromY) {
         return world.clear(node, node.y() + 1, fromY + 1.8);
+    }
+
+    /** A body goes from {@code at} up onto {@code node}: a jump lifts its head 1.2, a climb in scaffolding 1 (RoutePlanner.stepClear). */
+    static boolean rises(ReachWorld world, Cell at, Cell node) {
+        double top = at.y() + (Stands.isScaffolding(world.state(at)) ? 2.8 : 3.0);
+        return world.clear(at, at.y() + 1.8, top) && world.clear(node, at.y() + 2.8, top);
     }
 
     private void relax(Cell parent, Cell node, int sofar) {
@@ -155,7 +162,10 @@ public final class WalkFlood {
         return world.standable(node) || doorOverAFloor(world, node);
     }
 
-    /** A wooden door or fence gate is opened on the way; one over no floor is a hole. Iron doors need a redstone signal. */
+    /**
+     * A wooden door or fence gate is opened on the way; one over no floor is a hole, and the upper half of a door
+     * stands over a door. Iron doors need a redstone signal.
+     */
     private static boolean doorOverAFloor(ReachWorld world, Cell node) {
         String state = world.state(node);
         if (state == null) return false;
@@ -164,7 +174,7 @@ public final class WalkFlood {
         if (!door) return false;
         Cell under = node.offset(0, -1, 0);
         String below = world.state(under);
-        return below != null && (!world.collision(under).isEmpty() || Stands.isScaffolding(below));
+        return below != null && !BlockState.name(below).equals(name) && (!world.collision(under).isEmpty() || Stands.isScaffolding(below));
     }
 
     private record Node(int cost, Cell cell) {}
