@@ -110,6 +110,7 @@ class TeamTest {
         rig.start(Map.of("want", Map.of("minecraft:sand", 70), "starter_tools", false, "explore_cap", 0));
         assertEquals("done", rig.run(8000).stop(), rig.missing().toString());
         assertTrue(bot.count("minecraft:sand") > 50, bot.count("minecraft:sand") + "+" + second.count("minecraft:sand"));
+        assertEquals(java.util.List.of(), waits(), "one that gave up has not done its share");
     }
 
     @Test

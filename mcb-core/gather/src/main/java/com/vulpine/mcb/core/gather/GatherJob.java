@@ -191,14 +191,15 @@ public final class GatherJob implements Job {
 
     /**
      * A body done with its share that was given nothing to take over says so once, while another is still at work:
-     * the log's standstill check excuses its standing on this word until it works again. The job got here without
+     * the log's standstill check excuses its standing on this word until it works again. One that gave
+     * up on a want does not. The job got here without
      * ending, so someone is still at work.
      */
     private void declareShareDone() {
         for (var worker : workers.values()) {
             String body = worker.body().id();
             if (!worker.settled()) shareDone.remove(body);
-            else if (shareDone.add(body)) context.hub().emit(id, "job_wait", Map.of("body", body, "reason", SHARE_DONE));
+            else if (worker.lost().isEmpty() && shareDone.add(body)) context.hub().emit(id, "job_wait", Map.of("body", body, "reason", SHARE_DONE));
         }
     }
 
