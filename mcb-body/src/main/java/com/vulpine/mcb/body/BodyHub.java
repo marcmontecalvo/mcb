@@ -77,6 +77,7 @@ public final class BodyHub implements AutoCloseable {
         this.server = server;
         var jobHub = new JobHub();
         jobHub.register(ScriptJob.KIND, ScriptJob::create);
+        jobHub.register(com.vulpine.mcb.core.build.BuildJob.KIND, new BuildJobs(() -> KnowledgeDump.blockTable(server)));
         this.jobs = new ServerJobs(launchId, jobHub, this::jobBody, new LiveWorlds(server),
                 (type, data) -> emitShared(type, "fabric_start", data));
         this.walks = new Walks(this, jobHub.claims());

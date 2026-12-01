@@ -17,6 +17,7 @@ import com.vulpine.mcb.core.world.WorldView;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Predicate;
 
 /**
  * Everything a build job needs from its host, wired the way the mod wires it: one claim table, one
@@ -39,13 +40,17 @@ public final class BuildRig {
     }
 
     public BuildRig(WorldView world, JobHub hub, SimRules rules) {
+        this(world, hub, rules, c -> false);
+    }
+
+    public BuildRig(WorldView world, JobHub hub, SimRules rules, Predicate<Cell> occupied) {
         this.world = world;
         this.hub = hub;
         this.claims = hub.claims();
         // no crafting-station spot: the build tests carry what they place
         this.ledger = new SupplyLedger(JOB, claims, world, ItemFacts.vanilla(), RecipeBook.vanilla(), (c, f, t) -> Optional.empty());
         this.reach = new SimReach(world, rules, SimCosts.measured());
-        this.ctx = new BuildContext(world, Facts.vanilla(), hub, ledger, reach);
+        this.ctx = new BuildContext(world, Facts.vanilla(), hub, ledger, reach, occupied);
     }
 
     public BuildJob job(Template template, BuildOptions options) {

@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.build;
 
 import java.util.LinkedHashMap;
+import java.util.EnumMap;
 import java.util.Map;
 import java.util.TreeMap;
 
@@ -12,18 +13,47 @@ final class WorkerStats {
     String state = "idle";
     String zone;
     String task;
-    int placed, broken, used, already, stalls;
+    int placed, broken, used, already, stalls, fetches, emptyFetches;
     long idleTicks, walkTicks, actTicks, fetchTicks;
     final Map<String, Integer> failed = new TreeMap<>();
+    private final Map<Phase, PhaseStats> phases = new EnumMap<>(Phase.class);
+    private PhaseStats current;
+
+    private static final class PhaseStats {
+        long walked, waited, acted, supplying;
+        int placed, broken, fetches, stalls;
+        final Map<String, Long> waits = new TreeMap<>();
+
+        Map<String, Object> snapshot() {
+            return Map.of("walk_ticks", walked, "idle_ticks", waited, "act_ticks", acted, "fetch_ticks", supplying,
+                "placed", placed, "broken", broken, "fetches", fetches, "stalls", stalls, "waits", Map.copyOf(waits));
+        }
+    }
+
+    void phase(Phase phase) {
+        current = phases.computeIfAbsent(phase, p -> new PhaseStats());
+    }
 
     void count(Use use) {
         switch (use) {
-            case IDLE -> idleTicks++;
-            case WALK -> walkTicks++;
-            case ACT -> actTicks++;
-            case FETCH -> fetchTicks++;
+            case IDLE -> {
+                idleTicks++;
+                current.waited++;
+                current.waits.merge("idle".equals(state) && task != null ? task : "rescheduling", 1L, Long::sum);
+            }
+            case WALK -> { walkTicks++; current.walked++; }
+            case ACT -> { actTicks++; current.acted++; }
+            case FETCH -> { fetchTicks++; current.supplying++; }
         }
     }
+
+    void placed() { placed++; current.placed++; }
+
+    void broken() { broken++; current.broken++; }
+
+    void fetching() { fetches++; current.fetches++; }
+
+    void stalled() { stalls++; current.stalls++; }
 
     void failure(String reason) {
         failed.merge(reason, 1, Integer::sum);
@@ -43,7 +73,12 @@ final class WorkerStats {
         m.put("walk_ticks", walkTicks);
         m.put("act_ticks", actTicks);
         m.put("fetch_ticks", fetchTicks);
+        m.put("fetches", fetches);
+        m.put("empty_fetches", emptyFetches);
         m.put("stalls", stalls);
+        Map<String, Object> byPhase = new LinkedHashMap<>();
+        phases.forEach((phase, counts) -> byPhase.put(phase.text(), counts.snapshot()));
+        m.put("phases", byPhase);
         return m;
     }
 }

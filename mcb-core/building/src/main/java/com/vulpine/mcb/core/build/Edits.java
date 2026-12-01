@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.build;
 
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Body;
+import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.rules.Verdict;
 import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.world.Cell;
@@ -24,11 +25,13 @@ final class Edits {
         crew.claims().release(Scout.cover(c), id);
         // A use is for its effect: one the body called done that left the cell as it was (the sim's
         // flower pot takes no plant) would otherwise be offered again every tick, forever.
-        boolean noEffect = ok && task.kind() == BuildTask.Kind.USE && crew.board.verdict(c) != Verdict.OK;
+        int index = crew.board.index(c);
+        boolean noEffect = ok && task.kind() == BuildTask.Kind.USE && index >= 0
+            && States.classify(crew.board.target(index), crew.board.world().state(c), false) != Verdict.OK;
         if (ok && !noEffect) {
             switch (task.kind()) {
-                case PLACE, SCAFFOLD -> stats.placed++;
-                case BREAK -> stats.broken++;
+                case PLACE, SCAFFOLD -> stats.placed();
+                case BREAK -> stats.broken();
                 case USE -> stats.used++;
             }
             if (task.kind() != BuildTask.Kind.BREAK) wayOut.placed(c);

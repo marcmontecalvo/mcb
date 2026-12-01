@@ -198,6 +198,7 @@ public final class ServerJobsTest {
 
         brokenJob();
         overAtOnce();
+        buildKind();
 
         // Retention is the hub's: what it forgets is not served.
         var s2 = server(hub());
@@ -212,6 +213,27 @@ public final class ServerJobsTest {
         check(finished.size() == JobHub.KEEP_FINISHED && finished.get(0).equals("k6"), "the index lists the kept ones in order");
 
         System.out.println("ServerJobsTest ok (" + checks + " checks)");
+    }
+
+    private static void buildKind() {
+        var hub = hub();
+        hub.register("build", new BuildJobs(() -> com.vulpine.mcb.core.reach.BlockTable.fromPack("{\"blocks\":{}}", "{}", "{}")));
+        var s = server(hub);
+        var template = Map.of("schema", 1, "size", List.of(1, 1, 1), "palette", List.of("minecraft:air"), "blocks", "AAA=");
+        op(s, "job_start", "job_id", "house", "kind", "build", "bodies", List.of("a"),
+                "template", template, "origin", List.of(5, 65, 5), "phase", "details");
+        ok("job_start_done");
+        int before = closed;
+        s.tick(1);
+        var result = snapshot(s, "house");
+        check(result.get("status").getAsString().equals("DONE"), "resumed build completes against live air: " + result);
+        check(result.getAsJsonObject("state").getAsJsonObject("bodies").has("a"), "build snapshot has worker metrics");
+        check(closed == before + 1, "build watch closed on completion");
+
+        op(s, "job_start", "job_id", "invalid", "kind", "build", "bodies", List.of("a"),
+                "template", template, "origin", List.of(5, 65, 5), "phase", "roof");
+        failed("job_start", "bad_request");
+        check(reply().get("detail").equals("phase"), "build rejection names the invalid field");
     }
 
     /** A job whose tick throws is served as failed with its error; the job beside it keeps running. */

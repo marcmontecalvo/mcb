@@ -13,7 +13,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -47,11 +46,15 @@ final class Scout {
     static final int MIN_PART = 4;
 
     /** What to do next. */
-    sealed interface Move permits Walk, Load, Idle, Planned {}
+    sealed interface Move permits Walk, Load, Store, Survey, Idle, Planned {}
 
     record Walk(Zone zone, WorkReach.Spot spot, List<BuildTask> covers) implements Move {}
 
     record Load(Zone zone, Map<String, Integer> want) implements Move {}
+
+    record Store(Map<String, Integer> give) implements Move {}
+
+    record Survey(Cell chest) implements Move {}
 
     /** A scaffold plan was just made: the pool has its cells now, decide again. */
     record Planned() implements Move {}
@@ -63,10 +66,15 @@ final class Scout {
 
     /**
      * @param own       the zone the worker holds, or null
-     * @param mayFetch  false while a fetch that brought nothing is backing off
+     * @param assignment the cells and material loads reserved for each body
      */
-    static Move next(Crew crew, Crew.Work work, List<BuildTask> open, String self, Cell feet, Inventory inv, Zone own,
-                     boolean mayFetch, long tick) {
+    static Move next(Crew crew, Crew.Work work, List<BuildTask> open, Body body, Zone own,
+                     Assignment assignment, long tick) {
+        String self = body.id();
+        Cell feet = body.pose().cell();
+        Inventory inv = body.inventory();
+        Walk clear = vacate(crew, work, self, feet, tick);
+        if (clear != null) return clear;
         Map<Zone, List<BuildTask>> ready = new HashMap<>();
         for (BuildTask t : open) ready.computeIfAbsent(crew.zoneOf(t), z -> new ArrayList<>()).add(t);
         Set<Zone> zones = new LinkedHashSet<>(work.zones().keySet());
@@ -82,44 +90,61 @@ final class Scout {
         int members = Math.max(1, crew.members().size());
         int part = Math.max(MIN_PART, (open.size() + members - 1) / members);
         int searches = 0;
-        if (mayFetch) {
+        if (!crew.supplies.waitsForChest(self, tick)) {
             Load stock = planLoad(crew, self, inv, tick);
-            if (stock != null) return stock;
+            if (stock != null && crew.supplies.canAsk(self, stock.want())) return stock;
         }
+        Map<String, Integer> give = crew.supplies.gift(body, assignment, false);
+        if (!give.isEmpty()) return new Store(give);
         for (Zone z : ranked) {
-            List<BuildTask> here = ready.getOrDefault(z, List.of());
-            List<BuildTask> mine = new ArrayList<>();
-            for (BuildTask t : here) if (LocalOrder.affordable(t, inv)) mine.add(t);
-            boolean layer = mine.stream().anyMatch(t -> !t.reachOnly());
-            if (layer && searches < SEARCHES) {
+            List<BuildTask> mine = ready.getOrDefault(z, List.of()).stream()
+                .filter(t -> LocalOrder.affordable(t, inv) && crew.supplies.mine(assignment, t, self)).toList();
+            if (searches < SEARCHES && mine.stream().anyMatch(t -> !t.reachOnly())) {
                 searches++;
                 Walk w = spot(crew, work, mine, z, self, feet, part, tick);
                 if (w != null) return w;
             }
-            // Helpers load for a zone someone holds too: the ledger's share keeps them from carrying
-            // what the holder carries (a one-zone hut left two of three bodies idle all build).
-            if (mayFetch && !here.isEmpty()) {
-                Map<String, Integer> want = load(crew, work.zones().get(z), self, inv, tick);
-                if (want != null) return new Load(z, want);
-            }
         }
-        // Nothing ready anywhere for this body. Before the first chest was opened every cell reads short,
-        // and a zone may wait on others: load for what a zone has left, so the body is stocked when it opens.
-        if (mayFetch) {
-            for (Zone z : ranked) {
-                Map<String, Integer> want = load(crew, work.zones().get(z), self, inv, tick);
-                if (want != null) return new Load(z, want);
-            }
+        Zone loadZone = ranked.isEmpty() ? Zones.zoneOf(crew.board.template(), feet) : ranked.getFirst();
+        Map<String, Integer> want = crew.supplies.load(body, assignment, false, tick);
+        if (!want.isEmpty()) return new Load(loadZone, want);
+        if (crew.siteHasFills() && work.wants().isEmpty()) {
+            Cell chest = crew.supplies.surveyChest(self, feet, tick);
+            if (chest != null) return new Survey(chest);
         }
-        if (mayFetch) {
-            Load ahead = prefetch(crew, ranked, self, inv, tick);
-            if (ahead != null) return ahead;
+        for (Zone z : ranked) {
+            List<BuildTask> spare = ready.getOrDefault(z, List.of()).stream()
+                .filter(t -> LocalOrder.affordable(t, inv) && crew.supplies.canHelp(assignment, t, self)).toList();
+            if (spare.stream().noneMatch(t -> !t.reachOnly())) continue;
+            Walk w = spot(crew, work, spare, z, self, feet, part, tick);
+            if (w != null) return w;
         }
         Move tower = scaffold(crew, self, feet, inv, tick);
         if (tower != null) return tower;
-        String why = open.isEmpty() && work.zones().isEmpty() ? "nothing_ready" : !mayFetch ? "fetch_backoff"
-            : open.isEmpty() ? "waiting" : "no_spot_or_load";
+        give = crew.supplies.gift(body, assignment, true);
+        if (!give.isEmpty()) return new Store(give);
+        want = crew.supplies.load(body, assignment, true, tick);
+        if (!want.isEmpty()) return new Load(loadZone, want);
+        if (crew.supplies.lookAgain(self, assignment, tick)) return new Planned();
+        String why = open.stream().anyMatch(t -> !t.cost().isEmpty() && crew.bodyIn(t.cell(), null)) ? "waiting_for_body"
+            : !assignment.unpaid(self).isEmpty() ? "waiting_for_stock"
+            : open.isEmpty() ? "nothing_ready" : "no_stand_or_items";
         return new Idle(why);
+    }
+
+    private static Walk vacate(Crew crew, Crew.Work work, String self, Cell feet, long tick) {
+        if (!placementAt(crew, work, feet) && !placementAt(crew, work, feet.offset(0, 1, 0))) return null;
+        List<Cell> route = crew.reach().wayOut(feet, crew.taken(self, tick), c ->
+            !placementAt(crew, work, c) && !placementAt(crew, work, c.offset(0, 1, 0)));
+        if (route == null || route.size() < 2) return null;
+        Cell stand = route.getLast();
+        return new Walk(Zones.zoneOf(crew.board.template(), stand), new WorkReach.Spot(stand, route.size() - 1, List.of()), List.of());
+    }
+
+    private static boolean placementAt(Crew crew, Crew.Work work, Cell c) {
+        if (crew.fillAt(c)) return true;
+        return work.poolCells().contains(c) && work.pool().tasks().stream()
+            .anyMatch(t -> t.cell().equals(c) && (t.kind() == BuildTask.Kind.PLACE || t.kind() == BuildTask.Kind.SCAFFOLD));
     }
 
     private static double zoneScore(Crew crew, Crew.Work work, List<BuildTask> ready, Zone z, String self, Cell feet,
@@ -213,7 +238,16 @@ final class Scout {
                 bestCovers = covers;
             }
         }
-        if (found.complete()) unreached(crew, tasks, reached, feet, tick, self);
+        if (found.complete()) {
+            List<BuildTask> missing = tasks.stream().filter(t -> !t.reachOnly() && !reached.contains(t.cell())).toList();
+            if (!missing.isEmpty() && !crew.taken(self, tick).isEmpty()) {
+                // A stand occupied by a worker is a scheduling conflict, not a reason to defer the cell for everyone.
+                WorkReach.Spots clear = crew.reach().spots(feet, missing, Set.of());
+                if (!clear.complete()) return best == null ? null : new Walk(z, best, bestCovers);
+                for (WorkReach.Spot stand : clear.spots()) for (BuildTask t : stand.covers()) reached.add(t.cell());
+            }
+            unreached(crew, tasks, reached, feet, tick, self);
+        }
         return best == null ? null : new Walk(z, best, bestCovers);
     }
 
@@ -263,7 +297,7 @@ final class Scout {
      * scaffolding for a cell that the next floor would have made reachable anyway.
      */
     static Move scaffold(Crew crew, String self, Cell feet, Inventory inv, long tick) {
-        if (crew.scaffolding.of(self) != null || !crew.deferrals.onlyStanceless(tick)) return null;
+        if (crew.phase() == Phase.SITE || crew.scaffolding.of(self) != null) return null;
         List<BuildTask> lost = crew.stanceless(tick);
         lost.sort(Comparator.comparingDouble((BuildTask t) -> flat(feet, t.cell())).thenComparing(BuildTask::cell));
         for (BuildTask t : lost) {
@@ -271,34 +305,6 @@ final class Scout {
             if (Scaffolder.plan(crew, self, t, inv, tick)) return new Planned();
         }
         return null;
-    }
-
-    /**
-     * A body with nothing to do fetches what the job still needs and no body carries yet, even when
-     * that belongs to a later phase: the details' items were fetched only after the last structure cell,
-     * so a hut's lantern waited a whole chest round trip (56 ticks) behind its last log while two bodies
-     * stood idle. Items others already carry are never asked for (the ledger's share caps it too).
-     */
-    static Load prefetch(Crew crew, List<Zone> ranked, String self, Inventory inv, long tick) {
-        if (ranked.isEmpty()) return null;
-        SupplyLedger ledger = crew.ledger();
-        Map<String, Integer> want = new LinkedHashMap<>(inv.counts());
-        ledger.need().forEach((item, n) -> {
-            int carried = 0;
-            for (String id : crew.members().keySet()) carried += ledger.carried(id).count(item);
-            if (n > carried) want.merge(item, n - carried, Integer::sum);
-        });
-        Map<String, Integer> take = ledger.share(self, want, tick);
-        Map<String, Integer> missing = new LinkedHashMap<>();
-        take.forEach((item, n) -> {
-            if (n > inv.count(item)) missing.put(item, n - inv.count(item));
-        });
-        if (missing.isEmpty()) return null;
-        if (ledger.containers().stream().allMatch(SupplyLedger.Container::known)) {
-            ledger.cannotGet(self, missing, tick).forEach((item, n) -> missing.computeIfPresent(item, (k, m) -> m > n ? m - n : null));
-            if (missing.isEmpty()) return null;
-        }
-        return new Load(ranked.get(0), take);
     }
 
     /**
@@ -331,40 +337,4 @@ final class Scout {
         return crew.board.verdict(stand) == Verdict.PLACE || crew.board.verdict(stand.offset(0, 1, 0)) == Verdict.PLACE;
     }
 
-    /**
-     * A load for zone {@code left}: everything its cells still cost (structure items only while its
-     * structure is left), as totals to carry, capped by the job's need so bodies together never carry
-     * more than the build uses. Null when the worker carries it all or the job cannot get the rest.
-     * A chest round trip costs about 400 ticks in structure (sim_calibration.md section 5), so the load
-     * is the whole zone, not the next few cells.
-     */
-    static Map<String, Integer> load(Crew crew, Crew.ZoneLeft left, String self, Inventory inv, long tick) {
-        if (left == null || left.cost().isEmpty()) return null;
-        SupplyLedger ledger = crew.ledger();
-        // No body carries more than its part of what the whole job still needs: with fewer zones than
-        // bodies the first body to load would otherwise take a zone's whole cost and leave the rest idle.
-        // A part is never less than one cell takes: two bodies with one slab each could not lay the
-        // double slab both waited for.
-        int members = Math.max(1, crew.members().size());
-        Map<String, Integer> need = ledger.need();
-        Map<String, Integer> part = new LinkedHashMap<>();
-        left.cost().forEach((item, n) -> {
-            int fair = Math.max((need.getOrDefault(item, n) + members - 1) / members, left.unit().getOrDefault(item, 1));
-            part.put(item, Math.min(n, Math.max(fair, inv.count(item))));
-        });
-        Map<String, Integer> want = ledger.share(self, part, tick);
-        Map<String, Integer> missing = new LinkedHashMap<>();
-        want.forEach((item, n) -> {
-            if (n > inv.count(item)) missing.put(item, n - inv.count(item));
-        });
-        if (missing.isEmpty()) return null;
-        // an unopened chest may hold anything: only a ledger that has seen every chest can say no
-        boolean allSeen = ledger.containers().stream().allMatch(SupplyLedger.Container::known);
-        if (allSeen) {
-            Map<String, Integer> cannot = ledger.cannotGet(self, missing, tick);
-            cannot.forEach((item, n) -> missing.computeIfPresent(item, (k, m) -> m > n ? m - n : null));
-            if (missing.isEmpty()) return null;
-        }
-        return want;
-    }
 }

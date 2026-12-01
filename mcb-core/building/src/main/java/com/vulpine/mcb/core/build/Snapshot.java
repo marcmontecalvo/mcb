@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.build;
 
 import com.vulpine.mcb.core.build.rules.Diff;
+import com.vulpine.mcb.core.item.Recipe;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -12,6 +13,8 @@ import java.util.Map;
  * takes one after every tick, so it reads what the job already holds and never evaluates the rules.
  */
 final class Snapshot {
+    private static final int CELL_SAMPLE = 512;
+    private static final int STOP_SAMPLE = 128;
     private Snapshot() {}
 
     static Map<String, Object> of(BuildJob job) {
@@ -20,6 +23,7 @@ final class Snapshot {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("phase", job.phase() == null ? Phase.STRUCTURE.text() : job.phase().text());
         m.put("stop", job.stop());
+        m.put("elapsed_ticks", job.elapsed());
         Diff.Progress p = board.progress();
         m.put("done", p.correct());
         m.put("total", job.total());
@@ -34,17 +38,23 @@ final class Snapshot {
         job.stats().forEach((id, s) -> bodies.put(id, s.snapshot()));
         m.put("bodies", bodies);
         m.put("shortfall", new LinkedHashMap<>(crew.ledger().shortfall()));
+        crew.ledger().station(Recipe.Station.CRAFTING_TABLE).ifPresent(c -> m.put("crafting_table", List.of(c.x(), c.y(), c.z())));
         List<Object> foreign = new ArrayList<>();
-        board.foreign().forEach((c, state) -> foreign.add(Map.of("cell", c.text(), "state", state)));
+        board.foreign().entrySet().stream().limit(CELL_SAMPLE)
+            .forEach(e -> foreign.add(Map.of("cell", e.getKey().text(), "state", e.getValue())));
         m.put("foreign", foreign);
+        m.put("foreign_count", board.foreign().size());
         List<Object> scaffolds = new ArrayList<>();
         board.scaffolds().forEach((Cell c, ScaffoldMark s) ->
             scaffolds.add(Map.of("cell", c.text(), "owner", s.owner(), "state", s.state())));
         m.put("scaffolds", scaffolds);
-        m.put("deferred", crew.deferrals.snapshot(job.now()));
+        var deferred = crew.deferrals.snapshot(job.now());
+        m.put("deferred", deferred.stream().limit(CELL_SAMPLE).toList());
+        m.put("deferred_count", deferred.size());
         m.put("no_stance_refusals", crew.deferrals.refusalTotals(job.now()));
         m.put("stall_reason", job.stallReason());
-        m.put("long_stops", job.longStops());
+        var stops = job.longStops();
+        m.put("long_stops", stops.stream().skip(Math.max(0, stops.size() - STOP_SAMPLE)).toList());
         m.put("plans", crew.plans());
         return m;
     }

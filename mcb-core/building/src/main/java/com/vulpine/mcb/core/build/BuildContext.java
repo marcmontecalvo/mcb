@@ -6,21 +6,29 @@ import com.vulpine.mcb.core.job.JobHub;
 import com.vulpine.mcb.core.reach.BlockShapes;
 import com.vulpine.mcb.core.reach.BlockTable;
 import com.vulpine.mcb.core.supply.SupplyLedger;
+import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;
 import java.util.Objects;
+import java.util.function.Predicate;
 
 /**
  * What a build job is given by its host: the live world, block facts, the hub (events, dropping a
  * stalled worker, the claims of every job's bodies), the job's supply ledger (the host tells it where the
  * chests are) and the reach port ({@link #live} wires the production one).
  */
-public record BuildContext(WorldView world, BlockFacts facts, JobHub hub, SupplyLedger ledger, WorkReach reach) {
+public record BuildContext(WorldView world, BlockFacts facts, JobHub hub, SupplyLedger ledger, WorkReach reach,
+                           Predicate<Cell> occupied) {
     public BuildContext {
         Objects.requireNonNull(world, "world");
         Objects.requireNonNull(facts, "facts");
         Objects.requireNonNull(hub, "hub");
         Objects.requireNonNull(ledger, "ledger");
         Objects.requireNonNull(reach, "reach");
+        Objects.requireNonNull(occupied, "occupied");
+    }
+
+    public BuildContext(WorldView world, BlockFacts facts, JobHub hub, SupplyLedger ledger, WorkReach reach) {
+        this(world, facts, hub, ledger, reach, c -> false);
     }
 
     /** The hub's table: a job with a table of its own would not see what other jobs' bodies hold. */
@@ -37,5 +45,10 @@ public record BuildContext(WorldView world, BlockFacts facts, JobHub hub, Supply
     public static BuildContext live(WorldView world, BlockFacts facts, JobHub hub, SupplyLedger ledger,
                                     BlockShapes shapes, BlockTable blocks) {
         return new BuildContext(world, facts, hub, ledger, new ReachWork(world, shapes, blocks));
+    }
+
+    public static BuildContext live(WorldView world, BlockFacts facts, JobHub hub, SupplyLedger ledger,
+                                    BlockShapes shapes, BlockTable blocks, Predicate<Cell> occupied) {
+        return new BuildContext(world, facts, hub, ledger, new ReachWork(world, shapes, blocks), occupied);
     }
 }
