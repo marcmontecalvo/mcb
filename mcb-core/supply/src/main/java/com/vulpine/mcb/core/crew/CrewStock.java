@@ -45,8 +45,12 @@ public final class CrewStock {
 
     /** The cell the container at {@code c} is kept under: the smaller half of a double chest, else {@code c}. */
     public Cell key(Cell c) {
-        if (world == null) return c;
-        return BoxSlots.otherHalf(c, world::state).filter(other -> other.compareTo(c) < 0).orElse(c);
+        return otherHalf(c).filter(other -> other.compareTo(c) < 0).orElse(c);
+    }
+
+    /** The other half of the double chest at {@code c}, judged by the live block; none without a world. */
+    private Optional<Cell> otherHalf(Cell c) {
+        return world == null ? Optional.empty() : BoxSlots.otherHalf(c, world::state);
     }
 
     // ---- containers ----
@@ -76,9 +80,12 @@ public final class CrewStock {
         containers.clear();
     }
 
+    /** The container at {@code c}, either half of a double chest; only that cell and its other half are checked live. */
     public Optional<Container> container(Cell c) {
-        prune();
-        return Optional.ofNullable(containers.get(key(c)));
+        Optional<Cell> other = otherHalf(c);
+        settle(c);
+        other.ifPresent(this::settle);
+        return Optional.ofNullable(containers.get(other.filter(o -> o.compareTo(c) < 0).orElse(c)));
     }
 
     public List<Container> containers() {
@@ -105,13 +112,20 @@ public final class CrewStock {
         return Math.max(0, known.contents().getOrDefault(item, 0) - reservedAt(c, item, forBody, tick));
     }
 
-    /** Drops containers whose live block is loaded and is no longer a container. */
+    /** Drops every container whose live block is loaded and is no longer a container. */
     private void prune() {
-        if (world == null) return;
-        containers.keySet().removeIf(c -> {
-            String state = world.state(c);
-            return state != null && BoxSlots.of(state) == 0;
-        });
+        containers.keySet().removeIf(this::gone);
+    }
+
+    /** Drops the container kept under {@code c} if its live block is loaded and is no longer a container. */
+    private void settle(Cell c) {
+        if (containers.containsKey(c) && gone(c)) containers.remove(c);
+    }
+
+    private boolean gone(Cell c) {
+        if (world == null) return false;
+        String state = world.state(c);
+        return state != null && BoxSlots.of(state) == 0;
     }
 
     private static Map<String, Integer> positive(Map<String, Integer> contents) {

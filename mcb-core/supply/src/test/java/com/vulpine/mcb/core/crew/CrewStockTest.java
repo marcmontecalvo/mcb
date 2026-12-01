@@ -85,6 +85,33 @@ class CrewStockTest {
     }
 
     @Test
+    void readingOneContainerSettlesOnlyThatCellAndItsOtherHalf() {
+        MemoryWorld many = new MemoryWorld();
+        int[] reads = {0};
+        CrewStock big = new CrewStock(c -> {
+            reads[0]++;
+            return many.state(c);
+        });
+        for (int i = 0; i < 300; i++) {
+            Cell c = new Cell(2 * i, 64, 40);
+            many.set(c, "minecraft:barrel");
+            big.observe(c, map(PLANKS, 1), 1, "a");
+        }
+        many.set(L, "minecraft:chest[facing=north,type=left]").set(R, "minecraft:chest[facing=north,type=right]");
+        big.observe(R, map(LOG, 2), 1, "a");
+        Cell gone = new Cell(0, 64, 40), broken = new Cell(2, 64, 40), asked = new Cell(4, 64, 40);
+        many.set(gone, "minecraft:air").set(broken, "minecraft:air");
+
+        reads[0] = 0;
+        assertEquals(1, big.available(asked, PLANKS, "x", 1));
+        assertTrue(big.container(R).isPresent());
+        assertTrue(big.container(gone).isEmpty(), "the cell asked is settled against its live block");
+        assertTrue(reads[0] < 20, reads[0] + " world reads for three containers");
+
+        assertEquals(299, big.containers().size(), "the whole map is settled when the whole map is read");
+    }
+
+    @Test
     void aDoubleChestIsOneContainerWhicheverHalfWasOpened() {
         stock.observe(R, map(PLANKS, 40), 3, "ann");
         assertEquals(L, stock.key(R));
