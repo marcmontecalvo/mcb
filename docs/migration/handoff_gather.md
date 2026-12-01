@@ -69,9 +69,8 @@ Read first: `docs/migration/gather_port_spec.md` (sections 2 = behaviours B1-B27
   cost. Facts are kept by state now.
 
 ## Left, in order
-1. Live checks (user runs them): `job_start kind=gather` for `stone_pickaxe` from empty, `iron_pickaxe`, `raw_iron 8`
-   (with and without iron in sight), a 2-body `oak_log 64`, a delivery to a chest, a full inventory without a chest;
-   op `drop`; then switch Python callers (spec section 8) and delete Python.
+1. Live checks are done (Dec 1, 2026, IMPLEMENTED "Java gather job"; battery `results/battery/qual-7de07758/gather`).
+   Next: switch Python callers (spec section 8) and delete Python.
 2. Bridge op `gather_plan {want, inventory}` for `run-build.py supply_contents` (spec Q8).
 3. In `route` (another agent's unit): the field, heuristic and `provablyUnreachable` are not sliced by the plan deadline.
    A boxed-in body's plan takes about 0.3 s in one tick (seen in G10); live that is six ticks.
@@ -118,7 +117,14 @@ Fidelity notes: Python food table has 16 foods vs Java 28; costs compared with 1
   still cut through another running job's cells.
 - A body that leaves mid-tree once the need is met leaves the rest standing.
 - Touching crowns and branches join trees (up to 5 columns): claimed as one, mined log by log above 40 logs.
-- Nothing of this is verified live.
+- The planner and job ignore tool wear.
+- A felled log belongs to a body by owner, not by tree.
+- The tasks `HuntAnimals`, `FellTree`, `CollectDrops`, `CollectFurnace`, `LoadFurnace`, `CraftItems`, `TransformBlocks`,
+  `GatherStation`, `Delivery` and `ThrowAway` do not react to the wrap-up signal; a body that died counts what it held.
+- Sunk drops: bodies swim only at the surface, so a sunk drop is left until it floats up. One that comes to rest more than
+  2 blocks above the body, or moves more than 10 blocks between looks, is forgotten. `CollectDrops.from` (craft, hunt,
+  transform) has no world, so its drops never count as sunk.
+- A live furnace wait declared twice in a row (the re-declaration rule of the idle check) has not happened live yet.
 
 ## Traps
 - `golden/generators/common.py` hard-codes `REPO = D:\mcb-wt\multi-build`; `gen_gather.py` overrides `OUT` and

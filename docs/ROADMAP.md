@@ -23,8 +23,9 @@ Python-navigation items below; where they disagree, this section wins.
 **State.** `mcb-core/` (plain Java 25, JUnit 5, 80% line gate per package, goldens recorded
 from the Python) holds `base`, `route`, `reach`, `nav`, `supply`, `sim`, `building` and `gather`;
 `mcb-body` bundles them and adds job ops, `region_dump` and the `goto` op. Companion walks run
-on the Java `goto`. The mod registers the `build` and `gather` job kinds, but neither has run
-live: the Python runners still do live builds and gathers, walking on the Java `goto`. Live on the merged mod
+on the Java `goto`. The mod registers the `build` and `gather` job kinds. The gather job is proven live
+by `check-gather-job.py` (Dec 1, IMPLEMENTED "Java gather job"), but the Python runners still do
+the lab's builds and gathers, walking on the Java `goto`. Live on the merged mod
 (Nov 30, after the descent/abilities change and the sign fix): `check-goto.py` 20/20,
 `check-jobs.py` 16/16, battery subset 8/8, one-bot house-large structure PASS in 1,096 s
 (baseline 1,154-1,343 s) and details PASS in 437 s (baseline 533-596 s), one run each. The
@@ -107,9 +108,9 @@ In worktrees: the simulator for gathering, step 7 (companion jobs), build leftov
    [migration/py_nav_delete_plan.md](migration/py_nav_delete_plan.md) are done (the owner
    confirmed D1-D5 on Nov 30). Left: S7, the Java body ops only Python used, after the open
    branches merge.
-6. Gather unit ([migration/gather_port_spec.md](migration/gather_port_spec.md)): merged offline and
-   proven on the simulator, scenarios G1-G10 ([handoff](migration/handoff_gather.md)). Left:
-   live qualification, then switching the Python callers and deleting the Python gather.
+6. Gather unit ([migration/gather_port_spec.md](migration/gather_port_spec.md)): merged, proven
+   on the simulator (scenarios G1-G10) and live ([handoff](migration/handoff_gather.md)). Left:
+   switching the Python callers and deleting the Python gather.
 7. Companion jobs in Java ([migration/companion_port_spec.md](migration/companion_port_spec.md)):
    goto, follow, gather, build as job kinds, a player lookup, per-bot stop. Python keeps the
    MCP/HTTP API, intents, chat and a thin fleet view.
