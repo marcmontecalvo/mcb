@@ -44,12 +44,16 @@ pillar check-placement had left behind (fixed in `553872c`, rerun PASS). `iron-x
 standstill at the search cap) passes on `79bc623`. `small-house` built every block there, but the
 run failed on a 5.8 s standstill at its end: waits for the sensor in the Python build runner ran
 to their full 60 ticks. They now end when the house is seen finished. One plan over all stands of a
-goal and partial routes (see [IMPLEMENTED.md](IMPLEMENTED.md)) are newer than these runs and have
-not run live.
+goal and partial routes (see [IMPLEMENTED.md](IMPLEMENTED.md)) are newer than these runs. With them,
+the one-bot house failed on Dec 1 (1,208/1,227): a step order's reserve was one total capped at 128.
+The reserve is now per item, and on `1dfc6d3` structure and details pass (1,227/1,227). Open: standstills
+of 5 s or more in both stages (longest 14 s in structure, 10 s in details), as on Nov 30. Dec 1 cases:
+a build approach that times out (`native_step_no_progress`), and a 10 s search before `unreachable`.
 
 **Migration sequence.** On main: step 2, step 5 (S3-S6; S7 pending), step 4's unit and job kind,
-step 6's unit and job kind, and the navigation change for goals with many stands (not live yet).
-In a worktree: step 3 (simulator). Where everything stands and what comes next:
+step 6's unit and job kind, the navigation change for goals with many stands, and step 3's simulator
+rebuild with gather's whole-tree felling (offline only).
+In worktrees: the simulator for gathering, step 7 (companion jobs), build leftovers, scaffold routes. Where everything stands and what comes next:
 [migration/HANDOFF_2026-11-30.md](migration/HANDOFF_2026-11-30.md).
 
 1. Finish the live requalification: rerun the one-bot site phase on the merged mod; repeat

@@ -2,6 +2,7 @@ package com.vulpine.mcb.body;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.vulpine.mcb.core.nav.StepRules;
 import com.vulpine.mcb.core.nav.TerrainBlocks;
 
 /** Plan admission must reject policy/shape violations before any player input. */
@@ -51,11 +52,11 @@ public final class StepMotorTest {
         var kept=java.util.Map.of("minecraft:cobblestone",39,"minecraft:oak_planks",287);
         java.util.function.ToIntFunction<String> count=item->held.getOrDefault(item,0);
         var order=java.util.List.of("minecraft:cobblestone","minecraft:dirt");
-        if(!"minecraft:dirt".equals(StepMotor.spendable(order,kept,count)))
+        if(!"minecraft:dirt".equals(StepRules.spendable(order,kept,count)))
             throw new AssertionError("a material down to its reserve is passed over for the next"); checks++;
-        if(!"minecraft:cobblestone".equals(StepMotor.spendable(order,java.util.Map.of("minecraft:cobblestone",38,"minecraft:oak_planks",287),count)))
+        if(!"minecraft:cobblestone".equals(StepRules.spendable(order,java.util.Map.of("minecraft:cobblestone",38,"minecraft:oak_planks",287),count)))
             throw new AssertionError("another item's reserve takes nothing from this one"); checks++;
-        if(StepMotor.spendable(java.util.List.of("minecraft:cobblestone"),kept,count)!=null)
+        if(StepRules.spendable(java.util.List.of("minecraft:cobblestone"),kept,count)!=null)
             throw new AssertionError("the last kept block is not spent"); checks++;
         // Pillar already existed: place under the feet while jumping.
         var pillar=request.deepCopy(); var pp=pillar.getAsJsonObject("plan");

@@ -2,6 +2,7 @@ package com.vulpine.mcb.body;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.vulpine.mcb.core.nav.StepRules;
 import com.vulpine.mcb.core.nav.TerrainBlocks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -167,11 +168,6 @@ final class StepMotor {
         var counts=new HashMap<String,Integer>();
         for(var item:items.keySet()) counts.put(item,integer(items,item,0,Integer.MAX_VALUE));
         return counts;
-    }
-    /** The first of the materials the body holds more of than it keeps back, null when there is none. */
-    static String spendable(Iterable<String> materials,Map<String,Integer> reserve,java.util.function.ToIntFunction<String> held) {
-        for(var material:materials) if(held.applyAsInt(material)>reserve.getOrDefault(material,0)) return material;
-        return null;
     }
     /** A stance point: whole x and z, feet y on any half or finer step of a block. */
     static double feetHeight(JsonArray a) {
@@ -500,7 +496,7 @@ final class StepMotor {
                 var item=BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
                 held.merge(item,stack.getCount(),Integer::sum); first.putIfAbsent(item,n);
             }
-            var material=spendable(scaffold?Set.of(SCAFFOLDING):materials,reserve,item->held.getOrDefault(item,0));
+            var material=StepRules.spendable(scaffold?Set.of(SCAFFOLDING):materials,reserve,item->held.getOrDefault(item,0));
             if(material==null) return stopInput(tick,"native_material_reserve");
             selected=first.get(material);
             if(selected>=9) selected=BodyActions.toHotbar(p,selected,-1);

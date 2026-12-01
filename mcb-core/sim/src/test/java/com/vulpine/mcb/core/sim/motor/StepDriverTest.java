@@ -11,6 +11,7 @@ import com.vulpine.mcb.core.nav.StepOrder;
 import com.vulpine.mcb.core.nav.StepRules;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
@@ -97,9 +98,9 @@ class StepDriverTest {
     @Test
     void refusesWhatTheWalkDoesNotAllow() {
         List<Cell> cut = List.of(new Cell(1, 64, 0)), put = List.of(new Cell(1, 63, 0));
-        StepRules none = new StepRules(false, false, false, false, 0, 0, 0, 1, 160, List.of(), Set.of(), Set.of());
+        StepRules none = new StepRules(false, false, false, false, 0, 0, Map.of(), 1, 160, List.of(), Set.of(), Set.of());
         assertEquals("native_step_budget", rig.motors.startStep(MotorRig.step("step", HERE, EAST, cut, List.of(), List.of(), null, none)));
-        StepRules noStock = new StepRules(true, true, true, false, 8, 8, 0, 1, 160, List.of(), Set.of(), Set.of(new Cell(1, 64, 0)));
+        StepRules noStock = new StepRules(true, true, true, false, 8, 8, Map.of(), 1, 160, List.of(), Set.of(), Set.of(new Cell(1, 64, 0)));
         assertEquals("native_step_materials", rig.motors.startStep(MotorRig.step("step", HERE, EAST, List.of(), put, List.of(), null, noStock)));
         assertEquals("native_step_protected_or_bounds",
             rig.motors.startStep(MotorRig.step("step", HERE, EAST, cut, List.of(), List.of(), null, noStock)));
@@ -120,6 +121,20 @@ class StepDriverTest {
         assertEquals(COBBLE, ledge.state(1, 63, 0));
         assertEquals(List.of(new Cell(1, 63, 0)), status.placed());
         assertEquals(1, ledge.items.get(COBBLE));
+    }
+
+    /** As the mod's motor: an item kept back takes nothing from another, however much of it there is. */
+    @Test
+    void keepsEachItemsOwnReserve() {
+        StepRules house = new StepRules(true, true, true, true, 8, 8, Map.of(COBBLE, 39, "minecraft:oak_planks", 287), 1, 160,
+            List.of(COBBLE, "minecraft:dirt"), Set.of(), Set.of());
+        StepOrder up = MotorRig.step("step", HERE, new Spot(1, 65, 0), List.of(), List.of(new Cell(1, 64, 0)), List.of(), null, house);
+        rig.give(COBBLE, 39).give("minecraft:oak_planks", 287);
+        failed("native_material_reserve", run(up));
+        rig.give("minecraft:dirt", 1);
+        ready(run(up));
+        assertEquals("minecraft:dirt", rig.state(1, 64, 0));
+        assertEquals(39, rig.items.get(COBBLE));
     }
 
     @Test

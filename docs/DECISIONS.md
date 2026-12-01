@@ -885,3 +885,5 @@ claims in `mcb-core`); see IMPLEMENTED.md for what is and is not done.
   below does not.
 - **A wait for the sensor ends when the sensor shows it.** A blind wait remains only where a clean
   reading may still be stale (before the final door repair).
+- **A step keeps its reserve item by item,** never as one total: a cap on a total refuses steps whose materials the
+  reserve does not touch. One rule (`StepRules.spendable`) for the mod's motor and the simulator's.

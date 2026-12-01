@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.sim.motor;
 
 import com.vulpine.mcb.core.item.ItemIds;
 import com.vulpine.mcb.core.nav.StepOrder;
+import com.vulpine.mcb.core.nav.StepRules;
 import com.vulpine.mcb.core.reach.Face;
 import com.vulpine.mcb.core.reach.Vec;
 import com.vulpine.mcb.core.world.Cell;
@@ -31,9 +32,7 @@ final class StepPlaces {
     String material(StepScene s, Cell cell) {
         var has = s.body.inventory();
         List<String> choices = isScaffold(cell) ? List.of(ItemIds.SCAFFOLDING) : order.rules().materials();
-        int stock = choices.stream().mapToInt(has::count).sum();
-        if (stock <= (isScaffold(cell) ? 0 : order.rules().reserveBlocks())) return null;
-        return choices.stream().filter(m -> has.count(m) > 0).findFirst().orElse(null);
+        return StepRules.spendable(choices, order.rules().reserve(), has::count);
     }
 
     Act place(StepScene s, Cell cell, String item, int tick) {
