@@ -67,8 +67,8 @@ and a 10 s search before `unreachable`.
 step 6's unit and job kind, the navigation change for goals with many stands, and step 3's simulator
 rebuild with gather's whole-tree felling (offline only).
 Scaffold routes are on main (live: 14 of 16, [IMPLEMENTED.md](IMPLEMENTED.md)).
-In worktrees: the simulator for gathering, step 7 (companion jobs), build leftovers, crew memory. Where everything stands and what comes next:
-[migration/HANDOFF_2026-11-30.md](migration/HANDOFF_2026-11-30.md).
+In worktrees: step 7 (companion jobs), build leftovers, crew memory. Where everything stands and what comes next:
+[migration/HANDOFF_2026-12-01.md](migration/HANDOFF_2026-12-01.md).
 
 1. Finish the live requalification (site passed on the merged mod, `8c62ae1`): repeat
    structure and details twice more each so the comparison with the baseline (3 runs each:
