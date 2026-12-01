@@ -88,12 +88,3 @@ sourceSets {
     }
     tasks.named('check') { dependsOn task }
 }
-
-// Replay one exported planning request (scripts/analysis/planner_parity.py):
-// gradlew routePlannerParity -Pargs="export.json 8000 1"
-tasks.register('routePlannerParity', JavaExec) {
-    dependsOn tasks.named('geometryVerificationClasses')
-    classpath = sourceSets.geometryVerification.runtimeClasspath
-    mainClass = 'com.vulpine.mcb.body.RoutePlannerParity'
-    args = (project.findProperty('args') ?: '').toString().tokenize(' ')
-}

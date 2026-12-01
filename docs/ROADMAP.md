@@ -38,10 +38,15 @@ on by default and health-priced descent".
 Vine escape, scaffold course and scaffold challenges failed their objectives. Iron-xray
 and iron-raw achieved their objectives but exceeded the standstill threshold. Iron-raw
 also hit the search cap near its goal. See the integration worktree's
-`results/battery/qual-2b42fe4/q2/SUMMARY.md`. Requalify these cases on the rebuilt mod.
+`results/battery/qual-2b42fe4/q2/SUMMARY.md`. On `fbe3d78` the full battery passed 15/18:
+the vine, scaffold-course, scaffold-challenges and iron-raw cases pass. `scaffold` failed on a
+pillar check-placement had left behind (fixed in `553872c`, rerun PASS); `iron-xray` (191 s
+standstill at the search cap) and `small-house` (a door missing) are being fixed.
 
-**Migration sequence.** Steps 2 and 5 are on main at `2b42fe4`. The hand-dig slot fix
-is on main at `ba53f56`. Steps 3, 4 and 6 are in separate implementation worktrees.
+**Migration sequence.** Step 2 and step 5 (S3-S6; S7 pending) are on main at `2b42fe4`. The
+hand-dig slot fix is on main at `ba53f56`. Steps 3, 4 and 6 are in separate implementation
+worktrees. Where everything stands and what comes next:
+[migration/HANDOFF_2026-11-30.md](migration/HANDOFF_2026-11-30.md).
 
 1. Finish the live requalification: rerun the one-bot site phase on the merged mod; repeat
    structure and details twice more each so the comparison with the baseline (3 runs each:
@@ -77,10 +82,10 @@ is on main at `ba53f56`. Steps 3, 4 and 6 are in separate implementation worktre
    finished blocks, standing in a doorway, emptying a chest). Then live: one bot per phase
    against the baseline, then three bots. Target: three bots in about a third of the
    one-bot time, under half at worst.
-5. Delete Python navigation (stages S3-S6 of
-   [migration/py_nav_delete_plan.md](migration/py_nav_delete_plan.md): about 12,000 source
-   lines and 11,300 test lines), after step 1 passes. Needs the owner's confirmation on the
-   three lab features listed in DECISIONS.
+5. Delete Python navigation: stages S3-S6 of
+   [migration/py_nav_delete_plan.md](migration/py_nav_delete_plan.md) are done (the owner
+   confirmed D1-D5 on Nov 30). Left: S7, the Java body ops only Python used, after the open
+   branches merge.
 6. Gather unit ([migration/gather_port_spec.md](migration/gather_port_spec.md)): about 2,000
    Java lines for 5,660 Python lines. Needs the body additions in step 2 and ores, furnaces,
    tool wear, item entities and mobs in the simulator.

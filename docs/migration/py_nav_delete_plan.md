@@ -295,4 +295,4 @@ Lost with the engine: the red planned-route marker (`natural_path`) is not drawn
 For S7: `follow_route`, `follow_step`, `follow_gap`, `plan_route`, `cancel_plan`, `planner_map`, `planner_request` and `route_policy` have no
 Python sender (names appear only in bridge.py `BODY_OPS`, the bridge routing test and readers of old logs); lab ops `natural_path` and
 `natural_probe` have no Python sender either. `cancel_route` is NOT deletable: `body_walk.py` and `companion_session.py` send it.
-`mcb-body/build.gradle` `routePlannerParity` and `RoutePlannerParity.java` read exports that only the deleted `planner_parity.py` wrote.
+`routePlannerParity` and `RoutePlannerParity.java`, which read exports that only the deleted `planner_parity.py` wrote, are deleted (Nov 30).

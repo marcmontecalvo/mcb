@@ -848,8 +848,18 @@ claims in `mcb-core`); see IMPLEMENTED.md for what is and is not done.
 - **Unit order after build:** gather, then companion goto and follow jobs, then combat guard
   and attack, then squads later (the Nov 29 raid verdict measured squads below three bots on
   auto), then named places (a small Java place book) with the sqlite world memory dropped.
-- **Recommended, awaiting the owner's confirmation before deletion:** remove the
-  Baritone/natural comparison flows (last used Oct 26 / Nov 7), the scored legacy courses
-  driven by the Python controller (last run Nov 12; mark their acceptance entries
-  historical), and the model-execution and tandem experiments (last run Oct 26). They exist
-  only to drive the Python controller that is being deleted.
+- **Deleted with the owner's confirmation (Nov 30):** the Baritone/natural comparison flows
+  (last used Oct 26 / Nov 7), the scored legacy courses driven by the Python controller (last
+  run Nov 12; their acceptance entries are marked historical), the model-execution and tandem
+  experiments (last run Oct 26) and the per-run planner knobs. They existed only to drive the
+  Python controller. Record: [migration/py_nav_delete_plan.md](migration/py_nav_delete_plan.md)
+  section 7.
+- **A hand dig never wears a tool** (`StrikeSlot`, owner question Nov 30). With no suitable
+  tool, the body keeps the selected slot if it holds nothing or an item without durability (a
+  full inventory of dirt digs normally). Only a durable item is switched away from: to the first
+  hotbar slot without one, else to a main-inventory slot swapped up in the same tick. With
+  nothing but durable items it digs anyway.
+- **Arrival is judged on the ground.** A body whose route ends in the air waits for its landing
+  before it is centred or replanned (`Frame.airborne()`); `STUCK_TICKS` bounds a body that never
+  lands. A wait to heal before a drop is standstill evidence, not a standstill.
+- **A live check removes what it builds**, in `finally`. Leftovers failed the next check.
