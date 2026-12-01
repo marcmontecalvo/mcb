@@ -10,6 +10,7 @@ import com.vulpine.mcb.core.build.order.Pool;
 import com.vulpine.mcb.core.build.order.Stock;
 import com.vulpine.mcb.core.build.rules.Zone;
 import com.vulpine.mcb.core.build.rules.Zones;
+import com.vulpine.mcb.core.build.site.Column;
 import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.job.ClaimTable;
 import com.vulpine.mcb.core.supply.SupplyLedger;
@@ -33,7 +34,8 @@ import java.util.TreeSet;
  */
 final class Crew {
     /** The ready work at one moment: the plan, its pool, the plan's cells by position, what each zone has left and the cells the pool has a task for. */
-    record Work(Plan plan, Pool pool, Map<Cell, PlaceCell> cells, Map<Zone, ZoneLeft> zones, Set<Cell> poolCells) {}
+    record Work(Plan plan, Pool pool, Map<Cell, PlaceCell> cells, Map<Zone, ZoneLeft> zones, Set<Cell> poolCells,
+                List<Assignment.Want> wants, Map<Column, Integer> left) {}
 
     /**
      * The cells a zone still has to place (given-up ones aside) and what they cost: structure items only
@@ -52,6 +54,7 @@ final class Crew {
     final BuildOptions options;
     final Deferrals deferrals = new Deferrals();
     final ScaffoldPlans scaffolding = new ScaffoldPlans();
+    final Supplies supplies = new Supplies(this);
     private final PlaceRules rules;
     private final Map<Phase, TaskSource> sources;
     private final SiteTasks site;
@@ -83,6 +86,19 @@ final class Crew {
     SiteTasks.Audit siteAudit(long tick) {
         work(tick);
         return siteResult.audit();
+    }
+
+    boolean siteHasFills() {
+        return phase == Phase.SITE && siteResult != null && !siteResult.plan().fills().isEmpty();
+    }
+
+    boolean fillAt(Cell cell) {
+        return siteHasFills() && siteResult.plan().fills().contains(cell);
+    }
+
+    boolean occupiedTarget(long tick) {
+        return work(tick).pool().tasks().stream().anyMatch(t ->
+            (t.kind() == BuildTask.Kind.PLACE || t.kind() == BuildTask.Kind.SCAFFOLD) && bodyIn(t.cell(), null));
     }
 
     ClaimTable claims() {
@@ -123,6 +139,7 @@ final class Crew {
         walking.remove(id);
         members.remove(id);
         scaffolding.drop(id);
+        supplies.gone(id);
     }
 
     /** Cells no scaffold may use: what the template builds (not its air) and what the job must not edit. */
@@ -189,7 +206,9 @@ final class Crew {
         for (BuildTask t : pool.tasks()) poolCells.add(t.cell());
         boolean siting = phase == Phase.SITE;
         // while the site is prepared nothing of the structure is loaded: a body fetches the filler, not the walls
-        work = new Work(plan, pool, siting ? Map.of() : cells, siting ? Map.of() : zones(plan), poolCells);
+        WorkProfile profile = WorkProfile.of(plan, pool, phase);
+        work = new Work(plan, pool, siting ? Map.of() : cells, siting ? Map.of() : zones(plan), poolCells,
+            profile.wants(), profile.left());
         workVersion = board.version();
         workGeneration = generation;
         workPhase = phase;
@@ -305,6 +324,6 @@ final class Crew {
             if (feet.equals(except)) continue;
             if (feet.equals(c) || feet.offset(0, 1, 0).equals(c)) return true;
         }
-        return false;
+        return (except == null || !except.equals(c) && !except.offset(0, 1, 0).equals(c)) && ctx.occupied().test(c);
     }
 }

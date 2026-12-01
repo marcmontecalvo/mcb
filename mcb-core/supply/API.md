@@ -69,7 +69,8 @@ roomiest given only the part that fits (`SupplyRules.fitSlots`); a refused depos
 chest and asks again for what fits, a second refusal leaves it out; what a partial deposit moved is
 counted; claims per op only. A fetch's withdraw is sized to the body's free slots (`SupplyRules.fitFree`). DONE when
 nothing is left or no chest takes it; FAILED only on `cancel`. `stowed()` = what went. The caller decides
-when (end of job, or mid-job leftovers).
+when (end of job, or mid-job leftovers). `ledger.stow(body, give)` puts away up to `give` (item -> count) of what
+the body carries instead, needed or not: how a load gets from one body to another.
 ## Rules and tables
 - `SupplyRules` (done): `load`, `makeRoom`, `withdrawPlan`, `foodTopup`, `scaffoldTopup`, `junk`,
   `keeping`; constants `INVENTORY_SLOTS` 36, `FOOD_KEEP` 16, `SCAFFOLD_CARRY` 128. Pure, golden-tested.

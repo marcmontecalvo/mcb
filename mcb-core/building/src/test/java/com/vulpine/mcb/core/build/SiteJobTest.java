@@ -17,6 +17,25 @@ import org.junit.jupiter.api.Test;
 
 /** The site phase end to end in the simulator, on a 3x3 plank floor over stone ground (site x,z -1..3). */
 class SiteJobTest {
+    @Test
+    void aWorkerMovesOutOfTheLastFillAndFindsFillerInAnUnopenedChest() {
+        SimWorld world = new SimWorld();
+        world.fill(Box.of(new Cell(-8, 63, -8), new Cell(8, 64, 8)), "minecraft:stone");
+        Cell hole = new Cell(0, 64, 0);
+        world.set(hole, "minecraft:air");
+        Cell chest = new Cell(-4, 65, -3);
+        world.putContainer(chest, "minecraft:barrel", Map.of("minecraft:dirt", 4));
+        SimBuild build = new SimBuild(world, BuildRig.template(Map.of(new Cell(0, 65, 0), "minecraft:oak_planks")),
+            BuildOptions.defaults().withUntil(BuildOptions.UNTIL_SITE), List.of(chest));
+        build.add("blocking", hole, Map.of());
+        build.add("helper", new Cell(3, 65, 1), Map.of());
+        build.start();
+
+        build.run(1000);
+
+        assertEquals("until_site", build.job.snapshot().get("stop"), String.valueOf(build.job.snapshot()));
+        assertEquals("minecraft:dirt", world.state(hole));
+    }
     static final String LOG = "minecraft:oak_log[axis=y]";
     static final String LEAVES = "minecraft:oak_leaves[distance=1,persistent=false,waterlogged=false]";
     static final Map<String, Integer> KIT = Map.of("minecraft:iron_axe", 1, "minecraft:iron_shovel", 1,

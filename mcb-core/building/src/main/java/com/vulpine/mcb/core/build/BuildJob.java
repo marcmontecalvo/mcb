@@ -54,16 +54,19 @@ public final class BuildJob implements Job {
 
     private long idleTicks;
     private long tick;
+    private long firstTick = -1;
     /** The site audit passed once; the site is never entered again (the structure's own edits are not site work). */
     private boolean siteReady;
 
-    private BuildJob(String id, Template template, BuildOptions options, BuildContext ctx) {
+    private BuildJob(String id, Template template, BuildOptions options, BuildContext ctx, Phase first) {
         this.id = id;
         this.ctx = ctx;
         // the box reaches the hill dirt the site may cut (a block there that nobody reports would leave the plan stale)
         int room = Math.max(options.margin() + SiteRules.BORROW_RADIUS, SCAFFOLD_ROOM);
         BuildBoard board = new BuildBoard(template, ctx.facts(), ctx.world(), BuildBoard.watchBox(template, room));
         this.crew = new Crew(id, board, ctx, options, TaskSource.standard());
+        siteReady = first != Phase.SITE;
+        crew.phase(first);
         int n = 0;
         for (String s : template.cells().values()) if (!States.AIR.contains(States.parse(s).name())) n++;
         this.total = n;
@@ -74,7 +77,15 @@ public final class BuildJob implements Job {
     }
 
     public static BuildJob create(String id, Template template, BuildOptions options, BuildContext ctx) {
-        return new BuildJob(id, template, options, ctx);
+        return create(id, template, options, ctx, Phase.SITE);
+    }
+
+    /** Starts from a stage whose terrain has already been prepared. The template is still audited live. */
+    public static BuildJob create(String id, Template template, BuildOptions options, BuildContext ctx, Phase first) {
+        if (first != Phase.SITE && first != Phase.STRUCTURE && first != Phase.DETAILS) {
+            throw new IllegalArgumentException("invalid starting phase: " + first);
+        }
+        return new BuildJob(id, template, options, ctx, first);
     }
 
     @Override public String id() { return id; }
@@ -171,15 +182,17 @@ public final class BuildJob implements Job {
     public void tick(long tick) {
         if (status.terminal()) return;
         this.tick = tick;
+        if (firstTick < 0) firstTick = tick;
         crew.board.prune(tick);
         crew.deferrals.prune(tick);
         if (!siteReady && !leaveSite(tick)) return;
+        if (phase == null || phase != crew.phase()) enter(crew.phase());
         // a tick that set cells aside learned something: the plan behind them is new, so it is not idle
         long generation = crew.deferrals.generation();
         boolean worked = false;
         for (Worker w : List.copyOf(workers.values())) {
             worked |= w.tick(tick) != WorkerStats.Use.IDLE;
-            if (w.stopReason() != null) dropStalled(w);
+            if (w.readyToLeave()) dropStalled(w);
         }
         worked |= crew.deferrals.generation() != generation;
         idleTicks = worked || workers.isEmpty() ? 0 : idleTicks + 1;
@@ -229,7 +242,7 @@ public final class BuildJob implements Job {
     private void siteEnds(long tick) {
         if (stalledOut && workers.isEmpty()) {
             end(JobStatus.FAILED, "stalled");
-        } else if (idleTicks >= BLOCKED_TICKS && crew.deferrals.onlyNoStance(tick)
+        } else if (idleTicks >= BLOCKED_TICKS && crew.deferrals.onlyNoStance(tick) && !crew.occupiedTarget(tick)
             && workers.values().stream().noneMatch(w -> w.backingOff(tick))) {
             end(JobStatus.FAILED, crew.siteAudit(tick).stop() ==SiteTasks.Stop.UNKNOWN ? "site_unknown" : "site_blocked");
         }
@@ -246,8 +259,8 @@ public final class BuildJob implements Job {
         // it: until towers and bridges land nothing here can place them, and the details would wait for nothing.
         boolean structureLeft = StructureLeft.any(plan, crew.deferrals, tick);
         Phase now = structureLeft ? Phase.STRUCTURE
-            : !plan.finished() ? Phase.DETAILS
-            : !crew.board.scaffolds().isEmpty() ? Phase.CLEANUP : Phase.DONE;
+            : !plan.finished() || crew.board.count(Verdict.UNKNOWN) != 0 ? Phase.DETAILS
+            : !crew.board.scaffolds().isEmpty() || storeLeftovers(tick) ? Phase.CLEANUP : Phase.DONE;
         enter(now);
         if (!structureLeft && !milestones.containsKey("structure_done")) {
             milestones.put("structure_done", tick);
@@ -259,11 +272,21 @@ public final class BuildJob implements Job {
         }
         if (now == Phase.DONE) end(JobStatus.DONE, "done");
         else if (stalledOut && workers.isEmpty()) end(JobStatus.FAILED, "stalled");
-        else if (idleTicks >= BLOCKED_TICKS && crew.deferrals.onlyNoStance(tick)
+        else if (idleTicks >= BLOCKED_TICKS && crew.deferrals.onlyNoStance(tick) && !crew.occupiedTarget(tick)
             && !crew.towersPending(crew.deferrals.active(tick), tick)
             && workers.values().stream().noneMatch(w -> w.backingOff(tick))) {
             end(JobStatus.FAILED, "blocked");
         }
+    }
+
+    private boolean storeLeftovers(long tick) {
+        if (!milestones.containsKey("built")) {
+            milestones.put("built", tick);
+            ctx.hub().emit(id, "job_milestone", Map.of("name", "built", "tick", tick));
+        }
+        boolean pending = false;
+        for (Worker worker : workers.values()) pending |= worker.storeLeftovers(tick);
+        return pending;
     }
 
     private void end(JobStatus to, String why) {
@@ -292,6 +315,8 @@ public final class BuildJob implements Job {
     int total() { return total; }
 
     long now() { return tick; }
+
+    long elapsed() { return firstTick < 0 ? 0 : tick - firstTick + 1; }
 
     String stallReason() { return stallReason; }
 

@@ -172,6 +172,36 @@ class StowTest {
     }
 
     @Test
+    void namedItemsAreGivenEvenWhenTheJobNeedsThemAndOnlyThatMany() {
+        rig.known(NEAR);
+        rig.known(MID);
+        rig.put(NEAR, COBBLE, 64 * 27); // filled behind the ledger's back: the rest of the gift goes to the next chest
+        a.give(PLANKS, 20).give(ANDESITE, 50);
+        rig.ledger.setNeed(map(PLANKS, 30));
+        Stow s = rig.ledger.stow(a, map(PLANKS, 8, "minecraft:glass", 3)); // glass: not carried (any more)
+
+        assertEquals(Status.DONE, clock.run(s));
+
+        assertEquals(map(PLANKS, 8), s.stowed());
+        assertEquals(12, a.count(PLANKS));
+        assertEquals(50, a.count(ANDESITE));
+        assertEquals(8, rig.count(MID, PLANKS));
+    }
+
+    @Test
+    void namedItemsCanBeHandedOverThroughAnUnopenedChest() {
+        rig.known(NEAR);
+        rig.ledger.forget(NEAR);
+        rig.ledger.addContainer(NEAR);
+        a.give(PLANKS, 2);
+
+        assertEquals(Status.DONE, clock.run(rig.ledger.stow(a, map(PLANKS, 2))));
+
+        assertEquals(List.of("PEEK@" + NEAR.text(), "DEPOSIT@" + NEAR.text()), a.ops());
+        assertEquals(2, rig.count(NEAR, PLANKS));
+    }
+
+    @Test
     void cancelFailsARunningStowAndStaysFailed() {
         rig.known(MID);
         a.give(ANDESITE, 10);
