@@ -427,12 +427,27 @@ class Bridge:
             (e for batch in batches for e in batch["events"]), key=lambda e: e["tick"]
         )
         for event in merged:
-            self.record("server_event", event)
+            self.record("server_event", self._as_ours(event))
             self.events.append(event)
         self.cursor = body["latest_sequence"]
         if self.lab:
             self.lab_cursor = batches[1]["latest_sequence"]
         return merged
+
+    def _as_ours(self, event: dict) -> dict:
+        """The event as this log records it.
+
+        The mod stamps an event no body owns (a job's, chat) with the first body's
+        ids. In any other body's log the record's ids and the payload's would differ.
+        """
+        if not any(k in event for k in ("run_id", "episode_id", "body_id")):
+            return event
+        ours = {
+            "run_id": self.run_id,
+            "episode_id": self.episode_id,
+            "body_id": self.body_id,
+        }
+        return {**event, **{k: v for k, v in ours.items() if k in event}}
 
     def state(self, *, heartbeat=True) -> dict:
         if self.cancel_check is not None:
