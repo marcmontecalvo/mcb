@@ -65,6 +65,9 @@ public final class GatherJob implements Job {
     private final Set<String> settled = new HashSet<>();
     private boolean stalled;
     private long tick;
+    /** The walk rules and the job's own cells (chest, table, furnaces) they were made with. */
+    private WalkRules rules;
+    private Set<Cell> ruled;
 
     /** Gather jobs that share containers with no one (each job its own stock). */
     public static JobFactory factory(GamePack pack, Function<WorldView, ReachWorld> reach) {
@@ -116,12 +119,22 @@ public final class GatherJob implements Job {
         return request.protectedCells().contains(cell) || context.hub().ownedByOther(id, cell);
     }
 
+    /**
+     * What every walk of the job is made under. The told cells (up to 32768) are copied when the chest, the table or
+     * a furnace changes, not at every walk.
+     */
     WalkRules rules() {
-        var protectedCells = new TreeSet<>(request.protectedCells());
-        if (chest.chosen() != null) protectedCells.add(chest.chosen());
-        supply.station(Station.CRAFTING_TABLE).ifPresent(protectedCells::add);
-        protectedCells.addAll(furnaces.cells());
-        return WalkRules.OPEN.withProtected(protectedCells).withNoFallDamage();
+        var own = new TreeSet<Cell>();
+        if (chest.chosen() != null) own.add(chest.chosen());
+        supply.station(Station.CRAFTING_TABLE).ifPresent(own::add);
+        own.addAll(furnaces.cells());
+        if (rules == null || !own.equals(ruled)) {
+            var protectedCells = new TreeSet<>(request.protectedCells());
+            protectedCells.addAll(own);
+            rules = WalkRules.OPEN.withProtected(protectedCells).withNoFallDamage();
+            ruled = own;
+        }
+        return rules;
     }
 
     /** The stations a body has the use of. A table far off counts only when it cannot have one where it is. */

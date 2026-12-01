@@ -45,8 +45,8 @@ Read first: `companion_port_spec.md` (2 = reply shapes, 4 = fleet and queue, 7 =
 
 ## Traps
 - A gather of a bill larger than the pack does not overfill it: it ends `missing` / `inventory_full` with the pack full
-  (`BillLargerThanPackTest`), and `Session.build` builds and gathers again. `GatherJob.rules()` copies the protected
-  cells per walk (up to 32768). Watch live.
+  (`BillLargerThanPackTest`), and `Session.build` builds and gathers again. `GatherJob.rules()` makes the walk rules
+  (with up to 32768 protected cells) once, and again only when its chest, table or furnaces change.
 - A build that runs again after a defence, with no origin given, takes its origin from the feet anew (as before).
 - `JobPayload.cell` takes whole numbers only. `Session._hint` floors the asker's position; a raw position is `bad_request`.
 - Job ids must be new (`job_exists` covers the last 64 finished), so `run_job` makes one per run.
