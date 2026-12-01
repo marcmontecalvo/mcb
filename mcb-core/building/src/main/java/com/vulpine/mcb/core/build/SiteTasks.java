@@ -12,8 +12,9 @@ import com.vulpine.mcb.core.build.site.Fill;
 import com.vulpine.mcb.core.build.site.RoundPlan;
 import com.vulpine.mcb.core.build.site.Site;
 import com.vulpine.mcb.core.build.site.SitePlan;
-import com.vulpine.mcb.core.build.site.Tree;
-import com.vulpine.mcb.core.build.site.Trees;
+import com.vulpine.mcb.core.trees.Tree;
+import com.vulpine.mcb.core.trees.Trees;
+import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;
 import java.util.ArrayList;
@@ -174,10 +175,16 @@ final class SiteTasks {
         for (Tree t : felling.values()) open.removeAll(t.allLogs());
         if (open.isEmpty()) return;
         Map<Cell, Tree> found = new LinkedHashMap<>();
-        Trees.inTheWay(world, Trees.siteArea(site), template, true).forEach((base, t) -> {
+        Trees.inTheWay(world, site.area(), c -> standsAsWanted(world, c), true).forEach((base, t) -> {
             if (t.allLogs().stream().anyMatch(open::contains)) found.put(base, t);
         });
         for (Tree t : Trees.fellingOrder(found, center)) felling.putIfAbsent(t.base(), t);
+    }
+
+    /** The template wants this very block (same id) in this cell: a log of the house, not of a tree. */
+    private boolean standsAsWanted(WorldView world, Cell c) {
+        String target = template.cells().get(c), now = world.state(c);
+        return target != null && now != null && BlockState.name(now).equals(BlockState.name(target));
     }
 
     private static boolean near(Set<Cell> logs, Cell c) {

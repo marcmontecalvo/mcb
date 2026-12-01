@@ -12,7 +12,7 @@ import com.vulpine.mcb.core.build.rules.Materials;
 import com.vulpine.mcb.core.build.rules.Verdict;
 import com.vulpine.mcb.core.build.rules.Zone;
 import com.vulpine.mcb.core.build.rules.Zones;
-import com.vulpine.mcb.core.build.site.Tree;
+import com.vulpine.mcb.core.trees.Tree;
 import com.vulpine.mcb.core.build.site.Column;
 import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.job.ClaimTable;
@@ -53,7 +53,7 @@ final class Crew {
 
     private static final List<String> CLAIMS =
         List.of(ClaimKey.CELL, ClaimKey.STAND, ClaimKey.ZONE, ClaimKey.CONTAINER, Scout.COVER,
-        Felling.TREE);
+        ClaimKey.TREE);
 
     final String jobId;
     final BuildBoard board;

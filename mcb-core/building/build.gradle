@@ -2,6 +2,7 @@ dependencies {
     api project(':base')
     api project(':reach')
     api project(':supply')
+    implementation project(':trees')
     // Block facts and build files are JSON; the version is the one route and the server use.
     implementation "com.google.code.gson:gson:${rootProject.versions.gson}"
     testImplementation project(':sim')

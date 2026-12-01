@@ -1,4 +1,4 @@
-package com.vulpine.mcb.core.build.site;
+package com.vulpine.mcb.core.trees;
 
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Body;
@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
 
 /**
  * One body fells one tree: beside the trunk it breaks every log in reach bottom-up, steps into the column the
@@ -38,6 +39,8 @@ public final class Fell implements Task {
     private final WorldView world;
     private final Tree tree;
     private final WalkRules rules;
+    /** The tool for a cell; null for the best the body carries. */
+    private final Function<Cell, String> tool;
     /** Breaks refused and where from; a break that works forgets them all (it opened a view). */
     private final Map<Cell, Cell> refused = new HashMap<>();
     /** Walks made since the last break that worked: none is repeated until the world changed. */
@@ -53,10 +56,16 @@ public final class Fell implements Task {
     public record Ended(String op, Cell target, boolean ok, String reason) {}
 
     public Fell(Body body, WorldView world, Tree tree, WalkRules rules) {
+        this(body, world, tree, rules, c -> null);
+    }
+
+    /** Breaking each cell with the tool {@code tool} names, or the best carried where it names none. */
+    public Fell(Body body, WorldView world, Tree tree, WalkRules rules, Function<Cell, String> tool) {
         this.body = Objects.requireNonNull(body, "body");
         this.world = Objects.requireNonNull(world, "world");
         this.tree = Objects.requireNonNull(tree, "tree");
         this.rules = Objects.requireNonNull(rules, "rules");
+        this.tool = Objects.requireNonNull(tool, "tool");
     }
 
     /** The logs still standing that may be broken, lowest first. */
@@ -69,6 +78,9 @@ public final class Fell implements Task {
 
     /** The cell that action is about; null before the first. */
     public Cell target() { return target; }
+
+    /** That action itself; null before the first and when the last is over. */
+    public Action action() { return running; }
 
     /** The op that ended in the last {@link #tick}, or null when none did. */
     public Ended ended() { return ended; }
@@ -86,7 +98,7 @@ public final class Fell implements Task {
         }
         Cell next = nextBreak();
         if (next != null) {
-            act("breakBlock", next, body.breakBlock(next));
+            act("breakBlock", next, body.breakBlock(next, tool.apply(next)));
             return status;
         }
         List<Cell> left = left();

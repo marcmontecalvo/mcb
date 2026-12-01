@@ -1,7 +1,8 @@
-package com.vulpine.mcb.core.build.site;
+package com.vulpine.mcb.core.trees;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -40,7 +41,7 @@ class FellTest {
     }
 
     private Fell fell(WalkRules rules) {
-        return new Fell(body, world, Trees.treeAt(world, BASE), rules);
+        return new Fell(body, world, Trees.treeAt(world, BASE, c -> false), rules);
     }
 
     /** Plays the body until the task ends: breaks clear their cell, walks land where a navigator would. */
@@ -213,6 +214,24 @@ class FellTest {
         body.last().done("");
         assertEquals(Task.Status.DONE, fell.tick(2));
         assertEquals(1, body.calls().size());
+    }
+
+    @Test
+    void eachCellIsBrokenWithTheToolItsOwnerNames() {
+        trunk(2);
+        body.pose(at(BASE.offset(1, 0, 0)));
+        Fell fell = new Fell(body, world, Trees.treeAt(world, BASE, c -> false), WalkRules.OPEN, c -> c.equals(BASE) ? "minecraft:stone_axe" : null);
+        fell.tick(1);
+        assertEquals(List.of(BASE, "minecraft:stone_axe"), body.calls().getLast().args());
+        assertSame(body.last(), fell.action());
+        world.set(BASE, AIR);
+        body.last().done("");
+        fell.tick(2);
+        assertEquals(java.util.Arrays.asList(BASE.offset(0, 1, 0), null), body.calls().getLast().args());
+        world.set(BASE.offset(0, 1, 0), AIR);
+        body.last().done("");
+        assertEquals(Task.Status.DONE, fell.tick(3));
+        assertNull(fell.action());
     }
 
     @Test

@@ -1,8 +1,8 @@
 package com.vulpine.mcb.core.build;
 
 import com.vulpine.mcb.core.body.Body;
-import com.vulpine.mcb.core.build.site.Fell;
-import com.vulpine.mcb.core.build.site.Tree;
+import com.vulpine.mcb.core.trees.Fell;
+import com.vulpine.mcb.core.trees.Tree;
 import com.vulpine.mcb.core.job.StallWatch;
 import com.vulpine.mcb.core.job.Task;
 import com.vulpine.mcb.core.world.BlockState;
@@ -20,7 +20,7 @@ final class Feller {
         this.body = body;
         this.stats = stats;
         this.tree = tree;
-        crew.claims().claim(Felling.key(tree), body.id(), tick);
+        crew.claims().claim(tree.claim(), body.id(), tick);
         // not the cells of the walls: the tree stands where some of them go
         fell = new Fell(body, crew.board.world(), tree, crew.walkRules(tick).withProtected(crew.felling.kept()));
     }
@@ -50,6 +50,6 @@ final class Feller {
     /** Over, or stopped half way: the tree is anybody's again. */
     void end() {
         fell.cancel();
-        crew.claims().release(Felling.key(tree), body.id());
+        crew.claims().release(tree.claim(), body.id());
     }
 }
