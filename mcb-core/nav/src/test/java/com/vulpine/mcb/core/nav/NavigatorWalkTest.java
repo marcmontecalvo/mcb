@@ -150,18 +150,6 @@ class NavigatorWalkTest {
     }
 
     @Test
-    void aSpotOtherBodiesHoldIsOfferedToTheReachUnitAsClaimed() {
-        NavRig rig = flat();
-        rig.claims.claim(ClaimKey.stand(new Cell(3, 64, 0)), "other", 0);
-        rig.entities.add(new Entity("u1", "minecraft:cow", 2.5, 64, 2.5, .9, 1.4, null, false, false));
-        rig.stances.spots = List.of(SPOT);
-        rig.goTo(breakTarget(rig, 9));
-        rig.tick();
-        assertTrue(rig.stances.lastClaimed.contains(new Cell(3, 64, 0)));
-        assertTrue(rig.stances.lastOccupied.contains(new Cell(2, 64, 2)));
-    }
-
-    @Test
     void aSpotThatCannotBeReachedFallsThroughToTheNextOne() {
         NavRig rig = flat();
         rig.floor(60, 62, 0, 0, 64);

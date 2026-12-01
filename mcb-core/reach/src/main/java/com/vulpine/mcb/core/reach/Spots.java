@@ -92,8 +92,15 @@ public final class Spots {
     /** The goal's targets the body can work from where it is now. */
     public SortedSet<Cell> served(Pose body, Goal goal) {
         SortedSet<Cell> out = new TreeSet<>();
-        for (Goal.Reach one : parts(goal)) if (arrived(body, one, Set.of()).ok()) out.add(one.target());
+        for (Goal.Reach one : parts(goal)) if (near(body, one.target()) && arrived(body, one, Set.of()).ok()) out.add(one.target());
         return out;
+    }
+
+    /** Asked every tick for every target of a walk: the far ones cost a distance, not a ray. No shape reaches a block and a half from its cell's centre. */
+    private boolean near(Pose body, Cell target) {
+        Vec eye = ReachCheck.eye(body);
+        double dx = target.x() + 0.5 - eye.x(), dy = target.y() + 0.5 - eye.y(), dz = target.z() + 0.5 - eye.z();
+        return Math.sqrt(dx * dx + dy * dy + dz * dz) <= reach + 1.5;
     }
 
     /** One goal per target. */

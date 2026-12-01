@@ -460,20 +460,25 @@ the watch when the job ends.
 
 ## `goto` (the Java navigator, admin)
 
-Walks one body to a goal with mcb-core's `Navigator` (mcb-core/nav/API.md): it picks a standing spot,
-plans, follows with the route / step / gap motors, replans on block changes, and ends with nav's reason
+Walks one body to a goal with mcb-core's `Navigator` (mcb-core/nav/API.md): it plans one search over every
+standing spot the goal has (those it would have to dig out included), follows with the route / step / gap motors, replans on block changes, and ends with nav's reason
 code. Python: `mclab.jobs_client.goto` (`send_goto` + `wait_goto`); live check: `scripts/check-goto.py`.
 
 Request: `{op:"goto", goal, policy?}`.
 - `goal` is exactly one of:
-  - `{stand_on:[[x,y,z], ...]}`: 1 to 64 feet cells; the nearest one that can be stood on wins.
+  - `{stand_on:[[x,y,z], ...]}`: 1 to 64 feet cells; the one that is cheapest to walk to wins.
   - `{near:[x,y,z], radius, height?}`: any feet cell within `radius` blocks (0..32, straight line between
     cells) and at most `height` levels above or below (0..384, default the radius). It is one plan to the
     whole region, so no cells are listed. Python: `jobs_client.near(cell, radius, height=None)`.
   - `{reach:[x,y,z], purpose:"break"|"place"|"use", state?, avoid?:[[x,y,z]], distance?}`. `state` (a
     blockstate, up to 512 characters) is required for `place` and refused otherwise. `avoid` lists cells the
     body must not stand in (up to 64). `distance` (more than 0, default 4.5) is how far from the eye the work
-    may be; the body's own reach caps it.
+    may be; the body's own reach caps it. The walk never digs the target itself (to break it is the caller's
+    work), but it does dig its way to a buried one.
+  - `{reach_any:[[x,y,z], ...], purpose:"break"|"use", avoid?:[[x,y,z]], distance?}`: 1 to 64 targets that
+    are as good as each other (any of these ore cells). One walk to wherever one of them can be worked from;
+    `outcome.targets` says which. Not for `place`: each of those has its own state. A `break` is done at
+    once when every target is already gone.
 - `policy` (all keys optional; none at all is `WalkRules.OPEN`: everything on). The keys only add:
   `protected:[[x,y,z]]` (cells the walk never edits) and `keep_shut:[[x,y,z]]` (doors and gates left as they
   are), up to 4096 cells each; `costly`: up to 4096 `[x,y,z,cost]` cells the walk may break only at that
@@ -491,10 +496,13 @@ Replies (each with `request_sequence`):
   `follow_gap`, `threat_reflex`, `break_block`, an action op's name or `controls`).
 - A stopped walk is `cancelled` and its detail starts with why: `cancel_route: ...`, `release: ...`,
   `replaced: ...` (a new goto), `body_not_ready: ...`, `retired: ...`, `player_stop: ...`.
-- `outcome`: `{end:[x,y,z], spot?:[x,y,z], ticks, plans, replans, last_plan, motor_reason, boxed_in,
-  placed:[[x,y,z]], broken:[[x,y,z,old state]]}`.
+- `outcome`: `{end:[x,y,z], spot?:[x,y,z], targets:[[x,y,z]], ticks, plans, replans, last_plan,
+  motor_reason, boxed_in, damage, no_spot_why, placed:[[x,y,z]], broken:[[x,y,z,old state]]}`. `targets`: the
+  `reach` / `reach_any` cells that can be worked from where the body arrived (empty when it failed, or
+  arrived because nothing was left to do).
 
-Nav's own events (`walk_finished`, `plan_accepted`, `plan_finished`, `route_edge_unfollowable`, ...) go
+Nav's own events (`walk_finished`, `plan_accepted`, `plan_finished`, `partial_route`,
+`route_edge_unfollowable`, ...) go
 to the same body's event log.
 
 **One driver per body.** While a goto walk runs, the body refuses every op except `goto` (which replaces

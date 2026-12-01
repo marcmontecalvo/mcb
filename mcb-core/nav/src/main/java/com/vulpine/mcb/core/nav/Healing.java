@@ -31,7 +31,7 @@ final class Healing {
         // fact about the world and this body, not something to wait for.
         if (w.healNeeded > f.body.vitals().maxHealth() + f.body.fall().absorption()) {
             w.motorReason = TOO_DEEP;
-            SpotChoice.failed(env, w, f, GoToAction.UNREACHABLE);
+            w.fail(GoToAction.UNREACHABLE);
             return;
         }
         w.go(Walk.Phase.HEAL);
@@ -52,7 +52,7 @@ final class Healing {
         // Hungry with nothing to eat: health will not come back, so waiting would never end.
         if (w.eating == null && f.body.food() < REGEN_FOOD) {
             w.motorReason = TOO_HURT;
-            SpotChoice.failed(env, w, f, GoToAction.UNREACHABLE);
+            w.fail(GoToAction.UNREACHABLE);
             return;
         }
         if (f.tick >= w.healEmitAt) {

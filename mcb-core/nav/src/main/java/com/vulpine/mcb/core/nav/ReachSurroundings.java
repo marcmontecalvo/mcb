@@ -1,20 +1,22 @@
 package com.vulpine.mcb.core.nav;
 
+import com.vulpine.mcb.body.CutRule;
 import com.vulpine.mcb.body.RouteGeometry;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.reach.ReachWorld;
-import com.vulpine.mcb.core.reach.SpotRequest;
 import com.vulpine.mcb.core.reach.Spots;
+import com.vulpine.mcb.core.reach.Stand;
 import com.vulpine.mcb.core.world.Cell;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.SortedMap;
+import java.util.SortedSet;
 
 /**
  * The live adapter over the reach unit. {@link #facts} starts a tick: it makes that tick's
  * {@code ReachWorld} (one per decision: it caches reads), and the stance questions in the same
- * tick are answered from it, so the planner, the motors and the spot search read one world.
+ * tick are answered from it, so the planner, the motors and the stand search read one world.
  */
 final class ReachSurroundings implements Stances, Sight {
     private final NavTerrain terrain;
@@ -34,19 +36,18 @@ final class ReachSurroundings implements Stances, Sight {
     }
 
     @Override
-    public List<Cell> spots(Goal.Reach goal, Cell from, Set<Cell> occupied, Set<Cell> claimed, int maxDrop) {
-        SpotRequest request = SpotRequest.of(goal, from).occupied(occupied).claimed(claimed).maxDrop(maxDrop);
-        return spots().find(request).stream().map(com.vulpine.mcb.core.reach.Spot::stand).toList();
+    public SortedMap<Cell, Stand> stands(Goal goal, Set<Cell> occupied, CutRule cuts) {
+        return spots().stands(goal, occupied, cuts);
     }
 
     @Override
-    public Map<String, Integer> refusals(Goal.Reach goal, Cell from, Set<Cell> occupied, Set<Cell> claimed, int maxDrop) {
-        return spots().refusals(SpotRequest.of(goal, from).occupied(occupied).claimed(claimed).maxDrop(maxDrop));
+    public Map<String, Integer> refusals(Goal goal, Set<Cell> occupied) {
+        return spots().refusals(goal, occupied);
     }
 
     @Override
-    public boolean reaches(Goal.Reach goal, Pose pose) {
-        return spots().arrived(pose, goal, Set.of()).ok();
+    public SortedSet<Cell> served(Goal goal, Pose pose) {
+        return spots().served(pose, goal);
     }
 
     private Spots spots() {

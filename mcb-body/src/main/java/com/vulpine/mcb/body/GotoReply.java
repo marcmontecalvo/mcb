@@ -39,6 +39,7 @@ final class GotoReply {
         var out = new LinkedHashMap<String, Object>();
         if (o.end() != null) out.put("end", List.of(round(o.end().x()), round(o.end().y()), round(o.end().z())));
         if (o.spot() != null) out.put("spot", JobPayload.cellList(o.spot()));
+        out.put("targets", o.targets().stream().map(JobPayload::cellList).toList());
         out.put("ticks", o.ticks());
         out.put("plans", o.plans());
         out.put("replans", o.replans());

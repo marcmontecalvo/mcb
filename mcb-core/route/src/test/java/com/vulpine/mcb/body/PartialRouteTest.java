@@ -1,6 +1,7 @@
 package com.vulpine.mcb.body;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -48,6 +49,19 @@ class PartialRouteTest {
         // Searched on from there, the place is about as far as the first search said: no edit chain of the way in it.
         assertEquals(first.partial().left(), next.partial().from(), 300);
         assertTrue(next.partial().from() < first.partial().from() - 500);
+    }
+
+    @Test
+    void whereTheTerrainIsTooMuchToPriceTheEstimateIsTheLinesAlone() {
+        // More rock between the two pockets than the field's budget prices: beyond it every cell has one value.
+        var world = new TestWorld(-40, 260, -40, 80, -40, 40).fill(STONE, -40, 260, -40, 80, -40, 40).clear(0, 0, 1, 2, 0, 0);
+        var far = planner(world, new Node(0, 1, 0), new Node(200, 40, 0));
+        assertEquals("incomplete", far.search(200).status());
+        assertTrue(far.partial().byLine());
+        assertTrue(far.partial().left() < far.partial().from() - RoutePlanner.PARTIAL_GAIN, far.partial().toString());
+        var near = planner(rock(), new Node(0, 1, 0), new Node(50, 1, 0));
+        near.search(20);
+        assertFalse(near.partial().byLine());
     }
 
     @Test

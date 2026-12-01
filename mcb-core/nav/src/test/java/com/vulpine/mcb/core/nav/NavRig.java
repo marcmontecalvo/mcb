@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.nav;
 
+import com.vulpine.mcb.body.CutRule;
 import com.vulpine.mcb.body.FallDamage;
 import com.vulpine.mcb.body.RouteGeometry;
 import com.vulpine.mcb.core.body.Action;
@@ -12,6 +13,8 @@ import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.job.ClaimTable;
 import com.vulpine.mcb.core.reach.BlockShapes;
 import com.vulpine.mcb.core.reach.BlockTable;
+import com.vulpine.mcb.core.reach.ShapeTable;
+import com.vulpine.mcb.core.reach.Stand;
 import com.vulpine.mcb.core.world.WorldView;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
@@ -20,6 +23,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.SortedMap;
+import java.util.SortedSet;
+import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.function.BiPredicate;
 
 /**
@@ -52,26 +59,41 @@ final class NavRig {
         @Override public MotorStatus status() { return inner.status(); }
     }
 
-    /** Stances the test scripts: the spots offered and when a pose counts as reaching. */
+    /** Stances the test scripts: the spots offered (each for every target) and when a pose counts as reaching a target. */
     static final class FakeStances implements Stances {
         List<Cell> spots = List.of();
         BiPredicate<Goal.Reach, Pose> reaches = (g, p) -> false;
-        Set<Cell> lastOccupied = Set.of(), lastClaimed = Set.of();
-
-        @Override public List<Cell> spots(Goal.Reach goal, Cell from, Set<Cell> occupied, Set<Cell> claimed, int maxDrop) {
-            lastOccupied = occupied;
-            lastClaimed = claimed;
-            return spots;
-        }
-
+        Set<Cell> lastOccupied = Set.of();
+        CutRule lastCuts;
         Map<String, Integer> refusals = Map.of();
 
-        @Override public Map<String, Integer> refusals(Goal.Reach goal, Cell from, Set<Cell> occupied, Set<Cell> claimed, int maxDrop) {
+        @Override public SortedMap<Cell, Stand> stands(Goal goal, Set<Cell> occupied, CutRule cuts) {
+            lastOccupied = occupied;
+            lastCuts = cuts;
+            TreeSet<Cell> targets = new TreeSet<>();
+            for (Goal.Reach r : parts(goal)) targets.add(r.target());
+            SortedMap<Cell, Stand> out = new TreeMap<>();
+            for (Cell c : spots) out.put(c, new Stand(targets, 0, false));
+            return out;
+        }
+
+        @Override public Map<String, Integer> refusals(Goal goal, Set<Cell> occupied) {
             return refusals;
         }
 
-        @Override public boolean reaches(Goal.Reach goal, Pose pose) {
-            return reaches.test(goal, pose);
+        @Override public SortedSet<Cell> served(Goal goal, Pose pose) {
+            SortedSet<Cell> out = new TreeSet<>();
+            for (Goal.Reach r : parts(goal)) if (reaches.test(r, pose)) out.add(r.target());
+            return out;
+        }
+
+        private static List<Goal.Reach> parts(Goal goal) {
+            return switch (goal) {
+                case Goal.Reach r -> List.of(r);
+                case Goal.ReachAny any -> any.targets().stream().map(any::reach).toList();
+                case Goal.StandOn s -> throw new IllegalArgumentException("not a reach goal");
+                case Goal.Near n -> throw new IllegalArgumentException("not a reach goal");
+            };
         }
     }
 
@@ -105,17 +127,17 @@ final class NavRig {
         }
     }
 
-    final MemoryWorld world = new MemoryWorld();
+    final MemoryWorld world;
     final FakeBody body = new FakeBody(0.5, 64, 0.5);
     final FakeMeals meals = new FakeMeals();
     /** Regeneration: +1 hit point every this many ticks while food >= 18; 0 = none. */
     int regenEvery;
-    final WalkingMotor walking = new WalkingMotor(world, body);
+    final WalkingMotor walking;
     final ScriptedMotor scripted = new ScriptedMotor();
     final RecordingMotor motor;
     final boolean scriptedMotor;
     final FakeStances stances = new FakeStances();
-    final ClaimTable claims = new ClaimTable();
+    final ClaimTable claims;
     final List<Entity> entities = new ArrayList<>();
     final List<Event> events = new ArrayList<>();
     final Navigator nav;
@@ -125,22 +147,44 @@ final class NavRig {
     int loadedMaxX = Integer.MAX_VALUE;
     long now;
 
-    NavRig(boolean scriptedMotor) {
+    private NavRig(boolean scriptedMotor) {
+        this(scriptedMotor, false, "bot", new MemoryWorld(), new ClaimTable());
+    }
+
+    private NavRig(boolean scriptedMotor, boolean reachUnit, String id, MemoryWorld world, ClaimTable claims) {
         this.scriptedMotor = scriptedMotor;
+        this.world = world;
+        this.claims = claims;
+        walking = new WalkingMotor(world, body);
         motor = new RecordingMotor(scriptedMotor ? scripted : walking);
         NavPorts ports = new NavPorts(motor, body, new NavTerrain() {
-            @Override public WorldView world() { return world; }
+            @Override public WorldView world() { return NavRig.this.world; }
 
-            @Override public BlockShapes shapes() { throw new UnsupportedOperationException("not read in tests"); }
+            @Override public BlockShapes shapes() { return ShapeTable.vanilla(); }
 
             @Override public BlockTable blocks() { return ReachFixtures.blocks(); }
         }, (x, y, z, r) -> entities.stream().filter(e -> Math.hypot(e.x() - x, e.z() - z) <= r).toList(),
             () -> deadline, claims, (name, fields) -> events.add(new Event(name, fields)), meals);
-        nav = new Navigator("bot", ports, stances, keepShut -> {
-            RouteGeometry.Reader all = TestFacts.of(world);
+        nav = reachUnit ? new Navigator(id, ports) : new Navigator(id, ports, stances, keepShut -> {
+            RouteGeometry.Reader all = TestFacts.of(this.world);
             return (x, y, z) -> x > loadedMaxX ? null : all.cell(x, y, z);
         });
         world.listen(nav);
+    }
+
+    /** With the reach unit's own stands over vanilla shapes, as in the game. */
+    static NavRig reaching() {
+        return reaching("bot", new MemoryWorld(), new ClaimTable());
+    }
+
+    /** One of several bodies in one world. */
+    static NavRig reaching(String id, MemoryWorld world, ClaimTable claims) {
+        return new NavRig(false, true, id, world, claims);
+    }
+
+    /** Nodes all the plans so far expanded. */
+    int expanded() {
+        return named("plan_finished").stream().mapToInt(e -> (int) e.fields().get("expanded")).sum();
     }
 
     static NavRig walking() {

@@ -458,8 +458,15 @@ public final class RoutePlanner {
         return result("reached", node, here == null ? cost : cost + here.end());
     }
 
-    /** The way to the nearest place a search cut short found: the route there, the estimate from the start and from its end. */
-    public record Partial(Result result, double from, double left) { }
+    /** The least a partial route must bring, in ticks of the estimate, to be worth walking (Baritone's MIN_DIST_PATH). */
+    public static final double PARTIAL_GAIN = MIN_DIST_PATH * COST_HEURISTIC;
+
+    /**
+     * The way to the nearest place a search cut short found: the route there, the estimate from the start and from its
+     * end, and the goal (of a set, the nearest to that end) the estimate is to. byLine: the terrain between was too much
+     * to price, so both estimates are the line's alone, which no estimate of the terrain may be compared with.
+     */
+    public record Partial(Result result, double from, double left, Node toward, boolean byLine) { }
 
     /**
      * What a search that ended incomplete (out of nodes) still knows: the route to the node with the least estimate
@@ -468,10 +475,11 @@ public final class RoutePlanner {
      */
     public Partial partial() {
         if (terminal == null || !terminal.status.equals("incomplete")) return null;
+        boolean line = digAware() && fieldFlat(start);
         Node end = start;
-        double left = left(start), from = left;
+        double left = left(start, line), from = left;
         for (var node : costs.keySet()) {
-            double there = left(node);
+            double there = left(node, line);
             int c = Double.compare(there, left);
             if (c == 0) c = Double.compare(costs.get(node), costs.get(end));
             if (c == 0) c = Integer.compare(node.x, end.x);
@@ -483,10 +491,17 @@ public final class RoutePlanner {
         }
         var result = result("incomplete", end, costs.get(end));
         // A route whose falls add up to too much ends before the place it was cut for.
-        return new Partial(result, from, left(result.route.getLast()));
+        Node last = result.route.getLast();
+        return new Partial(result, from, left(last, line), toward(last), line);
     }
-    private double left(Node node) {
+    private Node toward(Node node) {
+        if (goals == null) return goal;
+        var near = goals.nearest(node, (h, rise) -> COST_HEURISTIC * h + vertical(node, rise, h, false, false));
+        return new Node(near.x(), near.y(), near.z());
+    }
+    private double left(Node node, boolean line) {
         double h = remaining(node);
+        if (line) return atGoal(node, h);
         if (digAware()) h = Math.max(h, field(node, 0));
         if (riseFieldAware()) h = Math.max(h, riseField(node));
         return atGoal(node, h);
@@ -1110,6 +1125,12 @@ public final class RoutePlanner {
         if (near.length == 0) return lineEstimate(node);
         return Math.max(lineEstimate(node), fieldDistance.get(key(near[0], near[1], near[2]))
                 - walk(node.x - near[0], node.z - near[2]) - COST_HEURISTIC * Math.abs(ny - near[1]));
+    }
+
+    /** The budget ran out before the field came this far: one value for every cell beyond, which shows no way to go. */
+    private boolean fieldFlat(Node node) {
+        field(node, 0);
+        return !fieldDistance.containsKey(key(node.x, (int) Math.floor(node.y), node.z)) && !fieldQueue.isEmpty();
     }
 
     private static double walk(int dx, int dz) {

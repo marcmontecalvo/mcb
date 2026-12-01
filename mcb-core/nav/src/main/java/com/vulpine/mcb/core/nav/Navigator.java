@@ -8,6 +8,7 @@ import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldChanges;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * One body's walk, start to finish, inside the server tick: plan on the live world, follow
@@ -96,31 +97,26 @@ public final class Navigator implements WorldChanges {
         if (w.ending != null) settle(w, w.ending, f.pose);
     }
 
-    /** Picks the spots and starts the clocks, or ends the walk where it stands (already there, or nowhere to stand). */
+    /** Starts the clocks, or ends the walk where it stands. */
     private void begin(Walk w, Frame f) {
         w.startTick = f.tick;
         if (env.arrived(w.goal, f)) {
             w.arrive();
             return;
         }
-        w.candidates = SpotChoice.candidates(w.goal, f, env);
-        if (w.candidates.isEmpty()) {
-            if (w.goal instanceof Goal.Reach r) w.noSpotWhy = SpotChoice.refusals(env, r, f);
-            w.fail(GoToAction.NO_SPOT);
-            return;
-        }
-        w.clock.start(f.tick, f.pose, f.pose.distanceTo(w.target()));
+        w.clock.start(f.tick, f.pose);
         w.phase = Walk.Phase.PLAN;
     }
 
     private void run(Walk w, Frame f) {
-        SpotChoice.claim(env, w, f.tick);
+        w.ends.renew(env, f.tick);
         // Editing or gap-jumping in place, and waiting for a plan, are not "stuck". Waiting for a landing is:
         // a body that never comes down is a real stall.
         w.clock.pauseStuck((w.phase == Walk.Phase.PLAN && !w.airborne) || w.kind == Walk.Kind.STEP || w.kind == Walk.Kind.GAP);
         // Waiting for health is nobody's stall: both clocks stand still until the wait ends.
         if (w.phase == Walk.Phase.HEAL) w.clock.hold(f.tick);
-        String why = w.clock.update(f.tick, f.pose, f.pose.distanceTo(w.target()));
+        Cell focus = w.ends.focus();
+        String why = w.clock.update(f.tick, f.pose, focus, focus == null ? 0 : f.pose.distanceTo(focus));
         if (!why.isEmpty()) {
             w.fail(why);
             return;
@@ -139,25 +135,26 @@ public final class Navigator implements WorldChanges {
         }
     }
 
-    /** Ends the walk: stop what the motor is doing, give the spot back on failure, tell the log. */
+    /** Ends the walk: stop what the motor is doing, give the stand back on failure, tell the log. */
     private void settle(Walk w, String reason, Pose end) {
         w.ending = reason;
         if (w.kind != Walk.Kind.NONE) env.ports.motor().cancel(reason.isEmpty() ? "arrived" : reason);
-        if (!reason.isEmpty()) SpotChoice.release(env, w);
-        NavOutcome outcome = w.outcome(end, now);
+        if (!reason.isEmpty()) w.ends.release(env);
+        NavOutcome outcome = w.outcome(end, now, reason.isEmpty() && w.ends.claims() ? env.stances.served(w.goal, end) : Set.of());
         w.action.settle(outcome);
         // Not "goto_done": that is the body op's reply, and one walk may serve a job rather than the op.
         env.emit("walk_finished", "ok", outcome.arrived(), "why", reason.isEmpty() ? "arrived" : reason, "detail", outcome.text());
     }
 
     /**
-     * Lifts excluded edges the change touches at once; a change next to the route still to walk
+     * Lifts excluded edges and dropped stands the change touches at once; a change next to the route still to walk
      * is held until the next tick, which cancels the route order and plans again in that tick.
      */
     @Override
     public void onChange(Cell c, String oldState, String newState) {
         if (walk == null || !walk.running() || doorSwing(oldState, newState)) return;
         walk.edges.lift(c);
+        walk.ends.lift(c);
         env.changes.add(c);
     }
 
