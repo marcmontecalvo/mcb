@@ -47,6 +47,28 @@ class GatherCrewTest {
     }
 
     @Test
+    void theWantIsTakenAndNotWhatWouldHaveMadeIt() {
+        rig.chest(STORE.x(), STORE.y(), STORE.z(), Map.of(PLANKS, 16, LOG, 16));
+        stock.observe(STORE, Map.of(PLANKS, 16, LOG, 16), 0, "earlier");
+        rig.start(Map.of("want", Map.of(PLANKS, 8), "starter_tools", false));
+        assertEquals("done", rig.run(2000).stop(), String.valueOf(rig.missing()));
+        assertEquals(8, bot.count(PLANKS));
+        assertEquals(0, bot.count(LOG), bot.log.toString());
+        assertEquals(Map.of(PLANKS, 8, LOG, 16), rig.chests.get(STORE));
+    }
+
+    @Test
+    void whatMakesTheWantIsTakenWhenTheWantIsNotThere() {
+        rig.chest(STORE.x(), STORE.y(), STORE.z(), Map.of(LOG, 16));
+        stock.observe(STORE, Map.of(LOG, 16), 0, "earlier");
+        rig.start(Map.of("want", Map.of(PLANKS, 8), "starter_tools", false));
+        assertEquals("done", rig.run(2000).stop(), String.valueOf(rig.missing()));
+        assertEquals(8, bot.count(PLANKS));
+        assertEquals(0, bot.asked("break"), bot.log.toString());
+        assertEquals(14, rig.chests.get(STORE).get(LOG));
+    }
+
+    @Test
     void whatOneJobSawAnotherTakesWithoutLooking() {
         var first = rig.body("first", STORE.x() + 2, 0);
         first.give(PLANKS, 16);

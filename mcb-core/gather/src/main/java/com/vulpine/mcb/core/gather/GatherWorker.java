@@ -155,27 +155,32 @@ final class GatherWorker {
         if (chestWanted) targets.merge(Deliveries.CHEST, 1, Integer::sum);
         plan = planFor(targets, held);
         if (feed(held, blocks, tick) || begin(tick, deliveries.fetchHelp(plan.steps(), tick), blocks)) return true;
-        if (prefetch(targets, tick)) return true;
+        if (prefetch(targets, held, tick)) return true;
         if (begin(tick, chooser.choose(plan.steps(), open, tick), blocks)) return true;
         boolean full = blocks.stream().anyMatch(b -> b.why() == Why.FULL);
         return full && begin(tick, deliveries.makeRoom(open, plan.steps(), tick), blocks) || explore(blocks, tick);
     }
 
     /**
-     * Takes from the crew's chests what the plan wants, its wants first and then what its steps use and make,
-     * when a chest in the job's scope holds some of it; the plan is made again with what came. A trip that
-     * brought nothing is not tried again until the crew learns something new of those chests.
+     * Takes from the crew's chests what the plan lacks, one tier of it (see {@link PlanStock#missing}): the
+     * nearest the wants that a chest in the job's scope holds some of. The plan is made again with what came,
+     * so what would have made an item taken is not taken too. A trip that brought nothing is not tried again
+     * until the crew learns something new of those chests.
      */
-    private boolean prefetch(Map<String, Integer> targets, long tick) {
-        var want = PlanStock.want(targets, plan.steps());
+    private boolean prefetch(Map<String, Integer> targets, Inventory held, long tick) {
         var avoid = deliveryChests();
         var sources = job.supply.containers().stream().filter(c -> c.known() && !avoid.contains(c.cell())).toList();
         if (sources.equals(fruitless)) return false;
-        boolean any = want.entrySet().stream().anyMatch(e -> body().inventory().count(e.getKey()) < e.getValue()
-            && sources.stream().anyMatch(c -> job.supply.available(c.cell(), e.getKey(), body().id(), tick) > 0));
-        if (!any) return false;
+        var tier = PlanStock.missing(targets, plan.steps(), held.counts()).stream()
+            .filter(lack -> lack.keySet().stream().anyMatch(item ->
+                sources.stream().anyMatch(c -> job.supply.available(c.cell(), item, body().id(), tick) > 0)))
+            .findFirst().orElse(null);
+        if (tier == null) return false;
         tried = sources;
-        var fetch = job.supply.fetch(body(), want).avoid(avoid).first(targets.keySet()).keep(want.keySet());
+        var hold = new LinkedHashMap<String, Integer>();
+        tier.forEach((item, n) -> hold.put(item, body().inventory().count(item) + n));
+        var fetch = job.supply.fetch(body(), hold).avoid(avoid).first(tier.keySet())
+            .keep(PlanStock.items(targets, plan.steps()));
         begin(tick, PREFETCH, new ChestTrip(ops, fetch), null);
         return true;
     }
