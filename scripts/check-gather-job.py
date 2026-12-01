@@ -184,6 +184,13 @@ def blind_radius(cells, start):
 # -- live driver ----------------------------------------------------------------
 
 
+def settle(bridge):
+    """Wait out the kit's home move: a teleport, and the server refuses jobs and ops
+    (body_not_ready) until the body has settled. The state turns a tick later."""
+    bridge.ticks(2)
+    bridge.wait(lambda s: s["state"] == "ready", timeout=10)
+
+
 def lay(bridge, start, place):
     """Place ``place`` round ``start``; return the kit entries that undo it."""
     cells = [[start[i] + p["offset"][i] for i in range(3)] for p in place]
@@ -254,6 +261,7 @@ def run_case(name, bridge, body, memory, folder, args, started):
     undo, extras, evidence = [], [], {}
     try:
         kit(bridge, at=start, home=True, inventory=kit_inventory(name), food=20)
+        settle(bridge)
         body.observe()
         if name == "drop_op":
             feet = feet_cell(body.observe())
@@ -269,6 +277,8 @@ def run_case(name, bridge, body, memory, folder, args, started):
             inv = held([body.inventory()], "cobblestone")
             evidence = {"drop": done, "near": [near, after]}
             ok, detail = judge_drop(16, inv, near, after, DROP)
+            if done.get("type") == "drop_failed":
+                detail += f" drop_failed: {done.get('reason')}"
             return ok, detail, evidence
         vision, chest, bridges = None, None, [bridge]
         body_ids = [bridge.body_id]

@@ -262,9 +262,18 @@ class FakeBridge:
 
     def __init__(self):
         self.records = []
+        self.settled = False
 
     def state(self):
         return {}
+
+    def ticks(self, _n):
+        self.ticked = True
+
+    def wait(self, predicate, timeout):
+        assert self.ticked  # the state goes to settling a tick after the kit
+        assert not predicate({"state": "settling"}) and predicate({"state": "ready"})
+        self.settled = True
 
     def record(self, kind, payload):
         self.records.append(kind)
@@ -385,6 +394,28 @@ def test_a_pickaxe_case_starts_one_job_and_reads_the_inventory(monkeypatch):
         "food": 20,
     }
     assert bridge.records == ["job_started"] and started
+
+
+@pytest.mark.parametrize("name", ["stone_pickaxe", "drop_op"])
+def test_nothing_is_asked_of_the_body_before_the_home_move_settles(monkeypatch, name):
+    """The kit's home move is a teleport: the server refuses a job or an op
+    (body_not_ready) until the body has settled again."""
+    FakeServer(monkeypatch)
+    bridge, seen = FakeBridge(), []
+    monkeypatch.setattr(
+        gj.jobs_client, "start_job", lambda *_a, **_k: seen.append(bridge.settled)
+    )
+    monkeypatch.setattr(gj, "call", lambda *_a, **_k: seen.append(bridge.settled) or {})
+    case(name, FakeBody({}), bridge)
+    assert seen == [True]
+
+
+def test_a_refused_drop_says_why(monkeypatch):
+    FakeServer(monkeypatch)
+    refused = {"type": "drop_failed", "reason": "no_space"}
+    monkeypatch.setattr(gj, "call", lambda *_a, **_k: refused)
+    ok, detail, _ = case("drop_op", FakeBody({"minecraft:cobblestone": 16}))
+    assert not ok and "drop_failed: no_space" in detail
 
 
 def test_the_chest_case_reads_the_chest_and_removes_it(monkeypatch):
