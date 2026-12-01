@@ -21,6 +21,9 @@ final class Following {
     /** The motors' refusal when the body's health no longer allows a planned drop. */
     private static final String HURT = "route_drop_hurts";
     private final Env env;
+    /** The step order the motor is working on and how many blocks it had edited when last read. */
+    private String stepOrder = "";
+    private int stepEdits;
 
     Following(Env env) {
         this.env = env;
@@ -233,7 +236,10 @@ final class Following {
 
     private void step(Walk w, Frame f, MotorStatus s) {
         List<MotorStatus.State> finished = List.of(MotorStatus.State.EDITS_READY, MotorStatus.State.DONE);
-        if (s.state() == MotorStatus.State.FOLLOWING) return;
+        if (s.state() == MotorStatus.State.FOLLOWING) {
+            editing(w, f, s);
+            return;
+        }
         String bad = finished.contains(s.state()) ? EditCheck.confirm(w.edit, s, f.facts)
             : s.reason().isEmpty() ? "motor_idle" : s.reason();
         if (bad.isEmpty()) {
@@ -255,6 +261,21 @@ final class Following {
         if (!bad.equals(HURT)) w.edges.exclude(w.edit.source(), w.edit.target());
         w.replans++;
         w.replan();
+    }
+
+    /**
+     * A step still at work: each block it broke or placed since the last tick is the walk's progress. A step dug by
+     * hand stands still for every block and is confirmed only at the end, long after a caller would give up on it.
+     */
+    private void editing(Walk w, Frame f, MotorStatus s) {
+        if (!s.id().equals(stepOrder)) {
+            stepOrder = s.id();
+            stepEdits = 0;
+        }
+        int edits = s.broken().size() + s.placed().size();
+        if (edits <= stepEdits) return;
+        stepEdits = edits;
+        w.advanced(f.tick);
     }
 
     private void gap(Walk w, Frame f, MotorStatus s) {

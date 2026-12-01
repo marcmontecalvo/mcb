@@ -340,6 +340,31 @@ class GatherJobTest {
         assertFalse(body.busy());
     }
 
+    @Test
+    void aDeliverWalkThatDigsSlowlyWithoutMovingIsNotTimedOut() {
+        // Live run 20261201T154444725221Z: a step of four blocks dug by hand took about 640 ticks with the body
+        // standing still; each block broken is the walk's progress, and the job must not cancel it at 600.
+        String axe = "minecraft:stone_axe";
+        Cell chest = new Cell(1, 64, 1);
+        world.set(chest, "minecraft:chest");
+        body.inventory(new Inventory(Map.of(axe, 2), 34));
+        start(Map.of("want", Map.of(axe, 1), "deliver", Map.of("container", List.of(1, 64, 1))));
+        hub.tick(1);
+        assertEquals(Goal.reachToUse(chest), call("goTo").args().getFirst());
+        int walks = body.calls().size();
+        for (long tick = 2; tick <= 2000; tick++) {
+            if (tick % 160 == 0) body.last().advance();
+            hub.tick(tick);
+        }
+        assertNull(state().get("stop"));
+        assertTrue(body.busy(), "the walk is still running");
+        assertEquals(walks, body.calls().size(), "no cancel and no new walk");
+        assertEquals(Goal.reachToUse(chest), call("goTo").args().getFirst());
+        body.last().done("");
+        hub.tick(2001);
+        assertEquals(List.of(chest, ContainerOp.PEEK, Map.of()), call("container").args());
+    }
+
     /** The walk to {@link #TARGET} ends where it can be broken from. */
     private void arrive() {
         body.pose(new Pose(5.5, 64, 0.5, 0, 0, true));
