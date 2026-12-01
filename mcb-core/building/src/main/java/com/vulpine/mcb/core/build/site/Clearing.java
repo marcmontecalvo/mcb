@@ -5,6 +5,7 @@ import static com.vulpine.mcb.core.build.site.SiteRules.POND_PLANTS;
 import static com.vulpine.mcb.core.build.site.SiteRules.ident;
 
 import com.vulpine.mcb.core.build.rules.States;
+import com.vulpine.mcb.core.trees.Trees;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;
 import java.util.ArrayList;

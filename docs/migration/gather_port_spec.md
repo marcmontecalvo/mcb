@@ -209,7 +209,7 @@ Label-only mentions to update (no logic): `dashboard*.py`, `run_digest.py`, `run
 
 Answers taken: Q1 split by quantity (`WantSplitter`, shares of at least 32; idle bodies mine raw inputs for an owner and
 deliver them to the chest), Q2 hook only (`TreeFelling`; `SINGLE_LOG` until building publishes a felling task, so logs
-are mined one by one), Q3 yes (`WorldScan` in base, `LiveSections` palette check in the mod), Q4 full planner,
+are mined one by one; since Dec 1, 2026 the `trees` unit fells them, `gather/API.md` "Trees"), Q3 yes (`WorldScan` in base, `LiveSections` palette check in the mod), Q4 full planner,
 Q5 strip mining dropped, Q6 staircase NOT ported (see below), Q7 base additions landed in commit 74f55ff,
 Q8 not done (no `gather_plan` bridge op yet).
 

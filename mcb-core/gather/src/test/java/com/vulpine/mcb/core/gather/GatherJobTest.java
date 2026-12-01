@@ -37,7 +37,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class GatherJobTest {
     static final String LOG = "minecraft:oak_log";
-    static final Cell TARGET = new Cell(2, 64, 0);
+    /** Out of reach from where the body starts. */
+    static final Cell TARGET = new Cell(8, 64, 0);
     final MemoryWorld world = new MemoryWorld().set(TARGET, LOG);
     final JobHub hub = new JobHub();
     final ScriptedBody body = new ScriptedBody("bot");
@@ -45,8 +46,8 @@ class GatherJobTest {
     final List<Entity> living = new ArrayList<>();
     final List<Drop> drops = new ArrayList<>();
 
-    void start(Map<String, Object> payload, TreeFelling felling) {
-        hub.register(GatherJob.KIND, GatherJob.factory(GamePack.vanilla(), ReachFixtures::world, felling));
+    void start(Map<String, Object> payload) {
+        hub.register(GatherJob.KIND, GatherJob.factory(GamePack.vanilla(), ReachFixtures::world));
         hub.start(new JobRequest("g", "gather", payload), new WorldFeed() {
             @Override public WorldView world() { return world; }
             @Override public EntityView entities() { return (x, y, z, radius) -> List.copyOf(living); }
@@ -61,31 +62,9 @@ class GatherJobTest {
     }
 
     @Test
-    void usesTreeTaskAndFinishesWithRealInventory() {
-        var calls = new java.util.ArrayList<Cell>();
-        start(Map.of("want", Map.of(LOG, 1)), (b, root) -> {
-            calls.add(root);
-            return new com.vulpine.mcb.core.job.Task() {
-                @Override public Status tick(long tick) {
-                    body.inventory(new Inventory(Map.of(LOG, 4), 35));
-                    world.set(root, "minecraft:air");
-                    return Status.DONE;
-                }
-                @Override public String reason() { return ""; }
-                @Override public void cancel() {}
-            };
-        });
-        for (long tick = 1; tick < 6; tick++) hub.tick(tick);
-        assertEquals(List.of(TARGET), calls);
-        assertEquals(Map.of(LOG, 4), state().get("have"));
-        assertEquals("done", state().get("stop"));
-        assertEquals(0, hub.claims().size());
-    }
-
-    @Test
     void inventoryCraftsAndCancelsASecondJob() {
         body.inventory(new Inventory(Map.of(LOG, 1), 35));
-        start(Map.of("want", Map.of("oak_planks", 4)), TreeFelling.SINGLE_LOG);
+        start(Map.of("want", Map.of("oak_planks", 4)));
         hub.tick(1);
         assertEquals("craft", body.calls().getLast().op());
         assertEquals("minecraft:oak_planks", body.calls().getLast().args().getFirst());
@@ -96,7 +75,7 @@ class GatherJobTest {
 
     @Test
     void unavailableWantEndsWithReason() {
-        start(Map.of("want", Map.of("unknown_thing", 1)), TreeFelling.SINGLE_LOG);
+        start(Map.of("want", Map.of("unknown_thing", 1)));
         hub.tick(1);
         assertEquals("missing", state().get("stop"));
         assertEquals(List.of(Map.of("item", "minecraft:unknown_thing", "reason", "unknown item")), state().get("missing"));
@@ -108,10 +87,10 @@ class GatherJobTest {
         String wooden = "minecraft:wooden_pickaxe", iron = "minecraft:iron_pickaxe";
         world.set(TARGET, "minecraft:stone");
         body.inventory(new Inventory(Map.of(wooden, 1, iron, 1), 34));
-        start(Map.of("want", Map.of(cobble, 1)), TreeFelling.SINGLE_LOG);
+        start(Map.of("want", Map.of(cobble, 1)));
         hub.tick(1);
-        assertEquals(Goal.reachToBreak(TARGET), call("goTo").args().getFirst());
-        body.last().done("");
+        assertEquals(Goal.reachToBreakAny(Set.of(TARGET)), call("goTo").args().getFirst());
+        arrive();
         hub.tick(2);
         assertEquals(List.of(TARGET, wooden), call("breakBlock").args());
         world.set(TARGET, "minecraft:air");
@@ -134,14 +113,14 @@ class GatherJobTest {
         String cobble = "minecraft:cobblestone", wooden = "minecraft:wooden_pickaxe";
         world.set(TARGET, "minecraft:stone");
         body.inventory(new Inventory(Map.of(wooden, 1), 35));
-        start(Map.of("want", Map.of(cobble, 1)), TreeFelling.SINGLE_LOG);
+        start(Map.of("want", Map.of(cobble, 1)));
         hub.tick(1);
-        body.last().done("");
+        arrive();
         hub.tick(2);
         call("breakBlock");
         world.set(TARGET, "minecraft:air");
         // The item lands under the body's feet: the pickup delay runs out without a walk.
-        drops.add(new Drop("cobble", cobble, 1, 0.7, 64.1, 0.4));
+        drops.add(new Drop("cobble", cobble, 1, 5.7, 64.1, 0.4));
         body.last().done("");
         hub.tick(3);
         for (long tick = 4; tick < 13; tick++) {
@@ -162,20 +141,20 @@ class GatherJobTest {
         String cobble = "minecraft:cobblestone", wooden = "minecraft:wooden_pickaxe";
         world.set(TARGET, "minecraft:stone");
         body.inventory(new Inventory(Map.of(wooden, 1), 35));
-        start(Map.of("want", Map.of(cobble, 1)), TreeFelling.SINGLE_LOG);
+        start(Map.of("want", Map.of(cobble, 1)));
         hub.tick(1);
-        body.last().done("");
+        arrive();
         hub.tick(2);
         world.set(TARGET, "minecraft:air");
-        drops.add(new Drop("cobble", cobble, 1, 0.7, 64.1, 0.4));
+        drops.add(new Drop("cobble", cobble, 1, 5.7, 64.1, 0.4));
         body.last().done("");
         for (long tick = 3; tick <= 14; tick++) hub.tick(tick);
-        assertEquals(Goal.standOn(new Cell(0, 64, 0)), call("goTo").args().getFirst());
+        assertEquals(Goal.standOn(new Cell(5, 64, 0)), call("goTo").args().getFirst());
     }
 
     @Test
     void targetTakenDuringWalkIsNeverBroken() {
-        start(Map.of("want", Map.of(LOG, 1), "explore_cap", 0), TreeFelling.SINGLE_LOG);
+        start(Map.of("want", Map.of(LOG, 1), "explore_cap", 0));
         hub.tick(1);
         call("goTo");
         world.set(TARGET, "minecraft:air");
@@ -192,7 +171,7 @@ class GatherJobTest {
         body.vitals(new Vitals(20, 20, 14, 0));
         body.inventory(new Inventory(Map.of("minecraft:apple", 1, steak, 1), 34));
         living.add(new Entity("cow", "minecraft:cow", 2, 64, 0.5, 1, 1, null, false, false));
-        start(Map.of("want", Map.of(beef, 1)), TreeFelling.SINGLE_LOG);
+        start(Map.of("want", Map.of(beef, 1)));
         hub.tick(1);
         assertEquals(List.of(steak), call("eat").args());
         body.inventory(new Inventory(Map.of("minecraft:apple", 1), 35));
@@ -219,7 +198,7 @@ class GatherJobTest {
         living.add(new Entity("bare", "minecraft:sheep", 1, 64, 0.5, 1, 1, null, false, false));
         living.add(new Entity("adult", "minecraft:sheep", 2, 64, 0.5, 1, 1, null, false, false,
             Set.of(Entity.SHEARABLE)));
-        start(Map.of("want", Map.of(wool, 1)), TreeFelling.SINGLE_LOG);
+        start(Map.of("want", Map.of(wool, 1)));
         hub.tick(1);
         assertEquals(List.of("adult", shears), call("useEntity").args());
         assertTrue(hub.claims().ofKind("zone", 1).keySet().stream().anyMatch(k -> k.value().equals("mob:adult")));
@@ -234,7 +213,7 @@ class GatherJobTest {
         String furnace = "minecraft:furnace", raw = "minecraft:raw_iron", fuel = "minecraft:coal", iron = "minecraft:iron_ingot";
         floor();
         body.inventory(new Inventory(Map.of(furnace, 1, raw, 1, fuel, 1), 33));
-        start(Map.of("want", Map.of(iron, 1)), TreeFelling.SINGLE_LOG);
+        start(Map.of("want", Map.of(iron, 1)));
         hub.tick(1);
         var spot = ((Goal.Reach) call("goTo").args().getFirst()).target();
         // The walk is planned for the state being placed, as Python's placing_state.
@@ -279,8 +258,7 @@ class GatherJobTest {
         Cell chest = new Cell(1, 64, 1);
         world.set(chest, "minecraft:chest");
         body.inventory(new Inventory(Map.of(axe, 2, LOG, 5), 33));
-        start(Map.of("want", Map.of(axe, 1), "deliver", Map.of("container", List.of(1, 64, 1)), "keep", List.of(LOG)),
-            TreeFelling.SINGLE_LOG);
+        start(Map.of("want", Map.of(axe, 1), "deliver", Map.of("container", List.of(1, 64, 1)), "keep", List.of(LOG)));
         hub.tick(1);
         assertEquals(Goal.reachToUse(chest), call("goTo").args().getFirst());
         body.last().done("");
@@ -301,7 +279,7 @@ class GatherJobTest {
         String axe = "minecraft:stone_axe", stripped = "minecraft:stripped_oak_log";
         floor();
         body.inventory(new Inventory(Map.of(axe, 1, LOG, 1), 34));
-        start(Map.of("want", Map.of(stripped, 1)), TreeFelling.SINGLE_LOG);
+        start(Map.of("want", Map.of(stripped, 1)));
         hub.tick(1);
         Cell spot = ((Goal.Reach) call("goTo").args().getFirst()).target();
         assertEquals(Goal.reachToPlace(spot, LOG), call("goTo").args().getFirst());
@@ -327,19 +305,19 @@ class GatherJobTest {
     @Test
     void noSourcesExploresWhenAllowed() {
         world.set(TARGET, "minecraft:air");
-        start(Map.of("want", Map.of(LOG, 1), "explore_cap", 8), TreeFelling.SINGLE_LOG);
+        start(Map.of("want", Map.of(LOG, 1), "explore_cap", 8));
         hub.tick(1);
         hub.tick(2);
         assertEquals(new Cell(8, 64, 0), ((Goal.Near) call("goTo").args().getFirst()).centre());
         world.set(TARGET, LOG);
         body.last().done("");
         hub.tick(3);
-        assertEquals(Goal.reachToBreak(TARGET), call("goTo").args().getFirst());
+        assertEquals(Goal.reachToBreakAny(Set.of(TARGET)), call("goTo").args().getFirst());
     }
 
     @Test
     void onlyABodyThatMakesNoProgressStalls() {
-        start(Map.of("want", Map.of(LOG, 1)), TreeFelling.SINGLE_LOG);
+        start(Map.of("want", Map.of(LOG, 1)));
         hub.tick(1);
         call("goTo");
         // A slow walk that advances is not a stall, however long it takes.
@@ -348,11 +326,18 @@ class GatherJobTest {
             hub.tick(tick);
         }
         assertNull(state().get("stop"));
-        assertEquals("bot", hub.claims().owner(ClaimKey.cell(TARGET), 1500).orElse(null));
+        assertTrue(hub.claims().owner(ClaimKey.cell(TARGET), 1500).isEmpty(), "a block is claimed to be broken, not to be walked to");
+        assertEquals("bot", hub.claims().owner(MineTargets.patchOf(TARGET), 1500).orElse(null));
         for (long tick = 1501; tick <= 4000; tick++) hub.tick(tick);
         assertEquals("stalled", state().get("stop"));
         assertEquals(0, hub.claims().size());
         assertFalse(body.busy());
+    }
+
+    /** The walk to {@link #TARGET} ends where it can be broken from. */
+    private void arrive() {
+        body.pose(new Pose(5.5, 64, 0.5, 0, 0, true));
+        body.last().done("");
     }
 
     private void floor() {

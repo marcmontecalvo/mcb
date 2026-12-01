@@ -2,5 +2,6 @@ dependencies {
     api project(':base')
     implementation project(':reach')
     implementation project(':supply')
+    implementation project(':trees')
     testImplementation testFixtures(project(':reach'))
 }

@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.ScriptedBody;
+import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -201,5 +202,20 @@ class JobHubTest {
         assertTrue(JobStatus.DONE.terminal());
         assertTrue(JobStatus.FAILED.terminal());
         assertTrue(JobStatus.CANCELLED.terminal());
+    }
+
+    @Test
+    void aJobsCellsAreOwnedForEveryOtherJobWhileItRuns() {
+        Cell mine = new Cell(1, 2, 3);
+        TestJob owner = new TestJob("j1") {
+            @Override public boolean owns(Cell cell) { return cell.equals(mine); }
+        };
+        hub.start(owner, List.of(a));
+        hub.start(new TestJob("j2"), List.of(b));
+        assertTrue(hub.ownedByOther("j2", mine));
+        assertFalse(hub.ownedByOther("j2", new Cell(1, 2, 4)));
+        assertFalse(hub.ownedByOther("j1", mine), "its own");
+        hub.cancel("j1", "over");
+        assertFalse(hub.ownedByOther("j2", mine));
     }
 }

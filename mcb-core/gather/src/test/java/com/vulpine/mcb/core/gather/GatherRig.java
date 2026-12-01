@@ -93,7 +93,7 @@ final class GatherRig implements WorldFeed {
     }
 
     GatherRig start(Map<String, Object> payload) {
-        hub.register(GatherJob.KIND, GatherJob.factory(pack, ReachFixtures::world, TreeFelling.SINGLE_LOG));
+        hub.register(GatherJob.KIND, GatherJob.factory(pack, ReachFixtures::world));
         hub.start(new JobRequest("g", GatherJob.KIND, payload), this, List.copyOf(bodies.values()));
         return this;
     }

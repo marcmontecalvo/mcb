@@ -3,7 +3,9 @@ package com.vulpine.mcb.core.build.site;
 import com.vulpine.mcb.core.build.rules.Template;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * The area site preparation levels: the template's footprint grown by {@code margin} cells on every horizontal side.
@@ -41,6 +43,15 @@ public record Site(int x0, int x1, int z0, int z1, int groundY, int topY, int ma
             for (int x = x0; x <= x1; x++) out.add(new Column(x, z));
         }
         return out;
+    }
+
+    /** Every cell of the site above the ground up to the top: where a tree is in the way. */
+    public Set<Cell> area() {
+        Set<Cell> area = new LinkedHashSet<>();
+        for (Column col : columns()) {
+            for (int y = groundY + 1; y <= topY; y++) area.add(new Cell(col.x(), y, col.z()));
+        }
+        return area;
     }
 
     /** True when the cell's column is in the area, whatever its height. */

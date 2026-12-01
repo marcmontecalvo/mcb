@@ -1,5 +1,6 @@
-package com.vulpine.mcb.core.build.site;
+package com.vulpine.mcb.core.trees;
 
+import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;
 import java.util.ArrayList;
@@ -15,6 +16,11 @@ import java.util.Set;
 public record Tree(Cell base, List<Cell> trunk, List<Cell> branches, Set<Cell> leaves) {
     private static final Comparator<Cell> BOTTOM_UP =
         Comparator.comparingInt(Cell::y).thenComparingInt(Cell::x).thenComparingInt(Cell::z);
+
+    /** What a body that takes the tree down holds, in whatever job: one body to a tree. */
+    public ClaimKey claim() {
+        return ClaimKey.tree(base);
+    }
 
     /** Trunk and branch logs together. */
     public Set<Cell> allLogs() {
