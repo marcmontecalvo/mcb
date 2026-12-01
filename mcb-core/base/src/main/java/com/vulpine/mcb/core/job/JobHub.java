@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.job;
 
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.world.Box;
+import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.DropView;
 import com.vulpine.mcb.core.world.EntityView;
 import com.vulpine.mcb.core.world.WorldChanges;
@@ -163,6 +164,18 @@ public final class JobHub {
 
     public Optional<String> jobOf(String bodyId) {
         return Optional.ofNullable(jobOfBody.get(bodyId));
+    }
+
+    /** The cell is another running job's ({@link Job#owns}); a job that cannot say breaks, and the cell is left alone. */
+    public boolean ownedByOther(String jobId, Cell cell) {
+        boolean owned = false;
+        for (Entry entry : List.copyOf(running.values())) {
+            if (entry.job.id().equals(jobId)) continue;
+            boolean[] owns = {true};
+            run(entry, "owns", () -> owns[0] = entry.job.owns(cell));
+            owned |= owns[0];
+        }
+        return owned;
     }
 
     /** Ids of running jobs in start order. */

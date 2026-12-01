@@ -44,7 +44,8 @@ class BuildSimTest {
     static SimWorld floor() {
         SimWorld w = new SimWorld();
         w.fill(Box.of(new Cell(-12, 64, -12), new Cell(18, 64, 18)), "minecraft:stone");
-        w.putContainer(CHEST, "minecraft:chest", Map.of(PLANKS, 64, "minecraft:oak_log", 16, "minecraft:lantern", 2));
+        w.putContainer(CHEST, "minecraft:chest", Map.of(PLANKS, 64, "minecraft:oak_log", 16, "minecraft:lantern", 2,
+            "minecraft:scaffolding", 128)); // two stacks, as the live kit: no eye on the floor sees the top of the second layer
         return w;
     }
 
@@ -71,6 +72,6 @@ class BuildSimTest {
         for (Map.Entry<Cell, String> e : hut().entrySet()) {
             assertEquals(com.vulpine.mcb.core.world.BlockState.canonical(e.getValue()), one.world().get(e.getKey()), e.getKey().text());
         }
-        assertTrue(three.result().ticks() < one.result().ticks());
+        assertTrue(three.result().ticks() < one.result().ticks(), three.result().ticks() + " ticks with three, " + one.result().ticks() + " with one");
     }
 }

@@ -4,9 +4,11 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.vulpine.mcb.core.body.Inventory;
+import com.vulpine.mcb.core.item.GamePack;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -71,6 +73,25 @@ public final class BlockTable {
             facts.put(id, new Facts(text(b, "item"), flag(b, "gravity"), flag(b, "full_cube"), text(b, "needs_support"), profile));
         }
         return new BlockTable(Map.copyOf(facts), tagged(tags, "#minecraft:replaceable"), new ToolRules(obj(itemsJson)));
+    }
+
+    private static final class Vanilla {
+        static final BlockTable TABLE = fromPack(text("blocks.json"), text("tags.json"), text("items.json"));
+
+        /** The pack base builds into its jar, so reach and {@code GamePack.vanilla()} read the same files. */
+        private static String text(String name) {
+            try (InputStream in = GamePack.class.getResourceAsStream("pack/" + name)) {
+                if (in == null) throw new IllegalStateException("pack/" + name + " is missing from base's jar");
+                return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+            } catch (IOException e) {
+                throw new UncheckedIOException("pack/" + name, e);
+            }
+        }
+    }
+
+    /** The table of the game version this project runs (base's own pack), loaded on first use. */
+    public static BlockTable vanilla() {
+        return Vanilla.TABLE;
     }
 
     /** Reads blocks.json, tags.json and items.json from a KnowledgeDump pack folder. */

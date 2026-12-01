@@ -26,7 +26,7 @@ class ReachRulesScenarioTest {
     void theRulesChosenAreTheOnesTheSimulationUses() {
         Simulation sim = DemoScenarios.named("clear-far", reach).build(2);
         assertTrue(sim.rules() == reach);
-        assertTrue(DemoScenarios.clearFar().build(1).rules() instanceof BasicRules, "the default is unchanged");
+        assertTrue(DemoScenarios.clearFar().build(1).rules() instanceof ReachRules);
         assertEquals("clear-queue", DemoScenarios.named("clear-queue", reach).name());
     }
 }

@@ -49,7 +49,7 @@ final class SpotSearch {
     /** The cells a goal may be worked from, never inside the target (the feet cell, or the one below: head in it). */
     List<Cell> around(Goal.Reach goal) {
         int radius = Stands.radius(check.reach(goal));
-        List<Cell> out = Stands.around(goal.target(), radius, minDy(goal, radius));
+        List<Cell> out = Stands.around(goal.target(), radius, minDy(goal, radius), maxDy(goal));
         out.remove(goal.target());
         out.remove(goal.target().offset(0, -1, 0));
         return out;
@@ -76,6 +76,11 @@ final class SpotSearch {
             if (!check.check(centre.add(o[0], 0, o[1]), goal, supports).ok()) return false;
         }
         return true;
+    }
+
+    /** The eye is over the feet, so the highest stand is the one whose eye still reaches the top of the target. */
+    private int maxDy(Goal.Reach goal) {
+        return Math.max(1, (int) Math.floor(check.reach(goal) - ReachCheck.EYE_HEIGHT) + 1);
     }
 
     /**

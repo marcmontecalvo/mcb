@@ -5,7 +5,7 @@ import com.vulpine.mcb.core.build.order.PlaceCell;
 import com.vulpine.mcb.core.build.rules.Template;
 import com.vulpine.mcb.core.build.rules.Verdict;
 import com.vulpine.mcb.core.build.testing.SimBuild;
-import com.vulpine.mcb.core.sim.BasicRules;
+import com.vulpine.mcb.core.sim.ReachRules;
 import com.vulpine.mcb.core.sim.SimInventory;
 import com.vulpine.mcb.core.sim.SimItems;
 import com.vulpine.mcb.core.sim.SimResult;
@@ -80,7 +80,7 @@ final class StageBench {
         BuildOptions options = until == null ? BuildOptions.defaults() : BuildOptions.defaults().withUntil(until);
         SimBuild b = new SimBuild(world, t, options, chests);
         b.job.adoptScaffolds(s.scaffolds());
-        BasicRules rules = BasicRules.measured();
+        ReachRules rules = ReachRules.measured();
         List<Cell> spots = new ArrayList<>();
         for (int r = 0; r <= 3 && spots.size() < bodies; r++) {
             for (int dx = -r; dx <= r && spots.size() < bodies; dx++) {
@@ -102,19 +102,13 @@ final class StageBench {
 
     /**
      * A stage file holds the site box and the chests, nothing between them: the bots' start and the
-     * chests stand in cells it never saved. Every cell it left unknown around the site is made flat
-     * ground like the site's own (grass at y 63, dirt below, air above), so a body can walk to a chest.
+     * chests stand in cells it never saved. Every cell it left unknown is made flat ground like the site's
+     * own (grass at y 63, dirt below, air above), so a body can walk to a chest, and knows the ground below
+     * as a live one does: with the world ending at y 50 a full-health body's drops reached the unknown from
+     * every cell, and each plan was one step toward the edge.
      */
     static void yard(SimWorld world) {
-        for (int x = -40; x <= 16; x++) {
-            for (int z = 40; z <= 92; z++) {
-                for (int y = 50; y <= 90; y++) {
-                    Cell c = new Cell(x, y, z);
-                    if (world.state(c) != null) continue;
-                    world.set(c, y < 63 ? "minecraft:dirt" : y == 63 ? "minecraft:grass_block[snowy=false]" : BlockState.AIR);
-                }
-            }
-        }
+        world.rest(c -> c.y() < 63 ? "minecraft:dirt" : c.y() == 63 ? "minecraft:grass_block[snowy=false]" : BlockState.AIR);
     }
 
     /** Puts the materials in the stage's chests, and in new chests beside them when those are full. */
@@ -122,7 +116,7 @@ final class StageBench {
         List<Cell> chests = new ArrayList<>(CHESTS);
         Map<String, Integer> rest = new TreeMap<>(materials);
         for (Cell c : chests) fill(world.container(c).orElseThrow(), rest);
-        BasicRules rules = BasicRules.measured();
+        ReachRules rules = ReachRules.measured();
         while (!rest.isEmpty()) {
             Cell c = chestSpot(world, rules, chests);
             world.putContainer(c, "minecraft:chest", Map.of());
@@ -133,7 +127,7 @@ final class StageBench {
     }
 
     /** An air cell on solid ground next to the chests, with ground a body can stand on beside it. */
-    private static Cell chestSpot(SimWorld world, BasicRules rules, List<Cell> chests) {
+    private static Cell chestSpot(SimWorld world, ReachRules rules, List<Cell> chests) {
         for (int r = 1; r <= 3; r++) {
             for (Cell near : chests) {
                 for (int dx = -r; dx <= r; dx++) {

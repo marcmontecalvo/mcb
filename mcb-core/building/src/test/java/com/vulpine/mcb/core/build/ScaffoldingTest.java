@@ -8,9 +8,11 @@ import com.vulpine.mcb.core.build.testing.BuildRig;
 import com.vulpine.mcb.core.build.testing.SimBuild;
 import com.vulpine.mcb.core.job.JobStatus;
 import com.vulpine.mcb.core.sim.SimWorld;
+import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
@@ -75,6 +77,87 @@ class ScaffoldingTest {
         assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
         assertEquals(STONE, w.state(new Cell(3, 67, 3)));
         assertEquals(java.util.List.of(), standing(w));
+    }
+
+    @Test
+    void aBodyWithoutScaffoldingDoesNotRuleTheTowerOutForOneThatHasIt() {
+        Map<Cell, String> pillar = new LinkedHashMap<>();
+        for (int y = 65; y <= 72; y++) pillar.put(new Cell(0, y, 0), STONE);
+        SimWorld w = ground();
+        SimBuild b = new SimBuild(w, BuildRig.template(pillar), BuildOptions.defaults(), java.util.List.of());
+        b.add("b0", new Cell(-3, 65, 0), Map.of()); // asks first, and has nothing to put up
+        b.add("b1", new Cell(-3, 65, 3), Map.of(SCAFFOLDING, 30, STONE, 8));
+        b.start();
+        b.run(3000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        assertEquals(java.util.List.of(), standing(w));
+    }
+
+    @Test
+    void aBodyThatFetchesScaffoldingLeavesTheOthersTheirPart() {
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        for (int x = 0; x < 4; x++) cells.put(new Cell(x, 65, 0), STONE);
+        SimWorld w = ground();
+        Cell chest = new Cell(-5, 65, 0);
+        w.putContainer(chest, "minecraft:chest", Map.of(STONE, 4, SCAFFOLDING, 60));
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), java.util.List.of(chest));
+        for (int i = 0; i < 3; i++) b.add("b" + i, new Cell(-3, 65, i), Map.of());
+        b.start();
+        b.run(3); // the chest has been opened
+        Crew crew = b.job.crew();
+        java.util.List<Cell> tower = java.util.List.of(new Cell(9, 65, 0), new Cell(9, 66, 0));
+        crew.scaffolding.add(new ScaffoldPlans.Plan("b0", new Cell(10, 70, 0), tower, false, false));
+        Scout.Load load = ScaffoldMoves.load(crew, "b0", new com.vulpine.mcb.core.body.Inventory(Map.of(), 36), b.job.now());
+        assertEquals(Map.of(SCAFFOLDING, 20), load.want());
+    }
+
+    /** A wall somebody else finished can hide what the tower was for: the one that stands is then not the last word. */
+    @Test
+    void aTowerThatServedNothingIsAskedAboutAgainWhenABlockNearItsTargetChanges() {
+        ScaffoldPlans plans = new ScaffoldPlans();
+        Cell target = new Cell(0, 70, 0);
+        plans.finished(target);
+        plans.changed(new Cell(0, 69, 1), SCAFFOLDING + "[bottom=false,distance=0,waterlogged=false]", "minecraft:air");
+        plans.changed(new Cell(0, 69, 1), "minecraft:air", SCAFFOLDING);
+        plans.changed(new Cell(0, 70, 5), "minecraft:air", STONE);
+        assertTrue(plans.settled(target, "a"), "scaffolding going up and down, or a block far off, changes nothing");
+        plans.changed(new Cell(0, 70, 1), "minecraft:air", STONE);
+        org.junit.jupiter.api.Assertions.assertFalse(plans.settled(target, "a"));
+    }
+
+    /** The shortest tower to the lantern is one block on top of the wall, which nobody on the ground can put there. */
+    @Test
+    void aTowerNobodyCanBeginIsPutUpElsewhere() {
+        Map<Cell, String> wall = new LinkedHashMap<>();
+        for (int y = 65; y <= 67; y++) for (int z = 0; z <= 2; z++) wall.put(new Cell(0, y, z), "minecraft:cobblestone");
+        wall.put(new Cell(0, 68, 0), "minecraft:lantern[hanging=false,waterlogged=false]");
+        SimWorld w = ground();
+        SimBuild b = new SimBuild(w, BuildRig.template(wall), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-3, 65, 0), Map.of("minecraft:cobblestone", 9, "minecraft:lantern", 1, "minecraft:scaffolding", 30));
+        b.start();
+        b.run(800);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        assertEquals("minecraft:lantern", BlockState.name(w.state(new Cell(0, 68, 0))));
+    }
+
+    /**
+     * From the ground the log could be clicked on only from below, on the plank above it, which the layer rule keeps
+     * out until the log is in: a stand that reaches the log only after the plank does not reach it.
+     */
+    @Test
+    void aStandThatWouldNeedWorkTheLayerRuleHoldsBackIsNoStand() {
+        Map<Cell, String> wall = new LinkedHashMap<>();
+        for (int y = 65; y <= 69; y++) wall.put(new Cell(1, y, 0), STONE);
+        for (int y = 65; y <= 66; y++) wall.put(new Cell(0, y, 0), STONE);
+        SimWorld w = ground();
+        wall.forEach(w::set);
+        wall.put(new Cell(0, 67, 0), "minecraft:stripped_oak_log[axis=y]");
+        wall.put(new Cell(0, 68, 0), "minecraft:oak_planks");
+        SimBuild b = new SimBuild(w, BuildRig.template(wall), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-3, 65, 0), Map.of("minecraft:stripped_oak_log", 1, "minecraft:oak_planks", 1, SCAFFOLDING, 30));
+        b.start();
+        b.run(1000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
     }
 
     @Test

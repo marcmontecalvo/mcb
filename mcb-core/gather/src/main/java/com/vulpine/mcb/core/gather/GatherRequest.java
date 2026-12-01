@@ -5,11 +5,16 @@ import com.vulpine.mcb.core.job.JobPayload;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 record GatherRequest(Map<String, Integer> wants, Cell home, int exploreCap, int visionRadius,
-                     Set<String> keep, boolean deliver, Cell container, boolean starter, GatherPlanner.Kit kit) {
+                     Set<String> keep, boolean deliver, Cell container, boolean starter, GatherPlanner.Kit kit,
+                     Set<Cell> protectedCells) {
+    private static final int MAX_PROTECTED = 1024;
+
     static GatherRequest read(Map<String, Object> payload) {
         var wants = new LinkedHashMap<String, Integer>();
         JobPayload.object(payload.get("want"), "want").forEach((item, count) -> {
@@ -29,7 +34,13 @@ record GatherRequest(Map<String, Integer> wants, Cell home, int exploreCap, int 
         if (!(value instanceof Boolean starter)) throw JobPayload.bad("starter_tools");
         return new GatherRequest(Collections.unmodifiableMap(wants), home, bounded(payload, "explore_cap", 64, 0, 64),
             bounded(payload, "vision_radius", 32, 1, 64), keep, payload.get("deliver") != null, container, starter,
-            new GatherPlanner.Kit(bounded(payload, "spare_pickaxes", 3, 0, 64), bounded(payload, "carry_logs", 16, 0, 2304)));
+            new GatherPlanner.Kit(bounded(payload, "spare_pickaxes", 3, 0, 64), bounded(payload, "carry_logs", 16, 0, 2304)),
+            cells(payload, "protected_cells", MAX_PROTECTED));
+    }
+
+    private static Set<Cell> cells(Map<String, Object> payload, String field, int max) {
+        return JobPayload.list(payload.getOrDefault(field, List.of()), field, max).stream()
+            .map(c -> JobPayload.cell(c, field)).collect(Collectors.toUnmodifiableSet());
     }
 
     private static int bounded(Map<String, Object> payload, String field, int fallback, int low, int high) {

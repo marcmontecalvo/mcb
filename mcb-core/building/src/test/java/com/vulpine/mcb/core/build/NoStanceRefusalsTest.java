@@ -86,9 +86,18 @@ class NoStanceRefusalsTest {
     }
 
     @Test
-    void aSimulatorReachGivesNoReasonsAndTheEntryHasNoRefusals() {
+    void aReachPortThatCannotSayLeavesTheEntryWithoutRefusals() {
+        WorkReach mute = new WorkReach() {
+            @Override public String check(Cell feet, BuildTask task) { return rig.reach.check(feet, task); }
+            @Override public Spots spots(Cell from, java.util.Collection<BuildTask> tasks, java.util.Set<Cell> taken) {
+                return rig.reach.spots(from, tasks, taken);
+            }
+            @Override public List<Cell> wayOut(Cell from, java.util.Set<Cell> blocked, java.util.function.Predicate<Cell> out) {
+                return rig.reach.wayOut(from, blocked, out);
+            }
+        };
         ScriptedBody body = body();
-        BuildJob job = start(rig.ctx, body);
+        BuildJob job = start(new BuildContext(world, Facts.vanilla(), hub, rig.ledger, mute), body);
         run(body, 60);
         List<Map<String, Object>> aside = stanceless(job);
         assertFalse(aside.isEmpty(), String.valueOf(job.snapshot()));

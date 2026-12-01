@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.build;
 
 import com.vulpine.mcb.core.body.Inventory;
+import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.build.order.PlaceCell;
 import com.vulpine.mcb.core.build.rules.Zones;
 import com.vulpine.mcb.core.build.scaffold.Exits;
@@ -17,7 +18,7 @@ import java.util.Map;
  * cell, then the job-wide base rank so that every worker breaks ties alike.
  */
 final class LocalOrder {
-    /** Squared distance beyond which reach is not even asked (eye to the far corner of the cell). */
+    /** Squared distance beyond which reach is not even asked for a cell itself (eye to its far corner). */
     private static final double NEAR2 = (Zones.WORK_REACH + 1.5) * (Zones.WORK_REACH + 1.5);
 
     private LocalOrder() {}
@@ -46,29 +47,30 @@ final class LocalOrder {
         return c != null && c.insideCorner();
     }
 
-    /** The best task doable from {@code feet} now, or null. */
-    static BuildTask best(Crew crew, Crew.Work work, List<BuildTask> open, Cell feet, Inventory inv, Cell last,
+    /** The best task doable from {@code at} (where the body really is) now, or null. */
+    static BuildTask best(Crew crew, Crew.Work work, List<BuildTask> open, Pose at, Inventory inv, Cell last,
                           String lastItem, long tick) {
         BuildTask best = null;
         Comparator<BuildTask> order = order(work.cells(), last, lastItem);
         for (BuildTask t : open) {
             if (best != null && order.compare(t, best) >= 0) continue;
-            if (doable(crew, work, t, feet, inv, tick)) best = t;
+            if (doable(crew, work, t, at, inv, tick)) best = t;
         }
         return best;
     }
 
     /** Everything but reach first (cheap), then reach. */
-    static boolean doable(Crew crew, Crew.Work work, BuildTask t, Cell feet, Inventory inv, long tick) {
-        if (!fromHere(crew, work, t, feet, inv, tick)) return false;
-        return crew.reach().check(feet, t) == null;
+    static boolean doable(Crew crew, Crew.Work work, BuildTask t, Pose at, Inventory inv, long tick) {
+        if (!fromHere(crew, work, t, at.cell(), inv, tick)) return false;
+        return crew.reach().check(at, t) == null;
     }
 
     /** The checks of {@link #doable} that need no reach question: items, bodies, traps, pairings, the layer rule. */
     static boolean fromHere(Crew crew, Crew.Work work, BuildTask t, Cell feet, Inventory inv, long tick) {
         Cell c = t.cell();
         double dx = c.x() - feet.x(), dy = c.y() + 0.5 - (feet.y() + 1.62), dz = c.z() - feet.z();
-        if (dx * dx + dy * dy + dz * dz > NEAR2) return false;
+        // scaffolding is put on a column by a click anywhere on it: its cell may be far above the eye
+        if (t.kind() != BuildTask.Kind.SCAFFOLD && dx * dx + dy * dy + dz * dz > NEAR2) return false;
         if (!affordable(t, inv)) return false;
         if (crew.deferrals.avoided(c, feet, tick)) return false;
         return standOk(crew, work, t, feet, feet);
@@ -91,12 +93,14 @@ final class LocalOrder {
             }
             case USE -> { }
         }
-        if (t.reachOnly()) {
-            // above the zone's layer only with nothing pending below in its column (Python's layer rule)
-            PlaceCell pc = work.cells().get(c);
-            return pc != null && !pc.pendingBelow();
-        }
-        return true;
+        return layerOk(work, t);
+    }
+
+    /** Above the zone's layer only with nothing pending below in its column (Python's layer rule). */
+    static boolean layerOk(Crew.Work work, BuildTask t) {
+        if (!t.reachOnly()) return true;
+        PlaceCell pc = work.cells().get(t.cell());
+        return pc != null && !pc.pendingBelow();
     }
 
     static boolean affordable(BuildTask t, Inventory inv) {

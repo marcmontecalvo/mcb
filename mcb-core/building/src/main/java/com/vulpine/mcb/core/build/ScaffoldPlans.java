@@ -34,7 +34,12 @@ final class ScaffoldPlans {
     }
 
     private final Map<String, Plan> byOwner = new LinkedHashMap<>();
-    /** Targets a finished tower or bridge did not make reachable: not planned for again (Python's {@code towered}). */
+    /** A block this close to a target decides what reaches it. */
+    private static final int NEAR = 4;
+    /**
+     * Targets a finished tower or bridge did not make reachable: not planned for again (Python's {@code towered})
+     * until something near them is built or taken away.
+     */
     private final Set<Cell> towered = new HashSet<>();
     /** Targets and the bodies that could put nothing up for them: not asked again until the world or the stock changes. */
     private final Map<Cell, Set<String>> settled = new HashMap<>();
@@ -94,6 +99,17 @@ final class ScaffoldPlans {
         return !towered.contains(target) && !settled.getOrDefault(target, Set.of()).containsAll(bodies);
     }
 
+    /** The tower or bridge for this target stands. */
+    void finished(Cell target) {
+        towered.add(target);
+    }
+
+    /** A block changed: what a tower could not reach near it, another may. Scaffolding itself is no such change. */
+    void changed(Cell c, String was, String now) {
+        if (States.isScaffolding(was) || States.isScaffolding(now)) return;
+        towered.removeIf(t -> Math.abs(t.x() - c.x()) <= NEAR && Math.abs(t.y() - c.y()) <= NEAR && Math.abs(t.z() - c.z()) <= NEAR);
+    }
+
     void add(Plan p) {
         byOwner.put(p.owner(), p);
         if (p.out()) ways.addAll(p.cells());
@@ -151,7 +167,7 @@ final class ScaffoldPlans {
                 break;
             }
             if (next == null) {
-                towered.add(p.target());
+                finished(p.target());
                 crew.deferrals.release(p.target());
                 drop(p.owner());
                 continue;

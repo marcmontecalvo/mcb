@@ -42,6 +42,16 @@ class ReachWorldTest {
     }
 
     @Test
+    void aLookNamesTheFirstOutlineOnTheRay() {
+        var world = ReachFixtures.world(flat().set(new Cell(2, 64, 0), "minecraft:stone"));
+        var look = world.look(new Vec(.5, 64.5, .5), new Vec(4.5, 64.5, .5), false);
+        assertEquals(new Look(new Cell(2, 64, 0), Face.WEST, new Vec(2, 64.5, .5)), look);
+        assertNull(world.look(new Vec(.5, 64.5, .5), new Vec(1.5, 64.5, .5), false), "nothing that near");
+        assertNull(ReachFixtures.world(flat().unload(new Cell(1, 64, 0))).look(new Vec(.5, 64.5, .5), new Vec(4.5, 64.5, .5), false),
+            "a ray does not see past an unloaded cell");
+    }
+
+    @Test
     void virtualCellsWinAndNullMeansUnknown() {
         var base = ReachWorld.class.cast(ReachFixtures.world(flat()));
         var virtual = new HashMap<Cell, String>();

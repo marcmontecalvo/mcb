@@ -33,6 +33,7 @@ class GoldenSpotsTest {
             var run = new Run(c, worlds.get((String) c.get("world")), air.get((String) c.get("world")));
             String category = run.category();
             run.compareWalk(tally, i);
+            run.compareHigh(tally, i);
             if (category != null) {
                 tally.differ(category, i, c.get("source") + " placing=" + run.place + " target=" + run.plain.state(run.target) + " " + run.diff());
                 continue;
@@ -51,6 +52,9 @@ class GoldenSpotsTest {
         out.put("sound_at_the_reach_limit", Set.of(100));
         out.put("stands_inside_a_scaffolding_tower", Set.of(123, 124));
         out.put("stands_inside_a_scaffolding_tower+executor_sight_rule", Set.of(16));
+        out.put("stands_more_than_one_above", Set.of(
+            36, 38, 39, 42, 46, 48, 49, 69, 70, 72, 73, 74, 76, 85, 87, 88, 90, 93, 95, 105, 108, 109, 111, 112,
+            114, 116, 117));
         out.put("walk_through_a_scaffolding_tower", Set.of(16, 17, 123, 124));
         return out;
     }
@@ -71,6 +75,7 @@ class GoldenSpotsTest {
         final SpotRequest request;
         final List<Cell> python;
         final List<Spot> javaSpots;
+        final List<Cell> high;
         final List<Cell> java, javaAir;
 
         @SuppressWarnings("unchecked")
@@ -93,7 +98,9 @@ class GoldenSpotsTest {
             this.request = new SpotRequest(goal, GoldenSpotCases.here(c.get("position")), Set.of(), Set.of(),
                 GoldenReach.cellSet(c.get("required_support")), cover, ((Number) c.get("max_drop")).intValue());
             this.python = GoldenSpotCases.cellList(c.get("stances"));
-            this.javaSpots = new Spots(strict, reach).find(request);
+            List<Spot> found = new Spots(strict, reach).find(request);
+            this.high = found.stream().filter(s -> s.stand().y() > target.y() + 1).map(Spot::stand).toList();
+            this.javaSpots = found.stream().filter(s -> s.stand().y() <= target.y() + 1).toList();
             this.java = stands(javaSpots);
             this.javaAir = stands(new Spots(asAir, reach).find(request));
         }
@@ -101,8 +108,18 @@ class GoldenSpotsTest {
         List<Cell> stands(List<Spot> spots) {
             var out = new ArrayList<Cell>();
             // the stone put in an empty target is a floor Python's air never gave
-            for (Spot s : spots) if (!(stoneTarget && s.stand().equals(target.offset(0, 1, 0)))) out.add(s.stand());
+            for (Spot s : spots) {
+                if (!(stoneTarget && s.stand().equals(target.offset(0, 1, 0))) && s.stand().y() <= target.y() + 1) out.add(s.stand());
+            }
             return out;
+        }
+
+        /** Python never looked for a stand more than one above the target; the executor accepts each one Java adds. */
+        void compareHigh(GoldenReach.Tally tally, int i) {
+            if (high.isEmpty()) return;
+            var check = new ReachCheck(strict, reach);
+            boolean works = high.stream().allMatch(s -> strict.standable(s) && check.check(ReachCheck.eyeAt(s), request.goal(), request.supports()).ok());
+            tally.differ(works ? "stands_more_than_one_above" : "high_stand_that_does_not_work", i, c.get("source") + " " + high);
         }
 
         /** null when the lists agree; otherwise the named reason, or "stances_differ" when nothing explains it. */

@@ -5,6 +5,7 @@ import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
@@ -30,7 +31,7 @@ final class Ends {
     private final Set<Cell> dropped = new HashSet<>();
     /** Stands ever dropped: only the first time is news to the clocks, a stand a change gave back may be dropped again. */
     private final Set<Cell> everDropped = new HashSet<>();
-    private final Set<Cell> centred = new HashSet<>();
+    private final Map<Cell, Integer> centred = new HashMap<>();
     /** The stand the route in hand ends on; null while there is none. */
     private Cell aim;
     private Cell last;
@@ -118,9 +119,9 @@ final class Ends {
         if (aim != null && claims()) env.ports.claims().release(ClaimKey.stand(aim), env.bodyId);
     }
 
-    /** True the first time: a stand is centred on once, then it works or it is dropped. */
-    boolean centre() {
-        return centred.add(focus());
+    /** True the first {@code times} times: a stand is centred on no more than that, then it works or it is dropped. */
+    boolean centre(int times) {
+        return centred.merge(focus(), 1, Integer::sum) <= times;
     }
 
     /** The stand in play does not work. True when that is news. */

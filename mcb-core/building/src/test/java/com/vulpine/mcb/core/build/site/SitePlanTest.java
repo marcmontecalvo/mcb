@@ -90,4 +90,9 @@ class SitePlanTest {
         assertEquals(Set.of(c(0, 62, 0)), round.held());
         assertEquals(SitePlan.DEFERRED, round.blocked().get(c(0, 62, 0)));
     }
+
+    @Test
+    void theAreaIsEveryColumnFromJustAboveTheGroundToTheTop() {
+        assertEquals(Set.of(c(0, 64, 0), c(0, 65, 0), c(1, 64, 0), c(1, 65, 0)), new Site(0, 1, 0, 0, 63, 65, 0).area());
+    }
 }

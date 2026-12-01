@@ -13,6 +13,31 @@ class ScriptedBodyTest {
     private static final Cell C = new Cell(0, 64, 0);
 
     @Test
+    void aScriptCanSettleActionsAndUpdateTheFixture() {
+        ScriptedBody body = new ScriptedBody("a");
+        body.onCall(call -> {
+            if (call.op().equals("equip")) call.handle().fail("missing_item", "");
+            else {
+                body.pose(new Pose(2.5, 64, .5, 0, 0, true));
+                call.handle().done("walked");
+            }
+        });
+        assertEquals(Action.Status.DONE, body.goTo(Goal.standOn(C.offset(2, 0, 0))).status());
+        assertEquals(C.offset(2, 0, 0), body.pose().cell());
+        assertEquals("missing_item", body.equip("minecraft:stick").reason());
+        assertFalse(body.busy());
+    }
+
+    @Test
+    void aFailedTransferRetainsTheCountsThatMoved() {
+        ActionHandle action = new ActionHandle();
+        action.transfer("inventory_full", "", Map.of("minecraft:dirt", 4), Map.of("minecraft:dirt", 2));
+        assertEquals(Action.Status.FAILED, action.status());
+        assertEquals(Map.of("minecraft:dirt", 2), action.moved());
+        assertTrue(action.items().isEmpty());
+    }
+
+    @Test
     void recordsEveryActionAndIsBusyWhileOneRuns() {
         ScriptedBody body = new ScriptedBody("a");
         assertEquals("a", body.id());

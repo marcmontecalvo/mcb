@@ -19,12 +19,12 @@ final class Stands {
 
     private Stands() {}
 
-    /** Cells within {@code r} of the target sideways and from {@code minDy} up to one above it. */
-    static List<Cell> around(Cell target, int r, int minDy) {
+    /** Cells within {@code r} of the target sideways and from {@code minDy} up to {@code maxDy} above it. */
+    static List<Cell> around(Cell target, int r, int minDy, int maxDy) {
         var out = new ArrayList<Cell>();
         for (int dx = -r; dx <= r; dx++) {
             for (int dz = -r; dz <= r; dz++) {
-                for (int dy = minDy; dy <= 1; dy++) out.add(target.offset(dx, dy, dz));
+                for (int dy = minDy; dy <= maxDy; dy++) out.add(target.offset(dx, dy, dz));
             }
         }
         return out;

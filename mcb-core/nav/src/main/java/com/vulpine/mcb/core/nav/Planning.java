@@ -38,7 +38,7 @@ final class Planning {
 
     /** False when the walk ended instead (the body is already where it wanted to be, or has nowhere to stand). */
     private boolean begin(Walk w, Frame f) {
-        if (env.arrived(w.goal, f)) {
+        if (env.settled(w.goal, f)) {
             w.arrive();
             return false;
         }

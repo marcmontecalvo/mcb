@@ -52,6 +52,17 @@ class SpotsTest {
         for (Spot s : spots) assertTrue(world.standable(s.stand()), s.toString());
     }
 
+    /** Vanilla allows it: from the rim the far half of a two-deep hole's floor is in reach and in sight. */
+    @Test
+    void theBottomOfATwoDeepHoleIsFilledFromItsRim() {
+        var w = flat().set(new Cell(0, 63, 3), "minecraft:air").set(new Cell(0, 62, 3), "minecraft:air").set(new Cell(0, 61, 3), STONE);
+        for (int[] d : new int[][] {{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
+            for (int y = 61; y <= 62; y++) w.set(new Cell(d[0], y, 3 + d[1]), STONE);
+        }
+        var stands = find(w, SpotRequest.of(placeAt(new Cell(0, 62, 3)), FROM)).stream().map(Spot::stand).toList();
+        assertTrue(stands.contains(new Cell(0, 64, 2)), stands.toString());
+    }
+
     @Test
     void neverOffersTheTargetTheCellUnderItAvoidedOrOccupiedCells() {
         var target = new Cell(0, 64, 3);

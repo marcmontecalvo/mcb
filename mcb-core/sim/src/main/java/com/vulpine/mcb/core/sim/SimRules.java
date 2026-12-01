@@ -5,10 +5,7 @@ import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;
 
 /**
- * Where a body can stand and what it can reach: the one movement question the simulator asks.
- * The answer must be the same as the real navigator's, so this is meant to be backed by the
- * reach unit ({@code com.vulpine.mcb.core.reach}). Until reach publishes its API the simulator
- * uses {@link BasicRules}; switching is one constructor argument of {@link Simulation}.
+ * Scenario queries backed by the same geometry and reach checks as the navigator.
  */
 public interface SimRules {
     /** A body's feet can be in {@code feet}: support below, feet and head cells passable. */

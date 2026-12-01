@@ -59,6 +59,28 @@ class ReachCheckPlaceTest {
             "a flower is replaceable in vanilla only through #replaceable: poppy is not in it");
     }
 
+    /** One layer of snow hides the floor under it; vanilla puts the block where the snow is when the snow is clicked. */
+    @Test
+    void aLayerOfSnowIsClickedItself() {
+        var verdict = place(flat().set(AHEAD, "minecraft:snow[layers=1]"), AHEAD, "minecraft:stone");
+        assertTrue(verdict.ok(), verdict.reason());
+        assertEquals(AHEAD, verdict.click().source());
+        assertEquals(Face.UP, verdict.click().face());
+        assertEquals(64.125, verdict.click().hit().y(), 1e-9);
+        assertTrue(place(flat().set(AHEAD, "minecraft:snow[layers=1]"), AHEAD, SLAB_BOTTOM).ok(), "its top makes a bottom slab");
+        assertEquals("occupied", place(flat().set(AHEAD, "minecraft:snow[layers=2]"), AHEAD, "minecraft:stone").reason());
+        // more snow on snow is another layer, not the one layer asked for
+        assertFalse(place(flat().set(AHEAD, "minecraft:snow[layers=1]"), AHEAD, "minecraft:snow[layers=1]").ok());
+    }
+
+    /** A vine in the open has no neighbour to click and is one itself. */
+    @Test
+    void aReplaceableBlockNeedsNoNeighbour() {
+        var floating = new Cell(0, 66, 2);
+        var vine = flat().set(floating, "minecraft:vine[east=false,north=true,south=false,up=false,west=false]");
+        assertEquals(floating, place(vine, floating, "minecraft:stone").click().source());
+    }
+
     @Test
     void aBlockWithoutAnItemIsUnplaceable() {
         assertEquals("unplaceable", place(flat(), AHEAD, "minecraft:water").reason());
@@ -114,10 +136,10 @@ class ReachCheckPlaceTest {
     }
 
     @Test
-    void aReplaceableOccupantThatIsNotBrokenAtOnceStaysInTheWay() {
+    void aReplaceableOccupantThatIsNotBrokenAtOnceStaysAndIsClicked() {
         // a vine is replaceable but takes time to break: only grass-like blocks are punched out first
         var vine = "minecraft:vine[down=false,east=false,north=true,south=false,up=false,west=false]";
-        assertEquals("no_line_of_sight", place(flat().set(AHEAD, vine), AHEAD, "minecraft:stone").reason());
+        assertEquals(AHEAD, place(flat().set(AHEAD, vine), AHEAD, "minecraft:stone").click().source());
         // seagrass is waterlogged: not dry, so not punched out either. Its outline hides the middle of the floor
         // but not the rim, where the executor's last sample points lie
         var seagrass = place(flat().set(AHEAD, "minecraft:seagrass"), AHEAD, "minecraft:stone");

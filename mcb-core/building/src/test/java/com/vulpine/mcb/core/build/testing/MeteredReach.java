@@ -1,0 +1,83 @@
+package com.vulpine.mcb.core.build.testing;
+
+import com.vulpine.mcb.core.body.Pose;
+import com.vulpine.mcb.core.build.BuildTask;
+import com.vulpine.mcb.core.build.ReachWork;
+import com.vulpine.mcb.core.build.WorkReach;
+import com.vulpine.mcb.core.reach.BlockTable;
+import com.vulpine.mcb.core.reach.ShapeTable;
+import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.WorldView;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Predicate;
+
+/** The production {@link ReachWork}, with the searches counted and timed for the benches. */
+public final class MeteredReach implements WorkReach {
+    private final WorkReach real;
+    private long floods;
+    private long floodNanos;
+    private long ways;
+    private long wayNanos;
+
+    public MeteredReach(WorldView world) {
+        real = new ReachWork(world, ShapeTable.vanilla(), BlockTable.vanilla());
+    }
+
+    @Override
+    public String check(Cell feet, BuildTask task) {
+        return real.check(feet, task);
+    }
+
+    @Override
+    public String check(Pose body, BuildTask task) {
+        return real.check(body, task);
+    }
+
+    @Override
+    public Spots spots(Cell from, Collection<BuildTask> tasks, Set<Cell> taken) {
+        long t0 = System.nanoTime();
+        floods++;
+        try {
+            return real.spots(from, tasks, taken);
+        } finally {
+            floodNanos += System.nanoTime() - t0;
+        }
+    }
+
+    @Override
+    public List<Cell> wayOut(Cell from, Set<Cell> blocked, Predicate<Cell> out) {
+        long t0 = System.nanoTime();
+        ways++;
+        try {
+            return real.wayOut(from, blocked, out);
+        } finally {
+            wayNanos += System.nanoTime() - t0;
+        }
+    }
+
+    @Override
+    public Map<String, Integer> refusals(Cell from, BuildTask task, Set<Cell> taken) {
+        return real.refusals(from, task, taken);
+    }
+
+    /** Spot searches made and the time they took. */
+    public long floods() {
+        return floods;
+    }
+
+    public double floodMillis() {
+        return floodNanos / 1e6;
+    }
+
+    /** Way-out searches made and the time they took. */
+    public long ways() {
+        return ways;
+    }
+
+    public double wayMillis() {
+        return wayNanos / 1e6;
+    }
+}

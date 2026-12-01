@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.build;
 
+import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.Collection;
 import java.util.List;
@@ -10,9 +11,8 @@ import java.util.function.Predicate;
 /**
  * The build's port to standing spots and reach: can a body do a task from where it stands, and where
  * could it stand to do some of a list of tasks. It must agree with what the body accepts (a spot that
- * this port says reaches a cell must not fail out_of_reach there), so production is {@link ReachWork}
- * over the reach unit's {@code Batch} / {@code Spots} and the simulator wraps its SimRules (test side,
- * {@code build.testing.SimReach}). One question per decision; nothing is kept across ticks.
+ * this port says reaches a cell must not fail out_of_reach there), so it is {@link ReachWork} over the
+ * reach unit's {@code Batch} / {@code Spots}, in the mod and in the simulator. One question per decision; nothing is kept across ticks.
  */
 public interface WorkReach {
     /** A cell a body can walk to and stand in, the walk to it (blocks) and the tasks it reaches from there. */
@@ -40,6 +40,15 @@ public interface WorkReach {
     String check(Cell feet, BuildTask task);
 
     /**
+     * {@link #check(Cell, BuildTask)} from where a body really is. A walk that ends in reach of a cell ends
+     * wherever the body is then, up to half a block from the centre {@code spots} and {@code check(Cell)} judge
+     * from, and a corner can be in the way from the one and not from the other.
+     */
+    default String check(Pose body, BuildTask task) {
+        return check(body.cell(), task);
+    }
+
+    /**
      * Spots reachable on foot from {@code from} (the start itself included, walk 0), each with the tasks
      * it reaches, in no particular order. {@code taken} are cells nobody else may stand in now (other
      * bodies' feet and heads, standing cells others hold).
@@ -56,8 +65,7 @@ public interface WorkReach {
     /**
      * Why no stand reaches the task's cell: how many candidate cells around it each refusal reason took
      * out (reason -> count, e.g. {@code unstandable}, {@code out_of_reach}, {@code no_support_face}).
-     * For the log and the snapshot when the cell is set aside {@code no_stance}. A port that cannot say
-     * (the simulator's) answers empty.
+     * For the log and the snapshot when the cell is set aside {@code no_stance}. A port that cannot say answers empty.
      */
     default Map<String, Integer> refusals(Cell from, BuildTask task, Set<Cell> taken) {
         return Map.of();

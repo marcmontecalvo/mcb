@@ -32,7 +32,9 @@ class SimVitalsTest {
     void eatingFeedsByTheFoodsWorth() {
         SimBody b = sim.addBody("a", c(0, 1, 0), T.items("minecraft:bread", 2)).vitals(new Vitals(12, 20, 10, 0));
         eaten(b.eat("minecraft:bread"));
-        assertEquals(new Vitals(12, 20, 15, 0), b.vitals());
+        assertEquals(12, b.vitals().health());
+        assertEquals(15, b.vitals().food());
+        assertTrue(b.vitals().saturation() > 0);
         assertEquals(1, b.items().count("minecraft:bread"));
         b.vitals(new Vitals(12, 20, 18, 0));
         eaten(b.eat("minecraft:bread"));

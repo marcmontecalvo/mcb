@@ -14,6 +14,10 @@ tasks.named('processResources') {
         include 'items.json', 'tags.json', 'recipes.json', 'blocks.json', 'drops.json', 'mobs.json'
         into 'com/vulpine/mcb/core/item/pack'
     }
+    from(file('../../knowledge/sources/foods-26.3.json')) {
+        rename { 'foods.json' }
+        into 'com/vulpine/mcb/core/item/pack'
+    }
     // The two files written by hand for this game version, named as a pack folder names them.
     from(file('../../knowledge/sources/vanilla-26.3.json')) {
         rename { 'sources.json' }

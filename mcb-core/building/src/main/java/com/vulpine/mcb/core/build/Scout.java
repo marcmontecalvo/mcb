@@ -71,9 +71,10 @@ final class Scout {
      * @param own       the zone the worker holds, or null
      * @param assignment the cells and material loads reserved for each body
      * @param local     the best of some tasks doable from where the body stands, or null
+     * @param offCentre the body stands off the middle of its cell, so its own cell is a stand to walk to
      */
     static Move next(Crew crew, Crew.Work work, List<BuildTask> open, Body body, Zone own,
-                     Assignment assignment, Function<List<BuildTask>, BuildTask> local, long tick) {
+                     Assignment assignment, Function<List<BuildTask>, BuildTask> local, boolean offCentre, long tick) {
         String self = body.id();
         Cell feet = body.pose().cell();
         Inventory inv = body.inventory();
@@ -81,7 +82,10 @@ final class Scout {
         Walk clear = vacate(crew, work, egress, self, feet, tick);
         if (clear != null) return clear;
         Map<Zone, List<BuildTask>> ready = new HashMap<>();
-        for (BuildTask t : open) ready.computeIfAbsent(crew.zoneOf(t), z -> new ArrayList<>()).add(t);
+        for (BuildTask t : open) {
+            // what the layer rule holds back is not asked about: a stand would be found that reaches a cell only after it
+            if (LocalOrder.layerOk(work, t)) ready.computeIfAbsent(crew.zoneOf(t), z -> new ArrayList<>()).add(t);
+        }
         Set<Zone> zones = new LinkedHashSet<>(work.zones().keySet());
         zones.addAll(ready.keySet());
         List<Zone> ranked = new ArrayList<>(zones);
@@ -95,7 +99,7 @@ final class Scout {
         int members = Math.max(1, crew.members().size());
         int part = Math.max(MIN_PART, (open.size() + members - 1) / members);
         int searches = 0;
-        Search look = new Search(crew, egress, self, feet, part, tick);
+        Search look = new Search(crew, egress, self, feet, part, offCentre, tick);
         if (look.marooned && ScaffoldMoves.leavePlan(work, look)) return new Planned();
         if (!look.marooned && !crew.supplies.waitsForChest(self, tick)) {
             Load stock = ScaffoldMoves.load(crew, self, inv, tick);
@@ -222,6 +226,7 @@ final class Scout {
         final String self;
         final Cell feet;
         final int part;
+        final boolean offCentre;
         final long tick;
         final Egress egress;
         /** The body stands where it cannot walk out of: what it does not reach says nothing about the others. */
@@ -230,11 +235,12 @@ final class Scout {
         Walk trap;
         double trapScore;
 
-        Search(Crew crew, Egress egress, String self, Cell feet, int part, long tick) {
+        Search(Crew crew, Egress egress, String self, Cell feet, int part, boolean offCentre, long tick) {
             this.crew = crew;
             this.self = self;
             this.feet = feet;
             this.part = part;
+            this.offCentre = offCentre;
             this.tick = tick;
             this.egress = egress;
             marooned = crew.phase() != Phase.SITE && !egress.out(feet);
@@ -264,15 +270,58 @@ final class Scout {
         String self = look.self;
         Cell feet = look.feet;
         long tick = look.tick;
-        WorkReach.Spots found = crew.reach().spots(feet, tasks, crew.taken(self, tick));
         Set<Cell> reached = new HashSet<>();
+        Set<Cell> taken = new HashSet<>(crew.taken(self, tick));
+        Set<Cell> failed = new HashSet<>();
+        WorkReach.Spots found = crew.reach().spots(feet, tasks, taken);
+        List<Ranked> ranked = ranked(work, found, z, look, reached, failed);
+        // A search names one stand per cell: without the stands that did not work, it names others.
+        while (ranked.isEmpty() && taken.addAll(failed)) {
+            ranked = ranked(work, crew.reach().spots(feet, tasks, taken), z, look, reached, failed);
+        }
+        Walk best = null;
+        for (Ranked r : ranked) {
+            if (look.leaves(r.walk().spot().stand())) {
+                best = r.walk();
+                break;
+            }
+            if (look.trap == null || r.score() > look.trapScore) {
+                look.trap = r.walk();
+                look.trapScore = r.score();
+            }
+        }
+        if (found.complete() && !look.marooned) {
+            List<BuildTask> missing = tasks.stream().filter(t -> !t.reachOnly() && !reached.contains(t.cell())).toList();
+            if (!missing.isEmpty() && !crew.taken(self, tick).isEmpty()) {
+                // A stand occupied by a worker is a scheduling conflict, not a reason to defer the cell for everyone.
+                WorkReach.Spots clear = crew.reach().spots(feet, missing, Set.of());
+                if (!clear.complete()) return best;
+                for (WorkReach.Spot stand : clear.spots()) for (BuildTask t : stand.covers()) reached.add(t.cell());
+            }
+            unreached(crew, tasks, reached, feet, tick, self);
+        }
+        return best;
+    }
+
+    /**
+     * The walks to the stands found, best first. What a stand reaches goes into {@code reached}, and the stands that
+     * did not work for a cell lately into {@code failed}.
+     */
+    private static List<Ranked> ranked(Crew.Work work, WorkReach.Spots found, Zone z, Search look, Set<Cell> reached, Set<Cell> failed) {
+        Crew crew = look.crew;
+        String self = look.self;
+        Cell feet = look.feet;
+        long tick = look.tick;
         List<Ranked> ranked = new ArrayList<>();
         for (WorkReach.Spot s : found.spots()) {
             for (BuildTask t : s.covers()) reached.add(t.cell());
-            if (s.stand().equals(feet)) continue; // nothing here was doable, or the worker would not ask
+            if (s.stand().equals(feet) && !look.offCentre) continue; // nothing here was doable, or the worker would not ask
             List<BuildTask> usable = new ArrayList<>();
             for (BuildTask t : s.covers()) {
-                if (crew.deferrals.avoided(t.cell(), s.stand(), tick)) continue;
+                if (crew.deferrals.avoided(t.cell(), s.stand(), tick)) {
+                    failed.add(s.stand());
+                    continue;
+                }
                 if (crew.claims().heldByOther(ClaimKey.cell(t.cell()), self, tick)) continue;
                 if (coverHeld(crew, t.cell(), self, s, tick)) continue;
                 if (!LocalOrder.standOk(crew, work, t, s.stand(), feet)) continue;
@@ -297,28 +346,7 @@ final class Scout {
         }
         ranked.sort(Comparator.comparingDouble((Ranked r) -> -r.score()).thenComparingDouble(r -> r.walk().spot().walk())
             .thenComparing(r -> r.walk().spot().stand()));
-        Walk best = null;
-        for (Ranked r : ranked) {
-            if (look.leaves(r.walk().spot().stand())) {
-                best = r.walk();
-                break;
-            }
-            if (look.trap == null || r.score() > look.trapScore) {
-                look.trap = r.walk();
-                look.trapScore = r.score();
-            }
-        }
-        if (found.complete() && !look.marooned) {
-            List<BuildTask> missing = tasks.stream().filter(t -> !t.reachOnly() && !reached.contains(t.cell())).toList();
-            if (!missing.isEmpty() && !crew.taken(self, tick).isEmpty()) {
-                // A stand occupied by a worker is a scheduling conflict, not a reason to defer the cell for everyone.
-                WorkReach.Spots clear = crew.reach().spots(feet, missing, Set.of());
-                if (!clear.complete()) return best;
-                for (WorkReach.Spot stand : clear.spots()) for (BuildTask t : stand.covers()) reached.add(t.cell());
-            }
-            unreached(crew, tasks, reached, feet, tick, self);
-        }
-        return best;
+        return ranked;
     }
 
     /**

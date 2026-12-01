@@ -1,0 +1,85 @@
+package com.vulpine.mcb.core.sim;
+
+import com.vulpine.mcb.core.body.Action;
+import com.vulpine.mcb.core.body.Inventory;
+import com.vulpine.mcb.core.body.Pose;
+import com.vulpine.mcb.core.nav.Condition;
+import com.vulpine.mcb.core.nav.Meals;
+import com.vulpine.mcb.core.nav.NavPorts;
+import com.vulpine.mcb.core.nav.Navigator;
+import com.vulpine.mcb.core.nav.PlanBudget;
+import com.vulpine.mcb.core.nav.BodySense;
+import com.vulpine.mcb.core.sim.motor.Digger;
+import com.vulpine.mcb.core.sim.motor.MotorBody;
+import com.vulpine.mcb.core.sim.motor.SimMotors;
+import com.vulpine.mcb.core.sim.physics.Aabb;
+import com.vulpine.mcb.core.sim.physics.PlayerPhysics;
+import com.vulpine.mcb.core.world.Cell;
+
+/** Binds the real navigator to one simulated player's senses, hands and motor controls. */
+final class BodyTravel implements MotorBody, BodySense, Meals {
+    private final SimBody body;
+    private final PlayerPhysics physics;
+    private final BodyHealth health;
+    private final Digger digger;
+    private final Navigator navigator;
+    private final SimMotors motors;
+    private double pitch;
+
+    BodyTravel(SimBody body, Cell feet, BodyHealth health) {
+        this.body = body;
+        this.health = health;
+        Simulation sim = body.sim();
+        physics = new PlayerPhysics(sim.physics(), feet.x() + .5, feet.y(), feet.z() + .5);
+        digger = new Digger(physics, sim.world(), sim.terrain().blocks());
+        motors = new SimMotors(this, sim.terrain(), () -> navigator().rules().keepShut());
+        navigator = new Navigator(body.id(), new NavPorts(motors, this, sim.terrain(),
+            (x, y, z, radius) -> sim.entitiesNear(body.id(), x, y, z, radius),
+            PlanBudget.LIVE_NODES, sim.hub().claims(), sim.navEvents(body.id()), this));
+    }
+
+    Navigator navigator() { return navigator; }
+
+    @Override public PlayerPhysics physics() { return physics; }
+    @Override public double pitch() { return pitch; }
+    @Override public Condition condition() { return health.condition(physics); }
+    @Override public Inventory inventory() { return body.inventory(); }
+    @Override public boolean hasFood() { return body.food(null) != null; }
+    @Override public Action eat() { return body.startMeal(null); }
+
+    @Override
+    public Pose pose() {
+        return new Pose(physics.x(), physics.y(), physics.z(), (float) physics.yaw(), (float) pitch, physics.onGround());
+    }
+
+    void move(boolean handsBusy) {
+        var controls = motors.tick(handsBusy);
+        pitch = Math.clamp(pitch + motors.tilt(), -90, 90);
+        physics.fallBody(condition().fall());
+        physics.tick(controls);
+        health.tick(physics);
+    }
+
+    @Override
+    public boolean dig(Cell cell, String tool) {
+        if (!digger.dig(cell, tool)) return false;
+        body.removeBlock(cell, tool);
+        return true;
+    }
+
+    @Override
+    public boolean put(Cell cell, String item) {
+        return BodyOps.motorPlace(body, cell, item);
+    }
+
+    @Override
+    public void toggle(Cell door) {
+        BodyOps.toggle(body.sim().world(), door);
+    }
+
+    void pushApart(BodyTravel other) { physics.pushApart(other.physics); }
+
+    void pushedBy(Cell feet) {
+        physics.pushedBy(Aabb.at(feet.x() + .5, feet.y(), feet.z() + .5, PlayerPhysics.WIDTH, PlayerPhysics.HEIGHT));
+    }
+}

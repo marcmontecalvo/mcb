@@ -6,8 +6,8 @@ import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.build.rules.Verdict;
 import com.vulpine.mcb.core.build.rules.Zone;
-import com.vulpine.mcb.core.build.site.Fell;
-import com.vulpine.mcb.core.build.site.Tree;
+import com.vulpine.mcb.core.trees.Fell;
+import com.vulpine.mcb.core.trees.Tree;
 import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.job.ClaimTable;
 import com.vulpine.mcb.core.job.StallWatch;
@@ -31,6 +31,11 @@ import java.util.Set;
  * starts per tick. Nothing is remembered about the world: every choice reads the board and the live cells.
  */
 final class Worker {
+    /** How far from the middle of a cell (blocks) a body sees what a body in the middle sees: where a walk ends. */
+    private static final double CENTRE = 0.06;
+    /** A body this near (blocks on each axis) to where a walk left it has not moved since. */
+    private static final double STILL = 0.01;
+
     private final Crew crew;
     private final Body body;
     private final String id;
@@ -42,6 +47,10 @@ final class Worker {
     private String op;
     private BuildTask task;
     private Scout.Walk walk;
+    /** Where the last walk to a stand ended: as near the middle of its cell as it gets. */
+    private Pose arrived;
+    /** The stand it walked to last and what for, until something else is begun; null once looked at. */
+    private Scout.Walk reached;
     /** The walk was cancelled by this worker because nothing it was for is left to do: not a failure. */
     private boolean abandoned;
     private long startTick;
@@ -220,10 +229,11 @@ final class Worker {
     }
 
     private BuildTask local(Crew.Work work, List<BuildTask> tasks, Cell feet, long tick) {
-        BuildTask here = LocalOrder.best(crew, work, tasks, feet, body.inventory(), last, lastItem, tick);
+        Pose at = body.pose();
+        BuildTask here = LocalOrder.best(crew, work, tasks, at, body.inventory(), last, lastItem, tick);
         while (here != null && !wayOut.keeps(feet, here)) {
             crew.deferrals.avoid(here.cell(), feet, tick); // from here it would shut this body in
-            here = LocalOrder.best(crew, work, tasks, feet, body.inventory(), last, lastItem, tick);
+            here = LocalOrder.best(crew, work, tasks, at, body.inventory(), last, lastItem, tick);
         }
         return here;
     }
@@ -233,9 +243,10 @@ final class Worker {
         // Nothing left here for this body (done, out of items, or not reachable after all): the cells
         // its spot covered go back to the others now, not when the claims run out.
         releaseSpot(tick);
+        missed(open, tick);
         long generation = crew.deferrals.generation();
         Scout.Move move = Scout.next(crew, work, open, body, zone, assignment,
-            tasks -> local(work, tasks, feet, tick), tick);
+            tasks -> local(work, tasks, feet, tick), offCentre(), tick);
         switch (move) {
             case Scout.Walk w -> {
                 return walk(w, tick);
@@ -268,6 +279,29 @@ final class Worker {
                 return WorkerStats.Use.IDLE;
             }
         }
+    }
+
+    /**
+     * Nothing can be done from here: what it walked here for and does not reach is not walked here for again. A stand
+     * is judged from the middle of its cell and a walk ends some centimetres off it, which is enough to lose the one
+     * point of a face that could be clicked (a body went to and fro between such a stand and the chest).
+     */
+    private void missed(List<BuildTask> open, long tick) {
+        if (reached == null) return;
+        Cell stand = reached.spot().stand();
+        for (BuildTask t : reached.covers()) {
+            if (open.contains(t) && crew.reach().check(body.pose(), t) != null) crew.deferrals.avoid(t.cell(), stand, tick);
+        }
+        reached = null;
+    }
+
+    /** The body is in its cell but not where a walk to it would end: what a stand reaches was judged from there. */
+    private boolean offCentre() {
+        Pose p = body.pose();
+        double dx = p.x() - Math.floor(p.x()) - 0.5, dz = p.z() - Math.floor(p.z()) - 0.5;
+        if (dx * dx + dz * dz <= CENTRE * CENTRE) return false;
+        return arrived == null || Math.abs(p.x() - arrived.x()) > STILL || Math.abs(p.z() - arrived.z()) > STILL
+            || Math.abs(p.y() - arrived.y()) > STILL;
     }
 
     /** Pool tasks this worker may take: not held by another body, not protected, not set aside. */
@@ -331,6 +365,7 @@ final class Worker {
         holdZone(w.zone(), tick);
         for (BuildTask t : w.covers()) claims.claim(Scout.cover(t.cell()), id, tick);
         walk = w;
+        reached = null;
         crew.walking(id, new Crew.Walking(body.pose().cell(), w.spot().stand(), w.spot().walk()));
         task = null;
         op = StallWatch.WALK;
@@ -450,6 +485,10 @@ final class Worker {
         Cell target;
         if (op.equals(StallWatch.WALK)) {
             target = walk.spot().stand();
+            if (ok) {
+                arrived = body.pose();
+                reached = walk;
+            }
             if (!ok && abandoned) {
                 crew.claims().release(ClaimKey.stand(target), id);
             } else if (!ok) {

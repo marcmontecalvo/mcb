@@ -379,4 +379,15 @@ class BuildJobTest {
         assertTrue(rig.claims.keysOf("a", tick).isEmpty());
         assertEquals("cancelled", job.snapshot().get("stop"));
     }
+
+    @Test
+    void whatItBuildsProtectsAndScaffoldsIsTheJobsOwn() {
+        Cell kept = new Cell(9, 65, 9), prop = new Cell(1, 66, 5);
+        BuildJob job = start(row(3), BuildOptions.defaults().withProtected(Set.of(kept)), body("a", new Cell(1, 65, 2)));
+        world.set(prop, STONE);
+        job.adoptScaffolds(List.of(prop));
+        for (Cell own : List.of(new Cell(0, 65, 0), kept, prop)) assertTrue(hub.ownedByOther("g", own), own.text());
+        assertFalse(hub.ownedByOther("g", new Cell(5, 65, 5)));
+        assertFalse(hub.ownedByOther(BuildRig.JOB, kept));
+    }
 }

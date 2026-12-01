@@ -152,7 +152,7 @@ class ProgressTest {
             rig.drops.clear();
             rig.drops.add(new Drop("log", LOG, 1, 6.5, 65.9 - i * 0.04, 0.5, false));
             rig.tick();
-            assertEquals(1, bot.asked("goTo"));
+            assertEquals(0, bot.asked("goTo"));
             assertEquals("drops_falling_or_spawning", rig.metrics("bot").get("state"));
         }
         rig.drops.clear();

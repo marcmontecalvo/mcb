@@ -2,10 +2,18 @@ package com.vulpine.mcb.core.sim;
 
 import com.vulpine.mcb.core.job.Job;
 import com.vulpine.mcb.core.job.JobHub;
+import com.vulpine.mcb.core.world.Entity;
+import com.vulpine.mcb.core.nav.NavTerrain;
+import com.vulpine.mcb.core.nav.NavEvents;
+import com.vulpine.mcb.core.reach.BlockShapes;
+import com.vulpine.mcb.core.reach.BlockTable;
+import com.vulpine.mcb.core.reach.ReachWorld;
+import com.vulpine.mcb.core.sim.physics.PhysicsWorld;
+import com.vulpine.mcb.core.sim.physics.PlayerPhysics;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashSet;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -14,6 +22,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Predicate;
+import java.util.function.BiConsumer;
 
 /**
  * Owns the world, bodies, people and a {@link JobHub}, and advances them one tick at a time.
@@ -29,22 +38,33 @@ public final class Simulation {
     private final SimWorld world;
     private final SimCosts costs;
     private final SimRules rules;
+    private final NavTerrain terrain;
+    private final PhysicsWorld physics;
     private final JobHub hub = new JobHub();
     private final Map<String, SimBody> bodies = new LinkedHashMap<>();
     private final List<SimHuman> humans = new ArrayList<>();
+    private final Map<String, SimAnimal> animals = new LinkedHashMap<>();
     private final Set<String> jobIds = new LinkedHashSet<>();
     private final Metrics metrics = new Metrics();
     private long tick;
     private boolean finished;
+    private BiConsumer<String, NavigationEvent> navListener;
+
+    public record NavigationEvent(long tick, String name, Map<String, Object> fields) {}
 
     public Simulation(SimWorld world) {
-        this(world, SimCosts.measured(), BasicRules.measured());
+        this(world, SimCosts.measured(), ReachRules.measured());
     }
 
     public Simulation(SimWorld world, SimCosts costs, SimRules rules) {
         this.world = world;
         this.costs = costs;
         this.rules = rules;
+        ReachRules geometry = rules instanceof ReachRules reach ? reach : ReachRules.measured();
+        this.terrain = new Terrain(world, geometry.shapes(), geometry.blocks());
+        this.physics = new PhysicsWorld(world, terrain.shapes(), terrain.blocks());
+        world.geometry(terrain.shapes(), terrain.blocks());
+        world.living((x, y, z, radius) -> entitiesNear("", x, y, z, radius));
     }
 
     public SimWorld world() { return world; }
@@ -53,7 +73,25 @@ public final class Simulation {
 
     public SimRules rules() { return rules; }
 
+    /** A fresh reach query over the same shapes and blocks the bodies navigate. */
+    public ReachWorld reachWorld() { return new ReachWorld(world, terrain.shapes(), terrain.blocks()); }
+
+    NavTerrain terrain() { return terrain; }
+
+    PhysicsWorld physics() { return physics; }
+
     public JobHub hub() { return hub; }
+
+    public Simulation onNavigation(BiConsumer<String, NavigationEvent> listener) {
+        navListener = listener;
+        return this;
+    }
+
+    NavEvents navEvents(String id) {
+        return (name, fields) -> {
+            if (navListener != null) navListener.accept(id, new NavigationEvent(tick, name, fields));
+        };
+    }
 
     /** The last tick stepped (0 before the first step). */
     public long tick() { return tick; }
@@ -71,6 +109,7 @@ public final class Simulation {
             throw new IllegalArgumentException("cell taken: " + feet.text());
         }
         SimBody body = new SimBody(this, id, feet, SimInventory.of(SimInventory.BODY_SLOTS, items));
+        world.listen(body.travel().navigator());
         bodies.put(id, body);
         metrics.register(id);
         return body;
@@ -93,6 +132,22 @@ public final class Simulation {
 
     public List<SimHuman> humans() { return List.copyOf(humans); }
 
+    public SimAnimal addAnimal(String id, String type, Cell feet, long seed) {
+        requireNewId(id);
+        var animal = new SimAnimal(id, type, feet, seed);
+        if (!rules.standable(world, feet) || occupant(feet).isPresent()) {
+            throw new IllegalArgumentException("no standing space: " + feet.text());
+        }
+        animals.put(id, animal);
+        return animal;
+    }
+
+    public List<SimAnimal> animals() { return List.copyOf(animals.values()); }
+
+    SimAnimal animal(String id) { return animals.get(id); }
+
+    void remove(SimAnimal animal) { animals.remove(animal.id(), animal); }
+
     /** Starts the job on the hub with every body. */
     public void start(Job job) {
         start(job, bodies());
@@ -103,50 +158,61 @@ public final class Simulation {
         jobIds.add(job.id());
     }
 
-    /** Id of the body or person whose feet or head cell is {@code c} (a walking body also holds the cell it moves into). */
+    /** Id of the body or person whose bounding box intersects the cell. */
     public Optional<String> occupant(Cell c) {
         for (SimBody b : bodies.values()) if (b.holds(c)) return Optional.of(b.id());
         for (SimHuman h : humans) if (holds(h, c)) return Optional.of(h.id());
+        for (SimAnimal a : animals.values()) if (a.feet().equals(c) || a.feet().offset(0, 1, 0).equals(c)) return Optional.of(a.id());
         return Optional.empty();
     }
 
-    /** Someone other than {@code self} holds this cell. */
-    boolean heldByOther(Cell c, String self) {
-        for (SimBody b : bodies.values()) if (!b.id().equals(self) && b.holds(c)) return true;
-        for (SimHuman h : humans) if (holds(h, c)) return true;
-        return false;
+    List<Entity> entitiesNear(String self, double x, double y, double z, double radius) {
+        List<Entity> out = new ArrayList<>();
+        for (SimBody body : bodies.values()) {
+            if (body.id().equals(self)) continue;
+            var p = body.pose();
+            out.add(player(body.id(), body.id(), p.x(), p.y(), p.z()));
+        }
+        for (SimHuman human : humans) {
+            Cell c = human.feet();
+            out.add(player(human.id(), null, c.x() + .5, c.y(), c.z() + .5));
+        }
+        for (SimAnimal animal : animals.values()) out.add(animal.entity());
+        return out.stream()
+            .filter(e -> squared(e.x() - x) + squared(e.y() - y) + squared(e.z() - z) <= radius * radius)
+            .sorted(Comparator.comparing(Entity::uuid)).toList();
     }
 
-    /** A person, or a body that is not walking, other than {@code self} holds this cell: nobody will move off it soon. */
-    boolean parkedOnByOther(Cell c, String self) {
-        for (SimBody b : bodies.values()) {
-            if (!b.id().equals(self) && !"goTo".equals(b.currentOp()) && b.holds(c)) return true;
-        }
-        for (SimHuman h : humans) if (holds(h, c)) return true;
-        return false;
+    private static Entity player(String id, String body, double x, double y, double z) {
+        return new Entity(id, "minecraft:player", x, y, z, PlayerPhysics.WIDTH, PlayerPhysics.HEIGHT, body, true, true);
     }
 
-    /** Every cell someone other than {@code self} holds. */
-    Set<Cell> heldByOthers(String self) {
-        Set<Cell> held = new HashSet<>();
-        for (SimBody b : bodies.values()) if (!b.id().equals(self)) held.addAll(b.heldCells());
-        for (SimHuman h : humans) {
-            held.add(h.feet());
-            held.add(h.feet().offset(0, 1, 0));
-        }
-        return held;
-    }
+    private static double squared(double d) { return d * d; }
+
+    private record Terrain(SimWorld world, BlockShapes shapes, BlockTable blocks) implements NavTerrain {}
 
     Metrics metrics() { return metrics; }
 
     public void step() {
         tick++;
         for (SimHuman h : humans) h.tick(tick, this);
+        for (SimAnimal animal : animals.values()) animal.tick(this, tick);
         hub.tick(tick);
         for (SimBody b : bodies.values()) b.tick(tick);
+        pushBodies();
         world.smelt();
         world.settle();
+        world.tickDrops(bodies.values());
         metrics.sample(tick, bodies.values(), id -> hub.jobOf(id).isPresent());
+    }
+
+    private void pushBodies() {
+        List<SimBody> players = bodies();
+        for (int i = 0; i < players.size(); i++) {
+            BodyTravel movement = players.get(i).travel();
+            for (int j = i + 1; j < players.size(); j++) movement.pushApart(players.get(j).travel());
+            for (SimHuman human : humans) movement.pushedBy(human.feet());
+        }
     }
 
     /** Steps until {@code done} holds after a step, or {@code maxTicks} steps were taken. */
@@ -172,7 +238,7 @@ public final class Simulation {
     }
 
     private void requireNewId(String id) {
-        boolean taken = bodies.containsKey(id) || humans.stream().anyMatch(h -> h.id().equals(id));
+        boolean taken = bodies.containsKey(id) || animals.containsKey(id) || humans.stream().anyMatch(h -> h.id().equals(id));
         if (taken) throw new IllegalArgumentException("id already used: " + id);
     }
 

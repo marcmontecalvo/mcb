@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.job;
 
 import com.vulpine.mcb.core.body.Body;
+import com.vulpine.mcb.core.world.Cell;
 import java.util.Map;
 
 /**
@@ -27,4 +28,10 @@ public interface Job {
 
     /** Stop all work; the status reads CANCELLED afterwards. */
     void cancel(String why);
+
+    /**
+     * Cells that are this job's to change while it runs: what it builds, keeps or has put up for a while. Other jobs
+     * ask {@link JobHub#ownedByOther} before they take a block away.
+     */
+    default boolean owns(Cell cell) { return false; }
 }

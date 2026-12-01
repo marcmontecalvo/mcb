@@ -4,7 +4,7 @@ import com.vulpine.mcb.core.build.rules.Template;
 import com.vulpine.mcb.core.build.rules.Verdict;
 import com.vulpine.mcb.core.build.site.Site;
 import com.vulpine.mcb.core.build.testing.BuildRig;
-import com.vulpine.mcb.core.sim.BasicRules;
+import com.vulpine.mcb.core.sim.ReachRules;
 import com.vulpine.mcb.core.sim.SimCosts;
 import com.vulpine.mcb.core.sim.SimItems;
 import com.vulpine.mcb.core.sim.SimWorld;
@@ -50,8 +50,8 @@ final class ReadyReplay {
         materials.merge("minecraft:oak_slab", 1, Integer::sum);
         if (site) materials.merge("minecraft:dirt", 1000, Integer::sum); // the cuts' dirt, which the replay does not carry over
         List<Cell> chests = StageBench.stock(world, materials);
-        Simulation sim = new Simulation(world, SimCosts.measured(), BasicRules.measured());
-        BuildRig rig = new BuildRig(world, sim.hub(), sim.rules());
+        Simulation sim = new Simulation(world, SimCosts.measured(), ReachRules.measured());
+        BuildRig rig = new BuildRig(world, sim.hub());
         BuildJob job = rig.job(t, BuildOptions.defaults());
         world.listen(job.changes());
         // every chest is known from the start, and the tools count as stock too (the planner asks for some)

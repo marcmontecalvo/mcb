@@ -37,6 +37,8 @@ final class Walk {
     final NavClock clock = new NavClock();
     final Ends ends;
     final Progress progress = new Progress();
+    /** Ticks it has waited at the end of its route for the body to come to rest. */
+    int resting;
 
     Phase phase = Phase.START;
     /** A phase change asks to run the new phase in the same tick (no idle tick between plan and order). */

@@ -1,9 +1,8 @@
 // The simulator: test equipment, never copied into the mod jar (see ../README.md), so it may use
 // Gson freely to read stage files, golden worlds and its calibration resource.
 dependencies {
-    api project(':base')
-    // ReachRules answers SimRules from reach's checks; reach brings route (RouteGeometry) with it.
-    implementation project(':reach')
+    // A simulated body walks with nav's own Navigator and works with reach's own checks; both show in the public types.
+    api project(':nav')
     implementation "com.google.code.gson:gson:${rootProject.versions.gson}"
 }
 

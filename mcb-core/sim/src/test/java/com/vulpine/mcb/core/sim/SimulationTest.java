@@ -25,11 +25,12 @@ class SimulationTest {
         Simulation sim = new Simulation(w);
         assertEquals(w, sim.world());
         assertEquals(SimCosts.measured(), sim.costs());
-        assertTrue(sim.rules() instanceof BasicRules);
+        assertTrue(sim.rules() instanceof ReachRules);
         assertEquals(0, sim.tick());
         assertTrue(sim.bodies().isEmpty());
         assertTrue(sim.humans().isEmpty());
-        BasicRules rules = new BasicRules(3.0);
+        ReachRules rules = new ReachRules(com.vulpine.mcb.core.reach.ShapeTable.vanilla(),
+            com.vulpine.mcb.core.reach.BlockTable.vanilla(), 3.0);
         SimCosts slow = SimCosts.measured().withWalkSpeed(0.1);
         Simulation custom = new Simulation(w, slow, rules);
         assertEquals(slow, custom.costs());
@@ -212,7 +213,8 @@ class SimulationTest {
         T.steps(sim, 20);
         SimResult.BodyStats s = sim.result().bodies().get("a");
         assertEquals(0, s.walking() + s.acting() + s.idle());
-        assertEquals(3.0, s.walkedBlocks(), 1e-6);
+        // the three blocks, and the little it goes to and fro until it is at rest on the centre
+        assertTrue(s.walkedBlocks() >= 2.9 && s.walkedBlocks() < 3.8, "walked " + s.walkedBlocks());
     }
 
     @Test

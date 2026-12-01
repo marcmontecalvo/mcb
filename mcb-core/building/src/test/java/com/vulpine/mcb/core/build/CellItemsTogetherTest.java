@@ -37,7 +37,8 @@ class CellItemsTogetherTest {
         b.start();
         b.run(ticks);
         int n = 0;
-        for (Cell c : cells.keySet()) if (w.state(c).startsWith("minecraft:flower_pot")) n++;
+        // The sim pots the plant as the live body does; an empty pot still counts as the pot placed.
+        for (Cell c : cells.keySet()) if (w.state(c).startsWith("minecraft:flower_pot") || w.state(c).startsWith("minecraft:potted_")) n++;
         return n;
     }
 

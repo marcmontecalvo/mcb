@@ -98,6 +98,65 @@ class NavigatorWalkTest {
         assertNull(walk.outcome().spot());
     }
 
+    /** What can be reached from a stance is worked out from its centre: a walk that stops at the cell's edge stands elsewhere. */
+    @Test
+    void aStandOnWalkEndsAtTheCentreOfTheCellNotAtItsEdge() {
+        NavRig rig = flat();
+        GoToAction walk = rig.goTo(NavRig.standOn(10, 64, 0));
+        rig.run(walk, 400);
+        assertEquals(Action.Status.DONE, walk.status());
+        assertEquals(10.5, rig.pose().x(), Orders.CENTRE_RADIUS);
+        assertEquals(0.5, rig.pose().z(), Orders.CENTRE_RADIUS);
+    }
+
+    @Test
+    void aBodyOffTheCentreOfTheCellItIsToStandInStepsOntoIt() {
+        NavRig rig = flat();
+        rig.body.at(4.15, 64, 0.8);
+        GoToAction walk = rig.goTo(NavRig.standOn(4, 64, 0));
+        rig.run(walk, 100);
+        assertEquals(Action.Status.DONE, walk.status());
+        assertEquals(4.5, rig.pose().x(), Orders.CENTRE_RADIUS);
+        assertEquals(0.5, rig.pose().z(), Orders.CENTRE_RADIUS);
+        assertEquals(1, rig.motor.routes.stream().filter(RouteOrder::centerOnly).count());
+    }
+
+    /** Pushed off the centre by another body, or a floor the motor will not centre on: it stands where it was asked to. */
+    @Test
+    void aBodyThatCannotBeCentredInItsCellHasStillArrived() {
+        NavRig rig = NavRig.scripted().floor(0, 45, -3, 3, 64);
+        rig.body.at(4.15, 64, 0.8);
+        GoToAction walk = rig.goTo(NavRig.standOn(4, 64, 0));
+        rig.tick();
+        assertEquals(Action.Status.RUNNING, walk.status());
+        rig.report(MotorStatus.Kind.ROUTE, MotorStatus.State.NEEDS_REPLAN, "route_no_progress", 1, List.of(), List.of());
+        rig.tick();
+        assertEquals(Action.Status.DONE, walk.status(), walk.detail());
+    }
+
+    @Test
+    void aCentringThatPushedTheBodyOutOfItsCellIsNotAnArrival() {
+        NavRig rig = NavRig.scripted().floor(0, 45, -3, 3, 64);
+        rig.body.at(4.15, 64, 0.8);
+        GoToAction walk = rig.goTo(NavRig.standOn(4, 64, 0));
+        rig.tick();
+        rig.body.at(3.8, 64, 0.8);
+        rig.report(MotorStatus.Kind.ROUTE, MotorStatus.State.NEEDS_REPLAN, "route_no_progress", 1, List.of(), List.of());
+        rig.tick();
+        assertEquals(GoToAction.UNREACHABLE, walk.reason());
+    }
+
+    @Test
+    void aNearWalkIsCutShortAsSoonAsTheBodyIsInTheRegion() {
+        NavRig rig = flat();
+        GoToAction walk = rig.goTo(Goal.near(new Cell(10, 64, 0), 2));
+        rig.run(walk, 400);
+        assertEquals(Action.Status.DONE, walk.status());
+        NavRig.Event route = rig.named("native_route_finished").get(0);
+        assertEquals("cancelled", route.fields().get("state"));
+        assertEquals("arrived", route.fields().get("reason"));
+    }
+
     @Test
     void theNearestGoalCellIsPlannedFirst() {
         NavRig rig = flat();
@@ -239,8 +298,7 @@ class NavigatorWalkTest {
         }
         rig.body.at(8.56, 64, 0.5).onGround(true);
         tickAsTheMotor(rig);
-        assertEquals(Action.Status.DONE, walk[0].status(), walk[0].detail());
-        assertEquals(0, centrings(rig), "landed in the goal cell: nothing to centre");
+        endsCentred(rig, walk[0]);
         assertFalse(walk[0].detail().contains("route_center_not_grounded"), walk[0].detail());
         assertEquals("", walk[0].outcome().motorReason());
     }
@@ -258,8 +316,17 @@ class NavigatorWalkTest {
 
         rig.body.at(8.56, 64, 0.08).onGround(true);
         tickAsTheMotor(rig);
-        assertEquals(Action.Status.DONE, walk[0].status(), walk[0].detail());
-        assertEquals(0, centrings(rig));
+        endsCentred(rig, walk[0]);
+    }
+
+    /** On the ground in the goal cell but beside its centre: the one centring is ordered now, and ends the walk. */
+    private static void endsCentred(NavRig rig, GoToAction walk) {
+        assertEquals(1, centrings(rig), "landed: centred once");
+        rig.body.at(8.52, 64, 0.49);
+        rig.report(MotorStatus.Kind.ROUTE, MotorStatus.State.DONE, "", 1, List.of(), List.of());
+        rig.tick();
+        assertEquals(Action.Status.DONE, walk.status(), walk.detail());
+        assertEquals(1, centrings(rig));
     }
 
     @Test
@@ -411,9 +478,9 @@ class NavigatorWalkTest {
         assertEquals("reached", finished.fields().get("status"));
         assertTrue((int) finished.fields().get("length") >= 11);
         NavRig.Event route = rig.named("native_route_finished").get(0);
-        // The body was in the goal cell before the last point's centre: the window was cut short.
-        assertEquals("cancelled", route.fields().get("state"));
-        assertEquals("arrived", route.fields().get("reason"));
+        // A cell to stand in is walked to its centre, the window's last point.
+        assertEquals("done", route.fields().get("state"));
+        assertEquals("", route.fields().get("reason"));
         assertEquals(rig.motor.routes.get(0).id(), route.fields().get("route_id"));
         NavRig.Event done = rig.named("walk_finished").get(0);
         assertEquals(true, done.fields().get("ok"));

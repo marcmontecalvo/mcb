@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.build.testing.BuildRig;
 import com.vulpine.mcb.core.build.testing.SimBuild;
+import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.job.JobStatus;
 import com.vulpine.mcb.core.sim.SimWorld;
 import com.vulpine.mcb.core.world.Box;
@@ -153,13 +154,13 @@ class SiteJobTest {
         b.add("b1", new Cell(5, 65, 5), KIT);
         b.start();
         b.run(job -> {
-            b.rig.claims.ofKind(Felling.TREE, b.job.now()).forEach((k, who) -> by.put(Cell.parse(k.value()), who));
+            b.rig.claims.ofKind(ClaimKey.TREE, b.job.now()).forEach((k, who) -> by.put(Cell.parse(k.value()), who));
             return false;
         }, 3000);
         assertEquals("until_site", b.job.snapshot().get("stop"), String.valueOf(b.job.snapshot()));
         assertEquals(Map.of(new Cell(-1, 65, -1), "b0", new Cell(3, 65, 3), "b1"), by);
         for (int y = 65; y <= 68; y++) assertEquals("minecraft:air", w.state(new Cell(3, y, 3)));
-        assertEquals(0, b.rig.claims.ofKind(Felling.TREE, b.job.now()).size());
+        assertEquals(0, b.rig.claims.ofKind(ClaimKey.TREE, b.job.now()).size());
     }
 
     /** The body that cannot get to a tree leaves it to one that can, log by log through the pool or whole. */

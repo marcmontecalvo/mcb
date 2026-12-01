@@ -7,9 +7,6 @@ import com.vulpine.mcb.core.build.rules.Template;
 import com.vulpine.mcb.core.item.ItemFacts;
 import com.vulpine.mcb.core.job.ClaimTable;
 import com.vulpine.mcb.core.job.JobHub;
-import com.vulpine.mcb.core.sim.BasicRules;
-import com.vulpine.mcb.core.sim.SimCosts;
-import com.vulpine.mcb.core.sim.SimRules;
 import com.vulpine.mcb.core.supply.RecipeBook;
 import com.vulpine.mcb.core.supply.SupplyLedger;
 import com.vulpine.mcb.core.world.Cell;
@@ -21,7 +18,7 @@ import java.util.function.Predicate;
 
 /**
  * Everything a build job needs from its host, wired the way the mod wires it: one claim table, one
- * supply ledger, the job hub, the vanilla block facts and {@link SimReach} over the sim's rules. The
+ * supply ledger, the job hub, the vanilla block facts and the production {@link MeteredReach reach port}. The
  * test still reports world changes to {@link BuildJob#changes()} itself (a listener on its world).
  */
 public final class BuildRig {
@@ -32,24 +29,21 @@ public final class BuildRig {
     /** The hub's table: the one every job of the host claims in. */
     public final ClaimTable claims;
     public final SupplyLedger ledger;
-    public final SimReach reach;
+    public final MeteredReach reach;
     public final BuildContext ctx;
 
     public BuildRig(WorldView world, JobHub hub) {
-        this(world, hub, BasicRules.measured());
+        this(world, hub, c -> false);
     }
 
-    public BuildRig(WorldView world, JobHub hub, SimRules rules) {
-        this(world, hub, rules, c -> false);
-    }
-
-    public BuildRig(WorldView world, JobHub hub, SimRules rules, Predicate<Cell> occupied) {
+    /** {@code occupied}: some entity stands in the cell. */
+    public BuildRig(WorldView world, JobHub hub, Predicate<Cell> occupied) {
         this.world = world;
         this.hub = hub;
         this.claims = hub.claims();
         // no crafting-station spot: the build tests carry what they place
         this.ledger = new SupplyLedger(JOB, claims, world, ItemFacts.vanilla(), RecipeBook.vanilla(), (c, f, t) -> Optional.empty());
-        this.reach = new SimReach(world, rules, SimCosts.measured());
+        this.reach = new MeteredReach(world);
         this.ctx = new BuildContext(world, Facts.vanilla(), hub, ledger, reach, occupied);
     }
 

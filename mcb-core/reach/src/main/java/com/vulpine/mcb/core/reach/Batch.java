@@ -42,9 +42,29 @@ public final class Batch {
      */
     public List<SpotWork> plan(Cell from, Collection<Work> pending, Set<Cell> occupied, Set<Cell> claimed,
                                int maxDrop, int limit) {
+        return plan(from, pending, List.of(), occupied, claimed, maxDrop, limit).spots();
+    }
+
+    /**
+     * @param spots  best first
+     * @param unseen some stand for the work left may be walkable, but the search for the walk ended before it was known
+     */
+    public record Plan(List<SpotWork> spots, boolean unseen) {
+        public Plan {
+            spots = List.copyOf(spots);
+        }
+    }
+
+    /**
+     * The same for work some of which only comes along: every spot does some of {@code pending}, and the
+     * {@code riders} it reaches too count half. No spot is planned for riders alone.
+     */
+    public Plan plan(Cell from, Collection<Work> pending, Collection<Work> riders, Set<Cell> occupied,
+                               Set<Cell> claimed, int maxDrop, int limit) {
+        var along = new ArrayList<>(riders);
         var remaining = new ArrayList<>(pending);
         var out = new ArrayList<SpotWork>();
-        if (limit <= 0 || remaining.isEmpty()) return out;
+        boolean unseen = false;
         // Later spots are planned on the world with the earlier spots' work done: a bridge cell is held
         // only by the one before it, and a placed block can take a stand or a walk away.
         ReachWorld done = world;
@@ -57,18 +77,30 @@ public final class Batch {
             }
             WalkFlood flood = now.flood(from, maxDrop);
             Option best = null;
+            var options = new ArrayList<Option>();
             for (Cell stand : candidates) {
-                List<Work> works = doable(done, ReachCheck.eyeAt(stand), stand, remaining);
-                if (works.isEmpty()) continue;
-                var option = new Option(stand, works, flood.cost(stand), Stands.cleanFeet(done, stand), claimed.contains(stand));
+                var asked = new ArrayList<>(remaining);
+                asked.addAll(along);
+                List<Work> works = doable(done, ReachCheck.eyeAt(stand), stand, asked);
+                int wanted = 0;
+                for (Work w : works) if (remaining.contains(w)) wanted++;
+                if (wanted == 0) continue;
+                var option = new Option(stand, works, wanted + works.size(), flood.cost(stand), Stands.cleanFeet(done, stand), claimed.contains(stand));
+                options.add(option);
                 if (best == null || ORDER.compare(option, best) < 0) best = option;
             }
             if (best == null) break;
+            if (best.walk() < 0 && flood.limited()) {
+                WalkBack back = WalkBack.meet(done, flood, options.stream().map(Option::stand).toList(), maxDrop, WalkFlood.LIMIT);
+                unseen |= back.limited();
+                for (Option o : options) if (o.stand().equals(back.stand())) best = o.walked(back.cost());
+            }
             out.add(new SpotWork(spot(done, best), best.works()));
             remaining.removeAll(best.works());
+            along.removeAll(best.works());
             for (Work w : best.works()) done = apply(done, w);
         }
-        return out;
+        return new Plan(out, unseen);
     }
 
     /** The greedy fixed point behind {@link #from}, for any eye (a sound spot repeats it from the off-centre ones). */
@@ -107,8 +139,12 @@ public final class Batch {
         return new Spot(o.stand(), o.walk(), sound, 0, o.claimed());
     }
 
-    /** A stand with the works it does and what ranks it. */
-    private record Option(Cell stand, List<Work> works, int walk, boolean clean, boolean claimed) {}
+    /** A stand with the works it does and what ranks it: {@code value} counts a work twice, a rider once. */
+    private record Option(Cell stand, List<Work> works, int value, int walk, boolean clean, boolean claimed) {
+        Option walked(int cost) {
+            return new Option(stand, works, value, cost, clean, claimed);
+        }
+    }
 
     /**
      * Walkable first, clean feet, unclaimed, then most work per step walked (compared by cross
@@ -121,8 +157,8 @@ public final class Batch {
         if (c != 0) return c;
         c = Boolean.compare(a.claimed(), b.claimed());
         if (c != 0) return c;
-        long left = (long) a.works().size() * (1 + Math.max(b.walk(), 0));
-        long right = (long) b.works().size() * (1 + Math.max(a.walk(), 0));
+        long left = (long) a.value() * (1 + Math.max(b.walk(), 0));
+        long right = (long) b.value() * (1 + Math.max(a.walk(), 0));
         c = Long.compare(right, left);
         if (c != 0) return c;
         c = Integer.compare(a.walk(), b.walk());

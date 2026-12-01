@@ -19,9 +19,23 @@ final class Arrival {
     /** A floating body's feet bob this far under its surface stance (RouteMotor's last-point swim tolerance). */
     private static final double SURFACE_BOB = 0.25;
 
+    /** Slower than this along the ground, a body is as good as at rest: it slides on by a centimetre or two. */
+    private static final double REST_SPEED = 0.01;
+
+    /** Still sliding: where it is now is not where it will stand. */
+    static boolean moving(Condition body) {
+        return Math.hypot(body.vx(), body.vz()) > REST_SPEED;
+    }
+
     /** The cell the feet are in. */
     static Cell feet(Pose pose) {
         return new Cell((int) Math.floor(pose.x()), (int) Math.floor(pose.y() + FEET_EPSILON), (int) Math.floor(pose.z()));
+    }
+
+    /** Horizontal distance from the centre of the cell the feet are in. */
+    static double offCentre(Pose pose) {
+        Cell c = feet(pose);
+        return Math.hypot(pose.x() - c.x() - 0.5, pose.z() - c.z() - 0.5);
     }
 
     /**

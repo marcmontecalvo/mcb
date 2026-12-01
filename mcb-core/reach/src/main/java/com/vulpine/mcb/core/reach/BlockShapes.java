@@ -10,8 +10,9 @@ import java.util.List;
  * table-backed version for tests and the simulator.
  *
  * <p>States are canonical blockstate strings. Context-dependent shapes follow the empty context:
- * scaffolding has no collision (a body beside or inside it walks through) and its outline is the
- * top and legs; reach adds the held-scaffolding and standing-above cases itself.
+ * scaffolding collides as its top and legs (the shape for a body above it; a body beside or inside
+ * it still walks through, so callers exempt it) and its outline is the same plus the bottom plate;
+ * reach adds the held-scaffolding case itself.
  */
 public interface BlockShapes {
     /** The collision boxes (empty for air, fluids, plants, torches, signs). */

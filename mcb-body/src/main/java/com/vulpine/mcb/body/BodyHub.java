@@ -6,7 +6,6 @@ import com.google.gson.JsonParser;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import com.vulpine.mcb.core.gather.GatherJob;
-import com.vulpine.mcb.core.gather.TreeFelling;
 import com.vulpine.mcb.core.item.GamePack;
 import com.vulpine.mcb.core.job.JobHub;
 import com.vulpine.mcb.core.reach.ReachWorld;
@@ -85,7 +84,7 @@ public final class BodyHub implements AutoCloseable {
         jobHub.register(com.vulpine.mcb.core.build.BuildJob.KIND, new BuildJobs(() -> KnowledgeDump.blockTable(server)));
         // Walks is built first: the gather job reads its block table for reach checks.
         jobHub.register(GatherJob.KIND, GatherJob.factory(GamePack.vanilla(),
-                world -> new ReachWorld(world, LiveShapes.INSTANCE, walks.table()), TreeFelling.SINGLE_LOG));
+                world -> new ReachWorld(world, LiveShapes.INSTANCE, walks.table())));
         this.jobs = new ServerJobs(launchId, jobHub, this::jobBody, new LiveWorlds(server, this::bodyIdOf),
                 (type, data) -> emitShared(type, "fabric_start", data));
         this.blank = new BodyRuntime(server, this);

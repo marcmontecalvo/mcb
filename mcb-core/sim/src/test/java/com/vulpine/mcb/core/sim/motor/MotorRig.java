@@ -1,0 +1,143 @@
+package com.vulpine.mcb.core.sim.motor;
+
+import com.vulpine.mcb.body.FallDamage;
+import com.vulpine.mcb.core.body.Inventory;
+import com.vulpine.mcb.core.body.Vitals;
+import com.vulpine.mcb.core.nav.Condition;
+import com.vulpine.mcb.core.nav.MotorStatus;
+import com.vulpine.mcb.core.nav.MovePolicy;
+import com.vulpine.mcb.core.nav.NavTerrain;
+import com.vulpine.mcb.core.nav.RouteOrder;
+import com.vulpine.mcb.core.nav.Spot;
+import com.vulpine.mcb.core.nav.StepOrder;
+import com.vulpine.mcb.core.nav.StepRules;
+import com.vulpine.mcb.core.reach.BlockShapes;
+import com.vulpine.mcb.core.reach.BlockTable;
+import com.vulpine.mcb.core.reach.ShapeTable;
+import com.vulpine.mcb.core.sim.physics.Controls;
+import com.vulpine.mcb.core.sim.physics.PhysicsWorld;
+import com.vulpine.mcb.core.sim.physics.PlayerPhysics;
+import com.vulpine.mcb.core.world.BlockState;
+import com.vulpine.mcb.core.world.Box;
+import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.MemoryWorld;
+import com.vulpine.mcb.core.world.WorldView;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+
+/** One player on motors in a small world, with the least a body needs to have hands. */
+final class MotorRig implements MotorBody, NavTerrain {
+    static final MovePolicy MOVES = new MovePolicy(true, true, true, 3, 2, true, true);
+    static final Set<String> PROTECTED = Set.of("minecraft:gold_block");
+    static final StepRules RULES = new StepRules(true, true, true, true, 8, 40, 0, 3, 160, List.of("minecraft:cobblestone"),
+        PROTECTED, Set.of(new Cell(50, 64, 50)));
+
+    final MemoryWorld world = new MemoryWorld();
+    final Map<String, Integer> items = new TreeMap<>();
+    final PlayerPhysics player;
+    final SimMotors motors;
+    Set<Cell> keepShut = Set.of();
+    private final Digger digger;
+    private double pitch;
+    int food = 20;
+    FallDamage.Body fall = FallDamage.Body.HEALTHY;
+
+    MotorRig() {
+        player = new PlayerPhysics(new PhysicsWorld(world, shapes(), blocks()), .5, 64, .5);
+        player.yaw(-90); // along +x
+        digger = new Digger(player, world, blocks());
+        motors = new SimMotors(this, this, () -> keepShut);
+    }
+
+    MotorRig floor(int x0, int x1) {
+        world.fill(new Box(new Cell(x0, 60, -4), new Cell(x1, 63, 4)), "minecraft:stone");
+        return this;
+    }
+
+    MotorRig block(int x, int y, int z, String state) {
+        world.set(new Cell(x, y, z), state);
+        return this;
+    }
+
+    MotorRig give(String item, int n) {
+        items.merge(item, n, Integer::sum);
+        return this;
+    }
+
+    MotorRig settle() {
+        for (int i = 0; i < 2; i++) player.tick(Controls.STOP);
+        return this;
+    }
+
+    /** Runs until the order ends, at most this many ticks. */
+    MotorStatus run(int most) {
+        for (int i = 0; i < most && motors.active(); i++) tick();
+        return motors.status();
+    }
+
+    void tick() {
+        Controls held = motors.tick(false);
+        pitch = Math.clamp(pitch + motors.tilt(), -90, 90);
+        player.tick(held);
+    }
+
+    static RouteOrder route(Spot... points) {
+        return new RouteOrder("r", List.of(points), MOVES, false, .2, Set.of());
+    }
+
+    static StepOrder step(String kind, Spot source, Spot target, List<Cell> breaks, List<Cell> places) {
+        return step(kind, source, target, breaks, places, List.of(), kind.equals("pillar") ? target : null, RULES);
+    }
+
+    static StepOrder step(String kind, Spot source, Spot target, List<Cell> breaks, List<Cell> places, List<Cell> scaffold,
+                          Spot exit, StepRules rules) {
+        return new StepOrder("s", source, target, kind, breaks, places, scaffold, exit, rules, Map.of());
+    }
+
+    String state(int x, int y, int z) {
+        return world.state(new Cell(x, y, z));
+    }
+
+    @Override public PlayerPhysics physics() { return player; }
+
+    @Override public double pitch() { return pitch; }
+
+    @Override
+    public Condition condition() {
+        return new Condition(player.vx(), player.vz(), player.inWater(), player.eyeInWater(), 300, 300,
+            new Vitals(20, 20, food, 5), fall);
+    }
+
+    @Override public Inventory inventory() { return new Inventory(new HashMap<>(items), 20); }
+
+    @Override
+    public boolean dig(Cell cell, String tool) {
+        if (!digger.dig(cell, tool)) return false;
+        world.set(cell, "minecraft:air");
+        return true;
+    }
+
+    @Override
+    public boolean put(Cell cell, String item) {
+        if (items.getOrDefault(item, 0) == 0) return false;
+        items.merge(item, -1, Integer::sum);
+        world.set(cell, item.equals("minecraft:scaffolding") ? "minecraft:scaffolding[bottom=false,distance=0,waterlogged=false]" : item);
+        return true;
+    }
+
+    @Override
+    public void toggle(Cell door) {
+        String state = world.state(door);
+        boolean open = "true".equals(BlockState.property(state, "open"));
+        world.set(door, BlockState.parse(state).with("open", String.valueOf(!open)).toString());
+    }
+
+    @Override public WorldView world() { return world; }
+
+    @Override public BlockShapes shapes() { return ShapeTable.vanilla(); }
+
+    @Override public BlockTable blocks() { return BlockTable.vanilla(); }
+}

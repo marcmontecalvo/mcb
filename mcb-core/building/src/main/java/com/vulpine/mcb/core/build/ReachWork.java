@@ -22,16 +22,15 @@ import java.util.function.Predicate;
  *
  * <p>One {@link ReachWorld} per question: it caches what it reads and must not outlive the tick.
  *
- * <p>Where it differs from the simulator's {@code SimReach} (test side), on purpose:
+ * <p>What a caller must know:
  * <ul>
  * <li>{@link #spots} is a {@code Batch} plan, so each task is named by the one stand the batch gives it
  *     (best first: most work per step walked), not by every stand that reaches it. The worker has fewer
  *     alternatives when claims or pairings rule a stand out; it asks again next tick.</li>
  * <li>A wall sign or banner hangs on any "legacy solid" block (a bed, a bottom slab), a ladder or torch
- *     needs a sturdy face, a plant needs a solid block: the executor's rules, which the simulator
- *     does not know.</li>
+ *     needs a sturdy face, a plant needs a solid block: the executor's rules.</li>
  * <li>Walk costs are the flood's steps (level 1, up 2, drops up to {@link #MAX_DROP}, doors, scaffolding
- *     columns), not the simulator's path finder's blocks.</li>
+ *     columns), not blocks.</li>
  * <li>No search box around the tasks: the flood is bounded by its cell limit, and a search that hit it
  *     is {@code complete == false}.</li>
  * </ul>
@@ -80,7 +79,11 @@ public final class ReachWork implements WorkReach {
     /** Arrival as the executor sees it: the real eye, not crowding a place target. */
     @Override
     public String check(Cell feet, BuildTask task) {
-        Pose body = new Pose(feet.x() + 0.5, feet.y(), feet.z() + 0.5, 0, 0, true);
+        return check(new Pose(feet.x() + 0.5, feet.y(), feet.z() + 0.5, 0, 0, true), task);
+    }
+
+    @Override
+    public String check(Pose body, BuildTask task) {
         Verdict v = new com.vulpine.mcb.core.reach.Spots(reachWorld()).arrived(body, workOf(task).goal(), Set.of());
         return v.ok() ? null : v.reason();
     }

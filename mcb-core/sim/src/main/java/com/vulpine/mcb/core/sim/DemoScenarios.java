@@ -14,10 +14,10 @@ import java.util.function.IntFunction;
  *   <li>{@code clear-far}: three 4x2x4 dirt patches 28 blocks apart, bodies start one per
  *       patch: work divides, expect close to linear speedup (above linear for one body, which
  *       also pays for the walks between patches).</li>
- *   <li>{@code clear-queue}: a column of four dirt cells hanging in a stone mass directly above
+ *   <li>{@code clear-queue}: a column of four dirt cells hanging in a bedrock mass directly above
  *       a dead-end standing cell. Reach is a straight 4.5 blocks and the ray must cross only
  *       passable cells, so the lowest cell is seen from that one spot only (every corridor
- *       cell is blocked by the stone ceiling) and each next cell is hidden behind the one
+ *       cell is blocked by the ceiling, and nobody cuts a way through bedrock) and each next cell is hidden behind the one
  *       below it until that breaks. A second body behind the first could not help even if it
  *       stood close (line of sight ignores bodies, so a tunnel dug through dirt would let
  *       several bodies work its face; a column does not). The others fail {@code no_spot} on
@@ -27,6 +27,7 @@ import java.util.function.IntFunction;
 public final class DemoScenarios {
     private static final String DIRT = "minecraft:dirt";
     private static final String STONE = "minecraft:stone";
+    private static final String BEDROCK = "minecraft:bedrock";
     private static final String AIR = "minecraft:air";
     private static final int FLOOR_Y = 63;
     private static final Map<String, Integer> TOOLS = Map.of("minecraft:iron_shovel", 1, "minecraft:iron_pickaxe", 1);
@@ -103,7 +104,7 @@ public final class DemoScenarios {
 
     private static Simulation buildQueue(SimRules rules, int bodies) {
         SimWorld w = floor();
-        w.fill(new Box(new Cell(30, 64, 2), new Cell(40, 70, 8)), STONE);
+        w.fill(new Box(new Cell(30, 64, 2), new Cell(40, 70, 8)), BEDROCK);
         w.fill(new Box(new Cell(30, 64, 5), new Cell(37, 65, 5)), AIR);
         Box column = new Box(new Cell(37, 66, 5), new Cell(37, 69, 5));
         w.fill(column, DIRT);

@@ -13,10 +13,13 @@ import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.body.Vitals;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.item.BoxSlots;
+import com.vulpine.mcb.core.reach.ReachFixtures;
+import com.vulpine.mcb.core.reach.Spots;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.Drop;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -94,10 +97,16 @@ final class ActingBody implements Body {
     public Action goTo(Goal goal, WalkRules rules) {
         Cell named = switch (goal) {
             case Goal.Reach reach -> reach.target();
-            case Goal.ReachAny any -> any.targets().first();
+            case Goal.ReachAny any -> nearest(any);
             case Goal.Near near -> near.centre();
             case Goal.StandOn stand -> stand.cells().first();
         };
+        if (named == null) {
+            log.add("goTo nothing");
+            var over = new ActionHandle();
+            over.done("");
+            return over;
+        }
         if (unreachable.contains(named)) {
             log.add("goTo " + named.text());
             return ActionHandle.failed("unreachable", "");
@@ -123,10 +132,19 @@ final class ActingBody implements Body {
         });
     }
 
+    /** The nearest target that is still there and can be reached, else one that cannot; null when all are gone. */
+    private Cell nearest(Goal.ReachAny goal) {
+        var there = goal.targets().stream().filter(c -> !BlockState.isAir(rig.world.state(c)))
+            .sorted(Comparator.comparingLong(pose().cell()::distanceSquared)).toList();
+        return there.stream().filter(c -> !unreachable.contains(c)).findFirst()
+            .orElse(there.isEmpty() ? null : there.getFirst());
+    }
+
     @Override
     public Action breakBlock(Cell c, String tool) {
         String what = "break " + c.text();
-        if (far(c)) return refuse(what, "out_of_reach");
+        // What a break reaches is the rule gather itself asks, so the two never disagree.
+        if (new Spots(ReachFixtures.world(rig.world)).served(pose(), Goal.reachToBreak(c)).isEmpty()) return refuse(what, "out_of_reach");
         if (breakFails.containsKey(BlockState.name(rig.world.state(c)))) {
             return refuse(what, breakFails.get(BlockState.name(rig.world.state(c))));
         }
