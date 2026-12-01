@@ -15,7 +15,16 @@ import argparse
 import sys
 import time
 
-from live_common import at, call, feet_cell, finish, kit, record_crash, results_folder
+from live_common import (
+    at,
+    call,
+    feet_cell,
+    finish,
+    kit,
+    parse_state,
+    record_crash,
+    results_folder,
+)
 
 from mclab import jobs_client
 from mclab.collision_geometry import standable
@@ -43,6 +52,12 @@ IRON_KIT = [
 CHEST = (3, 0, 0)  # deliver_chest: the chest, from the start
 REACH = 4  # vision below this would leave even the reach blind
 SCAN = 16  # the blind case's widest vision; one dump of 33x97x33 cells covers it
+SHIFT = 8  # the blind case starts on the blindest ground this near the start
+AIR = {"air", "cave_air"}
+GROUND = {
+    "andesite", "clay", "coarse_dirt", "deepslate", "diorite", "dirt", "granite",
+    "grass_block", "gravel", "podzol", "sand", "sandstone", "stone", "tuff",
+}  # fmt: skip
 DROP = 5  # drop_op: of a kitted stack of 16 cobblestone
 # Seed 42424242's wood is oak (at most 37 oak logs within 40 blocks of a chunk,
 # docs/ROADMAP_HISTORY_2026-11-15.md): 64 logs makes two bodies walk for them.
@@ -181,14 +196,46 @@ def blind_radius(cells, start):
     return min(d - 1, SCAN), d
 
 
+def ground(cells):
+    """{(x, z): feet y} of the columns whose highest block can be stood on."""
+    top = {}
+    for x, y, z, state in cells:
+        block = parse_state(state)[0].removeprefix(M)
+        if block not in AIR and y >= top.get((x, z), (y, ""))[0]:
+            top[(x, z)] = (y, block)
+    return {column: y + 1 for column, (y, block) in top.items() if block in GROUND}
+
+
+def blind_start(cells, start):
+    """(feet, vision_radius, nearest ore distance) of the blindest ground by ``start``.
+
+    The seed has iron under nearly every few columns, so the case looks for the
+    ground farthest from any within SHIFT; off the middle of the dump the vision
+    also stops where the dump does. Ties keep to the start; no ground, the start."""
+    best = None
+    for (x, z), y in ground(cells).items():
+        dx, dz = abs(x - start[0]), abs(z - start[2])
+        off = max(dx, dz)
+        if off > SHIFT:
+            continue
+        vision, d = blind_radius(cells, [x, y, z])
+        if vision is not None:
+            vision = min(vision, SCAN - off)
+        rank = (-(vision or 0), off, dx + dz, x, z)
+        if best is None or rank < best[0]:
+            best = (rank, ([x, y, z], vision, d))
+    return best[1] if best else (list(start), *blind_radius(cells, start))
+
+
 # -- live driver ----------------------------------------------------------------
 
 
 def settle(bridge):
     """Wait out the kit's home move: a teleport, and the server refuses jobs and ops
-    (body_not_ready) until the body has settled. The state turns a tick later."""
+    (body_not_ready) until the body has settled. The state turns a tick later.
+    (``state`` is the lab's: ``running`` throughout.)"""
     bridge.ticks(2)
-    bridge.wait(lambda s: s["state"] == "ready", timeout=10)
+    bridge.wait(lambda s: s["body_state"] == "ready", timeout=10)
 
 
 def lay(bridge, start, place):
@@ -262,9 +309,9 @@ def run_case(name, bridge, body, memory, folder, args, started):
     try:
         kit(bridge, at=start, home=True, inventory=kit_inventory(name), food=20)
         settle(bridge)
-        body.observe()
+        # the start may be in the air (the battery's is): the scene goes where it stands
+        start = feet = feet_cell(body.observe())
         if name == "drop_op":
-            feet = feet_cell(body.observe())
             near = dropped_near(kit(bridge, nearby=8)["nearby"], "cobblestone")
             done = call(
                 bridge,
@@ -284,11 +331,15 @@ def run_case(name, bridge, body, memory, folder, args, started):
         body_ids = [bridge.body_id]
         if name == "raw_iron_blind":
             dump = jobs_client.region_dump(bridge, scan_box(start))
-            vision, d = blind_radius(dump["cells"], start)
+            start, vision, d = blind_start(dump["cells"], start)
+            evidence["start"] = start
             evidence["nearest_ore"] = d
             evidence["unloaded"] = dump.get("unloaded")
             if vision is None:
                 return False, f"iron ore {d} blocks away: choose another --start", {}
+            kit(bridge, at=start, home=True)
+            settle(bridge)
+            body.observe()
         if name == "full_inventory":
             undo = lay(bridge, start, dirt_shell())
         if name == "deliver_chest":

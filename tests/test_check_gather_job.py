@@ -272,7 +272,9 @@ class FakeBridge:
 
     def wait(self, predicate, timeout):
         assert self.ticked  # the state goes to settling a tick after the kit
-        assert not predicate({"state": "settling"}) and predicate({"state": "ready"})
+        # the lab's attempt is running throughout: only body_state shows the body's
+        assert not predicate({"state": "running", "body_state": "settling"})
+        assert predicate({"state": "running", "body_state": "ready"})
         self.settled = True
 
     def record(self, kind, payload):
@@ -280,11 +282,11 @@ class FakeBridge:
 
 
 class FakeBody:
-    def __init__(self, inventory):
-        self.inv = inventory
+    def __init__(self, inventory, y=71.0):
+        self.inv, self.y = inventory, y
 
     def observe(self):
-        return {"body": {"position": [68.5, 71.0, -63.5]}}
+        return {"body": {"position": [68.5, self.y, -63.5]}}
 
     def inventory(self):
         return dict(self.inv)
@@ -431,7 +433,74 @@ def test_the_chest_case_reads_the_chest_and_removes_it(monkeypatch):
     }
 
 
-def test_the_blind_case_refuses_a_start_with_ore_in_reach(monkeypatch):
+def test_the_scene_is_laid_where_the_body_stands(monkeypatch):
+    """The start may be in the air: the body falls, and its feet are the start."""
+    chest = [{"pos": [71, 66, -64], "contents": {"minecraft:cobblestone": 32}}]
+    server = FakeServer(
+        monkeypatch, cells=[[71, 66, -64, "minecraft:air"]], chest=chest
+    )
+    ok, detail, _ = case("deliver_chest", FakeBody({}, y=66.0))
+    assert ok, detail
+    assert server.started[0][3]["deliver"] == {"container": [71, 66, -64]}
+    assert server.kits[-1]["at"] == [68, 66, -64]
+
+
+def test_blind_start_is_the_ground_farthest_from_ore():
+    start = [0, 64, 0]
+    floor = [
+        [x, 63, z, "minecraft:grass_block"]
+        for x in range(-gj.SCAN, gj.SCAN + 1)
+        for z in range(-gj.SCAN, gj.SCAN + 1)
+    ]
+    ores = [[-2, 40, 0, "minecraft:iron_ore"], [-2, 40, 8, "minecraft:iron_ore"]]
+    assert gj.blind_start(floor + ores, start) == ([7, 64, 0], 8, 9)
+
+
+def test_blind_start_keeps_the_start_when_it_is_as_good():
+    cells = [[x, 63, 0, "minecraft:stone"] for x in range(-8, 9)]
+    assert gj.blind_start(cells, [0, 64, 0]) == ([0, 64, 0], 16, None)
+
+
+@pytest.mark.parametrize(
+    "top", ["oak_leaves[distance=1]", "water[level=0]", "short_grass", "lava[level=0]"]
+)
+def test_blind_start_stands_on_solid_ground_only(top):
+    cells = [
+        [0, 63, 0, "minecraft:stone"],
+        [1, 63, 0, "minecraft:stone"],
+        [1, 64, 0, "minecraft:air"],
+        [0, 64, 0, f"minecraft:{top}"],
+        [-2, 30, 0, "minecraft:iron_ore"],
+    ]
+    assert gj.blind_start(cells, [0, 64, 0])[0] == [1, 64, 0]
+
+
+def test_blind_start_without_ground_is_the_start():
+    ore = [[0, 30, 0, "minecraft:iron_ore"]]
+    assert gj.blind_start(ore, [0, 64, 0]) == ([0, 64, 0], None, 0)
+
+
+def test_blind_start_sees_no_farther_than_the_dump_shows():
+    """Off the middle the dump shows less on one side: ore past it is unknown."""
+    cells = [[4, 63, 0, "minecraft:stone"], [-16, 30, 0, "minecraft:iron_ore"]]
+    assert gj.blind_start(cells, [0, 64, 0]) == ([4, 64, 0], 12, 20)
+
+
+def test_the_blind_case_moves_to_ground_out_of_reach_of_ore(monkeypatch):
+    floor = [
+        [x, 70, z, "minecraft:stone"] for x in range(52, 85) for z in range(-80, -47)
+    ]
+    server = FakeServer(
+        monkeypatch, cells=[*floor, [66, 60, -64, "minecraft:iron_ore"]]
+    )
+    ok, detail, _ = case("raw_iron_blind", FakeBody({"minecraft:raw_iron": 8}))
+    assert ok, detail
+    homes = [k["at"] for k in server.kits if k.get("home")]
+    assert homes[0] == [68, 71, -64] and homes[1] == [75, 71, -64]
+    assert server.started[0][3]["vision_radius"] == 8
+
+
+def test_the_blind_case_refuses_ground_with_ore_in_reach(monkeypatch):
     server = FakeServer(monkeypatch, cells=[[70, 60, -64, "minecraft:iron_ore"]])
     ok, detail, _ = case("raw_iron_blind", FakeBody({}))
     assert not ok and "choose another --start" in detail

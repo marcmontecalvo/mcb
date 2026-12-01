@@ -9,9 +9,9 @@ fixture) onto body state.
 Body-only mode (an instance config with ``lab_mod: false`` or no ``lab_port``, e.g.
 the play server): no lab request is ever made, and the session state is the body's
 own, with a ready body shown as ``running`` (the long-lived companion session is the
-"episode"); ``body_state`` keeps the raw body state. The companion host also sets
-``budget = None`` (no request budget), calls ``trim`` from its idle loop and sets
-``cancel_check``, which every ``state()`` poll runs first.
+"episode"). ``body_state`` is the raw body state in both modes. The companion host
+also sets ``budget = None`` (no request budget), calls ``trim`` from its idle loop and
+sets ``cancel_check``, which every ``state()`` poll runs first.
 """
 
 import http.client
@@ -531,10 +531,12 @@ def merge(body: dict, lab: dict, *, policy: bool) -> dict:
 
     The lab's state wins whenever it is doing something (resetting, running, recording);
     when the lab is idle the body's own state (preparing, ready, dead) shows through.
+    ``body_state`` is the body's own either way.
     """
     value = dict(body)
     lab_state = lab.get("state", "idle")
-    value["state"] = lab_state if lab_state != "idle" else body.get("state", "idle")
+    value["body_state"] = body.get("state", "idle")
+    value["state"] = lab_state if lab_state != "idle" else value["body_state"]
     value["episode"] = lab.get("episode", {})
     observed = dict(value.get("body") or {})
     if policy:
