@@ -43,7 +43,9 @@ the vine, scaffold-course, scaffold-challenges and iron-raw cases pass. `scaffol
 pillar check-placement had left behind (fixed in `553872c`, rerun PASS). `iron-xray` (191 s
 standstill at the search cap) passes on `79bc623`. `small-house` built every block there, but the
 run failed on a 5.8 s standstill at its end: waits for the sensor in the Python build runner ran
-to their full 60 ticks. They now end when the house is seen finished.
+to their full 60 ticks. They now end when the house is seen finished. One plan over all stands of a
+goal and partial routes (see [IMPLEMENTED.md](IMPLEMENTED.md)) are newer than these runs and have
+not run live.
 
 **Migration sequence.** On main: step 2, step 5 (S3-S6; S7 pending), step 4's unit and job kind,
 step 6's unit and job kind. In worktrees: step 3 (simulator) and the navigation change for goals

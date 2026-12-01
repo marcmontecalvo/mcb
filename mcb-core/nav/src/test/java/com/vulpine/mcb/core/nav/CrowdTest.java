@@ -81,6 +81,13 @@ class CrowdTest {
     }
 
     @Test
+    void everyStandAnotherBodyClaimedIsKnownHoweverFar() {
+        claims.claim(ClaimKey.stand(new Cell(170, 64, 0)), "other", 5);
+        claims.claim(ClaimKey.stand(new Cell(1, 64, 0)), "me", 5);
+        assertEquals(Set.of(new Cell(170, 64, 0)), Crowd.claims(claims, "me", 10));
+    }
+
+    @Test
     void aBodyStandingOnAClaimedCellPaysTheLargerCost() {
         claims.claim(ClaimKey.stand(new Cell(3, 64, 2)), "other", 5);
         Crowd c = crowd(entity("minecraft:player", 3.5, 64, 2.5));

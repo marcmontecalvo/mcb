@@ -48,12 +48,18 @@ final class Crowd {
             bodies.add(e);
             cover(e, occupied);
         }
-        Set<Cell> claimed = new TreeSet<>();
-        claims.ofKind(ClaimKey.STAND, tick).forEach((key, owner) -> {
-            Cell c = Cell.parse(key.value());
-            if (!owner.equals(bodyId) && near(c, around)) claimed.add(c);
-        });
+        Set<Cell> claimed = claims(claims, bodyId, tick);
+        claimed.removeIf(c -> !near(c, around));
         return new Crowd(List.copyOf(bodies), Set.copyOf(occupied), Set.copyOf(claimed));
+    }
+
+    /** The standing cells other bodies have claimed, however far. */
+    static Set<Cell> claims(ClaimTable claims, String bodyId, long tick) {
+        Set<Cell> theirs = new TreeSet<>();
+        claims.ofKind(ClaimKey.STAND, tick).forEach((key, owner) -> {
+            if (!owner.equals(bodyId)) theirs.add(Cell.parse(key.value()));
+        });
+        return theirs;
     }
 
     /** A claim further off than this is no obstacle to the walk's next steps. */

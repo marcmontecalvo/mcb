@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.nav;
 
 import com.vulpine.mcb.body.RouteMotor;
 import com.vulpine.mcb.body.RoutePlanner.Node;
+import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -52,7 +53,7 @@ final class Following {
                 w.to = walk.to();
             }
             case RouteFeed.Edit e -> {
-                StepOrder order = Orders.step(env.id("step"), e.edit(), w.rules, f.abilities(), w.ownFootholds());
+                StepOrder order = Orders.step(env.id("step"), e.edit(), w.rules, f.abilities(), w.kept());
                 // Remember what the cells were: the job may have to put them back.
                 Map<Cell, String> before = new LinkedHashMap<>();
                 for (Cell c : order.breaks()) before.put(c, env.ports.terrain().world().state(c));
@@ -84,9 +85,10 @@ final class Following {
         w.order(kind, id);
     }
 
-    /** The route is over. A segment is planned on from here; a complete route must also pass the arrival check. */
+    /** The route is over. A segment or partial route is planned on from here; a complete one must also pass the arrival check. */
     private void end(Walk w, Frame f) {
         if (!w.feed.reached()) {
+            if (w.feed.partial()) w.progress.walked();
             w.replan();
             return;
         }
@@ -100,12 +102,27 @@ final class Following {
         if (f.airborne() || (!f.pose.onGround() && !f.body.inWater()
                 && f.geometry.standable(new RouteMotor.Point(last.x(), last.y(), last.z())))) return;
         // The planner's node is a cell; the reach unit wants the exact spot. Centre once, then it works or it is given up.
-        if (w.centred.add(w.target())) {
+        if (w.ends.centre()) {
             RouteOrder order = Orders.centre(env.id("route"), Orders.spot(last), w.rules, f.body);
             start(w, Walk.Kind.CENTRE, order.id(), env.ports.motor().startRoute(order));
             return;
         }
-        SpotChoice.failed(env, w, f, GoToAction.UNREACHABLE);
+        drop(w, f);
+    }
+
+    /** The stand the route ended on does not work: plan again over the others. A near goal has no others. */
+    private void drop(Walk w, Frame f) {
+        if (w.goal instanceof Goal.Near) {
+            w.fail(GoToAction.UNREACHABLE);
+            return;
+        }
+        if (w.ends.drop(env)) {
+            w.clock.moved(f.tick);
+            w.clock.gained(f.tick);
+            w.cleared = false;
+        }
+        w.feed = null;
+        w.replan();
     }
 
     // Reading the motor back.
@@ -192,7 +209,7 @@ final class Following {
             return;
         }
         w.motorReason = s.reason();
-        SpotChoice.failed(env, w, f, GoToAction.UNREACHABLE);
+        drop(w, f);
     }
 
     private void step(Walk w, Frame f, MotorStatus s) {

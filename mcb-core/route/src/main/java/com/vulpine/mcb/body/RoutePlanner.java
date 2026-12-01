@@ -91,10 +91,23 @@ public final class RoutePlanner {
         if (height < 0) throw new IllegalArgumentException("region height < 0: " + height);
         this.band = height; return this;
     }
+    private Map<Node, Double> ends;
+    /** The goals that can be a stance, once the search has begun; null with a single goal or a region. */
+    private GoalSet goals;
+    /**
+     * Makes the goal any of these cells, each with the extra ticks (at least 0) that ending there costs. One search
+     * finds the cheapest of them all: it ends on the first goal it would expand, its estimate is the least over them.
+     * A goal in which no body can ever stand is none. Needs the tick costs and the Baritone search.
+     */
+    public RoutePlanner withGoals(Map<Node, Double> ends) {
+        if (ends.isEmpty()) throw new IllegalArgumentException("a goal set needs a goal");
+        for (var cost : ends.values()) if (!(cost >= 0)) throw new IllegalArgumentException("end cost < 0: " + cost);
+        this.ends = Map.copyOf(ends); return this;
+    }
     private boolean region() { return band >= 0; }
     /** The lowest and highest standing heights that can be the goal's. */
-    private double goalLow() { return goal.y - Math.max(band, 0); }
-    private double goalHigh() { return goal.y + Math.max(band, 0); }
+    private double goalLow() { return goals != null ? goals.lowY() : goal.y - Math.max(band, 0); }
+    private double goalHigh() { return goals != null ? goals.highY() : goal.y + Math.max(band, 0); }
     private static int feet(double y) { return (int) Math.floor(y + EPS); }
     /** The cell at this offset from the goal's is one of the goal's. */
     private boolean goalCell(int dx, int dy, int dz, double slack) {
@@ -227,7 +240,19 @@ public final class RoutePlanner {
         boolean noBreak = unknownPenalty == 0 && (edits == null || edits.breakCosts.isEmpty());
         var seen = new HashSet<Node>();
         var queue = new ArrayDeque<Node>();
-        for (int dx = -r; dx <= r; dx++) for (int dz = -r; dz <= r; dz++) {
+        if (goals != null) {
+            if (goals.at(start.x, feet(start.y), start.z) != null) return false;
+            for (var g : goals.all()) {
+                var heights = potentialStances(g.x(), g.z(), g.y(), g.y() + 1 - EPS);
+                if (heights == null) return false;
+                for (double h : heights) {
+                    var seed = new Node(g.x(), h, g.z());
+                    if (isStart(seed)) return false;
+                    if (seen.add(seed)) queue.add(seed);
+                }
+            }
+            if (seen.size() > FLOOD_LIMIT) return false;
+        } else for (int dx = -r; dx <= r; dx++) for (int dz = -r; dz <= r; dz++) {
             var heights = goalHeights(dx, dz);
             if (heights == null) return false;
             for (double h : heights) {
@@ -275,6 +300,7 @@ public final class RoutePlanner {
      * breakable. Water under the goal is a stance only with swimming on (surfaceNode). Headroom as headroomOk.
      */
     private boolean noGoalStance() {
+        if (goals != null) return goals.isEmpty();
         if (reach != null || !integral(goal.y)) return false;
         int r = (int) Math.ceil(radius), h = Math.max(band, 0);
         for (int dx = -r; dx <= r; dx++) for (int dz = -r; dz <= r; dz++) for (int dy = -h; dy <= h; dy++)
@@ -291,11 +317,12 @@ public final class RoutePlanner {
         // A swimmer's stance is the cell over the water (surfaceNode), so with swimming on, water under the
         // goal is a stance (wading-trapped plant_water goal, run 20261119T201738668398Z: unreachable, 0 nodes).
         if (swim && (surfaceNode(node) || (plannerSwim && flowingSurface(node)))) return true;
-        // A region's stances are cells, so a top part way up the cell (a slab, a carpet) counts too.
-        for (int cy = gy - 2; cy <= (region() ? gy : gy - 1); cy++)
+        // The stances of a region or a goal set are cells, so a top part way up the cell (a slab, a carpet) counts too.
+        boolean cells = region() || ends != null;
+        for (int cy = gy - 2; cy <= (cells ? gy : gy - 1); cy++)
             for (var box : boxes(cell(x, cy, z))) {
                 double top = cy + at(box, 4);
-                if ((region() ? feet(top) == gy : Math.abs(top - gy) < EPS) && at(box, 0) < .8 - EPS && at(box, 3) > .2 + EPS
+                if ((cells ? feet(top) == gy : Math.abs(top - gy) < EPS) && at(box, 0) < .8 - EPS && at(box, 3) > .2 + EPS
                         && at(box, 2) < .8 - EPS && at(box, 5) > .2 + EPS && headroomOk(x, z, cy, top)) return true;
             }
         boolean canPlace = edits != null && (edits.allowPlace || edits.allowPillar || edits.allowBridge);
@@ -350,10 +377,13 @@ public final class RoutePlanner {
             // A body hanging in a ladder/scaffold column is at a valid start whatever its fractional y.
             if (climb && !integral(start.y) && climbable(cell(start.x, (int) Math.floor(start.y), start.z)))
                 start = new Node(start.x, Math.floor(start.y), start.z);
+            if (ends != null) {
+                if (!ticks || !baritoneSearch || reach != null || region()) throw new IllegalStateException("a goal set needs tick costs and the Baritone search, and no other goal");
+                goals = new GoalSet(ends, k -> stanceCosts.getOrDefault(k, 0.0), n -> mayStand(n.x, (int) n.y, n.z));
+            }
             if (!stance(start) && !(climb && climbOnly(start)) && !canRecoverStart() && !submerged(start))
                 return terminal = new Result("unreachable", List.of(), 0, 0, List.of());
-            if (provablyUnreachable()) return terminal = new Result("unreachable", List.of(), 0, 0, List.of());
-            if (noGoalStance()) return terminal = new Result("unreachable", List.of(), 0, 0, List.of());
+            if (goals != null && goals.isEmpty() || provablyUnreachable() || noGoalStance()) return terminal = new Result("unreachable", List.of(), 0, 0, List.of());
             best = start;
             costs.put(start, 0.0); nodes.add(start);
             frontier.add(new double[]{heuristic(start), 0, 0, 0});
@@ -368,6 +398,7 @@ public final class RoutePlanner {
             if (cost != costs.get(node)) continue;
             if (entry[3] == 1)  // the cheapest way on runs through unknown space
                 return terminal = trim(result("segment", node, cost));
+            if (entry[3] == 2) return terminal = reached(node, cost);
             expanded++;
             // Later edges from a node see the edits of the edge that reached it (or a dropped
             // scaffolding column while descending straight through it).
@@ -379,7 +410,10 @@ public final class RoutePlanner {
                 double value = estimate + cost / COEFFICIENTS[i];
                 if (value < coefValue[i]) { coefValue[i] = value; coefBest[i] = node; }
             }
-            if (distance(node) == 0) return terminal = result("reached", node, cost);
+            var here = goalAt(node);
+            if (here == null ? goals == null && distance(node) == 0 : here.end() == 0) return terminal = reached(node, cost);
+            // A dear end waits its turn: the way to a cheaper one may lead through it.
+            if (here != null) frontier.add(new double[]{cost + here.end(), cost, index, 2});
             if (unknownPenalty > 0 && !node.equals(start) && frontierNode(node)) {
                 double total = cost + exitRemainder(node);
                 frontier.add(new double[]{total, cost, index, 1});
@@ -418,6 +452,66 @@ public final class RoutePlanner {
         return terminal = trim(result(frontier.isEmpty() ? "unreachable" : "incomplete", end, costs.get(end)));
     }
 
+    private GoalSet.Goal goalAt(Node node) { return goals == null ? null : goals.at(node.x, feet(node.y), node.z); }
+    private Result reached(Node node, double cost) {
+        var here = goalAt(node);
+        return result("reached", node, here == null ? cost : cost + here.end());
+    }
+
+    /** The least a partial route must bring, in ticks of the estimate, to be worth walking (Baritone's MIN_DIST_PATH). */
+    public static final double PARTIAL_GAIN = MIN_DIST_PATH * COST_HEURISTIC;
+
+    /**
+     * The way to the nearest place a search cut short found: the route there, the estimate from the start and from its
+     * end, and the goal (of a set, the nearest to that end) the estimate is to. byLine: the terrain between was too much
+     * to price, so both estimates are the line's alone, which no estimate of the terrain may be compared with.
+     */
+    public record Partial(Result result, double from, double left, Node toward, boolean byLine) { }
+
+    /**
+     * What a search that ended incomplete (out of nodes) still knows: the route to the node with the least estimate
+     * left. The estimate is the search's own, unweighted and of the place alone, so two searches for the same goal
+     * from different places measure by the same rule. Null when the search is running, or ended any other way.
+     */
+    public Partial partial() {
+        if (terminal == null || !terminal.status.equals("incomplete")) return null;
+        boolean line = digAware() && fieldFlat(start);
+        Node end = start;
+        double left = left(start, line), from = left;
+        for (var node : costs.keySet()) {
+            double there = left(node, line);
+            int c = Double.compare(there, left);
+            if (c == 0) c = Double.compare(costs.get(node), costs.get(end));
+            if (c == 0) c = Integer.compare(node.x, end.x);
+            if (c == 0) c = Double.compare(node.y, end.y);
+            if (c == 0) c = Integer.compare(node.z, end.z);
+            if (c >= 0) continue;
+            end = node;
+            left = there;
+        }
+        var result = result("incomplete", end, costs.get(end));
+        // A route whose falls add up to too much ends before the place it was cut for.
+        Node last = result.route.getLast();
+        return new Partial(result, from, left(last, line), toward(last), line);
+    }
+    private Node toward(Node node) {
+        if (goals == null) return goal;
+        var near = goals.nearest(node, (h, rise) -> COST_HEURISTIC * h + vertical(node, rise, h, false, false));
+        return new Node(near.x(), near.y(), near.z());
+    }
+    private double left(Node node, boolean line) {
+        double h = remaining(node);
+        if (line) return atGoal(node, h);
+        if (digAware()) h = Math.max(h, field(node, 0));
+        if (riseFieldAware()) h = Math.max(h, riseField(node));
+        return atGoal(node, h);
+    }
+    /** At a goal what is left is at most what ending there costs. */
+    private double atGoal(Node node, double h) {
+        var here = goalAt(node);
+        return here == null ? h : Math.min(h, here.end());
+    }
+
     /** Settings.pathCutoff*: drop the last 10% of long non-goal routes. */
     private Result trim(Result r) {
         int n = r.route.size();
@@ -431,7 +525,12 @@ public final class RoutePlanner {
     // Partial-route estimate (remaining(node, 1)): walk rate when planning
     // through unknown space, else the Baritone heuristic.
     private double closeness(Node node) {
-        return ticks ? (unknownPenalty > 0 ? horizontal(node) * WALK + vertical(node, false, false) : remaining(node)) : distance(node);
+        return ticks ? (unknownPenalty > 0 ? direct(node, WALK, false, false) : remaining(node)) : distance(node);
+    }
+    /** Straight to the goal at this many ticks a block, up or down included; to the nearest of a set, its price included. */
+    private double direct(Node node, double rate, boolean exitEstimate, boolean buried) {
+        if (goals == null) return rate * horizontal(node) + vertical(node, exitEstimate, buried);
+        return goals.least(node, (h, rise) -> rate * h + vertical(node, rise, h, exitEstimate, buried));
     }
     private double horizontal(Node node) {
         double ax = Math.abs(node.x - goal.x), az = Math.abs(node.z - goal.z);
@@ -448,11 +547,13 @@ public final class RoutePlanner {
             rise -= 1.12;
             rise = Math.copySign(Math.max(0, Math.abs(rise) - reach), rise);
         }
+        return vertical(node, rise, horizontal(node), exitEstimate, buried);
+    }
+    private double vertical(Node node, double rise, double h, boolean exitEstimate, boolean buried) {
         if (buried && rise > 0) return rise * DIG_RISE;
         double v = rise > 0 ? rise * JUMP : -rise * fallTicks(2) / 2;
         // The terrain field (digAware) prices digging down without solidBelow's column overshoot.
         if (rise < 0 && edits != null && edits.stepEdits && !digAware()) v += solidBelow(node, (int) Math.ceil(-rise));
-        double h = horizontal(node);
         if (exitEstimate && rise > h) v += (rise - h) * WALK;
         return v;
     }
@@ -471,7 +572,7 @@ public final class RoutePlanner {
     }
     /** The unknown remainder from a frontier node, at the unknown penalty (D3). */
     private double exitRemainder(Node node) {
-        double walk = ticks ? unknownPenalty * (WALK * horizontal(node) + vertical(node, true, buried(node))) : unknownPenalty * distance(node);
+        double walk = ticks ? unknownPenalty * direct(node, WALK, true, buried(node)) : unknownPenalty * distance(node);
         // Under rock the unknown is dug, not walked: never cheaper than the relaxed dig estimate (run 20261113T174328610209Z).
         if (digAware() && coveredAbove(node.x, (int) Math.floor(node.y) + 1, node.z))
             return Math.max(walk, field(node) + EDIT_STEP);
@@ -615,14 +716,15 @@ public final class RoutePlanner {
     // Baritone GoalXZ octile heuristic x COST_HEURISTIC plus GoalYLevel.
     double remaining(Node node) {
         if (!ticks) return distance(node);
-        return (baritoneSearch ? COST_HEURISTIC : SPRINT) * horizontal(node) + vertical(node, false, false);
+        return direct(node, baritoneSearch ? COST_HEURISTIC : SPRINT, false, false);
     }
     private double heuristic(Node node) {
         if (unknownPenalty > 0 && heuristicWeight == 0)
-            return ticks ? unknownPenalty * (WALK * horizontal(node) + vertical(node, false, false)) : unknownPenalty * distance(node);
+            return ticks ? unknownPenalty * direct(node, WALK, false, false) : unknownPenalty * distance(node);
         double h = remaining(node);
         if (digAware()) h = Math.max(h, field(node));
         if (riseFieldAware()) h = Math.max(h, riseFieldFor(node));
+        h = atGoal(node, h);
         return (heuristicWeight == 0 ? 1 : heuristicWeight) * h;
     }
     private double riseFieldFor(Node node) {
@@ -654,20 +756,31 @@ public final class RoutePlanner {
     private Boolean gapOn;
 
     private boolean riseAware() {
+        return riseAware(goal.x, goalLow(), goal.z);
+    }
+    private boolean riseAware(int x, double low, int z) {
         return ticks && reach == null && edits != null && (edits.allowPlace || edits.allowPillar)
-                && (goalLow() > start.y + 1 || (goalLow() > start.y + EPS && !naturalSupport(goal.x, feet(goalLow()), goal.z)));
+                && (low > start.y + 1 || (low > start.y + EPS && !naturalSupport(x, feet(low), z)));
     }
     private boolean gapAware() {
-        return ticks && reach == null && edits != null && (edits.allowPlace || edits.allowBridge) && integral(goal.y);
+        return ticks && reach == null && edits != null && (edits.allowPlace || edits.allowBridge) && (goals != null || integral(goal.y));
     }
-    private boolean dropAware() {
+    private boolean dropAware() { return dropAware(goalHigh()); }
+    private boolean dropAware(double high) {
         return ticks && reach == null && extra && edits != null && edits.allowPlace
                 && edits.scaffoldSupply >= SCAFFOLD_DROP_CRANE + 2
-                && edits.placeBudget >= SCAFFOLD_DROP_CRANE + 2 && goalHigh() < start.y - maxDrop;
+                && edits.placeBudget >= SCAFFOLD_DROP_CRANE + 2 && high < start.y - maxDrop;
     }
     private boolean riseFieldAware() {
-        if (gapOn == null) gapOn = riseAware() || dropAware() || (gapAware() && linePlaces() > 0);
+        if (gapOn == null) gapOn = goals != null ? allNeedPlaces()
+                : riseAware() || dropAware() || (gapAware() && linePlaces(goal.x, goal.z, goalLow(), goalHigh()) > 0);
         return gapOn;
+    }
+    /** One goal of a set that a walk needs no block for is one the plain estimate already serves. */
+    private boolean allNeedPlaces() {
+        for (var g : goals.all())
+            if (!riseAware(g.x(), g.y(), g.z()) && !dropAware(g.y()) && !(gapAware() && linePlaces(g.x(), g.z(), g.y(), g.y()) > 0)) return false;
+        return true;
     }
     private double riseRate() { return baritoneSearch ? COST_HEURISTIC : SPRINT; }
     private boolean naturalSupport(int x, int y, int z) {
@@ -677,13 +790,13 @@ public final class RoutePlanner {
         return !boxes(below).isEmpty() || climbable(below) || !dry(below)
                 || !boxes(feet).isEmpty() || climbable(feet) || !dry(feet);
     }
-    private int linePlaces() {
+    private int linePlaces(int gx, int gz, double low, double high) {
         // The line runs at the goal's level, in a region's band at the one nearest the start.
-        int gy = Math.clamp(feet(start.y), feet(goalLow()), feet(goalHigh())), steps = Math.max(Math.abs(goal.x - start.x), Math.abs(goal.z - start.z));
+        int gy = Math.clamp(feet(start.y), feet(low), feet(high)), steps = Math.max(Math.abs(gx - start.x), Math.abs(gz - start.z));
         int count = 0, lx = start.x, lz = start.z;
         for (int t = 1; t <= steps; t++) {
-            int x = (int) Math.round(start.x + (goal.x - start.x) * (double) t / steps);
-            int z = (int) Math.round(start.z + (goal.z - start.z) * (double) t / steps);
+            int x = (int) Math.round(start.x + (gx - start.x) * (double) t / steps);
+            int z = (int) Math.round(start.z + (gz - start.z) * (double) t / steps);
             if (x == lx && z == lz) continue;
             lx = x; lz = z;
             if (!naturalSupport(x, gy, z)) count++;
@@ -743,6 +856,13 @@ public final class RoutePlanner {
     private void riseFieldInit() {
         riseQueue = new PriorityQueue<>((a, b) -> Double.compare(a[0], b[0]));
         int sy = feet(start.y), gy = feet(goal.y), h = Math.max(band, 0);
+        if (goals != null) {
+            riseX0 = Math.min(start.x, goals.lowX()) - RISE_MARGIN_H; riseX1 = Math.max(start.x, goals.highX()) + RISE_MARGIN_H;
+            riseZ0 = Math.min(start.z, goals.lowZ()) - RISE_MARGIN_H; riseZ1 = Math.max(start.z, goals.highZ()) + RISE_MARGIN_H;
+            riseY0 = Math.min(sy, goals.lowY()) - RISE_MARGIN_V; riseY1 = Math.max(sy, goals.highY()) + RISE_MARGIN_V;
+            for (var g : goals.all()) if (risePassable(g.x(), g.y(), g.z())) riseRelax(g.x(), g.y(), g.z(), g.price(), 0);
+            return;
+        }
         riseX0 = Math.min(start.x, goal.x) - RISE_MARGIN_H; riseX1 = Math.max(start.x, goal.x) + RISE_MARGIN_H;
         riseZ0 = Math.min(start.z, goal.z) - RISE_MARGIN_H; riseZ1 = Math.max(start.z, goal.z) + RISE_MARGIN_H;
         riseY0 = Math.min(sy, gy - h) - RISE_MARGIN_V; riseY1 = Math.max(sy, gy + h) + RISE_MARGIN_V;
@@ -964,7 +1084,7 @@ public final class RoutePlanner {
     private final Map<Long, Double> fieldTentative = new HashMap<>();
     private final Map<Long, Double> enterCosts = new HashMap<>();
     private int fieldX0, fieldX1, fieldY0, fieldY1, fieldZ0, fieldZ1;
-    private double stoneStep = -1, goalBreak = -1;
+    private double stoneStep = -1;
     private final Map<Long, int[]> fieldNear = new HashMap<>();  // unsettled cell -> its nearest settled one (empty: none)
     private static final int[][] FIELD_STEPS = {{1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}, {1, 0, 1}, {1, 0, -1},
             {-1, 0, 1}, {-1, 0, -1}, {0, 1, 0}, {0, -1, 0}};
@@ -973,7 +1093,9 @@ public final class RoutePlanner {
         return edits != null && ticks && !edits.breakCosts.isEmpty();
     }
     /** Lower bound on the cost from the node to the goal through the relaxed graph (0 outside it). */
-    private double field(Node node) {
+    private double field(Node node) { return field(node, depth.getOrDefault(node, 0)); }
+    /** @param edited the edits already on the route to the node */
+    private double field(Node node, int edited) {
         if (fieldQueue == null) fieldInit();
         int ny = (int) Math.floor(node.y);
         long k = key(node.x, ny, node.z);
@@ -984,7 +1106,7 @@ public final class RoutePlanner {
         }
         if (d != null) {
             // editCost adds EDIT_CHAIN per edit already on the route: k more edits from depth dn add k*dn more.
-            return d + EDIT_CHAIN * fieldEditCount.getOrDefault(k, 0) * (double) depth.getOrDefault(node, 0);
+            return d + EDIT_CHAIN * fieldEditCount.getOrDefault(k, 0) * (double) edited;
         }
         boolean inside = node.x >= fieldX0 && node.x <= fieldX1 && node.z >= fieldZ0 && node.z <= fieldZ1
                 && ny >= fieldY0 && ny <= fieldY1;
@@ -1003,6 +1125,12 @@ public final class RoutePlanner {
         if (near.length == 0) return lineEstimate(node);
         return Math.max(lineEstimate(node), fieldDistance.get(key(near[0], near[1], near[2]))
                 - walk(node.x - near[0], node.z - near[2]) - COST_HEURISTIC * Math.abs(ny - near[1]));
+    }
+
+    /** The budget ran out before the field came this far: one value for every cell beyond, which shows no way to go. */
+    private boolean fieldFlat(Node node) {
+        field(node, 0);
+        return !fieldDistance.containsKey(key(node.x, (int) Math.floor(node.y), node.z)) && !fieldQueue.isEmpty();
     }
 
     private static double walk(int dx, int dz) {
@@ -1032,19 +1160,16 @@ public final class RoutePlanner {
     private double extraCost(int x, int y, int z) {
         return edits.extraCosts.getOrDefault(key(x, y, z), 0.0);
     }
-    private double goalBreakCost() {
-        if (goalBreak < 0) {
-            goalBreak = 0;
-            for (int dy = 0; dy <= 1; dy++) {
-                var c = baseCell(goal.x, (int) goal.y + dy, goal.z);
-                if (fullDry(c) && edits.breakCosts.containsKey(c.get("block"))) goalBreak += edits.breakCosts.get(c.get("block")) + extraCost(goal.x, (int) goal.y + dy, goal.z);
-            }
-        }
-        return goalBreak;
-    }
     private void fieldInit() {
         fieldQueue = new PriorityQueue<>((a, b) -> Double.compare(a[0], b[0]));
         int mh = FIELD_MARGIN_H, mv = FIELD_MARGIN_V;
+        if (goals != null) {
+            fieldX0 = Math.min(start.x, goals.lowX()) - mh; fieldX1 = Math.max(start.x, goals.highX()) + mh;
+            fieldZ0 = Math.min(start.z, goals.lowZ()) - mh; fieldZ1 = Math.max(start.z, goals.highZ()) + mh;
+            fieldY0 = Math.min((int) Math.floor(start.y), goals.lowY()) - mv; fieldY1 = Math.max((int) Math.floor(start.y), goals.highY()) + mv;
+            for (var g : goals.all()) fieldRelax(g.x(), g.y(), g.z(), g.price(), 0);
+            return;
+        }
         fieldX0 = Math.min(start.x, goal.x) - mh; fieldX1 = Math.max(start.x, goal.x) + mh;
         fieldZ0 = Math.min(start.z, goal.z) - mh; fieldZ1 = Math.max(start.z, goal.z) + mh;
         int sy = (int) Math.floor(start.y), gy = (int) Math.floor(goal.y);
@@ -1206,25 +1331,19 @@ public final class RoutePlanner {
         if (boxes(c).isEmpty() || !fullCube(c)) return 0;
         if (edits.protectedCells.contains(key(x, y, z))) return INF;
         Double b = edits.breakCosts.get(c.get("block"));
-        if (b == null || besideFluid(x, y, z)) return INF;
+        // No edit cuts it (CutRule), so no estimate may dig it either.
+        if (b == null || CutRule.besideFluid(this::baseCell, x, y, z)) return INF;
         return b + extraCost(x, y, z);
     }
-    /** A known fluid that would flow into the cell: no edit cuts it (cutAllowed), so no estimate may dig it either.
-     *  An unknown neighbour is left diggable here: it becomes known on the way. */
-    private boolean besideFluid(int x, int y, int z) {
-        for (var d : CUT_SIDES) {
-            var n = baseCell(x + d[0], y + d[1], z + d[2]);
-            if (n != null && floods(n, d)) return true;
-        }
-        return false;
-    }
-    /** A fluid in this neighbour would flow into the cut. One below never rises into it: the leaf over a one-deep
-     *  pool is cut to wade in under it. */
-    private static boolean floods(Map<String, Object> neighbour, int[] side) { return side[1] != -1 && !dry(neighbour); }
     /** Outside the field: straight-line walk plus the cheapest break for each known breakable solid on the line. */
     private double lineEstimate(Node node) {
+        if (goals == null) return lineEstimate(node, goal.x, Math.clamp(node.y, goalLow(), goalHigh()), goal.z, WALK * horizontal(node));
+        var to = goals.nearest(node, (h, rise) -> WALK * h);
+        return lineEstimate(node, to.x(), to.y(), to.z(), WALK * GoalSet.octile(Math.abs(node.x - to.x()), Math.abs(node.z - to.z())) + to.price());
+    }
+    private double lineEstimate(Node node, int gx, double gy, int gz, double walk) {
         double cheapest = edits.breakCosts.values().stream().mapToDouble(Double::doubleValue).min().orElse(0);
-        double dx = goal.x - node.x, dy = Math.clamp(node.y, goalLow(), goalHigh()) - node.y, dz = goal.z - node.z;
+        double dx = gx - node.x, dy = gy - node.y, dz = gz - node.z;
         int n = (int) Math.ceil(Math.max(Math.abs(dx), Math.max(Math.abs(dy), Math.abs(dz))));
         int solid = 0;
         for (int i = 1; i <= n; i++) {
@@ -1234,7 +1353,7 @@ public final class RoutePlanner {
                     (int) Math.floor(node.z + .5 + dz * i / n));
             if (fullDry(c) && edits.breakCosts.containsKey(c.get("block"))) solid++;
         }
-        return WALK * horizontal(node) + solid * cheapest;
+        return walk + solid * cheapest;
     }
     private static boolean foliage(Map<String, Object> c) {
         String b = String.valueOf(c.getOrDefault("block", ""));
@@ -1389,7 +1508,7 @@ public final class RoutePlanner {
 
     // --- swimming ---
 
-    private static boolean dry(Map<String, Object> c) { return "minecraft:empty".equals(c.getOrDefault("fluid", "minecraft:empty")); }
+    static boolean dry(Map<String, Object> c) { return "minecraft:empty".equals(c.getOrDefault("fluid", "minecraft:empty")); }
     private static boolean empty(Map<String, Object> c) {
         return c != null && dry(c) && ("minecraft:air".equals(c.get("block")) || List.of().equals(c.get("collision_boxes")));
     }
@@ -1479,7 +1598,7 @@ public final class RoutePlanner {
         }
         return true;
     }
-    private static boolean fullDry(Map<String, Object> c) { return c != null && dry(c) && fullCube(c); }
+    static boolean fullDry(Map<String, Object> c) { return c != null && dry(c) && fullCube(c); }
     private static boolean scaffolding(Map<String, Object> c) { return c != null && "minecraft:scaffolding".equals(c.get("block")); }
     /** A floor to stand or click on: a full cube, or scaffolding (it senses with no collision boxes, yet a body above it,
      *  not sneaking, stands on its top). */
@@ -1921,7 +2040,6 @@ public final class RoutePlanner {
 
     // MCB-measured edit overheads (terrain_steps constants of the same names).
     static final double EDIT_STEP = 15, PLACE = 20, STACK_PLACE = 20, BRIDGE_PLACE = 15, SOLID_PLACE = 200, EDIT_CHAIN = 10;
-    private static final int[][] CUT_SIDES = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
     private static final Set<String> FALLING = Set.of("minecraft:sand", "minecraft:red_sand", "minecraft:gravel",
             "minecraft:suspicious_sand", "minecraft:suspicious_gravel");
     private static final Map<String, Object> AIR = Map.of("block", "minecraft:air", "fluid", "minecraft:empty",
@@ -2047,19 +2165,7 @@ public final class RoutePlanner {
         }
     }
 
-    /** terrain_steps.cut_allowed: a known dry full cube with a tool, no fluid or unknown beside or above it. */
-    private boolean cutAllowed(int[] p) {
-        var c = cell(p[0], p[1], p[2]);
-        if (!fullDry(c) || edits.protectedCells.contains(key(p)) || !edits.breakCosts.containsKey(c.get("block")))
-            return false;
-        for (var d : CUT_SIDES) {
-            var n = cell(p[0] + d[0], p[1] + d[1], p[2] + d[2]);
-            if (n == null || floods(n, d)) return false;
-            // Sand and gravel beside or above are no hazard (owner ruling): the stack above is priced and dug
-            // (fallingStack); one beside stays put. Only a stack over the bot's own head is refused (overHead).
-        }
-        return true;
-    }
+    private boolean cutAllowed(int[] p) { return new CutRule(this::cell, edits).allows(p[0], p[1], p[2]); }
 
     /** Owner rule: never cut a cell in the source column above the head with sand/gravel resting on it. */
     private boolean overHead(Node source, List<int[]> cuts) {

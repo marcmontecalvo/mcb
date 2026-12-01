@@ -38,9 +38,9 @@ final class Orders {
         return new RouteOrder(id, List.of(at, at), move(rules, body), true, CENTRE_RADIUS, rules.keepShut());
     }
 
-    static StepOrder step(String id, RoutePlanner.Edit e, WalkRules rules, Abilities abilities, Set<Cell> ownFootholds) {
+    static StepOrder step(String id, RoutePlanner.Edit e, WalkRules rules, Abilities abilities, Set<Cell> kept) {
         Set<Cell> protectedCells = new HashSet<>(rules.protectedCells());
-        protectedCells.addAll(ownFootholds);
+        protectedCells.addAll(kept);
         boolean place = abilities.mayPlace();
         List<String> materials = new ArrayList<>(abilities.materials());
         if (abilities.scaffolding() > 0) materials.add(ItemIds.SCAFFOLDING);

@@ -495,4 +495,16 @@ class WalkTest {
         assertTrue(r.finished());
         assertEquals(JobStatus.DONE.name(), r.jobs().get("j"));
     }
+
+    @Test
+    void aGoalOfManyTargetsEndsWhereTheNearestOfThemIsReached() {
+        Simulation sim = T.flat();
+        sim.world().set(c(6, 1, 0), STONE);
+        sim.world().set(c(18, 1, 0), STONE);
+        SimBody b = sim.addBody("a", c(0, 1, 0));
+        Action a = b.goTo(Goal.reachToBreakAny(Set.of(c(18, 1, 0), c(6, 1, 0))));
+        T.run(sim, a, 200);
+        assertEquals(Action.Status.DONE, a.status());
+        assertTrue(b.feet().x() < 6, b.feet().text());
+    }
 }

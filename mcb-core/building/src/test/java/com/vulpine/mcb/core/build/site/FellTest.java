@@ -73,6 +73,7 @@ class FellTest {
                     case Goal.StandOn on -> body.pose(at(on.cells().first()));
                     case Goal.Reach r -> body.pose(at(r.target().y() > BASE.y() + 5
                         ? new Cell(BASE.x(), r.target().y() - 3, BASE.z()) : BASE.offset(1, 0, 0)));
+                    case Goal.ReachAny any -> throw new AssertionError("felling names its one block: " + any);
                     case Goal.Near n -> body.pose(at(BASE.offset(2, 0, 0)));
                 }
                 call.handle().done("");

@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.sim;
 
 import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.List;
@@ -193,7 +194,24 @@ final class Walk {
             }
             return out;
         }
-        Goal.Reach r = (Goal.Reach) goal;
+        if (goal instanceof Goal.ReachAny any) {
+            // A target that is gone draws nobody, unless all are: then there is nothing left to walk for.
+            boolean left = any.targets().stream().anyMatch(this::present);
+            for (Cell target : any.targets()) if (!left || present(target)) addReachCells(any.reach(target), out);
+        } else {
+            addReachCells((Goal.Reach) goal, out);
+        }
+        return out;
+    }
+
+    private boolean present(Cell target) {
+        String state = sim.world().state(target);
+        return state != null && !BlockState.isAir(state);
+    }
+
+    private void addReachCells(Goal.Reach r, SortedSet<Cell> out) {
+        SimWorld world = sim.world();
+        SimRules rules = sim.rules();
         int radius = (int) Math.ceil(Math.min(sim.costs().reach(), r.distance()));
         for (Cell c : new Box(r.target().offset(-radius, -radius, -radius), r.target().offset(radius, radius, radius))) {
             if (c.equals(r.target()) || r.avoid().contains(c)) continue;
@@ -201,7 +219,6 @@ final class Walk {
             if (!rules.standable(world, c) || rules.reach(world, c, r.target(), r.purpose(), r.distance()) != null) continue;
             if (!parked(c)) out.add(c);
         }
-        return out;
     }
 
     private boolean parked(Cell c) {

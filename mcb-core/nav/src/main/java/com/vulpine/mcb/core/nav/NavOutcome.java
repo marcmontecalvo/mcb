@@ -5,11 +5,15 @@ import com.vulpine.mcb.core.world.Cell;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.SortedSet;
 import java.util.TreeMap;
+import java.util.TreeSet;
 
 /**
  * The structured end of one walk, for callers and logs. reason is "" when it arrived (else a
- * {@link GoToAction} code). spot: the standing spot reached or last tried (null if none).
+ * {@link GoToAction} code). spot: the standing spot reached or last walked to (null if none).
+ * targets: what a reach goal's body can work from where it arrived (empty when it failed, or
+ * arrived because nothing was left to do).
  * placed: footholds this walk placed (the job cleans them up or adopts them as scaffolds);
  * broken: cells it broke with the state they had. boxedIn: the last plan died within 5
  * expansions of the start (nothing around the body is walkable). lastPlan: the last planner
@@ -19,8 +23,9 @@ import java.util.TreeMap;
  */
 public record NavOutcome(String reason, Pose end, Cell spot, long ticks, int plans, int replans, String lastPlan,
                          String motorReason, boolean boxedIn, List<Cell> placed, Map<Cell, String> broken,
-                         double damage, String noSpotWhy) {
+                         double damage, String noSpotWhy, SortedSet<Cell> targets) {
     public NavOutcome {
+        targets = Collections.unmodifiableSortedSet(new TreeSet<>(targets));
         placed = List.copyOf(placed);
         broken = Collections.unmodifiableMap(new TreeMap<>(broken));
     }
@@ -34,6 +39,7 @@ public record NavOutcome(String reason, Pose end, Cell spot, long ticks, int pla
         StringBuilder b = new StringBuilder();
         if (end != null) b.append(String.format(java.util.Locale.ROOT, "end=%.2f,%.2f,%.2f ", end.x(), end.y(), end.z()));
         if (spot != null) b.append("spot=").append(spot.text()).append(' ');
+        if (!targets.isEmpty()) b.append("targets=").append(targets.size()).append(' ');
         b.append("ticks=").append(ticks).append(" plans=").append(plans).append(" replans=").append(replans);
         if (!lastPlan.isEmpty()) b.append(" last_plan=").append(lastPlan);
         if (!motorReason.isEmpty()) b.append(" motor=").append(motorReason);
