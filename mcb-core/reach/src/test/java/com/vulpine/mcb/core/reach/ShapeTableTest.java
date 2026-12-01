@@ -270,9 +270,11 @@ class ShapeTableTest {
     }
 
     @Test
-    void scaffoldingHasOnlyAnOutline() {
+    void scaffoldingIsItsPlateAndLegsAsTheSensorSeesIt() {
+        // getCollisionShape with the empty context: isAbove answers its default (true), so SHAPE_STABLE
         var top = List.of(px(0, 14, 0, 16, 16, 16), px(0, 0, 0, 2, 16, 2), px(14, 0, 0, 16, 16, 2), px(0, 0, 14, 2, 16, 16), px(14, 0, 14, 16, 16, 16));
-        collision("minecraft:scaffolding[bottom=false,distance=0,waterlogged=false]");
+        collision("minecraft:scaffolding[bottom=false,distance=0,waterlogged=false]", top.toArray(Box3[]::new));
+        collision("minecraft:scaffolding[bottom=true,distance=5,waterlogged=false]", top.toArray(Box3[]::new));
         outline("minecraft:scaffolding[bottom=false,distance=0,waterlogged=false]", top.toArray(Box3[]::new));
         var withPlate = new java.util.ArrayList<>(top);
         withPlate.add(px(0, 0, 0, 16, 2, 16));

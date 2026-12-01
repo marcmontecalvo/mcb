@@ -19,7 +19,7 @@ import java.util.List;
 final class VanillaShapes {
     private static final Box3 CHEST = px(1, 0, 1, 15, 14, 15);
     private static final Box3 SCAFFOLD_PLATE = px(0, 0, 0, 16, 2, 16);
-    // ScaffoldingBlock.STABLE_SHAPE with the empty context: the top and four legs
+    // ScaffoldingBlock.SHAPE_STABLE: the top and four legs
     private static final List<Box3> SCAFFOLD_TOP_AND_LEGS = List.of(px(0, 14, 0, 16, 16, 16), px(0, 0, 0, 2, 16, 2),
             px(14, 0, 0, 16, 16, 2), px(0, 0, 14, 2, 16, 16), px(14, 0, 14, 16, 16, 16));
 
@@ -81,11 +81,14 @@ final class VanillaShapes {
         return new Shape(collision, List.of(px(0, 0, 0, 16, layers * 2, 16)));
     }
 
-    /** ScaffoldingBlock.getShape for a body not holding scaffolding; reach adds the held case itself. */
+    /**
+     * ScaffoldingBlock.getShape for a body not holding scaffolding (reach adds the held case itself), and its
+     * collision in the empty context, where isAbove answers true: what the sensor reports.
+     */
     private static Shape scaffolding(boolean bottom) {
         var outline = new ArrayList<>(SCAFFOLD_TOP_AND_LEGS);
         if (bottom) outline.add(SCAFFOLD_PLATE);
-        return Shape.ghost(outline);
+        return new Shape(SCAFFOLD_TOP_AND_LEGS, List.copyOf(outline));
     }
 
     private static int bites(BlockState s) {

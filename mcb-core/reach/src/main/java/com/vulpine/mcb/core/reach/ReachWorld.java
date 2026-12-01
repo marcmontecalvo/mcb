@@ -124,7 +124,7 @@ public final class ReachWorld {
     }
 
     /**
-     * Scaffolding has no collision for a body beside it, so the motor's geometry never offers the
+     * Scaffolding collides with nothing beside it, so the motor's geometry does not always offer the
      * air over a tower: that air is a stance of its own (companion_body._tower_top), with head room.
      */
     private boolean towerTop(Cell feet) {
