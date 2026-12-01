@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.PriorityQueue;
 import java.util.TreeMap;
+import java.util.function.Predicate;
 
 /**
  * Edit-free walks from a cell (Dijkstra in steps): level moves 1, a step up 2, drops up to
@@ -33,15 +34,30 @@ public final class WalkFlood {
     private final PriorityQueue<Node> heap = new PriorityQueue<>(Comparator.comparingInt(Node::cost).thenComparing(Node::cell));
     private final Map<Cell, Integer> costs;
     private final boolean limited;
+    private final Cell found;
 
-    private WalkFlood(ReachWorld world, Cell from, int maxDrop, int limit) {
+    private WalkFlood(ReachWorld world, Cell from, int maxDrop, int limit, Predicate<Cell> until) {
         this.world = world;
         this.from = from;
         this.maxDrop = maxDrop;
         cost.put(from, 0);
         heap.add(new Node(0, from));
-        while (!heap.isEmpty() && cost.size() < limit) expand(heap.poll());
+        Cell at = null;
+        while (!heap.isEmpty() && cost.size() < limit) {
+            Node top = heap.poll();
+            if (top.cost() > cost.get(top.cell())) continue; // a cheaper way here was found after this entry was queued
+            if (until.test(top.cell())) {
+                at = top.cell();
+                break;
+            }
+            expand(top);
+        }
         this.limited = !heap.isEmpty();
+        while (at == null && !heap.isEmpty()) { // the limit: the cells known but not walked on from
+            Node top = heap.poll();
+            if (top.cost() == cost.get(top.cell()) && until.test(top.cell())) at = top.cell();
+        }
+        this.found = at;
         this.costs = Collections.unmodifiableMap(new TreeMap<>(cost));
         heap.clear();
     }
@@ -51,8 +67,19 @@ public final class WalkFlood {
      * The flood stops once {@code limit} cells are known.
      */
     public static WalkFlood from(ReachWorld world, Cell from, int maxDrop, int limit) {
-        return new WalkFlood(world, from, maxDrop, limit);
+        return new WalkFlood(world, from, maxDrop, limit, c -> false);
     }
+
+    /**
+     * The walks outward from {@code from} as far as the nearest cell {@code until} accepts ({@link #found}): cells are
+     * asked about in order of cost, then in cell order, each once, and nothing beyond the first accepted is walked.
+     */
+    public static WalkFlood until(ReachWorld world, Cell from, int maxDrop, int limit, Predicate<Cell> until) {
+        return new WalkFlood(world, from, maxDrop, limit, until);
+    }
+
+    /** The cell the flood stopped at; null when none was accepted. */
+    public Cell found() { return found; }
 
     public Cell from() { return from; }
 
@@ -75,7 +102,6 @@ public final class WalkFlood {
 
     private void expand(Node top) {
         Cell at = top.cell();
-        if (top.cost() > cost.get(at)) return; // a cheaper way here was found after this entry was queued
         for (int[] step : STEPS) {
             // The first passable cell going down from one up: a body steps onto the nearest floor, not past it.
             for (int dy = 1; dy >= -maxDrop; dy--) {

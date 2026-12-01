@@ -19,18 +19,14 @@ final class WayFinder {
     private WayFinder() {}
 
     /**
-     * The feet cells from {@code from} to the cheapest cell {@code out} accepts, {@code blocked} cells
+     * The feet cells from {@code from} to the cheapest cell {@code out} accepts (of equals the lowest), {@code blocked} cells
      * read as solid; null when none can be walked to. A start that already qualifies is the whole way.
      */
     static List<Cell> find(ReachWorld world, Cell from, Set<Cell> blocked, Predicate<Cell> out, int maxDrop) {
         if (out.test(from)) return List.of(from);
         ReachWorld solid = blocked.isEmpty() ? world : world.with(solidCells(blocked));
-        WalkFlood flood = WalkFlood.from(solid, from, maxDrop, WalkFlood.LIMIT);
-        Cell goal = null;
-        for (Map.Entry<Cell, Integer> e : flood.costs().entrySet()) { // cell order, so a tie goes to the lowest cell
-            if (out.test(e.getKey()) && (goal == null || e.getValue() < flood.cost(goal))) goal = e.getKey();
-        }
-        return goal == null ? null : flood.route(goal);
+        WalkFlood flood = WalkFlood.until(solid, from, maxDrop, WalkFlood.LIMIT, out);
+        return flood.found() == null ? null : flood.route(flood.found());
     }
 
     private static Map<Cell, String> solidCells(Set<Cell> blocked) {

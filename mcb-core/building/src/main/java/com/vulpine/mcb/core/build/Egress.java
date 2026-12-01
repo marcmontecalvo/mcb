@@ -23,6 +23,8 @@ final class Egress {
     private final Box room;
     /** Cells found to have no way out: all that a walk from one of them reaches. */
     private final Set<Cell> shut = new HashSet<>();
+    /** Cells on a way out that was found. */
+    private final Set<Cell> open = new HashSet<>();
 
     Egress(Crew crew) {
         this.crew = crew;
@@ -39,7 +41,7 @@ final class Egress {
 
     /** A body with its feet in {@code from} can walk out of the site. */
     boolean out(Cell from) {
-        if (!room.contains(from)) return true;
+        if (!room.contains(from) || open.contains(from)) return true;
         if (shut.contains(from)) return false;
         Set<Cell> seen = new HashSet<>();
         seen.add(from);
@@ -48,6 +50,7 @@ final class Egress {
             return !room.contains(c);
         });
         if (way == null) shut.addAll(seen);
+        else open.addAll(way);
         return way != null;
     }
 

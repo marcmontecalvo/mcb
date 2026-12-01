@@ -72,6 +72,19 @@ class ReachWorkTest {
         assertEquals("no_line_of_sight", work.check(new Pose(1.7, 65, 0.05, 0, 0, true), behind), "behind the pillar");
     }
 
+    /** The walk stops at the nearest way out: the rest of the floor is not looked at. */
+    @Test
+    void aWayOutAsksNoFurtherThanTheNearest() {
+        List<Cell> asked = new ArrayList<>();
+        List<Cell> way = work.wayOut(FEET, Set.of(), c -> {
+            asked.add(c);
+            return c.x() >= 4;
+        });
+        assertEquals(new Cell(4, 65, 0), way.getLast());
+        assertEquals(4, way.size());
+        assertTrue(asked.size() <= 26, "the cells within three steps, the start twice: " + asked.size());
+    }
+
     @Test
     void cellSixUpIsOutOfReach() {
         world.fill(Box.of(new Cell(1, 65, 2), new Cell(1, 71, 2)), STONE);
