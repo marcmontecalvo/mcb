@@ -8,12 +8,14 @@ import com.vulpine.mcb.core.item.Recipe.Station;
 import com.vulpine.mcb.core.job.Task;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 
 /** One body's share of the job: what it does next, until its wants are had or cannot be. */
 final class GatherWorker {
@@ -54,6 +56,29 @@ final class GatherWorker {
     boolean settled() { return settled; }
     Map<String, String> lost() { return lost; }
 
+    /** What of its share is not delivered, held or not. */
+    Map<String, Integer> owed() { return deliveries.owed(); }
+
+    /** It is bringing in one of these from the world. */
+    boolean gathers(List<String> items) {
+        return (step instanceof GatherStep.Gather || step instanceof GatherStep.Hunt || step instanceof GatherStep.Shear)
+            && !Collections.disjoint(StepRules.outputs(step), items);
+    }
+
+    /** Where it is and where it is going to work. */
+    Stream<Cell> whereabouts() {
+        return Stream.concat(Stream.of(body().pose().cell()), task instanceof WorkTask work ? work.aim().stream() : Stream.empty());
+    }
+
+    /** Its share as divided among the same bodies again: what could not be had stays so. */
+    void reassign(Map<String, Integer> share) {
+        if (share.equals(deliveries.owed())) return;
+        var gone = Map.copyOf(lost);
+        assign(share);
+        lost.putAll(gone);
+        if (task instanceof WorkTask work) work.wrapUp();
+    }
+
     void assign(Map<String, Integer> share) {
         deliveries.assign(share);
         lost.clear();
@@ -65,7 +90,7 @@ final class GatherWorker {
     }
 
     GatherPlanner.Plan planFor(Map<String, Integer> wants, Inventory held) {
-        return job.planner.plan(wants, held, new GatherPlanner.Options(job.stations(), Set.of(), null, 0,
+        return job.planner.plan(wants, held, new GatherPlanner.Options(job.stations(body()), Set.of(), null, 0,
             job.request.starter(), job.request.kit()));
     }
 
@@ -134,7 +159,7 @@ final class GatherWorker {
     private boolean feed(Inventory held, List<Block> blocks, long tick) {
         if (!hunger.needsFood()) return false;
         var food = job.planner.plan(Map.of(), held,
-            new GatherPlanner.Options(job.stations(), Set.of(), null, Hunger.FOOD_POINTS, false, null));
+            new GatherPlanner.Options(job.stations(body()), Set.of(), null, Hunger.FOOD_POINTS, false, null));
         var found = new ArrayList<Block>();
         if (begin(tick, chooser.choose(food.steps(), Map.of(), tick), found)) {
             feeding = true;

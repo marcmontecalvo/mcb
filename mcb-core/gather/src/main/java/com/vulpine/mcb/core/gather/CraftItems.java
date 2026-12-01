@@ -69,7 +69,7 @@ final class CraftItems extends WorkTask {
             case RECOVER -> {
                 if (!result.ok()) fail(result.reason());
                 else {
-                    collect = new CollectDrops(ops, drops, List.of("minecraft:crafting_table"), table, tick, false, rules);
+                    collect = CollectDrops.from(ops, drops, List.of("minecraft:crafting_table"), table, tick, false, rules);
                     phase = Phase.COLLECT;
                 }
             }

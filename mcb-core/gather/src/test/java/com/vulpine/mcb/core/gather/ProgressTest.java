@@ -23,7 +23,7 @@ class ProgressTest {
     @Test
     void breakingWithoutEverGainingIsAStall() {
         bot.regrow = true;
-        rig.put(3, 64, 0, LOG).put(-3, 64, 0, LOG).start(Map.of("want", Map.of(LOG, 1))).run(6000);
+        rig.put(3, 64, 0, LOG).put(-3, 64, 0, LOG).start(Map.of("want", Map.of(LOG, 1))).run(8000);
         assertEquals("stalled", rig.stop());
         assertEquals(0, rig.hub.claims().size());
     }
@@ -35,6 +35,15 @@ class ProgressTest {
         assertEquals("stalled", rig.stop());
         assertEquals(0, rig.hub.claims().size());
         assertFalse(bot.busy());
+    }
+
+    @Test
+    void aWalkThatDigsWhereItStandsIsNotAStall() {
+        bot.planTicks = 1500;
+        bot.digTicks = 150;
+        rig.put(6, 64, 0, LOG).start(Map.of("want", Map.of(LOG, 1)));
+        assertEquals("done", rig.run(6000).stop());
+        assertEquals(Map.of(), rig.metrics("bot").get("failed"));
     }
 
     @Test
@@ -144,19 +153,21 @@ class ProgressTest {
     @Test
     void aFallingDropIsWaitedForNotWalkedTo() {
         bot.throwDrops = 3;
+        bot.falling = true;
         rig.put(3, 64, 0, LOG).start(Map.of("want", Map.of(LOG, 1)));
         rig.until(() -> !(bot.asked("break") == 0));
         rig.until(() -> !(rig.drops.isEmpty()));
-        rig.drops.clear();
+        String item = rig.drops.getFirst().uuid();
+        rig.tick();
         for (int i = 0; i < 40; i++) {
             rig.drops.clear();
-            rig.drops.add(new Drop("log", LOG, 1, 6.5, 65.9 - i * 0.04, 0.5, false));
+            rig.drops.add(new Drop(item, LOG, 1, 6.5, 65.9 - i * 0.04, 0.5, false));
             rig.tick();
-            assertEquals(0, bot.asked("goTo"));
+            assertEquals(0, bot.asked("goTo"), bot.log.toString());
             assertEquals("drops_falling_or_spawning", rig.metrics("bot").get("state"));
         }
         rig.drops.clear();
-        rig.drops.add(new Drop("log", LOG, 1, 6.5, 64, 0.5, true));
+        rig.drops.add(new Drop(item, LOG, 1, 6.5, 64, 0.5, true));
         assertEquals("done", rig.run(200).stop());
     }
 }

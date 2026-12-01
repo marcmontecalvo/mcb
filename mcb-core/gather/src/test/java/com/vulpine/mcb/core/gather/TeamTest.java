@@ -29,6 +29,30 @@ class TeamTest {
         assertEquals(32, second.count("minecraft:sand"));
     }
 
+    private void field(int rows) {
+        for (int x = 3; x < 11; x++) for (int z = -rows; z < rows; z++) rig.put(x, 64, z, "minecraft:sand");
+    }
+
+    @Test
+    void whoIsDoneTakesOverWorkOfTheOther() {
+        field(10);
+        var second = rig.body("second", 0, 2);
+        second.breakTicks = 200;
+        rig.start(Map.of("want", Map.of("minecraft:sand", 150), "starter_tools", false));
+        assertEquals("done", rig.run(12_000).stop());
+        assertTrue(bot.count("minecraft:sand") > 100, bot.count("minecraft:sand") + "+" + second.count("minecraft:sand"));
+    }
+
+    @Test
+    void whatOneCannotGetAtTheOtherDoes() {
+        field(5);
+        var second = rig.body("second", 0, 2);
+        for (int x = 3; x < 11; x++) for (int z = -5; z < 5; z++) second.unreachable.add(new Cell(x, 64, z));
+        rig.start(Map.of("want", Map.of("minecraft:sand", 70), "starter_tools", false, "explore_cap", 0));
+        assertEquals("done", rig.run(8000).stop(), rig.missing().toString());
+        assertTrue(bot.count("minecraft:sand") > 50, bot.count("minecraft:sand") + "+" + second.count("minecraft:sand"));
+    }
+
     @Test
     void aHelpersStockIsFetchedAndOthersStockIsNot() {
         var second = rig.body("second", 1, 1);

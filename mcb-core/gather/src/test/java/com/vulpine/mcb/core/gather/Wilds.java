@@ -61,6 +61,7 @@ final class Wilds {
         sim.hub().onError((job, where, error) -> { throw new AssertionError(where, error); });
         sim.hub().register(GatherJob.KIND, GatherJob.factory(pack, world -> sim.reachWorld()));
         world.listen((cell, was, now) -> {
+            if (TRACE) System.out.println("SET " + sim.tick() + " " + cell.text() + " " + was + " -> " + now);
             for (SimBody body : sim.bodies()) if (body.breaking().filter(cell::equals).isPresent()) note(body.id(), cell);
         });
     }
@@ -133,6 +134,7 @@ final class Wilds {
     void step() {
         sim.step();
         if (TRACE) sim.bodies().forEach(this::tell);
+        if (TRACE && sim.tick() % 20 == 0) sim.bodies().forEach(b -> System.out.println("POS " + sim.tick() + " " + b.id() + " " + b.pose().cell().text()));
         for (SimBody body : sim.bodies()) watch(body);
     }
 

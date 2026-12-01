@@ -33,6 +33,9 @@ final class Deliveries {
         delivered.clear();
     }
 
+    /** The share, less what was delivered of it. */
+    Map<String, Integer> owed() { return job.wants.shortage(wanted, delivered); }
+
     private boolean helps() { return job.help.helps(ops.body.id()); }
 
     /** Whether what the body gathers belongs in a chest. */
@@ -40,7 +43,7 @@ final class Deliveries {
 
     /** The share not yet delivered. */
     Map<String, Integer> remaining() {
-        if (!helps()) return job.wants.shortage(wanted, delivered);
+        if (!helps()) return owed();
         var quota = new LinkedHashMap<>(job.help.quotaOf(ops.body.id()));
         quota.values().removeIf(n -> n <= 0);
         return quota;

@@ -26,6 +26,7 @@ public final class GoToAction implements Action {
     private final Goal goal;
     private Status status = Status.RUNNING;
     private NavOutcome outcome;
+    private long advances;
 
     GoToAction(Goal goal) {
         this.goal = Objects.requireNonNull(goal, "goal");
@@ -43,6 +44,12 @@ public final class GoToAction implements Action {
 
     /** Null while RUNNING. */
     public NavOutcome outcome() { return outcome; }
+
+    @Override public long advances() { return advances; }
+
+    void advance() {
+        advances++;
+    }
 
     void settle(NavOutcome end) {
         if (status != Status.RUNNING) throw new IllegalStateException("walk already " + status);

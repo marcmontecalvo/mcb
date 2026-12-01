@@ -139,7 +139,7 @@ final class HuntAnimals extends WorkTask {
             if (report.where() != null) where = cell(report.where());
         }
         taken++;
-        collect = new CollectDrops(ops, context.drops(), List.of(item), where, tick, held() == before, rules);
+        collect = CollectDrops.from(ops, context.drops(), List.of(item), where, tick, held() == before, rules);
         phase = Phase.COLLECT;
     }
 

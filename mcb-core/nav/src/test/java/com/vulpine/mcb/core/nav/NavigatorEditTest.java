@@ -54,6 +54,7 @@ class NavigatorEditTest {
         }
         assertTrue(walk.outcome().placed().isEmpty());
         assertEquals(1, rig.count("native_step_confirmed"));
+        assertTrue(walk.advances() > 0);
         assertEquals(step.id(), rig.named("native_step_confirmed").get(0).fields().get("step_id"));
     }
 

@@ -89,6 +89,9 @@ final class StepChooser {
         }
         Block rest = resting(step, key, tick);
         if (rest != null) return rest;
+        if (step instanceof GatherStep.Gather mine && mine.itemCount() > 0 && helped(mine) >= mine.itemCount()) {
+            return new Block(step, key, Why.WAIT, "help_coming", tick + RETRY_TICKS);
+        }
         String none = search.unfindable(key);
         if (none != null) return new Block(step, key, Why.NONE, none, tick);
         if (search.missing(key)) return new Block(step, key, Why.MISSING, "searching", tick);
@@ -109,7 +112,7 @@ final class StepChooser {
         };
         if (name == null) return true;
         var station = Station.valueOf(name.toUpperCase(Locale.ROOT));
-        return station == Station.INVENTORY || job.stations().contains(station);
+        return station == Station.INVENTORY || job.stations(ops.body).contains(station);
     }
 
     private Choice start(GatherStep step, String equip, Map<String, Integer> wants, List<Block> blocks, long tick) {

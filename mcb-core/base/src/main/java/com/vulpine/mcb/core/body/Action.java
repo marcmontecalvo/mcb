@@ -22,6 +22,14 @@ public interface Action {
     String detail();
 
     /**
+     * How often a walk has got on in a way its body's place need not show: a route point reached, a block
+     * broken or placed. Only ever grows; 0 for an action that does one thing.
+     */
+    default long advances() {
+        return 0;
+    }
+
+    /**
      * For a container action, the container's contents once it settled (what the supply ledger
      * learns); empty for every other action.
      */

@@ -11,6 +11,10 @@ import java.util.Map;
 
 final class Candidates {
     static final int PATCH = 6;
+    /** A body that works further from another than this is not in its way. */
+    static final int ELBOW = 7;
+    /** How much further a body goes to work away from the others. */
+    static final int DETOUR = 12;
     private static final int[][] FACES = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
 
     private Candidates() {}
