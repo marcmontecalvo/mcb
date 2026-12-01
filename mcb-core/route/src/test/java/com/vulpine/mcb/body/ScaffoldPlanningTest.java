@@ -33,4 +33,26 @@ class ScaffoldPlanningTest {
         assertTrue(result.route().stream().allMatch(n -> n.y() == 1 && n.z() == 0),
                 () -> "level walk through the scaffold corridor: " + result.route());
     }
+
+    /** A hanging cell's bottom plate holds a body that steps off beside it, sneaking too: no fall goes through it. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void noFallGoesThroughAHangingScaffoldsPlate(boolean shapes) {
+        // A platform at stance 3; beside it a hanging cell at 3 in the column the body would fall down to stance 1.
+        var world = new TestWorld(0, 2, 0, 8, 0, 0)
+                .fill("minecraft:stone", 0, 2, 0, 0, 0, 0)
+                .fill("minecraft:stone", 0, 0, 1, 2, 0, 0);
+        var hanging = Map.<String, Object>of("block", "minecraft:scaffolding", "fluid", "minecraft:empty",
+                "collision_boxes", List.of(), "properties", Map.of("bottom", "true", "distance", "1"));
+        RouteGeometry.Reader cells = (x, y, z) -> x == 1 && y == 3 && z == 0 ? hanging : world.cell(x, y, z);
+        var start = new RoutePlanner.Node(0, 3, 0);
+        var result = new RoutePlanner(cells, start, new RoutePlanner.Node(1, 1, 0), 0, 3, true)
+                .withPolicy(true, true, shapes, true, true, 1).search(2_000);
+
+        for (int i = 1; i < result.route().size(); i++) {
+            var from = result.route().get(i - 1);
+            var to = result.route().get(i);
+            assertTrue(to.x() != 1 || to.y() >= 3 || from.y() < 3, () -> "through the plate: " + result.route());
+        }
+    }
 }
