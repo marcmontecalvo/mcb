@@ -13,6 +13,7 @@ import com.vulpine.mcb.core.world.WorldView;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -41,8 +42,8 @@ final class Scaffolder {
     static boolean plan(Crew crew, String self, BuildTask target, Inventory inv, Predicate<Cell> mine, long tick) {
         Cell pos = target.cell();
         List<Cell> nodes = nodes(crew, target);
-        List<Cell> bridge = bridge(crew, pos, nodes);
-        List<Cell> tower = bridge.size() == 1 ? List.of() : tower(crew, target, nodes);
+        List<Cell> bridge = bridge(crew, pos, nodes, tick);
+        List<Cell> tower = bridge.size() == 1 ? List.of() : tower(crew, target, nodes, tick);
         boolean useBridge = !bridge.isEmpty() && (tower.isEmpty() || bridge.size() <= tower.size());
         List<Cell> cells = useBridge ? bridge : tower;
         if (cells.isEmpty() || !obtainable(crew, inv, cells.size()) || !mine.test(cells.getFirst())) {
@@ -101,18 +102,20 @@ final class Scaffolder {
     }
 
     /** The shortest bridge to a stance in the air, off scaffolding that stands at the stance's floor level; empty if none. */
-    private static List<Cell> bridge(Crew crew, Cell pos, List<Cell> nodes) {
+    private static List<Cell> bridge(Crew crew, Cell pos, List<Cell> nodes, long tick) {
         Map<Integer, List<Cell>> byLevel = new HashMap<>();
         for (Cell s : crew.board.scaffolds().keySet()) byLevel.computeIfAbsent(s.y(), y -> new ArrayList<>()).add(s);
         if (byLevel.isEmpty()) return List.of();
         WorldView world = crew.board.world();
         BlockFacts facts = crew.board.facts();
         List<Cell> best = List.of();
+        Set<Cell> closed = new HashSet<>(crew.reserved());
+        closed.addAll(crew.deferrals.active(tick)); // a scaffold nobody could put there: not again until something changes
         int tries = 0;
         for (Cell node : nodes) {
             Cell floor = node.offset(0, -1, 0);
             if (!standingNear(byLevel.get(floor.y()), floor) || tries++ >= MAX_BRIDGE_TRIES) continue;
-            List<Cell> cells = Towers.bridgeCells(floor, world, facts, crew.reserved());
+            List<Cell> cells = Towers.bridgeCells(floor, world, facts, closed);
             if (!cells.isEmpty() && (best.isEmpty() || cells.size() < best.size())) {
                 best = cells;
                 if (best.size() == 1) break;
@@ -130,11 +133,13 @@ final class Scaffolder {
         return false;
     }
 
-    private static List<Cell> tower(Crew crew, BuildTask target, List<Cell> nodes) {
+    /** A column one of whose cells is set aside is no candidate: a tower on top of the wall has to be begun from the top of the wall. */
+    private static List<Cell> tower(Crew crew, BuildTask target, List<Cell> nodes, long tick) {
         Cell pos = target.cell();
         boolean lift = nodes.stream().anyMatch(n -> n.y() >= pos.y());
         return Towers.towerCells(pos, crew.board.world(), crew.board.facts(), crew.reserved(), true, true,
-            (foot, cells) -> crew.reach().check(foot, target) == null ? 2 : 0, lift);
+            (foot, cells) -> cells.stream().noneMatch(c -> crew.deferrals.deferred(c, tick)) && crew.reach().check(foot, target) == null ? 2 : 0,
+            lift);
     }
 
     /** The body carries, or the chests are known to hold, the scaffolding for {@code n} blocks (an unopened chest may hold it). */

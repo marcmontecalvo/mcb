@@ -8,9 +8,11 @@ import com.vulpine.mcb.core.build.testing.BuildRig;
 import com.vulpine.mcb.core.build.testing.SimBuild;
 import com.vulpine.mcb.core.job.JobStatus;
 import com.vulpine.mcb.core.sim.SimWorld;
+import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
@@ -121,6 +123,21 @@ class ScaffoldingTest {
         assertTrue(plans.settled(target, "a"), "scaffolding going up and down, or a block far off, changes nothing");
         plans.changed(new Cell(0, 70, 1), "minecraft:air", STONE);
         org.junit.jupiter.api.Assertions.assertFalse(plans.settled(target, "a"));
+    }
+
+    /** The shortest tower to the lantern is one block on top of the wall, which nobody on the ground can put there. */
+    @Test
+    void aTowerNobodyCanBeginIsPutUpElsewhere() {
+        Map<Cell, String> wall = new LinkedHashMap<>();
+        for (int y = 65; y <= 67; y++) for (int z = 0; z <= 2; z++) wall.put(new Cell(0, y, z), "minecraft:cobblestone");
+        wall.put(new Cell(0, 68, 0), "minecraft:lantern[hanging=false,waterlogged=false]");
+        SimWorld w = ground();
+        SimBuild b = new SimBuild(w, BuildRig.template(wall), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-3, 65, 0), Map.of("minecraft:cobblestone", 9, "minecraft:lantern", 1, "minecraft:scaffolding", 30));
+        b.start();
+        b.run(800);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        assertEquals("minecraft:lantern", BlockState.name(w.state(new Cell(0, 68, 0))));
     }
 
     @Test
