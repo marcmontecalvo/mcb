@@ -32,7 +32,16 @@ site phase passed in 513 s (baseline 538-570 s) on the mod before that change an
 been rerun since. Runs and the two check faults found on the way: IMPLEMENTED.md "Abilities
 on by default and health-priced descent".
 
-**Next steps, in order.**
+**Qualification update.** Before the shared-contract merge, the one-bot house passed site in
+548 s, structure in 1,096 / 1,041 / 1,086 s and details in 437 / 433 / 436 s. On
+`2b42fe4`, goto passed 23/23 and jobs passed 16/16. The full battery passed 13/18.
+Vine escape, scaffold course and scaffold challenges failed their objectives. Iron-xray
+and iron-raw achieved their objectives but exceeded the standstill threshold. Iron-raw
+also hit the search cap near its goal. See the integration worktree's
+`results/battery/qual-2b42fe4/q2/SUMMARY.md`. Requalify these cases on the rebuilt mod.
+
+**Migration sequence.** Steps 2 and 5 are on main at `2b42fe4`. The hand-dig slot fix
+is on main at `ba53f56`. Steps 3, 4 and 6 are in separate implementation worktrees.
 
 1. Finish the live requalification: rerun the one-bot site phase on the merged mod; repeat
    structure and details twice more each so the comparison with the baseline (3 runs each:

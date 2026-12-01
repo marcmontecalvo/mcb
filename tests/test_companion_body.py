@@ -461,6 +461,22 @@ def test_dig_to_walks_to_the_cell_digging_is_always_on(monkeypatch):
     assert log.goal == jobs_client.stand_on((0, -1, 0))
 
 
+def test_walk_to_exact_feet_does_not_snap_and_preserves_walk_constraints(monkeypatch):
+    b, log = walking(monkeypatch)
+    monkeypatch.setattr(b, "_stand_y", lambda *_: 76)
+    goal = (995, 82, 988)
+    b.protected_positions = ((991, 79, 988),)
+
+    assert b.walk_to_feet(goal, no_fall_damage=True)
+    assert log.goal == jobs_client.stand_on(goal)
+    assert log.policy == {
+        "protected": [[991, 79, 988]],
+        "no_fall_damage": True,
+    }
+    assert b.walk_to_feet(goal)
+    assert log.policy == {"protected": [[991, 79, 988]]}
+
+
 def test_a_walk_keeps_what_it_placed_and_broke_for_the_build(monkeypatch):
     outcome = {
         "placed": [[1, 0, 0], [2, 0, 0]],
@@ -1178,6 +1194,15 @@ def test_a_hurt_body_eats_its_most_filling_food(monkeypatch):
 
 
 # --- walk_to_drop and collect_drops ------------------------------------------------
+
+
+def test_pickup_distance_uses_the_pose_across_a_cell_boundary():
+    b, _, _ = body()
+    b._obs["body"]["position"] = [88.721, 63.0, -59.677]
+
+    assert b.drop_within_pickup_range((88.291, 63.382, -60.021))
+    assert not b.drop_within_pickup_range((88.291, 63.382, -61.021))
+    assert not b.drop_within_pickup_range((88.291, 62.0, -60.021))
 
 
 def test_drop_pickup_does_not_snap_a_nearby_item_onto_a_tree_canopy(monkeypatch):

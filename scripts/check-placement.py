@@ -198,6 +198,34 @@ def main() -> int:
                 air.get("reason") == "nothing_to_break",
                 air.get("reason"),
             )
+
+            dirt = {"item": "minecraft:dirt", "count": 64}
+            pick = {"item": "minecraft:wooden_pickaxe", "count": 1}
+            for label, inventory, pick_slots in (
+                ("full inventory of dirt", [dirt] * 36, set()),
+                (
+                    "plain stack behind nine tools",
+                    [pick] * 9 + [dirt] * 27,
+                    set(range(1, 10)),
+                ),
+            ):
+                kit(
+                    bridge,
+                    inventory=inventory,
+                    place=[{"state": "minecraft:dirt", "offset": [0, 1, 2]}],
+                )
+                r = call(bridge, "break_block", pos=target)
+                stacks = bridge.state()["body"]["inventory"]
+                picks = [s for s in stacks if s["item"] == pick["item"]]
+                record(
+                    f"hand break with {label}",
+                    r.get("broken") == "minecraft:dirt"
+                    and len(stacks) == 36
+                    and {s["slot"] for s in picks} == pick_slots
+                    and all(s["damage"] == 0 for s in picks),
+                    f"{r.get('broken', r.get('reason'))}, {len(stacks)} stacks, "
+                    f"pick slots and wear={[(s['slot'], s['damage']) for s in picks]}",
+                )
         finally:
             try:
                 bridge.send("despawn")

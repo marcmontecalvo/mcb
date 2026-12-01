@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.nav;
 
+import com.vulpine.mcb.body.RouteMotor;
 import com.vulpine.mcb.body.RoutePlanner.Node;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.LinkedHashMap;
@@ -93,12 +94,14 @@ final class Following {
             w.arrive();
             return;
         }
-        // Still in the air (over the top of a climb, say): no arrival and no centring can be judged until
-        // it lands, so ask again next tick. The stuck clock keeps running: a body that never lands stalls.
-        if (f.airborne()) return;
+        // The last vine or ladder can overlap the landing. Airborne detection treats it as a hold,
+        // but the centring motor still needs ground contact. The stuck clock runs while we wait.
+        Node last = w.feed.last();
+        if (f.airborne() || (!f.pose.onGround() && !f.body.inWater()
+                && f.geometry.standable(new RouteMotor.Point(last.x(), last.y(), last.z())))) return;
         // The planner's node is a cell; the reach unit wants the exact spot. Centre once, then it works or it is given up.
         if (w.centred.add(w.target())) {
-            RouteOrder order = Orders.centre(env.id("route"), Orders.spot(w.feed.last()), w.rules, f.body);
+            RouteOrder order = Orders.centre(env.id("route"), Orders.spot(last), w.rules, f.body);
             start(w, Walk.Kind.CENTRE, order.id(), env.ports.motor().startRoute(order));
             return;
         }

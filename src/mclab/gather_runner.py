@@ -86,6 +86,7 @@ STRIP_UNDERGROUND = 3  # a skipped strip this far under its start resumes in pla
 MAX_DIGS = 3  # dig-down macros per gather task
 FALL_RETRIES = 2  # collect: waits for a still-falling drop before it is given up
 DROP_WAIT_TICKS = 40  # one wait for a falling drop to land (2 s)
+PICKUP_WAIT_TICKS = 10  # allow a nearby drop's initial pickup delay to expire
 DROP_ABOVE = 2  # collect: drops higher above the feet than this are not walked to
 KILL_DROP_TICKS = 20  # a kill's or a shearing's drop shows within this (1 s)
 APPEAR_POLL_TICKS = 4  # collect: look for an expected drop this often
@@ -562,8 +563,10 @@ class _Exec:
         """Walk onto the dropped item entities near ``near`` (None: any item).
         ``appear_ticks``: a drop is expected (a kill) and may take this long to show."""
         skipped: set[str] = set()
+        waited_for_pickup: set[str] = set()
         falling: dict[str, int] = {}  # uuid -> pickup tries lost to its fall
         later: set[str] = set()  # still falling: other drops first, then a wait
+        within_pickup_range = getattr(self.body, "drop_within_pickup_range", None)
 
         def any_near() -> bool:
             return any(
@@ -604,9 +607,19 @@ class _Exec:
                 later.clear()
                 continue
             e = min(ready, key=lambda e: _dist(e["position"], here))
+            uuid = e.get("uuid")
+            # In iron-raw q2 the crafting table crossed into an adjacent cell and
+            # entered inventory while an exact walk to that cell was still planning.
+            if (
+                uuid not in waited_for_pickup
+                and within_pickup_range is not None
+                and within_pickup_range(e["position"])
+            ):
+                waited_for_pickup.add(uuid)
+                self.body.wait_ticks(PICKUP_WAIT_TICKS)
+                continue
             pickup = getattr(self.body, "walk_to_drop", self.body.walk_to)
             got = pickup(_cell(e["position"]), 0.8)
-            uuid = e.get("uuid")
             if got is None:  # ponytail: an item stuck above its ground is dropped after
                 falling[uuid] = falling.get(uuid, 0) + 1  # FALL_RETRIES waits
                 (skipped if falling[uuid] > FALL_RETRIES else later).add(uuid)
@@ -678,13 +691,16 @@ class _Exec:
             # facing a support face; the 0.6 arrival radius let it stand 0.016
             # into the cell (run 20261116T220215760808Z seq 623, no_state x76).
             saved_precise = getattr(self.body, "precise_stance", False)
+            saved_state = getattr(self.body, "placing_state", None)
             self.body.precise_stance = True
+            self.body.placing_state = state
             try:
                 result = self.reach_and_do(
                     spot, lambda p=spot: self.body.place_block(p, state, item)
                 )
             finally:
                 self.body.precise_stance = saved_precise
+                self.body.placing_state = saved_state
             # the body refuses a cell whose six neighbours are all non-solid: a
             # different stance cannot place into it (run 20261106T182245230212Z
             # ended the task retrying the same cell 3x)

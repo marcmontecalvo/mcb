@@ -1422,7 +1422,11 @@ public final class RoutePlanner {
     private boolean blockStandable(Node n) {
         if (!integral(n.y)) return false;
         var floor = at(n.x, n.y - 1, n.z);
-        return floor != null && sturdy(floor) && empty(at(n.x, n.y, n.z)) && empty(at(n.x, n.y + 1, n.z));
+        return floor != null && sturdy(floor) && bodySpace(at(n.x, n.y, n.z)) && bodySpace(at(n.x, n.y + 1, n.z));
+    }
+
+    private static boolean bodySpace(Map<String, Object> cell) {
+        return empty(cell) || (scaffolding(cell) && dry(cell));
     }
     /** collision_geometry.edit_stance: a dry block stance, or one wading in one-deep
      * water on a full block with the head in air. From wet feet the native planner
@@ -1601,6 +1605,8 @@ public final class RoutePlanner {
                     var cell = cell(cx, cy, cz);
                     if (cy == feet && wadeable(cell)) continue;  // collision_geometry.clear_body: feet may be wet
                     if (!safe(cell) || !cell.containsKey("collision_boxes")) return false;
+                    // The sensed stable shape supplies a top, but the live collision context lets a body inside.
+                    if (scaffolding(cell)) continue;
                     for (var box : boxes(cell))
                         if (cx + at(box, 0) < right - EPS && cx + at(box, 3) > left + EPS
                                 && cz + at(box, 2) < far - EPS && cz + at(box, 5) > near + EPS
