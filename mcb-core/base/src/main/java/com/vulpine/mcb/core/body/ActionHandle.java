@@ -11,6 +11,7 @@ public final class ActionHandle implements Action {
     private Status status = Status.RUNNING;
     private String reason = "";
     private String detail = "";
+    private boolean boxedIn;
     private Map<String, Integer> items = Map.of();
     private Map<String, Integer> moved = Map.of();
     private Optional<FurnaceState> furnace = Optional.empty();
@@ -53,6 +54,12 @@ public final class ActionHandle implements Action {
         settle(Status.FAILED, reason, detail);
     }
 
+    /** A walk's failure from a body with nowhere to go ({@link Action#boxedIn()}). */
+    public void failBoxedIn(String reason, String detail) {
+        fail(reason, detail);
+        boxedIn = true;
+    }
+
     /** Settles a container operation. The counts moved are kept even when a later transfer fails. */
     public void transfer(String reason, String detail, Map<String, Integer> items, Map<String, Integer> moved) {
         if (reason == null) done(detail, items);
@@ -70,6 +77,7 @@ public final class ActionHandle implements Action {
     @Override public Status status() { return status; }
     @Override public String reason() { return reason; }
     @Override public String detail() { return detail; }
+    @Override public boolean boxedIn() { return boxedIn; }
     @Override public Map<String, Integer> items() { return items; }
     @Override public Map<String, Integer> moved() { return moved; }
     @Override public Optional<FurnaceState> furnace() { return furnace; }

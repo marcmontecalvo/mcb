@@ -73,6 +73,21 @@ class PartialRouteTest {
     }
 
     @Test
+    void aStartWithNothingToStandOnIsStrandedAndAGoalWithNoStanceIsNot() {
+        // Air all through: the body's own cell has no floor and nothing is expanded.
+        var air = new TestWorld(-4, 20, 0, 8, -4, 4);
+        var stranded = planner(air, new Node(0, 1, 0), new Node(5, 1, 0));
+        assertEquals("unreachable", stranded.search(10_000).status());
+        assertEquals(0, stranded.expanded());
+        assertTrue(stranded.startStranded());
+        // Footing under the start, and none under the goal: also dead at zero expansions, but the start is fine.
+        var floor = new TestWorld(-4, 20, 0, 8, -4, 4).fill(STONE, -4, 20, 0, 0, -4, 4);
+        var goalless = planner(floor, new Node(0, 1, 0), new Node(30, 1, 0));
+        assertEquals("unreachable", goalless.search(10_000).status());
+        assertFalse(goalless.startStranded());
+    }
+
+    @Test
     void aReachedGoalHasNoPartialAndNeitherHasASearchStillRunning() {
         var p = planner(rock(), new Node(0, 1, 0), new Node(4, 1, 0));
         assertNull(p.partial());

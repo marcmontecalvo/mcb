@@ -29,6 +29,7 @@ final class Planning {
         RoutePlanner planner = w.planner;
         w.planner = null;
         w.lastPlan = r.status();
+        w.boxedIn = false; // only the last plan counts: a body that got out of a pocket and then failed was not shut in
         switch (r.status()) {
             case "reached" -> reached(w, f, r);
             case "segment" -> segment(w, f, r);
@@ -124,7 +125,9 @@ final class Planning {
 
     /** The search is out of nodes, or of places to go: the second proves the goal unreachable, the first only that it is far. */
     private void deadEnd(Walk w, Frame f, RoutePlanner.Result r, RoutePlanner planner) {
-        w.boxedIn = r.expanded() > 0 && r.expanded() <= BOXED_IN_EXPANSIONS;
+        // No expansion at all is boxed in only when the start itself has no footing: the planner also gives up before
+        // it begins for a goal that cannot be stood at, which says nothing about the body.
+        w.boxedIn = planner.startStranded() || r.expanded() > 0 && r.expanded() <= BOXED_IN_EXPANSIONS;
         RoutePlanner.Partial partial = planner.partial();
         if (partial != null && w.progress.accepts(partial)) {
             env.emit("partial_route", "plan_id", w.planId, "from", partial.from(), "left", partial.left(),

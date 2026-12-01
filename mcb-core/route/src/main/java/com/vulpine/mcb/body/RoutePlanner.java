@@ -202,6 +202,7 @@ public final class RoutePlanner {
     private double exitValue = Double.POSITIVE_INFINITY;
     private int expanded;
     private Result terminal;
+    private boolean stranded;
 
     /** One-shot search to nodeLimit expansions (tests and the parity tool). */
     Result search(int nodeLimit) {
@@ -211,6 +212,10 @@ public final class RoutePlanner {
     }
 
     public int expanded() { return expanded; }
+
+    /** The search ended before it began because the start has no footing: a fact about the body, not about the goal. */
+    public boolean startStranded() { return stranded; }
+
     /** The unweighted search estimate from node (parity tool and tests). */
     double estimate(Node node) { return heuristic(node) / (heuristicWeight == 0 ? 1 : heuristicWeight); }
 
@@ -386,8 +391,10 @@ public final class RoutePlanner {
                 if (!ticks || !baritoneSearch || reach != null || region()) throw new IllegalStateException("a goal set needs tick costs and the Baritone search, and no other goal");
                 goals = new GoalSet(ends, k -> stanceCosts.getOrDefault(k, 0.0), n -> mayStand(n.x, (int) n.y, n.z));
             }
-            if (!stance(start) && !(climb && climbOnly(start)) && !canRecoverStart() && !submerged(start))
+            if (!stance(start) && !(climb && climbOnly(start)) && !canRecoverStart() && !submerged(start)) {
+                stranded = true;
                 return terminal = new Result("unreachable", List.of(), 0, 0, List.of());
+            }
             if (goals != null && goals.isEmpty() || provablyUnreachable() || noGoalStance()) return terminal = new Result("unreachable", List.of(), 0, 0, List.of());
             best = start;
             costs.put(start, 0.0); nodes.add(start);

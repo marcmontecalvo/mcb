@@ -22,6 +22,14 @@ public interface Action {
     String detail();
 
     /**
+     * For a walk that FAILED: the body had nowhere to go from where it stood (nothing to stand on, or walled in
+     * by what it may not break), so the failure says nothing about the goal. False for every other action.
+     */
+    default boolean boxedIn() {
+        return false;
+    }
+
+    /**
      * How often a walk has got on in a way its body's place need not show: a route point reached, a block
      * broken or placed. Only ever grows; 0 for an action that does one thing.
      */
