@@ -50,7 +50,7 @@ public final class SimWorld implements WorldView, WorldFeed {
     private final List<WorldChanges> listeners = new ArrayList<>();
     private final TreeSet<Cell> unsettled = new TreeSet<>(BOTTOM_UP);
     private final Box loaded;
-    private final Function<Cell, String> defaults;
+    private Function<Cell, String> defaults;
     private final boolean canUnload;
     private BlockTable blocks;
     private BlockShapes shapes;
@@ -89,6 +89,15 @@ public final class SimWorld implements WorldView, WorldFeed {
     /** A world where only cells that were set are loaded (a stage file or golden cell list). */
     public static SimWorld sparse() {
         return new SimWorld(ALL_UNKNOWN);
+    }
+
+    /**
+     * What the cells nobody set are from now on (null = unknown). A saved stage holds the box round the site; a live
+     * body has loaded chunks down to the bottom of the world round it, and one that has not plans toward the edge.
+     */
+    public SimWorld rest(Function<Cell, String> states) {
+        defaults = java.util.Objects.requireNonNull(states);
+        return this;
     }
 
     public Optional<Box> loaded() {

@@ -364,4 +364,14 @@ class SimWorldTest {
         assertEquals(SAND, w.state(c(0, 1, 0)));
         assertEquals(SAND, w.state(c(1, 2, 0)));
     }
+
+    @Test
+    void theRestOfASparseWorldCanBeSaid() {
+        SimWorld w = SimWorld.sparse().set(new Cell(0, 5, 0), "minecraft:stone");
+        assertNull(w.state(new Cell(0, 4, 0)));
+        w.rest(c -> c.y() < 5 ? "minecraft:dirt" : null);
+        assertEquals("minecraft:dirt", w.state(new Cell(0, 4, 0)));
+        assertEquals("minecraft:stone", w.state(new Cell(0, 5, 0)));
+        assertNull(w.state(new Cell(0, 6, 0)));
+    }
 }

@@ -102,19 +102,13 @@ final class StageBench {
 
     /**
      * A stage file holds the site box and the chests, nothing between them: the bots' start and the
-     * chests stand in cells it never saved. Every cell it left unknown around the site is made flat
-     * ground like the site's own (grass at y 63, dirt below, air above), so a body can walk to a chest.
+     * chests stand in cells it never saved. Every cell it left unknown is made flat ground like the site's
+     * own (grass at y 63, dirt below, air above), so a body can walk to a chest, and knows the ground below
+     * as a live one does: with the world ending at y 50 a full-health body's drops reached the unknown from
+     * every cell, and each plan was one step toward the edge.
      */
     static void yard(SimWorld world) {
-        for (int x = -40; x <= 16; x++) {
-            for (int z = 40; z <= 92; z++) {
-                for (int y = 50; y <= 90; y++) {
-                    Cell c = new Cell(x, y, z);
-                    if (world.state(c) != null) continue;
-                    world.set(c, y < 63 ? "minecraft:dirt" : y == 63 ? "minecraft:grass_block[snowy=false]" : BlockState.AIR);
-                }
-            }
-        }
+        world.rest(c -> c.y() < 63 ? "minecraft:dirt" : c.y() == 63 ? "minecraft:grass_block[snowy=false]" : BlockState.AIR);
     }
 
     /** Puts the materials in the stage's chests, and in new chests beside them when those are full. */
