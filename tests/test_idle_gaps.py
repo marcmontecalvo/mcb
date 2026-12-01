@@ -678,6 +678,44 @@ def test_a_wait_without_an_end_for_another_reason_excuses_nothing(tmp_path):
     assert [w["kind"] for w in r] == ["VIOLATION"]
 
 
+def _joined(tick, body="b"):
+    # oak_log_two: bot-2's client sends only spawn/kit/heartbeat; its work starts when
+    # the server adds it to the job the first body's client started. The event is
+    # addressed to that first body and recorded in both logs, each under its own body.
+    e = ev("job_joined", tick, {"body": body, "job_id": "g"})
+    e["payload"]["body_id"] = "first"
+    return e
+
+
+def _joined_run(tmp_path, joined, samples):
+    events = [ev("body_state", 0, {"state": "ready"}), joined, *samples]
+    events.append(ev("stopped", samples[-1]["payload"]["tick"]))
+    f = tmp_path / "events.jsonl"
+    f.write_text("\n".join(map(json.dumps, events)), encoding="utf8")
+    res = ig.analyse(f, 5.0, 0.5)
+    meta = next(r for r in res if r["kind"] == "META" and r["body"][2] == "b")
+    return meta, [r for r in res if r["kind"] != "META"]
+
+
+def test_a_body_joined_to_another_bodys_job_has_active_work(tmp_path):
+    moving = [sample(t, t * 0.2) for t in range(1, 200)]
+    meta, _ = _joined_run(tmp_path, _joined(1), moving)
+    assert "no active work observed" not in meta["incomplete"], meta
+
+
+def test_a_job_joined_naming_another_body_is_no_work_of_this_one(tmp_path):
+    moving = [sample(t, t * 0.2) for t in range(1, 200)]
+    meta, _ = _joined_run(tmp_path, _joined(1, body="other"), moving)
+    assert "no active work observed" in meta["incomplete"], meta
+
+
+def test_a_joined_body_that_stands_still_is_still_a_violation(tmp_path):
+    meta, wins = _joined_run(tmp_path, _joined(1), still(1, 200))
+    assert "no active work observed" not in meta["incomplete"], meta
+    assert [w["kind"] for w in wins] == ["VIOLATION"], wins
+    assert wins[0]["unjustified_s"] > 9
+
+
 def test_job_started_opens_the_window_after_the_harness_setup(tmp_path):
     # The scaffold course clears and builds its area before the body moves (run
     # 20261118T013316689139Z: 3.1 s counted against leg 0 for the kit's own work)

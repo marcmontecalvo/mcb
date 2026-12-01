@@ -24,6 +24,9 @@ shorter than --min-seconds. Evidence (wall time):
   share_done : a team job's word (job_wait, no end) that the body it names holds its share and
            has nothing to take over: until that body's first later walk, plan, break, place,
            craft or job_wait, or the job's job_ended
+A body counts as having active work when its own client asked for some (any request
+but spawn/despawn/stop/heartbeat/kit), a course started, or a job_joined names it (a
+team job another body's client started; read by data.body, in any body's log).
 Thinking, planning, map uploads, rejected routes, retries are never evidence.
 A hole between samples shorter than --min-seconds is bridged (the body counts as
 standing still across it); a hole that long or longer is "unknown" and cuts windows.
@@ -157,6 +160,9 @@ def load(path: Path) -> dict:
     # (launch, body named, tick, reason, end) -> first wall seen: every bridge records a job event
     job_waits: dict = {}
     jobs_ended: dict = {}  # (launch, tick) -> first wall seen
+    # (launch, body named): a job_joined names the body the server added to a job, whichever
+    # body's client started it and whichever body's log records it
+    joined: set = set()
     for e in event_log.records(path, types=sorted(PARSE)):
         identity = (e.get("run_id"), e.get("episode_id"), e.get("body_id"))
         launch = e.get("launch_id") or (e.get("payload") or {}).get("launch_id")
@@ -313,6 +319,8 @@ def load(path: Path) -> dict:
         ):
             key = (p.get("launch_id"), d.get("body"), tick, d.get("reason"), end)
             job_waits[key] = min(w, job_waits.get(key, w))
+        if k == "job_joined" and d.get("body") is not None:
+            joined.add((p.get("launch_id"), d["body"]))
         if k == "job_ended" and isinstance(tick, (int, float)):
             key = (p.get("launch_id"), tick)
             jobs_ended[key] = min(w, jobs_ended.get(key, w))
@@ -382,6 +390,10 @@ def load(path: Path) -> dict:
 
         def ours(launch, b=b):
             return None in (launch, b["launch"]) or launch == b["launch"]
+
+        if any(body == body_id and ours(launch) for launch, body in joined):
+            # a job the server put this body in is its work, though its own client asked for none
+            b["active_request"] = True
 
         own = sorted(
             (tick, w, reason, end)
