@@ -791,7 +791,7 @@ class _Runner:
         without placing new footholds (left lying, blocks bled the 64 stack in runs
         20261120T141244368734Z and 20261120T175636584118Z)."""
         if _standing(self.body, cells[0]) and self.body.break_block(cells[0]).ok:
-            if settle := getattr(self.body, "wait_ticks", None):  # optional
+            if settle := _settler(self.body):
                 settle(COLLAPSE_TICKS)
             if collect := getattr(self.body, "collect_drops", None):  # optional
                 collect(list(cells))
@@ -994,7 +994,7 @@ class _Runner:
             c: self.report.skipped[c] for c in done if c in self.report.skipped
         }
         collect = getattr(self.body, "collect_drops", None)  # optional
-        settle = getattr(self.body, "wait_ticks", None)  # optional
+        settle = _settler(self.body)
         broke_any = False
         for _ in range(CLEANUP_ROUNDS):
             acts = [
@@ -1196,6 +1196,27 @@ def _blind(detail: dict) -> bool:
         and any(s.get("points_in_reach", 0) > 0 for s in sources)
         and all(s.get("points_visible", 0) == 0 for s in sources)
     )
+
+
+def _settler(body) -> Callable[[int], None] | None:
+    """Wait some ticks, then look again: every settle in the build re-reads
+    ``body.world`` right after (a collapse, a door's other half, a toggle, the last
+    placements), and the live map changes only through a fresh observation, so a
+    wait alone left it as it was (run 20261201T020401367420Z: the door's upper half,
+    set by vanilla three ticks after the place, was never seen, and the build ended
+    "blocked" with 83 of 84). None when the body cannot wait; ``observe`` is
+    optional (offline fakes read the world itself)."""
+    wait = getattr(body, "wait_ticks", None)
+    if wait is None:
+        return None
+    observe = getattr(body, "observe", None)
+
+    def settle(ticks: int) -> None:
+        wait(ticks)
+        if observe is not None:
+            observe()
+
+    return settle
 
 
 def _standing(body, cell: Pos) -> bool:
@@ -1528,7 +1549,7 @@ def _clean_up(runner: _Runner, template: bp.Template, scaffolds: set) -> bool:
 def _clean_up_rounds(runner: _Runner, template: bp.Template, scaffolds: set) -> bool:
     body, broken = runner.body, False
     collect = getattr(body, "collect_drops", None)  # optional, like walk_to
-    settle = getattr(body, "wait_ticks", None)  # optional
+    settle = _settler(body)
     steps: set[Pos] = set()  # placed by the planner to walk: taken back last
     retry = True  # the first round tries every temporary, skipped or not
     for round_idx in range(CLEANUP_ROUNDS * 2):
@@ -1972,7 +1993,7 @@ def _run(
         if not acts:
             d = bp.diff(template, body.world)
             clean = not (d.breaks or d.places or d.unknown or d.uses)
-            settle = getattr(body, "wait_ticks", None)  # optional, like walk_to
+            settle = _settler(body)
             if not clean and settle and not settled:
                 # the sensor may not have delivered the last placements yet (run
                 # 20261102T233918895522Z: "blocked" with 1 missing, all 84 correct
@@ -2075,7 +2096,7 @@ def _run(
             # The cleanup's last steps may have opened a door the sensor has not
             # delivered yet: a stale audit skipped the repair and ended blocked
             # with one open door (run 20261116T230737426066Z).
-            if settle := getattr(body, "wait_ticks", None):
+            if settle := _settler(body):
                 settle(SETTLE_TICKS)
             for _ in range(CLEANUP_ROUNDS):
                 uses = bp.diff(template, body.world).uses
@@ -2086,12 +2107,11 @@ def _run(
                 runner.towered.update(pos for pos, _ in uses)
                 for pos, item in uses:
                     runner.attempt(bp.Use(pos, item))
-                settle = getattr(body, "wait_ticks", None)
-                if settle:
+                if settle := _settler(body):
                     settle(5)
         final = bp.diff(template, body.world)
         if (final.breaks or final.places or final.unknown or final.uses) and (
-            settle := getattr(body, "wait_ticks", None)
+            settle := _settler(body)
         ):
             # the door use may not be delivered yet (run 20261116T232024268879Z:
             # "blocked" with all 84 correct and an empty diff moments later)

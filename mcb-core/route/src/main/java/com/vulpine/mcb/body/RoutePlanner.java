@@ -1937,7 +1937,8 @@ public final class RoutePlanner {
             return false;
         for (var d : CUT_SIDES) {
             var n = cell(p[0] + d[0], p[1] + d[1], p[2] + d[2]);
-            if (n == null || !dry(n)) return false;
+            // A fluid never rises into the cut: the leaf over a one-deep pool is cut to wade in under it.
+            if (n == null || (!dry(n) && d[1] != -1)) return false;
             // Sand and gravel beside or above are no hazard (owner ruling): the stack above is priced and dug
             // (fallingStack); one beside stays put. Only a stack over the bot's own head is refused (overHead).
         }
@@ -1951,11 +1952,20 @@ public final class RoutePlanner {
         return false;
     }
 
-    /** Blocks to break among points (empty ones skipped); null when one of them may not be broken. */
+    /**
+     * A stance's feet cell: one-deep water is waded into, not cut (clearColumn lets the feet be wet), so it is
+     * no cut. Small-house run 20261201T020401367420Z: a descend into a water hole under leaves listed the water
+     * as a cut and was refused, and two plans spent 10000 nodes on a goal three blocks away.
+     */
+    private int[] feet(int x, int y, int z) {
+        return wadeable(cell(x, y, z)) ? null : new int[]{x, y, z};
+    }
+
+    /** Blocks to break among points (empty and null ones skipped); null when one of them may not be broken. */
     private List<int[]> cuts(int[]... points) {
         var out = new ArrayList<int[]>();
         for (var p : points) {
-            if (empty(cell(p[0], p[1], p[2]))) continue;
+            if (p == null || empty(cell(p[0], p[1], p[2]))) continue;
             if (!cutAllowed(p)) return null;
             out.add(p);
         }
@@ -1987,12 +1997,12 @@ public final class RoutePlanner {
         boolean recover = source.equals(start) && !stance(source) && !scaffoldFloor(source);
         var cuts = recover
                 ? (ty == y
-                        ? cuts(new int[]{x, y + 1, z}, new int[]{x, y, z}, new int[]{tx, ty, tz}, new int[]{tx, ty + 1, tz})
-                        : cuts(new int[]{x, y + 1, z}, new int[]{x, y, z}, new int[]{tx, ty, tz}, new int[]{tx, ty + 1, tz},
+                        ? cuts(new int[]{x, y + 1, z}, new int[]{x, y, z}, feet(tx, ty, tz), new int[]{tx, ty + 1, tz})
+                        : cuts(new int[]{x, y + 1, z}, new int[]{x, y, z}, feet(tx, ty, tz), new int[]{tx, ty + 1, tz},
                                 new int[]{x, y + 2, z}, new int[]{x, y + 3, z}, new int[]{tx, ty + 2, tz}))
                 : (ty == y
-                        ? cuts(new int[]{tx, ty, tz}, new int[]{tx, ty + 1, tz})
-                        : cuts(new int[]{tx, ty, tz}, new int[]{tx, ty + 1, tz}, new int[]{x, y + 2, z}, new int[]{x, y + 3, z},
+                        ? cuts(feet(tx, ty, tz), new int[]{tx, ty + 1, tz})
+                        : cuts(feet(tx, ty, tz), new int[]{tx, ty + 1, tz}, new int[]{x, y + 2, z}, new int[]{x, y + 3, z},
                                 new int[]{tx, ty + 2, tz}));
         // 7 cuts: the ceiling StepMotor has always executed (the recover form proved
         // it). At 4, a +1 rise through solid rock listed 5 and was never offered, so
@@ -2056,7 +2066,7 @@ public final class RoutePlanner {
         // The fourth cut (target feet+3) is what makes the step reversible: the +1 walk
         // back needs the launch column clear to feet+3. 3-high stairs were walked down and
         // never back up (gather_dig.py 8b20de6); the planner must not offer a one-way hole.
-        var cuts = budgeted(cuts(new int[]{tx, y - 1, tz}, new int[]{tx, y, tz}, new int[]{tx, y + 1, tz},
+        var cuts = budgeted(cuts(feet(tx, y - 1, tz), new int[]{tx, y, tz}, new int[]{tx, y + 1, tz},
                 new int[]{tx, y + 2, tz}));
         return cuts == null ? null : new Edit(node, new Node(tx, node.y - 1, tz), cuts, List.of(), "descend");
     }
