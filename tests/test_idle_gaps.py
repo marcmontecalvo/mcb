@@ -12,6 +12,7 @@ ig = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ig)
 
 T0 = 1000.0
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def ev(typ, tick, data=None):
@@ -227,6 +228,32 @@ def test_completed_interactions_exempt_bounded_time(tmp_path):
     assert result["kind"] == "EXEMPT"
     assert result["wall_s"] > 9
     assert result["evidence"] == {"attack_entity": 1, "eat": 1}
+
+
+def test_chest_transfers_that_move_items_are_work(tmp_path):
+    # run 20261201T052400778482Z: nine chests emptied from one place, 5.2 s "still"
+    def transfers(moved):
+        out = []
+        for n, tick in enumerate(range(20, 180, 20)):
+            out += [
+                ev("received", tick, {"op": "container", "request_sequence": n}),
+                ev("container_done", tick + 2,
+                   {"request_sequence": n, "moved": [{"count": moved}]}),
+            ]
+        return out
+
+    start = [ev("course_started", 0)]
+    result = run(tmp_path, start + still(0, 120) + transfers(64)[:12])[0]
+    assert result["kind"] == "EXEMPT"
+    assert result["evidence"]["container"] >= 5
+    # opening chests again and again for nothing is standing still
+    result = run(tmp_path, start + still(0, 120) + transfers(0)[:12])[0]
+    assert result["kind"] == "VIOLATION"
+
+
+def test_the_build_marks_where_its_setup_ends():
+    source = (ROOT / "scripts/run-build.py").read_text(encoding="utf-8")
+    assert source.index('"job_started"') < source.index('"job_finished"')
 
 
 def test_incomplete_or_slow_interactions_do_not_hide_idle(tmp_path):

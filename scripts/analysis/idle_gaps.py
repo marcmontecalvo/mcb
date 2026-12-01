@@ -15,7 +15,8 @@ shorter than --min-seconds. Evidence (wall time):
   heal   : a walk waiting for health: from walk_healing until the body's next plan_accepted /
            walk_finished / goto_done / goto_failed; each walk_healing covers at most 6 s past
            itself (the walk re-reports every 100 ticks), so a wait that stops reporting is not excused
-  others : bounded actions (attack_entity, eat, drop_wait, smelt_wait), capped per kind
+  others : bounded actions (attack_entity, eat, drop_wait, smelt_wait, and a container
+           transfer that moved items), capped per kind
 Thinking, planning, map uploads, rejected routes, retries are never evidence.
 A hole between samples shorter than --min-seconds is bridged (the body counts as
 standing still across it); a hole that long or longer is "unknown" and cuts windows.
@@ -81,6 +82,10 @@ COUNTED = (
     "place_block_failed",
     "controller_error",
 )
+# Seconds one action may cover. A container op counts only if it moved items.
+ACTION_CAP = {"attack_entity": 5.0, "eat": 2.5, "container": 2.5}
+ACTION_DONE = {f"{op}_done" for op in ACTION_CAP}
+ACTION_FAILED = {f"{op}_failed" for op in ACTION_CAP}
 END_EVENTS = ("stopped", "despawned", "course_episode_complete")
 PLACE_PAD, BREAK_CAP, SPARSE_TICKS, SPARSE_WALL = 0.5, 10.0, 5, 1.0
 # Healing.REPORT_EVERY (100 ticks) plus a second of slack: how far one walk_healing reaches.
@@ -213,7 +218,7 @@ def load(path: Path) -> dict:
             op, rs = d.get("op"), d.get("request_sequence")
             if op in ("craft", "furnace"):
                 b["open_craft"][rs] = (w, op)
-            if op in ("attack_entity", "eat"):
+            if op in ACTION_CAP:
                 b["open_actions"][rs] = (w, tick, op)
             continue
         if k == "course_started" and not b["course_started"]:
@@ -229,13 +234,17 @@ def load(path: Path) -> dict:
             b["end"] = tick
             b["end_wall"] = w
         rs = d.get("request_sequence")
-        if rs in b["open_actions"] and k in ("attack_entity_done", "eat_done"):
+        if rs in b["open_actions"] and k in ACTION_DONE:
             w0, tick0, op = b["open_actions"].pop(rs)
-            if k == op + "_done" and isinstance(tick, (int, float)):
-                duration = max(0, min(w - w0, (tick - tick0) / 20,
-                                      5.0 if op == "attack_entity" else 2.5))
+            moved = op != "container" or any(
+                m.get("count", 0) > 0 for m in d.get("moved") or []
+            )
+            if k == op + "_done" and moved and isinstance(tick, (int, float)):
+                # the server moves a chest's items within the tick it answers in
+                ticks = max(tick - tick0, 1) if op == "container" else tick - tick0
+                duration = max(0, min(w - w0, ticks / 20, ACTION_CAP[op]))
                 b["actions"].append((w0, w0 + duration, op))
-        elif rs in b["open_actions"] and k in ("attack_entity_failed", "eat_failed"):
+        elif rs in b["open_actions"] and k in ACTION_FAILED:
             b["open_actions"].pop(rs)
         if k == "furnace_done" and b["open_smelt"] is not None:
             w0, tick0, wait_ticks = b["open_smelt"]

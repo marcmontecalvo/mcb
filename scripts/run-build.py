@@ -797,6 +797,9 @@ def run(args, config, parser):
                 )
 
             setup_s = time.monotonic() - run_started
+            # The spawn, the kit and the restored stage are the harness's work:
+            # idle_gaps.py opens the standstill window here.
+            bridge.record("job_started", {"job": "build"})
 
             def job_for(bot, *, on_progress, on_stage, on_milestone, scaffolds):
                 return build_job(
