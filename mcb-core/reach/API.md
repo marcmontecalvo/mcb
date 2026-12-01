@@ -99,6 +99,9 @@ Golden agreement and each pinned difference are in the tests (`GoldenReach*Test`
 A click on a block that can be replaced (one layer of snow, a vine) puts the block into its own cell, whatever face is
 clicked, as BlockPlaceContext does; not one of the item's own kind.
 
+A walk steps up only with head room over the take-off cell, stands in no closed door's upper half, drops through no block
+and does not sink through the plate of a scaffold that hangs. `Walks` answers whether a walk leads somewhere once given
+scaffolding stands; `Batch.walk` is the walk to a planned stand.
 In open country `WalkFlood` always hits its limit; `WalkBack` then follows the walks that end in the stands backward, so a
 roof nobody walks up to is known to be out of reach.
 

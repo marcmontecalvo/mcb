@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Predicate;
 
 /**
  * The scaffolding the job has decided to put up for cells nobody can stand to reach: a tower or a
@@ -122,7 +123,12 @@ final class ScaffoldPlans {
 
     /** Some plan is live that the build itself waits for. */
     boolean building() {
-        return byOwner.values().stream().anyMatch(p -> p.kind() != Kind.DOWN);
+        return building(c -> true);
+    }
+
+    /** As {@link #building()}, of the plans for these targets (and the columns out: those go before everything). */
+    boolean building(Predicate<Cell> targets) {
+        return byOwner.values().stream().anyMatch(p -> p.out() || p.kind() != Kind.DOWN && targets.test(p.target()));
     }
 
     /**

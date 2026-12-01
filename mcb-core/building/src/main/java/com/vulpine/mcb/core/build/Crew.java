@@ -9,6 +9,7 @@ import com.vulpine.mcb.core.build.order.Plan;
 import com.vulpine.mcb.core.build.order.Pool;
 import com.vulpine.mcb.core.build.order.Stock;
 import com.vulpine.mcb.core.build.rules.Materials;
+import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.rules.Verdict;
 import com.vulpine.mcb.core.build.rules.Zone;
 import com.vulpine.mcb.core.build.rules.Zones;
@@ -174,7 +175,7 @@ final class Crew {
         if (reserved == null) {
             Set<Cell> r = new TreeSet<>(options.protectedCells()); // in cell order: every walk copies it
             board.template().cells().forEach((c, state) -> {
-                if (!com.vulpine.mcb.core.build.rules.States.AIR.contains(com.vulpine.mcb.core.build.rules.States.parse(state).name())) r.add(c);
+                if (!States.AIR.contains(States.parse(state).name())) r.add(c);
             });
             reserved = r;
         }
@@ -214,6 +215,8 @@ final class Crew {
             && workTrees == felling.version() && workOpenings == openings.version()) {
             return work;
         }
+        // first: it drops the plans that are done, and the pool rests on what is left of them
+        List<BuildTask> planned = scaffolding.tasks(this, tick);
         Plan plan = rules.plan(Stock.of(stock), deferred, board.scaffolds().keySet());
         plans++;
         Pool pool;
@@ -228,7 +231,6 @@ final class Crew {
                 : source.tasks(plan, board, c -> deferred.contains(c),
                     phase == Phase.STRUCTURE ? structureTowerToCome(tick) : towersPending(deferred, tick));
         }
-        List<BuildTask> planned = scaffolding.tasks(this, tick); // may drop plans: read its version after
         Set<Cell> held = phase == Phase.SITE ? Set.of() : scaffolding.held(this, tick);
         if (!held.isEmpty()) {
             List<BuildTask> left = new ArrayList<>(pool.tasks());
@@ -293,7 +295,13 @@ final class Crew {
 
     /** As {@link #towerToCome}, for the cells of the structure alone. */
     boolean structureTowerToCome(long tick) {
-        return scaffolding.building() || openings.live() || stanceless(tick).stream().anyMatch(t -> t.structure() && scaffolding.pending(t.cell(), members.keySet()));
+        return scaffolding.building(this::structure) || openings.live(this::structure)
+            || stanceless(tick).stream().anyMatch(t -> t.structure() && scaffolding.pending(t.cell(), members.keySet()));
+    }
+
+    private boolean structure(Cell c) {
+        String state = board.template().cells().get(c);
+        return state != null && States.isStructure(state);
     }
 
     /**

@@ -19,6 +19,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * The block taken out for a cell that what is already built shuts in on every side: no stand and no scaffolding
@@ -67,7 +68,12 @@ final class Openings {
 
     /** A block is out, or coming out. */
     boolean live() {
-        return now != null;
+        return live(c -> true);
+    }
+
+    /** As {@link #live()}, for one of these targets. */
+    boolean live(Predicate<Cell> targets) {
+        return now != null && targets.test(now.target());
     }
 
     /** This block comes out although it is what the template wants. */

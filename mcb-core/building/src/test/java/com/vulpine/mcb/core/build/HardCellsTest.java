@@ -55,6 +55,24 @@ class HardCellsTest {
         assertEquals(Map.of("minecraft:dirt", 1), b.job.snapshot().get("shortfall"), b.job.snapshot().toString());
     }
 
+    /** One plank of the structure is short: the details go on, those that need a temporary block and the rest beside them. */
+    @Test
+    void whatTheStructureIsShortOfHoldsUpNoDetail() {
+        Map<Cell, String> cells = hoppers();
+        cells.put(new Cell(4, 65, -1), PLANKS);
+        for (int x = -4; x <= -2; x++) cells.put(new Cell(x, 65, 3), "minecraft:lantern[hanging=false,waterlogged=false]");
+        SimWorld w = ScaffoldingTest.ground();
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(0, 65, 2), Map.of(STONE, 4, "minecraft:hopper", 2, "minecraft:dirt", 1));
+        b.add("b1", new Cell(-3, 65, 1), Map.of("minecraft:lantern", 3));
+        b.start();
+        b.run(3000);
+        cells.remove(new Cell(4, 65, -1));
+        Map<Cell, String> found = new LinkedHashMap<>();
+        cells.keySet().forEach(c -> found.put(c, w.state(c)));
+        assertEquals(cells, found, b.job.snapshot().toString());
+    }
+
     private static Map<Cell, String> hoppers() {
         Map<Cell, String> cells = new LinkedHashMap<>();
         for (int x = 0; x <= 1; x++) for (int y = 65; y <= 66; y++) cells.put(new Cell(x, y, -1), STONE);
