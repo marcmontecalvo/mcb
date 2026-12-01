@@ -10,6 +10,7 @@ import com.vulpine.mcb.core.job.Task;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -34,6 +35,9 @@ public final class Fell implements Task {
     private static final double BESIDE = 3;
     /** A column log this far up is why the body steps into the column: the body stands in the two cells below. */
     private static final int BODY_HEIGHT = 2;
+    /** The step along a line of sight, and the points of a log it aims at: the centre, each face, each corner. */
+    private static final double STEP = 0.05;
+    private static final double[][] AIMS = aims();
 
     private final Body body;
     private final WorldView world;
@@ -41,7 +45,9 @@ public final class Fell implements Task {
     private final WalkRules rules;
     /** The tool for a cell; null for the best the body carries. */
     private final Function<Cell, String> tool;
-    /** Breaks refused and where from; a break that works forgets them all (it opened a view). */
+    /** The body's verdict on a break from where it stands. */
+    private final BreakSight sight;
+    /** Breaks the body refused for a reason the sight cannot know, and where from; a break that works forgets them. */
     private final Map<Cell, Cell> refused = new HashMap<>();
     /** Walks made since the last break that worked: none is repeated until the world changed. */
     private final Set<Goal> walked = new HashSet<>();
@@ -55,17 +61,33 @@ public final class Fell implements Task {
     /** An action of the task that is over: {@code reason} is why it failed, empty when it did not. */
     public record Ended(String op, Cell target, boolean ok, String reason) {}
 
-    public Fell(Body body, WorldView world, Tree tree, WalkRules rules) {
-        this(body, world, tree, rules, c -> null);
+    public Fell(Body body, WorldView world, Tree tree, WalkRules rules, BreakSight sight) {
+        this(body, world, tree, rules, c -> null, sight);
     }
 
     /** Breaking each cell with the tool {@code tool} names, or the best carried where it names none. */
-    public Fell(Body body, WorldView world, Tree tree, WalkRules rules, Function<Cell, String> tool) {
+    public Fell(Body body, WorldView world, Tree tree, WalkRules rules, Function<Cell, String> tool, BreakSight sight) {
         this.body = Objects.requireNonNull(body, "body");
         this.world = Objects.requireNonNull(world, "world");
         this.tree = Objects.requireNonNull(tree, "tree");
         this.rules = Objects.requireNonNull(rules, "rules");
         this.tool = Objects.requireNonNull(tool, "tool");
+        this.sight = Objects.requireNonNull(sight, "sight");
+    }
+
+    private static double[][] aims() {
+        double[] corner = {0.1, 0.9};
+        var out = new ArrayList<double[]>();
+        out.add(new double[] {0.5, 0.5, 0.5});
+        for (int axis = 0; axis < 3; axis++) {
+            for (double side : corner) {
+                double[] face = {0.5, 0.5, 0.5};
+                face[axis] = side;
+                out.add(face);
+            }
+        }
+        for (double x : corner) for (double y : corner) for (double z : corner) out.add(new double[] {x, y, z});
+        return out.toArray(new double[0][]);
     }
 
     /** The logs still standing that may be broken, lowest first. */
@@ -143,25 +165,32 @@ public final class Fell implements Task {
         if (broke) refused.put(target, body.pose().cell());
     }
 
-    /** The lowest log to break from here, else what hides one, else the block of our own pillar we stand on; null to walk. */
+    /**
+     * The lowest log the body can break from here, else a block that hides one, else the block of our own pillar we
+     * stand on; null to walk. The body is asked nothing the sight already answers no to.
+     */
     private Cell nextBreak() {
         List<Cell> left = left();
         if (left.isEmpty()) return pillarUnderfoot();
+        Pose pose = body.pose();
         Cell hidden = null;
         for (Cell log : left) {
-            if (!inReach(log)) continue;
-            if (!triedHere(log)) return log;
-            if (hidden == null) hidden = cover(log);
+            if (sight.breaks(pose, log)) {
+                if (!triedHere(log)) return log;
+            } else if (hidden == null && inReach(pose, log)) {
+                hidden = cover(pose, log);
+            }
         }
         return hidden;
     }
 
+    /** A break the body refused for a reason the sight does not know (an entity in the way): not asked again from here. */
     private boolean triedHere(Cell c) {
         return body.pose().cell().equals(refused.get(c));
     }
 
-    private boolean inReach(Cell c) {
-        Pose p = body.pose();
+    /** A log farther than the arm can be cut to is no reason to cut what lies on the way: the walk closes in first. */
+    private static boolean inReach(Pose p, Cell c) {
         double dx = outside(p.x(), c.x()), dy = outside(p.y() + EYE, c.y()), dz = outside(p.z(), c.z());
         return dx * dx + dy * dy + dz * dz <= REACH * REACH;
     }
@@ -171,21 +200,46 @@ public final class Fell implements Task {
         return v < block ? block - v : Math.max(0, v - (block + 1));
     }
 
-    /** The first block on the line from the eye to the log, when it is one that may be cut; null otherwise. */
-    private Cell cover(Cell log) {
-        Pose p = body.pose();
-        double dx = log.x() + 0.5 - p.x(), dy = log.y() + 0.5 - (p.y() + EYE), dz = log.z() + 0.5 - p.z();
-        int steps = (int) Math.ceil(Math.sqrt(dx * dx + dy * dy + dz * dz) / 0.05);
+    /**
+     * The block nearest the eye that is the first thing the eye meets on a line to some point of the log, when it
+     * is one that may be cut and the body can break it from here; null when no line has one.
+     */
+    private Cell cover(Pose pose, Cell log) {
+        Set<Cell> seen = new HashSet<>();
+        Cell best = null;
+        double nearest = Double.MAX_VALUE;
+        for (double[] aim : AIMS) {
+            Cell first = firstBlock(pose, log, aim);
+            if (first == null || !seen.add(first)) continue;
+            if (!Trees.isSoft(world.state(first)) || rules.protectedCells().contains(first) || triedHere(first)) continue;
+            double d = distance(pose, first);
+            if (d < nearest && sight.breaks(pose, first)) {
+                best = first;
+                nearest = d;
+            }
+        }
+        return best;
+    }
+
+    /** The first block on the line from the eye to a point of the log, unless the log itself is met first. */
+    private Cell firstBlock(Pose p, Cell log, double[] aim) {
+        double ex = p.x(), ey = p.y() + EYE, ez = p.z();
+        double dx = log.x() + aim[0] - ex, dy = log.y() + aim[1] - ey, dz = log.z() + aim[2] - ez;
+        int steps = (int) Math.ceil(Math.sqrt(dx * dx + dy * dy + dz * dz) / STEP);
         for (int i = 0; i <= steps; i++) {
             double t = (double) i / steps;
-            Cell c = new Cell((int) Math.floor(p.x() + dx * t), (int) Math.floor(p.y() + EYE + dy * t), (int) Math.floor(p.z() + dz * t));
+            Cell c = new Cell((int) Math.floor(ex + dx * t), (int) Math.floor(ey + dy * t), (int) Math.floor(ez + dz * t));
             if (c.equals(log)) return null;
             String state = world.state(c);
             if (state == null) return null;
-            if (BlockState.isAir(state)) continue;
-            return Trees.isSoft(state) && !rules.protectedCells().contains(c) && !triedHere(c) ? c : null;
+            if (!BlockState.isAir(state)) return c;
         }
         return null;
+    }
+
+    private static double distance(Pose p, Cell c) {
+        double dx = c.x() + 0.5 - p.x(), dy = c.y() + 0.5 - (p.y() + EYE), dz = c.z() + 0.5 - p.z();
+        return Math.sqrt(dx * dx + dy * dy + dz * dz);
     }
 
     /** A solid block in a cell that was trunk is the pillar a walk put up: down again one block at a time. */
