@@ -222,6 +222,7 @@ public final class ServerJobsTest {
         stopped();
         dimensions();
         buildKind();
+        ownerKept();
 
         // Retention is the hub's: what it forgets is not served.
         var s2 = server(hub());
@@ -444,6 +445,23 @@ public final class ServerJobsTest {
         s.stop("a", "player_stop");
         check(index(s, "running").equals(List.of("p2")) && queuedCount(s) == 0, "only that body's work: " + index(s, "running"));
         check(STOPPED.equals(List.of("a player_stop")), "and its walk: " + STOPPED);
+    }
+
+    /** A start that is refused leaves the crew of the job that runs under that id as it was. */
+    private static void ownerKept() {
+        var s = server(hub());
+        op(s, "job_start", "job_id", "o1", "kind", "script", "bodies", List.of("a"), "hold", true);
+        var request = new com.vulpine.mcb.core.job.JobRequest("o1", "script", Map.of());
+        var stock = s.stock(request);
+        op(s, "crew_assign", "body", "b", "crew", "solo");
+        ok("crew_assign_done");
+        op(s, "job_start", "job_id", "o1", "kind", "script", "bodies", List.of("b"), "hold", true); failed("job_start", "job_exists");
+        check(s.stock(request) == stock, "a duplicate id does not take over the running job's crew");
+        op(s, "job_start", "job_id", "o1", "kind", "script", "bodies", List.of("b"), "hold", true, "replace", true); failed("job_start", "job_exists");
+        check(s.stock(request) == stock, "nor does a duplicate that would replace");
+        op(s, "job_start", "job_id", "o1", "kind", "script", "bodies", List.of("c"), "dimension", "minecraft:the_end", "hold", true); failed("job_start", "job_exists");
+        check(s.stock(request) == stock, "nor one in another dimension");
+        check(s.jobOf("b").isEmpty() && s.jobOf("a").equals(java.util.Optional.of("o1")), "and the bodies are where they were");
     }
 
     /** A job is in the world its request names, else where its first body is. */

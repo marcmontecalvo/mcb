@@ -38,6 +38,13 @@ final class ServerCrews {
     }
 
     static final String FILE = "mcb-crews.json";
+    /**
+     * Ticks between two GET /crews snapshots (one second). A fixed interval, not "when something changed": the
+     * snapshot holds what each member carries, which changes without telling the crews, and the expiry of each
+     * reservation, which a fetch renews every tick. Jobs read the stocks themselves; the JSON is for a client
+     * asking now and then what the crew has, for which a second-old answer is the same answer.
+     */
+    static final int PUBLISH_TICKS = 20;
     private static final Gson GSON = new Gson();
     private static final java.lang.reflect.Type JSON_MAP = new com.google.gson.reflect.TypeToken<Map<String, Object>>() { }.getType();
 
@@ -46,6 +53,7 @@ final class ServerCrews {
     private final Crews crews;
     private Set<String> attached = new TreeSet<>();
     private volatile String json;
+    private long publishedAt;
 
     /** {@code worlds}: a dimension's live world, asked once per crew stock made there. */
     ServerCrews(String launchId, ServerJobs.Bodies bodies, Function<String, WorldView> worlds) {
@@ -101,13 +109,19 @@ final class ServerCrews {
         return out;
     }
 
+    /** Publishes what GET /crews serves when {@link #PUBLISH_TICKS} have passed since the last time; server thread. */
+    void publishDue(long tick) {
+        if (tick - publishedAt >= PUBLISH_TICKS) publish(tick);
+    }
+
     /** Publishes what GET /crews serves: {@code {schema_version, launch_id, crews: [...]}} as of {@code tick}. */
-    void publish(long tick) {
+    private void publish(long tick) {
         var out = new LinkedHashMap<String, Object>();
         out.put("schema_version", 1);
         out.put("launch_id", launchId);
         out.put("crews", crews.snapshot(tick));
         json = GSON.toJson(out);
+        publishedAt = tick;
     }
 
     /** GET /crews; any thread. */

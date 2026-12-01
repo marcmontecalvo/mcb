@@ -75,7 +75,7 @@ found emptier than remembered re-plans; it never fails the job.
 - A job belongs to the crew of its first body. Starting it with, or joining, a body of another crew
   is refused: `other_crew: <body> is in <crew>`.
 - `GET /crews`: for each crew and dimension: containers (cell, contents, seen_by, seen_tick),
-  members with what they carry, reservations. Published on the server thread like `/jobs`.
+  members with what they carry, reservations. Published on the server thread like `/jobs`, once a second.
 - Saved in the world's folder (`mcb-crews.json`, written to a temp file then moved) when the world
   saves and when the server stops; loaded when it starts. An unreadable file is moved aside and
   logged, never fatal.

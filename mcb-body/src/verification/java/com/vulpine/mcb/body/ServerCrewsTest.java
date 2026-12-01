@@ -131,6 +131,7 @@ public final class ServerCrewsTest {
         new ServerCrewsTest().otherCrew();
         new ServerCrewsTest().jobStock();
         new ServerCrewsTest().published();
+        new ServerCrewsTest().throttled();
         new ServerCrewsTest().saving();
         new ServerCrewsTest().broken();
         System.out.println("ServerCrewsTest: " + checks + " checks passed");
@@ -233,18 +234,40 @@ public final class ServerCrewsTest {
     private void published() {
         bodies.get("a").give(STONE, 3);
         tick();
+        long seen = tick;
         crews.eyes("a", OVER, tick).saw(CHEST, Map.of(STONE, 5));
         stock(Crews.DEFAULT, OVER).reserve("b", CHEST, Map.of(STONE, 2), tick);
-        tick();
+        for (int i = 0; i < ServerCrews.PUBLISH_TICKS; i++) tick();
         var json = GSON.fromJson(crews.json(), JsonObject.class);
         check(json.get("launch_id").getAsString().equals("launch-1") && json.get("schema_version").getAsInt() == 1, "stamped");
         var all = json.getAsJsonArray("crews").get(0).getAsJsonObject();
         check(all.get("crew").getAsString().equals(Crews.DEFAULT) && all.get("dimension").getAsString().equals(OVER), "crew and dimension");
         var box = all.getAsJsonArray("containers").get(0).getAsJsonObject();
         check(box.get("cell").getAsString().equals(CHEST.text()) && box.getAsJsonObject("contents").get(STONE).getAsInt() == 5
-                && box.get("seen_by").getAsString().equals("a") && box.get("seen_tick").getAsLong() == tick - 1, "a container: " + box);
+                && box.get("seen_by").getAsString().equals("a") && box.get("seen_tick").getAsLong() == seen, "a container: " + box);
         check(all.getAsJsonObject("members").getAsJsonObject("a").get(STONE).getAsInt() == 3, "a member and what it carries: " + all);
         check(all.getAsJsonArray("reservations").get(0).getAsJsonObject().get("body").getAsString().equals("b"), "reservations");
+    }
+
+    /**
+     * GET /crews is made every {@link ServerCrews#PUBLISH_TICKS} ticks, not every tick nor every op: between two,
+     * what was published stays served; the next one carries all that changed since.
+     */
+    private void throttled() {
+        String first = crews.json();
+        for (int i = 1; i < ServerCrews.PUBLISH_TICKS; i++) {
+            tick();
+            crews.eyes("a", OVER, tick).saw(CHEST, Map.of(STONE, (int) tick));
+            op("crew_assign", "body", "c", "crew", "solo" + tick);
+            check(crews.json() == first, "no publish at tick " + tick + " after " + types);
+        }
+        tick();
+        var all = GSON.fromJson(crews.json(), JsonObject.class).getAsJsonArray("crews").get(0).getAsJsonObject();
+        var box = all.getAsJsonArray("containers").get(0).getAsJsonObject();
+        check(box.getAsJsonObject("contents").get(STONE).getAsInt() == ServerCrews.PUBLISH_TICKS - 1, "the next carries the latest: " + box);
+        String second = crews.json();
+        tick();
+        check(crews.json() == second, "and stays until the one after");
     }
 
     /** mcb-crews.json: what was seen comes back, both dimensions; a missing file is no crews. */

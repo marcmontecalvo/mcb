@@ -68,8 +68,11 @@ final class ServerJobs {
     private final Worlds worlds;
     private final ServerCrews crews;
     private final Events events;
-    /** Each job's crew, from just before it starts until it is no longer running. */
+    /** Each job's crew, from when it has started until it is no longer running. */
     private final Map<String, Owner> owners = new TreeMap<>();
+    /** The job being started and its crew: its factory reads the stock before the start has succeeded. */
+    private JobRequest starting;
+    private Owner startingOwner;
     private long tick;
     /** Bodies gone (despawned, retired, dead) since the last tick: they leave their job before it ticks again. */
     private final Set<String> departed = new LinkedHashSet<>();
@@ -165,9 +168,12 @@ final class ServerJobs {
             reply.put("queued", !queue.add(job, ids));
         } else {
             var members = members(ids);
-            owners.put(job.id(), owner(job, ids));
-            if (replace) hub.replace(job, feed(job, ids), members, "replaced");
-            else hub.start(job, feed(job, ids), members);
+            var owner = owner(job, ids);
+            var feed = feed(job, ids);
+            owned(job, owner, () -> {
+                if (replace) hub.replace(job, feed, members, "replaced");
+                else hub.start(job, feed, members);
+            });
             if (replace) ids.forEach(id -> queue.drop(id, "replaced"));
         }
         reply.put("job_id", job.id());
@@ -184,9 +190,26 @@ final class ServerJobs {
             if (notReady.getMessage().startsWith("body_not_ready")) return false;
             throw notReady;
         }
-        owners.put(job.id(), owner(job, ids));
-        hub.start(job, feed(job, ids), members);
+        var owner = owner(job, ids);
+        var feed = feed(job, ids);
+        owned(job, owner, () -> hub.start(job, feed, members));
         return true;
+    }
+
+    /**
+     * Runs {@code start} with {@code owner} as the job's crew for its factory, and records it once the start has
+     * succeeded: a start refused (an id in use, a bad request) leaves every running job's crew as it was.
+     */
+    private void owned(JobRequest job, Owner owner, Runnable start) {
+        starting = job;
+        startingOwner = owner;
+        try {
+            start.run();
+            owners.put(job.id(), owner);
+        } finally {
+            starting = null;
+            startingOwner = null;
+        }
     }
 
     /** The job's crew is its first body's (everyone's with none); a body of another crew refuses it. */
@@ -205,7 +228,7 @@ final class ServerJobs {
 
     /** The stock of the job's crew in its dimension: what every job of that crew there reads and writes. */
     com.vulpine.mcb.core.crew.CrewStock stock(JobRequest job) {
-        var owner = owners.get(job.id());
+        var owner = starting != null && starting.id().equals(job.id()) ? startingOwner : owners.get(job.id());
         if (owner == null) throw new IllegalStateException("no_crew: " + job.id() + " was not started here");
         return crews.stock(owner.crew(), owner.dimension());
     }
@@ -319,7 +342,7 @@ final class ServerJobs {
         published.keySet().retainAll(known);
         owners.keySet().retainAll(Set.copyOf(running));
         index = stamped(Map.of("running", running, "queued", queued, "finished", finished));
-        crews.publish(tick);
+        crews.publishDue(tick);
     }
 
     private void publish(String id) {
