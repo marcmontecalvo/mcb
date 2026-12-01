@@ -2,8 +2,8 @@
 
 A ``Session`` spawns the bot by its stable name straight through mcb-body (no
 ``natural_start`` episode: no frozen clock, no kit, no cleared mobs), keeps world
-memory and places persistent, and runs the job intents: ``goto`` and ``follow`` as
-Java jobs (``companion_java``), the others on ``CompanionBody``. Every
+memory and places persistent, and runs the job intents: ``attack`` on
+``CompanionBody``, the others as Java jobs (``companion_java``). Every
 method except ``say`` and ``snapshot`` runs on the host's worker thread (SQLite and
 the bridge have thread affinity). Docs: COMPANION_LLM_PLAN_2026-11-23.md, section 2.
 
@@ -30,13 +30,13 @@ import time
 from dataclasses import replace
 from pathlib import Path
 
+from mclab import build_plan, companion_java, jobs_client, paths
 from mclab import companion_attack as commanded
 from mclab import companion_burrow as burrow
 from mclab import companion_combat as combat
 from mclab import companion_consumables as consumables
 from mclab import companion_defense as defense
 from mclab import companion_gear as gear
-from mclab import companion_java, jobs_client, paths
 from mclab import companion_squad as squad
 from mclab.build_runner import Result
 from mclab.companion_body import (
@@ -387,6 +387,20 @@ def _short(item: str) -> str:
     return item.removeprefix("#").removeprefix("minecraft:").replace("_", " ")
 
 
+def _total(counts: dict | None) -> int:
+    return sum((counts or {}).values())
+
+
+def _building(state: dict) -> dict:
+    """A Java build's state as progress fields."""
+    return {
+        "stage": state.get("phase"),
+        "done": state.get("done"),
+        "total": state.get("total"),
+        "detail": None,
+    }
+
+
 def _where(pos) -> str:
     return " ".join(str(int(math.floor(v))) for v in pos)
 
@@ -417,7 +431,6 @@ class Session:
         folder: Path,
         state_file: Path,
         gather_state=None,
-        gather_options=None,
         open_bridge=open_host_bridge,
         open_memory=open_world_memory,
         make_places=open_places,
@@ -431,7 +444,6 @@ class Session:
         defense_file: Path | None = None,
         memory_root: Path | None = None,
     ):
-        from mclab.gather_options import GatherOptions
         from mclab.gather_runner import GatherState
 
         self.bot_name = bot_name
@@ -441,7 +453,6 @@ class Session:
         # first bot's), so one bot's remembered cells are never another's
         self.memory_root = None if memory_root is None else Path(memory_root)
         self.gather_state = gather_state if gather_state is not None else GatherState()
-        self.gather_options = gather_options or GatherOptions()
         self._open_bridge, self._open_memory = open_bridge, open_memory
         self._make_places, self._make_body = make_places, make_body
         self._awareness, self._say_client = awareness, say_client
@@ -1216,7 +1227,7 @@ class Session:
         self.body.foods = dict(getattr(value, "foods", None) or {})  # eat_when_needed
         return value
 
-    # --- jobs in Java: goto and follow (companion_port_spec.md 2 and 3) --------------
+    # --- jobs in Java (companion_port_spec.md 2 and 3) -------------------------------
     def goto(self, args: dict, actor, progress) -> dict:
         target, player = args["target"], args["target"].get("player")
         if player is not None:
@@ -1236,10 +1247,10 @@ class Session:
         def telling(state):
             gap = state.get("gap")
             left = "" if gap is None else f", {gap:.0f} blocks to go"
-            return "walking", f"to {label}{left}"
+            return {"stage": "walking", "detail": f"to {label}{left}"}
 
         payload = {"target": to, "radius": args["radius"]}
-        self._java_job(
+        self._walk_job(
             "goto", payload, f"get to {label}", player, actor, progress, telling
         )
         return {"arrived": label, "position": list(self.body.position())}
@@ -1248,44 +1259,58 @@ class Session:
         """Keep within ``distance`` of the player until stopped (never returns by
         itself). Out of sight, the bot goes where they were last seen and waits."""
         player = args["player"]
-        return self._java_job(
+        return self._walk_job(
             "follow",
             {"player": player, "distance": args["distance"]},
             f"follow {player}",
             player,
             actor,
             progress,
-            lambda state: (state.get("stage"), state.get("detail")),
+            lambda state: {"stage": state.get("stage"), "detail": state.get("detail")},
         )
 
-    def _java_job(self, kind, payload, aim, player, actor, progress, telling) -> dict:
+    def _java_job(self, kind, payload, progress, telling, see=None):
         """Run a Java job to its end, telling what it does (``telling``: its state as
-        stage and detail) once per change, so that a job at a standstill ages. Returns
-        its last state, or raises how it ended short of its aim."""
+        ``progress`` fields) once per change, so that a job at a standstill ages.
+        Returns its last state and why it ended short of its aim (None: it did not)."""
         told = None
 
         def tell(state):
             nonlocal told
-            where = state.get("last_seen") or state.get("goal")
-            if player is not None and where is not None:
-                self._last_seen = (self.current_job, player, list(where))
+            if see is not None:
+                see(state)
             now = telling(state)
             if now != told:
                 told = now
-                progress(stage=now[0], detail=now[1])
+                progress(**now)
 
-        payload = {**payload, **self._hint(player, actor)}
         end = companion_java.run_job(
             self.bridge, kind, payload, look=self._look, tell=tell
         )
         state = end["state"]
-        why = state.get("reason") or state.get("error") or end["status"].lower()
         if end["status"] == "DONE":
-            return state
+            return state, None
+        ended = (state.get(key) for key in ("reason", "stop", "error"))
+        why = next(filter(None, ended), end["status"].lower())
         if end["status"] == "CANCELLED":  # on the server: a player's /mcb stop
             raise JobCancelled(why)
         if why == "no_bodies":
             raise BodyDied(f"the body left its {kind}")
+        return state, why
+
+    def _walk_job(self, kind, payload, aim, player, actor, progress, telling) -> dict:
+        """Run a job that goes somewhere; returns its last state, or raises how it
+        ended short of its aim."""
+
+        def see(state):
+            where = state.get("last_seen") or state.get("goal")
+            if player is not None and where is not None:
+                self._last_seen = (self.current_job, player, list(where))
+
+        payload = {**payload, **self._hint(player, actor)}
+        state, why = self._java_job(kind, payload, progress, telling, see)
+        if why is None:
+            return state
         if why == "not_seen":
             raise JobFailed(f"I can't see {player}")
         here = _where(self.body.position())
@@ -1740,114 +1765,100 @@ class Session:
         return combat.ordered_tactic(kind, inventory, loyal=loyal, kiting=kiting)
 
     def gather(self, args: dict, actor, progress) -> dict:
-        from mclab.gather_plan import group_members, plan
-        from mclab.gather_runner import flush_containers, run_gather
+        from mclab.gather_plan import group_members
 
         item, count = args["item"], args["count"]
-        knowledge = self.knowledge()
-        members = group_members(knowledge, item)
-        if not members:
+        if not group_members(self.knowledge(), item):
             raise JobFailed(f"I know no group of items called {_short(item)}")
-
-        def holding() -> int:
-            inventory = self.body.inventory()
-            return sum(inventory.get(i, 0) for i in members)
-
-        held = holding()
-        if held >= count:
-            return {"item": item, "held": held, "gathered": 0}
-        progress(stage="planning", done=held, total=count)
-        wanted = {item: count}
-        first = plan(
-            wanted,
-            self.body.inventory(),
-            knowledge,
-            self.gather_state.stations,
-            starter_tools=True,
-            kit=self.gather_options,
-        )
-        if not first.tasks and first.missing:
-            lacking = ", ".join(sorted({_short(m.item) for m in first.missing}))
-            raise JobFailed(
-                f"I don't know how to get {_short(item)}: no way to {lacking}"
-            )
-        progress(stage="gathering", detail=f"{len(first.tasks)} tasks")
-        try:
-            report = run_gather(
-                first,
-                self.body,
-                knowledge,
-                wanted,
-                state=self.gather_state,
-                opts=self.gather_options,
-            )
-        finally:
-            self._flush(flush_containers)
-        if report.stop == "died":
-            raise BodyDied("died while gathering")
-        now = holding()
-        if now >= count:
-            return {
-                "item": item,
-                "held": now,
-                "gathered": now - held,
-                "tasks": len(report.done),
-            }
-        why = report.failures[-1][1] if report.failures else "no failure reported"
+        state, why, gathered = self._gather({item: count}, progress)
+        held = _total(state.get("have"))
+        if why is None:
+            tasks = len(state.get("plan") or ())
+            return {"item": item, "held": held, "gathered": gathered, "tasks": tasks}
+        reasons = [row["reason"] for row in state.get("missing") or ()]
+        reason = f": {', '.join(dict.fromkeys(reasons))}" if reasons else ""
         raise JobFailed(
-            f"I have {now}/{count} {_short(item)}; "
-            f"gathering stopped ({report.stop}: {why})"
+            f"I have {held}/{count} {_short(item)}; gathering stopped ({why}{reason})"
         )
+
+    def _gather(self, want: dict, progress, stage=None, **payload):
+        """Run the Java ``gather`` for ``want`` (totals to hold); its last state, why it
+        ended short (None: it did not) and how many of the wanted items it got.
+        ``stage`` names it in the progress in place of its own phase."""
+        had = None
+
+        def telling(state):
+            nonlocal had
+            have = _total(state.get("have"))
+            had = have if had is None else had
+            return {
+                "stage": stage or state.get("phase"),
+                "done": have,
+                "total": sum(want.values()),
+                "detail": f"{len(state.get('plan') or ())} tasks",
+            }
+
+        payload = {"want": want, **payload}
+        state, why = self._java_job("gather", payload, progress, telling)
+        return state, why, _total(state.get("have")) - had
 
     def build(self, args: dict, actor, progress) -> dict:
-        from mclab.companion_jobs import build_job
-        from mclab.gather_runner import flush_containers
-
-        name = args["template"]
-        path = template_path(name)
-        origin = args["origin"]
+        """Build with what the body carries; what the build is then short of is
+        gathered, and it goes on, for as long as a gather brings anything."""
+        name, origin = args["template"], args["origin"]
+        schematic = json.loads(template_path(name).read_text(encoding="utf-8"))
         if origin is None:
-            origin = tuple(
-                a + b for a, b in zip(self.body.position(), BUILD_OFFSET, strict=True)
+            feet = self.body.position()
+            origin = tuple(a + b for a, b in zip(feet, BUILD_OFFSET, strict=True))
+        template = build_plan.Template.from_build(
+            schematic, tuple(origin), args["rotation"]
+        )
+        # between two build jobs the half-built house is nobody's: a gather must know it
+        house = [
+            list(cell)
+            for cell, state in sorted(template.cells.items())
+            if state.split("[")[0] not in build_plan.AIR
+        ]
+        payload = {
+            "template": schematic,
+            "origin": list(origin),
+            "rotation": args["rotation"],
+        }
+        scaffolds: list = []
+        while True:
+            state, why = self._java_job(
+                "build", {**payload, "scaffolds": scaffolds}, progress, _building
             )
-
-        def on_stage(stage, done=None, total=None, detail=None):
-            progress(stage=stage, done=done, total=total, detail=detail)
-
-        def on_progress(report, final):
-            progress(
-                stage="done" if final else None,
-                done=len(report.placed),
-                detail=f"stop={report.stop or 'building'} steps={report.steps}",
+            if why is None:
+                return {
+                    "template": name,
+                    "origin": list(origin),
+                    "placed": state.get("done", 0),
+                }
+            short = state.get("shortfall") or {}
+            if why != "blocked" or not short:
+                break
+            # the job ended, its scaffolding stands: the next one takes it over
+            scaffolds = [
+                [int(v) for v in row["cell"].split(",")]
+                for row in state.get("scaffolds") or ()
+            ]
+            held = self.body.inventory()
+            bill = schematic.get("materials") or {}
+            _, _, gathered = self._gather(
+                {item: held.get(item, 0) + n for item, n in short.items()},
+                progress,
+                stage="refilling materials",
+                protected_cells=house,
+                keep=sorted(item for item in held if item in bill),
             )
-
-        try:
-            job = build_job(
-                path,
-                tuple(origin),
-                args["rotation"],
-                self.body,
-                self.knowledge(),
-                state=self.gather_state,
-                gather_options=self.gather_options,
-                on_progress=on_progress,
-                on_stage=on_stage,
-            )
-        finally:
-            self._flush(flush_containers)
-        phases = [job.starter, job.gather, *job.refills, job.build]
-        if any(p is not None and p.stop == "died" for p in phases):
-            raise BodyDied("died while building")
-        if job.stop == "built":
-            return {
-                "template": name,
-                "origin": list(origin),
-                "placed": len(job.build.placed) if job.build is not None else 0,
-            }
-        short = ", ".join(f"{n} {_short(i)}" for i, n in sorted(job.shortfall.items()))
+            if gathered <= 0:
+                why = "gather_failed"
+                break
+        lacks = ", ".join(f"{n} {_short(i)}" for i, n in sorted(short.items()))
         raise JobFailed(
-            f"The {name} build stopped: {job.stop}"
-            + (f" (short of {short})" if short else "")
+            f"The {name} build stopped: {why}"
+            + (f" (short of {lacks})" if lacks else "")
         )
 
     def _flush(self, flush) -> None:

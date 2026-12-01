@@ -11,7 +11,7 @@ from mclab.build_runner import Result
 from mclab.companion_combat import Tactic
 from mclab.companion_defense import Action, DefensePolicy, Threat
 from mclab.companion_intents import Actor
-from mclab.gather_runner import GatherReport, GatherState
+from mclab.gather_runner import GatherState
 from mclab.place_graph import Place
 from mclab.progress_watch import BodyDied
 
@@ -646,205 +646,7 @@ def test_run_refuses_a_non_job(make):
         session.run("say", {}, Actor("api"), _progress()[1])
 
 
-# --- gather and build ---------------------------------------------------------------
-
-
-@pytest.fixture
-def gather_env(monkeypatch):
-    from mclab import gather_plan, gather_runner
-
-    env = SimpleNamespace(
-        plan=None, report=GatherReport(stop="done"), gain=0, adds=None, calls=[]
-    )
-
-    def fake_plan(wanted, inventory, knowledge, stations, **kw):
-        env.calls.append(("plan", dict(wanted), kw))
-        return env.plan or SimpleNamespace(tasks=["t1", "t2"], missing=[])
-
-    def fake_run(plan_result, body, knowledge, wanted, *, state, opts):
-        env.calls.append(("run", dict(wanted)))
-        for item, n in (env.adds or dict.fromkeys(wanted, env.gain)).items():
-            body.inv[item] = body.inv.get(item, 0) + n
-        return env.report
-
-    monkeypatch.setattr(gather_plan, "plan", fake_plan)
-    monkeypatch.setattr(gather_runner, "run_gather", fake_run)
-    return env
-
-
-def _gather(item="minecraft:oak_log", count=4):
-    return {"item": item, "count": count, "when": "now"}
-
-
-def test_gather_already_held_returns_without_planning(make, gather_env):
-    session, *_ = _started(make)
-    session.body.inv = {"minecraft:oak_log": 9}
-    assert session.run("gather", _gather(), Actor("api"), _progress()[1]) == {
-        "item": "minecraft:oak_log",
-        "held": 9,
-        "gathered": 0,
-    }
-    assert gather_env.calls == []
-    assert session.body.foods == {"minecraft:bread": 5}
-
-
-def test_gather_runs_the_plan_and_saves_containers(make, gather_env):
-    session, _, places, *_ = _started(make)
-    gather_env.gain = 4
-    gather_env.report = GatherReport(stop="done", done=["a", "b"])
-    calls, progress = _progress()
-    result = session.run("gather", _gather(), Actor("api"), progress)
-    assert result == {"item": "minecraft:oak_log", "held": 4, "gathered": 4, "tasks": 2}
-    assert gather_env.calls[0][2]["starter_tools"] is True
-    assert places.saved is not None  # flushed
-    assert [c["stage"] for c in calls] == ["planning", "gathering"]
-
-
-def test_gather_without_a_way_fails_readably(make, gather_env):
-    session, *_ = _started(make)
-    gather_env.plan = SimpleNamespace(
-        tasks=[], missing=[SimpleNamespace(item="minecraft:diamond_pickaxe")]
-    )
-    with pytest.raises(
-        cs.JobFailed, match="I don't know how to get oak log: no way to diamond"
-    ):
-        session.run("gather", _gather(), Actor("api"), _progress()[1])
-
-
-def test_gather_short_and_died(make, gather_env):
-    session, *_ = _started(make)
-    gather_env.gain = 1
-    gather_env.report = GatherReport(
-        stop="stalled", failures=[("t", "no trees in sight")]
-    )
-    with pytest.raises(
-        cs.JobFailed, match=r"I have 1/4 oak log; .*stalled: no trees in sight"
-    ):
-        session.run("gather", _gather(), Actor("api"), _progress()[1])
-    gather_env.report = GatherReport(stop="died")
-    with pytest.raises(BodyDied):
-        session.run("gather", _gather(), Actor("api"), _progress()[1])
-
-
-LOGS = "#minecraft:logs"
-
-
-def _logs_knowledge():
-    return SimpleNamespace(
-        foods={},
-        item_tags={
-            LOGS: ("minecraft:oak_log", "minecraft:spruce_log", "minecraft:birch_log")
-        },
-    )
-
-
-def test_a_group_counts_every_member_held(make, gather_env):
-    session, *_ = _started(make, knowledge=_logs_knowledge)
-    session.body.inv = {"minecraft:spruce_log": 3, "minecraft:birch_log": 2}
-    result = session.run("gather", _gather(LOGS), Actor("api"), _progress()[1])
-    assert result == {"item": LOGS, "held": 5, "gathered": 0}
-    assert gather_env.calls == []
-
-
-def test_a_group_is_planned_as_the_group(make, gather_env):
-    session, *_ = _started(make, knowledge=_logs_knowledge)
-    session.body.inv = {"minecraft:oak_log": 1}
-    gather_env.adds = {"minecraft:spruce_log": 2, "minecraft:birch_log": 1}
-    result = session.run("gather", _gather(LOGS), Actor("api"), _progress()[1])
-    assert gather_env.calls[0][1] == {LOGS: 4}
-    assert gather_env.calls[1] == ("run", {LOGS: 4})
-    assert result["held"] == 4
-    assert result["gathered"] == 3
-
-
-def test_a_group_short_reads_as_words(make, gather_env):
-    session, *_ = _started(make, knowledge=_logs_knowledge)
-    gather_env.adds = {"minecraft:spruce_log": 1}
-    gather_env.report = GatherReport(stop="stalled", failures=[("t", "none left")])
-    with pytest.raises(cs.JobFailed, match=r"I have 1/4 logs; "):
-        session.run("gather", _gather(LOGS), Actor("api"), _progress()[1])
-
-
-def test_an_unknown_group_fails_before_planning(make, gather_env):
-    session, *_ = _started(make, knowledge=_logs_knowledge)
-    with pytest.raises(cs.JobFailed, match="no group of items called no such tag"):
-        session.run(
-            "gather", _gather("#minecraft:no_such_tag"), Actor("api"), _progress()[1]
-        )
-    assert gather_env.calls == []
-
-
-def test_a_failed_container_flush_does_not_hide_the_outcome(make, gather_env):
-    session, _, places, *_ = _started(make)
-
-    def broken(_):
-        raise OSError("db locked")
-
-    places.save_containers = broken
-    gather_env.gain = 4
-    assert session.run("gather", _gather(), Actor("api"), _progress()[1])["held"] == 4
-
-
-@pytest.fixture
-def build_env(monkeypatch):
-    from mclab import companion_jobs
-
-    env = SimpleNamespace(job=None, calls=[])
-
-    def fake_build(path, origin, rotation, body, knowledge, **kw):
-        env.calls.append((path, origin, rotation, kw))
-        kw["on_stage"]("placing", detail="x")
-        kw["on_progress"](SimpleNamespace(placed=[1, 2], stop="", steps=3), False)
-        return env.job
-
-    monkeypatch.setattr(companion_jobs, "build_job", fake_build)
-    monkeypatch.setattr(cs, "template_path", lambda name: f"builds/{name}.build.json")
-    return env
-
-
-def _job(stop, build_stop="done", gather=None, shortfall=None):
-    return SimpleNamespace(
-        stop=stop,
-        starter=None,
-        gather=gather,
-        refills=[],
-        build=SimpleNamespace(stop=build_stop, placed=[1, 2, 3]),
-        shortfall=shortfall or {},
-    )
-
-
-def test_build_defaults_the_origin_next_to_the_feet(make, build_env):
-    session, *_ = _started(make)
-    build_env.job = _job("built")
-    calls, progress = _progress()
-    result = session.run(
-        "build",
-        {"template": "small-house", "origin": None, "rotation": 90, "when": "now"},
-        Actor("api"),
-        progress,
-    )
-    assert result == {"template": "small-house", "origin": [3, 64, 2], "placed": 3}
-    path, origin, rotation, kw = build_env.calls[0]
-    assert path == "builds/small-house.build.json" and origin == (3, 64, 2)
-    assert rotation == 90 and kw["state"] is session.gather_state
-    assert calls[0] == {"stage": "placing", "done": None, "total": None, "detail": "x"}
-    assert calls[1]["done"] == 2 and calls[1]["stage"] is None
-
-
-def test_build_failures_name_the_shortfall_and_death(make, build_env):
-    session, *_ = _started(make)
-    args = {"template": "small-house", "origin": (1, 2, 3), "rotation": 0}
-    build_env.job = _job("gather_failed", shortfall={"minecraft:oak_planks": 12})
-    with pytest.raises(
-        cs.JobFailed, match=r"stopped: gather_failed \(short of 12 oak planks\)"
-    ):
-        session.run("build", args, Actor("api"), _progress()[1])
-    build_env.job = _job("not_built", build_stop="died")
-    with pytest.raises(BodyDied):
-        session.run("build", args, Actor("api"), _progress()[1])
-    build_env.job = _job("gather_failed", gather=SimpleNamespace(stop="died"))
-    with pytest.raises(BodyDied):
-        session.run("build", args, Actor("api"), _progress()[1])
+# --- build templates ----------------------------------------------------------------
 
 
 def test_template_path_finds_builds_and_lists_the_known_ones():
@@ -1388,6 +1190,19 @@ def test_arm_takes_the_weapon_and_learns_what_the_chest_holds(guard):
     ]
     assert session.gather_state.containers[chest] == {"minecraft:bread": 2}
     assert places.saved[chest] == {"minecraft:bread": 2}
+
+
+def test_a_failed_container_flush_does_not_hide_what_the_chest_gave(guard):
+    session, _, places = guard()
+    chest = (21, 64, 1)
+    session.body.containers = [Result(True, None, {"contents": []})]
+
+    def broken(_):
+        raise OSError("db locked")
+
+    places.save_containers = broken
+    session.defend(Action("arm", "fetching", item=SWORD, where=chest))
+    assert session.gather_state.containers[chest] == {}
 
 
 def test_a_chest_that_failed_is_left_until_the_threat_is_gone(guard):

@@ -23,7 +23,9 @@ Read first: `companion_port_spec.md` (2 = reply shapes, 4 = fleet and queue, 7 =
 
 ## Left, in order
 1. Live: `scripts/check-companion-jobs.py` (cases in its docstring; `--only` picks some).
-2. Live-qualify the Java gather and build kinds, then merge `t3/companion-jobs-java-switch` (one commit on top of this).
+2. Live-qualify gather and build through the companion (`Session.gather`, `Session.build`). `companion_jobs.py` and
+   `gather_runner.py` stay for the lab scripts (spec step 4); container memory (`_flush`, `gather_state`,
+   `hydrate_containers`) stays for the defence's weapon pickup (step 8).
 3. Step 8: combat in Java. Then the Host worker's own queue, `PlaceGraph.put_connection/route` (only tests call them) and
    the interim `Session` go. Java's queue (`when:"queue"`) exists and the Host does not use it yet.
 
@@ -37,8 +39,14 @@ Read first: `companion_port_spec.md` (2 = reply shapes, 4 = fleet and queue, 7 =
 - Host `_execute` and `_defend` call `session.halt()` = `job_stop` + `release`. After a defence the intent runs again as a
   new Java job, with the last place the player was seen as its hint.
 - Python's `_stand_y` column search for a goto position is not ported: radius 2 reaches two blocks up and down.
+- Gather and build: the Java `build` kind fetches only from a chest, so `Session.build` alternates: build; `blocked` with
+  a shortfall → Java `gather` of it, with the template's cells protected; build again with the scaffolds of the last one.
+  It ends when a gather brings nothing more. The Python chest memory is no longer used for builds.
 
 ## Traps
+- A gather of a large bill in one go may overfill the pack; `GatherJob.rules()` copies the protected cells per walk
+  (up to 32768). Watch both live.
+- A build that runs again after a defence, with no origin given, takes its origin from the feet anew (as before).
 - `JobPayload.cell` takes whole numbers only. `Session._hint` floors the asker's position; a raw position is `bad_request`.
 - Job ids must be new (`job_exists` covers the last 64 finished), so `run_job` makes one per run.
 - Snapshot `stage` of a queued job is not there yet: its `status` is QUEUED.
