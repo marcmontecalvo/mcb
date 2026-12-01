@@ -4,6 +4,7 @@ import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.reach.ReachFixtures;
 import com.vulpine.mcb.core.supply.StationSpots;
 import com.vulpine.mcb.core.world.Cell;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -22,6 +23,50 @@ class ClaimedWorkTest {
         assertEquals("candidate_claimed", rig.metrics("bot").get("state"));
         assertEquals(0, rig.metrics("bot").get("stalls"));
         assertEquals("done", rig.run(400).stop());
+    }
+
+    /** A grown oak at x, z: its logs. */
+    private Set<Cell> tree(int x, int z, int height) {
+        rig.put(x, 64 + height, z, "minecraft:oak_leaves").put(x, 63 + height, z + 1, "minecraft:oak_leaves");
+        var logs = new LinkedHashSet<Cell>();
+        for (int y = 64; y < 64 + height; y++) {
+            rig.put(x, y, z, LOG);
+            logs.add(new Cell(x, y, z));
+        }
+        return logs;
+    }
+
+    /** Another body fells the tree: it holds the tree and each of its logs, as a feller does. */
+    private GatherRig felling(Set<Cell> logs, long ticks) {
+        rig.hold(ClaimKey.tree(logs.iterator().next()), ticks);
+        logs.forEach(c -> rig.hold(ClaimKey.cell(c), ticks));
+        return rig;
+    }
+
+    @Test
+    void exploresWhileAnotherFellsTheOnlyTree() {
+        felling(tree(3, 0, 4), 900).start(Map.of("want", Map.of(LOG, 1), "explore_cap", 8));
+        for (int i = 0; i < 300 && rig.running(); i++) {
+            rig.tick();
+            assertNotEquals("candidate_claimed", rig.metrics("bot").get("state"), "tick " + rig.now);
+        }
+        assertTrue(rig.failed("bot").containsKey("no_source_in_view"), rig.failed("bot").toString());
+        assertTrue(bot.log.stream().anyMatch(l -> l.startsWith("goTo ")), "it went to look elsewhere: " + bot.log);
+        assertTrue(bot.log.stream().noneMatch(l -> l.startsWith("break")), bot.log.toString());
+    }
+
+    @Test
+    void takesALogOfATreeItsFellerLetGo() {
+        var logs = tree(3, 0, 4);
+        felling(logs, 150).start(Map.of("want", Map.of(LOG, 1), "explore_cap", 16)).run(100);
+        // The feller took the lower half and left.
+        rig.world.set(new Cell(3, 64, 0), "minecraft:air");
+        rig.world.set(new Cell(3, 65, 0), "minecraft:air");
+        assertTrue(bot.log.stream().noneMatch(l -> l.startsWith("break")), bot.log.toString());
+        assertEquals("done", rig.run(3000).stop());
+        assertTrue(bot.count(LOG) >= 1);
+        assertTrue(bot.log.stream().anyMatch(l -> l.equals("break " + new Cell(3, 66, 0).text())
+            || l.equals("break " + new Cell(3, 67, 0).text())), bot.log.toString());
     }
 
     @Test
