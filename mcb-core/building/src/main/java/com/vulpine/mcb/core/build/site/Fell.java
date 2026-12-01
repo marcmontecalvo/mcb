@@ -45,8 +45,12 @@ public final class Fell implements Task {
     private Action running;
     private String op = "";
     private Cell target;
+    private Ended ended;
     private Status status = Status.RUNNING;
     private String reason = "", lastRefusal = "unreachable";
+
+    /** An action of the task that is over: {@code reason} is why it failed, empty when it did not. */
+    public record Ended(String op, Cell target, boolean ok, String reason) {}
 
     public Fell(Body body, WorldView world, Tree tree, WalkRules rules) {
         this.body = Objects.requireNonNull(body, "body");
@@ -66,10 +70,14 @@ public final class Fell implements Task {
     /** The cell that action is about; null before the first. */
     public Cell target() { return target; }
 
+    /** The op that ended in the last {@link #tick}, or null when none did. */
+    public Ended ended() { return ended; }
+
     @Override public String reason() { return reason; }
 
     @Override
     public Status tick(long tick) {
+        ended = null;
         if (status != Status.RUNNING) return status;
         if (running != null) {
             if (running.status() == Action.Status.RUNNING) return status;
@@ -111,7 +119,9 @@ public final class Fell implements Task {
 
     private void settle(Action a) {
         boolean broke = op.equals("breakBlock");
-        if (a.status() == Action.Status.DONE) {
+        boolean ok = a.status() == Action.Status.DONE;
+        ended = new Ended(op, target, ok, ok ? "" : a.reason());
+        if (ok) {
             if (!broke) return;
             refused.clear();
             walked.clear();

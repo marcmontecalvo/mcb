@@ -6,16 +6,21 @@ import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.build.rules.Verdict;
 import com.vulpine.mcb.core.build.rules.Zone;
+import com.vulpine.mcb.core.build.site.Fell;
+import com.vulpine.mcb.core.build.site.Tree;
 import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.job.ClaimTable;
 import com.vulpine.mcb.core.job.StallWatch;
 import com.vulpine.mcb.core.job.Task;
+import com.vulpine.mcb.core.job.WalkThenAct;
 import com.vulpine.mcb.core.supply.Fetch;
+import com.vulpine.mcb.core.supply.Stow;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -26,11 +31,6 @@ import java.util.Set;
  * starts per tick. Nothing is remembered about the world: every choice reads the board and the live cells.
  */
 final class Worker {
-    /** A fetch that brought nothing is not tried again this soon (the ledger learns only from trips). */
-    static final long FETCH_BACKOFF = 200;
-    /** An idle worker looks again at least this often even if nothing it depends on changed. */
-    static final long RECHECK = 20;
-
     private final Crew crew;
     private final Body body;
     private final String id;
@@ -47,14 +47,22 @@ final class Worker {
     private long startTick;
     private Pose startPose;
     private Fetch fetch;
-    private long fetchAfter;
+    private Stow stow;
+    private WalkThenAct survey;
+    private Feller fell;
+    private Cell surveyedChest;
+    private Map<String, Integer> errand = Map.of();
     private Zone zone;
     private Cell last;
     private String lastItem;
     private String stopReason;
     private Crew.Work idleWork;
+    private Assignment idleAssignment;
     private Cell idleFeet;
-    private long idleSince;
+    /** What else the idle decision was made on: it is made again when this changes, and at no set time. */
+    private List<Object> idleAround;
+    /** Stopped by the stall rule, with nothing left that it can put away. */
+    private boolean retired;
 
     Worker(Crew crew, Body body, WorkerStats stats) {
         this.crew = crew;
@@ -73,14 +81,14 @@ final class Worker {
         return stopReason;
     }
 
-    /** A fetch that brought nothing is backing off: time alone will let this worker try again. */
+    /** A chest that could not be reached can be tried again later. */
     boolean backingOff(long tick) {
-        return tick < fetchAfter;
+        return crew.supplies.waitsForChest(id, tick);
     }
 
     /** Something is in flight (an action or a fetch). */
     boolean busy() {
-        return action != null || fetch != null;
+        return action != null || fetch != null || stow != null || survey != null || fell != null;
     }
 
     StallWatch stallWatch() {
@@ -89,12 +97,37 @@ final class Worker {
 
     /** Advances the worker by one tick; returns what the tick went on. */
     WorkerStats.Use tick(long tick) {
+        stats.phase(crew.phase());
         WorkerStats.Use use = step(tick);
         stats.count(use);
         return use;
     }
 
     private WorkerStats.Use step(long tick) {
+        if (survey != null) {
+            Task.Status result = survey.tick(tick);
+            if (result == Task.Status.RUNNING) {
+                renew(tick);
+                return WorkerStats.Use.FETCH;
+            }
+            crew.claims().release(ClaimKey.container(surveyedChest), id);
+            if (result == Task.Status.DONE) {
+                crew.ledger().observe(surveyedChest, survey.act().items(), tick);
+            } else {
+                stats.failure("survey_" + survey.reason());
+                crew.supplies.unreachable(id, tick);
+            }
+            survey = null;
+        }
+        if (stow != null) {
+            if (stow.tick(tick) == Task.Status.RUNNING) return WorkerStats.Use.FETCH;
+            boolean moved = !stow.stowed().isEmpty();
+            crew.supplies.end(id, errand, moved);
+            stow = null;
+            if (moved) stall.progress(tick, body.pose());
+        }
+        if (stopReason != null) return retire(tick);
+        if (fell != null) return felling(tick);
         if (action != null) {
             if (action.status() == Action.Status.RUNNING) {
                 if (walkPointless(tick)) {
@@ -106,7 +139,7 @@ final class Worker {
                 return op.equals(StallWatch.WALK) ? WorkerStats.Use.WALK : WorkerStats.Use.ACT;
             }
             settle(tick);
-            if (stopReason != null) return WorkerStats.Use.IDLE;
+            if (stopReason != null) return retire(tick);
         }
         if (fetch != null) {
             Task.Status s = fetch.tick(tick);
@@ -125,7 +158,7 @@ final class Worker {
      * edit of another body or set aside (the nearer body took them): the walk is of no use any more.
      */
     private boolean walkPointless(long tick) {
-        if (walk == null || abandoned) return false;
+        if (walk == null || abandoned || walk.covers().isEmpty()) return false;
         Crew.Work work = crew.work(tick);
         for (BuildTask t : walk.covers()) {
             if (work.poolCells().contains(t.cell()) && !crew.claims().heldByOther(ClaimKey.cell(t.cell()), id, tick)
@@ -139,8 +172,14 @@ final class Worker {
     /** Stops whatever is in flight and lets go of every claim (leaving, cancelled, job over). */
     void stop(String state) {
         if (fetch != null) fetch.cancel();
+        if (stow != null) stow.cancel();
+        if (survey != null) survey.cancel();
+        if (fell != null) fell.end();
         if (action != null && action.status() == Action.Status.RUNNING) body.cancel();
         fetch = null;
+        stow = null;
+        survey = null;
+        fell = null;
         action = null;
         walk = null;
         crew.walking(id, null);
@@ -152,37 +191,78 @@ final class Worker {
     /** {@code again}: a scaffold plan made during this decision gets one more look at the pool that now holds it. */
     private WorkerStats.Use decide(long tick, boolean again) {
         Crew.Work work = crew.work(tick);
+        Assignment assignment = crew.supplies.assignment(work, tick);
         Cell feet = body.pose().cell();
-        if (work == idleWork && feet.equals(idleFeet) && tick - idleSince < RECHECK) return WorkerStats.Use.IDLE;
+        if (work == idleWork && assignment == idleAssignment && feet.equals(idleFeet) && !"waiting_for_body".equals(stats.task)
+            && crew.around(id, tick).equals(idleAround)) {
+            return WorkerStats.Use.IDLE;
+        }
+        Optional<Tree> next = crew.felling.take(crew.trees(), id, feet, tick);
+        if (next.isPresent()) return fell(next.get(), tick);
+        boolean marooned = wayOut.marooned(feet);
+        boolean more = work.pool().tasks().stream().anyMatch(t -> !wayDown(t));
+        if (marooned && more && again && ScaffoldMoves.climbOut(crew, id, feet, body.inventory(), tick)) return decide(tick, false);
         List<BuildTask> open = open(work, tick);
-        BuildTask here = LocalOrder.best(crew, work, open, feet, body.inventory(), last, lastItem, tick);
-        while (here != null && !wayOut.keeps(feet, here)) {
-            crew.deferrals.avoid(here.cell(), feet, tick); // from here it would shut this body in
-            here = LocalOrder.best(crew, work, open, feet, body.inventory(), last, lastItem, tick);
+        // a shut-in body's way out comes down last: until then it would only have to go up again
+        if (more) open.removeIf(this::wayDown);
+        ScaffoldPlans.Plan climb = crew.scaffolding.of(id);
+        // first the way out, then the work: what it builds next could close over the place the way out needs
+        if (marooned && climb != null) open.removeIf(t -> !climb.cells().contains(t.cell()));
+        List<BuildTask> own = open.stream().filter(t -> crew.supplies.mine(assignment, t, id)).toList();
+        BuildTask here = local(work, own, feet, tick);
+        if (here == null) {
+            List<BuildTask> help = open.stream().filter(t -> crew.supplies.canHelp(assignment, t, id)
+                || crew.claims().owner(Scout.cover(t.cell()), tick).filter(id::equals).isPresent()).toList();
+            here = local(work, help, feet, tick);
         }
         if (here != null) return edit(here, tick);
+        return away(work, open, assignment, feet, tick, again);
+    }
+
+    private BuildTask local(Crew.Work work, List<BuildTask> tasks, Cell feet, long tick) {
+        BuildTask here = LocalOrder.best(crew, work, tasks, feet, body.inventory(), last, lastItem, tick);
+        while (here != null && !wayOut.keeps(feet, here)) {
+            crew.deferrals.avoid(here.cell(), feet, tick); // from here it would shut this body in
+            here = LocalOrder.best(crew, work, tasks, feet, body.inventory(), last, lastItem, tick);
+        }
+        return here;
+    }
+
+    private WorkerStats.Use away(Crew.Work work, List<BuildTask> open, Assignment assignment, Cell feet, long tick,
+                                 boolean again) {
         // Nothing left here for this body (done, out of items, or not reachable after all): the cells
         // its spot covered go back to the others now, not when the claims run out.
         releaseSpot(tick);
         long generation = crew.deferrals.generation();
-        Scout.Move move = Scout.next(crew, work, open, id, feet, body.inventory(), zone, tick >= fetchAfter, tick);
+        Scout.Move move = Scout.next(crew, work, open, body, zone, assignment,
+            tasks -> local(work, tasks, feet, tick), tick);
         switch (move) {
             case Scout.Walk w -> {
                 return walk(w, tick);
             }
+            case Scout.Edit e -> {
+                return edit(e.task(), tick);
+            }
             case Scout.Load l -> {
                 return load(l, tick);
+            }
+            case Scout.Store s -> {
+                return store(s.give(), tick);
+            }
+            case Scout.Survey s -> {
+                return survey(s.chest(), tick);
             }
             case Scout.Planned p -> {
                 return again ? decide(tick, false) : WorkerStats.Use.IDLE;
             }
             case Scout.Idle i -> {
                 // Cells it just set aside as no_stance open the layer above them in the new plan: look at
-                // that next tick, not after RECHECK (a roof of unreachable layers took 20 ticks a layer,
-                // and the job read "blocked" before the last of them was seen)
+                // that next tick (a roof of unreachable layers took 20 ticks a layer, and the job read
+                // "blocked" before the last of them was seen)
                 idleWork = crew.deferrals.generation() == generation ? crew.work(tick) : null;
+                idleAssignment = assignment;
                 idleFeet = feet;
-                idleSince = tick;
+                idleAround = crew.around(id, tick);
                 stats.state = "idle";
                 stats.task = i.why();
                 return WorkerStats.Use.IDLE;
@@ -201,6 +281,10 @@ final class Worker {
             out.add(t);
         }
         return out;
+    }
+
+    private boolean wayDown(BuildTask t) {
+        return t.kind() == BuildTask.Kind.BREAK && crew.scaffolding.way(t.cell());
     }
 
     private WorkerStats.Use edit(BuildTask t, long tick) {
@@ -259,12 +343,81 @@ final class Worker {
 
     private WorkerStats.Use load(Scout.Load l, long tick) {
         holdZone(l.zone(), tick);
+        errand = l.want();
+        crew.supplies.begin(id, errand);
         fetch = crew.ledger().fetch(body, l.want());
+        stats.fetching();
         begin(tick, "fetch for zone " + l.zone().text());
         stats.state = "fetching";
         Task.Status s = fetch.tick(tick);
         if (s != Task.Status.RUNNING) settleFetch(tick, s);
         return WorkerStats.Use.FETCH;
+    }
+
+    private WorkerStats.Use store(Map<String, Integer> give, long tick) {
+        errand = give;
+        stow = crew.ledger().stow(body, give);
+        begin(tick, "stow");
+        stats.state = "stowing";
+        return WorkerStats.Use.FETCH;
+    }
+
+    private WorkerStats.Use survey(Cell chest, long tick) {
+        if (!crew.claims().claim(ClaimKey.container(chest), id, tick)) return WorkerStats.Use.IDLE;
+        surveyedChest = chest;
+        survey = new WalkThenAct(body, Goal.reachToUse(chest), crew.walkRules(tick),
+            b -> b.container(chest, Body.ContainerOp.PEEK, Map.of()));
+        begin(tick, "survey " + chest.text());
+        stats.state = "surveying";
+        return WorkerStats.Use.FETCH;
+    }
+
+    private WorkerStats.Use fell(Tree t, long tick) {
+        releaseSpot(tick);
+        begin(tick, "fell " + t.base().text());
+        stats.state = "felling";
+        fell = new Feller(crew, body, stats, t, tick);
+        return felling(tick);
+    }
+
+    /** One tick of the tree: every op of it is judged by the stall rule like an op of the worker's own. */
+    private WorkerStats.Use felling(long tick) {
+        WorkerStats.Use use = fell.tick(tick);
+        Fell.Ended e = fell.ended();
+        if (e != null) {
+            judgeOp(tick, e.op(), e.target(), e.ok());
+            startTick = tick;
+            startPose = body.pose();
+        }
+        if (stopReason == null && use != WorkerStats.Use.IDLE) {
+            renew(tick);
+            return use;
+        }
+        fell.end();
+        fell = null;
+        return stopReason != null ? retire(tick) : decide(tick, true);
+    }
+
+    private WorkerStats.Use retire(long tick) {
+        crew.supplies.leaving(id);
+        releaseSpot(tick);
+        Map<String, Integer> give = crew.supplies.needed(body);
+        if (!give.isEmpty()) return store(give, tick);
+        retired = true;
+        return WorkerStats.Use.IDLE;
+    }
+
+    /** Not before its load is put away: an edit is refused on the tick it is made, and the body was gone with it. */
+    boolean readyToLeave() {
+        return retired;
+    }
+
+    boolean storeLeftovers(long tick) {
+        if (busy()) return true;
+        Map<String, Integer> give = crew.supplies.leftovers(body);
+        if (give.isEmpty()) return false;
+        store(give, tick);
+        return true;
     }
 
     /** Holds the zone it works (only if nobody else does); lets go of the one it leaves. */
@@ -315,7 +468,6 @@ final class Worker {
                 last = task.cell();
                 if (task.kind() != BuildTask.Kind.BREAK) lastItem = task.item();
             }
-            if (out.refetch()) fetchAfter = 0;
             ok = out.ok();
             task = null;
         }
@@ -326,11 +478,14 @@ final class Worker {
         Fetch f = fetch;
         fetch = null;
         boolean gained = !f.result().got().isEmpty();
-        if (!gained) fetchAfter = tick + FETCH_BACKOFF;
-        if (s == Task.Status.FAILED) stats.failure("fetch_" + f.reason());
+        crew.supplies.end(id, errand, gained);
+        if (!gained) stats.emptyFetches++;
+        if (s == Task.Status.FAILED) {
+            stats.failure("fetch_" + f.reason());
+            if (!gained) crew.supplies.unreachable(id, tick);
+        }
         // a trip that brought items is progress however long it took (Python: refills call watch.progress)
         if (gained) stall.progress(tick, body.pose());
-        else judgeOp(tick, "fetch", null, false);
     }
 
     private void judge(long tick, Cell target, boolean ok) {
@@ -339,7 +494,7 @@ final class Worker {
 
     private void judgeOp(long tick, String name, Cell target, boolean ok) {
         StallWatch.Verdict v = stall.check(tick, name, target, ok, startTick, startPose, body.pose());
-        if (v.kind() == StallWatch.Kind.STALL || v.kind() == StallWatch.Kind.STOP) stats.stalls++;
+        if (v.kind() == StallWatch.Kind.STALL || v.kind() == StallWatch.Kind.STOP) stats.stalled();
         // A worker has no recovery of its own: trying other cells and stands (the avoid pairs) is
         // what it already did before the watch ran out, so a stop reason ends it.
         if (v.stops(false)) stopReason = v.stopReason();

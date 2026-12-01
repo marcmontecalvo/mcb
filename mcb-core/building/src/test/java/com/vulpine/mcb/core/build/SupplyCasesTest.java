@@ -1,0 +1,163 @@
+package com.vulpine.mcb.core.build;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.vulpine.mcb.core.build.testing.BuildRig;
+import com.vulpine.mcb.core.build.testing.SimBuild;
+import com.vulpine.mcb.core.job.JobStatus;
+import com.vulpine.mcb.core.item.Recipe;
+import com.vulpine.mcb.core.sim.SimBody;
+import com.vulpine.mcb.core.sim.SimHuman;
+import com.vulpine.mcb.core.sim.SimWorld;
+import com.vulpine.mcb.core.world.Box;
+import com.vulpine.mcb.core.world.Cell;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+
+/** Materials: what several bodies and a person at the chests may do to each other's loads. */
+class SupplyCasesTest {
+    private static final String PLANKS = "minecraft:oak_planks";
+    private static final Cell CHEST = new Cell(-4, 65, -4), SECOND = new Cell(-6, 65, -4), TABLE = new Cell(-4, 65, -8);
+
+    private final SimWorld world = new SimWorld();
+
+    SupplyCasesTest() {
+        world.fill(Box.of(new Cell(-14, 64, -14), new Cell(60, 64, 18)), "minecraft:stone");
+    }
+
+    /** A wall of planks along x, two high. */
+    private static Map<Cell, String> wall(int length, String state) {
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        for (int x = 0; x < length; x++) for (int y = 65; y <= 66; y++) cells.put(new Cell(x, y, 0), state);
+        return cells;
+    }
+
+    private SimBuild build(Map<Cell, String> cells, Map<String, Integer> first, Map<String, Integer> second) {
+        world.putContainer(CHEST, "minecraft:chest", first);
+        world.putContainer(SECOND, "minecraft:chest", second);
+        return new SimBuild(world, BuildRig.template(cells), BuildOptions.defaults(), List.of(CHEST, SECOND));
+    }
+
+    private int carried(SimBuild b, String item) {
+        int n = 0;
+        for (SimBody s : b.sim.bodies()) n += s.inventory().count(item);
+        return n;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> stats(SimBuild b, String id) {
+        return ((Map<String, Map<String, Object>>) b.job.snapshot().get("bodies")).get(id);
+    }
+
+    private static int stat(SimBuild b, String id, String key) {
+        return ((Number) stats(b, id).get(key)).intValue();
+    }
+
+    @Test
+    void aChestEmptiedBySomeoneElseMidTripIsMadeUpFromAnother() {
+        SimBuild b = build(wall(16, PLANKS), Map.of(PLANKS, 32), Map.of(PLANKS, 32));
+        b.add("a", new Cell(-6, 65, 4), Map.of());
+        b.add("c", new Cell(-8, 65, 4), Map.of());
+        SimHuman thief = SimHuman.scripted("thief", new Cell(-4, 65, -3));
+        for (int i = 1; i < 6; i++) thief.at(i * 10).take(CHEST, Map.of(PLANKS, 30));
+        b.sim.addHuman(thief);
+        b.start();
+        b.run(3000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+    }
+
+    @Test
+    void whenTheLastOfItIsGoneTheJobSaysWhatItIsShortOfAndNobodyRunsToEmptyChests() {
+        SimBuild b = build(wall(16, PLANKS), Map.of(PLANKS, 20), Map.of());
+        b.add("a", new Cell(-6, 65, 4), Map.of());
+        b.add("c", new Cell(-8, 65, 4), Map.of());
+        b.start();
+        b.run(4000);
+        assertEquals("blocked", b.job.snapshot().get("stop"));
+        assertTrue(((Map<?, ?>) b.job.snapshot().get("shortfall")).containsKey(PLANKS), String.valueOf(b.job.snapshot().get("shortfall")));
+        assertEquals(12, b.job.board().progress().missing());
+        assertTrue(stat(b, "a", "empty_fetches") + stat(b, "c", "empty_fetches") <= 2, String.valueOf(b.job.snapshot().get("bodies")));
+    }
+
+    @Test
+    void whatAPersonPutsInAChestLaterIsFoundByTheBodyThatWaitsForIt() {
+        Map<Cell, String> cells = wall(8, PLANKS);
+        for (int x = 20; x < 40; x++) cells.put(new Cell(x, 65, 6), "minecraft:stone_bricks"); // keeps the other body at work
+        SimBuild b = build(cells, Map.of(PLANKS, 4), Map.of("minecraft:stone_bricks", 20));
+        b.add("a", new Cell(-6, 65, 4), Map.of());
+        b.add("c", new Cell(24, 65, 8), Map.of());
+        SimHuman late = SimHuman.scripted("late", new Cell(-4, 65, -3));
+        late.at(150).put(CHEST, Map.of(PLANKS, 12));
+        b.sim.addHuman(late);
+        b.start();
+        b.run(4000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+    }
+
+    @Test
+    void twoBodiesNeedingTheOneCraftingTableBothFinish() {
+        String lantern = "minecraft:lantern[hanging=false,waterlogged=false]";
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        for (int x = 0; x < 4; x++) {
+            cells.put(new Cell(x, 65, 0), lantern);
+            cells.put(new Cell(x + 14, 65, 0), lantern);
+        }
+        SimBuild b = build(cells, Map.of("minecraft:iron_nugget", 64, "minecraft:torch", 8), Map.of());
+        world.set(TABLE, "minecraft:crafting_table");
+        b.rig.ledger.noteStation(Recipe.Station.CRAFTING_TABLE, TABLE);
+        b.add("a", new Cell(-6, 65, 4), Map.of());
+        b.add("c", new Cell(12, 65, 4), Map.of());
+        b.start();
+        b.run(4000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        assertTrue(stat(b, "a", "placed") > 0 && stat(b, "c", "placed") > 0, String.valueOf(b.job.snapshot().get("bodies")));
+    }
+
+    @Test
+    void threeBodiesNeverTakeMoreThanTheJobNeeds() {
+        Map<Cell, String> cells = wall(30, PLANKS);
+        SimBuild b = build(cells, Map.of(PLANKS, 600), Map.of(PLANKS, 600));
+        for (int i = 0; i < 3; i++) b.add("b" + i, new Cell(-6 - i, 65, 4), Map.of());
+        b.start();
+        int[] most = {0};
+        b.run(j -> {
+            most[0] = Math.max(most[0], carried(b, PLANKS) + j.board().progress().correct());
+            return false;
+        }, 4000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        assertEquals(cells.size(), most[0]);
+    }
+
+    @Test
+    void anIdleBodyGetsWorkWhenTheBusyOneHoldsTheWholeNeed() {
+        Map<Cell, String> cells = wall(50, PLANKS);
+        SimBuild b = build(cells, Map.of(), Map.of());
+        b.add("a", new Cell(-6, 65, 4), Map.of(PLANKS, 100));
+        b.add("c", new Cell(-8, 65, 4), Map.of());
+        b.start();
+        b.run(8000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        assertTrue(stat(b, "c", "placed") > 20, String.valueOf(b.job.snapshot().get("bodies")));
+    }
+
+    @Test
+    void leftoversGoBackToTheChests() {
+        Map<Cell, String> cells = wall(6, PLANKS);
+        world.fill(Box.of(new Cell(0, 65, 0), new Cell(5, 65, 0)), "minecraft:andesite"); // wrong blocks: broken, then no use for them
+        SimBuild b = build(cells, Map.of(PLANKS, 64), Map.of());
+        b.add("a", new Cell(-6, 65, 4), Map.of("minecraft:iron_pickaxe", 1, "minecraft:bread", 4));
+        b.add("c", new Cell(-8, 65, 4), Map.of("minecraft:iron_pickaxe", 1));
+        b.start();
+        b.run(3000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        assertEquals(0, carried(b, "minecraft:andesite"));
+        assertEquals(6, world.container(CHEST).orElseThrow().count("minecraft:andesite")
+            + world.container(SECOND).orElseThrow().count("minecraft:andesite"));
+        assertEquals(2, carried(b, "minecraft:iron_pickaxe"));
+        assertEquals(4, carried(b, "minecraft:bread"));
+        assertTrue(((Map<?, ?>) b.job.snapshot().get("milestones")).containsKey("built"));
+    }
+}

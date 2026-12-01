@@ -1,0 +1,486 @@
+"""Prepare a lab arena, run the mod's build job, and save replayable evidence.
+
+Replaces scripts/run-build.py (the Python driver) when this one is live-qualified.
+"""
+
+import argparse
+import hashlib
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+from live_common import digest_on_exit, finish, kit, record_crash, results_folder
+
+from mclab import build_checkpoint as ck
+from mclab import (
+    build_lab,
+    build_plan,
+    jobs_client,
+    multi_build,
+    multi_build_session,
+    run_digest,
+)
+from mclab.build_debug import place_preview, preview_cells
+from mclab.collision_geometry import standable
+from mclab.companion_body import (
+    companion_world,
+    end_session,
+    open_bridge,
+    start_session,
+)
+from mclab.companion_jobs import load_vanilla_pack, materials_of
+from mclab.companion_progress import Progress
+from mclab.gather_tasks import item_stack
+from mclab.markers import run_switch
+from mclab.paths import ROOT
+from mclab.recorder import exclusive_arena
+from mclab.run_config import policies
+from mclab.run_config_cli import invocation, parse_run
+from mclab.run_launch import launch_record, record_outcome
+from mclab.run_launch import record_effective_run as record_run
+
+STAGE_LIBRARY = ROOT / "results" / "stages"
+COAL_CONSUMERS = ("minecraft:lantern", "minecraft:campfire")
+OFFSETS = [(-2 - x, 0, -z) for z in range(4) for x in range(2)]
+BIN_TOOLS = [{"item": "minecraft:scaffolding", "count": 64}] * 2 + [
+    {"item": "minecraft:shulker_box", "count": 2}
+]
+
+
+def supply_tool_stacks() -> list[dict]:
+    tools = ("pickaxe", "axe", "shovel", "shovel", "shovel", "hoe")
+    return [{"item": f"minecraft:iron_{tool}", "count": 1} for tool in tools] + [
+        {"item": "minecraft:cooked_beef", "count": 16}
+    ]
+
+
+def supply_contents(build: dict, knowledge, coal: str) -> dict[str, int]:
+    """Lab fixture with raw inputs for the lantern and campfire recipes."""
+    targets = materials_of(build, knowledge)
+    stock = {item: n for item, n in targets.items() if item not in COAL_CONSUMERS}
+    lanterns, campfires = (targets.get(item, 0) for item in COAL_CONSUMERS)
+    coal_count = (lanterns + 3) // 4 + campfires + 4
+    inputs = {
+        "minecraft:iron_ingot": (8 * lanterns + 8) // 9 + 1,
+        "minecraft:oak_log": 3 * campfires,
+        "minecraft:oak_planks": 4 + 2 * ((lanterns + 3 + 12 * campfires) // 16 + 1),
+        "minecraft:coal" if coal == "item" else "minecraft:coal_block": (
+            coal_count if coal == "item" else (coal_count + 8) // 9
+        ),
+    }
+    for item, n in inputs.items():
+        if n:
+            stock[item] = stock.get(item, 0) + n
+    return stock
+
+
+def supply_bins(stock: dict[str, int], knowledge, *, reserved=4) -> list[list[dict]]:
+    chunks = []
+    for item, total in sorted(stock.items()):
+        size = item_stack(knowledge.items, item)
+        chunks.extend(
+            {"item": item, "count": min(size, total - start)}
+            for start in range(0, total, size)
+        )
+    bins, used = [], 0
+    for cap in (27 - reserved, *([27] * (len(OFFSETS) - 1))):
+        bins.append(chunks[used : used + cap])
+        used += cap
+        if used >= len(chunks):
+            return bins
+    raise ValueError(f"The supply fixture needs more than {used} slots")
+
+
+def kit_stock(bridge, args, build, knowledge):
+    stock = (
+        supply_contents(build, knowledge, args.coal)
+        if args.supply
+        else materials_of(build, knowledge)
+    )
+    tools = supply_tool_stacks()
+    if args.scaffolding is not None:
+        tools.append({"item": "minecraft:scaffolding", "count": args.scaffolding})
+    special = BIN_TOOLS if args.scaffolding is None else []
+    bins = supply_bins(stock, knowledge, reserved=4 if special else 0)
+    chests, place = [], []
+    for i, items in enumerate(bins):
+        offset = OFFSETS[i]
+        chests.append(
+            [value + delta for value, delta in zip(args.start, offset, strict=True)]
+        )
+        place.append(
+            {
+                "offset": offset,
+                "state": "minecraft:chest[facing=east]"
+                if i % 2 == 0
+                else "minecraft:barrel[facing=east]",
+                "contents": (special if i == 0 else []) + items,
+            }
+        )
+    fields = {} if args.supply else {"clear": [10, 6, 10]}
+    kit(bridge, inventory=tools, place=place, **fields)
+    return chests, tools
+
+
+def stage_arg(name: str) -> str:
+    if not ck.is_stage(name):
+        raise argparse.ArgumentTypeError(
+            "Use site_ready, structure_done, or a legacy band_N"
+        )
+    return name
+
+
+def until_arg(name: str) -> str:
+    if name not in ck.UNTIL_STAGE:
+        raise argparse.ArgumentTypeError("Use site or structure")
+    return name
+
+
+def _sha256(path: Path) -> str:
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def whole_build_key(build: Path, start, seed) -> str:
+    return run_digest.build_key(
+        {"job": "build", "build": str(build), "start": list(start), "seed": seed},
+        segment=False,
+    )
+
+
+def stage_start(build: Path, start, seed, stage: str, library: Path = STAGE_LIBRARY):
+    path = ck.find_stage(whole_build_key(build, start, seed), stage, library)
+    data = ck.load(path)
+    ck.check_build(data, _sha256(build))
+    return path, data
+
+
+def hold(bridge, folder, progress, stage):
+    stop = folder / "STOP"
+    stop.unlink(missing_ok=True)
+    progress.write(stage=stage)
+    label = "INSPECT" if stage == "inspection" else "STAGED"
+    print(f"{label} {folder}", flush=True)
+    while not stop.exists():
+        bridge.state()
+        time.sleep(2)
+
+
+def read_resume(args, config, parser):
+    run = config["run"]
+    if (
+        args.empty
+        or args.order != "zones"
+        or args.coal == "ore"
+        or args.until
+        and args.until not in ck.UNTIL_STAGE
+    ):
+        parser.error(
+            "The Java build supports stocked builds, zone order, coal item/block, "
+            "and site/structure milestones"
+        )
+    args.start, args.seed, args.rotation = run["start"], run["seed"], run["rotation"]
+    args.build = ROOT / run["build"]
+    if args.start is None or run["origin"] is None:
+        parser.error("--start is required without --resume")
+    origin = tuple(run["origin"])
+    data = None
+    if args.resume:
+        data = ck.load(args.resume)
+        identity = (
+            data["start"],
+            data["seed"],
+            data["rotation"],
+            tuple(data["origin"]),
+            (ROOT / data["build"]).resolve(),
+        )
+        if identity != (
+            args.start,
+            args.seed,
+            args.rotation,
+            origin,
+            args.build.resolve(),
+        ):
+            parser.error(
+                "The checkpoint changed after launch configuration was resolved"
+            )
+        ck.check_build(data, _sha256(args.build))
+    elif args.start_from:
+        _, data = stage_start(args.build, args.start, args.seed, args.start_from)
+        if tuple(data["origin"]) != origin or data["rotation"] != args.rotation:
+            parser.error("The saved stage has a different origin or rotation")
+    if data and not args.stage and len(data.get("crew_inventories", [])) >= args.bots:
+        parser.error(
+            "This checkpoint needs at least as many bots as the run that saved it"
+        )
+    return origin, data
+
+
+def spawn_crew(
+    bridge, body, memory, config, args, folder, template, chests, tools, resumed
+):
+    if args.bots == 1:
+        return []
+    first = multi_build.Bot(1, bridge, body, memory, folder, name=bridge.body_name)
+    inventories = iter(resumed.get("crew_inventories", []) if resumed else [])
+
+    def give(name, defaults):
+        inventory = next(inventories, None)
+        kit(
+            bridge,
+            player=name,
+            inventory=defaults
+            if inventory is None
+            else multi_build.all_stacks(inventory),
+        )
+
+    return multi_build_session.spawn_extras(
+        first,
+        args.bots,
+        folder=folder,
+        start=body.position(),
+        reserved={(x, z) for x, _, z in chests}
+        | multi_build.footprint_columns(template, args.margin),
+        is_standable=lambda cell: standable(memory.cells, cell),
+        tools=tools,
+        give=give,
+        join=lambda k, f, cell: multi_build_session.join_session(
+            k, f, cell, policy=policies(config)
+        ),
+    )
+
+
+def save_preview(bridge, body, folder, template, args):
+    if args.preview:
+        width = (
+            max(c[0] for c in template.cells) - min(c[0] for c in template.cells) + 1
+        )
+        offset = args.preview_offset or [width + 5, 0, 0]
+        placed = place_preview(
+            preview_cells(template, offset),
+            body.position(),
+            lambda **f: kit(bridge, **f),
+        )
+        ck.save(
+            folder / "preview.json",
+            {"offset": offset, "cells": placed, "diagnostic_only": True},
+        )
+
+
+def drive(
+    bridge,
+    bodies,
+    body_ids,
+    folder,
+    progress,
+    args,
+    origin,
+    schematic,
+    template,
+    chests,
+    resumed,
+):
+    runs, timings, rows = {}, {}, []
+    region = ck.site_box(template, args.margin)
+    metadata = {
+        "seed": args.seed,
+        "start": args.start,
+        "build": os.path.relpath(args.build, ROOT),
+        "build_sha256": _sha256(args.build),
+        "origin": origin,
+        "rotation": args.rotation,
+        "source": {
+            "run": folder.name,
+            **json.loads((folder / "provenance.json").read_text(encoding="utf-8")).get(
+                "git", {}
+            ),
+        },
+    }
+    payload = {
+        "template": schematic,
+        "origin": origin,
+        "rotation": args.rotation,
+        "margin": args.margin,
+        "supply_chests": chests,
+        "scaffolds": sorted(ck.scaffolds_of(resumed)) if resumed else [],
+    }
+    if resumed and resumed.get("crafting_table"):
+        payload["crafting_table"] = resumed["crafting_table"]
+    deadline = time.monotonic() + args.max_minutes * 60 if args.max_minutes else None
+    for phase in build_lab.phases(resumed, args.until):
+        job_id = f"{bridge.episode_id}-{phase}"
+        started = time.monotonic()
+        jobs_client.start_job(bridge, job_id, "build", body_ids, phase=phase, **payload)
+        try:
+            result = build_lab.watch(bridge, job_id, progress, deadline=deadline)
+        except BaseException:
+            try:
+                jobs_client.cancel_job(bridge, job_id, "driver_cancelled")
+            except jobs_client.JobError:
+                pass  # the job may have ended before the cancel arrived
+            raise
+        timings[phase] = time.monotonic() - started
+        runs[phase] = result
+        state = result["state"]
+        ck.save(folder / "build.json", build_lab.report(runs, timings, sys.argv[1:]))
+        passed = build_lab.passed(phase, result)
+        rows.append(
+            {
+                "case": f"{phase} job",
+                "pass": passed,
+                "detail": state.get("stop") or state.get("error", result["status"]),
+            }
+        )
+        stage = build_lab.STAGES.get(phase) if passed else None
+        data = build_lab.checkpoint(
+            bridge, bodies, chests, region, metadata, state, stage=stage
+        )
+        ck.save(folder / "checkpoints" / f"{stage or 'final'}.json", data)
+        if stage and args.bots == 1 and not args.resume:
+            key = whole_build_key(args.build, args.start, args.seed)
+            ck.save(ck.stage_path(key, stage, STAGE_LIBRARY), data)
+        if not passed:
+            break
+        payload["scaffolds"] = data["scaffolds"]
+        if data["crafting_table"]:
+            payload["crafting_table"] = data["crafting_table"]
+    return rows
+
+
+def run(args, config, parser):
+    origin, resumed = read_resume(args, config, parser)
+    schematic = json.loads(args.build.read_text(encoding="utf-8"))
+    template = build_plan.Template.from_build(schematic, origin, args.rotation)
+    knowledge = load_vanilla_pack()
+    folder = results_folder()
+    folder.mkdir(parents=True, exist_ok=True)
+    record_run(folder, config, invocation=invocation())
+    progress = Progress(folder, job="build")
+    progress.write(stage="starting")
+    rows = []
+    with exclusive_arena(), companion_world(args.seed):
+        bridge = open_bridge(folder)
+        memory = None
+        extras = []
+        try:
+            body, memory = start_session(
+                bridge,
+                folder,
+                args.start,
+                markers=run_switch(folder, on=args.show_markers),
+                **policies(config),
+            )
+            if resumed:
+                ck.restore(
+                    resumed,
+                    body.position(),
+                    lambda **f: kit(bridge, **f),
+                    stack=lambda i: item_stack(knowledge.items, i),
+                )
+                chests = ck.chests_of(resumed)
+                tools = supply_tool_stacks()
+                rows.append(
+                    {
+                        "case": "restored",
+                        "pass": True,
+                        "detail": f"{len(resumed['cells'])} cells",
+                    }
+                )
+            else:
+                chests, tools = kit_stock(bridge, args, schematic, knowledge)
+            if args.stage:
+                save_preview(bridge, body, folder, template, args)
+                hold(bridge, folder, progress, "staged")
+                rows.append(
+                    {"case": "staged", "pass": True, "detail": "checkpoint restored"}
+                )
+            else:
+                body.observe()
+                extras = spawn_crew(
+                    bridge,
+                    body,
+                    memory,
+                    config,
+                    args,
+                    folder,
+                    template,
+                    chests,
+                    tools,
+                    resumed,
+                )
+                bodies = [body, *(extra.body for extra in extras)]
+                ids = [bridge.body_id, *(extra.bridge.body_id for extra in extras)]
+                rows.extend(
+                    drive(
+                        bridge,
+                        bodies,
+                        ids,
+                        folder,
+                        progress,
+                        args,
+                        origin,
+                        schematic,
+                        template,
+                        chests,
+                        resumed,
+                    )
+                )
+                save_preview(bridge, body, folder, template, args)
+                if args.inspect:
+                    hold(bridge, folder, progress, "inspection")
+        except Exception as error:  # noqa: BLE001 - persist the driver error with the run
+            record_crash(folder, rows, error)
+        finally:
+            try:
+                multi_build_session.close_extras(extras)
+            finally:
+                try:
+                    if memory is not None:
+                        end_session(bridge, memory)
+                finally:
+                    bridge.close()
+    return finish(folder, rows, "run-build-java")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--start", nargs=3, type=int)
+    parser.add_argument("--seed", type=int)
+    parser.add_argument("--build", type=Path)
+    parser.add_argument("--dx", type=int)
+    parser.add_argument("--dz", type=int)
+    parser.add_argument("--rotation", type=int)
+    parser.add_argument("--margin", type=int)
+    parser.add_argument("--resume", type=Path)
+    parser.add_argument("--from", dest="start_from", type=stage_arg)
+    parser.add_argument("--until", type=until_arg)
+    parser.add_argument(
+        "--stage", action="store_true", help="restore a checkpoint and hold the arena"
+    )
+    parser.add_argument(
+        "--inspect", action="store_true", help="keep the attempt available in-game"
+    )
+    parser.add_argument(
+        "--bots", type=int, help="bodies assigned to the same build job"
+    )
+    parser.add_argument("--max-minutes", type=float)
+    parser.add_argument(
+        "--supply",
+        action="store_true",
+        help="use natural terrain and stock crafting ingredients",
+    )
+    parser.add_argument("--coal", choices=("item", "block"))
+    parser.add_argument("--scaffolding", type=int)
+    parser.add_argument("--preview", action="store_true")
+    parser.add_argument("--preview-offset", nargs=3, type=int)
+    parser.add_argument("--show-markers", action=argparse.BooleanOptionalAction)
+    args, config = parse_run(parser, "build")
+    with digest_on_exit(), launch_record(config):
+        result = run(args, config, parser)
+        record_outcome(result)
+        return result
+
+
+if __name__ == "__main__":
+    sys.exit(main())

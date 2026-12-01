@@ -1,6 +1,8 @@
 # ruff: noqa: E501
 """Live build run (companion track: M2 with materials given, M5 with --empty).
 
+scripts/run-build-java.py replaces this driver when it is live-qualified.
+
 Usage (lab server up, idle lab; start = a feet cell on open ground):
     uv run --locked python scripts/run-build.py --start X Y Z [--build FILE] [--dx 3 --dz 2]
     uv run --locked python scripts/run-build.py --start X Y Z --empty --seed 42424242

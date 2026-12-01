@@ -24,6 +24,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * The site phase as ready work (site_prep.prepare_site, reshaped for any number of bodies): which cells of
@@ -31,14 +32,16 @@ import java.util.Set;
  * and every body sees the same list and the cell claims alone keep them apart. Python ran one round loop in
  * one body; here the loop's order is a pure function of the world:
  * <ol>
- * <li>trees first, each whole: every standing log of a tree in the way (lowest first), nothing else;</li>
- * <li>then cuts (ground, plants, stumps), the low leaves roofing a hole and the pond plants of the fill columns;</li>
+ * <li>trees first, each felled whole by one body ({@link Felling}); a log that is no tree's is work of its own,
+ *     and so are the logs of a tree somebody could not finish (lowest first);</li>
+ * <li>then cuts (ground, plants, stumps), the low leaves roofing a hole and the pond plants of the fill columns:
+ *     away from the trees still standing for bodies that have none, everywhere once they are down;</li>
  * <li>then fills, once nothing is left to cut anywhere: lowest cell first, the perimeter of a hole
  *     before its inside, a deep column's top waiting for its neighbours' bottoms ({@link Fill#workable});</li>
  * <li>hill dirt (one mound, at most a stack) only while the job's whole stock is short of the fills left;</li>
  * <li>last the remaining leaves.</li>
  * </ol>
- * Stages are global (every cut before any fill), as in Python. "Never wall a body into its
+ * Stages are global (every tree and cut before any fill), as in Python. "Never wall a body into its
  * own level" is the worker's trap check at place time ({@link LocalOrder#standOk}); a line-of-sight blocker is
  * handled by the spot search (a stand without sight of the cell is not a stand), and cells too high for any
  * stand go to the scaffold planner like any other.
@@ -57,15 +60,20 @@ final class SiteTasks {
         }
     }
 
-    /** {@code need}: the filler the pool's fills use, by item, for the ledger to bring from the chests. */
-    record Result(Pool pool, Audit audit, Map<String, Integer> need, SitePlan plan) {}
+    /**
+     * {@code need}: the filler the pool's fills use, by item, for the ledger to bring from the chests;
+     * {@code trees}: the trees to fell that still stand, those nearest the site's middle first.
+     */
+    record Result(Pool pool, Audit audit, Map<String, Integer> need, SitePlan plan, List<Tree> trees) {}
 
     private final Site site;
     private final Template template;
     private final Set<Cell> protectedCells;
     private final Cell center;
-    /** The logs of the trees being felled, tree by tree. */
-    private final Set<Cell> felled = new LinkedHashSet<>();
+    /** A body felling a tree stands this close to a log of it: nobody cuts the ground there meanwhile. */
+    private static final int ROOM = 3;
+    /** The trees being felled, by base: half of one may no longer look like a tree. */
+    private final Map<Cell, Tree> felling = new LinkedHashMap<>();
 
     SiteTasks(Template template, int margin, Set<Cell> protectedCells) {
         this.template = template;
@@ -81,9 +89,12 @@ final class SiteTasks {
     /**
      * @param deferred the cells the job has set aside for now (reported blocked, never planned)
      * @param keep     the job's own standing scaffolds, as good as empty here
-     * @param stock    everything the members carry plus what the chests hold, by item
+     * @param carried  everything the members carry, by item
+     * @param stock    {@code carried} plus what the chests hold
+     * @param givenUp  a body could not finish the tree as it stands
      */
-    Result evaluate(WorldView world, Set<Cell> deferred, Set<Cell> keep, Map<String, Integer> stock, long version) {
+    Result evaluate(WorldView world, Set<Cell> deferred, Set<Cell> keep, Map<String, Integer> carried,
+                    Map<String, Integer> stock, Predicate<Tree> givenUp, long version) {
         SitePlan plan = RoundPlan.of(site, template, world, protectedCells, null, deferred, keep);
         Map<String, Integer> filler = Fill.stock(stock, template);
         List<Cell> order = new ArrayList<>();
@@ -91,16 +102,20 @@ final class SiteTasks {
         Map<String, Integer> need = new LinkedHashMap<>();
 
         Clearing.Phases ph = Clearing.phases(plan.breaks(), world);
-        // A tree comes down whole: once chosen, its logs above the site stay on the list until they are gone
-        // (the body cuts low logs first, and the trunk left hanging over the site would never be a break of it).
-        felled.removeIf(c -> !Trees.isLog(world.state(c)));
-        if (felled.isEmpty() && !ph.logs().isEmpty()) felled.addAll(felling(world, ph.logs()));
-        if (!felled.isEmpty()) {
-            order.addAll(felled);
-        } else {
+        // A tree comes down whole: once chosen, its logs above the site count until they are gone (the low
+        // ones go first, and the trunk left hanging over the site would never be a break of it).
+        felling.values().removeIf(t -> t.logsBottomUp(world).isEmpty());
+        if (!ph.logs().isEmpty()) choose(world, ph.logs());
+        List<Tree> trees = List.copyOf(felling.values());
+        Set<Cell> logs = new HashSet<>();
+        for (Tree t : trees) logs.addAll(t.logsBottomUp(world));
+        for (Cell c : ph.logs()) if (!logs.contains(c)) order.add(c); // a stump or a log the tree search did not group
+        for (Tree t : trees) if (givenUp.test(t)) order.addAll(t.logsBottomUp(world));
+        if (order.isEmpty()) {
             work(world, plan, ph, order);
-            if (order.isEmpty()) {
-                fills(world, plan, filler, deferred, tasks, need);
+            order.removeIf(c -> near(logs, c));
+            if (order.isEmpty() && trees.isEmpty()) {
+                fills(world, plan, filler, carried, deferred, tasks, need);
                 if (tasks.isEmpty() && plan.fills().isEmpty()) order.addAll(ph.leaves()); // leaves last, once nothing fills
             }
         }
@@ -108,8 +123,8 @@ final class SiteTasks {
         int rank = 0;
         for (Cell c : order) tasks.add(breakTask(c, rank++));
         Audit audit = audit(plan);
-        if (audit.ready() && !felled.isEmpty()) audit = new Audit(Stop.BLOCKED, audit.blocked(), felled.size(), 0);
-        return new Result(new Pool(version, tasks, new LinkedHashMap<>(), false), audit, need, plan);
+        if (audit.ready() && !logs.isEmpty()) audit = new Audit(Stop.BLOCKED, audit.blocked(), logs.size(), 0);
+        return new Result(new Pool(version, tasks, new LinkedHashMap<>(), false), audit, need, plan, trees);
     }
 
     /** Ready when nothing is left to break or fill, nothing is blocked or set aside, and every cell is loaded. */
@@ -153,21 +168,25 @@ final class SiteTasks {
         return new ArrayList<>(out);
     }
 
-    /** Every standing log of each tree that has a log in the site, trees nearest the site's middle first. */
-    private List<Cell> felling(WorldView world, List<Cell> siteLogs) {
-        Set<Cell> inSite = new HashSet<>(siteLogs);
-        Map<Cell, Tree> trees = new LinkedHashMap<>();
+    /** Takes on each tree that has a log in the site, those nearest the site's middle first. */
+    private void choose(WorldView world, List<Cell> siteLogs) {
+        Set<Cell> open = new HashSet<>(siteLogs);
+        for (Tree t : felling.values()) open.removeAll(t.allLogs());
+        if (open.isEmpty()) return;
+        Map<Cell, Tree> found = new LinkedHashMap<>();
         Trees.inTheWay(world, Trees.siteArea(site), template, true).forEach((base, t) -> {
-            if (t.allLogs().stream().anyMatch(inSite::contains)) trees.put(base, t);
+            if (t.allLogs().stream().anyMatch(open::contains)) found.put(base, t);
         });
-        Set<Cell> out = new LinkedHashSet<>();
-        for (Tree t : Trees.fellingOrder(trees, center)) out.addAll(t.logsBottomUp(world));
-        out.addAll(siteLogs); // a stump or a log the tree search did not group
-        return new ArrayList<>(out);
+        for (Tree t : Trees.fellingOrder(found, center)) felling.putIfAbsent(t.base(), t);
     }
 
-    private void fills(WorldView world, SitePlan plan, Map<String, Integer> filler, Set<Cell> deferred,
-                       List<BuildTask> tasks, Map<String, Integer> need) {
+    private static boolean near(Set<Cell> logs, Cell c) {
+        for (Cell l : logs) if (Math.abs(l.x() - c.x()) <= ROOM && Math.abs(l.z() - c.z()) <= ROOM) return true;
+        return false;
+    }
+
+    private void fills(WorldView world, SitePlan plan, Map<String, Integer> filler, Map<String, Integer> carried,
+                       Set<Cell> deferred, List<BuildTask> tasks, Map<String, Integer> need) {
         List<Cell> todo = plan.fills();
         if (todo.isEmpty()) return;
         int have = filler.values().stream().mapToInt(Integer::intValue).sum();
@@ -184,10 +203,16 @@ final class SiteTasks {
         Set<Column> open = new HashSet<>();
         for (Cell c : next) open.add(Column.of(c));
         Map<Column, Integer> floor = holeFloor(columns, ring, open);
+        // What the bodies hold goes in first, whatever the layer: the cobblestone a chest had for the lower
+        // layer was fetched by one body while three stood round the hole with the hill's dirt in hand.
+        Map<String, Integer> held = new LinkedHashMap<>();
+        filler.forEach((item, n) -> held.put(item, Math.min(n, carried.getOrDefault(item, 0))));
         int rank = 0;
         for (Cell c : next) {
             if (!ring.get(Column.of(c)).equals(floor.get(Column.of(c)))) continue; // the perimeter first
-            String item = Fill.item(filler, c.y(), site.groundY());
+            String item = Fill.item(held, c.y(), site.groundY());
+            if (item != null) held.merge(item, -1, Integer::sum);
+            else item = Fill.item(filler, c.y(), site.groundY());
             if (item == null) continue;
             tasks.add(new BuildTask(BuildTask.Kind.PLACE, c, item, item, Map.of(item, 1), Zones.zoneOf(template, c),
                 false, rank++, false, false, false, false));
