@@ -21,10 +21,10 @@ not yet ported are in [migration/](migration/README.md). Decisions: [DECISIONS.m
 Python-navigation items below; where they disagree, this section wins.
 
 **State.** `mcb-core/` (plain Java 25, JUnit 5, 80% line gate per package, goldens recorded
-from the Python) holds `base`, `route`, `reach`, `nav`, `supply`, `sim` and `building`;
+from the Python) holds `base`, `route`, `reach`, `nav`, `supply`, `sim`, `building` and `gather`;
 `mcb-body` bundles them and adds job ops, `region_dump` and the `goto` op. Companion walks run
-on the Java `goto`. The build unit matches the Python goldens but is not live: the Python
-build runner still does live builds, walking on the Java `goto`. Live on the merged mod
+on the Java `goto`. The mod registers the `build` and `gather` job kinds, but neither has run
+live: the Python runners still do live builds and gathers, walking on the Java `goto`. Live on the merged mod
 (Nov 30, after the descent/abilities change and the sign fix): `check-goto.py` 20/20,
 `check-jobs.py` 16/16, battery subset 8/8, one-bot house-large structure PASS in 1,096 s
 (baseline 1,154-1,343 s) and details PASS in 437 s (baseline 533-596 s), one run each. The
@@ -40,12 +40,14 @@ and iron-raw achieved their objectives but exceeded the standstill threshold. Ir
 also hit the search cap near its goal. See the integration worktree's
 `results/battery/qual-2b42fe4/q2/SUMMARY.md`. On `fbe3d78` the full battery passed 15/18:
 the vine, scaffold-course, scaffold-challenges and iron-raw cases pass. `scaffold` failed on a
-pillar check-placement had left behind (fixed in `553872c`, rerun PASS); `iron-xray` (191 s
-standstill at the search cap) and `small-house` (a door missing) are being fixed.
+pillar check-placement had left behind (fixed in `553872c`, rerun PASS). `iron-xray` (191 s
+standstill at the search cap) passes on `79bc623`. `small-house` built every block there, but the
+run failed on a 5.8 s standstill at its end: waits for the sensor in the Python build runner ran
+to their full 60 ticks. They now end when the house is seen finished.
 
-**Migration sequence.** Step 2 and step 5 (S3-S6; S7 pending) are on main at `2b42fe4`. The
-hand-dig slot fix is on main at `ba53f56`. Steps 3, 4 and 6 are in separate implementation
-worktrees. Where everything stands and what comes next:
+**Migration sequence.** On main: step 2, step 5 (S3-S6; S7 pending), step 4's unit and job kind,
+step 6's unit and job kind. In worktrees: step 3 (simulator) and the navigation change for goals
+with many stands. Where everything stands and what comes next:
 [migration/HANDOFF_2026-11-30.md](migration/HANDOFF_2026-11-30.md).
 
 1. Finish the live requalification: rerun the one-bot site phase on the merged mod; repeat
@@ -70,7 +72,7 @@ worktrees. Where everything stands and what comes next:
    block pack as a simulator resource. Asked for by the build unit: pillar and terrain edits,
    plant pots, a public `setFeet`, and sim's `GoldenWorlds` in place of the copy in
    `build.testing`; `ScriptedBody` that settles by itself.
-4. Finish the build unit: materials through the supply ledger (trips, crafting, returning
+4. (Merged offline; left: [handoff](migration/handoff_build.md).) Finish the build unit: materials through the supply ledger (trips, crafting, returning
    leftovers; the three baseline cases: a chest emptied mid-trip, two bodies needing one
    crafting table, three bodies never taking more than the job needs; an idle body must get
    work when the busy ones already hold the whole need); raise a stalled site cell again
@@ -86,9 +88,10 @@ worktrees. Where everything stands and what comes next:
    [migration/py_nav_delete_plan.md](migration/py_nav_delete_plan.md) are done (the owner
    confirmed D1-D5 on Nov 30). Left: S7, the Java body ops only Python used, after the open
    branches merge.
-6. Gather unit ([migration/gather_port_spec.md](migration/gather_port_spec.md)): about 2,000
-   Java lines for 5,660 Python lines. Needs the body additions in step 2 and ores, furnaces,
-   tool wear, item entities and mobs in the simulator.
+6. Gather unit ([migration/gather_port_spec.md](migration/gather_port_spec.md)): merged offline
+   ([handoff](migration/handoff_gather.md)). Left: ores, furnaces, tool wear, item entities and
+   mobs in the simulator, whole-tree felling through building's `Fell`, the many-candidate
+   goal, then live qualification.
 7. Companion jobs in Java ([migration/companion_port_spec.md](migration/companion_port_spec.md)):
    goto, follow, gather, build as job kinds, a player lookup, per-bot stop. Python keeps the
    MCP/HTTP API, intents, chat and a thin fleet view.

@@ -863,3 +863,13 @@ claims in `mcb-core`); see IMPLEMENTED.md for what is and is not done.
   before it is centred or replanned (`Frame.airborne()`); `STUCK_TICKS` bounds a body that never
   lands. A wait to heal before a drop is standstill evidence, not a standstill.
 - **A live check removes what it builds**, in `finally`. Leftovers failed the next check.
+- **Build: cells go to one body whole, with their items.** A pot and its plant split across bodies
+  never got placed. A body loads only what the chests can fill, and site work is split into
+  contiguous regions. A body must keep a way out of where it stands (`Egress`).
+- **Gather: a want is split across bodies by quantity,** not as one shared step graph. Crafting is
+  instant; walking is the cost. Delivery into a chest replaces the storage pass. Strip mining is
+  dropped. A failed step replans; there are no failure limits.
+- **One flood rule for cuts** (`RoutePlanner.floods`): fluid beside or above a cell floods it, fluid
+  below does not.
+- **A wait for the sensor ends when the sensor shows it.** A blind wait remains only where a clean
+  reading may still be stale (before the final door repair).

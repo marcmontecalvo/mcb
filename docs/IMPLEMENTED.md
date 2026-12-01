@@ -23,8 +23,11 @@ Crossroads duel, MCBot2 defeated MCBot in 19.7 s
 On `fbe3d78` the full live battery passed 15 of 18 (`results/battery/qual-fbe3d78/full`), the
 Python suite 3,767 of 3,767 and all three Java builds. `scaffold` failed on blocks left by
 check-placement and passed after the check cleaned up (`553872c`,
-`results/battery/qual-553872c`). `iron-xray` and `small-house` are open faults
-([ROADMAP.md](ROADMAP.md)).
+`results/battery/qual-553872c`).
+
+On `79bc623` nine battery checks ran live (`results/battery/qual-79bc623/subset`): eight passed,
+including `iron-xray` (run `20261201T044119731533Z`). `small-house` placed 84 of 84 blocks with no
+search-cap hit and failed on a 5.8 s standstill (run `20261201T045312165965Z`).
 
 | Capability | Verified scope | Evidence and limits |
 |---|---|---|
