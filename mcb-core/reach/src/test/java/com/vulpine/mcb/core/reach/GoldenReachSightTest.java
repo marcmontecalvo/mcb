@@ -87,9 +87,12 @@ class GoldenReachSightTest {
             String category = unlistedCellsAsAir(verdict, asAir, (Boolean) c.get("result"));
             // the generator records a fence's outline at its collision height (1.5); vanilla's outline stays inside the cell
             if (category != null && !asAir.ok() && taller(air.get((String) c.get("world")), target)) category = "generator_outline_taller_than_a_cell";
+            // Python never clicked the block that is replaced (a layer of snow, a vine); vanilla does
+            if (category != null && verdict.ok() && verdict.click().source().equals(target)) category = "click_on_the_replaced_block";
             if (category != null) tally.differ(category, i, c.get("source") + " " + verdict.reason());
         }
         expect(tally, Map.of(
+            "click_on_the_replaced_block", GoldenReach.ids("9"),
             "generator_outline_taller_than_a_cell", GoldenReach.ids("337"),
             // Python reads a cell it was not told about as nothing in the way, and an unlisted target as empty; reach
             // refuses to judge a ray through a cell nobody loaded. Re-asked with the cells as air, Java agrees.

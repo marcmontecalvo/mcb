@@ -265,16 +265,12 @@ class BodyOpsTest {
         Simulation sim = T.flat();
         SimBody b = sim.addBody("a", c(0, 1, 0), T.items(STONE, 9));
         for (String plant : List.of("minecraft:water", "minecraft:short_grass", "minecraft:tall_grass[half=lower]",
-            "minecraft:fern", "minecraft:dead_bush", "minecraft:vine", "minecraft:cave_air")) {
+            "minecraft:fern", "minecraft:dead_bush", "minecraft:vine", "minecraft:cave_air", "minecraft:snow[layers=1]")) {
             sim.world().set(c(1, 1, 0), plant);
             Action placed = b.placeBlock(c(1, 1, 0), STONE);
             assertEquals(Action.Status.DONE, placed.status(), plant + ": " + placed.reason() + " " + placed.detail());
             sim.world().set(c(1, 1, 0), T.AIR);
         }
-        // Reach (as the mod's BodyBuild) clicks a neighbour's face, and a one-layer snow outline hides the
-        // floor's top; it does not click the replaceable snow itself as vanilla could. The sim says what reach says.
-        sim.world().set(c(1, 1, 0), "minecraft:snow[layers=1]");
-        failed(b.placeBlock(c(1, 1, 0), STONE), "no_line_of_sight");
         sim.world().set(c(1, 1, 0), "minecraft:snow[layers=2]");
         failed(b.placeBlock(c(1, 1, 0), STONE), "occupied");
         // Lava is in vanilla's #replaceable: a block goes straight into it.

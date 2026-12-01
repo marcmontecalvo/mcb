@@ -128,6 +128,12 @@ final class BodyBuild {
                     || (nstate.getCollisionShape(level, neighbour).isEmpty() && !nstate.is(Blocks.SCAFFOLDING))) continue;
             sources.add(new Source(neighbour, List.of(d.getOpposite())));
         }
+        // A click on a block that can be replaced goes into its own cell (BlockPlaceContext), whatever face is
+        // clicked: a layer of snow hides the floor under it from every eye, and is itself what a player clicks.
+        // Not one of the item's own kind: the item grows that one instead.
+        var there = level.getBlockState(pos);
+        if (!doubleSlab && !there.is(block) && !there.getShape(level, pos, CollisionContext.of(player)).isEmpty())
+            sources.add(new Source(pos, List.of(Direction.values())));
         if (sneaks.length > 1) {
             // A column of scaffolding is extended by clicking its side (not sneaking): the top face
             // is above the eye of a body standing beside a tall column.

@@ -54,6 +54,7 @@ final class PlaceSearch {
         ReachWorld sight = world.blocks().sweptOnPlace(occupant) ? world.with(Map.of(target, AIR)) : world;
         boolean[] unknown = {false};
         List<Source> sources = sources(sight, target, scaffolding, allowed, unknown);
+        if (takesClicks(sight, target, state) && (allowed.isEmpty() || allowed.contains(target))) sources.add(new Source(target, List.of(Face.values())));
         if (sources.isEmpty()) return Verdict.no(unknown[0] ? "unknown" : "no_support_face");
         switch (Attach.fits(sight, target, state)) {
             case NO -> { return Verdict.no("unplaceable"); }
@@ -73,6 +74,15 @@ final class PlaceSearch {
         if (scan.unknown() || sourceUnknown) return Verdict.no("unknown");
         if (scan.visible() > 0) return Verdict.no("state_unreachable");
         return Verdict.no(scan.inReach() == 0 ? "out_of_reach" : "no_line_of_sight");
+    }
+
+    /**
+     * BlockPlaceContext: a click on a block that can be replaced (one layer of snow, a vine) puts the new block into
+     * its cell, whatever face of it is clicked. Not one of its own kind, which the item grows instead.
+     */
+    private boolean takesClicks(ReachWorld sight, Cell target, String state) {
+        String there = sight.state(target);
+        return !sight.outline(target, false).isEmpty() && !BlockState.name(there).equals(BlockState.name(state));
     }
 
     /**
@@ -146,7 +156,7 @@ final class PlaceSearch {
      */
     private boolean lands(ReachWorld sight, Source source, Face face, boolean sneak, boolean scaffolding, Cell target) {
         boolean onScaffold = isScaffolding(sight.state(source.cell()));
-        Cell start = scaffolding && onScaffold ? source.cell() : face.step(source.cell());
+        Cell start = scaffolding && onScaffold || source.cell().equals(target) ? source.cell() : face.step(source.cell());
         if (!scaffolding || !isScaffolding(sight.state(start))) return start.equals(target);
         if (sneak) return walk(sight, start, face, target);
         if (face != Face.UP) return walk(sight, start, Face.UP, target);
