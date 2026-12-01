@@ -49,6 +49,22 @@ class NavigatorSimulationTest {
         assertTrue(at[1] - at[0] >= expanded[0] / 64, (at[1] - at[0]) + " ticks for " + expanded[0] + " nodes");
     }
 
+    /** What the stand is for is judged from its centre when the walk is over: a body that slides on is not there. */
+    @Test
+    void aWalkToAStandEndsWithTheBodyAtRestOnItsCentre() {
+        for (int far = 1; far <= 9; far++) {
+            var sim = new Simulation(new SimWorld().fill(new Box(new Cell(-2, 0, -2), new Cell(12, 0, 12)), STONE));
+            var body = sim.addBody("walker", new Cell(0, 1, 0));
+            var stand = new Cell(far, 1, far / 2);
+            var action = body.goTo(Goal.standOn(stand));
+            sim.runUntil(s -> action.status().terminal(), 200);
+            assertEquals(Action.Status.DONE, action.status(), action::detail);
+            for (int i = 0; i < 8; i++) sim.step();
+            double off = Math.hypot(body.pose().x() - stand.x() - 0.5, body.pose().z() - stand.z() - 0.5);
+            assertTrue(off < 0.06, stand.text() + " is " + off + " off its centre");
+        }
+    }
+
     @Test
     void anIdleBodyLandsAndTakesFallDamage() {
         var ground = new Cell(0, 0, 0);

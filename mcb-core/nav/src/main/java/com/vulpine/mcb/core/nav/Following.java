@@ -14,6 +14,10 @@ import java.util.Map;
  * next order, a replan with the failing edge excluded, or arrival.
  */
 final class Following {
+    /** A body at the end of its route has stopped sliding well before this many ticks. */
+    private static final int REST_TICKS = 10;
+    /** The centring motor lets go inside its radius, still sliding, and can end outside it: a stand is worth another go. */
+    private static final int CENTRINGS = 3;
     /** The motors' refusal when the body's health no longer allows a planned drop. */
     private static final String HURT = "route_drop_hurts";
     private final Env env;
@@ -95,19 +99,23 @@ final class Following {
             w.arrive();
             return;
         }
+        // Where it stands is known when it has stopped; a body that is being pushed never does.
+        boolean stand = w.goal instanceof Goal.StandOn;
+        if (stand && f.pose.onGround() && Arrival.moving(f.body) && w.resting++ < REST_TICKS) return;
         // The last vine or ladder can overlap the landing. Airborne detection treats it as a hold,
         // but the centring motor still needs ground contact. The stuck clock runs while we wait.
         Node last = w.feed.last();
         if (f.airborne() || (!f.pose.onGround() && !f.body.inWater()
                 && f.geometry.standable(new RouteMotor.Point(last.x(), last.y(), last.z())))) return;
-        // The planner's node is a cell; the reach unit wants the exact spot. Centre once, then it works or it is given up
+        // The planner's node is a cell; the reach unit wants the exact spot. Centre, then it works or it is given up
         // (a cell to stand in needs no more than to be stood in).
-        if (w.centred.add(w.target())) {
+        if (w.centred.merge(w.target(), 1, Integer::sum) <= (stand ? CENTRINGS : 1)) {
+            w.resting = 0;
             RouteOrder order = Orders.centre(env.id("route"), Orders.spot(last), w.rules, f.body);
             start(w, Walk.Kind.CENTRE, order.id(), env.ports.motor().startRoute(order));
             return;
         }
-        if (w.goal instanceof Goal.StandOn && env.arrived(w.goal, f)) {
+        if (stand && env.arrived(w.goal, f)) {
             w.arrive(); // it stands in the cell, as near the centre as it gets
             return;
         }
@@ -193,7 +201,12 @@ final class Following {
         if (s.state() == MotorStatus.State.FOLLOWING) return;
         routeFinished(s);
         w.idle();
-        boolean done = s.state() == MotorStatus.State.DONE || w.goal instanceof Goal.StandOn;
+        boolean done = s.state() == MotorStatus.State.DONE;
+        if (w.goal instanceof Goal.StandOn && env.arrived(w.goal, f)) {
+            if (done) end(w, f);
+            else w.arrive();
+            return;
+        }
         if (done && env.arrived(w.goal, f)) {
             w.arrive();
             return;

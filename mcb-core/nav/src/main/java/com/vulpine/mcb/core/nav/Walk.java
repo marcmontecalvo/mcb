@@ -8,7 +8,7 @@ import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -32,8 +32,10 @@ final class Walk {
     final WalkRules rules;
     final EdgeMemory edges = new EdgeMemory();
     final NavClock clock = new NavClock();
-    /** Spots already centred on: a spot is centred once, then it works or it is given up. */
-    final Set<Cell> centred = new HashSet<>();
+    /** How often each spot was centred on; one that does not work after that is given up. */
+    final Map<Cell, Integer> centred = new HashMap<>();
+    /** Ticks it has waited at the end of its route for the body to come to rest. */
+    int resting;
 
     Phase phase = Phase.START;
     /** A phase change asks to run the new phase in the same tick (no idle tick between plan and order). */
