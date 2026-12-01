@@ -72,6 +72,23 @@ class PlaceRulesTest {
         assertFalse(p.finished());
     }
 
+    /** The layers keep walls and floors in order; a lantern two floors up is hung by whoever is next to it. */
+    @Test
+    void aDetailIsNotHeldByTheLayerRule() {
+        for (int y = 1; y <= 3; y++) {
+            cells.put(new Cell(0, y, 0), PLANKS);
+            world.set(new Cell(0, y, 0), PLANKS);
+        }
+        cells.put(new Cell(2, 1, 0), LANTERN);
+        cells.put(new Cell(0, 4, 0), LANTERN);
+        Plan p = plan();
+        assertEquals(PlaceStatus.READY, at(p, new Cell(2, 1, 0)).status());
+        assertEquals(PlaceStatus.READY, at(p, new Cell(0, 4, 0)).status());
+        // while the structure can go on they all wait for it
+        cells.put(new Cell(1, 3, 0), PLANKS);
+        assertEquals(PlaceStatus.DETAIL_HELD, at(plan(), new Cell(0, 4, 0)).status());
+    }
+
     @Test
     void aCellAboveTheZonesLowestLayerIsForAWorkerInReach() {
         world.set(new Cell(0, 1, 0), PLANKS);

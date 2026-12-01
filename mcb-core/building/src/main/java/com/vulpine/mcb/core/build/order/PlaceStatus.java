@@ -9,7 +9,7 @@ public enum PlaceStatus {
     /** Placeable now by any worker. */
     READY,
     /**
-     * Above the lowest layer with ready work in its zone: Python offers it only to a body that reaches it
+     * Above the lowest layer with ready work in its zone (never a detail): Python offers it only to a body that reaches it
      * from where it stands and only while nothing is pending below it in its column
      * ({@link PlaceCell#pendingBelow()}), so a body on the roof finishes the roof (run 20261117T130121185147Z).
      */

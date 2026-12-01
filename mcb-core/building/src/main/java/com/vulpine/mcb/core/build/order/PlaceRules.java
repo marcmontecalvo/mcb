@@ -197,7 +197,7 @@ public final class PlaceRules {
         if (r.sealedBlocker) return PlaceStatus.SEALED_BLOCKER;
         if (r.shortOfStock) return PlaceStatus.SHORT;
         if (r.gate != null) return PlaceStatus.GATED;
-        if (low != null && r.cell.y() > low) return PlaceStatus.ABOVE_LAYER;
+        if (low != null && r.cell.y() > low && !facts.detail[i]) return PlaceStatus.ABOVE_LAYER;
         return PlaceStatus.READY;
     }
 
