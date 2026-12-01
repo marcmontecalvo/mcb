@@ -8,6 +8,7 @@ import com.vulpine.mcb.core.world.DropView;
 import com.vulpine.mcb.core.world.EntityView;
 import com.vulpine.mcb.core.world.WorldChanges;
 import com.vulpine.mcb.core.world.WorldFeed;
+import com.vulpine.mcb.core.world.SectionScan;
 import com.vulpine.mcb.core.world.WorldScan;
 import com.vulpine.mcb.core.world.WorldView;
 import com.vulpine.mcb.core.reach.BlockShapes;
@@ -47,6 +48,9 @@ public final class SimWorld implements WorldView, WorldFeed {
     private final Map<Cell, String> cells = new HashMap<>();
     private final Scaffolds scaffolds = new Scaffolds(this);
     private final SimDrops drops = new SimDrops();
+    private final LeafDecay decay = new LeafDecay(this);
+    private final BlockIndex index = new BlockIndex(this);
+    private final WorldScan scan = new SectionScan(index);
     private final Random lootRandom = new Random(0);
     private final Map<Cell, SimInventory> containers = new HashMap<>();
     private final Map<Cell, SimFurnace> furnaces = new TreeMap<>();
@@ -103,6 +107,7 @@ public final class SimWorld implements WorldView, WorldFeed {
      */
     public SimWorld rest(Function<Cell, String> states) {
         defaults = java.util.Objects.requireNonNull(states);
+        index.clear();
         return this;
     }
 
@@ -125,13 +130,21 @@ public final class SimWorld implements WorldView, WorldFeed {
 
     void tickDrops(Iterable<SimBody> bodies) { drops.tick(bodies); }
 
+    /** One tick of the leaves no log holds any more. Only where drops lie in the world: a build bench keeps its canopies. */
+    void tickLeaves() {
+        if (dropMode == DropMode.ENTITIES) decay.tick();
+    }
+
+    /** What a block that went by itself leaves behind. */
+    void lose(Cell c, String state) { drops.spawn(physics(), c, PackLoot.block(state, null, blocks(), lootRandom)); }
+
     /** The world as things move in it. */
     PhysicsWorld physics() {
         if (physics == null) physics = new PhysicsWorld(this, shapes(), blocks());
         return physics;
     }
 
-    /** Makes a deterministic fixture tree with a straight trunk and a layered canopy. */
+    /** Grows a deterministic fixture tree with a straight trunk and a layered canopy. */
     public SimWorld plantTree(Cell foot, String species, int height) {
         if (height < 3) throw new IllegalArgumentException("tree height must be at least three");
         String log = com.vulpine.mcb.core.item.ItemIds.namespaced(species + "_log");
@@ -147,7 +160,7 @@ public final class SimWorld implements WorldView, WorldFeed {
             for (int x = -radius; x <= radius; x++) for (int z = -radius; z <= radius; z++) {
                 if (Math.abs(x) + Math.abs(z) > radius + 1) continue;
                 Cell cell = foot.offset(x, y, z);
-                if (fallsThrough(state(cell))) set(cell, leaves + "[persistent=true]");
+                if (fallsThrough(state(cell))) set(cell, leaves + "[persistent=false]");
             }
         }
         return this;
@@ -171,6 +184,8 @@ public final class SimWorld implements WorldView, WorldFeed {
         String was = state(c);
         if (now.equals(was)) return this;
         cells.put(c, now);
+        index.changed(c, now);
+        if (dropMode == DropMode.ENTITIES) decay.changed(c, was, now);
         if (!sameBlock(was, now)) spill(c, was);
         if (isContainerBlock(now) && !containers.containsKey(c)) containers.put(c, new SimInventory(SimInventory.CHEST_SLOTS));
         if (!sameBlock(was, now)) {
@@ -239,7 +254,7 @@ public final class SimWorld implements WorldView, WorldFeed {
             .sorted(Comparator.comparing(Drop::uuid)).toList();
     }
 
-    @Override public WorldScan scan() { return WorldScan.over(this); }
+    @Override public WorldScan scan() { return scan; }
 
     @Override
     public Watch watch(Box box, WorldChanges changes) {
