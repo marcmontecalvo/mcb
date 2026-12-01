@@ -52,7 +52,7 @@ final class CollectDrops extends WorkTask {
         if (dropId != null) {
             int collected = held() - beforeWalk;
             if (collected <= 0 && tick < pickup && drops.near(origin, 10).stream().anyMatch(d -> d.uuid().equals(dropId))) {
-                ops.idle(tick, "pickup_delay", true);
+                ops.waiting(tick, "pickup_delay");
                 return;
             }
             if (collected > 0) ops.picked += collected;
@@ -63,10 +63,11 @@ final class CollectDrops extends WorkTask {
         // The spawn wait covers a break whose drop has not appeared yet; once one has, it is over.
         if (!nearby.isEmpty() || !tried.isEmpty() || ops.picked > pickedAtStart) seen = true;
         var from = ops.body.pose();
-        Drop drop = nearby.stream().filter(d -> d.y() <= from.y() + 2)
+        // A falling item has no cell yet: walking under it ends nowhere and would count as tried.
+        Drop drop = nearby.stream().filter(d -> d.y() <= from.y() + 2 && (d.onGround() || inPickupRange(d, from)))
             .min(Comparator.comparingDouble((Drop d) -> from.distanceTo(d.cell())).thenComparing(Drop::uuid)).orElse(null);
         if (drop == null) {
-            if (!seen && tick < appear || !nearby.isEmpty() && tick < fall) ops.idle(tick, "drops_falling_or_spawning", true);
+            if (!seen && tick < appear || !nearby.isEmpty() && tick < fall) ops.waiting(tick, "drops_falling_or_spawning");
             else done();
             return;
         }
@@ -78,7 +79,7 @@ final class CollectDrops extends WorkTask {
         if (!walked) {
             waited.add(drop.uuid());
             pickup = tick + PICKUP_WAIT_TICKS;
-            ops.idle(tick, "pickup_delay", true);
+            ops.waiting(tick, "pickup_delay");
             return;
         }
         // Stand on the item's own cell, as the Python stand_on goal did.

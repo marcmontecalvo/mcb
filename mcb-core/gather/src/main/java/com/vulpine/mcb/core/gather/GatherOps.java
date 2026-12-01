@@ -28,6 +28,9 @@ final class GatherOps {
     private Pose lastMove;
     private long startTick;
     private long motionTick;
+    /** Ticks spent in waits that name what ends them, and operations that failed: what {@link UsefulWork} is judged by. */
+    long declaredTicks;
+    int failedOps;
     long walkTicks;
     long actTicks;
     long idleTicks;
@@ -70,8 +73,8 @@ final class GatherOps {
         if (movement >= StallWatch.MOVE_BLOCKS) {
             lastMove = here;
             motionTick = tick;
-            board.renew(tick);
         }
+        if (motionTick == tick || !op.equals(StallWatch.WALK)) board.renew(tick);
         if (action.status() == Action.Status.RUNNING) {
             // A motor which never settles must not hold the job indefinitely.
             if (tick - motionTick < StallWatch.DEAD_TICKS) return null;
@@ -85,18 +88,27 @@ final class GatherOps {
         else actTicks += used;
         boolean ok = settled.status() == Action.Status.DONE;
         if (ok) board.renew(tick);
-        else failure(settled.reason());
+        else {
+            failedOps++;
+            failure(settled.reason());
+        }
         verdict(watch.check(tick, op, target, ok, startTick, start, here));
         return new Result(settled);
     }
 
-    void idle(long tick, String reason, boolean bounded) {
+    /** A wait something outside the body ends: it is never a stall, and what the body holds stays its own. */
+    void waiting(long tick, String reason) {
         wait = reason;
         idleTicks++;
-        if (!bounded) {
-            Pose here = body.pose();
-            verdict(watch.check(tick, reason, null, false, tick, here, here));
-        }
+        declaredTicks++;
+        board.renew(tick);
+        watch.reset(tick);
+    }
+
+    /** A pause before another try; it counts as time without useful work. */
+    void rest(String reason) {
+        wait = reason;
+        idleTicks++;
     }
 
     void failure(String reason) {

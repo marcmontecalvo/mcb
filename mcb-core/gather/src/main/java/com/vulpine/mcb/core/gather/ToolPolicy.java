@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.gather;
 
 import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.item.GamePack;
+import com.vulpine.mcb.core.item.ItemFacts;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
@@ -44,6 +45,20 @@ final class ToolPolicy {
     int harvestRank(String block) {
         for (String tier : pack.drops().harvestTiers()) if (!pack.drops().of(block, tier).isEmpty()) return rank(tier);
         return 99;
+    }
+
+    ItemFacts items() { return pack.items(); }
+
+    /** The tool to break a block with, and whether the body can get its drop at all. */
+    record Breaking(String tool, boolean able) {}
+
+    Breaking breaking(String block, String minTier, Inventory inventory) {
+        var source = pack.sources().get(block);
+        String required = source == null ? null : source.requiresTool();
+        String kind = required != null ? required : pack.blocks().of(block).mineable().stream().findFirst().orElse(null);
+        int tier = required == null ? Math.max(harvestRank(block), rank(minTier)) : 0;
+        String tool = lowest(kind, tier, inventory);
+        return new Breaking(tool, tool != null || required == null && tier <= 0);
     }
 
     String lowest(String kind, int minimum, Inventory inventory) {

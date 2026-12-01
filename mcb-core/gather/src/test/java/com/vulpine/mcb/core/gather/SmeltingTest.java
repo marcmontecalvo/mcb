@@ -1,0 +1,134 @@
+package com.vulpine.mcb.core.gather;
+
+import com.vulpine.mcb.core.job.ClaimKey;
+import com.vulpine.mcb.core.world.Cell;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+
+import static com.vulpine.mcb.core.gather.GatherRig.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+/** The job keeps the record of what cooks, so a batch outlives whoever loaded it. */
+class SmeltingTest {
+    private final GatherRig rig = new GatherRig();
+    private final ActingBody bot = rig.body("bot", 0, 0);
+
+    private Cell loadFurnace(int raw) {
+        bot.give(FURNACE, 1).give(RAW, raw).give(COAL, raw);
+        rig.start(Map.of("want", Map.of(IRON, raw)));
+        rig.until(() -> !(bot.asked("furnace LOAD") == 0));
+        rig.tick();
+        rig.tick();
+        return rig.furnaces.keySet().iterator().next();
+    }
+
+    @Test
+    void furnaceStaysClaimedThroughALongCook() {
+        Cell furnace = loadFurnace(8);
+        for (int i = 0; i < 1500; i++) {
+            rig.tick();
+            assertTrue(rig.hub.claims().heldByOther(ClaimKey.zone("furnace:" + furnace.text()), "other", rig.now));
+        }
+        assertEquals("done", rig.run(400).stop());
+        assertEquals(0, rig.hub.claims().size());
+    }
+
+    @Test
+    void anotherBodyCollectsWhatALeavingBodyLoaded() {
+        loadFurnace(4);
+        var second = rig.body("second", 5, 5);
+        rig.hub.join("g", second);
+        rig.run(50);
+        rig.hub.leave("g", "bot");
+        assertEquals("done", rig.run(1500).stop());
+        assertEquals(4, second.count(IRON));
+    }
+
+    @Test
+    void aFailedWalkBackToTheFurnaceKeepsTheBatch() {
+        Cell furnace = loadFurnace(1);
+        bot.unreachable.add(furnace);
+        rig.run(250);
+        bot.unreachable.clear();
+        assertEquals("done", rig.run(400).stop());
+        assertEquals(1, bot.count(IRON));
+    }
+
+    @Test
+    void aForeignFurnaceIsLeftAloneAndAnotherPlaced() {
+        bot.give(FURNACE, 2).give(RAW, 1).give(COAL, 1);
+        rig.start(Map.of("want", Map.of(IRON, 1)));
+        rig.until(() -> !(rig.furnaces.isEmpty()));
+        var foreign = rig.furnaces.values().iterator().next();
+        foreign.input = "minecraft:raw_gold";
+        foreign.inputs = 5;
+        assertEquals("done", rig.run(800).stop());
+        assertEquals(2, rig.furnaces.size());
+        assertEquals(5, foreign.inputs);
+    }
+
+    @Test
+    void explorationGoesOnWhileAFurnaceCooks() {
+        bot.give(FURNACE, 1).give(RAW, 8).give(COAL, 8);
+        rig.start(Map.of("want", Map.of(IRON, 8, LOG, 1), "explore_cap", 16)).run(1200);
+        assertTrue(rig.running());
+        assertTrue(bot.asked("goTo") > 8, bot.log.toString());
+        rig.run(1500);
+        assertEquals("missing", rig.stop());
+        assertEquals(Map.of(IRON, 8), rig.have());
+        assertEquals(List.of(Map.of("item", LOG, "reason", "no_source_in_view")), rig.missing());
+        assertTrue(rig.failed("bot").get("no_source_in_view") < 20, rig.failed("bot").toString());
+    }
+
+    @Test
+    void aFailingStepNeverAbandonsTheBatch() {
+        bot.give(FURNACE, 1).give(RAW, 4).give(COAL, 4).give(PICKAXE, 1);
+        bot.breakFails.put(STONE, "blocked");
+        rig.put(3, 64, 3, STONE).start(Map.of("want", Map.of(IRON, 4, COBBLE, 1), "explore_cap", 8)).run(4000);
+        assertEquals("missing", rig.stop());
+        assertEquals(Map.of(IRON, 4), rig.have());
+        assertTrue(bot.asked("break") < 20, "attempts " + bot.asked("break"));
+    }
+
+    private ActingBody handOver(String at) {
+        bot.give(FURNACE, 1).give(RAW, 2).give(COAL, 2);
+        rig.start(Map.of("want", Map.of(IRON, 2)));
+        rig.until(() -> bot.asked("furnace LOAD") > 0);
+        var second = rig.body("second", 5, 5);
+        second.give(RAW, 2).give(COAL, 2);
+        rig.hub.join("g", second);
+        rig.until(() -> bot.log.getLast().startsWith(at));
+        rig.hub.leave("g", "bot");
+        rig.bodies.remove("bot");
+        return second;
+    }
+
+    @Test
+    void aBodyThatLeavesWhileItLoadsLeavesNoLock() {
+        var second = handOver("furnace LOAD");
+        assertEquals("done", rig.run(3000).stop(), rig.missing().toString());
+        assertEquals(2, second.count(IRON));
+    }
+
+    @Test
+    void aBodyThatLeavesWhileItCollectsLeavesTheBatch() {
+        var second = handOver("furnace TAKE");
+        assertEquals("done", rig.run(3000).stop(), rig.missing().toString());
+        assertEquals(2, second.count(IRON));
+    }
+
+    @Test
+    void aBodyThatLeavesBeforeItLoadsFreesTheFurnace() {
+        bot.give(FURNACE, 1).give(RAW, 1).give(COAL, 1);
+        rig.start(Map.of("want", Map.of(IRON, 1)));
+        rig.until(() -> bot.asked("furnace PEEK") > 0);
+        var second = rig.body("second", 5, 5);
+        second.give(RAW, 1).give(COAL, 1);
+        rig.hub.join("g", second);
+        rig.hub.leave("g", "bot");
+        rig.bodies.remove("bot");
+        assertEquals("done", rig.run(1500).stop());
+        assertEquals(1, second.count(IRON));
+    }
+}

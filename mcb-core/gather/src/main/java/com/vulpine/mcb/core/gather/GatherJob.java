@@ -15,10 +15,10 @@ import com.vulpine.mcb.core.supply.RecipeBook;
 import com.vulpine.mcb.core.supply.StationSpots;
 import com.vulpine.mcb.core.supply.SupplyLedger;
 import com.vulpine.mcb.core.world.Cell;
-import com.vulpine.mcb.core.world.WorldScan;
 import com.vulpine.mcb.core.world.WorldView;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -29,7 +29,6 @@ import java.util.function.Function;
 
 public final class GatherJob implements Job {
     public static final String KIND = "gather";
-    private static final Set<String> CHESTS = Set.of("minecraft:chest", "minecraft:barrel", "minecraft:trapped_chest");
 
     final GamePack pack;
     final JobContext context;
@@ -37,6 +36,10 @@ public final class GatherJob implements Job {
     final GatherPlanner planner;
     final TreeFelling trees;
     final SupplyLedger supply;
+    final Wants wants;
+    final FurnaceBook furnaces;
+    final DeliveryChest chest;
+    final HelpDesk help = new HelpDesk();
     private final String id;
     private final Function<WorldView, ReachWorld> reach;
     private final Map<String, GatherWorker> workers = new LinkedHashMap<>();
@@ -47,7 +50,6 @@ public final class GatherJob implements Job {
     private String phase = "planning";
     private String stop;
     private Cell home;
-    private Cell chest;
     private boolean reassess = true;
     private boolean stalled;
     private long tick;
@@ -65,14 +67,16 @@ public final class GatherJob implements Job {
         this.request = GatherRequest.read(job.payload());
         this.planner = new GatherPlanner(pack);
         this.home = request.home();
-        this.chest = request.container();
+        this.wants = new Wants(planner::members);
         var recipes = new RecipeBook();
         for (var recipe : pack.recipes().all()) {
             if (GatherSources.STATIONS.contains(recipe.station())) recipes.add(recipe);
         }
         supply = new SupplyLedger(id, context.hub().claims(), context.world(), pack.items(), recipes, StationSpots.reach(this::reach));
         supply.walkRules(this::rules);
-        if (chest != null) supply.addContainer(chest);
+        furnaces = new FurnaceBook(id, context.hub().claims(), context.world(), pack);
+        chest = new DeliveryChest(id, context, supply);
+        if (request.container() != null) chest.set(request.container());
     }
 
     @Override public String id() { return id; }
@@ -80,25 +84,20 @@ public final class GatherJob implements Job {
     @Override public JobStatus status() { return status; }
     ReachWorld reach() { return reach.apply(context.world()); }
     Cell home() { return home; }
-    Cell chest() { return chest; }
-
-    void setChest(Cell cell) {
-        chest = cell;
-        supply.addContainer(cell);
-    }
+    long now() { return tick; }
 
     WalkRules rules() {
         var protectedCells = new TreeSet<Cell>();
-        if (chest != null) protectedCells.add(chest);
-        for (Station station : List.of(Station.CRAFTING_TABLE, Station.FURNACE)) supply.station(station).ifPresent(protectedCells::add);
+        if (chest.chosen() != null) protectedCells.add(chest.chosen());
+        supply.station(Station.CRAFTING_TABLE).ifPresent(protectedCells::add);
+        protectedCells.addAll(furnaces.cells());
         return WalkRules.OPEN.withProtected(protectedCells).withNoFallDamage();
     }
 
     Set<Station> stations() {
-        var found = java.util.EnumSet.noneOf(Station.class);
-        for (Station station : List.of(Station.CRAFTING_TABLE, Station.FURNACE)) {
-            if (supply.station(station).isPresent()) found.add(station);
-        }
+        var found = EnumSet.noneOf(Station.class);
+        if (supply.station(Station.CRAFTING_TABLE).isPresent()) found.add(Station.CRAFTING_TABLE);
+        if (furnaces.any(tick).isPresent()) found.add(Station.FURNACE);
         return found;
     }
 
@@ -114,6 +113,8 @@ public final class GatherJob implements Job {
         if (worker == null) return;
         worker.cancel();
         departed.put(bodyId, worker.snapshot());
+        furnaces.left(bodyId);
+        help.left(bodyId);
         supply.untrack(bodyId);
         reassess = true;
     }
@@ -125,6 +126,7 @@ public final class GatherJob implements Job {
             end(JobStatus.FAILED, stalled ? "stalled" : "missing");
             return;
         }
+        furnaces.tick(now);
         if (reassess) allocate();
         for (GatherWorker worker : List.copyOf(workers.values())) {
             worker.tick(now);
@@ -140,29 +142,28 @@ public final class GatherJob implements Job {
             end(JobStatus.FAILED, stalled ? "stalled" : "missing");
             return;
         }
-        if (!reassess && workers.values().stream().allMatch(GatherWorker::settled)) {
-            if (shortage(request.deliver() ? delivered : have()).isEmpty()) end(JobStatus.DONE, "done");
+        if (!reassess && workers.values().stream().allMatch(w -> w.settled() || help.helps(w.body().id()))) {
+            if (lacking().isEmpty()) end(JobStatus.DONE, "done");
             else {
                 context.hub().emit(id, "job_missing", Map.of("items", missing()));
                 end(JobStatus.FAILED, "missing");
             }
             return;
         }
-        phase(workers.values().stream().anyMatch(GatherWorker::smelting) ? "smelting" : "gathering");
+        phase(!furnaces.batches().isEmpty() ? "smelting" : "gathering");
     }
 
     private void allocate() {
-        if (chest == null) {
-            context.scan().find(new WorldScan.Query(CHESTS, home, 24, 6, 12, 1)).stream()
-                .findFirst().ifPresent(found -> setChest(found.cell()));
-        }
-        var remaining = shortage(delivered);
+        chest.current(home, tick);
+        help.clearQuotas();
+        furnaces.adopt(workers.keySet().iterator().next());
+        var remaining = wants.shortage(request.wants(), delivered);
         var bodies = workers.values().stream().map(GatherWorker::body).toList();
-        var allocation = WantSplitter.divide(remaining, bodies, planner, (body, item) ->
+        var allocation = WantSplitter.divide(remaining, bodies, wants, this::owned, (body, item) ->
             bodies.size() == 1 ? 0 : planner.plan(Map.of(item, 1), body.inventory(), new GatherPlanner.Options(
                 stations(), Set.of(), null, 0, false, null)).cost());
         allocation.forEach((body, want) -> workers.get(body).assign(want));
-        if (chest != null) assignHelp(allocation);
+        if (chest.chosen() != null) assignHelp(allocation);
         reassess = false;
     }
 
@@ -171,53 +172,53 @@ public final class GatherJob implements Job {
         for (var owner : workers.values()) {
             if (!idle.hasNext()) break;
             if (allocation.get(owner.body().id()).isEmpty()) continue;
-            var plan = owner.plan(allocation.get(owner.body().id()), false);
+            var plan = owner.planFor(allocation.get(owner.body().id()), owner.body().inventory());
             var raw = plan.steps().stream().filter(GatherStep.Gather.class::isInstance)
                 .map(GatherStep.Gather.class::cast).filter(s -> s.itemCount() > 1
                     && !planner.members(s.item()).isEmpty()).findFirst().orElse(null);
             if (raw == null || planner.members(raw.item()).stream().anyMatch(request.wants()::containsKey)) continue;
             var helper = idle.next();
-            int assist = Math.max(1, raw.itemCount() / 2);
-            helper.help(raw.item(), assist);
-            owner.acceptHelp(raw.item(), assist);
+            help.quota(helper.body().id(), raw.item(), Math.max(1, raw.itemCount() / 2));
         }
+    }
+
+    /** What counts as a body's: what it carries and what cooks for it. */
+    private Map<String, Integer> owned(Body body) {
+        var counts = new TreeMap<>(body.inventory().counts());
+        furnaces.keptBy(body.id()).forEach(batch -> counts.merge(batch.step.result(), batch.output(), Integer::sum));
+        return counts;
+    }
+
+    /** Another body's batch came out in this one's inventory, so the shares no longer fit what is held. */
+    void collected(FurnaceBook.Batch batch, String by) {
+        if (!by.equals(batch.keeper)) reassess = true;
     }
 
     void delivered(Map<String, Integer> sent) {
         sent.forEach((item, n) -> delivered.merge(item, n, Integer::sum));
     }
 
-    private Map<String, Integer> have() {
+    private Map<String, Integer> carried() {
         var counts = new TreeMap<>(delivered);
         workers.values().forEach(worker -> worker.body().inventory().counts().forEach((i, n) -> counts.merge(i, n, Integer::sum)));
-        var have = new LinkedHashMap<String, Integer>();
-        request.wants().keySet().forEach(item -> {
-            int n = count(item, counts);
-            if (n > 0) have.put(item, n);
-        });
-        return have;
+        return counts;
     }
 
-    int count(String item, Map<String, Integer> inventory) {
-        if (!item.startsWith("#")) return inventory.getOrDefault(item, 0);
-        if (inventory.containsKey(item)) return inventory.get(item);
-        return planner.members(item).stream().mapToInt(i -> inventory.getOrDefault(i, 0)).sum();
+    private Map<String, Integer> have() {
+        return wants.have(request.wants(), carried());
     }
 
-    private Map<String, Integer> shortage(Map<String, Integer> inventory) {
-        var left = new LinkedHashMap<String, Integer>();
-        request.wants().forEach((item, n) -> {
-            int gap = n - count(item, inventory);
-            if (gap > 0) left.put(item, gap);
-        });
-        return left;
+    /** What the job still owes: wants not held, or not delivered when they are to be. */
+    private Map<String, Integer> lacking() {
+        return wants.shortage(request.wants(), request.deliver() ? delivered : carried());
     }
 
     private List<Map<String, Object>> missing() {
         var result = new ArrayList<Map<String, Object>>();
-        workers.values().forEach(worker -> worker.missing().forEach(m -> {
-            var row = Map.<String, Object>of("item", m.item(), "reason", m.reason());
-            if (!result.contains(row)) result.add(row);
+        var lacking = lacking();
+        workers.values().forEach(worker -> worker.lost().forEach((item, reason) -> {
+            var row = Map.<String, Object>of("item", item, "reason", reason);
+            if (lacking.containsKey(item) && !result.contains(row)) result.add(row);
         }));
         return result;
     }
@@ -229,11 +230,11 @@ public final class GatherJob implements Job {
         result.put("phase", phase);
         result.put("want", request.wants());
         result.put("have", have());
-        result.put("short", shortage(have()));
+        result.put("short", wants.shortage(request.wants(), carried()));
         result.put("plan", workers.values().stream().flatMap(w -> w.planRows().stream()).toList());
         result.put("bodies", bodies);
         result.put("stations", supply.snapshot(tick).get("stations"));
-        result.put("furnaces", workers.values().stream().filter(GatherWorker::smelting).map(GatherWorker::furnace).toList());
+        result.put("furnaces", furnaces.snapshot());
         result.put("missing", missing());
         var surplus = new TreeMap<String, Integer>();
         workers.values().forEach(w -> w.surplus().forEach((item, n) -> surplus.merge(item, n, Integer::sum)));
@@ -258,6 +259,7 @@ public final class GatherJob implements Job {
         status = finish;
         stop = reason;
         workers.values().forEach(GatherWorker::cancel);
+        furnaces.releaseAll();
         if (finish == JobStatus.DONE) phase("done");
     }
 }

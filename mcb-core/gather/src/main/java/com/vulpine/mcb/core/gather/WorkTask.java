@@ -7,6 +7,7 @@ abstract class WorkTask implements Task {
     final GatherOps ops;
     private Status status = Status.RUNNING;
     private String reason = "";
+    private boolean deferred;
 
     WorkTask(GatherOps ops) {
         this.ops = ops;
@@ -26,6 +27,14 @@ abstract class WorkTask implements Task {
         status = Status.FAILED;
         reason = why;
     }
+
+    /** Ends because another owner holds what the work needs: nothing failed, and it is worth asking again. */
+    final void defer(String why) {
+        deferred = true;
+        fail(why);
+    }
+
+    final boolean deferred() { return deferred; }
 
     @Override public final String reason() { return reason; }
 

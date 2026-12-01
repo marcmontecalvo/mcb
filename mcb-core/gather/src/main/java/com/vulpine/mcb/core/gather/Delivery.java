@@ -4,41 +4,52 @@ import com.vulpine.mcb.core.body.Body.ContainerOp;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.body.WalkRules;
+import com.vulpine.mcb.core.item.BoxSlots;
 import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.supply.SupplyLedger;
 import com.vulpine.mcb.core.supply.SupplyRules;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.function.Supplier;
 
-/** Deposits an exact selection of items, including equipment when the requested product is a tool. */
+/** Moves an exact selection of items into or out of one chest, sized again at the open chest. */
 final class Delivery extends WorkTask {
-    private enum Phase { WALK, CLAIM, PEEK, DEPOSIT, VERIFY }
+    enum Why { DELIVER, BRING_HELP, MAKE_ROOM, FETCH_HELP }
+    private enum Phase { WALK, CLAIM, PEEK, MOVE, VERIFY }
     private final SupplyLedger supply;
+    private final Why why;
     private final Cell cell;
-    private final Map<String, Integer> requested;
+    private final Supplier<Map<String, Integer>> requested;
     private final WalkRules rules;
     private final ClaimKey key;
+    private final int sign;
     private Phase phase = Phase.WALK;
     private Map<String, Integer> before;
-    private Map<String, Integer> sent = Map.of();
+    private Map<String, Integer> order = Map.of();
+    private Map<String, Integer> moved = Map.of();
 
-    Delivery(GatherOps ops, SupplyLedger supply, Cell cell, Map<String, Integer> requested, WalkRules rules) {
+    Delivery(GatherOps ops, SupplyLedger supply, Why why, Cell cell, Supplier<Map<String, Integer>> requested, WalkRules rules) {
         super(ops);
         this.supply = supply;
+        this.why = why;
         this.cell = cell;
         this.requested = requested;
         this.rules = rules;
         this.key = ClaimKey.container(cell);
+        this.sign = why == Why.FETCH_HELP ? 1 : -1;
         supply.addContainer(cell);
     }
 
-    Map<String, Integer> sent() { return sent; }
+    Why why() { return why; }
+    Cell cell() { return cell; }
+    Map<String, Integer> moved() { return moved; }
+    boolean arrived() { return phase != Phase.WALK; }
 
     @Override void advance(long tick) {
         if (phase == Phase.CLAIM) {
             if (ops.board.take(key, tick)) peek(tick, Phase.PEEK);
-            else ops.idle(tick, "delivery_chest_claimed", false);
+            else defer("delivery_chest_claimed");
             return;
         }
         if (!ops.active()) {
@@ -47,9 +58,9 @@ final class Delivery extends WorkTask {
         }
         var result = ops.poll(tick);
         if (result == null) return;
-        if (phase == Phase.DEPOSIT) {
+        if (phase == Phase.MOVE) {
             census();
-            if (!result.ok() && !sent.isEmpty()) {
+            if (!result.ok() && !moved.isEmpty()) {
                 peek(tick, Phase.VERIFY);
                 return;
             }
@@ -64,10 +75,10 @@ final class Delivery extends WorkTask {
                 phase = Phase.CLAIM;
                 if (ops.board.take(key, tick)) peek(tick, Phase.PEEK);
             }
-            case PEEK -> deposit(tick, result.action().items());
-            case DEPOSIT, VERIFY -> {
+            case PEEK -> move(tick, result.action().items());
+            case MOVE, VERIFY -> {
                 supply.observe(cell, result.action().items(), tick);
-                if (sent.isEmpty()) fail("delivery_no_change");
+                if (moved.isEmpty()) fail("delivery_no_change");
                 else done();
             }
             default -> throw new IllegalStateException("unexpected delivery phase " + phase);
@@ -79,31 +90,40 @@ final class Delivery extends WorkTask {
         ops.start(tick, "delivery_peek", cell, () -> ops.body.container(cell, ContainerOp.PEEK, Map.of()));
     }
 
-    private void deposit(long tick, Map<String, Integer> stock) {
+    private void move(long tick, Map<String, Integer> stock) {
         supply.observe(cell, stock, tick);
         before = ops.body.inventory().counts();
-        var present = new LinkedHashMap<String, Integer>();
-        requested.forEach((item, count) -> {
-            int left = Math.min(count, before.getOrDefault(item, 0));
-            if (left > 0) present.put(item, left);
-        });
         var facts = supply.facts();
-        int slots = Math.max(0, 27 - facts.slots(stock));
-        var order = SupplyRules.fitFree(present, new Inventory(stock, slots), facts);
-        if (order.isEmpty()) {
-            fail(present.isEmpty() ? "delivery_items_missing" : "delivery_container_full");
+        boolean out = why == Why.FETCH_HELP;
+        var present = new LinkedHashMap<String, Integer>();
+        var source = out ? stock : before;
+        requested.get().forEach((item, count) -> {
+            int n = Math.min(count, source.getOrDefault(item, 0));
+            if (n > 0) present.put(item, n);
+        });
+        int slots = BoxSlots.of(supply.world().state(cell));
+        if (slots == 0) {
+            supply.forget(cell);
+            fail("not_a_container");
             return;
         }
-        phase = Phase.DEPOSIT;
-        ops.start(tick, "deliver", cell, () -> ops.body.container(cell, ContainerOp.DEPOSIT, order));
+        var into = out ? ops.body.inventory() : new Inventory(stock, Math.max(0, slots - facts.slots(stock)));
+        order = SupplyRules.fitFree(present, into, facts);
+        if (order.isEmpty()) {
+            fail(present.isEmpty() ? "delivery_items_missing" : out ? "inventory_full" : "delivery_container_full");
+            return;
+        }
+        phase = Phase.MOVE;
+        ops.start(tick, out ? "fetch_help" : "deliver", cell,
+            () -> ops.body.container(cell, out ? ContainerOp.WITHDRAW : ContainerOp.DEPOSIT, order));
     }
 
     private void census() {
-        var moved = new LinkedHashMap<String, Integer>();
-        requested.forEach((i, n) -> {
-            int sentCount = Math.min(n, before.getOrDefault(i, 0) - ops.body.inventory().count(i));
-            if (sentCount > 0) moved.put(i, sentCount);
+        var found = new LinkedHashMap<String, Integer>();
+        order.forEach((item, n) -> {
+            int change = sign * (ops.body.inventory().count(item) - before.getOrDefault(item, 0));
+            if (Math.min(n, change) > 0) found.put(item, Math.min(n, change));
         });
-        sent = Map.copyOf(moved);
+        moved = Map.copyOf(found);
     }
 }

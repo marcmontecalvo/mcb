@@ -1,16 +1,19 @@
 package com.vulpine.mcb.core.gather;
 
 import com.vulpine.mcb.core.body.FightOrder;
+import com.vulpine.mcb.core.body.FightReport;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.job.JobContext;
+import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.Entity;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+/** Hunts or shears animals until the step's items are held. Only a death the fight reports is a kill. */
 final class HuntAnimals extends WorkTask {
     private enum Phase { CHOOSE, WALK, INTERACT, COLLECT }
     private final JobContext context;
@@ -24,7 +27,7 @@ final class HuntAnimals extends WorkTask {
     private final WalkRules rules;
     private final Set<String> used = new HashSet<>();
     private Entity entity;
-    private int attempts;
+    private int taken;
     private int before;
     private Phase phase = Phase.CHOOSE;
     private CollectDrops collect;
@@ -59,11 +62,11 @@ final class HuntAnimals extends WorkTask {
     }
 
     private void choose(long tick) {
-        if (held() >= target || attempts >= count) {
+        if (held() >= target || taken >= count) {
             done();
             return;
         }
-        if (!shear && ops.body.vitals().health() <= 6) {
+        if (!shear && ops.body.vitals().health() <= Hunger.WEAK_HEALTH) {
             fail("low_health");
             return;
         }
@@ -82,8 +85,8 @@ final class HuntAnimals extends WorkTask {
             approach(tick);
             return;
         }
-        if (candidates.isEmpty()) fail("no_animals_in_view");
-        else ops.idle(tick, "animal_claimed", false);
+        if (!candidates.isEmpty()) defer("animal_claimed");
+        else fail(used.isEmpty() ? "no_animals_in_view" : "animals_not_caught");
     }
 
     private void approach(long tick) {
@@ -104,32 +107,44 @@ final class HuntAnimals extends WorkTask {
         } else {
             FightOrder.Tactic tactic = "minecraft:bow".equals(tool)
                 ? FightOrder.Tactic.snipe(6, 12) : FightOrder.Tactic.hunt(tool != null);
-            ops.start(tick, "hunt", entity.cell(),
-                () -> ops.body.fight(new FightOrder(entity.uuid(), tool, tactic, 16, 6, 400)));
+            ops.start(tick, "hunt", entity.cell(), () -> ops.body.fight(
+                new FightOrder(entity.uuid(), tool, tactic, 16, Hunger.WEAK_HEALTH, 400)));
         }
     }
 
     private void settle(long tick) {
         var result = ops.poll(tick);
+        var live = visible().stream().filter(e -> e.uuid().equals(entity.uuid())).findFirst().orElse(null);
+        // The animal runs while it is fought: its drops lie where it was last seen, not where it stood first.
+        if (live != null) entity = live;
         if (result == null) return;
         if (!result.ok()) {
-            if (result.reason().equals("low_health")) fail("low_health");
             next();
             return;
         }
         if (phase == Phase.WALK) {
-            var live = visible().stream().filter(e -> e.uuid().equals(entity.uuid())).findFirst().orElse(null);
-            if (live == null || !ops.board.owns(key(entity), tick)) next();
-            else {
-                entity = live;
-                approach(tick);
-            }
+            if (live == null || !ops.board.take(key(entity), tick)) next();
+            else approach(tick);
             return;
         }
-        attempts++;
-        if (!shear) ops.killed++;
-        collect = new CollectDrops(ops, context.drops(), List.of(item), entity.cell(), tick, held() == before, rules);
+        Cell where = entity.cell();
+        if (!shear) {
+            var report = result.action().fight().orElse(null);
+            if (report == null || !report.killed()) {
+                ops.failure("animal_got_away");
+                next();
+                return;
+            }
+            ops.killed++;
+            if (report.where() != null) where = cell(report.where());
+        }
+        taken++;
+        collect = new CollectDrops(ops, context.drops(), List.of(item), where, tick, held() == before, rules);
         phase = Phase.COLLECT;
+    }
+
+    private static Cell cell(FightReport.At at) {
+        return new Cell((int) Math.floor(at.x()), (int) Math.floor(at.y()), (int) Math.floor(at.z()));
     }
 
     private void next() {

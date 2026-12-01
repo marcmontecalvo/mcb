@@ -6,6 +6,7 @@ import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.job.JobContext;
 import com.vulpine.mcb.core.supply.SupplyLedger;
 import com.vulpine.mcb.core.world.Cell;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -16,6 +17,7 @@ final class TransformBlocks extends WorkTask {
     private final SupplyLedger supply;
     private final ToolPolicy tools;
     private final WalkRules rules;
+    private final Set<Cell> tried = new HashSet<>();
     private Cell cell;
     private Phase phase = Phase.CHOOSE;
     private CollectDrops collect;
@@ -42,7 +44,14 @@ final class TransformBlocks extends WorkTask {
         var result = ops.poll(tick);
         if (result == null) return;
         if (!result.ok()) {
-            fail(result.reason());
+            // A spot that cannot be reached or built on is not the only one; what stands there already is.
+            if (phase == Phase.WALK || phase == Phase.PLACE) {
+                tried.add(cell);
+                ops.board.release(ClaimKey.station(cell));
+                choose(tick);
+            } else {
+                fail(result.reason());
+            }
             return;
         }
         switch (phase) {
@@ -75,10 +84,8 @@ final class TransformBlocks extends WorkTask {
             fail("missing_transform_input");
             return;
         }
-        Cell feet = ops.body.pose().cell();
-        cell = supply.spots().near(feet, feet, Set.of()).orElse(null);
+        cell = GatherStation.claimSpot(ops, supply, tried, tick).orElse(null);
         if (cell == null) fail("no_free_spot");
-        else if (!ops.board.take(ClaimKey.cell(cell), tick)) ops.idle(tick, "transform_cell_claimed", false);
         else {
             phase = Phase.WALK;
             ops.walk(tick, Goal.reachToPlace(cell, step.input()), cell, rules);

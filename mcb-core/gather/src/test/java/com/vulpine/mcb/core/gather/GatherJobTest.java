@@ -2,13 +2,16 @@ package com.vulpine.mcb.core.gather;
 
 import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.body.Body.ContainerOp;
+import com.vulpine.mcb.core.body.FightReport;
 import com.vulpine.mcb.core.body.FurnaceOrder;
 import com.vulpine.mcb.core.body.FurnaceState;
 import com.vulpine.mcb.core.body.FurnaceState.Slot;
 import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.body.ScriptedBody;
 import com.vulpine.mcb.core.body.Vitals;
 import com.vulpine.mcb.core.item.GamePack;
+import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.job.JobHub;
 import com.vulpine.mcb.core.job.JobRequest;
 import com.vulpine.mcb.core.reach.ReachFixtures;
@@ -201,7 +204,7 @@ class GatherJobTest {
         assertEquals(6, fight.floor());
         body.inventory(new Inventory(Map.of("minecraft:apple", 1, beef, 2), 34));
         living.clear();
-        body.last().done("");
+        body.last().done("", new FightReport(1, true, new FightReport.At(2.5, 64, 0.5)));
         for (long tick = 3; tick < 8; tick++) hub.tick(tick);
         assertEquals("done", state().get("stop"));
         assertEquals(1, metrics().get("killed"));
@@ -335,11 +338,18 @@ class GatherJobTest {
     }
 
     @Test
-    void stalledBodyLosesItsClaims() {
+    void onlyABodyThatMakesNoProgressStalls() {
         start(Map.of("want", Map.of(LOG, 1)), TreeFelling.SINGLE_LOG);
         hub.tick(1);
         call("goTo");
-        hub.tick(602);
+        // A slow walk that advances is not a stall, however long it takes.
+        for (long tick = 2; tick <= 1500; tick++) {
+            if (tick % 90 == 0) body.pose(new Pose(0.5 + tick / 90.0, 64, 0.5, 0, 0, true));
+            hub.tick(tick);
+        }
+        assertNull(state().get("stop"));
+        assertEquals("bot", hub.claims().owner(ClaimKey.cell(TARGET), 1500).orElse(null));
+        for (long tick = 1501; tick <= 4000; tick++) hub.tick(tick);
         assertEquals("stalled", state().get("stop"));
         assertEquals(0, hub.claims().size());
         assertFalse(body.busy());

@@ -90,7 +90,7 @@ final class CraftItems extends WorkTask {
         table = supply.station(recipe.station()).orElse(null);
         if ((table == null || ops.body.pose().distanceTo(table) > 8) && ops.body.inventory().has("minecraft:crafting_table", 1)) {
             phase = Phase.PLACE_LOCAL;
-            local = new GatherStation(ops, supply, "minecraft:crafting_table", rules);
+            local = GatherStation.local(ops, supply, "minecraft:crafting_table", rules);
             local.tick(tick);
         } else if (table == null) {
             fail("station_missing");
