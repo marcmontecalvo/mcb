@@ -46,9 +46,11 @@ run failed on a 5.8 s standstill at its end: waits for the sensor in the Python 
 to their full 60 ticks. They now end when the house is seen finished. One plan over all stands of a
 goal and partial routes (see [IMPLEMENTED.md](IMPLEMENTED.md)) are newer than these runs. With them,
 the one-bot house failed on Dec 1 (1,208/1,227): a step order's reserve was one total capped at 128.
-The reserve is now per item, and on `1dfc6d3` structure and details pass (1,227/1,227). Open: standstills
-of 5 s or more in both stages (longest 14 s in structure, 10 s in details), as on Nov 30. Dec 1 cases:
-a build approach that times out (`native_step_no_progress`), and a 10 s search before `unreachable`.
+The reserve is now per item, and on `1dfc6d3` structure and details pass (1,227/1,227); on the combined
+`8c62ae1` all three stages pass (job 498, 721 and 392 s, one run each). Open: standstills of 5 s or more
+in every stage (longest 14 s), as on Nov 30. Dec 1 cases: a build approach that times out
+(`native_step_no_progress`), a route step that runs to its deadline (`route_step_deadline`, 10-11 s, twice),
+and a 10 s search before `unreachable`.
 
 **Migration sequence.** On main: step 2, step 5 (S3-S6; S7 pending), step 4's unit and job kind,
 step 6's unit and job kind, the navigation change for goals with many stands, and step 3's simulator
@@ -56,7 +58,7 @@ rebuild with gather's whole-tree felling (offline only).
 In worktrees: the simulator for gathering, step 7 (companion jobs), build leftovers, scaffold routes. Where everything stands and what comes next:
 [migration/HANDOFF_2026-11-30.md](migration/HANDOFF_2026-11-30.md).
 
-1. Finish the live requalification: rerun the one-bot site phase on the merged mod; repeat
+1. Finish the live requalification (site passed on the merged mod, `8c62ae1`): repeat
    structure and details twice more each so the comparison with the baseline (3 runs each:
    site 538-570 s, structure 1,154-1,343 s, details 533-596 s) is a measured figure; run the
    full Q2 battery; run a raid and a PvP round on the arena server, which got the same mod
