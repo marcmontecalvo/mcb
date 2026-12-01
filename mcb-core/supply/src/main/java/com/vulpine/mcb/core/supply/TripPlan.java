@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.ToIntBiFunction;
+import java.util.function.ToIntFunction;
 
 /**
  * The pure choice of a fetch's next container op, from what the body carries and what the
@@ -31,9 +32,6 @@ final class TripPlan {
         }
     }
 
-    /** Slots of a chest, barrel or shulker box. */
-    private static final int BOX_SLOTS = 27;
-
     private TripPlan() {}
 
     /** Positive gaps between the target and what is carried. */
@@ -48,11 +46,12 @@ final class TripPlan {
     /**
      * @param boxes       containers this fetch may still use (skipped ones already left out)
      * @param noDeposit   containers found full for deposits during this fetch
+     * @param room        free slots of a container
      * @param available   stock of an item at a cell as this body may take it (others' reservations out)
      */
     static Step next(Map<String, Integer> target, Inventory inv, Pose pose, List<Container> boxes, Set<Cell> noDeposit,
                      Collection<String> first, Set<String> keep, ItemFacts facts,
-                     ToIntBiFunction<Cell, String> available) {
+                     ToIntFunction<Container> room, ToIntBiFunction<Cell, String> available) {
         Comparator<Container> nearest = Comparator
             .comparingDouble((Container c) -> pose.distanceTo(c.cell())).thenComparing(Container::cell);
         List<Container> known = new ArrayList<>(), unknown = new ArrayList<>();
@@ -80,7 +79,7 @@ final class TripPlan {
             Set<String> kept = new HashSet<>(keep);
             kept.addAll(target.keySet());
             Map<String, Integer> deposit = SupplyRules.makeRoom(load, kept, inv, target.keySet(), 0, facts);
-            Step put = deposit.isEmpty() ? null : depositStep(known, noDeposit, deposit, facts);
+            Step put = deposit.isEmpty() ? null : depositStep(known, noDeposit, deposit, facts, room);
             if (put != null) return put;
             List<SupplyRules.Visit> visits = SupplyRules.withdrawPlan(load, inv, stock, true);
             if (!visits.isEmpty()) visit = visits.getFirst();
@@ -109,16 +108,16 @@ final class TripPlan {
      * could hold: 36 slots of one junk item never fit in a 27-slot chest and nothing moved.
      */
     private static Step depositStep(List<Container> known, Set<Cell> noDeposit, Map<String, Integer> deposit,
-                                    ItemFacts facts) {
+                                    ItemFacts facts, ToIntFunction<Container> room) {
         int needed = facts.slots(deposit);
         Container roomiest = null;
         int most = 0;
         for (Container c : known) {
             if (noDeposit.contains(c.cell())) continue;
-            int room = BOX_SLOTS - facts.slots(c.contents());
-            if (room >= needed) return new Step(c.cell(), ContainerOp.DEPOSIT, deposit);
-            if (room > most) {
-                most = room;
+            int free = room.applyAsInt(c);
+            if (free >= needed) return new Step(c.cell(), ContainerOp.DEPOSIT, deposit);
+            if (free > most) {
+                most = free;
                 roomiest = c;
             }
         }

@@ -56,7 +56,9 @@ final class MotorOrders {
         policy.addProperty("allow_pillar", r.allowPillar());
         policy.addProperty("break_budget", r.breakBudget());
         policy.addProperty("place_budget", r.placeBudget());
-        policy.addProperty("reserve_blocks", r.reserveBlocks());
+        var reserve = new JsonObject();
+        new TreeMap<>(r.reserve()).forEach(reserve::addProperty);
+        policy.add("reserve", reserve);
         policy.addProperty("max_support_stack", r.maxSupportStack());
         policy.addProperty("interaction_tick_limit", r.tickLimit());
         policy.add("material_allowlist", strings(r.materials()));

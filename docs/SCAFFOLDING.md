@@ -133,7 +133,9 @@ inside the column with zero damage.
 The kit is scaffolding alone (it breaks by hand; a pickaxe would dig out of a pit or quarry
 stone to pillar with). Any changed course cell fails an attempt. A bridge course also needs
 the bridge left standing: the open cells are read back and scaffolding must join, face to
-face, a root on the pad to the island's side (`bridge_stands`). A sprint jump from the pad's
+face, a root on the pad to the island's side, or to its corner with the corner open to walk
+past (`bridge_stands`; run 20261201T054359288414Z walked off a four-cell bridge-l that way, on
+the ground every tick). A sprint jump from the pad's
 corner reaches the bridge-l island with no scaffolding, and bridge-u's one-turn L leaves a
 gap a person can jump (review of e029b74); a jump leaves no bridge, or one with a gap. The lab kit reads the cells
 back (`probe`), so a person's own scaffolding, placed or broken, does not count. A pit

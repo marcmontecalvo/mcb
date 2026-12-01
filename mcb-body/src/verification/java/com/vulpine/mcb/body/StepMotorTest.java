@@ -2,6 +2,7 @@ package com.vulpine.mcb.body;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.vulpine.mcb.core.nav.StepRules;
 import com.vulpine.mcb.core.nav.TerrainBlocks;
 
 /** Plan admission must reject policy/shape violations before any player input. */
@@ -18,7 +19,7 @@ public final class StepMotorTest {
     public static void main(String[] args) {
         var request=JsonParser.parseString("""
           {"step_id":"s","plan":{"source":[0,1,0],"target":[1,1,0],"breaks":[[1,1,0]],"places":[],"kind":"step","exit":null},
-          "terrain_policy":{"allow_break":true,"allow_place":true,"break_budget":8,"place_budget":8,"reserve_blocks":0,
+          "terrain_policy":{"allow_break":true,"allow_place":true,"break_budget":8,"place_budget":8,"reserve":{},
           "interaction_tick_limit":160,"material_allowlist":["minecraft:cobblestone","minecraft:dirt"],"protected_blocks":[],
           "protected_positions":[],"allow_bridge":false,"allow_pillar":false,"max_support_stack":1}}
           """).getAsJsonObject();
@@ -38,6 +39,25 @@ public final class StepMotorTest {
         bad=request.deepCopy(); bad.getAsJsonObject("plan").add("breaks",JsonParser.parseString("[[1,1,0],[1,1,0]]")); reject(bad);
         bad=request.deepCopy(); bad.getAsJsonObject("plan").add("source",JsonParser.parseString("[0,1.5,0]")); reject(bad);
         bad=request.deepCopy(); bad.getAsJsonObject("plan").addProperty("kind","pillar"); reject(bad);
+        // A house keeps back hundreds of blocks; each item keeps its own (run 20261201T063154336954Z: a total over 128
+        // refused every step of a builder carrying one).
+        var house=request.deepCopy(); house.getAsJsonObject("terrain_policy").add("reserve",
+                JsonParser.parseString("{\"minecraft:oak_planks\":287,\"minecraft:cobblestone\":157}"));
+        if(!new StepMotor(house).active()) throw new AssertionError("a house's reserve is a reserve"); checks++;
+        for(var json:java.util.List.of("5","{\"minecraft:dirt\":-1}","{\"minecraft:dirt\":1.5}","{\"minecraft:dirt\":\"5\"}")) {
+            bad=request.deepCopy(); bad.getAsJsonObject("terrain_policy").add("reserve",JsonParser.parseString(json)); reject(bad);
+        }
+        bad=request.deepCopy(); bad.getAsJsonObject("terrain_policy").remove("reserve"); reject(bad);
+        var held=java.util.Map.of("minecraft:cobblestone",39,"minecraft:dirt",5,"minecraft:oak_planks",287);
+        var kept=java.util.Map.of("minecraft:cobblestone",39,"minecraft:oak_planks",287);
+        java.util.function.ToIntFunction<String> count=item->held.getOrDefault(item,0);
+        var order=java.util.List.of("minecraft:cobblestone","minecraft:dirt");
+        if(!"minecraft:dirt".equals(StepRules.spendable(order,kept,count)))
+            throw new AssertionError("a material down to its reserve is passed over for the next"); checks++;
+        if(!"minecraft:cobblestone".equals(StepRules.spendable(order,java.util.Map.of("minecraft:cobblestone",38,"minecraft:oak_planks",287),count)))
+            throw new AssertionError("another item's reserve takes nothing from this one"); checks++;
+        if(StepRules.spendable(java.util.List.of("minecraft:cobblestone"),kept,count)!=null)
+            throw new AssertionError("the last kept block is not spent"); checks++;
         // Pillar already existed: place under the feet while jumping.
         var pillar=request.deepCopy(); var pp=pillar.getAsJsonObject("plan");
         pp.add("source",JsonParser.parseString("[0,1,0]")); pp.add("target",JsonParser.parseString("[0,2,0]"));

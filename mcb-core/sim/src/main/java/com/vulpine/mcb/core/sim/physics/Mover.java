@@ -67,6 +67,20 @@ public class Mover {
         fallDistance = 0;
     }
 
+    /** Nothing holds it up any more (it was thrown or popped out). */
+    protected final void leaveGround() {
+        onGround = false;
+    }
+
+    /** Moves by the velocity whatever is in the way. */
+    protected final void moveThroughBlocks() {
+        x += vx;
+        y += vy;
+        z += vz;
+        onGround = false;
+        horizontalCollision = false;
+    }
+
     /** Sneaking down: the body passes through the top of scaffolding. */
     protected boolean descending() {
         return false;

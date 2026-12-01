@@ -394,10 +394,24 @@ def bridge_area(c: Challenge) -> list[Offset]:
 
 def bridge_stands(c: Challenge, scaffolding: set[Offset]) -> bool:
     """Does scaffolding stand, joined face to face, from a root on ground the start
-    walks to as far as the goal column or a cell beside it? A jump across the pit
-    leaves none, or a bridge with a gap (review of e029b74: a sprint jump from the
-    pad's corner reached the bridge-l island with no scaffolding)."""
-    gx, gz = c.goal[0], c.goal[2]
+    walks to as far as the goal column, a cell beside it, or one at its corner with
+    the corner open to walk past? A jump across the pit leaves none, or a bridge with
+    a gap (review of e029b74: a sprint jump from the pad's corner reached the bridge-l
+    island with no scaffolding). A corner is no gap: the body is on the ground all the
+    way (run 20261201T054359288414Z)."""
+    gx, gy, gz = c.goal
+
+    def joins(x, y, z):
+        if abs(x - gx) + abs(z - gz) <= 1:
+            return True
+        return (
+            abs(x - gx) == abs(z - gz) == 1
+            and y == gy
+            and not any(
+                _solid(c, p, {}) for h in (gy, gy + 1) for p in ((x, h, gz), (gx, h, z))
+            )
+        )
+
     roots = [
         p
         for p in scaffolding
@@ -409,7 +423,7 @@ def bridge_stands(c: Challenge, scaffolding: set[Offset]) -> bool:
     seen, todo = set(roots), deque(roots)
     while todo:
         x, y, z = todo.popleft()
-        if abs(x - gx) + abs(z - gz) <= 1:
+        if joins(x, y, z):
             return True
         for n in (
             (x + 1, y, z),

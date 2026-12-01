@@ -7,6 +7,7 @@ import java.util.TreeMap;
 
 /** The one {@link Action} implementation bodies hand out: RUNNING until settled once. */
 public final class ActionHandle implements Action {
+    private long advances;
     private Status status = Status.RUNNING;
     private String reason = "";
     private String detail = "";
@@ -20,6 +21,12 @@ public final class ActionHandle implements Action {
         ActionHandle a = new ActionHandle();
         a.fail(reason, detail);
         return a;
+    }
+
+    @Override public long advances() { return advances; }
+
+    public void advance() {
+        advances++;
     }
 
     public void done(String detail) {

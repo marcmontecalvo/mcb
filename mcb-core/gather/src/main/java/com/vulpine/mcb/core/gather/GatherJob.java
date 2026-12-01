@@ -19,16 +19,23 @@ import com.vulpine.mcb.core.world.WorldView;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.ToIntBiFunction;
 import java.util.function.Function;
 
 public final class GatherJob implements Job {
+    private static final String TABLE = Station.CRAFTING_TABLE.block();
+    /** Further than this a new table costs less than the way to the old one. */
+    private static final int TABLE_NEAR = 16;
     public static final String KIND = "gather";
+    /** The declared wait of a body that holds its share and has nothing to take over. */
+    static final String SHARE_DONE = "share_done";
 
     final GamePack pack;
     final JobContext context;
@@ -44,6 +51,8 @@ public final class GatherJob implements Job {
     private final Function<WorldView, ReachWorld> reach;
     private final Map<String, GatherWorker> workers = new LinkedHashMap<>();
     private final Map<String, Map<String, Object>> departed = new LinkedHashMap<>();
+    /** What each body that left held when it left; only the report of a job nobody is left in counts it. */
+    private final Map<String, Map<String, Integer>> heldWhenLeft = new LinkedHashMap<>();
     private final Map<String, Integer> delivered = new TreeMap<>();
     private final Map<String, Long> milestones = new LinkedHashMap<>();
     private JobStatus status = JobStatus.RUNNING;
@@ -51,6 +60,11 @@ public final class GatherJob implements Job {
     private String stop;
     private Cell home;
     private boolean reassess = true;
+    final Searched searched = new Searched();
+    /** The bodies whose share was done when it was last looked at. */
+    private final Set<String> settled = new HashSet<>();
+    /** The bodies that said their share is done and have not been given work since. */
+    private final Set<String> shareDone = new HashSet<>();
     private boolean stalled;
     private long tick;
 
@@ -99,16 +113,24 @@ public final class GatherJob implements Job {
         return WalkRules.OPEN.withProtected(protectedCells).withNoFallDamage();
     }
 
-    Set<Station> stations() {
+    /** The stations a body has the use of. A table far off counts only when it cannot have one where it is. */
+    Set<Station> stations(Body body) {
         var found = EnumSet.noneOf(Station.class);
-        if (supply.station(Station.CRAFTING_TABLE).isPresent()) found.add(Station.CRAFTING_TABLE);
         if (furnaces.any(tick).isPresent()) found.add(Station.FURNACE);
+        if (supply.station(Station.CRAFTING_TABLE).filter(table -> body.inventory().has(TABLE, 1)
+            || body.pose().distanceTo(table) <= TABLE_NEAR || !makesTable(body)).isPresent()) found.add(Station.CRAFTING_TABLE);
         return found;
+    }
+
+    private boolean makesTable(Body body) {
+        var plan = planner.plan(Map.of(TABLE, 1), body.inventory(), new GatherPlanner.Options(Set.of(), Set.of(), null, 0, false, null));
+        return plan.missing().isEmpty() && plan.steps().stream().allMatch(GatherStep.Craft.class::isInstance);
     }
 
     @Override public void join(Body body) {
         if (home == null) home = body.pose().cell();
         workers.put(body.id(), new GatherWorker(this, body));
+        heldWhenLeft.remove(body.id());
         supply.track(body);
         reassess = true;
     }
@@ -118,8 +140,11 @@ public final class GatherJob implements Job {
         if (worker == null) return;
         worker.cancel();
         departed.put(bodyId, worker.snapshot());
+        heldWhenLeft.put(bodyId, Map.copyOf(worker.body().inventory().counts()));
         furnaces.left(bodyId);
+        shareDone.remove(bodyId);
         help.left(bodyId);
+        searched.there(bodyId);
         supply.untrack(bodyId);
         reassess = true;
     }
@@ -147,6 +172,11 @@ public final class GatherJob implements Job {
             end(JobStatus.FAILED, stalled ? "stalled" : "missing");
             return;
         }
+        if (!reassess) takeOver();
+        // The team holds all that is wanted: whoever is still at work wraps up what is at hand and settles.
+        if (!reassess && lacking().isEmpty()) {
+            workers.values().stream().filter(w -> !w.settled()).forEach(w -> w.reassign(Map.of()));
+        }
         if (!reassess && workers.values().stream().allMatch(w -> w.settled() || help.helps(w.body().id()))) {
             if (lacking().isEmpty()) end(JobStatus.DONE, "done");
             else {
@@ -155,18 +185,92 @@ public final class GatherJob implements Job {
             }
             return;
         }
+        if (!reassess) declareShareDone();
         phase(!furnaces.batches().isEmpty() ? "smelting" : "gathering");
+    }
+
+    /**
+     * A body done with its share that was given nothing to take over says so once, while another is still at work:
+     * the log's standstill check excuses its standing on this word until it works again. One that gave
+     * up on a want does not. The job got here without
+     * ending, so someone is still at work.
+     */
+    private void declareShareDone() {
+        for (var worker : workers.values()) {
+            String body = worker.body().id();
+            if (!worker.settled()) shareDone.remove(body);
+            else if (worker.lost().isEmpty() && shareDone.add(body)) context.hub().emit(id, "job_wait", Map.of("body", body, "reason", SHARE_DONE));
+        }
+    }
+
+    /** A body that just finished takes over what another has still to gather, or could not. */
+    private void takeOver() {
+        boolean news = false;
+        for (var worker : workers.values()) {
+            if (!worker.settled()) settled.remove(worker.body().id());
+            else if (settled.add(worker.body().id())) news = true;
+        }
+        if (!news || workers.size() == 1) return;
+        var owned = new TreeMap<String, Integer>();
+        workers.values().forEach(w -> owned(w.body()).forEach((item, n) -> owned.merge(item, n, Integer::sum)));
+        var open = wants.shortage(wants.shortage(request.wants(), delivered), owned);
+        open.entrySet().removeIf(want -> workers.values().stream().noneMatch(w -> helps(w, want.getKey(), want.getValue())));
+        if (!open.isEmpty()) share(open.keySet());
+    }
+
+    private boolean helps(GatherWorker free, String want, int count) {
+        if (!free.settled() || !able(free.body(), want)) return false;
+        if (workers.values().stream().allMatch(GatherWorker::settled)) return true;
+        long busy = workers.values().stream().filter(w -> w.gathers(planner.members(want))).count();
+        return busy > 0 && count >= (busy + 1) * smallest(free.body(), want);
+    }
+
+    /** Divides these wants anew; what is left of the other shares stays whose it was. */
+    private void share(Set<String> open) {
+        var again = wants.shortage(request.wants(), delivered);
+        again.keySet().retainAll(open);
+        var bodies = workers.values().stream().map(GatherWorker::body).toList();
+        divide(again, bodies, this::turn).forEach((id, divided) -> {
+            var share = new LinkedHashMap<>(workers.get(id).owed());
+            share.keySet().removeAll(open);
+            share.putAll(divided);
+            workers.get(id).reassign(share);
+            if (!workers.get(id).settled()) shareDone.remove(id);
+        });
+    }
+
+    private Map<String, Map<String, Integer>> divide(Map<String, Integer> remaining, List<Body> bodies, ToIntBiFunction<Body, String> turn) {
+        return WantSplitter.divide(remaining, bodies, wants, this::owned, (body, item) ->
+            bodies.size() == 1 ? 0 : planner.plan(Map.of(item, 1), body.inventory(), new GatherPlanner.Options(
+                stations(body), Set.of(), null, 0, false, null)).cost(), turn);
+    }
+
+    /** The smallest share of a want this body is given. */
+    private int smallest(Body body, String want) {
+        return wants.share(Map.of(want, 1), owned(body)).filled().isEmpty() ? WantSplitter.MIN_SHARE : WantSplitter.MIN_MORE;
+    }
+
+    /** Where the other bodies of the job are and are going to work. */
+    List<Cell> others(String body) {
+        return workers.values().stream().filter(w -> !w.body().id().equals(body)).flatMap(GatherWorker::whereabouts).toList();
+    }
+
+    private boolean able(Body body, String want) { return !workers.get(body.id()).lost().containsKey(want); }
+
+    /** Those at work on a want stay on it; the others come after them. */
+    private int turn(Body body, String want) {
+        if (!able(body, want)) return -1;
+        return workers.get(body.id()).gathers(planner.members(want)) ? 0 : 1;
     }
 
     private void allocate() {
         chest.current(home, tick);
         help.clearQuotas();
+        shareDone.clear();
         furnaces.adopt(workers.keySet().iterator().next());
         var remaining = wants.shortage(request.wants(), delivered);
         var bodies = workers.values().stream().map(GatherWorker::body).toList();
-        var allocation = WantSplitter.divide(remaining, bodies, wants, this::owned, (body, item) ->
-            bodies.size() == 1 ? 0 : planner.plan(Map.of(item, 1), body.inventory(), new GatherPlanner.Options(
-                stations(), Set.of(), null, 0, false, null)).cost());
+        var allocation = divide(remaining, bodies, (body, want) -> 0);
         allocation.forEach((body, want) -> workers.get(body).assign(want));
         if (chest.chosen() != null) assignHelp(allocation);
         reassess = false;
@@ -209,8 +313,15 @@ public final class GatherJob implements Job {
         return counts;
     }
 
-    private Map<String, Integer> have() {
-        return wants.have(request.wants(), carried());
+    /**
+     * What the report counts as got: what the bodies carry, or, once nobody is left in the job, what the bodies held
+     * when they left. Nothing that decides reads this; they count only the bodies present ({@link #carried}).
+     */
+    private Map<String, Integer> reported() {
+        if (!workers.isEmpty()) return carried();
+        var counts = new TreeMap<>(delivered);
+        heldWhenLeft.values().forEach(held -> held.forEach((i, n) -> counts.merge(i, n, Integer::sum)));
+        return counts;
     }
 
     /** What the job still owes: wants not held, or not delivered when they are to be. */
@@ -234,8 +345,9 @@ public final class GatherJob implements Job {
         var result = new LinkedHashMap<String, Object>();
         result.put("phase", phase);
         result.put("want", request.wants());
-        result.put("have", have());
-        result.put("short", wants.shortage(request.wants(), carried()));
+        var reported = reported();
+        result.put("have", wants.have(request.wants(), reported));
+        result.put("short", wants.shortage(request.wants(), reported));
         result.put("plan", workers.values().stream().flatMap(w -> w.planRows().stream()).toList());
         result.put("bodies", bodies);
         result.put("stations", supply.snapshot(tick).get("stations"));

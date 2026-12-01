@@ -132,7 +132,7 @@ public final class Fetch implements Task {
         }
         TripPlan.Step step = ops >= MAX_OPS ? TripPlan.Step.END : TripPlan.next(target, body.inventory(), body.pose(),
             ledger.containers().stream().filter(c -> !skipped.contains(c.cell())).toList(), noDeposit,
-            first, keep, ledger.facts(), (cell, item) -> ledger.available(cell, item, body.id(), tick));
+            first, keep, ledger.facts(), ledger::room, (cell, item) -> ledger.available(cell, item, body.id(), tick));
         if (step.end()) return endShort(target, tick);
         ops++;
         cell = step.cell();

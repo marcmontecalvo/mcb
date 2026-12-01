@@ -31,11 +31,13 @@ final class FellTree extends WorkTask {
     private final Fell fell;
     private final Map<Cell, String> logs = new HashMap<>();
     private final int before;
+    private final DropWatch watch;
     private CollectDrops drops;
     private int broken;
 
-    FellTree(GatherOps ops, GatherJob job, GatherStep.Gather step, WalkRules rules, Tree tree) {
+    FellTree(GatherOps ops, GatherJob job, GatherStep.Gather step, WalkRules rules, Tree tree, DropWatch watch) {
         super(ops);
+        this.watch = watch;
         this.job = job;
         this.step = step;
         this.rules = rules;
@@ -94,18 +96,24 @@ final class FellTree extends WorkTask {
             if (drops.tick(tick) != Status.RUNNING) over();
             return;
         }
+        watch.look(tick);
         if (ops.active() && ops.poll(tick) == null) return;
         Status felling = fell.tick(tick);
-        count(fell.ended());
+        count(fell.ended(), tick);
         if (felling == Status.RUNNING) {
             ops.start(tick, fell.op(), fell.target(), fell::action);
             if (!fell.op().equals(StallWatch.WALK)) ops.wait = "felling_tree";
-        } else drops = new CollectDrops(ops, job.context.drops(), step.outputs(), tree.base(), tick, broken > 0 && held() == before, rules);
+        } else {
+            boolean mayAppear = broken > 0 && held() == before;
+            drops = new CollectDrops(ops, watch, step.outputs(), rules, tick + (mayAppear ? DropWatch.APPEAR_TICKS : 0),
+                d -> MineBlocks.closeBy(d, ops.body.pose()));
+        }
     }
 
-    private void count(Fell.Ended ended) {
+    private void count(Fell.Ended ended, long tick) {
         if (ended == null || !ended.ok() || ended.op().equals(StallWatch.WALK) || !logs.containsKey(ended.target())) return;
         ops.mined++;
+        watch.at(ended.target(), tick);
         if (step.sources().contains(logs.get(ended.target()))) broken++;
     }
 

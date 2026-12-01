@@ -19,6 +19,7 @@ final class GatherOps {
 
     final Body body;
     final StepBoard board;
+    final Rejected rejected = new Rejected();
     final StallWatch watch = new StallWatch();
     final Map<String, Integer> failures = new LinkedHashMap<>();
     private Action action;
@@ -26,6 +27,7 @@ final class GatherOps {
     private Cell target;
     private Pose start;
     private Pose lastMove;
+    private long advances;
     private long startTick;
     private long motionTick;
     /** Ticks spent in waits that name what ends them, and operations that failed: what {@link UsefulWork} is judged by. */
@@ -41,6 +43,8 @@ final class GatherOps {
     int picked;
     String wait = "planning";
     String stalled;
+    /** What sank out of reach of this body's work, kept for when it floats up; null where nobody keeps it. */
+    DropWatch sunk;
 
     GatherOps(Body body, StepBoard board) {
         this.body = body;
@@ -61,6 +65,7 @@ final class GatherOps {
         target = at;
         lastMove = start = body.pose();
         motionTick = startTick = tick;
+        advances = 0;
         wait = name.equals(StallWatch.WALK) ? "walking" : name;
         action = call.get();
     }
@@ -70,8 +75,10 @@ final class GatherOps {
         Pose here = body.pose();
         double movement = Math.max(Math.abs(here.x() - lastMove.x()),
             Math.max(Math.abs(here.y() - lastMove.y()), Math.abs(here.z() - lastMove.z())));
-        if (movement >= StallWatch.MOVE_BLOCKS) {
+        // A walk that digs its way stands still for each block.
+        if (movement >= StallWatch.MOVE_BLOCKS || action.advances() > advances) {
             lastMove = here;
+            advances = action.advances();
             motionTick = tick;
         }
         if (motionTick == tick || !op.equals(StallWatch.WALK)) board.renew(tick);
@@ -83,9 +90,7 @@ final class GatherOps {
         }
         Action settled = action;
         action = null;
-        long used = tick - startTick;
-        if (op.equals(StallWatch.WALK)) walkTicks += used;
-        else actTicks += used;
+        used(tick);
         boolean ok = settled.status() == Action.Status.DONE;
         if (ok) board.renew(tick);
         else {
@@ -94,6 +99,18 @@ final class GatherOps {
         }
         verdict(watch.check(tick, op, target, ok, startTick, start, here));
         return new Result(settled);
+    }
+
+    /** Ends the action under way: what it was for is done or gone. */
+    void stop(long tick) {
+        used(tick);
+        cancel();
+    }
+
+    private void used(long tick) {
+        long used = tick - startTick;
+        if (op.equals(StallWatch.WALK)) walkTicks += used;
+        else actTicks += used;
     }
 
     /** A wait something outside the body ends: it is never a stall, and what the body holds stays its own. */

@@ -61,7 +61,7 @@ class AbilitiesTest {
         assertEquals(List.of("minecraft:oak_planks", COBBLE), a.materials());
         assertEquals(22, a.solids());
         assertEquals(3, a.scaffolding(), "only the excess over the reserve is spendable");
-        assertEquals(5, a.reserveHeld());
+        assertEquals(Map.of("minecraft:scaffolding", 1), a.reserve(), "dirt is not a material, so a step needs no reserve of it");
         assertTrue(a.mayPlace());
     }
 
@@ -77,6 +77,16 @@ class AbilitiesTest {
         Abilities a = Abilities.of(BLOCKS, held(COBBLE, 4), Map.of(COBBLE, 9));
         assertTrue(a.materials().isEmpty());
         assertEquals(0, a.solids());
-        assertEquals(4, a.reserveHeld());
+        assertTrue(a.reserve().isEmpty());
+    }
+
+    /** Run 20261201T063154336954Z: a house kept back 650 cubes, and a builder that could spend 16 was refused every step. */
+    @Test
+    void aReserveOfManyItemsIsKeptItemByItem() {
+        Inventory inv = held("minecraft:oak_planks", 287, "minecraft:stripped_birch_log", 157, COBBLE, 55, DIRT, 16);
+        Abilities a = Abilities.of(BLOCKS, inv, Map.of("minecraft:oak_planks", 287, "minecraft:stripped_birch_log", 157, COBBLE, 39));
+        assertEquals(List.of(COBBLE, DIRT), a.materials());
+        assertEquals(32, a.solids());
+        assertEquals(Map.of(COBBLE, 39), a.reserve());
     }
 }

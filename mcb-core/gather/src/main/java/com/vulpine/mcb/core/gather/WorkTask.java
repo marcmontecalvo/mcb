@@ -1,6 +1,8 @@
 package com.vulpine.mcb.core.gather;
 
 import com.vulpine.mcb.core.job.Task;
+import com.vulpine.mcb.core.world.Cell;
+import java.util.Optional;
 
 /** Tick a single worker's operation and let the work inspect its settled result. */
 abstract class WorkTask implements Task {
@@ -27,6 +29,12 @@ abstract class WorkTask implements Task {
         status = Status.FAILED;
         reason = why;
     }
+
+    /** What it is for may be another's by now: it brings in what it has begun and ends. */
+    void wrapUp() {}
+
+    /** The block it works at or is on its way to. */
+    Optional<Cell> aim() { return Optional.empty(); }
 
     /** Ends because another owner holds what the work needs: nothing failed, and it is worth asking again. */
     final void defer(String why) {

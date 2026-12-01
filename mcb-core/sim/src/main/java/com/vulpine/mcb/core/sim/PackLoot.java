@@ -69,14 +69,36 @@ final class PackLoot {
     static Map<String, Integer> roll(JsonArray entries, RandomGenerator random) {
         Map<String, Integer> out = new LinkedHashMap<>();
         if (entries == null) return out;
+        if (alternatives(entries)) {
+            double at = random.nextDouble();
+            for (var value : entries) {
+                at -= value.getAsJsonObject().get("chance").getAsDouble();
+                if (at < 0) {
+                    give(out, value.getAsJsonObject(), random);
+                    break;
+                }
+            }
+            return out;
+        }
         for (var value : entries) {
             var row = value.getAsJsonObject();
             if (row.has("chance") && random.nextDouble() >= row.get("chance").getAsDouble()) continue;
-            String item = row.get(row.has("gives") ? "gives" : "item").getAsString();
-            int min = row.get("min").getAsInt(), max = row.get("max").getAsInt();
-            out.merge(item, min == max ? min : random.nextInt(min, max + 1), Integer::sum);
+            give(out, row, random);
         }
         return out;
+    }
+
+    /** Several rows whose chances add up to one are the outcomes of one choice (gravel or flint). */
+    private static boolean alternatives(JsonArray entries) {
+        double sum = 0;
+        for (var value : entries) sum += value.getAsJsonObject().has("chance") ? value.getAsJsonObject().get("chance").getAsDouble() : 2;
+        return entries.size() > 1 && Math.abs(sum - 1) < 1e-9;
+    }
+
+    private static void give(Map<String, Integer> out, JsonObject row, RandomGenerator random) {
+        String item = row.get(row.has("gives") ? "gives" : "item").getAsString();
+        int min = row.get("min").getAsInt(), max = row.get("max").getAsInt();
+        out.merge(item, min == max ? min : random.nextInt(min, max + 1), Integer::sum);
     }
 
     private static JsonObject read(String resource, String key) {

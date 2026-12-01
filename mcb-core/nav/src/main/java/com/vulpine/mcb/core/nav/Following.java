@@ -21,6 +21,9 @@ final class Following {
     /** The motors' refusal when the body's health no longer allows a planned drop. */
     private static final String HURT = "route_drop_hurts";
     private final Env env;
+    /** The step order the motor is working on and how many blocks it had edited when last read. */
+    private String stepOrder = "";
+    private int stepEdits;
 
     Following(Env env) {
         this.env = env;
@@ -130,7 +133,7 @@ final class Following {
             return;
         }
         if (w.ends.drop(env)) {
-            w.clock.moved(f.tick);
+            w.advanced(f.tick);
             w.clock.gained(f.tick);
             w.cleared = false;
         }
@@ -145,7 +148,7 @@ final class Following {
             case FOLLOWING -> {
                 if (s.nextIndex() > w.lastNext) {
                     w.lastNext = s.nextIndex();
-                    w.clock.moved(f.tick);
+                    w.advanced(f.tick);
                 }
                 if (changedAhead(w, s)) {
                     env.ports.motor().cancel("world_changed");
@@ -160,7 +163,7 @@ final class Following {
             }
             case DONE -> {
                 routeFinished(s);
-                w.clock.moved(f.tick);
+                w.advanced(f.tick);
                 w.index = w.to;
                 w.idle();
                 next(w, f);
@@ -233,13 +236,16 @@ final class Following {
 
     private void step(Walk w, Frame f, MotorStatus s) {
         List<MotorStatus.State> finished = List.of(MotorStatus.State.EDITS_READY, MotorStatus.State.DONE);
-        if (s.state() == MotorStatus.State.FOLLOWING) return;
+        if (s.state() == MotorStatus.State.FOLLOWING) {
+            editing(w, f, s);
+            return;
+        }
         String bad = finished.contains(s.state()) ? EditCheck.confirm(w.edit, s, f.facts)
             : s.reason().isEmpty() ? "motor_idle" : s.reason();
         if (bad.isEmpty()) {
             w.record(s);
             w.feed.markDone(w.edit);
-            w.clock.moved(f.tick);
+            w.advanced(f.tick);
             env.emit("native_step_confirmed", "step_id", s.id());
             // A pillar or a cut straight down moves the body onto the target itself; the rest walk onto it.
             if (w.edit.kind().equals("pillar") || w.edit.kind().equals("downward")) w.index = w.from + 1;
@@ -257,12 +263,27 @@ final class Following {
         w.replan();
     }
 
+    /**
+     * A step still at work: each block it broke or placed since the last tick is the walk's progress. A step dug by
+     * hand stands still for every block and is confirmed only at the end, long after a caller would give up on it.
+     */
+    private void editing(Walk w, Frame f, MotorStatus s) {
+        if (!s.id().equals(stepOrder)) {
+            stepOrder = s.id();
+            stepEdits = 0;
+        }
+        int edits = s.broken().size() + s.placed().size();
+        if (edits <= stepEdits) return;
+        stepEdits = edits;
+        w.advanced(f.tick);
+    }
+
     private void gap(Walk w, Frame f, MotorStatus s) {
         if (s.state() == MotorStatus.State.FOLLOWING) return;
         env.emit("native_gap_finished", "gap_id", s.id(), "state", s.state().name().toLowerCase(java.util.Locale.ROOT),
             "reason", s.reason());
         if (s.state() == MotorStatus.State.DONE) {
-            w.clock.moved(f.tick);
+            w.advanced(f.tick);
             w.index = w.from + 1;
             w.idle();
             next(w, f);

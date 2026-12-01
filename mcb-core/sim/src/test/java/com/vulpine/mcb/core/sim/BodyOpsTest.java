@@ -140,7 +140,7 @@ class BodyOpsTest {
     }
 
     @Test
-    void aBreakFailsWhenTheCellTurnsToAirMeanwhile() {
+    void aBreakIsDoneWhenTheCellTurnsToAirMeanwhile() {
         Simulation sim = T.flat();
         sim.world().set(c(2, 1, 0), DIRT);
         SimBody b = sim.addBody("a", c(0, 1, 0));
@@ -148,7 +148,8 @@ class BodyOpsTest {
         T.steps(sim, 3);
         sim.world().set(c(2, 1, 0), T.AIR);
         sim.step();
-        failed(a, "nothing_to_break");
+        done(a);
+        assertEquals(0, b.items().count(DIRT));
         assertFalse(b.busy());
     }
 
@@ -388,11 +389,13 @@ class BodyOpsTest {
         done(ok);
         assertEquals(Map.of(DIRT, 6, "minecraft:diamond", 1), ok.items());
         assertEquals(4, b.items().count(DIRT));
-        Action lack = b.container(c(2, 1, 0), ContainerOp.WITHDRAW, T.items(DIRT, 1, "minecraft:diamond", 5));
+        // the live body moves the lines in item id order, whatever order they are given in
+        Action lack = b.container(c(2, 1, 0), ContainerOp.WITHDRAW, T.items(DIRT, 20, "minecraft:diamond", 1));
         failed(lack, "missing_item");
-        assertEquals(Map.of(DIRT, 1), lack.moved());
-        assertEquals(5, b.items().count(DIRT));
-        assertEquals(5, sim.world().container(c(2, 1, 0)).orElseThrow().count(DIRT));
+        assertEquals(Map.of("minecraft:diamond", 1), lack.moved());
+        assertEquals(2, b.items().count("minecraft:diamond"));
+        assertEquals(4, b.items().count(DIRT));
+        assertEquals(6, sim.world().container(c(2, 1, 0)).orElseThrow().count(DIRT));
         // zero counts are ignored
         done(b.container(c(2, 1, 0), ContainerOp.WITHDRAW, T.items(DIRT, 0)));
     }
@@ -404,9 +407,10 @@ class BodyOpsTest {
         for (int i = 0; i < 35; i++) bag.put("minecraft:filler_" + i, 1);
         SimBody b = sim.addBody("a", c(0, 1, 0), bag);
         failed(b.container(c(2, 1, 0), ContainerOp.WITHDRAW, T.items(DIRT, 4, "minecraft:diamond", 1)), "inventory_full");
-        assertEquals(4, b.items().count(DIRT));
-        assertEquals(6, sim.world().container(c(2, 1, 0)).orElseThrow().count(DIRT));
-        done(b.container(c(2, 1, 0), ContainerOp.WITHDRAW, T.items(DIRT, 4)));
+        assertEquals(1, b.items().count("minecraft:diamond"));
+        assertEquals(0, b.items().count(DIRT));
+        assertEquals(10, sim.world().container(c(2, 1, 0)).orElseThrow().count(DIRT));
+        done(b.container(c(2, 1, 0), ContainerOp.WITHDRAW, T.items("minecraft:diamond", 1)));
     }
 
     @Test
@@ -449,9 +453,13 @@ class BodyOpsTest {
         done(b.craft("stick", 1, null));
         assertEquals(6, b.items().count("minecraft:oak_planks"));
         assertEquals(4, b.items().count("minecraft:stick"));
-        failed(b.craft("minecraft:stick", 4, null), "missing_item");
-        assertEquals(4, b.items().count("minecraft:stick"));
-        assertThrows(IllegalArgumentException.class, () -> b.craft("minecraft:stick", 0, null));
+        Action some = b.craft("minecraft:stick", 4, null);
+        done(some); // as live: what the ingredients make
+        assertEquals("crafted_items=12 missing_ingredients", some.detail());
+        assertEquals(16, b.items().count("minecraft:stick"));
+        failed(b.craft("minecraft:stick", 1, null), "missing_ingredients");
+        failed(b.craft("minecraft:stick", 0, null), "invalid_times");
+        failed(b.craft("minecraft:stick", 257, null), "invalid_times");
     }
 
     @Test
@@ -462,14 +470,15 @@ class BodyOpsTest {
         SimBody b = sim.addBody("a", c(0, 1, 0), T.items("minecraft:oak_planks", 10, "minecraft:diamond", 1));
         failed(b.craft("minecraft:no_such_thing", 1, null), "unknown_recipe");
         failed(b.craft("minecraft:stone", 1, null), "unknown_recipe"); // smelted, not crafted
-        failed(b.craft("minecraft:chest", 1, null), "not_a_table");
-        failed(b.craft("minecraft:chest", 1, c(2, 1, 1)), "not_a_table");
-        failed(b.craft("minecraft:chest", 1, c(30, 1, 1)), "not_a_table");
+        failed(b.craft("minecraft:chest", 1, null), "no_table");
+        failed(b.craft("minecraft:chest", 1, c(2, 1, 1)), "no_table");
+        failed(b.craft("minecraft:chest", 1, c(30, 1, 1)), "no_table");
         sim.world().set(c(30, 1, 1), "minecraft:crafting_table");
         failed(b.craft("minecraft:chest", 1, c(30, 1, 1)), "out_of_reach");
+        sim.world().fill(new Box(c(1, 1, -1), c(1, 3, 1)), STONE); // a table is used without seeing it
         done(b.craft("minecraft:chest", 1, c(2, 1, 0)));
         assertEquals(1, b.items().count("minecraft:chest"));
-        failed(b.craft("minecraft:chest", 1, c(2, 1, 0)), "missing_item");
+        failed(b.craft("minecraft:chest", 1, c(2, 1, 0)), "missing_ingredients");
         // a 2x2 recipe ignores the table argument
         done(b.craft("minecraft:stick", 1, c(2, 1, 1)));
     }

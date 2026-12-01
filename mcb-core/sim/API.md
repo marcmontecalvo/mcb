@@ -10,7 +10,7 @@ Deterministic tick-driven stand-in for the server. Use it from tests: `testImple
 | `GoldenWorlds` | `fromJson(JsonElement)`: golden `flat`, `flat_ground` and cell-list world forms | done |
 | `SimInventory` | slots + stack sizes: `add`, `remove`, `count`, `room`, `freeSlots`, `contents`, `snapshot() -> Inventory` | done |
 | `SimBody implements Body` | from `Simulation.addBody(id, feet[, items])`; plus `feet()`, `setFeet`, `items()`, `held()`, `currentOp()`, `blocked()` | done |
-| `SimAnimal` | `Simulation.addAnimal(id, type, feet, seed)`: a passive animal of the pack that wanders; `Body.fight` kills it, `Body.useEntity` with shears takes its wool | done |
+| `SimAnimal` | `Simulation.addAnimal(id, type, feet, seed)`: a passive animal of the pack with its health, that wanders and runs from a blow; `Body.fight` hunts it, `Body.useEntity` shears or milks it | done |
 | `SimHuman` | `scripted(id, feet).at(t).place/breakBlock/swap/moveTo/take/put(...)`; `helpful(id, feet, seed, template, every)`, `clumsy(id, feet, seed, template, wrongStates, every)`; `log()` | done |
 | `Simulation` | `new Simulation(world[, costs, rules])`, `addBody`, `addHuman`, `hub()`, `start(job[, bodies])`, `step()`, `runUntil(pred, max)`, `runJobs(max)`, `occupant(Cell)`, `body(id)`, `bodies()`, `humans()`, `tick()`, `result()` | done |
 | `SimResult` | `ticks`, `finished`, `jobs`, per-body `BodyStats(walking, acting, idle, blocked, walkedBlocks, actions, failures)`, `closestBodies`, `ticksWithin2`, `failures()`, `table()`, `json()` (infinite closest = null) | done |
@@ -19,46 +19,61 @@ Deterministic tick-driven stand-in for the server. Use it from tests: `testImple
 | `SimCosts` | `SimCosts.measured()`: all tick costs, from `calibration.json` (source runs in `source()`); `breakTicks(block, toolItem)` | done |
 | `SimRules`, `ReachRules` | standable / passable / reach and line of sight; `ReachRules` (the default) is the reach unit | done |
 | `SimReasons` | failure reason constants | done |
-| `SimItems` | `toolClass`, `mines`, `speed`, `needsTool`, `itemFor(state)`, `dropOf(state, tool)`, `stackSize`, `isFood`, answered from base's game pack (`ItemFacts`, `BlockFacts`); only the drop rules are its own | done |
+| `SimItems` | `toolClass`, `mines`, `speed`, `needsTool`, `itemFor(state)`, `dropOf(state, tool)`, `stackSize`, `isFood`, answered from base's game pack (`ItemFacts`, `BlockFacts`); what a block or animal drops is the pack's loot (`PackLoot`) | done |
 | `SimFurnace` | `SimWorld.furnace(Cell)`: a furnace, smoker or blast furnace's slots, burning by the pack's recipes, cook and fuel ticks in `SimWorld` steps | done |
 
 ## Step order (`Simulation.step()`)
 1. tick t = tick + 1. 2. people and animals act. 3. `hub.tick(t)`: jobs start actions; instant ones (place, use, container,
 craft, equip, fight, useEntity) settle inside the call. 4. per body (order added): navigator, motors, physics; a walk or
-break that ends here is seen by the job at t+1. 5. furnaces smelt, scaffolds collapse, blocks and items fall. 6. metrics
+break that ends here is seen by the job at t+1. 5. furnaces smelt, scaffolds collapse, leaves decay, blocks and items fall. 6. metrics
 sampled. Same inputs, same run: no wall clock, no unseeded randomness, ordered collections.
 
 ## Body behaviour and costs (from `calibration.json`)
 - `goTo(goal, rules)`: nav's real `Navigator` per body (`BodyTravel`) over `sim.motor.SimMotors` (the real `RouteMotor`;
   steps and gaps by the mod's rules) and `sim.physics` (vanilla player physics). Plans get the live budget in nodes
   (`LIVE_NODES` 63 a tick), so a run is the same on every machine. Failure codes are nav's. Falls hurt, meals heal.
-- `breakBlock`: measured ticks by block and tool (dirt/shovel 9, oak log/axe 16, plants 1), else vanilla time + 6.
-  Best carried tool (ties: held, then item id; hands last). N ticks started in tick t: ticked in phase 4 of t..t+N-1,
-  settles in phase 4 of t+N-1, the job sees DONE at t+N. Drop into the inventory (lost, said in `detail()`, if full).
-  Fails `nothing_to_break` (air, fluid, or cell gone mid-break), `unbreakable`, `out_of_reach`, `no_line_of_sight`.
+- `breakBlock`: measured ticks by block and tool (dirt/shovel 9, oak log/axe 16, plants 1), else vanilla time + 6; five
+  times that with no footing, and again with the eye in water. Best carried tool: one that harvests first, then the
+  fastest (ties: held, then item id; hands last). N ticks started in tick t: ticked in phase 4 of t..t+N-1, settles in
+  phase 4 of t+N-1, the job sees DONE at t+N. A block gone mid-break is DONE. The tool wears (1 a block, sword 2, none at
+  hardness 0) and breaks; breaking makes hungry. Fails `nothing_to_break` (air, fluid), `unbreakable`, `out_of_reach`,
+  `no_line_of_sight`, `wrong_tool` (it would drop nothing), `entity_in_way` (somebody stands before the block too long),
+  `timeout`.
 - `placeBlock`: `invalid_state`, `missing_item`, reach reason, `occupied` (not air/water/replaceable plant; a slab half
   takes the same slab as `type=double`), `entity_in_way` (any body or person, also itself), `no_support_face`.
   `useBlock`: doors (both halves), trapdoors, gates toggle `open`; other blocks `not_usable`, or DONE with no change when
   an item is given (bone meal etc. not modelled). `container`: `not_a_container`, `missing_item`, `container_full`,
-  `inventory_full`, atomic; `items()` is the contents after. `craft` (base's `RecipeTable`, by recipe id):
-  `unknown_recipe`, `not_a_table`, `missing_item`, `inventory_full`; "any planks" = the kind carried most, mixing in the
-  next. `furnace` (`PEEK`, `LOAD`, `FUEL`, `TAKE`; `Action.furnace()` is the state after): `not_a_furnace`, reach reason,
+  `inventory_full`; the lines move in item id order, and a line that fails leaves the earlier ones moved (`moved()`);
+  `items()` is the contents after. `craft` (base's `RecipeTable`, by recipe id): makes as many
+  of the times asked as the ingredients allow; `unknown_recipe`, `no_table`, `invalid_times`, `missing_ingredients`, `inventory_full`; "any
+  planks" = the kind carried most, mixing in the next. Tables and furnaces need range, not sight. `furnace` (`PEEK`, `LOAD`, `FUEL`, `TAKE`; `Action.furnace()` is the state after): `not_a_furnace`, reach reason,
   `missing_input`, `not_smeltable`, `missing_fuel`, `not_fuel`, `slot_occupied`, `inventory_full`. `equip`: `missing_item`.
   `breakBlock(cell, tool)`: that tool or `missing_item`. `eat(item)`: that food (null: the most filling), 32 ticks,
   `no_food` (none, or not that one), `not_hungry`; the food in `vitals()` rises. Any op while busy: `busy`. `cancel()`: `cancelled`.
-  `fight(order)`: `no_animal`, reach reason, else the animal is dead in one blow and `fight()` says so; an order without a
-  target is `not_simulated`. `useEntity(id, "minecraft:shears")`: `no_animal`, `already_sheared`, `missing_item`,
-  `not_shearable`; any other item is `not_simulated`.
+  `fight(order)`: a running op as live: it walks at the target, strikes when the blow is charged (weapon damage and speed
+  from the pack, wear, hunger), and ends with the target dead or past the radius, the body too weak, the time up or no way
+  there; `fight()` is the report. An order without a target ends at once (nothing here is hostile). `SNIPE` (arrows) is
+  `not_simulated`. `useEntity`: shears a sheep, milks a cow;
+  `not_found`, `out_of_reach`, `no_line_of_sight`, `missing_item`, `no_effect` (shorn already, the wrong item or animal).
+- `drop(items, toward)`: all of them or `missing_item`; they fly as thrown and the thrower cannot pick them up for 40 ticks.
+- Food: breaking, fighting, sprinting, swimming and jumping exhaust; food and health follow vanilla (`BodyHealth`);
+  `SimBody.vitals(Vitals)` sets them.
 - Metrics (sampled in phase 6, only for bodies in a running job): each tick is walking (a goTo ran; `blocked` counts
   additionally when it waited), else acting (break/eat ran, or an instant action was made this tick), else idle.
   Actions = every request, failures = every FAILED handle (also refusals), walked = horizontal + vertical blocks travelled.
 
-- Drops: `SimWorld.drops(DropMode.DIRECT)` (default) puts them into the breaker's inventory, `ENTITIES` lets them lie,
-  fall and be picked up. `SimWorld.entities()` / `drops()` are what jobs see of both.
+- Drops: `SimWorld.drops(DropMode.DIRECT)` (default, the build benches) puts them into the breaker's inventory.
+  `ENTITIES` (what gathering is tested on) is the game: they pop out of the block with vanilla's velocity, fall, slide,
+  float, merge, burn in lava, go after five minutes, and are picked up by a body's box after the pickup delay (10 ticks;
+  thrown 40). What a body cannot hold stays lying. A broken container spills. `SimWorld.entities()` / `drops()` are what
+  jobs see of both.
+- Leaves that grew (`persistent=false`) decay without a log within 6, with their drops. `SimWorld.scan()` reads each
+  section once (`BlockIndex`) and follows changes, as the mod's palette check does.
 
 ## Not modelled
-Knockback, monsters and fights with them, hunger drain (`SimBody.vitals(Vitals)` sets health and food), tool durability
-other than shears, fluid flow, redstone, plant growth, leaf decay, chunk loading, server lag. People teleport.
+Monsters and fights with them, arrows (`SNIPE`), knockback on bodies, fluid flow (water and lava stay where they are set;
+items and bodies do float), joined chests (every chest cell holds 27 slots), redstone, plant growth, chunk loading, server
+lag. People teleport.
 
 ## Other units
 - Standing, passing and reach come only through `SimRules`; the sim does what reach says even where vanilla differs.

@@ -64,7 +64,8 @@ none stands, pends or is carried spare. A failed craft ends the run and the fetc
 `no_free_spot`/`no_plan` stop crafting for that fetch and the items become shortfall. Nothing is smelted during a fetch.
 ## Stow implements `Task` (done)
 `ledger.stow(body)`: deposits `SupplyRules.junk(inventory, need(), facts, stowDirt = carries scaffolding)`
-into known containers: nearest with room (27 slots - `facts.slots(contents)`) for all of it, else the
+into known containers: nearest with room (`ledger.slots(cell)`: the block's own, 54 for a joined chest, 27 where it
+cannot be seen, - `facts.slots(contents)`) for all of it, else the
 roomiest given only the part that fits (`SupplyRules.fitSlots`); a refused deposit peeks and observes the
 chest and asks again for what fits, a second refusal leaves it out; what a partial deposit moved is
 counted; claims per op only. A fetch's withdraw is sized to the body's free slots (`SupplyRules.fitFree`). DONE when

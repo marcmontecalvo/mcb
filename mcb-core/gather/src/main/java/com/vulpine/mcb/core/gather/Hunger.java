@@ -10,6 +10,8 @@ final class Hunger {
     /** At or below this a body does not start a hunt. */
     static final int WEAK_HEALTH = 6;
     static final int FOOD_POINTS = 16;
+    /** How many kinds of food are thought of. */
+    static final int FOODS = 6;
     private static final int HEALED = 10;
     /** A body this full heals by itself. */
     private static final int HEALS_AT = 18;

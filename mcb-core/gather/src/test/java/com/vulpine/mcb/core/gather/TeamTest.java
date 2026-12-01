@@ -29,6 +29,90 @@ class TeamTest {
         assertEquals(32, second.count("minecraft:sand"));
     }
 
+    private void field(int rows) {
+        for (int x = 3; x < 11; x++) for (int z = -rows; z < rows; z++) rig.put(x, 64, z, "minecraft:sand");
+    }
+
+    @Test
+    void whoIsDoneTakesOverWorkOfTheOther() {
+        field(10);
+        var second = rig.body("second", 0, 2);
+        second.breakTicks = 200;
+        rig.start(Map.of("want", Map.of("minecraft:sand", 150), "starter_tools", false));
+        assertEquals("done", rig.run(12_000).stop());
+        assertTrue(bot.count("minecraft:sand") > 100, bot.count("minecraft:sand") + "+" + second.count("minecraft:sand"));
+    }
+
+    private static final String SAND = "minecraft:sand";
+
+    private java.util.List<Map<String, Object>> waits() {
+        return rig.hub.events(0).stream().filter(e -> e.type().equals("job_wait")).map(e -> e.data()).toList();
+    }
+
+    /** oak_log_two: one done at its 32 stood while the other, 12 short, gathered them alone. */
+    @Test
+    void whoIsDoneTakesATreesWorthFromTheOther() {
+        field(10);
+        var second = rig.body("second", 0, 2);
+        rig.start(Map.of("want", Map.of(SAND, 64), "starter_tools", false));
+        rig.until(() -> bot.count(SAND) > 0 && second.count(SAND) > 0);
+        bot.give(SAND, 20 - bot.count(SAND));
+        bot.breakTicks = 40;
+        second.give(SAND, 32 - second.count(SAND));
+        assertEquals("done", rig.run(6000).stop());
+        assertTrue(second.count(SAND) >= 36, bot.count(SAND) + "+" + second.count(SAND) + " " + waits());
+        assertEquals(64, bot.count(SAND) + second.count(SAND));
+    }
+
+    @Test
+    void whoHasNothingLeftToTakeOverSaysSoOnce() {
+        field(4);
+        bot.give(SAND, 32);
+        var second = rig.body("second", 0, 2).give(SAND, 25);
+        rig.start(Map.of("want", Map.of(SAND, 64), "starter_tools", false));
+        assertEquals("done", rig.run(6000).stop());
+        assertEquals(java.util.List.of(Map.of("body", "second", "reason", "share_done")), waits());
+        assertEquals(39, bot.count(SAND));
+        assertEquals(25, second.count(SAND));
+    }
+
+    @Test
+    void whoIsGivenWorkAndDoneAgainSaysSoAgain() {
+        field(4);
+        bot.give(SAND, 32);
+        var second = rig.body("second", 0, 2).give(SAND, 25);
+        rig.start(Map.of("want", Map.of(SAND, 64), "starter_tools", false));
+        rig.until(() -> !waits().isEmpty());
+        rig.run(20);
+        assertEquals(1, waits().size(), waits().toString());
+        var third = rig.body("third", 1, -2);
+        rig.hub.join("g", third);
+        assertEquals("done", rig.run(6000).stop());
+        var said = waits().stream().map(w -> w.get("body")).toList();
+        assertEquals(2, java.util.Collections.frequency(said, "second"), waits().toString());
+        assertEquals(1, java.util.Collections.frequency(said, "third"), waits().toString());
+    }
+
+    @Test
+    void aBodyAloneNeverSaysItsShareIsDone() {
+        field(4);
+        bot.give(SAND, 25);
+        rig.start(Map.of("want", Map.of(SAND, 32), "starter_tools", false));
+        assertEquals("done", rig.run(6000).stop());
+        assertEquals(java.util.List.of(), waits());
+    }
+
+    @Test
+    void whatOneCannotGetAtTheOtherDoes() {
+        field(5);
+        var second = rig.body("second", 0, 2);
+        for (int x = 3; x < 11; x++) for (int z = -5; z < 5; z++) second.unreachable.add(new Cell(x, 64, z));
+        rig.start(Map.of("want", Map.of("minecraft:sand", 70), "starter_tools", false, "explore_cap", 0));
+        assertEquals("done", rig.run(8000).stop(), rig.missing().toString());
+        assertTrue(bot.count("minecraft:sand") > 50, bot.count("minecraft:sand") + "+" + second.count("minecraft:sand"));
+        assertEquals(java.util.List.of(), waits(), "one that gave up has not done its share");
+    }
+
     @Test
     void aHelpersStockIsFetchedAndOthersStockIsNot() {
         var second = rig.body("second", 1, 1);
@@ -121,6 +205,67 @@ class TeamTest {
         assertTrue(far.asked("place " + TABLE) == 1 && bot.asked("place " + TABLE) == 1, far.log.toString());
         assertEquals(1, rig.placed(TABLE));
         assertEquals(1, bot.count(TABLE) + far.count(TABLE));
+    }
+
+    @Test
+    void whenOneHoldsTheWholeWantTheOtherStopsOnItsWay() {
+        for (int x = 12; x < 16; x++) rig.put(x, 64, 12, LOG);
+        var second = rig.body("second", 0, 2);
+        second.planTicks = 2000;
+        rig.start(Map.of("want", Map.of(LOG, 64), "starter_tools", false));
+        rig.until(() -> second.asked("goTo") > 0);
+        bot.give(LOG, 64);
+        rig.run(40);
+        assertFalse(rig.running(), "still running: " + rig.state());
+        assertEquals("done", rig.stop());
+        assertEquals(0, second.asked("break"), second.log.toString());
+    }
+
+    @Test
+    void whenOneHoldsTheWholeWantTheOtherStopsExploring() {
+        var second = rig.body("second", 0, 2);
+        second.planTicks = 2000;
+        rig.start(Map.of("want", Map.of(LOG, 64), "starter_tools", false, "explore_cap", 16));
+        rig.until(() -> second.asked("goTo") > 0);
+        bot.give(LOG, 64);
+        rig.run(40);
+        assertFalse(rig.running(), "still running: " + rig.state());
+        assertEquals("done", rig.stop());
+        assertEquals(1, second.asked("goTo"), second.log.toString());
+        assertTrue(rig.hub.claims().keysOf("second", rig.now).isEmpty());
+    }
+
+    @Test
+    void aCookingBatchIsStillCollectedWhenTheTeamHoldsTheWant() {
+        bot.give(FURNACE, 1).give(RAW, 2).give(COAL, 2);
+        rig.start(Map.of("want", Map.of(IRON, 2)));
+        rig.until(() -> bot.asked("furnace LOAD") > 0);
+        var second = rig.body("second", 5, 5);
+        rig.hub.join("g", second);
+        second.give(IRON, 2);
+        rig.run(5);
+        assertTrue(rig.running(), "ended before the batch was taken out");
+        assertEquals("done", rig.run(1500).stop());
+        assertEquals(2, bot.count(IRON), bot.log.toString());
+        assertTrue(rig.furnaces.values().stream().allMatch(f -> f.outputs == 0 && f.inputs == 0));
+    }
+
+    @Test
+    void aTreeBeingFelledComesDownWhole() {
+        var logs = new java.util.LinkedHashSet<Cell>();
+        for (int y = 64; y < 70; y++) {
+            rig.put(4, y, 0, LOG);
+            logs.add(new Cell(4, y, 0));
+        }
+        rig.put(4, 70, 0, "minecraft:oak_leaves");
+        var second = rig.body("second", -10, 10);
+        rig.start(Map.of("want", Map.of(LOG, 64), "starter_tools", false, "explore_cap", 0));
+        rig.until(() -> bot.asked("break") > 0);
+        second.give(LOG, 64);
+        assertEquals("done", rig.run(2000).stop());
+        logs.removeIf(c -> com.vulpine.mcb.core.world.BlockState.isAir(rig.world.state(c)));
+        assertEquals(java.util.Set.of(), logs, bot.log.toString());
+        assertEquals(6, bot.count(LOG));
     }
 
     @Test

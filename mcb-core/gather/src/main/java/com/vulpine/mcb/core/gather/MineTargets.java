@@ -35,7 +35,7 @@ final class MineTargets {
     /** It may not go exploring: only what is round its home. */
     private final boolean local;
     private final Map<Cell, String> known = new LinkedHashMap<>();
-    private final Set<Cell> rejected = new HashSet<>();
+    private final Set<Cell> rejected;
     /** Logs of a tree somebody else has something of, by the claim that stands in the way. */
     private final Map<Cell, ClaimKey> holders = new HashMap<>();
     private Cell centre;
@@ -48,6 +48,7 @@ final class MineTargets {
         this.ops = ops;
         this.job = job;
         this.kinds = Set.copyOf(kinds);
+        this.rejected = ops.rejected.at(ops.body.pose().cell(), job.now());
         this.radius = job.request.visionRadius();
         this.local = job.request.exploreCap() == 0;
     }
@@ -57,16 +58,21 @@ final class MineTargets {
     String block(Cell cell) { return known.get(cell); }
     boolean anyRejected() { return !rejected.isEmpty(); }
 
-    /** Chooses the blocks to walk to. {@code CLAIMED} means others hold every block there is. */
+    /**
+     * Chooses the blocks to walk to. {@code CLAIMED} means others hold every block there is and one of them comes
+     * free in time; the logs of a tree another body fells never do, so they count as none.
+     */
     Answer next(long tick, int need) {
         Cell here = ops.body.pose().cell();
         look(here, tick);
         while (true) {
-            var valid = known.keySet().stream().filter(this::valid).toList();
+            var fellers = fellers(tick);
+            var valid = known.keySet().stream().filter(c -> valid(c) && !felledBy(fellers, c, tick)).toList();
             var free = Candidates.byYield(valid, here, need).stream().filter(c -> free(c, tick)).toList();
             if (!free.isEmpty()) {
-                var apart = best(free.stream().filter(c -> !ops.board.busy(patchOf(c), tick)).toList());
-                chosen = apart.isEmpty() ? best(free) : apart;
+                var apart = free.stream().filter(c -> !ops.board.busy(patchOf(c), tick)).toList();
+                var roomy = roomy(apart, here);
+                chosen = best(!roomy.isEmpty() ? roomy : !apart.isEmpty() ? apart : free);
                 return Answer.FOUND;
             }
             if (scanned == tick) {
@@ -81,12 +87,46 @@ final class MineTargets {
         }
     }
 
+    /** How far it is to the nearest block this body may take, as far as it has looked. */
+    double nearest(long tick) {
+        var here = ops.body.pose();
+        look(here.cell(), tick);
+        return known.keySet().stream().filter(c -> valid(c) && free(c, tick)).mapToDouble(here::distanceTo).min()
+            .orElse(Double.POSITIVE_INFINITY);
+    }
+
+    /** Those out of reach of who works next to them, where that is no detour. */
+    private List<Cell> roomy(List<Cell> apart, Cell here) {
+        if (apart.isEmpty()) return apart;
+        var others = job.others(ops.body.id());
+        double far = Math.sqrt(apart.getFirst().distanceSquared(here)) + Candidates.DETOUR;
+        return apart.stream().filter(c -> c.distanceSquared(here) <= far * far
+            && others.stream().noneMatch(p -> p.distanceSquared(c) < Candidates.ELBOW * Candidates.ELBOW)).toList();
+    }
+
     private static List<Cell> best(List<Cell> cells) { return cells.stream().limit(CANDIDATES).toList(); }
 
     /** Nobody else is working the block itself, or the tree it belongs to. */
     private boolean free(Cell cell, long tick) {
         var holder = holders.get(cell);
         return !ops.board.busy(ClaimKey.cell(cell), tick) && (holder == null || !ops.board.busy(holder, tick));
+    }
+
+    /** The other bodies that hold a tree: each fells it, and holds its logs with it. */
+    private Set<String> fellers(long tick) {
+        var fellers = new HashSet<>(job.context.hub().claims().ofKind(ClaimKey.TREE, tick).values());
+        fellers.remove(ops.body.id());
+        return fellers;
+    }
+
+    /**
+     * The log comes down with a tree another body fells: who holds it holds a tree as well (a feller takes the tree
+     * and each of its logs together), and a tree comes down whole. A block held on its own, being broken, comes free.
+     * Read from the live claims: once the feller lets go, what it left standing is there to take.
+     */
+    private boolean felledBy(Set<String> fellers, Cell cell, long tick) {
+        if (fellers.isEmpty()) return false;
+        return job.context.hub().claims().owner(ClaimKey.cell(cell), tick).filter(fellers::contains).isPresent();
     }
 
     /** Not while that claim is another's. */
@@ -115,10 +155,13 @@ final class MineTargets {
     }
 
     /** Not again in this task: the body could not break it from where it can be reached. */
-    void reject(Cell cell) { rejected.add(cell); }
+    void reject(Cell cell) {
+        rejected.add(cell);
+        ops.rejected.add(cell, ops.body.pose().cell(), job.now());
+    }
 
     /** Not again in this task: there is no way to any of the blocks last chosen. */
-    void rejectChosen() { rejected.addAll(chosen); }
+    void rejectChosen() { chosen.forEach(this::reject); }
 
     static ClaimKey patchOf(Cell cell) { return ClaimKey.zone("patch:" + Candidates.patch(cell).text()); }
 
@@ -134,10 +177,10 @@ final class MineTargets {
     private void scan(Cell here, long tick) {
         scanned = tick;
         centre = local ? job.home() : here;
+        known.clear();
         var found = job.context.scan().find(new WorldScan.Query(kinds, centre, local ? LOCAL_RADIUS : radius,
             local ? 6 : 48, local ? 12 : 48, limit));
         truncated = found.size() >= limit;
-        known.clear();
         found.forEach(f -> known.put(f.cell(), f.block()));
     }
 }

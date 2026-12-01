@@ -4,6 +4,8 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.vulpine.mcb.core.item.BlockFacts;
 import com.vulpine.mcb.core.item.ItemIds;
+import com.vulpine.mcb.core.reach.BlockTable;
+import com.vulpine.mcb.core.world.BlockState;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -96,6 +98,16 @@ public record SimCosts(
         boolean harvests = SimItems.mines(tool, block) || !SimItems.needsTool(block);
         double perTick = SimItems.speed(tool, block) / h / (harvests ? 30.0 : 100.0);
         return (perTick >= 1 ? 0 : (int) Math.ceil(1 / perTick)) + breakOverheadTicks;
+    }
+
+    /**
+     * Ticks on this footing: what the game adds for a body that floats or stands in water comes on top of
+     * {@link #breakTicks(String, String)}; -1 when the block is unbreakable.
+     */
+    public int breakTicks(String state, String tool, boolean onGround, boolean inWater, BlockTable blocks) {
+        int usual = breakTicks(BlockState.name(state), tool);
+        if (usual < 0 || onGround && !inWater) return usual;
+        return usual + blocks.breakTicks(state, tool, onGround, inWater) - blocks.breakTicks(state, tool, true, false);
     }
 
     /** Same costs with another walking speed (for sensitivity tests). */

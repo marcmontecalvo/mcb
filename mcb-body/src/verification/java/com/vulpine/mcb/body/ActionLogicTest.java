@@ -45,6 +45,59 @@ public final class ActionLogicTest {
         var have = List.of(new ActionLogic.Stack("log", 64), new ActionLogic.Stack("log", 10));
         check(ActionLogic.firstMissing(List.of(new ActionLogic.Stack("log", 74)), have) == null, "enough");
         check("log".equals(ActionLogic.firstMissing(List.of(new ActionLogic.Stack("log", 75)), have)), "missing");
+        dropTakesTheSmallestStacksFirst();
         System.out.println("ActionLogicTest ok");
+    }
+
+    private static final String DIRT = "minecraft:dirt", COBBLE = "minecraft:cobblestone", AIR = "minecraft:air";
+
+    private static List<ActionLogic.Stack> slots(Object... itemCount) {
+        var out = new java.util.ArrayList<ActionLogic.Stack>();
+        for (int i = 0; i < itemCount.length; i += 2) out.add(new ActionLogic.Stack((String) itemCount[i], (Integer) itemCount[i + 1]));
+        return out;
+    }
+
+    private static ActionLogic.Take take(int slot, int count) { return new ActionLogic.Take(slot, count); }
+
+    private static void dropTakesTheSmallestStacksFirst() {
+        // live run 20261201T154922712741Z, full_inventory: 34 stacks of 64 dirt, 8 dug into the last slot, the job
+        // throws the 8 to free that slot; the op took them from the first full stack and no slot came free.
+        var full = new java.util.ArrayList<ActionLogic.Stack>();
+        for (int i = 0; i < 35; i++) full.add(new ActionLogic.Stack(DIRT, 64));
+        full.set(34, new ActionLogic.Stack(DIRT, 8));
+        full.add(new ActionLogic.Stack(AIR, 0));
+        var plan = ActionLogic.dropPlan(full, Map.of(DIRT, 8));
+        check(plan.equals(List.of(take(34, 8))), "a surplus equal to a partial stack empties that slot: " + plan);
+
+        // more than the smallest stack: that one whole, the rest from the next smallest
+        plan = ActionLogic.dropPlan(slots(DIRT, 64, DIRT, 40, AIR, 0, DIRT, 8, DIRT, 64), Map.of(DIRT, 20));
+        check(plan.equals(List.of(take(3, 8), take(1, 12))), "whole smallest stack, then part of the next: " + plan);
+
+        // whole stacks while they fit: 3 + 5 empties two slots
+        plan = ActionLogic.dropPlan(slots(DIRT, 64, DIRT, 5, DIRT, 3), Map.of(DIRT, 8));
+        check(plan.equals(List.of(take(2, 3), take(1, 5))), "every small stack that fits goes whole: " + plan);
+
+        // several items: each from its own smallest stacks, other items untouched
+        plan = ActionLogic.dropPlan(slots(DIRT, 64, COBBLE, 64, DIRT, 10, COBBLE, 2, "minecraft:stone_pickaxe", 1),
+                new java.util.TreeMap<>(Map.of(DIRT, 10, COBBLE, 30)));
+        check(plan.equals(List.of(take(3, 2), take(1, 28), take(2, 10))), "several items: " + plan);
+
+        // equal stacks: the main inventory (9..35) gives before the hotbar (0..8)
+        var tie = new java.util.ArrayList<ActionLogic.Stack>();
+        for (int i = 0; i < 36; i++) tie.add(new ActionLogic.Stack(AIR, 0));
+        tie.set(0, new ActionLogic.Stack(DIRT, 64));
+        tie.set(4, new ActionLogic.Stack(DIRT, 16));
+        tie.set(20, new ActionLogic.Stack(DIRT, 16));
+        tie.set(30, new ActionLogic.Stack(DIRT, 64));
+        plan = ActionLogic.dropPlan(tie, Map.of(DIRT, 16));
+        check(plan.equals(List.of(take(20, 16))), "a tie keeps the hotbar stack: " + plan);
+        plan = ActionLogic.dropPlan(tie, Map.of(DIRT, 40));
+        check(plan.equals(List.of(take(20, 16), take(4, 16), take(30, 8))), "tie order, then the backpack's full stack: " + plan);
+
+        // the whole of an item: every slot of it, nothing of anything else
+        plan = ActionLogic.dropPlan(slots(DIRT, 64, COBBLE, 1, DIRT, 64), Map.of(DIRT, 128));
+        check(plan.equals(List.of(take(2, 64), take(0, 64))), "all of it: " + plan);
+        // too few: no plan is made from what is missing (the op fails missing_item before it plans)
+        check(ActionLogic.dropPlan(slots(DIRT, 5), Map.of(DIRT, 6)).equals(List.of(take(0, 5))), "takes what there is");
     }
 }

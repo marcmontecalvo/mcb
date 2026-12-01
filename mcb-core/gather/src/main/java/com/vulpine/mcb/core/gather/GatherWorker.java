@@ -7,17 +7,25 @@ import com.vulpine.mcb.core.gather.StepChooser.Why;
 import com.vulpine.mcb.core.item.Recipe.Station;
 import com.vulpine.mcb.core.job.Task;
 import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.Drop;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 
 /** One body's share of the job: what it does next, until its wants are had or cannot be. */
 final class GatherWorker {
-    private static final String EAT = "eat", EXPLORE = "explore", COLLECT = "collect";
+    private static final String EAT = "eat", EXPLORE = "explore", COLLECT = "collect", FURNACE_COOKING = "furnace_cooking",
+        FLOATED = "collect_floated";
+    /** A drop that sank and floated up again is fetched from no further off. */
+    private static final double FLOATED_WITHIN = 16;
 
     final GatherOps ops;
     private final GatherJob job;
@@ -36,15 +44,20 @@ final class GatherWorker {
     private long idleUntil;
     private boolean idleDeclared;
     private String idleReason;
+    /** The declared wait last told to the job's events ({@code reason@end}); null when none goes on. */
+    private String declaredWait;
     private boolean settled;
     private String lastFinished = "";
     private long sequence;
     private int failedOps;
+    /** The floated drop being fetched; null when none is. */
+    private String fetching;
 
     GatherWorker(GatherJob job, Body body) {
         this.job = job;
         ops = new GatherOps(body, new StepBoard(job.context.hub().claims(), body.id()));
-        search = new Search(job.home(), job.request.exploreCap());
+        ops.sunk = new DropWatch(job.context.drops(), List.of(), job::reach, null);
+        search = new Search(body, job.searched, job.home(), job.request.exploreCap());
         hunger = new Hunger(body, job.pack.items());
         chooser = new StepChooser(job, ops, search, hunger);
         deliveries = new Deliveries(job, ops, chooser);
@@ -53,6 +66,29 @@ final class GatherWorker {
     Body body() { return ops.body; }
     boolean settled() { return settled; }
     Map<String, String> lost() { return lost; }
+
+    /** What of its share is not delivered, held or not. */
+    Map<String, Integer> owed() { return deliveries.owed(); }
+
+    /** It is bringing in one of these from the world. */
+    boolean gathers(List<String> items) {
+        return (step instanceof GatherStep.Gather || step instanceof GatherStep.Hunt || step instanceof GatherStep.Shear)
+            && !Collections.disjoint(StepRules.outputs(step), items);
+    }
+
+    /** Where it is and where it is going to work. */
+    Stream<Cell> whereabouts() {
+        return Stream.concat(Stream.of(body().pose().cell()), task instanceof WorkTask work ? work.aim().stream() : Stream.empty());
+    }
+
+    /** Its share as divided among the same bodies again: what could not be had stays so. */
+    void reassign(Map<String, Integer> share) {
+        if (share.equals(deliveries.owed())) return;
+        var gone = Map.copyOf(lost);
+        assign(share);
+        lost.putAll(gone);
+        if (task instanceof WorkTask work) work.wrapUp();
+    }
 
     void assign(Map<String, Integer> share) {
         deliveries.assign(share);
@@ -65,12 +101,14 @@ final class GatherWorker {
     }
 
     GatherPlanner.Plan planFor(Map<String, Integer> wants, Inventory held) {
-        return job.planner.plan(wants, held, new GatherPlanner.Options(job.stations(), Set.of(), null, 0,
+        return job.planner.plan(wants, held, new GatherPlanner.Options(job.stations(body()), Set.of(), null, 0,
             job.request.starter(), job.request.kit()));
     }
 
     void tick(long tick) {
         if (settled || ops.stalled != null) return;
+        // Followed every tick: one that floats up is found where it got to.
+        ops.sunk.look(tick);
         useful.tick(tick, body().pose().cell(), ops.declaredTicks);
         if (task != null) {
             Task.Status status = task.tick(tick);
@@ -125,16 +163,35 @@ final class GatherWorker {
         var targets = job.wants.planned(open, held.counts());
         if (chestWanted) targets.merge(Deliveries.CHEST, 1, Integer::sum);
         plan = planFor(targets, held);
-        if (feed(held, blocks, tick) || begin(tick, deliveries.fetchHelp(plan.steps(), tick), blocks)) return true;
+        if (floated(open, tick) || feed(held, blocks, tick) || begin(tick, deliveries.fetchHelp(plan.steps(), tick), blocks)) return true;
         if (begin(tick, chooser.choose(plan.steps(), open, tick), blocks)) return true;
         boolean full = blocks.stream().anyMatch(b -> b.why() == Why.FULL);
         return full && begin(tick, deliveries.makeRoom(open, plan.steps(), tick), blocks) || explore(blocks, tick);
     }
 
+    /**
+     * Fetches a drop that sank and has come up again, if it lies near and its item is still short: wanted, or on the
+     * way to what is (the plan has no step for it once none is in view).
+     */
+    private boolean floated(Map<String, Integer> open, long tick) {
+        var from = body().pose();
+        var wanted = StepRules.outputs(plan.steps());
+        job.wants.shortage(open, body().inventory().counts()).keySet().forEach(want -> wanted.addAll(job.planner.members(want)));
+        var drop = ops.sunk.lying().stream()
+            .filter(d -> wanted.contains(d.item()) && ops.sunk.settled(d, tick) && from.distanceTo(d.cell()) <= FLOATED_WITHIN)
+            .min(Comparator.comparingDouble((Drop d) -> from.distanceTo(d.cell())).thenComparing(Drop::uuid)).orElse(null);
+        if (drop == null) return false;
+        fetching = drop.uuid();
+        begin(tick, FLOATED, new CollectDrops(ops, ops.sunk, List.of(drop.item()), job.rules(), tick,
+            d -> d.uuid().equals(drop.uuid())), null);
+        return true;
+    }
+
     private boolean feed(Inventory held, List<Block> blocks, long tick) {
         if (!hunger.needsFood()) return false;
-        var food = job.planner.plan(Map.of(), held,
-            new GatherPlanner.Options(job.stations(), Set.of(), null, Hunger.FOOD_POINTS, false, null));
+        var food = foodAtHand(held);
+        // Nothing to eat in view: the work goes on until there is.
+        if (food == null) return false;
         var found = new ArrayList<Block>();
         if (begin(tick, chooser.choose(food.steps(), Map.of(), tick), found)) {
             feeding = true;
@@ -144,6 +201,19 @@ final class GatherWorker {
         blocks.addAll(passing);
         if (passing.isEmpty()) hunger.giveUp();
         return false;
+    }
+
+    /** How to come by the cheapest food whose animals are in view, if an animal gives it. */
+    private GatherPlanner.Plan foodAtHand(Inventory held) {
+        var options = new GatherPlanner.Options(job.stations(body()), Set.of(), null, 0, false, null);
+        return job.planner.foods(held, options).stream().limit(Hunger.FOODS)
+            .map(food -> job.planner.plan(Map.of(food, held.count(food) + Math.ceilDiv(Hunger.FOOD_POINTS, job.pack.items().nutrition(food))), held, options))
+            .filter(p -> p.missing().isEmpty() && p.steps().stream().allMatch(this::animalsInView)).findFirst().orElse(null);
+    }
+
+    private boolean animalsInView(GatherStep step) {
+        return !(step instanceof GatherStep.Hunt hunt)
+            || HuntAnimals.visible(body(), job.context, job.request.visionRadius()).stream().anyMatch(e -> HuntAnimals.game(e, hunt.entityType()));
     }
 
     private boolean collect(List<FurnaceBook.Batch> kept, List<Block> blocks, long tick) {
@@ -161,32 +231,57 @@ final class GatherWorker {
         var keys = blocks.stream().filter(b -> b.why() == Why.MISSING).map(Block::key).toList();
         Cell point = search.next(keys).orElse(null);
         if (point == null) return false;
-        begin(tick, EXPLORE, new Explore(ops, Explore.surfaceNear(point, job.reach()), job.rules()), null);
+        begin(tick, EXPLORE, new Explore(ops, point, Explore.surfaceNear(point, job.reach()), job.rules()), null);
         return true;
     }
 
     /** Waits for whatever will pass by itself; false when nothing will. */
     private boolean pause(List<FurnaceBook.Batch> kept, List<Block> blocks, long tick) {
         var waits = new ArrayList<>(blocks.stream().filter(b -> b.why() == Why.WAIT || b.why() == Why.FAILED).toList());
+        var furnaceOf = new IdentityHashMap<Block, Cell>();
         for (var batch : kept) {
-            if (batch.busy) waits.add(new Block(batch.step, COLLECT, Why.WAIT, "furnace_collecting", tick + StepChooser.RETRY_TICKS));
+            Block wait = null;
+            if (batch.busy) wait = new Block(batch.step, COLLECT, Why.WAIT, "furnace_collecting", tick + StepChooser.RETRY_TICKS);
             // Cooking is a wait with an end; a furnace that could not be emptied is a failure to try again.
-            else if (batch.readyTick > tick) waits.add(new Block(batch.step, COLLECT, Why.WAIT, "furnace_cooking", batch.due()));
-            else if (batch.retryTick > tick) waits.add(new Block(batch.step, COLLECT, Why.FAILED, "furnace_not_emptied", batch.retryTick));
+            else if (batch.readyTick > tick) wait = new Block(batch.step, COLLECT, Why.WAIT, "furnace_cooking", batch.due());
+            else if (batch.retryTick > tick) wait = new Block(batch.step, COLLECT, Why.FAILED, "furnace_not_emptied", batch.retryTick);
+            if (wait != null) {
+                waits.add(wait);
+                furnaceOf.put(wait, batch.cell);
+            }
         }
         if (waits.isEmpty()) return false;
-        Block shown = waits.stream().filter(b -> b.reason().equals("furnace_cooking")).findFirst()
+        Block shown = waits.stream().filter(b -> b.reason().equals(FURNACE_COOKING)).findFirst()
             .or(() -> waits.stream().filter(b -> b.why() == Why.WAIT).findFirst()).orElse(waits.getFirst());
         idleUntil = waits.stream().mapToLong(Block::until).min().orElseThrow();
         idleReason = shown.reason();
         idleDeclared = shown.why() == Why.WAIT;
         if (idleDeclared) {
+            declare(furnaceOf.containsKey(shown) ? furnaceOf.get(shown)
+                : FurnaceBook.next(job.furnaces.batches()).map(b -> b.cell).orElse(null));
             ops.waiting(tick, idleReason);
         } else {
+            declaredWait = null;
             ops.rest(idleReason);
             judge(tick, idleReason);
         }
         return true;
+    }
+
+    /**
+     * Tells the job's event log of a declared wait once, when it starts or its reason or end changes: the log's
+     * standstill check excuses a wait only on this word. {@code furnace} is the cooking furnace's cell.
+     */
+    private void declare(Cell furnace) {
+        String wait = idleReason + "@" + idleUntil;
+        if (wait.equals(declaredWait)) return;
+        declaredWait = wait;
+        var data = new LinkedHashMap<String, Object>();
+        data.put("body", body().id());
+        data.put("reason", idleReason);
+        data.put("end", idleUntil);
+        if (idleReason.equals(FURNACE_COOKING) && furnace != null) data.put("cell", furnace.text());
+        job.context.hub().emit(job.id(), "job_wait", data);
     }
 
     /**
@@ -242,6 +337,7 @@ final class GatherWorker {
     }
 
     private void begin(long tick, String key, Task next, GatherStep work) {
+        declaredWait = null;
         task = next;
         taskKey = key;
         step = work;
@@ -258,9 +354,12 @@ final class GatherWorker {
         task = null;
         step = null;
         ops.board.releaseAll();
+        // Fetched once: what was not brought in is left, unless it sank again.
+        if (fetching != null && !ops.sunk.sunk(fetching)) ops.sunk.leave(fetching);
+        fetching = null;
         // A place searched is progress whether or not it could be stood on: the places to search are finite.
         boolean gained = completed instanceof Explore;
-        if (gained) search.moved();
+        if (completed instanceof Explore explore) search.moved(explore.place(), explore.arrived());
         if (completed instanceof Delivery delivery) gained = deliveries.settle(delivery, tick);
         if (completed instanceof CollectFurnace collected && done) job.collected(collected.batch(), body().id());
         if (completed instanceof GatherStation station && done) {

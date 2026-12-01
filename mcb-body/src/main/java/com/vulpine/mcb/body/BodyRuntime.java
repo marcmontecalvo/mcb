@@ -1021,6 +1021,7 @@ public final class BodyRuntime implements AutoCloseable {
             case "eat" -> startAction("eat", sequence, player -> ConsumeTask.eat(player, request, sequence));
             case "drink" -> startAction("drink", sequence, player -> ConsumeTask.drink(player, request, sequence));
             case "throw_potion" -> bodyAction("throw_potion", sequence, player -> { requireFree(); return BodyPotion.throwPotion(player, request); });
+            case "drop" -> bodyAction("drop", sequence, player -> { requireFree(); return BodyActions.drop(player, request); });
             case "use_entity" -> bodyAction("use_entity", sequence, player -> { requireFree(); return BodyEntity.use(player, request); });
             case "container" -> bodyAction("container", sequence, player -> { requireFree(); return BodyContainer.run(player, request); });
             case "goto" -> hub.walks().handle(this, request, sequence);

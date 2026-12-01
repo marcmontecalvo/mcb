@@ -208,7 +208,8 @@ class HardCellsTest {
         SimWorld w = ScaffoldingTest.ground();
         cells.forEach(w::set);
         w.set(new Cell(0, 66, 0), "minecraft:air");
-        SimBuild b = ScaffoldingTest.build(w, cells, Map.of("minecraft:stone", 2), BuildOptions.defaults());
+        // the simulator refuses stone broken by hand, as the game's BreakTask does: the cell is taken out with a pickaxe
+        SimBuild b = ScaffoldingTest.build(w, cells, Map.of("minecraft:stone", 2, "minecraft:iron_pickaxe", 1), BuildOptions.defaults());
         b.run(3000);
         done(b, w, cells);
     }

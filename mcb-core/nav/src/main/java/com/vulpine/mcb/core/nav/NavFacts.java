@@ -21,24 +21,16 @@ public final class NavFacts {
 
     /**
      * A reader over a fresh {@code ReachWorld}: it caches what it reads, so make one per tick.
-     * Cells come back with {@code replaceable} from the block table, which StepMotor reads to tell
-     * ground cover it places straight into from a plant it must punch first.
+     * StepMotor reads {@code replaceable} to tell ground cover it places straight into from a plant it must punch first.
      */
     public static RouteGeometry.Reader reader(NavTerrain terrain, Set<Cell> keepShut) {
         return reader(new ReachWorld(terrain.world(), terrain.shapes(), terrain.blocks()), keepShut);
     }
 
     static RouteGeometry.Reader reader(ReachWorld world, Set<Cell> keepShut) {
-        Map<String, Map<String, Object>> states = new HashMap<>(); // what a state reads as is the same in every cell
         return (x, y, z) -> {
             Cell c = new Cell(x, y, z);
-            Map<String, Object> facts = world.routeFacts(c);
-            if (facts == null) return null;
-            return openable(states.computeIfAbsent((String) facts.get("state"), state -> {
-                Map<String, Object> out = new HashMap<>(facts);
-                out.put("replaceable", world.blocks().replaceable(state));
-                return out;
-            }), c, keepShut);
+            return openable(world.routeFacts(c), c, keepShut);
         };
     }
 

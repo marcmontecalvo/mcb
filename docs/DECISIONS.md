@@ -881,7 +881,13 @@ claims in `mcb-core`); see IMPLEMENTED.md for what is and is not done.
 - **Gather: a want is split across bodies by quantity,** not as one shared step graph. Crafting is
   instant; walking is the cost. Delivery into a chest replaces the storage pass. Strip mining is
   dropped. A failed step replans; there are no failure limits.
+- **Gather: a full body without a chest throws away what its work brought in** (`Body.drop`), never
+  what it carried before or anybody of the job wants, and only where that frees a slot. Where it is
+  tight it digs a short side tunnel, so it does not pick the items up again. Drops are followed by
+  uuid; the job keeps one record of where its bodies have searched.
 - **One flood rule for cuts** (`RoutePlanner.floods`): fluid beside or above a cell floods it, fluid
   below does not.
 - **A wait for the sensor ends when the sensor shows it.** A blind wait remains only where a clean
   reading may still be stale (before the final door repair).
+- **A step keeps its reserve item by item,** never as one total: a cap on a total refuses steps whose materials the
+  reserve does not touch. One rule (`StepRules.spendable`) for the mod's motor and the simulator's.

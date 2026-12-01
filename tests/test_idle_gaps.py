@@ -60,8 +60,13 @@ def test_observations_alone_show_idle(tmp_path):
 
 def test_mixed_samples_deduplicate_and_keep_sparse_gaps(tmp_path):
     f = tmp_path / "events.jsonl"
-    events = [observation(0, 2), sample(0, 0), observation(1, 0),
-              observation(200, 0), sample(200, 1)]  # a 10 s hole: cannot be judged
+    events = [
+        observation(0, 2),
+        sample(0, 0),
+        observation(1, 0),
+        observation(200, 0),
+        sample(200, 1),
+    ]  # a 10 s hole: cannot be judged
     f.write_text("\n".join(json.dumps(e) for e in events), encoding="utf8")
     body = ig.load(f)[(None, None, "b", 0)]
     assert [s[0] for s in body["samples"]] == [0, 0, 1, 200, 200]
@@ -144,8 +149,14 @@ def test_complete_ready_and_stop_cli_passes(tmp_path, monkeypatch):
     import pytest
 
     events = [ev("body_state", 0, {"state": "ready"})]
-    events += [{"body_id": "b", "monotonic_ns": int(T0 * 1e9),
-                "type": "request", "payload": {"op": "follow_route"}}]
+    events += [
+        {
+            "body_id": "b",
+            "monotonic_ns": int(T0 * 1e9),
+            "type": "request",
+            "payload": {"op": "follow_route"},
+        }
+    ]
     events += [observation(t, t) for t in range(3)]
     events += [ev("stopped", 2)]
     (tmp_path / "events.jsonl").write_text("\n".join(map(json.dumps, events)))
@@ -185,8 +196,14 @@ def test_unconfirmed_stop_request_is_inconclusive(tmp_path, monkeypatch, capsys)
     import pytest
 
     events = [ev("course_started", 0)] + [observation(t, t) for t in range(3)]
-    events += [{"body_id": "b", "monotonic_ns": int((T0 + 0.1) * 1e9),
-                "type": "request", "payload": {"op": "stop"}}]
+    events += [
+        {
+            "body_id": "b",
+            "monotonic_ns": int((T0 + 0.1) * 1e9),
+            "type": "request",
+            "payload": {"op": "stop"},
+        }
+    ]
     (tmp_path / "events.jsonl").write_text("\n".join(map(json.dumps, events)))
     monkeypatch.setattr(sys, "argv", ["idle_gaps.py", str(tmp_path)])
     with pytest.raises(SystemExit) as result:
@@ -202,12 +219,24 @@ def test_incomplete_coverage_cli(tmp_path, monkeypatch, capsys):
 
     for events in (
         [observation(0, 0), observation(1, 0)],
-        [ev("body_state", 0, {"state": "ready"}), observation(0, 0),
-         observation(1, 0), ev("stopped", 1)],
-        [ev("course_started", 0), observation(0, 0), observation(100, 0),
-         ev("stopped", 100)],
-        [ev("course_started", 0), observation(20, 0), observation(21, 0),
-         ev("stopped", 21)],
+        [
+            ev("body_state", 0, {"state": "ready"}),
+            observation(0, 0),
+            observation(1, 0),
+            ev("stopped", 1),
+        ],
+        [
+            ev("course_started", 0),
+            observation(0, 0),
+            observation(100, 0),
+            ev("stopped", 100),
+        ],
+        [
+            ev("course_started", 0),
+            observation(20, 0),
+            observation(21, 0),
+            ev("stopped", 21),
+        ],
     ):
         (tmp_path / "events.jsonl").write_text("\n".join(map(json.dumps, events)))
         monkeypatch.setattr(sys, "argv", ["idle_gaps.py", str(tmp_path)])
@@ -218,12 +247,16 @@ def test_incomplete_coverage_cli(tmp_path, monkeypatch, capsys):
 
 
 def test_completed_interactions_exempt_bounded_time(tmp_path):
-    evs = [ev("course_started", 0)] + still(0, 200) + [
-        ev("received", 10, {"op": "attack_entity", "request_sequence": 1}),
-        ev("attack_entity_done", 110, {"request_sequence": 1}),
-        ev("received", 110, {"op": "eat", "request_sequence": 2}),
-        ev("eat_done", 150, {"request_sequence": 2}),
-    ]
+    evs = (
+        [ev("course_started", 0)]
+        + still(0, 200)
+        + [
+            ev("received", 10, {"op": "attack_entity", "request_sequence": 1}),
+            ev("attack_entity_done", 110, {"request_sequence": 1}),
+            ev("received", 110, {"op": "eat", "request_sequence": 2}),
+            ev("eat_done", 150, {"request_sequence": 2}),
+        ]
+    )
     result = run(tmp_path, evs)[0]
     assert result["kind"] == "EXEMPT"
     assert result["wall_s"] > 9
@@ -237,8 +270,11 @@ def test_chest_transfers_that_move_items_are_work(tmp_path):
         for n, tick in enumerate(range(20, 180, 20)):
             out += [
                 ev("received", tick, {"op": "container", "request_sequence": n}),
-                ev("container_done", tick + 2,
-                   {"request_sequence": n, "moved": [{"count": moved}]}),
+                ev(
+                    "container_done",
+                    tick + 2,
+                    {"request_sequence": n, "moved": [{"count": moved}]},
+                ),
             ]
         return out
 
@@ -257,11 +293,15 @@ def test_the_build_marks_where_its_setup_ends():
 
 
 def test_incomplete_or_slow_interactions_do_not_hide_idle(tmp_path):
-    evs = [ev("course_started", 0)] + still(0, 300) + [
-        ev("received", 0, {"op": "attack_entity", "request_sequence": 1}),
-        ev("attack_entity_done", 290, {"request_sequence": 1}),
-        ev("received", 290, {"op": "eat", "request_sequence": 2}),
-    ]
+    evs = (
+        [ev("course_started", 0)]
+        + still(0, 300)
+        + [
+            ev("received", 0, {"op": "attack_entity", "request_sequence": 1}),
+            ev("attack_entity_done", 290, {"request_sequence": 1}),
+            ev("received", 290, {"op": "eat", "request_sequence": 2}),
+        ]
+    )
     result = run(tmp_path, evs)[0]
     assert result["kind"] == "VIOLATION"
     assert result["unjustified_s"] > 9
@@ -414,8 +454,11 @@ def _roof_heal_window(with_healing=True):
     # battery roof, run 20261130T190508187163Z: too hurt to drop off the roof, the Java
     # walk waited for health, ate and walked on; 13 s standing, flagged as a violation.
     healing = [
-        ev("walk_healing", 1340,
-           {"food": 20, "needed": 9.0, "health": 2.5, "eating": False}),
+        ev(
+            "walk_healing",
+            1340,
+            {"food": 20, "needed": 9.0, "health": 2.5, "eating": False},
+        ),
         ev("walk_healing", 1440, {"health": 6.17, "needed": 9.0}),
         ev("walk_healing", 1540, {"health": 7.17, "needed": 9.0}),
     ]
@@ -426,12 +469,18 @@ def _roof_heal_window(with_healing=True):
         + [
             ev("goto_started", 1340),
             ev("plan_finished", 1340, {"status": "unreachable"}),
-            ev("eat_done", 1403,
-               {"request_sequence": -1, "item": "minecraft:bread", "ticks": 33}),
+            ev(
+                "eat_done",
+                1403,
+                {"request_sequence": -1, "item": "minecraft:bread", "ticks": 33},
+            ),
             ev("plan_accepted", 1596),
             ev("plan_finished", 1596, {"status": "reached"}),
-            ev("eat_failed", 1596,
-               {"reason": "cancelled:replaced", "request_sequence": -2}),
+            ev(
+                "eat_failed",
+                1596,
+                {"reason": "cancelled:replaced", "request_sequence": -2},
+            ),
             ev("walk_finished", 1629, {"ok": True, "why": "arrived"}),
         ]
         + (healing if with_healing else [])
@@ -479,6 +528,192 @@ def test_the_walk_moving_on_closes_the_heal_wait(tmp_path):
         r = run(tmp_path, events)
         assert [w["kind"] for w in r] == ["VIOLATION"], closing
         assert r[0]["unjustified_s"] > 8, closing
+
+
+def _job_wait(tick, end, body="b", reason="furnace_cooking", recorded_by="b"):
+    # a job event is shared: every bridge records it, under its own body
+    e = ev(
+        "job_wait",
+        tick,
+        {
+            "job_id": "g",
+            "job_tick": tick,
+            "body": body,
+            "reason": reason,
+            "end": end,
+            "cell": "3 64 3",
+        },
+    )
+    e["body_id"] = recorded_by
+    return e
+
+
+def _collect(tick, collected=True):
+    data = {"request_sequence": 9, "furnace": {}}
+    if collected:
+        data.update(collected=3, collected_item="minecraft:iron_ingot")
+    return ev("furnace_done", tick, data)
+
+
+def _furnace_wait(*events):
+    # iron_pickaxe: 19 s still beside the furnace while its own batch cooks
+    return sorted(
+        [ev("course_started", 0)] + still(0, 380) + list(events),
+        key=lambda e: e["monotonic_ns"],
+    )
+
+
+def test_a_declared_furnace_wait_that_ends_in_a_collect_is_allowed_standing(tmp_path):
+    r = run(tmp_path, _furnace_wait(_job_wait(10, 350), _collect(360)))
+    assert [w["kind"] for w in r] == ["EXEMPT"], r
+    assert r[0]["evidence"] == {"furnace_cooking": 1}
+    assert r[0]["wall_s"] > 18
+
+
+def test_a_wait_declared_again_and_again_counts_as_one(tmp_path):
+    # each re-decision declares the wait anew with a nearer end; the last one is kept
+    waits = [_job_wait(t, t + 20) for t in range(10, 350, 20)]
+    r = run(tmp_path, _furnace_wait(*waits, _collect(365)))
+    assert [w["kind"] for w in r] == ["EXEMPT"], r
+    # a chain that never ends in a collect excuses nothing
+    assert [w["kind"] for w in run(tmp_path, _furnace_wait(*waits))] == ["VIOLATION"]
+
+
+def test_a_wait_recorded_in_another_bodys_stream_counts_for_the_body_it_names(tmp_path):
+    r = run(
+        tmp_path, _furnace_wait(_job_wait(10, 350, recorded_by="first"), _collect(360))
+    )
+    assert [w["kind"] for w in r] == ["EXEMPT"], r
+
+
+def test_a_collect_too_late_or_no_collect_leaves_the_wait_flagged(tmp_path):
+    late = run(tmp_path, _furnace_wait(_job_wait(10, 350), _collect(391)))
+    assert [w["kind"] for w in late] == ["VIOLATION"]
+    peek = run(
+        tmp_path, _furnace_wait(_job_wait(10, 350), _collect(360, collected=False))
+    )
+    assert [w["kind"] for w in peek] == ["VIOLATION"]
+
+
+def test_another_bodys_wait_does_not_excuse_this_one(tmp_path):
+    r = run(tmp_path, _furnace_wait(_job_wait(10, 350, body="other"), _collect(360)))
+    assert [w["kind"] for w in r] == ["VIOLATION"]
+
+
+def test_a_wait_declared_for_another_reason_is_flagged(tmp_path):
+    for reason in ("furnace_collecting", "candidate_claimed"):
+        r = run(
+            tmp_path, _furnace_wait(_job_wait(10, 350, reason=reason), _collect(360))
+        )
+        assert [w["kind"] for w in r] == ["VIOLATION"], reason
+
+
+def _share_done(tick, body="b", recorded_by="b", reason="share_done"):
+    # oak_log_two: bot-2 held its share and stood while the other body got the rest
+    e = ev(
+        "job_wait",
+        tick,
+        {"job_id": "g", "job_tick": tick, "body": body, "reason": reason},
+    )
+    e["body_id"] = recorded_by
+    return e
+
+
+def _standing(*events):
+    return sorted(
+        [ev("course_started", 0)] + still(0, 380) + list(events),
+        key=lambda e: e["monotonic_ns"],
+    )
+
+
+def test_a_body_whose_share_is_done_may_stand_until_the_job_ends(tmp_path):
+    r = run(tmp_path, _standing(_share_done(10), ev("job_ended", 379)))
+    assert [w["kind"] for w in r] == ["EXEMPT"], r
+    assert r[0]["evidence"] == {"share_done": 1}
+    assert r[0]["wall_s"] > 18
+
+
+def test_share_done_recorded_in_another_bodys_stream_counts_for_the_body_it_names(
+    tmp_path,
+):
+    r = run(tmp_path, _standing(_share_done(10, recorded_by="first")))
+    assert [w["kind"] for w in r] == ["EXEMPT"], r
+
+
+def test_the_bodys_next_work_ends_the_share_done_excuse(tmp_path):
+    # given work again (a plan, a walk, a break, a place, a craft or another wait),
+    # it is judged from then on
+    dug = {"position": [1, 64, 1]}
+    for work in (
+        [ev("plan_accepted", 100)],
+        [ev("walk_finished", 100)],
+        [
+            ev("dig_packet", 100, {"action": "START_DESTROY_BLOCK", **dug}),
+            ev("block_broken", 101, dug),
+        ],
+        [ev("place_block_done", 100)],
+        [ev("craft_done", 100)],
+        [_job_wait(100, 120, reason="candidate_claimed")],
+        [{**ev("job_ended", 100), "body_id": "first"}],
+    ):
+        r = run(tmp_path, _standing(_share_done(10), *work))
+        assert [w["kind"] for w in r] == ["VIOLATION"], work
+        assert r[0]["unjustified_s"] > 12, work
+
+
+def test_work_of_another_body_does_not_end_the_share_done_excuse(tmp_path):
+    other = ev("plan_accepted", 100)
+    other["body_id"] = "other"
+    r = run(tmp_path, _standing(_share_done(10), other))
+    assert [w["kind"] for w in r] == ["EXEMPT"], r
+
+
+def test_another_bodys_share_done_does_not_excuse_this_one(tmp_path):
+    r = run(tmp_path, _standing(_share_done(10, body="other")))
+    assert [w["kind"] for w in r] == ["VIOLATION"]
+
+
+def test_a_wait_without_an_end_for_another_reason_excuses_nothing(tmp_path):
+    r = run(tmp_path, _standing(_share_done(10, reason="candidate_claimed")))
+    assert [w["kind"] for w in r] == ["VIOLATION"]
+
+
+def _joined(tick, body="b"):
+    # oak_log_two: bot-2's client sends only spawn/kit/heartbeat; its work starts when
+    # the server adds it to the job the first body's client started. The event is
+    # addressed to that first body and recorded in both logs, each under its own body.
+    e = ev("job_joined", tick, {"body": body, "job_id": "g"})
+    e["payload"]["body_id"] = "first"
+    return e
+
+
+def _joined_run(tmp_path, joined, samples):
+    events = [ev("body_state", 0, {"state": "ready"}), joined, *samples]
+    events.append(ev("stopped", samples[-1]["payload"]["tick"]))
+    f = tmp_path / "events.jsonl"
+    f.write_text("\n".join(map(json.dumps, events)), encoding="utf8")
+    res = ig.analyse(f, 5.0, 0.5)
+    meta = next(r for r in res if r["kind"] == "META" and r["body"][2] == "b")
+    return meta, [r for r in res if r["kind"] != "META"]
+
+
+def test_a_body_joined_to_another_bodys_job_has_active_work(tmp_path):
+    moving = [sample(t, t * 0.2) for t in range(1, 200)]
+    meta, _ = _joined_run(tmp_path, _joined(1), moving)
+    assert "no active work observed" not in meta["incomplete"], meta
+
+
+def test_a_job_joined_naming_another_body_is_no_work_of_this_one(tmp_path):
+    moving = [sample(t, t * 0.2) for t in range(1, 200)]
+    meta, _ = _joined_run(tmp_path, _joined(1, body="other"), moving)
+    assert "no active work observed" in meta["incomplete"], meta
+
+
+def test_a_joined_body_that_stands_still_is_still_a_violation(tmp_path):
+    meta, wins = _joined_run(tmp_path, _joined(1), still(1, 200))
+    assert "no active work observed" not in meta["incomplete"], meta
+    assert [w["kind"] for w in wins] == ["VIOLATION"], wins
+    assert wins[0]["unjustified_s"] > 9
 
 
 def test_job_started_opens_the_window_after_the_harness_setup(tmp_path):

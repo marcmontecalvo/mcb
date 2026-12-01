@@ -23,7 +23,6 @@ import java.util.TreeSet;
  * instead, whatever the job needs (a load another body is waiting for).
  */
 public final class Stow implements Task {
-    private static final int BOX_SLOTS = 27;
     /** Ops per stow: a backstop, like Fetch's. */
     private static final int MAX_OPS = 30;
     private static final int MAX_DECISIONS = 8;
@@ -118,7 +117,7 @@ public final class Stow implements Task {
         cell = into.cell();
         before = new TreeMap<>(body.inventory().counts());
         // A box with room for only part gets that part: a body may refuse a request that does not fit whole.
-        int room = BOX_SLOTS - ledger.facts().slots(into.contents());
+        int room = ledger.room(into);
         run.start(cell, ContainerOp.DEPOSIT, SupplyRules.fitSlots(junk, room, ledger.facts()));
         return true;
     }
@@ -131,7 +130,7 @@ public final class Stow implements Task {
         for (Container c : ledger.containers().stream().filter(c -> c.known() && !excluded.contains(c.cell()))
             .sorted(Comparator.comparingDouble((Container c) -> body.pose().distanceTo(c.cell()))
                 .thenComparing(Container::cell)).toList()) {
-            int room = BOX_SLOTS - ledger.facts().slots(c.contents());
+            int room = ledger.room(c);
             if (room >= needed) return c;
             if (room > most) {
                 most = room;

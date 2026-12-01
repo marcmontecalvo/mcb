@@ -105,6 +105,22 @@ CHECKS: dict[str, tuple[list[str], int]] = {
         900,
     ),
 }
+# The Java gather job, a case per check (scripts/check-gather-job.py): the case's
+# own time limit plus five minutes for the fresh world copy and the restore.
+GATHER_JOB = {
+    "stone_pickaxe": 300,
+    "iron_pickaxe": 900,
+    "raw_iron": 900,
+    "raw_iron_blind": 1200,
+    "oak_log_two": 600,
+    "deliver_chest": 400,
+    "full_inventory": 400,
+    "drop_op": 60,
+}
+CHECKS |= {
+    f"gather-job-{case}": (["scripts/check-gather-job.py", "--only", case], s + 300)
+    for case, s in GATHER_JOB.items()
+}
 
 ENV = os.environ | {
     "MCLAB_NO_PRUNE": "1",  # keep the evidence of every run

@@ -24,6 +24,8 @@ bodies after 32 qualification spawns.
   → `hill-default hill-water hill-ladder wading wading-trapped scaffold` (the hill-* checks run `scripts/check-goto.py --only hill_walk hill_cut hill_place`,
   `hill_water`, `hill_ladder` (which also runs `hill_ladder_down`): one Java `goto` each)
 - `gather_*` → `natural-ops animals` (iron-* are Q3)
+- `mcb-core/gather/**` → `gather-job-stone_pickaxe gather-job-deliver_chest gather-job-full_inventory gather-job-drop_op`
+  (`scripts/check-gather-job.py --only <case>`; `gather-job-iron_pickaxe`, `-raw_iron`, `-raw_iron_blind`, `-oak_log_two` are Q3)
 - `build_*`, `site_prep.py`, `scaffolding.py` → `scaffold site-fill` (small-house is Q3)
 - `mcb-core/building/**`, `mcb-core/supply/**` → `scaffold site-fill` (small-house is Q3)
 - `dashboard*`, `ui/**` → Q1 only
@@ -47,5 +49,5 @@ Get the touched paths with `git diff --name-only origin/main...HEAD` plus `git s
   `scripts/qualify.ps1`) runs the whole battery and prints a PASS/FAIL/UNSURE table
   plus `QUAL: N PASS, M FAIL, K UNSURE`. It keeps the logs and run folders of failures
   and slow or suspicious passes (paths in the table and `summary.json`) and deletes clean
-  passes. `--fast` skips the iron-*, small-house and scaffold-course experiments.
+  passes. `--fast` skips the iron-*, small-house, scaffold-course and long gather-job-* experiments.
 - Not built yet (design: `mcb-lab-tooling.md` §C): `mclab check --touched`.

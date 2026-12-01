@@ -25,10 +25,14 @@ public final class ReachWorld {
     /** Virtual cells; a null value is a cell made unknown. Empty for a plain world. */
     private final Map<Cell, String> virtual;
     // A decision reads the same few hundred cells over and over (every ray, every spot); containsKey
-    // because a null state (unknown) is a result worth remembering too.
+    // because a null state (unknown) is a result worth remembering too. Only the plain world fills it.
     private final Map<Cell, String> states = new HashMap<>();
-    private final Map<Cell, Map<String, Object>> facts = new HashMap<>();
-    /** What {@link #describe} says of a state, whichever cell it is in; the plain world's, shared. */
+    /** What a ray meets in a cell; null where nothing is known. Each world keeps the outlines of the cells it answers for. */
+    private final Map<Cell, List<Box3>> outlines = new HashMap<>();
+    /**
+     * What {@link #describe} says of a state, whichever cell it is in; the plain world's, shared. Facts are kept
+     * by state, never by cell: a route search reads tens of thousands of cells, which are of a handful of states.
+     */
     private final Map<String, Map<String, Object>> described;
     private final Map<Cell, Boolean> stands = new HashMap<>();
     private RouteGeometry geometry;
@@ -91,6 +95,17 @@ public final class ReachWorld {
         return shapes.outline(s);
     }
 
+    /** The outline a click ray stops at, scaffolding not in hand; null for an unknown cell. */
+    List<Box3> seen(Cell c) {
+        if (plain != this && !virtual.containsKey(c)) return plain.seen(c);
+        var known = outlines.get(c);
+        if (known != null || outlines.containsKey(c)) return known;
+        String s = state(c);
+        var boxes = s == null ? null : shapes.outline(s);
+        outlines.put(c, boxes);
+        return boxes;
+    }
+
     /** The first block outline on the segment, fluids ignored; null when there is none or an unloaded cell comes first. */
     public Look look(Vec from, Vec to, boolean holdingScaffold) {
         Sight.Hit hit = Sight.clip(this, holdingScaffold, from, to).hit();
@@ -99,30 +114,20 @@ public final class ReachWorld {
 
     /**
      * The cell as RouteGeometry / RoutePlanner read it ({@code block}, {@code state}, {@code fluid},
-     * {@code collision_boxes} as [x0,y0,z0,x1,y1,z1] lists, {@code properties}); null when unknown.
+     * {@code collision_boxes} as [x0,y0,z0,x1,y1,z1] lists, {@code properties}, {@code replaceable}); null when unknown.
      * nav's planner reader can use this so planner and reach read one world the same way.
      */
     public Map<String, Object> routeFacts(Cell c) {
-        if (plain != this && !virtual.containsKey(c)) return plain.routeFacts(c);
-        Map<String, Object> known = facts.get(c);
-        if (known != null || facts.containsKey(c)) return known;
         String s = state(c);
-        Map<String, Object> out = s == null ? null : described.computeIfAbsent(s, this::describe);
-        facts.put(c, out);
-        return out;
+        return s == null ? null : described.computeIfAbsent(s, this::describe);
     }
 
     private Map<String, Object> describe(String s) {
         BlockState parsed = BlockState.parse(s);
         var boxes = new ArrayList<List<Double>>();
         for (Box3 b : shapes.collision(s)) boxes.add(List.of(b.minX(), b.minY(), b.minZ(), b.maxX(), b.maxY(), b.maxZ()));
-        var out = new HashMap<String, Object>();
-        out.put("block", parsed.name());
-        out.put("state", s);
-        out.put("fluid", fluidName(blocks.fluid(s)));
-        out.put("collision_boxes", boxes);
-        out.put("properties", Map.copyOf(parsed.properties()));
-        return out;
+        return Map.of("block", parsed.name(), "state", s, "fluid", fluidName(blocks.fluid(s)), "replaceable", blocks.replaceable(s),
+            "collision_boxes", List.copyOf(boxes), "properties", Map.copyOf(parsed.properties()));
     }
 
     /** The sensor's spelling of the fluid in a cell. */

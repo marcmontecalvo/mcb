@@ -46,7 +46,8 @@ smelted, picked, walk_ticks, act_ticks, idle_ticks, stalls, failed{reason: n}}},
 `missing` lists exactly the wants still short (or not delivered) and why; food is never in it.
 
 Events: `job_phase {phase}`, `job_step_done {step, body, kind}`, `job_missing {items}`,
-`job_worker_stalled {body, reason}`,
+`job_worker_stalled {body, reason}`, `job_wait {body, reason, end, cell}` (a declared wait started or changed; `cell` for `furnace_cooking`;
+`{body, reason: "share_done"}` without `end`, once, when a body holds its share and the rest is too small to share while another is still at work),
 `job_chest_given_up {cell, reason}`.
 
 ## When a body waits, gives up or stalls
@@ -57,13 +58,24 @@ Events: `job_phase {phase}`, `job_step_done {step, body, kind}`, `job_missing {i
   `inventory_full`; `no_delivery_chest`. "(item)" is added when an ingredient is what cannot be had.
   The other wants go on, and what is held of a lost want is still delivered.
 - Full inventory: what the job does not want is put into a chest near home, or into the chest held. Tools, food,
-  stations, `keep`, wanted items, plan inputs and 64 of each scaffold item stay. A body cannot drop items.
+  stations, `keep`, wanted items, plan inputs, 64 of each scaffold item and `carry_logs` of each log stay. With no chest,
+  what came in since the body joined is thrown away (`ThrowAway`), where its going frees a slot: never what it brought,
+  what any body of the job wants, or the kept things above. It throws where three blocks are open, else walks to such a
+  place, else digs a three-block side tunnel, so it does not pick the items up again on its way.
 - Stall: 1200 undeclared ticks without a wanted item or step output gained, a delivery, a station placed or new
   ground reached (`UsefulWork`), or `StallWatch` on one operation. A failed try is left for 20 ticks, never banned.
 - Furnace batches and helpers' stock belong to the job: any worker collects a batch, and only what helpers brought
   is taken out of a chest. A furnace found holding something else is left alone for 1200 ticks.
 - A crafting table placed because the shared one is more than 8 blocks off is taken back after the craft; the
-  shared table and furnaces stay.
+  shared table and furnaces stay. A body far from the shared table counts as having none if it can place or make one
+  where it stands. A station finds a spot over several levels; in a shaft a wall block is dug out for it (`Niche`).
+- The walk of a miner that digs on is motion (`Action.advances`), however long it takes.
+- A body with no way to any block it sees remembers that at that place (`Rejected`) and asks again when it
+  has moved 4 blocks or after 600 ticks, not each second. `help_coming`: a maker whose helper brings the rest waits, declared.
+- Who is done takes over what another still has to gather, largest part first; those at work on it stay on it. Less
+  than 32 of a want is not split.
+- Search: one record for the job (`Searched`) of where anybody looked: no body goes where another has been or is on its
+  way. A hungry body without food hunts what it sees and goes on working when there is nothing.
 
 ## Which block
 
@@ -74,18 +86,31 @@ function the navigator fills its outcome's targets with. The nearest one is clai
 `unreachable` or `no_spot` passes over all 8 for this step; any other end says nothing about them and is tried again
 after 20 ticks.
 
-Why 8: the stand search runs inside the tick the walk starts in. Measured 2026-12-01 (`Spots.stands` with cuts, warm
-JVM, machine loaded, 41 runs, median / p95 ms):
+Why 8: the stand search runs inside the tick the walk starts in. A stand search now asks only whether a block can be
+seen (`reach.StandSearch`, `AnyPointTest`: same stands, same order). Median ms on one machine under the same load,
+before -> after (2026-12-01):
 
-| targets | 1 | 4 | 8 | 16 | 32 | 64 |
-|---|---|---|---|---|---|---|
-| buried ore | 0.05 | 0.24 | 0.41 / 0.67 | 1.0 | 2.3 | 4.6 / 6.1 |
-| oak grove (16 trees) | 3.5 / 4.6 | 8.0 / 9.7 | 10.9 / 13.2 | 15.9 | 25.9 | 36.1 / 44.5 |
-| open stone floor | 2.9 | 5.0 | 6.8 / 8.1 | 12.7 | 19.3 | 34.3 / 37.6 |
+| targets | 1 | 8 | 64 |
+|---|---|---|---|
+| oak grove (16 trees) | 1.71 -> 1.0 | 6.94 -> 5.7 | 36.6 -> 19.0 |
+| open stone floor | 2.79 -> 0.51 | 7.30 -> 1.38 | 32.5 -> 7.7 |
+| cave wall | 2.32 -> 0.55 | 5.57 -> 2.7 | 23.4 -> 11.5 |
 
-Three bodies planning take 3 x 10 ms slices; with one such search a tick per job (`WalkTurn`, the others wait
-`planning_turn`) the worst tick is about 41 of 50 ms. The cost is in exposed blocks (about 3 ms for one alone against
-0.05 for a buried one: sight rays per stand), so a cheaper stand search in reach is what would allow more candidates.
+Buried blocks were cheap before (0.05 for 1, 4.6 for 64). One such search a tick per job (`WalkTurn`, the others wait
+`planning_turn`). Eight stays: more candidates bring little once a walk may end at any of them.
+
+Bodies of one job work out of each other's reach, also of where the others are going. What is in reach is broken before
+anything is collected.
+
+## Drops
+
+`DropWatch` follows the items of the body's own work by uuid, from where they appear to wherever they fall or float, and
+gives every cell they can be picked up from; merged items are followed as one. `CollectDrops` walks to those cells. Items
+of another body's work, or that lay there before, are left.
+A drop is sunk when its own cell is water (waterlogged blocks and water plants too) and no cell it can be picked up from is
+open, i.e. free and not under water: it is neither counted as got nor walked to nor waited for, and the worker keeps it.
+Once it has floated up and settled, lies within 16 blocks and is still short, the worker fetches it first; it is dropped
+when gone, collected, or after one failed fetch. Near the surface, cells under water are no place to stand when others are.
 
 ## Trees
 

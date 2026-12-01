@@ -17,6 +17,16 @@ shorter than --min-seconds. Evidence (wall time):
            itself (the walk re-reports every 100 ticks), so a wait that stops reporting is not excused
   others : bounded actions (attack_entity, eat, drop_wait, smelt_wait, and a container
            transfer that moved items), capped per kind
+  furnace_cooking : a job's declared wait for the body's own smelt (job_wait, a shared job
+           event naming its body): from the declaration to its end tick (or the next
+           declaration), only when that body collects from a furnace (furnace_done with
+           `collected`) by end + 40 ticks, or declares the same wait again and keeps that one
+  share_done : a team job's word (job_wait, no end) that the body it names holds its share and
+           has nothing to take over: until that body's first later walk, plan, break, place,
+           craft or job_wait, or the job's job_ended
+A body counts as having active work when its own client asked for some (any request
+but spawn/despawn/stop/heartbeat/kit), a course started, or a job_joined names it (a
+team job another body's client started; read by data.body, in any body's log).
 Thinking, planning, map uploads, rejected routes, retries are never evidence.
 A hole between samples shorter than --min-seconds is bridged (the body counts as
 standing still across it); a hole that long or longer is "unknown" and cuts windows.
@@ -92,6 +102,31 @@ PLACE_PAD, BREAK_CAP, SPARSE_TICKS, SPARSE_WALL = 0.5, 10.0, 5, 1.0
 HEAL_COVER = 100 / 20 + 1.0
 # The walk planning again, or ending, ends its wait for health.
 HEAL_END = ("plan_accepted", "walk_finished", "goto_done", "goto_failed")
+# The declared job wait with an end that is excused, and how many ticks past its end the collect may come.
+FURNACE_WAIT, FURNACE_COLLECT_TICKS = "furnace_cooking", 40
+# A body of a team job with its share done and nothing to take over: it may stand until it works again.
+SHARE_DONE = "share_done"
+# The body's own events that show it at work again: walks, plans, breaks, places, crafts.
+WORK_SIGNS = (
+    "walk_",
+    "goto_",
+    "plan_",
+    "route_",
+    "native_route_",
+    "req:plan_route",
+    "req:follow_route",
+    "req:planner_request",
+    "dig_packet",
+    "block_broken",
+    "break_block_",
+    "place_block_",
+    "craft_",
+    "furnace_",
+    "req:break_block",
+    "req:place_block",
+    "req:craft",
+    "req:furnace",
+)
 
 
 def short(d: dict) -> str:
@@ -122,6 +157,12 @@ def load(path: Path) -> dict:
     """-> {body_id: dict(samples, events, ready, end, craft, breaks, places, heals)}; wall in seconds."""
     bodies: dict = {}
     launches: dict = {}
+    # (launch, body named, tick, reason, end) -> first wall seen: every bridge records a job event
+    job_waits: dict = {}
+    jobs_ended: dict = {}  # (launch, tick) -> first wall seen
+    # (launch, body named): a job_joined names the body the server added to a job, whichever
+    # body's client started it and whichever body's log records it
+    joined: set = set()
     for e in event_log.records(path, types=sorted(PARSE)):
         identity = (e.get("run_id"), e.get("episode_id"), e.get("body_id"))
         launch = e.get("launch_id") or (e.get("payload") or {}).get("launch_id")
@@ -153,16 +194,24 @@ def load(path: Path) -> dict:
                 last_tick=0,
                 placed_n=0,
                 open_break=None,
+                collects=[],
+                launch=None,
             ),
         )
+        b["launch"] = launch or b["launch"]
         w, p, t = e["monotonic_ns"] / 1e9, e["payload"], e["type"]
         if t == "observation":
             bd, tick = p.get("body") or {}, p.get("tick")
             if bd.get("position") and isinstance(tick, (int, float)):
                 b["samples"].append(
-                    (tick, w, tuple(bd["position"]),
-                     (p.get("route_follower") or {}).get("state"),
-                     (p.get("step_follower") or {}).get("state"), 0)
+                    (
+                        tick,
+                        w,
+                        tuple(bd["position"]),
+                        (p.get("route_follower") or {}).get("state"),
+                        (p.get("step_follower") or {}).get("state"),
+                        0,
+                    )
                 )
                 b["last_tick"] = tick
             continue
@@ -254,10 +303,27 @@ def load(path: Path) -> dict:
                 and 0 <= tick - tick0 <= wait_ticks + 40
                 and w - w0 <= wait_ticks / 20 + 2.5
             ):
-                duration = max(0, min(w - w0, (tick - tick0) / 20, wait_ticks / 20 + 0.5, 10.5))
+                duration = max(
+                    0, min(w - w0, (tick - tick0) / 20, wait_ticks / 20 + 0.5, 10.5)
+                )
                 b["actions"].append((w0, w0 + duration, "smelt_wait"))
         elif k == "furnace_failed":
             b["open_smelt"] = None
+        if k == "furnace_done" and "collected" in d and isinstance(tick, (int, float)):
+            b["collects"].append(tick)
+        end = d.get("end")
+        if (
+            k == "job_wait"
+            and isinstance(tick, (int, float))
+            and (end is None or isinstance(end, (int, float)))
+        ):
+            key = (p.get("launch_id"), d.get("body"), tick, d.get("reason"), end)
+            job_waits[key] = min(w, job_waits.get(key, w))
+        if k == "job_joined" and d.get("body") is not None:
+            joined.add((p.get("launch_id"), d["body"]))
+        if k == "job_ended" and isinstance(tick, (int, float)):
+            key = (p.get("launch_id"), tick)
+            jobs_ended[key] = min(w, jobs_ended.get(key, w))
         if rs in b["open_craft"] and k.split("_")[-1] in ("done", "failed"):
             w0, op = b["open_craft"].pop(rs)
             b["craft"].append((w0, w, op))
@@ -300,7 +366,9 @@ def load(path: Path) -> dict:
         if b["open_break"]:
             b["breaks"].append((b["open_break"][0], b["open_break"][0] + BREAK_CAP))
         b["breaks"] = [(a, min(z, a + BREAK_CAP)) for a, z in b["breaks"]]
-        if b["open_heal"]:  # still waiting when the log ends: covered as far as the last report reaches
+        if b[
+            "open_heal"
+        ]:  # still waiting when the log ends: covered as far as the last report reaches
             b["heals"].append((b["open_heal"][0], b["open_heal"][1] + HEAL_COVER))
         for w0, op in b[
             "open_craft"
@@ -314,9 +382,83 @@ def load(path: Path) -> dict:
             old = by_tick_and_time.get(key)
             if old is None or sample[5] > old[5]:
                 by_tick_and_time[key] = sample
-        b["samples"] = sorted(by_tick_and_time.values(), key=lambda s: (s[0], s[1], s[5]))
+        b["samples"] = sorted(
+            by_tick_and_time.values(), key=lambda s: (s[0], s[1], s[5])
+        )
         b["events"].sort(key=lambda x: x[0])
+    for (*_, body_id, _generation), b in bodies.items():
+
+        def ours(launch, b=b):
+            return None in (launch, b["launch"]) or launch == b["launch"]
+
+        if any(body == body_id and ours(launch) for launch, body in joined):
+            # a job the server put this body in is its work, though its own client asked for none
+            b["active_request"] = True
+
+        own = sorted(
+            (tick, w, reason, end)
+            for (launch, body, tick, reason, end), w in job_waits.items()
+            if body == body_id and ours(launch)
+        )
+        ended = sorted(
+            (tick, w) for (launch, tick), w in jobs_ended.items() if ours(launch)
+        )
+        b["actions"] += furnace_waits(b, [x for x in own if x[3] is not None])
+        b["actions"] += share_waits(b, own, ended)
     return bodies
+
+
+def furnace_waits(b, waits):
+    """(wall from, wall to, kind) of the body's declared furnace waits it kept its word on.
+
+    ``waits``: the body's job_wait declarations as (tick, wall, reason, end), in tick order.
+    A wait is kept when, by its end + FURNACE_COLLECT_TICKS, the body collects from a furnace
+    or declares the furnace wait again (a re-decision with a nearer end) and keeps that one.
+    It covers its declaration to its end tick's first sample, cut at the next declaration.
+    """
+    ticks = [s[0] for s in b["samples"]]
+    out, next_kept = [], False
+    for i in range(len(waits) - 1, -1, -1):
+        tick, w, reason, end = waits[i]
+        after = waits[i + 1] if i + 1 < len(waits) else None
+        by = end + FURNACE_COLLECT_TICKS
+        kept = reason == FURNACE_WAIT and (
+            any(tick <= c <= by for c in b["collects"])
+            or (after is not None and next_kept and after[0] <= by)
+        )
+        next_kept = kept
+        if not kept:
+            continue
+        k = bisect_left(ticks, end)
+        until = b["samples"][k][1] if k < len(ticks) else w + (end - tick) / 20
+        if after is not None:
+            until = min(until, after[1])
+        out.append((w, max(w, until), FURNACE_WAIT))
+    return out
+
+
+def share_waits(b, waits, ended):
+    """(wall from, wall to, kind) of the body's ``share_done`` declarations.
+
+    ``waits``: the body's job_wait declarations as (tick, wall, reason, end), in tick order;
+    ``ended``: its launch's job_ended as (tick, wall). One covers its declaration until the
+    body's first later sign of work (a walk, plan, break, place or craft of its own, or its
+    next declaration) or the job's end, whichever comes first; with neither, to its last sample.
+    """
+    signs = [
+        (tick, w)
+        for w, tick, k, _ in b["events"]
+        if k.startswith(WORK_SIGNS) and isinstance(tick, (int, float))
+    ] + [(tick, w) for tick, w, _, _ in waits]
+    last = max((s[1] for s in b["samples"]), default=None)
+    out = []
+    for tick, w, reason, end in waits:
+        if reason != SHARE_DONE or end is not None:
+            continue
+        later = [x for t, x in signs if t > tick] + [x for t, x in ended if t >= tick]
+        until = min(later, default=w if last is None else last)
+        out.append((w, max(w, until), SHARE_DONE))
+    return out
 
 
 def find_windows(samples, min_s, move):
@@ -326,8 +468,11 @@ def find_windows(samples, min_s, move):
     # across it, so it can lengthen a standstill but not hide one. Only a hole as
     # long as the limit itself cannot be judged.
     hole = max(min_s, SPARSE_WALL)
-    unknown = [(a[1], b[1], a[0], b[0]) for a, b in zip(samples, samples[1:], strict=False)
-               if b[1] - a[1] >= hole]
+    unknown = [
+        (a[1], b[1], a[0], b[0])
+        for a, b in zip(samples, samples[1:], strict=False)
+        if b[1] - a[1] >= hole
+    ]
     checks = 0
     for i in range(n):
         j, p0 = i, samples[i][2]
@@ -337,7 +482,9 @@ def find_windows(samples, min_s, move):
                 break
             checks += 1
             if checks > 2_000_000:
-                unknown.append((samples[i][1], samples[-1][1], samples[i][0], samples[-1][0]))
+                unknown.append(
+                    (samples[i][1], samples[-1][1], samples[i][0], samples[-1][0])
+                )
                 return out, unknown
             if math.dist(p0, b[2]) >= move:
                 break
@@ -351,13 +498,18 @@ def find_windows(samples, min_s, move):
 
 def choose_stream(samples, b):
     """Choose a single independently recorded stream with the fewest coverage gaps."""
+
     def rank(stream):
         if len(stream) < 2:
             return (float("inf"), 0)
-        gaps = sum(z[1] - a[1] > SPARSE_WALL or z[1] < a[1]
-                   for a, z in zip(stream, stream[1:], strict=False))
-        for bound, sample, sign in ((b["ready_wall"], stream[0][1], 1),
-                                    (b["end_wall"], stream[-1][1], -1)):
+        gaps = sum(
+            z[1] - a[1] > SPARSE_WALL or z[1] < a[1]
+            for a, z in zip(stream, stream[1:], strict=False)
+        )
+        for bound, sample, sign in (
+            (b["ready_wall"], stream[0][1], 1),
+            (b["end_wall"], stream[-1][1], -1),
+        ):
             if bound is not None and sign * (sample - bound) > SPARSE_WALL:
                 gaps += 1
         return (gaps, -len(stream))
@@ -420,9 +572,18 @@ def analyse(path: Path, min_s, move, bodies=None):
         if not b["active_request"]:
             reasons.append("no active work observed")
         if len(s) < 2:
-            res.append(dict(body=bid, kind="META", samples=len(s), unknown=[],
-                            incomplete=reasons + ["fewer than two usable samples"],
-                            median_step=None, hiccups=0, tick_span=None))
+            res.append(
+                dict(
+                    body=bid,
+                    kind="META",
+                    samples=len(s),
+                    unknown=[],
+                    incomplete=reasons + ["fewer than two usable samples"],
+                    median_step=None,
+                    hiccups=0,
+                    tick_span=None,
+                )
+            )
             continue
         t0, ws, unknown = s[0][1], *find_windows(s, min_s, move)
         if b["ready"] is not None and s[0][0] - b["ready"] > SPARSE_TICKS:
@@ -554,15 +715,20 @@ def main():
         meta = [r for r in res if r["kind"] == "META"]
         dump[run.name] = res
         if not meta:
-            print(f"RUN {run.name}: INCONCLUSIVE (fewer than two usable samples)",
-                  file=sys.stderr)
+            print(
+                f"RUN {run.name}: INCONCLUSIVE (fewer than two usable samples)",
+                file=sys.stderr,
+            )
             inconclusive = True
             continue
         for m in meta:
             if m["incomplete"]:
                 inconclusive = True
-                print(f"RUN {run.name} body {m['body']}: INCONCLUSIVE "
-                      f"({', '.join(m['incomplete'])})", file=sys.stderr)
+                print(
+                    f"RUN {run.name} body {m['body']}: INCONCLUSIVE "
+                    f"({', '.join(m['incomplete'])})",
+                    file=sys.stderr,
+                )
         v = [r for r in wins if r["kind"] == "VIOLATION"]
         bad |= bool(v)
         if not a.json:
@@ -581,8 +747,10 @@ def main():
                     )
             for r in wins:
                 show(r)
-        res_s = max((m["median_step"] for m in meta if m["median_step"] is not None),
-                    default=float("nan"))
+        res_s = max(
+            (m["median_step"] for m in meta if m["median_step"] is not None),
+            default=float("nan"),
+        )
         unk = sum(len(m["unknown"]) for m in meta)
         line = (
             f"RUN {run.name}: {len(v)} violations (max {max((r['unjustified_s'] for r in v), default=0):.1f} s), "
