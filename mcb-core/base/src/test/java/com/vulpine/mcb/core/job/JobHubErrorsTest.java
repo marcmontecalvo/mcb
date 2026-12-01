@@ -32,6 +32,7 @@ class JobHubErrorsTest {
         @Override public Map<String, Object> snapshot() { maybe("snapshot"); return super.snapshot(); }
         @Override public void join(Body body) { super.join(body); maybe("join"); }
         @Override public void leave(String bodyId) { super.leave(bodyId); maybe("leave"); }
+        @Override public boolean owns(Cell cell) { maybe("owns"); return super.owns(cell); }
         @Override public void cancel(String why) {
             super.cancel(why);
             maybe("cancel");
@@ -168,5 +169,16 @@ class JobHubErrorsTest {
         job.throwIn = "tick";
         quiet.tick(1);
         assertTrue(quiet.events(0).stream().anyMatch(e -> e.type().equals("job_error")));
+    }
+
+    @Test
+    void aJobThatCannotSayWhatItOwnsBreaksAndTheAskerKeepsOff() {
+        hub.start(job, List.of(a));
+        hub.start(new JobHubTest.TestJob("j2"), List.of(b));
+        job.throwIn = "owns";
+        assertTrue(hub.ownedByOther("j2", new Cell(0, 0, 0)));
+        assertBroken("owns");
+        assertEquals(List.of("j2"), hub.running());
+        assertFalse(hub.ownedByOther("j2", new Cell(0, 0, 0)));
     }
 }

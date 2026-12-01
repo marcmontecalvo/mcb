@@ -112,6 +112,12 @@ public final class BuildJob implements Job {
         return java.util.Collections.unmodifiableSet(crew.reserved());
     }
 
+    /** What the template builds or leaves empty, the job's protected cells and its scaffolds. */
+    @Override
+    public boolean owns(Cell c) {
+        return crew.board.index(c) >= 0 || crew.options.protectedCells().contains(c) || crew.board.scaffolds().containsKey(c);
+    }
+
     /** What the job still needs for its remaining cells (a walk must not spend it). */
     public Map<String, Integer> reservedItems() {
         return crew.work(tick).plan().remaining();
