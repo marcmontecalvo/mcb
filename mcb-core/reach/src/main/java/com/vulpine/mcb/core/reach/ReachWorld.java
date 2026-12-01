@@ -74,6 +74,12 @@ public final class ReachWorld {
         return shapes.outline(s);
     }
 
+    /** The first block outline on the segment, fluids ignored; null when there is none or an unloaded cell comes first. */
+    public Look look(Vec from, Vec to, boolean holdingScaffold) {
+        Sight.Hit hit = Sight.clip(this, holdingScaffold, from, to).hit();
+        return hit == null ? null : new Look(hit.cell(), hit.face(), hit.point());
+    }
+
     /**
      * The cell as RouteGeometry / RoutePlanner read it ({@code block}, {@code state}, {@code fluid},
      * {@code collision_boxes} as [x0,y0,z0,x1,y1,z1] lists, {@code properties}); null when unknown.
