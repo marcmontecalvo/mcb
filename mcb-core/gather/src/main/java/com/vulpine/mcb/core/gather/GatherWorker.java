@@ -176,7 +176,8 @@ final class GatherWorker {
     private boolean floated(Map<String, Integer> open, long tick) {
         var from = body().pose();
         var wanted = StepRules.outputs(plan.steps());
-        job.wants.shortage(open, body().inventory().counts()).keySet().forEach(want -> wanted.addAll(job.planner.members(want)));        var drop = ops.sunk.lying().stream()
+        job.wants.shortage(open, body().inventory().counts()).keySet().forEach(want -> wanted.addAll(job.planner.members(want)));
+        var drop = ops.sunk.lying().stream()
             .filter(d -> wanted.contains(d.item()) && ops.sunk.settled(d, tick) && from.distanceTo(d.cell()) <= FLOATED_WITHIN)
             .min(Comparator.comparingDouble((Drop d) -> from.distanceTo(d.cell())).thenComparing(Drop::uuid)).orElse(null);
         if (drop == null) return false;
