@@ -41,7 +41,9 @@ also hit the search cap near its goal. See the integration worktree's
 `results/battery/qual-2b42fe4/q2/SUMMARY.md`. On `fbe3d78` the full battery passed 15/18:
 the vine, scaffold-course, scaffold-challenges and iron-raw cases pass. `scaffold` failed on a
 pillar check-placement had left behind (fixed in `553872c`, rerun PASS); `iron-xray` (191 s
-standstill at the search cap) and `small-house` (a door missing) are being fixed.
+standstill at the search cap) and `small-house` (a door missing) are being fixed. The navigator
+side of `iron-xray` (one search per stand, partial routes thrown away) is fixed offline; the live
+rerun is open.
 
 **Migration sequence.** Step 2 and step 5 (S3-S6; S7 pending) are on main at `2b42fe4`. The
 hand-dig slot fix is on main at `ba53f56`. Steps 3, 4 and 6 are in separate implementation

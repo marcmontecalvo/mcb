@@ -14,6 +14,7 @@ import com.vulpine.mcb.core.reach.ReachFixtures;
 import com.vulpine.mcb.core.reach.Spots;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.Entity;
 import com.vulpine.mcb.core.world.MemoryWorld;
 import java.util.HashSet;
 import java.util.Map;

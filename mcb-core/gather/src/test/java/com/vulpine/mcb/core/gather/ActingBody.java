@@ -94,6 +94,7 @@ final class ActingBody implements Body {
     public Action goTo(Goal goal, WalkRules rules) {
         Cell named = switch (goal) {
             case Goal.Reach reach -> reach.target();
+            case Goal.ReachAny any -> any.targets().first();
             case Goal.Near near -> near.centre();
             case Goal.StandOn stand -> stand.cells().first();
         };
@@ -101,7 +102,7 @@ final class ActingBody implements Body {
             log.add("goTo " + named.text());
             return ActionHandle.failed("unreachable", "");
         }
-        Cell to = goal instanceof Goal.Reach ? named.offset(named.x() > Math.floor(x) ? -1 : 1, 0, 0) : named;
+        Cell to = goal instanceof Goal.Reach || goal instanceof Goal.ReachAny ? named.offset(named.x() > Math.floor(x) ? -1 : 1, 0, 0) : named;
         int[] planning = {planTicks};
         return start("goTo " + named.text(), () -> {
             if (planning[0]-- > 0) return false;

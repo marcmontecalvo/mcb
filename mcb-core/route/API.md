@@ -52,6 +52,16 @@ same package, still sees all of it). Public for `nav` and `reach`; all `done`.
   none). A final route whose falls add up too far (stale after a node reopened) is cut and returns "incomplete".
 - `withRegion(int height)`: the goal is any stance whose feet cell is within the radius of the goal cell (straight
   line) and at most `height` levels above or below it; the goal cell need not be a stance (nav's `Goal.Near`).
+- `withGoals(Map<Node, Double>)`: ends on the cheapest of many feet cells, each with extra ticks for ending there (the
+  constructor's goal is then ignored; no reach goal or region; needs the tick costs and the Baritone search). The
+  estimate is the least over the goals, the dig field starts from all of them. A goal that can be no stance is left
+  out; none left is `unreachable` with 0 expanded.
+- `Partial partial()`: after an `incomplete` search, the route to the node with the least estimate left, else null.
+  `Partial(Result result, double from, double left, Node toward, boolean byLine)`: the estimate at the start and at the
+  route's end, the goal it is to; byLine = more terrain between than the dig field prices, so it is the line's alone
+  (never compare the two kinds). `PARTIAL_GAIN`: the least a partial route must bring to be worth walking.
+- `CutRule(Reader, EditPolicy).allows(x, y, z)`: may a step of a walk under this policy dig this cell. One rule for the
+  planner and for the reach unit's stands to dig out.
 - builders: `withMoves(swim, extra)`, `withClimb`, `withSurvival(hazard, mobCoefficient, mobRadius, threats)`,
   `withPolicy(ticks, baritoneSearch, baritoneDiagonal, diagonals, shapes, heuristicWeight)`, `withGaps(maxGap)`,
   `withHistory(favored, excluded edges [source,target])`, `withEdits(EditPolicy)`,
