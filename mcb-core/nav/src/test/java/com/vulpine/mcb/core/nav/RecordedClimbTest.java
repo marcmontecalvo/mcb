@@ -1,0 +1,51 @@
+package com.vulpine.mcb.core.nav;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.vulpine.mcb.body.RoutePlanner;
+import com.vulpine.mcb.body.RoutePlanner.Node;
+import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.body.Inventory;
+import com.vulpine.mcb.core.body.WalkRules;
+import com.vulpine.mcb.core.reach.ReachFixtures;
+import com.vulpine.mcb.core.world.Cell;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Stream;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
+
+/**
+ * Run 20261201T013615057221Z, plans 210-238: from a cave at y 25 to the surface at y 55, with 196 blocks to place and
+ * stone pickaxes to dig. Each of the 29 searches spent its 10000 nodes and ended on a 9 block route, and the body stood
+ * 191 s: the estimate priced the climb as a swim up the lake beside the cave and a jump up an open shaft.
+ */
+class RecordedClimbTest {
+    private static final RecordedTerrain CAVE = RecordedTerrain.load("iron-xray-climb");
+    private static final Node START = new Node(66, 25, -58);
+    private static final Inventory PACK = new Inventory(Map.of("minecraft:stone_pickaxe", 3, "minecraft:dirt", 31,
+        "minecraft:stone_shovel", 1, "minecraft:stone_axe", 1, "minecraft:acacia_log", 22, "minecraft:cobblestone", 112,
+        "minecraft:granite", 12, "minecraft:diorite", 17, "minecraft:acacia_planks", 2, "minecraft:stick", 4), 20);
+
+    static Stream<Goal.Near> asked() {
+        return Stream.concat(
+            List.of(new Cell(88, 55, -60), new Cell(85, 55, -60), new Cell(87, 55, -60)).stream().map(c -> Goal.near(c, 0)),
+            Stream.of(Goal.near(new Cell(88, 55, -60), 3, 1)));
+    }
+
+    @ParameterizedTest
+    @MethodSource("asked")
+    void aClimbOutOfTheCaveIsFoundWithinTheSearchCap(Goal.Near goal) {
+        Abilities abilities = Abilities.of(ReachFixtures.blocks(), PACK, Map.of());
+        PlanRequests.Built built = PlanRequests.build(new PlanRequests.PlanInput(CAVE, START, goal, WalkRules.OPEN, abilities,
+            FakeBody.with(Condition.STILL, 18.666664, 19), Set.of(), List.of(), Map.of(), Set.of()));
+        assertEquals(196, built.placeSupply());
+        assertEquals(10_000, built.nodeLimit());
+        RoutePlanner.Result r = built.planner().advance(built.nodeLimit(), Long.MAX_VALUE);
+        assertEquals("reached", r.status(), () -> "expanded " + r.expanded() + ", route " + r.route());
+        assertTrue(r.expanded() <= 4_000, () -> "expanded " + r.expanded());
+        assertTrue(goal.contains(new Cell(r.route().getLast().x(), (int) r.route().getLast().y(), r.route().getLast().z())));
+    }
+}

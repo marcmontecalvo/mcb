@@ -1163,6 +1163,39 @@ def test_a_sighting_already_within_reach_is_forgotten_not_walked_to(
     assert places.nearest_sighting(M + "oak_log", here, set()) is None
 
 
+def test_a_gather_kept_near_a_place_ignores_sightings_outside_it(tmp_path):
+    # 20261201T013615057221Z: the smelt's idle gather (24 blocks round the furnace)
+    # walked to a sighting 37 blocks off, up out of the cave, and stood 191 s.
+    from test_spatial_memory import identity
+
+    from mclab.gather_runner import GatherState, _Exec
+    from mclab.gather_tasks import Gather
+    from mclab.place_graph import PlaceGraph
+    from mclab.spatial_memory import MapArchive
+
+    places = PlaceGraph(MapArchive(tmp_path / "map.db", identity()))
+    body = FakeGatherBody(K, floor())
+    here = body.position()
+    far = (here[0] + 30, here[1], here[2])
+    inside = (here[0] - 10, here[1], here[2])  # gone, but nearer the place asked for
+    furnace = (here[0] - 12, here[1], here[2])
+    places.note_sightings(M + "oak_log", [far])
+    body.places = places
+    walks = []
+    body.walk_to = lambda pos, radius=1.5: walks.append(tuple(pos)) or True
+    ex = _Exec(body, K, GatherState(), cap=0)
+    task = Gather(M + "oak_log", 1, None, "hand", M + "oak_log", 1)
+
+    assert ex.gather(task, near=furnace, radius=24).ok is False
+    assert walks == []
+    # kept for a gather that may go there
+    assert places.nearest_sighting(M + "oak_log", here) == far
+
+    places.note_sightings(M + "oak_log", [inside])
+    ex.gather(task, near=furnace, radius=24)
+    assert walks == [inside]
+
+
 def test_a_body_that_dies_mid_run_ends_it_died_not_crashed():
     from mclab.progress_watch import BodyDied
 
