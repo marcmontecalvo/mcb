@@ -116,7 +116,7 @@ class GatherJobTest {
         body.last().done("");
         hub.tick(3);
         hub.tick(4);
-        assertEquals(Goal.near(TARGET, 0.6), call("goTo").args().getFirst());
+        assertEquals(Goal.standOn(TARGET), call("goTo").args().getFirst());
         body.inventory(new Inventory(Map.of(wooden, 1, iron, 1, cobble, 1), 33));
         drops.clear();
         body.last().done("");
@@ -124,6 +124,50 @@ class GatherJobTest {
         assertEquals("done", state().get("stop"));
         assertEquals(1, metrics().get("picked"));
         assertEquals(1, metrics().get("mined"));
+    }
+
+    @Test
+    void dropInPickupRangeIsWaitedForBeforeAnyWalk() {
+        String cobble = "minecraft:cobblestone", wooden = "minecraft:wooden_pickaxe";
+        world.set(TARGET, "minecraft:stone");
+        body.inventory(new Inventory(Map.of(wooden, 1), 35));
+        start(Map.of("want", Map.of(cobble, 1)), TreeFelling.SINGLE_LOG);
+        hub.tick(1);
+        body.last().done("");
+        hub.tick(2);
+        call("breakBlock");
+        world.set(TARGET, "minecraft:air");
+        // The item lands under the body's feet: the pickup delay runs out without a walk.
+        drops.add(new Drop("cobble", cobble, 1, 0.7, 64.1, 0.4));
+        body.last().done("");
+        hub.tick(3);
+        for (long tick = 4; tick < 13; tick++) {
+            hub.tick(tick);
+            assertEquals("breakBlock", body.calls().getLast().op());
+            assertEquals("pickup_delay", metrics().get("state"));
+        }
+        body.inventory(new Inventory(Map.of(wooden, 1, cobble, 1), 34));
+        drops.clear();
+        for (long tick = 13; tick < 17; tick++) hub.tick(tick);
+        assertEquals("breakBlock", body.calls().getLast().op());
+        assertEquals("done", state().get("stop"));
+        assertEquals(1, metrics().get("picked"));
+    }
+
+    @Test
+    void dropInPickupRangeIsWalkedToOnceTheWaitRunsOut() {
+        String cobble = "minecraft:cobblestone", wooden = "minecraft:wooden_pickaxe";
+        world.set(TARGET, "minecraft:stone");
+        body.inventory(new Inventory(Map.of(wooden, 1), 35));
+        start(Map.of("want", Map.of(cobble, 1)), TreeFelling.SINGLE_LOG);
+        hub.tick(1);
+        body.last().done("");
+        hub.tick(2);
+        world.set(TARGET, "minecraft:air");
+        drops.add(new Drop("cobble", cobble, 1, 0.7, 64.1, 0.4));
+        body.last().done("");
+        for (long tick = 3; tick <= 14; tick++) hub.tick(tick);
+        assertEquals(Goal.standOn(new Cell(0, 64, 0)), call("goTo").args().getFirst());
     }
 
     @Test
@@ -190,6 +234,8 @@ class GatherJobTest {
         start(Map.of("want", Map.of(iron, 1)), TreeFelling.SINGLE_LOG);
         hub.tick(1);
         var spot = ((Goal.Reach) call("goTo").args().getFirst()).target();
+        // The walk is planned for the state being placed, as Python's placing_state.
+        assertEquals(Goal.reachToPlace(spot, furnace), call("goTo").args().getFirst());
         body.last().done("");
         hub.tick(2);
         call("placeBlock");
@@ -255,6 +301,7 @@ class GatherJobTest {
         start(Map.of("want", Map.of(stripped, 1)), TreeFelling.SINGLE_LOG);
         hub.tick(1);
         Cell spot = ((Goal.Reach) call("goTo").args().getFirst()).target();
+        assertEquals(Goal.reachToPlace(spot, LOG), call("goTo").args().getFirst());
         body.last().done("");
         hub.tick(2);
         assertEquals(List.of(spot, LOG), call("placeBlock").args());

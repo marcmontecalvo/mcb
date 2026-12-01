@@ -221,7 +221,8 @@ food, fuel, margins: B14-B20), `Candidates` (B1-B4), `ToolPolicy` (B12 lowest su
 
 Executor, tested with `ScriptedBody` (`GatherJobTest`): `MineBlocks` (claims cell + soft patch + tree zone, one scan
 then `Batch` for neighbours from the same stand, B6 no-stance skip of cells within 6, lowest tool at each break,
-`target_changed` when the block went while walking), `CollectDrops` (B11; the spawn wait ends once a drop has been seen),
+`target_changed` when the block went while walking), `CollectDrops` (B11; the spawn wait ends once a drop has been seen; as main fbe3d78, a drop within 0.8 across and
+0-1.8 up of the body is given `PICKUP_WAIT_TICKS` 10 before any walk, and the walk stands on the item's own cell),
 `CraftItems`, `FurnaceBatch` (furnace zone claim, declared `furnace_cooking` wait, other work meanwhile),
 `TransformBlocks`, `HuntAnimals` (fight floor 6, shear only adult shearable animals), `GatherStation`, `Delivery`
 (deposits only the wanted items, through supply), hunger (B26: eat best nutrition at food <= 14; at <= 10 with none

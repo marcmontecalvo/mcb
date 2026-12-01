@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.gather;
 
 import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.Drop;
@@ -11,6 +12,12 @@ import java.util.List;
 import java.util.Set;
 
 final class CollectDrops extends WorkTask {
+    /** A new item's pickup delay is 10 ticks; a drop already within reach of the body gets that long first. */
+    static final int PICKUP_WAIT_TICKS = 10;
+    private static final double PICKUP_REACH = 0.8;
+    private static final double BODY_HEIGHT = 1.8;
+    private final Set<String> waited = new HashSet<>();
+    private boolean walked;
     private final DropView drops;
     private final List<String> items;
     private final Cell origin;
@@ -49,7 +56,7 @@ final class CollectDrops extends WorkTask {
                 return;
             }
             if (collected > 0) ops.picked += collected;
-            else tried.add(dropId);
+            else if (walked) tried.add(dropId);
             dropId = null;
         }
         var nearby = drops.near(origin, 10).stream().filter(d -> items.contains(d.item()) && !tried.contains(d.uuid())).toList();
@@ -65,7 +72,22 @@ final class CollectDrops extends WorkTask {
         }
         beforeWalk = held();
         dropId = drop.uuid();
-        ops.walk(tick, Goal.near(drop.cell(), 0.6), drop.cell(), rules);
+        // A fresh item cannot be picked up at once; one already at the feet would enter the inventory
+        // while a walk to its cell is still planning (live run iron-raw q2), so it gets that delay first.
+        walked = waited.contains(drop.uuid()) || !inPickupRange(drop, from);
+        if (!walked) {
+            waited.add(drop.uuid());
+            pickup = tick + PICKUP_WAIT_TICKS;
+            ops.idle(tick, "pickup_delay", true);
+            return;
+        }
+        // Stand on the item's own cell, as the Python stand_on goal did.
+        ops.walk(tick, Goal.standOn(drop.cell()), drop.cell(), rules);
+    }
+
+    private static boolean inPickupRange(Drop drop, Pose body) {
+        double rise = drop.y() - body.y();
+        return Math.hypot(drop.x() - body.x(), drop.z() - body.z()) <= PICKUP_REACH && rise >= 0 && rise <= BODY_HEIGHT;
     }
 
     private int held() { return items.stream().distinct().mapToInt(ops.body.inventory()::count).sum(); }
