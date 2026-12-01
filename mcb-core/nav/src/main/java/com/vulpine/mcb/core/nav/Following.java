@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.nav;
 
 import com.vulpine.mcb.body.RouteMotor;
 import com.vulpine.mcb.body.RoutePlanner.Node;
+import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -90,7 +91,7 @@ final class Following {
             w.replan();
             return;
         }
-        if (env.arrived(w.goal, f)) {
+        if (env.settled(w.goal, f)) {
             w.arrive();
             return;
         }
@@ -99,10 +100,15 @@ final class Following {
         Node last = w.feed.last();
         if (f.airborne() || (!f.pose.onGround() && !f.body.inWater()
                 && f.geometry.standable(new RouteMotor.Point(last.x(), last.y(), last.z())))) return;
-        // The planner's node is a cell; the reach unit wants the exact spot. Centre once, then it works or it is given up.
+        // The planner's node is a cell; the reach unit wants the exact spot. Centre once, then it works or it is given up
+        // (a cell to stand in needs no more than to be stood in).
         if (w.centred.add(w.target())) {
             RouteOrder order = Orders.centre(env.id("route"), Orders.spot(last), w.rules, f.body);
             start(w, Walk.Kind.CENTRE, order.id(), env.ports.motor().startRoute(order));
+            return;
+        }
+        if (w.goal instanceof Goal.StandOn && env.arrived(w.goal, f)) {
+            w.arrive(); // it stands in the cell, as near the centre as it gets
             return;
         }
         SpotChoice.failed(env, w, f, GoToAction.UNREACHABLE);
@@ -120,7 +126,7 @@ final class Following {
                 if (changedAhead(w, s)) {
                     env.ports.motor().cancel("world_changed");
                     w.replan();
-                } else if (env.arrived(w.goal, f)) {
+                } else if (env.settled(w.goal, f)) {
                     // Close enough already: do not walk on to the end of the window.
                     env.ports.motor().cancel("arrived");
                     env.emit("native_route_finished", "route_id", s.id(), "state", "cancelled", "reason", "arrived");
@@ -187,7 +193,8 @@ final class Following {
         if (s.state() == MotorStatus.State.FOLLOWING) return;
         routeFinished(s);
         w.idle();
-        if (s.state() == MotorStatus.State.DONE && env.arrived(w.goal, f)) {
+        boolean done = s.state() == MotorStatus.State.DONE || w.goal instanceof Goal.StandOn;
+        if (done && env.arrived(w.goal, f)) {
             w.arrive();
             return;
         }

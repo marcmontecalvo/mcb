@@ -99,7 +99,7 @@ public final class Navigator implements WorldChanges {
     /** Picks the spots and starts the clocks, or ends the walk where it stands (already there, or nowhere to stand). */
     private void begin(Walk w, Frame f) {
         w.startTick = f.tick;
-        if (env.arrived(w.goal, f)) {
+        if (env.settled(w.goal, f)) {
             w.arrive();
             return;
         }

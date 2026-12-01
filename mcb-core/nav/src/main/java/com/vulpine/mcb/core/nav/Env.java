@@ -64,6 +64,16 @@ final class Env {
     }
 
     /**
+     * Arrived, and nothing left to do about where in the cell it stands: what a stance is good for (who can
+     * reach what from it) is worked out from its centre, so a body told to stand there ends on it. Water and
+     * climbables have no centring.
+     */
+    boolean settled(Goal goal, Frame f) {
+        return arrived(goal, f) && !(goal instanceof Goal.StandOn && f.pose.onGround() && !f.body.inWater()
+            && Arrival.offCentre(f.pose) > Orders.CENTRE_RADIUS);
+    }
+
+    /**
      * A reach goal whose work is already done is complete, not unreachable: a block to break that is
      * gone (air or a fluid, as the reach unit's break check reads it) or a block to place that is
      * already there. Decided from the goal and the live cell, not from the reach unit's refusal

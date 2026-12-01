@@ -24,6 +24,12 @@ final class Arrival {
         return new Cell((int) Math.floor(pose.x()), (int) Math.floor(pose.y() + FEET_EPSILON), (int) Math.floor(pose.z()));
     }
 
+    /** Horizontal distance from the centre of the cell the feet are in. */
+    static double offCentre(Pose pose) {
+        Cell c = feet(pose);
+        return Math.hypot(pose.x() - c.x() - 0.5, pose.z() - c.z() - 0.5);
+    }
+
     /**
      * On ground in a goal cell, or in water with the head out (the server often reads a body in water
      * as not grounded; with its head under it is still swimming, not standing there): wading on the bed
