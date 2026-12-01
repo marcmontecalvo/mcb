@@ -41,6 +41,8 @@ public final class CrewStock {
     /** Both ways, for each double chest kept: its smaller half to its larger, and back. Lets a broken half be found. */
     private final Map<Cell, Cell> halves = new TreeMap<>();
     private final List<Reservation> reservations = new ArrayList<>();
+    /** Counts the times a container was added to the stock or removed from it, however it came about. */
+    private long cells;
 
     /** {@code world} null: nothing is pruned and no chest is seen joined (slots are a single chest's). */
     public CrewStock(WorldView world) {
@@ -48,6 +50,9 @@ public final class CrewStock {
     }
 
     public WorldView world() { return world; }
+
+    /** Changes whenever a container is added or removed (not when one is seen again): lets a reader keep what it derived. */
+    public long cellsVersion() { return cells; }
 
     /** A stock made without a world takes the one its dimension has now; one that has a world keeps it. */
     void adopt(WorldView found) {
@@ -68,7 +73,7 @@ public final class CrewStock {
 
     public void addContainer(Cell c) {
         Cell k = key(c);
-        containers.putIfAbsent(k, new Container(k, Map.of(), -1, null));
+        if (!containers.containsKey(k)) keep(k, new Container(k, Map.of(), -1, null));
     }
 
     /**
@@ -83,7 +88,7 @@ public final class CrewStock {
             drop(swallowed);
             rehome(swallowed, k);
         });
-        containers.put(k, new Container(k, positive(contents), tick, by));
+        keep(k, new Container(k, positive(contents), tick, by));
         if (other.isEmpty() && single(c)) singles.add(k);
         else singles.remove(k);
         other.ifPresent(o -> mate(k, k.equals(c) ? o : c));
@@ -124,6 +129,7 @@ public final class CrewStock {
 
     /** Before a saved memory replaces this one. */
     void clearContainers() {
+        if (!containers.isEmpty()) cells++;
         containers.clear();
         singles.clear();
         halves.clear();
@@ -213,14 +219,14 @@ public final class CrewStock {
     private void join(Cell a, Cell b) {
         Cell k = a.compareTo(b) <= 0 ? a : b;
         Cell other = k.equals(a) ? b : a;
-        Container half = containers.remove(other);
+        Container half = lose(other);
         singles.remove(other);
         rehome(other, k);
         mate(k, other);
         boolean keptSingle = singles.remove(k);
         if (half == null && !keptSingle) return;
         Container kept = containers.get(k);
-        containers.put(k, both(k, kept, half));
+        keep(k, both(k, kept, half));
     }
 
     /**
@@ -239,13 +245,13 @@ public final class CrewStock {
         halves.remove(m);
         boolean kStands = BoxSlots.of(world.state(k)) == BoxSlots.SINGLE;
         if (!kStands && BoxSlots.of(world.state(m)) == BoxSlots.SINGLE) rehome(k, m);
-        Container was = containers.remove(k);
+        Container was = lose(k);
         singles.remove(k);
         if (was == null) return true;
         boolean empty = was.known() && was.contents().isEmpty();
         for (Cell half : List.of(k, m)) {
             if (BoxSlots.of(world.state(half)) != BoxSlots.SINGLE) continue;
-            containers.put(half, empty
+            keep(half, empty
                 ? new Container(half, Map.of(), was.seenTick(), was.seenBy())
                 : new Container(half, Map.of(), -1, null));
             if (empty) singles.add(half);
@@ -261,8 +267,18 @@ public final class CrewStock {
         return new Container(k, Collections.unmodifiableMap(sum), older.seenTick(), older.seenBy());
     }
 
+    private void keep(Cell k, Container c) {
+        if (containers.put(k, c) == null) cells++;
+    }
+
+    private Container lose(Cell k) {
+        Container was = containers.remove(k);
+        if (was != null) cells++;
+        return was;
+    }
+
     private void drop(Cell c) {
-        containers.remove(c);
+        lose(c);
         singles.remove(c);
         Cell mate = halves.remove(c);
         if (mate != null) halves.remove(mate);

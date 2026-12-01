@@ -109,6 +109,22 @@ class BuildCrewTest {
     }
 
     @Test
+    void aChestLearnedInTheMiddleOfATickIsKeptStandingAtOnce() {
+        BuildJob job = start(BuildJobTest.body("a", new Cell(1, 65, 2), PLANKS, 4));
+        step();
+        Cell elsewhere = new Cell(-10, 65, 12);
+        assertFalse(job.owns(elsewhere), "this tick's containers are read");
+        Cell learned = new Cell(12, 65, -10);
+        seen(learned, 3);
+        assertTrue(job.owns(learned), "learned after that read, and no tick since");
+        assertTrue(job.protectedCells().contains(learned));
+        Cell told = new Cell(-8, 65, 12);
+        world.set(told, CHEST);
+        rig.ledger.addContainer(told);
+        assertTrue(job.owns(told), "one the job is told of mid-tick as well");
+    }
+
+    @Test
     void bothHalvesOfADoubleChestAreKeptStanding() {
         Cell left = new Cell(12, 65, 12), right = new Cell(13, 65, 12); // a north-facing left half joins to its east
         world.set(left, "minecraft:chest[facing=north,type=left,waterlogged=false]");

@@ -281,6 +281,27 @@ class CrewStockTest {
     }
 
     @Test
+    void theCellsVersionMovesWhenAContainerComesOrGoesAndNotWhenOneIsSeenAgain() {
+        long v = stock.cellsVersion();
+        stock.addContainer(A);
+        assertTrue(stock.cellsVersion() > v);
+        v = stock.cellsVersion();
+        stock.addContainer(A);
+        stock.observe(A, map(PLANKS, 3), 1, "ann");
+        stock.observe(A, map(PLANKS, 2), 2, "bob");
+        assertEquals(v, stock.cellsVersion(), "a look at a known container changes no cell");
+        stock.observe(B, map(LOG, 1), 3, "ann");
+        assertTrue(stock.cellsVersion() > v);
+        v = stock.cellsVersion();
+        world.set(A, "minecraft:air");
+        stock.containers();
+        assertTrue(stock.cellsVersion() > v, "one found broken is gone");
+        v = stock.cellsVersion();
+        stock.forget(B);
+        assertTrue(stock.cellsVersion() > v);
+    }
+
+    @Test
     void aReservationFollowsTheContainersRecordWhenChestsJoin() {
         singles(world, L);
         stock.observe(R, map(LOG, 4), 2, "bob");

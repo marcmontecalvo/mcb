@@ -50,6 +50,7 @@ public final class SupplyLedger {
     private final Map<String, Integer> shortfall = new LinkedHashMap<>();
     private final List<Consumer<Map<String, Integer>>> listeners = new ArrayList<>();
     private final Stations stations;
+    private long scopeChanges;
     private Predicate<Cell> scope = c -> true;
     private Predicate<Cell> protectedCells = c -> false;
     private Supplier<WalkRules> walkRules = () -> WalkRules.OPEN;
@@ -85,7 +86,15 @@ public final class SupplyLedger {
     /** A container the job was told of: in its scope whatever the scope says. */
     public void addContainer(Cell c) {
         stock.addContainer(c);
-        told.add(stock.key(c));
+        if (told.add(stock.key(c))) scopeChanges++;
+    }
+
+    /**
+     * Changes whenever the set of containers {@link #containers()} may return changes its cells: one added to or
+     * removed from the crew's stock, one told of, or a new scope. A container seen again does not change it.
+     */
+    public long containersVersion() {
+        return stock.cellsVersion() + scopeChanges;
     }
 
     /** What {@code by} saw in the container: written to the crew's stock, in scope or not. */
@@ -103,6 +112,7 @@ public final class SupplyLedger {
      */
     public void scope(Predicate<Cell> inScope) {
         scope = Objects.requireNonNull(inScope);
+        scopeChanges++;
     }
 
     public boolean inScope(Cell c) {

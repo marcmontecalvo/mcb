@@ -82,6 +82,8 @@ final class Crew {
     private Set<Cell> guardedBoxes;
     /** A tick began since the containers were last read: the next ask reads them again, once. */
     private boolean boxesStale = true;
+    /** {@link SupplyLedger#containersVersion} when they were last read: a container learned since is read at once. */
+    private long boxesVersion = -1;
     private final Map<String, Walking> walking = new HashMap<>();
     private Map<String, Integer> workStock = Map.of();
     private int plans;
@@ -189,12 +191,14 @@ final class Crew {
 
     /**
      * Rebuilds both sets in place when the containers change: the site keeps the reserved set it was given.
-     * The containers are read at most once a tick (every cell a walk or the hub asks about would read them all).
+     * The containers are read at most once a tick (every cell a walk or the hub asks about would read them all),
+     * and at once when the crew learns of a new one, or loses one, in between.
      */
     private void refresh() {
-        if (reserved != null && !boxesStale) return;
+        if (reserved != null && !boxesStale && ctx.ledger().containersVersion() == boxesVersion) return;
         boxesStale = false;
         Set<Cell> boxes = ctx.ledger().containerCells();
+        boxesVersion = ctx.ledger().containersVersion(); // after the read: settling it may drop a broken one
         if (reserved != null && boxes.equals(guardedBoxes)) return;
         guardedBoxes = boxes;
         guarded = new TreeSet<>(options.protectedCells());

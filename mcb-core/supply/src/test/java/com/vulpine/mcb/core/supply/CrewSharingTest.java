@@ -149,6 +149,23 @@ class CrewSharingTest {
     }
 
     @Test
+    void theContainersVersionMovesWithTheCellsTheJobMayReadOnly() {
+        long v = one.containersVersion();
+        one.observe(A, map(PLANKS, 3), 1, "ann");
+        assertTrue(one.containersVersion() > v, "the crew learned of a chest");
+        v = one.containersVersion();
+        one.observe(A, map(PLANKS, 1), 2, "ann");
+        assertEquals(v, one.containersVersion());
+        one.addContainer(FAR);
+        assertTrue(one.containersVersion() > v);
+        v = one.containersVersion();
+        one.addContainer(FAR);
+        assertEquals(v, one.containersVersion(), "told of it twice");
+        one.scope(c -> false);
+        assertTrue(one.containersVersion() > v, "a new scope");
+    }
+
+    @Test
     void aContainerTheJobWasToldOfIsAlwaysInScope() {
         one.scope(c -> false);
         one.addContainer(FAR);

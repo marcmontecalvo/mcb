@@ -8,7 +8,7 @@ What a crew of bodies knows of its chests outlives any one job (docs/CREW_MEMORY
 - `CrewStock(WorldView)`: one crew's containers in one dimension. `addContainer`, `observe(cell, contents, tick, by)`,
   `forget`, `container`, `containers()` -> `Container(cell, contents, seenTick, seenBy)` (`seenTick` -1 = never seen),
   `containers(Predicate<Cell> wanted)` (those whose kept cell `wanted` accepts; only records at or beside an accepted
-  cell are read in the world), `slots`, `stored`, `available(cell, item, forBody, tick)`, reservations (`RESERVE_TTL` 600: `reserve`, `renew`,
+  cell are read in the world), `cellsVersion()` (moves when a container is added or removed), `slots`, `stored`, `available(cell, item, forBody, tick)`, reservations (`RESERVE_TTL` 600: `reserve`, `renew`,
   `release`, `releaseAll`, `reservations(tick)`). A double chest is one container keyed by `key(cell)`, its smaller
   half; either half's cell finds it. A cell whose live block is no longer a chest/barrel/shulker box is forgotten on read.
   A reservation follows its container's record: when chests join, or the half a reservation was made at breaks, it
@@ -34,7 +34,9 @@ every job of the crew; the ledger is the job's view of it.
   (which of the crew's other containers this job reads, asked of the kept cell; default all), `inScope(cell)`,
   `container(cell)`, `containers()` (in scope only), `containerCells()` (both halves of each: what the job's work
   must leave standing), `doubt(cell)` (this job treats it as unopened until any body looks again),
-  `stored()`, `available(cell, item, forBody, tick)` = known minus other bodies' reservations.
+  `stored()`, `containersVersion()` (moves when a container is added to or removed from the crew's stock, one is
+  told of, or the scope is set; not on a look at a known one: lets a reader keep what it derived, as build's guarded
+  cells are, and learn a new chest at once), `available(cell, item, forBody, tick)` = known minus other bodies' reservations.
 - Bodies: `track(body)`, `untrack(id)`, `bodies()`, `carried(id)` (live `Body.inventory()`, never remembered).
 - Reservations (in the crew's stock, renewed by the running fetch): `reserve(body, cell, items, tick)`,
   `renew(body, tick)`, `release(body, cell)`, `releaseAll(body)`, `reservations(tick)`. Fetch does this for you.
