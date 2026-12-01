@@ -43,19 +43,17 @@ is in `mcb-core/building/API.md`; the simulator it is benched on, in `docs/migra
   per run; details+cleanup must end `done`. New `HardCellsTest.whatTheStructureIsShortOfHoldsUpNoDetail`.
 
 ## Left, in order
-1. **Red: `BuildBenchTest.detailsFromStructureDoneWithThreeBodies`** (three bodies, one slab short). It hits the 180 s
-   wall limit at tick 607 with 1,147 of 1,227 cells (commit message; `MAX_TICKS` is 120,000, so it reads as a hang).
-   Not an endless loop: `runtime/bench/hang.txt` (gitignored, 14 stacks 10 s apart) has every stack in
-   `Worker.away` > `Scout.next` > `Scout.spot` > `ReachWork.spots`. Reported: ticks 399 -> 571 in 130 s; body b0 fails
-   a walk `unreachable` about once a tick (60 -> 212), picks a new stand each time, places nothing; b1, b2 keep one walk.
-   Guess, unproven: the flood calls the stands walkable and the route planner refuses each from b0's pose. Next: b0's
-   pose and nav reasons from tick 400; `crew.reach().ways(feet)` against the planner there; `wayOut.marooned`; whether
-   it predates `3aba69d`. A root cause to find, not a cap to add.
-2. Not run on `3aba69d`: coverage, full `mcb-core` and `mcb-body` builds. Reported: every other `:building` test passes
-   (294 run, 1 failed, 8 skipped).
+1. Done (`e0fb0a4`): `BuildBenchTest.detailsFromStructureDoneWithThreeBodies` is green, 21 s. A body on a hanging
+   scaffold's bottom plate stood in a cell `StartNode` did not count as footing, so every plan from there died at its
+   start. `StartNode` now starts it from the plate; `RouteGeometry` cannot say whether a scaffold has its plate, so it
+   infers one (a grounded scaffold with a solid block in its head cell would count as hanging). Fault was on `main` too.
+2. Done at `e0fb0a4`: `mcb-core check` and `mcb-body build` green. Coverage %: base 98.4, reach 97.7, nav 96.4,
+   supply 98.7, sim 92.9, building 98.6, gather 96.1, trees 99.2; route 61.6 (exempt from the gate by design).
+   Found on the way, not fixed: `boxedIn` is false when a plan dies at 0 expansions and building never reads it;
+   `Worker.settle` blames the (cell, stand) pair for any failed walk; `BuildBenchTest` prints no ticks or failed walks.
 3. Live: none of this branch has run on a server. `job_start kind=build` end to end, then replace `scripts/run-build.py`.
-4. Scaling, after item 1 (reported): structure, 3 bodies take 56% of one; walking dominates. Details, 3 bodies (3,540)
-   slower than 2 (2,564); floods 1,588 against 117, ways 10,745 against 472. May share item 1's cause (guess).
+4. Scaling (reported): structure, 3 bodies take 56% of one; walking dominates. Details, 3 bodies (3,540)
+   slower than 2 (2,564); floods 1,588 against 117, ways 10,745 against 472.
 5. Structure zones with stands and towers set early.
 6. SimHuman scenarios: correct blocks ahead, wrong blocks, broken finished blocks, person in doorway, emptied chest.
 7. List the Python build modules now unused (the companion's `build` still uses them; do not delete).
@@ -86,7 +84,7 @@ run only with `MCB_BUILD_BENCH` set: measurements that write CSV, not gates.
 
 ## Commands that work (PowerShell, worktree root)
 `$env:JAVA_HOME='D:\mcb\runtime\toolchains\jdk\jdk-25.0.4.1+1'; $env:GRADLE_USER_HOME='D:\mcb\runtime\gradle-cache'; & .\mcb-core\gradlew.bat -p mcb-core :building:test --rerun --offline --console=plain --tests "*X"`
-Patterns: `*BuildBenchTest.detailsFromStructureDoneWithThreeBodies` (red), `*HardCellsTest`, `*LiveNoStandTest`,
+Patterns: `*BuildBenchTest.detailsFromStructureDoneWithThreeBodies`, `*HardCellsTest`, `*LiveNoStandTest`,
 `*BuildBenchTest.structureFromSiteReady`, `*BuildBenchTest.detailsAndCleanupWithTheMissingSlab`.
 Run full `:building:test` in the background. Failure text: `mcb-core/building/build/test-results/test/TEST-*.xml`.
 `mcb-body` needs `fabric-carpet-26.3+v260915.jar` in `runtime/downloads`.
