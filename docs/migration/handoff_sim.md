@@ -20,7 +20,6 @@ world close enough to live that a multi-bot house build proven in sim works live
   in sim; `SimBody.setFeet` public. Deleted: `BasicRules`, `PathFinder`, `Walk` (+ their tests).
 - base: pack adds `drops.json`, `mobs.json`, `foods.json`; `Action.moved()` + `ActionHandle.transfer(...)` for partial
   container moves; `ScriptedBody` settles by itself. building tests: mechanical import/fixture edits only.
-
 ## Checks at bbc3333
 - PASS: `:sim:test` 245, `:base:test` 196, `:route:test` 33, `:reach:test` 193 (also `:sim:check` incl. JaCoCo).
 - `:building`, one class each: PASS WayOutTest, BuildJobTest, SiteTasksTest, CellItemsTogetherTest, PhaseAccountTest,
