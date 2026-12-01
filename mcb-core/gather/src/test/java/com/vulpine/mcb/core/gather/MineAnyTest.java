@@ -3,6 +3,7 @@ package com.vulpine.mcb.core.gather;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.body.ScriptedBody;
+import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.job.JobRequest;
 import com.vulpine.mcb.core.reach.ReachFixtures;
@@ -193,5 +194,40 @@ class MineAnyTest {
         assertEquals(42, broken.size(), broken.toString());
         assertEquals(42, new HashSet<>(broken).size());
         bodies.forEach(b -> assertEquals(0, rig.metrics(b.id()).get("stalls")));
+    }
+
+    private void startKeeping(Cell kept) {
+        rig.hub.register(GatherJob.KIND, GatherJob.factory(rig.pack, ReachFixtures::world));
+        rig.hub.start(new JobRequest("g", GatherJob.KIND, Map.of("want", Map.of(SAND, 1), "starter_tools", false,
+            "explore_cap", 0, "protected_cells", List.of(List.of(kept.x(), kept.y(), kept.z())))), rig, List.of(body));
+    }
+
+    @Test
+    void protectedCellsAreNeitherTakenNorCutThrough() {
+        rig.put(2, 64, 0, SAND).put(7, 64, 0, SAND);
+        startKeeping(new Cell(2, 64, 0));
+        rig.tick();
+        assertEquals(Set.of(new Cell(7, 64, 0)), walk().targets());
+        assertTrue(((WalkRules) body.calls().getLast().args().get(1)).protectedCells().contains(new Cell(2, 64, 0)));
+    }
+
+    @Test
+    void aProtectedCellIsThreeNumbers() {
+        rig.hub.register(GatherJob.KIND, GatherJob.factory(rig.pack, ReachFixtures::world));
+        assertThrows(IllegalArgumentException.class, () -> rig.hub.start(new JobRequest("bad", GatherJob.KIND,
+            Map.of("want", Map.of(SAND, 1), "protected_cells", List.of(List.of(1, 2)))), rig, List.of()));
+    }
+
+    @Test
+    void blocksOfAnotherRunningJobAreNotTaken() {
+        rig.put(2, 64, 0, SAND).put(7, 64, 0, SAND);
+        rig.hub.start(new OwningJob(Set.of(new Cell(2, 64, 0))), List.of());
+        start(1);
+        rig.tick();
+        assertEquals(Set.of(new Cell(7, 64, 0)), walk().targets());
+        rig.hub.cancel("build", "over");
+        body.last().done("");
+        rig.tick();
+        assertEquals(new Cell(2, 64, 0), breaking(), "free once that job is over");
     }
 }

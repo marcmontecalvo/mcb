@@ -3,16 +3,12 @@ package com.vulpine.mcb.core.gather;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.body.WalkRules;
-import com.vulpine.mcb.core.item.GamePack;
 import com.vulpine.mcb.core.job.ClaimKey;
-import com.vulpine.mcb.core.job.JobContext;
-import com.vulpine.mcb.core.reach.ReachWorld;
 import com.vulpine.mcb.core.reach.Spots;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.Comparator;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Supplier;
 
 /**
  * Mines blocks until the step's items are held: everything that can be worked from where the body stands,
@@ -25,11 +21,9 @@ final class MineBlocks extends WorkTask {
     private static final int STAND_REACH = 8;
     /** A walk that ends like this has looked at every place to work its targets from. */
     private static final Set<String> NO_WAY = Set.of("unreachable", "no_spot");
-    private final JobContext context;
+    private final GatherJob job;
     private final ToolPolicy tools;
     private final GatherStep.Gather step;
-    private final Supplier<ReachWorld> reach;
-    private final WalkTurn walks;
     private final WalkRules rules;
     private final MineTargets targets;
     private final int targetCount;
@@ -41,16 +35,13 @@ final class MineBlocks extends WorkTask {
     private Phase phase = Phase.CHOOSE;
     private CollectDrops drops;
 
-    MineBlocks(GatherOps ops, JobContext context, GamePack pack, GatherStep.Gather step, Supplier<ReachWorld> reach,
-               WalkTurn walks, WalkRules rules, Cell home, int radius, boolean local) {
+    MineBlocks(GatherOps ops, GatherJob job, GatherStep.Gather step, WalkRules rules) {
         super(ops);
-        this.context = context;
-        this.tools = new ToolPolicy(pack);
+        this.job = job;
+        this.tools = new ToolPolicy(job.pack);
         this.step = step;
-        this.reach = reach;
-        this.walks = walks;
         this.rules = rules;
-        this.targets = new MineTargets(ops, context, pack, step.sources(), home, radius, local);
+        this.targets = new MineTargets(ops, job, step.sources());
         this.targetCount = held() + step.itemCount();
     }
 
@@ -79,7 +70,7 @@ final class MineBlocks extends WorkTask {
         if (result.ok()) {
             broken++;
             ops.mined++;
-            drops = new CollectDrops(ops, context.drops(), step.outputs(), target, tick, held() == before, rules);
+            drops = new CollectDrops(ops, job.context.drops(), step.outputs(), target, tick, held() == before, rules);
             return true;
         }
         if (result.reason().equals("missing_tool")) {
@@ -120,12 +111,12 @@ final class MineBlocks extends WorkTask {
         Pose pose = ops.body.pose();
         var near = targets.around(pose.cell(), STAND_REACH, tick);
         if (!pose.onGround() || near.isEmpty()) return Optional.empty();
-        return new Spots(reach.get()).served(pose, Goal.reachToBreakAny(Set.copyOf(near))).stream()
+        return new Spots(job.reach()).served(pose, Goal.reachToBreakAny(Set.copyOf(near))).stream()
             .min(Comparator.comparingLong(pose.cell()::distanceSquared).thenComparing(c -> c));
     }
 
     private void walk(long tick) {
-        if (!walks.take(tick)) {
+        if (!job.walks.take(tick)) {
             ops.waiting(tick, "planning_turn");
             return;
         }

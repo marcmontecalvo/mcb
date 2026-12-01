@@ -73,6 +73,7 @@ public final class GatherJob implements Job {
         }
         supply = new SupplyLedger(id, context.hub().claims(), context.world(), pack.items(), recipes, StationSpots.reach(this::reach));
         supply.walkRules(this::rules);
+        supply.protect(this::kept);
         furnaces = new FurnaceBook(id, context.hub().claims(), context.world(), pack);
         chest = new DeliveryChest(id, context, supply);
         if (request.container() != null) chest.set(request.container());
@@ -85,8 +86,13 @@ public final class GatherJob implements Job {
     Cell home() { return home; }
     long now() { return tick; }
 
+    /** Blocks no body of this job takes or builds on: those it was told to leave and those of another running job. */
+    boolean kept(Cell cell) {
+        return request.protectedCells().contains(cell) || context.hub().ownedByOther(id, cell);
+    }
+
     WalkRules rules() {
-        var protectedCells = new TreeSet<Cell>();
+        var protectedCells = new TreeSet<>(request.protectedCells());
         if (chest.chosen() != null) protectedCells.add(chest.chosen());
         supply.station(Station.CRAFTING_TABLE).ifPresent(protectedCells::add);
         protectedCells.addAll(furnaces.cells());

@@ -1,8 +1,6 @@
 package com.vulpine.mcb.core.gather;
 
-import com.vulpine.mcb.core.item.GamePack;
 import com.vulpine.mcb.core.job.ClaimKey;
-import com.vulpine.mcb.core.job.JobContext;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldScan;
@@ -30,11 +28,10 @@ final class MineTargets {
     static final int CANDIDATES = 8;
     private static final int LOCAL_RADIUS = 24;
     private final GatherOps ops;
-    private final JobContext context;
-    private final GamePack pack;
+    private final GatherJob job;
     private final Set<String> kinds;
-    private final Cell home;
     private final int radius;
+    /** It may not go exploring: only what is round its home. */
     private final boolean local;
     private final Map<Cell, String> known = new LinkedHashMap<>();
     private final Set<Cell> rejected = new HashSet<>();
@@ -44,14 +41,12 @@ final class MineTargets {
     private boolean truncated;
     private List<Cell> chosen = List.of();
 
-    MineTargets(GatherOps ops, JobContext context, GamePack pack, Collection<String> kinds, Cell home, int radius, boolean local) {
+    MineTargets(GatherOps ops, GatherJob job, Collection<String> kinds) {
         this.ops = ops;
-        this.context = context;
-        this.pack = pack;
+        this.job = job;
         this.kinds = Set.copyOf(kinds);
-        this.home = home;
-        this.radius = radius;
-        this.local = local;
+        this.radius = job.request.visionRadius();
+        this.local = job.request.exploreCap() == 0;
     }
 
     /** The blocks of the last {@code FOUND}, best first. */
@@ -98,16 +93,16 @@ final class MineTargets {
     /** The live block is still one this body may take from where it stands. */
     private boolean valid(Cell cell) {
         String kind = known.get(cell);
-        if (kind == null || rejected.contains(cell)) return false;
+        if (kind == null || rejected.contains(cell) || job.kept(cell)) return false;
         Cell here = ops.body.pose().cell();
-        var source = pack.sources().get(kind);
+        var source = job.pack.sources().get(kind);
         boolean underground = source != null && "underground".equals(source.where());
-        if (local && !Candidates.near(cell, home)) return false;
+        if (local && !Candidates.near(cell, job.home())) return false;
         if (underground ? !local && !Candidates.seenNear(cell, here, here.y(), radius) : cell.y() < here.y() - 12) return false;
-        String current = context.world().state(cell);
+        String current = job.context.world().state(cell);
         return current != null && BlockState.name(current).equals(kind)
-            && Candidates.sealed(context.world(), cell, !underground)
-            && Candidates.floored(context.world(), cell, here);
+            && Candidates.sealed(job.context.world(), cell, !underground)
+            && Candidates.floored(job.context.world(), cell, here);
     }
 
     /** Not again in this task: the body could not break it from where it can be reached. */
@@ -129,8 +124,8 @@ final class MineTargets {
 
     private void scan(Cell here, long tick) {
         scanned = tick;
-        centre = local ? home : here;
-        var found = context.scan().find(new WorldScan.Query(kinds, centre, local ? LOCAL_RADIUS : radius,
+        centre = local ? job.home() : here;
+        var found = job.context.scan().find(new WorldScan.Query(kinds, centre, local ? LOCAL_RADIUS : radius,
             local ? 6 : 48, local ? 12 : 48, limit));
         truncated = found.size() >= limit;
         known.clear();
