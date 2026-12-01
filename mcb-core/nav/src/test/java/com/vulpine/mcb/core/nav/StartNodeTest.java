@@ -1,6 +1,9 @@
 package com.vulpine.mcb.core.nav;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.body.RouteGeometry;
 import com.vulpine.mcb.body.RoutePlanner.Node;
@@ -86,6 +89,60 @@ class StartNodeTest {
     void insideAScaffoldingColumnTheStartIsTheFeetCell() {
         world.set(new Cell(1, 64, 1), "minecraft:scaffolding").set(new Cell(1, 65, 1), "minecraft:scaffolding");
         assertEquals(new Node(1, 64, 1), start(1.5, 64.125, 1.5));
+    }
+
+    /** A scaffold with its bottom plate (2/16 up) and air under it. */
+    private static final String HANGING = "minecraft:scaffolding[bottom=true,distance=1,waterlogged=false]";
+
+    private void hangAt(int x, int y, int z) {
+        world.set(new Cell(x, y, z), HANGING).set(new Cell(x, y - 1, z), "minecraft:air");
+    }
+
+    @Test
+    void onAHangingPlateBesideTheCentreColumnTheStartIsThePlatesColumn() {
+        // The bench pose (-16.4999, 70.125, 69.106): centre over a floor 1/8 below the feet, the hitbox
+        // 0.194 into a hanging scaffold's column. Planning from the centre at 70.125 was refused, 0 expanded.
+        hangAt(1, 64, 0);
+        assertEquals(new Node(1, 64, 0), start(1.5001, 64.125, 1.106));
+    }
+
+    @Test
+    void onAHangingPlateInTheOwnColumnTheStartIsThatColumn() {
+        hangAt(1, 64, 1);
+        assertEquals(new Node(1, 64, 1), start(1.5, 64.125, 1.5));
+    }
+
+    @Test
+    void touchingTwoHangingPlatesTheNearestColumnWins() {
+        hangAt(1, 64, 0);
+        hangAt(0, 64, 1);
+        // Hitbox x 0.8..1.4, z 0.95..1.55: column (0,1) is 0.65 from the feet, column (1,0) 0.85.
+        assertEquals(new Node(0, 64, 1), start(1.1, 64.125, 1.25));
+    }
+
+    @Test
+    void nearAHangingScaffoldWithoutTouchingItsColumnTheStartIsAsBefore() {
+        hangAt(1, 64, 0);
+        assertEquals(new Node(1, 64.125, 1), start(1.5, 64.125, 1.4));
+    }
+
+    @Test
+    void aScaffoldStandingOnTheGroundHasNoPlateToStartFrom() {
+        world.set(new Cell(1, 64, 0), "minecraft:scaffolding[bottom=false,distance=0,waterlogged=false]");
+        assertEquals(new Node(1, 64.125, 1), start(1.5, 64.125, 1.106));
+    }
+
+    @Test
+    void aBodyOnAHangingPlateGetsAPlanAndNotUnreachable() {
+        NavRig rig = NavRig.scripted().floor(-4, 10, -4, 4, 64);
+        rig.block(0, 64, -1, HANGING).block(0, 63, -1, "minecraft:air");
+        rig.body.at(0.5001, 64.125, 0.106);
+        GoToAction walk = rig.goTo(NavRig.standOn(6, 64, 0));
+        for (int i = 0; i < 5 && rig.count("plan_finished") == 0; i++) rig.tick();
+        var finished = rig.named("plan_finished");
+        assertFalse(finished.isEmpty(), "no plan finished: " + walk.detail());
+        assertNotEquals("unreachable", finished.get(0).fields().get("status"), finished.toString());
+        assertTrue((int) finished.get(0).fields().get("expanded") > 0, finished.toString());
     }
 
     @Test
