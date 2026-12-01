@@ -132,6 +132,86 @@ class CrewStockTest {
         assertTrue(stock.containers().isEmpty());
     }
 
+    /** Two single chests at {@code west} and {@code west}+1 east: they join when the world says so. */
+    private static void singles(MemoryWorld w, Cell west) {
+        w.set(west, "minecraft:chest[facing=north,type=single]").set(west.offset(1, 0, 0), "minecraft:chest[facing=north,type=single]");
+    }
+
+    private static void join(MemoryWorld w, Cell west) {
+        w.set(west, "minecraft:chest[facing=north,type=left]").set(west.offset(1, 0, 0), "minecraft:chest[facing=north,type=right]");
+    }
+
+    @Test
+    void twoSeenChestsJoinedLaterAreOneContainerOfBoth() {
+        singles(world, L);
+        stock.observe(L, map(PLANKS, 3), 5, "ann");
+        stock.observe(R, map(PLANKS, 1, LOG, 4), 2, "bob");
+        stock.reserve("cid", R, map(LOG, 3), 6);
+        assertEquals(2, stock.containers().size(), "two single chests are two containers");
+        join(world, L);
+
+        Container both = stock.container(R).orElseThrow();
+        assertEquals(L, both.cell());
+        assertEquals(map(LOG, 4, PLANKS, 4), both.contents());
+        assertEquals(2, both.seenTick(), "as old as the older look");
+        assertEquals("bob", both.seenBy());
+        assertEquals(List.of(both), stock.containers());
+        assertEquals(1, stock.available(L, LOG, "ann", 6), "a reservation made at the swallowed half still holds");
+        assertEquals(3, stock.reservedAt(R, LOG, "ann", 6));
+        stock.release("cid", L);
+        assertTrue(stock.reservations(6).isEmpty());
+
+        // The whole-map read merges as well, without a one-container read first.
+        var other = new CrewStock(world);
+        singles(world, L);
+        other.observe(L, map(PLANKS, 3), 5, "ann");
+        other.observe(R, map(PLANKS, 1), 7, "bob");
+        join(world, L);
+        assertEquals(List.of(new Container(L, map(PLANKS, 4), 5, "ann")), other.containers());
+        assertEquals(map(PLANKS, 4), other.stored());
+    }
+
+    @Test
+    void aSeenChestJoinedToOneNeverSeenIsUnopenedAndALookReplacesBothHalves() {
+        // Seen at the half that is not the key, then joined.
+        singles(world, L);
+        stock.observe(R, map(LOG, 4), 2, "bob");
+        join(world, L);
+        assertEquals(List.of(new Container(L, Map.of(), -1, null)), stock.containers());
+        assertFalse(stock.container(R).orElseThrow().known());
+
+        // Seen at the key half, then joined: the key alone does not stand for the double.
+        var keyed = new CrewStock(world);
+        singles(world, L);
+        keyed.observe(L, map(PLANKS, 3), 2, "ann");
+        join(world, L);
+        assertFalse(keyed.container(L).orElseThrow().known(), "half the double was never opened");
+        assertEquals(1, keyed.containers().size());
+
+        // A look at the joined chest replaces what either half said, before anything settled them.
+        var looked = new CrewStock(world);
+        singles(world, L);
+        looked.observe(R, map(LOG, 4), 2, "bob");
+        join(world, L);
+        looked.observe(L, map(PLANKS, 9), 8, "ann");
+        assertEquals(List.of(new Container(L, map(PLANKS, 9), 8, "ann")), looked.containers());
+
+        // A double seen whole stays known.
+        var whole = new CrewStock(world);
+        whole.observe(R, map(PLANKS, 9), 8, "ann");
+        assertTrue(whole.container(L).orElseThrow().known());
+        assertEquals(List.of(new Container(L, map(PLANKS, 9), 8, "ann")), whole.containers());
+    }
+
+    @Test
+    void forgettingADoubleDropsWhatEitherHalfSaid() {
+        singles(world, L);
+        stock.observe(R, map(LOG, 4), 2, "bob");
+        join(world, L);
+        stock.forget(L);
+        assertTrue(stock.containers().isEmpty());
+    }
+
     @Test
     void slotsAreTheBlocksOwnOrASingleChestsWhenUnseen() {
         assertEquals(27, stock.slots(A));
