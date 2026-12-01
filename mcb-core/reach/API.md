@@ -42,6 +42,16 @@ cell holding a non-replaceable block is `occupied`: break it first (purpose BREA
 | `Spots` | `find(SpotRequest)` -> ranked `List<Spot>`; `arrived(Pose, Goal.Reach, supports)` -> `Verdict`; `refusals(SpotRequest)` -> reason -> count of candidate cells (why `find` is empty: log it with `no_spot`; `nothing_to_break` everywhere = target already gone) | done |
 | | `flood(from, maxDrop)` -> the `WalkFlood` the ranking used (the route to a spot: `.route(spot.stand())`) | done |
 | `WalkFlood` | `from(world, from, maxDrop, limit)`, `LIMIT=2500`; `costs()` (cell order), `cost(cell)` (-1 = not reached), `route(cell)` (feet cells, start and end included; null = not reached), `limited()` (the limit stopped it: an unreached cell may still be walkable) | done |
+| | `stands(goal, occupied, cuts)` -> `SortedMap<Cell, Stand>`: every stand of a `Goal.Reach` / `ReachAny`; `served(Pose, goal)` -> the targets the body can work from where it is; `refusals(goal, occupied)` over all targets | done |
+| `Stand(targets, cost, carved)` | the targets a stand serves, the extra ticks a walk ending there costs (`AWKWARD` 20 for a place that works from the exact centre only), whether the walk must dig it out | done |
+
+**Carved stands** (BREAK and USE, only with a `CutRule` from route: the planner's own rule for
+digging, protection and flooding). The body's two cells are each open or cuttable, the floor is
+there, and the target is in sight with those two cells open. Nothing else is ever opened, so the
+step into the stand makes every cut, the extra cost is 0 and arrival needs no edits of its own.
+Offered beside a target (it touches the feet or head cell); one that sees the target across open
+space only for a target with no other stand. Targets must be protected in the cut rule: a
+carved stand then never digs a target away. 64 targets: about 30 ms.
 
 Never offered: unstandable cells (RouteGeometry.standable or a scaffolding tower top), the
 target and the cell under it, `goal.avoid()`, `occupied`. Ranking: walkable first, clean feet,

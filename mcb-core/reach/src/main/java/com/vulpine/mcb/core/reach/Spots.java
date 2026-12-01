@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.reach;
 
+import com.vulpine.mcb.body.CutRule;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.world.Cell;
@@ -8,6 +9,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.SortedMap;
+import java.util.SortedSet;
+import java.util.TreeMap;
+import java.util.TreeSet;
 
 /** Standing spots for a {@link Goal.Reach}, and the arrival test. */
 public final class Spots {
@@ -17,6 +22,7 @@ public final class Spots {
     public static final double SOUND_OFFSET = 0.15;
 
     private final ReachWorld world;
+    private final double reach;
     private final ReachCheck check;
     private final SpotSearch search;
     /** Walk floods by (from, maxDrop): a batch asks about the same body many times in one decision. */
@@ -29,6 +35,7 @@ public final class Spots {
     /** A different reach (creative 5.0, a test's short arm); the body's own is {@link ReachCheck#REACH}. */
     public Spots(ReachWorld world, double reach) {
         this.world = world;
+        this.reach = reach;
         this.check = new ReachCheck(world, reach);
         this.search = new SpotSearch(world, check);
     }
@@ -62,6 +69,38 @@ public final class Spots {
      */
     public Map<String, Integer> refusals(SpotRequest request) {
         return search.refusals(request);
+    }
+
+    /**
+     * Every stand of a reach goal, with the targets each serves, never a cell in {@code occupied}.
+     *
+     * @param cuts what a walk may dig: also offers the stands it could dig out (see {@link StandSearch}); null for none
+     */
+    public SortedMap<Cell, Stand> stands(Goal goal, Set<Cell> occupied, CutRule cuts) {
+        return new StandSearch(world, reach, occupied, cuts).run(goal);
+    }
+
+    /** {@link #refusals(SpotRequest)} of all the goal's targets together. */
+    public Map<String, Integer> refusals(Goal goal, Set<Cell> occupied) {
+        Map<String, Integer> why = new TreeMap<>();
+        for (Goal.Reach one : parts(goal)) {
+            refusals(SpotRequest.of(one, one.target()).occupied(occupied)).forEach((reason, n) -> why.merge(reason, n, Integer::sum));
+        }
+        return why;
+    }
+
+    /** The goal's targets the body can work from where it is now. */
+    public SortedSet<Cell> served(Pose body, Goal goal) {
+        SortedSet<Cell> out = new TreeSet<>();
+        for (Goal.Reach one : parts(goal)) if (arrived(body, one, Set.of()).ok()) out.add(one.target());
+        return out;
+    }
+
+    /** One goal per target. */
+    static List<Goal.Reach> parts(Goal goal) {
+        if (goal instanceof Goal.Reach r) return List.of(r);
+        if (goal instanceof Goal.ReachAny any) return any.targets().stream().map(any::reach).toList();
+        throw new IllegalArgumentException("not a reach goal: " + goal);
     }
 
     /** Can the body do the goal from where it is now: real eye, not crowding a place target, not standing in an avoided cell. */

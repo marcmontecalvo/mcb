@@ -17,6 +17,7 @@ public final class ReachCheck {
 
     private final ReachWorld world;
     private final double reach;
+    private final boolean anyPoint;
 
     public ReachCheck(ReachWorld world) {
         this(world, REACH);
@@ -24,8 +25,14 @@ public final class ReachCheck {
 
     /** A different reach (creative 5.0, a test's short arm); the body's own is {@link #REACH}. */
     public ReachCheck(ReachWorld world, double reach) {
+        this(world, reach, false);
+    }
+
+    /** @param anyPoint the first visible point of a block will do, not the nearest: for searches that ask only whether there is one */
+    ReachCheck(ReachWorld world, double reach, boolean anyPoint) {
         this.world = world;
         this.reach = reach;
+        this.anyPoint = anyPoint;
     }
 
     /** The real eye of a body at {@code pose}. */
@@ -86,6 +93,7 @@ public final class ReachCheck {
                 double d = eye.distance(hit.point());
                 if (d > reach || d >= bestDistance) continue;
                 best = hit.point();
+                if (anyPoint) return Verdict.hitAt(best);
                 bestDistance = d;
             }
         }
@@ -101,7 +109,7 @@ public final class ReachCheck {
 
     /** The goal's purpose from this eye (no crowding or avoid check: see {@link Spots#arrived}). */
     public Verdict check(Vec eye, Goal.Reach goal, Set<Cell> sources) {
-        if (goal.distance() < reach) return new ReachCheck(world, goal.distance()).check(eye, goal, sources);
+        if (goal.distance() < reach) return new ReachCheck(world, goal.distance(), anyPoint).check(eye, goal, sources);
         return switch (goal.purpose()) {
             case BREAK -> breakFrom(eye, goal.target());
             case USE -> useFrom(eye, goal.target());
