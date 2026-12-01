@@ -3,6 +3,7 @@ package com.vulpine.mcb.core.supply;
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.crew.CrewStock;
 import com.vulpine.mcb.core.item.Recipe;
 import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.job.Task;
@@ -143,8 +144,8 @@ final class StationPlacement implements Task {
     /** The nearest known container (stations go by the supply chests), else where the body stands. */
     private Cell center() {
         return ledger.containers().stream()
-            .min(Comparator.comparingDouble((SupplyLedger.Container c) -> body.pose().distanceTo(c.cell()))
-                .thenComparing(SupplyLedger.Container::cell))
-            .map(SupplyLedger.Container::cell).orElse(body.pose().cell());
+            .min(Comparator.comparingDouble((CrewStock.Container c) -> body.pose().distanceTo(c.cell()))
+                .thenComparing(CrewStock.Container::cell))
+            .map(CrewStock.Container::cell).orElse(body.pose().cell());
     }
 }

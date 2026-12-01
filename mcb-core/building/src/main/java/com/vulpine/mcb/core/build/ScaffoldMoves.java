@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.build;
 
 import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.build.rules.Zones;
+import com.vulpine.mcb.core.crew.CrewStock;
 import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.supply.SupplyLedger;
 import com.vulpine.mcb.core.supply.SupplyRules;
@@ -79,7 +80,7 @@ final class ScaffoldMoves {
         int total = Math.max(need, Math.min(topped, part));
         Map<String, Integer> want = ledger.share(self, Map.of(ScaffoldPlans.ITEM, total), tick);
         int missing = want.getOrDefault(ScaffoldPlans.ITEM, 0) - held;
-        boolean allSeen = ledger.containers().stream().allMatch(SupplyLedger.Container::known);
+        boolean allSeen = ledger.containers().stream().allMatch(CrewStock.Container::known);
         if (allSeen && stored.getOrDefault(ScaffoldPlans.ITEM, 0) + held < need) {
             crew.scaffolding.drop(self);
             crew.deferrals.noStance(p.target(), tick);

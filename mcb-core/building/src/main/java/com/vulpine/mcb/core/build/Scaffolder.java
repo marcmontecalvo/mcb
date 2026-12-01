@@ -5,6 +5,7 @@ import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.rules.Zones;
 import com.vulpine.mcb.core.build.scaffold.ScaffoldGame;
 import com.vulpine.mcb.core.build.scaffold.Towers;
+import com.vulpine.mcb.core.crew.CrewStock;
 import com.vulpine.mcb.core.item.BlockFacts;
 import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.supply.SupplyLedger;
@@ -147,7 +148,7 @@ final class Scaffolder {
         SupplyLedger ledger = crew.ledger();
         int have = inv.count(ScaffoldPlans.ITEM);
         if (have >= n) return true;
-        boolean allSeen = ledger.containers().stream().allMatch(SupplyLedger.Container::known);
+        boolean allSeen = ledger.containers().stream().allMatch(CrewStock.Container::known);
         return !allSeen || have + ledger.stored().getOrDefault(ScaffoldPlans.ITEM, 0) >= n;
     }
 }

@@ -92,7 +92,7 @@ final class Rig {
     /** A chest the ledger has already seen, with its real contents at that moment. */
     Cell known(Cell cell, Object... kv) {
         chest(cell, kv);
-        ledger.observe(cell, contents(cell), 0);
+        ledger.observe(cell, contents(cell), 0, "earlier");
         return cell;
     }
 

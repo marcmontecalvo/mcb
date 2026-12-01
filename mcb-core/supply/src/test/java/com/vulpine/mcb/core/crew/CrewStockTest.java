@@ -1,0 +1,155 @@
+package com.vulpine.mcb.core.crew;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.vulpine.mcb.core.crew.CrewStock.Container;
+import com.vulpine.mcb.core.crew.CrewStock.Reservation;
+import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.MemoryWorld;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+class CrewStockTest {
+    private static final String PLANKS = "minecraft:oak_planks";
+    private static final String LOG = "minecraft:oak_log";
+    private static final Cell A = new Cell(0, 64, 0);
+    private static final Cell B = new Cell(5, 64, 0);
+    /** A double chest facing north: left half at L, right half east of it. */
+    private static final Cell L = new Cell(10, 64, 0);
+    private static final Cell R = new Cell(11, 64, 0);
+
+    private MemoryWorld world;
+    private CrewStock stock;
+
+    private static Map<String, Integer> map(Object... kv) {
+        Map<String, Integer> m = new LinkedHashMap<>();
+        for (int i = 0; i < kv.length; i += 2) m.put((String) kv[i], (Integer) kv[i + 1]);
+        return m;
+    }
+
+    @BeforeEach
+    void setUp() {
+        world = new MemoryWorld();
+        world.set(A, "minecraft:chest").set(B, "minecraft:barrel")
+            .set(L, "minecraft:chest[facing=north,type=left]").set(R, "minecraft:chest[facing=north,type=right]");
+        stock = new CrewStock(world);
+    }
+
+    @Test
+    void addContainerIsUnseenAndNeverOverwritesWhatWasSeen() {
+        stock.addContainer(A);
+        Container c = stock.container(A).orElseThrow();
+        assertFalse(c.known());
+        assertEquals(-1, c.seenTick());
+        assertNull(c.seenBy());
+        assertTrue(c.contents().isEmpty());
+        stock.observe(A, map(PLANKS, 3), 4, "bob");
+        stock.addContainer(A);
+        assertEquals(map(PLANKS, 3), stock.container(A).orElseThrow().contents());
+    }
+
+    @Test
+    void observeKeepsPositiveCountsAndWhoSawThem() {
+        stock.observe(A, map(PLANKS, 10, LOG, 0, "minecraft:coal", -1), 7, "ann");
+        Container c = stock.container(A).orElseThrow();
+        assertEquals(map(PLANKS, 10), c.contents());
+        assertEquals(7, c.seenTick());
+        assertEquals("ann", c.seenBy());
+        assertTrue(c.known());
+    }
+
+    @Test
+    void containersAreSortedStoredSumsAndForgetRemoves() {
+        stock.observe(B, map(PLANKS, 4, LOG, 1), 1, "a");
+        stock.observe(A, map(PLANKS, 6), 2, "b");
+        assertEquals(List.of(A, B), stock.containers().stream().map(Container::cell).toList());
+        assertEquals(map(LOG, 1, PLANKS, 10), stock.stored());
+        stock.forget(A);
+        assertTrue(stock.container(A).isEmpty());
+        assertEquals(0, stock.available(A, PLANKS, "x", 0));
+    }
+
+    @Test
+    void aBrokenContainerIsForgottenOnReadButAnUnloadedOneIsKept() {
+        stock.observe(A, map(PLANKS, 5), 1, "a");
+        stock.observe(B, map(PLANKS, 5), 1, "a");
+        world.set(A, "minecraft:air");
+        world.unload(B);
+        assertEquals(List.of(B), stock.containers().stream().map(Container::cell).toList());
+    }
+
+    @Test
+    void aDoubleChestIsOneContainerWhicheverHalfWasOpened() {
+        stock.observe(R, map(PLANKS, 40), 3, "ann");
+        assertEquals(L, stock.key(R));
+        assertEquals(L, stock.key(L));
+        assertEquals(L, stock.container(R).orElseThrow().cell());
+        assertEquals(L, stock.container(L).orElseThrow().cell());
+        assertEquals(1, stock.containers().size());
+        assertEquals(54, stock.slots(R));
+        stock.observe(L, map(PLANKS, 30), 4, "bob");
+        assertEquals(map(PLANKS, 30), stock.container(R).orElseThrow().contents());
+        stock.addContainer(R);
+        assertEquals(1, stock.containers().size());
+        stock.reserve("bob", R, map(PLANKS, 10), 5);
+        assertEquals(20, stock.available(L, PLANKS, "ann", 5));
+        stock.release("bob", L);
+        assertTrue(stock.reservations(5).isEmpty());
+        stock.forget(R);
+        assertTrue(stock.containers().isEmpty());
+    }
+
+    @Test
+    void slotsAreTheBlocksOwnOrASingleChestsWhenUnseen() {
+        assertEquals(27, stock.slots(A));
+        world.unload(A);
+        assertEquals(27, stock.slots(A));
+        assertEquals(27, new CrewStock(null).slots(A));
+    }
+
+    @Test
+    void withoutAWorldNothingIsPrunedOrJoined() {
+        var blind = new CrewStock(null);
+        blind.observe(R, map(LOG, 1), 1, "a");
+        assertEquals(R, blind.key(R));
+        assertEquals(R, blind.containers().getFirst().cell());
+        assertNull(blind.world());
+        assertEquals(world, stock.world());
+    }
+
+    @Test
+    void reservationsCutOthersAvailabilityUntilReleasedOrExpired() {
+        stock.observe(A, map(PLANKS, 20), 0, "x");
+        stock.reserve("bob", A, map(PLANKS, 15, LOG, 0), 10);
+        assertEquals(5, stock.available(A, PLANKS, "ann", 10));
+        assertEquals(20, stock.available(A, PLANKS, "bob", 10));
+        assertEquals(15, stock.reservedAt(A, PLANKS, "ann", 10));
+        assertEquals(15, stock.reserved(PLANKS, "bob"::equals, 10));
+        assertEquals(0, stock.reserved(PLANKS, "ann"::equals, 10));
+        assertEquals(List.of(new Reservation("bob", A, PLANKS, 15, 10 + CrewStock.RESERVE_TTL)), stock.reservations(10));
+        assertTrue(stock.reservations(10 + CrewStock.RESERVE_TTL).isEmpty());
+        stock.renew("bob", 500);
+        assertEquals(5, stock.available(A, PLANKS, "ann", 1000));
+        stock.reserve("bob", A, map(PLANKS, 2), 1000);
+        assertEquals(18, stock.available(A, PLANKS, "ann", 1000));
+        stock.reserve("ann", B, map(LOG, 1), 1000);
+        stock.releaseAll("bob");
+        assertEquals(List.of("ann"), stock.reservations(1000).stream().map(Reservation::body).toList());
+    }
+
+    @Test
+    void restoreLoadsAKnownContainerUnderItsKey() {
+        stock.restore(R, map(LOG, 2, PLANKS, 0), "ann");
+        Container c = stock.container(L).orElseThrow();
+        assertEquals(map(LOG, 2), c.contents());
+        assertEquals(0, c.seenTick());
+        assertTrue(c.known());
+        assertEquals("ann", c.seenBy());
+    }
+}

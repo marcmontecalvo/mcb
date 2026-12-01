@@ -127,7 +127,7 @@ final class ContainerRun {
             return null;
         }
         if (ok) {
-            ledger.observe(cell, done.items(), tick);
+            ledger.observe(cell, done.items(), tick, body.id());
             return end(Kind.OK, "", moved());
         }
         switch (done.reason()) {

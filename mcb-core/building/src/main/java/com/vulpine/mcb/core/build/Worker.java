@@ -121,7 +121,7 @@ final class Worker {
             }
             crew.claims().release(ClaimKey.container(surveyedChest), id);
             if (result == Task.Status.DONE) {
-                crew.ledger().observe(surveyedChest, survey.act().items(), tick);
+                crew.ledger().observe(surveyedChest, survey.act().items(), tick, id);
             } else {
                 stats.failure("survey_" + survey.reason());
                 crew.supplies.unreachable(id, tick);

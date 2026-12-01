@@ -64,6 +64,16 @@ class FetchTest {
     }
 
     @Test
+    void anAvoidedChestIsNoSourceEvenWhenNearest() {
+        rig.known(NEAR, PLANKS, 100);
+        rig.known(FAR, PLANKS, 100);
+        Fetch f = fetch(PLANKS, 64).avoid(List.of(NEAR)).withoutCrafting();
+        assertEquals(Status.DONE, clock.run(f));
+        assertEquals(List.of(at(ContainerOp.WITHDRAW, FAR)), bot.ops());
+        assertEquals(100, rig.count(NEAR, PLANKS));
+    }
+
+    @Test
     void walksWithReachToUseGoal() {
         rig.known(NEAR, PLANKS, 100);
         clock.run(fetch(PLANKS, 64));

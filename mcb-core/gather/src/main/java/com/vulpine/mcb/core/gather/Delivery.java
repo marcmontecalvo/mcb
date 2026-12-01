@@ -77,7 +77,7 @@ final class Delivery extends WorkTask {
             }
             case PEEK -> move(tick, result.action().items());
             case MOVE, VERIFY -> {
-                supply.observe(cell, result.action().items(), tick);
+                supply.observe(cell, result.action().items(), tick, ops.body.id());
                 if (moved.isEmpty()) fail("delivery_no_change");
                 else done();
             }
@@ -91,7 +91,7 @@ final class Delivery extends WorkTask {
     }
 
     private void move(long tick, Map<String, Integer> stock) {
-        supply.observe(cell, stock, tick);
+        supply.observe(cell, stock, tick, ops.body.id());
         before = ops.body.inventory().counts();
         var facts = supply.facts();
         boolean out = why == Why.FETCH_HELP;

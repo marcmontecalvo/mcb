@@ -3,6 +3,7 @@ package com.vulpine.mcb.core.supply;
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.crew.CrewStock;
 import com.vulpine.mcb.core.item.ItemIds;
 import com.vulpine.mcb.core.item.Recipe.Station;
 import com.vulpine.mcb.core.job.Task;
@@ -79,7 +80,7 @@ final class Crafting implements Task {
         Map<String, Integer> carried = ledger.carried(bodyId).counts();
         Map<String, Integer> pool = new TreeMap<>(carried);
         if (stock) {
-            for (SupplyLedger.Container c : ledger.containers()) {
+            for (CrewStock.Container c : ledger.containers()) {
                 for (String item : c.contents().keySet()) {
                     int n = ledger.available(c.cell(), item, bodyId, tick);
                     if (n > 0) pool.merge(item, n, Integer::sum);

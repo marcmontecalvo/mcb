@@ -97,7 +97,7 @@ class SupplySimTest {
     /** A chest in the world that the ledger has already seen, with its real contents. */
     private Cell knownChest(Cell cell, Map<String, Integer> contents) {
         world.putContainer(cell, CHEST, contents);
-        ledger.observe(cell, contents, 0);
+        ledger.observe(cell, contents, 0, "earlier");
         return cell;
     }
 

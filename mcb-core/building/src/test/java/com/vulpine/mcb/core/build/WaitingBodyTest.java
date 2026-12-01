@@ -91,7 +91,7 @@ class WaitingBodyTest {
         world.fill(Box.of(new Cell(-1, 64, -1), new Cell(2, 64, 1)), STONE);
         world.set(CHEST, "minecraft:chest");
         rig.ledger.addContainer(CHEST);
-        rig.ledger.observe(CHEST, Map.of(), 0);
+        rig.ledger.observe(CHEST, Map.of(), 0, "earlier");
         ScriptedBody real = new ScriptedBody("a").pose(Puppet.at(new Cell(1, 65, 0))).inventory(Puppet.items(PLANKS, 4));
         Refusing a = new Refusing(real, new java.util.ArrayList<>());
         BuildJob job = start(a);
@@ -113,7 +113,7 @@ class WaitingBodyTest {
         Cell far = new Cell(12, 65, 12);
         world.set(far, "minecraft:chest");
         rig.ledger.addContainer(far);
-        rig.ledger.observe(far, Map.of(PLANKS, 1), 0);
+        rig.ledger.observe(far, Map.of(PLANKS, 1), 0, "earlier");
         ScriptedBody a = new ScriptedBody("a").pose(Puppet.at(new Cell(-4, 65, 0))).inventory(Inventory.empty(36));
         start(a);
         step();
@@ -121,7 +121,7 @@ class WaitingBodyTest {
         a.last().fail("unreachable", "");
         for (int i = 0; i < 10; i++) step();
         assertEquals(1, calls(a, "goTo"), "nothing changed: it is not tried again and again");
-        rig.ledger.observe(far, Map.of(PLANKS, 2), tick); // another body got there
+        rig.ledger.observe(far, Map.of(PLANKS, 2), tick, "other"); // another body got there
         step();
         assertEquals(2, calls(a, "goTo"), a.calls().toString());
     }
@@ -132,12 +132,12 @@ class WaitingBodyTest {
         Cell far = new Cell(12, 65, 12);
         world.set(far, "minecraft:chest");
         rig.ledger.addContainer(far);
-        rig.ledger.observe(far, Map.of(), 0);
+        rig.ledger.observe(far, Map.of(), 0, "earlier");
         ScriptedBody a = new ScriptedBody("a").pose(Puppet.at(new Cell(-4, 65, 0))).inventory(Inventory.empty(36));
         start(a);
         for (int i = 0; i < 5; i++) step();
         assertEquals(0, calls(a, "goTo"), a.calls().toString());
-        rig.ledger.observe(far, Map.of(PLANKS, 2), tick);
+        rig.ledger.observe(far, Map.of(PLANKS, 2), tick, "other");
         step();
         assertEquals(1, calls(a, "goTo"), a.calls().toString());
     }

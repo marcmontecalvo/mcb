@@ -1,0 +1,150 @@
+package com.vulpine.mcb.core.supply;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.vulpine.mcb.core.body.Inventory;
+import com.vulpine.mcb.core.body.ScriptedBody;
+import com.vulpine.mcb.core.crew.CrewStock;
+import com.vulpine.mcb.core.item.ItemFacts;
+import com.vulpine.mcb.core.job.ClaimTable;
+import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.MemoryWorld;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+/** Two jobs of one crew on one {@link CrewStock}: what one learns or reserves the other knows at once. */
+class CrewSharingTest {
+    private static final String PLANKS = "minecraft:oak_planks";
+    private static final String LOG = "minecraft:oak_log";
+    private static final Cell A = new Cell(0, 64, 0);
+    private static final Cell B = new Cell(5, 64, 0);
+    private static final Cell FAR = new Cell(200, 64, 0);
+    private static final ItemFacts FACTS = ItemFacts.of(Map.of(), Map.of());
+
+    private MemoryWorld world;
+    private CrewStock stock;
+    private SupplyLedger one;
+    private SupplyLedger two;
+
+    private static Map<String, Integer> map(Object... kv) {
+        Map<String, Integer> m = new LinkedHashMap<>();
+        for (int i = 0; i < kv.length; i += 2) m.put((String) kv[i], (Integer) kv[i + 1]);
+        return m;
+    }
+
+    private static ScriptedBody body(String id, Object... kv) {
+        return new ScriptedBody(id).inventory(new Inventory(map(kv), 30));
+    }
+
+    private SupplyLedger ledger(String job) {
+        return new SupplyLedger(job, new ClaimTable(), stock, FACTS, new RecipeBook(), (c, f, t) -> Optional.empty());
+    }
+
+    @BeforeEach
+    void setUp() {
+        world = new MemoryWorld().set(A, "minecraft:chest").set(B, "minecraft:barrel").set(FAR, "minecraft:chest");
+        stock = new CrewStock(world);
+        one = ledger("one");
+        two = ledger("two");
+    }
+
+    @Test
+    void bothJobsShareTheStockAndItsWorld() {
+        assertSame(stock, one.stock());
+        assertSame(world, one.world());
+        assertSame(world, new SupplyLedger("j", new ClaimTable(), world, FACTS, new RecipeBook(),
+            (c, f, t) -> Optional.empty()).stock().world());
+    }
+
+    @Test
+    void aWithdrawalSeenByOneJobIsKnownToTheOtherAtOnce() {
+        one.observe(A, map(PLANKS, 64), 1, "ann");
+        assertEquals(64, two.available(A, PLANKS, "bob", 1));
+        one.observe(A, map(PLANKS, 10), 2, "ann");
+        assertEquals(10, two.available(A, PLANKS, "bob", 2));
+        assertEquals("ann", two.container(A).orElseThrow().seenBy());
+        two.forget(A);
+        assertTrue(one.container(A).isEmpty());
+    }
+
+    @Test
+    void aReservationOfOneJobIsSeenByTheOther() {
+        one.observe(A, map(PLANKS, 64), 1, "ann");
+        one.track(body("ann"));
+        one.reserve("ann", A, map(PLANKS, 60), 1);
+        assertEquals(4, two.available(A, PLANKS, "bob", 2));
+        assertEquals(1, two.reservations(2).size());
+        one.untrack("ann");
+        assertEquals(64, two.available(A, PLANKS, "bob", 2));
+    }
+
+    @Test
+    void anotherJobsReservationDoesNotCutThisJobsShareOfItsOwnNeed() {
+        one.track(body("ann"));
+        two.track(body("bob"));
+        two.reserve("bob", A, map(PLANKS, 30), 0);
+        one.setNeed(map(PLANKS, 40));
+        assertEquals(map(PLANKS, 40), one.share("ann", map(PLANKS, 64), 0));
+        one.track(body("cid"));
+        one.reserve("cid", A, map(PLANKS, 30), 0);
+        assertEquals(map(PLANKS, 10), one.share("ann", map(PLANKS, 64), 0));
+    }
+
+    @Test
+    void scopeNarrowsWhatTheJobReadsButNotWhatItWrites() {
+        one.scope(c -> c.x() < 100);
+        one.observe(FAR, map(LOG, 5), 1, "ann");
+        one.observe(A, map(PLANKS, 3), 1, "ann");
+        assertTrue(one.container(FAR).isEmpty());
+        assertEquals(List.of(A), one.containers().stream().map(CrewStock.Container::cell).toList());
+        assertEquals(map(PLANKS, 3), one.stored());
+        assertEquals(0, one.available(FAR, LOG, "ann", 1));
+        assertEquals(5, two.available(FAR, LOG, "bob", 1));
+    }
+
+    @Test
+    void aContainerTheJobWasToldOfIsAlwaysInScope() {
+        one.scope(c -> false);
+        one.addContainer(FAR);
+        stock.observe(FAR, map(LOG, 5), 1, "bob");
+        stock.observe(A, map(LOG, 5), 1, "bob");
+        assertEquals(List.of(FAR), one.containers().stream().map(CrewStock.Container::cell).toList());
+        assertEquals(5, one.available(FAR, LOG, "ann", 1));
+    }
+
+    @Test
+    void doubtShowsTheContainerUnopenedToThisJobOnlyAndALookEndsIt() {
+        one.observe(A, map(PLANKS, 20), 1, "ann");
+        one.doubt(A);
+        var doubted = one.container(A).orElseThrow();
+        assertFalse(doubted.known());
+        assertTrue(doubted.contents().isEmpty());
+        assertEquals(0, one.available(A, PLANKS, "ann", 2));
+        assertTrue(one.stored().isEmpty());
+        // the crew's memory is untouched
+        assertEquals(20, two.available(A, PLANKS, "bob", 2));
+        assertEquals(1, stock.container(A).orElseThrow().seenTick());
+        // another bot's look, through any job or none, ends the doubt
+        stock.observe(A, map(PLANKS, 18), 3, "bob");
+        assertEquals(18, one.available(A, PLANKS, "ann", 3));
+        assertTrue(one.container(A).orElseThrow().known());
+        one.doubt(new Cell(50, 64, 50));
+        assertTrue(one.container(new Cell(50, 64, 50)).isEmpty());
+    }
+
+    @Test
+    void stockSeenByAnotherJobClearsThisJobsShortfall() {
+        one.reportShortfall(map(PLANKS, 5, LOG, 1), 1);
+        two.observe(A, map(PLANKS, 2), 2, "bob");
+        assertEquals(map(LOG, 1), one.shortfall());
+        assertEquals(map(LOG, 1), one.snapshot(2).get("shortfall"));
+        assertTrue(one.reportShortfall(map(PLANKS, 3), 3));
+    }
+}

@@ -57,7 +57,7 @@ final class ReadyReplay {
         // every chest is known from the start, and the tools count as stock too (the planner asks for some)
         Map<String, Integer> all = new TreeMap<>(tools);
         for (Cell c : chests) world.container(c).orElseThrow().contents().forEach((item, n) -> all.merge(item, n, Integer::sum));
-        rig.ledger.observe(chests.get(0), all, 0);
+        rig.ledger.observe(chests.get(0), all, 0, "earlier");
         if (!site) job.adoptScaffolds(s.scaffolds());
         Crew crew = job.crew();
         crew.phase(site ? Phase.SITE : Phase.STRUCTURE);

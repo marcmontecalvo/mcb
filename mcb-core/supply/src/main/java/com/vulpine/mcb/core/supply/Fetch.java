@@ -64,9 +64,15 @@ public final class Fetch implements Task {
         this.want = new LinkedHashMap<>(want);
     }
 
-    /** A fetch that only visits chests (Crafting's input trips: no crafting inside crafting). */
-    Fetch withoutCrafting() {
+    /** A fetch that only visits chests (Crafting's input trips, and a gather job, which crafts by its own plan). */
+    public Fetch withoutCrafting() {
         craftOff = true;
+        return this;
+    }
+
+    /** Chests this fetch neither takes from nor puts into (a gather job's delivery chest is no source). */
+    public Fetch avoid(Collection<Cell> cells) {
+        skipped.addAll(cells);
         return this;
     }
 

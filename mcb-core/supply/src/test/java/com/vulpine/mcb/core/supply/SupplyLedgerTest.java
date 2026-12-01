@@ -13,9 +13,11 @@ import com.vulpine.mcb.core.item.ItemIds;
 import com.vulpine.mcb.core.item.Recipe;
 import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.job.ClaimTable;
-import com.vulpine.mcb.core.supply.SupplyLedger.Reservation;
+import com.vulpine.mcb.core.crew.CrewStock;
+import com.vulpine.mcb.core.crew.CrewStock.Reservation;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.MemoryWorld;
+import com.vulpine.mcb.core.world.WorldView;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -41,6 +43,11 @@ class SupplyLedgerTest {
         Map<String, Integer> m = new LinkedHashMap<>();
         for (int i = 0; i < kv.length; i += 2) m.put((String) kv[i], (Integer) kv[i + 1]);
         return m;
+    }
+
+    /** What a body saw in the container: every container result is someone's look. */
+    private void see(Cell c, Map<String, Integer> contents, long tick) {
+        ledger.observe(c, contents, tick, "seer");
     }
 
     private static ScriptedBody body(String id, Object... kv) {
@@ -81,7 +88,7 @@ class SupplyLedgerTest {
         assertEquals(-1, c.seenTick());
         assertFalse(c.known());
         assertTrue(c.contents().isEmpty());
-        ledger.observe(A, map(PLANKS, 10), 5);
+        see(A, map(PLANKS, 10), 5);
         ledger.addContainer(A);
         assertEquals(10, ledger.container(A).orElseThrow().contents().get(PLANKS));
         assertTrue(ledger.container(A).orElseThrow().known());
@@ -89,26 +96,26 @@ class SupplyLedgerTest {
 
     @Test
     void observeReplacesContentsDropsZerosAndAddsNewCells() {
-        ledger.observe(A, map(PLANKS, 10, LOG, 0, "minecraft:coal", -2), 7);
+        see(A, map(PLANKS, 10, LOG, 0, "minecraft:coal", -2), 7);
         var c = ledger.container(A).orElseThrow();
         assertEquals(map(PLANKS, 10), c.contents());
         assertEquals(7, c.seenTick());
-        ledger.observe(A, map(LOG, 3), 9);
+        see(A, map(LOG, 3), 9);
         assertEquals(map(LOG, 3), ledger.container(A).orElseThrow().contents());
         assertEquals(9, ledger.container(A).orElseThrow().seenTick());
     }
 
     @Test
     void containersAreSortedAndStoredSums() {
-        ledger.observe(B, map(PLANKS, 4, LOG, 1), 1);
-        ledger.observe(A, map(PLANKS, 6), 2);
-        assertEquals(List.of(A, B), ledger.containers().stream().map(SupplyLedger.Container::cell).toList());
+        see(B, map(PLANKS, 4, LOG, 1), 1);
+        see(A, map(PLANKS, 6), 2);
+        assertEquals(List.of(A, B), ledger.containers().stream().map(CrewStock.Container::cell).toList());
         assertEquals(map(LOG, 1, PLANKS, 10), ledger.stored());
     }
 
     @Test
     void forgetRemovesAndUnknownCellIsEmpty() {
-        ledger.observe(A, map(PLANKS, 1), 1);
+        see(A, map(PLANKS, 1), 1);
         ledger.forget(A);
         assertTrue(ledger.container(A).isEmpty());
         assertEquals(0, ledger.available(A, PLANKS, "x", 0));
@@ -116,8 +123,8 @@ class SupplyLedgerTest {
 
     @Test
     void brokenContainerIsForgottenOnRead() {
-        ledger.observe(A, map(PLANKS, 50), 1);
-        ledger.observe(B, map(PLANKS, 5), 1);
+        see(A, map(PLANKS, 50), 1);
+        see(B, map(PLANKS, 5), 1);
         world.set(A, "minecraft:air");
         assertEquals(map(PLANKS, 5), ledger.stored());
         assertTrue(ledger.container(A).isEmpty());
@@ -139,8 +146,8 @@ class SupplyLedgerTest {
 
     @Test
     void nullWorldSkipsVerification() {
-        var blind = new SupplyLedger("j", new ClaimTable(), null, FACTS, book, (c, f, t) -> Optional.empty());
-        blind.observe(A, map(PLANKS, 3), 1);
+        var blind = new SupplyLedger("j", new ClaimTable(), (WorldView) null, FACTS, book, (c, f, t) -> Optional.empty());
+        blind.observe(A, map(PLANKS, 3), 1, "x");
         assertEquals(map(PLANKS, 3), blind.stored());
         blind.noteStation(Recipe.Station.CRAFTING_TABLE, A);
         assertEquals(Optional.of(A), blind.station(Recipe.Station.CRAFTING_TABLE));
@@ -173,7 +180,7 @@ class SupplyLedgerTest {
 
     @Test
     void secondBodySeesNothingOfTheLastStack() {
-        ledger.observe(A, map(PLANKS, 64), 0);
+        see(A, map(PLANKS, 64), 0);
         ledger.reserve("a", A, map(PLANKS, 64), 0);
         assertEquals(0, ledger.available(A, PLANKS, "b", 1));
         assertEquals(64, ledger.available(A, PLANKS, "a", 1));
@@ -181,18 +188,18 @@ class SupplyLedgerTest {
 
     @Test
     void expiryFreesTheStackAndRenewExtendsIt() {
-        ledger.observe(A, map(PLANKS, 64), 0);
+        see(A, map(PLANKS, 64), 0);
         ledger.reserve("a", A, map(PLANKS, 64), 100);
-        assertEquals(0, ledger.available(A, PLANKS, "b", 100 + SupplyLedger.RESERVE_TTL - 1));
-        assertEquals(64, ledger.available(A, PLANKS, "b", 100 + SupplyLedger.RESERVE_TTL));
+        assertEquals(0, ledger.available(A, PLANKS, "b", 100 + CrewStock.RESERVE_TTL - 1));
+        assertEquals(64, ledger.available(A, PLANKS, "b", 100 + CrewStock.RESERVE_TTL));
         ledger.renew("a", 500);
-        assertEquals(0, ledger.available(A, PLANKS, "b", 500 + SupplyLedger.RESERVE_TTL - 1));
-        assertEquals(64, ledger.available(A, PLANKS, "b", 500 + SupplyLedger.RESERVE_TTL));
+        assertEquals(0, ledger.available(A, PLANKS, "b", 500 + CrewStock.RESERVE_TTL - 1));
+        assertEquals(64, ledger.available(A, PLANKS, "b", 500 + CrewStock.RESERVE_TTL));
     }
 
     @Test
     void reserveReplacesThatBodysReservationsAtTheCell() {
-        ledger.observe(A, map(PLANKS, 64, LOG, 10), 0);
+        see(A, map(PLANKS, 64, LOG, 10), 0);
         ledger.reserve("a", A, map(PLANKS, 30), 0);
         ledger.reserve("a", A, map(LOG, 4, PLANKS, 0), 0);
         assertEquals(64, ledger.available(A, PLANKS, "b", 1));
@@ -201,7 +208,7 @@ class SupplyLedgerTest {
 
     @Test
     void availableNeverGoesNegative() {
-        ledger.observe(A, map(PLANKS, 10), 0);
+        see(A, map(PLANKS, 10), 0);
         ledger.reserve("a", A, map(PLANKS, 8), 0);
         ledger.reserve("b", A, map(PLANKS, 8), 0);
         assertEquals(0, ledger.available(A, PLANKS, "c", 1));
@@ -223,12 +230,12 @@ class SupplyLedgerTest {
         ledger.reserve("b", A, map(PLANKS, 1), 0);
         ledger.reserve("a", B, map(PLANKS, 1, LOG, 2), 0);
         ledger.reserve("a", A, map(PLANKS, 3), 0);
-        ledger.reserve("old", A, map(PLANKS, 3), -SupplyLedger.RESERVE_TTL - 5);
+        ledger.reserve("old", A, map(PLANKS, 3), -CrewStock.RESERVE_TTL - 5);
         var live = ledger.reservations(0);
         assertEquals(List.of("a", "a", "a", "b"), live.stream().map(Reservation::body).toList());
         assertEquals(List.of(A, B, B, A), live.stream().map(Reservation::cell).toList());
         assertEquals(List.of(LOG, PLANKS), live.subList(1, 3).stream().map(Reservation::item).toList());
-        assertEquals(SupplyLedger.RESERVE_TTL, live.get(0).expires());
+        assertEquals(CrewStock.RESERVE_TTL, live.get(0).expires());
     }
 
     // ---- need and share ----
@@ -255,7 +262,7 @@ class SupplyLedgerTest {
         // c's own reservation does not count against c
         assertEquals(map(PLANKS, 87), ledger.share("c", map(PLANKS, 287), 0));
         // expired reservation counts no more
-        assertEquals(map(PLANKS, 87), ledger.share("b", map(PLANKS, 287), SupplyLedger.RESERVE_TTL));
+        assertEquals(map(PLANKS, 87), ledger.share("b", map(PLANKS, 287), CrewStock.RESERVE_TTL));
     }
 
     @Test
@@ -291,23 +298,23 @@ class SupplyLedgerTest {
     @Test
     void cannotGetIsEmptyWhenCarriedAndStockCover() {
         ledger.track(body("a", PLANKS, 10));
-        ledger.observe(A, map(PLANKS, 20), 0);
+        see(A, map(PLANKS, 20), 0);
         assertTrue(ledger.cannotGet("a", map(PLANKS, 30), 0).isEmpty());
     }
 
     @Test
     void cannotGetIgnoresStockReservedByOthers() {
         ledger.track(body("a"));
-        ledger.observe(A, map(PLANKS, 20), 0);
+        see(A, map(PLANKS, 20), 0);
         ledger.reserve("b", A, map(PLANKS, 20), 0);
         assertEquals(map(PLANKS, 5), ledger.cannotGet("a", map(PLANKS, 5), 0));
-        assertTrue(ledger.cannotGet("a", map(PLANKS, 5), SupplyLedger.RESERVE_TTL).isEmpty());
+        assertTrue(ledger.cannotGet("a", map(PLANKS, 5), CrewStock.RESERVE_TTL).isEmpty());
     }
 
     @Test
     void cannotGetCraftsFromRawStock() {
         ledger.track(body("a"));
-        ledger.observe(A, map(LOG, 3), 0);
+        see(A, map(LOG, 3), 0);
         assertTrue(ledger.cannotGet("a", map(PLANKS, 8), 0).isEmpty());
         // 3 logs make 12 planks: 13 is one short
         assertEquals(map(PLANKS, 1), ledger.cannotGet("a", map(PLANKS, 13), 0));
@@ -323,7 +330,7 @@ class SupplyLedgerTest {
     @Test
     void cannotGetNeedsATableForTableRecipesUnlessOneStands() {
         ledger.track(body("a"));
-        ledger.observe(A, map(PLANKS, 2), 0);
+        see(A, map(PLANKS, 2), 0);
         // sticks need a table, which needs 4 planks: 2 planks cannot cover both
         assertEquals(map("minecraft:stick", 4), ledger.cannotGet("a", map("minecraft:stick", 4), 0));
         // with a standing table it works
@@ -335,25 +342,25 @@ class SupplyLedgerTest {
     @Test
     void cannotGetCountsATableTheBodyAlreadyCarries() {
         ledger.track(body("a", TABLE, 1));
-        ledger.observe(A, map(PLANKS, 2), 0);
+        see(A, map(PLANKS, 2), 0);
         assertTrue(ledger.cannotGet("a", map("minecraft:stick", 4), 0).isEmpty());
     }
 
     @Test
     void cannotGetBuildsTheTableWhenPlanksAreEnough() {
         ledger.track(body("a"));
-        ledger.observe(A, map(PLANKS, 6), 0);
+        see(A, map(PLANKS, 6), 0);
         assertTrue(ledger.cannotGet("a", map("minecraft:stick", 4), 0).isEmpty());
     }
 
     @Test
     void cannotGetNeverUsesWhatTheJobStillHasToPlace() {
         ledger.track(body("a"));
-        ledger.observe(A, map(PLANKS, 10), 0);
+        see(A, map(PLANKS, 10), 0);
         ledger.setNeed(map(PLANKS, 10));
         assertEquals(map("minecraft:stick", 4), ledger.cannotGet("a", map("minecraft:stick", 4), 0));
         // 12 planks: 2 are spare, enough for sticks but not for the table they need as well
-        ledger.observe(A, map(PLANKS, 12), 0);
+        see(A, map(PLANKS, 12), 0);
         assertEquals(map("minecraft:stick", 4), ledger.cannotGet("a", map("minecraft:stick", 4), 0));
         ledger.setNeed(map(PLANKS, 2));
         assertTrue(ledger.cannotGet("a", map("minecraft:stick", 4), 0).isEmpty());
@@ -365,7 +372,7 @@ class SupplyLedgerTest {
     @Test
     void cannotGetCountsATableAnotherBodyIsAlreadyPlacing() {
         ledger.track(body("a"));
-        ledger.observe(A, map(PLANKS, 2), 0);
+        see(A, map(PLANKS, 2), 0);
         claims.claim(ClaimKey.station(B), "b", 0, 50);
         ledger.markPlacing(Recipe.Station.CRAFTING_TABLE, B);
         assertTrue(ledger.cannotGet("a", map("minecraft:stick", 4), 0).isEmpty());
@@ -375,7 +382,7 @@ class SupplyLedgerTest {
     @Test
     void unobtainableLeavesNeededStockAloneAndHonoursTheCraftingFlag() {
         ledger.track(body("a"));
-        ledger.observe(A, map(LOG, 1), 0);
+        see(A, map(LOG, 1), 0);
         assertTrue(ledger.unobtainable("a", map(PLANKS, 4), 0, true).isEmpty());
         assertEquals(map(PLANKS, 4), ledger.unobtainable("a", map(PLANKS, 4), 0, false));
         ledger.setNeed(map(LOG, 1));
@@ -404,7 +411,7 @@ class SupplyLedgerTest {
         List<Map<String, Integer>> heard = new ArrayList<>();
         ledger.onShortfall(m -> heard.add(new LinkedHashMap<>(m)));
         ledger.reportShortfall(map(PLANKS, 5, LOG, 2), 1);
-        ledger.observe(A, map(PLANKS, 1), 2);
+        see(A, map(PLANKS, 1), 2);
         assertEquals(map(LOG, 2), ledger.shortfall());
         assertTrue(ledger.reportShortfall(map(PLANKS, 4), 3));
         assertEquals(2, heard.size());
@@ -473,7 +480,7 @@ class SupplyLedgerTest {
     @Test
     void topupsAreCarryTargetsFoodFirst() {
         var a = body("a", "minecraft:bread", 6, ItemIds.SCAFFOLDING, 10);
-        ledger.observe(A, map("minecraft:bread", 50, ItemIds.SCAFFOLDING, 500), 0);
+        see(A, map("minecraft:bread", 50, ItemIds.SCAFFOLDING, 500), 0);
         assertEquals(map("minecraft:bread", 16, ItemIds.SCAFFOLDING, 128), ledger.topups(a));
         assertEquals(List.of("minecraft:bread", ItemIds.SCAFFOLDING), List.copyOf(ledger.topups(a).keySet()));
         ledger.forget(A);
@@ -496,7 +503,7 @@ class SupplyLedgerTest {
     void snapshotIsJsonShaped() {
         Cell spot = new Cell(4, 64, 4);
         world.set(spot, TABLE);
-        ledger.observe(B, map(PLANKS, 4), 3);
+        see(B, map(PLANKS, 4), 3);
         ledger.addContainer(A);
         ledger.track(body("a", LOG, 2));
         ledger.reserve("a", B, map(PLANKS, 1), 10);
@@ -507,15 +514,21 @@ class SupplyLedgerTest {
         assertEquals(List.of("containers", "stored", "carried", "reservations", "need", "shortfall", "stations"),
             List.copyOf(snap.keySet()));
         var boxes = (List<?>) snap.get("containers");
-        assertEquals(Map.of("cell", "0,64,0", "contents", Map.of(), "seen_tick", -1L), boxes.get(0));
+        Map<String, Object> unseen = new LinkedHashMap<>();
+        unseen.put("cell", "0,64,0");
+        unseen.put("contents", Map.of());
+        unseen.put("seen_by", null);
+        unseen.put("seen_tick", -1L);
+        assertEquals(unseen, boxes.get(0));
         assertEquals("5,64,0", ((Map<?, ?>) boxes.get(1)).get("cell"));
+        assertEquals("seer", ((Map<?, ?>) boxes.get(1)).get("seen_by"));
         assertEquals(map(PLANKS, 4), snap.get("stored"));
         assertEquals(Map.of("a", map(LOG, 2)), snap.get("carried"));
         assertEquals(List.of(Map.of("body", "a", "cell", "5,64,0", "item", PLANKS, "count", 1,
-            "expires", 10 + SupplyLedger.RESERVE_TTL)), snap.get("reservations"));
+            "expires", 10 + CrewStock.RESERVE_TTL)), snap.get("reservations"));
         assertEquals(map(PLANKS, 9), snap.get("need"));
         assertEquals(map(LOG, 3), snap.get("shortfall"));
         assertEquals(Map.of("crafting_table", "4,64,4"), snap.get("stations"));
-        assertTrue(((List<?>) ledger.snapshot(10 + SupplyLedger.RESERVE_TTL).get("reservations")).isEmpty());
+        assertTrue(((List<?>) ledger.snapshot(10 + CrewStock.RESERVE_TTL).get("reservations")).isEmpty());
     }
 }

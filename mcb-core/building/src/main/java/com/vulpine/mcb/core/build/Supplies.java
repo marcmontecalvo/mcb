@@ -3,6 +3,7 @@ package com.vulpine.mcb.core.build;
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.build.Assignment.Want;
 import com.vulpine.mcb.core.build.site.Column;
+import com.vulpine.mcb.core.crew.CrewStock;
 import com.vulpine.mcb.core.supply.Items;
 import com.vulpine.mcb.core.supply.SupplyLedger;
 import com.vulpine.mcb.core.supply.SupplyRules;
@@ -117,7 +118,7 @@ final class Supplies {
     }
 
     private boolean unopened() {
-        return !crew.ledger().containers().stream().allMatch(SupplyLedger.Container::known);
+        return !crew.ledger().containers().stream().allMatch(CrewStock.Container::known);
     }
 
     // ---- loads ----
@@ -206,13 +207,13 @@ final class Supplies {
     /** The chests long enough unopened that a waiting body may look into them again. */
     List<Cell> old(long tick) {
         return crew.ledger().containers().stream().filter(c -> c.known() && tick - c.seenTick() >= LOOK_AGAIN)
-            .map(SupplyLedger.Container::cell).toList();
+            .map(CrewStock.Container::cell).toList();
     }
 
     Cell surveyChest(String id, Cell feet, long tick) {
         if (waitsForChest(id, tick)) return null;
         return crew.ledger().containers().stream().filter(c -> !c.known())
-            .map(SupplyLedger.Container::cell)
+            .map(CrewStock.Container::cell)
             .filter(c -> !crew.claims().heldByOther(com.vulpine.mcb.core.job.ClaimKey.container(c), id, tick))
             .min(Comparator.comparingLong(feet::distanceSquared).thenComparing(c -> c)).orElse(null);
     }
@@ -282,12 +283,12 @@ final class Supplies {
         if (a.unpaid(id).isEmpty() || waitsForChest(id, tick)) return false;
         SupplyLedger ledger = crew.ledger();
         Set<Cell> spoken = new HashSet<>();
-        for (SupplyLedger.Reservation r : ledger.reservations(tick)) spoken.add(r.cell());
+        for (CrewStock.Reservation r : ledger.reservations(tick)) spoken.add(r.cell());
         boolean any = false;
         for (Cell c : old(tick)) {
             if (spoken.contains(c)) continue;
-            ledger.forget(c);
-            ledger.addContainer(c);
+            // Doubted for this job only: the rest of the crew keeps what it knows.
+            ledger.doubt(c);
             any = true;
         }
         return any;

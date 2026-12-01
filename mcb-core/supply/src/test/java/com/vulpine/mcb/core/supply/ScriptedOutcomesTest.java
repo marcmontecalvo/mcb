@@ -236,7 +236,7 @@ class ScriptedOutcomesTest {
     private void joined(Cell half) {
         rig.known(half);
         rig.world.set(half, "minecraft:chest[facing=north,type=left,waterlogged=false]");
-        rig.ledger.observe(half, map(COBBLE, 64 * 30), 0);
+        rig.ledger.observe(half, map(COBBLE, 64 * 30), 0, "earlier");
         bot.container = (call, op, chest, asked) -> {
             if (op == ContainerOp.DEPOSIT) asked.forEach((item, n) -> bot.give(item, -n));
             if (op == ContainerOp.WITHDRAW) asked.forEach(bot::give);

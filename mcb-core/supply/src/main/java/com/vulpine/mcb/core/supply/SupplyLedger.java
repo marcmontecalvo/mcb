@@ -3,7 +3,9 @@ package com.vulpine.mcb.core.supply;
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.body.WalkRules;
-import com.vulpine.mcb.core.item.BoxSlots;
+import com.vulpine.mcb.core.crew.CrewStock;
+import com.vulpine.mcb.core.crew.CrewStock.Container;
+import com.vulpine.mcb.core.crew.CrewStock.Reservation;
 import com.vulpine.mcb.core.item.ItemFacts;
 import com.vulpine.mcb.core.item.Recipe;
 import com.vulpine.mcb.core.job.ClaimTable;
@@ -11,7 +13,6 @@ import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -25,94 +26,117 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /**
- * The job's one shared knowledge of supply (see API.md): containers and contents learned only
- * from container action results, what bodies carry (read live, never stored), reservations,
- * the remaining need, a once-only shortfall list and shared crafting stations. Ticks only.
+ * What one job knows of supply (see API.md). Containers and reservations live in the crew's
+ * {@link CrewStock}, shared with every other job of the crew; this job reads the part of it in its
+ * scope and may doubt a container on its own. What belongs to the job alone stays here: what its
+ * bodies carry (read live, never stored), the remaining need, a once-only shortfall list and its
+ * crafting stations. Ticks only.
  */
 public final class SupplyLedger {
-    /** A container the job knows; {@code seenTick} is -1 and contents empty until first seen. */
-    public record Container(Cell cell, Map<String, Integer> contents, long seenTick) {
-        public boolean known() { return seenTick >= 0; }
-    }
-
-    /** Stock a body is walking for; frees itself at {@code expires} unless the fetch renews it. */
-    public record Reservation(String body, Cell cell, String item, int count, long expires) {}
-
-    public static final long RESERVE_TTL = 600;
-
-    private static final Comparator<Reservation> ORDER = Comparator
-        .comparing(Reservation::body).thenComparing(Reservation::cell).thenComparing(Reservation::item);
-
     private final String jobId;
     private final ClaimTable claims;
-    private final WorldView world;
+    private final CrewStock stock;
     private final ItemFacts facts;
     private final RecipeBook recipes;
     private final StationSpots spots;
 
-    private final Map<Cell, Container> containers = new TreeMap<>();
     private final Map<String, Body> bodies = new TreeMap<>();
-    private final List<Reservation> reservations = new ArrayList<>();
+    /** Containers the job was told of, by stock key: in scope whatever the scope says. */
+    private final Set<Cell> told = new TreeSet<>();
+    /** Containers this job doubts, by stock key, with the record it doubted: a newer one ends the doubt. */
+    private final Map<Cell, Container> doubts = new TreeMap<>();
     private final Map<String, Integer> need = new LinkedHashMap<>();
     private final Map<String, Integer> shortfall = new LinkedHashMap<>();
     private final List<Consumer<Map<String, Integer>>> listeners = new ArrayList<>();
     private final Stations stations;
+    private Predicate<Cell> scope = c -> true;
     private Predicate<Cell> protectedCells = c -> false;
     private Supplier<WalkRules> walkRules = () -> WalkRules.OPEN;
 
+    /** A job whose crew is only itself: tests, and jobs that share with no one. */
     public SupplyLedger(String jobId, ClaimTable claims, WorldView world, ItemFacts facts, RecipeBook recipes,
+                        StationSpots spots) {
+        this(jobId, claims, new CrewStock(world), facts, recipes, spots);
+    }
+
+    public SupplyLedger(String jobId, ClaimTable claims, CrewStock stock, ItemFacts facts, RecipeBook recipes,
                         StationSpots spots) {
         this.jobId = jobId;
         this.claims = claims;
-        this.world = world;
+        this.stock = Objects.requireNonNull(stock);
         this.facts = facts;
         this.recipes = recipes;
         this.spots = spots;
-        this.stations = new Stations(world, claims);
+        this.stations = new Stations(stock.world(), claims);
     }
 
     public StationSpots spots() { return spots; }
 
     public String jobId() { return jobId; }
     public ClaimTable claims() { return claims; }
-    public WorldView world() { return world; }
+    public CrewStock stock() { return stock; }
+    public WorldView world() { return stock.world(); }
     public ItemFacts facts() { return facts; }
     public RecipeBook recipes() { return recipes; }
 
     // ---- containers ----
 
+    /** A container the job was told of: in its scope whatever the scope says. */
     public void addContainer(Cell c) {
-        containers.putIfAbsent(c, new Container(c, Map.of(), -1));
+        stock.addContainer(c);
+        told.add(stock.key(c));
     }
 
-    public void observe(Cell c, Map<String, Integer> contents, long tick) {
-        Map<String, Integer> kept = new TreeMap<>();
-        contents.forEach((item, n) -> {
-            if (n > 0) kept.put(item, n);
-        });
-        containers.put(c, new Container(c, Collections.unmodifiableMap(kept), tick));
-        Map<String, Integer> stock = stored();
-        shortfall.keySet().removeIf(item -> stock.getOrDefault(item, 0) > 0);
+    /** What {@code by} saw in the container: written to the crew's stock, in scope or not. */
+    public void observe(Cell c, Map<String, Integer> contents, long tick, String by) {
+        stock.observe(c, contents, tick, by);
     }
 
     public void forget(Cell c) {
-        containers.remove(c);
+        stock.forget(c);
+    }
+
+    /**
+     * The containers this job reads: those it was told of, and the crew's others that {@code inScope}
+     * accepts (asked of the kept cell, the smaller half of a double chest), as the job's walks go on.
+     */
+    public void scope(Predicate<Cell> inScope) {
+        scope = Objects.requireNonNull(inScope);
+    }
+
+    public boolean inScope(Cell c) {
+        Cell k = stock.key(c);
+        return told.contains(k) || scope.test(k);
+    }
+
+    /**
+     * This job treats the container as unopened until someone looks inside again: what the crew remembers
+     * of it is kept for everyone else, and any newer look, by any body of the crew, ends the doubt.
+     */
+    public void doubt(Cell c) {
+        stock.container(c).ifPresent(seen -> doubts.put(seen.cell(), seen));
     }
 
     public Optional<Container> container(Cell c) {
-        prune();
-        return Optional.ofNullable(containers.get(c));
+        return stock.container(c).filter(box -> inScope(box.cell())).map(this::asSeen);
     }
 
     public List<Container> containers() {
-        prune();
-        return List.copyOf(containers.values());
+        List<Container> out = new ArrayList<>();
+        for (Container box : stock.containers()) if (inScope(box.cell())) out.add(asSeen(box));
+        // A doubt whose record was replaced or forgotten is over.
+        doubts.entrySet().removeIf(e -> stock.container(e.getKey()).map(box -> box != e.getValue()).orElse(true));
+        return out;
+    }
+
+    /** The container as this job sees it: unopened while it doubts this very record. */
+    private Container asSeen(Container box) {
+        return doubts.get(box.cell()) == box ? new Container(box.cell(), Map.of(), -1, null) : box;
     }
 
     /** Slots of the container at {@code c}: a single one's where its block cannot be seen. */
     int slots(Cell c) {
-        int slots = world == null ? 0 : BoxSlots.of(world.state(c));
-        return slots > 0 ? slots : BoxSlots.SINGLE;
+        return stock.slots(c);
     }
 
     /** Slots of it that held nothing when it was last seen. */
@@ -129,16 +153,7 @@ public final class SupplyLedger {
     public int available(Cell c, String item, String forBody, long tick) {
         Container known = container(c).orElse(null);
         if (known == null) return 0;
-        return Math.max(0, known.contents().getOrDefault(item, 0) - reservedAt(c, item, forBody, tick));
-    }
-
-    /** Drops containers whose live block is loaded and is no longer a container. */
-    private void prune() {
-        if (world == null) return;
-        containers.keySet().removeIf(c -> {
-            String state = world.state(c);
-            return state != null && BoxSlots.of(state) == 0;
-        });
+        return Math.max(0, known.contents().getOrDefault(item, 0) - stock.reservedAt(c, item, forBody, tick));
     }
 
     // ---- bodies ----
@@ -162,51 +177,26 @@ public final class SupplyLedger {
         return b.inventory();
     }
 
-    // ---- reservations ----
+    // ---- reservations: the crew's, seen by every job of it ----
 
     public void reserve(String bodyId, Cell c, Map<String, Integer> items, long tick) {
-        release(bodyId, c);
-        items.forEach((item, n) -> {
-            if (n > 0) reservations.add(new Reservation(bodyId, c, item, n, tick + RESERVE_TTL));
-        });
+        stock.reserve(bodyId, c, items, tick);
     }
 
     public void renew(String bodyId, long tick) {
-        reservations.replaceAll(r -> r.body().equals(bodyId)
-            ? new Reservation(r.body(), r.cell(), r.item(), r.count(), tick + RESERVE_TTL) : r);
+        stock.renew(bodyId, tick);
     }
 
     public void release(String bodyId, Cell c) {
-        reservations.removeIf(r -> r.body().equals(bodyId) && r.cell().equals(c));
+        stock.release(bodyId, c);
     }
 
     public void releaseAll(String bodyId) {
-        reservations.removeIf(r -> r.body().equals(bodyId));
+        stock.releaseAll(bodyId);
     }
 
     public List<Reservation> reservations(long tick) {
-        List<Reservation> live = new ArrayList<>();
-        for (Reservation r : reservations) if (tick < r.expires()) live.add(r);
-        live.sort(ORDER);
-        return live;
-    }
-
-    private int reservedAt(Cell c, String item, String exceptBody, long tick) {
-        int n = 0;
-        for (Reservation r : reservations) {
-            if (tick < r.expires() && r.cell().equals(c) && r.item().equals(item) && !r.body().equals(exceptBody)) {
-                n += r.count();
-            }
-        }
-        return n;
-    }
-
-    private int reservedBy(String item, String exceptBody, long tick) {
-        int n = 0;
-        for (Reservation r : reservations) {
-            if (tick < r.expires() && r.item().equals(item) && !r.body().equals(exceptBody)) n += r.count();
-        }
-        return n;
+        return stock.reservations(tick);
     }
 
     // ---- need and shortfall ----
@@ -233,7 +223,9 @@ public final class SupplyLedger {
                 for (Map.Entry<String, Body> e : bodies.entrySet()) {
                     if (!e.getKey().equals(bodyId)) others += e.getValue().inventory().count(item);
                 }
-                int cap = needed - others - reservedBy(item, bodyId, tick);
+                // Only this job's bodies walk for this job's need; other jobs' reservations serve theirs.
+                int cap = needed - others
+                    - stock.reserved(item, b -> !b.equals(bodyId) && bodies.containsKey(b), tick);
                 int own = self == null ? 0 : self.inventory().count(item);
                 target = Math.min(n, Math.max(own, cap));
             }
@@ -269,6 +261,7 @@ public final class SupplyLedger {
     }
 
     public boolean reportShortfall(Map<String, Integer> items, long tick) {
+        settleShortfall();
         Map<String, Integer> fresh = new LinkedHashMap<>();
         items.forEach((item, n) -> {
             if (n <= 0) return;
@@ -309,7 +302,15 @@ public final class SupplyLedger {
     }
 
     public Map<String, Integer> shortfall() {
+        settleShortfall();
         return new LinkedHashMap<>(shortfall);
+    }
+
+    /** An item leaves the list once stock of it is seen, by any body of the crew, so it reports again. */
+    private void settleShortfall() {
+        if (shortfall.isEmpty()) return;
+        Map<String, Integer> held = stored();
+        shortfall.keySet().removeIf(item -> held.getOrDefault(item, 0) > 0);
     }
 
     public void onShortfall(Consumer<Map<String, Integer>> listener) {
@@ -400,6 +401,7 @@ public final class SupplyLedger {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("cell", c.cell().text());
             m.put("contents", new LinkedHashMap<>(c.contents()));
+            m.put("seen_by", c.seenBy());
             m.put("seen_tick", c.seenTick());
             boxes.add(m);
         }
@@ -420,7 +422,7 @@ public final class SupplyLedger {
         }
         out.put("reservations", held);
         out.put("need", new LinkedHashMap<>(need));
-        out.put("shortfall", new LinkedHashMap<>(shortfall));
+        out.put("shortfall", shortfall());
         Map<String, Object> placed = new LinkedHashMap<>();
         for (Recipe.Station kind : Recipe.Station.values()) {
             station(kind).ifPresent(c -> placed.put(kind.name().toLowerCase(java.util.Locale.ROOT), c.text()));
