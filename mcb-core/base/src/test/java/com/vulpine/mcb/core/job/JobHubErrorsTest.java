@@ -176,9 +176,9 @@ class JobHubErrorsTest {
         hub.start(job, List.of(a));
         hub.start(new JobHubTest.TestJob("j2"), List.of(b));
         job.throwIn = "owns";
-        assertTrue(hub.ownedByOther("j2", new Cell(0, 0, 0)));
+        assertTrue(hub.ownedByOther("j2", "minecraft:overworld", new Cell(0, 0, 0)));
         assertBroken("owns");
         assertEquals(List.of("j2"), hub.running());
-        assertFalse(hub.ownedByOther("j2", new Cell(0, 0, 0)));
+        assertFalse(hub.ownedByOther("j2", "minecraft:overworld", new Cell(0, 0, 0)));
     }
 }

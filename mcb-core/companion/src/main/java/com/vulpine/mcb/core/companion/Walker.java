@@ -32,7 +32,7 @@ final class Walker {
 
     /** What any other job owns is left alone for as long as that job runs. */
     static WalkRules rules(String jobId, JobContext context) {
-        return WalkRules.OPEN.withOthers(cell -> context.hub().ownedByOther(jobId, cell));
+        return WalkRules.OPEN.withOthers(cell -> context.hub().ownedByOther(jobId, context.dimension(), cell));
     }
 
     Body body() { return body; }

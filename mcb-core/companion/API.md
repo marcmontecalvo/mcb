@@ -35,8 +35,8 @@ the goal: in the air the last supported place counts, and after a second there, 
 - A moving goal turns the running walk (`Body.redirect`) once it has moved 2 blocks or a quarter of the way left,
   whichever is more: the body walks on while the new route is planned.
 - A dead body is left out until it stands again or leaves the job. Every ability is on.
-- Walks neither cut nor build in cells another running job owns (`JobHub.ownedByOther`, asked at every plan and every edit
-  as `WalkRules.others`): they go round them, and through them again once that job has ended. Walking through is free.
+- Walks neither cut nor build in cells another running job owns in the same dimension (`JobHub.ownedByOther`, asked with
+  `JobContext.dimension()` at every plan and every edit as `WalkRules.others`): they go round them, and through them again once that job has ended. Walking through is free.
 
 | Reason (`state.reason`) | Kind | Means |
 |---|---|---|

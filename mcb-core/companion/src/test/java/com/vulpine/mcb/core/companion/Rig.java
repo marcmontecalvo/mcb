@@ -122,6 +122,7 @@ final class Rig implements WorldFeed, Players {
         return Optional.of(new Player(id, dimension, p.x(), p.y(), p.z(), p.onGround()));
     }
 
+    @Override public String dimension() { return "minecraft:overworld"; }
     @Override public WorldView world() { return world; }
     @Override public EntityView entities() { return (x, y, z, radius) -> List.of(); }
     @Override public DropView drops() { return (x, y, z, radius) -> List.of(); }

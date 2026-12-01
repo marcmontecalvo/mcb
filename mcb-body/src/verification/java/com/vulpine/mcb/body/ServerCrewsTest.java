@@ -67,6 +67,7 @@ public final class ServerCrewsTest {
     private long seq, tick;
 
     private record Feed() implements WorldFeed {
+        @Override public String dimension() { return "minecraft:overworld"; }
         @Override public EntityView entities() { return (x, y, z, radius) -> List.of(); }
         @Override public DropView drops() { return (x, y, z, radius) -> List.of(); }
         @Override public WorldScan scan() { return query -> List.of(); }

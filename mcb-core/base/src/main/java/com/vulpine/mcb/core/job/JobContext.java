@@ -9,6 +9,9 @@ import com.vulpine.mcb.core.world.WorldView;
 
 /** What the hub gives a job besides its bodies, for as long as the job runs. */
 public interface JobContext {
+    /** The id of the dimension the job works in; what it asks {@link JobHub#ownedByOther} with. */
+    String dimension();
+
     /** The live world the job works in. */
     WorldView world();
 

@@ -49,7 +49,9 @@ final class LiveWorlds implements ServerJobs.Worlds {
         var view = new LiveWorld(level);
         var living = new LiveEntities(level, bodyIdOf);
         var scan = new SectionScan(new LiveSections(level));
+        String name = name(level);
         return new WorldFeed() {
+            @Override public String dimension() { return name; }
             @Override public WorldView world() { return view; }
             @Override public EntityView entities() { return (x, y, z, radius) -> living.near(x, y, z, radius, null); }
             @Override public DropView drops() { return living::drops; }

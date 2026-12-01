@@ -87,6 +87,7 @@ public final class ScriptJobTest {
         Box box;
         WorldChanges feed;
         int watches;
+        @Override public String dimension() { return "minecraft:overworld"; }
         @Override public WorldView world() { return c -> "minecraft:air"; }
         @Override public EntityView entities() { return (x, y, z, radius) -> List.of(); }
         @Override public DropView drops() { return (x, y, z, radius) -> List.of(); }

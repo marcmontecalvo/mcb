@@ -58,6 +58,8 @@ final class GatherRig implements WorldFeed {
     /** Each job's crew stock; set before the first start to share one between jobs. */
     CrewStocks stocks = CrewStocks.own();
     private boolean registered;
+    /** The dimension this world is. */
+    String dimension = "minecraft:overworld";
     long now;
 
     GatherRig() {
@@ -168,6 +170,7 @@ final class GatherRig implements WorldFeed {
         return n;
     }
 
+    @Override public String dimension() { return dimension; }
     @Override public WorldView world() { return world; }
 
     @Override

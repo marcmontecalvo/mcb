@@ -51,7 +51,8 @@ Read first: `companion_port_spec.md` (2 = reply shapes, 4 = fleet and queue, 7 =
 - `JobPayload.cell` takes whole numbers only. `Session._hint` floors the asker's position; a raw position is `bad_request`.
 - Job ids must be new (`job_exists` covers the last 64 finished), so `run_job` makes one per run.
 - Snapshot `stage` of a queued job is not there yet: its `status` is QUEUED.
-- `ownedByOther` compares cells, not dimensions: a build in the Nether also keeps the same cells of the overworld.
+- `ownedByOther(jobId, dimension, cell)` is asked with a dimension: a build in the Nether keeps nothing of the overworld.
+  A job started with no world feed (`start(Job, bodies)`) has no dimension and answers for every one.
 - Only goto and follow ask it for their walks. The walks of a gather or build job and of the `goto` op do not (the known
   limit of `handoff_gather.md`).
 - When the only way leads through a running job's cells, goto ends `unreachable` and follow tries again each second.

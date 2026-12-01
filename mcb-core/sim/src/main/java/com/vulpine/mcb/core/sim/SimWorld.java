@@ -63,6 +63,7 @@ public final class SimWorld implements WorldView, WorldFeed {
     private BlockShapes shapes;
     private PhysicsWorld physics;
     private DropMode dropMode = DropMode.DIRECT;
+    private String dimension = SimHuman.OVERWORLD;
     private EntityView living = (x, y, z, radius) -> List.of();
 
     BlockShapes shapes() { return shapes == null ? ShapeTable.vanilla() : shapes; }
@@ -122,6 +123,14 @@ public final class SimWorld implements WorldView, WorldFeed {
     }
 
     public DropMode dropMode() { return dropMode; }
+
+    /** The dimension this world is, for jobs that tell dimensions apart; the overworld unless named. */
+    public SimWorld dimension(String id) {
+        dimension = java.util.Objects.requireNonNull(id);
+        return this;
+    }
+
+    @Override public String dimension() { return dimension; }
 
     /** Every item entity in the world. */
     public List<Drop> itemEntities() { return drops.seen(); }

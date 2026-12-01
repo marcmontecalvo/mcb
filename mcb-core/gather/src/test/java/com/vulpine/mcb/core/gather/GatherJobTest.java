@@ -49,6 +49,7 @@ class GatherJobTest {
     void start(Map<String, Object> payload) {
         hub.register(GatherJob.KIND, GatherJob.factory(GamePack.vanilla(), ReachFixtures::world));
         hub.start(new JobRequest("g", "gather", payload), new WorldFeed() {
+            @Override public String dimension() { return "minecraft:overworld"; }
             @Override public WorldView world() { return world; }
             @Override public EntityView entities() { return (x, y, z, radius) -> List.copyOf(living); }
             @Override public DropView drops() { return (x, y, z, radius) -> List.copyOf(GatherJobTest.this.drops); }

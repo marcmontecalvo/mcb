@@ -2,6 +2,9 @@ package com.vulpine.mcb.core.world;
 
 /** A live world that can be read and watched: what a server or simulator hands the job hub. */
 public interface WorldFeed {
+    /** The id of the dimension the world is, {@code minecraft:overworld}. */
+    String dimension();
+
     WorldView world();
 
     /** Everything alive in it, our bodies included. */

@@ -5,7 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.vulpine.mcb.core.job.JobRequest;
 import com.vulpine.mcb.core.sim.SimBody;
+import com.vulpine.mcb.core.sim.SimWorld;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.List;
@@ -120,6 +122,34 @@ class OwnedCellsSimTest {
         scene.ticks(500);
         near();
         assertFalse(editsIn(plug).isEmpty(), scene::toString);
+    }
+
+    /** The same cells of the Nether: a build there keeps nothing of this world. */
+    private void buildInTheNether(Box cells) {
+        var nether = new SimWorld().dimension("minecraft:the_nether");
+        scene.sim.hub().register("build", (request, context) -> new OwningJob(cells));
+        scene.sim.hub().start(new JobRequest(OwningJob.ID, "build", Map.of()), nether, List.of());
+    }
+
+    @Test
+    void aFollowerCutsThroughTheCellsOfABuildInAnotherDimension() {
+        wall();
+        buildInTheNether(WALL);
+        scene.steve.at(1).moveTo(cell(30, 64, -5));
+        scene.follow(3).ticks(400);
+        near();
+        assertFalse(editsIn(WALL).isEmpty(), "through the wall is the shortest way: " + scene);
+    }
+
+    @Test
+    void aGotoCutsThroughTheCellsOfABuildInAnotherDimension() {
+        wall();
+        buildInTheNether(WALL);
+        scene.world.listen((c, was, now) -> scene.edits.add(c));
+        scene.go(Map.of("pos", List.of(30, 64, -5)));
+        for (int i = 0; i < 500 && scene.status().equals("RUNNING"); i++) scene.ticks(1);
+        assertEquals("DONE", scene.status(), scene::toString);
+        assertFalse(editsIn(WALL).isEmpty(), scene::toString);
     }
 
     @Test

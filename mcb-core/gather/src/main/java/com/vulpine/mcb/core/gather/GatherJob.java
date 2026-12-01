@@ -116,7 +116,7 @@ public final class GatherJob implements Job {
 
     /** Blocks no body of this job takes or builds on: those it was told to leave and those of another running job. */
     boolean kept(Cell cell) {
-        return request.protectedCells().contains(cell) || context.hub().ownedByOther(id, cell);
+        return request.protectedCells().contains(cell) || context.hub().ownedByOther(id, context.dimension(), cell);
     }
 
     /**

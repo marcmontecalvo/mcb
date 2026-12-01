@@ -197,11 +197,16 @@ public final class JobHub {
         return Optional.ofNullable(jobOfBody.get(bodyId));
     }
 
-    /** The cell is another running job's ({@link Job#owns}); a job that cannot say breaks, and the cell is left alone. */
-    public boolean ownedByOther(String jobId, Cell cell) {
+    /**
+     * The cell of {@code dimension} is another running job's ({@link Job#owns}); a job that cannot say breaks, and the cell
+     * is left alone. A job works in one dimension: its cells are not owned in another. A job started with no world
+     * ({@link #start(Job, Collection)}) has no dimension and answers for every one.
+     */
+    public boolean ownedByOther(String jobId, String dimension, Cell cell) {
         boolean owned = false;
         for (Entry entry : List.copyOf(running.values())) {
             if (entry.job.id().equals(jobId)) continue;
+            if (entry.dimension != null && !entry.dimension.equals(dimension)) continue;
             boolean[] owns = {true};
             run(entry, "owns", () -> owns[0] = entry.job.owns(cell));
             owned |= owns[0];
@@ -375,6 +380,8 @@ public final class JobHub {
         final Map<String, Body> bodies = new LinkedHashMap<>();
         private final WorldFeed feed;
         private final List<WorldFeed.Watch> watches = new ArrayList<>();
+        /** Null for a job made with no world. */
+        final String dimension;
         Job job;
         /** No longer running: ended, or never started. */
         boolean over;
@@ -382,8 +389,10 @@ public final class JobHub {
 
         Entry(WorldFeed feed) {
             this.feed = feed;
+            this.dimension = feed == null ? null : feed.dimension();
         }
 
+        @Override public String dimension() { return dimension; }
         @Override public WorldView world() { return feed.world(); }
         @Override public EntityView entities() { return feed.entities(); }
         @Override public DropView drops() { return feed.drops(); }

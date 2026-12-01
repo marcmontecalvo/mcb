@@ -212,10 +212,10 @@ class JobHubTest {
         };
         hub.start(owner, List.of(a));
         hub.start(new TestJob("j2"), List.of(b));
-        assertTrue(hub.ownedByOther("j2", mine));
-        assertFalse(hub.ownedByOther("j2", new Cell(1, 2, 4)));
-        assertFalse(hub.ownedByOther("j1", mine), "its own");
+        assertTrue(hub.ownedByOther("j2", "minecraft:overworld", mine));
+        assertFalse(hub.ownedByOther("j2", "minecraft:overworld", new Cell(1, 2, 4)));
+        assertFalse(hub.ownedByOther("j1", "minecraft:overworld", mine), "its own");
         hub.cancel("j1", "over");
-        assertFalse(hub.ownedByOther("j2", mine));
+        assertFalse(hub.ownedByOther("j2", "minecraft:overworld", mine));
     }
 }

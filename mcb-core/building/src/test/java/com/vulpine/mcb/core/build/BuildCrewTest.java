@@ -75,7 +75,7 @@ class BuildCrewTest {
         assertTrue(walkedTo(a, chest), a.calls().toString());
         assertTrue(job.owns(chest), "a crew's chest the job reads is protected like a supply chest");
         assertTrue(job.protectedCells().contains(chest));
-        assertTrue(hub.ownedByOther("g", chest));
+        assertTrue(hub.ownedByOther("g", "minecraft:overworld", chest));
     }
 
     @Test

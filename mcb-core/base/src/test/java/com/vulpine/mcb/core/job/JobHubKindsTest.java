@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.job;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -34,7 +35,11 @@ class JobHubKindsTest {
     private static final class Feed implements WorldFeed {
         final MemoryWorld world = new MemoryWorld();
         final List<Box> open = new ArrayList<>();
+        final String dimension;
 
+        Feed(String dimension) { this.dimension = dimension; }
+
+        @Override public String dimension() { return dimension; }
         @Override public WorldView world() { return world; }
         @Override public EntityView entities() { return (x, y, z, radius) -> List.of(COW); }
         @Override public DropView drops() { return (x, y, z, radius) -> List.of(BEEF); }
@@ -48,7 +53,8 @@ class JobHubKindsTest {
     }
 
     private final JobHub hub = new JobHub();
-    private final Feed feed = new Feed();
+    private static final String OVERWORLD = "minecraft:overworld", NETHER = "minecraft:the_nether";
+    private final Feed feed = new Feed(OVERWORLD);
     private final ScriptedBody a = new ScriptedBody("a");
     private final List<JobRequest> requests = new ArrayList<>();
     private JobHubTest.TestJob made;
@@ -57,6 +63,7 @@ class JobHubKindsTest {
         requests.add(request);
         assertSame(feed.world, context.world());
         assertSame(hub, context.hub());
+        assertEquals(OVERWORLD, context.dimension());
         context.watch(BOX, (c, was, now) -> { });
         made = new JobHubTest.TestJob(request.id());
         return made;
@@ -89,6 +96,20 @@ class JobHubKindsTest {
         });
         hub.start(request("j1", "test"), feed, List.of(a));
         assertEquals(List.of("j1"), hub.running());
+    }
+
+    @Test
+    void aJobsCellsAreOwnedOnlyInItsOwnDimension() {
+        Cell mine = new Cell(1, 64, 1);
+        hub.register("keeper", (request, context) -> new JobHubTest.TestJob(request.id()) {
+            @Override public boolean owns(Cell cell) { return cell.equals(mine); }
+        });
+        hub.register("test", this::make);
+        hub.start(request("nether", "keeper"), new Feed(NETHER), List.of(new ScriptedBody("n")));
+        hub.start(request("j2", "test"), feed, List.of(a));
+        assertTrue(hub.ownedByOther("j2", NETHER, mine));
+        assertFalse(hub.ownedByOther("j2", OVERWORLD, mine), "the same cell of another dimension is free");
+        assertFalse(hub.ownedByOther("nether", NETHER, mine), "its own");
     }
 
     @Test

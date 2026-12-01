@@ -115,7 +115,7 @@ of another body's work, or that lay there before, are left.
 A log in reach that belongs to a grown tree (some leaf is not player-placed) takes the whole tree down (`FellTree`
 over `trees.Fell`): nothing is left hanging, and logs past the need stay in the pack. One body to a tree; a tree
 somebody else has the claim or a log of is passed over while that lasts. Protected cells and cells another running job
-owns (`JobHub.ownedByOther`, a build's template, protected cells and scaffolds) are no part of the tree and are not cut
+owns in this dimension (`JobHub.ownedByOther`, a build's template, protected cells and scaffolds) are no part of the tree and are not cut
 to see a log. What the step wants is collected; saplings, sticks and apples are not chased. A body that leaves gives up
 its claims, and the others take what still stands. Giants (2x2 trunks, more than 40 logs) and stands without grown
 leaves (maybe a build) are mined log by log.

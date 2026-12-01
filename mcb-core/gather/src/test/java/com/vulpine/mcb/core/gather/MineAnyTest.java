@@ -241,4 +241,16 @@ class MineAnyTest {
         rig.tick();
         assertEquals(new Cell(2, 64, 0), breaking(), "free once that job is over");
     }
+
+    @Test
+    void blocksOfARunningJobInAnotherDimensionAreTaken() {
+        rig.put(2, 64, 0, SAND).put(7, 64, 0, SAND);
+        var nether = new GatherRig();
+        nether.dimension = "minecraft:the_nether";
+        rig.hub.register("build", (request, context) -> new OwningJob(Set.of(new Cell(2, 64, 0))));
+        rig.hub.start(new JobRequest("build", "build", Map.of()), nether, List.of());
+        start(1);
+        rig.tick();
+        assertEquals(new Cell(2, 64, 0), breaking(), "the Nether's build keeps nothing of this world");
+    }
 }

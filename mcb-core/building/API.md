@@ -86,7 +86,7 @@ empty with the simulator's reach).
 
 Trees and felling one are the `trees` unit (`trees/API.md`); `Felling` shares the site's trees out by `Tree.claim()`.
 A running build answers `Job.owns(cell)` for its template cells, protected cells and standing scaffolds, so other
-jobs (gather) leave them alone (`JobHub.ownedByOther`).
+jobs (gather) in the same dimension leave them alone (`JobHub.ownedByOther`, asked with a dimension).
 
 ## Sim-limited (not build faults)
 The simulated walker cannot drop down from a roof, so a body that ends on a wall top stalls and cells
