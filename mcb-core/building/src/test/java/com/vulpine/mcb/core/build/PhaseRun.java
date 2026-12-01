@@ -111,7 +111,7 @@ final class PhaseRun {
         SimResult r = sim.runUntil(x -> {
             ticks.sample(sim, job);
             if (job.status().terminal()) return true;
-            return setup.what() == What.DETAILS_CLEANUP && BuildBenchTest.onlyPotsLeft(job);
+            return setup.what() == What.DETAILS_CLEANUP && BuildBenchTest.allDone(job);
         }, setup.maxTicks());
         return new Out(setup, r, job, ticks, List.copyOf(sim.bodies()), (System.nanoTime() - t0) / 1_000_000);
     }
