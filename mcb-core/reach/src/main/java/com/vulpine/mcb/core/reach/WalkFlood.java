@@ -22,8 +22,8 @@ public final class WalkFlood {
     /** Cells settled at most: bounds the flood around one decision. */
     public static final int LIMIT = 2500;
 
-    private static final int[][] STEPS = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
-    private static final int STEP_UP = 2, STEP_LEVEL = 1, CLIMB = 3, DESCEND = 2;
+    static final int[][] STEPS = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+    static final int STEP_UP = 2, STEP_LEVEL = 1, CLIMB = 3, DESCEND = 2;
 
     private final ReachWorld world;
     private final Cell from;
@@ -106,7 +106,7 @@ public final class WalkFlood {
             // The first passable cell going down from one up: a body steps onto the nearest floor, not past it.
             for (int dy = 1; dy >= -maxDrop; dy--) {
                 Cell node = at.offset(step[0], dy, step[1]);
-                if (!passable(node)) continue;
+                if (!passable(world, node)) continue;
                 relax(at, node, top.cost() + (dy > 0 ? STEP_UP : STEP_LEVEL));
                 break;
             }
@@ -118,8 +118,8 @@ public final class WalkFlood {
     private void scaffoldMoves(Cell at, int sofar) {
         Cell up = at.offset(0, 1, 0), down = at.offset(0, -1, 0);
         boolean inside = Stands.isScaffolding(world.state(at));
-        if (inside && passable(up)) relax(at, up, sofar + CLIMB);
-        if ((inside || Stands.isScaffolding(world.state(down))) && passable(down)) relax(at, down, sofar + DESCEND);
+        if (inside && passable(world, up)) relax(at, up, sofar + CLIMB);
+        if ((inside || Stands.isScaffolding(world.state(down))) && passable(world, down)) relax(at, down, sofar + DESCEND);
     }
 
     private void relax(Cell parent, Cell node, int sofar) {
@@ -142,12 +142,12 @@ public final class WalkFlood {
         return parent.y() < node.y() ? 0 : 1;
     }
 
-    private boolean passable(Cell node) {
-        return world.standable(node) || doorOverAFloor(node);
+    static boolean passable(ReachWorld world, Cell node) {
+        return world.standable(node) || doorOverAFloor(world, node);
     }
 
     /** A wooden door or fence gate is opened on the way; one over no floor is a hole. Iron doors need a redstone signal. */
-    private boolean doorOverAFloor(Cell node) {
+    private static boolean doorOverAFloor(ReachWorld world, Cell node) {
         String state = world.state(node);
         if (state == null) return false;
         String name = BlockState.name(state);

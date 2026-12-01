@@ -3,7 +3,6 @@ package com.vulpine.mcb.core.build;
 import com.vulpine.mcb.core.reach.Batch;
 import com.vulpine.mcb.core.reach.ReachWorld;
 import com.vulpine.mcb.core.reach.SpotWork;
-import com.vulpine.mcb.core.reach.WalkFlood;
 import com.vulpine.mcb.core.reach.Work;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
@@ -25,8 +24,12 @@ final class StandPlan {
         // Equal works (a PLACE and a SCAFFOLD of one state into one cell) are one edit to the batch, two tasks to us.
         Map<Work, List<BuildTask>> byWork = new LinkedHashMap<>();
         for (BuildTask t : tasks) byWork.computeIfAbsent(ReachWork.workOf(t), w -> new ArrayList<>()).add(t);
+        // What is above the layer is done from a stand that does some of the layer, and is no reason to walk anywhere.
+        List<Work> layer = new ArrayList<>(), riders = new ArrayList<>();
+        byWork.forEach((w, ts) -> (ts.stream().allMatch(BuildTask::reachOnly) ? riders : layer).add(w));
         Batch batch = new Batch(world);
-        List<SpotWork> plan = batch.plan(from, new ArrayList<>(byWork.keySet()), taken, Set.of(), ReachWork.MAX_DROP, limit);
+        Batch.Plan found = batch.plan(from, layer, riders, taken, Set.of(), ReachWork.MAX_DROP, limit);
+        List<SpotWork> plan = found.spots();
 
         List<WorkReach.Spot> spots = new ArrayList<>();
         Set<Work> named = new HashSet<>();
@@ -48,9 +51,8 @@ final class StandPlan {
             if (!covers.isEmpty()) spots.add(new WorkReach.Spot(sw.spot().stand(), sw.spot().walk(), covers));
         }
         // Complete: nothing reachable was left out. Out when the plan ran into its limit with work left, when a
-        // stand's work had to wait on another's, or when the walk flood hit its cell limit (further stands unseen).
-        planEnded |= named.size() == byWork.size();
-        boolean flooded = WalkFlood.from(world, from, ReachWork.MAX_DROP, WalkFlood.LIMIT).limited();
-        return new WorkReach.Spots(spots, planEnded && !dropped && !flooded);
+        // stand's work had to wait on another's, or when a stand for what is left may be walkable further than was looked.
+        planEnded |= named.containsAll(layer);
+        return new WorkReach.Spots(spots, planEnded && !dropped && !found.unseen());
     }
 }

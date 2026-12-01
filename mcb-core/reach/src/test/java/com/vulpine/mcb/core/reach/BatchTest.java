@@ -54,6 +54,47 @@ class BatchTest {
         assertEquals(Set.copyOf(works), Set.copyOf(done));
     }
 
+    /** Work that only comes along (a build's cells above the layer) makes no stand worth a walk, but counts at one. */
+    @Test
+    void ridersAreDoneOnTheWayAndNoStandIsPlannedForThemAlone() {
+        var near = new ArrayList<Work>();
+        for (int x = 0; x <= 3; x++) near.add(Work.place(new Cell(x, 64, 3), STONE));
+        var wanted = Work.place(new Cell(10, 64, 0), STONE);
+        var beside = Work.place(new Cell(10, 64, 1), STONE);
+        var riders = new ArrayList<>(near);
+        riders.add(beside);
+        var plan = batch(flat()).plan(STAND, List.of(wanted), riders, Set.of(), Set.of(), 3, 8).spots();
+        assertEquals(1, plan.size(), () -> String.valueOf(plan));
+        assertEquals(wanted, plan.getFirst().works().getFirst());
+        assertTrue(plan.getFirst().works().contains(beside));
+    }
+
+    private static MemoryWorld field() {
+        return new MemoryWorld().fill(new Box(new Cell(-60, 63, -60), new Cell(60, 63, 60)), STONE);
+    }
+
+    /** In open country the flood from the body is always cut off; that nothing leads up to a roof is known all the same. */
+    @Test
+    void inOpenCountryAStandNoWalkLeadsToIsKnownFromItsOwnSide() {
+        var roof = field().fill(new Box(new Cell(4, 70, 4), new Cell(7, 70, 7)), STONE);
+        var plan = batch(roof).plan(STAND, List.of(Work.place(new Cell(5, 71, 5), STONE)), List.of(), Set.of(), Set.of(), 3, 8);
+        assertTrue(plan.spots().stream().allMatch(s -> s.spot().walk() < 0), () -> String.valueOf(plan));
+        assertFalse(plan.unseen());
+    }
+
+    @Test
+    void aStandBeyondTheFloodIsWalkedTo() {
+        var plan = batch(field()).plan(STAND, List.of(Work.place(new Cell(40, 64, 15), STONE)), List.of(), Set.of(), Set.of(), 3, 8);
+        assertTrue(plan.spots().getFirst().spot().walk() >= 48, () -> String.valueOf(plan));
+    }
+
+    @Test
+    void aStandNeitherSideGetsToIsUnseen() {
+        var w = new MemoryWorld().fill(new Box(new Cell(-60, 63, -60), new Cell(160, 63, 60)), STONE);
+        var plan = batch(w).plan(STAND, List.of(Work.place(new Cell(120, 64, 0), STONE)), List.of(), Set.of(), Set.of(), 3, 8);
+        assertTrue(plan.unseen());
+    }
+
     @Test
     void aBreakMakesItsCellAirForTheLaterItems() {
         var cell = new Cell(0, 64, 2);

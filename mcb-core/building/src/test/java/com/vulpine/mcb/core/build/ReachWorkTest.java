@@ -204,6 +204,16 @@ class ReachWorkTest {
         assertTrue(spots.complete(), "everything walkable was searched: these cells need scaffolding");
     }
 
+    /** A live world goes on past the site: the walk flood never sees the end of it, and the answer is still complete. */
+    @Test
+    void inOpenCountryWorkNobodyCanWalkToReachIsKnownToBeSo() {
+        world.fill(Box.of(new Cell(-60, 64, -60), new Cell(60, 64, 60)), STONE);
+        world.fill(Box.of(new Cell(-2, 65, 2), new Cell(8, 66, 2)), STONE);
+        WorkReach.Spots spots = work.spots(FEET, List.of(place(new Cell(1, 67, 2), STONE)), Set.of());
+        assertTrue(spots.spots().isEmpty());
+        assertTrue(spots.complete());
+    }
+
     @Test
     void refusalsCountWhyNoStandReachesACell() {
         world.fill(Box.of(new Cell(1, 65, 2), new Cell(1, 71, 2)), STONE);
