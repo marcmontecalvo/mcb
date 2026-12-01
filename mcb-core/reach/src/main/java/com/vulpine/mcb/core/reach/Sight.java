@@ -64,8 +64,9 @@ final class Sight {
         // A segment crosses at most |dx|+|dy|+|dz|+1 cells; the cap only guards against a degenerate input.
         for (int n = 0; n < 256; n++) {
             Cell here = new Cell(cell[0], cell[1], cell[2]);
-            if (world.state(here) == null) return new Clip(null, true);
-            Hit hit = hitIn(world.outline(here, holdingScaffold), here, from, delta);
+            List<Box3> boxes = world.seen(here);
+            if (boxes == null) return new Clip(null, true);
+            Hit hit = hitIn(holdingScaffold ? world.outline(here, true) : boxes, here, from, delta);
             if (hit != null) return new Clip(hit, false);
             int axis = tMax[0] <= tMax[1] && tMax[0] <= tMax[2] ? 0 : tMax[1] <= tMax[2] ? 1 : 2;
             if (tMax[axis] > 1) return Clip.MISS;
@@ -129,24 +130,27 @@ final class Sight {
      * middle), spread by {@link #HIT_OFFSETS}.
      */
     static List<Vec> facePoints(Cell block, Face face, List<Box3> outline) {
-        int axis = face.axis();
-        double plane = 0.5;
-        if (!outline.isEmpty()) {
-            plane = face.sign() > 0 ? Double.NEGATIVE_INFINITY : Double.POSITIVE_INFINITY;
-            for (Box3 b : outline) plane = face.sign() > 0 ? Math.max(plane, b.max(axis)) : Math.min(plane, b.min(axis));
-        }
+        double plane = plane(face, outline);
         var out = new ArrayList<Vec>(HIT_OFFSETS.length);
-        for (double[] o : HIT_OFFSETS) {
-            double[] p = {0.5, 0.5, 0.5};
-            // BodyBuild.facePoint: (u, v) are (x, z) on a floor or ceiling and (x or z, y) on a side
-            switch (face) {
-                case UP, DOWN -> { p[0] += o[0]; p[2] += o[1]; }
-                case NORTH, SOUTH -> { p[0] += o[0]; p[1] += o[1]; }
-                case EAST, WEST -> { p[2] += o[0]; p[1] += o[1]; }
-            }
-            p[axis] = plane;
-            out.add(new Vec(block.x() + p[0], block.y() + p[1], block.z() + p[2]));
-        }
+        for (double[] o : HIT_OFFSETS) out.add(facePoint(block, face, plane, o));
         return out;
+    }
+
+    /** How far along its axis the outline's extent on {@code face} lies in the cell. */
+    static double plane(Face face, List<Box3> outline) {
+        if (outline.isEmpty()) return 0.5;
+        double plane = face.sign() > 0 ? Double.NEGATIVE_INFINITY : Double.POSITIVE_INFINITY;
+        for (Box3 b : outline) plane = face.sign() > 0 ? Math.max(plane, b.max(face.axis())) : Math.min(plane, b.min(face.axis()));
+        return plane;
+    }
+
+    /** BodyBuild.facePoint: an offset's (u, v) are (x, z) on a floor or ceiling and (x or z, y) on a side. */
+    static Vec facePoint(Cell block, Face face, double plane, double[] offset) {
+        double u = 0.5 + offset[0], v = 0.5 + offset[1];
+        return switch (face) {
+            case UP, DOWN -> new Vec(block.x() + u, block.y() + plane, block.z() + v);
+            case NORTH, SOUTH -> new Vec(block.x() + u, block.y() + v, block.z() + plane);
+            case EAST, WEST -> new Vec(block.x() + plane, block.y() + v, block.z() + u);
+        };
     }
 }

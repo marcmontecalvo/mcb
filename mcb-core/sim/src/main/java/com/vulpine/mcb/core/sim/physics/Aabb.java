@@ -37,6 +37,30 @@ public record Aabb(double minX, double minY, double minZ, double maxX, double ma
             && minZ < o.maxZ - EPSILON && maxZ > o.minZ + EPSILON;
     }
 
+    /** How far a point is from the box; 0 inside. */
+    public double distance(double x, double y, double z) {
+        double dx = Math.max(0, Math.max(minX - x, x - maxX));
+        double dy = Math.max(0, Math.max(minY - y, y - maxY));
+        double dz = Math.max(0, Math.max(minZ - z, z - maxZ));
+        return Math.sqrt(dx * dx + dy * dy + dz * dz);
+    }
+
+    /** The segment between two points passes through the box. */
+    public boolean crosses(double x0, double y0, double z0, double x1, double y1, double z1) {
+        double[] from = {x0, y0, z0}, to = {x1, y1, z1};
+        double enter = 0, leave = 1;
+        for (int axis = 0; axis < 3; axis++) {
+            double d = to[axis] - from[axis], near = min(axis) - from[axis], far = max(axis) - from[axis];
+            if (Math.abs(d) < EPSILON) {
+                if (near > 0 || far < 0) return false;
+                continue;
+            }
+            enter = Math.max(enter, Math.min(near / d, far / d));
+            leave = Math.min(leave, Math.max(near / d, far / d));
+        }
+        return enter <= leave;
+    }
+
     private double min(int axis) {
         return axis == 0 ? minX : axis == 1 ? minY : minZ;
     }

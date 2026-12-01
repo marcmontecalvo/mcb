@@ -6,7 +6,6 @@ import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldScan;
 import java.util.Collection;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -35,7 +34,7 @@ final class MineTargets {
     /** It may not go exploring: only what is round its home. */
     private final boolean local;
     private final Map<Cell, String> known = new LinkedHashMap<>();
-    private final Set<Cell> rejected = new HashSet<>();
+    private final Set<Cell> rejected;
     /** Logs of a tree somebody else has something of, by the claim that stands in the way. */
     private final Map<Cell, ClaimKey> holders = new HashMap<>();
     private Cell centre;
@@ -48,6 +47,7 @@ final class MineTargets {
         this.ops = ops;
         this.job = job;
         this.kinds = Set.copyOf(kinds);
+        this.rejected = ops.rejected.at(ops.body.pose().cell(), job.now());
         this.radius = job.request.visionRadius();
         this.local = job.request.exploreCap() == 0;
     }
@@ -65,8 +65,9 @@ final class MineTargets {
             var valid = known.keySet().stream().filter(this::valid).toList();
             var free = Candidates.byYield(valid, here, need).stream().filter(c -> free(c, tick)).toList();
             if (!free.isEmpty()) {
-                var apart = best(free.stream().filter(c -> !ops.board.busy(patchOf(c), tick)).toList());
-                chosen = apart.isEmpty() ? best(free) : apart;
+                var apart = free.stream().filter(c -> !ops.board.busy(patchOf(c), tick)).toList();
+                var roomy = roomy(apart, here);
+                chosen = best(!roomy.isEmpty() ? roomy : !apart.isEmpty() ? apart : free);
                 return Answer.FOUND;
             }
             if (scanned == tick) {
@@ -79,6 +80,23 @@ final class MineTargets {
             }
             scan(here, tick);
         }
+    }
+
+    /** How far it is to the nearest block this body may take, as far as it has looked. */
+    double nearest(long tick) {
+        var here = ops.body.pose();
+        look(here.cell(), tick);
+        return known.keySet().stream().filter(c -> valid(c) && free(c, tick)).mapToDouble(here::distanceTo).min()
+            .orElse(Double.POSITIVE_INFINITY);
+    }
+
+    /** Those out of reach of who works next to them, where that is no detour. */
+    private List<Cell> roomy(List<Cell> apart, Cell here) {
+        if (apart.isEmpty()) return apart;
+        var others = job.others(ops.body.id());
+        double far = Math.sqrt(apart.getFirst().distanceSquared(here)) + Candidates.DETOUR;
+        return apart.stream().filter(c -> c.distanceSquared(here) <= far * far
+            && others.stream().noneMatch(p -> p.distanceSquared(c) < Candidates.ELBOW * Candidates.ELBOW)).toList();
     }
 
     private static List<Cell> best(List<Cell> cells) { return cells.stream().limit(CANDIDATES).toList(); }
@@ -115,10 +133,13 @@ final class MineTargets {
     }
 
     /** Not again in this task: the body could not break it from where it can be reached. */
-    void reject(Cell cell) { rejected.add(cell); }
+    void reject(Cell cell) {
+        rejected.add(cell);
+        ops.rejected.add(cell, ops.body.pose().cell(), job.now());
+    }
 
     /** Not again in this task: there is no way to any of the blocks last chosen. */
-    void rejectChosen() { rejected.addAll(chosen); }
+    void rejectChosen() { chosen.forEach(this::reject); }
 
     static ClaimKey patchOf(Cell cell) { return ClaimKey.zone("patch:" + Candidates.patch(cell).text()); }
 
@@ -134,10 +155,10 @@ final class MineTargets {
     private void scan(Cell here, long tick) {
         scanned = tick;
         centre = local ? job.home() : here;
+        known.clear();
         var found = job.context.scan().find(new WorldScan.Query(kinds, centre, local ? LOCAL_RADIUS : radius,
             local ? 6 : 48, local ? 12 : 48, limit));
         truncated = found.size() >= limit;
-        known.clear();
         found.forEach(f -> known.put(f.cell(), f.block()));
     }
 }

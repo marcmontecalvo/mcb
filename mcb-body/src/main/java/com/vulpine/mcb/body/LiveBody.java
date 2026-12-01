@@ -148,6 +148,11 @@ final class LiveBody implements Body {
     }
 
     @Override
+    public Action drop(Map<String, Integer> items, Cell toward) {
+        return op("drop", OpRequest.drop(items, toward));
+    }
+
+    @Override
     public Action eat(String item) {
         return op("eat", OpRequest.item(item));
     }

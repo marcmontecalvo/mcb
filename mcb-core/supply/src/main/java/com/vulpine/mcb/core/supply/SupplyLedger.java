@@ -3,10 +3,10 @@ package com.vulpine.mcb.core.supply;
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.body.WalkRules;
+import com.vulpine.mcb.core.item.BoxSlots;
 import com.vulpine.mcb.core.item.ItemFacts;
 import com.vulpine.mcb.core.item.Recipe;
 import com.vulpine.mcb.core.job.ClaimTable;
-import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;
 import java.util.ArrayList;
@@ -109,6 +109,17 @@ public final class SupplyLedger {
         return List.copyOf(containers.values());
     }
 
+    /** Slots of the container at {@code c}: a single one's where its block cannot be seen. */
+    int slots(Cell c) {
+        int slots = world == null ? 0 : BoxSlots.of(world.state(c));
+        return slots > 0 ? slots : BoxSlots.SINGLE;
+    }
+
+    /** Slots of it that held nothing when it was last seen. */
+    int room(Container c) {
+        return slots(c.cell()) - facts.slots(c.contents());
+    }
+
     public Map<String, Integer> stored() {
         Map<String, Integer> total = new TreeMap<>();
         for (Container c : containers()) c.contents().forEach((item, n) -> total.merge(item, n, Integer::sum));
@@ -126,13 +137,8 @@ public final class SupplyLedger {
         if (world == null) return;
         containers.keySet().removeIf(c -> {
             String state = world.state(c);
-            return state != null && !isContainerBlock(BlockState.name(state));
+            return state != null && BoxSlots.of(state) == 0;
         });
-    }
-
-    private static boolean isContainerBlock(String name) {
-        return name.equals("minecraft:chest") || name.equals("minecraft:trapped_chest")
-            || name.equals("minecraft:barrel") || name.endsWith("shulker_box");
     }
 
     // ---- bodies ----
@@ -330,7 +336,7 @@ public final class SupplyLedger {
         protectedCells = Objects.requireNonNull(cells);
     }
 
-    boolean isProtected(Cell c) {
+    public boolean isProtected(Cell c) {
         return protectedCells.test(c);
     }
 

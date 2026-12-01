@@ -54,6 +54,7 @@ class WaitingBodyTest {
         @Override public Action eat(String item) { return real.eat(item); }
         @Override public Action fight(FightOrder order) { return real.fight(order); }
         @Override public Action useEntity(String entity, String item) { return real.useEntity(entity, item); }
+        @Override public Action drop(Map<String, Integer> items, Cell toward) { return real.drop(items, toward); }
         @Override public void cancel() { real.cancel(); }
 
         @Override

@@ -107,10 +107,9 @@ In worktrees: the simulator for gathering, step 7 (companion jobs), build leftov
    [migration/py_nav_delete_plan.md](migration/py_nav_delete_plan.md) are done (the owner
    confirmed D1-D5 on Nov 30). Left: S7, the Java body ops only Python used, after the open
    branches merge.
-6. Gather unit ([migration/gather_port_spec.md](migration/gather_port_spec.md)): merged offline
-   ([handoff](migration/handoff_gather.md)). Left: ores, furnaces, tool wear, item entities and
-   mobs in the simulator, whole-tree felling through building's `Fell`, the many-candidate
-   goal, then live qualification.
+6. Gather unit ([migration/gather_port_spec.md](migration/gather_port_spec.md)): merged offline and
+   proven on the simulator, scenarios G1-G10 ([handoff](migration/handoff_gather.md)). Left:
+   live qualification, then switching the Python callers and deleting the Python gather.
 7. Companion jobs in Java ([migration/companion_port_spec.md](migration/companion_port_spec.md)):
    goto, follow, gather, build as job kinds, a player lookup, per-bot stop. Python keeps the
    MCP/HTTP API, intents, chat and a thin fleet view.

@@ -66,6 +66,7 @@ BODY_OPS = frozenset(
         "trial",
         "wear",
         "use_entity",
+        "drop",
         "eat",
         "drink",
         "throw_potion",

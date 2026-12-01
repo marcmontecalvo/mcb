@@ -13,6 +13,7 @@ import com.vulpine.mcb.core.sim.motor.Digger;
 import com.vulpine.mcb.core.sim.motor.MotorBody;
 import com.vulpine.mcb.core.sim.motor.SimMotors;
 import com.vulpine.mcb.core.sim.physics.Aabb;
+import com.vulpine.mcb.core.sim.physics.Controls;
 import com.vulpine.mcb.core.sim.physics.PlayerPhysics;
 import com.vulpine.mcb.core.world.Cell;
 
@@ -55,6 +56,13 @@ final class BodyTravel implements MotorBody, BodySense, Meals {
     void move(boolean handsBusy) {
         var controls = motors.tick(handsBusy);
         pitch = Math.clamp(pitch + motors.tilt(), -90, 90);
+        physics.fallBody(condition().fall());
+        physics.tick(controls);
+        health.tick(physics);
+    }
+
+    /** A tick of motion under these controls: no walk, the hands at work. */
+    void drive(Controls controls) {
         physics.fallBody(condition().fall());
         physics.tick(controls);
         health.tick(physics);

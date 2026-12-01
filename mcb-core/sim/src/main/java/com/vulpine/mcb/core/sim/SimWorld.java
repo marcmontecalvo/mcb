@@ -8,11 +8,13 @@ import com.vulpine.mcb.core.world.DropView;
 import com.vulpine.mcb.core.world.EntityView;
 import com.vulpine.mcb.core.world.WorldChanges;
 import com.vulpine.mcb.core.world.WorldFeed;
+import com.vulpine.mcb.core.world.SectionScan;
 import com.vulpine.mcb.core.world.WorldScan;
 import com.vulpine.mcb.core.world.WorldView;
 import com.vulpine.mcb.core.reach.BlockShapes;
 import com.vulpine.mcb.core.reach.BlockTable;
 import com.vulpine.mcb.core.reach.ShapeTable;
+import com.vulpine.mcb.core.sim.physics.PhysicsWorld;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -34,8 +36,6 @@ import java.util.function.Function;
 public final class SimWorld implements WorldView, WorldFeed {
     public enum DropMode { DIRECT, ENTITIES }
 
-    public record ItemEntity(long id, String item, int count, double x, double y, double z) {}
-
     private static final Function<Cell, String> ALL_AIR = c -> BlockState.AIR;
     private static final Function<Cell, String> ALL_UNKNOWN = c -> null;
     /** Lowest first, so a column of sand settles from the bottom up. */
@@ -48,6 +48,9 @@ public final class SimWorld implements WorldView, WorldFeed {
     private final Map<Cell, String> cells = new HashMap<>();
     private final Scaffolds scaffolds = new Scaffolds(this);
     private final SimDrops drops = new SimDrops();
+    private final LeafDecay decay = new LeafDecay(this);
+    private final BlockIndex index = new BlockIndex(this);
+    private final WorldScan scan = new SectionScan(index);
     private final Random lootRandom = new Random(0);
     private final Map<Cell, SimInventory> containers = new HashMap<>();
     private final Map<Cell, SimFurnace> furnaces = new TreeMap<>();
@@ -58,6 +61,7 @@ public final class SimWorld implements WorldView, WorldFeed {
     private final boolean canUnload;
     private BlockTable blocks;
     private BlockShapes shapes;
+    private PhysicsWorld physics;
     private DropMode dropMode = DropMode.DIRECT;
     private EntityView living = (x, y, z, radius) -> List.of();
 
@@ -68,6 +72,7 @@ public final class SimWorld implements WorldView, WorldFeed {
     void geometry(BlockShapes shapes, BlockTable blocks) {
         this.shapes = shapes;
         this.blocks = blocks;
+        physics = null;
     }
 
     /** A world loaded everywhere (unset cells are air). */
@@ -102,6 +107,7 @@ public final class SimWorld implements WorldView, WorldFeed {
      */
     public SimWorld rest(Function<Cell, String> states) {
         defaults = java.util.Objects.requireNonNull(states);
+        index.clear();
         return this;
     }
 
@@ -117,20 +123,31 @@ public final class SimWorld implements WorldView, WorldFeed {
 
     public DropMode dropMode() { return dropMode; }
 
-    public List<ItemEntity> itemEntities() { return drops.items(); }
+    /** Every item entity in the world. */
+    public List<Drop> itemEntities() { return drops.seen(); }
 
     Random lootRandom() { return lootRandom; }
 
-    void tickDrops(Iterable<SimBody> bodies) { drops.tick(this, bodies); }
+    void tickDrops(Iterable<SimBody> bodies) { drops.tick(bodies); }
 
-    double itemFloor(Cell c) {
-        String state = state(c);
-        if (state == null) return c.y() + 1;
-        return shapes().collision(state).stream().filter(b -> b.minX() <= .5 && b.maxX() >= .5 && b.minZ() <= .5 && b.maxZ() >= .5)
-            .mapToDouble(b -> c.y() + b.maxY()).max().orElse(Double.NaN);
+    /** A body throws a stack from its eyes. */
+    void thrown(double[] eye, double yaw, double pitch, SimInventory.Stack stack) { drops.thrown(physics(), eye, yaw, pitch, stack); }
+
+    /** One tick of the leaves no log holds any more. Only where drops lie in the world: a build bench keeps its canopies. */
+    void tickLeaves() {
+        if (dropMode == DropMode.ENTITIES) decay.tick();
     }
 
-    /** Makes a deterministic fixture tree with a straight trunk and a layered canopy. */
+    /** What a block that went by itself leaves behind. */
+    void lose(Cell c, String state) { drops.spawn(physics(), c, PackLoot.block(state, null, blocks(), lootRandom)); }
+
+    /** The world as things move in it. */
+    PhysicsWorld physics() {
+        if (physics == null) physics = new PhysicsWorld(this, shapes(), blocks());
+        return physics;
+    }
+
+    /** Grows a deterministic fixture tree with a straight trunk and a layered canopy. */
     public SimWorld plantTree(Cell foot, String species, int height) {
         if (height < 3) throw new IllegalArgumentException("tree height must be at least three");
         String log = com.vulpine.mcb.core.item.ItemIds.namespaced(species + "_log");
@@ -146,7 +163,7 @@ public final class SimWorld implements WorldView, WorldFeed {
             for (int x = -radius; x <= radius; x++) for (int z = -radius; z <= radius; z++) {
                 if (Math.abs(x) + Math.abs(z) > radius + 1) continue;
                 Cell cell = foot.offset(x, y, z);
-                if (fallsThrough(state(cell))) set(cell, leaves + "[persistent=true]");
+                if (fallsThrough(state(cell))) set(cell, leaves + "[persistent=false]");
             }
         }
         return this;
@@ -161,7 +178,7 @@ public final class SimWorld implements WorldView, WorldFeed {
 
     /**
      * Sets a cell (any parseable state; stored canonical). A container or furnace block starts
-     * empty, replacing one drops its contents (they are lost). Falling blocks are
+     * empty, replacing one drops its contents (with {@link DropMode#DIRECT} they are lost). Falling blocks are
      * queued and fall on the next {@link #settle()}. Setting an unloaded cell is an error.
      */
     public SimWorld set(Cell c, String state) {
@@ -170,10 +187,11 @@ public final class SimWorld implements WorldView, WorldFeed {
         String was = state(c);
         if (now.equals(was)) return this;
         cells.put(c, now);
-        if (!sameBlock(was, now)) containers.remove(c);
+        index.changed(c, now);
+        if (dropMode == DropMode.ENTITIES) decay.changed(c, was, now);
+        if (!sameBlock(was, now)) spill(c, was);
         if (isContainerBlock(now) && !containers.containsKey(c)) containers.put(c, new SimInventory(SimInventory.CHEST_SLOTS));
         if (!sameBlock(was, now)) {
-            furnaces.remove(c);
             SimFurnace furnace = SimFurnace.of(now);
             if (furnace != null) furnaces.put(c, furnace);
         }
@@ -185,6 +203,19 @@ public final class SimWorld implements WorldView, WorldFeed {
         scaffolds.changed(c, was, now);
         for (WorldChanges l : List.copyOf(listeners)) l.onChange(c, was, now);
         return this;
+    }
+
+    /** A chest or furnace taken out of the world drops what it holds (a shulker box takes it along). */
+    private void spill(Cell c, String was) {
+        SimInventory chest = containers.remove(c);
+        SimFurnace furnace = furnaces.remove(c);
+        if (dropMode != DropMode.ENTITIES) return;
+        if (chest != null && !BlockState.name(was).endsWith("shulker_box")) drops.spill(physics(), c, chest);
+        if (furnace == null) return;
+        var held = furnace.state();
+        for (var slot : List.of(held.input(), held.fuel(), held.output())) {
+            if (!slot.empty()) drops.spawn(physics(), c, Map.of(slot.item(), slot.count()));
+        }
     }
 
     public SimWorld fill(Box box, String state) {
@@ -221,13 +252,12 @@ public final class SimWorld implements WorldView, WorldFeed {
     /** What lies on the ground: nothing with {@link DropMode#DIRECT}, where what is broken goes to its breaker. */
     @Override
     public DropView drops() {
-        return (x, y, z, radius) -> drops.items().stream()
-            .map(i -> new Drop("drop-" + i.id(), i.item(), i.count(), i.x(), i.y(), i.z()))
+        return (x, y, z, radius) -> drops.seen().stream()
             .filter(d -> Math.pow(d.x() - x, 2) + Math.pow(d.y() - y, 2) + Math.pow(d.z() - z, 2) <= radius * radius)
             .sorted(Comparator.comparing(Drop::uuid)).toList();
     }
 
-    @Override public WorldScan scan() { return WorldScan.over(this); }
+    @Override public WorldScan scan() { return scan; }
 
     @Override
     public Watch watch(Box box, WorldChanges changes) {
@@ -295,18 +325,18 @@ public final class SimWorld implements WorldView, WorldFeed {
             // As vanilla's FallingBlockEntity: it lands inside a flower or torch (no collision) but can only
             // take the cell when that block is replaceable; otherwise it breaks into its item.
             if (there == null || there.equals(BlockState.AIR) || fallsThrough(there)) set(land, block);
-            else if (dropMode == DropMode.ENTITIES) drops.spawn(land, Map.of(blocks().item(block), 1));
+            else if (dropMode == DropMode.ENTITIES) drops.spawn(physics(), land, Map.of(blocks().item(block), 1));
         }
         scaffolds.settle();
     }
 
     void scaffoldDropped(Cell cell) {
-        if (dropMode == DropMode.ENTITIES) drops.spawn(cell, Map.of("minecraft:scaffolding", 1));
+        if (dropMode == DropMode.ENTITIES) drops.spawn(physics(), cell, Map.of("minecraft:scaffolding", 1));
     }
 
     String drop(Cell c, Map<String, Integer> loot, SimInventory receiver) {
         if (dropMode == DropMode.ENTITIES) {
-            drops.spawn(c, loot);
+            drops.spawn(physics(), c, loot);
             return "";
         }
         List<String> lost = new ArrayList<>();

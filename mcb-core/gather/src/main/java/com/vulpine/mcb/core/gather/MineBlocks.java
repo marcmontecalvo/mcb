@@ -6,9 +6,11 @@ import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.reach.Spots;
 import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.Drop;
 import java.util.Comparator;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * Mines blocks until the step's items are held: everything that can be worked from where the body stands,
@@ -19,6 +21,7 @@ final class MineBlocks extends WorkTask {
 
     /** Cells around the body that may be in reach; what really is, reach says. */
     private static final int STAND_REACH = 8;
+    private static final int NEAR_DROP = 12;
     /** A walk that ends like this has looked at every place to work its targets from. */
     private static final Set<String> NO_WAY = Set.of("unreachable", "no_spot");
     private final GatherJob job;
@@ -27,13 +30,20 @@ final class MineBlocks extends WorkTask {
     private final WalkRules rules;
     private final MineTargets targets;
     private final int targetCount;
+    private final DropWatch watch;
+    private boolean last;
     private int broken;
-    private int before;
+    /** Blocks broken since anything was gained or appeared: what they give is still to come. */
+    private int unseen;
+    private long appear;
+    private int gain;
     private Cell target;
     /** Where this body works, or most likely will: others go elsewhere if they can. */
     private ClaimKey patch;
+    private Cell aim;
     private Phase phase = Phase.CHOOSE;
     private CollectDrops drops;
+    private Predicate<Drop> worth;
     private FellTree felling;
 
     MineBlocks(GatherOps ops, GatherJob job, GatherStep.Gather step, WalkRules rules) {
@@ -44,18 +54,33 @@ final class MineBlocks extends WorkTask {
         this.rules = rules;
         this.targets = new MineTargets(ops, job, step.sources());
         this.targetCount = held() + step.itemCount();
+        this.watch = new DropWatch(job.context.drops(), step.outputs());
+        this.gain = held();
     }
 
     @Override void advance(long tick) {
         if (felling != null && !felled(tick)) return;
         if (drops != null && !collected(tick)) return;
+        look(tick);
         if (phase != Phase.CHOOSE) {
             var result = ops.poll(tick);
             if (result == null || settled(tick, result)) return;
         }
-        if (held() >= targetCount || broken >= step.count()) done();
-        else if (!StepRules.room(step.outputs(), ops.body.inventory(), tools.items())) fail("inventory_full");
+        if (last || gain + unseen >= targetCount || broken >= step.count()) {
+            if (!collecting(tick, held() < targetCount)) done();
+        } else if (!StepRules.room(step.outputs(), ops.body.inventory(), tools.items())) fail("inventory_full");
         else choose(tick);
+    }
+
+    @Override Optional<Cell> aim() { return Optional.ofNullable(aim); }
+
+    @Override void wrapUp() { last = true; }
+
+    private void look(long tick) {
+        watch.look(tick);
+        int got = held() + watch.count();
+        if (got > gain || tick >= appear) unseen = 0;
+        gain = got;
     }
 
     /** True when the tick is used up. */
@@ -72,8 +97,11 @@ final class MineBlocks extends WorkTask {
         if (result.ok()) {
             broken++;
             ops.mined++;
-            drops = new CollectDrops(ops, job.context.drops(), step.outputs(), target, tick, held() == before, rules);
-            return true;
+            unseen++;
+            ops.board.release(ClaimKey.cell(target));
+            appear = tick + DropWatch.APPEAR_TICKS;
+            watch.at(target, tick);
+            return false;
         }
         if (result.reason().equals("missing_tool")) {
             fail("missing_tool");
@@ -87,9 +115,25 @@ final class MineBlocks extends WorkTask {
     private boolean collected(long tick) {
         if (drops.tick(tick) == Status.RUNNING) return false;
         drops = null;
-        ops.board.release(ClaimKey.cell(target));
+        // What it did not bring in is out of reach, or not worth another thought.
+        watch.lying().stream().filter(worth).forEach(d -> watch.leave(d.uuid()));
+        unseen = 0;
         return true;
     }
+
+    /** Starts to collect what is worth it; false when nothing is. */
+    private boolean collecting(long tick, boolean lacking) {
+        Pose from = ops.body.pose();
+        double other = lacking ? targets.nearest(tick) : 0;
+        worth = d -> closeBy(d, from) || from.distanceTo(d.cell()) <= other;
+        if (unseen == 0 && watch.lying().stream().noneMatch(worth)) return false;
+        drops = new CollectDrops(ops, watch, step.outputs(), rules, appear, worth);
+        collected(tick);
+        return true;
+    }
+
+    /** Worth the few steps whatever else there is. */
+    static boolean closeBy(Drop drop, Pose body) { return body.distanceTo(drop.cell()) <= NEAR_DROP; }
 
     private boolean felled(long tick) {
         if (felling.tick(tick) == Status.RUNNING) return false;
@@ -105,6 +149,7 @@ final class MineBlocks extends WorkTask {
             work(tick, here.get());
             return;
         }
+        if (collecting(tick, true)) return;
         switch (targets.next(tick, targetCount - held())) {
             case FOUND -> walk(tick);
             case WIDEN -> ops.waiting(tick, "widening_block_scan");
@@ -149,12 +194,12 @@ final class MineBlocks extends WorkTask {
             choose(tick);
             return;
         }
-        felling = new FellTree(ops, job, step, rules, tree.get());
+        felling = new FellTree(ops, job, step, rules, tree.get(), watch);
         felling.tick(tick);
     }
 
     private void startBreak(long tick, Cell cell) {
-        // Taken in the tick it was seen free: from here until the drop is in, nobody else breaks it.
+        // Taken in the tick it was seen free: from here on nobody else breaks it.
         ops.board.take(ClaimKey.cell(cell), tick);
         target = cell;
         var choice = tools.breaking(targets.block(cell), step.minTier(), ops.body.inventory());
@@ -163,11 +208,11 @@ final class MineBlocks extends WorkTask {
             return;
         }
         phase = Phase.BREAK;
-        before = held();
         ops.start(tick, "break_block", cell, () -> ops.body.breakBlock(cell, choice.tool()));
     }
 
     private void goingTo(Cell cell, long tick) {
+        aim = cell;
         var key = MineTargets.patchOf(cell);
         if (patch != null && !patch.equals(key)) ops.board.release(patch);
         patch = ops.board.take(key, tick) ? key : null;

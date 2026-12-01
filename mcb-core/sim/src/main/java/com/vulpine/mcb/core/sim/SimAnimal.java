@@ -3,64 +3,177 @@ package com.vulpine.mcb.core.sim;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.vulpine.mcb.core.item.ItemIds;
-import com.vulpine.mcb.core.world.Entity;
 import com.vulpine.mcb.core.reach.Face;
+import com.vulpine.mcb.core.reach.Vec;
+import com.vulpine.mcb.core.sim.physics.Aabb;
+import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.Entity;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
+import java.util.TreeSet;
 
-/** A passive animal fixture. Wandering is seeded and stays on walkable ground. */
+/**
+ * A passive animal. It wanders from cell to cell over walkable ground (seeded), runs for a while when hit, falls when
+ * its footing goes, dies of the pack's health and leaves the pack's drops.
+ */
 public final class SimAnimal {
     private static final Face[] DIRECTIONS = {Face.NORTH, Face.EAST, Face.SOUTH, Face.WEST};
-    private static final String WOOL = "minecraft:white_wool";
+    private static final int[] LEVELS = {0, 1, -1};
+    private static final String SHEARS = "minecraft:shears", WOOL = "minecraft:white_wool";
+    /** Blocks a tick: a stroll and a panicked run. */
+    private static final double STROLL = .1, RUN = .2;
+    private static final int STROLL_EVERY = 20, PANIC = 100;
+    /** Ticks after a hit in which only a harder one counts, and only by the difference. */
+    private static final int UNHURT = 10;
+    private static final double FALL = .35, TOUCH = 1e-6;
+    /** Width and height of the kinds with their own size. */
+    private static final Map<String, double[]> SIZES = Map.of("minecraft:sheep", new double[] {.9, 1.3}, "minecraft:pig", new double[] {.9, .9},
+        "minecraft:chicken", new double[] {.4, .7}, "minecraft:rabbit", new double[] {.49, .6});
+    private static final double[] SIZE = {.9, 1.4};
+    private static final double EYES = .9;
+
     private final String id;
     private final String type;
     private final JsonObject facts;
     private final Random random;
-    private Cell feet;
-    private boolean sheared;
+    private double x, y, z, health, lastHit;
+    private Cell to;
+    private Face heading;
+    private boolean sheared, baby;
+    private int panic, unhurt;
 
     SimAnimal(String id, String type, Cell feet, long seed) {
         this.id = id;
         this.type = ItemIds.namespaced(type);
-        this.feet = feet;
         facts = PackLoot.animal(this.type);
         if (facts == null || !facts.get("passive").getAsBoolean()) {
             throw new IllegalArgumentException("not a passive animal: " + type);
         }
+        x = feet.x() + .5;
+        y = feet.y();
+        z = feet.z() + .5;
+        health = facts.get("health").getAsDouble();
         random = new Random(seed);
     }
 
     public String id() { return id; }
     public String type() { return type; }
-    public Cell feet() { return feet; }
     public boolean sheared() { return sheared; }
+    public double health() { return health; }
 
-    void tick(Simulation sim, long tick) {
-        if (tick % 20 != 0) return;
-        Cell next = DIRECTIONS[random.nextInt(DIRECTIONS.length)].step(feet);
-        if (sim.occupant(next).isEmpty() && sim.rules().standable(sim.world(), next)) feet = next;
+    /** The cell its feet are in. */
+    public Cell feet() { return new Cell((int) Math.floor(x), (int) Math.floor(y + TOUCH), (int) Math.floor(z)); }
+
+    /** Scenario setup: not grown yet. */
+    public SimAnimal baby() {
+        baby = true;
+        return this;
     }
 
+    void tick(Simulation sim, long tick) {
+        if (panic > 0) panic--;
+        if (unhurt > 0) unhurt--;
+        if (to == null && falls(sim.world())) return;
+        if (to == null && (panic > 0 || tick % STROLL_EVERY == 0)) to = next(sim);
+        if (to != null) walk(panic > 0 ? RUN : STROLL);
+    }
+
+    private boolean falls(SimWorld world) {
+        Cell feet = feet();
+        boolean above = y > feet.y() + TOUCH;
+        String under = world.state(feet.offset(0, -1, 0));
+        if (!above && (under == null || !BlockState.isAir(under))) return false;
+        y = Math.max(above ? feet.y() : feet.y() - 1, y - FALL);
+        return true;
+    }
+
+    /** The cell it heads for: on when it runs and can, else a random way, a step up or down included. */
+    private Cell next(Simulation sim) {
+        List<Face> ways = new ArrayList<>();
+        if (panic > 0 && heading != null) ways.add(heading);
+        ways.add(DIRECTIONS[random.nextInt(DIRECTIONS.length)]);
+        if (panic > 0) ways.addAll(List.of(DIRECTIONS));
+        for (Face way : ways) {
+            for (int dy : LEVELS) {
+                Cell cell = way.step(feet()).offset(0, dy, 0);
+                if (sim.occupant(cell).isPresent() || !sim.rules().standable(sim.world(), cell)) continue;
+                heading = way;
+                return cell;
+            }
+        }
+        heading = null;
+        return null;
+    }
+
+    private void walk(double speed) {
+        double dx = to.x() + .5 - x, dz = to.z() + .5 - z, left = Math.hypot(dx, dz);
+        y = Math.max(y, to.y());
+        if (left > speed) {
+            x += dx / left * speed;
+            z += dz / left * speed;
+            return;
+        }
+        x = to.x() + .5;
+        z = to.z() + .5;
+        y = to.y();
+        to = null;
+    }
+
+    private double[] size() { return SIZES.getOrDefault(type, SIZE); }
+
+    Aabb box() { return Aabb.at(x, y, z, size()[0], size()[1]); }
+
+    /** Where a line of sight to it ends. */
+    Vec eye() { return new Vec(x, y + size()[1] * EYES, z); }
+
+    Vec at() { return new Vec(x, y, z); }
+
     Entity entity() {
-        return new Entity(id, type, feet.x() + .5, feet.y(), feet.z() + .5, .8, 1.3, null, false, false);
+        Set<String> traits = new TreeSet<>();
+        if (baby) traits.add(Entity.BABY);
+        if (!sheared && !baby && given(SHEARS) != null) traits.add(Entity.SHEARABLE);
+        return new Entity(id, type, x, y, z, size()[0], size()[1], null, false, false, traits);
+    }
+
+    /** A blow; true when it died of it. */
+    boolean hit(double damage) {
+        double counts = unhurt > 0 ? Math.max(0, damage - lastHit) : damage;
+        if (counts > 0) {
+            lastHit = damage;
+            if (unhurt == 0) unhurt = UNHURT;
+            health -= counts;
+            panic = PANIC;
+        }
+        return health <= 0;
     }
 
     Map<String, Integer> killed() {
+        if (baby) return Map.of();
         var drops = PackLoot.roll(facts.getAsJsonArray("killed_by_player"), random);
         if (sheared) drops.remove(WOOL);
         return drops;
     }
 
-    Map<String, Integer> wool() {
+    /** The row of what this item takes from the animal, or null. */
+    private JsonObject given(String item) {
         for (var row : facts.getAsJsonArray("interactions")) {
             var interaction = row.getAsJsonObject();
-            if (!"minecraft:shears".equals(interaction.get("item").getAsString())) continue;
-            var rows = new JsonArray();
-            rows.add(interaction);
-            sheared = true;
-            return PackLoot.roll(rows, random);
+            if (interaction.get("item").getAsString().equals(item)) return interaction;
         }
-        return Map.of();
+        return null;
+    }
+
+    /** What using the item on it gives now; empty when nothing. */
+    Map<String, Integer> use(String item) {
+        JsonObject row = given(item);
+        if (row == null || baby || SHEARS.equals(item) && sheared) return Map.of();
+        if (SHEARS.equals(item)) sheared = true;
+        var rows = new JsonArray();
+        rows.add(row);
+        return PackLoot.roll(rows, random);
     }
 }

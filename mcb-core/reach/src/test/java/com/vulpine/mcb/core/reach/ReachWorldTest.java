@@ -114,6 +114,10 @@ class ReachWorldTest {
         assertEquals("minecraft:water", world.routeFacts(C.offset(0, 0, 1)).get("fluid"));
         assertEquals("minecraft:water", world.routeFacts(C.offset(0, 0, 2)).get("fluid"), "a waterlogged block holds water");
         assertEquals(List.of(), world.routeFacts(C.offset(1, 0, 0)).get("collision_boxes"));
+        assertEquals(false, slab.get("replaceable"));
+        assertEquals(true, world.routeFacts(C.offset(0, 0, 3)).get("replaceable"));
+        // A route search reads tens of thousands of cells and keeps what it reads: one map for each state, not for each cell.
+        assertSame(world.routeFacts(new Cell(40, 70, 40)), world.routeFacts(new Cell(41, 70, 40)));
     }
 
     @Test

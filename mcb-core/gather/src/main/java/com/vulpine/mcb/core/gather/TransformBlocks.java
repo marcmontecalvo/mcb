@@ -73,7 +73,7 @@ final class TransformBlocks extends WorkTask {
             }
             case BREAK -> {
                 phase = Phase.COLLECT;
-                collect = new CollectDrops(ops, context.drops(), List.of(step.output()), cell, tick, false, rules);
+                collect = CollectDrops.from(ops, context.drops(), List.of(step.output()), cell, tick, false, rules);
             }
             default -> throw new IllegalStateException("unexpected transform phase " + phase);
         }

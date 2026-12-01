@@ -130,7 +130,7 @@ final class Following {
             return;
         }
         if (w.ends.drop(env)) {
-            w.clock.moved(f.tick);
+            w.advanced(f.tick);
             w.clock.gained(f.tick);
             w.cleared = false;
         }
@@ -145,7 +145,7 @@ final class Following {
             case FOLLOWING -> {
                 if (s.nextIndex() > w.lastNext) {
                     w.lastNext = s.nextIndex();
-                    w.clock.moved(f.tick);
+                    w.advanced(f.tick);
                 }
                 if (changedAhead(w, s)) {
                     env.ports.motor().cancel("world_changed");
@@ -160,7 +160,7 @@ final class Following {
             }
             case DONE -> {
                 routeFinished(s);
-                w.clock.moved(f.tick);
+                w.advanced(f.tick);
                 w.index = w.to;
                 w.idle();
                 next(w, f);
@@ -239,7 +239,7 @@ final class Following {
         if (bad.isEmpty()) {
             w.record(s);
             w.feed.markDone(w.edit);
-            w.clock.moved(f.tick);
+            w.advanced(f.tick);
             env.emit("native_step_confirmed", "step_id", s.id());
             // A pillar or a cut straight down moves the body onto the target itself; the rest walk onto it.
             if (w.edit.kind().equals("pillar") || w.edit.kind().equals("downward")) w.index = w.from + 1;
@@ -262,7 +262,7 @@ final class Following {
         env.emit("native_gap_finished", "gap_id", s.id(), "state", s.state().name().toLowerCase(java.util.Locale.ROOT),
             "reason", s.reason());
         if (s.state() == MotorStatus.State.DONE) {
-            w.clock.moved(f.tick);
+            w.advanced(f.tick);
             w.index = w.from + 1;
             w.idle();
             next(w, f);

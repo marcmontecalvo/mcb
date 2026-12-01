@@ -6,19 +6,28 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.ToIntBiFunction;
 import java.util.function.Function;
 import java.util.function.ToDoubleBiFunction;
 
 /** Splits wants by quantity: each body keeps what it already has of them, the rest goes to the best placed. */
 final class WantSplitter {
-    private static final int MIN_SHARE = 32;
+    /** A share worth setting a body up for. */
+    static final int MIN_SHARE = 32;
+    /** A share worth the way of one that has some of it already, and so what it takes to get it. */
+    static final int MIN_MORE = 8;
 
     private WantSplitter() {}
 
-    /** {@code owned} is what counts as a body's: its inventory and what cooks for it. */
+    /**
+     * {@code owned} is what counts as a body's: its inventory and what cooks for it; {@code turn} how
+     * early a body's turn comes for a want, negative when it may not be given any of it. When none may, whoever has
+     * it keeps what it has.
+     */
     static Map<String, Map<String, Integer>> divide(Map<String, Integer> wants, List<Body> workers, Wants rules,
                                                     Function<Body, Map<String, Integer>> owned,
-                                                    ToDoubleBiFunction<Body, String> headStart) {
+                                                    ToDoubleBiFunction<Body, String> headStart,
+                                                    ToIntBiFunction<Body, String> turn) {
         var allocation = new LinkedHashMap<String, Map<String, Integer>>();
         workers.forEach(body -> allocation.put(body.id(), new LinkedHashMap<>()));
         if (workers.isEmpty()) return allocation;
@@ -31,10 +40,13 @@ final class WantSplitter {
             left = Wants.minus(left, filled);
         }
         left.forEach((want, count) -> {
-            var order = workers.stream().sorted(Comparator
-                .comparingInt((Body body) -> -allocation.get(body.id()).getOrDefault(want, 0))
+            var order = workers.stream().filter(body -> turn.applyAsInt(body, want) >= 0).sorted(Comparator
+                .comparingInt((Body body) -> turn.applyAsInt(body, want))
+                .thenComparingInt(body -> -allocation.get(body.id()).getOrDefault(want, 0))
                 .thenComparingDouble(body -> headStart.applyAsDouble(body, want)).thenComparing(Body::id)).toList();
-            int owners = Math.clamp(count / MIN_SHARE, 1, order.size());
+            if (order.isEmpty()) return;
+            int begun = (int) order.stream().filter(body -> allocation.get(body.id()).containsKey(want)).count();
+            int owners = Math.clamp(Math.max(count / MIN_SHARE, Math.min(begun, count / MIN_MORE)), 1, order.size());
             int remaining = count;
             for (int i = 0; i < owners; i++) {
                 int portion = Math.ceilDiv(remaining, owners - i);
