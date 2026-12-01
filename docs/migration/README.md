@@ -8,9 +8,9 @@ Decisions: [DECISIONS.md](../DECISIONS.md) "Java migration, first wave".
 **`ARCHITECTURE.md` is the binding spec for the migration** (units, dependency rules, contracts).
 Where another file here disagrees with it, `ARCHITECTURE.md` wins.
 
-The specs for units that are not yet ported (gather, companion jobs, combat and world) are plans,
-not descriptions of code. Only the nav, reach, supply, base and building units exist in Java today
-(and building is partial: see IMPLEMENTED.md). Do not read a spec as proof that its unit works.
+The specs for units that are not yet ported (combat and world) are plans, not descriptions of code.
+The units that exist are the folders of `mcb-core/`, each with its `API.md` (building, gather and
+companion are partial: see IMPLEMENTED.md and the handoffs). Do not read a spec as proof that its unit works.
 
 | File | What it is |
 |---|---|
@@ -18,7 +18,7 @@ not descriptions of code. Only the nav, reach, supply, base and building units e
 | `nav_port_spec.md` | Plan for the navigator port (now built in `mcb-core/nav`; the spec is the design record) |
 | `HANDOFF_2026-11-30.md` | State of the migration on Nov 30 and the next actions, for a new session |
 | `gather_port_spec.md` | Plan for the gather unit (first part in progress on `t3/gather-java-unit`) |
-| `companion_port_spec.md` | Plan for companion jobs (goto, follow, gather, build) in Java (not started) |
+| `companion_port_spec.md` | Plan for companion jobs (goto, follow, gather, build) in Java. goto and follow are done offline; gather and build wait for live qualification: `handoff_companion.md` |
 | `combat_world_port_spec.md` | Plan for combat deciders and named places in Java (not started) |
 | `py_nav_delete_plan.md` | Staged plan for deleting the Python navigation code; S1-S6 are done, S7 (dead Java ops) remains |
 | `py_inventory.md` | Inventory of the Python modules and what each unit takes over |

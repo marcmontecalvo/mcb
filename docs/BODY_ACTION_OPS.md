@@ -372,7 +372,7 @@ this). Python records where each container is and what it holds.
 
 The server owns one mcb-core `JobHub` (`ServerJobs`, beside `BodyHub`). A job drives one or more bodies
 through `LiveBody` (mcb-core `Body`), and every action runs the op code documented above. Python:
-`mclab.jobs_client`; live check: `scripts/check-jobs.py`.
+`mclab.jobs_client`; live checks: `scripts/check-jobs.py`, `scripts/check-companion-jobs.py`.
 
 **Tick order** (`BodyHub` pre-tick): body heads, then the bridge inbox (requests run), then
 `WorldWatch.flush()` (last tick's block changes reach their watchers), then `jobs.tick()` (gone bodies
@@ -384,16 +384,20 @@ tick too.
 
 **A body in a job** refuses every direct op except `heartbeat`, `cancel_route`, `release`, `despawn`,
 `trace`, `dump_knowledge` and `region_dump`, plus `/controls`. The refusal is `body_in_job:<job id>`.
-`job_cancel` always works. The idle watchdog does not run while the body is in a job. A body that is
+`job_cancel` and `job_stop` always work. The idle watchdog does not run while the body is in a job. A body that is
 despawned, retired or dies leaves its job at the start of the next tick (`job_body_gone`, then `job_left`).
 
 Acks are `<op>_done` `{request_sequence, job_id, ...}` or `<op>_failed` `{request_sequence, job_id?,
 reason, detail}`.
 
 ### `job_start`
-`{job_id, kind, bodies?:[id], dimension?, ...kind payload}`. `_done`: `{job_id, kind, bodies}`. Failures:
-`bad_request` (detail names the field), `job_exists`, `unknown_kind`, `unknown_body`, `body_not_ready`,
-`body_in_job`, `unknown_dimension`. A kind is a factory registered by name in mcb-core's `JobHub`
+`{job_id, kind, bodies?:[id], dimension?, when?:"now"|"queue", replace?:bool, ...kind payload}`. `_done`:
+`{job_id, kind, bodies, queued}`. Without `dimension` the job runs in the first body's. A body that is busy (in a job,
+or waiting for a queued one) refuses the start, unless `replace` ends the bodies' jobs and drops their queued ones first
+(`why` `replaced`), or `when:"queue"` lets the job wait until all its bodies are free. A body's queued jobs start in the
+order they came, in the tick the one before ends. A body that is not ready is waited for; any other reason a queued job
+cannot start ends it FAILED with a readable snapshot (`job_dequeued`). Failures: `bad_request` (detail names the field),
+`job_exists`, `unknown_kind`, `unknown_body`, `body_not_ready`, `body_in_job`, `unknown_dimension`. A kind is a factory registered by name in mcb-core's `JobHub`
 (`register(kind, factory)`; `BodyHub` registers the mod's kinds); the factory reads its payload with `JobPayload` and reports a malformed
 field as `bad_request`. A job id is refused with `job_exists` while that job runs and while it is among the 64
 most recently finished jobs.
@@ -403,7 +407,14 @@ most recently finished jobs.
 Leave failure: `not_in_job`.
 
 ### `job_cancel`
-`{job_id, why?}` (default `requested`). `_done`: `{job_id}`. Failure: `no_running_job`.
+`{job_id, why?}` (default `requested`). `_done`: `{job_id}`. Failure: `no_running_job`. A queued job is dropped and
+ends CANCELLED.
+
+### `job_stop`
+`{body, why?}` (default `stop`). Ends whatever the body does, in one tick: its job (the job ends for its other bodies
+too), its queued jobs, its walk and its running action. `_done`: `{body, stopped?, cancelled:[ids]}`, where `stopped` is
+the job that ended and `cancelled` the queued ones. Failure: `unknown_body`. An idle body answers with nothing stopped.
+A player's `/mcb stop` does this for every body.
 
 ### Job events
 `job_started`, `job_joined`, `job_left`, `job_body_gone`, `job_cancelled`, `job_ended` `{status}`,
@@ -412,8 +423,8 @@ into the bridge event log. A job that throws ends FAILED and emits `job_error`; 
 are released, and the other jobs keep running (`JobHub` isolates each job).
 
 ### `GET /jobs` and `GET /jobs?id=<job id>`
-Without `id`: `{schema_version, launch_id, running:[id], finished:[id]}`. With `id`: `{schema_version,
-launch_id, id, kind, status, bodies, state}`, where `state` is the kind's snapshot. A missing id gets 404
+Without `id`: `{schema_version, launch_id, running:[id], queued:[{id, kind, bodies, position}], finished:[id]}`.
+With `id`: `{schema_version, launch_id, id, kind, status, bodies, state}`, where `state` is the kind's snapshot. A missing id gets 404
 `{error:"unknown_job"}`. The 64 most recently finished jobs keep their snapshot
 (`JobHub.KEEP_FINISHED`). Snapshots are published
 on the server thread and served from the HTTP thread.
@@ -427,6 +438,13 @@ The changes list keeps the first 256 changes inside `watch`. The job ends DONE w
 without a failure. It ends FAILED with `step_failed` or `no_workers`. With `hold` it keeps running until
 cancelled. A job body walks with the Java navigator (`Walks`, see `goto`) under `WalkRules.OPEN`: every
 ability is on, so it digs, places and climbs to its target.
+
+### Kinds `goto` and `follow`
+`goto`: `{target:{pos:[x,y,z]}|{player:name}, radius?:0..32 (2), hint?:[x,y,z]}`. Every body walks to within `radius` of
+the place, or of the player wherever they walk meanwhile. `follow`: `{player, distance?:2..8 (4), hint?:[x,y,z]}`. Every
+body keeps within `distance` of the player (each further body one block more) until the job is cancelled. `hint` (whole
+numbers) is where to look for a player out of sight. Snapshots, reasons and rules: `mcb-core/companion/API.md`. Live
+check (not run yet): `scripts/check-companion-jobs.py`.
 
 ### Kind `gather`
 `{want:{item|"#tag":count}, home?:[x,y,z], explore_cap?:0..64, vision_radius?:1..64, deliver?:{container:[x,y,z]|null},

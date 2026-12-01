@@ -1,0 +1,58 @@
+# companion API (`com.vulpine.mcb.core.companion`, project `:companion`)
+
+Two job kinds for bodies that go with people: `goto` and `follow`. Everything listed is implemented and tested
+(unit tests with scripted bodies and players, and simulator scenarios in `sim`). No live check has run yet:
+`scripts/check-companion-jobs.py`.
+
+## Creating (host side)
+```java
+hub.register(GotoJob.KIND, GotoJob.factory(players));
+hub.register(FollowJob.KIND, FollowJob.factory(players));
+```
+`Players` (base, `world/Players`) is the host's port: `find(name)` is anyone online by name (case does not matter), and
+`body(id)` a body of the host, both with name, dimension, position and `onGround`. The mod implements it over the server's
+player list, the simulator over its scripted people.
+
+## Payloads
+| Kind | Payload |
+|---|---|
+| `goto` | `{target: {pos:[x,y,z]} or {player:name}, radius?: 0..32 (2), hint?: [x,y,z]}` |
+| `follow` | `{player, distance?: 2..8 (4), hint?: [x,y,z]}` |
+
+`hint` (whole numbers) is where a player nobody has seen yet says they are. Bad payloads are refused as `bad_request`.
+
+## Who is seen
+A player is seen within 64 blocks of one of the job's bodies, in that body's dimension; what one body sees all of them
+know. Out of sight, offline or elsewhere, the last place seen (first of all the hint) is the goal. A jump does not move
+the goal: in the air the last supported place counts, and after a second there, the ground under the player.
+
+## What they do
+- **goto** walks every body to within `radius`, and after a player who moves. DONE when all arrived. A body that has no
+  way there makes the job FAILED with the navigator's reason once the others are done walking.
+- **follow** keeps each body within `distance` of the player, every further body one block more, so two do not stand in
+  each other's way. A body starts walking more than one block past its distance; the walk ends at the distance. A failed
+  walk is tried again a second later, for as long as the job runs. Follow ends on cancel, or with a reason below.
+- A moving goal turns the running walk (`Body.redirect`) once it has moved 2 blocks or a quarter of the way left,
+  whichever is more: the body walks on while the new route is planned.
+- A dead body is left out until it stands again or leaves the job. Walks use `WalkRules.OPEN`: every ability is on.
+
+| Reason (`state.reason`) | Kind | Means |
+|---|---|---|
+| `not_seen` | both | never seen, and no hint |
+| `target_left_dimension` | both | in another dimension; the bodies are where the player was last seen, or cannot get there |
+| `no_bodies` | both | no body is left in the job |
+| the navigator's | goto | no way there |
+
+## Snapshots
+- `goto`: `stage` walking / arrived / ended, `detail` (a sentence part for chat), `reason`, `done`, `total`, `radius`,
+  `goal`, `target?`, `seen?`, `online?`, `target_dimension?`, `gap` (first body), `idle_ticks`, `stalled`,
+  `bodies {id: {status: walking / arrived / failed, reason, gap, end_pose}}`.
+- `follow`: `stage` following / waiting / lost sight / ended, `detail`, `reason`, `target`, `distance`, `seen`, `online`,
+  `last_seen?`, `last_seen_tick?`, `target_dimension?`, `gap`, `last_walk_reason`, `idle_ticks`, `stalled`,
+  `bodies {id: {status, gap, reason}}`.
+
+`stalled` is the stall rule as a report: a body on its way has not moved 0.75 blocks in 5 seconds. It ends nothing; a body
+that waits near its player is not on its way.
+
+## Queue, replace, stop
+Not this unit: base `JobHub.replace`/`stop` and `JobQueue` serve every kind. Ops: `docs/BODY_ACTION_OPS.md`, "Job ops".

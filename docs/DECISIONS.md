@@ -885,3 +885,9 @@ claims in `mcb-core`); see IMPLEMENTED.md for what is and is not done.
   below does not.
 - **A wait for the sensor ends when the sensor shows it.** A blind wait remains only where a clean
   reading may still be stale (before the final door repair).
+- **Companion: a moved goal turns the walk, it does not restart it** (`Body.redirect`), once it moved 2 blocks or a
+  quarter of the way left. A follower starts a block past its distance and the navigator ends the walk.
+- **Companion: one job_stop per bot** ends its job, queued jobs, walk and running action in one tick. The Java queue
+  is first come, first served per body; the Host worker keeps ordering Python and Java jobs until combat is Java.
+- **Companion: what a player is and what a bot may know are apart.** The `Players` port answers for everyone online in
+  every dimension; the job applies the 64 blocks of sight and the last place seen.

@@ -1,0 +1,50 @@
+# Handoff: companion jobs in Java (branch `t3/companion-jobs-java`)
+
+Read first: `companion_port_spec.md` (2 = reply shapes, 4 = fleet and queue, 7 = steps), `mcb-core/companion/API.md`,
+`docs/BODY_ACTION_OPS.md` "Job ops". Based on main ff2fa19 plus `t3/sim-real-world-green` (917ccef).
+
+## Done
+- eddb376: `Body.redirect(goal)` turns a running walk (nav `Walks`, sim, mod); base port `world/Players`.
+- 25db4ce: unit `mcb-core/companion` (`GotoJob`, `FollowJob`, `Target`, `Walker`); in `settings.gradle` and `CORE_UNITS`.
+- 4e8185d: base `JobQueue`, `JobHub.replace` and `JobHub.stop`.
+- 04d226b: mod: `LivePlayers`, kinds registered in `BodyHub`, ops `job_stop` and `job_start {when, replace}`, queued jobs in
+  `/jobs`, `dimension` defaults to the first body's, `/mcb stop` ends every job.
+- 6b998ba: simulator: scripted people walk, jump, fly, teleport, log out and change dimension; scenarios for follow (water,
+  ladder, door, two followers), goto a place and a player, stop mid-walk and mid-edit.
+- Python: `companion_java.run_job` (start a job on one body, look, read its snapshot, say what changed);
+  `jobs_client.stop_job`; `Session.goto/follow/halt` use them. `follow.py`, `FOLLOW_*`, `Session._seen`,
+  `CompanionBody.go_to` and their tests are gone. MCP and HTTP API are unchanged.
+- `scripts/check-companion-jobs.py`: live check, **never run**.
+
+## Left, in order
+1. Live: `scripts/check-companion-jobs.py` (cases in its docstring; `--only` picks some).
+2. Live-qualify the Java gather and build kinds, then merge `t3/companion-jobs-java-switch`.
+3. Step 8: combat in Java. Then the Host worker's own queue, `PlaceGraph.put_connection/route` (only tests call them) and
+   the interim `Session` go. Java's queue (`when:"queue"`) exists and the Host does not use it yet.
+
+## Decisions taken (why)
+- Follow starts a walk one block past the distance and the navigator ends it (spec 3.2 said stop at the distance):
+  otherwise a body starts for every step of the player.
+- A goal that moved turns the walk by `redirect` after max(2 blocks, a quarter of the way left), not by cancel and start:
+  in the simulator the body does not stand still while it replans.
+- `job_stop` ends a body's direct op too; `job_start replace:true` only its jobs. A stop means everything.
+- A queued job whose body is not ready waits; any other start error ends it FAILED (`job_dequeued`), so it has a snapshot.
+- Host `_execute` and `_defend` call `session.halt()` = `job_stop` + `release`. After a defence the intent runs again as a
+  new Java job, with the last place the player was seen as its hint.
+- Python's `_stand_y` column search for a goto position is not ported: radius 2 reaches two blocks up and down.
+
+## Traps
+- `JobPayload.cell` takes whole numbers only. `Session._hint` floors the asker's position; a raw position is `bad_request`.
+- Job ids must be new (`job_exists` covers the last 64 finished), so `run_job` makes one per run.
+- Snapshot `stage` of a queued job is not there yet: its `status` is QUEUED.
+- Walks run under `WalkRules.OPEN`: a goto may cut through cells another running job owns (the known limit of
+  `handoff_gather.md`).
+- `/mcb stop` now ends lab jobs on that server too.
+
+## Open questions
+- The two follow deviations above; say so if the spec's numbers were meant literally.
+- Should walks keep clear of other jobs' cells? `JobHub.ownedByOther` exists, goto and follow do not use it.
+
+## Tests
+JaCoCo gate 80% per package is met. Python (`coverage run`): `companion_java.py` and `jobs_client.py` 100%,
+`companion_session.py` 97%.

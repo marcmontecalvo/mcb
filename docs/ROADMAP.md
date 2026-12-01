@@ -95,8 +95,11 @@ In a worktree: step 3 (simulator). Where everything stands and what comes next:
    mobs in the simulator, whole-tree felling through building's `Fell`, the many-candidate
    goal, then live qualification.
 7. Companion jobs in Java ([migration/companion_port_spec.md](migration/companion_port_spec.md)):
-   goto, follow, gather, build as job kinds, a player lookup, per-bot stop. Python keeps the
-   MCP/HTTP API, intents, chat and a thin fleet view.
+   goto, follow, a player lookup, the job queue and per-bot stop run in Java, offline tested
+   ([handoff](migration/handoff_companion.md)). Python keeps the MCP/HTTP API, intents, chat and
+   a thin fleet view. Left: the live check (`scripts/check-companion-jobs.py`); the companion's
+   gather and build on the Java kinds (branch `t3/companion-jobs-java-switch`, merged once those
+   kinds are live-qualified); the Host worker's own queue goes when combat is Java (step 8).
 8. Combat deciders in Java ([migration/combat_world_port_spec.md](migration/combat_world_port_spec.md)):
    guard, target choice, tactic, fight or flee, the attack job; squads after that. Named
    places as a small Java place book; drop the sqlite world memory.
