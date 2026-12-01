@@ -119,6 +119,12 @@ final class Walk {
         return ending.isEmpty() && ends.prices().containsKey(Arrival.feet(end)) ? Arrival.feet(end) : ends.last();
     }
 
+    /** A route point was reached or an edit was confirmed. */
+    void advanced(long tick) {
+        clock.moved(tick);
+        action.advance();
+    }
+
     boolean running() {
         return ending == null && action.status() == GoToAction.Status.RUNNING;
     }

@@ -92,17 +92,37 @@ public final class PhysicsWorld {
 
     /** Height of the water surface over the bottom of the box, 0 when the box touches none. */
     double waterOver(Aabb box) {
+        return fluidOver(box, this::waterHeight);
+    }
+
+    /** Height of the lava surface over the bottom of the box, 0 when the box touches none. */
+    double lavaOver(Aabb box) {
+        return fluidOver(box, this::lavaHeight);
+    }
+
+    private interface Surface {
+        /** Height of the fluid in the cell, 0 for none. */
+        double in(int x, int y, int z);
+    }
+
+    private static double fluidOver(Aabb box, Surface fluid) {
         double deepest = 0;
         Aabb inside = box.inflate(-.001, -.001);
         for (int x = floor(inside.minX()); x <= floor(inside.maxX()); x++) {
             for (int y = floor(inside.minY()); y <= floor(inside.maxY()); y++) {
                 for (int z = floor(inside.minZ()); z <= floor(inside.maxZ()); z++) {
-                    double height = waterHeight(x, y, z);
+                    double height = fluid.in(x, y, z);
                     if (height > 0 && y + height >= inside.minY()) deepest = Math.max(deepest, y + height - inside.minY());
                 }
             }
         }
         return deepest;
+    }
+
+    /** The cell is one whole cube to bump into (also where nothing is loaded). */
+    boolean fullCube(int x, int y, int z) {
+        String state = view.state(new Cell(x, y, z));
+        return state == null || blocks.fullCube(state);
     }
 
     /** The point is under a water surface (an eye that cannot breathe). */
@@ -113,12 +133,26 @@ public final class PhysicsWorld {
 
     private double waterHeight(int x, int y, int z) {
         String state = view.state(new Cell(x, y, z));
-        if (!water(state)) return 0;
-        if (water(view.state(new Cell(x, y + 1, z)))) return 1;
-        if (blocks.fluid(state) == BlockTable.Fluid.WATER) return 8 / 9.0;
+        return water(state) ? height(state, water(view.state(new Cell(x, y + 1, z))), blocks.fluid(state) == BlockTable.Fluid.WATER) : 0;
+    }
+
+    private double lavaHeight(int x, int y, int z) {
+        String state = view.state(new Cell(x, y, z));
+        return lava(state) ? height(state, lava(view.state(new Cell(x, y + 1, z))), blocks.fluid(state) == BlockTable.Fluid.LAVA) : 0;
+    }
+
+    private static double height(String state, boolean sameAbove, boolean source) {
+        if (sameAbove) return 1;
+        if (source) return 8 / 9.0;
         String level = BlockState.property(state, "level");
         int n = level == null ? 1 : Integer.parseInt(level);
         return n >= 8 ? 8 / 9.0 : (8 - n) / 9.0;
+    }
+
+    private boolean lava(String state) {
+        if (state == null) return false;
+        BlockTable.Fluid fluid = blocks.fluid(state);
+        return fluid == BlockTable.Fluid.LAVA || fluid == BlockTable.Fluid.FLOWING_LAVA;
     }
 
     private boolean water(String state) {

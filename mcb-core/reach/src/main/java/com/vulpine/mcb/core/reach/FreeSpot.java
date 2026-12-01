@@ -10,20 +10,30 @@ import java.util.Set;
 
 /** A free cell to put a station (crafting table, furnace, chest) in near a point. */
 public final class FreeSpot {
-    private static final int RANGE = 2;
+    private static final int RANGE = 2, WIDE = 5, LEVELS = 4;
     /** Manhattan distance first, then dx, then dz: the order the cells are offered in, fixed. */
-    private static final List<int[]> OFFSETS = offsets();
+    private static final List<int[]> LEVEL = offsets(RANGE, 0);
+    /** The same for the cells further off, above and below. */
+    private static final List<int[]> AROUND = offsets(WIDE, LEVELS);
 
     private FreeSpot() {}
 
     /**
-     * The nearest air cell within 2 (Manhattan order) of {@code center}, level with it, with a face
-     * to click under it that is not a chest's lid and air above, not the body's feet and not in
-     * {@code taken} (spots tried, claimed by others or occupied by bodies).
+     * The nearest air cell (Manhattan order) with a face to click under it that is not a chest's lid and air
+     * above, not the body's feet and not in {@code taken} (spots tried, claimed by others or occupied by
+     * bodies): level with {@code center} and within 2 of it, else within 5 and up to 4 above or below.
      */
     public static Optional<Cell> near(ReachWorld world, Cell center, Cell bodyFeet, Set<Cell> taken) {
-        for (int[] o : OFFSETS) {
-            Cell c = center.offset(o[0], 0, o[1]);
+        return level(world, center, bodyFeet, taken).or(() -> first(world, center, bodyFeet, taken, AROUND));
+    }
+
+    static Optional<Cell> level(ReachWorld world, Cell center, Cell bodyFeet, Set<Cell> taken) {
+        return first(world, center, bodyFeet, taken, LEVEL);
+    }
+
+    private static Optional<Cell> first(ReachWorld world, Cell center, Cell bodyFeet, Set<Cell> taken, List<int[]> offsets) {
+        for (int[] o : offsets) {
+            Cell c = center.offset(o[0], o[2], o[1]);
             if (taken.contains(c) || c.equals(bodyFeet)) continue;
             if (!BlockState.isAir(world.state(c))) continue;
             if (!BlockState.isAir(world.state(c.offset(0, 1, 0)))) continue;
@@ -50,10 +60,15 @@ public final class FreeSpot {
         return name.endsWith("chest") || name.endsWith("shulker_box");
     }
 
-    private static List<int[]> offsets() {
+    private static List<int[]> offsets(int range, int levels) {
         var all = new ArrayList<int[]>();
-        for (int dx = -RANGE; dx <= RANGE; dx++) for (int dz = -RANGE; dz <= RANGE; dz++) all.add(new int[] {dx, dz});
-        all.sort(Comparator.<int[]>comparingInt(d -> Math.abs(d[0]) + Math.abs(d[1])).thenComparingInt(d -> d[0]).thenComparingInt(d -> d[1]));
+        for (int dx = -range; dx <= range; dx++) {
+            for (int dz = -range; dz <= range; dz++) {
+                for (int dy = -levels; dy <= levels; dy++) all.add(new int[] {dx, dz, dy});
+            }
+        }
+        all.sort(Comparator.<int[]>comparingInt(d -> Math.abs(d[0]) + Math.abs(d[1]) + Math.abs(d[2])).thenComparingInt(d -> d[0])
+            .thenComparingInt(d -> d[1]).thenComparingInt(d -> d[2]));
         return List.copyOf(all);
     }
 }

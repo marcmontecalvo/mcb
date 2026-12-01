@@ -41,6 +41,9 @@ public final class OpRequestTest {
                 "{\"pos\":[1,64,-2],\"action\":\"load\",\"fuel\":\"minecraft:coal\",\"fuel_count\":2}");
         is(OpRequest.furnace(AT, FurnaceOrder.take()), "{\"pos\":[1,64,-2],\"action\":\"collect\"}");
 
+        is(OpRequest.drop(Map.of("stone", 2, "minecraft:dirt", 5), AT),
+                "{\"pos\":[1,64,-2],\"items\":[{\"item\":\"minecraft:dirt\",\"count\":5},{\"item\":\"minecraft:stone\",\"count\":2}]}");
+
         is(OpRequest.useEntity("u1", "shears"), "{\"entity\":\"u1\",\"item\":\"minecraft:shears\"}");
         is(OpRequest.useEntity("u1", null), "{\"entity\":\"u1\"}");
         is(OpRequest.fight(FightOrder.target("u1", "stone_sword", FightOrder.Tactic.hunt(true)).radius(16)),

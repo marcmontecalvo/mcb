@@ -28,17 +28,15 @@ final class StandSearch {
     private static final String AIR = "minecraft:air";
     private static final Cell[] SIDES = {new Cell(1, 0, 0), new Cell(-1, 0, 0), new Cell(0, 1, 0), new Cell(0, -1, 0), new Cell(0, 0, 1), new Cell(0, 0, -1)};
 
-    /** One cell as a place to stand: how the world reads with a body's room made there; null when it is none. */
-    private record Place(ReachWorld world, SpotSearch search, boolean carved) { }
-
     private final ReachWorld world;
     private final double reach;
     private final CutRule cuts;
     private final Set<Cell> occupied;
     private final ReachCheck check;
     private final SpotSearch search;
-    private final Place plain;
-    private final Map<Cell, Place> places = new HashMap<>();
+    /** The cells looked at as they are, and those looked at as a walk could dig them out: what sees the world from there; null where nobody can stand. */
+    private final Map<Cell, SpotSearch> standing = new HashMap<>();
+    private final Map<Cell, SpotSearch> dug = new HashMap<>();
     private final SortedMap<Cell, TreeSet<Cell>> served = new TreeMap<>();
 
     /** @param cuts what a walk may dig; null: only stands that are standable now */
@@ -49,7 +47,6 @@ final class StandSearch {
         this.cuts = cuts;
         this.check = new ReachCheck(world, reach, true);
         this.search = new SpotSearch(world, check);
-        this.plain = new Place(world, search, false);
     }
 
     SortedMap<Cell, Stand> run(Goal goal) {
@@ -70,7 +67,7 @@ final class StandSearch {
         for (Goal.Reach one : left) visit(one, true);
         SortedMap<Cell, Stand> out = new TreeMap<>();
         served.forEach((stand, targets) -> {
-            boolean carved = places.get(stand).carved();
+            boolean carved = standing.get(stand) == null;
             out.put(stand, new Stand(targets, !carved && awkward(goal, stand) ? Stand.AWKWARD : 0, carved));
         });
         return out;
@@ -85,8 +82,9 @@ final class StandSearch {
     private boolean visit(Goal.Reach goal, boolean carved) {
         boolean found = false;
         for (Cell stand : search.around(goal)) {
-            Place place = place(stand, goal.avoid());
-            if (place != null && (carved || !place.carved())) found |= serves(stand, place, goal);
+            SpotSearch place = standing(stand, goal.avoid());
+            if (place == null && carved) place = dug(stand, goal.avoid());
+            if (place != null) found |= serves(stand, place, goal);
         }
         return found;
     }
@@ -105,12 +103,13 @@ final class StandSearch {
 
     private boolean carved(Cell stand, Goal.Reach goal) {
         if (Math.abs(stand.y() - goal.target().y()) > Stands.radius(check.reach(goal))) return false;
-        Place place = place(stand, goal.avoid());
-        return place != null && place.carved() && serves(stand, place, goal);
+        if (standing(stand, goal.avoid()) != null) return false;
+        SpotSearch place = dug(stand, goal.avoid());
+        return place != null && serves(stand, place, goal);
     }
 
-    private boolean serves(Cell stand, Place place, Goal.Reach goal) {
-        if (place.search().refused(stand, goal, Set.of()) != null) return false;
+    private boolean serves(Cell stand, SpotSearch place, Goal.Reach goal) {
+        if (place.refused(stand, goal, Set.of()) != null) return false;
         served.computeIfAbsent(stand, __ -> new TreeSet<>()).add(goal.target());
         return true;
     }
@@ -123,16 +122,25 @@ final class StandSearch {
         return true;
     }
 
-    private Place place(Cell stand, Set<Cell> avoid) {
-        // The goals of one search avoid the same cells, so a place is the same for all of them.
-        if (places.containsKey(stand)) return places.get(stand);
-        Place place = null;
-        if (!avoid.contains(stand) && !occupied.contains(stand)) place = world.standable(stand) ? plain : dugOut(stand);
-        places.put(stand, place);
+    // The goals of one search avoid the same cells, so a place is the same for all of them.
+
+    private SpotSearch standing(Cell stand, Set<Cell> avoid) {
+        if (standing.containsKey(stand)) return standing.get(stand);
+        SpotSearch place = open(stand, avoid) && world.standable(stand) ? search : null;
+        standing.put(stand, place);
         return place;
     }
 
-    private Place dugOut(Cell feet) {
+    private SpotSearch dug(Cell stand, Set<Cell> avoid) {
+        if (dug.containsKey(stand)) return dug.get(stand);
+        SpotSearch place = open(stand, avoid) ? dugOut(stand) : null;
+        dug.put(stand, place);
+        return place;
+    }
+
+    private boolean open(Cell stand, Set<Cell> avoid) { return !avoid.contains(stand) && !occupied.contains(stand); }
+
+    private SpotSearch dugOut(Cell feet) {
         if (cuts == null) return null;
         Map<Cell, String> opened = new HashMap<>();
         for (Cell c : List.of(feet, feet.offset(0, 1, 0))) {
@@ -141,7 +149,7 @@ final class StandSearch {
         }
         if (opened.isEmpty()) return null;
         ReachWorld dug = world.with(opened);
-        return dug.standable(feet) ? new Place(dug, new SpotSearch(dug, new ReachCheck(dug, reach, true)), true) : null;
+        return dug.standable(feet) ? new SpotSearch(dug, new ReachCheck(dug, reach, true)) : null;
     }
 
     private boolean awkward(Goal goal, Cell stand) {

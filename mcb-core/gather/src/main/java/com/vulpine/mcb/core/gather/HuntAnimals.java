@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.gather;
 
+import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.FightOrder;
 import com.vulpine.mcb.core.body.FightReport;
 import com.vulpine.mcb.core.body.Goal;
@@ -56,9 +57,16 @@ final class HuntAnimals extends WorkTask {
         }
     }
 
-    private List<Entity> visible() {
-        var pose = ops.body.pose();
+    private List<Entity> visible() { return visible(ops.body, context, radius); }
+
+    static List<Entity> visible(Body body, JobContext context, int radius) {
+        var pose = body.pose();
         return context.entities().near(pose.x(), pose.y(), pose.z(), radius);
+    }
+
+    /** One of this kind that may be taken. */
+    static boolean game(Entity e, String type) {
+        return e.type().equals(type) && !e.player() && !e.has(Entity.BABY) && !e.has(Entity.TAMED) && !e.named();
     }
 
     private void choose(long tick) {
@@ -75,9 +83,7 @@ final class HuntAnimals extends WorkTask {
             return;
         }
         var pose = ops.body.pose();
-        var candidates = visible().stream().filter(e -> e.type().equals(type) && !e.player()
-            && !e.has(Entity.BABY) && !e.has(Entity.TAMED) && !e.named() && (!shear || e.has(Entity.SHEARABLE))
-            && !used.contains(e.uuid()))
+        var candidates = visible().stream().filter(e -> game(e, type) && (!shear || e.has(Entity.SHEARABLE)) && !used.contains(e.uuid()))
             .sorted(Comparator.comparingDouble((Entity e) -> pose.distanceTo(e.cell())).thenComparing(Entity::uuid)).toList();
         for (Entity next : candidates) {
             if (!ops.board.take(key(next), tick)) continue;
@@ -139,7 +145,7 @@ final class HuntAnimals extends WorkTask {
             if (report.where() != null) where = cell(report.where());
         }
         taken++;
-        collect = new CollectDrops(ops, context.drops(), List.of(item), where, tick, held() == before, rules);
+        collect = CollectDrops.from(ops, context.drops(), List.of(item), where, tick, held() == before, rules);
         phase = Phase.COLLECT;
     }
 

@@ -93,6 +93,7 @@ public final class ScriptedBody implements Body {
     @Override public Action equip(String item) { return record("equip", item); }
     @Override public Action fight(FightOrder order) { return record("fight", order); }
     @Override public Action useEntity(String entity, String item) { return record("useEntity", entity, item); }
+    @Override public Action drop(Map<String, Integer> items, Cell toward) { return record("drop", items, toward); }
     @Override public Action eat(String item) { return record("eat", item); }
 
     @Override

@@ -94,11 +94,12 @@ class GatherJobTest {
         hub.tick(2);
         assertEquals(List.of(TARGET, wooden), call("breakBlock").args());
         world.set(TARGET, "minecraft:air");
-        drops.add(new Drop("cobble", cobble, 1, TARGET.x() + 0.5, 64, 0.5));
+        Drop lying = new Drop("cobble", cobble, 1, TARGET.x() + 0.5, 64, 0.5);
+        drops.add(lying);
         body.last().done("");
         hub.tick(3);
         hub.tick(4);
-        assertEquals(Goal.standOn(TARGET), call("goTo").args().getFirst());
+        assertEquals(Goal.standOn(DropWatch.around(lying)), call("goTo").args().getFirst());
         body.inventory(new Inventory(Map.of(wooden, 1, iron, 1, cobble, 1), 33));
         drops.clear();
         body.last().done("");
@@ -146,10 +147,15 @@ class GatherJobTest {
         arrive();
         hub.tick(2);
         world.set(TARGET, "minecraft:air");
-        drops.add(new Drop("cobble", cobble, 1, 5.7, 64.1, 0.4));
+        Drop lying = new Drop("cobble", cobble, 1, 5.7, 64.1, 0.4);
+        drops.add(lying);
         body.last().done("");
         for (long tick = 3; tick <= 14; tick++) hub.tick(tick);
-        assertEquals(Goal.standOn(new Cell(5, 64, 0)), call("goTo").args().getFirst());
+        assertEquals(Goal.standOn(DropWatch.around(lying)), call("goTo").args().getFirst());
+        // Within range and still not in: the next walk goes onto it.
+        body.last().done("");
+        for (long tick = 15; tick <= 35; tick++) hub.tick(tick);
+        assertEquals(Goal.standOn(lying.cell()), call("goTo").args().getFirst());
     }
 
     @Test

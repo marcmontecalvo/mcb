@@ -4,6 +4,7 @@ import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -14,6 +15,8 @@ import java.util.Set;
 public final class ReachCheck {
     public static final double REACH = Goal.DEFAULT_REACH;
     public static final double EYE_HEIGHT = 1.62;
+
+    private static final Face[] FACES = Face.values();
 
     private final ReachWorld world;
     private final double reach;
@@ -82,8 +85,15 @@ public final class ReachCheck {
         boolean unknown = false;
         Vec best = null;
         double bestDistance = Double.MAX_VALUE;
-        for (Face face : Face.values()) {
-            for (Vec point : Sight.facePoints(target, face, outline)) {
+        if (anyPoint && beyondReach(eye, target, outline)) return Verdict.no("out_of_reach");
+        if (anyPoint && walledOff(eye, target)) return Verdict.no("no_line_of_sight");
+        // The faces toward the eye first: whoever asks for any point mostly finds it on one of them.
+        for (int turned = 0; turned < 12; turned++) {
+            Face face = FACES[turned % 6];
+            if (anyPoint ? toward(face, eye, target) == turned >= 6 : turned >= 6) continue;
+            double plane = Sight.plane(face, outline);
+            for (double[] offset : Sight.HIT_OFFSETS) {
+                Vec point = Sight.facePoint(target, face, plane, offset);
                 if (eye.distance(point) > reach) continue;
                 inReach++;
                 Sight.Clip clip = Sight.clip(world, false, eye, Sight.beyond(eye, point));
@@ -102,6 +112,36 @@ public final class ReachCheck {
         return Verdict.no(unknown ? "unknown" : "no_line_of_sight");
     }
 
+    /** On this axis the eye is past the cell's face: a ray may come in through it. */
+    private static boolean toward(Face face, Vec eye, Cell target) {
+        double to = switch (face.axis()) {
+            case 0 -> eye.x() - target.x();
+            case 1 -> eye.y() - target.y();
+            default -> eye.z() - target.z();
+        };
+        return face.sign() > 0 ? to > 1 : to < 0;
+    }
+
+    /** Further off than the cell itself, in which every sample point of an ordinary outline lies. */
+    private boolean beyondReach(Vec eye, Cell target, List<Box3> outline) {
+        for (Box3 b : outline) if (b.minX() < 0 || b.minY() < 0 || b.minZ() < 0 || b.maxX() > 1 || b.maxY() > 1 || b.maxZ() > 1) return false;
+        double dx = off(eye.x() - target.x()), dy = off(eye.y() - target.y()), dz = off(eye.z() - target.z());
+        return dx * dx + dy * dy + dz * dz > reach * reach;
+    }
+
+    private static double off(double along) { return along < 0 ? -along : Math.max(0, along - 1); }
+
+    /** Full cubes before every face toward the eye: each ray to the block passes through one of those cells. */
+    private boolean walledOff(Vec eye, Cell target) {
+        boolean outside = false;
+        for (Face face : FACES) {
+            if (!toward(face, eye, target)) continue;
+            outside = true;
+            var before = world.seen(face.step(target));
+            if (before == null || !before.contains(Box3.FULL)) return false;
+        }
+        return outside;
+    }
     /** How far this goal may be worked from: the caller's distance, never past the body's own reach. */
     public double reach(Goal.Reach goal) {
         return Math.min(reach, goal.distance());

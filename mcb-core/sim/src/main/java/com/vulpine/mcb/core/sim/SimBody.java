@@ -4,7 +4,6 @@ import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.ActionHandle;
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.FightOrder;
-import com.vulpine.mcb.core.body.FightReport;
 import com.vulpine.mcb.core.body.FurnaceOrder;
 import com.vulpine.mcb.core.body.FurnaceState;
 import com.vulpine.mcb.core.body.Goal;
@@ -22,6 +21,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Supplier;
 
 /**
@@ -41,7 +41,7 @@ public final class SimBody implements Body {
     enum Activity { WALKING, BLOCKED, ACTING, IDLE }
 
     private enum Op {
-        GO_TO("goTo"), BREAK("breakBlock"), EAT("eat");
+        GO_TO("goTo"), BREAK("breakBlock"), EAT("eat"), FIGHT("fight");
 
         private final String text;
 
@@ -49,6 +49,10 @@ public final class SimBody implements Body {
             this.text = text;
         }
     }
+
+    /** BreakTask: ticks a dig may take, and ticks something may stand before the block. */
+    private static final int DIG_TIMEOUT = 400, ENTITY_WAIT = 20;
+    private static final double BREAK_EXHAUSTION = .005;
 
     private final Simulation sim;
     private final String id;
@@ -61,8 +65,11 @@ public final class SimBody implements Body {
     private GoToAction walk;
     private Cell breakCell;
     private String breakTool;
-    private int breakTotal;
-    private int ticksLeft;
+    private String breakState;
+    private double dug;
+    private int digTicks;
+    private int blockedTicks;
+    private SimFight fight;
     private String eatItem;
     private ActionHandle meal;
     private int eatTicksLeft;
@@ -96,8 +103,11 @@ public final class SimBody implements Body {
 
     @Override public boolean busy() { return op != null; }
 
-    /** The running op ({@code goTo}, {@code breakBlock}, {@code eat}) or null. */
+    /** The running op ({@code goTo}, {@code breakBlock}, {@code eat}, {@code fight}) or null. */
     public String currentOp() { return op == null ? null : op.text; }
+
+    /** The block it is breaking, if it is. */
+    public Optional<Cell> breaking() { return op == Op.BREAK ? Optional.of(breakCell) : Optional.empty(); }
 
     /** True while a walk is waiting for another body or person to clear the next cell. */
     public boolean blocked() { return blockedTick == sim.tick() && op == Op.GO_TO; }
@@ -134,15 +144,18 @@ public final class SimBody implements Body {
         }
         String block = BlockState.name(state);
         if (sim.costs().breakTicks(block, null) < 0) return refuse(SimReasons.UNBREAKABLE, block + " cannot be broken");
-        String tool = requestedTool == null ? bestTool(block) : ItemIds.namespaced(requestedTool);
+        String tool = requestedTool == null ? bestTool(state) : ItemIds.namespaced(requestedTool);
         if (tool != null && items.count(tool) < 1) return refuse(SimReasons.MISSING_ITEM, "no " + tool + " to break with");
         String why = reach(c, Goal.Purpose.BREAK, null);
         if (why != null) return refuse(why, "cannot break " + c.text() + " from " + feet().text());
+        if (!sim.world().blocks().harvestable(state, tool)) return refuse(SimReasons.WRONG_TOOL, block + " needs its tool");
         breakCell = c;
+        breakState = state;
         breakTool = tool;
         if (requestedTool != null) hold(tool);
-        breakTotal = sim.costs().breakTicks(block, breakTool);
-        ticksLeft = breakTotal;
+        dug = 0;
+        digTicks = 0;
+        blockedTicks = 0;
         return begin(Op.BREAK);
     }
 
@@ -159,11 +172,22 @@ public final class SimBody implements Body {
 
     @Override public Action equip(String item) { return instant(() -> BodyOps.equip(this, item)); }
 
-    /** A hunt: one blow kills an animal in reach and gives or spawns its drops. Nothing here fights back or is fought. */
-    @Override public Action fight(FightOrder order) { return instant(() -> BodyOps.hunt(this, order.entity())); }
+    /** Chases and strikes one animal. Nothing here is hostile, so a fight with whatever comes ends at once. */
+    @Override
+    public Action fight(FightOrder order) {
+        ActionHandle gate = gate();
+        if (gate != null) return gate;
+        if (order.tactic().style() == FightOrder.Style.SNIPE) return refuse(SimReasons.NOT_SIMULATED, "arrows");
+        String no = BodyOps.mayFight(this, order.entity());
+        if (no != null) return refuse(no, "cannot fight " + order.entity());
+        fight = new SimFight(this, order, order.entity() == null ? null : sim.animal(order.entity()));
+        return begin(Op.FIGHT);
+    }
 
-    /** Takes the wool from an animal in reach with carried shears; nothing else is done to one. */
-    @Override public Action useEntity(String entity, String item) { return instant(() -> BodyOps.shear(this, entity, item)); }
+    /** Shears or milks an animal in reach; nothing else is done to one. */
+    @Override public Action useEntity(String entity, String item) { return instant(() -> BodyOps.useEntity(this, entity, item)); }
+
+    @Override public Action drop(Map<String, Integer> items, Cell toward) { return instant(() -> BodyOps.drop(this, items, toward)); }
 
     @Override public Action furnace(Cell c, FurnaceOrder order) { return instant(() -> BodyOps.furnace(this, c, order)); }
 
@@ -202,6 +226,8 @@ public final class SimBody implements Body {
             settleWalk();
         } else if (op == Op.BREAK) {
             finish(SimReasons.CANCELLED, "cancelled breakBlock");
+        } else if (op == Op.FIGHT) {
+            finish(SimReasons.CANCELLED, "cancelled fight");
         } else if (meal != null) {
             meal.fail(SimReasons.CANCELLED, "cancelled eat");
             meal = null;
@@ -214,6 +240,10 @@ public final class SimBody implements Body {
     void tick(long tick) {
         Pose before = pose();
         boolean handsBusy = op == Op.BREAK || meal != null;
+        if (op == Op.FIGHT) {
+            tickFight(tick);
+            return;
+        }
         if (op == Op.GO_TO) {
             walkTick = tick;
             travel.navigator().tick(tick);
@@ -240,6 +270,8 @@ public final class SimBody implements Body {
 
     void hold(String item) { held = item; }
 
+    void exhaust(double by) { health.exhaust(by); }
+
     private void settleWalk() {
         if (walk.status() == Action.Status.FAILED) sim.metrics().failed(id, walk.reason());
         walk = null;
@@ -248,6 +280,21 @@ public final class SimBody implements Body {
             meal = null;
         }
         op = null;
+    }
+
+    private void tickFight(long tick) {
+        actTick = tick;
+        String end = fight.tick();
+        travel.drive(fight.controls());
+        if (end == null) return;
+        if (!end.equals("done")) {
+            finish(end, "fight");
+            return;
+        }
+        ActionHandle h = handle;
+        op = null;
+        handle = null;
+        h.done("fight", fight.report());
     }
 
     private void tickMeal(long tick) {
@@ -314,12 +361,6 @@ public final class SimBody implements Body {
         return busy() ? refuse(SimReasons.BUSY, "busy with " + op.text) : null;
     }
 
-    ActionHandle completed(String detail, FightReport report) {
-        ActionHandle h = new ActionHandle();
-        h.done(detail, report);
-        return h;
-    }
-
     ActionHandle completed(String detail, FurnaceState holds) {
         ActionHandle h = new ActionHandle();
         h.done(detail, holds);
@@ -346,14 +387,24 @@ public final class SimBody implements Body {
 
     private void tickBreak() {
         String now = sim.world().state(breakCell);
-        if (now == null || BlockState.isAir(now)) {
-            finish(SimReasons.NOTHING_TO_BREAK, "the block at " + breakCell.text() + " is gone");
+        if (!breakState.equals(now)) {
+            finish(null, "the block at " + breakCell.text() + " is gone");
             return;
         }
-        if (--ticksLeft > 0) return;
+        if (++digTicks > DIG_TIMEOUT) {
+            finish(SimReasons.TIMEOUT, "digging " + now);
+            return;
+        }
+        if (!BodyOps.clearBlow(this, breakCell)) {
+            if (++blockedTicks > ENTITY_WAIT) finish(SimReasons.ENTITY_IN_WAY, "something stands before " + breakCell.text());
+            return;
+        }
+        int total = sim.costs().breakTicks(now, breakTool, travel.physics().onGround(), travel.physics().eyeInWater(), sim.world().blocks());
+        dug += 1.0 / total;
+        if (dug < 1 - 1e-9) return;
         String lost = removeBlock(breakCell, breakTool);
         finish(null, "broke " + BlockState.name(now) + " with " + (breakTool == null ? "hand" : breakTool)
-            + " in " + breakTotal + " ticks" + lost);
+            + " in " + digTicks + " ticks" + lost);
     }
 
     String removeBlock(Cell cell, String tool) {
@@ -361,15 +412,18 @@ public final class SimBody implements Body {
         String state = world.state(cell);
         var drop = PackLoot.block(state, tool, world.blocks(), world.lootRandom());
         world.set(cell, BlockState.AIR);
-        if (world.blocks().hardness(state) > 0) items.wear(tool);
+        health.exhaust(BREAK_EXHAUSTION);
+        int wear = world.blocks().hardness(state) <= 0 ? 0 : "sword".equals(SimItems.toolClass(tool)) ? 2 : 1;
+        for (int i = 0; i < wear; i++) items.wear(tool);
         return world.drop(cell, drop, items);
     }
 
     /**
-     * The carried tool that breaks the block in the fewest ticks, else bare hands. Ties go to the
-     * held item, then to item id order; a tool that is no faster than a hand still wins a tie.
+     * The carried tool that harvests the block, of those the one that breaks it in the fewest ticks, else bare hands.
+     * Ties go to the held item, then to item id order; a tool that is no faster than a hand still wins a tie.
      */
-    private String bestTool(String block) {
+    private String bestTool(String state) {
+        String block = BlockState.name(state);
         List<String> candidates = new ArrayList<>();
         String inHand = held();
         if (inHand != null) candidates.add(inHand);
@@ -378,11 +432,14 @@ public final class SimBody implements Body {
         candidates.add(null);
         String best = null;
         int bestTicks = Integer.MAX_VALUE;
+        boolean harvests = false;
         for (String tool : candidates) {
             int t = sim.costs().breakTicks(block, tool);
-            if (t < bestTicks) {
+            boolean harvest = sim.world().blocks().harvestable(state, tool);
+            if (harvest == harvests ? t < bestTicks : harvest) {
                 best = tool;
                 bestTicks = t;
+                harvests = harvest;
             }
         }
         return best;

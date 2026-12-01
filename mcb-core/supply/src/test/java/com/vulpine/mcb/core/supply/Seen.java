@@ -96,5 +96,6 @@ final class Seen implements Body {
     @Override public Action furnace(Cell c, FurnaceOrder order) { return log("furnace", inner.furnace(c, order), c, order); }
     @Override public Action fight(FightOrder order) { return log("fight", inner.fight(order), order); }
     @Override public Action useEntity(String entity, String item) { return log("useEntity", inner.useEntity(entity, item), entity, item); }
+    @Override public Action drop(Map<String, Integer> items, Cell toward) { return log("drop", inner.drop(items, toward), items, toward); }
     @Override public Action eat(String item) { return log("eat", inner.eat(item), item); }
 }

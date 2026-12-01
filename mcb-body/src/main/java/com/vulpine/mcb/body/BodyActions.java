@@ -212,6 +212,33 @@ final class BodyActions {
         return out;
     }
 
+    /** Throws items out of the inventory toward the middle of a block, as the drop key does; all of them or none. */
+    static Map<String, Object> drop(ServerPlayer player, JsonObject request) {
+        var pos = BodyBuild.pos(request);
+        var requested = BodyContainer.requested(request);
+        if (requested == null || requested.isEmpty()) throw new Fail("missing_item");
+        var inventory = player.getInventory();
+        var wanted = ActionLogic.totals(requested);
+        var held = java.util.stream.IntStream.range(0, 36).mapToObj(inventory::getItem).map(s -> new ActionLogic.Stack(itemId(s), s.getCount())).toList();
+        if (ActionLogic.firstMissing(requested, held) != null) throw new Fail("missing_item");
+        Vec3 eye = player.getEyePosition(), at = Vec3.atCenterOf(pos);
+        BodyBuild.aim(player, (float) Math.toDegrees(Math.atan2(-(at.x - eye.x), at.z - eye.z)),
+                PlacementLogic.pitchTo(at.x - eye.x, at.y - eye.y, at.z - eye.z));
+        for (var e : wanted.entrySet()) {
+            int left = e.getValue();
+            for (int i = 0; i < 36 && left > 0; i++) {
+                if (!itemId(inventory.getItem(i)).equals(e.getKey())) continue;
+                var stack = inventory.removeItem(i, left);
+                left -= stack.getCount();
+                player.drop(stack, true, net.minecraft.util.Prediction.SERVER_ONLY);
+            }
+        }
+        var out = new LinkedHashMap<String, Object>();
+        out.put("toward", java.util.List.of(pos.getX(), pos.getY(), pos.getZ()));
+        out.put("dropped", wanted);
+        return out;
+    }
+
     /**
      * The hotbar slot holding inventory slot {@code found}'s stack: itself when on the hotbar,
      * else swapped up from the main inventory (9..35) into {@code into}, the first empty hotbar

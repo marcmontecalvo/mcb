@@ -8,12 +8,14 @@ import com.vulpine.mcb.core.item.Recipe.Station;
 import com.vulpine.mcb.core.job.Task;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 
 /** One body's share of the job: what it does next, until its wants are had or cannot be. */
 final class GatherWorker {
@@ -44,7 +46,7 @@ final class GatherWorker {
     GatherWorker(GatherJob job, Body body) {
         this.job = job;
         ops = new GatherOps(body, new StepBoard(job.context.hub().claims(), body.id()));
-        search = new Search(job.home(), job.request.exploreCap());
+        search = new Search(body, job.searched, job.home(), job.request.exploreCap());
         hunger = new Hunger(body, job.pack.items());
         chooser = new StepChooser(job, ops, search, hunger);
         deliveries = new Deliveries(job, ops, chooser);
@@ -53,6 +55,29 @@ final class GatherWorker {
     Body body() { return ops.body; }
     boolean settled() { return settled; }
     Map<String, String> lost() { return lost; }
+
+    /** What of its share is not delivered, held or not. */
+    Map<String, Integer> owed() { return deliveries.owed(); }
+
+    /** It is bringing in one of these from the world. */
+    boolean gathers(List<String> items) {
+        return (step instanceof GatherStep.Gather || step instanceof GatherStep.Hunt || step instanceof GatherStep.Shear)
+            && !Collections.disjoint(StepRules.outputs(step), items);
+    }
+
+    /** Where it is and where it is going to work. */
+    Stream<Cell> whereabouts() {
+        return Stream.concat(Stream.of(body().pose().cell()), task instanceof WorkTask work ? work.aim().stream() : Stream.empty());
+    }
+
+    /** Its share as divided among the same bodies again: what could not be had stays so. */
+    void reassign(Map<String, Integer> share) {
+        if (share.equals(deliveries.owed())) return;
+        var gone = Map.copyOf(lost);
+        assign(share);
+        lost.putAll(gone);
+        if (task instanceof WorkTask work) work.wrapUp();
+    }
 
     void assign(Map<String, Integer> share) {
         deliveries.assign(share);
@@ -65,7 +90,7 @@ final class GatherWorker {
     }
 
     GatherPlanner.Plan planFor(Map<String, Integer> wants, Inventory held) {
-        return job.planner.plan(wants, held, new GatherPlanner.Options(job.stations(), Set.of(), null, 0,
+        return job.planner.plan(wants, held, new GatherPlanner.Options(job.stations(body()), Set.of(), null, 0,
             job.request.starter(), job.request.kit()));
     }
 
@@ -133,8 +158,9 @@ final class GatherWorker {
 
     private boolean feed(Inventory held, List<Block> blocks, long tick) {
         if (!hunger.needsFood()) return false;
-        var food = job.planner.plan(Map.of(), held,
-            new GatherPlanner.Options(job.stations(), Set.of(), null, Hunger.FOOD_POINTS, false, null));
+        var food = foodAtHand(held);
+        // Nothing to eat in view: the work goes on until there is.
+        if (food == null) return false;
         var found = new ArrayList<Block>();
         if (begin(tick, chooser.choose(food.steps(), Map.of(), tick), found)) {
             feeding = true;
@@ -144,6 +170,19 @@ final class GatherWorker {
         blocks.addAll(passing);
         if (passing.isEmpty()) hunger.giveUp();
         return false;
+    }
+
+    /** How to come by the cheapest food whose animals are in view, if an animal gives it. */
+    private GatherPlanner.Plan foodAtHand(Inventory held) {
+        var options = new GatherPlanner.Options(job.stations(body()), Set.of(), null, 0, false, null);
+        return job.planner.foods(held, options).stream().limit(Hunger.FOODS)
+            .map(food -> job.planner.plan(Map.of(food, held.count(food) + Math.ceilDiv(Hunger.FOOD_POINTS, job.pack.items().nutrition(food))), held, options))
+            .filter(p -> p.missing().isEmpty() && p.steps().stream().allMatch(this::animalsInView)).findFirst().orElse(null);
+    }
+
+    private boolean animalsInView(GatherStep step) {
+        return !(step instanceof GatherStep.Hunt hunt)
+            || HuntAnimals.visible(body(), job.context, job.request.visionRadius()).stream().anyMatch(e -> HuntAnimals.game(e, hunt.entityType()));
     }
 
     private boolean collect(List<FurnaceBook.Batch> kept, List<Block> blocks, long tick) {
@@ -161,7 +200,7 @@ final class GatherWorker {
         var keys = blocks.stream().filter(b -> b.why() == Why.MISSING).map(Block::key).toList();
         Cell point = search.next(keys).orElse(null);
         if (point == null) return false;
-        begin(tick, EXPLORE, new Explore(ops, Explore.surfaceNear(point, job.reach()), job.rules()), null);
+        begin(tick, EXPLORE, new Explore(ops, point, Explore.surfaceNear(point, job.reach()), job.rules()), null);
         return true;
     }
 
@@ -260,7 +299,7 @@ final class GatherWorker {
         ops.board.releaseAll();
         // A place searched is progress whether or not it could be stood on: the places to search are finite.
         boolean gained = completed instanceof Explore;
-        if (gained) search.moved();
+        if (completed instanceof Explore explore) search.moved(explore.place(), done);
         if (completed instanceof Delivery delivery) gained = deliveries.settle(delivery, tick);
         if (completed instanceof CollectFurnace collected && done) job.collected(collected.batch(), body().id());
         if (completed instanceof GatherStation station && done) {

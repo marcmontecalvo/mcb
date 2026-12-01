@@ -82,10 +82,19 @@ class FreeSpotTest {
     }
 
     @Test
-    void emptyWhenNothingWithinTwoWorks() {
+    void onceNothingWithinTwoWorksWhateverIsNearestRoundAboutIsTaken() {
         assertEquals(Optional.empty(), near(new MemoryWorld(), Set.of()));
         var every = new HashSet<Cell>();
         for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++) every.add(CENTER.offset(dx, 0, dz));
-        assertEquals(Optional.empty(), near(flat(), every));
+        assertEquals(Optional.of(new Cell(-3, 64, 0)), near(flat(), every));
+    }
+
+    @Test
+    void onAHillsideTheSpotIsUpOrDown() {
+        var w = new MemoryWorld();
+        for (int x = -6; x <= 6; x++) w.fill(new Box(new Cell(x, 55, 0), new Cell(x, 63 + x, 0)), "minecraft:stone");
+        w.set(CENTER.offset(0, -1, 0), "minecraft:chest[facing=north,type=single,waterlogged=false]");
+        assertEquals(Optional.empty(), FreeSpot.level(ReachFixtures.world(w), CENTER, FEET, Set.of()));
+        assertEquals(Optional.of(new Cell(-1, 63, 0)), near(w, Set.of()));
     }
 }

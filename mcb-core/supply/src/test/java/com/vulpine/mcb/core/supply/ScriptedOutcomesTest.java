@@ -26,6 +26,8 @@ import org.junit.jupiter.api.Test;
  * reservation lives. Each test says exactly how every action ends.
  */
 class ScriptedOutcomesTest {
+    private static final String COBBLE = "minecraft:cobblestone";
+
     private Rig rig;
     private Scripted bot;
     private Ticker clock;
@@ -226,5 +228,42 @@ class ScriptedOutcomesTest {
         assertEquals(64 * 3, rig.count(NEAR, ANDESITE));
         assertEquals(64 * 2, bot.count(ANDESITE));
         assertEquals(map(ANDESITE, 64 * 3), s.stowed());
+    }
+
+    // ---- two chests joined ----
+
+    /** Half of a joined chest the ledger saw 30 of 54 slots used in. */
+    private void joined(Cell half) {
+        rig.known(half);
+        rig.world.set(half, "minecraft:chest[facing=north,type=left,waterlogged=false]");
+        rig.ledger.observe(half, map(COBBLE, 64 * 30), 0);
+        bot.container = (call, op, chest, asked) -> {
+            if (op == ContainerOp.DEPOSIT) asked.forEach((item, n) -> bot.give(item, -n));
+            if (op == ContainerOp.WITHDRAW) asked.forEach(bot::give);
+            call.handle().done("", map(COBBLE, 64 * 30));
+        };
+    }
+
+    @Test
+    void aJoinedChestWithRoomTakesTheLeftovers() {
+        joined(NEAR);
+        bot.give(ANDESITE, 64 * 24);
+
+        Stow s = rig.ledger.stow(bot.body);
+        assertEquals(Status.DONE, clock.run(s));
+
+        assertEquals(map(ANDESITE, 64 * 24), s.stowed());
+        assertEquals(List.of(at(ContainerOp.DEPOSIT, NEAR)), bot.ops());
+    }
+
+    @Test
+    void roomForALoadIsMadeInAJoinedChest() {
+        joined(NEAR);
+        rig.known(MID, PLANKS, 64 * 20);
+        bot.give(ANDESITE, 64 * 24);
+
+        assertEquals(Status.DONE, clock.run(fetch(PLANKS, 64 * 20)));
+
+        assertEquals(List.of(at(ContainerOp.DEPOSIT, NEAR), at(ContainerOp.WITHDRAW, MID)), bot.ops());
     }
 }

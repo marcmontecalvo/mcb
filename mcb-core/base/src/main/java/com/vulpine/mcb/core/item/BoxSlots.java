@@ -4,7 +4,7 @@ import com.vulpine.mcb.core.world.BlockState;
 
 /** How many slots the block that opens as a box has. */
 public final class BoxSlots {
-    private static final int SINGLE = 27;
+    public static final int SINGLE = 27;
 
     private BoxSlots() {}
 

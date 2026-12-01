@@ -14,6 +14,11 @@ public final class SimReasons {
     public static final String OCCUPIED = "occupied";
     public static final String NOTHING_TO_BREAK = "nothing_to_break";
     public static final String UNBREAKABLE = "unbreakable";
+    public static final String WRONG_TOOL = "wrong_tool";
+    public static final String TIMEOUT = "timeout";
+    public static final String NOT_FOUND = "not_found";
+    public static final String NOT_ALLOWED = "not_allowed";
+    public static final String NO_EFFECT = "no_effect";
     public static final String MISSING_ITEM = "missing_item";
     public static final String OUT_OF_REACH = "out_of_reach";
     public static final String NO_LINE_OF_SIGHT = "no_line_of_sight";
@@ -23,7 +28,9 @@ public final class SimReasons {
     public static final String CONTAINER_FULL = "container_full";
     public static final String INVENTORY_FULL = "inventory_full";
     public static final String UNKNOWN_RECIPE = "unknown_recipe";
-    public static final String NOT_A_TABLE = "not_a_table";
+    public static final String NO_TABLE = "no_table";
+    public static final String INVALID_TIMES = "invalid_times";
+    public static final String MISSING_INGREDIENTS = "missing_ingredients";
     public static final String NOT_USABLE = "not_usable";
     public static final String NO_FOOD = "no_food";
     public static final String NOT_HUNGRY = "not_hungry";

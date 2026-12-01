@@ -26,6 +26,9 @@ final class BodyHealth {
             vitals, FallDamage.Body.HEALTHY.withHealth(vitals.health()));
     }
 
+    /** Work that costs food: a block broken, a blow struck. */
+    void exhaust(double by) { exhaustion += by; }
+
     void eat(int nutrition, double saturation) {
         int food = Math.min(Vitals.MAX_FOOD, vitals.food() + nutrition);
         vitals = new Vitals(vitals.health(), vitals.maxHealth(), food, Math.min(food, vitals.saturation() + saturation));

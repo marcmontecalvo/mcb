@@ -15,9 +15,20 @@ class WantSplitterTest {
     private final Body a = new ScriptedBody("a"), b = new ScriptedBody("b"), c = new ScriptedBody("c");
     private final Map<String, Map<String, Integer>> held = new LinkedHashMap<>();
 
+    private final java.util.Set<String> unable = new java.util.HashSet<>(), free = new java.util.HashSet<>();
+
     private Map<String, Map<String, Integer>> divide(Map<String, Integer> wants, Body... bodies) {
         return WantSplitter.divide(wants, List.of(bodies), rules, body -> held.getOrDefault(body.id(), Map.of()),
-            (body, want) -> body == b ? 0 : 1);
+            (body, want) -> body == b ? 0 : 1, (body, want) -> unable.contains(body.id()) ? -1 : free.contains(body.id()) ? 1 : 0);
+    }
+
+    @Test
+    void whoCouldNotHaveItKeepsWhatItHasAndGetsNoMore() {
+        held.put("a", Map.of(OAK, 6));
+        unable.add("a");
+        assertEquals(Map.of("a", Map.of(OAK, 6), "b", Map.of(OAK, 47), "c", Map.of(OAK, 47)), divide(wants(OAK, 100), a, b, c));
+        unable.addAll(List.of("b", "c"));
+        assertEquals(Map.of("a", Map.of(OAK, 6), "b", Map.of(), "c", Map.of()), divide(wants(OAK, 100), a, b, c));
     }
 
     private static Map<String, Integer> wants(Object... pairs) {
@@ -39,6 +50,21 @@ class WantSplitterTest {
     @Test
     void aLargeWantIsShared() {
         assertEquals(Map.of("a", Map.of(OAK, 33), "b", Map.of(OAK, 34), "c", Map.of(OAK, 33)), divide(wants(OAK, 100), a, b, c));
+    }
+
+    @Test
+    void theRestIsSharedByThoseWhoHaveSome() {
+        held.put("a", Map.of(OAK, 6));
+        held.put("c", Map.of(OAK, 6));
+        assertEquals(Map.of("a", Map.of(OAK, 16), "b", Map.of(), "c", Map.of(OAK, 16)), divide(wants(OAK, 32), a, b, c));
+    }
+
+    @Test
+    void whoIsAtItGoesOnBeforeWhoHasMore() {
+        held.put("a", Map.of(OAK, 32));
+        held.put("b", Map.of(OAK, 24));
+        free.add("a");
+        assertEquals(Map.of("a", Map.of(OAK, 32), "b", Map.of(OAK, 32)), divide(wants(OAK, 64), a, b));
     }
 
     @Test

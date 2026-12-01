@@ -1,94 +1,120 @@
 package com.vulpine.mcb.core.gather;
 
 import com.vulpine.mcb.core.body.Goal;
-import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.Drop;
 import com.vulpine.mcb.core.world.DropView;
+import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 
+/** Picks up what a watch follows, as far as each is worth the way. */
 final class CollectDrops extends WorkTask {
     /** A new item's pickup delay is 10 ticks; a drop already within reach of the body gets that long first. */
     static final int PICKUP_WAIT_TICKS = 10;
-    private static final double PICKUP_REACH = 0.8;
-    private static final double BODY_HEIGHT = 1.8;
-    private final Set<String> waited = new HashSet<>();
-    private boolean walked;
-    private final DropView drops;
+    private static final int ARRIVED_WAIT_TICKS = 20;
+    private final DropWatch watch;
     private final List<String> items;
-    private final Cell origin;
+    private final Predicate<Drop> worth;
     private final long appear;
-    private final long fall;
-    private final Set<String> tried = new HashSet<>();
     private final WalkRules rules;
-    private int beforeWalk;
-    private String dropId;
+    private final Set<String> waited = new HashSet<>();
+    /** Drops a walk within range did not bring in, by the cell they lay in: the next walk goes onto that cell. */
+    private final Map<String, Cell> onto = new HashMap<>();
+    private final int heldAtStart;
+    private boolean walked;
+    private int held;
+    private Drop chosen;
     private long pickup;
-    private final int pickedAtStart;
     private boolean seen;
 
-    CollectDrops(GatherOps ops, DropView drops, List<String> items, Cell origin, long tick,
-                 boolean mayAppear, WalkRules rules) {
+    /** Collects all that {@code watch} follows; until {@code appear} more may come. */
+    CollectDrops(GatherOps ops, DropWatch watch, Collection<String> items, WalkRules rules, long appear, Predicate<Drop> worth) {
         super(ops);
-        this.drops = drops;
+        this.watch = watch;
         this.items = List.copyOf(items);
-        this.origin = origin;
         this.rules = rules;
-        this.appear = tick + (mayAppear ? 20 : 0);
-        this.fall = tick + 80;
-        this.pickedAtStart = ops.picked;
+        this.appear = appear;
+        this.worth = worth;
+        this.held = this.heldAtStart = held();
+    }
+
+    /** Collects what came out of one cell, wherever it ended up. */
+    static CollectDrops from(GatherOps ops, DropView drops, Collection<String> items, Cell origin, long tick, boolean mayAppear,
+                             WalkRules rules) {
+        var watch = new DropWatch(drops, items);
+        watch.at(origin, tick);
+        return new CollectDrops(ops, watch, items, rules, tick + (mayAppear ? DropWatch.APPEAR_TICKS : 0), drop -> true);
     }
 
     @Override void advance(long tick) {
-        if (ops.active()) {
-            var result = ops.poll(tick);
-            if (result == null) return;
-            pickup = result.ok() ? tick + 20 : tick;
-        }
-        if (dropId != null) {
-            int collected = held() - beforeWalk;
-            if (collected <= 0 && tick < pickup && drops.near(origin, 10).stream().anyMatch(d -> d.uuid().equals(dropId))) {
+        watch.look(tick);
+        if (!watch.isEmpty()) seen = true;
+        if (ops.active() && !arrived(tick)) return;
+        if (chosen != null) {
+            if (held() <= held && tick < pickup && watch.has(chosen.uuid())) {
                 ops.waiting(tick, "pickup_delay");
                 return;
             }
-            if (collected > 0) ops.picked += collected;
-            else if (walked) tried.add(dropId);
-            dropId = null;
+            settle();
         }
-        var nearby = drops.near(origin, 10).stream().filter(d -> items.contains(d.item()) && !tried.contains(d.uuid())).toList();
-        // The spawn wait covers a break whose drop has not appeared yet; once one has, it is over.
-        if (!nearby.isEmpty() || !tried.isEmpty() || ops.picked > pickedAtStart) seen = true;
+        choose(tick);
+    }
+
+    /** False while the walk goes on. */
+    private boolean arrived(long tick) {
+        if (!watch.has(chosen.uuid())) {
+            ops.stop(tick);
+            pickup = tick;
+            return true;
+        }
+        var result = ops.poll(tick);
+        if (result != null) pickup = result.ok() ? tick + ARRIVED_WAIT_TICKS : tick;
+        return result != null;
+    }
+
+    private void settle() {
+        int now = held();
+        if (now > held) ops.picked += now - held;
+        else if (walked && watch.has(chosen.uuid())) {
+            Cell cell = chosen.cell();
+            // Walked onto its very cell and it is still there. One that moved on meanwhile is worth another walk.
+            if (cell.equals(onto.put(chosen.uuid(), cell))) watch.leave(chosen.uuid());
+        }
+        chosen = null;
+    }
+
+    private void choose(long tick) {
         var from = ops.body.pose();
+        var wanted = watch.lying().stream().filter(worth).toList();
         // A falling item has no cell yet: walking under it ends nowhere and would count as tried.
-        Drop drop = nearby.stream().filter(d -> d.y() <= from.y() + 2 && (d.onGround() || inPickupRange(d, from)))
+        Drop drop = wanted.stream().filter(d -> DropWatch.inRange(d, from) || d.y() <= from.y() + 2 && watch.settled(d, tick))
             .min(Comparator.comparingDouble((Drop d) -> from.distanceTo(d.cell())).thenComparing(Drop::uuid)).orElse(null);
         if (drop == null) {
-            if (!seen && tick < appear || !nearby.isEmpty() && tick < fall) ops.waiting(tick, "drops_falling_or_spawning");
+            // The spawn wait covers a break whose drop has not appeared yet; once one has, it is over.
+            boolean appearing = !seen && held() <= heldAtStart && tick < appear;
+            if (appearing || wanted.stream().anyMatch(d -> !watch.settled(d, tick))) ops.waiting(tick, "drops_falling_or_spawning");
             else done();
             return;
         }
-        beforeWalk = held();
-        dropId = drop.uuid();
+        held = held();
+        chosen = drop;
         // A fresh item cannot be picked up at once; one already at the feet would enter the inventory
         // while a walk to its cell is still planning (live run iron-raw q2), so it gets that delay first.
-        walked = waited.contains(drop.uuid()) || !inPickupRange(drop, from);
+        walked = !DropWatch.inRange(drop, from) || !waited.add(drop.uuid());
         if (!walked) {
-            waited.add(drop.uuid());
             pickup = tick + PICKUP_WAIT_TICKS;
             ops.waiting(tick, "pickup_delay");
             return;
         }
-        // Stand on the item's own cell, as the Python stand_on goal did.
-        ops.walk(tick, Goal.standOn(drop.cell()), drop.cell(), rules);
-    }
-
-    private static boolean inPickupRange(Drop drop, Pose body) {
-        double rise = drop.y() - body.y();
-        return Math.hypot(drop.x() - body.x(), drop.z() - body.z()) <= PICKUP_REACH && rise >= 0 && rise <= BODY_HEIGHT;
+        Cell cell = drop.cell();
+        ops.walk(tick, Goal.standOn(cell.equals(onto.get(drop.uuid())) ? Set.of(cell) : DropWatch.around(drop)), cell, rules);
     }
 
     private int held() { return items.stream().distinct().mapToInt(ops.body.inventory()::count).sum(); }

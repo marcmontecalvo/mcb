@@ -26,6 +26,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.function.BooleanSupplier;
 
 /** Carries out what it is asked on the rig: walks in a straight line, everything else takes a few ticks. */
@@ -45,10 +46,15 @@ final class ActingBody implements Body {
     final Map<String, String> breakFails = new HashMap<>();
     int breakTicks = 5;
     int planTicks;
+    /** While it stands still for planTicks it gets a block out of its way this often; 0 for never. */
+    int digTicks;
     int maxSlots = 36;
     Vitals vitals = Vitals.FULL;
-    /** Breaks throw the item this far along x instead of into the inventory. */
+    /** Breaks throw the item this far along x, to the ground, instead of into the inventory. */
     Integer throwDrops;
+    private Drop thrown;
+    /** Thrown items have not landed yet. */
+    boolean falling;
     boolean regrow;
     double chase;
     private double x;
@@ -75,6 +81,8 @@ final class ActingBody implements Body {
     long asked(String prefix) { return log.stream().filter(line -> line.startsWith(prefix)).count(); }
 
     void tick() {
+        if (thrown != null && rig.drops.removeIf(d -> d.uuid().equals(thrown.uuid()))) rig.drops.add(thrown);
+        thrown = null;
         if (!busy()) return;
         if (step.getAsBoolean() && busy()) running.done("");
     }
@@ -99,7 +107,8 @@ final class ActingBody implements Body {
             case Goal.Reach reach -> reach.target();
             case Goal.ReachAny any -> nearest(any);
             case Goal.Near near -> near.centre();
-            case Goal.StandOn stand -> stand.cells().first();
+            case Goal.StandOn stand -> stand.cells().stream()
+                .min(Comparator.comparingLong((Cell c) -> c.distanceSquared(pose().cell())).thenComparing(c -> c)).orElseThrow();
         };
         if (named == null) {
             log.add("goTo nothing");
@@ -114,7 +123,10 @@ final class ActingBody implements Body {
         Cell to = goal instanceof Goal.Reach || goal instanceof Goal.ReachAny ? named.offset(named.x() > Math.floor(x) ? -1 : 1, 0, 0) : named;
         int[] planning = {planTicks};
         return start("goTo " + named.text(), () -> {
-            if (planning[0]-- > 0) return false;
+            if (planning[0]-- > 0) {
+                if (digTicks > 0 && planning[0] % digTicks == 0) running.advance();
+                return false;
+            }
             double dx = to.x() + 0.5 - x, dz = to.z() + 0.5 - z, left = Math.hypot(dx, dz);
             if (left > SPEED) {
                 x += dx / left * SPEED;
@@ -155,7 +167,11 @@ final class ActingBody implements Body {
             rig.chests.remove(c);
             String item = LEAVES.getOrDefault(block, block);
             if (regrow) return;
-            if (throwDrops != null) rig.drops.add(new Drop(id + nextDrop++, item, 1, c.x() + 0.5 + throwDrops, c.y(), c.z() + 0.5));
+            if (throwDrops != null) {
+                var drop = new Drop(id + nextDrop++, item, 1, c.x() + 0.5, c.y(), c.z() + 0.5, false);
+                rig.drops.add(drop);
+                thrown = new Drop(drop.uuid(), item, 1, c.x() + 0.5 + throwDrops, Math.min(c.y(), 64), c.z() + 0.5, !falling);
+            }
             else if (fits(item, 1)) give(item, 1);
             else rig.drops.add(new Drop(id + nextDrop++, item, 1, c.x() + 0.5, c.y(), c.z() + 0.5));
         }));
@@ -285,6 +301,14 @@ final class ActingBody implements Body {
         }));
     }
 
+    @Override
+    public Action drop(Map<String, Integer> thrown, Cell toward) {
+        return start("drop " + new TreeMap<>(thrown) + " " + toward.text(), () -> {
+            thrown.forEach((item, n) -> give(item, -n));
+            return true;
+        });
+    }
+
     @Override public Action useEntity(String entity, String item) { return start("useEntity " + entity, () -> true); }
 
     @Override
@@ -329,7 +353,7 @@ final class ActingBody implements Body {
 
     private void pickUp() {
         rig.drops.removeIf(d -> {
-            if (Math.hypot(d.x() - x, d.z() - z) > 1 || Math.abs(d.y() - y) > 1.5 || !fits(d.item(), d.count())) return false;
+            if (!DropWatch.inRange(d, pose()) || !fits(d.item(), d.count())) return false;
             give(d.item(), d.count());
             return true;
         });
