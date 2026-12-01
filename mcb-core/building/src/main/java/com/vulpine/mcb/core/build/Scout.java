@@ -74,7 +74,8 @@ final class Scout {
      * @param offCentre the body stands off the middle of its cell, so its own cell is a stand to walk to
      */
     static Move next(Crew crew, Crew.Work work, List<BuildTask> open, Body body, Zone own,
-                     Assignment assignment, Function<List<BuildTask>, BuildTask> local, boolean offCentre, long tick) {
+                     Assignment assignment, Function<List<BuildTask>, BuildTask> local, boolean offCentre, Set<Cell> shut,
+                     long tick) {
         String self = body.id();
         Cell feet = body.pose().cell();
         Inventory inv = body.inventory();
@@ -99,7 +100,7 @@ final class Scout {
         int members = Math.max(1, crew.members().size());
         int part = Math.max(MIN_PART, (open.size() + members - 1) / members);
         int searches = 0;
-        Search look = new Search(crew, egress, self, feet, part, offCentre, tick);
+        Search look = new Search(crew, egress, self, feet, part, offCentre, shut, tick);
         if (look.marooned && ScaffoldMoves.leavePlan(work, look)) return new Planned();
         if (!look.marooned && !crew.supplies.waitsForChest(self, tick)) {
             Load stock = ScaffoldMoves.load(crew, self, inv, tick);
@@ -229,13 +230,16 @@ final class Scout {
         final boolean offCentre;
         final long tick;
         final Egress egress;
+        /** Stands a walk from here just told this body it cannot leave for: left alone by it, and by it only. */
+        final Set<Cell> shut;
         /** The body stands where it cannot walk out of: what it does not reach says nothing about the others. */
         final boolean marooned;
         /** The best walk found to a stand it could not walk out of again. */
         Walk trap;
         double trapScore;
 
-        Search(Crew crew, Egress egress, String self, Cell feet, int part, boolean offCentre, long tick) {
+        Search(Crew crew, Egress egress, String self, Cell feet, int part, boolean offCentre, Set<Cell> shut, long tick) {
+            this.shut = shut;
             this.crew = crew;
             this.self = self;
             this.feet = feet;
@@ -315,6 +319,10 @@ final class Scout {
         List<Ranked> ranked = new ArrayList<>();
         for (WorkReach.Spot s : found.spots()) {
             for (BuildTask t : s.covers()) reached.add(t.cell());
+            if (look.shut.contains(s.stand())) { // a walk from here to it found no way out: this body leaves it alone, the others do not
+                failed.add(s.stand());
+                continue;
+            }
             if (s.stand().equals(feet) && !look.offCentre) continue; // nothing here was doable, or the worker would not ask
             List<BuildTask> usable = new ArrayList<>();
             for (BuildTask t : s.covers()) {

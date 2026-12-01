@@ -19,6 +19,7 @@ import com.vulpine.mcb.core.supply.Stow;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -40,6 +41,12 @@ final class Worker {
     /** How far from its feet (blocks on each axis) a walk puts up a block to stand on. */
     private static final int FOOTHOLD = 5;
 
+    /**
+     * The reasons a failed walk says its stand did not work: it could not be reached or the walk to it got nowhere. Every
+     * other failure (ended by another, refused by a motor, no ground to start from) says nothing of the stand.
+     */
+    private static final Set<String> ABOUT_STAND = Set.of("unreachable", "no_spot", "no_progress", "stuck");
+
     private final Crew crew;
     private final Body body;
     private final String id;
@@ -57,6 +64,13 @@ final class Worker {
     private Scout.Walk reached;
     /** The walk was cancelled by this worker because nothing it was for is left to do, or no way leads there any more: not a failure. */
     private boolean abandoned;
+    /**
+     * Where walks failed with the body having nowhere to go, the board then, and the stands they were to: this body
+     * leaves those stands alone from there until the board changes. No other body is told.
+     */
+    private Cell shutAt;
+    private long shutVersion;
+    private Set<Cell> shutStands = new HashSet<>();
     private long startTick;
     private Pose startPose;
     /** The board as it was when the walk's way was last known to be open. */
@@ -279,7 +293,7 @@ final class Worker {
         missed(open, tick);
         long generation = crew.deferrals.generation();
         Scout.Move move = Scout.next(crew, work, open, body, zone, assignment,
-            tasks -> local(work, tasks, feet, tick), offCentre(), tick);
+            tasks -> local(work, tasks, feet, tick), offCentre(), shutFrom(feet) ? shutStands : Set.of(), tick);
         switch (move) {
             case Scout.Walk w -> {
                 return walk(w, tick);
@@ -300,18 +314,27 @@ final class Worker {
                 return again ? decide(tick, false) : WorkerStats.Use.IDLE;
             }
             case Scout.Idle i -> {
-                // Cells it just set aside as no_stance open the layer above them in the new plan: look at
-                // that next tick (a roof of unreachable layers took 20 ticks a layer, and the job read
-                // "blocked" before the last of them was seen)
-                idleWork = crew.deferrals.generation() == generation ? crew.work(tick) : null;
-                idleAssignment = assignment;
-                idleFeet = feet;
-                idleAround = crew.around(id, tick);
-                stats.state = "idle";
-                stats.task = i.why();
-                return WorkerStats.Use.IDLE;
+                return waiting(i.why(), assignment, feet, generation, tick);
             }
         }
+    }
+
+    /** Walks sent from here told it that it has nowhere to go, and nothing around it has changed since. */
+    private boolean shutFrom(Cell feet) {
+        return feet.equals(shutAt) && shutVersion == crew.board.version();
+    }
+
+    private WorkerStats.Use waiting(String why, Assignment assignment, Cell feet, long generation, long tick) {
+        // Cells it just set aside as no_stance open the layer above them in the new plan: look at
+        // that next tick (a roof of unreachable layers took 20 ticks a layer, and the job read
+        // "blocked" before the last of them was seen)
+        idleWork = crew.deferrals.generation() == generation ? crew.work(tick) : null;
+        idleAssignment = assignment;
+        idleFeet = feet;
+        idleAround = crew.around(id, tick);
+        stats.state = "idle";
+        stats.task = why;
+        return WorkerStats.Use.IDLE;
     }
 
     /**
@@ -528,8 +551,17 @@ final class Worker {
                 crew.claims().release(ClaimKey.stand(target), id);
             } else if (!ok) {
                 stats.failure(a.reason());
-                // that stand did not work for these cells: try them from elsewhere for a while
-                for (BuildTask t : walk.covers()) crew.deferrals.avoid(t.cell(), target, tick);
+                if (a.boxedIn()) {
+                    // the body has nowhere to go from here: that stand is no worse for the others, so only this body leaves it alone
+                    Cell here = body.pose().cell();
+                    if (!shutFrom(here)) shutStands = new HashSet<>();
+                    shutAt = here;
+                    shutVersion = crew.board.version();
+                    shutStands.add(target);
+                } else if (ABOUT_STAND.contains(a.reason())) {
+                    // that stand did not work for these cells: try them from elsewhere for a while
+                    for (BuildTask t : walk.covers()) crew.deferrals.avoid(t.cell(), target, tick);
+                }
                 crew.claims().release(ClaimKey.stand(target), id);
             }
             walk = null;
