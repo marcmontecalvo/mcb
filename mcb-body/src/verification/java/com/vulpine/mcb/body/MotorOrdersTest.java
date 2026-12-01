@@ -27,7 +27,7 @@ public final class MotorOrdersTest {
     }
 
     private static final MovePolicy MOVE = new MovePolicy(true, true, true, 3, 2, true, true);
-    private static final StepRules RULES = new StepRules(true, true, true, true, 64, 64, 2, 3, 160,
+    private static final StepRules RULES = new StepRules(true, true, true, true, 64, 64, Map.of("minecraft:cobblestone", 287), 3, 160,
             List.of("minecraft:cobblestone"), Set.of("minecraft:chest"), Set.of(new Cell(9, 9, 9)));
 
     public static void main(String[] args) {
@@ -59,7 +59,8 @@ public final class MotorOrdersTest {
         check(json.getAsJsonObject("plan").getAsJsonArray("source").get(1).getAsInt() == 64, "a slab source is sent as its cell");
         check(json.getAsJsonObject("plan").getAsJsonArray("exit").get(1).getAsDouble() == 65.5, "the exit keeps its feet height");
         var policy = json.getAsJsonObject("terrain_policy");
-        check(policy.get("interaction_tick_limit").getAsInt() == 160 && policy.get("reserve_blocks").getAsInt() == 2, "limits map 1:1");
+        check(policy.get("interaction_tick_limit").getAsInt() == 160, "limits map 1:1");
+        check(policy.getAsJsonObject("reserve").get("minecraft:cobblestone").getAsInt() == 287, "the reserve goes along item by item");
         check(policy.getAsJsonArray("material_allowlist").get(0).getAsString().equals("minecraft:cobblestone"), "materials are the allowlist");
         check(policy.getAsJsonArray("protected_positions").size() == 1, "protected cells");
         check(json.getAsJsonObject("tools").get("minecraft:stone").getAsString().equals("minecraft:iron_pickaxe"), "tools");

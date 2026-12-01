@@ -52,7 +52,9 @@ final class StepMotor {
     private final Set<BlockPos> scaffoldCells = new HashSet<>();
     private final Map<String,String> tools;
     private final boolean bridge, downward, scaffoldDrop;
-    private final int reserve, tickLimit, dropExtraTicks;
+    private final int tickLimit, dropExtraTicks;
+    /** How many of an item stay in the inventory: its own count, never another item's. */
+    private final Map<String,Integer> reserve;
     // Baritone Settings.pauseMiningForFallingBlocks: wait this long after a cut under a
     // falling-block stack, and while any falling block is near, before trusting the cell.
     private static final int SETTLE_TICKS = 6;
@@ -84,7 +86,7 @@ final class StepMotor {
         var exitArray = plan.has("exit") && !plan.get("exit").isJsonNull() ? plan.getAsJsonArray("exit") : null;
         exitY = exitArray == null ? 0 : feetHeight(exitArray);
         exit = exitArray == null ? null : floorPoint(exitArray);
-        bridge = bool(policy,"allow_bridge"); reserve = integer(policy,"reserve_blocks",0,128);
+        bridge = bool(policy,"allow_bridge"); reserve = counts(policy,"reserve");
         tickLimit = integer(policy,"interaction_tick_limit",1,1000);
         protectedBlocks = strings(policy.getAsJsonArray("protected_blocks"));
         // Python's tool_choice: block -> the exact hotbar item to cut it with (optional).
@@ -159,6 +161,17 @@ final class StepMotor {
         if(v==null || !v.isJsonPrimitive() || !v.getAsJsonPrimitive().isNumber() || v.getAsDouble()!=v.getAsInt()
                 || v.getAsInt()<low || v.getAsInt()>high) throw new IllegalArgumentException("step_integer");
         return v.getAsInt();
+    }
+    private static Map<String,Integer> counts(JsonObject p,String key) {
+        if(!(p.get(key) instanceof JsonObject items)) throw new IllegalArgumentException("step_counts");
+        var counts=new HashMap<String,Integer>();
+        for(var item:items.keySet()) counts.put(item,integer(items,item,0,Integer.MAX_VALUE));
+        return counts;
+    }
+    /** The first of the materials the body holds more of than it keeps back, null when there is none. */
+    static String spendable(Iterable<String> materials,Map<String,Integer> reserve,java.util.function.ToIntFunction<String> held) {
+        for(var material:materials) if(held.applyAsInt(material)>reserve.getOrDefault(material,0)) return material;
+        return null;
     }
     /** A stance point: whole x and z, feet y on any half or finer step of a block. */
     static double feetHeight(JsonArray a) {
@@ -478,17 +491,18 @@ final class StepMotor {
             }
             directReplace=replaceableCover(cell);
             if(!empty(cell) && !directReplace) return stopInput(tick,"native_placement_not_empty");
-            selected=-1; int stock=0;
+            selected=-1;
             boolean scaffold=scaffoldCells.contains(op.point);
-            for(String material:scaffold?Set.of(SCAFFOLDING):materials) {
-                for(int n=0;n<36;n++) {  // all of the inventory, hotbar first
-                    var stack=p.getInventory().getItem(n);
-                    if(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString().equals(material)) {
-                        stock+=stack.getCount(); if(selected<0 && stack.getCount()>0) selected=n;
-                    }
-                }
+            var held=new HashMap<String,Integer>(); var first=new HashMap<String,Integer>();
+            for(int n=0;n<36;n++) {  // all of the inventory, hotbar first
+                var stack=p.getInventory().getItem(n);
+                if(stack.isEmpty()) continue;
+                var item=BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+                held.merge(item,stack.getCount(),Integer::sum); first.putIfAbsent(item,n);
             }
-            if(stock<=(scaffold?0:reserve)) return stopInput(tick,"native_material_reserve");
+            var material=spendable(scaffold?Set.of(SCAFFOLDING):materials,reserve,item->held.getOrDefault(item,0));
+            if(material==null) return stopInput(tick,"native_material_reserve");
+            selected=first.get(material);
             if(selected>=9) selected=BodyActions.toHotbar(p,selected,-1);
             boolean sneakOk=!inScaffold(reader);
             if(scaffoldDrop) {

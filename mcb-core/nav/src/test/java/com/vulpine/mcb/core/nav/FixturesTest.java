@@ -144,7 +144,7 @@ class FixturesTest {
         world.set(new Cell(1, 64, 0), "minecraft:stone");
         FakeBody body = new FakeBody(0.5, 64, 0.5);
         WalkingMotor motor = new WalkingMotor(world, body);
-        StepRules rules = new StepRules(true, true, true, true, 8, 8, 0, 3, 100, List.of("minecraft:dirt"), Set.of(), Set.of());
+        StepRules rules = new StepRules(true, true, true, true, 8, 8, Map.of(), 3, 100, List.of("minecraft:dirt"), Set.of(), Set.of());
         Cell broken = new Cell(1, 64, 0), placed = new Cell(0, 64, 0), scaffold = new Cell(0, 65, 0);
         motor.startStep(new StepOrder("s", new Spot(0, 64, 0), new Spot(1, 64, 0), "step", List.of(broken),
             List.of(placed, scaffold), List.of(scaffold), null, rules, Map.of()));
@@ -159,7 +159,7 @@ class FixturesTest {
         assertEquals(List.of(broken), motor.status().broken());
         assertEquals(0.5, body.pose().x(), 1e-9);
 
-        StepRules bare = new StepRules(true, true, true, true, 8, 8, 0, 3, 100, List.of(), Set.of(), Set.of());
+        StepRules bare = new StepRules(true, true, true, true, 8, 8, Map.of(), 3, 100, List.of(), Set.of(), Set.of());
         motor.startStep(new StepOrder("p", new Spot(0, 64, 0), new Spot(0, 65, 0), "pillar", List.of(),
             List.of(new Cell(0, 64, 0)), List.of(), new Spot(0, 65, 0), bare, Map.of()));
         motor.tick();
