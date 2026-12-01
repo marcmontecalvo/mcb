@@ -3,7 +3,9 @@ package com.vulpine.mcb.core.sim;
 import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.item.ItemFacts;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 import java.util.SortedMap;
 import java.util.TreeMap;
@@ -62,6 +64,27 @@ public final class SimInventory {
         return added;
     }
 
+    /** Adds as many as fit, each this worn (0 for new and for anything that does not wear). */
+    int add(String item, int n, int wear) {
+        int added = add(item, n);
+        if (wear > 0) for (int i = 0; i < added; i++) worn.computeIfAbsent(item, key -> new ArrayDeque<>()).addLast(wear);
+        return added;
+    }
+
+    /** One slot's worth of items. */
+    record Stack(String item, int count, int wear) {}
+
+    /** What lies in the slots, in item order, the pieces used first coming first. */
+    List<Stack> stacks() {
+        List<Stack> out = new ArrayList<>();
+        counts.forEach((item, n) -> {
+            var wear = new ArrayDeque<>(worn.getOrDefault(item, new ArrayDeque<>()));
+            int size = SimItems.stackSize(item);
+            for (int left = n; left > 0; left -= size) out.add(new Stack(item, Math.min(left, size), wear.isEmpty() ? 0 : wear.removeFirst()));
+        });
+        return out;
+    }
+
     /** Removes exactly {@code n}, or nothing and false when there are fewer. */
     public boolean remove(String item, int n) {
         if (n < 0) throw new IllegalArgumentException("negative count " + n);
@@ -118,7 +141,12 @@ public final class SimInventory {
     }
 
     public Inventory snapshot() {
-        return new Inventory(counts, freeSlots());
+        Map<String, List<Integer>> uses = new TreeMap<>();
+        for (Stack s : stacks()) {
+            int durability = ItemFacts.vanilla().durability(s.item());
+            if (durability > 0) uses.computeIfAbsent(s.item(), key -> new ArrayList<>()).add(durability - s.wear());
+        }
+        return new Inventory(counts, freeSlots(), uses);
     }
 
     private static int slotsFor(String item, int n) {
