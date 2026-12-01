@@ -58,6 +58,7 @@ STALE_MARGIN = 3  # a sweep ends when its nearest act is this far beyond reach
 CLEANUP_ROUNDS = 3
 MAX_RECOVERIES = 3
 SETTLE_TICKS = 60  # wait for the sensor before calling a build blocked
+SETTLE_STEP = 5  # a settle that waits for something looks this often
 # Where a build can be told to end early: at the site_ready or structure_done
 # milestone (a stage lab, build_checkpoint.STAGES), or a storeys build's band_N
 # (build_checkpoint.BAND); None builds everything.
@@ -1198,10 +1199,11 @@ def _blind(detail: dict) -> bool:
     )
 
 
-def _settler(body) -> Callable[[int], None] | None:
-    """Wait some ticks, then look again: every settle in the build re-reads
-    ``body.world`` right after (a collapse, a door's other half, a toggle, the last
-    placements), and the live map changes only through a fresh observation, so a
+def _settler(body) -> Callable[..., None] | None:
+    """Wait some ticks (with ``until``: at most that many, ending once it holds),
+    then look again: every settle in the build re-reads ``body.world`` right
+    after (a collapse, a door's other half, a toggle, the last placements), and the
+    live map changes only through a fresh observation, so a
     wait alone left it as it was (run 20261201T020401367420Z: the door's upper half,
     set by vanilla three ticks after the place, was never seen, and the build ended
     "blocked" with 83 of 84). None when the body cannot wait; ``observe`` is
@@ -1211,12 +1213,21 @@ def _settler(body) -> Callable[[int], None] | None:
         return None
     observe = getattr(body, "observe", None)
 
-    def settle(ticks: int) -> None:
-        wait(ticks)
-        if observe is not None:
-            observe()
+    def settle(ticks: int, until: Callable[[], bool] | None = None) -> None:
+        step = ticks if until is None else SETTLE_STEP
+        for _ in range(0, ticks, step):
+            wait(step)
+            if observe is not None:
+                observe()
+            if until is not None and until():
+                return
 
     return settle
+
+
+def _is_built(template: bp.Template, body) -> bool:
+    d = bp.diff(template, body.world)
+    return not (d.breaks or d.places or d.unknown or d.uses)
 
 
 def _standing(body, cell: Pos) -> bool:
@@ -1999,7 +2010,7 @@ def _run(
                 # 20261102T233918895522Z: "blocked" with 1 missing, all 84 correct
                 # 60 ticks later)
                 settled = True
-                settle(SETTLE_TICKS)
+                settle(SETTLE_TICKS, until=lambda: _is_built(template, body))
                 continue
             report.stop = "done" if clean else "blocked"
             if not clean:
@@ -2115,7 +2126,7 @@ def _run(
         ):
             # the door use may not be delivered yet (run 20261116T232024268879Z:
             # "blocked" with all 84 correct and an empty diff moments later)
-            settle(SETTLE_TICKS)
+            settle(SETTLE_TICKS, until=lambda: _is_built(template, body))
             final = bp.diff(template, body.world)
         if final.breaks or final.places or final.unknown or final.uses:
             report.stop = "blocked"
