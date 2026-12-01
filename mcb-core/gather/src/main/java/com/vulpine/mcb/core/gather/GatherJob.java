@@ -168,6 +168,10 @@ public final class GatherJob implements Job {
             return;
         }
         if (!reassess) takeOver();
+        // The team holds all that is wanted: whoever is still at work wraps up what is at hand and settles.
+        if (!reassess && lacking().isEmpty()) {
+            workers.values().stream().filter(w -> !w.settled()).forEach(w -> w.reassign(Map.of()));
+        }
         if (!reassess && workers.values().stream().allMatch(w -> w.settled() || help.helps(w.body().id()))) {
             if (lacking().isEmpty()) end(JobStatus.DONE, "done");
             else {

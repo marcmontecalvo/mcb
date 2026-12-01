@@ -148,6 +148,67 @@ class TeamTest {
     }
 
     @Test
+    void whenOneHoldsTheWholeWantTheOtherStopsOnItsWay() {
+        for (int x = 12; x < 16; x++) rig.put(x, 64, 12, LOG);
+        var second = rig.body("second", 0, 2);
+        second.planTicks = 2000;
+        rig.start(Map.of("want", Map.of(LOG, 64), "starter_tools", false));
+        rig.until(() -> second.asked("goTo") > 0);
+        bot.give(LOG, 64);
+        rig.run(40);
+        assertFalse(rig.running(), "still running: " + rig.state());
+        assertEquals("done", rig.stop());
+        assertEquals(0, second.asked("break"), second.log.toString());
+    }
+
+    @Test
+    void whenOneHoldsTheWholeWantTheOtherStopsExploring() {
+        var second = rig.body("second", 0, 2);
+        second.planTicks = 2000;
+        rig.start(Map.of("want", Map.of(LOG, 64), "starter_tools", false, "explore_cap", 16));
+        rig.until(() -> second.asked("goTo") > 0);
+        bot.give(LOG, 64);
+        rig.run(40);
+        assertFalse(rig.running(), "still running: " + rig.state());
+        assertEquals("done", rig.stop());
+        assertEquals(1, second.asked("goTo"), second.log.toString());
+        assertTrue(rig.hub.claims().keysOf("second", rig.now).isEmpty());
+    }
+
+    @Test
+    void aCookingBatchIsStillCollectedWhenTheTeamHoldsTheWant() {
+        bot.give(FURNACE, 1).give(RAW, 2).give(COAL, 2);
+        rig.start(Map.of("want", Map.of(IRON, 2)));
+        rig.until(() -> bot.asked("furnace LOAD") > 0);
+        var second = rig.body("second", 5, 5);
+        rig.hub.join("g", second);
+        second.give(IRON, 2);
+        rig.run(5);
+        assertTrue(rig.running(), "ended before the batch was taken out");
+        assertEquals("done", rig.run(1500).stop());
+        assertEquals(2, bot.count(IRON), bot.log.toString());
+        assertTrue(rig.furnaces.values().stream().allMatch(f -> f.outputs == 0 && f.inputs == 0));
+    }
+
+    @Test
+    void aTreeBeingFelledComesDownWhole() {
+        var logs = new java.util.LinkedHashSet<Cell>();
+        for (int y = 64; y < 70; y++) {
+            rig.put(4, y, 0, LOG);
+            logs.add(new Cell(4, y, 0));
+        }
+        rig.put(4, 70, 0, "minecraft:oak_leaves");
+        var second = rig.body("second", -10, 10);
+        rig.start(Map.of("want", Map.of(LOG, 64), "starter_tools", false, "explore_cap", 0));
+        rig.until(() -> bot.asked("break") > 0);
+        second.give(LOG, 64);
+        assertEquals("done", rig.run(2000).stop());
+        logs.removeIf(c -> com.vulpine.mcb.core.world.BlockState.isAir(rig.world.state(c)));
+        assertEquals(java.util.Set.of(), logs, bot.log.toString());
+        assertEquals(6, bot.count(LOG));
+    }
+
+    @Test
     void aSpotThatCannotBeReachedIsNotTheOnlyOne() {
         bot.give(TABLE, 1).give("minecraft:oak_planks", 8);
         Cell feet = new Cell(0, 64, 0);

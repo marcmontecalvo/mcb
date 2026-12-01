@@ -24,6 +24,12 @@ final class Explore extends WorkTask {
 
     Cell place() { return place; }
 
+    /** Nothing is begun on the way to a place to look from: the walk stops where it is. */
+    @Override void wrapUp() {
+        ops.cancel();
+        done();
+    }
+
     @Override void advance(long tick) {
         if (!ops.active()) ops.walk(tick, Goal.near(destination, 4, 4), destination, rules);
         else {

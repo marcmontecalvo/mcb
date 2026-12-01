@@ -74,7 +74,17 @@ final class MineBlocks extends WorkTask {
 
     @Override Optional<Cell> aim() { return Optional.ofNullable(aim); }
 
-    @Override void wrapUp() { last = true; }
+    /**
+     * A break under way, a tree being felled and what lies about are brought in; a walk has begun nothing at its
+     * target, so it stops where it is.
+     */
+    @Override void wrapUp() {
+        last = true;
+        if (phase != Phase.WALK) return;
+        ops.cancel();
+        phase = Phase.CHOOSE;
+        aim = null;
+    }
 
     private void look(long tick) {
         watch.look(tick);
