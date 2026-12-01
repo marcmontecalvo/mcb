@@ -143,6 +143,17 @@ def test_join_leave_and_cancel_send_their_fields(server):
     assert first["why"] == "done looking" and "why" not in second
 
 
+def test_stop_names_a_body_and_tells_what_ended(server):
+    server.replies["job_stop"] = lambda p: [
+        ("job_stop_done", {"body": p["body"], "stopped": "j1", "cancelled": ["j2"]})
+    ]
+    done = jobs_client.stop_job(server.bridge, "a", why="stop")
+    assert done["stopped"] == "j1" and done["cancelled"] == ["j2"]
+    jobs_client.stop_job(server.bridge, "a")
+    first, second = op_posts(server, "job_stop")
+    assert first["body"] == "a" and first["why"] == "stop" and "why" not in second
+
+
 def test_a_rejection_for_the_request_raises(server):
     server.replies["job_cancel"] = lambda p: [("rejected", {"reason": "bad_schema"})]
     with pytest.raises(JobError) as raised:

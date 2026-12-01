@@ -16,7 +16,7 @@ from mclab import companion_session as cs
 from mclab.build_runner import Result
 from mclab.companion_defense import Action
 from mclab.companion_intents import Actor
-from mclab.follow import PLAYER
+from mclab.companion_session import PLAYER
 
 OWNER = Actor("chat", name="Marc", uuid="u-owner")
 BOW = "minecraft:bow"

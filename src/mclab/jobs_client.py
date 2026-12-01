@@ -82,7 +82,9 @@ def start_job(
     timeout: float = OP_TIMEOUT_S,
     **payload,
 ) -> dict:
-    """Start ``job_id`` of ``kind`` with ``bodies``; ``payload`` is the kind's own."""
+    """Start ``job_id`` of ``kind`` with ``bodies``; ``payload`` is the kind's own, and
+    ``replace=True`` (end the bodies' jobs first) or ``when="queue"`` (start it once the
+    bodies are free) for bodies that may be busy."""
     if dimension is not None:
         payload["dimension"] = dimension
     return _call(
@@ -116,6 +118,19 @@ def cancel_job(
     return _call(bridge, "job_cancel", timeout, job_id=job_id, **fields)[0]
 
 
+def stop_job(
+    bridge: Bridge,
+    body: str,
+    why: str | None = None,
+    *,
+    timeout: float = OP_TIMEOUT_S,
+) -> dict:
+    """End whatever ``body`` does (its job, queued jobs, walk and action); the reply
+    has ``stopped``, the job that ended, and ``cancelled``, the queued ones."""
+    fields = {} if why is None else {"why": why}
+    return _call(bridge, "job_stop", timeout, body=body, **fields)[0]
+
+
 def job_snapshot(bridge: Bridge, job_id: str) -> dict:
     """The job's snapshot exactly as served; an unknown id raises ``JobError``."""
     try:
@@ -127,7 +142,8 @@ def job_snapshot(bridge: Bridge, job_id: str) -> dict:
 
 
 def job_index(bridge: Bridge) -> dict:
-    """``{"running": [ids], "finished": [ids]}``."""
+    """``{"running": [ids], "queued": [...], "finished": [ids]}``; a queued entry is
+    ``{id, kind, bodies, position}``."""
     return bridge.http("/jobs")
 
 

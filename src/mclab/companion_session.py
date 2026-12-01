@@ -2,7 +2,8 @@
 
 A ``Session`` spawns the bot by its stable name straight through mcb-body (no
 ``natural_start`` episode: no frozen clock, no kit, no cleared mobs), keeps world
-memory and places persistent, and runs the job intents on ``CompanionBody``. Every
+memory and places persistent, and runs the job intents: ``goto`` and ``follow`` as
+Java jobs (``companion_java``), the others on ``CompanionBody``. Every
 method except ``say`` and ``snapshot`` runs on the host's worker thread (SQLite and
 the bridge have thread affinity). Docs: COMPANION_LLM_PLAN_2026-11-23.md, section 2.
 
@@ -35,8 +36,8 @@ from mclab import companion_combat as combat
 from mclab import companion_consumables as consumables
 from mclab import companion_defense as defense
 from mclab import companion_gear as gear
+from mclab import companion_java, jobs_client, paths
 from mclab import companion_squad as squad
-from mclab import paths
 from mclab.build_runner import Result
 from mclab.companion_body import (
     REGEN_FOOD,
@@ -48,7 +49,6 @@ from mclab.companion_body import (
 from mclab.companion_defense import DefensePolicy
 from mclab.companion_pursuit import Pursuit, own_speed
 from mclab.companion_team import DEFAULT_DIRECTIVE, TacticDirective
-from mclab.follow import PLAYER, FollowTarget, feet_cell, find_player
 from mclab.gather_runner import STATION_REACH, flush_containers
 from mclab.progress_watch import BodyDied
 
@@ -56,6 +56,7 @@ log = logging.getLogger(__name__)
 
 AWARENESS = paths.ROOT / "config/stepc/awareness-sections-64.json"
 OVERWORLD = "minecraft:overworld"
+PLAYER = "minecraft:player"
 DIED_STATES = frozenset({"dead", "disconnected_or_dead"})
 # a body that is no longer in the world: spawn it again
 GONE_STATES = DIED_STATES | {"idle", "retired", "spawn_timeout"}
@@ -65,9 +66,6 @@ SAVE_EVERY_S = 10.0  # last good position written this often while it changes
 SAFE_HEALTH = 10.0  # a position is "good" only while the body is this healthy
 KEEP_EVENTS = 2000  # bridge.trim while idle
 BUILD_OFFSET = (3, 0, 2)  # default build origin from the feet (dashboard dx/dz)
-FOLLOW_SLACK = 1.0  # follow: walk again once this much beyond the distance
-FOLLOW_WAIT_TICKS = 5  # follow: look again this often while close
-FOLLOW_RETRY_TICKS = 20  # follow: a walk that failed waits this long before the next
 HALT_TIMEOUT_S = 5.0
 # defence (COMPANION_DEFENSE_PLAN_2026-11-23.md): one ``defend`` call is one step,
 # and the host's guard decides again after each
@@ -228,6 +226,13 @@ def _cell(value) -> tuple[int, int, int] | None:
     return None
 
 
+def feet_cell(position) -> tuple[int, int, int]:
+    """The integer feet cell, as ``CompanionBody.position`` names the body's own
+    (a player on a slab top stands in the slab's cell)."""
+    x, y, z = position
+    return (math.floor(x), math.floor(y + 1e-6), math.floor(z))
+
+
 def world_spawn(level_dir) -> tuple[int, int, int] | None:
     """The overworld spawn point saved in ``level.dat``: ``Data.spawn {pos,
     dimension}`` (Minecraft 26.x) or ``Data.SpawnX/Y/Z`` (older). None when the file
@@ -377,14 +382,6 @@ def template_path(name: str) -> Path:
     )
 
 
-class HostBody(CompanionBody):
-    """CompanionBody that knows who it is following (``follow``, set by the follow
-    job; a walk is one Java goto to a fixed goal, so the job walks again as the
-    target moves)."""
-
-    follow: FollowTarget | None = None
-
-
 def _short(item: str) -> str:
     """An id as words: ``minecraft:oak_log`` -> oak log, ``#minecraft:logs`` -> logs."""
     return item.removeprefix("#").removeprefix("minecraft:").replace("_", " ")
@@ -424,7 +421,7 @@ class Session:
         open_bridge=open_host_bridge,
         open_memory=open_world_memory,
         make_places=open_places,
-        make_body=HostBody,
+        make_body=CompanionBody,
         awareness=None,
         say_client=None,
         knowledge=vanilla_knowledge,
@@ -479,6 +476,8 @@ class Session:
         # the host sets the running job's id: a job re-run after a defence keeps its
         # tally
         self.current_job: str | None = None
+        # ...and where it saw the player it goes to: (job, player, position)
+        self._last_seen: tuple[str | None, str | None, list] = (None, None, [])
         self._tally: commanded.Tally | None = None
         # team coordination: optional shared TeamBoard + live tactical directive
         self.team_board = None
@@ -631,10 +630,13 @@ class Session:
         return None
 
     def halt(self) -> None:
-        """Stand still: cancel the route and release every held control."""
-        for op, kind in (("cancel_route", "route_cancelled"), ("release", "released")):
-            request = self.bridge.send(op)
-            self.bridge.acknowledge(request, kind, timeout=HALT_TIMEOUT_S)
+        """Stand still: end the body's job, walk and action, and release every held
+        control."""
+        jobs_client.stop_job(
+            self.bridge, self.bridge.body_id, "halt", timeout=HALT_TIMEOUT_S
+        )
+        request = self.bridge.send("release")
+        self.bridge.acknowledge(request, "released", timeout=HALT_TIMEOUT_S)
 
     def close(self, despawn: bool = False) -> None:
         """Despawn (a logout that saves the body, not a death) when asked, then close
@@ -665,8 +667,16 @@ class Session:
 
     # --- observation ---------------------------------------------------------------
     def idle(self) -> dict:
-        """One heartbeat poll (about every 250 ms from the host); feeds the world
-        memory every IDLE_OBSERVE_S. Raises BodyDied when the body is gone."""
+        """One heartbeat poll (about every 250 ms from the host)."""
+        state = self._look()
+        if state.get("body_state", state.get("state")) == "ready":
+            self._dress((state.get("body") or {}).get("inventory"))
+        return self.snapshot(state)
+
+    def _look(self) -> dict:
+        """A poll of a body that needs nothing from Python (idle, or in a Java job):
+        feeds the world memory every IDLE_OBSERVE_S and keeps the last good position.
+        Raises BodyDied when the body is gone."""
         state = self.bridge.state()
         body_state = state.get("body_state", state.get("state"))
         if body_state in GONE_STATES:
@@ -675,11 +685,9 @@ class Session:
         if body_state == "ready" and now - self._observed_at >= IDLE_OBSERVE_S:
             self.body.observe()
             self._observed_at = now
-        if body_state == "ready":
-            self._dress((state.get("body") or {}).get("inventory"))
         self._keep_position(state)
         self.bridge.trim(KEEP_EVENTS)
-        return self.snapshot(state)
+        return state
 
     def _dress(self, rows) -> None:
         """Put on the armor and shield carried (the body's wear op picks the best
@@ -1208,43 +1216,95 @@ class Session:
         self.body.foods = dict(getattr(value, "foods", None) or {})  # eat_when_needed
         return value
 
-    def _seen(self, name: str, actor):
-        """Where ``name`` stands: in sight, else the asking player's own position."""
-        state = self.bridge.state()
-        seen = find_player(state.get("visible_entities"), name)
-        if seen is None and actor is not None and actor.position is not None:
-            if (actor.name or "").lower() == name.lower():
-                seen = tuple(actor.position)
-        return seen, state
-
+    # --- jobs in Java: goto and follow (companion_port_spec.md 2 and 3) --------------
     def goto(self, args: dict, actor, progress) -> dict:
-        target, radius = args["target"], args["radius"]
-        if "place" in target:
-            name = target["place"]
-            if self.places.named(name) is None:
+        target, player = args["target"], args["target"].get("player")
+        if player is not None:
+            to, label = {"player": player}, player
+        elif "place" in target:
+            label = target["place"]
+            place = self.places.named(label)
+            if place is None:
                 known = ", ".join(p.name for p in self.places.listed()) or "none"
-                raise JobFailed(f"I don't know a place called {name!r}; known: {known}")
-            progress(stage="walking", detail=f"to {name}")
-            if not self.body.go_to(name):
-                raise self._stopped_short(name)
-            return {"arrived": name, "position": list(self.body.position())}
-        if "player" in target:
-            name = target["player"]
-            seen, _ = self._seen(name, actor)
-            if seen is None:
-                raise JobFailed(f"I can't see {name}")
-            goal, label = feet_cell(seen), name
+                raise JobFailed(
+                    f"I don't know a place called {label!r}; known: {known}"
+                )
+            to = {"pos": list(_cell(place.position))}
         else:
-            goal = tuple(target["pos"])
-            label = _where(goal)
-        progress(stage="walking", detail=f"to {label}")
-        if not self.body.walk_far(goal, radius):
-            raise self._stopped_short(label)
+            to, label = {"pos": list(target["pos"])}, _where(target["pos"])
+
+        def telling(state):
+            gap = state.get("gap")
+            left = "" if gap is None else f", {gap:.0f} blocks to go"
+            return "walking", f"to {label}{left}"
+
+        payload = {"target": to, "radius": args["radius"]}
+        self._java_job(
+            "goto", payload, f"get to {label}", player, actor, progress, telling
+        )
         return {"arrived": label, "position": list(self.body.position())}
 
-    def _stopped_short(self, label: str) -> JobFailed:
+    def follow(self, args: dict, actor, progress) -> dict:
+        """Keep within ``distance`` of the player until stopped (never returns by
+        itself). Out of sight, the bot goes where they were last seen and waits."""
+        player = args["player"]
+        return self._java_job(
+            "follow",
+            {"player": player, "distance": args["distance"]},
+            f"follow {player}",
+            player,
+            actor,
+            progress,
+            lambda state: (state.get("stage"), state.get("detail")),
+        )
+
+    def _java_job(self, kind, payload, aim, player, actor, progress, telling) -> dict:
+        """Run a Java job to its end, telling what it does (``telling``: its state as
+        stage and detail) once per change, so that a job at a standstill ages. Returns
+        its last state, or raises how it ended short of its aim."""
+        told = None
+
+        def tell(state):
+            nonlocal told
+            where = state.get("last_seen") or state.get("goal")
+            if player is not None and where is not None:
+                self._last_seen = (self.current_job, player, list(where))
+            now = telling(state)
+            if now != told:
+                told = now
+                progress(stage=now[0], detail=now[1])
+
+        payload = {**payload, **self._hint(player, actor)}
+        end = companion_java.run_job(
+            self.bridge, kind, payload, look=self._look, tell=tell
+        )
+        state = end["state"]
+        why = state.get("reason") or state.get("error") or end["status"].lower()
+        if end["status"] == "DONE":
+            return state
+        if end["status"] == "CANCELLED":  # on the server: a player's /mcb stop
+            raise JobCancelled(why)
+        if why == "no_bodies":
+            raise BodyDied(f"the body left its {kind}")
+        if why == "not_seen":
+            raise JobFailed(f"I can't see {player}")
         here = _where(self.body.position())
-        return JobFailed(f"I could not get to {label}; I stopped at {here}")
+        if why == "target_left_dimension":
+            there = _short(state.get("target_dimension") or "another dimension")
+            raise JobFailed(f"{player} went to {there}; I am at {here}")
+        raise JobFailed(f"I could not {aim}; I stopped at {here} ({why})")
+
+    def _hint(self, player: str | None, actor) -> dict:
+        """Where a player out of sight is looked for first: where this job last saw
+        them (before a defence), else where they asked from."""
+        job, name, where = self._last_seen
+        if player is not None and (job, name) == (self.current_job, player) and job:
+            return {"hint": where}
+        position = getattr(actor, "position", None)
+        if player is None or position is None:
+            return {}
+        asked = (actor.name or "").lower() == player.lower()
+        return {"hint": list(feet_cell(position))} if asked else {}
 
     def attack(self, args: dict, actor, progress) -> dict:
         """The owner's order: find the target, close in, fight it with the tactic
@@ -1678,39 +1738,6 @@ class Session:
                 raise JobFailed(f"I am not holding a {name}")
             return plan
         return combat.ordered_tactic(kind, inventory, loyal=loyal, kiting=kiting)
-
-    def follow(self, args: dict, actor, progress) -> dict:
-        """Keep within ``distance`` of the player until stopped (never returns by
-        itself). Out of sight, the bot goes where they were last seen and waits."""
-        name, distance = args["player"], args["distance"]
-        target = FollowTarget(name)
-        seen, state = self._seen(name, actor)
-        if seen is None:
-            raise JobFailed(f"I can't see {name}")
-        target.last_seen = (seen, state.get("tick"))
-        while True:
-            state = self.bridge.state()
-            seen = target.locate(state)
-            if seen is not None:
-                target.last_seen = (seen, state.get("tick"))
-            where = target.last_seen[0]
-            here = (state.get("body") or {}).get("position")
-            if here is None:
-                raise BodyDied("observation has no position: the body is dead")
-            gap = math.dist(here, where)
-            sight = "" if seen is not None else " (out of sight)"
-            if gap > distance + FOLLOW_SLACK:
-                progress(
-                    stage="following", detail=f"{gap:.0f} blocks from {name}{sight}"
-                )
-                if not self.body.walk_to(feet_cell(where), radius=distance):
-                    self.body.wait_ticks(FOLLOW_RETRY_TICKS)
-            else:
-                progress(
-                    stage="waiting" if seen is not None else "lost sight",
-                    detail=f"near {name}" if seen is not None else f"where {name} was",
-                )
-                self.body.wait_ticks(FOLLOW_WAIT_TICKS)
 
     def gather(self, args: dict, actor, progress) -> dict:
         from mclab.gather_plan import group_members, plan

@@ -48,7 +48,7 @@ from mclab.interaction_goal import interacts, segment_hits_box
 from mclab.markers import Markers
 from mclab.memory_policy import MemoryPolicy
 from mclab.paths import ROOT, RUNTIME, SERVER, read_json
-from mclab.place_graph import Connection, PlaceGraph
+from mclab.place_graph import PlaceGraph
 from mclab.progress_watch import BodyDied
 from mclab.schematic import format_state, parse_state
 from mclab.spatial_memory import (
@@ -74,7 +74,6 @@ WORLD_MEMORY = RUNTIME / "world-memory"
 _restored_world = False  # set inside companion_world(seed): a reset snapshot copy
 # Placed blocks worth a waypoint: the crafting table marks the gathering site.
 RECORDED_BLOCKS = ("crafting_table", "furnace", "chest", "barrel")
-START_NEAR = 16.0  # go_to starts from a place only when standing this close
 OP_TIMEOUT_S = 20.0
 OP_TIMEOUTS = {
     "break_block": 45.0,
@@ -717,41 +716,6 @@ class CompanionBody:
     def _record(self, kind: str, pos: Pos) -> None:
         if self.places is not None:
             self.places.remember(kind, pos)
-
-    def go_to(self, name: str) -> bool:
-        """Walk to a named place of this world; False when the name is unknown.
-
-        From the place the bot stands at (within START_NEAR), follow the place
-        graph's walked connections when they reach the target, else go straight.
-        Every stop actually reached records the connection it walked."""
-        if self.places is None or (target := self.places.named(name)) is None:
-            return False
-        here = self.position()
-        start = self.places.nearest(here)
-        if start is not None and math.dist(start.position, here) > START_NEAR:
-            start = None
-        stops = [target]
-        if start is not None and start.id != target.id:
-            by_id = {p.id: p for p in self.places.listed()}
-            path = self.places.route(start.id, target.id, verified_after_ns=0)
-            stops = [by_id[i] for i in path[1:]] or stops
-        for stop in stops:
-            if not self.walk_far(stop.position):
-                return False
-            if start is not None and start.id != stop.id:
-                self.places.put_connection(
-                    Connection(
-                        start.id,
-                        stop.id,
-                        "walk",
-                        max(1.0, math.dist(start.position, stop.position)),
-                        (),
-                        "walked",
-                        time.time_ns(),
-                    )
-                )
-            start = stop
-        return True
 
     def use_block(self, pos: Pos, item: str | None = None) -> Result:
         extra = {"item": item} if item else {}

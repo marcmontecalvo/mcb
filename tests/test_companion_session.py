@@ -7,12 +7,10 @@ from types import SimpleNamespace
 import pytest
 
 from mclab import companion_session as cs
-from mclab import follow as follow_mod
 from mclab.build_runner import Result
 from mclab.companion_combat import Tactic
 from mclab.companion_defense import Action, DefensePolicy, Threat
 from mclab.companion_intents import Actor
-from mclab.follow import PLAYER, FollowTarget
 from mclab.gather_runner import GatherReport, GatherState
 from mclab.place_graph import Place
 from mclab.progress_watch import BodyDied
@@ -21,7 +19,7 @@ from mclab.progress_watch import BodyDied
 
 
 def _player(name, pos):
-    return {"type": PLAYER, "name": name, "position": list(pos)}
+    return {"type": cs.PLAYER, "name": name, "position": list(pos)}
 
 
 def _row(pos=(0.5, 64.0, 0.5), state="ready", health=20.0, entities=(), tick=1, inv=()):
@@ -50,6 +48,10 @@ class FakeBridge:
         self.default = _row()
         # the body's /players: one payload per read, the last repeating; or an error
         self.players = []
+        # job ops: every one sent, the reason a refused one fails with, and the
+        # snapshots its job is read as, the last repeating
+        self.body_id = "body-1"
+        self.ops, self.refuse, self.jobs = [], {}, []
 
     def send(self, op, **fields):
         self.sent.append((op, fields))
@@ -58,7 +60,26 @@ class FakeBridge:
     def acknowledge(self, request, kind, timeout=None):
         self.acks.append((request["op"], kind))
 
+    def envelope(self, op, **fields):
+        return {"op": op, "sequence": len(self.ops), **fields}
+
+    def send_raw(self, payload, lab=None):
+        assert lab is False  # served by the body mod
+        op = payload["op"]
+        self.ops.append(payload)
+        reply = {"request_sequence": payload["sequence"]}
+        if op in self.refuse:
+            kind, reply["reason"] = f"{op}_failed", self.refuse[op]
+        else:
+            kind = f"{op}_done"
+        self.events.append({"type": kind, "data": reply})
+
+    def wait(self, predicate, timeout=None):
+        assert predicate(self.state())
+
     def http(self, path):
+        if path.startswith("/jobs?id="):
+            return self.jobs.pop(0) if len(self.jobs) > 1 else self.jobs[0]
         if path == "/players":
             if isinstance(self.players, Exception):
                 raise self.players
@@ -127,10 +148,6 @@ class FakeBody:
 
     def inventory(self):
         return dict(self.inv)
-
-    def go_to(self, name):
-        self.log.append(("go_to", name))
-        return self.walk_ok
 
     def walk_far(self, goal, radius):
         self.log.append(("walk_far", tuple(goal), radius))
@@ -389,15 +406,6 @@ def test_close_goes_on_when_a_step_fails(make):
     assert bridge.closed
 
 
-def test_halt_cancels_the_route_and_releases(make):
-    session, bridge, *_ = _started(make)
-    session.halt()
-    assert bridge.acks[-2:] == [
-        ("cancel_route", "route_cancelled"),
-        ("release", "released"),
-    ]
-
-
 # --- idle, health, snapshot ------------------------------------------------------
 
 
@@ -632,144 +640,10 @@ def _progress():
     return calls, lambda **kw: calls.append(kw)
 
 
-def _goto(target, radius=1.5):
-    return {"target": target, "radius": radius, "when": "now"}
-
-
-def test_goto_a_position_walks_far(make):
-    session, *_ = _started(make)
-    calls, progress = _progress()
-    result = session.run(
-        "goto", _goto({"pos": (10, 64, 10)}, 2.0), Actor("api"), progress
-    )
-    assert result == {"arrived": "10 64 10", "position": [10, 64, 10]}
-    assert session.body.log[-1] == ("walk_far", (10, 64, 10), 2.0)
-    assert calls[0]["stage"] == "walking"
-
-
-def test_goto_a_failed_walk_says_where_it_stopped(make):
-    session, *_ = _started(make)
-    session.body.walk_ok = False
-    with pytest.raises(
-        cs.JobFailed, match="I could not get to 10 64 10; I stopped at 0 64 0"
-    ):
-        session.run("goto", _goto({"pos": (10, 64, 10)}), Actor("api"), _progress()[1])
-
-
-def test_goto_a_place(make):
-    session, *_ = _started(make)
-    assert (
-        session.run("goto", _goto({"place": "home"}), Actor("api"), _progress()[1])[
-            "arrived"
-        ]
-        == "home"
-    )
-    assert session.body.log[-1] == ("go_to", "home")
-    session.body.walk_ok = False
-    with pytest.raises(cs.JobFailed, match="could not get to home"):
-        session.run("goto", _goto({"place": "home"}), Actor("api"), _progress()[1])
-
-
-def test_goto_an_unknown_place_lists_the_known_ones(make):
-    session, *_ = _started(make)
-    with pytest.raises(
-        cs.JobFailed, match="I don't know a place called 'shop'; known: home"
-    ):
-        session.run("goto", _goto({"place": "shop"}), Actor("api"), _progress()[1])
-
-
-def test_goto_a_visible_player_walks_to_their_feet(make):
-    session, bridge, *_ = _started(make)
-    bridge.rows = [_row(entities=[_player("Steve", (5.7, 64.5, -1.2))])]
-    result = session.run(
-        "goto", _goto({"player": "steve"}), Actor("api"), _progress()[1]
-    )
-    assert result["arrived"] == "steve"
-    assert session.body.log[-1][:2] == ("walk_far", (5, 64, -2))
-
-
-def test_goto_the_asking_player_uses_their_own_position(make):
-    session, *_ = _started(make)
-    actor = Actor("chat", name="Steve", uuid="u", position=(20.5, 70, 3.5))
-    session.run("goto", _goto({"player": "STEVE"}), actor, _progress()[1])
-    assert session.body.log[-1][:2] == ("walk_far", (20, 70, 3))
-
-
-def test_goto_an_unseen_player_fails(make):
-    session, *_ = _started(make)
-    actor = Actor("chat", name="Alex", uuid="u", position=(20.5, 70, 3.5))
-    with pytest.raises(cs.JobFailed, match="I can't see Steve"):
-        session.run("goto", _goto({"player": "Steve"}), actor, _progress()[1])
-
-
 def test_run_refuses_a_non_job(make):
     session, *_ = _started(make)
     with pytest.raises(cs.JobFailed, match="not a job"):
         session.run("say", {}, Actor("api"), _progress()[1])
-
-
-class Stop(BaseException):
-    pass
-
-
-def test_follow_walks_when_far_waits_when_close_and_ends_only_when_stopped(make):
-    session, bridge, *_ = _started(make)
-    steve = [_player("Steve", (10.5, 64, 0.5))]
-    near = [_player("Steve", (1.5, 64, 0.5))]
-    bridge.rows = [
-        _row(entities=steve),  # first sight
-        _row(entities=steve),  # far: walk
-        _row(entities=near),  # close: wait
-        _row(entities=[]),  # lost sight, last seen near: wait there
-        _row(entities=steve),  # far again, the walk fails: retry wait
-    ]
-    polls = [0]
-
-    def hook():
-        polls[0] += 1
-        if polls[0] > 5:
-            raise Stop
-
-    session.poll_hook = hook
-    calls, progress = _progress()
-    session.body.walk_ok = True
-
-    walks = []
-
-    def walk_to(goal, radius=1.5):
-        walks.append((goal, radius))
-        return len(walks) == 1
-
-    session.body.walk_to = walk_to
-    with pytest.raises(Stop):
-        session.run(
-            "follow",
-            {"player": "Steve", "distance": 3, "when": "now"},
-            Actor("api"),
-            progress,
-        )
-    assert walks == [((10, 64, 0), 3), ((10, 64, 0), 3)]
-    stages = [c["stage"] for c in calls]
-    assert stages == ["following", "waiting", "lost sight", "following"]
-    waits = [entry for entry in session.body.log if entry[0] == "wait"]
-    assert waits == [
-        ("wait", cs.FOLLOW_WAIT_TICKS),
-        ("wait", cs.FOLLOW_WAIT_TICKS),
-        ("wait", cs.FOLLOW_RETRY_TICKS),
-    ]
-
-
-def test_follow_an_unseen_player_fails_and_a_dead_body_raises(make):
-    session, bridge, *_ = _started(make)
-    with pytest.raises(cs.JobFailed, match="I can't see Steve"):
-        session.run(
-            "follow", {"player": "Steve", "distance": 3}, Actor("api"), _progress()[1]
-        )
-    bridge.rows = [_row(entities=[_player("Steve", (1, 64, 1))]), _row(pos=None)]
-    with pytest.raises(BodyDied):
-        session.run(
-            "follow", {"player": "Steve", "distance": 3}, Actor("api"), _progress()[1]
-        )
 
 
 # --- gather and build ---------------------------------------------------------------
@@ -1025,31 +899,6 @@ def test_say_client_posts_with_the_token(monkeypatch):
     seen["status"] = 400
     with pytest.raises(RuntimeError, match="HTTP 400"):
         client.say("bad")
-
-
-# --- the follow target ----------------------------------------------------------------
-
-
-def test_follow_target_retargets_only_after_the_player_moves():
-    target = FollowTarget("Steve")
-    controller = SimpleNamespace(goal=(0, 64, 0), moved=[])
-    controller.retarget = lambda goal: (
-        controller.moved.append(goal),
-        setattr(controller, "goal", goal),
-    )
-    assert not target.update(controller, {"visible_entities": []})
-    assert not target.update(
-        controller, {"tick": 1, "visible_entities": [_player("steve", (1.5, 64, 0.5))]}
-    )
-    assert target.update(
-        controller,
-        {"tick": 2, "visible_entities": [_player("Steve", (4.5, 64.5, 0.5))]},
-    )
-    assert controller.moved == [(4, 64, 0)]
-    assert target.last_seen == ((4.5, 64.5, 0.5), 2)
-    with pytest.raises(ValueError):
-        FollowTarget("")
-    assert follow_mod.find_player([{"type": PLAYER, "name": "Steve"}], "Steve") is None
 
 
 # --- defence ------------------------------------------------------------------------
@@ -1795,12 +1644,14 @@ def test_a_command_to_one_session_never_reaches_the_other(pair):
     first, second = pair
     second.bridge.sent.clear()
     _, progress = _progress()
-    first.session.run("goto", _goto({"pos": (10, 64, 10)}), Actor("api"), progress)
-    assert first.session.body.log[-1][0] == "walk_far"
-    assert second.session.body.log == [] and second.bridge.sent == []
+    first.bridge.jobs = [{"status": "DONE", "state": {}}]
+    args = {"target": {"pos": (10, 64, 10)}, "radius": 2, "when": "now"}
+    first.session.run("goto", args, Actor("api"), progress)
     first.session.halt()
-    assert [op for op, _ in first.bridge.sent][-2:] == ["cancel_route", "release"]
-    assert second.bridge.sent == []
+    assert [p["op"] for p in first.bridge.ops] == ["job_start", "job_stop"]
+    assert first.bridge.sent[-1][0] == "release"
+    assert second.session.body.log == []
+    assert second.bridge.sent == [] and second.bridge.ops == []
 
 
 def test_a_death_is_seen_by_the_body_it_happened_to(pair):

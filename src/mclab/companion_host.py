@@ -12,7 +12,7 @@ Threads
   worker serves between idle ticks and inside every bridge poll of a running job.
 - Cancel: ``stop`` / ``when="now"`` marks the running job. The bridge runs
   ``_on_poll`` first in every ``state()`` poll, which raises ``JobCancelled`` once;
-  the worker then halts the body (``cancel_route`` + ``release``) and goes idle.
+  the worker then halts the body (``job_stop`` + ``release``) and goes idle.
   The session itself is never torn down by a stop.
 """
 

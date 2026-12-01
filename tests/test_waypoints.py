@@ -63,7 +63,7 @@ def test_places_written_before_kinds_existed_still_load(tmp_path):
     assert reopened.named("Old") == Place("old", "Old", (1, 2, 3), "x", 5)
 
 
-def test_body_records_useful_blocks_and_walks_to_a_named_place(tmp_path):
+def test_body_records_useful_blocks(tmp_path):
     body = CompanionBody(None, None)
     body.places = graph(tmp_path)
     body._obs = {"body": {"position": [0, 64, 0]}}
@@ -74,11 +74,6 @@ def test_body_records_useful_blocks_and_walks_to_a_named_place(tmp_path):
     body.container((4, 64, 1), "open")
     kinds = sorted(p.kind for p in body.places.listed())
     assert kinds == ["container", "crafting_table", "furnace"]
-    walked = []
-    body.walk_to = lambda pos, radius=1.5: walked.append(pos) or True
-    body.places.add("camp", (9, 70, 9))
-    assert body.go_to("camp") is True and walked == [(9, 70, 9)]
-    assert body.go_to("nowhere") is False
 
 
 def walker(tmp_path):
@@ -103,44 +98,3 @@ def test_a_far_walk_is_one_walk(tmp_path):
     assert body.walk_far((2000, 64, 0)) is True
     assert body.position() == (2000, 64, 0)
     assert legs == [((0, 64, 0), (2000, 64, 0))]
-
-
-def test_going_to_a_named_place_follows_and_records_walked_connections(tmp_path):
-    body, legs = walker(tmp_path)
-    g = body.places
-    home = g.add("home", (0, 64, 0), kind="home")
-    g.add("ford", (0, 64, 300))
-    g.add("camp", (300, 64, 300))
-    g.put_connection(Connection("home", "ford", "walk", 300, (), "walked", 1))
-    g.put_connection(Connection("ford", "camp", "walk", 300, (), "walked", 1))
-    assert body.go_to("camp") is True
-    # the walk went through the ford rather than the straight diagonal
-    assert any(b == (0, 64, 300) for _, b in legs)
-    # and the legs actually walked are now verified connections
-    assert g.route("home", "camp", verified_after_ns=2) == ("home", "ford", "camp")
-    # a direct trip records its own connection from the nearest start place
-    body._obs["body"]["position"] = list(home.position)
-    g.add("tower", (0, 64, -500))
-    assert body.go_to("tower") is True
-    assert g.route("home", "tower", verified_after_ns=2) == ("home", "tower")
-
-
-def test_a_far_walk_that_ends_at_another_height_is_not_an_arrival(tmp_path):
-    body, legs = walker(tmp_path)
-    g = body.places
-    g.add("home", (0, 64, 0))
-    g.add("ledge", (100, 64, 0))
-    real = body.walk_to
-
-    def short(pos, radius=1.5):
-        ok = real(pos, radius)
-        if pos[0] == 100:  # the walk stops below the ledge and fails
-            body._obs["body"]["position"] = [100, 59, 0]
-            return False
-        return ok
-
-    body.walk_to = short
-    assert body.walk_far((100, 64, 0)) is False
-    body._obs["body"]["position"] = [0, 64, 0]
-    assert body.go_to("ledge") is False
-    assert g.route("home", "ledge", verified_after_ns=0) == ()  # nothing recorded
