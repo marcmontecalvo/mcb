@@ -1,0 +1,134 @@
+package com.vulpine.mcb.core.build;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import com.vulpine.mcb.core.build.testing.BuildRig;
+import com.vulpine.mcb.core.build.testing.SimBuild;
+import com.vulpine.mcb.core.job.JobStatus;
+import com.vulpine.mcb.core.sim.SimWorld;
+import com.vulpine.mcb.core.world.Cell;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+
+/** Cells whose way in is not a stand beside them: a face nobody has put there, a floor no walk leads to. */
+class HardCellsTest {
+    private static final String STONE = ScaffoldingTest.STONE;
+    private static final String SCAFFOLDING = ScaffoldingTest.SCAFFOLDING;
+    private static final String EAST = "minecraft:hopper[enabled=true,facing=east]", WEST = "minecraft:hopper[enabled=true,facing=west]";
+
+    private static void done(SimBuild b, SimWorld w, Map<Cell, String> template) {
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        template.forEach((c, state) -> assertEquals(state, w.state(c), c.text()));
+        assertEquals(List.of(), ScaffoldingTest.standing(w), "nothing temporary is left");
+    }
+
+    /** Each hopper is clicked on the side of the other, so the first goes in against a temporary block. */
+    @Test
+    void twoHoppersThatFaceEachOtherGoInAgainstATemporaryBlock() {
+        Map<Cell, String> cells = hoppers();
+        SimWorld w = ScaffoldingTest.ground();
+        SimBuild b = ScaffoldingTest.build(w, cells, Map.of(STONE, 4, "minecraft:hopper", 2, SCAFFOLDING, 10), BuildOptions.defaults());
+        b.run(3000);
+        done(b, w, cells);
+    }
+
+    /** With no scaffolding a spare block does, and it is taken away again. */
+    @Test
+    void aSpareBlockIsTheTemporaryOneWhenThereIsNoScaffolding() {
+        Map<Cell, String> cells = hoppers();
+        SimWorld w = ScaffoldingTest.ground();
+        SimBuild b = ScaffoldingTest.build(w, cells, Map.of(STONE, 4, "minecraft:hopper", 2, "minecraft:dirt", 1), BuildOptions.defaults());
+        b.run(3000);
+        done(b, w, cells);
+    }
+
+    /** With nothing to put there the job says what it is short of. */
+    @Test
+    void withoutATemporaryBlockTheJobAsksForOne() {
+        SimBuild b = ScaffoldingTest.build(ScaffoldingTest.ground(), hoppers(), Map.of(STONE, 4, "minecraft:hopper", 2), BuildOptions.defaults());
+        b.run(3000);
+        assertEquals(JobStatus.FAILED, b.job.status());
+        assertEquals(Map.of("minecraft:dirt", 1), b.job.snapshot().get("shortfall"), b.job.snapshot().toString());
+    }
+
+    private static Map<Cell, String> hoppers() {
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        for (int x = 0; x <= 1; x++) for (int y = 65; y <= 66; y++) cells.put(new Cell(x, y, -1), STONE);
+        cells.put(new Cell(0, 66, 0), EAST);
+        cells.put(new Cell(1, 66, 0), WEST);
+        return cells;
+    }
+
+    /**
+     * The lantern stands in the middle of a platform nobody can walk up to: a tower beside it would rest on the
+     * platform, and from outside nothing reaches so far in. The way is a column at the edge and a walk across.
+     */
+    @Test
+    void aFloorNoWalkLeadsToGetsAColumnAtItsEdge() {
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        for (int x = -4; x <= 4; x++) for (int z = -4; z <= 4; z++) cells.put(new Cell(x, 70, z), STONE);
+        for (int y = 65; y < 70; y++) cells.put(new Cell(0, y, 0), STONE);
+        SimWorld w = ScaffoldingTest.ground();
+        cells.forEach(w::set);
+        cells.put(new Cell(0, 71, 0), "minecraft:lantern[hanging=false,waterlogged=false]");
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-8, 65, 0), Map.of("minecraft:lantern", 1, SCAFFOLDING, 30));
+        b.start();
+        b.run(3000);
+        done(b, w, cells);
+    }
+
+    /** With no scaffolding for it the job says how much it is short of. */
+    @Test
+    void aJobBlockedForScaffoldingSaysHowMuch() {
+        Map<Cell, String> pillar = new LinkedHashMap<>();
+        for (int y = 65; y <= 72; y++) pillar.put(new Cell(0, y, 0), STONE);
+        SimBuild b = ScaffoldingTest.build(ScaffoldingTest.ground(), pillar, Map.of(STONE, 8, SCAFFOLDING, 1), BuildOptions.defaults());
+        b.run(3000);
+        assertEquals(JobStatus.FAILED, b.job.status());
+        @SuppressWarnings("unchecked")
+        Map<String, Integer> shortfall = (Map<String, Integer>) b.job.snapshot().get("shortfall");
+        assertEquals(java.util.Set.of(SCAFFOLDING), shortfall.keySet(), shortfall.toString());
+    }
+
+    /** A scaffold left where no stand is (its body came down another way) is taken down from a tower, which comes down by its own root. */
+    @Test
+    void aScaffoldNoStandReachesIsTakenDownFromATower() {
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        for (int y = 65; y <= 76; y++) cells.put(new Cell(5, y, 0), STONE);
+        SimWorld w = ScaffoldingTest.ground();
+        cells.forEach(w::set);
+        Cell top = new Cell(5, 77, 0);
+        w.set(top, SCAFFOLDING + "[bottom=false,distance=0,waterlogged=false]");
+        w.set(top.offset(0, 1, 0), SCAFFOLDING + "[bottom=false,distance=0,waterlogged=false]");
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(0, 65, 0), Map.of(SCAFFOLDING, 30));
+        b.add("b1", new Cell(0, 65, 3), Map.of(SCAFFOLDING, 5));
+        b.job.adoptScaffolds(List.of(top, top.offset(0, 1, 0)));
+        b.start();
+        b.run(3000);
+        done(b, w, cells);
+    }
+
+    /** What a body puts up on a walk of its own is the job's too: it comes down again, and is no block of somebody else's. */
+    @Test
+    void theFootholdsOfAWalkAreScaffoldsOfTheJob() {
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        cells.put(new Cell(6, 65, 0), STONE);
+        SimWorld w = ScaffoldingTest.ground();
+        SimBuild b = ScaffoldingTest.build(w, cells, Map.of(STONE, 1, SCAFFOLDING, 1), BuildOptions.defaults());
+        b.run(job -> job.workers().get("b0").walking(), 3000);
+        Cell far = new Cell(6, 65, 6);
+        Cell near = b.sim.bodies().iterator().next().pose().cell().offset(0, 0, 1);
+        w.set(near, SCAFFOLDING + "[bottom=false,distance=0,waterlogged=false]");
+        w.set(far, SCAFFOLDING + "[bottom=false,distance=0,waterlogged=false]");
+        assertEquals(Set.of(near), b.job.board().scaffolds().keySet());
+        assertEquals(Set.of(far), b.job.board().foreign().keySet());
+        b.run(3000);
+        assertEquals(JobStatus.DONE, b.job.status());
+        assertEquals(List.of(far.text()), ScaffoldingTest.standing(w));
+    }
+}

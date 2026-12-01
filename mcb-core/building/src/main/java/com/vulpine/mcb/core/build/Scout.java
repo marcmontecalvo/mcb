@@ -381,6 +381,7 @@ final class Scout {
             if (t.reachOnly() || reached.contains(t.cell())) continue;
             ScaffoldPlans.Plan own = crew.scaffolding.failedAt(t.cell());
             if (own != null) crew.deferrals.noStance(own.target(), tick);
+            if (own != null && own.kind() == ScaffoldPlans.Kind.PROP) crew.scaffolding.settle(own.target(), self);
             if (own != null || !crew.scaffolding.served(t.cell())) setAside(crew, t, feet, tick, self);
         }
     }

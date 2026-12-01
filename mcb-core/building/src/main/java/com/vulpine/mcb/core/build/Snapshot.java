@@ -37,7 +37,7 @@ final class Snapshot {
         Map<String, Object> bodies = new LinkedHashMap<>();
         job.stats().forEach((id, s) -> bodies.put(id, s.snapshot()));
         m.put("bodies", bodies);
-        m.put("shortfall", new LinkedHashMap<>(crew.ledger().shortfall()));
+        m.put("shortfall", job.shortfall());
         crew.ledger().station(Recipe.Station.CRAFTING_TABLE).ifPresent(c -> m.put("crafting_table", List.of(c.x(), c.y(), c.z())));
         // what keeps the site from being ready and why: a job that ends site_blocked must say which cells
         Map<Cell, String> blocked = crew.siteBlocked();

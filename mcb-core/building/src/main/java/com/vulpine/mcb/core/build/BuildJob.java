@@ -55,6 +55,8 @@ public final class BuildJob implements Job {
     static final int SCAFFOLD_ROOM = 8;
 
     private long idleTicks;
+    /** What the last {@code job_shortfall} about scaffolding and temporary blocks said. */
+    private Map<String, Integer> lacking = Map.of();
     /** The board as it was when the cells set aside were last all looked at again. */
     private long raisedAt = -1;
     private long tick;
@@ -68,6 +70,7 @@ public final class BuildJob implements Job {
         // the box reaches the hill dirt the site may cut (a block there that nobody reports would leave the plan stale)
         int room = Math.max(options.margin() + SiteRules.BORROW_RADIUS, SCAFFOLD_ROOM);
         BuildBoard board = new BuildBoard(template, ctx.facts(), ctx.world(), BuildBoard.watchBox(template, room));
+        board.walkers(this::walker);
         this.crew = new Crew(id, board, ctx, options, TaskSource.standard());
         siteReady = first != Phase.SITE;
         crew.phase(first);
@@ -120,7 +123,7 @@ public final class BuildJob implements Job {
 
     /** What the job still needs for its remaining cells (a walk must not spend it). */
     public Map<String, Integer> reservedItems() {
-        return crew.work(tick).plan().remaining();
+        return crew.work(tick).plan().unbuilt();
     }
 
     /** Both of the above as one value: what every walk of the job is made under, a worker's and a fetch's. */
@@ -162,6 +165,15 @@ public final class BuildJob implements Job {
         if (!wasForeign && board.foreign().containsKey(c)) {
             ctx.hub().emit(id, "job_foreign", Map.of("cell", c.text(), "state", newState));
         }
+    }
+
+    private String walker(Cell c, String state) {
+        for (Map.Entry<String, Worker> w : workers.entrySet()) if (w.getValue().laying(c, state)) return w.getKey();
+        return null;
+    }
+
+    Map<String, Worker> workers() {
+        return workers;
     }
 
     @Override
@@ -207,7 +219,16 @@ public final class BuildJob implements Job {
         }
         worked |= crew.deferrals.generation() != generation;
         idleTicks = worked || workers.isEmpty() ? 0 : idleTicks + 1;
+        if (idleTicks > 0) tellLacking();
         progress(tick);
+    }
+
+    /** Nobody works and what would put a cell in reach is not to be had: the host is told, while something can still come of it. */
+    private void tellLacking() {
+        Map<String, Integer> now = crew.scaffolding.lacking();
+        if (now.equals(lacking)) return;
+        lacking = now;
+        if (!now.isEmpty()) ctx.hub().emit(id, "job_shortfall", Map.of("items", new LinkedHashMap<>(now)));
     }
 
     /** The stall rule ended this worker: it leaves through the hub, its claims go with it. */
@@ -341,6 +362,13 @@ public final class BuildJob implements Job {
     long now() { return tick; }
 
     long elapsed() { return firstTick < 0 ? 0 : tick - firstTick + 1; }
+
+    /** What the cells need and nobody has, and what is missing to reach them. */
+    Map<String, Integer> shortfall() {
+        Map<String, Integer> out = new LinkedHashMap<>(crew.ledger().shortfall());
+        crew.scaffolding.lacking().forEach((item, n) -> out.merge(item, n, Math::max));
+        return out;
+    }
 
     String stallReason() { return stallReason; }
 

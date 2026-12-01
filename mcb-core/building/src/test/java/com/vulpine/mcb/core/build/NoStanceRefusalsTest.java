@@ -92,8 +92,11 @@ class NoStanceRefusalsTest {
             @Override public Spots spots(Cell from, java.util.Collection<BuildTask> tasks, java.util.Set<Cell> taken) {
                 return rig.reach.spots(from, tasks, taken);
             }
-            @Override public List<Cell> wayOut(Cell from, java.util.Set<Cell> blocked, java.util.function.Predicate<Cell> out) {
-                return rig.reach.wayOut(from, blocked, out);
+            @Override public List<Cell> wayOut(Cell from, java.util.Map<Cell, String> placed, java.util.function.Predicate<Cell> out) {
+                return rig.reach.wayOut(from, placed, out);
+            }
+            @Override public Ways ways(Cell from) {
+                return rig.reach.ways(from);
             }
         };
         ScriptedBody body = body();

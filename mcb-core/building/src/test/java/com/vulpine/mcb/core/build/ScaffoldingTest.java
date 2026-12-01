@@ -106,7 +106,7 @@ class ScaffoldingTest {
         b.run(3); // the chest has been opened
         Crew crew = b.job.crew();
         java.util.List<Cell> tower = java.util.List.of(new Cell(9, 65, 0), new Cell(9, 66, 0));
-        crew.scaffolding.add(new ScaffoldPlans.Plan("b0", new Cell(10, 70, 0), tower, false, false));
+        crew.scaffolding.add(ScaffoldPlans.Plan.reach("b0", new Cell(10, 70, 0), tower));
         Scout.Load load = ScaffoldMoves.load(crew, "b0", new com.vulpine.mcb.core.body.Inventory(Map.of(), 36), b.job.now());
         assertEquals(Map.of(SCAFFOLDING, 20), load.want());
     }

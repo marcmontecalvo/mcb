@@ -18,6 +18,7 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BiFunction;
 
 /**
  * The single live truth of a build job for every worker: the verdict of each template cell against the
@@ -49,6 +50,7 @@ public final class BuildBoard implements WorldChanges {
     private final EnumMap<Verdict, BitSet> byVerdict = new EnumMap<>(Verdict.class);
     private int correct; // OK cells whose target is not air (Diff.progress counts those)
     private long version;
+    private BiFunction<Cell, String, String> walkers = (c, state) -> null;
     private final Map<Cell, ScaffoldMark> scaffolds = new LinkedHashMap<>();
     private final Map<Cell, String> foreign = new LinkedHashMap<>();
     private final Map<Cell, Expected> expected = new HashMap<>();
@@ -196,9 +198,18 @@ public final class BuildBoard implements WorldChanges {
         expected.put(cell, new Expected(state, owner, tick, true));
     }
 
+    /** Who on the job put a block there on a walk of its own (null: nobody): the edits of a walk are not announced. */
+    void walkers(BiFunction<Cell, String, String> by) {
+        walkers = by;
+    }
+
     /** Drops announced edits whose change never came: a later change there is somebody else's. */
     public void prune(long now) {
         expected.values().removeIf(e -> now - e.tick() > EXPECT_TICKS);
+    }
+
+    private static boolean opened(String oldState) {
+        return oldState != null && States.REPLACEABLE.contains(States.parse(oldState).name());
     }
 
     @Override
@@ -222,7 +233,9 @@ public final class BuildBoard implements WorldChanges {
         } else if (mark != null && States.parse(mark.state()).name().equals(States.parse(newState).name())) {
             scaffolds.put(c, new ScaffoldMark(mark.owner(), newState, mark.tick())); // the server re-stated it
         } else {
-            scaffolds.remove(c);
+            String walker = own || (i != null && verdicts[i] == Verdict.OK) || !opened(oldState) ? null : walkers.apply(c, newState);
+            if (walker == null) scaffolds.remove(c);
+            else scaffolds.put(c, new ScaffoldMark(walker, newState, 0));
         }
         if (i == null && !own && !scaffolds.containsKey(c)) foreign.put(c, newState);
         else foreign.remove(c);

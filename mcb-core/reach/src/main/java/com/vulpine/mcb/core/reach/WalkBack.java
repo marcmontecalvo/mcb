@@ -6,6 +6,8 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.PriorityQueue;
+import java.util.Set;
+import java.util.TreeSet;
 
 /**
  * The walks that end in some stands, followed backward until they meet a flood that was cut off. In open country
@@ -21,6 +23,11 @@ record WalkBack(Cell stand, int cost, boolean limited) {
 
     static WalkBack meet(ReachWorld world, WalkFlood flood, Collection<Cell> stands, int maxDrop, int limit) {
         return new Search(world, flood, maxDrop, limit).run(stands);
+    }
+
+    /** Every cell a walk to one of the stands comes by, the stands included; empty when there are more than {@code limit}. */
+    static Set<Cell> before(ReachWorld world, Collection<Cell> stands, int maxDrop, int limit) {
+        return new Search(world, null, maxDrop, limit).all(stands);
     }
 
     private static final class Search {
@@ -52,6 +59,16 @@ record WalkBack(Cell stand, int cost, boolean limited) {
             return new WalkBack(null, -1, false);
         }
 
+        Set<Cell> all(Collection<Cell> stands) {
+            for (Cell s : stands) relax(s, 0, s);
+            while (!heap.isEmpty()) {
+                if (cost.size() > limit) return Set.of();
+                Node top = heap.poll();
+                if (top.cost() <= cost.get(top.cell())) before(top);
+            }
+            return new TreeSet<>(cost.keySet());
+        }
+
         /** The cells a walk goes to this one from: the flood's steps, turned round. */
         private void before(Node node) {
             Cell to = node.cell();
@@ -69,7 +86,7 @@ record WalkBack(Cell stand, int cost, boolean limited) {
 
         /** Where the flood started counts whatever it is: a body stands there. */
         private void come(Node node, Cell at, int step) {
-            if (at.equals(flood.from()) || WalkFlood.passable(world, at)) relax(at, node.cost() + step, node.stand());
+            if (flood != null && at.equals(flood.from()) || WalkFlood.passable(world, at)) relax(at, node.cost() + step, node.stand());
         }
 
         private void relax(Cell c, int sofar, Cell stand) {

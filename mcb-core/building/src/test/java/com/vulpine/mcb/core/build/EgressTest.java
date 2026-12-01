@@ -115,7 +115,7 @@ class EgressTest {
         b.start();
         Crew crew = b.job.crew();
         List<Cell> tower = List.of(new Cell(11, 65, 3), new Cell(11, 66, 3), new Cell(11, 67, 3));
-        assertTrue(Scaffolder.register(crew, new ScaffoldPlans.Plan("b0", target, tower, false, false), 0));
+        assertTrue(Scaffolder.register(crew, ScaffoldPlans.Plan.reach("b0", target, tower), 0));
         b.run(5);
         assertEquals(null, crew.scaffolding.of("b0"));
         assertTrue(crew.claims().claim(com.vulpine.mcb.core.job.ClaimKey.cell(tower.getFirst()), "b1", b.job.now()));

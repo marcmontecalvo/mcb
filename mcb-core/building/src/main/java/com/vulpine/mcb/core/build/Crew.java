@@ -79,6 +79,9 @@ final class Crew {
     private final Map<String, Walking> walking = new HashMap<>();
     private Map<String, Integer> workStock = Map.of();
     private int plans;
+    private Plan whole;
+    private long wholeVersion;
+    private Map<String, Integer> wholeStock = Map.of();
 
     Crew(String jobId, BuildBoard board, BuildContext ctx, BuildOptions options, Map<Phase, TaskSource> sources) {
         this.jobId = jobId;
@@ -178,7 +181,7 @@ final class Crew {
      * what it still has to place is not spent on the way.
      */
     WalkRules walkRules(long tick) {
-        return WalkRules.OPEN.withProtected(reserved()).withReserved(work(tick).plan().remaining());
+        return WalkRules.OPEN.withProtected(reserved()).withReserved(work(tick).plan().unbuilt());
     }
 
     Map<String, Body> members() {
@@ -196,7 +199,7 @@ final class Crew {
         Set<Cell> deferred = deferrals.active(tick);
         long generation = deferrals.generation();
         Map<String, Integer> stock = stock();
-        scaffolding.settledAt(List.of(board.version(), stock.getOrDefault(ScaffoldPlans.ITEM, 0)));
+        scaffolding.settledAt(List.of(board.version(), stock));
         if (work != null && workVersion == board.version() && workGeneration == deferrals.generation()
             && workPhase == phase && workStock.equals(stock) && workPlans == scaffolding.version()
             && workTrees == felling.version()) {
@@ -216,6 +219,12 @@ final class Crew {
                 : source.tasks(plan, board, c -> deferred.contains(c), towersPending(deferred, tick));
         }
         List<BuildTask> planned = scaffolding.tasks(this, tick); // may drop plans: read its version after
+        Set<Cell> held = phase == Phase.SITE ? Set.of() : scaffolding.held(this, tick);
+        if (!held.isEmpty()) {
+            List<BuildTask> left = new ArrayList<>(pool.tasks());
+            left.removeIf(t -> t.kind() == BuildTask.Kind.BREAK && held.contains(t.cell()));
+            pool = new Pool(pool.version(), left, pool.needs(), pool.needScaffoldItem());
+        }
         if (!planned.isEmpty()) {
             List<BuildTask> all = new ArrayList<>(pool.tasks());
             all.addAll(planned);
@@ -255,8 +264,8 @@ final class Crew {
     /** A tower is up or still to go up: a plan stands, or a cell no stance reaches has not had its turn. */
     boolean towersPending(Set<Cell> deferred, long tick) {
         if (phase == Phase.SITE) return false; // no tower is raised for the site: a cell no stance reaches ends it blocked
-        if (scaffolding.any()) return true;
-        // a scaffold no stance reaches gets no tower (it would need one to come down again): it holds nothing up
+        if (scaffolding.building()) return true;
+        // the tower a scaffold is taken down from holds nothing up
         for (Cell c : deferred) {
             if (deferrals.stanceless(c, tick) && scaffolding.pending(c, members.keySet()) && !board.scaffolds().containsKey(c)) return true;
         }
@@ -265,8 +274,7 @@ final class Crew {
 
     /** As {@link #towersPending}, of the cells a body would plan for now: what their layer waits for does not count. */
     boolean towerToCome(long tick) {
-        return scaffolding.any() || phase != Phase.SITE && towersPending(deferrals.active(tick), tick)
-            && stanceless(tick).stream().anyMatch(t -> scaffolding.pending(t.cell(), members.keySet()));
+        return scaffolding.any() || phase != Phase.SITE && stanceless(tick).stream().anyMatch(t -> scaffolding.pending(t.cell(), members.keySet()));
     }
 
     /**
@@ -276,13 +284,23 @@ final class Crew {
     List<BuildTask> stanceless(long tick) {
         TaskSource source = sources.get(phase);
         if (source == null || deferrals.active(tick).isEmpty()) return new ArrayList<>();
-        Plan plan = rules.plan(Stock.of(stock()), Set.of(), board.scaffolds().keySet());
         List<BuildTask> out = new ArrayList<>();
-        for (BuildTask t : source.tasks(plan, board, c -> false, false).tasks()) {
-            boolean placing = t.kind() == BuildTask.Kind.PLACE || t.kind() == BuildTask.Kind.USE; // a scaffold is no reason for one
-            if (placing && !t.reachOnly() && deferrals.stanceless(t.cell(), tick)) out.add(t);
+        for (BuildTask t : source.tasks(whole(), board, c -> false, false).tasks()) {
+            boolean placing = t.kind() == BuildTask.Kind.PLACE || t.kind() == BuildTask.Kind.USE; // a scaffold to put up is no reason for one
+            if ((placing || board.scaffolds().containsKey(t.cell())) && !t.reachOnly() && deferrals.stanceless(t.cell(), tick)) out.add(t);
         }
         return out;
+    }
+
+    /** The plan with nothing set aside. */
+    Plan whole() {
+        Map<String, Integer> stock = stock();
+        if (whole == null || wholeVersion != board.version() || !wholeStock.equals(stock)) {
+            whole = rules.plan(Stock.of(stock), Set.of(), board.scaffolds().keySet());
+            wholeVersion = board.version();
+            wholeStock = stock;
+        }
+        return whole;
     }
 
     private Map<Zone, ZoneLeft> zones(Plan plan) {

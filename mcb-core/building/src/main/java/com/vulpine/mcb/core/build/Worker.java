@@ -4,6 +4,7 @@ import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Pose;
+import com.vulpine.mcb.core.build.rules.Materials;
 import com.vulpine.mcb.core.build.rules.Verdict;
 import com.vulpine.mcb.core.build.rules.Zone;
 import com.vulpine.mcb.core.trees.Fell;
@@ -36,6 +37,9 @@ final class Worker {
     /** A body this near (blocks on each axis) to where a walk left it has not moved since. */
     private static final double STILL = 0.01;
 
+    /** How far from its feet (blocks on each axis) a walk puts up a block to stand on. */
+    private static final int FOOTHOLD = 5;
+
     private final Crew crew;
     private final Body body;
     private final String id;
@@ -55,6 +59,7 @@ final class Worker {
     private boolean abandoned;
     private long startTick;
     private Pose startPose;
+    private Map<String, Integer> setOutWith = Map.of();
     private Fetch fetch;
     private Stow stow;
     private WalkThenAct survey;
@@ -98,6 +103,20 @@ final class Worker {
     /** Something is in flight (an action or a fetch). */
     boolean busy() {
         return action != null || fetch != null || stow != null || survey != null || fell != null;
+    }
+
+    /** It is under way and may be putting up {@code state} beside it to get there: it set out with the item in hand. */
+    boolean laying(Cell c, String state) {
+        if (!walking()) return false;
+        Cell feet = body.pose().cell();
+        int far = Math.max(Math.abs(c.y() - feet.y()), Math.max(Math.abs(c.x() - feet.x()), Math.abs(c.z() - feet.z())));
+        Set<String> items = Materials.cost(state, crew.board.facts()).keySet();
+        return far <= FOOTHOLD && !items.isEmpty() && setOutWith.keySet().containsAll(items);
+    }
+
+    /** On a walk: to a stand, to a chest or to a tree. */
+    boolean walking() {
+        return busy() && (action == null || op.equals(StallWatch.WALK));
     }
 
     StallWatch stallWatch() {
@@ -469,6 +488,7 @@ final class Worker {
     private void begin(long tick, String what) {
         startTick = tick;
         startPose = body.pose();
+        setOutWith = body.inventory().counts();
         stats.task = what;
         idleWork = null;
     }
