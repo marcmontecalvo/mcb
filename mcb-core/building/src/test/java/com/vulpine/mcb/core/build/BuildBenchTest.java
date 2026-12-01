@@ -22,10 +22,11 @@ class BuildBenchTest {
         for (int n = 1; n <= 3; n++) runs.put(n, StageBench.run(StageBench.SITE_READY, n, BuildOptions.UNTIL_STRUCTURE, MAX_TICKS));
         print("structure", runs);
         for (StageBench.Run r : runs.values()) {
-            assertEquals("until_structure", r.job().snapshot().get("stop"), String.valueOf(r.job().snapshot()));
-            assertEquals(Map.of(), StageBench.structureLeft(r));
+            assertEquals("until_structure", r.job().snapshot().get("stop"), r.bodies() + " bodies: " + BenchWhy.text(r));
+            assertEquals(Map.of(), StageBench.structureLeft(r), r.bodies() + " bodies: " + BenchWhy.text(r));
         }
-        assertTrue(runs.get(3).result().ticks() < runs.get(1).result().ticks());
+        assertTrue(runs.get(3).result().ticks() < runs.get(1).result().ticks(),
+            "three bodies no faster than one: " + BenchWhy.text(runs.get(3)) + " against " + BenchWhy.text(runs.get(1)));
     }
 
     /** The stage as saved: one oak slab short, so the plan never finishes and cleanup never starts. */
@@ -35,17 +36,21 @@ class BuildBenchTest {
         for (int n = 1; n <= 2; n++) runs.put(n, asSaved(n));
         print("details", runs);
         StageBench.Run one = runs.get(1);
-        assertEquals(Map.of("minecraft:oak_slab", 1), one.job().snapshot().get("shortfall"));
+        assertEquals(Map.of("minecraft:oak_slab", 1), one.job().snapshot().get("shortfall"), BenchWhy.text(one));
         System.out.println("details left with 1: " + one.left());
-        for (StageBench.Run r : runs.values()) assertEquals(placesLeft(one), placesLeft(r), r.bodies() + " bodies");
+        for (StageBench.Run r : runs.values()) {
+            assertEquals(placesLeft(one), placesLeft(r), r.bodies() + " bodies: " + BenchWhy.text(r));
+        }
     }
 
     /** The same with three bodies, which leave what one leaves and end by themselves. */
     @Test
     void detailsFromStructureDoneWithThreeBodies() {
         StageBench.Run r = asSaved(3);
-        assertEquals("blocked", r.job().snapshot().get("stop"), "not over at tick " + r.result().ticks() + ": " + r.job().snapshot());
-        assertEquals(placesLeft(asSaved(1)), placesLeft(r));
+        System.out.println("details with 3: " + BenchWhy.text(r));
+        assertEquals("blocked", r.job().snapshot().get("stop"), "not over: " + BenchWhy.text(r) + " " + r.job().snapshot());
+        StageBench.Run one = asSaved(1);
+        assertEquals(placesLeft(one), placesLeft(r), "three bodies: " + BenchWhy.text(r) + " one: " + BenchWhy.text(one));
     }
 
     /** Wall time a run of the stage as saved may take; a run that ends takes 10 to 30 s. */
@@ -76,10 +81,10 @@ class BuildBenchTest {
         }
         print("details+cleanup", runs);
         for (StageBench.Run r : runs.values()) {
-            assertEquals("done", r.job().snapshot().get("stop"), String.valueOf(r.job().snapshot()));
+            assertEquals("done", r.job().snapshot().get("stop"), r.bodies() + " bodies: " + BenchWhy.text(r));
             Tally t = tally(r);
             System.out.println("details+cleanup bodies=" + r.bodies() + " " + t);
-            assertEquals(new Tally(t.total(), t.total(), 0, 0, 0, 0), t);
+            assertEquals(new Tally(t.total(), t.total(), 0, 0, 0, 0), t, r.bodies() + " bodies: " + BenchWhy.text(r));
         }
     }
 
