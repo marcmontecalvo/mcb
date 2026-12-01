@@ -26,8 +26,9 @@ Structure ends with `structure_done` in all three; the sim bodies no longer dead
 - tests: a seal of stone is no seal for a navigator that cuts (bedrock now); a filled station spot is refused by the walk.
 
 ## Findings not fixed (none fails a test)
-- The build findings (four cells without a stand, `structure_done`, scaffolding shortfall, planning cost) are fixed on
-  `t3/build-unit-finishes`: `handoff_build.md`.
+- The build findings (four cells without a stand, `structure_done`, scaffolding shortfall, loading single items) are
+  fixed on `t3/build-unit-finishes` and planning cost is cut there (`ec425b1`); one 3-body bench is still red:
+  `handoff_build.md`.
 - The centring motor passes the centre and comes back (about 0.25 blocks each way) at the end of a walk.
 - A walk the flood calls walkable can end `unreachable`; motor reasons still seen: `route_unexpected_fall`,
   `route_step_deadline`, `route_swept_geometry_unknown_or_unsafe`, `native_step_budget`.
