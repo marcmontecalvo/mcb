@@ -108,7 +108,7 @@ public final class SimInventory {
     }
 
     /** Wears the active copy once and removes it when its last use is spent. */
-    void wear(String item) {
+    public void wear(String item) {
         int left = durabilityLeft(item);
         if (left == 0) return;
         if (left == 1) {

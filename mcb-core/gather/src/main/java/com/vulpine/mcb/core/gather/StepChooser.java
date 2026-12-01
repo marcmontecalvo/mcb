@@ -138,7 +138,7 @@ final class StepChooser {
     }
 
     private GatherStation station(Station kind) {
-        return GatherStation.shared(ops, job.supply, kind.block(), () -> kind == Station.FURNACE
+        return GatherStation.shared(ops, job.supply, job.pack, kind.block(), () -> kind == Station.FURNACE
             ? job.furnaces.any(job.now()) : job.supply.station(kind), job.rules());
     }
 
@@ -154,7 +154,7 @@ final class StepChooser {
         var place = new GatherStep.PlaceStation("furnace");
         String placeKey = StepRules.key(place);
         if (ops.body.inventory().has(FURNACE, wants.getOrDefault(FURNACE, 0) + 1) && resting(place, placeKey, tick) == null) {
-            return new Choice(GatherStation.shared(ops, job.supply, FURNACE, Optional::empty, job.rules()), placeKey, place, blocks);
+            return new Choice(GatherStation.shared(ops, job.supply, job.pack, FURNACE, Optional::empty, job.rules()), placeKey, place, blocks);
         }
         var own = FurnaceBook.next(job.furnaces.batches());
         blocks.add(new Block(step, key, Why.WAIT, own.isPresent() ? "furnace_cooking" : "furnace_claimed",

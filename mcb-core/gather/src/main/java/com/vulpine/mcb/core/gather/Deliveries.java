@@ -90,7 +90,7 @@ final class Deliveries {
         if (ops.body.inventory().count(CHEST) <= owed) return NOTHING;
         Block rest = chooser.resting(null, PLACE, tick);
         if (rest != null) return new Choice(null, null, null, List.of(rest));
-        return new Choice(GatherStation.shared(ops, job.supply, CHEST, () -> Optional.ofNullable(job.chest.chosen()), job.rules()),
+        return new Choice(GatherStation.shared(ops, job.supply, job.pack, CHEST, () -> Optional.ofNullable(job.chest.chosen()), job.rules()),
             PLACE, null, List.of());
     }
 

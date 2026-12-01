@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.gather;
 
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.WalkRules;
+import com.vulpine.mcb.core.item.GamePack;
 import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.supply.SupplyLedger;
 import com.vulpine.mcb.core.world.Cell;
@@ -16,6 +17,7 @@ import java.util.function.Supplier;
  */
 final class GatherStation extends WorkTask {
     private final SupplyLedger supply;
+    private final GamePack pack;
     private final String item;
     private final ClaimKey kind;
     private final Supplier<Optional<Cell>> existing;
@@ -23,23 +25,26 @@ final class GatherStation extends WorkTask {
     private final Set<Cell> tried = new HashSet<>();
     private Cell placed;
     private boolean placing;
+    private boolean digging;
 
-    private GatherStation(GatherOps ops, SupplyLedger supply, String item, ClaimKey kind,
+    private GatherStation(GatherOps ops, SupplyLedger supply, GamePack pack, String item, ClaimKey kind,
                           Supplier<Optional<Cell>> existing, WalkRules rules) {
         super(ops);
         this.supply = supply;
+        this.pack = pack;
         this.item = item;
         this.kind = kind;
         this.existing = existing;
         this.rules = rules;
     }
 
-    static GatherStation shared(GatherOps ops, SupplyLedger supply, String item, Supplier<Optional<Cell>> existing, WalkRules rules) {
-        return new GatherStation(ops, supply, item, ClaimKey.zone("gather-station:" + supply.jobId() + ":" + item), existing, rules);
+    static GatherStation shared(GatherOps ops, SupplyLedger supply, GamePack pack, String item, Supplier<Optional<Cell>> existing,
+                                WalkRules rules) {
+        return new GatherStation(ops, supply, pack, item, ClaimKey.zone("gather-station:" + supply.jobId() + ":" + item), existing, rules);
     }
 
-    static GatherStation local(GatherOps ops, SupplyLedger supply, String item, WalkRules rules) {
-        return new GatherStation(ops, supply, item, null, Optional::empty, rules);
+    static GatherStation local(GatherOps ops, SupplyLedger supply, GamePack pack, String item, WalkRules rules) {
+        return new GatherStation(ops, supply, pack, item, null, Optional::empty, rules);
     }
 
     /** A free spot by the body that no other owner has claimed, now claimed by it. */
@@ -48,7 +53,8 @@ final class GatherStation extends WorkTask {
         while (true) {
             Cell spot = supply.spots().near(feet, feet, tried).orElse(null);
             if (spot == null) return Optional.empty();
-            if (!ops.board.busy(ClaimKey.cell(spot), tick) && ops.board.take(ClaimKey.station(spot), tick)) return Optional.of(spot);
+            if (!supply.isProtected(spot) && !ops.board.busy(ClaimKey.cell(spot), tick)
+                && ops.board.take(ClaimKey.station(spot), tick)) return Optional.of(spot);
             tried.add(spot);
         }
     }
@@ -63,15 +69,20 @@ final class GatherStation extends WorkTask {
                 done();
                 return;
             }
+            if (result.ok() && digging) {
+                digging = false;
+                place(tick);
+                return;
+            }
             if (result.ok() && ops.board.take(ClaimKey.station(placed), tick)) {
-                placing = true;
-                ops.start(tick, "place_station", placed, () -> ops.body.placeBlock(placed, item));
+                place(tick);
                 return;
             }
             tried.add(placed);
             ops.board.release(ClaimKey.station(placed));
             placed = null;
             placing = false;
+            digging = false;
         }
         placed = existing.get().orElse(null);
         if (placed != null) {
@@ -87,7 +98,24 @@ final class GatherStation extends WorkTask {
             return;
         }
         placed = claimSpot(ops, supply, tried, tick).orElse(null);
+        // In a shaft or a tunnel the wall is nearer than any open place on another level.
+        if ((placed == null || placed.y() != ops.body.pose().cell().y()) && dig(tick)) return;
         if (placed == null) fail("no_free_spot");
         else ops.walk(tick, Goal.reachToPlace(placed, item), placed, rules);
+    }
+
+    private boolean dig(long tick) {
+        var niche = Niche.beside(ops, supply, pack, item, tried).orElse(null);
+        if (niche == null || !ops.board.take(ClaimKey.station(niche.cell()), tick)) return false;
+        if (placed != null) ops.board.release(ClaimKey.station(placed));
+        placed = niche.cell();
+        digging = true;
+        ops.start(tick, "dig_station_niche", placed, () -> ops.body.breakBlock(placed, niche.tool()));
+        return true;
+    }
+
+    private void place(long tick) {
+        placing = true;
+        ops.start(tick, "place_station", placed, () -> ops.body.placeBlock(placed, item));
     }
 }

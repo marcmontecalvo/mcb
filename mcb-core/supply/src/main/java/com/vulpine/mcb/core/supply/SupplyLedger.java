@@ -330,7 +330,7 @@ public final class SupplyLedger {
         protectedCells = Objects.requireNonNull(cells);
     }
 
-    boolean isProtected(Cell c) {
+    public boolean isProtected(Cell c) {
         return protectedCells.test(c);
     }
 

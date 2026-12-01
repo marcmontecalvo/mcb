@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Supplier;
 
 /**
@@ -104,6 +105,9 @@ public final class SimBody implements Body {
 
     /** The running op ({@code goTo}, {@code breakBlock}, {@code eat}, {@code fight}) or null. */
     public String currentOp() { return op == null ? null : op.text; }
+
+    /** The block it is breaking, if it is. */
+    public Optional<Cell> breaking() { return op == Op.BREAK ? Optional.of(breakCell) : Optional.empty(); }
 
     /** True while a walk is waiting for another body or person to clear the next cell. */
     public boolean blocked() { return blockedTick == sim.tick() && op == Op.GO_TO; }
