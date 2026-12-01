@@ -5,7 +5,11 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import com.vulpine.mcb.core.gather.GatherJob;
+import com.vulpine.mcb.core.gather.TreeFelling;
+import com.vulpine.mcb.core.item.GamePack;
 import com.vulpine.mcb.core.job.JobHub;
+import com.vulpine.mcb.core.reach.ReachWorld;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 
@@ -76,10 +80,13 @@ public final class BodyHub implements AutoCloseable {
     public BodyHub(MinecraftServer server) throws IOException {
         this.server = server;
         var jobHub = new JobHub();
+        this.walks = new Walks(this, jobHub.claims());
         jobHub.register(ScriptJob.KIND, ScriptJob::create);
+        // Walks is built first: the gather job reads its block table for reach checks.
+        jobHub.register(GatherJob.KIND, GatherJob.factory(GamePack.vanilla(),
+                world -> new ReachWorld(world, LiveShapes.INSTANCE, walks.table()), TreeFelling.SINGLE_LOG));
         this.jobs = new ServerJobs(launchId, jobHub, this::jobBody, new LiveWorlds(server, this::bodyIdOf),
                 (type, data) -> emitShared(type, "fabric_start", data));
-        this.walks = new Walks(this, jobHub.claims());
         this.blank = new BodyRuntime(server, this);
         int port = Integer.parseInt(System.getProperty("mclab.bridge_port", "8765"));
         String token = System.getProperty("mclab.bridge_token", "");

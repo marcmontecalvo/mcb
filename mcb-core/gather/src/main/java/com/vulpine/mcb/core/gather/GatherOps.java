@@ -1,0 +1,115 @@
+package com.vulpine.mcb.core.gather;
+
+import com.vulpine.mcb.core.body.Action;
+import com.vulpine.mcb.core.body.Body;
+import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.body.Pose;
+import com.vulpine.mcb.core.body.WalkRules;
+import com.vulpine.mcb.core.job.StallWatch;
+import com.vulpine.mcb.core.world.Cell;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.function.Supplier;
+
+final class GatherOps {
+    record Result(Action action) {
+        boolean ok() { return action.status() == Action.Status.DONE; }
+        String reason() { return action.reason(); }
+    }
+
+    final Body body;
+    final StepBoard board;
+    final StallWatch watch = new StallWatch();
+    final Map<String, Integer> failures = new LinkedHashMap<>();
+    private Action action;
+    private String op;
+    private Cell target;
+    private Pose start;
+    private Pose lastMove;
+    private long startTick;
+    private long motionTick;
+    long walkTicks;
+    long actTicks;
+    long idleTicks;
+    int mined;
+    int killed;
+    int crafted;
+    int smelted;
+    int picked;
+    String wait = "planning";
+    String stalled;
+
+    GatherOps(Body body, StepBoard board) {
+        this.body = body;
+        this.board = board;
+    }
+
+    boolean active() {
+        return action != null;
+    }
+
+    void walk(long tick, Goal goal, Cell target, WalkRules rules) {
+        start(tick, StallWatch.WALK, target, () -> body.goTo(goal, rules));
+    }
+
+    void start(long tick, String name, Cell at, Supplier<Action> call) {
+        if (action != null) throw new IllegalStateException("gather action already active");
+        op = name;
+        target = at;
+        lastMove = start = body.pose();
+        motionTick = startTick = tick;
+        wait = name.equals(StallWatch.WALK) ? "walking" : name;
+        action = call.get();
+    }
+
+    Result poll(long tick) {
+        if (action == null) throw new IllegalStateException("no gather action");
+        Pose here = body.pose();
+        double movement = Math.max(Math.abs(here.x() - lastMove.x()),
+            Math.max(Math.abs(here.y() - lastMove.y()), Math.abs(here.z() - lastMove.z())));
+        if (movement >= StallWatch.MOVE_BLOCKS) {
+            lastMove = here;
+            motionTick = tick;
+            board.renew(tick);
+        }
+        if (action.status() == Action.Status.RUNNING) {
+            // A motor which never settles must not hold the job indefinitely.
+            if (tick - motionTick < StallWatch.DEAD_TICKS) return null;
+            body.cancel();
+            failure("action_timeout");
+        }
+        Action settled = action;
+        action = null;
+        long used = tick - startTick;
+        if (op.equals(StallWatch.WALK)) walkTicks += used;
+        else actTicks += used;
+        boolean ok = settled.status() == Action.Status.DONE;
+        if (ok) board.renew(tick);
+        else failure(settled.reason());
+        verdict(watch.check(tick, op, target, ok, startTick, start, here));
+        return new Result(settled);
+    }
+
+    void idle(long tick, String reason, boolean bounded) {
+        wait = reason;
+        idleTicks++;
+        if (!bounded) {
+            Pose here = body.pose();
+            verdict(watch.check(tick, reason, null, false, tick, here, here));
+        }
+    }
+
+    void failure(String reason) {
+        if (reason != null && !reason.isEmpty()) failures.merge(reason, 1, Integer::sum);
+    }
+
+    void cancel() {
+        if (action != null && action.status() == Action.Status.RUNNING) body.cancel();
+        action = null;
+    }
+
+    private void verdict(StallWatch.Verdict verdict) {
+        if (verdict.mayRecover()) watch.recoveryFailed();
+        if (verdict.stops(false)) stalled = verdict.stopReason();
+    }
+}

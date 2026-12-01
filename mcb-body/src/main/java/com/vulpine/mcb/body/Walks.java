@@ -108,7 +108,7 @@ final class Walks implements AutoCloseable {
     }
 
     /** The knowledge pack's block table, built once per server from the live registries. */
-    private BlockTable table() {
+    BlockTable table() {
         if (blocks == null) blocks = KnowledgeDump.blockTable(hub.server());
         return blocks;
     }

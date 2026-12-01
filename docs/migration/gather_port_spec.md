@@ -204,3 +204,38 @@ Label-only mentions to update (no logic): `dashboard*.py`, `run_digest.py`, `run
 6. Keep the Python staircase (`Digger`) or rely on the navigator editing through stone? It exists because planning 30+ blocks of stone hit the node cap and for the escape climb. Recommend keep a ~150-line `Staircase` for deep targets and escape, revisit after the iron battery with the Java planner (no fallback copy of the old one).
 7. Approve the base additions in section 4 (items 1-5) as one change before gather starts? Recommend yes: `breakBlock(Cell, tool)`, `furnace`, `eat(item)`, `fight/useEntity` (with combat), `entities()` in base, `vitals()`, `Inventory.uses`, `WorldScan`. Without them gather cannot start work.
 8. `run-build.py supply_contents` calls the Python planner to price a kit. Recommend: expose the Java planner as a read-only bridge op `gather_plan {want, inventory}` returning the plan JSON (same shape as the golden), and the lab script uses that; do not keep `gather_plan.py` for it.
+
+## 10. As ported (branch `t3/gather-java-unit`)
+
+Answers taken: Q1 split by quantity (`WantSplitter`, shares of at least 32; idle bodies mine raw inputs for an owner and
+deliver them to the chest), Q2 hook only (`TreeFelling`; `SINGLE_LOG` until building publishes a felling task, so logs
+are mined one by one), Q3 yes (`WorldScan` in base, `LiveSections` palette check in the mod), Q4 full planner,
+Q5 strip mining dropped, Q6 staircase NOT ported (see below), Q7 base additions landed in commit 74f55ff,
+Q8 not done (no `gather_plan` bridge op yet).
+
+Ported and golden-checked (`golden/gather/`, see `mcb-core/golden/README.md`): the planner (`CostModel` = `_Model`,
+`PlanExpansion` = `_Expander`, `PlanGraph`/`Scheduler` = `_schedule`, tool ceilings, starter tools, kit, group targets,
+food, fuel, margins: B14-B20), `Candidates` (B1-B4), `ToolPolicy` (B12 lowest sufficient tool, harvest rank),
+`hunt_weapon`/tactic. Planner class names differ from section 5 (`Steps` -> `GatherStep`, `KnowledgePack` -> base
+`GamePack` with drops, mobs, sources, transforms and tags).
+
+Executor, tested with `ScriptedBody` (`GatherJobTest`): `MineBlocks` (claims cell + soft patch + tree zone, one scan
+then `Batch` for neighbours from the same stand, B6 no-stance skip of cells within 6, lowest tool at each break,
+`target_changed` when the block went while walking), `CollectDrops` (B11; the spawn wait ends once a drop has been seen),
+`CraftItems`, `FurnaceBatch` (furnace zone claim, declared `furnace_cooking` wait, other work meanwhile),
+`TransformBlocks`, `HuntAnimals` (fight floor 6, shear only adult shearable animals), `GatherStation`, `Delivery`
+(deposits only the wanted items, through supply), hunger (B26: eat best nutrition at food <= 14; at <= 10 with none
+held, plan 16 food points once), `Explore` rings when nothing is in view (`explore_cap`, 0 = stay at home).
+
+Differs from Python:
+- No failure limits (`max_failures`, `max_tasks`): a failed step re-plans; a worker leaves only through `StallWatch`
+  (5 s / 30 s), and its claims are released.
+- No `Staircase`/`Digger`, no `_escape`, no `MAX_DIGS` dig-down: walks go through the navigator, which edits through
+  stone. Revisit after the iron battery (B9/B10 dropped for now).
+- Smelting does not run `idle_work`; with several bodies the others keep working, and the smelter takes its next step.
+- Re-planning happens after each task from the live inventory and live world; no `GatherState`, no sightings archive.
+- Delivery replaces the storage pass: the worker deposits wanted items into the delivery chest (found within 24 of
+  home, else placed from a held chest, else a chest is added to its wants).
+
+Not done: sim scenarios G1-G10 (the simulator lacks item drops by tier, furnaces, durability, mobs and food),
+building's felling task, the `gather_plan` bridge op (Q8), switching the Python callers (section 8), live checks.

@@ -1,0 +1,325 @@
+package com.vulpine.mcb.core.gather;
+
+import com.vulpine.mcb.core.body.Inventory;
+import com.vulpine.mcb.core.body.Body.ContainerOp;
+import com.vulpine.mcb.core.body.FurnaceOrder;
+import com.vulpine.mcb.core.body.FurnaceState;
+import com.vulpine.mcb.core.body.FurnaceState.Slot;
+import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.body.ScriptedBody;
+import com.vulpine.mcb.core.body.Vitals;
+import com.vulpine.mcb.core.item.GamePack;
+import com.vulpine.mcb.core.job.JobHub;
+import com.vulpine.mcb.core.job.JobRequest;
+import com.vulpine.mcb.core.reach.ReachFixtures;
+import com.vulpine.mcb.core.world.Box;
+import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.MemoryWorld;
+import com.vulpine.mcb.core.world.WorldChanges;
+import com.vulpine.mcb.core.world.WorldFeed;
+import com.vulpine.mcb.core.world.WorldScan;
+import com.vulpine.mcb.core.world.WorldView;
+import com.vulpine.mcb.core.world.BlockState;
+import com.vulpine.mcb.core.world.Drop;
+import com.vulpine.mcb.core.world.DropView;
+import com.vulpine.mcb.core.world.Entity;
+import com.vulpine.mcb.core.world.EntityView;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class GatherJobTest {
+    static final String LOG = "minecraft:oak_log";
+    static final Cell TARGET = new Cell(2, 64, 0);
+    final MemoryWorld world = new MemoryWorld().set(TARGET, LOG);
+    final JobHub hub = new JobHub();
+    final ScriptedBody body = new ScriptedBody("bot");
+    final List<Cell> loaded = new ArrayList<>(List.of(TARGET));
+    final List<Entity> living = new ArrayList<>();
+    final List<Drop> drops = new ArrayList<>();
+
+    void start(Map<String, Object> payload, TreeFelling felling) {
+        hub.register(GatherJob.KIND, GatherJob.factory(GamePack.vanilla(), ReachFixtures::world, felling));
+        hub.start(new JobRequest("g", "gather", payload), new WorldFeed() {
+            @Override public WorldView world() { return world; }
+            @Override public EntityView entities() { return (x, y, z, radius) -> List.copyOf(living); }
+            @Override public DropView drops() { return (x, y, z, radius) -> List.copyOf(GatherJobTest.this.drops); }
+            @Override public Watch watch(Box box, WorldChanges changes) { return () -> {}; }
+            @Override public WorldScan scan() {
+                return query -> loaded.stream().filter(query.area()::contains).map(cell ->
+                    new WorldScan.Found(cell, BlockState.name(world.state(cell))))
+                    .filter(found -> query.blocks().contains(found.block())).limit(query.limit()).toList();
+            }
+        }, List.of(body));
+    }
+
+    @Test
+    void usesTreeTaskAndFinishesWithRealInventory() {
+        var calls = new java.util.ArrayList<Cell>();
+        start(Map.of("want", Map.of(LOG, 1)), (b, root) -> {
+            calls.add(root);
+            return new com.vulpine.mcb.core.job.Task() {
+                @Override public Status tick(long tick) {
+                    body.inventory(new Inventory(Map.of(LOG, 4), 35));
+                    world.set(root, "minecraft:air");
+                    return Status.DONE;
+                }
+                @Override public String reason() { return ""; }
+                @Override public void cancel() {}
+            };
+        });
+        for (long tick = 1; tick < 6; tick++) hub.tick(tick);
+        assertEquals(List.of(TARGET), calls);
+        assertEquals(Map.of(LOG, 4), state().get("have"));
+        assertEquals("done", state().get("stop"));
+        assertEquals(0, hub.claims().size());
+    }
+
+    @Test
+    void inventoryCraftsAndCancelsASecondJob() {
+        body.inventory(new Inventory(Map.of(LOG, 1), 35));
+        start(Map.of("want", Map.of("oak_planks", 4)), TreeFelling.SINGLE_LOG);
+        hub.tick(1);
+        assertEquals("craft", body.calls().getLast().op());
+        assertEquals("minecraft:oak_planks", body.calls().getLast().args().getFirst());
+        assertTrue(hub.cancel("g", "operator"));
+        assertFalse(body.busy());
+        assertEquals("cancelled", state().get("stop"));
+    }
+
+    @Test
+    void unavailableWantEndsWithReason() {
+        start(Map.of("want", Map.of("unknown_thing", 1)), TreeFelling.SINGLE_LOG);
+        hub.tick(1);
+        assertEquals("missing", state().get("stop"));
+        assertEquals(List.of(Map.of("item", "minecraft:unknown_thing", "reason", "unknown item")), state().get("missing"));
+    }
+
+    @Test
+    void minesWithLowestHeldToolThenWalksOntoDrop() {
+        String cobble = "minecraft:cobblestone";
+        String wooden = "minecraft:wooden_pickaxe", iron = "minecraft:iron_pickaxe";
+        world.set(TARGET, "minecraft:stone");
+        body.inventory(new Inventory(Map.of(wooden, 1, iron, 1), 34));
+        start(Map.of("want", Map.of(cobble, 1)), TreeFelling.SINGLE_LOG);
+        hub.tick(1);
+        assertEquals(Goal.reachToBreak(TARGET), call("goTo").args().getFirst());
+        body.last().done("");
+        hub.tick(2);
+        assertEquals(List.of(TARGET, wooden), call("breakBlock").args());
+        world.set(TARGET, "minecraft:air");
+        drops.add(new Drop("cobble", cobble, 1, TARGET.x() + 0.5, 64, 0.5));
+        body.last().done("");
+        hub.tick(3);
+        hub.tick(4);
+        assertEquals(Goal.near(TARGET, 0.6), call("goTo").args().getFirst());
+        body.inventory(new Inventory(Map.of(wooden, 1, iron, 1, cobble, 1), 33));
+        drops.clear();
+        body.last().done("");
+        for (long tick = 5; tick <= 8; tick++) hub.tick(tick);
+        assertEquals("done", state().get("stop"));
+        assertEquals(1, metrics().get("picked"));
+        assertEquals(1, metrics().get("mined"));
+    }
+
+    @Test
+    void targetTakenDuringWalkIsNeverBroken() {
+        start(Map.of("want", Map.of(LOG, 1), "explore_cap", 0), TreeFelling.SINGLE_LOG);
+        hub.tick(1);
+        call("goTo");
+        world.set(TARGET, "minecraft:air");
+        body.last().done("");
+        for (long tick = 2; tick <= 7; tick++) hub.tick(tick);
+        assertEquals(1, body.calls().size());
+        assertEquals("missing", state().get("stop"));
+        assertEquals(0, hub.claims().size());
+    }
+
+    @Test
+    void eatsMostNutritiousFoodThenHunts() {
+        String beef = "minecraft:beef", steak = "minecraft:cooked_beef";
+        body.vitals(new Vitals(20, 20, 14, 0));
+        body.inventory(new Inventory(Map.of("minecraft:apple", 1, steak, 1), 34));
+        living.add(new Entity("cow", "minecraft:cow", 2, 64, 0.5, 1, 1, null, false, false));
+        start(Map.of("want", Map.of(beef, 1)), TreeFelling.SINGLE_LOG);
+        hub.tick(1);
+        assertEquals(List.of(steak), call("eat").args());
+        body.inventory(new Inventory(Map.of("minecraft:apple", 1), 35));
+        body.vitals(Vitals.FULL);
+        body.last().done("");
+        hub.tick(2);
+        var fight = (com.vulpine.mcb.core.body.FightOrder) call("fight").args().getFirst();
+        assertEquals("cow", fight.entity());
+        assertEquals(6, fight.floor());
+        body.inventory(new Inventory(Map.of("minecraft:apple", 1, beef, 2), 34));
+        living.clear();
+        body.last().done("");
+        for (long tick = 3; tick < 8; tick++) hub.tick(tick);
+        assertEquals("done", state().get("stop"));
+        assertEquals(1, metrics().get("killed"));
+    }
+
+    @Test
+    void shearsOnlyReadyAdults() {
+        String shears = "minecraft:shears", wool = "minecraft:white_wool";
+        body.inventory(new Inventory(Map.of(shears, 1), 35));
+        living.add(new Entity("baby", "minecraft:sheep", 1, 64, 0.5, 1, 1, null, false, false,
+            Set.of(Entity.BABY, Entity.SHEARABLE)));
+        living.add(new Entity("bare", "minecraft:sheep", 1, 64, 0.5, 1, 1, null, false, false));
+        living.add(new Entity("adult", "minecraft:sheep", 2, 64, 0.5, 1, 1, null, false, false,
+            Set.of(Entity.SHEARABLE)));
+        start(Map.of("want", Map.of(wool, 1)), TreeFelling.SINGLE_LOG);
+        hub.tick(1);
+        assertEquals(List.of("adult", shears), call("useEntity").args());
+        assertTrue(hub.claims().ofKind("zone", 1).keySet().stream().anyMatch(k -> k.value().equals("mob:adult")));
+        body.inventory(new Inventory(Map.of(shears, 1, wool, 2), 34));
+        body.last().done("");
+        for (long tick = 2; tick < 7; tick++) hub.tick(tick);
+        assertEquals("done", state().get("stop"));
+    }
+
+    @Test
+    void furnaceHasClaimAndDeclaredWaitUntilOutput() {
+        String furnace = "minecraft:furnace", raw = "minecraft:raw_iron", fuel = "minecraft:coal", iron = "minecraft:iron_ingot";
+        floor();
+        body.inventory(new Inventory(Map.of(furnace, 1, raw, 1, fuel, 1), 33));
+        start(Map.of("want", Map.of(iron, 1)), TreeFelling.SINGLE_LOG);
+        hub.tick(1);
+        var spot = ((Goal.Reach) call("goTo").args().getFirst()).target();
+        body.last().done("");
+        hub.tick(2);
+        call("placeBlock");
+        world.set(spot, furnace);
+        body.inventory(new Inventory(Map.of(raw, 1, fuel, 1), 34));
+        body.last().done("");
+        hub.tick(3);
+        assertEquals(Goal.reachToUse(spot), call("goTo").args().getFirst());
+        body.last().done("");
+        hub.tick(4);
+        assertFurnace(FurnaceOrder.peek(), new FurnaceState(Slot.EMPTY, Slot.EMPTY, Slot.EMPTY, false, 0));
+        hub.tick(5);
+        body.inventory(new Inventory(Map.of(raw, 1), 35));
+        assertFurnace(FurnaceOrder.fuel(fuel, 1), new FurnaceState(Slot.EMPTY, Slot.of(fuel, 1), Slot.EMPTY, false, 0));
+        hub.tick(6);
+        body.inventory(Inventory.empty(36));
+        assertFurnace(FurnaceOrder.load(raw, 1), new FurnaceState(Slot.of(raw, 1), Slot.EMPTY, Slot.EMPTY, true, 0));
+        hub.tick(7);
+        hub.tick(106);
+        assertEquals("furnace_cooking", metrics().get("state"));
+        assertEquals("smelting", state().get("phase"));
+        assertTrue(hub.claims().ofKind("zone", 106).keySet().stream().anyMatch(k -> k.value().startsWith("furnace:")));
+        hub.tick(207);
+        call("goTo");
+        body.last().done("");
+        hub.tick(208);
+        body.inventory(new Inventory(Map.of(iron, 1), 35));
+        assertFurnace(FurnaceOrder.take(), new FurnaceState(Slot.EMPTY, Slot.EMPTY, Slot.EMPTY, true, 0));
+        hub.tick(209);
+        assertEquals("done", state().get("stop"));
+        assertEquals(1, metrics().get("smelted"));
+        assertEquals(0, hub.claims().size());
+    }
+
+    @Test
+    void deliversExactRequestedToolAndRetainsTheOtherItems() {
+        String axe = "minecraft:stone_axe";
+        Cell chest = new Cell(1, 64, 1);
+        world.set(chest, "minecraft:chest");
+        body.inventory(new Inventory(Map.of(axe, 2, LOG, 5), 33));
+        start(Map.of("want", Map.of(axe, 1), "deliver", Map.of("container", List.of(1, 64, 1)), "keep", List.of(LOG)),
+            TreeFelling.SINGLE_LOG);
+        hub.tick(1);
+        assertEquals(Goal.reachToUse(chest), call("goTo").args().getFirst());
+        body.last().done("");
+        hub.tick(2);
+        assertEquals(List.of(chest, ContainerOp.PEEK, Map.of()), call("container").args());
+        body.last().done("", Map.of());
+        hub.tick(3);
+        assertEquals(List.of(chest, ContainerOp.DEPOSIT, Map.of(axe, 1)), call("container").args());
+        body.inventory(new Inventory(Map.of(axe, 1, LOG, 5), 34));
+        body.last().done("", Map.of(axe, 1));
+        hub.tick(4);
+        assertEquals("done", state().get("stop"));
+        assertEquals(Map.of(axe, 2), state().get("have"));
+    }
+
+    @Test
+    void stripsAStoredLogInAClaimedSpot() {
+        String axe = "minecraft:stone_axe", stripped = "minecraft:stripped_oak_log";
+        floor();
+        body.inventory(new Inventory(Map.of(axe, 1, LOG, 1), 34));
+        start(Map.of("want", Map.of(stripped, 1)), TreeFelling.SINGLE_LOG);
+        hub.tick(1);
+        Cell spot = ((Goal.Reach) call("goTo").args().getFirst()).target();
+        body.last().done("");
+        hub.tick(2);
+        assertEquals(List.of(spot, LOG), call("placeBlock").args());
+        body.inventory(new Inventory(Map.of(axe, 1), 35));
+        world.set(spot, LOG);
+        body.last().done("");
+        hub.tick(3);
+        assertEquals(List.of(spot, axe), call("useBlock").args());
+        world.set(spot, stripped);
+        body.last().done("");
+        hub.tick(4);
+        call("breakBlock");
+        world.set(spot, "minecraft:air");
+        body.inventory(new Inventory(Map.of(axe, 1, stripped, 1), 34));
+        body.last().done("");
+        for (long tick = 5; tick < 8; tick++) hub.tick(tick);
+        assertEquals("done", state().get("stop"));
+    }
+
+    @Test
+    void noSourcesExploresWhenAllowed() {
+        world.set(TARGET, "minecraft:air");
+        start(Map.of("want", Map.of(LOG, 1), "explore_cap", 8), TreeFelling.SINGLE_LOG);
+        hub.tick(1);
+        hub.tick(2);
+        assertEquals(new Cell(8, 64, 0), ((Goal.Near) call("goTo").args().getFirst()).centre());
+        world.set(TARGET, LOG);
+        body.last().done("");
+        hub.tick(3);
+        assertEquals(Goal.reachToBreak(TARGET), call("goTo").args().getFirst());
+    }
+
+    @Test
+    void stalledBodyLosesItsClaims() {
+        start(Map.of("want", Map.of(LOG, 1)), TreeFelling.SINGLE_LOG);
+        hub.tick(1);
+        call("goTo");
+        hub.tick(602);
+        assertEquals("stalled", state().get("stop"));
+        assertEquals(0, hub.claims().size());
+        assertFalse(body.busy());
+    }
+
+    private void floor() {
+        for (int x = -3; x <= 3; x++) for (int z = -3; z <= 3; z++) world.set(new Cell(x, 63, z), "minecraft:stone");
+    }
+
+    private void assertFurnace(FurnaceOrder expected, FurnaceState after) {
+        assertEquals(expected, call("furnace").args().get(1));
+        body.last().done("", after);
+    }
+
+    private ScriptedBody.Call call(String op) {
+        var call = body.calls().getLast();
+        assertEquals(op, call.op());
+        return call;
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> metrics() {
+        return ((Map<String, Map<String, Object>>) state().get("bodies")).get(body.id());
+    }
+
+    @SuppressWarnings("unchecked")
+    Map<String, Object> state() {
+        return (Map<String, Object>) hub.snapshot("g").orElseThrow().get("state");
+    }
+}
