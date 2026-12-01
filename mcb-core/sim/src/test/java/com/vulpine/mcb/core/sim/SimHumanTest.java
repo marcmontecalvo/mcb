@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.Players;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -38,6 +39,32 @@ class SimHumanTest {
         assertEquals("p", sim.occupant(c(12, 1, 9)).orElseThrow());
         assertTrue(sim.occupant(c(9, 1, 9)).isEmpty());
         assertEquals(List.of("1 place 3,1,3 done", "1 swap 3,1,3 done", "2 break 3,1,3 done", "3 move 12,1,9 done"), p.log());
+    }
+
+    @Test
+    void aPersonLogsOutFliesAndGoesToOtherDimensions() {
+        Simulation sim = T.flat();
+        SimHuman p = SimHuman.scripted("Pia", c(9, 1, 9));
+        p.at(1).logout().at(2).hoverAt(c(9, 5, 9)).at(3).enter("minecraft:the_nether", c(1, 1, 1));
+        sim.addHuman(p);
+        sim.addBody("bot", c(0, 1, 0));
+        var players = sim.players();
+        assertEquals(new Players.Player("Pia", SimHuman.OVERWORLD, 9.5, 1, 9.5, true), players.find("pia").orElseThrow());
+        assertEquals(p.feet(), players.find("pia").orElseThrow().cell());
+        sim.step();
+        assertTrue(players.find("pia").isEmpty());
+        assertTrue(sim.occupant(c(9, 1, 9)).isEmpty());
+        assertEquals(1, sim.entitiesNear("", 0, 1, 0, 100).size(), "only the bot is left");
+        sim.step();
+        assertFalse(players.find("pia").orElseThrow().onGround());
+        assertEquals("Pia", sim.occupant(c(9, 5, 9)).orElseThrow());
+        sim.step();
+        assertEquals("minecraft:the_nether", players.find("pia").orElseThrow().dimension());
+        assertTrue(sim.occupant(c(1, 1, 1)).isEmpty());
+        assertEquals("bot", players.find("bot").orElseThrow().name());
+        assertEquals(.5, players.body("bot").orElseThrow().x());
+        assertTrue(players.body("Pia").isEmpty());
+        assertEquals(List.of("1 logout 9,1,9 done", "2 move 9,5,9 done", "3 move 1,1,1 done"), p.log());
     }
 
     @Test

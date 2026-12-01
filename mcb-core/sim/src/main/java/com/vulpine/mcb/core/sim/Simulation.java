@@ -11,6 +11,7 @@ import com.vulpine.mcb.core.reach.ReachWorld;
 import com.vulpine.mcb.core.sim.physics.PhysicsWorld;
 import com.vulpine.mcb.core.sim.physics.PlayerPhysics;
 import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.Players;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
@@ -132,6 +133,24 @@ public final class Simulation {
 
     public List<SimHuman> humans() { return List.copyOf(humans); }
 
+    /** The people and bodies as the jobs of a server find them; a person stands in the middle of their cell. */
+    public Players players() {
+        return new Players() {
+            @Override
+            public Optional<Player> find(String name) {
+                return humans.stream().filter(h -> h.id().equalsIgnoreCase(name)).findFirst().flatMap(h -> h.dimension()
+                    .map(d -> new Player(h.id(), d, h.feet().x() + .5, h.feet().y(), h.feet().z() + .5, h.onGround())))
+                    .or(() -> body(name));
+            }
+
+            @Override
+            public Optional<Player> body(String id) {
+                return Optional.ofNullable(bodies.get(id)).map(SimBody::pose)
+                    .map(p -> new Player(id, SimHuman.OVERWORLD, p.x(), p.y(), p.z(), p.onGround()));
+            }
+        };
+    }
+
     public SimAnimal addAnimal(String id, String type, Cell feet, long seed) {
         requireNewId(id);
         var animal = new SimAnimal(id, type, feet, seed);
@@ -161,7 +180,7 @@ public final class Simulation {
     /** Id of the body or person whose bounding box intersects the cell. */
     public Optional<String> occupant(Cell c) {
         for (SimBody b : bodies.values()) if (b.holds(c)) return Optional.of(b.id());
-        for (SimHuman h : humans) if (holds(h, c)) return Optional.of(h.id());
+        for (SimHuman h : humans) if (h.here() && holds(h, c)) return Optional.of(h.id());
         for (SimAnimal a : animals.values()) if (a.feet().equals(c) || a.feet().offset(0, 1, 0).equals(c)) return Optional.of(a.id());
         return Optional.empty();
     }
@@ -174,6 +193,7 @@ public final class Simulation {
             out.add(player(body.id(), body.id(), p.x(), p.y(), p.z()));
         }
         for (SimHuman human : humans) {
+            if (!human.here()) continue;
             Cell c = human.feet();
             out.add(player(human.id(), null, c.x() + .5, c.y(), c.z() + .5));
         }
@@ -211,7 +231,7 @@ public final class Simulation {
         for (int i = 0; i < players.size(); i++) {
             BodyTravel movement = players.get(i).travel();
             for (int j = i + 1; j < players.size(); j++) movement.pushApart(players.get(j).travel());
-            for (SimHuman human : humans) movement.pushedBy(human.feet());
+            for (SimHuman human : humans) if (human.here()) movement.pushedBy(human.feet());
         }
     }
 

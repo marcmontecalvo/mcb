@@ -17,7 +17,7 @@ import java.util.TreeMap;
  * around it. Scripted ({@link #scripted} then {@code at(tick).place(...)...}) or seeded random
  * ({@link #helpful} places correct template states, {@link #clumsy} wrong ones).
  * Moves are instant (teleports, also onto a cell a body holds: people do not care); a person
- * never walks a path.
+ * never walks a path. People can log out and go to other dimensions; they are in nobody's way there.
  */
 public final class SimHuman {
     /** What a person can replace by placing a block, like a body's placement (plus nothing else). */
@@ -25,16 +25,22 @@ public final class SimHuman {
         "minecraft:water", "minecraft:short_grass", "minecraft:tall_grass", "minecraft:fern", "minecraft:dead_bush",
         "minecraft:vine");
 
-    private sealed interface Step permits Place, Break, Swap, Move, Take, Put {}
+    public static final String OVERWORLD = "minecraft:overworld";
+
+    private sealed interface Step permits Place, Break, Swap, Move, Leave, Take, Put {}
     private record Place(Cell cell, String state) implements Step {}
     private record Break(Cell cell) implements Step {}
     private record Swap(Cell cell, String state) implements Step {}
-    private record Move(Cell feet) implements Step {}
+    private record Move(Cell feet, boolean onGround, String dimension) implements Step {}
+    private record Leave() implements Step {}
     private record Take(Cell cell, Map<String, Integer> items) implements Step {}
     private record Put(Cell cell, Map<String, Integer> items) implements Step {}
 
     private final String id;
     private Cell feet;
+    private boolean onGround = true;
+    /** Null while logged out. */
+    private String dimension = OVERWORLD;
     private final TreeMap<Long, List<Step>> script = new TreeMap<>();
     private final List<String> log = new ArrayList<>();
     private long cursor = -1;
@@ -98,7 +104,16 @@ public final class SimHuman {
     public SimHuman swap(Cell c, String state) { return add(new Swap(c, BlockState.canonical(state))); }
 
     /** Stands at {@code feet} from now on (in the way of bodies). */
-    public SimHuman moveTo(Cell feet) { return add(new Move(feet)); }
+    public SimHuman moveTo(Cell feet) { return add(new Move(feet, true, OVERWORLD)); }
+
+    /** Is in the air at {@code feet} from now on: jumping or flying. */
+    public SimHuman hoverAt(Cell feet) { return add(new Move(feet, false, OVERWORLD)); }
+
+    /** Stands at {@code feet} of another dimension from now on, out of everyone's way. */
+    public SimHuman enter(String dimension, Cell feet) { return add(new Move(feet, true, dimension)); }
+
+    /** Logs out, until the next move. */
+    public SimHuman logout() { return add(new Leave()); }
 
     /** Takes up to these counts out of the container at {@code c}. */
     public SimHuman take(Cell c, Map<String, Integer> items) { return add(new Take(c, new TreeMap<>(items))); }
@@ -109,6 +124,14 @@ public final class SimHuman {
     public String id() { return id; }
 
     public Cell feet() { return feet; }
+
+    public boolean onGround() { return onGround; }
+
+    /** The dimension they are in; empty while logged out. */
+    public Optional<String> dimension() { return Optional.ofNullable(dimension); }
+
+    /** In the simulated world, and in the way there. */
+    boolean here() { return OVERWORLD.equals(dimension); }
 
     /** One line per step done or skipped: {@code "<tick> <op> <cell> <outcome>"}. */
     public List<String> log() { return Collections.unmodifiableList(log); }
@@ -155,7 +178,13 @@ public final class SimHuman {
             }
             case Move m -> {
                 feet = m.feet();
+                onGround = m.onGround();
+                dimension = m.dimension();
                 log(tick, "move", m.feet(), "done");
+            }
+            case Leave ignored -> {
+                dimension = null;
+                log(tick, "logout", feet, "done");
             }
             case Take t -> {
                 Optional<SimInventory> chest = world.container(t.cell());

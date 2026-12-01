@@ -1,0 +1,79 @@
+package com.vulpine.mcb.core.companion;
+
+import static com.vulpine.mcb.core.companion.Scene.cell;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.vulpine.mcb.core.sim.SimBody;
+import com.vulpine.mcb.core.world.Box;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+
+/** Going to places and to people, on the real navigator and motors. */
+class GotoSimTest {
+    private final Scene scene = new Scene(cell(5, 64, 0));
+
+    private Scene to(int x, int y, int z) {
+        return scene.go(Map.of("pos", List.of(x, y, z)));
+    }
+
+    private void ends(String status, int withinTicks) {
+        for (int i = 0; i < withinTicks && scene.status().equals("RUNNING"); i++) scene.ticks(1);
+        assertEquals(status, scene.status(), scene::toString);
+        for (SimBody body : scene.sim.bodies()) assertFalse(body.busy());
+    }
+
+    @Test
+    void toAPlace() {
+        SimBody bot = scene.bot("bot", 0, 0);
+        to(60, 64, 3);
+        ends("DONE", 400);
+        assertTrue(bot.pose().distanceTo(cell(60, 64, 3)) <= 3, scene::toString);
+        assertEquals("arrived", scene.state().get("stage"));
+    }
+
+    @Test
+    void toAPlaceItStandsAt() {
+        scene.bot("bot", 0, 0);
+        to(1, 64, 0);
+        ends("DONE", 5);
+    }
+
+    @Test
+    void severalToOnePlace() {
+        for (int i = 0; i < 4; i++) scene.bot("bot" + i, -i, 0);
+        to(40, 64, 0);
+        ends("DONE", 400);
+        assertEquals(4, scene.state().get("done"));
+    }
+
+    @Test
+    void toAPlaceNobodyCanReach() {
+        scene.world.fill(Box.of(cell(28, 64, -2), cell(32, 68, 2)), "minecraft:bedrock");
+        scene.bot("bot", 0, 0);
+        scene.go(Map.of("pos", List.of(30, 66, 0)));
+        ends("FAILED", 2400);
+        assertEquals("ended", scene.state().get("stage"));
+        assertEquals("unreachable", scene.state().get("reason"), scene::toString);
+    }
+
+    @Test
+    void toSomeoneOnTheMove() {
+        SimBody bot = scene.bot("bot", 0, 0);
+        scene.walk(10, cell(40, 64, 0), cell(20, 64, 8));
+        scene.go(Map.of("player", "steve"));
+        ends("DONE", 600);
+        assertTrue(scene.gap(bot) <= 4, scene::toString);
+    }
+
+    @Test
+    void stoppedOnTheWay() {
+        SimBody bot = scene.bot("bot", 0, 0);
+        to(60, 64, 3).ticks(40);
+        scene.sim.hub().stop("bot", "stop");
+        assertEquals("CANCELLED", scene.status());
+        assertFalse(bot.busy());
+    }
+}
