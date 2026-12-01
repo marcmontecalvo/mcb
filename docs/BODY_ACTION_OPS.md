@@ -428,6 +428,14 @@ without a failure. It ends FAILED with `step_failed` or `no_workers`. With `hold
 cancelled. A job body walks with the Java navigator (`Walks`, see `goto`) under `WalkRules.OPEN`: every
 ability is on, so it digs, places and climbs to its target.
 
+### Kind `gather`
+`{want:{item|"#tag":count}, home?:[x,y,z], explore_cap?:0..64, vision_radius?:1..64, deliver?:{container:[x,y,z]|null},
+keep?:[items], starter_tools?:bool, spare_pickaxes?, carry_logs?}`. Plans with the Java gather planner and runs the
+plan with every joined body (mine, collect drops, craft, smelt, transform, hunt with `fight`, shear with
+`use_entity`, eat, deliver to a chest). Walks under the job's rules (delivery chest and stations protected, no fall
+damage). Ends `done`, `missing` (state `missing:[{item, reason}]`), `stalled` or `cancelled`. Payload, snapshot,
+events and claims: `mcb-core/gather/API.md`. No live check yet.
+
 **Job walks.** A job walks its bodies with `Body.goTo(Goal, WalkRules)` (mcb-core `base`). `WalkRules` is
 the same five additions as the goto op's `policy` (`protectedCells`, `costlyCells`, `keepShut`, `reserved`,
 `noFallDamage`), and `goTo(goal)` is `WalkRules.OPEN`. Abilities are never switched per task. A build job

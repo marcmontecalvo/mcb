@@ -1,0 +1,78 @@
+package com.vulpine.mcb.core.body;
+
+import java.util.Objects;
+
+/**
+ * One fight a body is asked to run until its target is dead, it must break off, or the time is up.
+ *
+ * @param entity uuid of the one thing to fight, or null for every hostile within {@code radius}
+ * @param weapon item id to fight with, or null for the body's own choice
+ * @param radius how far away a target may be
+ * @param floor health at or below which the body breaks off
+ * @param maxTicks when it gives up
+ */
+public record FightOrder(String entity, String weapon, Tactic tactic, int radius, int floor, int maxTicks) {
+    public static final int DEFAULT_RADIUS = 12;
+    public static final int DEFAULT_FLOOR = 6;
+    public static final int DEFAULT_MAX_TICKS = 600;
+
+    /** How the body moves and strikes; the mod's fight styles. */
+    public enum Style {
+        MELEE, POKE, LANCE, HIT_AND_BACK, SNIPE, THROW, HUNT
+    }
+
+    /**
+     * @param crit strike on the way down from a jump
+     * @param sweep let a sword hit what stands beside the target
+     * @param keepMin nearest the body lets the target come; with {@code keepMax} 0 for no stand-off
+     * @param keepMax farthest it lets the target get
+     * @param melee item id swung when the target comes too near for the weapon, or null
+     * @param noGaze never look the target in the eyes
+     */
+    public record Tactic(Style style, boolean crit, boolean sweep, double keepMin, double keepMax, String melee, boolean noGaze) {
+        /** Walk up and swing, with critical hits. */
+        public static final Tactic MELEE = new Tactic(Style.MELEE, true, true, 0, 0, null, false);
+        /** Charge with a spear held out. */
+        public static final Tactic LANCE = new Tactic(Style.LANCE, false, true, 0, 0, null, false);
+
+        public Tactic {
+            Objects.requireNonNull(style, "style");
+            if (keepMin < 0 || keepMax < keepMin) throw new IllegalArgumentException("a stand-off needs 0 <= near <= far: " + keepMin + ", " + keepMax);
+        }
+
+        /** Shoot at the target from between {@code near} and {@code far} blocks, following what runs. */
+        public static Tactic snipe(double near, double far) {
+            return new Tactic(Style.SNIPE, false, true, near, far, null, false);
+        }
+
+        /** Run after an animal and swing at it alone. */
+        public static Tactic hunt(boolean crit) {
+            return new Tactic(Style.HUNT, crit, false, 0, 0, null, false);
+        }
+
+        /** Whether it keeps its distance. */
+        public boolean standsOff() {
+            return keepMax > 0;
+        }
+    }
+
+    public FightOrder {
+        Objects.requireNonNull(tactic, "tactic");
+        if (radius <= 0 || floor < 0 || maxTicks <= 0) {
+            throw new IllegalArgumentException("a fight needs a radius, a floor and a time: " + radius + ", " + floor + ", " + maxTicks);
+        }
+    }
+
+    /** One target, everything else as the body usually fights. */
+    public static FightOrder target(String entity, String weapon, Tactic tactic) {
+        return new FightOrder(Objects.requireNonNull(entity, "entity"), weapon, tactic, DEFAULT_RADIUS, DEFAULT_FLOOR, DEFAULT_MAX_TICKS);
+    }
+
+    public FightOrder radius(int blocks) {
+        return new FightOrder(entity, weapon, tactic, blocks, floor, maxTicks);
+    }
+
+    public FightOrder floor(int health) {
+        return new FightOrder(entity, weapon, tactic, radius, health, maxTicks);
+    }
+}

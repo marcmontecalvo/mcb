@@ -1,0 +1,124 @@
+package com.vulpine.mcb.core.gather;
+
+import com.vulpine.mcb.core.gather.StepChooser.Block;
+import com.vulpine.mcb.core.gather.StepChooser.Choice;
+import com.vulpine.mcb.core.gather.StepChooser.Why;
+import com.vulpine.mcb.core.world.Cell;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.function.Supplier;
+
+/** One body's trips to the job's chest: what it owes there, what it puts away and what it takes of the help. */
+final class Deliveries {
+    static final String CHEST = "minecraft:chest";
+    private static final String DELIVER = "deliver", ROOM = "make_room", HELP = "fetch_help", PLACE = "station:delivery";
+    private static final Choice NOTHING = new Choice(null, null, null, List.of());
+
+    private final GatherJob job;
+    private final GatherOps ops;
+    private final StepChooser chooser;
+    private final Map<String, Integer> delivered = new LinkedHashMap<>();
+    private Map<String, Integer> wanted = Map.of();
+
+    Deliveries(GatherJob job, GatherOps ops, StepChooser chooser) {
+        this.job = job;
+        this.ops = ops;
+        this.chooser = chooser;
+    }
+
+    void assign(Map<String, Integer> share) {
+        wanted = share;
+        delivered.clear();
+    }
+
+    private boolean helps() { return job.help.helps(ops.body.id()); }
+
+    /** Whether what the body gathers belongs in a chest. */
+    boolean required() { return job.request.deliver() || helps(); }
+
+    /** The share not yet delivered. */
+    Map<String, Integer> remaining() {
+        if (!helps()) return job.wants.shortage(wanted, delivered);
+        var quota = new LinkedHashMap<>(job.help.quotaOf(ops.body.id()));
+        quota.values().removeIf(n -> n <= 0);
+        return quota;
+    }
+
+    /** Puts these items into the chest, or places the one held when there is none. */
+    Choice deliver(Map<String, Integer> items, long tick) {
+        Cell chest = job.chest.current(job.home(), tick);
+        if (chest == null) return placeChest(items.getOrDefault(CHEST, 0), tick);
+        return trip(helps() ? Delivery.Why.BRING_HELP : Delivery.Why.DELIVER, DELIVER, chest, () -> items, tick);
+    }
+
+    /** Puts away what the job has no use for. */
+    Choice makeRoom(Map<String, Integer> open, List<GatherStep> steps, long tick) {
+        Cell chest = job.chest.current(job.home(), tick);
+        if (chest == null) return placeChest(open.getOrDefault(CHEST, 0), tick);
+        var surplus = chooser.surplus(remaining(), steps);
+        return surplus.isEmpty() ? NOTHING : trip(Delivery.Why.MAKE_ROOM, ROOM, chest, () -> surplus, tick);
+    }
+
+    /** Takes what helpers brought of what the plan would gather. */
+    Choice fetchHelp(List<GatherStep> steps, long tick) {
+        Cell chest = job.chest.chosen();
+        if (chest == null || helps()) return NOTHING;
+        var ask = new LinkedHashMap<String, Integer>();
+        for (GatherStep planned : steps) {
+            if (planned instanceof GatherStep.Gather mine && job.help.credit(chest, mine.item()) > 0) {
+                ask.merge(mine.item(), mine.itemCount(), Integer::sum);
+            }
+        }
+        if (ask.isEmpty()) return NOTHING;
+        return trip(Delivery.Why.FETCH_HELP, HELP, chest, () -> {
+            // Another body may have fetched some of it since.
+            var still = new LinkedHashMap<String, Integer>();
+            ask.forEach((item, n) -> still.put(item, Math.min(n, job.help.credit(chest, item))));
+            return still;
+        }, tick);
+    }
+
+    private Choice trip(Delivery.Why why, String key, Cell chest, Supplier<Map<String, Integer>> items, long tick) {
+        Block rest = chooser.resting(null, key, tick);
+        if (rest != null) return new Choice(null, null, null, List.of(rest));
+        return new Choice(new Delivery(ops, job.supply, why, chest, items, job.rules()), key, null, List.of());
+    }
+
+    private Choice placeChest(int owed, long tick) {
+        if (ops.body.inventory().count(CHEST) <= owed) return NOTHING;
+        Block rest = chooser.resting(null, PLACE, tick);
+        if (rest != null) return new Choice(null, null, null, List.of(rest));
+        return new Choice(GatherStation.shared(ops, job.supply, CHEST, () -> Optional.ofNullable(job.chest.chosen()), job.rules()),
+            PLACE, null, List.of());
+    }
+
+    /** Books what a trip moved and gives up a chest that cannot serve; true when anything was moved. */
+    boolean settle(Delivery trip, long tick) {
+        var moved = trip.moved();
+        Cell chest = trip.cell();
+        if (!moved.isEmpty()) book(trip.why(), chest, moved);
+        String reason = trip.reason();
+        if (reason.isEmpty() || trip.deferred()) return !moved.isEmpty();
+        boolean unreachable = !trip.arrived() && !chest.equals(job.request.container());
+        if (trip.why() == Delivery.Why.FETCH_HELP) {
+            if (!reason.equals("inventory_full")) job.help.lost(chest);
+        } else if (unreachable || reason.equals("delivery_container_full") || reason.equals("not_a_container")) {
+            job.chest.refuse(chest, reason, tick);
+        }
+        return !moved.isEmpty();
+    }
+
+    private void book(Delivery.Why why, Cell chest, Map<String, Integer> moved) {
+        switch (why) {
+            case FETCH_HELP -> job.help.fetched(chest, moved);
+            case BRING_HELP -> job.help.delivered(ops.body.id(), chest, moved);
+            case DELIVER -> {
+                moved.forEach((item, n) -> delivered.merge(item, n, Integer::sum));
+                job.delivered(moved);
+            }
+            case MAKE_ROOM -> { }
+        }
+    }
+}

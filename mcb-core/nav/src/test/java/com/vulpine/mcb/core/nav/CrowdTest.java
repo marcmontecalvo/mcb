@@ -9,6 +9,7 @@ import com.vulpine.mcb.body.RoutePlanner.Node;
 import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.job.ClaimTable;
 import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.Entity;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;

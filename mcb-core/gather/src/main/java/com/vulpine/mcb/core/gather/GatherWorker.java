@@ -1,0 +1,335 @@
+package com.vulpine.mcb.core.gather;
+
+import com.vulpine.mcb.core.body.Body;
+import com.vulpine.mcb.core.body.Inventory;
+import com.vulpine.mcb.core.gather.StepChooser.Block;
+import com.vulpine.mcb.core.gather.StepChooser.Why;
+import com.vulpine.mcb.core.item.Recipe.Station;
+import com.vulpine.mcb.core.job.Task;
+import com.vulpine.mcb.core.world.Cell;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+
+/** One body's share of the job: what it does next, until its wants are had or cannot be. */
+final class GatherWorker {
+    private static final String EAT = "eat", EXPLORE = "explore", COLLECT = "collect";
+
+    final GatherOps ops;
+    private final GatherJob job;
+    private final Search search;
+    private final Hunger hunger;
+    private final StepChooser chooser;
+    private final UsefulWork useful = new UsefulWork();
+    private final Deliveries deliveries;
+    private final Map<String, String> lost = new LinkedHashMap<>();
+    private GatherPlanner.Plan plan;
+    private GatherStep step;
+    private Task task;
+    private String taskKey;
+    private boolean feeding;
+    private boolean noChest;
+    private long idleUntil;
+    private boolean idleDeclared;
+    private String idleReason;
+    private boolean settled;
+    private String lastFinished = "";
+    private long sequence;
+    private int failedOps;
+
+    GatherWorker(GatherJob job, Body body) {
+        this.job = job;
+        ops = new GatherOps(body, new StepBoard(job.context.hub().claims(), body.id()));
+        search = new Search(job.home(), job.request.exploreCap());
+        hunger = new Hunger(body, job.pack.items());
+        chooser = new StepChooser(job, ops, search, hunger);
+        deliveries = new Deliveries(job, ops, chooser);
+    }
+
+    Body body() { return ops.body; }
+    boolean settled() { return settled; }
+    Map<String, String> lost() { return lost; }
+
+    void assign(Map<String, Integer> share) {
+        deliveries.assign(share);
+        lost.clear();
+        search.reset();
+        chooser.reset();
+        noChest = false;
+        idleUntil = 0;
+        settled = false;
+    }
+
+    GatherPlanner.Plan planFor(Map<String, Integer> wants, Inventory held) {
+        return job.planner.plan(wants, held, new GatherPlanner.Options(job.stations(), Set.of(), null, 0,
+            job.request.starter(), job.request.kit()));
+    }
+
+    void tick(long tick) {
+        if (settled || ops.stalled != null) return;
+        useful.tick(tick, body().pose().cell(), ops.declaredTicks);
+        if (task != null) {
+            Task.Status status = task.tick(tick);
+            if (status != Task.Status.RUNNING) finish(tick, status);
+            else if (ops.failedOps != failedOps) judge(tick, "operations_fail");
+        }
+        if (ops.stalled != null || task != null) return;
+        if (tick >= idleUntil) decide(tick);
+        else if (idleDeclared) ops.waiting(tick, idleReason);
+        else ops.rest(idleReason);
+    }
+
+    private void decide(long tick) {
+        while (true) {
+            var all = deliveries.remaining();
+            var open = new LinkedHashMap<>(all);
+            open.keySet().removeAll(lost.keySet());
+            var blocks = new ArrayList<Block>();
+            var share = job.wants.share(all, body().inventory().counts());
+            boolean owes = deliveries.required() && !noChest && !share.items().isEmpty();
+            boolean satisfied = open.entrySet().stream().allMatch(e -> share.filled().getOrDefault(e.getKey(), 0) >= e.getValue());
+            var kept = job.furnaces.keptBy(body().id());
+            if (open.isEmpty() && kept.isEmpty() && !owes) {
+                settle();
+                return;
+            }
+            String food = hunger.due(tick);
+            if (food != null) {
+                begin(tick, EAT, hunger.eat(ops, food, tick), null);
+                return;
+            }
+            if (collect(kept, blocks, tick)) return;
+            boolean chestWanted = false;
+            if (owes && (satisfied || body().inventory().freeSlots() == 0)) {
+                if (begin(tick, deliveries.deliver(share.items(), tick), blocks)) return;
+                chestWanted = job.chest.chosen() == null;
+            }
+            if (work(open, chestWanted, kept, blocks, tick)) return;
+            if (pause(kept, blocks, tick)) return;
+            if (chestWanted && satisfied) {
+                noChest = true;
+                all.keySet().forEach(want -> lost.putIfAbsent(want, "no_delivery_chest"));
+            } else if (giveUp(open, tick)) {
+                return;
+            }
+        }
+    }
+
+    /** Starts the next useful thing for these wants, if there is one. */
+    private boolean work(Map<String, Integer> open, boolean chestWanted, List<FurnaceBook.Batch> kept, List<Block> blocks, long tick) {
+        var held = projected(kept);
+        var targets = job.wants.planned(open, held.counts());
+        if (chestWanted) targets.merge(Deliveries.CHEST, 1, Integer::sum);
+        plan = planFor(targets, held);
+        if (feed(held, blocks, tick) || begin(tick, deliveries.fetchHelp(plan.steps(), tick), blocks)) return true;
+        if (begin(tick, chooser.choose(plan.steps(), open, tick), blocks)) return true;
+        boolean full = blocks.stream().anyMatch(b -> b.why() == Why.FULL);
+        return full && begin(tick, deliveries.makeRoom(open, plan.steps(), tick), blocks) || explore(blocks, tick);
+    }
+
+    private boolean feed(Inventory held, List<Block> blocks, long tick) {
+        if (!hunger.needsFood()) return false;
+        var food = job.planner.plan(Map.of(), held,
+            new GatherPlanner.Options(job.stations(), Set.of(), null, Hunger.FOOD_POINTS, false, null));
+        var found = new ArrayList<Block>();
+        if (begin(tick, chooser.choose(food.steps(), Map.of(), tick), found)) {
+            feeding = true;
+            return true;
+        }
+        var passing = found.stream().filter(b -> b.why() == Why.WAIT || b.why() == Why.FAILED).toList();
+        blocks.addAll(passing);
+        if (passing.isEmpty()) hunger.giveUp();
+        return false;
+    }
+
+    private boolean collect(List<FurnaceBook.Batch> kept, List<Block> blocks, long tick) {
+        var ready = job.furnaces.ready(body().id(), tick).orElse(null);
+        if (ready == null) return false;
+        if (StepRules.room(List.of(ready.step.result()), body().inventory(), job.pack.items())) {
+            begin(tick, COLLECT, chooser.collect(ready), ready.step);
+            return true;
+        }
+        blocks.add(new Block(null, COLLECT, Why.FULL, "inventory_full", tick));
+        return false;
+    }
+
+    private boolean explore(List<Block> blocks, long tick) {
+        var keys = blocks.stream().filter(b -> b.why() == Why.MISSING).map(Block::key).toList();
+        Cell point = search.next(keys).orElse(null);
+        if (point == null) return false;
+        begin(tick, EXPLORE, new Explore(ops, Explore.surfaceNear(point, job.reach()), job.rules()), null);
+        return true;
+    }
+
+    /** Waits for whatever will pass by itself; false when nothing will. */
+    private boolean pause(List<FurnaceBook.Batch> kept, List<Block> blocks, long tick) {
+        var waits = new ArrayList<>(blocks.stream().filter(b -> b.why() == Why.WAIT || b.why() == Why.FAILED).toList());
+        for (var batch : kept) {
+            if (batch.busy) waits.add(new Block(batch.step, COLLECT, Why.WAIT, "furnace_collecting", tick + StepChooser.RETRY_TICKS));
+            // Cooking is a wait with an end; a furnace that could not be emptied is a failure to try again.
+            else if (batch.readyTick > tick) waits.add(new Block(batch.step, COLLECT, Why.WAIT, "furnace_cooking", batch.due()));
+            else if (batch.retryTick > tick) waits.add(new Block(batch.step, COLLECT, Why.FAILED, "furnace_not_emptied", batch.retryTick));
+        }
+        if (waits.isEmpty()) return false;
+        Block shown = waits.stream().filter(b -> b.reason().equals("furnace_cooking")).findFirst()
+            .or(() -> waits.stream().filter(b -> b.why() == Why.WAIT).findFirst()).orElse(waits.getFirst());
+        idleUntil = waits.stream().mapToLong(Block::until).min().orElseThrow();
+        idleReason = shown.reason();
+        idleDeclared = shown.why() == Why.WAIT;
+        if (idleDeclared) {
+            ops.waiting(tick, idleReason);
+        } else {
+            ops.rest(idleReason);
+            judge(tick, idleReason);
+        }
+        return true;
+    }
+
+    /**
+     * Nothing of the plan can be done. Each want still short is tried on its own plan; one with no way left
+     * is lost with the reason. True when there is something to do or wait for, or nothing more to decide.
+     */
+    private boolean giveUp(Map<String, Integer> open, long tick) {
+        var held = projected(job.furnaces.keptBy(body().id()));
+        var reasons = new LinkedHashMap<String, String>();
+        for (String want : job.wants.shortage(open, body().inventory().counts()).keySet()) {
+            var only = Map.of(want, open.get(want));
+            var alone = planFor(job.wants.planned(only, held.counts()), held);
+            var own = new ArrayList<Block>();
+            if (begin(tick, chooser.choose(alone.steps(), open, tick), own)) return true;
+            if (explore(own, tick) || pause(List.of(), own, tick)) return true;
+            reasons.put(want, reason(want, alone, own));
+        }
+        if (reasons.isEmpty()) settle();
+        lost.putAll(reasons);
+        return reasons.isEmpty();
+    }
+
+    private static String reason(String want, GatherPlanner.Plan alone, List<Block> blocks) {
+        if (!alone.missing().isEmpty()) {
+            var missing = alone.missing().getFirst();
+            return missing.item().equals(want) ? missing.reason() : missing.reason() + " (" + missing.item() + ")";
+        }
+        var block = blocks.stream().filter(b -> b.why() != Why.NEEDS_EARLIER).findFirst()
+            .or(() -> blocks.stream().findFirst()).orElse(null);
+        if (block == null) return "inventory_full";
+        var outputs = StepRules.outputs(block.step());
+        return outputs.isEmpty() || outputs.contains(want) || want.startsWith("#") ? block.reason()
+            : block.reason() + " (" + outputs.getFirst() + ")";
+    }
+
+    /** What the body will hold once its batches are collected. */
+    private Inventory projected(List<FurnaceBook.Batch> kept) {
+        var inventory = body().inventory();
+        if (kept.isEmpty()) return inventory;
+        var counts = new LinkedHashMap<>(inventory.counts());
+        kept.forEach(batch -> counts.merge(batch.step.result(), batch.output(), Integer::sum));
+        return new Inventory(counts, inventory.freeSlots(), inventory.uses());
+    }
+
+    /** Starts what was chosen; else notes what stands in its way. */
+    private boolean begin(long tick, StepChooser.Choice choice, List<Block> blocks) {
+        if (choice.task() == null) {
+            blocks.addAll(choice.blocks());
+            return false;
+        }
+        begin(tick, choice.key(), choice.task(), choice.step());
+        return true;
+    }
+
+    private void begin(long tick, String key, Task next, GatherStep work) {
+        task = next;
+        taskKey = key;
+        step = work;
+        feeding = false;
+        failedOps = ops.failedOps;
+        Task.Status status = task.tick(tick);
+        if (status != Task.Status.RUNNING) finish(tick, status);
+    }
+
+    private void finish(long tick, Task.Status status) {
+        Task completed = task;
+        var work = step;
+        boolean done = status == Task.Status.DONE;
+        task = null;
+        step = null;
+        ops.board.releaseAll();
+        // A place searched is progress whether or not it could be stood on: the places to search are finite.
+        boolean gained = completed instanceof Explore;
+        if (gained) search.moved();
+        if (completed instanceof Delivery delivery) gained = deliveries.settle(delivery, tick);
+        if (completed instanceof CollectFurnace collected && done) job.collected(collected.batch(), body().id());
+        if (completed instanceof GatherStation station && done) {
+            noteStation(station, work);
+            gained = true;
+        }
+        if (gained) useful.gained(tick, body().inventory().counts());
+        if (done) {
+            chooser.succeeded(taskKey);
+            if (work != null) {
+                lastFinished = work.getClass().getSimpleName();
+                job.context.hub().emit(job.id(), "job_step_done", Map.of("step", ++sequence, "body", body().id(), "kind", lastFinished));
+            }
+        } else {
+            failed((WorkTask) completed, work, tick);
+        }
+        if (!((WorkTask) completed).deferred()) judge(tick, done ? "no_item_change" : completed.reason());
+    }
+
+    private void failed(WorkTask completed, GatherStep work, long tick) {
+        String reason = completed.reason();
+        if (completed.deferred()) {
+            chooser.deferred(taskKey, reason, tick);
+            ops.waiting(tick, reason);
+            return;
+        }
+        ops.failure(reason);
+        if (work != null && Search.MISSING.contains(reason)) {
+            // Food is eaten when it is near; nobody goes looking for it.
+            if (feeding) hunger.giveUp();
+            else search.missed(taskKey, reason);
+        } else if (work == null || !reason.equals("inventory_full")) {
+            chooser.failed(taskKey, reason, tick);
+        }
+    }
+
+    private void noteStation(GatherStation station, GatherStep work) {
+        if (!(work instanceof GatherStep.PlaceStation placed)) {
+            job.chest.set(station.cell());
+            return;
+        }
+        var kind = Station.valueOf(placed.kind().toUpperCase(Locale.ROOT));
+        job.supply.noteStation(kind, station.cell());
+        if (kind == Station.FURNACE) job.furnaces.note(station.cell());
+    }
+
+    private void judge(long tick, String reason) {
+        failedOps = ops.failedOps;
+        var sought = new HashSet<String>();
+        if (plan != null) sought.addAll(StepRules.outputs(plan.steps()));
+        deliveries.remaining().keySet().forEach(want -> sought.addAll(job.planner.members(want)));
+        sought.addAll(job.pack.items().foods());
+        useful.look(tick, body().inventory().counts(), sought);
+        if (ops.stalled == null && useful.stuck(tick)) ops.stalled = "no_useful_work:" + reason;
+    }
+
+    private void settle() {
+        settled = true;
+        if (!lost.isEmpty()) job.help.left(body().id());
+        ops.wait = lost.isEmpty() ? "done" : lost.values().iterator().next();
+    }
+
+    void cancel() {
+        if (task != null) task.cancel();
+        ops.cancel();
+        ops.board.releaseAll();
+    }
+
+    Map<String, Integer> surplus() { return plan == null ? Map.of() : plan.surplus(); }
+    List<Map<String, Object>> planRows() { return plan == null ? List.of() : WorkerReport.rows(plan, step, body().id()); }
+    Map<String, Object> snapshot() { return WorkerReport.metrics(ops, step == null ? lastFinished : step.getClass().getSimpleName()); }
+}

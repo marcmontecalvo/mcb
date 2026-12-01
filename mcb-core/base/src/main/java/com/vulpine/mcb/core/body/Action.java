@@ -33,4 +33,9 @@ public interface Action {
     default Optional<FurnaceState> furnace() {
         return Optional.empty();
     }
+
+    /** For a fight that is DONE, how it ended; empty otherwise. */
+    default Optional<FightReport> fight() {
+        return Optional.empty();
+    }
 }

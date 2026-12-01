@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.ActionHandle;
 import com.vulpine.mcb.core.body.Body;
+import com.vulpine.mcb.core.body.FightOrder;
 import com.vulpine.mcb.core.body.FurnaceOrder;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Inventory;
@@ -14,6 +15,8 @@ import com.vulpine.mcb.core.world.Cell;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerPlayer;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
@@ -71,13 +74,18 @@ final class LiveBody implements Body {
     static Inventory inventory(ServerPlayer p) {
         if (p == null) return Inventory.empty(0);
         var counts = new TreeMap<String, Integer>();
+        var uses = new TreeMap<String, List<Integer>>();
         int free = 0;
         for (int i = 0; i < MAIN_SLOTS; i++) {
             var stack = p.getInventory().getItem(i);
             if (stack.isEmpty()) { free++; continue; }
-            counts.merge(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(), stack.getCount(), Integer::sum);
+            String item = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+            counts.merge(item, stack.getCount(), Integer::sum);
+            if (stack.isDamageableItem()) {
+                uses.computeIfAbsent(item, k -> new ArrayList<>()).add(Math.max(1, stack.getMaxDamage() - stack.getDamageValue()));
+            }
         }
-        return new Inventory(counts, free);
+        return new Inventory(counts, free, uses);
     }
 
     @Override
@@ -127,6 +135,16 @@ final class LiveBody implements Body {
     @Override
     public Action equip(String item) {
         return op("equip", OpRequest.item(item));
+    }
+
+    @Override
+    public Action fight(FightOrder order) {
+        return op("fight", OpRequest.fight(order));
+    }
+
+    @Override
+    public Action useEntity(String entity, String item) {
+        return op("use_entity", OpRequest.useEntity(entity, item));
     }
 
     @Override

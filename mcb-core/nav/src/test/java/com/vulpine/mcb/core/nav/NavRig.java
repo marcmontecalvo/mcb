@@ -15,6 +15,7 @@ import com.vulpine.mcb.core.reach.BlockTable;
 import com.vulpine.mcb.core.world.WorldView;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.Entity;
 import com.vulpine.mcb.core.world.MemoryWorld;
 import java.util.ArrayList;
 import java.util.List;

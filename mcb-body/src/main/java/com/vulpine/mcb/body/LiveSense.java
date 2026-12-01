@@ -5,20 +5,14 @@ import com.vulpine.mcb.body.FallDamage;
 import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.nav.BodySense;
 import com.vulpine.mcb.core.nav.Condition;
-import com.vulpine.mcb.core.nav.Entity;
-import com.vulpine.mcb.core.nav.EntityView;
-import net.minecraft.core.registries.BuiltInRegistries;
+import com.vulpine.mcb.core.world.Entity;
+import com.vulpine.mcb.core.world.EntityView;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffects;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
-import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.phys.AABB;
 
-import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.function.Function;
 
@@ -77,16 +71,6 @@ final class LiveSense implements BodySense, EntityView {
     public List<Entity> near(double x, double y, double z, double radius) {
         var self = runtime.player();
         if (self == null) return List.of();
-        var box = new AABB(x - radius, y - radius, z - radius, x + radius, y + radius, z + radius);
-        var out = new ArrayList<Entity>();
-        for (var e : self.level().getEntitiesOfClass(LivingEntity.class, box,
-                e -> e.isAlive() && e != self && e.distanceToSqr(x, y, z) <= radius * radius)) {
-            String bodyId = e instanceof ServerPlayer sp ? bodyIdOf.apply(sp) : null;
-            out.add(new Entity(e.getUUID().toString(), BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).toString(),
-                    e.getX(), e.getY(), e.getZ(), e.getBbWidth(), e.getBbHeight(), bodyId,
-                    e instanceof Player && bodyId == null, e.hasCustomName()));
-        }
-        out.sort(Comparator.comparing(Entity::uuid));
-        return out;
+        return new LiveEntities(self.level(), bodyIdOf).near(x, y, z, radius, self);
     }
 }

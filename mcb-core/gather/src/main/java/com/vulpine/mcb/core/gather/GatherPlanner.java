@@ -1,0 +1,225 @@
+package com.vulpine.mcb.core.gather;
+
+import com.vulpine.mcb.core.body.Inventory;
+import com.vulpine.mcb.core.item.GamePack;
+import com.vulpine.mcb.core.item.Recipe.Station;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+
+public final class GatherPlanner {
+    private static final String TABLE = "minecraft:crafting_table";
+    private static final String LOG = "minecraft:oak_log";
+    private static final String STONE_PICKAXE = "minecraft:stone_pickaxe";
+    private static final String WOODEN_SHOVEL = "minecraft:wooden_shovel";
+    private static final List<String> ADVANCED = List.of("minecraft:iron_pickaxe", "minecraft:diamond_pickaxe", "minecraft:netherite_pickaxe");
+    private static final Map<String, Double> PREFER = Map.of(LOG, 0.9, "minecraft:sand", 0.9);
+
+    public record Kit(int sparePickaxes, int carryLogs) {
+        public Kit {
+            if (sparePickaxes < 0 || carryLogs < 0) throw new IllegalArgumentException("negative kit quantity");
+        }
+    }
+
+    public record Options(Set<Station> stations, Set<String> known, Map<String, Double> prefer,
+                          int foodPoints, boolean starterTools, Kit kit) {
+        public static final Options DEFAULT = new Options(Set.of(), Set.of(), null, 0, false, null);
+
+        public Options {
+            stations = Set.copyOf(stations);
+            known = Set.copyOf(known);
+            prefer = prefer == null ? PREFER : Map.copyOf(prefer);
+            if (prefer.values().stream().anyMatch(p -> !Double.isFinite(p) || p <= 0)) {
+                throw new IllegalArgumentException("preferences must be positive and finite");
+            }
+            if (foodPoints < 0) throw new IllegalArgumentException("negative food points");
+        }
+    }
+
+    public record Missing(String item, String reason) {}
+    public record Plan(List<GatherStep> steps, List<Missing> missing, double cost, Map<String, Integer> surplus) {
+        public Plan {
+            steps = List.copyOf(steps);
+            missing = List.copyOf(missing);
+            surplus = Map.copyOf(surplus);
+        }
+    }
+
+    private record Expanded(PlanExpansion expansion, List<GatherStep> steps) {}
+
+    private final GamePack pack;
+
+    public GatherPlanner(GamePack pack) {
+        this.pack = Objects.requireNonNull(pack);
+    }
+
+    public Plan plan(Map<String, Integer> wishes, Inventory inventory, Options options) {
+        var model = new CostModel(pack, inventory, options);
+        var missing = new ArrayList<Missing>();
+        Map<String, Integer> grouped = new LinkedHashMap<>();
+        Map<String, Set<String>> groups = new LinkedHashMap<>();
+        wishes.forEach((item, count) -> {
+            if (count <= 0) return;
+            if (item.startsWith("#")) group(item, count, model, grouped, groups, missing);
+            else grouped.merge(item, count, Math::max);
+        });
+        Map<String, Integer> wants = options.starterTools() && grouped.containsKey(STONE_PICKAXE)
+            ? withStarter(grouped, inventory) : grouped;
+        Missing food = options.foodPoints() > 0 ? addFood(wants, model) : null;
+        Expanded expanded = bestExpansion(model, wants, groups, groups.keySet());
+        if (options.kit() != null) {
+            var kit = kitTargets(expanded.steps(), inventory, options.kit(), model.toolPolicy);
+            if (!kit.isEmpty()) {
+                var flex = new LinkedHashSet<>(kit.keySet());
+                flex.removeAll(wants.keySet());
+                flex.addAll(groups.keySet());
+                kit.forEach((item, count) -> wants.merge(item, count, Math::max));
+                expanded = bestExpansion(model, wants, groups, flex);
+            }
+        }
+        missing.addAll(expanded.expansion().missing);
+        if (food != null) missing.add(food);
+        List<GatherStep> steps = options.starterTools() ? starterFirst(expanded.steps()) : expanded.steps();
+        return new Plan(steps, missing, expanded.expansion().cost, expanded.expansion().surplus);
+    }
+
+    public List<String> members(String wanted) {
+        return wanted.startsWith("#") ? pack.tag(wanted) : List.of(wanted);
+    }
+
+    private void group(String item, int count, CostModel model, Map<String, Integer> wants,
+                       Map<String, Set<String>> groups, List<Missing> missing) {
+        var members = members(item);
+        var reachable = members.stream().filter(model.held.cost()::containsKey).toList();
+        if (reachable.isEmpty()) {
+            missing.add(new Missing(item, "no member of this group can be got"));
+            return;
+        }
+        int left = count - members.stream().mapToInt(model.inventory::count).sum();
+        if (left <= 0) return;
+        var seen = reachable.stream().filter(i -> model.sources.blocks.getOrDefault(i, List.of()).stream()
+            .anyMatch(GatherSources.Block::known)).toList();
+        String choice = (seen.isEmpty() ? reachable : seen).stream().min(Comparator
+            .comparingDouble((String i) -> model.held.cost().get(i))
+            .thenComparingDouble(i -> model.options.prefer().getOrDefault(i, 1.0))
+            .thenComparing(Comparator.naturalOrder())).orElseThrow();
+        wants.merge(choice, model.inventory.count(choice) + left, Math::max);
+        groups.put(choice, Set.copyOf(members));
+    }
+
+    static Map<String, Integer> withStarter(Map<String, Integer> wants, Inventory inv) {
+        var goals = new LinkedHashMap<String, Integer>();
+        for (String tool : List.of("minecraft:stone_axe", "minecraft:stone_shovel")) {
+            if (!inv.has(tool, 1)) goals.put(tool, 1);
+        }
+        if (!inv.has(WOODEN_SHOVEL, 1) && ADVANCED.stream().noneMatch(item -> inv.has(item, 1))) goals.put(WOODEN_SHOVEL, 1);
+        goals.putAll(wants);
+        return goals;
+    }
+
+    static List<GatherStep> starterFirst(List<GatherStep> tasks) {
+        var starter = new ArrayList<GatherStep>();
+        var rest = new ArrayList<GatherStep>();
+        for (var task : tasks) {
+            if (task instanceof GatherStep.Craft craft && craft.recipeId().equals(WOODEN_SHOVEL)) starter.add(task);
+            else rest.add(task);
+        }
+        int index = 0;
+        while (index < rest.size() && !(rest.get(index) instanceof GatherStep.Gather mine
+            && mine.item().equals("minecraft:cobblestone"))) index++;
+        rest.addAll(index, starter);
+        return rest;
+    }
+
+    static Map<String, Integer> kitTargets(List<GatherStep> steps, Inventory inventory, Kit options, ToolPolicy policy) {
+        int rank = steps.stream().filter(GatherStep.Gather.class::isInstance).map(GatherStep.Gather.class::cast)
+            .filter(s -> s.block().endsWith("_ore")).mapToInt(s -> ToolPolicy.rank(s.minTier())).max().orElse(-1);
+        if (rank < 0) return Map.of();
+        var targets = new LinkedHashMap<String, Integer>();
+        targets.put(TABLE, 1);
+        String pick = policy.pickaxeFor(rank);
+        if (pick != null) {
+            int others = inventory.counts().entrySet().stream().filter(e -> {
+                var tool = policy.tool(e.getKey());
+                return tool != null && tool.kind().equals("pickaxe") && !e.getKey().equals(pick) && tool.rank() >= rank;
+            }).mapToInt(Map.Entry::getValue).sum();
+            if (options.sparePickaxes() > others) targets.put(pick, options.sparePickaxes() - others);
+        }
+        if (options.carryLogs() > 0) {
+            var logs = inventory.counts().entrySet().stream().filter(e -> e.getKey().endsWith("_log")).toList();
+            String preferred = logs.stream().max(Map.Entry.comparingByValue()).map(Map.Entry::getKey).orElse(LOG);
+            int other = logs.stream().filter(e -> !e.getKey().equals(preferred)).mapToInt(Map.Entry::getValue).sum();
+            targets.put(preferred, Math.max(0, options.carryLogs() - other));
+        }
+        return targets;
+    }
+
+    static int foodNeeded(double estimatedTicks, double currentFood) {
+        return Math.max(0, (int) Math.ceil(estimatedTicks / 80 - Math.max(0, currentFood - 6) - CostModel.EPS));
+    }
+
+    private Missing addFood(Map<String, Integer> wants, CostModel model) {
+        var items = pack.items();
+        if (items.foods().isEmpty()) return new Missing("food", "no food table");
+        int held = model.inventory.counts().entrySet().stream().mapToInt(e -> items.nutrition(e.getKey()) * e.getValue()).sum();
+        int points = model.options.foodPoints() - held;
+        if (points <= 0) return null;
+        String food = items.foods().stream().filter(model.fresh.cost()::containsKey)
+            .min(Comparator.comparingDouble((String i) -> model.fresh.cost().get(i) / items.nutrition(i))
+                .thenComparing(Comparator.naturalOrder())).orElse(null);
+        if (food == null) return new Missing("food", "no food source");
+        wants.merge(food, model.inventory.count(food) + Math.ceilDiv(points, items.nutrition(food)), Integer::sum);
+        return null;
+    }
+
+    private static Expanded bestExpansion(CostModel model, Map<String, Integer> wants,
+                                          Map<String, Set<String>> groups, Set<String> flex) {
+        Map<String, Integer> ceilings = new LinkedHashMap<>();
+        Expanded best = expand(model, wants, groups, flex, ceilings);
+        var mined = new LinkedHashMap<String, Integer>();
+        for (var step : best.steps()) {
+            if (step instanceof GatherStep.Gather mining && mining.toolKind() != null && !mining.toolKind().equals("shears")) {
+                mined.merge(mining.toolKind(), mining.count(), Integer::sum);
+            } else if (step instanceof GatherStep.Transform transform) {
+                mined.merge(transform.toolKind(), transform.count(), Integer::sum);
+            }
+        }
+        for (var entry : mined.entrySet().stream().sorted(Map.Entry.<String, Integer>comparingByValue().reversed()).toList()) {
+            String kind = entry.getKey();
+            for (int rank = 1; rank <= 3; rank++) {
+                if (model.ceiling(kind, rank) == null) continue;
+                var trial = new LinkedHashMap<>(ceilings);
+                trial.put(kind, rank);
+                var candidate = expand(model, wants, groups, flex, trial);
+                int missing = candidate.expansion().missing.size();
+                int previous = best.expansion().missing.size();
+                if (missing < previous || missing == previous && candidate.expansion().cost < best.expansion().cost - 1e-6) {
+                    best = candidate;
+                    ceilings = trial;
+                }
+            }
+        }
+        return best;
+    }
+
+    private static Expanded expand(CostModel model, Map<String, Integer> wants, Map<String, Set<String>> groups,
+                                   Set<String> flex, Map<String, Integer> ceilings) {
+        var tools = new LinkedHashMap<String, Integer>();
+        // Re-price after adding tool crafts. A plan that consumes all its spare uses needs another pass.
+        for (int pass = 0; ; pass++) {
+            var expansion = new PlanExpansion(model, wants, groups, flex, ceilings, tools);
+            expansion.expand();
+            var required = expansion.requiredTools();
+            if (required.entrySet().stream().allMatch(e -> e.getValue() <= tools.getOrDefault(e.getKey(), 0))) {
+                return new Expanded(expansion, expansion.ordered());
+            }
+            if (pass == 7) return new Expanded(expansion, expansion.ordered());
+            required.forEach((item, count) -> tools.merge(item, count, Math::max));
+        }
+    }
+}

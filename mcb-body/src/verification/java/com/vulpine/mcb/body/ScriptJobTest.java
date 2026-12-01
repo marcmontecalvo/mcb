@@ -3,6 +3,7 @@ package com.vulpine.mcb.body;
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.ActionHandle;
 import com.vulpine.mcb.core.body.Body;
+import com.vulpine.mcb.core.body.FightOrder;
 import com.vulpine.mcb.core.body.FurnaceOrder;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Inventory;
@@ -15,7 +16,10 @@ import com.vulpine.mcb.core.job.JobRequest;
 import com.vulpine.mcb.core.job.JobStatus;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.DropView;
+import com.vulpine.mcb.core.world.EntityView;
 import com.vulpine.mcb.core.world.WorldChanges;
+import com.vulpine.mcb.core.world.WorldScan;
 import com.vulpine.mcb.core.world.WorldView;
 
 import java.util.ArrayList;
@@ -67,6 +71,8 @@ public final class ScriptJobTest {
         @Override public Action craft(String recipe, int times, Cell table) { return act("craft"); }
         @Override public Action furnace(Cell c, FurnaceOrder order) { return act("furnace"); }
         @Override public Action equip(String item) { return act("equip"); }
+        @Override public Action fight(FightOrder order) { return act("fight"); }
+        @Override public Action useEntity(String entity, String item) { return act("useEntity"); }
         @Override public Action eat(String item) { return act("eat"); }
         @Override public void cancel() { cancels++; }
     }
@@ -78,6 +84,9 @@ public final class ScriptJobTest {
         WorldChanges feed;
         int watches;
         @Override public WorldView world() { return c -> "minecraft:air"; }
+        @Override public EntityView entities() { return (x, y, z, radius) -> List.of(); }
+        @Override public DropView drops() { return (x, y, z, radius) -> List.of(); }
+        @Override public WorldScan scan() { return query -> List.of(); }
         @Override public JobHub hub() { return hub; }
         @Override public void watch(Box b, WorldChanges changes) { box = b; feed = changes; watches++; }
     }
