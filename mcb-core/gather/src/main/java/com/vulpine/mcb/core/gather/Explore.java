@@ -13,6 +13,7 @@ final class Explore extends WorkTask {
     private final Cell place;
     private final Cell destination;
     private final WalkRules rules;
+    private boolean arrived;
 
     /** To a place to look from, as near as one can stand to it. */
     Explore(GatherOps ops, Cell place, Cell destination, WalkRules rules) {
@@ -23,6 +24,9 @@ final class Explore extends WorkTask {
     }
 
     Cell place() { return place; }
+
+    /** It came to the place: what it does not see from there is not there to see. */
+    boolean arrived() { return arrived; }
 
     /** Nothing is begun on the way to a place to look from: the walk stops where it is. */
     @Override void wrapUp() {
@@ -35,7 +39,8 @@ final class Explore extends WorkTask {
         else {
             var result = ops.poll(tick);
             if (result == null) return;
-            if (result.ok()) done();
+            arrived = result.ok();
+            if (arrived) done();
             else fail(result.reason());
         }
     }

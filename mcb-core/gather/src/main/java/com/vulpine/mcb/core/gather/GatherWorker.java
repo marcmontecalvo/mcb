@@ -299,7 +299,7 @@ final class GatherWorker {
         ops.board.releaseAll();
         // A place searched is progress whether or not it could be stood on: the places to search are finite.
         boolean gained = completed instanceof Explore;
-        if (completed instanceof Explore explore) search.moved(explore.place(), done);
+        if (completed instanceof Explore explore) search.moved(explore.place(), explore.arrived());
         if (completed instanceof Delivery delivery) gained = deliveries.settle(delivery, tick);
         if (completed instanceof CollectFurnace collected && done) job.collected(collected.batch(), body().id());
         if (completed instanceof GatherStation station && done) {
