@@ -80,6 +80,8 @@ final class Crew {
     private Set<Cell> guarded;
     /** The container blocks {@link #guarded} and {@link #reserved} were last built with. */
     private Set<Cell> guardedBoxes;
+    /** A tick began since the containers were last read: the next ask reads them again, once. */
+    private boolean boxesStale = true;
     private final Map<String, Walking> walking = new HashMap<>();
     private Map<String, Integer> workStock = Map.of();
     private int plans;
@@ -180,8 +182,18 @@ final class Crew {
         return reserved;
     }
 
-    /** Rebuilds both sets in place when the containers change: the site keeps the reserved set it was given. */
+    /** A new tick of the job: what the crew's containers are is read again on the next ask, and only then. */
+    void newTick() {
+        boxesStale = true;
+    }
+
+    /**
+     * Rebuilds both sets in place when the containers change: the site keeps the reserved set it was given.
+     * The containers are read at most once a tick (every cell a walk or the hub asks about would read them all).
+     */
     private void refresh() {
+        if (reserved != null && !boxesStale) return;
+        boxesStale = false;
         Set<Cell> boxes = ctx.ledger().containerCells();
         if (reserved != null && boxes.equals(guardedBoxes)) return;
         guardedBoxes = boxes;

@@ -11,6 +11,7 @@ import com.vulpine.mcb.core.job.JobHub;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.MemoryWorld;
+import com.vulpine.mcb.core.world.WorldView;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -78,6 +79,36 @@ class BuildCrewTest {
     }
 
     @Test
+    void ownsReadsTheCrewsContainersOnceATick() {
+        int[] reads = {0};
+        WorldView counted = c -> {
+            reads[0]++;
+            return world.state(c);
+        };
+        JobHub own = new JobHub();
+        BuildRig counting = new BuildRig(counted, own);
+        for (int i = 0; i < 10; i++) {
+            Cell c = new Cell(-10 + 2 * i, 65, 12);
+            world.set(c, CHEST);
+            counting.ledger.stock().observe(c, Map.of(PLANKS, 1), 0, "crewmate");
+        }
+        BuildJob job = counting.job(BuildRig.template(BuildJobTest.row(3)), BuildOptions.defaults());
+        world.listen(job.changes());
+        own.start(job, List.of(BuildJobTest.body("a", new Cell(1, 65, 2), PLANKS, 4)));
+        own.tick(1);
+
+        reads[0] = 0;
+        for (int i = 0; i < 1000; i++) job.owns(new Cell(i % 40 - 20, 65, i / 40));
+        assertTrue(reads[0] < 50, reads[0] + " world reads for 1000 cells asked in one tick");
+
+        Cell learned = new Cell(12, 65, -10);
+        world.set(learned, CHEST);
+        counting.ledger.stock().observe(learned, Map.of(PLANKS, 1), 1, "crewmate");
+        own.tick(2);
+        assertTrue(job.owns(learned), "the next tick reads the crew's containers again");
+    }
+
+    @Test
     void bothHalvesOfADoubleChestAreKeptStanding() {
         Cell left = new Cell(12, 65, 12), right = new Cell(13, 65, 12); // a north-facing left half joins to its east
         world.set(left, "minecraft:chest[facing=north,type=left,waterlogged=false]");
@@ -85,6 +116,7 @@ class BuildCrewTest {
         BuildJob job = start(BuildJobTest.body("a", new Cell(1, 65, 2), PLANKS, 4));
         stock.observe(left, Map.of(PLANKS, 1), tick, "crewmate");
         assertEquals(1, rig.ledger.containers().size());
+        step(); // the job reads its crew's containers once a tick
         assertTrue(job.owns(left) && job.owns(right));
     }
 }

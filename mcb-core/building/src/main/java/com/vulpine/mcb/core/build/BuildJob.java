@@ -206,6 +206,7 @@ public final class BuildJob implements Job {
     public void tick(long tick) {
         if (status.terminal()) return;
         this.tick = tick;
+        crew.newTick();
         if (firstTick < 0) firstTick = tick;
         crew.board.prune(tick);
         crew.deferrals.prune(tick);
