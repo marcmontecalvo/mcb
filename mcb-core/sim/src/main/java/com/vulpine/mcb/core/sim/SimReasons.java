@@ -28,7 +28,9 @@ public final class SimReasons {
     public static final String CONTAINER_FULL = "container_full";
     public static final String INVENTORY_FULL = "inventory_full";
     public static final String UNKNOWN_RECIPE = "unknown_recipe";
-    public static final String NOT_A_TABLE = "not_a_table";
+    public static final String NO_TABLE = "no_table";
+    public static final String INVALID_TIMES = "invalid_times";
+    public static final String MISSING_INGREDIENTS = "missing_ingredients";
     public static final String NOT_USABLE = "not_usable";
     public static final String NO_FOOD = "no_food";
     public static final String NOT_HUNGRY = "not_hungry";

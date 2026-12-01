@@ -135,8 +135,7 @@ final class BodyOps {
     static ActionHandle furnace(SimBody b, Cell c, FurnaceOrder order) {
         Optional<SimFurnace> found = b.sim().world().furnace(c);
         if (found.isEmpty()) return b.refuse(SimReasons.NOT_A_FURNACE, "no furnace at " + c.text());
-        String why = reach(b, c, Goal.Purpose.USE);
-        if (why != null) return b.refuse(why, "cannot reach the furnace at " + c.text());
+        if (!within(b, c)) return b.refuse(SimReasons.OUT_OF_REACH, "cannot reach the furnace at " + c.text());
         SimFurnace furnace = found.get();
         String no = switch (order.kind()) {
             case PEEK -> null;
@@ -182,7 +181,7 @@ final class BodyOps {
     }
 
     static ActionHandle craft(SimBody b, String requested, int times, Cell table) {
-        if (times < 1) throw new IllegalArgumentException("times must be positive: " + times);
+        if (times < 1 || times > MAX_CRAFTS) return b.refuse(SimReasons.INVALID_TIMES, times + " x " + requested);
         Recipe recipe = RecipeTable.vanilla().get(ItemIds.namespaced(requested));
         if (recipe == null || !HAND_CRAFTED.contains(recipe.station())) {
             return b.refuse(SimReasons.UNKNOWN_RECIPE, "no crafting recipe " + requested);
@@ -190,20 +189,33 @@ final class BodyOps {
         if (recipe.station() == Recipe.Station.CRAFTING_TABLE) {
             String at = table == null ? null : b.sim().world().state(table);
             if (at == null || !BlockState.name(at).equals(ItemIds.CRAFTING_TABLE)) {
-                return b.refuse(SimReasons.NOT_A_TABLE, recipe.output() + " needs a crafting table");
+                return b.refuse(SimReasons.NO_TABLE, recipe.output() + " needs a crafting table");
             }
-            String why = reach(b, table, Goal.Purpose.USE);
-            if (why != null) return b.refuse(why, "cannot reach the table at " + table.text());
+            if (!within(b, table)) return b.refuse(SimReasons.OUT_OF_REACH, "cannot reach the table at " + table.text());
         }
-        Map<String, Integer> take = recipe.consume(b.items().contents(), times);
-        if (take == null) return b.refuse(SimReasons.MISSING_ITEM, "missing ingredients for " + times + " x " + recipe.output());
-        int made = recipe.count() * times;
-        SimInventory trial = SimInventory.of(b.items().slots(), b.items().contents());
+        int crafted = 0;
+        String stop = null;
+        while (crafted < times && (stop = craftOnce(b.items(), recipe)) == null) crafted++;
+        if (crafted == 0) return b.refuse(stop, "cannot make " + recipe.output());
+        return b.completed("crafted_items=" + crafted * recipe.count() + (stop == null ? "" : " " + stop));
+    }
+
+    /** Takes the ingredients and adds what they make; why not, or null. */
+    private static String craftOnce(SimInventory items, Recipe recipe) {
+        Map<String, Integer> take = recipe.consume(items.contents(), 1);
+        if (take == null) return SimReasons.MISSING_INGREDIENTS;
+        SimInventory trial = SimInventory.of(items.slots(), items.contents());
         take.forEach(trial::remove);
-        if (trial.add(recipe.output(), made) < made) return b.refuse(SimReasons.INVENTORY_FULL, "no room for " + made + " " + recipe.output());
-        take.forEach(b.items()::remove);
-        b.items().add(recipe.output(), made);
-        return b.completed("crafted " + made + " " + recipe.output());
+        if (trial.add(recipe.output(), recipe.count()) < recipe.count()) return SimReasons.INVENTORY_FULL;
+        take.forEach(items::remove);
+        items.add(recipe.output(), recipe.count());
+        return null;
+    }
+
+    /** As the game's menus ask it: the block is in reach of the eye, seen or not. */
+    private static boolean within(SimBody b, Cell c) {
+        Vec eye = ReachCheck.eye(b.pose());
+        return new Aabb(c.x(), c.y(), c.z(), c.x() + 1, c.y() + 1, c.z() + 1).distance(eye.x(), eye.y(), eye.z()) <= b.sim().costs().reach();
     }
 
     static ActionHandle equip(SimBody b, String requested) {
@@ -217,6 +229,7 @@ final class BodyOps {
         return b.reach(target, purpose, null);
     }
 
+    private static final int MAX_CRAFTS = 256;
     private static final double ENTITY_REACH = 3;
     private static final String SHEARS = "minecraft:shears";
 

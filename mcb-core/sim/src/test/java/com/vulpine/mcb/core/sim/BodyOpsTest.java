@@ -438,9 +438,13 @@ class BodyOpsTest {
         done(b.craft("stick", 1, null));
         assertEquals(6, b.items().count("minecraft:oak_planks"));
         assertEquals(4, b.items().count("minecraft:stick"));
-        failed(b.craft("minecraft:stick", 4, null), "missing_item");
-        assertEquals(4, b.items().count("minecraft:stick"));
-        assertThrows(IllegalArgumentException.class, () -> b.craft("minecraft:stick", 0, null));
+        Action some = b.craft("minecraft:stick", 4, null);
+        done(some); // as live: what the ingredients make
+        assertEquals("crafted_items=12 missing_ingredients", some.detail());
+        assertEquals(16, b.items().count("minecraft:stick"));
+        failed(b.craft("minecraft:stick", 1, null), "missing_ingredients");
+        failed(b.craft("minecraft:stick", 0, null), "invalid_times");
+        failed(b.craft("minecraft:stick", 257, null), "invalid_times");
     }
 
     @Test
@@ -451,14 +455,15 @@ class BodyOpsTest {
         SimBody b = sim.addBody("a", c(0, 1, 0), T.items("minecraft:oak_planks", 10, "minecraft:diamond", 1));
         failed(b.craft("minecraft:no_such_thing", 1, null), "unknown_recipe");
         failed(b.craft("minecraft:stone", 1, null), "unknown_recipe"); // smelted, not crafted
-        failed(b.craft("minecraft:chest", 1, null), "not_a_table");
-        failed(b.craft("minecraft:chest", 1, c(2, 1, 1)), "not_a_table");
-        failed(b.craft("minecraft:chest", 1, c(30, 1, 1)), "not_a_table");
+        failed(b.craft("minecraft:chest", 1, null), "no_table");
+        failed(b.craft("minecraft:chest", 1, c(2, 1, 1)), "no_table");
+        failed(b.craft("minecraft:chest", 1, c(30, 1, 1)), "no_table");
         sim.world().set(c(30, 1, 1), "minecraft:crafting_table");
         failed(b.craft("minecraft:chest", 1, c(30, 1, 1)), "out_of_reach");
+        sim.world().fill(new Box(c(1, 1, -1), c(1, 3, 1)), STONE); // a table is used without seeing it
         done(b.craft("minecraft:chest", 1, c(2, 1, 0)));
         assertEquals(1, b.items().count("minecraft:chest"));
-        failed(b.craft("minecraft:chest", 1, c(2, 1, 0)), "missing_item");
+        failed(b.craft("minecraft:chest", 1, c(2, 1, 0)), "missing_ingredients");
         // a 2x2 recipe ignores the table argument
         done(b.craft("minecraft:stick", 1, c(2, 1, 1)));
     }
