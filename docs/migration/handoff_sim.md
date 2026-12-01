@@ -53,7 +53,8 @@ Today: mod `StepMotor` (696 lines) and `GapMotor` (94) are Minecraft-typed; `sim
    mod's motor tests move to `route` and run on both scenes; then the sim copy is deleted. Finish with one live battery.
 
 ## Left over
-- `building` test `GoldenWorlds` duplicates `sim.GoldenWorlds`; hunger drain, tool durability and tree growth for gathering.
+- `building` test `GoldenWorlds` duplicates `sim.GoldenWorlds`.
+- Hunger, wear, item entities, animals and leaf decay are in since `t3/sim-gathering` (`handoff_gather.md`); plants do not grow.
 - Compare with a live house-large run of the merged build; the walk calibration is from before the one-plan navigator.
 
 ## Traps

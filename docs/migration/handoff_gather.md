@@ -31,16 +31,55 @@ Read first: `docs/migration/gather_port_spec.md` (sections 2 = behaviours B1-B27
 - What other jobs own (same branch): `Job.owns(cell)`, `JobHub.ownedByOther`; `BuildJob` answers for template cells,
   protected cells and scaffolds. Gather payload `protected_cells`. Both are never mined, felled, built on.
 
+- Simulator and scenarios (branch `t3/sim-gathering`): the sim has item entities, wear, hunger, animals and fights, leaf
+  decay, crafting and smelting by the pack (`sim/API.md`). `GatherScenariosTest` runs G1-G10 and more on handmade and
+  generated ground (`Wilds`) with the real GatherJob, navigator and reach; faults they showed are fixed (below).
+- Stand search cheaper (4630192, same stands): `gather/API.md`, "Which block". `FreeSpot` searches several levels, supply
+  counts a chest's own slots (54 joined), `Body.drop` exists (op `drop`, `docs/BODY_ACTION_OPS.md`), a full body without
+  a chest throws away what it dug (`ThrowAway`).
+
+## Scenario results (ticks, simulator, 1 / 2 / 3 bodies)
+| Scenario | Ticks |
+|---|---|
+| G1 stone pickaxe from nothing | 960 |
+| G2 iron pickaxe with coal and smelting | 4554 |
+| G3 logs / stone / ore | 23154 / 11468 / 8752, 7537 / 3724 / 2636, 6650 / 3220 / 3146 |
+| G4 tree, ore taken by somebody else | 531, 206 |
+| G5 chest emptied (3 bodies) | 2377 |
+| G6 refill on site (2 bodies), nothing there | 1259, 2 (`missing`) |
+| G7 gravel, water and lava | 823, 974 |
+| G8 tool wears out, underground | 3709, 2442 |
+| G9 eats, hunts when hungry, no food about | 242, 418-519, 210 |
+| G9 cow, sheep | 4682 / 1584 / 1148, 2282 / 1243 / 875 |
+| G10 one joins, one boxed in (3 bodies) | 5155 |
+| iron out of sight, no iron (want 96, ends `missing`) | 2910, 3564 / 1715 / 1429 |
+| drop into a cave, into water | 1291, 2360 |
+| full body in the open | 1347 |
+
+## Faults the scenarios showed (fixed at the cause)
+- A long dig in one place counted as standing still (`action_timeout`): `Action.advances`, used by the gather watch.
+- Drops were looked for round the block only: now followed by uuid to wherever they fall, float or merge (`DropWatch`).
+- Bodies worked in each other's reach, waited for each other's leftovers, or searched the same ground one after another.
+- A body with no way to any block asked the planner for all of them every second (`Rejected`).
+- A crafting table far off was walked to while one could be placed; in a shaft no spot was found (`FreeSpot`, `Niche`).
+- A maker whose helper brings the rest started an empty task every tick (`help_coming`).
+- A hungry body with no food made hunting tools, then stood still where there was nothing to hunt.
+- The logs carried for tools were stowed as leftovers and gathered again.
+- Memory: `ReachWorld`/`NavFacts` kept a facts map per cell (705 000 maps in two searches, 512 MB heap out); also a live
+  cost. Facts are kept by state now.
+
 ## Left, in order
-1. Sim scenarios G1-G10 (spec section 7). Sim first needs: drops by tool tier as item entities, furnace, tool
-   durability, animals/fight/use_entity, food level. Today `SimBody.fight/useEntity` refuse `not_simulated`.
-2. Cheaper stand search in `reach`: an exposed block costs about 3 ms (sight rays for every stand), a buried one 0.05.
-   Checking rays only for stands the route search reaches would allow far more than 8 candidates per walk.
-3. Left in supply: `FreeSpot` searches one level; `Stow`/`TripPlan` assume 27 slots (base `BoxSlots` knows);
-   `Body` has no drop action, so a full body without a chest ends `inventory_full`.
-4. Live checks (user runs them): `job_start kind=gather` for `stone_pickaxe` from empty, `iron_pickaxe`, `raw_iron 8`,
-   a 2-body `oak_log 64`, a delivery to a chest; then switch Python callers (spec section 8) and delete Python.
-5. Bridge op `gather_plan {want, inventory}` for `run-build.py supply_contents` (spec Q8).
+1. Live checks (user runs them): `job_start kind=gather` for `stone_pickaxe` from empty, `iron_pickaxe`, `raw_iron 8`
+   (with and without iron in sight), a 2-body `oak_log 64`, a delivery to a chest, a full inventory without a chest;
+   op `drop`; then switch Python callers (spec section 8) and delete Python.
+2. Bridge op `gather_plan {want, inventory}` for `run-build.py supply_contents` (spec Q8).
+3. In `route` (another agent's unit): the field, heuristic and `provablyUnreachable` are not sliced by the plan deadline.
+   A boxed-in body's plan takes about 0.3 s in one tick (seen in G10); live that is six ticks.
+4. Supply counts a joined chest twice when both halves are listed as containers. The sim does not model joined chests.
+5. Less than 32 of a want is gathered by one body (`WantSplitter.MIN_SHARE`), so one body also looks for it. Searching
+   nearest-in-ring first made one body's "iron out of sight" 2910 ticks instead of 2073; three bodies search in 1429
+   what took one 3564.
+6. A body that is done stands where it ended; in a tunnel it can be in another's way.
 
 ## Decisions taken (why)
 - Want split by quantity, not a shared step DAG: crafting is instant, walking is the cost (Q1).
@@ -79,7 +118,7 @@ Fidelity notes: Python food table has 16 foods vs Java 28; costs compared with 1
   still cut through another running job's cells.
 - A body that leaves mid-tree once the need is met leaves the rest standing.
 - Touching crowns and branches join trees (up to 5 columns): claimed as one, mined log by log above 40 logs.
-- Nothing of this is verified live; the sim has no drops, so the tests are the unit's acting bodies.
+- Nothing of this is verified live.
 
 ## Traps
 - `golden/generators/common.py` hard-codes `REPO = D:\mcb-wt\multi-build`; `gen_gather.py` overrides `OUT` and
@@ -97,13 +136,15 @@ uv run --locked python mcb-core/golden/generators/gen_gather.py    # byte-identi
 ```
 
 ## For ROADMAP / IMPLEMENTED / DECISIONS (not edited here)
-- ROADMAP: gather Java unit ported offline (planner golden-checked, job kind `gather` in the mod); next are sim
-  support for drops/furnace/durability/mobs, live qualification, then Python deletion.
+- ROADMAP: gather Java unit ported (planner golden-checked, job kind `gather` in the mod) and proven on the simulator
+  (G1-G10); next are live qualification, then Python deletion.
 - IMPLEMENTED: only after live checks pass; nothing live-verified yet.
 - DECISIONS: quantity split across bodies; no staircase or failure limits; delivery replaces the storage pass;
   strip mining dropped; spawn wait ends once a drop is seen.
-- ROADMAP: gather walks to the best 8 blocks as one goal and fells whole trees (offline); open: cheaper stand search in
-  reach, live check of a 2-body `oak_log 64`.
+- ROADMAP: gather walks to the best 8 blocks as one goal and fells whole trees (offline); open: live check of a 2-body
+  `oak_log 64`.
+- DECISIONS: a full body throws away only what came in with the work and frees a slot (`Body.drop`), in a side tunnel where
+  it is tight; one search record per job; drops are followed by uuid; the sim's gather worlds use `DropMode.ENTITIES`.
 - DECISIONS: `trees` unit shared by build and gather, one body to a tree by `tree:<base>` across jobs; 8 candidates per
   walk and one stand search per job and tick (measured); a running job owns cells other jobs must not take
   (`Job.owns`); leafless or player-leaved log stands and giants are never felled whole by gather.
