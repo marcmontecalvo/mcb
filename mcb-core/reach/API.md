@@ -21,7 +21,8 @@ Tests and the sim use `ShapeTable.vanilla()` and the pack copy in `golden/reach/
 Make one `ReachWorld` per decision (it caches reads within it; never keep it across ticks).
 
 `ReachWorld.routeFacts(c)` is the RouteGeometry/RoutePlanner cell map (`block`, `state`,
-`fluid`, `collision_boxes`, `properties`): nav can build its planner reader from it.
+`fluid`, `collision_boxes`, `properties`): nav builds its planner reader from it. It is one map per state, shared by
+every cell and search, and must not be changed.
 
 ## Checks
 | Type | Members | Status |
@@ -65,7 +66,7 @@ re-sorted sound-first. Arrival = the goal works from the real eye, the body is n
 | `Work(cell, purpose, state)`, `SpotWork(spot, works)` | `Work.place/breakAt/use`, `goal()` | done |
 | `Batch` | `from(stand, pending)` -> works doable in order; `plan(from, pending, occupied, claimed, maxDrop, limit)` -> `List<SpotWork>`; with `riders` (work that only comes along, counted half) -> `Plan(spots, unseen)`, `unseen` = a stand may be walkable beyond what was searched | done |
 | `ScaffoldSpots` | `bridge(goal, from, supports)`, `fromTower(goal, foot, tower, scaffolding, supports)` 0/1/2, `prop(prop, propState, goal, from, maxDrop)`, `propFrom(eye, prop, propState, goal)` | done |
-| `FreeSpot` | `near(world, center, bodyFeet, taken)` -> `Optional<Cell>` (taken = tried + claimed + occupied) | done |
+| `FreeSpot` | `near(world, center, bodyFeet, taken)` -> `Optional<Cell>` (taken = tried + claimed + occupied); level with `center` within 2, else within 5 and up to 4 above or below | done |
 
 ## Test fixtures
 `testFixtures(project(':reach'))`: `ReachFixtures.world(WorldView)` (a MemoryWorld or any view)

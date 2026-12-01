@@ -10,6 +10,7 @@ import com.vulpine.mcb.core.body.Vitals;
 import com.vulpine.mcb.core.sim.SimBody;
 import com.vulpine.mcb.core.sim.SimHuman;
 import com.vulpine.mcb.core.world.Cell;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -235,6 +236,23 @@ class GatherScenariosTest {
         for (int i = 0; i < 70; i++) body.items().wear(PICKAXE);
         wilds.gather(RAW_IRON, 20).run(12_000).print("G8 underground").done();
         assertTrue(wilds.held(RAW_IRON) >= 20, wilds::report);
+    }
+
+    @Test
+    void aFullBodyInTheOpenThrowsAwayWhatItDigsThrough() {
+        var wilds = new Wilds();
+        wilds.fill(4, 40, 2, 12, 63, 10, "minecraft:granite").fill(7, 44, 5, 8, 45, 6, IRON_ORE);
+        var held = new ArrayList<Object>(List.of(PICKAXE, 1));
+        for (String wool : List.of("white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray", "light_gray", "cyan",
+            "purple", "blue", "brown", "green", "red", "black")) {
+            held.addAll(List.of("minecraft:" + wool + "_wool", 1, "minecraft:" + wool + "_carpet", 1));
+        }
+        held.addAll(List.of("minecraft:clay", 1, TABLE, 1));
+        SimBody body = wilds.body("a", 0, 0, held.toArray());
+        wilds.start(Map.of("want", Map.of(RAW_IRON, 8), "spare_pickaxes", 0, "carry_logs", 0, "starter_tools", false));
+        wilds.run(12_000).print("full").done();
+        assertTrue(wilds.held(RAW_IRON) >= 8, wilds::report);
+        assertEquals(1, body.items().count("minecraft:clay"), "its own");
     }
 
     private static Wilds pasture(int bodies, String animal, int count, Object... items) {

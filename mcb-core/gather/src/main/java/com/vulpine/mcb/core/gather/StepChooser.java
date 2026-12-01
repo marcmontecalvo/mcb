@@ -181,10 +181,14 @@ final class StepChooser {
         for (String item : Set.of(FURNACE, Deliveries.CHEST, "minecraft:crafting_table")) keep.put(item, 1);
         var held = ops.body.inventory().counts();
         var extra = SupplyRules.junk(held, keep, job.pack.items(), false);
-        for (String item : Items.SCAFFOLD_ITEMS) {
-            int spare = held.getOrDefault(item, 0) - SCAFFOLD_KEEP;
+        var carried = new HashMap<String, Integer>();
+        Items.SCAFFOLD_ITEMS.forEach(item -> carried.put(item, SCAFFOLD_KEEP));
+        held.keySet().stream().filter(item -> item.endsWith("_log")).forEach(item -> carried.put(item, job.request.kit().carryLogs()));
+        carried.forEach((item, most) -> {
+            int spare = held.getOrDefault(item, 0) - most;
             if (spare > 0 && !keep.containsKey(item)) extra.put(item, spare);
-        }
+            else extra.remove(item);
+        });
         return extra;
     }
 }

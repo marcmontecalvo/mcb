@@ -8,24 +8,28 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
 import java.util.function.Supplier;
 
 /** One body's trips to the job's chest: what it owes there, what it puts away and what it takes of the help. */
 final class Deliveries {
     static final String CHEST = "minecraft:chest";
-    private static final String DELIVER = "deliver", ROOM = "make_room", HELP = "fetch_help", PLACE = "station:delivery";
+    private static final String DELIVER = "deliver", ROOM = "make_room", HELP = "fetch_help", PLACE = "station:delivery", THROW = "throw_away";
     private static final Choice NOTHING = new Choice(null, null, null, List.of());
 
     private final GatherJob job;
     private final GatherOps ops;
     private final StepChooser chooser;
     private final Map<String, Integer> delivered = new LinkedHashMap<>();
+    /** What the body held when it joined. */
+    private final Map<String, Integer> brought;
     private Map<String, Integer> wanted = Map.of();
 
     Deliveries(GatherJob job, GatherOps ops, StepChooser chooser) {
         this.job = job;
         this.ops = ops;
         this.chooser = chooser;
+        brought = Map.copyOf(ops.body.inventory().counts());
     }
 
     void assign(Map<String, Integer> share) {
@@ -56,12 +60,36 @@ final class Deliveries {
         return trip(helps() ? Delivery.Why.BRING_HELP : Delivery.Why.DELIVER, DELIVER, chest, () -> items, tick);
     }
 
-    /** Puts away what the job has no use for. */
+    /** Puts away what the job has no use for; where there is no chest, throws away what came in unwanted. */
     Choice makeRoom(Map<String, Integer> open, List<GatherStep> steps, long tick) {
         Cell chest = job.chest.current(job.home(), tick);
-        if (chest == null) return placeChest(open.getOrDefault(CHEST, 0), tick);
+        if (chest == null) {
+            var place = placeChest(open.getOrDefault(CHEST, 0), tick);
+            return place.equals(NOTHING) ? throwAway(steps, tick) : place;
+        }
         var surplus = chooser.surplus(remaining(), steps);
         return surplus.isEmpty() ? NOTHING : trip(Delivery.Why.MAKE_ROOM, ROOM, chest, () -> surplus, tick);
+    }
+
+    private Choice throwAway(List<GatherStep> steps, long tick) {
+        if (unwanted(steps).isEmpty()) return NOTHING;
+        Block rest = chooser.resting(null, THROW, tick);
+        if (rest != null) return new Choice(null, null, null, List.of(rest));
+        return new Choice(new ThrowAway(ops, () -> unwanted(steps), job::reach, job.rules()), THROW, null, List.of());
+    }
+
+    /** What came in with the work and is of no use to any body of the job, where its going makes room. */
+    private Map<String, Integer> unwanted(List<GatherStep> steps) {
+        var wants = new LinkedHashMap<>(job.request.wants());
+        wants.putAll(remaining());
+        var items = job.pack.items();
+        var held = ops.body.inventory().counts();
+        var out = new TreeMap<String, Integer>();
+        chooser.surplus(wants, steps).forEach((item, n) -> {
+            int count = held.get(item), gained = Math.min(n, count - brought.getOrDefault(item, 0));
+            if (gained > 0 && items.slots(Map.of(item, count - gained)) < items.slots(Map.of(item, count))) out.put(item, gained);
+        });
+        return out;
     }
 
     /** Takes what helpers brought of what the plan would gather. */

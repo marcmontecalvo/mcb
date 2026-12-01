@@ -86,6 +86,63 @@ class ProgressTest {
         assertEquals(1, rig.placed(CHEST));
     }
 
+    /** A full body, with what it brought along and a stack of what it dug on the way. */
+    private void dugItselfFull(Map<String, Object> more) {
+        bot.maxSlots = 3;
+        bot.give("minecraft:rotten_flesh", 64).give("minecraft:gravel", 60);
+        var payload = new java.util.LinkedHashMap<String, Object>(Map.of("want", Map.of(LOG, 1)));
+        payload.putAll(more);
+        rig.put(3, 64, 0, LOG).start(payload);
+        bot.give("minecraft:gravel", 4).give("minecraft:andesite", 64);
+    }
+
+    @Test
+    void withoutAChestAFullBodyThrowsAwayWhatItDugOnTheWay() {
+        dugItselfFull(Map.of());
+        assertEquals("done", rig.run(600).stop());
+        assertEquals(1, bot.asked("drop"), bot.log.toString());
+        assertTrue(bot.log.stream().anyMatch(line -> line.startsWith("drop {minecraft:andesite=64}")), bot.log.toString());
+        assertEquals(64, bot.count("minecraft:rotten_flesh"), "brought along");
+        assertEquals(64, bot.count("minecraft:gravel"), "throwing four of it makes no room");
+    }
+
+    @Test
+    void whatIsToBeKeptIsNotThrownAway() {
+        dugItselfFull(Map.of("keep", List.of("andesite")));
+        rig.run(3000);
+        assertEquals(List.of(Map.of("item", LOG, "reason", "inventory_full")), rig.missing());
+        assertEquals(0, bot.asked("drop"), bot.log.toString());
+    }
+
+    @Test
+    void whatAnotherBodyIsAfterIsNotThrownAway() {
+        rig.body("other", 4, 4);
+        dugItselfFull(Map.of("want", Map.of(LOG, 2, "minecraft:andesite", 65)));
+        rig.put(5, 64, 0, LOG).put(8, 64, 8, "minecraft:andesite").run(3000);
+        assertEquals(0, bot.asked("drop"), bot.log.toString());
+    }
+
+    @Test
+    void whereThereIsNoRoomToThrowItGoesToWhereThereIs() {
+        for (int y = 64; y <= 65; y++) {
+            for (int i = -1; i <= 1; i++) rig.put(i, y, 1, "minecraft:bedrock").put(i, y, -1, "minecraft:bedrock");
+            rig.put(-1, y, 0, "minecraft:bedrock").put(1, y, 0, "minecraft:bedrock");
+        }
+        dugItselfFull(Map.of());
+        assertEquals("done", rig.run(600).stop(), bot.log.toString());
+        int thrown = bot.log.indexOf(bot.log.stream().filter(line -> line.startsWith("drop")).findFirst().orElseThrow());
+        assertTrue(bot.log.subList(0, thrown).stream().anyMatch(line -> line.startsWith("goTo")), bot.log.toString());
+    }
+
+    @Test
+    void theLogsItCarriesForToolsAreNeverStowed() {
+        bot.maxSlots = 5;
+        bot.give("minecraft:stone_pickaxe", 1).give(TABLE, 1).give(LOG, 20).give("minecraft:gravel", 64).give("minecraft:andesite", 64);
+        rig.put(3, 64, 0, "minecraft:iron_ore").chest(-3, 64, 0, Map.of()).start(Map.of("want", Map.of(RAW, 1), "spare_pickaxes", 0));
+        assertEquals("done", rig.run(600).stop());
+        assertEquals(Map.of("minecraft:andesite", 64, "minecraft:gravel", 64, LOG, 4), rig.chests.get(new Cell(-3, 64, 0)));
+    }
+
     @Test
     void toolsFoodAndKeptItemsAreNeverStowed() {
         bot.maxSlots = 4;
