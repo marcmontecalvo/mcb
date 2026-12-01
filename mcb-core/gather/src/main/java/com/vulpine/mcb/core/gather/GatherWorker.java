@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.gather;
 
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Inventory;
+import com.vulpine.mcb.core.crew.CrewStock.Container;
 import com.vulpine.mcb.core.gather.StepChooser.Block;
 import com.vulpine.mcb.core.gather.StepChooser.Why;
 import com.vulpine.mcb.core.item.Recipe.Station;
@@ -19,7 +20,7 @@ import java.util.stream.Stream;
 
 /** One body's share of the job: what it does next, until its wants are had or cannot be. */
 final class GatherWorker {
-    private static final String EAT = "eat", EXPLORE = "explore", COLLECT = "collect";
+    private static final String EAT = "eat", EXPLORE = "explore", COLLECT = "collect", PREFETCH = "chest_trip";
 
     final GatherOps ops;
     private final GatherJob job;
@@ -42,6 +43,8 @@ final class GatherWorker {
     private String lastFinished = "";
     private long sequence;
     private int failedOps;
+    /** The chests as they were known when the last chest trip started, and when one brought nothing. */
+    private List<Container> tried, fruitless;
 
     GatherWorker(GatherJob job, Body body) {
         this.job = job;
@@ -85,6 +88,7 @@ final class GatherWorker {
         search.reset();
         chooser.reset();
         noChest = false;
+        fruitless = null;
         idleUntil = 0;
         settled = false;
     }
@@ -151,9 +155,40 @@ final class GatherWorker {
         if (chestWanted) targets.merge(Deliveries.CHEST, 1, Integer::sum);
         plan = planFor(targets, held);
         if (feed(held, blocks, tick) || begin(tick, deliveries.fetchHelp(plan.steps(), tick), blocks)) return true;
+        if (prefetch(targets, tick)) return true;
         if (begin(tick, chooser.choose(plan.steps(), open, tick), blocks)) return true;
         boolean full = blocks.stream().anyMatch(b -> b.why() == Why.FULL);
         return full && begin(tick, deliveries.makeRoom(open, plan.steps(), tick), blocks) || explore(blocks, tick);
+    }
+
+    /**
+     * Takes from the crew's chests what the plan wants, its wants first and then what its steps use and make,
+     * when a chest in the job's scope holds some of it; the plan is made again with what came. A trip that
+     * brought nothing is not tried again until the crew learns something new of those chests.
+     */
+    private boolean prefetch(Map<String, Integer> targets, long tick) {
+        var want = PlanStock.want(targets, plan.steps());
+        var avoid = deliveryChests();
+        var sources = job.supply.containers().stream().filter(c -> c.known() && !avoid.contains(c.cell())).toList();
+        if (sources.equals(fruitless)) return false;
+        boolean any = want.entrySet().stream().anyMatch(e -> body().inventory().count(e.getKey()) < e.getValue()
+            && sources.stream().anyMatch(c -> job.supply.available(c.cell(), e.getKey(), body().id(), tick) > 0));
+        if (!any) return false;
+        tried = sources;
+        var fetch = job.supply.fetch(body(), want).avoid(avoid).first(targets.keySet()).keep(want.keySet());
+        begin(tick, PREFETCH, new ChestTrip(ops, fetch), null);
+        return true;
+    }
+
+    /**
+     * The chest the job puts things into (the one it was told of, or the one it chose near home for helpers and
+     * room): never a source, or a body would take back what was brought, or what others left there.
+     */
+    private Set<Cell> deliveryChests() {
+        var out = new HashSet<Cell>();
+        if (job.chest.chosen() != null) out.add(job.supply.stock().key(job.chest.chosen()));
+        if (job.request.container() != null) out.add(job.supply.stock().key(job.request.container()));
+        return out;
     }
 
     private boolean feed(Inventory held, List<Block> blocks, long tick) {
@@ -301,6 +336,10 @@ final class GatherWorker {
         boolean gained = completed instanceof Explore;
         if (completed instanceof Explore explore) search.moved(explore.place(), done);
         if (completed instanceof Delivery delivery) gained = deliveries.settle(delivery, tick);
+        if (completed instanceof ChestTrip trip) {
+            gained = !trip.got().isEmpty();
+            fruitless = gained ? null : tried;
+        }
         if (completed instanceof CollectFurnace collected && done) job.collected(collected.batch(), body().id());
         if (completed instanceof GatherStation station && done) {
             noteStation(station, work);

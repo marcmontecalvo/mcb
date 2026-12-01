@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.gather;
 
+import com.vulpine.mcb.core.crew.CrewStocks;
 import com.vulpine.mcb.core.item.GamePack;
 import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.job.JobHub;
@@ -54,6 +55,9 @@ final class GatherRig implements WorldFeed {
     final Map<String, ActingBody> bodies = new LinkedHashMap<>();
     final List<WorldScan.Query> scans = new ArrayList<>();
     private final Map<ClaimKey, Long> heldUntil = new LinkedHashMap<>();
+    /** Each job's crew stock; set before the first start to share one between jobs. */
+    CrewStocks stocks = CrewStocks.own();
+    private boolean registered;
     long now;
 
     GatherRig() {
@@ -93,12 +97,30 @@ final class GatherRig implements WorldFeed {
     }
 
     GatherRig start(Map<String, Object> payload) {
-        hub.register(GatherJob.KIND, GatherJob.factory(pack, ReachFixtures::world));
-        hub.start(new JobRequest("g", GatherJob.KIND, payload), this, List.copyOf(bodies.values()));
+        return start("g", payload, List.copyOf(bodies.values()));
+    }
+
+    /** Another job on the same hub (and, with {@link #stocks} shared, the same crew). */
+    GatherRig start(String id, Map<String, Object> payload, List<ActingBody> members) {
+        if (!registered) hub.register(GatherJob.KIND, GatherJob.factory(pack, ReachFixtures::world, stocks));
+        registered = true;
+        hub.start(new JobRequest(id, GatherJob.KIND, payload), this, List.copyOf(members));
         return this;
     }
 
-    boolean running() { return hub.running().contains("g"); }
+    boolean running() { return running("g"); }
+
+    boolean running(String id) { return hub.running().contains(id); }
+
+    /** Runs until job {@code id} ends or {@code ticks} have passed. */
+    GatherRig run(String id, int ticks) {
+        for (int i = 0; i < ticks && running(id); i++) tick();
+        return this;
+    }
+
+    Object stop(String id) {
+        return ((Map<?, ?>) hub.snapshot(id).orElseThrow().get("state")).get("stop");
+    }
 
     /** Runs until the job ends or {@code ticks} have passed. */
     GatherRig run(int ticks) {

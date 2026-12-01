@@ -212,8 +212,13 @@ final class ActingBody implements Body {
             int sign = op == ContainerOp.PEEK ? 0 : op == ContainerOp.DEPOSIT ? 1 : -1;
             var after = new LinkedHashMap<>(box);
             moved.forEach((item, n) -> after.merge(item, sign * n, Integer::sum));
-            if (slots(after) > BoxSlots.of(rig.world.state(c)) || after.values().stream().anyMatch(n -> n < 0)) {
-                running.fail("container_refused", "");
+            // As the server's body says it: a chest short of what is asked, or with no room for it.
+            if (after.values().stream().anyMatch(n -> n < 0)) {
+                running.fail("missing_item", "");
+                return;
+            }
+            if (slots(after) > BoxSlots.of(rig.world.state(c))) {
+                running.fail("container_full", "");
                 return;
             }
             moved.forEach((item, n) -> give(item, -sign * n));

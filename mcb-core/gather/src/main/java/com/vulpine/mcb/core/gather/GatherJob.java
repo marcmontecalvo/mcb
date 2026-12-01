@@ -2,6 +2,8 @@ package com.vulpine.mcb.core.gather;
 
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.WalkRules;
+import com.vulpine.mcb.core.crew.CrewStock;
+import com.vulpine.mcb.core.crew.CrewStocks;
 import com.vulpine.mcb.core.item.GamePack;
 import com.vulpine.mcb.core.item.Recipe;
 import com.vulpine.mcb.core.item.Recipe.Station;
@@ -34,6 +36,8 @@ public final class GatherJob implements Job {
     /** Further than this a new table costs less than the way to the old one. */
     private static final int TABLE_NEAR = 16;
     public static final String KIND = "gather";
+    /** How far from home a crew's chest still counts as this job's store: further, a body goes and gets it itself. */
+    static final int CHEST_RANGE = 64;
 
     final GamePack pack;
     final JobContext context;
@@ -62,11 +66,18 @@ public final class GatherJob implements Job {
     private boolean stalled;
     private long tick;
 
+    /** Gather jobs that share containers with no one (each job its own stock). */
     public static JobFactory factory(GamePack pack, Function<WorldView, ReachWorld> reach) {
-        return (request, context) -> new GatherJob(request, context, pack, reach);
+        return factory(pack, reach, CrewStocks.own());
     }
 
-    private GatherJob(JobRequest job, JobContext context, GamePack pack, Function<WorldView, ReachWorld> reach) {
+    /** Gather jobs that read and write their crew's stock. */
+    public static JobFactory factory(GamePack pack, Function<WorldView, ReachWorld> reach, CrewStocks stocks) {
+        return (request, context) -> new GatherJob(request, context, pack, reach, stocks.of(request, context));
+    }
+
+    private GatherJob(JobRequest job, JobContext context, GamePack pack, Function<WorldView, ReachWorld> reach,
+                      CrewStock stock) {
         this.id = job.id();
         this.context = context;
         this.pack = pack;
@@ -79,7 +90,8 @@ public final class GatherJob implements Job {
         for (var recipe : pack.recipes().all()) {
             if (GatherSources.STATIONS.contains(recipe.station())) recipes.add(recipe);
         }
-        supply = new SupplyLedger(id, context.hub().claims(), context.world(), pack.items(), recipes, StationSpots.reach(this::reach));
+        supply = new SupplyLedger(id, context.hub().claims(), stock, pack.items(), recipes, StationSpots.reach(this::reach));
+        supply.scope(this::nearHome);
         supply.walkRules(this::rules);
         supply.protect(this::kept);
         furnaces = new FurnaceBook(id, context.hub().claims(), context.world(), pack);
@@ -93,6 +105,11 @@ public final class GatherJob implements Job {
     ReachWorld reach() { return reach.apply(context.world()); }
     Cell home() { return home; }
     long now() { return tick; }
+
+    /** The crew's containers this job takes from: those within {@link #CHEST_RANGE} of home (none before it has one). */
+    private boolean nearHome(Cell cell) {
+        return home != null && cell.distanceSquared(home) <= (long) CHEST_RANGE * CHEST_RANGE;
+    }
 
     /** Blocks no body of this job takes or builds on: those it was told to leave and those of another running job. */
     boolean kept(Cell cell) {
