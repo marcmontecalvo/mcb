@@ -49,7 +49,8 @@ final class CollectDrops extends WorkTask {
     /** Collects what came out of one cell, wherever it ended up. */
     static CollectDrops from(GatherOps ops, DropView drops, Collection<String> items, Cell origin, long tick, boolean mayAppear,
                              WalkRules rules) {
-        var watch = new DropWatch(drops, items);
+        // Where the body keeps what sank, this watch reads the same water and hands it on.
+        var watch = ops.sunk == null ? new DropWatch(drops, items) : ops.sunk.sharing(drops, items);
         watch.at(origin, tick);
         return new CollectDrops(ops, watch, items, rules, tick + (mayAppear ? DropWatch.APPEAR_TICKS : 0), drop -> true);
     }
@@ -111,7 +112,8 @@ final class CollectDrops extends WorkTask {
         var from = ops.body.pose();
         var wanted = watch.lying().stream().filter(worth).toList();
         // A falling item has no cell yet: walking under it ends nowhere and would count as tried.
-        Drop drop = wanted.stream().filter(d -> DropWatch.inRange(d, from) || d.y() <= from.y() + 2 && watch.settled(d, tick))
+        // At any height: where a body could stand or swim to it is what counts, not how far above this one it lies.
+        Drop drop = wanted.stream().filter(d -> DropWatch.inRange(d, from) || watch.settled(d, tick) && watch.standable(d))
             .min(Comparator.comparingDouble((Drop d) -> from.distanceTo(d.cell())).thenComparing(Drop::uuid)).orElse(null);
         if (drop == null) {
             // The spawn wait covers a break whose drop has not appeared yet; once one has, it is over.

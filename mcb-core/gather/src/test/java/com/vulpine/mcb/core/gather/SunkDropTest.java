@@ -109,7 +109,9 @@ class SunkDropTest {
         watch.look(0);
         assertEquals(1, watch.count());
         assertFalse(watch.sunk("log"));
-        assertEquals(DropWatch.around(watch.lying().getFirst()), watch.stands(watch.lying().getFirst()));
+        var stands = watch.stands(watch.lying().getFirst());
+        assertTrue(stands.contains(new Cell(7, 63, 0)), stands.toString());
+        assertFalse(stands.contains(new Cell(7, 62, 0)), "inside stone: " + stands);
     }
 
     // --- the body ---

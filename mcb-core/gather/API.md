@@ -110,9 +110,14 @@ anything is collected.
 gives every cell they can be picked up from; merged items are followed as one. `CollectDrops` walks to those cells. Items
 of another body's work, or that lay there before, are left.
 A drop is sunk when its own cell is water (waterlogged blocks and water plants too) and no cell it can be picked up from is
-open, i.e. free and not under water: it is neither counted as got nor walked to nor waited for, and the worker keeps it.
+open: a known cell where a body stands on a floor with room above, or floats at the surface with its head in the air.
+Cells under water, in stone, with no room for a body, with nothing to stand or float on, or not loaded are not open, so a
+cave shut under the seabed or an unloaded sky is no way to a drop. Whether a body can walk to an open cell is for the walk
+to say. A sunk drop is neither counted as got nor walked to nor waited for, and the worker keeps it. This holds for every
+fetch (mine, fell, craft, hunt, transform): they hand what sank to the worker's watch.
 Once it has floated up and settled, lies within 16 blocks and is still short, the worker fetches it first; it is dropped
-when gone, collected, or after one failed fetch. Near the surface, cells under water are no place to stand when others are.
+when gone, collected, or after one failed fetch. A kept drop is followed by its uuid at any distance in loaded space.
+A settled drop is walked to at any height when a place to stand or swim to it is known; where none is, it is left.
 
 ## Trees
 

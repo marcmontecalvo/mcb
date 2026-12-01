@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.gather;
 
 import com.vulpine.mcb.core.body.Vitals;
+import com.vulpine.mcb.core.world.Cell;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -24,6 +25,8 @@ class HuntTest {
     @Test
     void dropsAreCollectedWhereTheAnimalDied() {
         bot.chase = 14;
+        // The beef lands past the rig's floor, on ground of its own.
+        rig.world.set(new Cell(20, 63, 0), STONE);
         rig.cow("a", 4, 0).start(Map.of("want", Map.of(BEEF, 1), "explore_cap", 0));
         assertEquals("done", rig.run(400).stop());
         assertEquals(2, bot.count(BEEF));

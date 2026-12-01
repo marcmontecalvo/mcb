@@ -22,8 +22,10 @@ final class DropWatch {
     static final int APPEAR_TICKS = 20;
     /** It appears this near to where it comes from; what lies further off is of somebody else's work. */
     private static final double APPEARS_WITHIN = 2.5;
-    /** How far one gets between two looks. */
+    /** Where one is looked for first: it rarely goes further between two looks. */
     private static final int AROUND = 10;
+    /** Loaded space from any point in it: a server loads at most 32 chunks out. */
+    private static final int LOADED = 1024;
     /** Two of them become one where they are this near. */
     private static final double MERGES_WITHIN = 1.5;
     /** One that has not moved further than this for so long lies there, or floats there. */
@@ -78,8 +80,10 @@ final class DropWatch {
         origins.keySet().forEach(c -> see(drops.near(c.x() + 0.5, c.y() + 0.5, c.z() + 0.5, APPEARS_WITHIN), found));
         for (Lying one : lying.values()) {
             Drop was = one.drop;
-            var near = drops.near(was.x(), was.y(), was.z(), AROUND).stream().filter(d -> d.uuid().equals(was.uuid())).toList();
-            see(near.isEmpty() ? drops.near(was.x(), was.y(), was.z(), MERGES_WITHIN) : near, found);
+            var same = same(was, AROUND);
+            // One that went further between two looks (thrown, carried by water) is still the same item.
+            if (same.isEmpty()) same = same(was, LOADED);
+            see(same.isEmpty() ? drops.near(was.x(), was.y(), was.z(), MERGES_WITHIN) : same, found);
         }
         lying.keySet().retainAll(found.keySet());
         found.values().forEach(d -> note(d, tick));
@@ -91,6 +95,15 @@ final class DropWatch {
             sunk.add(one.drop.uuid());
             if (keep != null) keep.follow(one.drop, tick);
         }
+    }
+
+    private List<Drop> same(Drop was, double radius) {
+        return drops.near(was.x(), was.y(), was.z(), radius).stream().filter(d -> d.uuid().equals(was.uuid())).toList();
+    }
+
+    /** A watch of one cell's work that reads the same water and hands what sank on to this one, to be had when it floats up. */
+    DropWatch sharing(DropView other, Collection<String> otherItems) {
+        return new DropWatch(other, otherItems, world, this);
     }
 
     /** Followed from now on, as it lay under water when handed over. */
@@ -164,29 +177,48 @@ final class DropWatch {
         return cells;
     }
 
-    /** Where a body may stand to pick it up: never under water when a cell out of it would do (no walk ends under water). */
+    /**
+     * Where a body may stand or swim to pick it up, at any height: the known places, never under water (no walk ends
+     * under water). Where none is known, every cell it picks up from, and the walk says.
+     */
     Set<Cell> stands(Drop drop) {
         Set<Cell> all = around(drop);
         if (world == null) return all;
         ReachWorld water = world.get();
-        if (all.stream().noneMatch(c -> open(water, c))) return all;
-        var dry = new TreeSet<Cell>();
-        all.stream().filter(c -> !submerged(water, c)).forEach(dry::add);
-        return dry;
+        var open = new TreeSet<Cell>();
+        all.stream().filter(c -> open(water, c)).forEach(open::add);
+        return open.isEmpty() ? all : open;
+    }
+
+    /** A place is known where a body could stand or swim to pick it up; with no world, that is not known to be wrong. */
+    boolean standable(Drop drop) {
+        if (world == null) return true;
+        ReachWorld water = world.get();
+        return around(drop).stream().anyMatch(c -> open(water, c));
     }
 
     /**
-     * In water with no cell to be picked up from that is out of it: only a diver gets it there. Items float, so
+     * In water with no place to be picked up from that a body could be at: only a diver gets it there. Items float, so
      * one that sank comes up again.
      */
     private static boolean sunk(Drop drop, ReachWorld water) {
         return wet(water, drop.cell()) && around(drop).stream().noneMatch(c -> open(water, c));
     }
 
-    /** A known cell a body can be in that is not under water: dry, or water with air over it. */
+    /**
+     * A place a body can be that is not under water, as far as the cells around it are known: standing on a floor with
+     * room above, or afloat at the surface with its head in the air. Whether it can walk there is for the walk to say.
+     */
     private static boolean open(ReachWorld water, Cell cell) {
-        return water.state(cell) != null && water.collision(cell).isEmpty() && !submerged(water, cell);
+        if (submerged(water, cell)) return false;
+        if (water.standable(cell)) return true;
+        Cell above = cell.offset(0, 1, 0);
+        if (wet(water, cell)) return free(water, cell) && free(water, above);
+        return wet(water, cell.offset(0, -1, 0)) && free(water, cell) && free(water, above);
     }
+
+    /** Known, and nothing in it to stop a body. */
+    private static boolean free(ReachWorld water, Cell cell) { return water.state(cell) != null && water.collision(cell).isEmpty(); }
 
     private static boolean submerged(ReachWorld water, Cell cell) { return wet(water, cell) && wet(water, cell.offset(0, 1, 0)); }
 

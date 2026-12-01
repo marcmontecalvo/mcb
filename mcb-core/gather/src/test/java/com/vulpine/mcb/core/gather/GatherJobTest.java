@@ -90,6 +90,8 @@ class GatherJobTest {
         String cobble = "minecraft:cobblestone";
         String wooden = "minecraft:wooden_pickaxe", iron = "minecraft:iron_pickaxe";
         world.set(TARGET, "minecraft:stone");
+        // The drop lies on a floor: a body could stand there.
+        world.set(TARGET.offset(0, -1, 0), "minecraft:stone");
         body.inventory(new Inventory(Map.of(wooden, 1, iron, 1), 34));
         start(Map.of("want", Map.of(cobble, 1)));
         hub.tick(1);
@@ -103,7 +105,9 @@ class GatherJobTest {
         body.last().done("");
         hub.tick(3);
         hub.tick(4);
-        assertEquals(Goal.standOn(DropWatch.around(lying)), call("goTo").args().getFirst());
+        var stands = new DropWatch((x, y, z, radius) -> List.of(), List.of(cobble), () -> ReachFixtures.world(world), null).stands(lying);
+        assertTrue(stands.contains(new Cell(8, 64, 0)));
+        assertEquals(Goal.standOn(stands), call("goTo").args().getFirst());
         body.inventory(new Inventory(Map.of(wooden, 1, iron, 1, cobble, 1), 33));
         drops.clear();
         body.last().done("");
