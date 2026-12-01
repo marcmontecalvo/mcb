@@ -103,7 +103,7 @@ DROP_RISE = 4  # collect_drops: items resting up to this far above the feet (a s
 BODY_HALF_WIDTH = 0.3
 BODY_HEIGHT = 1.8
 # goto_stance on a target that is neither placed into nor holds a block: stand within
-# this of it (the interim radius goal; base has no radius goal yet)
+# this of it, at any height near it (a list of cells: a `near` goal is a ball)
 STAND_RADIUS = 2.5
 # blocks a walk opens on its way unless kept shut (no_opening_doors)
 OPENABLE = ("_door", "_fence_gate", "_trapdoor")
@@ -1224,15 +1224,16 @@ class CompanionBody:
     def walk_to(self, pos: Pos, radius: float = 1.5) -> bool:
         """Stand within ``radius`` of ``pos``: the known standing height in that column
         nearest ``pos`` (``_stand_y``), and for a radius of a block or more one step
-        either way (the cells, :func:`body_walk.cells_around`). A wide band would let
-        the navigator pick any standable height in the column, such as the ground
-        under a scaffold platform the caller named."""
+        either way. A taller region would let the navigator pick any standable height
+        in the column, such as the ground under a scaffold platform the caller named.
+
+        One region, so one plan: the navigator plans a list of cells one by one."""
         x, y, z = pos
         centre = (x, self._stand_y(x, y, z), z)
-        band = 0 if radius < 1 else 1
-        return self._walk(
-            jobs_client.stand_on(*body_walk.cells_around(centre, radius, band=band))
-        )
+        if radius < 1:
+            return self._walk(jobs_client.stand_on(centre))
+        radius = min(radius, jobs_client.MAX_NEAR_RADIUS)
+        return self._walk(jobs_client.near(centre, radius, height=1))
 
     def walk_far(self, goal: Pos, radius: float = 1.5) -> bool:
         """A walk of any length: the navigator plans to the edge of what it knows and
