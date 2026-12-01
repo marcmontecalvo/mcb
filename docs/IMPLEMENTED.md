@@ -29,6 +29,13 @@ On `79bc623` nine battery checks ran live (`results/battery/qual-79bc623/subset`
 including `iron-xray` (run `20261201T044119731533Z`). `small-house` placed 84 of 84 blocks with no
 search-cap hit and failed on a 5.8 s standstill (run `20261201T045312165965Z`).
 
+On `8a48c44` (scaffold routes: the dig estimate no longer builds or climbs from mid-air) 14 of 16
+battery checks passed live (`results/battery/qual-8a48c44/20261201T134515Z`; `iron-xray` and
+`iron-raw` in `iron-rerun` beside it, both without a standstill, after a T3 restart ended the first
+run). `scaffold-challenges` met its objective and failed on a 7.4 s standstill: one `descend`
+search of 8,576 nodes (8,578 before the branch). `scaffold-course` failed on leg 7, in the Python
+pickup of dropped scaffolding. Neither comes from the branch. `small-house` was not in this set.
+
 | Capability | Verified scope | Evidence and limits |
 |---|---|---|
 | Local Minecraft 26.3 bootstrap | G0 passed: generated C1 geometry was checked across 98,441 blocks with zero mismatches; human join and inspection were recorded. | [gates.json](gates.json), [SETUP_STATUS.md](SETUP_STATUS.md). G0 is bootstrap evidence, not body qualification. |

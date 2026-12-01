@@ -52,10 +52,21 @@ in every stage (longest 14 s), as on Nov 30. Dec 1 cases: a build approach that 
 (`native_step_no_progress`), a route step that runs to its deadline (`route_step_deadline`, 10-11 s, twice),
 and a 10 s search before `unreachable`.
 
+**Open from the scaffold merge (`8a48c44`).**
+- `scaffold-challenges`: one `descend` search takes 8.5k nodes and the body stands 7.4 s. Find why the
+  estimate is that loose on the way down.
+- `scaffold-course` leg 7: `companion_body.collect_drops` / `walk_to_drop` walks to scaffolding that has
+  already fallen. Port the take-down pickup to Java (`CollectDrops`, `DropWatch`) after the gather
+  merge and delete the Python copy; do not patch it.
+- Route field, heuristic and `provablyUnreachable` are not sliced by the plan deadline (0.3 s in one tick).
+- A starving gather body eats only what is in view; it never goes to look for food.
+- Ownership of cells ignores the dimension; gather, build and `goto` walks do not ask `ownedByOther`.
+
 **Migration sequence.** On main: step 2, step 5 (S3-S6; S7 pending), step 4's unit and job kind,
 step 6's unit and job kind, the navigation change for goals with many stands, and step 3's simulator
 rebuild with gather's whole-tree felling (offline only).
-In worktrees: the simulator for gathering, step 7 (companion jobs), build leftovers, scaffold routes. Where everything stands and what comes next:
+Scaffold routes are on main (live: 14 of 16, [IMPLEMENTED.md](IMPLEMENTED.md)).
+In worktrees: the simulator for gathering, step 7 (companion jobs), build leftovers, crew memory. Where everything stands and what comes next:
 [migration/HANDOFF_2026-11-30.md](migration/HANDOFF_2026-11-30.md).
 
 1. Finish the live requalification (site passed on the merged mod, `8c62ae1`): repeat
