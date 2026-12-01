@@ -833,6 +833,36 @@ public final class RoutePlanner {
         }
         return 0;
     }
+    private double minPlace() { return PLACE + (edits.scaffoldSupply == 0 ? SOLID_PLACE : 0); }
+    /**
+     * Ticks of placing the block under a step up to (x, y, z), INF when none can be: like planEdit, down from there to
+     * the first block with something to place it against, a floor under it or a wall beside it (anchored). Scaffolding on
+     * a wall alone falls, so there the block is a solid one. Priced as placed in mid-air, every column beside a tower was
+     * as good as the tower's, and one was climbed a column short of its goal (run 20261201T054338963199Z).
+     */
+    private double stepUpFooting(int x, int y, int z) {
+        int limit = Math.min(edits.maxStack, Math.min(edits.placeBudget, edits.placeSupply));
+        double above = 0;
+        for (int py = y - 1; py >= y - limit; py--) {
+            var c = baseCell(x, py, z);
+            if (edits.protectedCells.contains(key(x, py, z)) || c == null || !empty(c)
+                    || edits.protectedBlocks.contains(c.get("block"))) return INF;
+            var under = baseCell(x, py - 1, z);
+            if (under != null && sturdy(under)) return above + minPlace();
+            if (under != null && edits.allowBridge) {
+                boolean wall = false, held = false;
+                for (var d : DIRECTIONS) {
+                    var beside = baseCell(x + d[0], py, z + d[1]);
+                    wall |= fullDry(beside);
+                    held |= edits.scaffoldSupply > 0 && scaffolding(beside);
+                }
+                if (wall && !held && edits.solidSupply() == 0) return INF;
+                if (wall) return above + PLACE + BRIDGE_PLACE + (held ? 0 : SOLID_PLACE);
+            }
+            above += minPlace() + STACK_PLACE;
+        }
+        return INF;
+    }
     private double riseField(Node node) {
         if (riseQueue == null) riseFieldInit();
         int ny = (int) Math.floor(node.y + EPS);
@@ -901,7 +931,7 @@ public final class RoutePlanner {
         boolean canPlace = !supported && canPlaceSupport(x, y, z);
         if (!supported && !canPlace) return;
         double rate = riseRate();
-        double minPlace = PLACE + (edits.scaffoldSupply == 0 ? SOLID_PLACE : 0);
+        double minPlace = minPlace();
         double riseMove = Math.max(JUMP, WALK) + (baritoneSearch ? JUMP_PENALTY : 0);
         boolean canBreak = !edits.breakCosts.isEmpty();
         double digFeet = canBreak ? enterCost(x, y, z) : 0;
@@ -914,13 +944,9 @@ public final class RoutePlanner {
                 var under = baseCell(x, y - 2, z);
                 double bridge = under != null && !sturdy(under) ? BRIDGE_PLACE : 0;
                 horizPlace = EDIT_STEP + minPlace + bridge + EDIT_CHAIN * e;
-                // A step-up edit cannot bridge off c.below() (p.y == c.y, not c.y - 1): anchored() only
-                // succeeds via a sturdy floor within maxStack below, a full-cube side wall beside p,
-                // or a prior placement under p (which costs as much as pillar + level bridge when allowPillar).
-                boolean sideWall = false;
-                for (var d : DIRECTIONS) if (fullDry(baseCell(x + d[0], y - 1, z + d[1]))) { sideWall = true; break; }
-                if (sd > 0) stepUpPlace = EDIT_STEP + sd * minPlace + STACK_PLACE * (sd - 1) + EDIT_CHAIN * e;
-                else if (sideWall || !edits.allowPillar) stepUpPlace = horizPlace;
+                stepUpPlace = EDIT_STEP + stepUpFooting(x, y, z) + EDIT_CHAIN * e;
+                // With no pillar the block is put on one placed before it.
+                if (stepUpPlace == INF && !edits.allowPillar) stepUpPlace = horizPlace;
             } else if (sd > 0) {
                 horizPlace = EDIT_STEP + sd * minPlace + STACK_PLACE * (sd - 1) + EDIT_CHAIN * e;
                 stepUpPlace = horizPlace;
@@ -1238,10 +1264,10 @@ public final class RoutePlanner {
             double place = 0;
             if (d[1] == -1 && !liftable(x, cy, z)) {
                 if (!extra || !edits.allowPillar || !fieldPlaces(x, cy, z)) continue;
-                place = fieldPlace();
+                place = minPlace();
             } else if (d[1] == 0 && !supported && !naturalSupport(cx, cy, cz)) {
                 if (diagonal || !fieldPlaces(x, y - 1, z)) continue;
-                place = fieldPlace();
+                place = minPlace();
             }
             boolean edit = dig || place > 0;
             // EDIT_CHAIN: the j-th edit counted back from the goal pays j chains (k edits sum to k(k-1)/2 either way),
@@ -1265,14 +1291,16 @@ public final class RoutePlanner {
         }
         // Steps up: c beside and one below s. A dug one cuts what planEdit cuts: s's body and the cell over it, and
         // the cell the source's jump needs (the source's own head cell + 1 was s's when the stair goes on).
-        if (!supported && !fieldPlaces(x, y - 1, z)) return;
-        double place = supported ? 0 : fieldPlace(), over = enterCost(x, y + 2, z);
+        if (!supported && !canPlaceSupport(x, y, z)) return;
+        double footing = supported ? 0 : stepUpFooting(x, y, z), over = enterCost(x, y + 2, z);
         for (var d : DIRECTIONS) {
             int cx = x + d[0], cz = z + d[1];
             if (cx < fieldX0 || cx > fieldX1 || cz < fieldZ0 || cz > fieldZ1) continue;
             if (fieldDistance.containsKey(key(cx, y - 1, cz))) continue;
             double jump = enterCost(cx, y + 1, cz);
             if (jump == INF || deep && !wet(cx, y - 1, cz)) continue;
+            double place = Math.min(footing, supported ? 0 : fieldFootingPair(x, y, z, cx, cz));
+            if (place == INF) continue;
             boolean dig = sFeet > 0 || sHead > 0 || jump > 0, edit = dig || place > 0;
             double step = COST_HEURISTIC;
             if (edit) {
@@ -1309,11 +1337,21 @@ public final class RoutePlanner {
         var c = baseCell(x, y, z);
         return c != null && !dry(c);
     }
-    /** A block can be put in (x, y, z) to stand on, as far as the policy says: its price is fieldPlace. */
+    /** A block can be put in (x, y, z) to stand on, as far as the policy says: its price is minPlace. */
     private boolean fieldPlaces(int x, int y, int z) {
         return edits.allowPlace && edits.placeSupply > 0 && edits.placeBudget > 0 && !edits.protectedCells.contains(key(x, y, z));
     }
-    private double fieldPlace() { return PLACE + (edits.scaffoldSupply == 0 ? SOLID_PLACE : 0); }
+    /**
+     * The footing (stepUpFooting) of a step up from (cx, y - 1, cz) alone: a block bridged off the floor there and one on
+     * it, in one edit. Scaffolding is not stacked from a body standing on scaffolding (planEdit), which a floor still to
+     * be placed is as long as any is held.
+     */
+    private double fieldFootingPair(int x, int y, int z, int cx, int cz) {
+        if (!edits.allowBridge || edits.maxStack < 2 || edits.placeBudget < 2 || edits.placeSupply < 2) return INF;
+        if (!canPlaceSupport(x, y - 1, z) || !empty(baseCell(x, y - 3, z))) return INF;
+        if (edits.scaffoldSupply > 0 && !sturdyTop(baseCell(cx, y - 2, cz))) return INF;
+        return 2 * minPlace() + STACK_PLACE + BRIDGE_PLACE;
+    }
     /** Price of opening one body cell: 0 passable, its break cost if breakable, INF for walls and lava. */
     private double enterCost(int x, int y, int z) {
         long k = key(x, y, z);

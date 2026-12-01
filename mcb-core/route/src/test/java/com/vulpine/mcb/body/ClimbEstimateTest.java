@@ -24,8 +24,14 @@ class ClimbEstimateTest {
     }
 
     private static RoutePlanner planner(TestWorld world, Node start, Node goal, int supply, Set<Long> keep) {
+        return planner(world, start, goal, supply, 0, keep);
+    }
+
+    private static RoutePlanner planner(TestWorld world, Node start, Node goal, int supply, int scaffolding,
+            Set<Long> keep) {
         var policy = new RoutePlanner.EditPolicy(true, Map.of("minecraft:stone", 20.0), Map.of(), supply > 0, supply > 0,
-                supply > 0, 3, 300, 300, supply, keep, Set.of(), "minecraft:cobblestone");
+                supply > 0, 3, 300, 300, supply, keep, Set.of(), "minecraft:cobblestone",
+                List.of("minecraft:cobblestone"), Map.of(), scaffolding);
         return new RoutePlanner(world, start, goal, 0, RoutePlanner.LANDING_MAX, true)
                 .withMoves(true, true).withClimb(true).withGaps(2).withPolicy(true, true, true, true, true, 4)
                 .withEdits(policy);
@@ -106,5 +112,39 @@ class ClimbEstimateTest {
                 .fill("minecraft:stone", 4, 4, 2, 2, 0, 0).fill("minecraft:bedrock", 4, 4, 3, 3, 0, 0)
                 .water(4, 4, 1, 1, 0, 0);
         reached(planner(world, new Node(0, 1, 0), new Node(10, 1, 0), 196, Set.of()), 40);
+    }
+
+    @Test
+    void aTowerGoesUpInItsOwnColumn() {
+        // No edit steps up onto a block placed beside the body in mid-air: nothing is there to place it against.
+        // Estimated as one, the tower goes up a column short and pays a bridge to its goal (run 20261201T054338963199Z).
+        var world = new TestWorld(-12, 12, -2, 12, -6, 6).fill("minecraft:stone", -12, 12, -2, 0, -6, 6);
+        assertEquals(5, scaffolded(world, new Node(4, 6, 0)));
+    }
+
+    @Test
+    void aClimbBesideALedgeNeedsNoBridgeToIt() {
+        var world = new TestWorld(-12, 12, -2, 12, -6, 6).fill("minecraft:stone", -12, 12, -2, 0, -6, 6)
+                .fill("minecraft:bedrock", 2, 4, 1, 5, -1, 1);
+        assertEquals(4, scaffolded(world, new Node(3, 6, 0)));
+    }
+
+    @Test
+    void aStepUpBesideAWallNeedsOneBlockWhateverIsBelow() {
+        // planEdit stops at the first block with something to place it against; the hole below it is not filled.
+        var world = new TestWorld(-6, 6, -6, 8, -6, 6).fill("minecraft:bedrock", -6, 6, -6, 0, -6, 6)
+                .clear(1, 1, -1, 0, 0, 0).fill("minecraft:bedrock", 1, 1, 1, 1, 1, 1);
+        var goal = new Node(1, 2, 0);
+        var planner = planner(world, new Node(0, 1, 0), goal, 16, Set.of());
+        var r = reached(planner(world, new Node(0, 1, 0), goal, 16, Set.of())
+                .withPolicy(true, true, true, true, true, 1e-6), 1000);
+        assertEquals(1, r.steps().stream().mapToInt(e -> e.places().size()).sum());
+        assertTrue(planner.estimate(new Node(0, 1, 0)) <= r.cost() + 1e-9,
+                () -> planner.estimate(new Node(0, 1, 0)) + " against " + r.cost());
+    }
+
+    private static int scaffolded(TestWorld world, Node goal) {
+        return reached(planner(world, new Node(0, 1, 0), goal, 16, 16, Set.of()), 30).steps().stream()
+                .mapToInt(e -> e.places().size()).sum();
     }
 }
