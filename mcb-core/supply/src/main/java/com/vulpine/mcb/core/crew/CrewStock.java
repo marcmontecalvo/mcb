@@ -243,8 +243,6 @@ public final class CrewStock {
         if (otherHalf(k).filter(m::equals).isPresent()) return false;
         halves.remove(k);
         halves.remove(m);
-        boolean kStands = BoxSlots.of(world.state(k)) == BoxSlots.SINGLE;
-        if (!kStands && BoxSlots.of(world.state(m)) == BoxSlots.SINGLE) rehome(k, m);
         Container was = lose(k);
         singles.remove(k);
         if (was == null) return true;

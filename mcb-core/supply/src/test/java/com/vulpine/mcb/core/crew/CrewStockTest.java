@@ -313,23 +313,6 @@ class CrewStockTest {
     }
 
     @Test
-    void aReservationFollowsTheSurvivingHalfWhenTheOneItWasMadeAtBreaks() {
-        stock.observe(L, map(PLANKS, 40), 3, "ann");
-        stock.reserve("bob", L, map(PLANKS, 10), 5);
-        breakHalf(world, L, R);
-        assertEquals(List.of(new Reservation("bob", R, PLANKS, 10, 5 + CrewStock.RESERVE_TTL)), stock.reservations(5));
-        stock.release("bob", R);
-        assertTrue(stock.reservations(5).isEmpty());
-
-        var larger = new CrewStock(world);
-        join(world, L);
-        larger.observe(L, map(PLANKS, 40), 3, "ann");
-        larger.reserve("bob", R, map(PLANKS, 10), 5);
-        breakHalf(world, R, L);
-        assertEquals(List.of(new Reservation("bob", L, PLANKS, 10, 5 + CrewStock.RESERVE_TTL)), larger.reservations(5));
-    }
-
-    @Test
     void anEmptyDoubleLeavesItsSurvivingHalfKnownEmpty() {
         stock.observe(L, map(), 3, "ann");
         breakHalf(world, L, R);
