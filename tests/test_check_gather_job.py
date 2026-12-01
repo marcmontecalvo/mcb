@@ -1,0 +1,459 @@
+"""Offline tests for scripts/check-gather-job.py: the case table, kits and verdicts."""
+
+from __future__ import annotations
+
+import importlib.util
+import sys
+
+import pytest
+
+from mclab.paths import ROOT
+
+
+def _load(name: str):
+    scripts_dir = str(ROOT / "scripts")
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+    spec = importlib.util.spec_from_file_location(
+        name.replace("-", "_").removesuffix(".py"), ROOT / "scripts" / name
+    )
+    assert spec and spec.loader
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+gj = _load("check-gather-job.py")
+rb = _load("run-battery.py")
+
+NAMES = (
+    "stone_pickaxe",
+    "iron_pickaxe",
+    "raw_iron",
+    "raw_iron_blind",
+    "oak_log_two",
+    "deliver_chest",
+    "full_inventory",
+    "drop_op",
+)
+
+
+def event(type_, tick, **data):
+    return {"type": type_, "data": {"job_id": "g", "job_tick": tick, **data}}
+
+
+# -- options and case table ----------------------------------------------------
+
+
+def test_defaults_are_the_battery_iron_entry_and_every_case():
+    args = gj.options([])
+    assert args.start == [68, 71, -64]
+    assert args.seed == 42424242
+    assert args.timeout is None
+    assert gj.chosen(args.only) == list(NAMES)
+
+
+def test_only_runs_the_named_cases_in_table_order():
+    args = gj.options(["--only", "drop_op", "raw_iron", "--timeout", "30"])
+    assert gj.chosen(args.only) == ["raw_iron", "drop_op"]
+    assert args.timeout == 30.0
+
+
+def test_an_unknown_case_is_refused():
+    with pytest.raises(SystemExit):
+        gj.options(["--only", "diamonds"])
+
+
+def test_every_case_has_a_timeout_and_the_job_cases_a_want():
+    assert tuple(gj.CASES) == NAMES
+    for name, case in gj.CASES.items():
+        assert case["timeout"] > 0
+        if name != "drop_op":
+            assert case["want"]
+    assert gj.CASES["stone_pickaxe"]["want"] == {"stone_pickaxe": 1}
+    assert gj.CASES["iron_pickaxe"]["want"] == {"iron_pickaxe": 1}
+    assert gj.CASES["raw_iron"]["want"] == {"raw_iron": 8}
+    assert gj.CASES["oak_log_two"]["want"] == {"oak_log": 64}
+    assert gj.CASES["oak_log_two"]["bodies"] == 2
+    assert gj.CASES["deliver_chest"]["want"] == {"cobblestone": 32}
+    assert gj.CASES["full_inventory"]["want"] == {"cobblestone": 16}
+
+
+def test_the_pickaxe_cases_start_empty_handed():
+    assert gj.kit_inventory("stone_pickaxe") == []
+    assert gj.kit_inventory("iron_pickaxe") == []
+
+
+def test_the_iron_cases_bring_two_stone_pickaxes_and_sixteen_logs():
+    for name in ("raw_iron", "raw_iron_blind"):
+        assert gj.kit_inventory(name) == [
+            {"item": "minecraft:stone_pickaxe", "count": 2},
+            {"item": "minecraft:oak_log", "count": 16},
+        ]
+
+
+def test_the_full_inventory_kit_leaves_exactly_one_slot_free():
+    kit = gj.kit_inventory("full_inventory")
+    assert kit[0] == {"item": "minecraft:stone_pickaxe", "count": 1}
+    dirt = [s for s in kit if s["item"] == "minecraft:dirt"]
+    assert all(s["count"] == 64 for s in dirt)
+    assert 1 + len(dirt) == 35  # 36 slots: one pickaxe, 34 dirt stacks, one free
+
+
+def test_the_full_inventory_case_walls_the_body_in_dirt():
+    place = gj.dirt_shell()
+    offsets = {tuple(p["offset"]) for p in place}
+    assert all(p["state"] == "minecraft:dirt" for p in place)
+    assert {(1, 0, 0), (-1, 0, 0), (0, 0, 1), (0, 0, -1)} <= offsets
+    assert {(1, 1, 0), (-1, 1, 0), (0, 1, 1), (0, 1, -1), (0, 2, 0)} <= offsets
+    assert (0, 0, 0) not in offsets and (0, 1, 0) not in offsets
+
+
+def test_the_job_payload_carries_want_and_case_extras():
+    assert gj.payload("stone_pickaxe", None) == {"want": {"minecraft:stone_pickaxe": 1}}
+    chest = gj.payload("deliver_chest", [70, 71, -64])
+    assert chest["deliver"] == {"container": [70, 71, -64]}
+    full = gj.payload("full_inventory", None)
+    assert full["starter_tools"] is False
+    assert gj.payload("raw_iron_blind", None, vision=7)["vision_radius"] == 7
+
+
+# -- reading the job ---------------------------------------------------------
+
+
+def test_ticks_taken_come_from_the_start_and_end_events():
+    events = [event("job_started", 100, kind="gather"), event("job_ended", 1300)]
+    assert gj.ticks_taken(events, None, {"tick": 9999}) == 1200
+
+
+def test_ticks_taken_fall_back_to_snapshot_ticks():
+    assert gj.ticks_taken([], {"tick": 50}, {"tick": 450}) == 400
+    assert gj.ticks_taken([], None, None) is None
+
+
+def test_count_sums_bare_and_namespaced_ids_over_inventories():
+    invs = [{"minecraft:oak_log": 40, "dirt": 3}, {"oak_log": 30}]
+    assert gj.held(invs, "oak_log") == 70
+    assert gj.held(invs, "minecraft:dirt") == 3
+
+
+# -- verdicts ----------------------------------------------------------------
+
+
+def test_done_with_the_items_really_held_passes():
+    ok, detail = gj.judge(
+        {"stone_pickaxe": 1}, {"status": "DONE"}, [{"minecraft:stone_pickaxe": 1}]
+    )
+    assert ok
+    assert "stone_pickaxe 1/1" in detail
+
+
+def test_done_but_missing_items_fails():
+    ok, detail = gj.judge(
+        {"raw_iron": 8}, {"status": "DONE"}, [{"minecraft:raw_iron": 5}]
+    )
+    assert not ok
+    assert "raw_iron 5/8" in detail
+
+
+def test_items_held_but_job_not_done_fails_with_its_stop():
+    snap = {"status": "FAILED", "state": {"stop": "missing", "missing": ["x"]}}
+    ok, detail = gj.judge({"raw_iron": 8}, snap, [{"raw_iron": 8}])
+    assert not ok
+    assert "FAILED" in detail and "missing" in detail
+
+
+def test_two_bodies_pass_on_their_sum_and_each_share_is_recorded():
+    ok, detail = gj.judge(
+        {"oak_log": 64},
+        {"status": "DONE"},
+        [{"minecraft:oak_log": 40}, {"minecraft:oak_log": 24}],
+    )
+    assert ok
+    assert gj.shares([{"oak_log": 40}, {"oak_log": 24}], "oak_log") == [40, 24]
+
+
+def test_a_chest_case_reads_the_chest_not_the_body():
+    ok, _ = gj.judge(
+        {"cobblestone": 32}, {"status": "DONE"}, [{"minecraft:cobblestone": 32}]
+    )
+    assert ok
+    ok, detail = gj.judge(
+        {"cobblestone": 32}, {"status": "DONE"}, [{"minecraft:cobblestone": 31}]
+    )
+    assert not ok and "31/32" in detail
+
+
+def test_the_drop_passes_only_on_the_exact_count_both_ways():
+    near = [{"item": "minecraft:cobblestone", "count": 5}, {"type": "pig"}]
+    assert gj.dropped_near([], "cobblestone") == 0
+    assert gj.dropped_near(near, "cobblestone") == 5
+    assert gj.judge_drop(16, 11, 0, 5, 5)[0]
+    ok, detail = gj.judge_drop(16, 12, 0, 5, 5)
+    assert not ok and "inventory 16 -> 12" in detail
+    ok, detail = gj.judge_drop(16, 11, 0, 4, 5)
+    assert not ok and "near 0 -> 4" in detail
+
+
+# -- the blind iron case -------------------------------------------------------
+
+
+def test_blind_radius_is_one_short_of_the_nearest_ore():
+    start = [0, 64, 0]
+    cells = [
+        [9, 40, -3, "minecraft:iron_ore"],
+        [-12, 70, 2, "minecraft:deepslate_iron_ore"],
+        [2, 64, 2, "minecraft:stone"],
+    ]
+    assert gj.blind_radius(cells, start) == (8, 9)
+
+
+def test_blind_radius_caps_at_sixteen_when_no_ore_is_in_the_dump():
+    assert gj.blind_radius([[1, 1, 1, "minecraft:stone"]], [0, 0, 0]) == (16, None)
+
+
+def test_blind_radius_refuses_ore_within_reach():
+    assert gj.blind_radius([[3, 0, 0, "minecraft:iron_ore"]], [0, 0, 0]) == (
+        None,
+        3,
+    )
+
+
+def test_the_scan_box_fits_one_region_dump():
+    lo, hi = gj.scan_box([68, 71, -64])
+    size = [h - low + 1 for low, h in zip(lo, hi, strict=True)]
+    assert size == [33, 97, 33]
+    assert size[0] * size[1] * size[2] <= 131072
+
+
+# -- battery wiring -------------------------------------------------------------
+
+
+def test_the_battery_runs_every_case_on_its_own():
+    for name in NAMES:
+        args, timeout = rb.CHECKS[f"gather-job-{name}"]
+        assert args == ["scripts/check-gather-job.py", "--only", name]
+        assert timeout > gj.CASES[name]["timeout"]
+
+
+def test_fast_qualification_skips_the_long_gather_jobs():
+    from mclab.qualification_battery import FAST_EXCLUDE
+
+    slow = {"iron_pickaxe", "raw_iron", "raw_iron_blind", "oak_log_two"}
+    for name in NAMES:
+        assert (f"gather-job-{name}" in FAST_EXCLUDE) == (name in slow)
+
+
+def test_the_launcher_takes_the_check_flags():
+    from mclab.run_launch import CHECKS_WITH_FLAGS
+
+    assert "gather-job" in CHECKS_WITH_FLAGS
+
+
+def test_the_full_inventory_shell_has_a_floor():
+    assert (0, -1, 0) in {tuple(p["offset"]) for p in gj.dirt_shell()}
+
+
+# -- the live driver, against a fake server --------------------------------------
+
+
+class FakeBridge:
+    episode_id, body_id, body_name = "ep", "b1", "Bot"
+
+    def __init__(self):
+        self.records = []
+
+    def state(self):
+        return {}
+
+    def record(self, kind, payload):
+        self.records.append(kind)
+
+
+class FakeBody:
+    def __init__(self, inventory):
+        self.inv = inventory
+
+    def observe(self):
+        return {"body": {"position": [68.5, 71.0, -63.5]}}
+
+    def inventory(self):
+        return dict(self.inv)
+
+
+class FakeServer:
+    """The job API: RUNNING for ``polls`` snapshots, then ``status``."""
+
+    def __init__(self, monkeypatch, polls=1, status="DONE", cells=(), chest=None):
+        self.polls, self.status, self.cells, self.chest = polls, status, cells, chest
+        self.started, self.cancelled, self.kits = [], [], []
+        jc = gj.jobs_client
+        monkeypatch.setattr(jc, "start_job", self.start_job)
+        monkeypatch.setattr(jc, "job_snapshot", self.snapshot)
+        monkeypatch.setattr(jc, "cancel_job", self.cancel)
+        monkeypatch.setattr(jc, "job_events", lambda _b, _id: self.events)
+        monkeypatch.setattr(jc, "region_dump", self.dump)
+        monkeypatch.setattr(gj, "kit", self.kit)
+        monkeypatch.setattr(gj, "write_progress", lambda *_a, **_k: None)
+        monkeypatch.setattr(gj.time, "sleep", lambda _s: None)
+        self.events = [event("job_started", 10), event("job_ended", 410)]
+
+    def start_job(self, bridge, job_id, kind, bodies, **payload):
+        self.started.append((job_id, kind, bodies, payload))
+
+    def snapshot(self, _bridge, job_id):
+        self.polls -= 1
+        status = "RUNNING" if self.polls > 0 else self.status
+        if self.cancelled:
+            status = "CANCELLED"
+        return {"id": job_id, "status": status, "tick": 10, "state": {"stop": "x"}}
+
+    def cancel(self, _bridge, job_id, why):
+        self.cancelled.append(why)
+
+    def dump(self, _bridge, box, containers=None):
+        if self.chest is not None and self.started:  # the chest after the job
+            return {"cells": [[*box[0], "minecraft:chest"]], "containers": self.chest}
+        return {"cells": [list(c) for c in self.cells], "unloaded": 0}
+
+    def kit(self, _bridge, **fields):
+        self.kits.append(fields)
+        return {"type": "kit_done", "nearby": []}
+
+
+def case(name, body, bridge=None, started=None):
+    return gj.run_case(
+        name,
+        bridge or FakeBridge(),
+        body,
+        None,
+        None,
+        gj.options(["--only", name]),
+        [] if started is None else started,
+    )
+
+
+def test_watch_returns_the_first_and_the_ended_snapshot(monkeypatch):
+    server = FakeServer(monkeypatch, polls=3)
+    first, last = gj.watch([FakeBridge()], "g", None, "x", 60)
+    assert first["status"] == "RUNNING" and last["status"] == "DONE"
+    assert server.cancelled == []
+
+
+def test_watch_cancels_at_the_time_limit(monkeypatch):
+    server = FakeServer(monkeypatch, polls=99)
+    _first, last = gj.watch([FakeBridge()], "g", None, "x", 0)
+    assert server.cancelled == ["time_limit"]
+    assert last["timed_out"] and last["status"] == "CANCELLED"
+
+
+def test_a_driver_crash_cancels_the_job(monkeypatch):
+    server = FakeServer(monkeypatch)
+
+    def boom(*_a):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(gj.jobs_client, "job_snapshot", boom)
+    with pytest.raises(KeyboardInterrupt):
+        gj.run_job([FakeBridge()], "stone_pickaxe", "g", ["b1"], None, 60)
+    assert server.cancelled == ["driver_cancelled"]
+
+
+def test_lay_returns_the_cells_it_replaced(monkeypatch):
+    cells = [[69, 71, -64, "minecraft:air"], [70, 71, -64, "minecraft:grass_block"]]
+    server = FakeServer(monkeypatch, cells=cells)
+    place = [{"state": "minecraft:dirt", "offset": [2, 0, 0]}]
+    undo = gj.lay(FakeBridge(), [68, 71, -64], place)
+    assert undo == [{"state": "minecraft:grass_block", "offset": [2, 0, 0]}]
+    assert server.kits == [{"at": [68, 71, -64], "place": place}]
+
+
+def test_a_pickaxe_case_starts_one_job_and_reads_the_inventory(monkeypatch):
+    server = FakeServer(monkeypatch)
+    bridge, started = FakeBridge(), []
+    body = FakeBody({"minecraft:stone_pickaxe": 1})
+    ok, detail, evidence = case("stone_pickaxe", body, bridge, started)
+    assert ok, detail
+    assert "ticks=400" in detail and evidence["ticks"] == 400
+    ((job_id, kind, bodies, payload),) = server.started
+    assert (job_id, kind, bodies) == ("ep-stone_pickaxe", "gather", ["b1"])
+    assert payload == {"want": {"minecraft:stone_pickaxe": 1}}
+    assert server.kits[0] == {
+        "at": [68, 71, -64],
+        "home": True,
+        "inventory": [],
+        "food": 20,
+    }
+    assert bridge.records == ["job_started"] and started
+
+
+def test_the_chest_case_reads_the_chest_and_removes_it(monkeypatch):
+    chest = [{"pos": [71, 71, -64], "contents": {"minecraft:cobblestone": 32}}]
+    cells = [[71, 71, -64, "minecraft:air"]]
+    server = FakeServer(monkeypatch, cells=cells, chest=chest)
+    ok, detail, _ = case("deliver_chest", FakeBody({}))
+    assert ok, detail
+    assert server.started[0][3]["deliver"] == {"container": [71, 71, -64]}
+    assert server.kits[-1] == {
+        "at": [68, 71, -64],
+        "place": [{"state": "minecraft:air", "offset": [3, 0, 0]}],
+    }
+
+
+def test_the_blind_case_refuses_a_start_with_ore_in_reach(monkeypatch):
+    server = FakeServer(monkeypatch, cells=[[70, 60, -64, "minecraft:iron_ore"]])
+    ok, detail, _ = case("raw_iron_blind", FakeBody({}))
+    assert not ok and "choose another --start" in detail
+    assert server.started == []
+
+
+def test_the_blind_case_sends_its_vision(monkeypatch):
+    server = FakeServer(monkeypatch, cells=[[78, 60, -64, "minecraft:iron_ore"]])
+    ok, detail, _ = case("raw_iron_blind", FakeBody({"minecraft:raw_iron": 8}))
+    assert ok, detail
+    assert server.started[0][3]["vision_radius"] == 9
+    assert "vision=9 nearest_ore=10" in detail
+
+
+def test_the_full_inventory_case_walls_in_and_restores(monkeypatch):
+    server = FakeServer(monkeypatch)
+    undo = [{"state": "minecraft:air", "offset": [0, 2, 0]}]
+    monkeypatch.setattr(gj, "lay", lambda _b, _s, _place: undo)
+    body = FakeBody({"minecraft:cobblestone": 16, "minecraft:dirt": 2170})
+    ok, detail, _ = case("full_inventory", body)
+    assert ok, detail
+    assert "dirt 2176 -> 2170" in detail
+    assert server.started[0][3]["starter_tools"] is False
+    assert server.kits[-1]["place"] == undo
+
+
+def test_the_drop_case_counts_both_ways(monkeypatch):
+    FakeServer(monkeypatch)
+    # the kit at the start, the count before the drop, the count after
+    nearby = iter([[], [], [{"item": "minecraft:cobblestone", "count": 5}]])
+    monkeypatch.setattr(
+        gj, "kit", lambda _b, **_f: {"type": "kit_done", "nearby": next(nearby, [])}
+    )
+    sent = []
+    monkeypatch.setattr(gj, "call", lambda _b, op, **f: sent.append((op, f)) or {})
+    ok, detail, _ = case("drop_op", FakeBody({"minecraft:cobblestone": 11}))
+    assert ok, detail
+    items = [{"item": "minecraft:cobblestone", "count": 5}]
+    assert sent == [("drop", {"pos": [71, 71, -64], "items": items})]
+
+
+def test_two_bodies_join_one_job_and_count_together(monkeypatch):
+    server = FakeServer(monkeypatch)
+    two = FakeBridge()
+    two.body_id = "b2"
+    extra = gj.Bot(2, two, FakeBody({"minecraft:oak_log": 24}), None, None, "Two")
+    closed = []
+    monkeypatch.setattr(gj, "spawn_extras", lambda *_a, **_k: [extra])
+    monkeypatch.setattr(gj, "close_extras", closed.append)
+    monkeypatch.setattr(gj, "load_awareness", lambda: None)
+    ok, detail, _ = case("oak_log_two", FakeBody({"minecraft:oak_log": 40}))
+    assert ok, detail
+    assert "shares=[40, 24]" in detail
+    assert server.started[0][2] == ["b1", "b2"]
+    assert two.records == ["job_started", "job_finished"]
+    assert closed == [[extra]]

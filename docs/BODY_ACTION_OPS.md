@@ -301,7 +301,7 @@ ground and cannot be picked up for 40 ticks. All of them or none.
 `_done`: `{"toward", "dropped": {item: count}}`. `_failed`: `missing_item`,
 `unknown_item`, `invalid_count`, `route_active`, `busy`.
 Used by the gather job to clear an inventory full of by-products where there is no chest
-(`mcb-core/gather/API.md`). No live check yet.
+(`mcb-core/gather/API.md`). Live check: `scripts/check-gather-job.py --only drop_op`.
 
 ### `use_entity`
 Request: `{"entity":"<uuid>", "item":"<item>"?}`. A single normal use on the
