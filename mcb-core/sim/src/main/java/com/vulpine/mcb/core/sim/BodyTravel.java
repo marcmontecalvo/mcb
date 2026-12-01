@@ -35,7 +35,7 @@ final class BodyTravel implements MotorBody, BodySense, Meals {
         motors = new SimMotors(this, sim.terrain(), () -> navigator().rules().keepShut());
         navigator = new Navigator(body.id(), new NavPorts(motors, this, sim.terrain(),
             (x, y, z, radius) -> sim.entitiesNear(body.id(), x, y, z, radius),
-            PlanBudget.UNLIMITED, sim.hub().claims(), sim.navEvents(body.id()), this));
+            PlanBudget.LIVE_NODES, sim.hub().claims(), sim.navEvents(body.id()), this));
     }
 
     Navigator navigator() { return navigator; }

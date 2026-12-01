@@ -26,6 +26,29 @@ class NavigatorSimulationTest {
         assertTrue(body.pose().onGround());
     }
 
+    /** As live: 63 nodes a tick, so a long search keeps the body waiting for the same ticks on every machine. */
+    @Test
+    void aPlanTakesTheTicksTheLiveBudgetGivesIt() {
+        var world = new SimWorld().fill(new Box(new Cell(-30, 0, -30), new Cell(40, 0, 30)), STONE)
+            .fill(new Box(new Cell(6, 1, -25), new Cell(6, 4, 25)), "minecraft:bedrock"); // a wall to search round
+        var sim = new Simulation(world);
+        var body = sim.addBody("walker", new Cell(0, 1, 0));
+        long[] at = new long[2];
+        int[] expanded = {0};
+        sim.onNavigation((id, e) -> {
+            if (e.name().equals("plan_accepted") && at[0] == 0) at[0] = e.tick();
+            if (e.name().equals("plan_finished") && at[1] == 0) {
+                at[1] = e.tick();
+                expanded[0] = (int) e.fields().get("expanded");
+            }
+        });
+        var action = body.goTo(Goal.near(new Cell(12, 1, 0), 1));
+        sim.runUntil(s -> action.status().terminal(), 1000);
+        assertEquals(Action.Status.DONE, action.status(), action::detail);
+        assertTrue(expanded[0] > 300, "expanded " + expanded[0]);
+        assertTrue(at[1] - at[0] >= expanded[0] / 64, (at[1] - at[0]) + " ticks for " + expanded[0] + " nodes");
+    }
+
     @Test
     void anIdleBodyLandsAndTakesFallDamage() {
         var ground = new Cell(0, 0, 0);
