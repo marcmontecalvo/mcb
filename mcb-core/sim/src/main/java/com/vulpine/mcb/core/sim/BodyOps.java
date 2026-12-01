@@ -1,7 +1,6 @@
 package com.vulpine.mcb.core.sim;
 
 import com.vulpine.mcb.core.body.ActionHandle;
-import com.vulpine.mcb.core.body.FightReport;
 import com.vulpine.mcb.core.body.Body.ContainerOp;
 import com.vulpine.mcb.core.body.FurnaceOrder;
 import com.vulpine.mcb.core.body.FurnaceState;
@@ -12,8 +11,11 @@ import com.vulpine.mcb.core.item.Recipe;
 import com.vulpine.mcb.core.item.RecipeTable;
 import com.vulpine.mcb.core.reach.ReachCheck;
 import com.vulpine.mcb.core.reach.Vec;
+import com.vulpine.mcb.core.sim.physics.Aabb;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.Entity;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.LinkedHashMap;
@@ -215,38 +217,75 @@ final class BodyOps {
         return b.reach(target, purpose, null);
     }
 
-    static ActionHandle hunt(SimBody b, String id) {
-        if (id == null) return b.refuse(SimReasons.NOT_SIMULATED, "nothing here attacks");
-        SimAnimal animal = b.sim().animal(id);
-        ActionHandle no = outOfReach(b, id, animal);
-        if (no != null) return no;
-        b.sim().remove(animal);
-        Cell at = animal.feet();
-        String lost = b.sim().world().drop(at, animal.killed(), b.items());
-        return b.completed("killed " + id + lost, new FightReport(1, true, new FightReport.At(at.x() + .5, at.y(), at.z() + .5)));
+    private static final double ENTITY_REACH = 3;
+    private static final String SHEARS = "minecraft:shears";
+
+    /** Why the body may not fight this, or null: only animals are fought here. */
+    static String mayFight(SimBody b, String id) {
+        if (id == null || b.sim().animal(id) != null) return null;
+        boolean player = b.sim().bodies().stream().anyMatch(o -> o.id().equals(id)) || b.sim().humans().stream().anyMatch(h -> h.id().equals(id));
+        return player ? SimReasons.NOT_ALLOWED : SimReasons.NOT_FOUND;
     }
 
-    static ActionHandle shear(SimBody b, String id, String item) {
-        String shears = "minecraft:shears";
-        if (!shears.equals(item)) return b.refuse(SimReasons.NOT_SIMULATED, item + " on an animal");
+    static ActionHandle useEntity(SimBody b, String id, String requested) {
         SimAnimal animal = b.sim().animal(id);
-        ActionHandle no = outOfReach(b, id, animal);
-        if (no != null) return no;
-        if (animal.sheared()) return b.refuse("already_sheared", id);
-        if (b.items().count(shears) == 0) return b.refuse(SimReasons.MISSING_ITEM, shears);
-        Map<String, Integer> wool = animal.wool();
-        if (wool.isEmpty()) return b.refuse("not_shearable", id);
-        b.items().wear(shears);
-        return b.completed("sheared " + id + b.sim().world().drop(animal.feet(), wool, b.items()));
+        if (animal == null) return b.refuse(SimReasons.NOT_FOUND, id);
+        String no = touches(b, animal);
+        if (no != null) return b.refuse(no, id);
+        String item = ItemIds.namespaced(requested);
+        if (b.items().count(item) == 0) return b.refuse(SimReasons.MISSING_ITEM, item);
+        b.hold(item);
+        Map<String, Integer> given = animal.use(item);
+        if (given.isEmpty()) return b.refuse(SimReasons.NO_EFFECT, item + " on " + id);
+        if (item.equals(SHEARS)) {
+            b.items().wear(item);
+            b.sim().world().drop(animal.feet().offset(0, 1, 0), given, b.items());
+        } else {
+            b.items().remove(item, 1);
+            given.forEach(b.items()::add);
+        }
+        return b.completed("used " + item + " on " + id);
     }
 
-    private static ActionHandle outOfReach(SimBody b, String id, SimAnimal animal) {
-        if (animal == null) return b.refuse("no_animal", id);
+    /** Why the body cannot strike or use the animal from here, or null. */
+    static String touches(SimBody b, SimAnimal animal) {
         Vec eye = ReachCheck.eye(b.pose());
-        Cell feet = animal.feet();
-        Vec point = new Vec(feet.x() + .5, feet.y() + .65, feet.z() + .5);
-        if (eye.distance(point) > b.sim().costs().reach()) return b.refuse(SimReasons.OUT_OF_REACH, id);
-        return b.sim().reachWorld().look(eye, point, false) != null ? b.refuse(SimReasons.NO_LINE_OF_SIGHT, id) : null;
+        if (animal.box().distance(eye.x(), eye.y(), eye.z()) > ENTITY_REACH) return SimReasons.OUT_OF_REACH;
+        return b.sim().reachWorld().look(eye, animal.eye(), false) == null ? null : SimReasons.NO_LINE_OF_SIGHT;
+    }
+
+    /** A blow at the block meets nobody on the way: at its nearest visible point, else at some other one. */
+    static boolean clearBlow(SimBody b, Cell target) {
+        Vec eye = ReachCheck.eye(b.pose());
+        List<Entity> near = b.sim().entitiesNear(b.id(), eye.x(), eye.y(), eye.z(), b.sim().costs().reach() + 2);
+        if (near.isEmpty()) return true;
+        var world = b.sim().reachWorld();
+        Vec hit = new ReachCheck(world).breakFrom(eye, target).hit();
+        if (hit == null || clear(near, eye, hit)) return true;
+        for (int[] face : FACES) {
+            for (double u = .1; u < 1; u += .2) for (double v = .1; v < 1; v += .2) {
+                Vec point = point(target, face, u, v);
+                var seen = world.look(eye, beyond(eye, point), false);
+                if (seen != null && seen.cell().equals(target) && eye.distance(seen.point()) <= ReachCheck.REACH && clear(near, eye, seen.point())) return true;
+            }
+        }
+        return false;
+    }
+
+    private static Vec point(Cell c, int[] face, double u, double v) {
+        double x = face[0] == 0 ? u : (face[0] + 1) / 2.0;
+        double y = face[1] == 0 ? face[0] == 0 ? v : u : (face[1] + 1) / 2.0;
+        double z = face[2] == 0 ? v : (face[2] + 1) / 2.0;
+        return new Vec(c.x() + x, c.y() + y, c.z() + z);
+    }
+
+    private static Vec beyond(Vec from, Vec to) {
+        return to.add((to.x() - from.x()) * .01, (to.y() - from.y()) * .01, (to.z() - from.z()) * .01);
+    }
+
+    private static boolean clear(List<Entity> near, Vec eye, Vec hit) {
+        return near.stream().noneMatch(e -> Aabb.at(e.x(), e.y(), e.z(), e.width(), e.height())
+            .crosses(eye.x(), eye.y(), eye.z(), hit.x(), hit.y(), hit.z()));
     }
 
     static boolean motorPlace(SimBody body, Cell cell, String item) {

@@ -196,7 +196,7 @@ public final class Simulation {
     public void step() {
         tick++;
         for (SimHuman h : humans) h.tick(tick, this);
-        for (SimAnimal animal : animals.values()) animal.tick(this, tick);
+        for (SimAnimal animal : animals()) animal.tick(this, tick);
         hub.tick(tick);
         for (SimBody b : bodies.values()) b.tick(tick);
         pushBodies();

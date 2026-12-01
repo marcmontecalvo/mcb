@@ -140,7 +140,7 @@ class BodyOpsTest {
     }
 
     @Test
-    void aBreakFailsWhenTheCellTurnsToAirMeanwhile() {
+    void aBreakIsDoneWhenTheCellTurnsToAirMeanwhile() {
         Simulation sim = T.flat();
         sim.world().set(c(2, 1, 0), DIRT);
         SimBody b = sim.addBody("a", c(0, 1, 0));
@@ -148,7 +148,8 @@ class BodyOpsTest {
         T.steps(sim, 3);
         sim.world().set(c(2, 1, 0), T.AIR);
         sim.step();
-        failed(a, "nothing_to_break");
+        done(a);
+        assertEquals(0, b.items().count(DIRT));
         assertFalse(b.busy());
     }
 

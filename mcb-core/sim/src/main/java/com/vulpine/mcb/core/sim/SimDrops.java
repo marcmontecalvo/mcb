@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
+import java.util.TreeMap;
 
 /**
  * Item entities as the game has them: they pop out of where they spawn, move by {@link ItemPhysics}, merge with their
@@ -60,7 +61,8 @@ final class SimDrops {
 
     /** Pops loot out of a cell, split into stacks. */
     void spawn(PhysicsWorld world, Cell cell, Map<String, Integer> loot) {
-        loot.forEach((item, n) -> {
+        // in item order: the order of the map is not part of a run
+        new TreeMap<>(loot).forEach((item, n) -> {
             int size = ItemFacts.vanilla().stackSize(item);
             for (int left = n; left > 0; left -= size) spawn(world, cell, item, Math.min(left, size), 0);
         });

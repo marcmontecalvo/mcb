@@ -85,7 +85,7 @@ class ItemEntityTest {
     @Test
     void lavaBurnsIt() {
         var sim = flat();
-        sim.world().set(SPOT, "minecraft:lava");
+        sim.world().fill(new Box(new Cell(-3, 1, -3), new Cell(3, 1, 3)), "minecraft:lava");
         sim.world().drop(SPOT.offset(0, 1, 0), Map.of(COBBLE, 1, "minecraft:netherite_scrap", 1), null);
         steps(sim, 60);
         assertEquals(List.of("minecraft:netherite_scrap"), seen(sim).stream().map(Drop::item).toList());

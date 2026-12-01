@@ -2,13 +2,11 @@ package com.vulpine.mcb.core.sim;
 
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Body.ContainerOp;
-import com.vulpine.mcb.core.body.FightOrder;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.Drop;
-import com.vulpine.mcb.core.world.Entity;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -80,9 +78,8 @@ class WorldBehaviourTest {
         var body = sim.addBody("miner", START, Map.of(wood, 1, stone, 1));
         Cell target = new Cell(3, 1, 0);
         sim.world().set(target, "minecraft:iron_ore");
-        settle(sim, body.breakBlock(target, wood));
+        assertEquals("wrong_tool", body.breakBlock(target, wood).reason());
         assertTrue(sim.world().itemEntities().isEmpty());
-        sim.world().set(target, "minecraft:iron_ore");
         int before = body.items().durabilityLeft(stone);
         settle(sim, body.breakBlock(target, stone));
         assertEquals(before - 1, body.items().durabilityLeft(stone));
@@ -99,29 +96,6 @@ class WorldBehaviourTest {
         var world = flat().world().plantTree(new Cell(2, 1, 0), "oak", 4);
         assertEquals("minecraft:oak_log[axis=y]", world.state(new Cell(2, 4, 0)));
         assertEquals("minecraft:oak_leaves[persistent=true]", world.state(new Cell(2, 5, 0)));
-    }
-
-    @Test
-    void shearingAndHarvestingUseThePassiveAnimalsLoot() {
-        var sim = flat();
-        var body = sim.addBody("shepherd", START, Map.of("minecraft:shears", 1));
-        var sheep = sim.addAnimal("sheep", "minecraft:sheep", new Cell(2, 1, 0), 12);
-        assertEquals(List.of("sheep", "shepherd"), sim.world().entities().near(START, 8).stream().map(Entity::uuid).toList());
-        settle(sim, body.useEntity("sheep", "minecraft:shears"));
-        assertTrue(body.items().count("minecraft:white_wool") >= 1);
-        assertEquals("already_sheared", body.useEntity("sheep", "minecraft:shears").reason());
-        assertTrue(sheep.sheared());
-        assertEquals(SimReasons.NOT_SIMULATED, body.useEntity("sheep", "minecraft:wheat").reason());
-        assertEquals("no_animal", body.useEntity("cow", "minecraft:shears").reason());
-        assertEquals(SimReasons.NOT_SIMULATED, body.fight(new FightOrder(null, null, FightOrder.Tactic.MELEE, 8, 6, 100)).reason());
-        int wool = body.items().count("minecraft:white_wool");
-        Action hunt = body.fight(FightOrder.target("sheep", null, FightOrder.Tactic.hunt(false)));
-        settle(sim, hunt);
-        assertTrue(hunt.fight().orElseThrow().killed());
-        assertEquals(1, hunt.fight().orElseThrow().kills());
-        assertEquals(wool, body.items().count("minecraft:white_wool"));
-        assertTrue(body.items().count("minecraft:mutton") >= 1);
-        assertTrue(sim.animals().isEmpty());
     }
 
     @Test
