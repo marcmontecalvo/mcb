@@ -18,11 +18,18 @@ public final class SectionScan implements WorldScan {
 
     /** The loaded world by section. */
     public interface Sections {
-        /** Whether the section at these section coordinates (cell coordinate / 16, rounded down) is loaded and may hold one of the blocks. */
-        boolean mayHold(Cell section, Set<String> blocks);
+        /**
+         * What reads the section at these section coordinates (cell coordinate / 16, rounded down), or null when it
+         * is not loaded or cannot hold any of the blocks.
+         */
+        Reader open(Cell section, Set<String> blocks);
+    }
 
-        /** The block id at a cell, or null when it is not loaded. */
-        String block(int x, int y, int z);
+    /** One section's cells, looked at for the blocks it was opened for. A wide search reads hundreds of thousands. */
+    @FunctionalInterface
+    public interface Reader {
+        /** The id of the wanted block at this cell of the world, or null when another block is there. */
+        String wanted(int x, int y, int z);
     }
 
     private record Near(long distance, Found found) {}
@@ -43,20 +50,21 @@ public final class SectionScan implements WorldScan {
         PriorityQueue<Near> kept = new PriorityQueue<>(NEAREST.reversed());
         for (Part part : parts(query)) {
             if (kept.size() == query.limit() && part.distance() > kept.peek().distance()) break;
-            if (sections.mayHold(part.section(), query.blocks())) read(part.cells(), query, kept);
+            Reader reader = sections.open(part.section(), query.blocks());
+            if (reader != null) read(reader, part.cells(), query, kept);
         }
         List<Near> out = new ArrayList<>(kept);
         out.sort(NEAREST);
         return out.stream().map(Near::found).toList();
     }
 
-    private void read(Box cells, Query query, PriorityQueue<Near> kept) {
+    private static void read(Reader reader, Box cells, Query query, PriorityQueue<Near> kept) {
         Cell c = query.centre();
         for (int y = cells.min().y(); y <= cells.max().y(); y++) {
             for (int z = cells.min().z(); z <= cells.max().z(); z++) {
                 for (int x = cells.min().x(); x <= cells.max().x(); x++) {
-                    String block = sections.block(x, y, z);
-                    if (block == null || !query.blocks().contains(block)) continue;
+                    String block = reader.wanted(x, y, z);
+                    if (block == null) continue;
                     Cell cell = new Cell(x, y, z);
                     Near near = new Near(cell.distanceSquared(c), new Found(cell, block));
                     if (kept.size() < query.limit()) {

@@ -57,7 +57,7 @@ final class LiveEntities {
         for (var e : level.getEntitiesOfClass(ItemEntity.class, box(x, y, z, radius),
                 e -> e.isAlive() && !e.getItem().isEmpty() && e.distanceToSqr(x, y, z) <= radius * radius)) {
             out.add(new Drop(e.getUUID().toString(), BuiltInRegistries.ITEM.getKey(e.getItem().getItem()).toString(),
-                    e.getItem().getCount(), e.getX(), e.getY(), e.getZ()));
+                    e.getItem().getCount(), e.getX(), e.getY(), e.getZ(), e.onGround()));
         }
         out.sort(Comparator.comparing(Drop::uuid));
         return out;

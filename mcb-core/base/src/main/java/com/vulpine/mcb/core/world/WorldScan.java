@@ -41,16 +41,14 @@ public interface WorldScan {
     static WorldScan over(WorldView world) {
         return new SectionScan(new SectionScan.Sections() {
             @Override
-            public boolean mayHold(Cell section, Set<String> blocks) {
-                return true;
-            }
-
-            @Override
-            public String block(int x, int y, int z) {
-                String state = world.state(new Cell(x, y, z));
-                if (state == null) return null;
-                int open = state.indexOf('[');
-                return open < 0 ? state : state.substring(0, open);
+            public SectionScan.Reader open(Cell section, Set<String> blocks) {
+                return (x, y, z) -> {
+                    String state = world.state(new Cell(x, y, z));
+                    if (state == null) return null;
+                    int props = state.indexOf('[');
+                    String block = props < 0 ? state : state.substring(0, props);
+                    return blocks.contains(block) ? block : null;
+                };
             }
         });
     }

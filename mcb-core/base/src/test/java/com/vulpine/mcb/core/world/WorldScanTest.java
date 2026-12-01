@@ -77,15 +77,14 @@ class WorldScanTest {
         }
 
         @Override
-        public boolean mayHold(Cell section, Set<String> blocks) {
+        public SectionScan.Reader open(Cell section, Set<String> blocks) {
             asked.add(section);
-            return holding.contains(section);
-        }
-
-        @Override
-        public String block(int x, int y, int z) {
-            read++;
-            return BlockState.name(world.state(new Cell(x, y, z)));
+            if (!holding.contains(section)) return null;
+            return (x, y, z) -> {
+                read++;
+                String block = BlockState.name(world.state(new Cell(x, y, z)));
+                return blocks.contains(block) ? block : null;
+            };
         }
     }
 
