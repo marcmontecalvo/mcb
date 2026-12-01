@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.vulpine.mcb.core.item.ItemFacts;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -110,6 +111,322 @@ class SimInventoryTest {
         SimInventory inv = SimInventory.of(2, Map.of(STONE, 64, "minecraft:dirt", 10));
         assertEquals(0, inv.freeSlots());
         assertThrows(IllegalArgumentException.class, () -> SimInventory.of(1, Map.of(STONE, 65)));
+    }
+
+    // --- slots: stacks stay where they landed, and nothing merges by itself
+
+    private static final String DIRT = "minecraft:dirt";
+    private static final String GRAVEL = "minecraft:gravel";
+
+    private static String itemAt(SimInventory inv, int slot) {
+        var s = inv.at(slot);
+        return s == null ? null : s.item();
+    }
+
+    private static int countAt(SimInventory inv, int slot) {
+        var s = inv.at(slot);
+        return s == null ? 0 : s.count();
+    }
+
+    @Test
+    void anAddedItemLandsInTheFirstEmptySlot() {
+        SimInventory inv = new SimInventory(SimInventory.BODY_SLOTS);
+        inv.put(0, DIRT, 5);
+        inv.put(2, DIRT, 5);
+        inv.add(STONE, 3);
+        assertEquals(STONE, itemAt(inv, 1));
+        assertEquals(3, countAt(inv, 1));
+        inv.add(GRAVEL, 1);
+        assertEquals(GRAVEL, itemAt(inv, 3));
+    }
+
+    @Test
+    void anAddedItemFillsTheFirstMatchingPartialStackBeforeAnEmptySlot() {
+        SimInventory inv = new SimInventory(SimInventory.BODY_SLOTS);
+        inv.put(0, DIRT, 64);
+        inv.put(1, STONE, 10);
+        inv.put(3, STONE, 5);
+        assertEquals(60, inv.add(STONE, 60));
+        assertEquals(64, countAt(inv, 1));
+        assertEquals(11, countAt(inv, 3), "what the first partial stack could not take goes to the next");
+        assertEquals(0, countAt(inv, 2));
+        assertEquals(10, inv.add(STONE, 10));
+        assertEquals(21, countAt(inv, 3));
+    }
+
+    @Test
+    void whatSpillsOverOfAFullStackTakesTheFirstEmptySlot() {
+        SimInventory inv = new SimInventory(SimInventory.BODY_SLOTS);
+        inv.put(0, STONE, 60);
+        inv.put(1, DIRT, 1);
+        assertEquals(10, inv.add(STONE, 10));
+        assertEquals(64, countAt(inv, 0));
+        assertEquals(6, countAt(inv, 2));
+        assertEquals(STONE, itemAt(inv, 2));
+    }
+
+    @Test
+    void aGapLeftByARemovalStaysWhereItWas() {
+        SimInventory inv = new SimInventory(SimInventory.BODY_SLOTS);
+        inv.put(0, STONE, 5);
+        inv.put(1, DIRT, 5);
+        inv.put(2, STONE, 5);
+        assertTrue(inv.remove(STONE, 5));
+        assertEquals(null, inv.at(0), "the lowest slot gives first");
+        assertEquals(5, countAt(inv, 2));
+        inv.add(GRAVEL, 1);
+        assertEquals(GRAVEL, itemAt(inv, 0));
+        assertEquals(DIRT, itemAt(inv, 1));
+    }
+
+    @Test
+    void aRemovalTakesFromTheLowestSlotThenTheNext() {
+        SimInventory inv = new SimInventory(SimInventory.BODY_SLOTS);
+        inv.put(3, STONE, 4);
+        inv.put(9, STONE, 20);
+        assertTrue(inv.remove(STONE, 10));
+        assertEquals(null, inv.at(3));
+        assertEquals(14, countAt(inv, 9));
+        assertEquals(14, inv.count(STONE));
+    }
+
+    @Test
+    void partialStacksOfOneItemDoNotMergeByThemselves() {
+        SimInventory inv = new SimInventory(SimInventory.BODY_SLOTS);
+        inv.put(0, STONE, 10);
+        inv.put(1, STONE, 10);
+        assertEquals(20, inv.count(STONE));
+        assertEquals(2, inv.usedSlots());
+        assertEquals(34, inv.freeSlots());
+        assertEquals(34, inv.snapshot().freeSlots());
+        assertEquals(54 + 54 + 34 * 64, inv.room(STONE));
+    }
+
+    @Test
+    void fullnessIsBySlotNotByCount() {
+        SimInventory inv = new SimInventory(3);
+        inv.put(0, STONE, 10);
+        inv.put(1, STONE, 10);
+        inv.put(2, DIRT, 10);
+        // Packed, 20 stone and 10 dirt would take two slots and leave one free.
+        assertEquals(0, inv.freeSlots());
+        assertEquals(0, inv.room(GRAVEL));
+        assertEquals(0, inv.add(GRAVEL, 1));
+        assertEquals(108, inv.room(STONE));
+    }
+
+    @Test
+    void aSlotHoldsAtMostItsStackSize() {
+        SimInventory inv = new SimInventory(4);
+        assertThrows(IllegalArgumentException.class, () -> inv.put(0, STONE, 65));
+        assertThrows(IllegalArgumentException.class, () -> inv.put(0, PICK, 2));
+        assertThrows(IllegalArgumentException.class, () -> inv.put(4, STONE, 1));
+        assertThrows(IllegalArgumentException.class, () -> inv.put(0, STONE, 0));
+        inv.put(0, STONE, 64);
+        assertThrows(IllegalArgumentException.class, () -> inv.put(0, STONE, 1), "a slot is not overwritten");
+    }
+
+    @Test
+    void anAddedPieceThatIsWornTakesAnEmptySlotAndNeverMerges() {
+        SimInventory inv = new SimInventory(SimInventory.BODY_SLOTS);
+        inv.put(0, PICK, 1);
+        inv.add(PICK, 1, 100);
+        assertEquals(PICK, itemAt(inv, 1));
+        assertEquals(100, inv.at(1).wear());
+        assertEquals(0, inv.at(0).wear());
+    }
+
+    @Test
+    void theUsedPieceIsTheOneWornAndItsSlotEmptiesWhenItBreaks() {
+        SimInventory inv = new SimInventory(SimInventory.BODY_SLOTS);
+        int durability = inv.durabilityLeft(PICK);
+        assertEquals(0, durability, "none held");
+        inv.put(0, PICK, 1);
+        inv.add(PICK, 1, 100);
+        int full = ItemFacts.vanilla().durability(PICK);
+        assertEquals(full - 100, inv.durabilityLeft(PICK), "a worn piece is used before a new one");
+        inv.wear(PICK);
+        assertEquals(101, inv.at(1).wear());
+        assertEquals(0, inv.at(0).wear());
+        for (int i = full - 101; i > 0; i--) inv.wear(PICK);
+        assertEquals(null, inv.at(1), "worn out: the piece is gone from its slot");
+        assertEquals(PICK, itemAt(inv, 0));
+        assertEquals(1, inv.count(PICK));
+    }
+
+    @Test
+    void snapshotListsTheUsesOfEveryPiece() {
+        SimInventory inv = new SimInventory(SimInventory.BODY_SLOTS);
+        inv.put(0, PICK, 1);
+        inv.add(PICK, 1, 100);
+        int full = ItemFacts.vanilla().durability(PICK);
+        assertEquals(List.of(full, full - 100), inv.snapshot().uses(PICK));
+    }
+
+    @Test
+    void takeGivesOneStackPerSlotItDrainsAndLeavesTheGap() {
+        SimInventory inv = new SimInventory(SimInventory.BODY_SLOTS);
+        inv.put(0, STONE, 4);
+        inv.put(1, DIRT, 1);
+        inv.put(2, STONE, 20);
+        var taken = inv.take(STONE, 10);
+        assertEquals(2, taken.size());
+        assertEquals(4, taken.get(0).count());
+        assertEquals(6, taken.get(1).count());
+        assertEquals(null, inv.at(0));
+        assertEquals(14, countAt(inv, 2));
+        assertTrue(inv.take(STONE, 99).isEmpty());
+        assertEquals(14, inv.count(STONE));
+    }
+
+    @Test
+    void stacksListTheSlotsInOrder() {
+        SimInventory inv = new SimInventory(SimInventory.BODY_SLOTS);
+        inv.put(5, STONE, 3);
+        inv.put(1, DIRT, 2);
+        assertEquals(List.of(DIRT, STONE), inv.stacks().stream().map(SimInventory.Stack::item).toList());
+    }
+
+    @Test
+    void aCopyIsIndependent() {
+        SimInventory inv = new SimInventory(SimInventory.BODY_SLOTS);
+        inv.put(4, STONE, 3);
+        SimInventory copy = inv.copy();
+        copy.remove(STONE, 3);
+        copy.add(DIRT, 1);
+        assertEquals(3, countAt(inv, 4));
+        assertEquals(null, inv.at(0));
+        assertEquals(DIRT, itemAt(copy, 0));
+    }
+
+    // --- shift-click: the body's slots fill from the last hotbar slot back, then the main rows from the end
+
+    @Test
+    void aShiftClickedStackLandsInTheLastHotbarSlotFirst() {
+        SimInventory body = new SimInventory(SimInventory.BODY_SLOTS);
+        assertEquals(5, body.addShifted(STONE, 5));
+        assertEquals(5, countAt(body, 8));
+        assertEquals(3, body.addShifted(DIRT, 3));
+        assertEquals(DIRT, itemAt(body, 7));
+    }
+
+    @Test
+    void aShiftClickedStackFillsAPartialStackFirstInThatOrder() {
+        SimInventory body = new SimInventory(SimInventory.BODY_SLOTS);
+        body.put(5, STONE, 10);
+        body.put(20, STONE, 10);
+        body.put(8, DIRT, 1);
+        assertEquals(3, body.addShifted(STONE, 3));
+        assertEquals(13, countAt(body, 5), "the hotbar's partial stack comes before the main rows'");
+        assertEquals(10, countAt(body, 20));
+    }
+
+    @Test
+    void shiftClickedItemsReachTheMainRowsFromTheEndOnceTheHotbarIsFull() {
+        SimInventory body = new SimInventory(SimInventory.BODY_SLOTS);
+        for (int i = 0; i < 9; i++) body.put(i, "minecraft:filler_" + i, 1);
+        body.addShifted(STONE, 1);
+        assertEquals(STONE, itemAt(body, 35));
+    }
+
+    @Test
+    void aShiftClickIntoAChestFillsItFromTheFirstSlot() {
+        SimInventory chest = new SimInventory(SimInventory.CHEST_SLOTS);
+        chest.put(2, DIRT, 1);
+        assertEquals(4, chest.addShifted(STONE, 4));
+        assertEquals(4, countAt(chest, 0));
+    }
+
+    // --- moves between a chest and a body, as the live body does them
+
+    @Test
+    void aWholeStackWithdrawnIsShiftClickedIntoTheBody() {
+        SimInventory chest = new SimInventory(SimInventory.CHEST_SLOTS);
+        chest.put(0, STONE, 3);
+        SimInventory body = new SimInventory(SimInventory.BODY_SLOTS);
+        body.put(5, STONE, 10);
+        body.put(20, STONE, 10);
+        assertEquals(3, chest.transferTo(body, STONE, 3));
+        assertEquals(13, countAt(body, 5));
+        assertEquals(null, chest.at(0));
+    }
+
+    @Test
+    void aWholeStackWithdrawnIntoAnEmptyBodyLandsInTheLastHotbarSlot() {
+        SimInventory chest = new SimInventory(SimInventory.CHEST_SLOTS);
+        chest.put(0, STONE, 3);
+        SimInventory body = new SimInventory(SimInventory.BODY_SLOTS);
+        chest.transferTo(body, STONE, 3);
+        assertEquals(3, countAt(body, 8));
+    }
+
+    @Test
+    void aPartOfAStackWithdrawnGoesItemByItemToTheFirstPartialStackOfTheMainRowsFirst() {
+        SimInventory chest = new SimInventory(SimInventory.CHEST_SLOTS);
+        chest.put(0, STONE, 5);
+        SimInventory body = new SimInventory(SimInventory.BODY_SLOTS);
+        body.put(5, STONE, 10);
+        body.put(20, STONE, 10);
+        assertEquals(2, chest.transferTo(body, STONE, 2));
+        assertEquals(12, countAt(body, 20), "the menu lists the main rows before the hotbar");
+        assertEquals(10, countAt(body, 5));
+        assertEquals(3, countAt(chest, 0));
+    }
+
+    @Test
+    void aPartOfAStackWithdrawnIntoAnEmptyBodyLandsInTheFirstMainSlot() {
+        SimInventory chest = new SimInventory(SimInventory.CHEST_SLOTS);
+        chest.put(0, STONE, 5);
+        SimInventory body = new SimInventory(SimInventory.BODY_SLOTS);
+        chest.transferTo(body, STONE, 2);
+        assertEquals(2, countAt(body, 9));
+    }
+
+    @Test
+    void aWithdrawalReadsTheChestSlotsInOrder() {
+        SimInventory chest = new SimInventory(SimInventory.CHEST_SLOTS);
+        chest.put(0, STONE, 40);
+        chest.put(1, STONE, 40);
+        SimInventory body = new SimInventory(2);
+        assertEquals(60, chest.transferTo(body, STONE, 60));
+        assertEquals(60, body.count(STONE));
+        assertEquals(null, chest.at(0));
+        assertEquals(20, countAt(chest, 1));
+    }
+
+    @Test
+    void aDepositReadsTheMainRowsBeforeTheHotbar() {
+        SimInventory body = new SimInventory(SimInventory.BODY_SLOTS);
+        body.put(3, STONE, 5);
+        body.put(12, STONE, 5);
+        SimInventory chest = new SimInventory(SimInventory.CHEST_SLOTS);
+        assertEquals(5, body.transferTo(chest, STONE, 5));
+        assertEquals(null, body.at(12));
+        assertEquals(5, countAt(body, 3));
+        assertEquals(5, countAt(chest, 0));
+    }
+
+    @Test
+    void whatDoesNotFitStaysInTheSource() {
+        SimInventory chest = new SimInventory(SimInventory.CHEST_SLOTS);
+        chest.put(0, STONE, 64);
+        chest.put(1, STONE, 64);
+        SimInventory body = new SimInventory(1);
+        assertEquals(64, chest.transferTo(body, STONE, 100));
+        assertEquals(64, chest.count(STONE));
+        assertEquals(64, body.count(STONE));
+        assertEquals(0, chest.transferTo(body, STONE, 1));
+    }
+
+    @Test
+    void aWornPieceKeepsItsWearThroughATransfer() {
+        SimInventory body = new SimInventory(SimInventory.BODY_SLOTS);
+        body.add(PICK, 1, 77);
+        SimInventory chest = new SimInventory(SimInventory.CHEST_SLOTS);
+        assertEquals(1, body.transferTo(chest, PICK, 1));
+        assertEquals(77, chest.at(0).wear());
+        assertEquals(1, chest.transferTo(body, PICK, 1));
+        assertEquals(77, body.at(8).wear());
     }
 
     @Test

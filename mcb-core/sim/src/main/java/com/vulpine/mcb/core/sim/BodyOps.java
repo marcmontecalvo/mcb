@@ -191,7 +191,7 @@ final class BodyOps {
     private static String take(SimBody b, SimFurnace furnace) {
         FurnaceState.Slot output = furnace.state().output();
         if (output.empty()) return null;
-        int fitted = b.items().add(output.item(), output.count());
+        int fitted = b.items().addShifted(output.item(), output.count());
         if (fitted == 0) return SimReasons.INVENTORY_FULL;
         furnace.take(fitted);
         return null;
@@ -217,15 +217,15 @@ final class BodyOps {
         return b.completed("crafted_items=" + crafted * recipe.count() + (stop == null ? "" : " " + stop));
     }
 
-    /** Takes the ingredients and adds what they make; why not, or null. */
+    /** Takes the ingredients and shift-clicks what they make into the bag; why not, or null. */
     private static String craftOnce(SimInventory items, Recipe recipe) {
         Map<String, Integer> take = recipe.consume(items.contents(), 1);
         if (take == null) return SimReasons.MISSING_INGREDIENTS;
-        SimInventory trial = SimInventory.of(items.slots(), items.contents());
+        SimInventory trial = items.copy();
         take.forEach(trial::remove);
-        if (trial.add(recipe.output(), recipe.count()) < recipe.count()) return SimReasons.INVENTORY_FULL;
+        if (trial.addShifted(recipe.output(), recipe.count()) < recipe.count()) return SimReasons.INVENTORY_FULL;
         take.forEach(items::remove);
-        items.add(recipe.output(), recipe.count());
+        items.addShifted(recipe.output(), recipe.count());
         return null;
     }
 

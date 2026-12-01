@@ -160,6 +160,30 @@ class SimFurnaceTest {
     }
 
     @Test
+    void theOutputIsShiftClickedIntoTheBodyAndFillsAPartialStackFirst() {
+        SimBody b = body("minecraft:furnace", IRON, 1, COAL, 1);
+        b.furnace(AT, FurnaceOrder.load(IRON, 1));
+        b.furnace(AT, FurnaceOrder.fuel(COAL, 1));
+        T.steps(sim, 200);
+        b.items().put(20, "minecraft:iron_ingot", 10);
+        b.items().put(3, "minecraft:iron_ingot", 10);
+        done(b.furnace(AT, FurnaceOrder.take()));
+        assertEquals(11, b.items().at(3).count(), "the hotbar's partial stack takes it before the main rows'");
+        assertEquals(10, b.items().at(20).count());
+    }
+
+    @Test
+    void aBagOfPartialStacksTakesNothingFromTheFurnace() {
+        SimBody b = body("minecraft:furnace", IRON, 1, COAL, 1);
+        b.furnace(AT, FurnaceOrder.load(IRON, 1));
+        b.furnace(AT, FurnaceOrder.fuel(COAL, 1));
+        T.steps(sim, 200);
+        for (int i = 0; i < 36; i++) b.items().put(i, "minecraft:cobblestone", 1);
+        failed(b.furnace(AT, FurnaceOrder.take()), "inventory_full");
+        assertEquals(Slot.of("minecraft:iron_ingot", 1), peek(b).output());
+    }
+
+    @Test
     void aFullBagTakesNothing() {
         SimBody b = body("minecraft:furnace", IRON, 1, COAL, 1);
         b.furnace(AT, FurnaceOrder.load(IRON, 1));
