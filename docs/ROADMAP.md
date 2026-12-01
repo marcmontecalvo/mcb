@@ -47,13 +47,6 @@ to their full 60 ticks. They now end when the house is seen finished. One plan o
 goal and partial routes (see [IMPLEMENTED.md](IMPLEMENTED.md)) are newer than these runs and have
 not run live.
 
-**Open: the dig estimate stands in mid-air.** A step up's block is now priced as `planEdit` places it
-(`RoutePlanner.stepUpFooting`; recorded courses in `RecordedScaffoldTest`). The field still lets a body
-that walked off a floor over a gap of one step up from there with no floor paid for. At weight 4 the
-recorded iron climb therefore starts with a block it does not need: 5,242 against 4,207 before the
-footing fix and 3,297 at weight 1 (unchanged by it). The fix is a field with two states per unsupported
-cell, standing and in the air.
-
 **Migration sequence.** On main: step 2, step 5 (S3-S6; S7 pending), step 4's unit and job kind,
 step 6's unit and job kind, and the navigation change for goals with many stands (not live yet).
 In a worktree: step 3 (simulator). Where everything stands and what comes next:

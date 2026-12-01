@@ -143,6 +143,62 @@ class ClimbEstimateTest {
                 () -> planner.estimate(new Node(0, 1, 0)) + " against " + r.cost());
     }
 
+    @Test
+    void aStepUpBeyondAGapStandsOnAFloorThatIsPaidFor() {
+        // Across one cell of nothing and one up: the search jumps gaps level only, so it bridges the cell and steps up.
+        var world = new TestWorld(-6, 8, -8, 8, -6, 6).fill("minecraft:bedrock", -6, 0, -8, 0, -6, 6)
+                .fill("minecraft:bedrock", 2, 8, -8, 1, -6, 6);
+        bounded(world, new Node(2, 2, 0), 235);
+    }
+
+    @Test
+    void aFloorPutInAGapIsWalkedOff() {
+        // Three cells across, the last one level: one floor in the middle, with a step of air on each side of it, is
+        // more than the search can do, but the estimate may not ask for more floors than the search lays.
+        var world = new TestWorld(-6, 10, -8, 8, -6, 6).fill("minecraft:bedrock", -6, 0, -8, 0, -6, 6)
+                .fill("minecraft:bedrock", 5, 10, -8, 0, -6, 6);
+        bounded(world, new Node(6, 1, 0), 0);
+    }
+
+    @Test
+    void aBodyInAPlacedScaffoldingStandsThere() {
+        // Down inside the last scaffolding to its foot, then up a step of the far ledge.
+        var world = new TestWorld(-6, 8, -8, 8, -6, 6).fill("minecraft:bedrock", -6, 0, -8, 0, -6, 6)
+                .fill("minecraft:bedrock", 3, 8, -8, -2, -6, 6);
+        bounded(world, new Node(4, -1, 0), 0, 16);
+    }
+
+    @Test
+    void aHillAboveTheStartAndTheGoalIsWalkedOver() {
+        // A ridge right across, its top 12 over both: stairs of rock lead up one side and down the other. The field's
+        // box ends 8 above, and with the ridge cut off there the only way left to it is a tunnel through.
+        var world = new TestWorld(-4, 40, -2, 24, -30, 30).fill("minecraft:stone", -4, 40, -2, 0, -30, 30);
+        for (int i = 1; i <= 12; i++) world.fill("minecraft:stone", 3 + i, 33 - i, i, i, -30, 30);
+        bounded(world, new Node(36, 1, 0), 0);
+    }
+
+    @Test
+    void aFallDeeperThanTheSearchTakesIsNotOne() {
+        var start = new Node(0, 1, 0);
+        for (int deep : new int[]{RoutePlanner.LANDING_MAX, RoutePlanner.LANDING_MAX + 1}) {
+            var world = new TestWorld(-8, 8, -30, 8, -8, 8).fill("minecraft:stone", -8, 8, -30, -deep, -8, 8)
+                    .fill("minecraft:stone", -8, 0, -30, 0, -8, 8);
+            double estimate = planner(world, start, new Node(4, 1 - deep, 0), 0, Set.of()).digEstimate(start);
+            assertTrue(deep > RoutePlanner.LANDING_MAX == estimate > 100, deep + " down: " + estimate);
+        }
+    }
+
+    private static void bounded(TestWorld world, Node goal, double least) { bounded(world, goal, least, 0); }
+
+    /** The dig field at the start is at least this, and no more than the cheapest route costs. */
+    private static void bounded(TestWorld world, Node goal, double least, int scaffolding) {
+        var start = new Node(0, 1, 0);
+        double estimate = planner(world, start, goal, 16, scaffolding, Set.of()).digEstimate(start);
+        var r = reached(planner(world, start, goal, 16, scaffolding, Set.of())
+                .withPolicy(true, true, true, true, true, 1e-6), 10_000);
+        assertTrue(estimate >= least && estimate <= r.cost() + 1e-9, () -> estimate + " against " + r.cost());
+    }
+
     private static int scaffolded(TestWorld world, Node goal) {
         return reached(planner(world, new Node(0, 1, 0), goal, 16, 16, Set.of()), 30).steps().stream()
                 .mapToInt(e -> e.places().size()).sum();

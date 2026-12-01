@@ -29,15 +29,23 @@ class RecordedClimbTest {
         "minecraft:stone_shovel", 1, "minecraft:stone_axe", 1, "minecraft:acacia_log", 22, "minecraft:cobblestone", 112,
         "minecraft:granite", 12, "minecraft:diorite", 17, "minecraft:acacia_planks", 2, "minecraft:stick", 4), 20);
 
-    static Stream<Goal.Near> asked() {
-        return Stream.concat(
-            List.of(new Cell(88, 55, -60), new Cell(85, 55, -60), new Cell(87, 55, -60)).stream().map(c -> Goal.near(c, 0)),
-            Stream.of(Goal.near(new Cell(88, 55, -60), 3, 1)));
+    /**
+     * The weight-1 routes cost 3292, 3934, 3491 and 3283. With an estimate that stood in mid-air the search took 1,600 to
+     * 3,000 nodes to 4207, 4155, 4446 and 4198, or 1,000 dearer each (ea04c81).
+     */
+    record Climb(Goal.Near goal, double cost, int expanded) { }
+
+    static Stream<Climb> asked() {
+        return Stream.of(new Climb(Goal.near(new Cell(88, 55, -60), 0), 3391.3, 100),
+            new Climb(Goal.near(new Cell(85, 55, -60), 0), 4033.0, 120),
+            new Climb(Goal.near(new Cell(87, 55, -60), 0), 3589.9, 100),
+            new Climb(Goal.near(new Cell(88, 55, -60), 3, 1), 3382.0, 100));
     }
 
     @ParameterizedTest
     @MethodSource("asked")
-    void aClimbOutOfTheCaveIsFoundWithinTheSearchCap(Goal.Near goal) {
+    void aClimbOutOfTheCaveIsFoundWithinTheSearchCap(Climb climb) {
+        Goal.Near goal = climb.goal();
         Abilities abilities = Abilities.of(ReachFixtures.blocks(), PACK, Map.of());
         PlanRequests.Built built = PlanRequests.build(new PlanRequests.PlanInput(CAVE, START, goal, WalkRules.OPEN, abilities,
             FakeBody.with(Condition.STILL, 18.666664, 19), Set.of(), List.of(), Map.of(), Set.of()));
@@ -45,7 +53,8 @@ class RecordedClimbTest {
         assertEquals(10_000, built.nodeLimit());
         RoutePlanner.Result r = built.planner().advance(built.nodeLimit(), Long.MAX_VALUE);
         assertEquals("reached", r.status(), () -> "expanded " + r.expanded() + ", route " + r.route());
-        assertTrue(r.expanded() <= 4_000, () -> "expanded " + r.expanded());
+        assertTrue(r.expanded() <= climb.expanded(), () -> "expanded " + r.expanded());
+        assertTrue(r.cost() <= climb.cost(), () -> "cost " + r.cost() + ", route " + r.route());
         assertTrue(goal.contains(new Cell(r.route().getLast().x(), (int) r.route().getLast().y(), r.route().getLast().z())));
     }
 }
