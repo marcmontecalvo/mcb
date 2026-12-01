@@ -1,0 +1,99 @@
+package com.vulpine.mcb.body;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.vulpine.mcb.body.RoutePlanner.Node;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+
+/**
+ * The dig estimate must price a rise as what it takes. Run 20261201T013615057221Z: it dug into the lake beside a cave
+ * and swam up, jumped up open shafts and walked on air, so every search for the surface spent its 10000 nodes.
+ */
+class ClimbEstimateTest {
+    private static final int TOP = 24;
+
+    /** A block of rock with its top at TOP, open sky over it, and a cave 13 x 3 x 13 at y 1 in its middle. */
+    private static TestWorld hill() {
+        return new TestWorld(-24, 24, -2, TOP + 8, -24, 24)
+                .fill("minecraft:stone", -24, 24, -2, TOP - 1, -24, 24)
+                .clear(-6, 6, 1, 3, -6, 6);
+    }
+
+    private static RoutePlanner planner(TestWorld world, Node start, Node goal, int supply, Set<Long> keep) {
+        var policy = new RoutePlanner.EditPolicy(true, Map.of("minecraft:stone", 20.0), Map.of(), supply > 0, supply > 0,
+                supply > 0, 3, 300, 300, supply, keep, Set.of(), "minecraft:cobblestone");
+        return new RoutePlanner(world, start, goal, 0, RoutePlanner.LANDING_MAX, true)
+                .withMoves(true, true).withClimb(true).withGaps(2).withPolicy(true, true, true, true, true, 4)
+                .withEdits(policy);
+    }
+
+    private static RoutePlanner.Result reached(TestWorld world, Node goal, int cap) {
+        return reached(planner(world, new Node(0, 1, 0), goal, 196, Set.of()), cap);
+    }
+
+    private static RoutePlanner.Result reached(RoutePlanner planner, int cap) {
+        var r = planner.search(10_000);
+        assertEquals("reached", r.status(), () -> "expanded " + r.expanded());
+        assertTrue(r.expanded() <= cap, () -> "expanded " + r.expanded());
+        return r;
+    }
+
+    @Test
+    void aLakeBesideTheCaveIsNotTheWayUp() {
+        // No edit cuts a block with water beside it, so the lake's floor and walls stay shut.
+        reached(hill().water(9, 14, 5, TOP - 1, -8, 8), new Node(16, TOP, 0), 500);
+    }
+
+    @Test
+    void aFloodedShaftIsNotDivedInto() {
+        // Open to the cave at its foot, but the search has no move under water from a dry stance.
+        reached(flooded(), new Node(0, TOP, 10), 500);
+    }
+
+    @Test
+    void aBodyUnderWaterSwimsUp() {
+        assertTrue(reached(planner(flooded(), new Node(0, 1, 8), new Node(0, TOP, 10), 196, Set.of()), 100)
+                .steps().isEmpty());
+    }
+
+    private static TestWorld flooded() {
+        return hill().clear(0, 0, 1, 2, 7, 7).water(0, 0, 1, TOP - 1, 8, 8);
+    }
+
+    @Test
+    void anOpenShaftIsClimbedByStairNotByAir() {
+        reached(hill().clear(-1, 1, 1, TOP - 1, -1, 1), new Node(10, TOP, 0), 500);
+    }
+
+    @Test
+    void aWideShaftHighAboveTheFloorIsNotWalkedAcrossOnAir() {
+        // A chamber over the cave: its far ledge is level with the near one and eight cells of air away.
+        reached(hill().clear(-6, 6, 4, 18, -4, 4).clear(7, 12, 14, 18, -4, 4), new Node(12, TOP, 0), 500);
+    }
+
+    @Test
+    void withNothingToPlaceTheClimbIsCutFromTheRock() {
+        var r = reached(planner(hill(), new Node(0, 1, 0), new Node(10, TOP, 0), 0, Set.of()), 500);
+        assertTrue(r.steps().stream().allMatch(e -> e.places().isEmpty()));
+    }
+
+    @Test
+    void aGapOfTwoIsStillJumped() {
+        // The estimate flies over two cells with no floor, as the search does: no bridge, no detour.
+        var world = new TestWorld(-4, 12, -8, 8, -2, 2)
+                .fill("minecraft:stone", -4, 3, -8, 0, -2, 2).fill("minecraft:stone", 6, 12, -8, 0, -2, 2);
+        var r = reached(planner(world, new Node(0, 1, 0), new Node(10, 1, 0), 64, Set.of()), 40);
+        assertTrue(r.steps().isEmpty(), () -> "edits " + r.steps());
+    }
+
+    @Test
+    void aLadderLiftsTheBodyWithoutABlock() {
+        var ladder = hill().clear(0, 0, 1, TOP - 1, 8, 8).clear(0, 0, 1, 2, 7, 7)
+                .fill("minecraft:stone", 0, 0, 1, TOP - 1, 9, 9).ladder(0, 1, TOP - 1, 8);
+        assertTrue(reached(ladder, new Node(0, TOP, 10), 100).steps().isEmpty());
+    }
+}
