@@ -56,6 +56,7 @@ public final class GatherJob implements Job {
     private String stop;
     private Cell home;
     private boolean reassess = true;
+    final Searched searched = new Searched();
     /** The bodies whose share was done when it was last looked at. */
     private final Set<String> settled = new HashSet<>();
     private boolean stalled;
@@ -134,6 +135,7 @@ public final class GatherJob implements Job {
         departed.put(bodyId, worker.snapshot());
         furnaces.left(bodyId);
         help.left(bodyId);
+        searched.there(bodyId);
         supply.untrack(bodyId);
         reassess = true;
     }

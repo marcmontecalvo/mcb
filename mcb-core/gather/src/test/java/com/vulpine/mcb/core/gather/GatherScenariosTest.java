@@ -240,7 +240,7 @@ class GatherScenariosTest {
     private static Wilds pasture(int bodies, String animal, int count, Object... items) {
         var wilds = new Wilds();
         for (int i = 0; i < count; i++) {
-            wilds.sim.addAnimal(animal + i, "minecraft:" + animal, c(-12 + 5 * (i % 6), GROUND, 8 + 6 * (i / 6)), i);
+            wilds.sim.addAnimal(animal + i, "minecraft:" + animal, c(-27 + 6 * (i % 10), GROUND, 8 + 5 * (i / 10)), i);
         }
         bodies(wilds, bodies, items);
         return wilds;
@@ -248,9 +248,15 @@ class GatherScenariosTest {
 
     @Test
     void g9ThreeBodiesShareTheAnimals() {
-        for (int bodies = 1; bodies <= 3; bodies++) {
-            pasture(bodies, "cow", 12, "minecraft:stone_sword", 1).gather(BEEF, 9).run(12_000).print("G9 hunt").done();
-            pasture(bodies, "sheep", 12, "minecraft:shears", 1).gather("minecraft:white_wool", 9).run(12_000).print("G9 shear").done();
+        for (String[] kind : new String[][] {{"cow", "minecraft:stone_sword", BEEF}, {"sheep", "minecraft:shears", "minecraft:white_wool"}}) {
+            var ticks = new long[4];
+            for (int bodies = 1; bodies <= 3; bodies++) {
+                var wilds = pasture(bodies, kind[0], 70, kind[1], 1);
+                wilds.gather(kind[2], 96).run(30_000).print("G9 " + kind[0]).done();
+                assertTrue(wilds.held(kind[2]) >= 96, wilds::report);
+                ticks[bodies] = wilds.sim.tick();
+            }
+            assertTrue(ticks[1] >= 2 * ticks[3], () -> kind[0] + " " + java.util.Arrays.toString(ticks));
         }
     }
 
@@ -262,10 +268,20 @@ class GatherScenariosTest {
         wilds.gather("minecraft:dirt", 8).until(() -> body.vitals().food() > 14, 400).run(2000).print("G9 eat").done();
         assertEquals(1, body.items().count(BREAD));
 
-        wilds = pasture(1, "cow", 6, "minecraft:stone_sword", 1);
-        SimBody starved = wilds.sim.body("b0").vitals(new Vitals(20, 20, 10, 0));
-        wilds.gather("minecraft:dirt", 8).run(6000).print("G9 hungry").done();
-        assertTrue(starved.vitals().food() > 10, wilds::report);
+        for (String animal : List.of("cow", "pig", "chicken", "sheep")) {
+            wilds = pasture(1, animal, 6, "minecraft:stone_sword", 1);
+            SimBody starved = wilds.sim.body("b0").vitals(new Vitals(20, 20, 10, 0));
+            wilds.gather("minecraft:dirt", 8).run(6000).print("G9 hungry " + animal).done();
+            assertTrue(starved.vitals().food() > 10, wilds::report);
+        }
+    }
+
+    @Test
+    void aHungryBodyMakesNothingToHuntWithWhereThereIsNothingToHunt() {
+        var wilds = new Wilds().tree(8, 8, 5).tree(-8, 8, 5);
+        wilds.body("b0", 0, 0).vitals(new Vitals(20, 20, 10, 0));
+        wilds.gather("minecraft:dirt", 8).run(6000).print("G9 no food").done();
+        assertEquals(Map.of("minecraft:dirt", wilds.held("minecraft:dirt")), wilds.sim.body("b0").inventory().counts(), wilds::report);
     }
 
     @Test
@@ -291,6 +307,20 @@ class GatherScenariosTest {
         wilds.body("a", 0, 0, PICKAXE, 2);
         wilds.gather(RAW_IRON, 4).run(12_000).print("iron far").done();
         assertTrue(wilds.held(RAW_IRON) >= 4, wilds::report);
+    }
+
+    @Test
+    void whereThereIsNoIronTheSearchEnds() {
+        var ticks = new long[4];
+        for (int bodies = 1; bodies <= 3; bodies++) {
+            var wilds = new Wilds();
+            bodies(wilds, bodies, PICKAXE, 4);
+            wilds.gather(RAW_IRON, 96).run(40_000).print("no iron");
+            assertEquals("missing", wilds.state().get("stop"), wilds::report);
+            ticks[bodies] = wilds.sim.tick();
+        }
+        // They look in different places, and none looks where another has.
+        assertTrue(ticks[2] * 4 <= ticks[1] * 3 && ticks[3] * 2 <= ticks[1], () -> java.util.Arrays.toString(ticks));
     }
 
     @Test

@@ -8,14 +8,21 @@ import java.util.ArrayList;
 import java.util.List;
 
 final class Explore extends WorkTask {
+    static final int PER_RING = 8;
+
+    private final Cell place;
     private final Cell destination;
     private final WalkRules rules;
 
-    Explore(GatherOps ops, Cell destination, WalkRules rules) {
+    /** To a place to look from, as near as one can stand to it. */
+    Explore(GatherOps ops, Cell place, Cell destination, WalkRules rules) {
         super(ops);
+        this.place = place;
         this.destination = destination;
         this.rules = rules;
     }
+
+    Cell place() { return place; }
 
     @Override void advance(long tick) {
         if (!ops.active()) ops.walk(tick, Goal.near(destination, 4, 4), destination, rules);
@@ -30,8 +37,8 @@ final class Explore extends WorkTask {
     static List<Cell> rings(Cell home, int cap) {
         var result = new ArrayList<Cell>();
         for (int radius = Math.min(16, cap); radius > 0; radius = radius == cap ? 0 : Math.min(radius + 16, cap)) {
-            for (int angle = 0; angle < 8; angle++) {
-                double radians = angle * Math.PI / 4;
+            for (int angle = 0; angle < PER_RING; angle++) {
+                double radians = angle * 2 * Math.PI / PER_RING;
                 result.add(home.offset((int) Math.round(radius * Math.cos(radians)), 0,
                     (int) Math.round(radius * Math.sin(radians))));
             }

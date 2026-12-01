@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Stream;
 
 public final class GatherPlanner {
     private static final String TABLE = "minecraft:crafting_table";
@@ -169,12 +170,19 @@ public final class GatherPlanner {
         int held = model.inventory.counts().entrySet().stream().mapToInt(e -> items.nutrition(e.getKey()) * e.getValue()).sum();
         int points = model.options.foodPoints() - held;
         if (points <= 0) return null;
-        String food = items.foods().stream().filter(model.fresh.cost()::containsKey)
-            .min(Comparator.comparingDouble((String i) -> model.fresh.cost().get(i) / items.nutrition(i))
-                .thenComparing(Comparator.naturalOrder())).orElse(null);
+        String food = foods(model).findFirst().orElse(null);
         if (food == null) return new Missing("food", "no food source");
         wants.merge(food, model.inventory.count(food) + Math.ceilDiv(points, items.nutrition(food)), Integer::sum);
         return null;
+    }
+
+    /** What there is to eat, what feeds at the least cost first. */
+    List<String> foods(Inventory held, Options options) { return foods(new CostModel(pack, held, options)).toList(); }
+
+    private Stream<String> foods(CostModel model) {
+        var items = pack.items();
+        return items.foods().stream().filter(model.fresh.cost()::containsKey)
+            .sorted(Comparator.comparingDouble((String i) -> model.fresh.cost().get(i) / items.nutrition(i)).thenComparing(Comparator.naturalOrder()));
     }
 
     private static Expanded bestExpansion(CostModel model, Map<String, Integer> wants,
