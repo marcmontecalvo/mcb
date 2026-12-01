@@ -5,6 +5,7 @@ import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldScan;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -35,6 +36,8 @@ final class MineTargets {
     private final boolean local;
     private final Map<Cell, String> known = new LinkedHashMap<>();
     private final Set<Cell> rejected = new HashSet<>();
+    /** Logs of a tree somebody else has something of, by the claim that stands in the way. */
+    private final Map<Cell, ClaimKey> holders = new HashMap<>();
     private Cell centre;
     private long scanned = Long.MIN_VALUE;
     private int limit = 256;
@@ -80,8 +83,14 @@ final class MineTargets {
 
     private static List<Cell> best(List<Cell> cells) { return cells.stream().limit(CANDIDATES).toList(); }
 
-    /** Nobody else is working the block itself. */
-    private boolean free(Cell cell, long tick) { return !ops.board.busy(ClaimKey.cell(cell), tick); }
+    /** Nobody else is working the block itself, or the tree it belongs to. */
+    private boolean free(Cell cell, long tick) {
+        var holder = holders.get(cell);
+        return !ops.board.busy(ClaimKey.cell(cell), tick) && (holder == null || !ops.board.busy(holder, tick));
+    }
+
+    /** Not while that claim is another's. */
+    void leaveTo(Cell cell, ClaimKey holder) { holders.put(cell, holder); }
 
     /** The blocks within {@code distance} this body may take. */
     List<Cell> around(Cell here, int distance, long tick) {

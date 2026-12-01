@@ -34,6 +34,7 @@ final class MineBlocks extends WorkTask {
     private ClaimKey patch;
     private Phase phase = Phase.CHOOSE;
     private CollectDrops drops;
+    private FellTree felling;
 
     MineBlocks(GatherOps ops, GatherJob job, GatherStep.Gather step, WalkRules rules) {
         super(ops);
@@ -46,6 +47,7 @@ final class MineBlocks extends WorkTask {
     }
 
     @Override void advance(long tick) {
+        if (felling != null && !felled(tick)) return;
         if (drops != null && !collected(tick)) return;
         if (phase != Phase.CHOOSE) {
             var result = ops.poll(tick);
@@ -89,10 +91,18 @@ final class MineBlocks extends WorkTask {
         return true;
     }
 
+    private boolean felled(long tick) {
+        if (felling.tick(tick) == Status.RUNNING) return false;
+        broken += felling.broken();
+        felling.left().forEach(targets::reject);
+        felling = null;
+        return true;
+    }
+
     private void choose(long tick) {
         var here = inReach(tick);
         if (here.isPresent()) {
-            startBreak(tick, here.get());
+            work(tick, here.get());
             return;
         }
         switch (targets.next(tick, targetCount - held())) {
@@ -126,11 +136,27 @@ final class MineBlocks extends WorkTask {
         ops.walk(tick, Goal.reachToBreakAny(Set.copyOf(chosen)), chosen.getFirst(), rules);
     }
 
+    private void work(long tick, Cell cell) {
+        goingTo(cell, tick);
+        var tree = FellTree.of(job, cell);
+        if (tree.isEmpty()) {
+            startBreak(tick, cell);
+            return;
+        }
+        var holder = FellTree.claim(ops, tree.get(), tick);
+        if (holder.isPresent()) {
+            tree.get().allLogs().forEach(log -> targets.leaveTo(log, holder.get()));
+            choose(tick);
+            return;
+        }
+        felling = new FellTree(ops, job, step, rules, tree.get());
+        felling.tick(tick);
+    }
+
     private void startBreak(long tick, Cell cell) {
         // Taken in the tick it was seen free: from here until the drop is in, nobody else breaks it.
         ops.board.take(ClaimKey.cell(cell), tick);
         target = cell;
-        goingTo(cell, tick);
         var choice = tools.breaking(targets.block(cell), step.minTier(), ops.body.inventory());
         if (!choice.able()) {
             fail("missing_tool");
@@ -151,6 +177,7 @@ final class MineBlocks extends WorkTask {
 
     @Override public void cancel() {
         if (drops != null) drops.cancel();
+        if (felling != null) felling.cancel();
         super.cancel();
     }
 }

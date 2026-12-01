@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.world;
 
+import java.util.Collection;
 import java.util.Iterator;
 import java.util.NoSuchElementException;
 
@@ -19,6 +20,13 @@ public record Box(Cell min, Cell max) implements Iterable<Cell> {
         return new Box(
             new Cell(Math.min(a.x(), b.x()), Math.min(a.y(), b.y()), Math.min(a.z(), b.z())),
             new Cell(Math.max(a.x(), b.x()), Math.max(a.y(), b.y()), Math.max(a.z(), b.z())));
+    }
+
+    /** The smallest box with all these cells in it; there must be one. */
+    public static Box around(Collection<Cell> cells) {
+        return cells.stream().map(c -> new Box(c, c)).reduce((a, b) -> new Box(
+            new Cell(Math.min(a.min.x(), b.min.x()), Math.min(a.min.y(), b.min.y()), Math.min(a.min.z(), b.min.z())),
+            new Cell(Math.max(a.max.x(), b.max.x()), Math.max(a.max.y(), b.max.y()), Math.max(a.max.z(), b.max.z())))).orElseThrow();
     }
 
     public boolean contains(Cell c) {

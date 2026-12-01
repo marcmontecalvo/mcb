@@ -19,6 +19,13 @@ class BoxTest {
     }
 
     @Test
+    void aroundIsTheSmallestBoxWithAllOfThem() {
+        assertEquals(Box.of(new Cell(-1, 2, 0), new Cell(4, 5, 7)),
+            Box.around(java.util.List.of(new Cell(4, 2, 1), new Cell(-1, 5, 7), new Cell(0, 3, 0))));
+        assertThrows(java.util.NoSuchElementException.class, () -> Box.around(java.util.List.of()));
+    }
+
+    @Test
     void constructorRejectsInvertedCorners() {
         assertThrows(IllegalArgumentException.class, () -> new Box(new Cell(1, 0, 0), new Cell(0, 0, 0)));
         assertThrows(IllegalArgumentException.class, () -> new Box(new Cell(0, 1, 0), new Cell(0, 0, 0)));
