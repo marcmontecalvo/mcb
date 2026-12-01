@@ -12,15 +12,22 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Predicate;
 
 /**
- * Which block to mine next: the one place that chooses, so a goal that takes many candidates at once can
- * replace it. One scan serves until it is used up or the body has left its area; every use reads the live block.
+ * Which blocks to mine next: the one place that chooses. It names the best few, and the navigator picks among
+ * them by what they cost to reach. One scan serves until it is used up or the body has left its area; every use
+ * reads the live block.
  */
 final class MineTargets {
     enum Answer { FOUND, WIDEN, CLAIMED, NONE }
 
+    /**
+     * How many blocks one walk is planned for. The stands of all of them are looked for inside the tick that starts
+     * the walk, and a block in the open is what costs (measured 2026-12-01, API.md): 8 logs of a grove take 10.9 ms
+     * and 8 blocks of open stone 6.8 ms, where 64 take 36 and 34; 8 buried ores 0.4 ms. With {@link WalkTurn} letting
+     * one body of a job search a tick, three planning bodies stay within it (3 x 10 ms plan slice + 11 of 50).
+     */
+    static final int CANDIDATES = 8;
     private static final int LOCAL_RADIUS = 24;
     private final GatherOps ops;
     private final JobContext context;
@@ -32,9 +39,10 @@ final class MineTargets {
     private final Map<Cell, String> known = new LinkedHashMap<>();
     private final Set<Cell> rejected = new HashSet<>();
     private Cell centre;
+    private long scanned = Long.MIN_VALUE;
     private int limit = 256;
     private boolean truncated;
-    private Cell chosen;
+    private List<Cell> chosen = List.of();
 
     MineTargets(GatherOps ops, JobContext context, GamePack pack, Collection<String> kinds, Cell home, int radius, boolean local) {
         this.ops = ops;
@@ -46,44 +54,49 @@ final class MineTargets {
         this.local = local;
     }
 
-    Cell chosen() { return chosen; }
+    /** The blocks of the last {@code FOUND}, best first. */
+    List<Cell> chosen() { return chosen; }
     String block(Cell cell) { return known.get(cell); }
     boolean anyRejected() { return !rejected.isEmpty(); }
 
-    /** Chooses a block {@code claim} accepts. {@code CLAIMED} means others hold every block there is. */
-    Answer next(long tick, int need, Predicate<Cell> claim) {
+    /** Chooses the blocks to walk to. {@code CLAIMED} means others hold every block there is. */
+    Answer next(long tick, int need) {
         Cell here = ops.body.pose().cell();
-        boolean fresh = centre == null || left(here);
-        if (fresh) scan(here);
+        look(here, tick);
         while (true) {
             var valid = known.keySet().stream().filter(this::valid).toList();
-            var choices = Candidates.byYield(valid, here, need);
-            for (boolean spread : List.of(true, false)) {
-                for (Cell cell : choices) {
-                    if (spread && ops.board.busy(patchOf(cell), tick) || !claim.test(cell)) continue;
-                    chosen = cell;
-                    return Answer.FOUND;
-                }
+            var free = Candidates.byYield(valid, here, need).stream().filter(c -> free(c, tick)).toList();
+            if (!free.isEmpty()) {
+                var apart = best(free.stream().filter(c -> !ops.board.busy(patchOf(c), tick)).toList());
+                chosen = apart.isEmpty() ? best(free) : apart;
+                return Answer.FOUND;
             }
-            if (fresh) {
+            if (scanned == tick) {
                 if (truncated) {
                     limit = (int) Math.min(Integer.MAX_VALUE, (long) limit * 2);
                     centre = null;
                     return Answer.WIDEN;
                 }
-                return choices.isEmpty() ? Answer.NONE : Answer.CLAIMED;
+                return valid.isEmpty() ? Answer.NONE : Answer.CLAIMED;
             }
-            scan(here);
-            fresh = true;
+            scan(here, tick);
         }
     }
 
-    List<Cell> around(Cell here, int distance) {
-        return known.keySet().stream().filter(c -> c.distanceSquared(here) <= (long) distance * distance && valid(c)).toList();
+    private static List<Cell> best(List<Cell> cells) { return cells.stream().limit(CANDIDATES).toList(); }
+
+    /** Nobody else is working the block itself. */
+    private boolean free(Cell cell, long tick) { return !ops.board.busy(ClaimKey.cell(cell), tick); }
+
+    /** The blocks within {@code distance} this body may take. */
+    List<Cell> around(Cell here, int distance, long tick) {
+        look(here, tick);
+        return known.keySet().stream()
+            .filter(c -> c.distanceSquared(here) <= (long) distance * distance && valid(c) && free(c, tick)).toList();
     }
 
     /** The live block is still one this body may take from where it stands. */
-    boolean valid(Cell cell) {
+    private boolean valid(Cell cell) {
         String kind = known.get(cell);
         if (kind == null || rejected.contains(cell)) return false;
         Cell here = ops.body.pose().cell();
@@ -97,12 +110,11 @@ final class MineTargets {
             && Candidates.floored(context.world(), cell, here);
     }
 
-    /** Not again in this task: the body could not work it from where its own walk ended. */
+    /** Not again in this task: the body could not break it from where it can be reached. */
     void reject(Cell cell) { rejected.add(cell); }
 
-    void rejectAround(Cell cell) {
-        known.keySet().stream().filter(p -> p.distanceSquared(cell) <= 36).forEach(rejected::add);
-    }
+    /** Not again in this task: there is no way to any of the blocks last chosen. */
+    void rejectChosen() { rejected.addAll(chosen); }
 
     static ClaimKey patchOf(Cell cell) { return ClaimKey.zone("patch:" + Candidates.patch(cell).text()); }
 
@@ -111,7 +123,12 @@ final class MineTargets {
             || Math.abs(here.y() - centre.y()) > 16);
     }
 
-    private void scan(Cell here) {
+    private void look(Cell here, long tick) {
+        if (centre == null || left(here)) scan(here, tick);
+    }
+
+    private void scan(Cell here, long tick) {
+        scanned = tick;
         centre = local ? home : here;
         var found = context.scan().find(new WorldScan.Query(kinds, centre, local ? LOCAL_RADIUS : radius,
             local ? 6 : 48, local ? 12 : 48, limit));

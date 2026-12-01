@@ -34,12 +34,12 @@ public final class GatherJob implements Job {
     final JobContext context;
     final GatherRequest request;
     final GatherPlanner planner;
-    final TreeFelling trees;
     final SupplyLedger supply;
     final Wants wants;
     final FurnaceBook furnaces;
     final DeliveryChest chest;
     final HelpDesk help = new HelpDesk();
+    final WalkTurn walks = new WalkTurn();
     private final String id;
     private final Function<WorldView, ReachWorld> reach;
     private final Map<String, GatherWorker> workers = new LinkedHashMap<>();
@@ -54,16 +54,15 @@ public final class GatherJob implements Job {
     private boolean stalled;
     private long tick;
 
-    public static JobFactory factory(GamePack pack, Function<WorldView, ReachWorld> reach, TreeFelling trees) {
-        return (request, context) -> new GatherJob(request, context, pack, reach, trees);
+    public static JobFactory factory(GamePack pack, Function<WorldView, ReachWorld> reach) {
+        return (request, context) -> new GatherJob(request, context, pack, reach);
     }
 
-    private GatherJob(JobRequest job, JobContext context, GamePack pack, Function<WorldView, ReachWorld> reach, TreeFelling trees) {
+    private GatherJob(JobRequest job, JobContext context, GamePack pack, Function<WorldView, ReachWorld> reach) {
         this.id = job.id();
         this.context = context;
         this.pack = pack;
         this.reach = reach;
-        this.trees = trees;
         this.request = GatherRequest.read(job.payload());
         this.planner = new GatherPlanner(pack);
         this.home = request.home();

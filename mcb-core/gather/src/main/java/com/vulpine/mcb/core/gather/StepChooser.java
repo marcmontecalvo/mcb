@@ -118,7 +118,7 @@ final class StepChooser {
         int radius = job.request.visionRadius();
         Task task = switch (step) {
             case GatherStep.Gather mine -> new MineBlocks(ops, job.context, job.pack,
-                StepRules.part(mine, mine.itemCount() - helped(mine)), job::reach, job.trees, rules, job.home(), radius,
+                StepRules.part(mine, mine.itemCount() - helped(mine)), job::reach, job.walks, rules, job.home(), radius,
                 job.request.exploreCap() == 0);
             case GatherStep.Hunt hunt when hunger.fitness(tick) == Hunger.Fitness.EAT -> hunger.eat(ops, hunger.held(), tick);
             case GatherStep.Hunt hunt -> new HuntAnimals(ops, job.context, hunt.entityType(), hunt.item(), hunt.weapon(), false,
