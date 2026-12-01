@@ -376,7 +376,13 @@ public final class SupplyLedger {
 
     public Stow stow(Body body) {
         if (!bodies.containsKey(body.id())) track(body);
-        return new Stow(this, body);
+        return new Stow(this, body, null);
+    }
+
+    /** Puts away up to {@code give} of what the body carries, needed or not: another body is to have it. */
+    public Stow stow(Body body, Map<String, Integer> give) {
+        if (!bodies.containsKey(body.id())) track(body);
+        return new Stow(this, body, give);
     }
 
     // ---- snapshot ----

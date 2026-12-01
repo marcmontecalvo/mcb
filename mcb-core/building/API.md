@@ -84,6 +84,24 @@ empty with the simulator's reach).
 | `order.BuildOrder` | `pool(Plan) -> Pool(version, tasks, needs, needScaffoldItem)`; `BuildTask(kind BREAK PLACE USE SCAFFOLD, cell, state, item, cost, zone, reachOnly, baseRank, structure, detail, door, permanent)`. Ranking per worker is the worker's |
 | `rules.*`, `scaffold.*`, `site.*` | pure rule functions ported from build_plan / scaffolding / site_prep / tree_removal, golden-tested |
 
+## Felling a tree (`site.Fell`, public: the gather unit uses it too)
+```java
+Tree tree = Trees.treeAt(world, log);          // or Trees.find(...) / Trees.inTheWay(...); null = no tree there
+Fell fell = new Fell(body, world, tree, rules); // rules: WalkRules of the caller's job; nothing is sent yet
+switch (fell.tick(tick)) { ... }                // a base job.Task: once per tick until DONE / FAILED
+```
+| Member | Meaning |
+|---|---|
+| `tick` / `reason` / `cancel` | as any `Task`. DONE = no log of the tree stands (whoever broke it). FAILED = every log left was tried from here and from where the navigator could get to; `reason()` is the last refusal (`unreachable`, `no_line_of_sight`, `entity_in_way`, `cancelled`...). A later attempt is a new `Fell` |
+| `left()` | logs still standing, lowest first |
+| `op()`, `target()` | the action running, as `StallWatch.check` wants it (`goTo` / `breakBlock`) |
+
+Beside the trunk it breaks every log in reach bottom-up, steps into the column the trunk stood in, breaks
+upward, then walks to each log still out of reach (the navigator climbs). Leaves, vines, plants and logs on the
+line to a log are cut. A pillar standing in the trunk's cells is broken from under the feet on the way down.
+Cells in `rules.protectedCells()` are never broken and do not count as left. One body per tree: claim the base
+cell (`ClaimKey.cell(tree.base())`) if several bodies fell. The tool is the body's best; drops are not collected.
+
 ## Sim-limited (not build faults)
 The simulated walker cannot drop down from a roof, so a body that ends on a wall top stalls and cells
 reachable only from the ground stay undone in `BuildBenchTest`; the bench reports cells done, blocked
