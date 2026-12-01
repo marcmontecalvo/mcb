@@ -76,7 +76,9 @@ INSTANCE_RUNTIME = INSTANCE.runtime
 MODS = ("mcb-body", "mcb-lab")
 # Pure decision logic shipped inside the body jar; units as in mcb-core/settings.gradle.
 CORE = "mcb-core"
-CORE_UNITS = ("base", "route", "reach", "nav", "trees", "building", "supply", "sim", "gather")
+CORE_UNITS = (
+    "base", "route", "reach", "nav", "trees", "building", "supply", "sim", "gather",
+)
 # Source-bound inputs archived with evidence and hashed for provenance.
 MOD_SOURCES = (
     tuple(f"{mod}/src" for mod in MODS)
