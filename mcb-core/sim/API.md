@@ -43,7 +43,8 @@ sampled. Same inputs, same run: no wall clock, no unseeded randomness, ordered c
   takes the same slab as `type=double`), `entity_in_way` (any body or person, also itself), `no_support_face`.
   `useBlock`: doors (both halves), trapdoors, gates toggle `open`; other blocks `not_usable`, or DONE with no change when
   an item is given (bone meal etc. not modelled). `container`: `not_a_container`, `missing_item`, `container_full`,
-  `inventory_full`, atomic; `items()` is the contents after. `craft` (base's `RecipeTable`, by recipe id): makes as many
+  `inventory_full`; the lines move in item id order, and a line that fails leaves the earlier ones moved (`moved()`);
+  `items()` is the contents after. `craft` (base's `RecipeTable`, by recipe id): makes as many
   of the times asked as the ingredients allow; `unknown_recipe`, `no_table`, `invalid_times`, `missing_ingredients`, `inventory_full`; "any
   planks" = the kind carried most, mixing in the next. Tables and furnaces need range, not sight. `furnace` (`PEEK`, `LOAD`, `FUEL`, `TAKE`; `Action.furnace()` is the state after): `not_a_furnace`, reach reason,
   `missing_input`, `not_smeltable`, `missing_fuel`, `not_fuel`, `slot_occupied`, `inventory_full`. `equip`: `missing_item`.

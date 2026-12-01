@@ -377,11 +377,13 @@ class BodyOpsTest {
         done(ok);
         assertEquals(Map.of(DIRT, 6, "minecraft:diamond", 1), ok.items());
         assertEquals(4, b.items().count(DIRT));
-        Action lack = b.container(c(2, 1, 0), ContainerOp.WITHDRAW, T.items(DIRT, 1, "minecraft:diamond", 5));
+        // the live body moves the lines in item id order, whatever order they are given in
+        Action lack = b.container(c(2, 1, 0), ContainerOp.WITHDRAW, T.items(DIRT, 20, "minecraft:diamond", 1));
         failed(lack, "missing_item");
-        assertEquals(Map.of(DIRT, 1), lack.moved());
-        assertEquals(5, b.items().count(DIRT));
-        assertEquals(5, sim.world().container(c(2, 1, 0)).orElseThrow().count(DIRT));
+        assertEquals(Map.of("minecraft:diamond", 1), lack.moved());
+        assertEquals(2, b.items().count("minecraft:diamond"));
+        assertEquals(4, b.items().count(DIRT));
+        assertEquals(6, sim.world().container(c(2, 1, 0)).orElseThrow().count(DIRT));
         // zero counts are ignored
         done(b.container(c(2, 1, 0), ContainerOp.WITHDRAW, T.items(DIRT, 0)));
     }
@@ -393,9 +395,10 @@ class BodyOpsTest {
         for (int i = 0; i < 35; i++) bag.put("minecraft:filler_" + i, 1);
         SimBody b = sim.addBody("a", c(0, 1, 0), bag);
         failed(b.container(c(2, 1, 0), ContainerOp.WITHDRAW, T.items(DIRT, 4, "minecraft:diamond", 1)), "inventory_full");
-        assertEquals(4, b.items().count(DIRT));
-        assertEquals(6, sim.world().container(c(2, 1, 0)).orElseThrow().count(DIRT));
-        done(b.container(c(2, 1, 0), ContainerOp.WITHDRAW, T.items(DIRT, 4)));
+        assertEquals(1, b.items().count("minecraft:diamond"));
+        assertEquals(0, b.items().count(DIRT));
+        assertEquals(10, sim.world().container(c(2, 1, 0)).orElseThrow().count(DIRT));
+        done(b.container(c(2, 1, 0), ContainerOp.WITHDRAW, T.items("minecraft:diamond", 1)));
     }
 
     @Test
