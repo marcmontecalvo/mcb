@@ -61,6 +61,9 @@ Events: `job_phase {phase}`, `job_step_done {step, body, kind}`, `job_missing {i
   what came in since the body joined is thrown away (`ThrowAway`), where its going frees a slot: never what it brought,
   what any body of the job wants, or the kept things above. It throws where three blocks are open, else walks to such a
   place, else digs a three-block side tunnel, so it does not pick the items up again on its way.
+- A bill of wanted items that is more than the pack holds is never over-filled: the pack takes what fits, the job ends
+  `missing` with `inventory_full` and the body keeps all it gathered. A caller with more to gather uses what it holds
+  (a build places it) and starts again (`Session.build` does).
 - Stall: 1200 undeclared ticks without a wanted item or step output gained, a delivery, a station placed or new
   ground reached (`UsefulWork`), or `StallWatch` on one operation. A failed try is left for 20 ticks, never banned.
 - Furnace batches and helpers' stock belong to the job: any worker collects a batch, and only what helpers brought

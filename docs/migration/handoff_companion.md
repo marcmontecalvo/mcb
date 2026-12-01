@@ -44,8 +44,9 @@ Read first: `companion_port_spec.md` (2 = reply shapes, 4 = fleet and queue, 7 =
   It ends when a gather brings nothing more. The Python chest memory is no longer used for builds.
 
 ## Traps
-- A gather of a large bill in one go may overfill the pack; `GatherJob.rules()` copies the protected cells per walk
-  (up to 32768). Watch both live.
+- A gather of a bill larger than the pack does not overfill it: it ends `missing` / `inventory_full` with the pack full
+  (`BillLargerThanPackTest`), and `Session.build` builds and gathers again. `GatherJob.rules()` copies the protected
+  cells per walk (up to 32768). Watch live.
 - A build that runs again after a defence, with no origin given, takes its origin from the feet anew (as before).
 - `JobPayload.cell` takes whole numbers only. `Session._hint` floors the asker's position; a raw position is `bad_request`.
 - Job ids must be new (`job_exists` covers the last 64 finished), so `run_job` makes one per run.
