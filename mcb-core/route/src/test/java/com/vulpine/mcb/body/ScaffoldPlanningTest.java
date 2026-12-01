@@ -1,10 +1,12 @@
 package com.vulpine.mcb.body;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 import java.util.Map;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -32,6 +34,27 @@ class ScaffoldPlanningTest {
         assertEquals("reached", result.status());
         assertTrue(result.route().stream().allMatch(n -> n.y() == 1 && n.z() == 0),
                 () -> "level walk through the scaffold corridor: " + result.route());
+    }
+
+    @Test
+    void thePlateIsTheBottomStateAndNothingInferred() {
+        var plated = Map.<String, Object>of("block", "minecraft:scaffolding", "collision_boxes", List.of(),
+                "properties", Map.of("bottom", "true", "distance", "1"));
+        var stateless = Map.<String, Object>of("block", "minecraft:scaffolding", "collision_boxes", List.of());
+        var stone = Map.<String, Object>of("block", "minecraft:stone", "properties", Map.of("bottom", "true"));
+        RouteGeometry.Reader cells = (x, y, z) -> switch (x) {
+            case 0 -> plated;
+            case 1 -> SCAFFOLD;
+            case 2 -> stateless;
+            case 3 -> stone;
+            default -> null;
+        };
+        var geometry = new RouteGeometry(cells);
+        assertTrue(geometry.scaffoldPlate(new RouteMotor.Point(0, 0, 0)));
+        assertFalse(geometry.scaffoldPlate(new RouteMotor.Point(1, 0, 0)));
+        assertFalse(geometry.scaffoldPlate(new RouteMotor.Point(2, 0, 0)));
+        assertFalse(geometry.scaffoldPlate(new RouteMotor.Point(3, 0, 0)));
+        assertFalse(geometry.scaffoldPlate(new RouteMotor.Point(4, 0, 0)));
     }
 
     /** A hanging cell's bottom plate holds a body that steps off beside it, sneaking too: no fall goes through it. */

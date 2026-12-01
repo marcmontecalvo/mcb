@@ -133,6 +133,20 @@ class StartNodeTest {
     }
 
     @Test
+    void aGroundedScaffoldWithASolidHeadCellHasNoPlateToStartFrom() {
+        world.set(new Cell(1, 64, 0), "minecraft:scaffolding[bottom=false,distance=0,waterlogged=false]")
+            .set(new Cell(1, 65, 0), "minecraft:stone");
+        assertEquals(new Node(1, 64.125, 1), start(1.5, 64.125, 1.106));
+    }
+
+    @Test
+    void aHangingScaffoldWithASolidHeadCellStillStartsFromItsPlate() {
+        hangAt(1, 64, 0);
+        world.set(new Cell(1, 65, 0), "minecraft:stone");
+        assertEquals(new Node(1, 64, 0), start(1.5001, 64.125, 1.106));
+    }
+
+    @Test
     void aBodyOnAHangingPlateGetsAPlanAndNotUnreachable() {
         NavRig rig = NavRig.scripted().floor(-4, 10, -4, 4, 64);
         rig.block(0, 64, -1, HANGING).block(0, 63, -1, "minecraft:air");

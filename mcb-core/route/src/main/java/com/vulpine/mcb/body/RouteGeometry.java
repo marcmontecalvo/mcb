@@ -230,6 +230,15 @@ public final class RouteGeometry implements RouteMotor.Geometry {
 
     private static boolean scaffolding(Map<String, Object> cell) { return cell != null && "minecraft:scaffolding".equals(cell.get("block")); }
     @Override public boolean scaffolding(RouteMotor.Point p) { return scaffolding(cell((int) p.x(), (int) p.y(), (int) p.z())); }
+    /**
+     * Scaffolding the world gave its bottom plate: the {@code bottom=true} block state (vanilla sets it
+     * when the block is neither grounded nor over scaffolding). A cell whose facts carry no state has
+     * no plate: nothing is inferred from the cells around it.
+     */
+    static boolean plated(Map<String, Object> cell) {
+        return scaffolding(cell) && cell.get("properties") instanceof Map<?, ?> state && "true".equals(state.get("bottom"));
+    }
+    @Override public boolean scaffoldPlate(RouteMotor.Point p) { return plated(cell((int) p.x(), (int) p.y(), (int) p.z())); }
     @Override public boolean scaffoldTop(RouteMotor.Point p) {
         return p.y() == Math.floor(p.y())
                 && scaffolding(cell((int) Math.floor(p.x()), (int) p.y() - 1, (int) Math.floor(p.z())));

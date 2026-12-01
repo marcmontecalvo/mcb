@@ -54,6 +54,8 @@ public final class RouteMotor {
         default boolean climbable(Point point) { return false; }
         /** The body cell is scaffolding (it senses as a plate and posts, but a body inside it is not blocked). */
         default boolean scaffolding(Point point) { return false; }
+        /** The body cell is scaffolding with its bottom plate (state {@code bottom=true}); false when the world gave no state. */
+        default boolean scaffoldPlate(Point point) { return false; }
         /** The stance stands on a scaffolding top: only a body already above it rests there, so getting up is a jump. */
         default boolean scaffoldTop(Point point) { return false; }
         default boolean swimSafe(Pose pose, Point target, double originY, double distance, boolean jumping) { return false; }

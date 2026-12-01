@@ -1779,7 +1779,7 @@ public final class RoutePlanner {
     }
     /** Scaffolding with a bottom plate: it holds a body inside or above the cell, sneaking too. */
     private static boolean hanging(Map<String, Object> c) {
-        return scaffolding(c) && c.get("properties") instanceof Map<?, ?> m && "true".equals(m.get("bottom"));
+        return RouteGeometry.plated(c);
     }
     /** A body that steps into the column at source's height and comes down to target passes a plate on the way. */
     private boolean plateBetween(Node source, Node target) {

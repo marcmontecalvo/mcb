@@ -79,13 +79,9 @@ final class StartNode {
     /** A scaffold's bottom plate is 2/16 above its cell. */
     private static final double PLATE = 2.0 / 16;
 
-    /**
-     * Scaffolding that rests on nothing below it, so vanilla gives it the bottom plate
-     * (ScaffoldingBlock: bottom when not grounded and not over scaffolding). A grounded or
-     * stacked scaffold's cell is standable on what is under it, and it has no plate.
-     */
+    /** Scaffolding with the bottom plate the world gave it ({@code bottom=true}); no state means no plate. */
     private static boolean hanging(RouteGeometry g, Node n) {
-        return g.scaffolding(point(n)) && !standable(g, n);
+        return g.scaffoldPlate(point(n));
     }
 
     /** The standable column among {@code columns} (raised by {@code lift}) nearest the feet, ties by x then z. */
