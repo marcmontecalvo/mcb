@@ -2,19 +2,18 @@
 
 `com.vulpine.mcb.core.gather` gets materials for tick-driven jobs: it plans where each wanted item comes from
 (mine, hunt, shear, craft, smelt, transform) and runs that plan with one or more bodies.
-Depends on base (api), reach and supply (implementation). Design and what changed from Python:
+Depends on base (api), reach, supply and trees (implementation). Design and what changed from Python:
 `docs/migration/gather_port_spec.md` (section 10).
 
 ## Public surface
 
 | API | What it is |
 |---|---|
-| `GatherJob.KIND` (`"gather"`), `GatherJob.factory(GamePack, Function<WorldView, ReachWorld>, TreeFelling)` | The job kind. Register the factory with `JobHub.register`; the mod does this in `BodyHub`. |
+| `GatherJob.KIND` (`"gather"`), `GatherJob.factory(GamePack, Function<WorldView, ReachWorld>)` | The job kind. Register the factory with `JobHub.register`; the mod does this in `BodyHub`. |
 | `GatherPlanner(GamePack).plan(wants, Inventory, Options) -> Plan(steps, missing, cost, surplus)` | Pure cost planner, port of `gather_plan.plan`, checked against `golden/gather/plan.json`. |
 | `GatherPlanner.members(want)` | The items a want stands for (`#tag` members, or the item itself). |
 | `GatherPlanner.Options(stations, known, prefer, foodPoints, starter, kit)`, `Options.DEFAULT`, `Kit(sparePickaxes, carryLogs)`, `Missing(item, reason)` | Planner inputs and outputs. |
 | `GatherStep` (sealed): `Gather`, `Hunt`, `Shear`, `Craft`, `Smelt`, `Transform`, `PlaceStation`, `Equip` | Plan steps. No container steps: delivery and storage go through supply. |
-| `TreeFelling.task(Body, Cell log)`; `TreeFelling.SINGLE_LOG` | Hook for the building unit's felling task. `SINGLE_LOG` returns null, so logs are mined one by one. |
 
 Everything else is package-private.
 
@@ -28,6 +27,7 @@ vision_radius:  1..64 (default 32)          block search radius around the body
 deliver:        {container: [x,y,z]|null}   present = deposit the wanted items into that chest
                                             (null: nearest chest within 24 of home, else place one);
                                             a full or destroyed chest is given up for another
+protected_cells: [[x,y,z]...]               up to 1024 cells never taken, built on or cut through
 keep:           [items]                     never put away to make room; delivery only sends wanted items
 starter_tools:  bool (default true)         plan the starter shovel/axe with a stone pickaxe
 spare_pickaxes: 0..64 (default 3), carry_logs: 0..2304 (default 16)   kit when ore is ahead
@@ -41,7 +41,7 @@ smelted, picked, walk_ticks, act_ticks, idle_ticks, stalls, failed{reason: n}}},
 [{cell, owner, item, count, ready_tick}], `missing` [{item, reason}], `surplus`, `stop`
 (null|done|missing|stalled|cancelled), `milestones` {phase: tick}.
 `bodies.<id>.state` is the one declared reason the body is waiting or what it is doing (`walking`,
-`break_block`, `furnace_cooking`, `pickup_delay`, `drops_falling_or_spawning`, `widening_block_scan`, `healing`, `candidate_claimed`, ...).
+`break_block`, `felling_tree`, `planning_turn`, `furnace_cooking`, `pickup_delay`, `drops_falling_or_spawning`, `widening_block_scan`, `healing`, `candidate_claimed`, ...).
 `furnaces[].owner` is empty between the loader leaving and the next split.
 `missing` lists exactly the wants still short (or not delivered) and why; food is never in it.
 
@@ -65,10 +65,43 @@ Events: `job_phase {phase}`, `job_step_done {step, body, kind}`, `job_missing {i
 - A crafting table placed because the shared one is more than 8 blocks off is taken back after the craft; the
   shared table and furnaces stay.
 
+## Which block
+
+`MineTargets` names the best 8 free blocks (by distance and yield) and the body walks to all of them at once
+(`Goal.reachToBreakAny`): the navigator picks by cost, carves stands, and goes part of the way if it must. At the end,
+and before any walk, `reach.Spots.served` says which blocks can be broken from where the body stands; that is the
+function the navigator fills its outcome's targets with. The nearest one is claimed and broken. A walk that ends
+`unreachable` or `no_spot` passes over all 8 for this step; any other end says nothing about them and is tried again
+after 20 ticks.
+
+Why 8: the stand search runs inside the tick the walk starts in. Measured 2026-12-01 (`Spots.stands` with cuts, warm
+JVM, machine loaded, 41 runs, median / p95 ms):
+
+| targets | 1 | 4 | 8 | 16 | 32 | 64 |
+|---|---|---|---|---|---|---|
+| buried ore | 0.05 | 0.24 | 0.41 / 0.67 | 1.0 | 2.3 | 4.6 / 6.1 |
+| oak grove (16 trees) | 3.5 / 4.6 | 8.0 / 9.7 | 10.9 / 13.2 | 15.9 | 25.9 | 36.1 / 44.5 |
+| open stone floor | 2.9 | 5.0 | 6.8 / 8.1 | 12.7 | 19.3 | 34.3 / 37.6 |
+
+Three bodies planning take 3 x 10 ms slices; with one such search a tick per job (`WalkTurn`, the others wait
+`planning_turn`) the worst tick is about 41 of 50 ms. The cost is in exposed blocks (about 3 ms for one alone against
+0.05 for a buried one: sight rays per stand), so a cheaper stand search in reach is what would allow more candidates.
+
+## Trees
+
+A log in reach that belongs to a grown tree (some leaf is not player-placed) takes the whole tree down (`FellTree`
+over `trees.Fell`): nothing is left hanging, and logs past the need stay in the pack. One body to a tree; a tree
+somebody else has the claim or a log of is passed over while that lasts. Protected cells and cells another running job
+owns (`JobHub.ownedByOther`, a build's template, protected cells and scaffolds) are no part of the tree and are not cut
+to see a log. What the step wants is collected; saplings, sticks and apples are not chased. A body that leaves gives up
+its claims, and the others take what still stands. Giants (2x2 trunks, more than 40 logs) and stands without grown
+leaves (maybe a build) are mined log by log.
+
 ## Claims
 
-`cell(block)` for the block being broken, `zone("patch:<cell>")` soft claim on a 6-cell patch so bodies
-spread, `zone("tree:<root>")` one feller per tree, `zone("mob:<uuid>")` one hunter per animal,
+`cell(block)` for the block being broken, `zone("patch:<cell>")` soft claim on the 6-cell patch of the
+best candidate so bodies spread, `tree(<base>)` plus `cell` on every log of a tree being felled (the build unit takes
+the same `tree` claim), `zone("mob:<uuid>")` one hunter per animal,
 `zone("furnace:<cell>")` from loading until the batch is out, held in the job's name (bodies come and go);
 `zone("gather-station:<job>:<item>")` while a shared station is placed; stations and containers through supply.
 Claims are renewed while the action makes progress; one that lapsed and nobody took is taken again.

@@ -97,8 +97,10 @@ final class FellTree extends WorkTask {
         if (ops.active() && ops.poll(tick) == null) return;
         Status felling = fell.tick(tick);
         count(fell.ended());
-        if (felling == Status.RUNNING) ops.start(tick, fell.op(), fell.target(), fell::action);
-        else drops = new CollectDrops(ops, job.context.drops(), step.outputs(), tree.base(), tick, broken > 0 && held() == before, rules);
+        if (felling == Status.RUNNING) {
+            ops.start(tick, fell.op(), fell.target(), fell::action);
+            if (!fell.op().equals(StallWatch.WALK)) ops.wait = "felling_tree";
+        } else drops = new CollectDrops(ops, job.context.drops(), step.outputs(), tree.base(), tick, broken > 0 && held() == before, rules);
     }
 
     private void count(Fell.Ended ended) {
