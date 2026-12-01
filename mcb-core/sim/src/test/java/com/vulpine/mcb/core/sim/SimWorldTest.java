@@ -254,7 +254,7 @@ class SimWorldTest {
     void fallingBlocksPassWaterLavaAndReplacePlants() {
         SimWorld w = new SimWorld();
         w.set(c(0, 0, 0), STONE);
-        w.set(c(0, 1, 0), "minecraft:poppy");
+        w.set(c(0, 1, 0), "minecraft:short_grass");
         w.set(c(0, 2, 0), "minecraft:water[level=0]");
         w.set(c(0, 3, 0), "minecraft:lava");
         w.set(c(0, 4, 0), "minecraft:cave_air");
@@ -262,14 +262,31 @@ class SimWorldTest {
         List<String> log = record(w);
         w.settle();
         assertEquals("minecraft:anvil[facing=east]", w.state(c(0, 1, 0)));
-        assertTrue(log.contains("0,1,0 minecraft:poppy>minecraft:anvil[facing=east]"), log.toString());
+        assertTrue(log.contains("0,1,0 minecraft:short_grass>minecraft:anvil[facing=east]"), log.toString());
         assertEquals(AIR, w.state(c(0, 6, 0)));
     }
 
     @Test
+    void aBlockFallingOntoAFlowerBreaksIntoItsItemAndTheFlowerStays() {
+        for (String flower : new String[] {"minecraft:poppy", "minecraft:orange_tulip", "minecraft:torch"}) {
+            for (SimWorld.DropMode mode : SimWorld.DropMode.values()) {
+                SimWorld w = new SimWorld().drops(mode);
+                w.set(c(0, 0, 0), STONE);
+                w.set(c(0, 1, 0), flower);
+                w.set(c(0, 3, 0), "minecraft:red_sand");
+                w.settle();
+                assertEquals(flower, w.state(c(0, 1, 0)), flower);
+                assertEquals(AIR, w.state(c(0, 3, 0)));
+                assertEquals(AIR, w.state(c(0, 2, 0)));
+                assertEquals(mode == SimWorld.DropMode.ENTITIES ? 1 : 0, w.itemEntities().size(), flower + " " + mode);
+            }
+        }
+    }
+
+    @Test
     void everyPlantKindIsReplaceable() {
-        for (String plant : new String[] {"short_grass", "tall_grass", "fern", "dead_bush", "orange_tulip",
-            "dandelion", "snow[layers=1]", "fire", "vine"}) {
+        for (String plant : new String[] {"short_grass", "tall_grass", "fern", "dead_bush",
+            "snow[layers=1]", "fire", "vine"}) {
             SimWorld w = new SimWorld();
             w.set(c(0, 0, 0), STONE);
             w.set(c(0, 1, 0), plant);

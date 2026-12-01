@@ -152,7 +152,8 @@ public final class RoutePlanner {
         this.radius = radius; this.maxDrop = maxDrop; this.sprint = sprint; this.unknownPenalty = unknownPenalty;
     }
 
-    static double fallTicks(double distance) {
+    /** Ticks a fall of this many blocks takes. */
+    public static double fallTicks(double distance) {
         if (distance == 0) return 0;
         double remaining = distance;
         for (int tick = 0; ; tick++) {
@@ -643,8 +644,9 @@ public final class RoutePlanner {
     // Dijkstra works like field(): it expands backward from the goal over passable cells (x, y, z), pricing
     // walking, climbing, dropping, pillaring, bridging/stacking, and scaffold_drop, settling only as far as
     // A* queries (no fixed box-edge leak).
-    static final int RISE_BUDGET = 60_000, RISE_MARGIN_H = 48, RISE_MARGIN_V = 16,
-            SCAFFOLD_DROP_MAX = 32, SCAFFOLD_DROP_CRANE = 5;
+    static final int RISE_BUDGET = 60_000, RISE_MARGIN_H = 48, RISE_MARGIN_V = 16, SCAFFOLD_DROP_MAX = 32;
+    /** The first places of a scaffold drop build its crane; the rest fall down the shaft. */
+    public static final int SCAFFOLD_DROP_CRANE = 5;
     private PriorityQueue<double[]> riseQueue;  // {distance, x, y, z}
     private final Map<Long, Double> riseDistance = new HashMap<>();
     private final Map<Long, Double> riseTentative = new HashMap<>();

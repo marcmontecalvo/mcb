@@ -28,14 +28,15 @@ public final class RouteMotor {
         }
     }
     /** swim: water-surface stances and water-landing drops; climb: ladder/vine edges. */
-    record Policy(boolean diagonals, boolean sprint, boolean shapes, int maxDrop, boolean swim, boolean climb) {
+    public record Policy(boolean diagonals, boolean sprint, boolean shapes, int maxDrop, boolean swim, boolean climb) {
         Policy(boolean diagonals, boolean sprint, boolean shapes, int maxDrop) {
             this(diagonals, sprint, shapes, maxDrop, false, false);
         }
     }
-    record Input(double forward, double yaw, boolean jump, boolean sprint, boolean sneak) {
+    /** What the body holds for one tick; yaw is the turn to make, in degrees. */
+    public record Input(double forward, double yaw, boolean jump, boolean sprint, boolean sneak) {
         Input(double forward, double yaw, boolean jump, boolean sprint) { this(forward, yaw, jump, sprint, false); }
-        static final Input STOP = new Input(0, 0, false, false);
+        public static final Input STOP = new Input(0, 0, false, false);
     }
     public interface Geometry {
         boolean standable(Point point);
@@ -73,7 +74,7 @@ public final class RouteMotor {
      * the look vector: a pitch left at 84 degrees down by an edit drove the body onto a
      * lake bed under held jump (cohort 21 R5 rep 2).
      */
-    static double levelPitch(double xRot) { return Math.max(-45, Math.min(45, -xRot)); }
+    public static double levelPitch(double xRot) { return Math.max(-45, Math.min(45, -xRot)); }
     /** Still water breaks any fall; the cap only bounds a malformed route. */
     static final int MAX_WATER_DROP = 24;
     /** About two ~29-tick bobs with no horizontal progress. */
@@ -97,7 +98,7 @@ public final class RouteMotor {
     RouteMotor(String id, List<Point> route, Policy policy) {
         this(id, route, policy, false, .2);
     }
-    RouteMotor(String id, List<Point> route, Policy policy, boolean centerOnly, double arrivalRadius) {
+    public RouteMotor(String id, List<Point> route, Policy policy, boolean centerOnly, double arrivalRadius) {
         if (id == null || !id.matches("[A-Za-z0-9_.:-]{1,80}")) throw new IllegalArgumentException("route_id");
         if (route == null || route.size() < 2 || route.size() > 32) throw new IllegalArgumentException("route_length");
         if (policy.maxDrop < 0 || policy.maxDrop > HURT_DROP_MAX) throw new IllegalArgumentException("route_drop_policy");
@@ -179,13 +180,13 @@ public final class RouteMotor {
     }
 
     String id() { return id; }
-    boolean active() { return state.equals("following"); }
-    void stop(String why) { state = "needs_replan"; reason = why; }
+    public boolean active() { return state.equals("following"); }
+    public void stop(String why) { state = "needs_replan"; reason = why; }
     // A route that ends on a water surface used to drop all input, so the body sank to
     // the bed under its goal before Python read the arrival and then idled there (wading
     // r6 20261112T042556175575Z). The runtime holds jump while this is true.
     private boolean released;
-    void release() { released = true; }
+    public void release() { released = true; }
     boolean treading(Pose pose, Geometry geometry) {
         var end = route.get(route.size() - 1);
         return state.equals("done") && !released && policy.swim && (pose.inWater || !pose.grounded)
@@ -194,19 +195,19 @@ public final class RouteMotor {
     /** Hold jump with no motor running: always while the head is under water (no route,
      *  cancelled, knocked or fell in), while afloat in water too deep to stand in, or where
      *  a finished route left it afloat. In shallower water the body settles on the bed. */
-    static boolean afloat(RouteMotor last, Pose pose, boolean headUnder, Geometry geometry) {
+    public static boolean afloat(RouteMotor last, Pose pose, boolean headUnder, Geometry geometry) {
         return (pose.inWater && (headUnder || (!pose.grounded && geometry.deepWater(pose))))
                 || (last != null && last.treading(pose, geometry));
     }
     /** Head under water and under a third of the air left: nothing else (a dig, a use) may hold the body down. */
-    static boolean drowning(boolean headUnder, int air, int maxAir) { return headUnder && air * 3 < maxAir; }
-    record Surface(double forward, double yaw, boolean jump, boolean sneak) {
+    public static boolean drowning(boolean headUnder, int air, int maxAir) { return headUnder && air * 3 < maxAir; }
+    public record Surface(double forward, double yaw, boolean jump, boolean sneak) {
         static final Surface UP = new Surface(0, 0, true, false);
     }
     /** Head under water: jump when the column above is open to air; else face the first
      *  cell of the nearest known way to air and swim to it (jump if level/up, sneak if down).
      *  No known way: jump anyway. */
-    static Surface surface(Pose pose, double eyeY, RouteGeometry geometry) {
+    public static Surface surface(Pose pose, double eyeY, RouteGeometry geometry) {
         int x = (int) Math.floor(pose.x), y = (int) Math.floor(eyeY), z = (int) Math.floor(pose.z);
         var step = geometry.surfaceStep(pose.x, y, pose.z);
         if (step == null || (step[0] == x && step[2] == z && step[1] > y)) return Surface.UP;
@@ -223,7 +224,7 @@ public final class RouteMotor {
         }
         return new Surface(1, yaw, true, false);
     }
-    Map<String, Object> status() {
+    public Map<String, Object> status() {
         return Map.of("route_id", id, "state", state, "reason", reason, "next_index", index,
                 "length", route.size(), "motor_ticks", ticks);
     }
@@ -233,7 +234,7 @@ public final class RouteMotor {
         return tick(pose, geometry, FallDamage.Body.HEALTHY);
     }
 
-    Input tick(Pose pose, Geometry geometry, FallDamage.Body body) {
+    public Input tick(Pose pose, Geometry geometry, FallDamage.Body body) {
         if (!active()) return Input.STOP;
         ticks++; stepTicks++;
         if (centerOnly && (!pose.grounded || pose.inWater || Math.abs(pose.y - route.get(0).y) > .2)) {

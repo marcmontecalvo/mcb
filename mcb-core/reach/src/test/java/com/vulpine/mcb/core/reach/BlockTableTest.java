@@ -24,6 +24,15 @@ class BlockTableTest {
     private static final Cell AT = new Cell(10, 64, 10);
 
     @Test
+    void theVanillaTableIsThePackInBasesJar() {
+        BlockTable vanilla = BlockTable.vanilla();
+        assertEquals("minecraft:torch", vanilla.item("minecraft:wall_torch[facing=north]"));
+        assertTrue(vanilla.gravity("minecraft:sand"));
+        assertTrue(vanilla.replaceable("minecraft:short_grass"));
+        assertEquals(1.5, vanilla.hardness("minecraft:stone"), 1e-6);
+    }
+
+    @Test
     void unknownBlocksAnswerConservatively() {
         String s = "minecraft:made_up_block[facing=north]";
         assertFalse(T.known(s));

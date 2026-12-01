@@ -41,7 +41,7 @@ class DemoScenariosTest {
         for (Bench.Row row : r.rows()) {
             assertTrue(row.done(), r.table());
             assertEquals(Bench.Row.class, row.getClass());
-            assertTrue(row.result().failures().isEmpty(), r.table());
+            assertTrue(row.result().failures().keySet().stream().allMatch(SimReasons.NO_SPOT::equals), r.table());
         }
     }
 

@@ -1,0 +1,168 @@
+package com.vulpine.mcb.core.sim.motor;
+
+import com.vulpine.mcb.body.RouteGeometry;
+import com.vulpine.mcb.body.RouteMotor;
+import com.vulpine.mcb.core.nav.GapOrder;
+import com.vulpine.mcb.core.nav.MotorPort;
+import com.vulpine.mcb.core.nav.MotorStatus;
+import com.vulpine.mcb.core.nav.NavFacts;
+import com.vulpine.mcb.core.nav.NavTerrain;
+import com.vulpine.mcb.core.nav.RouteOrder;
+import com.vulpine.mcb.core.nav.Spot;
+import com.vulpine.mcb.core.nav.StepOrder;
+import com.vulpine.mcb.core.sim.physics.Controls;
+import com.vulpine.mcb.core.sim.physics.PlayerPhysics;
+import com.vulpine.mcb.core.world.Cell;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.function.Supplier;
+
+/**
+ * nav's {@link MotorPort} over a simulated player: the real {@link RouteMotor} for walking, and drivers with
+ * the mod's StepMotor and GapMotor rules for terrain edits and gap jumps. One order runs at a time. Ticked
+ * after the navigator and before the player's physics, as in the mod.
+ */
+public final class SimMotors implements MotorPort {
+    private final MotorBody body;
+    private final NavTerrain terrain;
+    private final Supplier<Set<Cell>> keepShut;
+    private final Doors doors;
+    private MotorStatus.Kind kind = MotorStatus.Kind.NONE;
+    private String id = "";
+    private RouteMotor route;
+    private StepDriver step;
+    private GapDriver gap;
+    private Set<Cell> shut = Set.of();
+
+    /** keepShut: the running walk's doors to leave shut, read when an order starts. */
+    public SimMotors(MotorBody body, NavTerrain terrain, Supplier<Set<Cell>> keepShut) {
+        this.body = body;
+        this.terrain = terrain;
+        this.keepShut = keepShut;
+        this.doors = new Doors(body, terrain.world());
+    }
+
+    @Override
+    public String startRoute(RouteOrder order) {
+        try {
+            var points = new ArrayList<RouteMotor.Point>();
+            for (Spot s : order.points()) points.add(new RouteMotor.Point(s.x(), s.y(), s.z()));
+            var m = order.policy();
+            var motor = new RouteMotor(order.id(), points, new RouteMotor.Policy(m.diagonals(), m.sprint(), m.shapes(), m.maxDrop(),
+                m.swim(), m.climb()), order.centerOnly(), order.arrivalRadius());
+            begin(MotorStatus.Kind.ROUTE, order.id());
+            route = motor;
+        } catch (IllegalArgumentException refused) {
+            return refused.getMessage();
+        }
+        return "";
+    }
+
+    @Override
+    public String startStep(StepOrder order) {
+        try {
+            var driver = new StepDriver(order, body, terrain);
+            begin(MotorStatus.Kind.STEP, order.id());
+            step = driver;
+        } catch (IllegalArgumentException refused) {
+            return refused.getMessage();
+        }
+        return "";
+    }
+
+    @Override
+    public String startGap(GapOrder order) {
+        try {
+            var driver = new GapDriver(order, body);
+            begin(MotorStatus.Kind.GAP, order.id());
+            gap = driver;
+        } catch (IllegalArgumentException refused) {
+            return refused.getMessage();
+        }
+        return "";
+    }
+
+    /** The new order replaces the running one. */
+    private void begin(MotorStatus.Kind started, String orderId) {
+        route = null;
+        step = null;
+        gap = null;
+        kind = started;
+        id = orderId;
+        shut = keepShut.get();
+    }
+
+    @Override
+    public void cancel(String reason) {
+        if (route != null) {
+            if (route.active()) route.stop(reason);
+            route.release();
+        }
+        if (step != null && step.active()) step.stop(reason);
+        if (gap != null && gap.active()) gap.stop(reason);
+    }
+
+    @Override
+    public MotorStatus status() {
+        return switch (kind) {
+            case NONE -> MotorStatus.IDLE;
+            case ROUTE -> {
+                var raw = route.status();
+                yield new MotorStatus(kind, id, state(String.valueOf(raw.get("state"))), String.valueOf(raw.get("reason")),
+                    (Integer) raw.get("next_index"), List.of(), List.of());
+            }
+            case STEP -> new MotorStatus(kind, id, step.active() ? MotorStatus.State.FOLLOWING : step.ready() ? MotorStatus.State.EDITS_READY
+                : MotorStatus.State.NEEDS_REPLAN, step.failure(), 0, step.placed(), step.broken());
+            case GAP -> new MotorStatus(kind, id, gap.active() ? MotorStatus.State.FOLLOWING : gap.done() ? MotorStatus.State.DONE
+                : MotorStatus.State.NEEDS_REPLAN, gap.failure(), 0, List.of(), List.of());
+        };
+    }
+
+    private static MotorStatus.State state(String routeState) {
+        return switch (routeState) {
+            case "following" -> MotorStatus.State.FOLLOWING;
+            case "done" -> MotorStatus.State.DONE;
+            default -> MotorStatus.State.NEEDS_REPLAN;
+        };
+    }
+
+    public boolean active() {
+        return (route != null && route.active()) || (step != null && step.active()) || (gap != null && gap.active());
+    }
+
+    /** What the body holds this tick; handsBusy: it is mining or using something and must not be pulled off it. */
+    public Controls tick(boolean handsBusy) {
+        doors.closeBehind();
+        if (!active()) return treadWater(handsBusy);
+        doors.openNear(shut);
+        RouteGeometry.Reader facts = NavFacts.reader(terrain, shut);
+        if (step != null) return step.tick(facts);
+        if (gap != null) return gap.tick(facts);
+        RouteMotor.Input in = route.tick(pose(), new RouteGeometry(facts), body.condition().fall());
+        return route.active() ? new Controls(in.forward(), in.yaw(), in.jump(), in.sprint(), in.sneak()) : Controls.STOP;
+    }
+
+    /** Degrees the view tilts this tick: a step aims at its work, everything else levels it. */
+    public double tilt() {
+        return step != null && step.active() ? step.tilt() : RouteMotor.levelPitch(body.pitch());
+    }
+
+    /** With nothing running, a body whose head is under water (or left afloat by its route) swims up. */
+    private Controls treadWater(boolean handsBusy) {
+        var c = body.condition();
+        if (handsBusy && !RouteMotor.drowning(c.eyeInWater(), c.air(), c.maxAir())) return Controls.STOP;
+        if (!body.physics().inWater()) return Controls.STOP;
+        var geometry = new RouteGeometry(NavFacts.reader(terrain, Set.of()));
+        RouteMotor.Pose pose = pose();
+        if (!RouteMotor.afloat(route, pose, c.eyeInWater(), geometry)) return Controls.STOP;
+        if (!c.eyeInWater()) return Controls.STOP.withJump(true);
+        RouteMotor.Surface way = RouteMotor.surface(pose, pose.y() + PlayerPhysics.EYE, geometry);
+        return new Controls(way.forward(), way.yaw(), way.jump(), false, way.sneak());
+    }
+
+    private RouteMotor.Pose pose() {
+        PlayerPhysics p = body.physics();
+        return new RouteMotor.Pose(p.x(), p.y(), p.z(), p.vx(), p.vz(), p.yaw(), p.onGround(), body.condition().food(), p.inWater());
+    }
+}

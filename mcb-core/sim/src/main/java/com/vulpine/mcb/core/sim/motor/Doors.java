@@ -1,0 +1,83 @@
+package com.vulpine.mcb.core.sim.motor;
+
+import com.vulpine.mcb.core.nav.NavFacts;
+import com.vulpine.mcb.core.sim.physics.Aabb;
+import com.vulpine.mcb.core.sim.physics.PlayerPhysics;
+import com.vulpine.mcb.core.world.BlockState;
+import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.WorldView;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+
+/**
+ * A walking body opens the doors and gates it comes to, the way a player does, and shuts each one behind
+ * it (the mod's BuildingMoves). Doors the walk keeps shut are walls.
+ */
+final class Doors {
+    private static final double OPEN_REACH = 1.5, PASSED_BY = 2.5;
+
+    private final MotorBody body;
+    private final WorldView world;
+    /** Doors this body opened, and whether it has stood in the doorway since. */
+    private final Map<Cell, Boolean> opened = new TreeMap<>();
+
+    Doors(MotorBody body, WorldView world) {
+        this.body = body;
+        this.world = world;
+    }
+
+    void openNear(Set<Cell> keepShut) {
+        PlayerPhysics p = body.physics();
+        Cell feet = new Cell((int) Math.floor(p.x()), (int) Math.floor(p.y()), (int) Math.floor(p.z()));
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                for (int dy = 0; dy <= 1; dy++) {
+                    Cell c = feet.offset(dx, dy, dz);
+                    if (isShut(c) && !kept(c, keepShut) && distance(p, c) <= OPEN_REACH) {
+                        body.toggle(c);
+                        opened.put(c, false);
+                    }
+                }
+            }
+        }
+    }
+
+    void closeBehind() {
+        PlayerPhysics p = body.physics();
+        for (var it = opened.entrySet().iterator(); it.hasNext();) {
+            var door = it.next();
+            Cell c = door.getKey();
+            if (!"true".equals(open(c))) {
+                it.remove(); // broken, or shut already
+                continue;
+            }
+            if (p.box().intersects(new Aabb(c.x(), c.y() - 1, c.z(), c.x() + 1, c.y() + 2, c.z() + 1))) {
+                door.setValue(true);
+            } else if (door.getValue() || distance(p, c) > PASSED_BY) {
+                body.toggle(c);
+                it.remove();
+            }
+        }
+    }
+
+    private boolean isShut(Cell c) {
+        return "false".equals(open(c));
+    }
+
+    /** The open property of a door or gate a hand opens, else null. */
+    private String open(Cell c) {
+        String state = world.state(c);
+        return state != null && NavFacts.opensByHand(BlockState.name(state)) ? BlockState.property(state, "open") : null;
+    }
+
+    private boolean kept(Cell c, Set<Cell> keepShut) {
+        String half = BlockState.property(world.state(c), "half");
+        return keepShut.contains(c) || (half != null && keepShut.contains(c.offset(0, half.equals("lower") ? 1 : -1, 0)));
+    }
+
+    private static double distance(PlayerPhysics p, Cell c) {
+        double dx = p.x() - c.x() - .5, dy = p.y() - c.y(), dz = p.z() - c.z() - .5;
+        return Math.sqrt(dx * dx + dy * dy + dz * dz);
+    }
+}

@@ -1,0 +1,132 @@
+package com.vulpine.mcb.core.sim.motor;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.vulpine.mcb.core.nav.GapOrder;
+import com.vulpine.mcb.core.nav.MotorStatus;
+import com.vulpine.mcb.core.nav.MovePolicy;
+import com.vulpine.mcb.core.nav.Spot;
+import com.vulpine.mcb.core.world.Box;
+import com.vulpine.mcb.core.world.Cell;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+
+/** Routes, gap jumps, doors and staying afloat, on the real route motor. */
+class SimMotorsTest {
+    private static final String DOOR = "minecraft:oak_door[facing=east,half=%s,hinge=left,open=false,powered=false]";
+
+    private final MotorRig rig = new MotorRig();
+
+    private static Spot at(int x) {
+        return new Spot(x, 64, 0);
+    }
+
+    private static Spot[] line(int to) {
+        Spot[] spots = new Spot[to + 1];
+        for (int x = 0; x <= to; x++) spots[x] = at(x);
+        return spots;
+    }
+
+    @Test
+    void followsARouteToItsEnd() {
+        rig.floor(-2, 8).settle();
+        assertEquals(MotorStatus.IDLE, rig.motors.status());
+        assertEquals("", rig.motors.startRoute(MotorRig.route(line(5))));
+        assertEquals(MotorStatus.State.FOLLOWING, rig.motors.status().state());
+        assertEquals(MotorStatus.State.DONE, rig.run(100).state());
+        assertEquals(5.5, rig.player.x(), .3);
+    }
+
+    @Test
+    void aNewOrderReplacesTheOldAndACancelStopsTheBody() {
+        rig.floor(-2, 8).settle();
+        rig.motors.startRoute(MotorRig.route(line(5)));
+        for (int i = 0; i < 5; i++) rig.tick();
+        assertEquals("", rig.motors.startRoute(MotorRig.route(at(0), at(1))));
+        rig.motors.cancel("changed_mind");
+        assertEquals(MotorStatus.State.NEEDS_REPLAN, rig.motors.status().state());
+        assertEquals("changed_mind", rig.motors.status().reason());
+        for (int i = 0; i < 10; i++) rig.tick();
+        assertEquals(0, rig.player.vx(), .01);
+    }
+
+    @Test
+    void refusesAMalformedRoute() {
+        assertFalse(rig.motors.startRoute(MotorRig.route(at(0), at(4))).isEmpty());
+        assertEquals(MotorStatus.IDLE, rig.motors.status());
+    }
+
+    @Test
+    void opensADoorOnTheWayAndShutsItBehind() {
+        rig.floor(-2, 8).block(2, 64, 0, DOOR.formatted("lower")).block(2, 65, 0, DOOR.formatted("upper")).settle();
+        rig.motors.startRoute(MotorRig.route(line(6)));
+        boolean opened = false;
+        for (int i = 0; i < 100 && rig.motors.active(); i++) {
+            rig.tick();
+            opened |= rig.state(2, 64, 0).contains("open=true");
+        }
+        for (int i = 0; i < 5; i++) rig.tick();
+        assertTrue(opened);
+        assertEquals(MotorStatus.State.DONE, rig.motors.status().state());
+        assertTrue(rig.state(2, 64, 0).contains("open=false"));
+    }
+
+    @Test
+    void aDoorThatIsToStayShutIsAWall() {
+        rig.floor(-2, 8).block(2, 64, 0, DOOR.formatted("lower")).block(2, 65, 0, DOOR.formatted("upper")).settle();
+        rig.keepShut = Set.of(new Cell(2, 65, 0));
+        rig.motors.startRoute(MotorRig.route(line(6)));
+        MotorStatus status = rig.run(200);
+        assertEquals(MotorStatus.State.NEEDS_REPLAN, status.state());
+        assertTrue(rig.state(2, 64, 0).contains("open=false"));
+    }
+
+    @Test
+    void jumpsOneAndTwoBlockGaps() {
+        for (int width = 1; width <= 2; width++) {
+            MotorRig jumper = new MotorRig().floor(-4, 0).floor(width + 1, width + 6).settle();
+            for (int x = 1; x <= width; x++) jumper.world.fill(new Box(new Cell(x, 60, -4), new Cell(x, 63, 4)), "minecraft:air");
+            assertEquals("", jumper.motors.startGap(new GapOrder("g", at(0), at(width + 1), MotorRig.MOVES)));
+            MotorStatus status = jumper.run(130);
+            assertEquals("", status.reason());
+            assertEquals(MotorStatus.State.DONE, status.state());
+            assertTrue(jumper.player.x() > width + 1);
+        }
+    }
+
+    @Test
+    void gapsTheBodyMayNotOrCannotJumpAreRefused() {
+        MovePolicy walkOnly = new MovePolicy(true, false, true, 3, 2, true, true);
+        assertEquals("gap_permission", rig.motors.startGap(new GapOrder("g", at(0), at(3), walkOnly)));
+        rig.floor(-4, 8).settle();
+        rig.motors.startGap(new GapOrder("g", at(0), at(2), MotorRig.MOVES));
+        assertEquals("native_gap_geometry_changed_or_unknown", rig.run(5).reason());
+        for (int x = 1; x <= 2; x++) rig.world.fill(new Box(new Cell(x, 60, -4), new Cell(x, 63, 4)), "minecraft:air");
+        rig.food = 6;
+        rig.motors.startGap(new GapOrder("g", at(0), at(3), MotorRig.MOVES));
+        assertEquals("native_gap_food", rig.run(5).reason());
+        rig.food = 20;
+        rig.player.place(.5, 65, .5);
+        rig.motors.startGap(new GapOrder("g", at(0), at(3), MotorRig.MOVES));
+        assertEquals("native_gap_runway_ground", rig.run(2).reason());
+        rig.player.place(.5, 64, 2.5);
+        rig.motors.startGap(new GapOrder("g", at(0), at(3), MotorRig.MOVES));
+        assertEquals("native_gap_displaced_or_fell", rig.run(2).reason());
+        rig.player.place(.5, 64, .5);
+        rig.motors.startGap(new GapOrder("g", at(0), at(3), MotorRig.MOVES));
+        rig.motors.cancel("stop");
+        assertEquals("stop", rig.motors.status().reason());
+    }
+
+    @Test
+    void aBodyUnderWaterComesUpOnItsOwn() {
+        rig.world.fill(new Box(new Cell(-3, 64, -3), new Cell(3, 70, 3)), "minecraft:water[level=0]");
+        rig.world.fill(new Box(new Cell(-4, 63, -4), new Cell(4, 63, 4)), "minecraft:stone");
+        rig.settle();
+        for (int i = 0; i < 200; i++) rig.tick();
+        assertTrue(rig.player.y() > 68.5, "at " + rig.player.y());
+        assertFalse(rig.player.eyeInWater());
+    }
+}

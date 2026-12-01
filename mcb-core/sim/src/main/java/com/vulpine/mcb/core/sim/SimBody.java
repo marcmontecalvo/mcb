@@ -11,6 +11,9 @@ import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.body.Vitals;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.item.ItemIds;
+import com.vulpine.mcb.core.nav.GoToAction;
+import com.vulpine.mcb.core.reach.Vec;
+import com.vulpine.mcb.core.sim.physics.Aabb;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
@@ -29,7 +32,7 @@ import java.util.function.Supplier;
  * settles in the last of those, so a job that started it in phase 3 of t sees DONE at t+N. A walk
  * that arrives in phase 4 of tick t is seen at t+1; one that is already on its goal settles in
  * phase 4 of the tick it was requested (or of the next step when requested between steps).
- * {@code cancel()} stops a walk on the nearer end of its current edge.
+ * Cancelling releases the motor controls and the body settles where its motion takes it.
  */
 public final class SimBody implements Body {
     /** What a body was doing on a tick, for {@link Metrics}. */
@@ -48,18 +51,19 @@ public final class SimBody implements Body {
     private final Simulation sim;
     private final String id;
     private final SimInventory items;
-    private Vitals vitals = Vitals.FULL;
-    private Cell feet;
-    private float yaw;
+    private final BodyHealth health = new BodyHealth();
+    private final BodyTravel travel;
     private String held;
     private Op op;
     private ActionHandle handle;
-    private Walk walk;
+    private GoToAction walk;
     private Cell breakCell;
     private String breakTool;
     private int breakTotal;
     private int ticksLeft;
     private String eatItem;
+    private ActionHandle meal;
+    private int eatTicksLeft;
     private long walkTick = -1;
     private long blockedTick = -1;
     private long actTick = -1;
@@ -68,21 +72,17 @@ public final class SimBody implements Body {
     SimBody(Simulation sim, String id, Cell feet, SimInventory inventory) {
         this.sim = sim;
         this.id = id;
-        this.feet = feet;
         this.items = inventory;
+        this.travel = new BodyTravel(this, feet, health);
     }
 
     @Override public String id() { return id; }
 
     @Override
-    public Pose pose() {
-        double[] at = walk == null ? null : walk.position();
-        if (at == null) at = new double[] {feet.x() + 0.5, feet.y(), feet.z() + 0.5};
-        return new Pose(at[0], at[1], at[2], yaw, 0f, true);
-    }
+    public Pose pose() { return travel.pose(); }
 
-    /** The cell the feet are in (while walking, the cell last entered). */
-    public Cell feet() { return feet; }
+    /** The cell the feet are currently in. */
+    public Cell feet() { return pose().cell(); }
 
     @Override public Inventory inventory() { return items.snapshot(); }
 
@@ -92,7 +92,7 @@ public final class SimBody implements Body {
     /** The item in hand (set by {@link #equip}), or null; null too once none of it is left. */
     public String held() { return held != null && items.count(held) > 0 ? held : null; }
 
-    @Override public boolean busy() { return handle != null; }
+    @Override public boolean busy() { return op != null; }
 
     /** The running op ({@code goTo}, {@code breakBlock}, {@code eat}) or null. */
     public String currentOp() { return op == null ? null : op.text; }
@@ -100,27 +100,21 @@ public final class SimBody implements Body {
     /** True while a walk is waiting for another body or person to clear the next cell. */
     public boolean blocked() { return blockedTick == sim.tick() && op == Op.GO_TO; }
 
-    @Override public Vitals vitals() { return vitals; }
+    @Override public Vitals vitals() { return health.vitals(); }
 
-    /** Scenario setup: the body's health and hunger. Nothing here drains them by itself. */
+    /** Scenario setup: the body's starting health and hunger. */
     public SimBody vitals(Vitals v) {
-        vitals = v;
+        health.set(v);
         return this;
     }
 
-    /**
-     * A simulated walk breaks and places nothing, uses no items, opens no doors and drops at most three blocks
-     * (no damage), so it keeps every rule there is without looking at them.
-     */
     @Override
     public Action goTo(Goal goal, WalkRules rules) {
         ActionHandle gate = gate();
         if (gate != null) return gate;
-        Walk w = new Walk(this, goal);
-        String why = w.plan();
-        if (why != null) return refuse(why, w.detail());
-        walk = w;
-        return begin(Op.GO_TO);
+        op = Op.GO_TO;
+        walk = travel.navigator().goTo(goal, rules);
+        return walk;
     }
 
     @Override
@@ -135,8 +129,8 @@ public final class SimBody implements Body {
         if (sim.costs().breakTicks(block, null) < 0) return refuse(SimReasons.UNBREAKABLE, block + " cannot be broken");
         String tool = requestedTool == null ? bestTool(block) : ItemIds.namespaced(requestedTool);
         if (tool != null && items.count(tool) < 1) return refuse(SimReasons.MISSING_ITEM, "no " + tool + " to break with");
-        String why = sim.rules().reach(sim.world(), feet, c, Goal.Purpose.BREAK);
-        if (why != null) return refuse(why, "cannot break " + c.text() + " from " + feet.text());
+        String why = reach(c, Goal.Purpose.BREAK, null);
+        if (why != null) return refuse(why, "cannot break " + c.text() + " from " + feet().text());
         breakCell = c;
         breakTool = tool;
         if (requestedTool != null) hold(tool);
@@ -160,68 +154,106 @@ public final class SimBody implements Body {
 
     @Override public Action furnace(Cell c, FurnaceOrder order) { return instant(() -> BodyOps.furnace(this, c, order)); }
 
+    /** Takes wool from a nearby unshorn animal using carried shears. */
+    public Action shear(SimAnimal animal) { return instant(() -> BodyOps.animal(this, animal, true)); }
+
+    /** Removes a nearby passive animal and gives or spawns its drops. */
+    public Action harvest(SimAnimal animal) { return instant(() -> BodyOps.animal(this, animal, false)); }
+
     /** One meal; null picks the most nourishing food carried (ties in item id order). */
     @Override
     public Action eat(String requested) {
         ActionHandle gate = gate();
         if (gate != null) return gate;
+        ActionHandle action = startMeal(requested);
+        if (action.status() == Action.Status.RUNNING) op = Op.EAT;
+        return action;
+    }
+
+    String food(String requested) {
         String item = requested == null ? null : ItemIds.namespaced(requested);
-        eatItem = items.contents().keySet().stream()
+        return items.contents().keySet().stream()
             .filter(i -> SimItems.isFood(i) && (item == null || item.equals(i)))
             .sorted(Comparator.comparingInt(i -> -SimItems.nutrition(i)))
             .findFirst().orElse(null);
-        if (eatItem == null) return refuse(SimReasons.NO_FOOD, "no " + (item == null ? "food" : item) + " to eat");
-        if (vitals.food() >= Vitals.MAX_FOOD) return refuse(SimReasons.NOT_HUNGRY, "the food bar is full");
-        ticksLeft = sim.costs().eatTicks();
-        return begin(Op.EAT);
+    }
+
+    ActionHandle startMeal(String requested) {
+        if (meal != null) return meal;
+        eatItem = food(requested);
+        if (eatItem == null) return refuse(SimReasons.NO_FOOD, "no " + (requested == null ? "food" : requested) + " to eat");
+        if (vitals().food() >= Vitals.MAX_FOOD) return refuse(SimReasons.NOT_HUNGRY, "the food bar is full");
+        eatTicksLeft = sim.costs().eatTicks();
+        meal = new ActionHandle();
+        return meal;
     }
 
     @Override
     public void cancel() {
-        if (handle == null) return;
-        String what = op.text;
-        if (walk != null) walk.cancel();
-        finish(SimReasons.CANCELLED, "cancelled " + what);
+        if (op == Op.GO_TO) {
+            travel.navigator().cancel();
+            settleWalk();
+        } else if (op == Op.BREAK) {
+            finish(SimReasons.CANCELLED, "cancelled breakBlock");
+        } else if (meal != null) {
+            meal.fail(SimReasons.CANCELLED, "cancelled eat");
+            meal = null;
+            op = null;
+            sim.metrics().failed(id, SimReasons.CANCELLED);
+        }
     }
 
-    /** Advances the running walk, break or eat by one tick (called by {@link Simulation#step()}). */
+    /** The navigator reads the previous tick's motor status before this tick applies controls. */
     void tick(long tick) {
-        if (op == null) return;
-        switch (op) {
-            case GO_TO -> {
-                walkTick = tick;
-                walk.tick(tick);
-            }
-            case BREAK -> {
-                actTick = tick;
-                tickBreak();
-            }
-            case EAT -> {
-                actTick = tick;
-                if (--ticksLeft <= 0) {
-                    items.remove(eatItem, 1);
-                    int food = Math.min(Vitals.MAX_FOOD, vitals.food() + SimItems.nutrition(eatItem));
-                    vitals = new Vitals(vitals.health(), vitals.maxHealth(), food, vitals.saturation());
-                    finish(null, "ate " + eatItem + " in " + sim.costs().eatTicks() + " ticks");
-                }
-            }
+        Pose before = pose();
+        boolean handsBusy = op == Op.BREAK || meal != null;
+        if (op == Op.GO_TO) {
+            walkTick = tick;
+            travel.navigator().tick(tick);
+            if (walk.status().terminal()) settleWalk();
+        } else if (op == Op.BREAK) {
+            actTick = tick;
+            tickBreak();
+        }
+        if (meal != null) tickMeal(tick);
+        travel.move(handsBusy);
+        if (walkTick == tick) {
+            Pose after = pose();
+            sim.metrics().walked(id, Math.hypot(after.x() - before.x(), after.z() - before.z()));
         }
     }
 
     Simulation sim() { return sim; }
 
-    void setFeet(Cell c) { feet = c; }
+    /** Repositions a fixture body, cancelling any action and clearing its velocity. */
+    public void setFeet(Cell c) {
+        cancel();
+        travel.physics().place(c.x() + .5, c.y(), c.z() + .5);
+    }
 
     void hold(String item) { held = item; }
 
-    /** Faces the way of travel: yaw 0 looks along +z, 90 along -x. */
-    void face(int dx, int dz) { yaw = (float) Math.toDegrees(Math.atan2(-dx, dz)); }
+    private void settleWalk() {
+        if (walk.status() == Action.Status.FAILED) sim.metrics().failed(id, walk.reason());
+        walk = null;
+        if (meal != null) {
+            meal.fail(SimReasons.CANCELLED, "walk ended while eating");
+            meal = null;
+        }
+        op = null;
+    }
 
-    void markBlocked(long tick) { blockedTick = tick; }
-
-    /** Ends the walk: DONE for a null reason, else FAILED with it. */
-    void endWalk(String reason, String detail) {
-        finish(reason, detail);
+    private void tickMeal(long tick) {
+        actTick = tick;
+        if (--eatTicksLeft > 0) return;
+        if (!items.remove(eatItem, 1)) {
+            meal.fail(SimReasons.NO_FOOD, "no " + eatItem + " left");
+        } else {
+            health.eat(SimItems.nutrition(eatItem), PackLoot.saturation(eatItem));
+            meal.done("ate " + eatItem + " in " + sim.costs().eatTicks() + " ticks");
+        }
+        meal = null;
+        if (op == Op.EAT) op = null;
     }
 
     Activity activityAt(long tick) {
@@ -229,22 +261,21 @@ public final class SimBody implements Body {
         return actTick == tick || instantTick == tick ? Activity.ACTING : Activity.IDLE;
     }
 
-    /** Whether this body's feet, head, or (while it moves) the cells it moves into are {@code c}. */
+    /** Whether the player's collision box occupies this cell. */
     boolean holds(Cell c) {
-        return heldCells().contains(c);
+        return travel.physics().box().intersects(new Aabb(
+            c.x(), c.y(), c.z(), c.x() + 1, c.y() + 1, c.z() + 1));
     }
 
-    List<Cell> heldCells() {
-        List<Cell> cells = new ArrayList<>(4);
-        cells.add(feet);
-        cells.add(feet.offset(0, 1, 0));
-        Cell target = walk == null ? null : walk.edgeTarget();
-        if (target != null) {
-            cells.add(target);
-            cells.add(target.offset(0, 1, 0));
+    String reach(Cell c, Goal.Purpose purpose, String state) {
+        if (sim.rules() instanceof ReachRules real) {
+            Pose p = pose();
+            return real.reach(sim.world(), new Vec(p.x(), p.y() + 1.62, p.z()), c, purpose, state);
         }
-        return cells;
+        return sim.rules().reach(sim.world(), feet(), c, purpose);
     }
+
+    BodyTravel travel() { return travel; }
 
     /** An action that failed before it started; counted as a failure of this body. */
     ActionHandle refuse(String reason, String detail) {
@@ -292,7 +323,6 @@ public final class SimBody implements Body {
         ActionHandle h = handle;
         op = null;
         handle = null;
-        walk = null;
         if (reason == null) {
             h.done(detail);
         } else {
@@ -308,11 +338,18 @@ public final class SimBody implements Body {
             return;
         }
         if (--ticksLeft > 0) return;
-        sim.world().set(breakCell, BlockState.AIR);
-        String drop = SimItems.dropOf(now, breakTool);
-        String lost = drop != null && items.add(drop, 1) == 0 ? "; the " + drop + " drop was lost, inventory full" : "";
+        String lost = removeBlock(breakCell, breakTool);
         finish(null, "broke " + BlockState.name(now) + " with " + (breakTool == null ? "hand" : breakTool)
             + " in " + breakTotal + " ticks" + lost);
+    }
+
+    String removeBlock(Cell cell, String tool) {
+        SimWorld world = sim.world();
+        String state = world.state(cell);
+        var drop = PackLoot.block(state, tool, world.blocks(), world.lootRandom());
+        world.set(cell, BlockState.AIR);
+        if (world.blocks().hardness(state) > 0) items.wear(tool);
+        return world.drop(cell, drop, items);
     }
 
     /**

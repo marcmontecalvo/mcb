@@ -6,6 +6,7 @@ import com.vulpine.mcb.core.reach.BlockTable;
 import com.vulpine.mcb.core.reach.ReachCheck;
 import com.vulpine.mcb.core.reach.ReachWorld;
 import com.vulpine.mcb.core.reach.ShapeTable;
+import com.vulpine.mcb.core.reach.Vec;
 import com.vulpine.mcb.core.reach.Verdict;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;
@@ -44,6 +45,14 @@ public final class ReachRules implements SimRules {
         this.reach = reach;
     }
 
+    public static ReachRules measured() {
+        return new ReachRules(ShapeTable.vanilla(), BlockTable.vanilla(), SimCosts.measured().reach());
+    }
+
+    BlockShapes shapes() { return shapes; }
+
+    BlockTable blocks() { return blocks; }
+
     /** Vanilla shapes and the KnowledgeDump block pack in {@code packDir} (blocks, tags, items json). */
     public static ReachRules fromPack(Path packDir, double reach) {
         return new ReachRules(ShapeTable.vanilla(), BlockTable.fromPackDir(packDir), reach);
@@ -62,12 +71,22 @@ public final class ReachRules implements SimRules {
 
     @Override
     public String reach(WorldView world, Cell feet, Cell target, Goal.Purpose purpose, double distance) {
-        Goal.Reach goal = new Goal.Reach(target, purpose, purpose == Goal.Purpose.PLACE ? PROBE : null, Set.of(), distance);
-        Verdict verdict = new ReachCheck(world(world), reach).check(ReachCheck.eyeAt(feet), goal, Set.of());
+        return reach(world, ReachCheck.eyeAt(feet), target, purpose, null, distance);
+    }
+
+    String reach(WorldView world, Vec eye, Cell target, Goal.Purpose purpose, String state) {
+        return reach(world, eye, target, purpose, state, Double.MAX_VALUE);
+    }
+
+    private String reach(WorldView world, Vec eye, Cell target, Goal.Purpose purpose, String state, double distance) {
+        String placing = purpose != Goal.Purpose.PLACE ? null : state == null ? PROBE : state;
+        Goal.Reach goal = new Goal.Reach(target, purpose, placing, Set.of(), distance);
+        Verdict verdict = new ReachCheck(world(world), reach).check(eye, goal, Set.of());
         if (verdict.ok()) return null;
         return switch (verdict.reason()) {
             case "out_of_reach" -> SimReasons.OUT_OF_REACH;
             case "no_line_of_sight", "state_unreachable", "unknown" -> SimReasons.NO_LINE_OF_SIGHT;
+            case "no_support_face", "unplaceable" -> state == null ? null : SimReasons.NO_SUPPORT_FACE;
             default -> null;
         };
     }

@@ -11,6 +11,7 @@ public final class ActionHandle implements Action {
     private String reason = "";
     private String detail = "";
     private Map<String, Integer> items = Map.of();
+    private Map<String, Integer> moved = Map.of();
     private Optional<FurnaceState> furnace = Optional.empty();
 
     /** An action refused before it started (busy, bad request). */
@@ -39,6 +40,13 @@ public final class ActionHandle implements Action {
         settle(Status.FAILED, reason, detail);
     }
 
+    /** Settles a container operation. The counts moved are kept even when a later transfer fails. */
+    public void transfer(String reason, String detail, Map<String, Integer> items, Map<String, Integer> moved) {
+        if (reason == null) done(detail, items);
+        else fail(reason, detail);
+        this.moved = Collections.unmodifiableMap(new TreeMap<>(moved));
+    }
+
     private void settle(Status to, String reason, String detail) {
         if (status != Status.RUNNING) throw new IllegalStateException("action already " + status);
         this.status = to;
@@ -50,5 +58,6 @@ public final class ActionHandle implements Action {
     @Override public String reason() { return reason; }
     @Override public String detail() { return detail; }
     @Override public Map<String, Integer> items() { return items; }
+    @Override public Map<String, Integer> moved() { return moved; }
     @Override public Optional<FurnaceState> furnace() { return furnace; }
 }
