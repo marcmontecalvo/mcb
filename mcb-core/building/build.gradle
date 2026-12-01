@@ -8,3 +8,22 @@ dependencies {
     testImplementation project(':sim')
     testImplementation testFixtures(project(':reach'))
 }
+
+// The benches (tests tagged `bench`): minutes-long measurements that write CSV, not gates. `test` leaves them out.
+//   mcb-core\gradlew.bat -p mcb-core :building:bench [-PbenchDir=<folder>] [--tests "*PhaseAccountTest.orderOnly"]
+// The tables go to benchDir (default mcb-core/building/build/bench).
+tasks.register('bench', Test) {
+    description = 'Runs the tests tagged bench (measurements, not gates).'
+    group = 'verification'
+    def base = tasks.named('test', Test).get()
+    testClassesDirs = base.testClassesDirs
+    classpath = base.classpath
+    useJUnitPlatform { includeTags 'bench' }
+    maxParallelForks = 1
+    systemProperties base.systemProperties
+    systemProperty 'mcb.bench.dir', providers.gradleProperty('benchDir')
+        .orElse(layout.buildDirectory.dir('bench').map { it.asFile.absolutePath }).get()
+    outputs.upToDateWhen { false }
+    // JaCoCo's report and the coverage gate read the `test` run only.
+    jacoco { enabled = false }
+}

@@ -28,8 +28,10 @@ Continued on `t3/java-build-unit-green` (main merged in; main's Python driver is
 - Scaffolding: a target is settled per body and only until the world or the scaffolding stock changes (it was banned for
   good for everybody); a shut-in body lets go of a plan it cannot carry out; the job does not wait for a tower nobody will make.
 
-Skipped tests: the 8 of `PhaseAccountTest` (site, structure, details, detailsCleanup, siteManyBodies, fastWalking,
-detailsWithoutPots, orderOnly), only with `MCB_BUILD_BENCH` set: minutes-long measurements that write CSV, not gates.
+No skipped tests. The 8 of `PhaseAccountTest` (site, structure, details, detailsCleanup, siteManyBodies, fastWalking,
+detailsWithoutPots, orderOnly) are minutes-long measurements that write CSV, not gates, so they are tagged `bench`:
+`:building:test` leaves them out. Run them with `mcb-core\gradlew.bat -p mcb-core :building:bench [-PbenchDir=<folder>]
+[--tests "*PhaseAccountTest.orderOnly"]`; the tables go to `mcb-core/building/build/bench` unless `benchDir` is given.
 
 ## Left of step 4, in order
 1. Re-run every bench on the new simulator before tuning anything; the old one's limits (below) decide its numbers.

@@ -62,7 +62,9 @@ subprojects {
     jacoco { toolVersion = versions.jacoco }
 
     tasks.named('test', Test) {
-        useJUnitPlatform()
+        // Minutes-long measurements are tagged `bench`: they are not gates, so they are not skipped tests either.
+        // A unit that has some runs them with its own `bench` task.
+        useJUnitPlatform { excludeTags 'bench' }
         // Same JVM facts on every machine and every run: tests must not see locale, zone or order.
         maxParallelForks = 1
         systemProperty 'user.timezone', 'UTC'

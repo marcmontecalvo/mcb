@@ -10,16 +10,24 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 
 /**
  * The body-tick accounts of the benches: where every tick of one, two and three bodies goes, per phase.
- * Measurement, not a gate, and minutes long, so it runs only when {@code MCB_BUILD_BENCH} names a folder;
- * the segment tables (one row per stretch of one body doing one thing) are written there as CSV.
+ * Measurement, not a gate, and minutes long, so it is tagged {@code bench}: {@code :building:test} leaves it out
+ * and {@code :building:bench} runs it. The segment tables (one row per stretch of one body doing one thing) are
+ * written as CSV to the folder of the system property {@value #DIR} ({@code -PbenchDir=<folder>}, default
+ * {@code mcb-core/building/build/bench}).
  */
-@EnabledIfEnvironmentVariable(named = "MCB_BUILD_BENCH", matches = ".+")
+@Tag("bench")
 class PhaseAccountTest {
+    static final String DIR = "mcb.bench.dir";
+
+    private static Path dir() {
+        return Path.of(System.getProperty(DIR, "build/bench"));
+    }
+
     private static final List<Integer> BODIES = List.of(1, 2, 3);
 
     @Test
@@ -77,7 +85,7 @@ class PhaseAccountTest {
         }
         System.out.println(out);
         try {
-            Path dir = Path.of(System.getenv("MCB_BUILD_BENCH"));
+            Path dir = dir();
             Files.createDirectories(dir);
             Files.writeString(dir.resolve("order.txt"), out.toString());
         } catch (IOException e) {
@@ -111,7 +119,7 @@ class PhaseAccountTest {
         out.append("  failures ").append(o.result().failures()).append(" stall ").append(o.job().snapshot().get("stall_reason")).append('\n');
         System.out.println(out);
         try {
-            Path dir = Path.of(System.getenv("MCB_BUILD_BENCH"));
+            Path dir = dir();
             Files.createDirectories(dir);
             Files.writeString(dir.resolve(o.setup().name() + ".csv"), t.csv());
             Files.writeString(dir.resolve(o.setup().name() + ".ready.csv"), t.readyCsv());
