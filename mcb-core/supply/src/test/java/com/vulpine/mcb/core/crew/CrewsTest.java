@@ -147,6 +147,25 @@ class CrewsTest {
     }
 
     @Test
+    void aDimensionThatIsNotThereIsRememberedWithoutAWorld() {
+        crews.stock("all", OVERWORLD).observe(A, map(PLANKS, 5), 100, "ann");
+        crews.stock("all", "mod:gone").observe(A, map(PLANKS, 2), 100, "ann");
+        Map<String, Object> saved = crews.save();
+
+        // The server refuses a dimension it does not have, as the live server does.
+        var again = new Crews(dimension -> {
+            if (!worlds.containsKey(dimension)) throw new IllegalArgumentException("unknown_dimension: " + dimension);
+            return worlds.get(dimension);
+        });
+        again.load(saved);
+        assertEquals(5, again.stock("all", OVERWORLD).stored().get(PLANKS));
+        CrewStock gone = again.stock("all", "mod:gone");
+        assertEquals(null, gone.world());
+        assertEquals(2, gone.stored().get(PLANKS));
+        assertEquals(saved, again.save(), "a save after the load keeps it");
+    }
+
+    @Test
     void aMalformedSaveIsRefusedWhole() {
         crews.stock("all", OVERWORLD).observe(A, map(PLANKS, 5), 100, "ann");
         assertThrows(IllegalArgumentException.class, () -> crews.load(Map.of("crews", "nope")));

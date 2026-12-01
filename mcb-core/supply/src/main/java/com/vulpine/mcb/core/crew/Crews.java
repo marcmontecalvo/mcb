@@ -35,7 +35,10 @@ public final class Crews {
     private final Map<String, String> crewOf = new TreeMap<>();
     private final Map<String, Attached> attached = new TreeMap<>();
 
-    /** {@code worlds}: the live world of a dimension, asked once, when its first stock is made. */
+    /**
+     * {@code worlds}: the live world of a dimension, asked once, when its first stock is made; it throws
+     * {@link IllegalArgumentException} for a dimension the server does not have.
+     */
     public Crews(Function<String, WorldView> worlds) {
         this.worlds = worlds;
     }
@@ -87,9 +90,21 @@ public final class Crews {
 
     // ---- stock ----
 
-    /** Made on first use; everyone asking for the same crew and dimension gets the same object. */
+    /**
+     * Made on first use; everyone asking for the same crew and dimension gets the same object. A dimension the
+     * server does not have (its world refused with {@link IllegalArgumentException}, as a saved memory may name
+     * one a mod no longer adds) gets a stock without a world: what was seen there is kept, and saved again.
+     */
     public CrewStock stock(String crew, String dimension) {
-        return stocks.computeIfAbsent(new Place(crew, dimension), p -> new CrewStock(worlds.apply(dimension)));
+        return stocks.computeIfAbsent(new Place(crew, dimension), p -> new CrewStock(world(dimension)));
+    }
+
+    private WorldView world(String dimension) {
+        try {
+            return worlds.apply(dimension);
+        } catch (IllegalArgumentException notThere) {
+            return null;
+        }
     }
 
     /** Per crew and dimension (stocks made so far, and those with members): containers, members, reservations. */
