@@ -83,10 +83,15 @@ public final class FaceBody implements Body {
         return switch (goal) {
             case Goal.StandOn stand -> List.copyOf(stand.cells());
             // a chest or a block to work at: the cells that reach it
-            case Goal.Reach r -> around(r.target(), 4, c -> !r.avoid().contains(c)
-                && sim.rules().reach(sim.world(), c, r.target(), r.purpose(), r.distance()) == null);
+            case Goal.Reach r -> reaching(r);
+            case Goal.ReachAny any -> any.targets().stream().flatMap(t -> reaching(any.reach(t)).stream()).toList();
             case Goal.Near near -> around(near.centre(), (int) Math.ceil(near.radius()), near::contains);
         };
+    }
+
+    private List<Cell> reaching(Goal.Reach r) {
+        return around(r.target(), 4, c -> !r.avoid().contains(c)
+            && sim.rules().reach(sim.world(), c, r.target(), r.purpose(), r.distance()) == null);
     }
 
     private List<Cell> around(Cell centre, int size, Predicate<Cell> meets) {
