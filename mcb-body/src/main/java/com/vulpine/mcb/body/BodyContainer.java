@@ -24,14 +24,21 @@ final class BodyContainer {
 
     private static final int PLAYER_SLOTS = 36; // the last 36 menu slots are the player's inventory
 
-    static Map<String, Object> run(ServerPlayer player, JsonObject request) {
+    /**
+     * Runs the op; {@code eyes} is told what the box holds once it was opened, whether the op then succeeded or not (a
+     * partial move stays moved), and that there is no box when there is none.
+     */
+    static Map<String, Object> run(ServerPlayer player, JsonObject request, ServerCrews.Eyes eyes) {
         BlockPos pos = BodyBuild.pos(request);
         String action = request.has("action") ? request.get("action").getAsString() : "";
         if (!List.of("deposit", "withdraw", "peek").contains(action)) throw new BodyActions.Fail("invalid_action");
         var level = player.level();
         var entity = level.getBlockEntity(pos);
-        if (!(entity instanceof ChestBlockEntity || entity instanceof BarrelBlockEntity || entity instanceof ShulkerBoxBlockEntity))
+        var cell = new com.vulpine.mcb.core.world.Cell(pos.getX(), pos.getY(), pos.getZ());
+        if (!(entity instanceof ChestBlockEntity || entity instanceof BarrelBlockEntity || entity instanceof ShulkerBoxBlockEntity)) {
+            eyes.gone(cell);
             throw new BodyActions.Fail("not_a_container");
+        }
         var requested = requested(request);
         BodyBuild.checkPermission(player, pos);
         var hit = BodyBuild.nearestHit(player, pos); // out_of_reach / no_line_of_sight
@@ -43,8 +50,8 @@ final class BodyContainer {
         var menu = player.containerMenu;
         if (menu == player.inventoryMenu) throw new BodyActions.Fail("cannot_open");
         var moved = new ArrayList<Map<String, Object>>();
+        int boxSlots = menu.slots.size() - PLAYER_SLOTS;
         try {
-            int boxSlots = menu.slots.size() - PLAYER_SLOTS;
             if (action.equals("deposit")) {
                 if (requested == null) requested = defaultDeposit(player, menu, boxSlots);
                 for (var stack : requested) moved.add(transfer(player, menu, boxSlots, stack, true));
@@ -57,7 +64,10 @@ final class BodyContainer {
             out.put("moved", moved.stream().filter(m -> (int) m.get("count") > 0).toList());
             out.put("contents", contents(menu, boxSlots));
             return out;
-        } finally { player.closeContainer(); }
+        } finally {
+            try { eyes.saw(cell, ServerCrews.totals(contents(menu, boxSlots))); }
+            finally { player.closeContainer(); }
+        }
     }
 
     static List<ActionLogic.Stack> requested(JsonObject request) {

@@ -376,7 +376,10 @@ move), and closes the menu.
 `_failed`: `not_a_container`, `out_of_reach`, `cannot_open` (e.g. a chest under a
 solid block), `container_full`, `inventory_full`, `missing_item`.
 A shulker box keeps its contents when broken with `break_block` (the game does
-this). Python records where each container is and what it holds.
+this). Every `container` op, a job's or a direct one, writes what it saw to the body's crew
+(see Crews below): the box's item totals once it was opened, also after `container_full`,
+`inventory_full` or `missing_item` (what a partial move moved stays moved), and `not_a_container`
+forgets the cell.
 
 ## Job ops (mcb-core jobs on live bodies)
 
@@ -407,14 +410,15 @@ or waiting for a queued one) refuses the start, unless `replace` ends the bodies
 (`why` `replaced`), or `when:"queue"` lets the job wait until all its bodies are free. A body's queued jobs start in the
 order they came, in the tick the one before ends. A body that is not ready is waited for; any other reason a queued job
 cannot start ends it FAILED with a readable snapshot (`job_dequeued`). Failures: `bad_request` (detail names the field),
-`job_exists`, `unknown_kind`, `unknown_body`, `body_not_ready`, `body_in_job`, `unknown_dimension`. A kind is a factory registered by name in mcb-core's `JobHub`
+`job_exists`, `unknown_kind`, `unknown_body`, `body_not_ready`, `body_in_job`, `unknown_dimension`, `other_crew`
+(`detail` `<body> is in <crew>`: every body of a job is of the first body's crew, checked when the job is queued too). A kind is a factory registered by name in mcb-core's `JobHub`
 (`register(kind, factory)`; `BodyHub` registers the mod's kinds); the factory reads its payload with `JobPayload` and reports a malformed
 field as `bad_request`. A job id is refused with `job_exists` while that job runs and while it is among the 64
 most recently finished jobs.
 
 ### `job_join` / `job_leave`
-`{job_id, body}`. `_done`: `{job_id, body}`. Join failures: `no_running_job`, `unknown_body`, `body_in_job`.
-Leave failure: `not_in_job`.
+`{job_id, body}`. `_done`: `{job_id, body}`. Join failures: `no_running_job`, `unknown_body`, `body_in_job`,
+`other_crew` (`detail` `<body> is in <crew>`). Leave failure: `not_in_job`.
 
 ### `job_cancel`
 `{job_id, why?}` (default `requested`). `_done`: `{job_id}`. Failure: `no_running_job`. A queued job is dropped and
@@ -440,6 +444,25 @@ With `id`: `{schema_version, launch_id, id, kind, status, bodies, state}`, where
 `{error:"unknown_job"}`. The 64 most recently finished jobs keep their snapshot
 (`JobHub.KEEP_FINISHED`). Snapshots are published
 on the server thread and served from the HTTP thread.
+
+### Crews (what a group of bodies knows of its chests)
+mcb-core `Crews` (`ServerCrews`, beside the `JobHub`; spec: `docs/CREW_MEMORY.md`). Every body is in one crew
+(default `all`) and shares that crew's container memory per dimension. A ready body is attached to its crew's stock
+for its dimension at the start of each tick (a dimension change re-attaches) and detached when it goes. Every
+`container` op writes to the body's crew stock, and a job reads the stock of its first body's crew (in the job's
+dimension), so what one body sees every other body of the crew and every later job knows. The crew tick is the
+server tick count, for job and direct observations alike.
+- **Spawn:** the spawn request takes an optional `crew` (an id like a job id, `[A-Za-z0-9_.:-]{1,80}`; absent =
+  `all`). A malformed one refuses the spawn before any body is made (`bad_request: crew`, as `invalid_name` is).
+- **`crew_assign`** `{body, crew}`: `_done` `{body, crew}`. Failures: `bad_request`, `unknown_body`,
+  `body_not_ready`, `in_job` (`detail` `<body> is in <job>`). The body's reservations in its old crew are released.
+- **`GET /crews`**: `{schema_version, launch_id, crews:[{crew, dimension, containers:[{cell:"x,y,z", contents:{},
+  seen_by, seen_tick}], members:{<body>:{item:count}}, reservations:[{body, cell, item, count, expires}]}]}`, one
+  entry per crew and dimension with a stock or members. Published on the server thread like `/jobs`.
+- **Saved** in the world folder as `mcb-crews.json` (`{crews:{<crew>:{<dimension>:[{cell, contents, seen_by}]}}}`;
+  seen containers only) after every world save and when the server stops, written to `mcb-crews.json.tmp` and then
+  moved. Loaded when the server starts (a loaded container has `seen_tick` 0). An unreadable file is moved to
+  `mcb-crews.json.broken` and logged; the server starts with empty crews.
 
 ### Kind `script` (for tests)
 `{steps:{<body>:[{do:"break"|"place"|"peek", pos:[x,y,z], state?}]}, watch?:[[x0,y0,z0],[x1,y1,z1]],

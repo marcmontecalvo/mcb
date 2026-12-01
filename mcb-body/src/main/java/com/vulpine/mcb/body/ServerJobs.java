@@ -16,11 +16,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * The bridge's side of mcb-core's {@link JobHub}: the {@code job_*} ops, the job events forwarded into the bridge event
- * log and the snapshots {@code GET /jobs} serves. What a job is (kinds, membership, broken jobs, watches, how long a
+ * log and the snapshots {@code GET /jobs} serves. A job belongs to its first body's crew ({@link ServerCrews}): it is
+ * given that crew's stock, takes no body of another crew, and {@code crew_assign} moves only a body in no job. What a job is (kinds, membership, broken jobs, watches, how long a
  * finished one is kept) is the hub's business. Server thread, except {@link #snapshotJson} and {@link #indexJson},
  * which read what the server thread last published.
  *
@@ -37,6 +39,9 @@ final class ServerJobs {
 
         /** Ends the body's own walk or op, the one no job gave it. */
         void stop(String id, String why);
+
+        /** The held bodies a job could take now (spawned, ready, with a player), by id. */
+        List<String> ready();
     }
 
     @FunctionalInterface
@@ -49,14 +54,23 @@ final class ServerJobs {
         void emit(String type, Map<String, Object> data);
     }
 
-    static final Set<String> OPS = Set.of("job_start", "job_join", "job_leave", "job_cancel", "job_stop");
+    static final Set<String> OPS = Set.of("job_start", "job_join", "job_leave", "job_cancel", "job_stop", "crew_assign");
+    /** The dimension of a job that names none and has no body to be in. */
+    static final String OVERWORLD = "minecraft:overworld";
     private static final Gson GSON = new Gson();
+
+    /** The crew a job belongs to (its first body's) and the dimension its stock is of. */
+    private record Owner(String crew, String dimension) {}
 
     private final JobHub hub;
     private final JobQueue queue;
     private final Bodies bodies;
     private final Worlds worlds;
+    private final ServerCrews crews;
     private final Events events;
+    /** Each job's crew, from just before it starts until it is no longer running. */
+    private final Map<String, Owner> owners = new TreeMap<>();
+    private long tick;
     /** Bodies gone (despawned, retired, dead) since the last tick: they leave their job before it ticks again. */
     private final Set<String> departed = new LinkedHashSet<>();
     /** Finished jobs already published: a finished job's snapshot does not change any more. */
@@ -67,12 +81,13 @@ final class ServerJobs {
     /** Leads every GET /jobs reply: a bridge client refuses an answer from another launch. */
     private final String launchId;
 
-    ServerJobs(String launchId, JobHub hub, Bodies bodies, Worlds worlds, Events events) {
+    ServerJobs(String launchId, JobHub hub, Bodies bodies, Worlds worlds, ServerCrews crews, Events events) {
         this.launchId = launchId;
         this.hub = hub;
         this.queue = new JobQueue(hub, this::startQueued);
         this.bodies = bodies;
         this.worlds = worlds;
+        this.crews = crews;
         this.events = events;
         hub.onError((job, where, error) -> LoggerFactory.getLogger("mcb-body").error("Job {} failed in {}", job, where, error));
         this.index = stamped(Map.of("running", List.of(), "queued", List.of(), "finished", List.of()));
@@ -89,6 +104,8 @@ final class ServerJobs {
 
     /** Ticks every job once; called once per server tick, after the bridge requests and before the bodies' tails. */
     void tick(long tick) {
+        this.tick = tick;
+        crews.tick(tick);
         for (String body : List.copyOf(departed)) {
             hub.jobOf(body).ifPresent(job -> {
                 hub.emit(job, "job_body_gone", Map.of("body", body));
@@ -111,6 +128,7 @@ final class ServerJobs {
                 case "job_leave" -> leave(request);
                 case "job_cancel" -> cancel(request);
                 case "job_stop" -> stop(request);
+                case "crew_assign" -> assign(request);
                 default -> throw new IllegalArgumentException("unknown_job_op: " + op);
             };
             reply.put("request_sequence", sequence);
@@ -143,9 +161,11 @@ final class ServerJobs {
         queue.requireNew(job.id());
         var reply = new LinkedHashMap<String, Object>();
         if (wait) {
+            owner(job, ids); // refused now, not when its turn comes
             reply.put("queued", !queue.add(job, ids));
         } else {
             var members = members(ids);
+            owners.put(job.id(), owner(job, ids));
             if (replace) hub.replace(job, feed(job, ids), members, "replaced");
             else hub.start(job, feed(job, ids), members);
             if (replace) ids.forEach(id -> queue.drop(id, "replaced"));
@@ -164,8 +184,30 @@ final class ServerJobs {
             if (notReady.getMessage().startsWith("body_not_ready")) return false;
             throw notReady;
         }
+        owners.put(job.id(), owner(job, ids));
         hub.start(job, feed(job, ids), members);
         return true;
+    }
+
+    /** The job's crew is its first body's (everyone's with none); a body of another crew refuses it. */
+    private Owner owner(JobRequest job, List<String> ids) {
+        String crew = ids.isEmpty() ? com.vulpine.mcb.core.crew.Crews.DEFAULT : crews.crewOf(ids.getFirst());
+        for (String id : ids) sameCrew(id, crew);
+        String dimension = job.payload().get("dimension") instanceof String named ? named
+                : ids.isEmpty() ? null : bodies.dimension(ids.getFirst());
+        return new Owner(crew, dimension == null ? OVERWORLD : dimension);
+    }
+
+    private void sameCrew(String bodyId, String crew) {
+        String its = crews.crewOf(bodyId);
+        if (!its.equals(crew)) throw new IllegalStateException("other_crew: " + bodyId + " is in " + its);
+    }
+
+    /** The stock of the job's crew in its dimension: what every job of that crew there reads and writes. */
+    com.vulpine.mcb.core.crew.CrewStock stock(JobRequest job) {
+        var owner = owners.get(job.id());
+        if (owner == null) throw new IllegalStateException("no_crew: " + job.id() + " was not started here");
+        return crews.stock(owner.crew(), owner.dimension());
     }
 
     private List<Body> members(List<String> ids) {
@@ -183,8 +225,24 @@ final class ServerJobs {
     private Map<String, Object> join(Map<String, Object> request) {
         String id = JobPayload.id(request, "job_id");
         String bodyId = JobPayload.id(request, "body");
-        hub.join(id, bodies.body(bodyId));
+        var body = bodies.body(bodyId);
+        var owner = owners.get(id);
+        if (owner != null) sameCrew(bodyId, owner.crew());
+        hub.join(id, body);
         return reply(id, bodyId);
+    }
+
+    /** {@code crew_assign {body, crew}}: moves a body that is in no job to another crew. */
+    private Map<String, Object> assign(Map<String, Object> request) {
+        String bodyId = JobPayload.id(request, "body");
+        String crew = JobPayload.id(request, "crew");
+        bodies.body(bodyId);
+        hub.jobOf(bodyId).ifPresent(job -> { throw new IllegalStateException("in_job: " + bodyId + " is in " + job); });
+        crews.assign(bodyId, crew);
+        var reply = new LinkedHashMap<String, Object>();
+        reply.put("body", bodyId);
+        reply.put("crew", crew);
+        return reply;
     }
 
     private Map<String, Object> leave(Map<String, Object> request) {
@@ -259,7 +317,9 @@ final class ServerJobs {
         known.addAll(finished);
         queued.forEach(entry -> known.add((String) entry.get("id")));
         published.keySet().retainAll(known);
+        owners.keySet().retainAll(Set.copyOf(running));
         index = stamped(Map.of("running", running, "queued", queued, "finished", finished));
+        crews.publish(tick);
     }
 
     private void publish(String id) {

@@ -17,6 +17,7 @@ import com.vulpine.mcb.core.job.JobRequest;
 import com.vulpine.mcb.core.reach.BlockTable;
 import com.vulpine.mcb.core.reach.ReachWorld;
 import com.vulpine.mcb.core.supply.RecipeBook;
+import com.vulpine.mcb.core.crew.CrewStocks;
 import com.vulpine.mcb.core.supply.StationSpots;
 import com.vulpine.mcb.core.supply.SupplyLedger;
 import com.vulpine.mcb.core.world.Cell;
@@ -41,10 +42,13 @@ final class BuildJobs implements JobFactory {
     private static final int MAX_CHESTS = 64;
     private static final int MAX_PROTECTED = 1_024;
     private final Supplier<BlockTable> blockTable;
+    private final CrewStocks stocks;
     private BlockTable blocks;
 
-    BuildJobs(Supplier<BlockTable> blockTable) {
+    /** {@code stocks}: the crew stock a job reads, its first body's crew's in its dimension. */
+    BuildJobs(Supplier<BlockTable> blockTable, CrewStocks stocks) {
         this.blockTable = blockTable;
+        this.stocks = stocks;
     }
 
     @Override
@@ -81,7 +85,7 @@ final class BuildJobs implements JobFactory {
 
         if (blocks == null) blocks = blockTable.get();
         var world = job.world();
-        var ledger = new SupplyLedger(request.id(), job.hub().claims(), world, pack.items(), RecipeBook.vanilla(),
+        var ledger = new SupplyLedger(request.id(), job.hub().claims(), stocks.of(request, job), pack.items(), RecipeBook.vanilla(),
             StationSpots.reach(() -> new ReachWorld(world, LiveShapes.INSTANCE, blocks)));
         chests.forEach(ledger::addContainer);
         if (table != null) ledger.noteStation(Recipe.Station.CRAFTING_TABLE, table);

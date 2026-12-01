@@ -86,13 +86,15 @@ public final class ServerJobsTest {
 
             @Override public String dimension(String id) { return id.equals("c") ? "minecraft:the_nether" : null; }
             @Override public void stop(String id, String why) { body(id); STOPPED.add(id + " " + why); }
+            @Override public List<String> ready() { return BODIES.keySet().stream().filter(id -> !NOT_READY.contains(id)).sorted().toList(); }
         };
         ServerJobs.Worlds worlds = dimension -> {
             FEEDS.add(String.valueOf(dimension));
             if ("nowhere".equals(dimension)) throw new IllegalArgumentException("unknown_dimension: nowhere");
             return new Feed();
         };
-        return new ServerJobs("launch-1", hub, bodies, worlds, (type, data) -> { EVENT_TYPES.add(type); EVENT_DATA.add(data); });
+        var crews = new ServerCrews("launch-1", bodies, dimension -> new Feed().world());
+        return new ServerJobs("launch-1", hub, bodies, worlds, crews, (type, data) -> { EVENT_TYPES.add(type); EVENT_DATA.add(data); });
     }
 
     private static void op(ServerJobs s, String op, Object... kv) {
@@ -238,8 +240,11 @@ public final class ServerJobsTest {
 
     private static void buildKind() {
         var hub = hub();
-        hub.register("build", new BuildJobs(() -> com.vulpine.mcb.core.reach.BlockTable.fromPack("{\"blocks\":{}}", "{}", "{}")));
+        var held = new ServerJobs[1];
+        hub.register("build", new BuildJobs(() -> com.vulpine.mcb.core.reach.BlockTable.fromPack("{\"blocks\":{}}", "{}", "{}"),
+                (job, context) -> held[0].stock(job)));
         var s = server(hub);
+        held[0] = s;
         var template = Map.<String, Object>of("schema", 1, "size", List.of(1, 1, 1), "palette", List.of("minecraft:air"), "blocks", "AAA=");
         op(s, "job_start", "job_id", "house", "kind", "build", "bodies", List.of("a"),
                 "template", template, "origin", List.of(5, 65, 5), "phase", "details");

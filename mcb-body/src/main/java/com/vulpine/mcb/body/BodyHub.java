@@ -7,6 +7,7 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import com.vulpine.mcb.core.companion.FollowJob;
 import com.vulpine.mcb.core.companion.GotoJob;
+import com.vulpine.mcb.core.crew.CrewStocks;
 import com.vulpine.mcb.core.gather.GatherJob;
 import com.vulpine.mcb.core.item.GamePack;
 import com.vulpine.mcb.core.job.JobHub;
@@ -74,6 +75,10 @@ public final class BodyHub implements AutoCloseable {
     private String arenaRequester;
     /** Jobs several bodies (and players) work on; ticked in {@link #preTick}. */
     private final ServerJobs jobs;
+    /** Which bodies share what they saw in containers; attached and published as the jobs tick. */
+    private final ServerCrews crews;
+    /** mcb-crews.json in the world's folder: loaded at start, written when the world saves and when the server stops. */
+    private final java.nio.file.Path crewsFile;
     /** Each body's navigator (mcb-core/nav/API.md): job walks and goto ops; ticked in {@link #preTick}. */
     private final Walks walks;
     private static final java.lang.reflect.Type JSON_MAP = new com.google.gson.reflect.TypeToken<Map<String, Object>>() { }.getType();
@@ -83,14 +88,21 @@ public final class BodyHub implements AutoCloseable {
         var jobHub = new JobHub();
         this.walks = new Walks(this, jobHub.claims());
         jobHub.register(ScriptJob.KIND, ScriptJob::create);
-        jobHub.register(com.vulpine.mcb.core.build.BuildJob.KIND, new BuildJobs(() -> KnowledgeDump.blockTable(server)));
+        // A job reads its crew's stock, which ServerJobs knows once it has the job's bodies (it is built below).
+        CrewStocks stocks = this::crewStock;
+        jobHub.register(com.vulpine.mcb.core.build.BuildJob.KIND, new BuildJobs(() -> KnowledgeDump.blockTable(server), stocks));
         // Walks is built first: the gather job reads its block table for reach checks.
         jobHub.register(GatherJob.KIND, GatherJob.factory(GamePack.vanilla(),
-                world -> new ReachWorld(world, LiveShapes.INSTANCE, walks.table())));
+                world -> new ReachWorld(world, LiveShapes.INSTANCE, walks.table()), stocks));
         var players = new LivePlayers(server, this::bodyPlayer);
         jobHub.register(GotoJob.KIND, GotoJob.factory(players));
         jobHub.register(FollowJob.KIND, FollowJob.factory(players));
-        this.jobs = new ServerJobs(launchId, jobHub, new JobBodies(), new LiveWorlds(server, this::bodyIdOf),
+        var worlds = new LiveWorlds(server, this::bodyIdOf);
+        var jobBodies = new JobBodies();
+        this.crews = new ServerCrews(launchId, jobBodies, dimension -> worlds.feed(dimension).world());
+        this.crewsFile = server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).resolve(ServerCrews.FILE);
+        crews.load(crewsFile);
+        this.jobs = new ServerJobs(launchId, jobHub, jobBodies, worlds, crews,
                 (type, data) -> emitShared(type, "fabric_start", data));
         this.blank = new BodyRuntime(server, this);
         int port = Integer.parseInt(System.getProperty("mclab.bridge_port", "8765"));
@@ -115,6 +127,17 @@ public final class BodyHub implements AutoCloseable {
     MinecraftServer server() { return server; }
 
     ServerJobs jobs() { return jobs; }
+
+    ServerCrews crews() { return crews; }
+
+    /** The stock of the crew a starting job belongs to (jobs start only after the constructor). */
+    private com.vulpine.mcb.core.crew.CrewStock crewStock(com.vulpine.mcb.core.job.JobRequest job,
+                                                         com.vulpine.mcb.core.job.JobContext context) {
+        return jobs.stock(job);
+    }
+
+    /** The world saved (Fabric AFTER_SAVE, server thread): the crews' memory is saved beside it. */
+    void saved() { crews.save(crewsFile); }
 
     Walks walks() { return walks; }
 
@@ -151,6 +174,11 @@ public final class BodyHub implements AutoCloseable {
             held(bodyId).cancelAll(why);
         }
 
+        @Override
+        public List<String> ready() {
+            return bodies.all().stream().filter(BodyRuntime::ready).map(BodyRuntime::bodyId).sorted().toList();
+        }
+
         private BodyRuntime held(String bodyId) {
             var engine = bodies.get(bodyId);
             if (engine == null) throw new IllegalStateException("unknown_body: " + bodyId);
@@ -184,6 +212,7 @@ public final class BodyHub implements AutoCloseable {
                     respond(exchange, 200, eventBatch(after, query.get("body")));
                     return;
                 }
+                if (path.equals("/crews")) { respondJson(exchange, 200, crews.json()); return; }
                 if (path.equals("/jobs")) {
                     String id = query.get("id");
                     String json = id == null ? jobs.indexJson() : jobs.snapshotJson(id);
@@ -395,7 +424,8 @@ public final class BodyHub implements AutoCloseable {
      * Adds a body, or replaces one: {@link BodyRegistry} decides which engine takes the spawn. A spawn is
      * {@code coexist: true} when it shares the server with other bodies (the companion host's); without it the body is the
      * single legacy one every older client assumes, replaced by {@code replace}. {@code companion: true} is a companion's
-     * body, which a player's {@code /mcb stop} may reach.
+     * body, which a player's {@code /mcb stop} may reach. {@code crew} names the crew it shares containers with
+     * ({@code all}, everyone's, when absent).
      */
     private void spawn(JsonObject request, long sequence, long receivedNanos) throws Exception {
         String bodyId = BodyRuntime.text(request, "body_id");
@@ -406,6 +436,7 @@ public final class BodyHub implements AutoCloseable {
         boolean coexist = request.has("coexist") && BodyRuntime.strictBoolean(request, "coexist");
         boolean companion = request.has("companion") && BodyRuntime.strictBoolean(request, "companion");
         boolean replace = request.has("replace") && request.get("replace").getAsBoolean();
+        String crew = ServerCrews.crew(GSON.fromJson(request, JSON_MAP)); // everyone's when it names none
         var decision = bodies.admitSpawn(bodyId, name, coexist, replace);
         var engine = decision.target() != null ? decision.target() : new BodyRuntime(server, this);
         boolean held = bodies.idOf(engine) != null;
@@ -421,6 +452,7 @@ public final class BodyHub implements AutoCloseable {
                 engine.publishState();
                 bodies.bind(engine.bodyId(), engine, coexist, companion);
             }
+            if (engine.live()) crews.assign(engine.bodyId(), crew);
         }
     }
 
@@ -572,6 +604,7 @@ public final class BodyHub implements AutoCloseable {
     @Override public void close() {
         active = null;
         jobs.close();
+        crews.save(crewsFile);
         walks.close();
         WorldWatch.clear();
         bodies.all().forEach(BodyRuntime::close);

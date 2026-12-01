@@ -24,6 +24,7 @@ public final class BodyMod implements ModInitializer {
             try { hub = new BodyHub(server); }
             catch (IOException error) { throw new IllegalStateException("Cannot bind body bridge", error); }
         });
+        ServerLifecycleEvents.AFTER_SAVE.register((server, flush, force) -> { if (hub != null) hub.saved(); });
         ServerTickEvents.START_SERVER_TICK.register(server -> { if (hub != null) hub.preTick(); });
         ServerTickEvents.END_SERVER_TICK.register(server -> { if (hub != null) hub.postTick(); });
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> { if (hub != null) hub.close(); });

@@ -75,7 +75,9 @@ Read first: `docs/migration/gather_port_spec.md` (sections 2 = behaviours B1-B27
 2. Bridge op `gather_plan {want, inventory}` for `run-build.py supply_contents` (spec Q8).
 3. In `route` (another agent's unit): the field, heuristic and `provablyUnreachable` are not sliced by the plan deadline.
    A boxed-in body's plan takes about 0.3 s in one tick (seen in G10); live that is six ticks.
-4. Supply counts a joined chest twice when both halves are listed as containers. The sim does not model joined chests.
+4. ~~Supply counts a joined chest twice when both halves are listed as containers.~~ Fixed by crew memory
+   (`docs/CREW_MEMORY.md`): `CrewStock` keys a double chest by its kept half, so either half finds the one container
+   (`CrewStockTest.aDoubleChestIsOneContainerWhicheverHalfWasOpened`). The sim still does not model joined chests.
 5. Less than 32 of a want is gathered by one body (`WantSplitter.MIN_SHARE`), so one body also looks for it. Searching
    nearest-in-ring first made one body's "iron out of sight" 2910 ticks instead of 2073; three bodies search in 1429
    what took one 3564.

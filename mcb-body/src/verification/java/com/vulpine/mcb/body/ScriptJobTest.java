@@ -44,6 +44,7 @@ public final class ScriptJobTest {
         final List<String> calls = new ArrayList<>();
         final List<ActionHandle> handles = new ArrayList<>();
         private final Map<String, Integer> counts = new HashMap<>();
+        private final Map<String, Integer> carried = new HashMap<>();
 
         FakeBody(String id) { this.id = id; }
 
@@ -60,7 +61,9 @@ public final class ScriptJobTest {
 
         @Override public String id() { return id; }
         @Override public Pose pose() { return new Pose(0, 0, 0, 0, 0, true); }
-        @Override public Inventory inventory() { return Inventory.empty(36); }
+        @Override public Inventory inventory() { return new Inventory(new java.util.TreeMap<>(carried), 36 - carried.size(), Map.of()); }
+
+        void give(String item, int n) { carried.merge(item, n, Integer::sum); }
         @Override public Vitals vitals() { return Vitals.FULL; }
         @Override public boolean busy() { return false; }
         @Override public Action goTo(Goal goal, WalkRules rules) { return act("goTo"); }

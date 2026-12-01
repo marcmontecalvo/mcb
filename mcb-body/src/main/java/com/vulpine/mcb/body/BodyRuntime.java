@@ -1023,7 +1023,9 @@ public final class BodyRuntime implements AutoCloseable {
             case "throw_potion" -> bodyAction("throw_potion", sequence, player -> { requireFree(); return BodyPotion.throwPotion(player, request); });
             case "drop" -> bodyAction("drop", sequence, player -> { requireFree(); return BodyActions.drop(player, request); });
             case "use_entity" -> bodyAction("use_entity", sequence, player -> { requireFree(); return BodyEntity.use(player, request); });
-            case "container" -> bodyAction("container", sequence, player -> { requireFree(); return BodyContainer.run(player, request); });
+            // every container op, a job's or a client's, tells the body's crew what it saw
+            case "container" -> bodyAction("container", sequence, player -> { requireFree(); return BodyContainer.run(player, request,
+                    hub.crews().eyes(bodyId, LiveWorlds.name(player.level()), server.getTickCount())); });
             case "goto" -> hub.walks().handle(this, request, sequence);
             case "cancel_route" -> {
                 hub.walks().stop(bodyId, "cancel_route");
