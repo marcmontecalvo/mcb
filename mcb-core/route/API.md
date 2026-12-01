@@ -71,7 +71,8 @@ same package, still sees all of it). Public for `nav` and `reach`; all `done`.
   `public int expanded()`; `public static long key(int x, int y, int z)`.
 - `public record EditPolicy(stepEdits, breakCosts, fallCosts, allowPlace, allowBridge, allowPillar, maxStack,
   breakBudget, placeBudget, placeSupply, Set<Long> protectedCells, protectedBlocks, material, materials,
-  Map<Long,Double> extraCosts, scaffoldSupply)` (canonical constructor only).
+  Map<Long,Double> extraCosts, scaffoldSupply, Kept others)`; without `others` nothing is kept but `protectedCells`. `others` is asked when the search
+  gets to a cell: no edit cuts it, builds in it, or loosens a falling block that rests in it.
 
 ## RouteReflex
 - `public final class RouteReflex`; `public static final Set<String> HOSTILES`;

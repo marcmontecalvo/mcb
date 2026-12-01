@@ -3,6 +3,7 @@ package com.vulpine.mcb.body;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -33,6 +34,30 @@ class CutRuleTest {
     void aKeptCellIsNotCut() {
         assertFalse(rule(rock(), Set.of(RoutePlanner.key(0, 0, 0))).allows(0, 0, 0));
         assertTrue(rule(rock(), Set.of(RoutePlanner.key(1, 0, 0))).allows(0, 0, 0));
+    }
+
+    private static CutRule others(TestWorld world, RoutePlanner.EditPolicy.Kept others) {
+        return new CutRule(world, new RoutePlanner.EditPolicy(true, Map.of(STONE, 20.0, "minecraft:sand", 10.0), Map.of(), false,
+                false, false, 3, 64, 64, 0, Set.of(), Set.of(), "minecraft:cobblestone", List.of("minecraft:cobblestone"),
+                Map.of(), 0, others));
+    }
+
+    @Test
+    void aCellOfOthersIsNotCutForAsLongAsItIsTheirs() {
+        boolean[] theirs = {true};
+        CutRule rule = others(rock(), (x, y, z) -> theirs[0] && x == 0 && y == 0 && z == 0);
+        assertFalse(rule.allows(0, 0, 0));
+        assertTrue(rule.allows(1, 0, 0));
+        theirs[0] = false;
+        assertTrue(rule.allows(0, 0, 0));
+    }
+
+    @Test
+    void sandOfOthersIsNotLoosened() {
+        TestWorld world = rock().fill("minecraft:sand", 0, 0, 1, 2, 0, 0);
+        assertFalse(others(world, (x, y, z) -> y == 2).allows(0, 0, 0), "it would fall out of their cell");
+        assertTrue(others(world, (x, y, z) -> y == 3).allows(0, 0, 0), "the stone above it stays up");
+        assertFalse(rule(world, Set.of(RoutePlanner.key(0, 2, 0))).allows(0, 0, 0), "kept for good");
     }
 
     @Test

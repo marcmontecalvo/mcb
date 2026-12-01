@@ -3,9 +3,11 @@ package com.vulpine.mcb.core.body;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.Collections;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Predicate;
 
 /**
  * What a caller adds to one walk. Every ability (breaking, placing, pillars, bridges, drops, swimming,
@@ -16,9 +18,12 @@ import java.util.TreeSet;
  * @param keepShut doors, gates and trapdoors the walk leaves as they are
  * @param reserved item id to the count the walk must leave in the inventory
  * @param noFallDamage the walk takes no drop that hurts
+ * @param others cells somebody else owns at the moment it is asked: the walk asks for every plan and every edit
  */
 public record WalkRules(Set<Cell> protectedCells, Map<Cell, Double> costlyCells, Set<Cell> keepShut,
-        Map<String, Integer> reserved, boolean noFallDamage) {
+        Map<String, Integer> reserved, boolean noFallDamage, Predicate<Cell> others) {
+    private static final Predicate<Cell> NOBODY = cell -> false;
+
     /** Nothing added: the whole world is free to walk and work through. */
     public static final WalkRules OPEN = new WalkRules(Set.of(), Map.of(), Set.of(), Map.of(), false);
 
@@ -27,6 +32,7 @@ public record WalkRules(Set<Cell> protectedCells, Map<Cell, Double> costlyCells,
         costlyCells = Collections.unmodifiableSortedMap(new TreeMap<>(costlyCells));
         keepShut = Collections.unmodifiableSortedSet(new TreeSet<>(keepShut));
         reserved = Collections.unmodifiableSortedMap(new TreeMap<>(reserved));
+        Objects.requireNonNull(others, "others");
         costlyCells.forEach((cell, cost) -> {
             if (!(cost > 0) || cost.isInfinite()) throw new IllegalArgumentException("cost of " + cell + " must be positive: " + cost);
         });
@@ -35,23 +41,33 @@ public record WalkRules(Set<Cell> protectedCells, Map<Cell, Double> costlyCells,
         });
     }
 
+    /** With nobody else's cells to leave alone. */
+    public WalkRules(Set<Cell> protectedCells, Map<Cell, Double> costlyCells, Set<Cell> keepShut,
+            Map<String, Integer> reserved, boolean noFallDamage) {
+        this(protectedCells, costlyCells, keepShut, reserved, noFallDamage, NOBODY);
+    }
+
     public WalkRules withProtected(Set<Cell> cells) {
-        return new WalkRules(cells, costlyCells, keepShut, reserved, noFallDamage);
+        return new WalkRules(cells, costlyCells, keepShut, reserved, noFallDamage, others);
     }
 
     public WalkRules withCostly(Map<Cell, Double> cells) {
-        return new WalkRules(protectedCells, cells, keepShut, reserved, noFallDamage);
+        return new WalkRules(protectedCells, cells, keepShut, reserved, noFallDamage, others);
     }
 
     public WalkRules withKeepShut(Set<Cell> doors) {
-        return new WalkRules(protectedCells, costlyCells, doors, reserved, noFallDamage);
+        return new WalkRules(protectedCells, costlyCells, doors, reserved, noFallDamage, others);
     }
 
     public WalkRules withReserved(Map<String, Integer> items) {
-        return new WalkRules(protectedCells, costlyCells, keepShut, items, noFallDamage);
+        return new WalkRules(protectedCells, costlyCells, keepShut, items, noFallDamage, others);
     }
 
     public WalkRules withNoFallDamage() {
-        return new WalkRules(protectedCells, costlyCells, keepShut, reserved, true);
+        return new WalkRules(protectedCells, costlyCells, keepShut, reserved, true, others);
+    }
+
+    public WalkRules withOthers(Predicate<Cell> owned) {
+        return new WalkRules(protectedCells, costlyCells, keepShut, reserved, noFallDamage, owned);
     }
 }

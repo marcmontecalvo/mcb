@@ -1,7 +1,11 @@
 package com.vulpine.mcb.core.companion;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.body.ScriptedBody;
+import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.job.JobHub;
 import com.vulpine.mcb.core.job.JobRequest;
 import com.vulpine.mcb.core.world.Box;
@@ -79,6 +83,18 @@ final class Rig implements WorldFeed, Players {
     Rig ticks(int n) {
         for (int i = 0; i < n; i++) tick();
         return this;
+    }
+
+    /** The body's first walk asks the hub who owns a cell, each time anew. */
+    void assertWalkLeavesOthersCellsAlone(ScriptedBody body) {
+        var others = ((WalkRules) body.calls().getFirst().args().get(1)).others();
+        Cell cell = new Cell(10, 64, 0);
+        assertFalse(others.test(cell), "nobody's");
+        hub.start(new OwningJob(Box.of(cell, cell)), List.of());
+        assertTrue(others.test(cell), "the build's");
+        assertFalse(others.test(cell.offset(1, 0, 0)), "beside it");
+        hub.cancel(OwningJob.ID, "done");
+        assertFalse(others.test(cell), "the build is over");
     }
 
     String status() {

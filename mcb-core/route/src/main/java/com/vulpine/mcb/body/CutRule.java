@@ -1,5 +1,7 @@
 package com.vulpine.mcb.body;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -20,8 +22,9 @@ public final class CutRule {
 
     public boolean allows(int x, int y, int z) {
         var c = reader.cell(x, y, z);
-        if (!RoutePlanner.fullDry(c) || policy.protectedCells().contains(RoutePlanner.key(x, y, z))
-                || !policy.breakCosts().containsKey(c.get("block"))) return false;
+        if (!RoutePlanner.fullDry(c) || policy.keeps(x, y, z) || !policy.breakCosts().containsKey(c.get("block"))) return false;
+        // What rests on it falls out of its own cell: that is taken away too.
+        for (var p : fallingOn(reader, x, y, z)) if (policy.keeps(p)) return false;
         for (var d : SIDES) {
             var n = reader.cell(x + d[0], y + d[1], z + d[2]);
             if (n == null || floods(n, d)) return false;
@@ -29,6 +32,16 @@ public final class CutRule {
             // (fallingStack); one beside stays put. Only a stack over the bot's own head is refused (overHead).
         }
         return true;
+    }
+
+    /** The sand and gravel stacked on a cell, which fall when it is cut; the lowest first. */
+    public static List<int[]> fallingOn(RouteGeometry.Reader reader, int x, int y, int z) {
+        var out = new ArrayList<int[]>();
+        for (int up = y + 1; ; up++) {
+            var c = reader.cell(x, up, z);
+            if (c == null || !RoutePlanner.FALLING.contains(c.get("block"))) return out;
+            out.add(new int[]{x, up, z});
+        }
     }
 
     /**

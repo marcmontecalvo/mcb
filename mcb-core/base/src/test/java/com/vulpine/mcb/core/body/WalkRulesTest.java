@@ -26,6 +26,20 @@ class WalkRulesTest {
     }
 
     @Test
+    void whatOthersOwnIsAskedEachTimeAndKeptByEveryWither() {
+        assertFalse(WalkRules.OPEN.others().test(A), "nobody owns anything");
+        Set<Cell> theirs = new HashSet<>();
+        WalkRules r = WalkRules.OPEN.withOthers(theirs::contains).withProtected(Set.of(B)).withCostly(Map.of(B, 40.0))
+            .withKeepShut(Set.of(B)).withReserved(Map.of("minecraft:dirt", 8)).withNoFallDamage();
+        assertFalse(r.others().test(A));
+        theirs.add(A);
+        assertTrue(r.others().test(A));
+        theirs.clear();
+        assertFalse(r.others().test(A));
+        assertThrows(NullPointerException.class, () -> WalkRules.OPEN.withOthers(null));
+    }
+
+    @Test
     void eachWitherChangesOneRuleAndKeepsTheRest() {
         WalkRules r = WalkRules.OPEN.withProtected(Set.of(A)).withCostly(Map.of(B, 40.0)).withKeepShut(Set.of(B))
             .withReserved(Map.of("minecraft:dirt", 8)).withNoFallDamage();

@@ -8,8 +8,10 @@ import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.world.Cell;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 /** Steps (breaking and placing on the way), gaps and edges no motor can follow. */
@@ -127,6 +129,69 @@ class NavigatorEditTest {
             rig.tick();
         }
         assertEquals(GoToAction.NO_PROGRESS, walk.reason());
+    }
+
+    /** As toTheStep, over a wall somebody may come to own. */
+    private static GoToAction toTheStep(NavRig rig, Set<Cell> theirs, boolean takenFirst) {
+        GoToAction walk = rig.goTo(NavRig.standOn(8, 64, 0), WalkRules.OPEN.withOthers(theirs::contains));
+        rig.tick();
+        rig.report(MotorStatus.Kind.ROUTE, MotorStatus.State.DONE, "", 4, List.of(), List.of());
+        if (takenFirst) theirs.addAll(List.of(WALL_LOW, WALL_HIGH));
+        rig.tick();
+        return walk;
+    }
+
+    @Test
+    void cellsSomebodyTookAfterThePlanAreNotOrderedCut() {
+        NavRig rig = walled(true);
+        GoToAction walk = toTheStep(rig, new HashSet<>(), true);
+        assertEquals(0, rig.motor.steps.size());
+        assertEquals(GoToAction.UNREACHABLE, walk.reason(), "planned again: the corridor has no other way");
+        assertEquals(0, (int) rig.named("plan_accepted").get(1).fields().get("excluded"), "the edge is not at fault");
+    }
+
+    @Test
+    void sandThatWouldFallOutOfACellSomebodyTookIsNotLoosened() {
+        NavRig rig = walled(true);
+        rig.block(5, 66, 0, "minecraft:sand").block(5, 67, 0, "minecraft:sand");
+        Set<Cell> theirs = new HashSet<>();
+        rig.goTo(NavRig.standOn(8, 64, 0), WalkRules.OPEN.withOthers(theirs::contains));
+        rig.tick();
+        rig.report(MotorStatus.Kind.ROUTE, MotorStatus.State.DONE, "", 4, List.of(), List.of());
+        theirs.add(new Cell(5, 67, 0));
+        rig.tick();
+        assertEquals(0, rig.motor.steps.size());
+    }
+
+    @Test
+    void aCutInCellsSomebodyTakesMeanwhileIsStoppedAndWhatItBrokeIsRecorded() {
+        NavRig rig = walled(true);
+        Set<Cell> theirs = new HashSet<>();
+        GoToAction walk = toTheStep(rig, theirs, false);
+        assertEquals(1, rig.motor.steps.size());
+        rig.report(MotorStatus.Kind.STEP, MotorStatus.State.FOLLOWING, "", 0, List.of(), List.of(WALL_HIGH));
+        rig.tick();
+        assertTrue(rig.motor.cancels.isEmpty(), "nobody's cells");
+        theirs.addAll(List.of(WALL_LOW, WALL_HIGH));
+        rig.tick();
+        assertEquals(List.of(Following.TAKEN), rig.motor.cancels.subList(0, 1));
+        assertEquals(Following.TAKEN, rig.named("native_step_failed").get(0).fields().get("reason"));
+        assertEquals(0, (int) rig.named("plan_accepted").get(1).fields().get("excluded"), "the edge is not at fault");
+        assertEquals(Map.of(WALL_HIGH, STONE), walk.outcome().broken());
+    }
+
+    @Test
+    void aCellSomebodyGaveUpIsCutAgain() {
+        NavRig rig = walled(false);
+        Set<Cell> theirs = new HashSet<>(List.of(WALL_LOW, WALL_HIGH));
+        WalkRules rules = WalkRules.OPEN.withOthers(theirs::contains);
+        GoToAction walk = rig.goTo(NavRig.standOn(8, 64, 0), rules);
+        rig.run(walk, 600);
+        assertEquals(GoToAction.UNREACHABLE, walk.reason());
+        theirs.clear();
+        walk = rig.goTo(NavRig.standOn(8, 64, 0), rules);
+        rig.run(walk, 600);
+        assertEquals(Action.Status.DONE, walk.status(), walk.detail());
     }
 
     @Test

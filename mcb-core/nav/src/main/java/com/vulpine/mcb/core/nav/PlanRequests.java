@@ -126,7 +126,8 @@ final class PlanRequests {
         // No protected block ids: the break set is natural terrain only, so a chest or a station is never cut.
         return new RoutePlanner.EditPolicy(true, a.breakCosts(), a.fallCosts(), place, place, place, MAX_STACK,
             BREAK_BUDGET, PLACE_BUDGET, supply, protectedCells, Set.of(),
-            materials.isEmpty() ? COBBLESTONE : materials.get(0), materials, costly, Math.min(MAX_SUPPLY, a.scaffolding()));
+            materials.isEmpty() ? COBBLESTONE : materials.get(0), materials, costly, Math.min(MAX_SUPPLY, a.scaffolding()),
+            (x, y, z) -> rules.others().test(new Cell(x, y, z)));
     }
 
     private static long key(Cell c) {

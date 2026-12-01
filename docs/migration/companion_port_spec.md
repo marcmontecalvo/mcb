@@ -179,16 +179,16 @@ beyond `Body`: `Players.find(name) -> Optional<(Pose-like x,y,z, dimension)>` an
 State per body: `lastSeen (Cell+exact pos, tick)`, `walk Action`, `goalCell`, `retryAt`, `lostSince`.
 Per tick (follower is the one body; extra bodies may join and each follows the same player at its own spread: `distance + index`):
 1. `seen = players.find(name)` in this body's dimension within awareness range; update `lastSeen` if present.
-2. `gap = dist(pose, lastSeen)`. If `gap <= distance + 1.0`: status `waiting` / `lost sight`, cancel any walk (the navigator's arrival is "within the goal's radius"), no action.
-3. Else if no walk running and tick >= `retryAt`: `body.goTo(Goal.near(feetCell(lastSeen), distance))`. If a walk runs and `dist(feetCell(lastSeen), goalCell) >= 2` (RETARGET_BLOCKS): `body.goTo(...)` again with the new goal (a new `goTo` replaces the running walk, per nav API.md "a running walk ends cancelled").
+2. `gap = dist(pose, lastSeen)`. If `gap <= distance + 1.0` and no walk runs: status `waiting` / `lost sight`, no action. A running walk is not cancelled here: it starts one block past the distance and the navigator ends it at the distance ("within the goal's radius"), so the body does not start anew for every step of the player.
+3. Else if no walk running and tick >= `retryAt`: `body.goTo(Goal.near(feetCell(lastSeen), distance), rules)`. If a walk runs and `dist(feetCell(lastSeen), goalCell) >= max(2, a quarter of the way left)`: `body.redirect(...)` to the new goal, which turns the running walk (not a new `goTo`, which would end it `cancelled`): the body walks on while the new route is planned. `rules` keep the walk from cutting or building in cells another running job owns (`JobHub.ownedByOther`, asked at every plan and edit).
 4. Walk FAILED (any reason): `retryAt = tick + 20`; keep the reason in the snapshot (`last_walk_reason`), do not end.
 5. Dimension: if `players.find(name)` reports the player in another dimension, snapshot `target_dimension`; end `DONE` is wrong, `FAILED reason target_left_dimension` after the walk to the last seen cell finishes (Q4).
 6. `body gone` is handled by the hub (job_body_gone), no `BodyDied` exception.
-Snapshot: `{stage:"following|waiting|lost sight", target, distance, gap, seen:bool, last_seen:[x,y,z], last_seen_tick, last_walk_reason, bodies:{id:{status}}}`. Never ends by itself except Q4; `job_cancel` / `job_leave` end it. Tests: sim `SimHuman` that walks away, steps out of sight and changes dimension; assert goTo re-issue count (no thrash within 2 blocks), 20-tick retry, last-seen behaviour.
+Snapshot: `{stage:"following|waiting|lost sight", target, distance, gap, seen:bool, last_seen:[x,y,z], last_seen_tick, last_walk_reason, bodies:{id:{status}}}`. Never ends by itself except Q4; `job_cancel` / `job_leave` end it. Tests: sim `SimHuman` that walks away, steps out of sight and changes dimension; assert the redirect count (no thrash within 2 blocks), 20-tick retry, last-seen behaviour.
 
 ### 3.3 `Goal` kinds missing (base `Goal` has only `StandOn(set)` and `Reach(target,purpose,state,avoid)`)
 1. `Goal.Near(Cell center, double radius)`: stand anywhere with feet within `radius` of the cell (Python `walk_to(pos, radius)` and `walk_far(goal, radius)`; goto radius 1..8, follow distance 2..8). `StandOn` with the radius-8 disc is ~2,000 cells, too expensive for the planner; the navigator needs a distance-based arrival test and a nearest-standable target. Required for goto and follow.
-2. Optional: `Goal.Chase(Supplier<Position>)` not needed if FollowJob re-issues `Near` (3.2 step 3). Do not add.
+2. Optional: `Goal.Chase(Supplier<Position>)` not needed if FollowJob redirects to a new `Near` (3.2 step 3). Do not add.
 3. Optional later (combat): `Goal.Within(entity, range)`; out of scope here.
 Note: nav API.md says the bridge op `goto {goal}` exists; docs/BODY_ACTION_OPS.md has no `goto` section yet (grep found 0 matches), so the `goal` JSON shape for `near` must be added there and to `jobs_client` (`stand_on`/`reach` exist at jobs_client.py:186-206; add `near`).
 

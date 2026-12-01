@@ -4,6 +4,8 @@ import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Pose;
+import com.vulpine.mcb.core.body.WalkRules;
+import com.vulpine.mcb.core.job.JobContext;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.List;
 
@@ -16,13 +18,21 @@ final class Walker {
     private static final double MOVE_BLOCKS = 0.75;
 
     private final Body body;
+    private final WalkRules rules;
     private Action walk;
     private Goal.Near goal;
     private Pose still;
     private long stillSince, idle;
 
-    Walker(Body body) {
+    /** {@code rules} hold for every walk. */
+    Walker(Body body, WalkRules rules) {
         this.body = body;
+        this.rules = rules;
+    }
+
+    /** What any other job owns is left alone for as long as that job runs. */
+    static WalkRules rules(String jobId, JobContext context) {
+        return WalkRules.OPEN.withOthers(cell -> context.hub().ownedByOther(jobId, cell));
     }
 
     Body body() { return body; }
@@ -38,7 +48,7 @@ final class Walker {
 
     void start(Goal.Near to) {
         goal = to;
-        walk = body.goTo(to);
+        walk = body.goTo(to, rules);
     }
 
     /** Turns the running walk when its goal has moved far enough for that; nothing while no walk runs. */

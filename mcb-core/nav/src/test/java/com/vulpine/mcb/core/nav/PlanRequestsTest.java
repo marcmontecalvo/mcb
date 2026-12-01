@@ -35,6 +35,17 @@ class PlanRequestsTest {
         return input(start, Goal.near(target, 0), rules, inventory, Condition.STILL);
     }
 
+    @Test
+    void whatOthersOwnIsAskedOfTheRulesWhileThePlanIsMade() {
+        java.util.Set<Cell> theirs = new java.util.HashSet<>();
+        WalkRules rules = WalkRules.OPEN.withOthers(theirs::contains);
+        var policy = PlanRequests.editPolicy(input(new Node(0, 64, 0), new Cell(5, 64, 0), rules, held()));
+        assertFalse(policy.others().at(1, 64, 2));
+        theirs.add(new Cell(1, 64, 2));
+        assertTrue(policy.others().at(1, 64, 2));
+        assertFalse(policy.others().at(2, 64, 1));
+    }
+
     private static Inventory held(Object... pairs) {
         java.util.Map<String, Integer> m = new java.util.HashMap<>();
         for (int i = 0; i < pairs.length; i += 2) m.put((String) pairs[i], (Integer) pairs[i + 1]);

@@ -3,6 +3,7 @@ package com.vulpine.mcb.core.companion;
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.job.Job;
 import com.vulpine.mcb.core.job.JobContext;
 import com.vulpine.mcb.core.job.JobFactory;
@@ -39,12 +40,13 @@ public final class FollowJob implements Job {
         /** Nowhere to go any more on this body's account: at the last place seen, or unable to get there. */
         boolean rests;
 
-        Follower(Body body) {
-            walker = new Walker(body);
+        Follower(Body body, WalkRules rules) {
+            walker = new Walker(body, rules);
         }
     }
 
     private final String id;
+    private final WalkRules rules;
     private final Players players;
     private final Target target;
     private final double distance;
@@ -55,6 +57,7 @@ public final class FollowJob implements Job {
 
     private FollowJob(JobRequest request, JobContext context, Players players) {
         this.id = request.id();
+        this.rules = Walker.rules(id, context);
         this.players = players;
         this.target = Target.read(request.payload(), JobPayload.text(request.payload(), "player"), players, context.world());
         Object asked = request.payload().get("distance");
@@ -72,7 +75,7 @@ public final class FollowJob implements Job {
 
     @Override
     public void join(Body body) {
-        followers.add(new Follower(body));
+        followers.add(new Follower(body, rules));
     }
 
     @Override

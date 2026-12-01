@@ -17,6 +17,9 @@ Read first: `companion_port_spec.md` (2 = reply shapes, 4 = fleet and queue, 7 =
 - `scripts/check-companion-jobs.py`: live check, **never run**.
 - For the switch: a `build` that ends `blocked` with no chest reports its `shortfall` (it was empty), and `gather` takes
   32768 `protected_cells` (as many as the largest template; it was 1024).
+- Goto and follow neither cut nor build in cells another running job owns: `WalkRules.others`, a live predicate over
+  `JobHub.ownedByOther`, asked by the planner (`EditPolicy.others`, `CutRule`) and by the navigator before and during every
+  edit step (`Following`, reason `cells_taken`). Scenarios in `OwnedCellsSimTest`.
 
 ## Left, in order
 1. Live: `scripts/check-companion-jobs.py` (cases in its docstring; `--only` picks some).
@@ -25,10 +28,10 @@ Read first: `companion_port_spec.md` (2 = reply shapes, 4 = fleet and queue, 7 =
    the interim `Session` go. Java's queue (`when:"queue"`) exists and the Host does not use it yet.
 
 ## Decisions taken (why)
-- Follow starts a walk one block past the distance and the navigator ends it (spec 3.2 said stop at the distance):
-  otherwise a body starts for every step of the player.
+- Follow starts a walk one block past the distance and the navigator ends it: otherwise a body starts for every
+  step of the player. Accepted; spec 3.2 says so now.
 - A goal that moved turns the walk by `redirect` after max(2 blocks, a quarter of the way left), not by cancel and start:
-  in the simulator the body does not stand still while it replans.
+  in the simulator the body does not stand still while it replans. Accepted; spec 3.2 says so now.
 - `job_stop` ends a body's direct op too; `job_start replace:true` only its jobs. A stop means everything.
 - A queued job whose body is not ready waits; any other start error ends it FAILED (`job_dequeued`), so it has a snapshot.
 - Host `_execute` and `_defend` call `session.halt()` = `job_stop` + `release`. After a defence the intent runs again as a
@@ -39,13 +42,11 @@ Read first: `companion_port_spec.md` (2 = reply shapes, 4 = fleet and queue, 7 =
 - `JobPayload.cell` takes whole numbers only. `Session._hint` floors the asker's position; a raw position is `bad_request`.
 - Job ids must be new (`job_exists` covers the last 64 finished), so `run_job` makes one per run.
 - Snapshot `stage` of a queued job is not there yet: its `status` is QUEUED.
-- Walks run under `WalkRules.OPEN`: a goto may cut through cells another running job owns (the known limit of
-  `handoff_gather.md`).
+- `ownedByOther` compares cells, not dimensions: a build in the Nether also keeps the same cells of the overworld.
+- Only goto and follow ask it for their walks. The walks of a gather or build job and of the `goto` op do not (the known
+  limit of `handoff_gather.md`).
+- When the only way leads through a running job's cells, goto ends `unreachable` and follow tries again each second.
 - `/mcb stop` now ends lab jobs on that server too.
-
-## Open questions
-- The two follow deviations above; say so if the spec's numbers were meant literally.
-- Should walks keep clear of other jobs' cells? `JobHub.ownedByOther` exists, goto and follow do not use it.
 
 ## Tests
 JaCoCo gate 80% per package is met. Python (`coverage run`): `companion_java.py` and `jobs_client.py` 100%,

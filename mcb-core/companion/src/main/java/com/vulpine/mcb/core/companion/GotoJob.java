@@ -3,6 +3,7 @@ package com.vulpine.mcb.core.companion;
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.job.Job;
 import com.vulpine.mcb.core.job.JobContext;
 import com.vulpine.mcb.core.job.JobFactory;
@@ -31,12 +32,13 @@ public final class GotoJob implements Job {
         String reason = "", detail = "";
         double gap;
 
-        Traveller(Body body) {
-            walker = new Walker(body);
+        Traveller(Body body, WalkRules rules) {
+            walker = new Walker(body, rules);
         }
     }
 
     private final String id;
+    private final WalkRules rules;
     /** One of the two is null. */
     private final Cell place;
     private final Target target;
@@ -48,6 +50,7 @@ public final class GotoJob implements Job {
 
     private GotoJob(JobRequest request, JobContext context, Players players) {
         this.id = request.id();
+        this.rules = Walker.rules(id, context);
         var payload = request.payload();
         var to = JobPayload.object(payload.get("target"), "target");
         if (to.containsKey("pos") == to.containsKey("player")) throw JobPayload.bad("target");
@@ -68,7 +71,7 @@ public final class GotoJob implements Job {
 
     @Override
     public void join(Body body) {
-        travellers.add(new Traveller(body));
+        travellers.add(new Traveller(body, rules));
     }
 
     @Override

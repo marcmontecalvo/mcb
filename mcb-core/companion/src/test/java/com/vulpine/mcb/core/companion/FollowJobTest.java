@@ -31,6 +31,12 @@ class FollowJobTest {
     }
 
     @Test
+    void itsWalksLeaveAloneWhatOtherJobsOwn() {
+        rig.steve(20.5).start("follow", follow(3)).tick();
+        rig.assertWalkLeavesOthersCellsAlone(bot);
+    }
+
+    @Test
     void walksToWithinTheDistance() {
         rig.steve(20.5).start("follow", follow(3)).tick();
         assertEquals("goTo", bot.calls().getFirst().op());

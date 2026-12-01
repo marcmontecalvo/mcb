@@ -327,7 +327,7 @@ public final class RoutePlanner {
                         && at(box, 2) < .8 - EPS && at(box, 5) > .2 + EPS && headroomOk(x, z, cy, top)) return true;
             }
         boolean canPlace = edits != null && (edits.allowPlace || edits.allowPillar || edits.allowBridge);
-        return canPlace && !edits.protectedCells.contains(key(x, gy - 1, z))
+        return canPlace && !edits.keeps(x, gy - 1, z)
                 && (below == null || boxes(below).isEmpty() || edits.breakCosts.containsKey(below.get("block")))
                 && headroomOk(x, z, gy - 1, gy);
     }
@@ -345,7 +345,7 @@ public final class RoutePlanner {
         for (int cy = (int) Math.floor(h + EPS); cy < Math.ceil(h + 1.8 - EPS); cy++) {
             var c = cell(x, cy, z);
             if (c == null || cy == sy || boxes(c).isEmpty()) continue;
-            if (!fullDry(c) || edits.protectedCells.contains(key(x, cy, z)) || !edits.breakCosts.containsKey(c.get("block")))
+            if (!fullDry(c) || edits.keeps(x, cy, z) || !edits.breakCosts.containsKey(c.get("block")))
                 return false;
         }
         return true;
@@ -818,7 +818,7 @@ public final class RoutePlanner {
     }
     private boolean canPlaceSupport(int x, int y, int z) {
         if (!edits.allowPlace || edits.placeSupply <= 0 || edits.placeBudget <= 0) return false;
-        if (edits.protectedCells.contains(key(x, y - 1, z))) return false;
+        if (edits.keeps(x, y - 1, z)) return false;
         var below = baseCell(x, y - 1, z);
         return below != null && empty(below) && !edits.protectedBlocks.contains(below.get("block"));
     }
@@ -827,7 +827,7 @@ public final class RoutePlanner {
         int limit = Math.min(edits.maxStack, Math.min(edits.placeBudget, edits.placeSupply));
         for (int k = 1; k <= limit; k++) {
             int py = y - k;
-            if (edits.protectedCells.contains(key(x, py, z))) return 0;
+            if (edits.keeps(x, py, z)) return 0;
             var c = baseCell(x, py, z);
             if (c == null || !empty(c) || edits.protectedBlocks.contains(c.get("block"))) return 0;
             var under = baseCell(x, py - 1, z);
@@ -1042,13 +1042,13 @@ public final class RoutePlanner {
                     int py = y + depth - 1;
                     if (py + 3 > riseY1) break;
                     var pc = baseCell(x, py, z);
-                    if (!empty(pc) || edits.protectedCells.contains(key(x, py, z))
+                    if (!empty(pc) || edits.keeps(x, py, z)
                             || edits.protectedBlocks.contains(pc.get("block"))) break;
                     if (depth < 2) continue;
                     int rimY = py + 1;
                     if (!empty(baseCell(x, rimY, z)) || !empty(baseCell(x, rimY + 1, z))
                             || !empty(baseCell(x, rimY + 2, z))) continue;
-                    if (edits.protectedCells.contains(key(x, rimY + 2, z))) continue;
+                    if (edits.keeps(x, rimY + 2, z)) continue;
                     if (hasBaseScaffoldNeighbour(x, rimY + 1, z)) continue;
                     int n = depth + SCAFFOLD_DROP_CRANE;
                     double dropCost = rate + EDIT_STEP + PLACE * n + STACK_PLACE * (n - 1)
@@ -1058,10 +1058,10 @@ public final class RoutePlanner {
                         if (fullDry(baseCell(cx, rimY - 1, cz)) && fullDry(baseCell(bx, rimY - 1, bz))
                                 && risePassable(cx, rimY, cz)
                                 && empty(baseCell(cx, rimY + 2, cz))
-                                && !edits.protectedCells.contains(key(cx, rimY + 2, cz))
-                                && empty(baseCell(bx, rimY, bz)) && !edits.protectedCells.contains(key(bx, rimY, bz))
-                                && empty(baseCell(bx, rimY + 1, bz)) && !edits.protectedCells.contains(key(bx, rimY + 1, bz))
-                                && empty(baseCell(bx, rimY + 2, bz)) && !edits.protectedCells.contains(key(bx, rimY + 2, bz)))
+                                && !edits.keeps(cx, rimY + 2, cz)
+                                && empty(baseCell(bx, rimY, bz)) && !edits.keeps(bx, rimY, bz)
+                                && empty(baseCell(bx, rimY + 1, bz)) && !edits.keeps(bx, rimY + 1, bz)
+                                && empty(baseCell(bx, rimY + 2, bz)) && !edits.keeps(bx, rimY + 2, bz))
                             riseRelax(cx, rimY, cz, v + dropCost, e + 1);
                     }
                 }
@@ -1313,7 +1313,7 @@ public final class RoutePlanner {
     }
     /** A block can be put in (x, y, z) to stand on, as far as the policy says: its price is fieldPlace. */
     private boolean fieldPlaces(int x, int y, int z) {
-        return edits.allowPlace && edits.placeSupply > 0 && edits.placeBudget > 0 && !edits.protectedCells.contains(key(x, y, z));
+        return edits.allowPlace && edits.placeSupply > 0 && edits.placeBudget > 0 && !edits.keeps(x, y, z);
     }
     private double fieldPlace() { return PLACE + (edits.scaffoldSupply == 0 ? SOLID_PLACE : 0); }
     /** Price of opening one body cell: 0 passable, its break cost if breakable, INF for walls and lava. */
@@ -1331,7 +1331,7 @@ public final class RoutePlanner {
         }
         if (!dry(c)) return String.valueOf(c.get("fluid")).contains("lava") ? INF : 0;
         if (boxes(c).isEmpty() || !fullCube(c)) return 0;
-        if (edits.protectedCells.contains(key(x, y, z))) return INF;
+        if (edits.keeps(x, y, z)) return INF;
         Double b = edits.breakCosts.get(c.get("block"));
         // No edit cuts it (CutRule), so no estimate may dig it either.
         if (b == null || CutRule.besideFluid(this::baseCell, x, y, z)) return INF;
@@ -1942,10 +1942,29 @@ public final class RoutePlanner {
     public record EditPolicy(boolean stepEdits, Map<String, Double> breakCosts, Map<String, Double> fallCosts,
                       boolean allowPlace, boolean allowBridge, boolean allowPillar, int maxStack, int breakBudget,
                       int placeBudget, int placeSupply, Set<Long> protectedCells, Set<String> protectedBlocks,
-                      String material, List<String> materials, Map<Long, Double> extraCosts, int scaffoldSupply) {
+                      String material, List<String> materials, Map<Long, Double> extraCosts, int scaffoldSupply, Kept others) {
+        /** Cells kept besides protectedCells, asked when the search gets to them. */
+        @FunctionalInterface
+        public interface Kept {
+            Kept NONE = (x, y, z) -> false;
+
+            boolean at(int x, int y, int z);
+        }
+        /** No edit may cut the cell or build in it. */
+        boolean keeps(int x, int y, int z) {
+            return protectedCells.contains(key(x, y, z)) || others.at(x, y, z);
+        }
+        boolean keeps(int[] p) { return keeps(p[0], p[1], p[2]); }
         /** Blocks placeable as solid: the supply that is not scaffolding, none when no material is held. */
         int solidSupply() {
             return materials.isEmpty() ? 0 : Math.max(0, placeSupply - scaffoldSupply);
+        }
+        public EditPolicy(boolean stepEdits, Map<String, Double> breakCosts, Map<String, Double> fallCosts,
+                   boolean allowPlace, boolean allowBridge, boolean allowPillar, int maxStack, int breakBudget,
+                   int placeBudget, int placeSupply, Set<Long> protectedCells, Set<String> protectedBlocks,
+                   String material, List<String> materials, Map<Long, Double> extraCosts, int scaffoldSupply) {
+            this(stepEdits, breakCosts, fallCosts, allowPlace, allowBridge, allowPillar, maxStack, breakBudget,
+                    placeBudget, placeSupply, protectedCells, protectedBlocks, material, materials, extraCosts, scaffoldSupply, Kept.NONE);
         }
         EditPolicy(boolean stepEdits, Map<String, Double> breakCosts, Map<String, Double> fallCosts,
                    boolean allowPlace, boolean allowBridge, boolean allowPillar, int maxStack, int breakBudget,
@@ -2042,7 +2061,7 @@ public final class RoutePlanner {
 
     // MCB-measured edit overheads (terrain_steps constants of the same names).
     static final double EDIT_STEP = 15, PLACE = 20, STACK_PLACE = 20, BRIDGE_PLACE = 15, SOLID_PLACE = 200, EDIT_CHAIN = 10;
-    private static final Set<String> FALLING = Set.of("minecraft:sand", "minecraft:red_sand", "minecraft:gravel",
+    static final Set<String> FALLING = Set.of("minecraft:sand", "minecraft:red_sand", "minecraft:gravel",
             "minecraft:suspicious_sand", "minecraft:suspicious_gravel");
     private static final Map<String, Object> AIR = Map.of("block", "minecraft:air", "fluid", "minecraft:empty",
             "collision_boxes", List.of());
@@ -2159,12 +2178,7 @@ public final class RoutePlanner {
 
     /** terrain_steps.falling_stack: gravity blocks stacked directly above p. */
     private List<int[]> fallingStack(int[] p) {
-        var out = new ArrayList<int[]>();
-        for (int y = p[1] + 1; ; y++) {
-            var c = cell(p[0], y, p[2]);
-            if (c == null || !FALLING.contains(c.get("block"))) return out;
-            out.add(new int[]{p[0], y, p[2]});
-        }
+        return CutRule.fallingOn(this::cell, p[0], p[1], p[2]);
     }
 
     private boolean cutAllowed(int[] p) { return new CutRule(this::cell, edits).allows(p[0], p[1], p[2]); }
@@ -2213,7 +2227,7 @@ public final class RoutePlanner {
             if (stack.size() > edits.placeBudget || stack.size() > edits.placeSupply) return null;
             for (var p : stack) {
                 var c = cell(p[0], p[1], p[2]);
-                if (edits.protectedCells.contains(key(p)) || !empty(c) || edits.protectedBlocks.contains(c.get("block")))
+                if (edits.keeps(p) || !empty(c) || edits.protectedBlocks.contains(c.get("block")))
                     return null;
             }
             places = stack;
@@ -2299,7 +2313,7 @@ public final class RoutePlanner {
     private Edit pillar(Node node) {
         int x = node.x, y = (int) node.y, z = node.z;
         if (!edits.allowPillar || !edits.allowPlace || edits.placeBudget < 1 || edits.placeSupply < 1
-                || edits.protectedCells.contains(key(x, y, z)) || !empty(cell(x, y + 2, z)) || !empty(cell(x, y + 3, z)))
+                || edits.keeps(x, y, z) || !empty(cell(x, y + 2, z)) || !empty(cell(x, y + 3, z)))
             return null;
         var places = List.of(new int[]{x, y, z});
         return new Edit(node, new Node(x, node.y + 1, z), List.of(), places, "pillar", scaffoldCells(places));
@@ -2338,7 +2352,7 @@ public final class RoutePlanner {
         };
         for (var p : crane) {
             var c = cell(p[0], p[1], p[2]);
-            if (!empty(c) || edits.protectedCells.contains(key(p[0], p[1], p[2]))
+            if (!empty(c) || edits.keeps(p[0], p[1], p[2])
                     || edits.protectedBlocks.contains(c.get("block"))) return null;
         }
         int limit = Math.min(edits.scaffoldSupply - SCAFFOLD_DROP_CRANE,
@@ -2346,7 +2360,7 @@ public final class RoutePlanner {
         int cy = y - 1;
         while (y - 1 - cy < limit && empty(cell(tx, cy, tz))) {
             var c = cell(tx, cy, tz);
-            if (edits.protectedCells.contains(key(tx, cy, tz))
+            if (edits.keeps(tx, cy, tz)
                     || edits.protectedBlocks.contains(c.get("block"))) return null;
             cy--;
         }

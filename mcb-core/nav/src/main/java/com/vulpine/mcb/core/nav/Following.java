@@ -1,6 +1,8 @@
 package com.vulpine.mcb.core.nav;
 
+import com.vulpine.mcb.body.CutRule;
 import com.vulpine.mcb.body.RouteMotor;
+import com.vulpine.mcb.body.RoutePlanner;
 import com.vulpine.mcb.body.RoutePlanner.Node;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.world.Cell;
@@ -20,6 +22,8 @@ final class Following {
     private static final int CENTRINGS = 3;
     /** The motors' refusal when the body's health no longer allows a planned drop. */
     private static final String HURT = "route_drop_hurts";
+    /** An edit not made, or not made to its end: somebody owns its cells now. */
+    static final String TAKEN = "cells_taken";
     private final Env env;
 
     Following(Env env) {
@@ -57,6 +61,12 @@ final class Following {
                 w.to = walk.to();
             }
             case RouteFeed.Edit e -> {
+                if (taken(w, e.edit())) {
+                    w.motorReason = TAKEN;
+                    w.replans++;
+                    w.replan();
+                    return;
+                }
                 StepOrder order = Orders.step(env.id("step"), e.edit(), w.rules, f.abilities(), w.kept());
                 // Remember what the cells were: the job may have to put them back.
                 Map<Cell, String> before = new LinkedHashMap<>();
@@ -233,7 +243,10 @@ final class Following {
 
     private void step(Walk w, Frame f, MotorStatus s) {
         List<MotorStatus.State> finished = List.of(MotorStatus.State.EDITS_READY, MotorStatus.State.DONE);
-        if (s.state() == MotorStatus.State.FOLLOWING) return;
+        if (s.state() == MotorStatus.State.FOLLOWING) {
+            if (taken(w, w.edit)) stopStep(w, s);
+            return;
+        }
         String bad = finished.contains(s.state()) ? EditCheck.confirm(w.edit, s, f.facts)
             : s.reason().isEmpty() ? "motor_idle" : s.reason();
         if (bad.isEmpty()) {
@@ -253,6 +266,31 @@ final class Following {
         // A deep cut refused for health (the motor re-reads it before breaking the floor) says nothing against the
         // edge: the replan under the new health takes it, or waits to heal, as for a route's drop.
         if (!bad.equals(HURT)) w.edges.exclude(w.edit.source(), w.edit.target());
+        w.replans++;
+        w.replan();
+    }
+
+    /** Somebody has come to own a cell the edit would change; the plan is older than that. */
+    private boolean taken(Walk w, RoutePlanner.Edit edit) {
+        var theirs = w.rules.others();
+        for (int[] c : edit.breaks()) {
+            if (theirs.test(cell(c))) return true;
+            for (int[] falls : CutRule.fallingOn(env.live, c[0], c[1], c[2])) if (theirs.test(cell(falls))) return true;
+        }
+        for (int[] c : edit.places()) if (theirs.test(cell(c))) return true;
+        return false;
+    }
+
+    private static Cell cell(int[] c) {
+        return new Cell(c[0], c[1], c[2]);
+    }
+
+    /** Leaves the edit half done: nothing is wrong with its edge, so the next plan decides without excluding it. */
+    private void stopStep(Walk w, MotorStatus s) {
+        env.ports.motor().cancel(TAKEN);
+        env.emit("native_step_failed", "step_id", s.id(), "reason", TAKEN);
+        w.motorReason = TAKEN;
+        w.record(s);
         w.replans++;
         w.replan();
     }

@@ -887,6 +887,9 @@ claims in `mcb-core`); see IMPLEMENTED.md for what is and is not done.
   reading may still be stale (before the final door repair).
 - **Companion: a moved goal turns the walk, it does not restart it** (`Body.redirect`), once it moved 2 blocks or a
   quarter of the way left. A follower starts a block past its distance and the navigator ends the walk.
+- **Companion: goto and follow leave other jobs' cells alone.** The walk asks the hub who owns a cell at every plan and
+  every edit (`WalkRules.others`), not a copy from its start: a job that starts or ends mid-walk counts. A plan older than
+  the job is caught at the edit, which is stopped and planned again without blaming its edge.
 - **Companion: one job_stop per bot** ends its job, queued jobs, walk and running action in one tick. The Java queue
   is first come, first served per body; the Host worker keeps ordering Python and Java jobs until combat is Java.
 - **Companion: what a player is and what a bot may know are apart.** The `Players` port answers for everyone online in

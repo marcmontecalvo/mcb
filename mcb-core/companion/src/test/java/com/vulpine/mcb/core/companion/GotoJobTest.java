@@ -28,6 +28,12 @@ class GotoJobTest {
     }
 
     @Test
+    void itsWalkLeavesAloneWhatOtherJobsOwn() {
+        rig.start("goto", to(30)).tick();
+        rig.assertWalkLeavesOthersCellsAlone(bot);
+    }
+
+    @Test
     void walksToThePlaceAndIsDone() {
         rig.start("goto", to(30)).tick();
         assertEquals(near(30), bot.calls().getFirst().args().getFirst());
