@@ -9,7 +9,6 @@ import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import java.nio.file.Path;
-import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class ReachRulesTest {

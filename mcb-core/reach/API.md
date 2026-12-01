@@ -63,7 +63,7 @@ re-sorted sound-first. Arrival = the goal works from the real eye, the body is n
 | Type | Members | Status |
 |---|---|---|
 | `Work(cell, purpose, state)`, `SpotWork(spot, works)` | `Work.place/breakAt/use`, `goal()` | done |
-| `Batch` | `from(stand, pending)` -> works doable in order; `plan(from, pending, occupied, claimed, maxDrop, limit)` -> `List<SpotWork>` | done |
+| `Batch` | `from(stand, pending)` -> works doable in order; `plan(from, pending, occupied, claimed, maxDrop, limit)` -> `List<SpotWork>`; with `riders` (work that only comes along, counted half) -> `Plan(spots, unseen)`, `unseen` = a stand may be walkable beyond what was searched | done |
 | `ScaffoldSpots` | `bridge(goal, from, supports)`, `fromTower(goal, foot, tower, scaffolding, supports)` 0/1/2, `prop(prop, propState, goal, from, maxDrop)`, `propFrom(eye, prop, propState, goal)` | done |
 | `FreeSpot` | `near(world, center, bodyFeet, taken)` -> `Optional<Cell>` (taken = tried + claimed + occupied) | done |
 
@@ -95,5 +95,11 @@ Golden agreement and each pinned difference are in the tests (`GoldenReach*Test`
 - Not ported: the five-eye soundness margin of the scaffold column (the four 0.15 eyes of
   `Spots` stand for it), the `distance`=7 refusal (vanilla refuses the place itself, which
   `Attach` does not model), bed and door hinge sides, plant soil rules (any solid block).
+
+A click on a block that can be replaced (one layer of snow, a vine) puts the block into its own cell, whatever face is
+clicked, as BlockPlaceContext does; not one of the item's own kind.
+
+In open country `WalkFlood` always hits its limit; `WalkBack` then follows the walks that end in the stands backward, so a
+roof nobody walks up to is known to be out of reach.
 
 `Batch.plan` plans each later spot on the world with the earlier spots' work done.

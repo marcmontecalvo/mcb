@@ -18,7 +18,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.LinkedHashMap;
 import java.util.Set;
-import java.util.TreeMap;
 
 /**
  * The actions of a {@link SimBody} that settle inside the call (the measured cost is 0 ticks):
