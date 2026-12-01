@@ -110,6 +110,45 @@ class CrewSharingTest {
     }
 
     @Test
+    void readingTheScopedContainersLooksOnlyAtTheOnesNearIt() {
+        MemoryWorld many = new MemoryWorld();
+        int[] reads = {0};
+        CrewStock big = new CrewStock(c -> {
+            reads[0]++;
+            return many.state(c);
+        });
+        for (int i = 0; i < 300; i++) {
+            Cell c = new Cell(10 * i, 64, 40);
+            many.set(c, "minecraft:chest");
+            big.observe(c, map(PLANKS, 1), 1, "a");
+        }
+        SupplyLedger job = new SupplyLedger("job", new ClaimTable(), big, FACTS, new RecipeBook(),
+            (c, f, t) -> Optional.empty());
+        job.scope(c -> c.x() < 100);
+        many.set(new Cell(0, 64, 40), "minecraft:air");
+
+        reads[0] = 0;
+        assertEquals(9, job.containers().size(), "the broken one is gone, the rest of the first ten stay");
+        assertTrue(reads[0] < 60, reads[0] + " world reads for ten containers in scope");
+        assertEquals(299, big.containers().size(), "what is out of scope is still the crew's");
+    }
+
+    @Test
+    void aDoubleChestGrownFromTwoSinglesIsInScopeByItsKeptHalf() {
+        Cell west = new Cell(10, 64, 40);
+        Cell east = new Cell(11, 64, 40);
+        world.set(west, "minecraft:chest").set(east, "minecraft:chest");
+        one.scope(c -> c.x() <= 10);
+        one.observe(west, map(PLANKS, 3), 1, "ann");
+        one.observe(east, map(PLANKS, 4), 2, "ann");
+        world.set(west, "minecraft:chest[facing=north,type=left]").set(east, "minecraft:chest[facing=north,type=right]");
+        assertEquals(List.of(west), one.containers().stream().map(CrewStock.Container::cell).toList());
+        assertEquals(map(PLANKS, 7), one.stored());
+        two.scope(c -> c.x() > 10);
+        assertTrue(two.containers().isEmpty(), "the kept half decides, not the cell the record was made at");
+    }
+
+    @Test
     void aContainerTheJobWasToldOfIsAlwaysInScope() {
         one.scope(c -> false);
         one.addContainer(FAR);

@@ -7,7 +7,8 @@ Every entry is `done` (implemented and tested).
 What a crew of bodies knows of its chests outlives any one job (docs/CREW_MEMORY.md).
 - `CrewStock(WorldView)`: one crew's containers in one dimension. `addContainer`, `observe(cell, contents, tick, by)`,
   `forget`, `container`, `containers()` -> `Container(cell, contents, seenTick, seenBy)` (`seenTick` -1 = never seen),
-  `slots`, `stored`, `available(cell, item, forBody, tick)`, reservations (`RESERVE_TTL` 600: `reserve`, `renew`,
+  `containers(Predicate<Cell> wanted)` (those whose kept cell `wanted` accepts; only records at or beside an accepted
+  cell are read in the world), `slots`, `stored`, `available(cell, item, forBody, tick)`, reservations (`RESERVE_TTL` 600: `reserve`, `renew`,
   `release`, `releaseAll`, `reservations(tick)`). A double chest is one container keyed by `key(cell)`, its smaller
   half; either half's cell finds it. A cell whose live block is no longer a chest/barrel/shulker box is forgotten on read.
   When one half of a double is broken, the half still standing is a single chest of its own: known empty if the

@@ -135,8 +135,19 @@ public final class CrewStock {
 
     /** Every container, each settled against its live block first. */
     public List<Container> containers() {
-        settleAll();
-        return List.copyOf(containers.values());
+        return containers(c -> true);
+    }
+
+    /**
+     * The containers whose kept cell {@code wanted} accepts, settled against their live blocks first. A record is
+     * settled only when {@code wanted} accepts its cell or one beside it: a double chest is kept under one of its
+     * halves, which is always beside the cell a record of the other half was made at. The rest are not read.
+     */
+    public List<Container> containers(Predicate<Cell> wanted) {
+        settleAll(wanted);
+        List<Container> out = new ArrayList<>();
+        for (Container c : containers.values()) if (wanted.test(c.cell())) out.add(c);
+        return List.copyOf(out);
     }
 
     /** Slots of the container at {@code c}: a single one's where its block cannot be seen. */
@@ -162,10 +173,11 @@ public final class CrewStock {
      * Settles every container whose live block is loaded: one no longer a container is dropped, and the records of
      * two chests seen single and joined since become one. One world read per container, two more per double chest.
      */
-    private void settleAll() {
+    private void settleAll(Predicate<Cell> wanted) {
         if (world == null) return;
         for (Cell c : List.copyOf(containers.keySet())) {
             if (!containers.containsKey(c)) continue; // its other half has taken it in
+            if (!near(c, wanted)) continue;
             String state = world.state(c);
             if (state == null) continue; // unloaded: kept as it is
             int slots = BoxSlots.of(state);
@@ -174,6 +186,12 @@ public final class CrewStock {
             if (slots == 0) drop(c);
             else if (slots == 2 * BoxSlots.SINGLE) otherHalf(c).ifPresent(o -> join(c, o));
         }
+    }
+
+    /** {@code c} or a cell beside it (where the other half of a double chest stands) is accepted. */
+    private static boolean near(Cell c, Predicate<Cell> wanted) {
+        return wanted.test(c) || wanted.test(c.offset(1, 0, 0)) || wanted.test(c.offset(-1, 0, 0))
+            || wanted.test(c.offset(0, 0, 1)) || wanted.test(c.offset(0, 0, -1));
     }
 
     /** Drops the container kept under {@code c} if its live block is loaded and is no longer a container. */

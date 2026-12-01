@@ -106,7 +106,11 @@ public final class SupplyLedger {
     }
 
     public boolean inScope(Cell c) {
-        Cell k = stock.key(c);
+        return keptInScope(stock.key(c));
+    }
+
+    /** {@code k} is a kept cell (the smaller half of a double chest): no world read. */
+    private boolean keptInScope(Cell k) {
         return told.contains(k) || scope.test(k);
     }
 
@@ -124,7 +128,8 @@ public final class SupplyLedger {
 
     public List<Container> containers() {
         List<Container> out = new ArrayList<>();
-        for (Container box : stock.containers()) if (inScope(box.cell())) out.add(asSeen(box));
+        // Only the crew's containers in scope are looked at in the world; the rest of the stock is left as it is.
+        for (Container box : stock.containers(this::keptInScope)) out.add(asSeen(box));
         // A doubt whose record was replaced or forgotten is over.
         doubts.entrySet().removeIf(e -> stock.container(e.getKey()).map(box -> box != e.getValue()).orElse(true));
         return out;
