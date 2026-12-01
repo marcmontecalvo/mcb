@@ -49,6 +49,8 @@ final class Worker {
     private Scout.Walk walk;
     /** Where the last walk to a stand ended: as near the middle of its cell as it gets. */
     private Pose arrived;
+    /** The stand it walked to last and what for, until something else is begun; null once looked at. */
+    private Scout.Walk reached;
     /** The walk was cancelled by this worker because nothing it was for is left to do: not a failure. */
     private boolean abandoned;
     private long startTick;
@@ -241,6 +243,7 @@ final class Worker {
         // Nothing left here for this body (done, out of items, or not reachable after all): the cells
         // its spot covered go back to the others now, not when the claims run out.
         releaseSpot(tick);
+        missed(open, tick);
         long generation = crew.deferrals.generation();
         Scout.Move move = Scout.next(crew, work, open, body, zone, assignment,
             tasks -> local(work, tasks, feet, tick), offCentre(), tick);
@@ -276,6 +279,20 @@ final class Worker {
                 return WorkerStats.Use.IDLE;
             }
         }
+    }
+
+    /**
+     * Nothing can be done from here: what it walked here for and does not reach is not walked here for again. A stand
+     * is judged from the middle of its cell and a walk ends some centimetres off it, which is enough to lose the one
+     * point of a face that could be clicked (a body went to and fro between such a stand and the chest).
+     */
+    private void missed(List<BuildTask> open, long tick) {
+        if (reached == null) return;
+        Cell stand = reached.spot().stand();
+        for (BuildTask t : reached.covers()) {
+            if (open.contains(t) && crew.reach().check(body.pose(), t) != null) crew.deferrals.avoid(t.cell(), stand, tick);
+        }
+        reached = null;
     }
 
     /** The body is in its cell but not where a walk to it would end: what a stand reaches was judged from there. */
@@ -348,6 +365,7 @@ final class Worker {
         holdZone(w.zone(), tick);
         for (BuildTask t : w.covers()) claims.claim(Scout.cover(t.cell()), id, tick);
         walk = w;
+        reached = null;
         crew.walking(id, new Crew.Walking(body.pose().cell(), w.spot().stand(), w.spot().walk()));
         task = null;
         op = StallWatch.WALK;
@@ -467,7 +485,10 @@ final class Worker {
         Cell target;
         if (op.equals(StallWatch.WALK)) {
             target = walk.spot().stand();
-            if (ok) arrived = body.pose();
+            if (ok) {
+                arrived = body.pose();
+                reached = walk;
+            }
             if (!ok && abandoned) {
                 crew.claims().release(ClaimKey.stand(target), id);
             } else if (!ok) {

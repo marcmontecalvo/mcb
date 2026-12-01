@@ -23,6 +23,9 @@ public final class SimBuild {
 
     public SimBuild(SimWorld world, Template template, BuildOptions options, Collection<Cell> chests) {
         this.sim = new Simulation(world);
+        sim.hub().onError((job, where, error) -> {
+            throw error; // a job that broke is a failed test with a stack trace, not a run that ended "cancelled"
+        });
         this.rig = new BuildRig(world, sim.hub(), c -> sim.occupant(c).isPresent());
         this.job = rig.job(template, options);
         world.listen(job.changes());

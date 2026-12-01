@@ -93,12 +93,14 @@ final class LocalOrder {
             }
             case USE -> { }
         }
-        if (t.reachOnly()) {
-            // above the zone's layer only with nothing pending below in its column (Python's layer rule)
-            PlaceCell pc = work.cells().get(c);
-            return pc != null && !pc.pendingBelow();
-        }
-        return true;
+        return layerOk(work, t);
+    }
+
+    /** Above the zone's layer only with nothing pending below in its column (Python's layer rule). */
+    static boolean layerOk(Crew.Work work, BuildTask t) {
+        if (!t.reachOnly()) return true;
+        PlaceCell pc = work.cells().get(t.cell());
+        return pc != null && !pc.pendingBelow();
     }
 
     static boolean affordable(BuildTask t, Inventory inv) {

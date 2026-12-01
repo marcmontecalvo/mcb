@@ -140,6 +140,26 @@ class ScaffoldingTest {
         assertEquals("minecraft:lantern", BlockState.name(w.state(new Cell(0, 68, 0))));
     }
 
+    /**
+     * From the ground the log could be clicked on only from below, on the plank above it, which the layer rule keeps
+     * out until the log is in: a stand that reaches the log only after the plank does not reach it.
+     */
+    @Test
+    void aStandThatWouldNeedWorkTheLayerRuleHoldsBackIsNoStand() {
+        Map<Cell, String> wall = new LinkedHashMap<>();
+        for (int y = 65; y <= 69; y++) wall.put(new Cell(1, y, 0), STONE);
+        for (int y = 65; y <= 66; y++) wall.put(new Cell(0, y, 0), STONE);
+        SimWorld w = ground();
+        wall.forEach(w::set);
+        wall.put(new Cell(0, 67, 0), "minecraft:stripped_oak_log[axis=y]");
+        wall.put(new Cell(0, 68, 0), "minecraft:oak_planks");
+        SimBuild b = new SimBuild(w, BuildRig.template(wall), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-3, 65, 0), Map.of("minecraft:stripped_oak_log", 1, "minecraft:oak_planks", 1, SCAFFOLDING, 30));
+        b.start();
+        b.run(1000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+    }
+
     @Test
     void twoBodiesShareOneTowerAndBothFinish() {
         Map<Cell, String> pillars = new LinkedHashMap<>();

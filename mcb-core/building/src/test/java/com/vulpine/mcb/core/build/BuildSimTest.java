@@ -72,6 +72,6 @@ class BuildSimTest {
         for (Map.Entry<Cell, String> e : hut().entrySet()) {
             assertEquals(com.vulpine.mcb.core.world.BlockState.canonical(e.getValue()), one.world().get(e.getKey()), e.getKey().text());
         }
-        assertTrue(three.result().ticks() < one.result().ticks());
+        assertTrue(three.result().ticks() < one.result().ticks(), three.result().ticks() + " ticks with three, " + one.result().ticks() + " with one");
     }
 }
