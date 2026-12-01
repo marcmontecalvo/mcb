@@ -12,6 +12,7 @@ import com.vulpine.mcb.core.build.rules.Materials;
 import com.vulpine.mcb.core.build.rules.Verdict;
 import com.vulpine.mcb.core.build.rules.Zone;
 import com.vulpine.mcb.core.build.rules.Zones;
+import com.vulpine.mcb.core.build.site.Tree;
 import com.vulpine.mcb.core.build.site.Column;
 import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.job.ClaimTable;
@@ -51,7 +52,8 @@ final class Crew {
     record Walking(Cell from, Cell stand, double cost) {}
 
     private static final List<String> CLAIMS =
-        List.of(ClaimKey.CELL, ClaimKey.STAND, ClaimKey.ZONE, ClaimKey.CONTAINER, Scout.COVER);
+        List.of(ClaimKey.CELL, ClaimKey.STAND, ClaimKey.ZONE, ClaimKey.CONTAINER, Scout.COVER,
+        Felling.TREE);
 
     final String jobId;
     final BuildBoard board;
@@ -62,6 +64,7 @@ final class Crew {
     final Supplies supplies = new Supplies(this);
     private final PlaceRules rules;
     private final Map<Phase, TaskSource> sources;
+    final Felling felling = new Felling(this);
     private final SiteTasks site;
     private SiteTasks.Result siteResult;
     private final Map<String, Body> members = new LinkedHashMap<>();
@@ -71,6 +74,7 @@ final class Crew {
     private long workGeneration = -1;
     private Phase workPhase;
     private long workPlans = -1;
+    private long workTrees = -1;
     private Set<Cell> reserved;
     private final Map<String, Walking> walking = new HashMap<>();
     private Map<String, Integer> workStock = Map.of();
@@ -96,6 +100,11 @@ final class Crew {
     /** The cells the site audit cannot put right, with the reasons, as of the last {@link #work}; none once the site is ready. */
     Map<Cell, String> siteBlocked() {
         return phase == Phase.SITE && siteResult != null ? siteResult.audit().blocked() : Map.of();
+    }
+
+    /** The trees of the site still to come down, as of the last {@link #work}; none in any other phase. */
+    List<Tree> trees() {
+        return phase == Phase.SITE && siteResult != null ? siteResult.trees() : List.of();
     }
 
     boolean siteHasFills() {
@@ -188,7 +197,8 @@ final class Crew {
         long generation = deferrals.generation();
         Map<String, Integer> stock = stock();
         if (work != null && workVersion == board.version() && workGeneration == deferrals.generation()
-            && workPhase == phase && workStock.equals(stock) && workPlans == scaffolding.version()) {
+            && workPhase == phase && workStock.equals(stock) && workPlans == scaffolding.version()
+            && workTrees == felling.version()) {
             return work;
         }
         Plan plan = rules.plan(Stock.of(stock), deferred, board.scaffolds().keySet());
@@ -197,7 +207,7 @@ final class Crew {
         if (phase == Phase.SITE) {
             Set<Cell> keep = new HashSet<>(options.keepCells());
             keep.addAll(board.scaffolds().keySet());
-            siteResult = site.evaluate(board.world(), deferred, keep, carried(), stock, plan.version());
+            siteResult = site.evaluate(board.world(), deferred, keep, carried(), stock, felling::open, plan.version());
             pool = siteResult.pool();
         } else {
             TaskSource source = sources.get(phase);
@@ -224,6 +234,7 @@ final class Crew {
         workPhase = phase;
         workStock = stock;
         workPlans = scaffolding.version();
+        workTrees = felling.version();
         ledger().setNeed(siting ? siteResult.need() : plan.remaining());
         return work;
     }

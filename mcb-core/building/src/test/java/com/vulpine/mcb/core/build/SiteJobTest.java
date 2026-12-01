@@ -128,15 +128,55 @@ class SiteJobTest {
         for (int i = 0; i < r.edits().size(); i++) {
             String was = r.edits().get(i).was();
             if (was != null && was.contains("_log")) lastLog = i;
-            else firstOther = Math.min(firstOther, i);
+            else if (was == null || !was.contains("_leaves")) firstOther = Math.min(firstOther, i); // a leaf that hides a log is the feller's
         }
-        assertTrue(lastLog < firstOther, "every log before any other edit: " + r.edits());
+        assertTrue(lastLog < firstOther, "every log before any cut or fill: " + r.edits());
         // one tree is finished before the other is started
         int a = r.indexOf(new Cell(-1, 68, -1)), b = r.indexOf(new Cell(3, 65, 3));
         boolean aFirst = a < b;
         Cell[] first = aFirst ? new Cell[] {new Cell(-1, 65, -1), new Cell(-1, 68, -1)} : new Cell[] {new Cell(3, 65, 3), new Cell(3, 68, 3)};
         Cell[] second = aFirst ? new Cell[] {new Cell(3, 65, 3), new Cell(3, 68, 3)} : new Cell[] {new Cell(-1, 65, -1), new Cell(-1, 68, -1)};
         assertTrue(r.indexOf(first[1]) < r.indexOf(second[0]), "one tree whole before the next: " + r.edits());
+    }
+
+    /** One body, one tree: each body's logs are one tree's, all of them. */
+    @Test
+    void eachBodyFellsATreeOfItsOwn() {
+        SimWorld w = ground();
+        tree(w, -1, -1);
+        tree(w, 3, 3);
+        Map<Cell, String> by = new LinkedHashMap<>();
+        Map<Cell, String> house = new LinkedHashMap<>();
+        for (int x = 0; x <= 2; x++) for (int z = 0; z <= 2; z++) house.put(new Cell(x, 65, z), "minecraft:oak_planks");
+        SimBuild b = new SimBuild(w, BuildRig.template(house), BuildOptions.defaults().withUntil(BuildOptions.UNTIL_SITE), List.of());
+        b.add("b0", new Cell(-3, 65, -3), KIT);
+        b.add("b1", new Cell(5, 65, 5), KIT);
+        b.start();
+        b.run(job -> {
+            b.rig.claims.ofKind(Felling.TREE, b.job.now()).forEach((k, who) -> by.put(Cell.parse(k.value()), who));
+            return false;
+        }, 3000);
+        assertEquals("until_site", b.job.snapshot().get("stop"), String.valueOf(b.job.snapshot()));
+        assertEquals(Map.of(new Cell(-1, 65, -1), "b0", new Cell(3, 65, 3), "b1"), by);
+        for (int y = 65; y <= 68; y++) assertEquals("minecraft:air", w.state(new Cell(3, y, 3)));
+        assertEquals(0, b.rig.claims.ofKind(Felling.TREE, b.job.now()).size());
+    }
+
+    /** The body that cannot get to a tree leaves it to one that can, log by log through the pool or whole. */
+    @Test
+    void aTreeOneBodyCannotGetToIsAnothers() {
+        SimWorld w = ground();
+        tree(w, 3, 3);
+        w.fill(Box.of(new Cell(-8, 50, -12), new Cell(-6, 64, 16)), "minecraft:air"); // b0 is cut off from the site
+        Map<Cell, String> house = new LinkedHashMap<>();
+        for (int x = 0; x <= 2; x++) for (int z = 0; z <= 2; z++) house.put(new Cell(x, 65, z), "minecraft:oak_planks");
+        SimBuild b = new SimBuild(w, BuildRig.template(house), BuildOptions.defaults().withUntil(BuildOptions.UNTIL_SITE), List.of());
+        b.add("b0", new Cell(-10, 65, 1), KIT);
+        b.add("b1", new Cell(8, 65, 12), KIT);
+        b.start();
+        b.run(3000);
+        assertEquals("until_site", b.job.snapshot().get("stop"), String.valueOf(b.job.snapshot()));
+        for (int y = 65; y <= 68; y++) assertEquals("minecraft:air", w.state(new Cell(3, y, 3)));
     }
 
     @Test
