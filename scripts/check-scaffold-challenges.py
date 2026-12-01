@@ -115,7 +115,7 @@ def run_bot(folder, c, origin, show_markers):
         goal = c.at(origin, c.goal)
         start, t0 = len(bridge.samples), time.monotonic()
         health0, placed0 = body.health(), body.edits_placed
-        body.walk_to(goal, radius=min(c.goal_radius, 0.6))
+        body.walk_to_feet(goal, no_fall_damage=c.no_damage)
         state = body.observe()["body"]
         x, y, z = state["position"]
         reached = (

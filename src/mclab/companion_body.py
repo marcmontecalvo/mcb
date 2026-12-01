@@ -1239,6 +1239,12 @@ class CompanionBody:
         on from there, so this is one walk."""
         return self.walk_to(goal, radius)
 
+    def drop_within_pickup_range(self, position: Collection[float]) -> bool:
+        """Give a nearby drop time to enter inventory before asking for a walk."""
+        x, y, z = self._obs["body"]["position"]
+        dx, dy, dz = position
+        return math.hypot(dx - x, dz - z) <= 0.8 and 0 <= dy - y <= BODY_HEIGHT
+
     def walk_to_drop(self, pos: Pos, radius: float = 0.8) -> bool | None:
         """Pickups must not turn a nearby falling item into a canopy-climbing goal.
         None: the item is still above its ground (falling); try again after a wait."""
@@ -1265,7 +1271,14 @@ class CompanionBody:
 
     def dig_to(self, feet: Pos) -> bool:
         """Stand at ``feet``, digging there if need be (the walk's breaking is always on)."""
-        return self._walk(jobs_client.stand_on(feet))
+        return self.walk_to_feet(feet)
+
+    def walk_to_feet(self, feet: Pos, *, no_fall_damage: bool = False) -> bool:
+        """Reach the exact feet cell, allowing the navigator to build its support."""
+        return self._walk(
+            jobs_client.stand_on(feet),
+            self._walk_policy(no_fall_damage=no_fall_damage),
+        )
 
     def pillar_to(
         self, feet: Pos, item: str, n: int, release: Pos | None = None
@@ -1347,7 +1360,7 @@ class CompanionBody:
         )
         return walked.ok
 
-    def _walk_policy(self) -> dict:
+    def _walk_policy(self, *, no_fall_damage: bool = False) -> dict:
         """The one restriction a walk carries: what the task owns. The navigator takes
         the rest (breaking, placing, pillars, drops by health) from the body and the
         world (docs/BODY_ACTION_OPS.md ``goto``)."""
@@ -1357,6 +1370,7 @@ class CompanionBody:
             costly=costly,
             keep_shut=self._keep_shut(),
             reserve=self.still_needed(),
+            no_fall_damage=no_fall_damage,
         )
 
     def _guarded(self) -> tuple[list[Pos], dict[Pos, float]]:

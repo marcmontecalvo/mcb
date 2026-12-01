@@ -258,6 +258,23 @@ class NavigatorWalkTest {
     }
 
     @Test
+    void aRouteThatEndsInAVineAboveSolidGroundWaitsForTheLanding() {
+        GoToAction[] walk = new GoToAction[1];
+        NavRig rig = finishedInTheAir(walk);
+        rig.block(8, 64, 0, "minecraft:vine[north=true]");
+        rig.body.at(8.53, 64.12, 0.13).onGround(false);
+
+        tickAsTheMotor(rig);
+        assertEquals(Action.Status.RUNNING, walk[0].status(), walk[0].detail());
+        assertEquals(0, centrings(rig), "the vine can hold the body, but centring still requires ground contact");
+
+        rig.body.at(8.56, 64, 0.08).onGround(true);
+        tickAsTheMotor(rig);
+        assertEquals(Action.Status.DONE, walk[0].status(), walk[0].detail());
+        assertEquals(0, centrings(rig));
+    }
+
+    @Test
     void aBodyThatNeverLandsAfterItsRouteEndsIsStuckNotWaitedOnForever() {
         GoToAction[] walk = new GoToAction[1];
         NavRig rig = finishedInTheAir(walk);

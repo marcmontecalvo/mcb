@@ -897,8 +897,14 @@ check(down.status().equals("reached") && down.steps().isEmpty()
                 && descended.steps().get(0).places().size() == RoutePlanner.SCAFFOLD_DROP_CRANE + 10
                 && allScaffold(descended).isEmpty(),
                 "descend emits one 15-block crane+shaft scaffold_drop: " + descended.steps());
-        check(descended.route().stream().anyMatch(n -> n.x() == 2 && n.y() == -9 && n.z() == 0),
-                "descend route climbs down the dropped column to the shaft floor: " + descended.route());
+        // A body may step off the column once the remaining drop is safe.
+        check(descended.route().stream().anyMatch(n -> n.x() == 2 && n.y() <= -6 && n.z() == 0)
+                        && descended.route().getLast().equals(new RoutePlanner.Node(3, -9, 0)),
+                "descend climbs the column to within a safe drop of the goal: " + descended.route());
+        for (int i = 1; i < descended.route().size(); i++) {
+            check(descended.route().get(i - 1).y() - descended.route().get(i).y() <= 3,
+                    "descend takes no damaging drop: " + descended.route());
+        }
 
         // 6. scaffold_drop must not fire when a horizontal neighbour of the overhang drop cell (tx, y+1, tz) is scaffolding
         // (clicking the overhang DOWN face would hang at distance <= 6 instead of falling).

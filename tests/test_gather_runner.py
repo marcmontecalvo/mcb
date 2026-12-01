@@ -644,6 +644,28 @@ def test_station_scans_table_base_when_body_is_on_top_of_worksite():
     assert state.stations["furnace"][1] == 71
 
 
+def test_station_gives_the_stance_search_the_block_it_will_place():
+    from mclab.gather_runner import GatherState, _Exec
+
+    body = FakeGatherBody(K, floor(), {M + "crafting_table": 1})
+    body.precise_stance = False
+    body.placing_state = M + "torch"
+    goto = body.goto_stance
+
+    def place_stance(pos, reach, avoid):
+        assert body.precise_stance
+        assert body.placing_state == M + "crafting_table"
+        return goto(pos, reach, avoid)
+
+    body.goto_stance = place_stance
+    runner = _Exec(body, K, GatherState(), 0)
+    result = runner.place_station(PlaceStation("crafting_table"))
+
+    assert result.ok
+    assert not body.precise_stance
+    assert body.placing_state == M + "torch"
+
+
 def test_station_retains_item_if_known_worksite_has_no_reachable_stance():
     from mclab.gather_runner import GatherState, _Exec
 
@@ -707,6 +729,25 @@ def _collect(body):
     ex = gr._Exec.__new__(gr._Exec)
     ex.body, ex.stalled = body, lambda: False
     ex.collect(None, (2.5, 0.5, 0.5))
+
+
+@pytest.mark.parametrize("picks_up", [True, False])
+def test_collect_waits_once_for_a_drop_already_in_pickup_range(picks_up):
+    body = DropBody(fall=0)
+    body.drops.pop("log")
+    body.drop_within_pickup_range = lambda pos: True
+    wait = body.wait_ticks
+
+    def wait_for_pickup(ticks):
+        wait(ticks)
+        if picks_up:
+            del body.drops["stick"]
+
+    body.wait_ticks = wait_for_pickup
+    _collect(body)
+
+    assert body.waits == 1
+    assert body.picked == ([] if picks_up else ["stick"])
 
 
 def test_collect_does_other_drops_first_then_retries_a_falling_one_after_a_wait():

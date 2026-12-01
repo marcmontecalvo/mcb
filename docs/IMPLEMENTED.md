@@ -9,6 +9,17 @@ records.
 
 ## Lab foundation and qualification
 
+On the lab server running `ba53f56`, all 48 placement checks passed
+(`results/companion/20261201T011934897743Z/summary.json`). The body broke dirt with
+all 36 slots full of dirt. With nine wooden pickaxes in the hotbar and 27 dirt stacks
+behind them, it swapped dirt into slot zero, broke the block and retained all nine
+undamaged pickaxes. The run exercised the live inventory and break operation.
+
+Two arena smoke matches used the same mod. The vault raid ended after four of six
+waves with 22 kills (`results/companion/arena/20261201T012031Z.json`). In the
+Crossroads duel, MCBot2 defeated MCBot in 19.7 s
+(`results/companion/arena/20261201T012306Z.json`).
+
 | Capability | Verified scope | Evidence and limits |
 |---|---|---|
 | Local Minecraft 26.3 bootstrap | G0 passed: generated C1 geometry was checked across 98,441 blocks with zero mismatches; human join and inspection were recorded. | [gates.json](gates.json), [SETUP_STATUS.md](SETUP_STATUS.md). G0 is bootstrap evidence, not body qualification. |

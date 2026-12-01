@@ -6,6 +6,8 @@ import importlib.util
 import sys
 from contextlib import nullcontext
 
+import pytest
+
 from mclab.paths import ROOT
 
 
@@ -21,11 +23,18 @@ def _load_script(name: str):
     return module
 
 
-def test_check_containers_clears_fixture_block_entities_in_finally(
-    monkeypatch, tmp_path
-):
-    """Chests left behind by check-containers break later course_reset calls."""
-    mod = _load_script("check-containers.py")
+@pytest.mark.parametrize(
+    ("script", "reach"),
+    [
+        ("check-containers.py", 6),
+        ("check-placement.py", 9),  # its farthest block: out of reach, nine ahead
+    ],
+)
+def test_check_clears_its_fixture_in_finally(monkeypatch, tmp_path, script, reach):
+    """What a check leaves behind breaks the next one: chests stop course_reset, and
+    check-placement's pillar at (993,80,988) failed the scaffold check (battery
+    qual-fbe3d78, run 20261201T013000737802Z)."""
+    mod = _load_script(script)
     kits: list[dict] = []
     sent: list[str] = []
     closed: list[bool] = []
@@ -51,7 +60,7 @@ def test_check_containers_clears_fixture_block_entities_in_finally(
         raise RuntimeError("simulated mid-check failure")
 
     monkeypatch.setattr(mod, "call", boom)
-    monkeypatch.setattr(sys, "argv", ["check-containers.py"])
+    monkeypatch.setattr(sys, "argv", [script])
 
     try:
         mod.main()
@@ -59,7 +68,8 @@ def test_check_containers_clears_fixture_block_entities_in_finally(
         assert "simulated mid-check failure" in str(error)
 
     assert len(kits) >= 2, f"expected cleanup kit call in finally, saw {kits}"
-    assert "clear" in kits[-1], f"cleanup must clear placed chests, saw {kits[-1]}"
+    assert "clear" in kits[-1], f"cleanup must clear its blocks, saw {kits[-1]}"
+    assert min(kits[-1]["clear"][0], kits[-1]["clear"][2]) >= reach
     assert sent == ["despawn"]
     assert closed == [True]
 

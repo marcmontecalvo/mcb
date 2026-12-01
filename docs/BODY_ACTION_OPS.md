@@ -80,7 +80,10 @@ Drops stay where they fall; collecting them is the walker's job.
 `_failed`: `out_of_reach`, `no_line_of_sight`, `timeout`, `wrong_tool` (the block
 needs a tool the inventory lacks, so it would drop nothing), `nothing_to_break` (air),
 `unbreakable`, `entity_in_way` (a mob or player stayed on every ray to the block for
-about 1 s; the attack is held so it is never struck: take another stance). With no suitable tool the body holds an empty hotbar slot if it has one.
+about 1 s; the attack is held so it is never struck: take another stance). With no suitable tool the body strikes with something that takes no wear
+(`StrikeSlot`): the selected slot when it is empty or holds an item without durability, else the first such
+hotbar slot, else one swapped up from the main inventory into the selected slot; only when all 36 slots hold
+damageable items does it strike with the selected one, and the break still happens.
 
 A fluid that flows into a cell the body just broke (by `break_block` or a step edit) is
 plugged at once with a held block (`leak_plugged` event): cobblestone, then dirt, then

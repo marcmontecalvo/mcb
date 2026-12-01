@@ -53,7 +53,7 @@ final class BreakTask {
         BodyBuild.nearestHit(player, pos); // out_of_reach / no_line_of_sight before touching the inventory
         String tool = request.has("tool") ? request.get("tool").getAsString() : bestTool(player, state);
         if (tool != null) BodyBuild.selectItem(player, tool);
-        else player.getInventory().setSelectedSlot(emptyHotbarSlot(player));
+        else player.getInventory().setSelectedSlot(StrikeSlot.wearFreeSlot(player)); // no tool wears on a hand dig
         var held = player.getItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND);
         // drops_optional: an escape dig by hand (all tools broken) breaks stone for the way out, not the drop.
         boolean dropsOptional = request.has("drops_optional") && request.get("drops_optional").getAsBoolean();
@@ -119,13 +119,6 @@ final class BreakTask {
             }
         }
         return best;
-    }
-
-    /** With no tool, attack with an empty hotbar slot so a block is never struck with an unrelated item. */
-    static int emptyHotbarSlot(ServerPlayer player) {
-        var inventory = player.getInventory();
-        for (int i = 0; i < 9; i++) if (inventory.getItem(i).isEmpty()) return i;
-        return inventory.getSelectedSlot();
     }
 
     List<Integer> posList() { return List.of(pos.getX(), pos.getY(), pos.getZ()); }

@@ -96,11 +96,10 @@ class Course:
     def window(self, start):
         return [s.get("body") or {} for s in self.bridge.samples[start:]]
 
-    def stand(self, dx, up, radius=0.3):
+    def stand(self, dx, up):
         """Walk to the stance dx east of the spawn, ``up`` above it, placing allowed."""
         goal = sc.stance(self.o, dx, up)
-        # The goal is the stance cell itself (a tight radius), not the ground below it.
-        ok = self.body.walk_to(goal, radius=radius)
+        ok = self.body.walk_to_feet(goal)
         pos = self.body.observe()["body"]
         self.record_placed()
         near = (

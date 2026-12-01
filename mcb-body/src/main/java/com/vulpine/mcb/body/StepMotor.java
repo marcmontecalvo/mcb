@@ -292,7 +292,7 @@ final class StepMotor {
         return -1;
     }
     /**
-     * The tool's slot, else an empty hand: with every tool broken the body still digs
+     * The tool's slot, else a slot that takes no wear (StrikeSlot): with every tool broken the body still digs
      * (dirt, leaves, and stone too, slowly and without drops) rather than freezing.
      * The step deadline grows once per hand-dug cell by its vanilla bare-hand time:
      * hardness x 100 ticks when the block needs a tool for drops, else x 30.
@@ -305,7 +305,7 @@ final class StepMotor {
             var s=p.level().getBlockState(pos);
             handTicks+=(int)Math.ceil(Math.max(0,s.getDestroySpeed(p.level(),pos))*(s.requiresCorrectToolForDrops()?100:30));
         }
-        return BreakTask.emptyHotbarSlot(p);
+        return StrikeSlot.wearFreeSlot(p);
     }
     /** Hotbar slot of item, brought up from the main inventory when only held there. */
     private static int exactSlot(ServerPlayer p,String item) {
@@ -474,7 +474,7 @@ final class StepMotor {
                 double py=wrap(Math.toDegrees(Math.atan2(-(c.x-e.x),c.z-e.z))-p.getYRot());
                 double pp=-Math.toDegrees(Math.atan2(c.y-e.y,Math.hypot(c.x-e.x,c.z-e.z)))-p.getXRot();
                 boolean on=Math.abs(py)<2 && Math.abs(pp)<2;
-                return input(tick,0,Math.max(-45,Math.min(45,py)),Math.max(-45,Math.min(45,pp)),false,false,on,false,BreakTask.emptyHotbarSlot(p));
+                return input(tick,0,Math.max(-45,Math.min(45,py)),Math.max(-45,Math.min(45,pp)),false,false,on,false,StrikeSlot.wearFreeSlot(p));
             }
             directReplace=replaceableCover(cell);
             if(!empty(cell) && !directReplace) return stopInput(tick,"native_placement_not_empty");
