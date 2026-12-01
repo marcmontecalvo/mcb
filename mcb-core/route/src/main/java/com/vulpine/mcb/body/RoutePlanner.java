@@ -952,10 +952,12 @@ public final class RoutePlanner {
     // --- dig-aware heuristic: a relaxed cell graph searched backward from the goal ---
     // Without it a buried goal is priced at the walk rate (~4 ticks a block) while breaking stone costs ~150
     // (runs 20261113T174328610209Z, 20261113T171138236559Z: floods of 10000 nodes). The relaxed graph has one
-    // node per cell (10 neighbours: 8 horizontal, up, down), no geometry, and each cell costs what entering it
-    // would at least cost: walk rate if passable, EDIT_STEP + break cost if breakable, unknown space at the unknown
-    // penalty (or at stone price when known solid lies above it); unbreakable solid and lava are walls.
-    // Cheaper than any real route, so h stays a lower bound up to the vertical/diagonal simplifications.
+    // node per cell (8 horizontal neighbours, up, down, a step up, a gap of two), no collision shapes, and each cell
+    // costs what entering it would at least cost: walk rate if passable, EDIT_STEP + break cost if breakable, unknown
+    // space at the unknown penalty (or at stone price when known solid lies above it); unbreakable solid, rock beside
+    // a fluid and lava are walls. A move no edit makes (a rise through air, a dive, a dig into a lake) must not be one
+    // here either: at weight 4 the search then floods everything below it. Edits are priced alone, so shared cuts and
+    // the chain make it an estimate, not a strict lower bound.
     static final int FIELD_BUDGET = 150_000, FIELD_MARGIN_H = 16, FIELD_MARGIN_V = 8, COVER_SCAN = 64;
     private final Map<Long, Integer> fieldEditCount = new HashMap<>();  // dig moves on each stance's field path
     static final double INF = Double.POSITIVE_INFINITY;
@@ -965,6 +967,7 @@ public final class RoutePlanner {
     private final Map<Long, Double> enterCosts = new HashMap<>();
     private int fieldX0, fieldX1, fieldY0, fieldY1, fieldZ0, fieldZ1;
     private double stoneStep = -1, goalBreak = -1;
+    private final Map<Long, int[]> fieldNear = new HashMap<>();  // unsettled cell -> its nearest settled one (empty: none)
     private static final int[][] FIELD_STEPS = {{1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}, {1, 0, 1}, {1, 0, -1},
             {-1, 0, 1}, {-1, 0, -1}, {0, 1, 0}, {0, -1, 0}};
 
@@ -987,18 +990,47 @@ public final class RoutePlanner {
         }
         boolean inside = node.x >= fieldX0 && node.x <= fieldX1 && node.z >= fieldZ0 && node.z <= fieldZ1
                 && ny >= fieldY0 && ny <= fieldY1;
-        // Unsettled inside the box (budget spent): at least the queue minimum. Outside it: the straight line.
-        // ponytail: a cell the relaxed box cannot reach also gets the line (its way may leave the box).
+        // Unsettled inside the box with the budget spent: at least the queue minimum.
         if (inside && !fieldQueue.isEmpty()) return fieldQueue.peek()[0];
-        if (inside) return lineEstimate(node);
-        // Outside: no cheaper than the nearest box cell's value less a walk to it (triangle inequality), else
-        // exits beyond the box looked free and segments ran away from the goal (plan-330: ended 40 blocks off).
-        var clamp = new Node(Math.max(fieldX0, Math.min(fieldX1, node.x)),
-                Math.max(fieldY0, Math.min(fieldY1, ny)), Math.max(fieldZ0, Math.min(fieldZ1, node.z)));
-        int dx = Math.abs(clamp.x - node.x), dz = Math.abs(clamp.z - node.z);
-        double walk = COST_HEURISTIC * (Math.max(dx, dz) + (SQRT2 - 1) * Math.min(dx, dz));
-        return Math.max(lineEstimate(node), field(clamp) - walk);
+        // Outside the box: no cheaper than the nearest box cell's value less a walk to it (triangle inequality),
+        // else exits beyond the box looked free and segments ran away from the goal (plan-330: ended 40 blocks off).
+        if (!inside) {
+            var clamp = new Node(Math.max(fieldX0, Math.min(fieldX1, node.x)),
+                    Math.max(fieldY0, Math.min(fieldY1, ny)), Math.max(fieldZ0, Math.min(fieldZ1, node.z)));
+            return Math.max(lineEstimate(node), field(clamp) - walk(node.x - clamp.x, node.z - clamp.z));
+        }
+        // No way from this cell inside the box (an aquifer, rock the rules keep): the same bound from the nearest
+        // cell that has one. The line alone drew run 20261201T013615057221Z's search to the caves beyond them.
+        var near = fieldNear.computeIfAbsent(k, __ -> nearestSettled(node.x, ny, node.z));
+        if (near.length == 0) return lineEstimate(node);
+        return Math.max(lineEstimate(node), fieldDistance.get(key(near[0], near[1], near[2]))
+                - walk(node.x - near[0], node.z - near[2]) - COST_HEURISTIC * Math.abs(ny - near[1]));
     }
+
+    private static double walk(int dx, int dz) {
+        int ax = Math.abs(dx), az = Math.abs(dz);
+        return COST_HEURISTIC * (Math.max(ax, az) + (SQRT2 - 1) * Math.min(ax, az));
+    }
+
+    /** The cheapest settled cell of the first cube shell around (x, y, z) that has one; empty when none has. */
+    private int[] nearestSettled(int x, int y, int z) {
+        for (int r = 1; r <= FIELD_MARGIN_H; r++) {
+            int[] best = {};
+            double least = INF;
+            for (int dx = -r; dx <= r; dx++) for (int dy = -r; dy <= r; dy++) {
+                int step = Math.abs(dx) == r || Math.abs(dy) == r ? 1 : 2 * r;
+                for (int dz = -r; dz <= r; dz += step) {
+                    Double d = fieldDistance.get(key(x + dx, y + dy, z + dz));
+                    if (d == null || d >= least) continue;
+                    least = d;
+                    best = new int[]{x + dx, y + dy, z + dz};
+                }
+            }
+            if (best.length > 0) return best;
+        }
+        return new int[0];
+    }
+
     private double extraCost(int x, int y, int z) {
         return edits.extraCosts.getOrDefault(key(x, y, z), 0.0);
     }
@@ -1053,40 +1085,112 @@ public final class RoutePlanner {
      * Settles stance s (feet cell) and relaxes every stance c with a move c -> s. The move pays the walk or
      * vertical rate plus, for the cells of s's body (feet, head) that c's body does not already occupy, their
      * break costs and one EDIT_STEP. Digging is cardinal or vertical only, as in planEdit/downward; diagonals
-     * walk. Support is ignored (relaxed), so the field stays below the real price.
+     * walk. A rise is a step up onto something to stand on, a climb, a swim or a placed block: priced as a free jump
+     * through open air, a 16-block shaft cost 50 ticks where the real climb cost thousands, and every search for the
+     * surface flooded the cave below it (run 20261201T013615057221Z, plans 210-238). A level move between two cells
+     * with nothing under them bridges (a placed block); falls need no support.
      */
     private void fieldSettle() {
         var e = fieldQueue.poll();
         int x = (int) e[1], y = (int) e[2], z = (int) e[3];
         long k = key(x, y, z);
         if (fieldDistance.putIfAbsent(k, e[0]) != null) return;
-        int edits = fieldEditCount.getOrDefault(k, 0);
+        int chain = fieldEditCount.getOrDefault(k, 0);
+        double sFeet = enterCost(x, y, z), sHead = enterCost(x, y + 1, z);
+        boolean supported = naturalSupport(x, y, z);
+        // Nobody dives: a cell under water is entered only from water, sideways or rising (swimOut).
+        boolean deep = wet(x, y + 1, z);
         for (var d : FIELD_STEPS) {
             int cx = x + d[0], cy = y + d[1], cz = z + d[2];
             if (cx < fieldX0 || cx > fieldX1 || cz < fieldZ0 || cz > fieldZ1 || cy < fieldY0 || cy > fieldY1) continue;
-            long ck = key(cx, cy, cz);
-            if (fieldDistance.containsKey(ck)) continue;
+            if (fieldDistance.containsKey(key(cx, cy, cz))) continue;
             // Body cells of s that c's body does not cover: rising one, only s's head is new; dropping one, only s's feet.
             // c = s + d: d[1] == 1 means c is above s (the move drops), so c's feet already open s's head.
-            double feet = d[1] == -1 ? 0 : enterCost(x, y, z), head = d[1] == 1 ? 0 : enterCost(x, y + 1, z);
+            double feet = d[1] == -1 ? 0 : sFeet, head = d[1] == 1 ? 0 : sHead;
             if (feet == INF || head == INF) continue;
             boolean dig = feet > 0 || head > 0;
             boolean diagonal = d[0] != 0 && d[2] != 0;
-            if (dig && diagonal) continue;
+            if (diagonal && (dig || !fieldCorner(x, y, z, d))) continue;
+            if (deep && (d[1] == 1 || !wet(cx, cy, cz))) continue;
+            double place = 0;
+            if (d[1] == -1 && !liftable(x, cy, z)) {
+                if (!extra || !edits.allowPillar || !fieldPlaces(x, cy, z)) continue;
+                place = fieldPlace();
+            } else if (d[1] == 0 && !supported && !naturalSupport(cx, cy, cz)) {
+                if (diagonal || !fieldPlaces(x, y - 1, z)) continue;
+                place = fieldPlace();
+            }
+            boolean edit = dig || place > 0;
             // EDIT_CHAIN: the j-th edit counted back from the goal pays j chains (k edits sum to k(k-1)/2 either way),
             // so the field prefers few edits as editCost does.
-            double step = dig ? EDIT_STEP + feet + head + EDIT_CHAIN * edits : 0;
+            double step = edit ? EDIT_STEP + feet + head + place + EDIT_CHAIN * chain : 0;
             step += d[1] == -1 ? JUMP : d[1] == 1 ? (dig ? fallTicks(1) : fallTicks(2) / 2) : COST_HEURISTIC * (diagonal ? SQRT2 : 1);
             boolean enteredUnknown = (d[1] != -1 && baseCell(x, y, z) == null) || (d[1] != 1 && baseCell(x, y + 1, z) == null);
-            if (!dig && unknownPenalty > 1 && enteredUnknown) step += (unknownPenalty - 1) * COST_HEURISTIC;
-            double total = e[0] + step;
-            if (total < fieldTentative.getOrDefault(ck, INF)) {
-                fieldTentative.put(ck, total);
-                fieldEditCount.put(ck, edits + (dig ? 1 : 0));
-                fieldQueue.add(new double[]{total, cx, cy, cz});
+            if (!edit && unknownPenalty > 1 && enteredUnknown) step += (unknownPenalty - 1) * COST_HEURISTIC;
+            fieldRelax(cx, cy, cz, e[0] + step, chain + (edit ? 1 : 0));
+        }
+        if (sFeet == INF || sHead == INF || y - 1 < fieldY0) return;
+        // A gap jump: two cells of nothing to stand on are flown over (one is, by the level moves above).
+        if (supported && sFeet == 0 && sHead == 0 && maxGap >= 2 && sprint) {
+            for (var d : DIRECTIONS) {
+                int cx = x + 3 * d[0], cz = z + 3 * d[1];
+                if (cx < fieldX0 || cx > fieldX1 || cz < fieldZ0 || cz > fieldZ1) continue;
+                if (naturalSupport(x + d[0], y, z + d[1]) || naturalSupport(x + 2 * d[0], y, z + 2 * d[1])) continue;
+                if (!fieldOpen(x + d[0], y, z + d[1]) || !fieldOpen(x + 2 * d[0], y, z + 2 * d[1])) continue;
+                fieldRelax(cx, y, cz, e[0] + 3 * COST_HEURISTIC, chain);
             }
         }
+        // Steps up: c beside and one below s. A dug one cuts what planEdit cuts: s's body and the cell over it, and
+        // the cell the source's jump needs (the source's own head cell + 1 was s's when the stair goes on).
+        if (!supported && !fieldPlaces(x, y - 1, z)) return;
+        double place = supported ? 0 : fieldPlace(), over = enterCost(x, y + 2, z);
+        for (var d : DIRECTIONS) {
+            int cx = x + d[0], cz = z + d[1];
+            if (cx < fieldX0 || cx > fieldX1 || cz < fieldZ0 || cz > fieldZ1) continue;
+            if (fieldDistance.containsKey(key(cx, y - 1, cz))) continue;
+            double jump = enterCost(cx, y + 1, cz);
+            if (jump == INF || deep && !wet(cx, y - 1, cz)) continue;
+            boolean dig = sFeet > 0 || sHead > 0 || jump > 0, edit = dig || place > 0;
+            double step = COST_HEURISTIC;
+            if (edit) {
+                double source = enterCost(cx, y + 2, cz);
+                if (over == INF || source == INF) continue;
+                step = JUMP + EDIT_STEP + place + sFeet + sHead + over + source + EDIT_CHAIN * chain;
+            } else if (unknownPenalty > 1 && (baseCell(x, y, z) == null || baseCell(x, y + 1, z) == null)) {
+                step += (unknownPenalty - 1) * COST_HEURISTIC;
+            }
+            fieldRelax(cx, y - 1, cz, e[0] + step, chain + (edit ? 1 : 0));
+        }
     }
+    /** A diagonal step passes the corner: the columns beside it are open (one is enough where the search says so). */
+    private boolean fieldCorner(int x, int y, int z, int[] d) {
+        boolean one = fieldOpen(x + d[0], y, z), two = fieldOpen(x, y, z + d[2]);
+        return baritoneDiagonal ? one || two : one && two;
+    }
+    private boolean fieldOpen(int x, int y, int z) { return enterCost(x, y, z) == 0 && enterCost(x, y + 1, z) == 0; }
+    private void fieldRelax(int cx, int cy, int cz, double total, int chain) {
+        long ck = key(cx, cy, cz);
+        if (total >= fieldTentative.getOrDefault(ck, INF)) return;
+        fieldTentative.put(ck, total);
+        fieldEditCount.put(ck, chain);
+        fieldQueue.add(new double[]{total, cx, cy, cz});
+    }
+    /** A body at (x, y, z) rises a block without placing: it climbs, swims, stands on a part block, or nothing is known. */
+    private boolean liftable(int x, int y, int z) {
+        var c = baseCell(x, y, z);
+        var above = baseCell(x, y + 1, z);
+        if (c == null || above == null) return unknownPenalty > 0;
+        return climb && (climbable(c) || climbable(above)) || !dry(c) || !dry(above) || !boxes(c).isEmpty() && !fullCube(c);
+    }
+    private boolean wet(int x, int y, int z) {
+        var c = baseCell(x, y, z);
+        return c != null && !dry(c);
+    }
+    /** A block can be put in (x, y, z) to stand on, as far as the policy says: its price is fieldPlace. */
+    private boolean fieldPlaces(int x, int y, int z) {
+        return edits.allowPlace && edits.placeSupply > 0 && edits.placeBudget > 0 && !edits.protectedCells.contains(key(x, y, z));
+    }
+    private double fieldPlace() { return PLACE + (edits.scaffoldSupply == 0 ? SOLID_PLACE : 0); }
     /** Price of opening one body cell: 0 passable, its break cost if breakable, INF for walls and lava. */
     private double enterCost(int x, int y, int z) {
         long k = key(x, y, z);
@@ -1104,8 +1208,21 @@ public final class RoutePlanner {
         if (boxes(c).isEmpty() || !fullCube(c)) return 0;
         if (edits.protectedCells.contains(key(x, y, z))) return INF;
         Double b = edits.breakCosts.get(c.get("block"));
-        return b == null ? INF : b + extraCost(x, y, z);
+        if (b == null || besideFluid(x, y, z)) return INF;
+        return b + extraCost(x, y, z);
     }
+    /** A known fluid that would flow into the cell: no edit cuts it (cutAllowed), so no estimate may dig it either.
+     *  An unknown neighbour is left diggable here: it becomes known on the way. */
+    private boolean besideFluid(int x, int y, int z) {
+        for (var d : CUT_SIDES) {
+            var n = baseCell(x + d[0], y + d[1], z + d[2]);
+            if (n != null && floods(n, d)) return true;
+        }
+        return false;
+    }
+    /** A fluid in this neighbour would flow into the cut. One below never rises into it: the leaf over a one-deep
+     *  pool is cut to wade in under it. */
+    private static boolean floods(Map<String, Object> neighbour, int[] side) { return side[1] != -1 && !dry(neighbour); }
     /** Outside the field: straight-line walk plus the cheapest break for each known breakable solid on the line. */
     private double lineEstimate(Node node) {
         double cheapest = edits.breakCosts.values().stream().mapToDouble(Double::doubleValue).min().orElse(0);
@@ -1939,8 +2056,7 @@ public final class RoutePlanner {
             return false;
         for (var d : CUT_SIDES) {
             var n = cell(p[0] + d[0], p[1] + d[1], p[2] + d[2]);
-            // A fluid never rises into the cut: the leaf over a one-deep pool is cut to wade in under it.
-            if (n == null || (!dry(n) && d[1] != -1)) return false;
+            if (n == null || floods(n, d)) return false;
             // Sand and gravel beside or above are no hazard (owner ruling): the stack above is priced and dug
             // (fallingStack); one beside stays put. Only a stack over the bot's own head is refused (overHead).
         }

@@ -6,6 +6,7 @@ import com.vulpine.mcb.core.build.rules.Zones;
 import com.vulpine.mcb.core.item.ItemIds;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -22,8 +23,11 @@ import java.util.Set;
 final class ScaffoldPlans {
     static final String ITEM = ItemIds.SCAFFOLDING;
 
-    /** {@code bridge}: cells hang off standing scaffolding instead of rising from the ground. */
-    record Plan(String owner, Cell target, List<Cell> cells, boolean bridge) {
+    /**
+     * {@code bridge}: cells hang off standing scaffolding instead of rising from the ground; {@code out}:
+     * the column a shut-in body leaves by ({@link Egress}), its target the cell on top.
+     */
+    record Plan(String owner, Cell target, List<Cell> cells, boolean bridge, boolean out) {
         Plan {
             cells = List.copyOf(cells);
         }
@@ -37,6 +41,11 @@ final class ScaffoldPlans {
      * until something near them is built or taken away.
      */
     private final Set<Cell> towered = new HashSet<>();
+    /** Targets and the bodies that could put nothing up for them: not asked again until the world or the stock changes. */
+    private final Map<Cell, Set<String>> settled = new HashMap<>();
+    private List<Object> settledAt = List.of();
+    /** The columns shut-in bodies left by, and come back by to take them down. */
+    private final Set<Cell> ways = new HashSet<>();
     private long version;
 
     Plan of(String owner) {
@@ -58,18 +67,41 @@ final class ScaffoldPlans {
         return false;
     }
 
+    /** Taking this down shuts in whoever does it from inside. */
+    boolean way(Cell c) {
+        return ways.contains(c);
+    }
+
     /** Some plan is live. */
     boolean any() {
         return !byOwner.isEmpty();
     }
 
-    /** No tower or bridge can serve this target (or one was tried): it is not planned for again. */
-    void settle(Cell target) {
-        towered.add(target);
+    /** {@code self} can put up nothing that serves this target, as things are (another may hold the scaffolding for it). */
+    void settle(Cell target, String self) {
+        settled.computeIfAbsent(target, k -> new HashSet<>()).add(self);
     }
 
-    boolean towered(Cell target) {
-        return towered.contains(target);
+    /** {@code now}: what the answers rest on; when it is not what they rested on, they are forgotten. */
+    void settledAt(List<Object> now) {
+        if (now.equals(settledAt)) return;
+        settledAt = now;
+        settled.clear();
+    }
+
+    /** A tower for this target was finished, or none by {@code self} is possible as things are: it makes no plan for it. */
+    boolean settled(Cell target, String self) {
+        return towered.contains(target) || settled.getOrDefault(target, Set.of()).contains(self);
+    }
+
+    /** Some of the bodies may still put something up for the target. */
+    boolean pending(Cell target, Set<String> bodies) {
+        return !towered.contains(target) && !settled.getOrDefault(target, Set.of()).containsAll(bodies);
+    }
+
+    /** The tower or bridge for this target stands. */
+    void finished(Cell target) {
+        towered.add(target);
     }
 
     /** A block changed: what a tower could not reach near it, another may. Scaffolding itself is no such change. */
@@ -80,6 +112,7 @@ final class ScaffoldPlans {
 
     void add(Plan p) {
         byOwner.put(p.owner(), p);
+        if (p.out()) ways.addAll(p.cells());
         version++;
     }
 
@@ -118,7 +151,7 @@ final class ScaffoldPlans {
     List<BuildTask> tasks(Crew crew, long tick) {
         List<BuildTask> out = new ArrayList<>();
         for (Plan p : List.copyOf(byOwner.values())) {
-            if (!crew.members().containsKey(p.owner()) || crew.board.verdict(p.target()) == Verdict.OK) {
+            if (!crew.members().containsKey(p.owner()) || !p.out() && crew.board.verdict(p.target()) == Verdict.OK) {
                 drop(p.owner());
                 continue;
             }
@@ -134,7 +167,7 @@ final class ScaffoldPlans {
                 break;
             }
             if (next == null) {
-                towered.add(p.target());
+                finished(p.target());
                 crew.deferrals.release(p.target());
                 drop(p.owner());
                 continue;
@@ -144,9 +177,13 @@ final class ScaffoldPlans {
                 crew.deferrals.noStance(p.target(), tick);
                 continue;
             }
-            out.add(new BuildTask(BuildTask.Kind.SCAFFOLD, next, ITEM, ITEM, Map.of(ITEM, 1), Zones.zoneOf(crew.board.template(), p.target()),
-                false, 0, false, false, false, false));
+            out.add(task(crew, p.target(), next));
         }
         return out;
+    }
+
+    static BuildTask task(Crew crew, Cell target, Cell next) {
+        return new BuildTask(BuildTask.Kind.SCAFFOLD, next, ITEM, ITEM, Map.of(ITEM, 1), Zones.zoneOf(crew.board.template(), target),
+            false, 0, false, false, false, false);
     }
 }

@@ -12,12 +12,11 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 /**
- * A cell that uses up two items (a pot and its plant) is only ready for a body that holds both. Loads are
- * split item by item and never change hands, so two bodies can hold one each and wait for ever. The sim
+ * A cell that uses up two items (a pot and its plant) is only ready for a body that holds both. When loads
+ * were split item by item and never changed hands, two bodies held one each and waited for ever. The sim
  * does not pot a plant, so what is checked is the pot itself: it is placed by a body that can pay the cell.
  */
 class CellItemsTogetherTest {
@@ -49,13 +48,11 @@ class CellItemsTogetherTest {
     }
 
     @Test
-    @Disabled("details bench with three bodies: b0 held a pot, b1 its plants, nobody both (ROADMAP: build unit load splitting)")
     void bodiesHoldingThePotAndItsPlantApartStillPlaceIt() {
         assertEquals(2, pots(List.of(Map.of("minecraft:flower_pot", 2), Map.of("minecraft:lily_of_the_valley", 1, "minecraft:blue_orchid", 1)), Map.of(), 1500));
     }
 
     @Test
-    @Disabled("the fair share splits each item on its own, so the pots and the plants end on different bodies")
     void threeBodiesLoadingFromOneChestPlaceBothPots() {
         assertEquals(2, pots(List.of(Map.of(), Map.of(), Map.of()),
             Map.of("minecraft:flower_pot", 2, "minecraft:lily_of_the_valley", 1, "minecraft:blue_orchid", 1), 1500));

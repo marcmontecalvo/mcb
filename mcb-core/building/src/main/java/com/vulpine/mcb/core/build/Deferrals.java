@@ -85,6 +85,13 @@ final class Deferrals {
         if (active.remove(cell) != null) generation++;
     }
 
+    /** Every cell no stance reached is looked at again; false when there is none. */
+    boolean raise() {
+        boolean any = active.values().removeIf(d -> d.reason().equals(NO_STANCE));
+        if (any) generation++;
+        return any;
+    }
+
     /** A block changed: deferrals next to it may work now. */
     void changed(Cell c) {
         boolean dropped = active.values().removeIf(d -> {
@@ -140,6 +147,11 @@ final class Deferrals {
     boolean avoided(Cell cell, Cell stand, long tick) {
         Long until = avoid.get(new Pair(cell, stand));
         return until != null && tick < until;
+    }
+
+    /** The pairings being left alone: a body that had only those to choose from looks again when one is over. */
+    int avoiding() {
+        return avoid.size();
     }
 
     /** Bounds memory: forgets pairings that expired. */

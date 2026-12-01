@@ -104,8 +104,8 @@ class ScaffoldingTest {
         b.run(3); // the chest has been opened
         Crew crew = b.job.crew();
         java.util.List<Cell> tower = java.util.List.of(new Cell(9, 65, 0), new Cell(9, 66, 0));
-        crew.scaffolding.add(new ScaffoldPlans.Plan("b0", new Cell(10, 70, 0), tower, false));
-        Scout.Load load = Scout.planLoad(crew, "b0", new com.vulpine.mcb.core.body.Inventory(Map.of(), 36), b.job.now());
+        crew.scaffolding.add(new ScaffoldPlans.Plan("b0", new Cell(10, 70, 0), tower, false, false));
+        Scout.Load load = ScaffoldMoves.load(crew, "b0", new com.vulpine.mcb.core.body.Inventory(Map.of(), 36), b.job.now());
         assertEquals(Map.of(SCAFFOLDING, 20), load.want());
     }
 
@@ -114,13 +114,13 @@ class ScaffoldingTest {
     void aTowerThatServedNothingIsAskedAboutAgainWhenABlockNearItsTargetChanges() {
         ScaffoldPlans plans = new ScaffoldPlans();
         Cell target = new Cell(0, 70, 0);
-        plans.settle(target);
+        plans.finished(target);
         plans.changed(new Cell(0, 69, 1), SCAFFOLDING + "[bottom=false,distance=0,waterlogged=false]", "minecraft:air");
         plans.changed(new Cell(0, 69, 1), "minecraft:air", SCAFFOLDING);
         plans.changed(new Cell(0, 70, 5), "minecraft:air", STONE);
-        assertTrue(plans.towered(target), "scaffolding going up and down, or a block far off, changes nothing");
+        assertTrue(plans.settled(target, "a"), "scaffolding going up and down, or a block far off, changes nothing");
         plans.changed(new Cell(0, 70, 1), "minecraft:air", STONE);
-        org.junit.jupiter.api.Assertions.assertFalse(plans.towered(target));
+        org.junit.jupiter.api.Assertions.assertFalse(plans.settled(target, "a"));
     }
 
     @Test

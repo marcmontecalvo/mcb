@@ -23,7 +23,7 @@ public final class SimBuild {
 
     public SimBuild(SimWorld world, Template template, BuildOptions options, Collection<Cell> chests) {
         this.sim = new Simulation(world);
-        this.rig = new BuildRig(world, sim.hub());
+        this.rig = new BuildRig(world, sim.hub(), c -> sim.occupant(c).isPresent());
         this.job = rig.job(template, options);
         world.listen(job.changes());
         for (Cell c : chests) rig.ledger.addContainer(c);
