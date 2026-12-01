@@ -69,6 +69,10 @@ Events: `job_phase {phase}`, `job_step_done {step, body, kind}`, `job_missing {i
 - A crafting table placed because the shared one is more than 8 blocks off is taken back after the craft; the
   shared table and furnaces stay. A body far from the shared table counts as having none if it can place or make one
   where it stands. A station finds a spot over several levels; in a shaft a wall block is dug out for it (`Niche`).
+- Tool wear: the plan counts the uses a work takes against the uses held (`Inventory.uses`; a piece whose wear is not
+  known counts as new) and plans the tools it lacks, new copies only, as in the goldens. A tool that wears out under
+  a mining task ends that task at once, with what was mined brought in, and is no failure (`missing_tool` is only for
+  a body that had no tool to begin with): the next plan makes the tool again from what was mined, at a table.
 - The walk of a miner that digs on is motion (`Action.advances`), however long it takes.
 - A body with no way to any block it sees remembers that at that place (`Rejected`) and asks again when it
   has moved 4 blocks or after 600 ticks, not each second. `help_coming`: a maker whose helper brings the rest waits, declared.

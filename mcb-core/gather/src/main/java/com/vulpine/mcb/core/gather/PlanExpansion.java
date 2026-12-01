@@ -42,6 +42,9 @@ final class PlanExpansion {
         this.have = new HashMap<>(model.inventory.counts());
         this.alternatives = new HashMap<>(groups);
         make.forEach((item, count) -> need.merge(item, count, Math::max));
+        // A required tool count is NEW copies: the copies held are already counted in their uses left, and
+        // must not also be taken against it, whichever way the tool's cycle with its own material is cut.
+        make.keySet().stream().filter(item -> !this.targets.contains(item)).forEach(item -> have.put(item, 0));
     }
 
     void expand() {
