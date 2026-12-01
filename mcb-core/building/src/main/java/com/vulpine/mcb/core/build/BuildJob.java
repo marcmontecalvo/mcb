@@ -290,7 +290,7 @@ public final class BuildJob implements Job {
         if (now == Phase.DONE) end(JobStatus.DONE, "done");
         else if (stalledOut && workers.isEmpty()) end(JobStatus.FAILED, "stalled");
         else if (idleTicks >= BLOCKED_TICKS && crew.deferrals.onlyNoStance(tick) && !crew.occupiedTarget(tick)
-            && !crew.towersPending(crew.deferrals.active(tick), tick)
+            && !crew.towerToCome(tick)
             && workers.values().stream().noneMatch(w -> w.backingOff(tick)) && !raiseAgain()) {
             end(JobStatus.FAILED, "blocked");
         }

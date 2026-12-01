@@ -196,6 +196,7 @@ final class Crew {
         Set<Cell> deferred = deferrals.active(tick);
         long generation = deferrals.generation();
         Map<String, Integer> stock = stock();
+        scaffolding.settledAt(List.of(board.version(), stock.getOrDefault(ScaffoldPlans.ITEM, 0)));
         if (work != null && workVersion == board.version() && workGeneration == deferrals.generation()
             && workPhase == phase && workStock.equals(stock) && workPlans == scaffolding.version()
             && workTrees == felling.version()) {
@@ -257,9 +258,15 @@ final class Crew {
         if (scaffolding.any()) return true;
         // a scaffold no stance reaches gets no tower (it would need one to come down again): it holds nothing up
         for (Cell c : deferred) {
-            if (deferrals.stanceless(c, tick) && !scaffolding.towered(c) && !board.scaffolds().containsKey(c)) return true;
+            if (deferrals.stanceless(c, tick) && scaffolding.pending(c, members.keySet()) && !board.scaffolds().containsKey(c)) return true;
         }
         return false;
+    }
+
+    /** As {@link #towersPending}, of the cells a body would plan for now: what their layer waits for does not count. */
+    boolean towerToCome(long tick) {
+        return scaffolding.any() || phase != Phase.SITE && towersPending(deferrals.active(tick), tick)
+            && stanceless(tick).stream().anyMatch(t -> scaffolding.pending(t.cell(), members.keySet()));
     }
 
     /**

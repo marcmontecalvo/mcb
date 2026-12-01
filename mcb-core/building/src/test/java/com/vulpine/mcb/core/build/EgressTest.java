@@ -102,4 +102,38 @@ class EgressTest {
         Cell feet = b.sim.bodies().getFirst().feet();
         assertTrue(new Egress(b.job.crew()).out(feet), "ended at " + feet);
     }
+
+    /** A plan it cannot carry out from where it is shut in is not kept from the others. */
+    @Test
+    void aShutInBodyLetsGoOfAPlanItCannotCarryOut() {
+        Map<Cell, String> cells = walls(6);
+        SimWorld w = built(cells);
+        Cell target = new Cell(12, 72, 3);
+        cells.put(target, STONE);
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(3, 65, 3), Map.of(STONE, 1));
+        b.start();
+        Crew crew = b.job.crew();
+        List<Cell> tower = List.of(new Cell(11, 65, 3), new Cell(11, 66, 3), new Cell(11, 67, 3));
+        assertTrue(Scaffolder.register(crew, new ScaffoldPlans.Plan("b0", target, tower, false, false), 0));
+        b.run(5);
+        assertEquals(null, crew.scaffolding.of("b0"));
+        assertTrue(crew.claims().claim(com.vulpine.mcb.core.job.ClaimKey.cell(tower.getFirst()), "b1", b.job.now()));
+    }
+
+    @Test
+    void aTargetNothingCouldBePutUpForIsAskedAboutAgainWhenSomethingChanged() {
+        ScaffoldPlans plans = new ScaffoldPlans();
+        Cell target = new Cell(0, 70, 0);
+        plans.settledAt(List.of(1L, 0));
+        plans.settle(target, "a");
+        plans.settledAt(List.of(1L, 0));
+        assertTrue(plans.settled(target, "a"), "nothing changed: the answer would be the same");
+        assertFalse(plans.settled(target, "b"), "another may hold the scaffolding for it");
+        assertTrue(plans.pending(target, java.util.Set.of("a", "b")));
+        plans.settle(target, "b");
+        assertFalse(plans.pending(target, java.util.Set.of("a", "b")));
+        plans.settledAt(List.of(1L, 12));
+        assertFalse(plans.settled(target, "a"), "scaffolding has come in");
+    }
 }

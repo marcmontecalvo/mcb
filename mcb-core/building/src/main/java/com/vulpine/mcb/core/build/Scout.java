@@ -98,6 +98,7 @@ final class Scout {
         int part = Math.max(MIN_PART, (open.size() + members - 1) / members);
         int searches = 0;
         Search look = new Search(crew, egress, self, feet, part, tick);
+        if (look.marooned && leavePlan(work, look)) return new Planned();
         if (!look.marooned && !crew.supplies.waitsForChest(self, tick)) {
             Load stock = planLoad(crew, self, inv, tick);
             if (stock != null && crew.supplies.canAsk(self, stock.want())) return stock;
@@ -138,7 +139,7 @@ final class Scout {
         }
         Move entry = enter(look, inv);
         if (entry != null) return entry;
-        Move tower = scaffold(crew, self, feet, inv, tick);
+        Move tower = scaffold(look, inv);
         if (tower != null) return tower;
         give = crew.supplies.gift(body, assignment, true);
         if (!give.isEmpty()) return new Store(give);
@@ -241,6 +242,12 @@ final class Scout {
             marooned = crew.phase() != Phase.SITE && !egress.out(feet);
         }
 
+        /** Some stand it can walk to, or may be able to, reaches the task. */
+        boolean reaches(BuildTask t) {
+            WorkReach.Spots found = crew.reach().spots(feet, List.of(t), Set.of());
+            return !found.complete() || found.spots().stream().anyMatch(s -> !s.covers().isEmpty());
+        }
+
         /** The body can leave the stand again (or is already somewhere it cannot leave, and may as well work there). */
         boolean leaves(Cell stand) {
             return marooned || crew.phase() == Phase.SITE || egress.out(stand);
@@ -335,6 +342,20 @@ final class Scout {
         return new Planned();
     }
 
+    /**
+     * A marooned body holds a plan whose next cell it cannot reach: it lets go of it, so that a body which can
+     * (or this one, once it is out) makes the plan anew. Held, it kept every other body from the cells it serves.
+     */
+    private static boolean leavePlan(Crew.Work work, Search look) {
+        Crew crew = look.crew;
+        ScaffoldPlans.Plan own = crew.scaffolding.of(look.self);
+        if (own == null || own.out()) return false;
+        if (work.pool().tasks().stream().filter(t -> own.cells().contains(t.cell())).allMatch(look::reaches)) return false;
+        crew.scaffolding.drop(look.self);
+        for (Cell c : own.cells()) crew.claims().release(ClaimKey.cell(c), look.self);
+        return true;
+    }
+
     /** The marooned body puts up the scaffolding it can leave from the top of; false when it cannot (or already does). */
     static boolean climbOut(Crew crew, String self, Cell feet, Inventory inv, long tick) {
         ScaffoldPlans.Plan now = crew.scaffolding.of(self);
@@ -385,13 +406,18 @@ final class Scout {
      * {@code _tower}, which also ran only when every other action was gone), so a body never builds
      * scaffolding for a cell that the next floor would have made reachable anyway.
      */
-    static Move scaffold(Crew crew, String self, Cell feet, Inventory inv, long tick) {
+    private static Move scaffold(Search look, Inventory inv) {
+        Crew crew = look.crew;
+        String self = look.self;
+        Cell feet = look.feet;
+        long tick = look.tick;
         if (crew.phase() == Phase.SITE || crew.scaffolding.of(self) != null) return null;
         List<BuildTask> lost = crew.stanceless(tick);
         lost.sort(Comparator.comparingDouble((BuildTask t) -> flat(feet, t.cell())).thenComparing(BuildTask::cell));
         for (BuildTask t : lost) {
-            if (crew.scaffolding.served(t.cell()) || crew.scaffolding.towered(t.cell())) continue;
-            if (Scaffolder.plan(crew, self, t, inv, tick)) return new Planned();
+            if (crew.scaffolding.served(t.cell()) || crew.scaffolding.settled(t.cell(), self)) continue;
+            // a body shut in puts up only what it can begin from in there
+            if (Scaffolder.plan(crew, self, t, inv, c -> !look.marooned || look.reaches(ScaffoldPlans.task(crew, t.cell(), c)), tick)) return new Planned();
         }
         return null;
     }

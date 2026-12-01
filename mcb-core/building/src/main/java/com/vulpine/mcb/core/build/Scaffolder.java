@@ -16,6 +16,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * Works out the scaffolding for a task no standing spot reaches (Python's {@code _tower}): a bridge off
@@ -33,16 +34,19 @@ final class Scaffolder {
 
     private Scaffolder() {}
 
-    /** True when a plan for {@code target} was registered for {@code self} (its cells claimed). */
-    static boolean plan(Crew crew, String self, BuildTask target, Inventory inv, long tick) {
+    /**
+     * True when a plan for {@code target} was registered for {@code self} (its cells claimed); {@code mine} says
+     * whether the body could begin with that cell from where it is.
+     */
+    static boolean plan(Crew crew, String self, BuildTask target, Inventory inv, Predicate<Cell> mine, long tick) {
         Cell pos = target.cell();
         List<Cell> nodes = nodes(crew, target);
         List<Cell> bridge = bridge(crew, pos, nodes);
         List<Cell> tower = bridge.size() == 1 ? List.of() : tower(crew, target, nodes);
         boolean useBridge = !bridge.isEmpty() && (tower.isEmpty() || bridge.size() <= tower.size());
         List<Cell> cells = useBridge ? bridge : tower;
-        if (cells.isEmpty() || !obtainable(crew, inv, cells.size())) {
-            crew.scaffolding.settle(pos); // nothing to put up or nothing to put it up with: ask again only after a change
+        if (cells.isEmpty() || !obtainable(crew, inv, cells.size()) || !mine.test(cells.getFirst())) {
+            crew.scaffolding.settle(pos, self); // nothing to put up or nothing to put it up with: ask again only after a change
             return false;
         }
         return register(crew, new ScaffoldPlans.Plan(self, pos, cells, useBridge, false), tick);
