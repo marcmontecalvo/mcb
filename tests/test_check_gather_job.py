@@ -262,6 +262,7 @@ class FakeBridge:
 
     def __init__(self):
         self.records = []
+        self.events = []  # the server events the bridge has read
         self.settled = False
 
     def state(self):
@@ -515,6 +516,43 @@ def test_the_blind_case_sends_its_vision(monkeypatch):
     assert "vision=9 nearest_ore=10" in detail
 
 
+def dropped(**items):
+    """A ``drop_done`` server event: what the body threw, by item."""
+    return {
+        "type": "drop_done",
+        "data": {"dropped": {M + k: n for k, n in items.items()}},
+    }
+
+
+M = "minecraft:"
+
+
+def test_thrown_sums_what_the_drop_events_recorded():
+    events = [
+        dropped(dirt=8),
+        {"type": "block_broken", "data": {"position": [1, 2, 3]}},
+        dropped(dirt=4, gravel=2),
+        {"type": "drop_failed", "data": {"reason": "no_space"}},
+        dropped(dirt=5),
+    ]
+    assert gj.thrown(events) == {M + "dirt": 17, M + "gravel": 2}
+
+
+def test_thrown_is_empty_when_nothing_was_thrown():
+    assert gj.thrown([{"type": "block_broken", "data": {}}]) == {}
+    assert gj.thrown([]) == {}
+
+
+def test_thrown_reads_a_recorded_event_as_the_log_holds_it():
+    """The recording wraps the server event as ``payload`` of a ``server_event``."""
+    log = [
+        {"type": "server_event", "payload": dropped(dirt=3)},
+        {"type": "server_event", "payload": dropped(dirt=4)},
+        {"type": "observation", "payload": {}},
+    ]
+    assert gj.thrown_in_log(log) == {M + "dirt": 7}
+
+
 def test_the_full_inventory_case_walls_in_and_restores(monkeypatch):
     server = FakeServer(monkeypatch)
     undo = [{"state": "minecraft:air", "offset": [0, 2, 0]}]
@@ -522,9 +560,41 @@ def test_the_full_inventory_case_walls_in_and_restores(monkeypatch):
     body = FakeBody({"minecraft:cobblestone": 16, "minecraft:dirt": 2170})
     ok, detail, _ = case("full_inventory", body)
     assert ok, detail
-    assert "dirt 2176 -> 2170" in detail
     assert server.started[0][3]["starter_tools"] is False
     assert server.kits[-1]["place"] == undo
+
+
+def test_the_full_inventory_case_reports_the_throws_not_the_count_difference(
+    monkeypatch,
+):
+    """A block thrown and dug again nets to zero in the counts: the throws show in
+    the recorded drop events only."""
+    server = FakeServer(monkeypatch)
+    monkeypatch.setattr(gj, "lay", lambda _b, _s, _place: [])
+    bridge = FakeBridge()
+    bridge.events.append(dropped(dirt=99))  # an earlier case's: not this one's
+
+    def run(*_a, **_k):
+        bridge.events += [dropped(dirt=8), dropped(dirt=9)]
+        return {"id": "g", "status": "DONE", "state": {"stop": "done"}}, [], 400
+
+    monkeypatch.setattr(gj, "run_job", run)
+    body = FakeBody({"minecraft:cobblestone": 16, "minecraft:dirt": 2176})
+    ok, detail, evidence = case("full_inventory", body, bridge)
+    assert ok, detail
+    assert "thrown dirt 17" in detail
+    assert "2176 ->" not in detail
+    assert evidence["thrown"] == {M + "dirt": 17}
+    del server
+
+
+def test_the_full_inventory_case_says_when_it_threw_nothing(monkeypatch):
+    FakeServer(monkeypatch)
+    monkeypatch.setattr(gj, "lay", lambda _b, _s, _place: [])
+    body = FakeBody({"minecraft:cobblestone": 16, "minecraft:dirt": 2176})
+    ok, detail, _ = case("full_inventory", body)
+    assert ok, detail
+    assert "thrown nothing" in detail
 
 
 def test_the_drop_case_counts_both_ways(monkeypatch):

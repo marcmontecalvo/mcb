@@ -165,6 +165,32 @@ def dropped_near(nearby, item):
     return sum(e.get("count", 0) for e in nearby if e.get("item") in (bare, M + bare))
 
 
+def thrown(events):
+    """{item: count} the body threw, from the server's ``drop_done`` events.
+
+    Not from inventory counts: a block thrown and dug again nets to zero there."""
+    total = {}
+    for e in events:
+        if e.get("type") == "drop_done":
+            for item, n in (e.get("data") or {}).get("dropped", {}).items():
+                total[item] = total.get(item, 0) + n
+    return total
+
+
+def thrown_in_log(records):
+    """``thrown`` for event-log records (mclab.event_log), whose server events are
+    the payloads of ``server_event`` records."""
+    return thrown(r["payload"] for r in records if r.get("type") == "server_event")
+
+
+def thrown_text(total):
+    if not total:
+        return "thrown nothing"
+    return "thrown " + " ".join(
+        f"{item.removeprefix(M)} {n}" for item, n in sorted(total.items())
+    )
+
+
 def judge_drop(inv_before, inv_after, near_before, near_after, n):
     ok = inv_before - inv_after == n and near_after - near_before == n
     return (
@@ -369,6 +395,7 @@ def run_case(name, bridge, body, memory, folder, args, started):
             started.append(name)
         for x in extras:
             x.bridge.record("job_started", {"job": f"gather-job:{name}"})
+        seen = len(bridge.events)
         last, events, ticks = run_job(
             bridges, name, job_id, body_ids, folder, timeout, chest, vision=vision
         )
@@ -388,7 +415,8 @@ def run_case(name, bridge, body, memory, folder, args, started):
         if extras:
             detail += f" shares={shares(found, 'oak_log')}"
         if name == "full_inventory":
-            detail += f" dirt 2176 -> {held(found, 'dirt')}"
+            evidence["thrown"] = thrown(bridge.events[seen:])
+            detail += " " + thrown_text(evidence["thrown"])
         evidence.update(snapshot=last, events=events, ticks=ticks, inventories=found)
         return ok, detail, evidence
     finally:
