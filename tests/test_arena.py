@@ -889,8 +889,12 @@ def test_protocol_7_adds_the_lobby_view():
 def test_a_wave_may_hold_more_mobs_at_once_than_its_arena_does():
     # protocol 9: a wave's mob_cap (1..MAX_MOB_CAP) overrides the arena's capacity
     assert arena.PROTOCOL == 9 and arena.MAX_MOB_CAP == 128
-    arena.check_waves([{"mobs": {"minecraft:zombie": 64, "minecraft:husk": 36},
-                        "mob_cap": 100}, {"mobs": {"minecraft:zombie": 1}}])  # fmt: skip
+    arena.check_waves(
+        [
+            {"mobs": {"minecraft:zombie": 64, "minecraft:husk": 36}, "mob_cap": 100},
+            {"mobs": {"minecraft:zombie": 1}},
+        ]
+    )
 
 
 def test_protocol_8_adds_the_lobby_views_strip_and_action_bar():

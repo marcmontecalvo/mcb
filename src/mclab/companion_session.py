@@ -138,8 +138,9 @@ ARENA_WALK_S = 4.0  # a hunt's walk ends by then: the next look heals or fights 
 ARENA_WAIT_TICKS = 20  # between an arena's waves: look again after this
 # A bot under an order, or in a squad whose plan is urgent (companion_squad.Plan:
 # enemy players, a peel, a hurt teammate), looks again this often (3 s) at most: the
-# squad's call moves on a health drop or a kill (a kill ends the fight by itself), and an order
-# is read between fights, never mid-fight. Not shorter: every look ends the fight op,
+# squad's call moves on a health drop or a kill (a kill ends the fight by itself),
+# and an order is read between fights, never mid-fight. Not shorter: every look ends
+# the fight op,
 # drops a drawn bow and costs ticks. At 30, a squad's bots fought 14% less of a raid
 # and loosed 18% fewer arrows a tick than bots at FIGHT_TICKS (series
 # 20261129T010704Z against 20261129T005754Z: 3.67 waves against 4.33).

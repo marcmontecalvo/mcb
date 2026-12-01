@@ -11,6 +11,7 @@
 - **Evidence & logs:** `results/companion/<run>/` (`digest.json`, `summary.json`, `progress.json`, `walkthrough.md`, `checkpoints/`). Compare runs with `mclab runs [KEY]`. `events.sqlite3` grows to gigabytes — query with `python -m mclab.event_log` or `scripts/analysis/*`, never read whole.
 - **Long runs:** Run in the background and wait for exit notifications (no sleep/poll loops). Never stop a progressing run (check `progress.json` `updated_at` and the 5s stall rule).
 - **Worktrees:** Do A/B work under `D:/mcb-wt/<name>`. Never `git stash` in `D:\mcb` (other sessions keep uncommitted work there). Tests write launch records to tmp (`tests/conftest.py`), not `results/launches`.
+- **Killing processes:** by pid you started, never by name. `taskkill /IM java.exe` on Nov 30 took down the lab and arena servers and other agents' builds.
 - **Doc precedence:** `docs/NAVIGATION_DIRECTION_2026-10-28.md` overrides older docs where they conflict. Update `docs/ROADMAP.md`, `docs/IMPLEMENTED.md`, and `docs/DECISIONS.md` / `docs/DECISION_MATRIX.md` when finishing items. Do not edit `Minecraft_AI_Technical_Handoff.md`.
 
 ## On-Demand Docs (Read Before Deep Work)
