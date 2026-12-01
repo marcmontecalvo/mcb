@@ -22,8 +22,10 @@ shorter than --min-seconds. Evidence (wall time):
            declaration), only when that body collects from a furnace (furnace_done with
            `collected`) by end + 40 ticks, or declares the same wait again and keeps that one
   share_done : a team job's word (job_wait, no end) that the body it names holds its share and
-           has nothing to take over: until that body's first later walk, plan, break, place,
-           craft or job_wait, or the job's job_ended
+           has nothing to take over while another is at work: only if a job_joined names another
+           body; until that body's first later walk, plan, break, place, craft or job_wait, or the
+           job's job_ended, or until every other joined body has declared its own share_done or
+           is gone (job_body_gone)
 A body counts as having active work when its own client asked for some (any request
 but spawn/despawn/stop/heartbeat/kit), a course started, or a job_joined names it (a
 team job another body's client started; read by data.body, in any body's log).
@@ -160,6 +162,7 @@ def load(path: Path) -> dict:
     # (launch, body named, tick, reason, end) -> first wall seen: every bridge records a job event
     job_waits: dict = {}
     jobs_ended: dict = {}  # (launch, tick) -> first wall seen
+    gone: dict = {}  # (launch, body) -> first wall a job lost the body
     # (launch, body named): a job_joined names the body the server added to a job, whichever
     # body's client started it and whichever body's log records it
     joined: set = set()
@@ -321,6 +324,9 @@ def load(path: Path) -> dict:
             job_waits[key] = min(w, job_waits.get(key, w))
         if k == "job_joined" and d.get("body") is not None:
             joined.add((p.get("launch_id"), d["body"]))
+        if k == "job_body_gone" and d.get("body") is not None:
+            key = (p.get("launch_id"), d["body"])
+            gone[key] = min(w, gone.get(key, w))
         if k == "job_ended" and isinstance(tick, (int, float)):
             key = (p.get("launch_id"), tick)
             jobs_ended[key] = min(w, jobs_ended.get(key, w))
@@ -404,7 +410,9 @@ def load(path: Path) -> dict:
             (tick, w) for (launch, tick), w in jobs_ended.items() if ours(launch)
         )
         b["actions"] += furnace_waits(b, [x for x in own if x[3] is not None])
-        b["actions"] += share_waits(b, own, ended)
+        b["actions"] += share_waits(
+            b, own, ended, others_done(body_id, ours, job_waits, joined, gone)
+        )
     return bodies
 
 
@@ -437,14 +445,38 @@ def furnace_waits(b, waits):
     return out
 
 
-def share_waits(b, waits, ended):
+def others_done(body_id, ours, job_waits, joined, gone):
+    """(bodies, wall by which all are done) of the job's other bodies, for ``share_waits``.
+
+    A body is done when it declares its own ``share_done`` or the job loses it. The wall is
+    None while any of them has not done so (the last one's, otherwise).
+    """
+    others = {body for launch, body in joined if body != body_id and ours(launch)}
+    done = []
+    for other in others:
+        walls = [
+            w
+            for (launch, body, _, reason, end), w in job_waits.items()
+            if body == other and reason == SHARE_DONE and end is None and ours(launch)
+        ] + [w for (launch, body), w in gone.items() if body == other and ours(launch)]
+        done.append(min(walls, default=None))
+    return others, (None if None in done else max(done, default=None))
+
+
+def share_waits(b, waits, ended, others):
     """(wall from, wall to, kind) of the body's ``share_done`` declarations.
 
     ``waits``: the body's job_wait declarations as (tick, wall, reason, end), in tick order;
     ``ended``: its launch's job_ended as (tick, wall). One covers its declaration until the
     body's first later sign of work (a walk, plan, break, place or craft of its own, or its
     next declaration) or the job's end, whichever comes first; with neither, to its last sample.
+    The word is true only while another body of the job is still at work: with no other body
+    recorded it excuses nothing, and it ends when ``others`` (their bodies, the wall by
+    which every one is done or None) are all done.
     """
+    bodies, all_done = others
+    if not bodies:
+        return []
     signs = [
         (tick, w)
         for w, tick, k, _ in b["events"]
@@ -457,6 +489,8 @@ def share_waits(b, waits, ended):
             continue
         later = [x for t, x in signs if t > tick] + [x for t, x in ended if t >= tick]
         until = min(later, default=w if last is None else last)
+        if all_done is not None:
+            until = min(until, all_done)
         out.append((w, max(w, until), SHARE_DONE))
     return out
 

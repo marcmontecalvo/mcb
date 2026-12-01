@@ -595,6 +595,13 @@ def test_a_collect_too_late_or_no_collect_leaves_the_wait_flagged(tmp_path):
     assert [w["kind"] for w in peek] == ["VIOLATION"]
 
 
+def test_a_furnace_wait_excuses_nothing_past_its_declared_end(tmp_path):
+    # declared to tick 100 and collected at 110: the rest of the 19 s standing is not excused
+    r = run(tmp_path, _furnace_wait(_job_wait(10, 100), _collect(110)))
+    assert [w["kind"] for w in r] == ["VIOLATION"]
+    assert r[0]["unjustified_s"] > 12
+
+
 def test_another_bodys_wait_does_not_excuse_this_one(tmp_path):
     r = run(tmp_path, _furnace_wait(_job_wait(10, 350, body="other"), _collect(360)))
     assert [w["kind"] for w in r] == ["VIOLATION"]
@@ -626,8 +633,18 @@ def _standing(*events):
     )
 
 
+def _team(*bodies):
+    # the server's job_joined, one per body of the job; the declared wait is only
+    # true while another of these bodies has not finished its own share
+    return [ev("job_joined", 5, {"body": body, "job_id": "g"}) for body in bodies]
+
+
+def _standing_in_team(*events, team=("b", "other")):
+    return _standing(*_team(*team), *events)
+
+
 def test_a_body_whose_share_is_done_may_stand_until_the_job_ends(tmp_path):
-    r = run(tmp_path, _standing(_share_done(10), ev("job_ended", 379)))
+    r = run(tmp_path, _standing_in_team(_share_done(10), ev("job_ended", 379)))
     assert [w["kind"] for w in r] == ["EXEMPT"], r
     assert r[0]["evidence"] == {"share_done": 1}
     assert r[0]["wall_s"] > 18
@@ -636,7 +653,7 @@ def test_a_body_whose_share_is_done_may_stand_until_the_job_ends(tmp_path):
 def test_share_done_recorded_in_another_bodys_stream_counts_for_the_body_it_names(
     tmp_path,
 ):
-    r = run(tmp_path, _standing(_share_done(10, recorded_by="first")))
+    r = run(tmp_path, _standing_in_team(_share_done(10, recorded_by="first")))
     assert [w["kind"] for w in r] == ["EXEMPT"], r
 
 
@@ -656,7 +673,7 @@ def test_the_bodys_next_work_ends_the_share_done_excuse(tmp_path):
         [_job_wait(100, 120, reason="candidate_claimed")],
         [{**ev("job_ended", 100), "body_id": "first"}],
     ):
-        r = run(tmp_path, _standing(_share_done(10), *work))
+        r = run(tmp_path, _standing_in_team(_share_done(10), *work))
         assert [w["kind"] for w in r] == ["VIOLATION"], work
         assert r[0]["unjustified_s"] > 12, work
 
@@ -664,18 +681,51 @@ def test_the_bodys_next_work_ends_the_share_done_excuse(tmp_path):
 def test_work_of_another_body_does_not_end_the_share_done_excuse(tmp_path):
     other = ev("plan_accepted", 100)
     other["body_id"] = "other"
-    r = run(tmp_path, _standing(_share_done(10), other))
+    r = run(tmp_path, _standing_in_team(_share_done(10), other))
     assert [w["kind"] for w in r] == ["EXEMPT"], r
 
 
 def test_another_bodys_share_done_does_not_excuse_this_one(tmp_path):
-    r = run(tmp_path, _standing(_share_done(10, body="other")))
+    r = run(tmp_path, _standing_in_team(_share_done(10, body="other")))
     assert [w["kind"] for w in r] == ["VIOLATION"]
 
 
 def test_a_wait_without_an_end_for_another_reason_excuses_nothing(tmp_path):
-    r = run(tmp_path, _standing(_share_done(10, reason="candidate_claimed")))
+    r = run(tmp_path, _standing_in_team(_share_done(10, reason="candidate_claimed")))
     assert [w["kind"] for w in r] == ["VIOLATION"]
+
+
+def test_share_done_without_another_body_in_the_job_is_flagged(tmp_path):
+    # nobody is recorded as still at work: the declared wait has nothing behind it
+    for team in ((), ("b",)):
+        r = run(tmp_path, _standing_in_team(_share_done(10), team=team))
+        assert [w["kind"] for w in r] == ["VIOLATION"], team
+        assert r[0]["unjustified_s"] > 18, team
+
+
+def test_share_done_ends_when_every_other_body_has_finished_too(tmp_path):
+    # the other body declares its own share done at tick 100: from there nobody is
+    # still at work, so the wait is no longer true, however long the log goes on
+    other = _share_done(100, body="other")
+    r = run(tmp_path, _standing_in_team(_share_done(10), other))
+    assert [w["kind"] for w in r] == ["VIOLATION"]
+    assert r[0]["unjustified_s"] > 12
+
+
+def test_share_done_ends_when_the_other_body_is_gone_from_the_job(tmp_path):
+    gone = ev("job_body_gone", 100, {"body": "other", "job_id": "g"})
+    r = run(tmp_path, _standing_in_team(_share_done(10), gone))
+    assert [w["kind"] for w in r] == ["VIOLATION"]
+    assert r[0]["unjustified_s"] > 12
+
+
+def test_share_done_holds_while_one_of_three_bodies_is_still_at_work(tmp_path):
+    other = _share_done(100, body="other")
+    r = run(
+        tmp_path,
+        _standing_in_team(_share_done(10), other, team=("b", "other", "third")),
+    )
+    assert [w["kind"] for w in r] == ["EXEMPT"], r
 
 
 def _joined(tick, body="b"):
