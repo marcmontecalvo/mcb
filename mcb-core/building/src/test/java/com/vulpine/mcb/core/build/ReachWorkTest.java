@@ -6,11 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.vulpine.mcb.core.build.testing.SimReach;
 import com.vulpine.mcb.core.reach.ReachFixtures;
 import com.vulpine.mcb.core.reach.ShapeTable;
-import com.vulpine.mcb.core.sim.ReachRules;
-import com.vulpine.mcb.core.sim.SimCosts;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.MemoryWorld;
@@ -21,22 +18,17 @@ import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
-/**
- * The production {@link WorkReach} over the reach unit, on small in-memory worlds, next to the
- * simulator's {@link SimReach} where both can answer.
- */
+/** The production {@link WorkReach} over the reach unit, on small in-memory worlds. */
 class ReachWorkTest {
     static final String STONE = "minecraft:stone";
     static final Cell FEET = new Cell(1, 65, 0);
 
     final MemoryWorld world = new MemoryWorld();
     final ReachWork work;
-    final SimReach sim;
 
     ReachWorkTest() {
         world.fill(Box.of(new Cell(-12, 64, -12), new Cell(16, 64, 16)), STONE);
         work = new ReachWork(world, ShapeTable.vanilla(), ReachFixtures.blocks());
-        sim = new SimReach(world, ReachRules.measured(), SimCosts.measured());
     }
 
     static BuildTask place(Cell c, String state) {
@@ -58,25 +50,21 @@ class ReachWorkTest {
     }
 
     @Test
-    void wallCellFromTheFloorAgreesWithSim() {
+    void wallCellFromTheFloorIsInReach() {
         wall();
         BuildTask t = place(new Cell(1, 66, 1), STONE); // against the wall's front face
-        assertNull(sim.check(FEET, t));
         assertNull(work.check(FEET, t));
         assertTrue(covers(work.spots(FEET, List.of(t), Set.of()), t.cell()));
-        assertTrue(covers(sim.spots(FEET, List.of(t), Set.of()), t.cell()));
     }
 
     @Test
-    void cellSixUpIsOutOfReachInBoth() {
+    void cellSixUpIsOutOfReach() {
         world.fill(Box.of(new Cell(1, 65, 2), new Cell(1, 71, 2)), STONE);
         BuildTask t = place(new Cell(1, 71, 1), STONE);
-        assertNotNull(sim.check(FEET, t));
         assertEquals("out_of_reach", work.check(FEET, t));
         WorkReach.Spots spots = work.spots(FEET, List.of(t), Set.of());
         assertTrue(spots.spots().isEmpty());
         assertTrue(spots.complete(), "the whole walkable floor was searched: nothing reaches it");
-        assertTrue(sim.spots(FEET, List.of(t), Set.of()).spots().isEmpty());
     }
 
     @Test
@@ -89,8 +77,7 @@ class ReachWorkTest {
     }
 
     /**
-     * A wall sign hangs on a bed foot since the reach unit treats it as a legacy solid block. The
-     * simulator's rules know no such special case, so only the adapter is asserted here.
+     * A wall sign hangs on a bed foot since the reach unit treats it as a legacy solid block.
      */
     @Test
     void wallSignOnABedFootIsPlaceable() {
@@ -178,6 +165,17 @@ class ReachWorkTest {
         }
     }
 
+    /** The third layer goes on the second layer's top, which no eye on the floor sees; only stands up there would do it. */
+    @Test
+    void workOnlyStandsNobodyCanWalkToReachLeavesACompleteEmptySearch() {
+        world.fill(Box.of(new Cell(-2, 65, 2), new Cell(8, 66, 2)), STONE);
+        List<BuildTask> layer = new ArrayList<>();
+        for (int x = -2; x <= 8; x++) layer.add(place(new Cell(x, 67, 2), STONE));
+        WorkReach.Spots spots = work.spots(FEET, layer, Set.of());
+        assertTrue(spots.spots().isEmpty());
+        assertTrue(spots.complete(), "everything walkable was searched: these cells need scaffolding");
+    }
+
     @Test
     void refusalsCountWhyNoStandReachesACell() {
         world.fill(Box.of(new Cell(1, 65, 2), new Cell(1, 71, 2)), STONE);
@@ -186,11 +184,6 @@ class ReachWorkTest {
         assertFalse(why.isEmpty());
         assertTrue(why.getOrDefault("unstandable", 0) > 0);
         assertTrue(why.values().stream().allMatch(n -> n > 0));
-    }
-
-    @Test
-    void theSimulatorGivesNoReasons() {
-        assertTrue(sim.refusals(FEET, place(new Cell(1, 71, 1), STONE), Set.of()).isEmpty());
     }
 
     /** A one-wide corridor with a ceiling, x 0..6 at z 0. */

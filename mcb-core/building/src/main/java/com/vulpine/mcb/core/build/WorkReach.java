@@ -10,9 +10,8 @@ import java.util.function.Predicate;
 /**
  * The build's port to standing spots and reach: can a body do a task from where it stands, and where
  * could it stand to do some of a list of tasks. It must agree with what the body accepts (a spot that
- * this port says reaches a cell must not fail out_of_reach there), so production is {@link ReachWork}
- * over the reach unit's {@code Batch} / {@code Spots} and the simulator wraps its SimRules (test side,
- * {@code build.testing.SimReach}). One question per decision; nothing is kept across ticks.
+ * this port says reaches a cell must not fail out_of_reach there), so it is {@link ReachWork} over the
+ * reach unit's {@code Batch} / {@code Spots}, in the mod and in the simulator. One question per decision; nothing is kept across ticks.
  */
 public interface WorkReach {
     /** A cell a body can walk to and stand in, the walk to it (blocks) and the tasks it reaches from there. */
@@ -56,8 +55,7 @@ public interface WorkReach {
     /**
      * Why no stand reaches the task's cell: how many candidate cells around it each refusal reason took
      * out (reason -> count, e.g. {@code unstandable}, {@code out_of_reach}, {@code no_support_face}).
-     * For the log and the snapshot when the cell is set aside {@code no_stance}. A port that cannot say
-     * (the simulator's) answers empty.
+     * For the log and the snapshot when the cell is set aside {@code no_stance}. A port that cannot say answers empty.
      */
     default Map<String, Integer> refusals(Cell from, BuildTask task, Set<Cell> taken) {
         return Map.of();

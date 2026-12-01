@@ -136,6 +136,7 @@ public final class BuildJob implements Job {
         board.onChange(c, oldState, newState);
         if (!board.watch().contains(c)) return;
         crew.deferrals.changed(c);
+        crew.scaffolding.changed(c, oldState, newState);
         if (board.verdict(c) == Verdict.OK) crew.deferrals.done(c);
         if (!wasForeign && board.foreign().containsKey(c)) {
             ctx.hub().emit(id, "job_foreign", Map.of("cell", c.text(), "state", newState));

@@ -51,7 +51,7 @@ final class ReadyReplay {
         if (site) materials.merge("minecraft:dirt", 1000, Integer::sum); // the cuts' dirt, which the replay does not carry over
         List<Cell> chests = StageBench.stock(world, materials);
         Simulation sim = new Simulation(world, SimCosts.measured(), ReachRules.measured());
-        BuildRig rig = new BuildRig(world, sim.hub(), sim.rules());
+        BuildRig rig = new BuildRig(world, sim.hub());
         BuildJob job = rig.job(t, BuildOptions.defaults());
         world.listen(job.changes());
         // every chest is known from the start, and the tools count as stock too (the planner asks for some)

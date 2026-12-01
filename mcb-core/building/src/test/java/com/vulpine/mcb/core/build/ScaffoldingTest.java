@@ -78,6 +78,52 @@ class ScaffoldingTest {
     }
 
     @Test
+    void aBodyWithoutScaffoldingDoesNotRuleTheTowerOutForOneThatHasIt() {
+        Map<Cell, String> pillar = new LinkedHashMap<>();
+        for (int y = 65; y <= 72; y++) pillar.put(new Cell(0, y, 0), STONE);
+        SimWorld w = ground();
+        SimBuild b = new SimBuild(w, BuildRig.template(pillar), BuildOptions.defaults(), java.util.List.of());
+        b.add("b0", new Cell(-3, 65, 0), Map.of()); // asks first, and has nothing to put up
+        b.add("b1", new Cell(-3, 65, 3), Map.of(SCAFFOLDING, 30, STONE, 8));
+        b.start();
+        b.run(3000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        assertEquals(java.util.List.of(), standing(w));
+    }
+
+    @Test
+    void aBodyThatFetchesScaffoldingLeavesTheOthersTheirPart() {
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        for (int x = 0; x < 4; x++) cells.put(new Cell(x, 65, 0), STONE);
+        SimWorld w = ground();
+        Cell chest = new Cell(-5, 65, 0);
+        w.putContainer(chest, "minecraft:chest", Map.of(STONE, 4, SCAFFOLDING, 60));
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), java.util.List.of(chest));
+        for (int i = 0; i < 3; i++) b.add("b" + i, new Cell(-3, 65, i), Map.of());
+        b.start();
+        b.run(3); // the chest has been opened
+        Crew crew = b.job.crew();
+        java.util.List<Cell> tower = java.util.List.of(new Cell(9, 65, 0), new Cell(9, 66, 0));
+        crew.scaffolding.add(new ScaffoldPlans.Plan("b0", new Cell(10, 70, 0), tower, false));
+        Scout.Load load = Scout.planLoad(crew, "b0", new com.vulpine.mcb.core.body.Inventory(Map.of(), 36), b.job.now());
+        assertEquals(Map.of(SCAFFOLDING, 20), load.want());
+    }
+
+    /** A wall somebody else finished can hide what the tower was for: the one that stands is then not the last word. */
+    @Test
+    void aTowerThatServedNothingIsAskedAboutAgainWhenABlockNearItsTargetChanges() {
+        ScaffoldPlans plans = new ScaffoldPlans();
+        Cell target = new Cell(0, 70, 0);
+        plans.settle(target);
+        plans.changed(new Cell(0, 69, 1), SCAFFOLDING + "[bottom=false,distance=0,waterlogged=false]", "minecraft:air");
+        plans.changed(new Cell(0, 69, 1), "minecraft:air", SCAFFOLDING);
+        plans.changed(new Cell(0, 70, 5), "minecraft:air", STONE);
+        assertTrue(plans.towered(target), "scaffolding going up and down, or a block far off, changes nothing");
+        plans.changed(new Cell(0, 70, 1), "minecraft:air", STONE);
+        org.junit.jupiter.api.Assertions.assertFalse(plans.towered(target));
+    }
+
+    @Test
     void twoBodiesShareOneTowerAndBothFinish() {
         Map<Cell, String> pillars = new LinkedHashMap<>();
         for (int y = 65; y <= 74; y++) {

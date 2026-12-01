@@ -30,7 +30,12 @@ final class ScaffoldPlans {
     }
 
     private final Map<String, Plan> byOwner = new LinkedHashMap<>();
-    /** Targets a finished tower or bridge did not make reachable: not planned for again (Python's {@code towered}). */
+    /** A block this close to a target decides what reaches it. */
+    private static final int NEAR = 4;
+    /**
+     * Targets a finished tower or bridge did not make reachable: not planned for again (Python's {@code towered})
+     * until something near them is built or taken away.
+     */
     private final Set<Cell> towered = new HashSet<>();
     private long version;
 
@@ -65,6 +70,12 @@ final class ScaffoldPlans {
 
     boolean towered(Cell target) {
         return towered.contains(target);
+    }
+
+    /** A block changed: what a tower could not reach near it, another may. Scaffolding itself is no such change. */
+    void changed(Cell c, String was, String now) {
+        if (States.isScaffolding(was) || States.isScaffolding(now)) return;
+        towered.removeIf(t -> Math.abs(t.x() - c.x()) <= NEAR && Math.abs(t.y() - c.y()) <= NEAR && Math.abs(t.z() - c.z()) <= NEAR);
     }
 
     void add(Plan p) {

@@ -314,7 +314,10 @@ final class Scout {
         if (held >= need) return null;
         SupplyLedger ledger = crew.ledger();
         Map<String, Integer> stored = ledger.stored();
-        int total = Math.max(need, held + SupplyRules.scaffoldTopup(inv, stored).getOrDefault(ScaffoldPlans.ITEM, 0));
+        // The top-up is a lone builder's: with more bodies each leaves the others their part of what there is.
+        int part = Math.ceilDiv(held + stored.getOrDefault(ScaffoldPlans.ITEM, 0), Math.max(1, crew.members().size()));
+        int topped = held + SupplyRules.scaffoldTopup(inv, stored).getOrDefault(ScaffoldPlans.ITEM, 0);
+        int total = Math.max(need, Math.min(topped, part));
         Map<String, Integer> want = ledger.share(self, Map.of(ScaffoldPlans.ITEM, total), tick);
         int missing = want.getOrDefault(ScaffoldPlans.ITEM, 0) - held;
         boolean allSeen = ledger.containers().stream().allMatch(SupplyLedger.Container::known);

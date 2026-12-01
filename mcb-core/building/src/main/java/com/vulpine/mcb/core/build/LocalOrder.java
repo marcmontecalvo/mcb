@@ -17,7 +17,7 @@ import java.util.Map;
  * cell, then the job-wide base rank so that every worker breaks ties alike.
  */
 final class LocalOrder {
-    /** Squared distance beyond which reach is not even asked (eye to the far corner of the cell). */
+    /** Squared distance beyond which reach is not even asked for a cell itself (eye to its far corner). */
     private static final double NEAR2 = (Zones.WORK_REACH + 1.5) * (Zones.WORK_REACH + 1.5);
 
     private LocalOrder() {}
@@ -68,7 +68,8 @@ final class LocalOrder {
     static boolean fromHere(Crew crew, Crew.Work work, BuildTask t, Cell feet, Inventory inv, long tick) {
         Cell c = t.cell();
         double dx = c.x() - feet.x(), dy = c.y() + 0.5 - (feet.y() + 1.62), dz = c.z() - feet.z();
-        if (dx * dx + dy * dy + dz * dz > NEAR2) return false;
+        // scaffolding is put on a column by a click anywhere on it: its cell may be far above the eye
+        if (t.kind() != BuildTask.Kind.SCAFFOLD && dx * dx + dy * dy + dz * dz > NEAR2) return false;
         if (!affordable(t, inv)) return false;
         if (crew.deferrals.avoided(c, feet, tick)) return false;
         return standOk(crew, work, t, feet, feet);

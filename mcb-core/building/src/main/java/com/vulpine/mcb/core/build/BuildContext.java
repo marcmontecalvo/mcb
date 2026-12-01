@@ -32,7 +32,7 @@ public record BuildContext(WorldView world, BlockFacts facts, JobHub hub, Supply
      * The production wiring: reach is {@link ReachWork} over the same live world, with the host's block
      * shapes and block table (the mod's {@code BlockShapes} adapter and the KnowledgeDump pack; there is
      * no table to default to, which is why a context is never built without a reach). Hosts call this;
-     * only tests and the simulator pass a {@code WorkReach} of their own.
+     * only tests pass a {@code WorkReach} of their own.
      */
     public static BuildContext live(WorldView world, BlockFacts facts, JobHub hub, SupplyLedger ledger,
                                     BlockShapes shapes, BlockTable blocks) {

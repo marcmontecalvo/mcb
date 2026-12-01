@@ -30,9 +30,14 @@ final class StandPlan {
 
         List<WorkReach.Spot> spots = new ArrayList<>();
         Set<Work> named = new HashSet<>();
-        boolean dropped = false;
+        boolean dropped = false, planEnded = plan.size() < limit;
         for (SpotWork sw : plan) {
-            if (sw.spot().walk() < 0) continue; // only reachable with edits: the cell has no stand to walk to
+            // Only reachable with edits: no stand to walk to. Walkable stands come first in a plan, so what follows
+            // builds on work nobody can walk to do: nothing more is reachable now, however long one waits.
+            if (sw.spot().walk() < 0) {
+                planEnded = true;
+                break;
+            }
             // The batch plans later stands on the world with earlier work done. Keep what this stand does on
             // the world as it is (its own row laid in order counts): the rest waits for the earlier stand.
             List<Work> doable = batch.from(sw.spot().stand(), sw.works());
@@ -44,7 +49,7 @@ final class StandPlan {
         }
         // Complete: nothing reachable was left out. Out when the plan ran into its limit with work left, when a
         // stand's work had to wait on another's, or when the walk flood hit its cell limit (further stands unseen).
-        boolean planEnded = plan.size() < limit || named.size() == byWork.size();
+        planEnded |= named.size() == byWork.size();
         boolean flooded = WalkFlood.from(world, from, ReachWork.MAX_DROP, WalkFlood.LIMIT).limited();
         return new WorkReach.Spots(spots, planEnded && !dropped && !flooded);
     }

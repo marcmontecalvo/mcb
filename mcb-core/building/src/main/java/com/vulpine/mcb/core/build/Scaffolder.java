@@ -41,10 +41,11 @@ final class Scaffolder {
         List<Cell> tower = bridge.size() == 1 ? List.of() : tower(crew, target, nodes);
         boolean useBridge = !bridge.isEmpty() && (tower.isEmpty() || bridge.size() <= tower.size());
         List<Cell> cells = useBridge ? bridge : tower;
-        if (cells.isEmpty() || !obtainable(crew, inv, cells.size())) {
-            crew.scaffolding.settle(pos); // nothing to put up or nothing to put it up with: ask again only after a change
+        if (cells.isEmpty()) {
+            crew.scaffolding.settle(pos); // nothing to put up: ask again only after a change
             return false;
         }
+        if (!obtainable(crew, inv, cells.size())) return false; // another body may hold the scaffolding for it
         List<ClaimKey> got = new ArrayList<>();
         for (Cell c : cells) {
             ClaimKey k = ClaimKey.cell(c);

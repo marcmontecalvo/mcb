@@ -4,9 +4,6 @@ import com.vulpine.mcb.core.build.rules.Template;
 import com.vulpine.mcb.core.build.rules.Verdict;
 import com.vulpine.mcb.core.build.site.Site;
 import com.vulpine.mcb.core.build.testing.BuildRig;
-import com.vulpine.mcb.core.build.testing.FaceBody;
-import com.vulpine.mcb.core.build.testing.Facts;
-import com.vulpine.mcb.core.build.testing.ScaffoldPhysics;
 import com.vulpine.mcb.core.sim.ReachRules;
 import com.vulpine.mcb.core.sim.SimBody;
 import com.vulpine.mcb.core.sim.SimCosts;
@@ -88,14 +85,12 @@ final class PhaseRun {
         List<Cell> chests = StageBench.stock(world, materials);
         SimCosts costs = setup.walkSpeed() > 0 ? SimCosts.measured().withWalkSpeed(setup.walkSpeed()) : SimCosts.measured();
         Simulation sim = new Simulation(world, costs, ReachRules.measured());
-        BuildRig rig = new BuildRig(world, sim.hub(), sim.rules());
+        BuildRig rig = new BuildRig(world, sim.hub());
         BuildOptions options = BuildOptions.defaults();
         if (site) options = options.withUntil(BuildOptions.UNTIL_SITE);
         if (structure) options = options.withUntil(BuildOptions.UNTIL_STRUCTURE);
         BuildJob job = rig.job(t, options);
         world.listen(job.changes());
-        ScaffoldPhysics physics = new ScaffoldPhysics(world, Facts.vanilla(), sim);
-        world.listen(physics);
         for (Cell c : chests) rig.ledger.addContainer(c);
         if (!site) job.adoptScaffolds(s.scaffolds());
         ReachRules rules = ReachRules.measured();
@@ -109,17 +104,11 @@ final class PhaseRun {
                 }
             }
         }
-        List<FaceBody> members = new ArrayList<>();
-        for (int i = 0; i < setup.bodies(); i++) {
-            SimBody b = sim.addBody("b" + i, spots.get(i), kit);
-            members.add(new FaceBody(b, sim, rig.reach));
-        }
+        for (int i = 0; i < setup.bodies(); i++) sim.addBody("b" + i, spots.get(i), kit);
         BodyTicks ticks = new BodyTicks();
         long t0 = System.nanoTime();
-        sim.start(job, List.of());
-        for (FaceBody b : members) sim.hub().join(job.id(), b);
+        sim.start(job);
         SimResult r = sim.runUntil(x -> {
-            physics.drop();
             ticks.sample(sim, job);
             if (job.status().terminal()) return true;
             return setup.what() == What.DETAILS_CLEANUP && BuildBenchTest.onlyPotsLeft(job);
