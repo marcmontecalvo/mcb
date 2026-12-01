@@ -22,36 +22,41 @@ public final class ReachWorld {
     private final BlockTable blocks;
     /** Virtual cells; a null value is a cell made unknown. Empty for a plain world. */
     private final Map<Cell, String> virtual;
+    /** The plain world under the virtual cells; null for a plain world. What it has read, every one of them shares. */
+    private final ReachWorld base;
     // A decision reads the same few hundred cells over and over (every ray, every spot); containsKey
     // because a null state (unknown) is a result worth remembering too.
     private final Map<Cell, String> states = new HashMap<>();
+    /** What a ray meets in a cell; null where nothing is known. */
+    private final Map<Cell, List<Box3>> outlines = new HashMap<>();
     /** By state: a route search reads tens of thousands of cells, which are of a handful of states. */
     private final Map<String, Map<String, Object>> facts = new HashMap<>();
     private RouteMotor.Geometry geometry;
 
     public ReachWorld(WorldView view, BlockShapes shapes, BlockTable blocks) {
-        this(view, shapes, blocks, Map.of());
+        this(view, shapes, blocks, Map.of(), null);
     }
 
-    private ReachWorld(WorldView view, BlockShapes shapes, BlockTable blocks, Map<Cell, String> virtual) {
+    private ReachWorld(WorldView view, BlockShapes shapes, BlockTable blocks, Map<Cell, String> virtual, ReachWorld base) {
         this.view = view;
         this.shapes = shapes;
         this.blocks = blocks;
         this.virtual = virtual;
+        this.base = base;
     }
 
     /** This world with {@code cells} reading as the given states (null = unknown). */
     public ReachWorld with(Map<Cell, String> cells) {
         var merged = new HashMap<>(virtual);
         cells.forEach((cell, state) -> merged.put(cell, state == null ? null : BlockState.canonical(state)));
-        // A fresh instance: its caches start empty, so the new cells cannot hide behind an old read.
-        return new ReachWorld(view, shapes, blocks, merged);
+        return new ReachWorld(view, shapes, blocks, merged, base == null ? this : base);
     }
 
     /** Canonical state, or null when the cell is not loaded. */
     public String state(Cell c) {
+        if (base != null) return virtual.containsKey(c) ? virtual.get(c) : base.state(c);
         if (states.containsKey(c)) return states.get(c);
-        String s = virtual.containsKey(c) ? virtual.get(c) : view.state(c);
+        String s = view.state(c);
         states.put(c, s);
         return s;
     }
@@ -75,6 +80,17 @@ public final class ReachWorld {
         return shapes.outline(s);
     }
 
+    /** The outline a click ray stops at, scaffolding not in hand; null for an unknown cell. */
+    List<Box3> seen(Cell c) {
+        if (base != null && !virtual.containsKey(c)) return base.seen(c);
+        var known = outlines.get(c);
+        if (known != null || outlines.containsKey(c)) return known;
+        String s = state(c);
+        var boxes = s == null ? null : shapes.outline(s);
+        outlines.put(c, boxes);
+        return boxes;
+    }
+
     /** The first block outline on the segment, fluids ignored; null when there is none or an unloaded cell comes first. */
     public Look look(Vec from, Vec to, boolean holdingScaffold) {
         Sight.Hit hit = Sight.clip(this, holdingScaffold, from, to).hit();
@@ -88,7 +104,7 @@ public final class ReachWorld {
      */
     public Map<String, Object> routeFacts(Cell c) {
         String s = state(c);
-        return s == null ? null : facts.computeIfAbsent(s, this::describe);
+        return s == null ? null : (base == null ? facts : base.facts).computeIfAbsent(s, this::describe);
     }
 
     private Map<String, Object> describe(String s) {
