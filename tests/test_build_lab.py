@@ -46,6 +46,26 @@ def test_checkpoint_reads_the_server_and_preserves_each_bodys_load(monkeypatch):
     assert result["crew_inventories"] == [{"minecraft:lantern": 2}]
 
 
+def test_a_stage_with_a_cut_scaffold_list_is_not_saved(monkeypatch):
+    monkeypatch.setattr(
+        build_lab.jobs_client,
+        "region_dump",
+        lambda *_, **__: pytest.fail("the world must not be read for a refused stage"),
+    )
+    snapshot = {"scaffolds": [{"cell": "1,2,3"}], "scaffolds_count": 2}
+    body = SimpleNamespace(inventory=dict)
+    with pytest.raises(RuntimeError, match="1 of 2 scaffolds"):
+        build_lab.checkpoint(
+            object(),
+            [body],
+            [],
+            [[0, 0, 0], [1, 1, 1]],
+            {},
+            snapshot,
+            stage="site_ready",
+        )
+
+
 def test_watch_publishes_snapshot_and_returns_the_hubs_terminal_status(monkeypatch):
     bridge = SimpleNamespace(state=lambda: None)
     progress = SimpleNamespace(write=lambda **kw: progress.writes.append(kw), writes=[])

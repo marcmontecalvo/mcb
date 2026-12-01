@@ -35,8 +35,10 @@ public final class ServerJobsTest {
         @Override public void close() { if (!shut) { shut = true; closed++; } }
     }
 
+    private static final Cell TABLE = new Cell(9, 65, 10);
+
     private record Feed() implements WorldFeed {
-        @Override public WorldView world() { return c -> "minecraft:air"; }
+        @Override public WorldView world() { return c -> c.y() > 319 ? "minecraft:void_air" : c.equals(TABLE) ? "minecraft:crafting_table" : "minecraft:air"; }
         @Override public Watch watch(Box box, WorldChanges changes) { opened++; return new ServerJobsTest.Watch(); }
     }
 
@@ -219,7 +221,7 @@ public final class ServerJobsTest {
         var hub = hub();
         hub.register("build", new BuildJobs(() -> com.vulpine.mcb.core.reach.BlockTable.fromPack("{\"blocks\":{}}", "{}", "{}")));
         var s = server(hub);
-        var template = Map.of("schema", 1, "size", List.of(1, 1, 1), "palette", List.of("minecraft:air"), "blocks", "AAA=");
+        var template = Map.<String, Object>of("schema", 1, "size", List.of(1, 1, 1), "palette", List.of("minecraft:air"), "blocks", "AAA=");
         op(s, "job_start", "job_id", "house", "kind", "build", "bodies", List.of("a"),
                 "template", template, "origin", List.of(5, 65, 5), "phase", "details");
         ok("job_start_done");
@@ -228,12 +230,81 @@ public final class ServerJobsTest {
         var result = snapshot(s, "house");
         check(result.get("status").getAsString().equals("DONE"), "resumed build completes against live air: " + result);
         check(result.getAsJsonObject("state").getAsJsonObject("bodies").has("a"), "build snapshot has worker metrics");
+        check(result.getAsJsonObject("state").get("scaffolds_count").getAsInt() == 0, "the snapshot counts the scaffolds it lists");
         check(closed == before + 1, "build watch closed on completion");
 
-        op(s, "job_start", "job_id", "invalid", "kind", "build", "bodies", List.of("a"),
-                "template", template, "origin", List.of(5, 65, 5), "phase", "roof");
+        refusals(s, template);
+        overTheWire(s);
+    }
+
+    /** Each field of the payload, refused by name, with nothing watched and nothing running. */
+    private static void refusals(ServerJobs s, Map<String, Object> template) {
+        int watched = opened;
+        refused(s, template, "phase", "phase", "roof");
+        refused(s, template, "phase", "phase", 3);
+        refused(s, template, "bodies", "bodies", List.of());
+        refused(s, template, "origin", "origin", List.of(1, 2));
+        refused(s, template, "origin: 5,400,5 is outside the world", "origin", List.of(5, 400, 5));
+        refused(s, template, "margin", "margin", 17);
+        refused(s, template, "rotation", "rotation", 45);
+        refused(s, template, "mirror", "mirror", "yes");
+        refused(s, template, "supply_chests", "supply_chests", List.of(List.of(1, 2)));
+        refused(s, template, "supply_chests: 5,65,5 is inside the template", "supply_chests", List.of(List.of(5, 65, 5)));
+        refused(s, template, "protected_cells: 5,65,5 is inside the template", "protected_cells", List.of(List.of(5, 65, 5)));
+        refused(s, template, "crafting_table: 5,65,5 is inside the template", "crafting_table", List.of(5, 65, 5));
+        refused(s, template, "crafting_table", "crafting_table", "here");
+        refused(s, template, "scaffolds", "scaffolds", java.util.Collections.nCopies(4097, List.of(0, 0, 0)));
+        refused(s, template, "template", "template", "house");
+        badTemplate(s, template, "template.schema", "schema", 2);
+        badTemplate(s, template, "template.size", "size", List.of(1, 1, 0));
+        badTemplate(s, template, "template.size: three whole numbers", "size", List.of(1, 1));
+        badTemplate(s, template, "template.size: 65536 cells, at most 32768", "size", List.of(256, 256, 1));
+        badTemplate(s, template, "template.palette", "palette", "air");
+        badTemplate(s, template, "template.palette: unknown block minecraft:no_such", "palette", List.of("minecraft:air", "minecraft:no_such"));
+        badTemplate(s, template, "template.palette: block state names", "palette", List.of("minecraft:air", 4));
+        badTemplate(s, template, "template: build file palette entry 0 must be minecraft:air", "palette", List.of("minecraft:stone"));
+        badTemplate(s, template, "template: build file block data does not match its size", "size", List.of(1, 1, 2));
+        badTemplate(s, template, "template: build file block index outside the palette", "blocks", "AQA=");
+        badTemplate(s, template, "template.blocks", "blocks", 7);
+        check(opened == watched && index(s, "running").isEmpty(), "a refused build leaves no watch and no job");
+        check(s.jobOf("a").isEmpty(), "and its bodies are free");
+    }
+
+    private static void refused(ServerJobs s, Map<String, Object> template, String detail, String field, Object value) {
+        var request = new LinkedHashMap<String, Object>(Map.of("job_id", "invalid", "kind", "build", "bodies", List.of("a"),
+                "template", template, "origin", List.of(5, 65, 5)));
+        request.put(field, value);
+        EVENT_TYPES.clear();
+        EVENT_DATA.clear();
+        s.handle("job_start", request, ++seq);
         failed("job_start", "bad_request");
-        check(reply().get("detail").equals("phase"), "build rejection names the invalid field");
+        check(reply().get("detail").equals(detail), "expected detail " + detail + ": " + reply());
+    }
+
+    private static void badTemplate(ServerJobs s, Map<String, Object> template, String detail, String field, Object value) {
+        var changed = new LinkedHashMap<>(template);
+        changed.put(field, value);
+        refused(s, changed, detail, "template", changed);
+    }
+
+    /** The bridge parses a request with Gson, so every number of the payload is a double and every list a JSON list. */
+    private static void overTheWire(ServerJobs s) {
+        Map<String, Object> request = GSON.fromJson("""
+            {"op":"job_start","job_id":"wire","kind":"build","bodies":["a","b"],"phase":"structure","margin":1,"rotation":90,
+             "origin":[5,65,5],"supply_chests":[[9,65,9]],"scaffolds":[[3,65,3]],"crafting_table":[9,65,10],
+             "template":{"schema":1,"size":[2,1,1],"palette":["minecraft:air","minecraft:oak_stairs[facing=east,half=bottom,shape=straight,waterlogged=false]"],
+                         "blocks":"AQAAAA==","materials":{"minecraft:oak_stairs":1}}}
+            """, new com.google.gson.reflect.TypeToken<Map<String, Object>>() { }.getType());
+        EVENT_TYPES.clear();
+        EVENT_DATA.clear();
+        s.handle("job_start", request, ++seq);
+        ok("job_start_done");
+        var state = snapshot(s, "wire").getAsJsonObject("state");
+        check(state.get("total").getAsInt() == 1 && state.getAsJsonObject("bodies").size() == 2, "the house and both bodies: " + state);
+        check(state.getAsJsonArray("crafting_table").get(2).getAsInt() == 10, "the known table is the job's: " + state);
+        check(state.get("scaffolds_count").getAsInt() == 0, "a saved scaffold that is gone is not adopted");
+        op(s, "job_cancel", "job_id", "wire");
+        check(snapshot(s, "wire").get("status").getAsString().equals("CANCELLED") && s.jobOf("b").isEmpty(), "cancelled, bodies free");
     }
 
     /** A job whose tick throws is served as failed with its error; the job beside it keeps running. */

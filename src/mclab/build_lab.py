@@ -58,6 +58,12 @@ def passed(phase: str, snapshot: dict) -> bool:
 
 def checkpoint(bridge, bodies, chests, box, metadata, snapshot, *, stage=None):
     scaffolds = scaffold_cells(snapshot)
+    standing = snapshot.get("scaffolds_count", len(scaffolds))
+    if stage and standing != len(scaffolds):
+        # A resumed job would never take the missing ones down.
+        raise RuntimeError(
+            f"Cannot save {stage}: {len(scaffolds)} of {standing} scaffolds listed"
+        )
     low, high = box
     expanded = [
         [
