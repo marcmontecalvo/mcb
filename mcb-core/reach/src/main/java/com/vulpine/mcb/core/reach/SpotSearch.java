@@ -40,7 +40,7 @@ final class SpotSearch {
         boolean column = place && Stands.isScaffolding(goal.state()) && Stands.isScaffolding(world.state(under));
         int radius = Stands.radius(check.reach(goal));
         var out = new ArrayList<Cell>();
-        for (Cell stand : Stands.around(target, radius, minDy(goal, radius))) {
+        for (Cell stand : Stands.around(target, radius, minDy(goal, radius), maxDy(goal))) {
             // never inside the target: the feet cell, or the one below (head in it)
             if (stand.equals(target) || stand.equals(under)) continue;
             if (goal.avoid().contains(stand)) { refuse(why, "avoided"); continue; }
@@ -71,6 +71,11 @@ final class SpotSearch {
             if (!check.check(centre.add(o[0], 0, o[1]), goal, request.supports()).ok()) return false;
         }
         return true;
+    }
+
+    /** The eye is over the feet, so the highest stand is the one whose eye still reaches the top of the target. */
+    private int maxDy(Goal.Reach goal) {
+        return Math.max(1, (int) Math.floor(check.reach(goal) - ReachCheck.EYE_HEIGHT) + 1);
     }
 
     /**

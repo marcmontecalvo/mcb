@@ -39,7 +39,7 @@ public final class ScaffoldSpots {
         Cell under = target.offset(0, -1, 0);
         var found = new ArrayList<Cell>();
         int radius = radius(goal);
-        for (Cell node : Stands.around(target, radius, -radius)) {
+        for (Cell node : Stands.around(target, radius, -radius, 1)) {
             Cell floor = node.offset(0, -1, 0);
             if (goal.avoid().contains(node) || node.equals(target) || node.equals(under) || floor.equals(target)) continue;
             if (!air(world.state(node)) || !air(world.state(node.offset(0, 1, 0))) || !takesBlock(world.state(floor))) continue;
@@ -72,7 +72,7 @@ public final class ScaffoldSpots {
         var both = new Both(prop, propState, goal);
         var stands = new ArrayList<Cell>();
         int radius = radius(goal);
-        for (Cell node : Stands.around(target, radius, -radius)) {
+        for (Cell node : Stands.around(target, radius, -radius, 1)) {
             if (!excluded.contains(node) && world.standable(node) && both.from(ReachCheck.eyeAt(node))) stands.add(node);
         }
         if (stands.isEmpty()) return List.of();
