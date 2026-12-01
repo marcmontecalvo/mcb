@@ -89,6 +89,31 @@ class PlanStockTest {
     }
 
     @Test
+    void theLoadIsEveryTierTheStockCanSpareInOrder() {
+        var plan = List.of(gather(LOG, 2), craft(PLANKS, 2, 8, "inventory", Map.of(LOG, 2)));
+        // 4 planks short after the stock's 4, which 1 log of the stock makes.
+        assertEquals(Map.of(PLANKS, 4, LOG, 1), PlanStock.load(Map.of(PLANKS, 8), plan, Map.of(), Map.of(PLANKS, 4, LOG, 16)));
+        assertEquals(List.of(PLANKS, LOG), List.copyOf(PlanStock.load(Map.of(PLANKS, 8), plan, Map.of(),
+            Map.of(LOG, 16, PLANKS, 4)).keySet()));
+    }
+
+    @Test
+    void theLoadTakesNoTierWhoseWantTheStockCovers() {
+        var plan = List.of(gather(LOG, 2), craft(PLANKS, 2, 8, "inventory", Map.of(LOG, 2)));
+        assertEquals(Map.of(PLANKS, 8), PlanStock.load(Map.of(PLANKS, 8), plan, Map.of(), Map.of(PLANKS, 16, LOG, 16)));
+        assertEquals(Map.of(LOG, 2), PlanStock.load(Map.of(PLANKS, 8), plan, Map.of(), Map.of(LOG, 16)));
+        assertEquals(Map.of(), PlanStock.load(Map.of(PLANKS, 8), plan, Map.of(), Map.of(COBBLE, 5)));
+        assertEquals(Map.of(), PlanStock.load(Map.of(PLANKS, 8), plan, Map.of(PLANKS, 8), Map.of(PLANKS, 16)));
+    }
+
+    @Test
+    void theLoadGoesDownEveryTierAChestHoldsSomeOf() {
+        // Pickaxe: none held. The stock has the sticks and planks for it but only logs for the table's planks.
+        assertEquals(Map.of(STICK, 2, PLANKS, 3, LOG, 1), PlanStock.load(Map.of(PICKAXE, 1), PICKAXE_PLAN, Map.of(),
+            Map.of(STICK, 2, PLANKS, 3, LOG, 5)));
+    }
+
+    @Test
     void everyItemThePlanTouchesIsKept() {
         assertEquals(Set.of(PICKAXE, PLANKS, STICK, TABLE, LOG), PlanStock.items(Map.of(PICKAXE, 1), PICKAXE_PLAN));
     }

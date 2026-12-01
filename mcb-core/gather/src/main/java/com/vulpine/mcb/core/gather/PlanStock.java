@@ -15,7 +15,7 @@ import java.util.TreeSet;
 /**
  * What a chest could spare a plan. A plan makes each item from the items below it, so taking an item and also
  * what would have made it is a hoard: what the plan lacks comes in tiers, the wants first, then what makes the
- * part of them still lacking, and so on down. A body takes one tier and plans again with what came.
+ * part of them still lacking, and so on down. A body takes every tier its stock can spare in one go ({@link #load}).
  */
 final class PlanStock {
     private PlanStock() {}
@@ -74,6 +74,35 @@ final class PlanStock {
             demand = next;
         }
         return tiers;
+    }
+
+    /**
+     * What a body should take from a stock in one go: the first tier the stock holds some of, then, as if that were
+     * held, the next tier it holds some of, and so on. What the plan lacks above is covered before what makes it is
+     * taken, so the load is what every trip of a tier at a time would have brought. Item -> count to take, in tier
+     * order; {@code stock} is what can be spared (item -> count).
+     */
+    static Map<String, Integer> load(Map<String, Integer> targets, Collection<GatherStep> steps,
+                                     Map<String, Integer> held, Map<String, Integer> stock) {
+        var taken = new LinkedHashMap<String, Integer>();
+        while (true) {
+            var have = new HashMap<>(held);
+            taken.forEach((item, n) -> have.merge(item, n, Integer::sum));
+            Map<String, Integer> next = null;
+            for (var tier : missing(targets, steps, have)) {
+                var part = new LinkedHashMap<String, Integer>();
+                tier.forEach((item, n) -> {
+                    int spare = stock.getOrDefault(item, 0) - taken.getOrDefault(item, 0);
+                    if (spare > 0) part.put(item, Math.min(n, spare));
+                });
+                if (!part.isEmpty()) {
+                    next = part;
+                    break;
+                }
+            }
+            if (next == null) return taken;
+            next.forEach((item, n) -> taken.merge(item, n, Integer::sum));
+        }
     }
 
     /** Every item the plan wants, uses or makes: what a body taking from a chest must not put away for room. */

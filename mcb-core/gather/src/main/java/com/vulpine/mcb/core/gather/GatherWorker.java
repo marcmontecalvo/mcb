@@ -162,24 +162,27 @@ final class GatherWorker {
     }
 
     /**
-     * Takes from the crew's chests what the plan lacks, one tier of it (see {@link PlanStock#missing}): the
-     * nearest the wants that a chest in the job's scope holds some of. The plan is made again with what came,
-     * so what would have made an item taken is not taken too. A trip that brought nothing is not tried again
-     * until the crew learns something new of those chests.
+     * Takes from the crew's chests what the plan lacks, in one trip (see {@link PlanStock#load}): the wants that
+     * chests in the job's scope hold, and what makes the part of them that no chest holds, tier by tier, so a
+     * chest is visited once for every tier it can serve. What would have made an item taken is not taken too.
+     * A trip that brought nothing is not tried again until the crew learns something new of those chests.
      */
     private boolean prefetch(Map<String, Integer> targets, Inventory held, long tick) {
         var avoid = deliveryChests();
         var sources = job.supply.containers().stream().filter(c -> c.known() && !avoid.contains(c.cell())).toList();
         if (sources.equals(fruitless)) return false;
-        var tier = PlanStock.missing(targets, plan.steps(), held.counts()).stream()
-            .filter(lack -> lack.keySet().stream().anyMatch(item ->
-                sources.stream().anyMatch(c -> job.supply.available(c.cell(), item, body().id(), tick) > 0)))
-            .findFirst().orElse(null);
-        if (tier == null) return false;
+        var spare = new LinkedHashMap<String, Integer>();
+        for (var source : sources) {
+            for (String item : source.contents().keySet()) {
+                spare.merge(item, job.supply.available(source.cell(), item, body().id(), tick), Integer::sum);
+            }
+        }
+        var load = PlanStock.load(targets, plan.steps(), held.counts(), spare);
+        if (load.isEmpty()) return false;
         tried = sources;
         var hold = new LinkedHashMap<String, Integer>();
-        tier.forEach((item, n) -> hold.put(item, body().inventory().count(item) + n));
-        var fetch = job.supply.fetch(body(), hold).avoid(avoid).first(tier.keySet())
+        load.forEach((item, n) -> hold.put(item, body().inventory().count(item) + n));
+        var fetch = job.supply.fetch(body(), hold).avoid(avoid).first(load.keySet())
             .keep(PlanStock.items(targets, plan.steps()));
         begin(tick, PREFETCH, new ChestTrip(ops, fetch), null);
         return true;

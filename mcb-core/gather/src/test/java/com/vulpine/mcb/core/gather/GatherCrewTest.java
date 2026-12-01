@@ -69,6 +69,18 @@ class GatherCrewTest {
     }
 
     @Test
+    void whatEveryTierNeedsIsTakenFromOneChestInOneTrip() {
+        rig.chest(STORE.x(), STORE.y(), STORE.z(), Map.of(PLANKS, 4, LOG, 16));
+        stock.observe(STORE, Map.of(PLANKS, 4, LOG, 16), 0, "earlier");
+        rig.start(Map.of("want", Map.of(PLANKS, 8), "starter_tools", false));
+        assertEquals("done", rig.run(2000).stop(), String.valueOf(rig.missing()));
+        assertTrue(bot.count(PLANKS) >= 8);
+        assertEquals(0, bot.asked("break"), bot.log.toString());
+        assertEquals(1, bot.asked(at("WITHDRAW", STORE)), bot.log.toString());
+        assertEquals(15, rig.chests.get(STORE).get(LOG), "one log makes the four planks that are short");
+    }
+
+    @Test
     void whatOneJobSawAnotherTakesWithoutLooking() {
         var first = rig.body("first", STORE.x() + 2, 0);
         first.give(PLANKS, 16);
