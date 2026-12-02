@@ -71,7 +71,7 @@ class OwnedCellsSimTest {
     }
 
     private void build(Box cells) {
-        scene.sim.hub().start(new OwningJob(cells), List.of());
+        scene.sim.start(new OwningJob(cells), List.of());
     }
 
     private void buildEnds() {

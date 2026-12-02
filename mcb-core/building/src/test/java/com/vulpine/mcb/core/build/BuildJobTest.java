@@ -55,7 +55,7 @@ class BuildJobTest {
     BuildJob start(Map<Cell, String> cells, BuildOptions options, ScriptedBody... bodies) {
         BuildJob job = rig.job(BuildRig.template(cells), options);
         world.listen(job.changes());
-        hub.start(job, List.of(bodies));
+        hub.start(job, "minecraft:overworld", List.of(bodies));
         return job;
     }
 

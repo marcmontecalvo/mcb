@@ -34,7 +34,7 @@ class BuildCrewTest {
     BuildJob start(ScriptedBody... bodies) {
         BuildJob job = rig.job(BuildRig.template(BuildJobTest.row(3)), BuildOptions.defaults());
         world.listen(job.changes());
-        hub.start(job, List.of(bodies));
+        hub.start(job, "minecraft:overworld", List.of(bodies));
         return job;
     }
 
@@ -94,7 +94,7 @@ class BuildCrewTest {
         }
         BuildJob job = counting.job(BuildRig.template(BuildJobTest.row(3)), BuildOptions.defaults());
         world.listen(job.changes());
-        own.start(job, List.of(BuildJobTest.body("a", new Cell(1, 65, 2), PLANKS, 4)));
+        own.start(job, "minecraft:overworld", List.of(BuildJobTest.body("a", new Cell(1, 65, 2), PLANKS, 4)));
         own.tick(1);
 
         reads[0] = 0;

@@ -16,6 +16,9 @@ import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
 class JobHubTest {
+    /** The dimension jobs made by the tests work in, unless a test says otherwise. */
+    static final String OVERWORLD = "minecraft:overworld";
+
     /** A job that records what the hub asked of it and ends when told to. */
     static class TestJob implements Job {
         final String id;
@@ -56,7 +59,7 @@ class JobHubTest {
     @Test
     void startJoinsTheBodiesAndRecordsAnEvent() {
         TestJob job = new TestJob("j1");
-        hub.start(job, List.of(a, b));
+        hub.start(job, OVERWORLD, List.of(a, b));
         assertEquals(List.of("join a", "join b"), job.calls);
         assertEquals(Optional.of("j1"), hub.jobOf("a"));
         assertEquals(List.of("job_started", "job_joined", "job_joined"), types(0));
@@ -68,8 +71,8 @@ class JobHubTest {
 
     @Test
     void aBodyIsInAtMostOneJob() {
-        hub.start(new TestJob("j1"), List.of(a));
-        IllegalStateException e = assertThrows(IllegalStateException.class, () -> hub.start(new TestJob("j2"), List.of(b, a)));
+        hub.start(new TestJob("j1"), OVERWORLD, List.of(a));
+        IllegalStateException e = assertThrows(IllegalStateException.class, () -> hub.start(new TestJob("j2"), OVERWORLD, List.of(b, a)));
         assertEquals("body_in_job: a in j1", e.getMessage());
         // the refused start changed nothing
         assertEquals(Optional.empty(), hub.jobOf("b"));
@@ -79,14 +82,14 @@ class JobHubTest {
 
     @Test
     void aJobIdIsUsedOnce() {
-        hub.start(new TestJob("j1"), List.of());
-        assertThrows(IllegalStateException.class, () -> hub.start(new TestJob("j1"), List.of()));
+        hub.start(new TestJob("j1"), OVERWORLD, List.of());
+        assertThrows(IllegalStateException.class, () -> hub.start(new TestJob("j1"), OVERWORLD, List.of()));
     }
 
     @Test
     void joinAndLeave() {
         TestJob job = new TestJob("j1");
-        hub.start(job, List.of(a));
+        hub.start(job, OVERWORLD, List.of(a));
         hub.join("j1", b);
         assertEquals(List.of("a", "b"), job.members);
         assertTrue(hub.leave("j1", "a"));
@@ -101,8 +104,8 @@ class JobHubTest {
     void tickTicksRunningJobsInStartOrderAndRefreshesSnapshots() {
         TestJob j1 = new TestJob("j1");
         TestJob j2 = new TestJob("j2");
-        hub.start(j2, List.of(a));
-        hub.start(j1, List.of(b));
+        hub.start(j2, OVERWORLD, List.of(a));
+        hub.start(j1, OVERWORLD, List.of(b));
         hub.tick(5);
         assertEquals(List.of("j2", "j1"), hub.running());
         assertEquals("tick 5", j1.calls.getLast());
@@ -121,7 +124,7 @@ class JobHubTest {
         TestJob job = new TestJob("j1");
         job.endAt = JobStatus.DONE;
         job.endTick = 3;
-        hub.start(job, List.of(a));
+        hub.start(job, OVERWORLD, List.of(a));
         hub.tick(2);
         hub.tick(3);
         assertEquals(List.of(), hub.running());
@@ -134,14 +137,14 @@ class JobHubTest {
         hub.tick(4);
         assertEquals("tick 3", job.calls.getLast());
         // the body can work again
-        hub.start(new TestJob("j2"), List.of(a));
+        hub.start(new TestJob("j2"), OVERWORLD, List.of(a));
         assertThrows(IllegalStateException.class, () -> hub.join("j1", b));
     }
 
     @Test
     void cancelEndsTheJobAtOnce() {
         TestJob job = new TestJob("j1");
-        hub.start(job, List.of(a));
+        hub.start(job, OVERWORLD, List.of(a));
         hub.tick(7);
         hub.cancel("j1", "operator");
         assertEquals("cancel operator", job.calls.getLast());
@@ -157,7 +160,7 @@ class JobHubTest {
 
     @Test
     void eventsAfterACursorAndCustomEvents() {
-        hub.start(new TestJob("j1"), List.of());
+        hub.start(new TestJob("j1"), OVERWORLD, List.of());
         long cursor = hub.cursor();
         hub.emit("j1", "job_milestone", Map.of("name", "site_ready"));
         List<JobEvent> after = hub.events(cursor);
@@ -171,7 +174,7 @@ class JobHubTest {
 
     @Test
     void eventSequenceNumbersStartAtOneAndRise() {
-        hub.start(new TestJob("j1"), List.of(a, b));
+        hub.start(new TestJob("j1"), OVERWORLD, List.of(a, b));
         assertEquals(List.of(1L, 2L, 3L), hub.events(0).stream().map(JobEvent::seq).toList());
         assertEquals(3, hub.cursor());
     }
@@ -184,7 +187,7 @@ class JobHubTest {
                 if (members.contains("a")) hub.leave("j1", "a");
             }
         };
-        hub.start(job, List.of(a, b));
+        hub.start(job, OVERWORLD, List.of(a, b));
         hub.tick(1);
         assertEquals(Optional.empty(), hub.jobOf("a"));
         assertEquals(List.of("b"), job.members);
@@ -210,8 +213,8 @@ class JobHubTest {
         TestJob owner = new TestJob("j1") {
             @Override public boolean owns(Cell cell) { return cell.equals(mine); }
         };
-        hub.start(owner, List.of(a));
-        hub.start(new TestJob("j2"), List.of(b));
+        hub.start(owner, OVERWORLD, List.of(a));
+        hub.start(new TestJob("j2"), OVERWORLD, List.of(b));
         assertTrue(hub.ownedByOther("j2", "minecraft:overworld", mine));
         assertFalse(hub.ownedByOther("j2", "minecraft:overworld", new Cell(1, 2, 4)));
         assertFalse(hub.ownedByOther("j1", "minecraft:overworld", mine), "its own");

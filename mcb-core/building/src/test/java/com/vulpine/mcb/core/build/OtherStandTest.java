@@ -34,7 +34,7 @@ class OtherStandTest {
         BuildContext ctx = BuildContext.live(world, Facts.vanilla(), hub, rig.ledger, ShapeTable.vanilla(), ReachFixtures.blocks(), BuildRig.DIMENSION);
         BuildJob job = BuildJob.create(BuildRig.JOB, BuildRig.template(Map.of(CELL, COBBLE)), BuildOptions.defaults(), ctx);
         world.listen(job.changes());
-        hub.start(job, List.of(body));
+        hub.start(job, "minecraft:overworld", List.of(body));
     }
 
     /** What the body was told to do last, once it was told something more than {@code after} calls ago. */

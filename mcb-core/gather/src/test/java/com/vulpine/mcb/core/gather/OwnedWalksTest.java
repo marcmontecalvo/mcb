@@ -41,7 +41,7 @@ class OwnedWalksTest {
     @Test
     void aGatherGoesRoundTheCellsAnotherJobOwns() {
         var wilds = wilds();
-        wilds.sim.hub().start(new OwningJob(PLUG), List.of());
+        wilds.sim.start(new OwningJob(PLUG), List.of());
         wilds.gather(LOG, 3).run(3000).done();
         assertTrue(wilds.held(LOG) >= 3, wilds::report);
         assertEquals(Set.of(), cut(wilds), "the plug is another job's: " + wilds.report());

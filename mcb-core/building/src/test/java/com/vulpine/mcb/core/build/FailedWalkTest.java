@@ -37,7 +37,7 @@ class FailedWalkTest {
             BuildRig.DIMENSION);
         job = BuildJob.create(BuildRig.JOB, BuildRig.template(Map.of(CELL, COBBLE)), BuildOptions.defaults(), ctx);
         world.listen(job.changes());
-        hub.start(job, List.of(body));
+        hub.start(job, "minecraft:overworld", List.of(body));
     }
 
     private long walks() {

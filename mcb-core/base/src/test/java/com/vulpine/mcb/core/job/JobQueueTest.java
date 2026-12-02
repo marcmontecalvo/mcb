@@ -6,6 +6,13 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.body.ScriptedBody;
+import com.vulpine.mcb.core.world.Box;
+import com.vulpine.mcb.core.world.DropView;
+import com.vulpine.mcb.core.world.EntityView;
+import com.vulpine.mcb.core.world.WorldChanges;
+import com.vulpine.mcb.core.world.WorldFeed;
+import com.vulpine.mcb.core.world.WorldScan;
+import com.vulpine.mcb.core.world.WorldView;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -17,6 +24,16 @@ import org.junit.jupiter.api.Test;
 
 /** Jobs that wait for busy bodies, jobs that take bodies away from others, and stopping one body. */
 class JobQueueTest {
+    /** A world these jobs never read: only its dimension is asked. */
+    private record NoWorld() implements WorldFeed {
+        @Override public String dimension() { return JobHubTest.OVERWORLD; }
+        @Override public WorldView world() { throw new UnsupportedOperationException(); }
+        @Override public EntityView entities() { throw new UnsupportedOperationException(); }
+        @Override public DropView drops() { throw new UnsupportedOperationException(); }
+        @Override public WorldScan scan() { throw new UnsupportedOperationException(); }
+        @Override public Watch watch(Box box, WorldChanges changes) { throw new UnsupportedOperationException(); }
+    }
+
     private final JobHub hub = new JobHub();
     private final Map<String, JobHubTest.TestJob> made = new HashMap<>();
     private final Map<String, ScriptedBody> bodies = new TreeMap<>();
@@ -36,7 +53,7 @@ class JobQueueTest {
 
     private boolean begin(JobRequest request, List<String> ids) {
         if (ids.stream().anyMatch(notReady::contains)) return false;
-        hub.start(request, null, ids.stream().map(bodies::get).toList());
+        hub.start(request, new NoWorld(), ids.stream().map(bodies::get).toList());
         return true;
     }
 
@@ -169,10 +186,10 @@ class JobQueueTest {
 
     @Test
     void replacingTakesTheBodyOutOfItsJob() {
-        hub.start(request("j1"), null, List.of(bodies.get("a")));
-        hub.start(request("j2"), null, List.of(bodies.get("b")));
+        hub.start(request("j1"), new NoWorld(), List.of(bodies.get("a")));
+        hub.start(request("j2"), new NoWorld(), List.of(bodies.get("b")));
         hub.join("j2", new ScriptedBody("c"));
-        hub.replace(request("j3"), null, bodies.values(), "replaced");
+        hub.replace(request("j3"), new NoWorld(),bodies.values(), "replaced");
         assertEquals(List.of("j2", "j3"), hub.running());
         assertTrue(made.get("j1").calls.contains("cancel replaced"));
         assertEquals(List.of("c"), made.get("j2").members);
@@ -181,16 +198,16 @@ class JobQueueTest {
 
     @Test
     void aBadReplacementStopsNothing() {
-        hub.start(request("j1"), null, List.of(bodies.get("a")));
-        assertThrows(IllegalArgumentException.class,
-            () -> hub.replace(new JobRequest("j2", "test", Map.of("bad", true)), null, List.of(bodies.get("a")), "replaced"));
-        assertThrows(IllegalStateException.class, () -> hub.replace(request("j1"), null, List.of(bodies.get("a")), "replaced"));
+        hub.start(request("j1"), new NoWorld(), List.of(bodies.get("a")));
+assertThrows(IllegalArgumentException.class,
+            () -> hub.replace(new JobRequest("j2", "test", Map.of("bad", true)), new NoWorld(),List.of(bodies.get("a")), "replaced"));
+        assertThrows(IllegalStateException.class, () -> hub.replace(request("j1"), new NoWorld(),List.of(bodies.get("a")), "replaced"));
         assertEquals(List.of("j1"), hub.running());
     }
 
     @Test
     void stoppingABodyEndsItsJobOnlyWhenItIsAlone() {
-        hub.start(request("j1"), null, bodies.values());
+        hub.start(request("j1"), new NoWorld(), bodies.values());
         assertEquals(Optional.of("j1"), hub.stop("a", "stop"));
         assertEquals(List.of("j1"), hub.running());
         assertEquals(Optional.of("j1"), hub.stop("b", "stop"));
