@@ -10,7 +10,6 @@ import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.Optional;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import static com.vulpine.mcb.core.gather.GatherRig.*;
@@ -233,9 +232,6 @@ class GatherStationNicheTest {
         assertFalse(rig.hub.claims().keysOf("bot", rig.now).contains(ClaimKey.station(UP_W)), "its claim was given back");
     }
 
-    @Disabled("BUG GatherStation.dig:119: when ClaimKey.station of the first niche is held by another body, dig() returns "
-        + "false and the task fails no_free_spot, instead of trying the next wall cell (Niche.beside does not look at claims "
-        + "and the failed claim is not added to tried). Two bodies in one shaft: the second fails with free walls left.")
     @Test
     void aWallAnotherBodyHoldsTheClaimOnIsLeftAndTheNextOneDug() {
         shaft("minecraft:stone");

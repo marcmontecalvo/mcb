@@ -116,11 +116,17 @@ final class GatherStation extends WorkTask {
 
     private boolean dig(long tick) {
         var niche = Niche.beside(ops, supply, pack, item, tried).orElse(null);
-        if (niche == null || !ops.board.take(ClaimKey.station(niche.cell()), tick)) return false;
+        // A wall cell another body holds is passed over like a spot it holds: the next wall may be free.
+        while (niche != null && !ops.board.take(ClaimKey.station(niche.cell()), tick)) {
+            tried.add(niche.cell());
+            niche = Niche.beside(ops, supply, pack, item, tried).orElse(null);
+        }
+        if (niche == null) return false;
         if (placed != null) ops.board.release(ClaimKey.station(placed));
         placed = niche.cell();
         digging = true;
-        ops.start(tick, "dig_station_niche", placed, () -> ops.body.breakBlock(placed, niche.tool()));
+        var tool = niche.tool();
+        ops.start(tick, "dig_station_niche", placed, () -> ops.body.breakBlock(placed, tool));
         return true;
     }
 
