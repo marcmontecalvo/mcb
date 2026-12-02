@@ -169,6 +169,12 @@ final class HuntAnimals extends WorkTask {
         return new Cell((int) Math.floor(at.x()), (int) Math.floor(at.y()), (int) Math.floor(at.z()));
     }
 
+    /** The meat of a kill not yet brought in is the job's: the next body to hunt or mine near it follows it on. */
+    @Override public void cancel() {
+        if (phase == Phase.COLLECT) collect.cancel();
+        super.cancel();
+    }
+
     private void next() {
         used.add(entity.uuid());
         ops.board.release(key(entity));

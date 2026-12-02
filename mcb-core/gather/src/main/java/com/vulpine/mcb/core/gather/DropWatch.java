@@ -144,10 +144,22 @@ final class DropWatch {
      * What sank is already with the body that keeps it.
      */
     void leaveStrays() {
-        if (strays == null) return;
-        var lost = lying.values().stream().filter(l -> !sunk.contains(l.drop.uuid())).map(l -> new Strays.Lost(l.drop, l.seen)).toList();
+        if (strays != null) handOver(strays, false);
+    }
+
+    /**
+     * The body that keeps what sank leaves the job: all it follows, sunk or not, is of the job from here on, for
+     * whoever works near it next (its own watch then hands it on to the body that keeps it).
+     */
+    void leaveAll(Strays to) {
+        handOver(to, true);
+    }
+
+    private void handOver(Strays to, boolean sunkToo) {
+        var lost = lying.values().stream().filter(l -> sunkToo || !sunk.contains(l.drop.uuid()))
+            .map(l -> new Strays.Lost(l.drop, l.seen)).toList();
         var coming = origins.entrySet().stream().map(e -> new Strays.Origin(e.getKey(), e.getValue(), Set.copyOf(items))).toList();
-        strays.leave(new Strays.Left(lost, coming));
+        to.leave(new Strays.Left(lost, coming));
         lying.clear();
         origins.clear();
     }
@@ -163,8 +175,8 @@ final class DropWatch {
     }
 
     /** A watch of one cell's work that reads the same water and hands what sank on to this one, to be had when it floats up. */
-    DropWatch sharing(DropView other, Collection<String> otherItems) {
-        return new DropWatch(other, otherItems, world, this);
+    DropWatch sharing(DropView other, Collection<String> otherItems, Strays strays) {
+        return new DropWatch(other, otherItems, world, this, strays);
     }
 
     /** Followed from now on, as it lay under water when handed over. */

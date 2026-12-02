@@ -186,6 +186,24 @@ class SunkDropTest {
         assertEquals(List.of(), submergedWalks(), "only to the surface");
     }
 
+    /** What sank for a body is the job's when it leaves: the next body to work near it fetches it when it floats up. */
+    @Test
+    void aLogThatSankForABodyThatLeftIsFetchedByTheNextWhenItFloatsUp() {
+        pool(5);
+        rig.put(BY_POOL, 64, 0, LOG).put(-6, 64, 0, LOG);
+        rig.start(Map.of("want", Map.of(LOG, 2), "explore_cap", 0));
+        String log = cutIntoPool(SINKS);
+        var other = rig.body("other", -2, 0);
+        other.breakTicks = 40;
+        rig.hub.join("g", other);
+        rig.hub.leave("g", "bot");
+        rig.until(() -> other.asked("break -6,64,0") > 0);
+        lieAt(log, 7.5, 63.6);
+        assertEquals("done", rig.run(3000).stop(), other.log.toString());
+        assertEquals(2, other.count(LOG), other.log.toString());
+        assertEquals(List.of(), rig.drops);
+    }
+
     @Test
     void aKeptLogFarFromTheBodyIsLeft() {
         sinkThenFloat(-12);

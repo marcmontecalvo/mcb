@@ -60,6 +60,7 @@ final class GatherWorker {
         this.job = job;
         ops = new GatherOps(body, new StepBoard(job.context.hub().claims(), body.id()));
         ops.sunk = new DropWatch(job.context.drops(), List.of(), job::reach, null);
+        ops.strays = job.strays;
         search = new Search(body, job.searched, job.home(), job.request.exploreCap());
         hunger = new Hunger(body, job.pack.items());
         chooser = new StepChooser(job, ops, search, hunger);
@@ -511,6 +512,8 @@ final class GatherWorker {
 
     void cancel() {
         if (task != null) task.cancel();
+        // What sank for this body is the job's now: whoever works near it next follows it on.
+        ops.sunk.leaveAll(job.strays);
         ops.cancel();
         ops.board.releaseAll();
     }

@@ -92,6 +92,12 @@ final class CraftItems extends WorkTask {
         stopShort();
     }
 
+    /** The table taken up and not brought in is the job's: the next body to work near it follows it on. */
+    @Override public void cancel() {
+        if (phase == Phase.COLLECT) collect.cancel();
+        super.cancel();
+    }
+
     private void choose(long tick) {
         var recipe = pack.recipes().get(step.recipeId());
         if (recipe.consume(ops.body.inventory().counts(), step.times()) == null) {

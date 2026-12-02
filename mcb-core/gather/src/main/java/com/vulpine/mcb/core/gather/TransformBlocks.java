@@ -92,6 +92,12 @@ final class TransformBlocks extends WorkTask {
         phase = Phase.CHOOSE;
     }
 
+    /** What its break gave and was not brought in is the job's: the next body to work near it follows it on. */
+    @Override public void cancel() {
+        if (phase == Phase.COLLECT) collect.cancel();
+        super.cancel();
+    }
+
     private void choose(long tick) {
         if (last) {
             stopShort();
