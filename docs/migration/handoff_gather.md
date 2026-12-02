@@ -121,7 +121,8 @@ Fidelity notes: Python food table has 16 foods vs Java 28; costs compared with 1
 - Touching crowns and branches join trees (up to 5 columns): claimed as one, mined log by log above 40 logs.
 - A worn tool's replacements made from the very item it mines (a stone pickaxe, cobble) are planned before the gather
   they come from, as in golden `cobble_300_worn`: the job mines until the tool breaks, then re-plans with the material.
-  The re-plan may choose wooden pickaxes over stone ones (the planner's price), each a trip to the table.
+  Bootstrap counts what the body already holds and the most worn tool of a tier is used first (`108660aa`); with fewer than
+  9 cobble the re-plan still crafts wooden pickaxes (4 to 10 crafts measured for 300 cobble, not the 46 once reported).
 - A felled log belongs to a body by owner, not by tree.
 - Sunk drops: bodies swim only at the surface, so a sunk drop is left until it floats up. Whether a body can walk to a
   place it could stand at (a cave air pocket with room and a floor) is not known to the watch; the walk fails once and the

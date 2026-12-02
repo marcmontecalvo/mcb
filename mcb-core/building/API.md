@@ -52,8 +52,9 @@ matches, no scaffold), FAILED `stalled` (no member left) or `blocked` (all idle 
 Abilities (break, place, drop, climb, swim) are never restricted by a build; getting off a roof is the
 navigator's job. A build adds only cells and items: `job.walkRules()` -> base `WalkRules` with
 `job.protectedCells()` (template cells that are not air + `BuildOptions.protectedCells`) and
-`job.reservedItems()` (the plan's remaining bill: do not spend it on bridges), worked out as each walk
-starts. Every walk of the job is made under it: a worker's, and those of a fetch, a stow or a crafting
+`job.reservedItems()` (the plan's remaining bill: do not spend it on bridges). It is worked out again only
+when the crew's reservations or the unbuilt cells change; walks in between share one `WalkRules` object, so
+nothing may change it. Every walk of the job is made under it: a worker's, and those of a fetch, a stow or a crafting
 run (the job hands the ledger its rules). Scaffolds the job put up are not protected cells.
 
 ## Phases and milestones
