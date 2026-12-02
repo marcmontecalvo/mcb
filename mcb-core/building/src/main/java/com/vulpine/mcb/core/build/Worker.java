@@ -160,6 +160,7 @@ final class Worker {
             } else {
                 stats.failure("survey_" + survey.reason());
                 crew.supplies.unreachable(id, tick);
+                crew.supplies.unreachableChest(surveyedChest, tick);
             }
             survey = null;
         }
@@ -589,6 +590,7 @@ final class Worker {
         if (s == Task.Status.FAILED) {
             stats.failure("fetch_" + f.reason());
             if (!gained) crew.supplies.unreachable(id, tick);
+            f.unreachable().forEach(chest -> crew.supplies.unreachableChest(chest, tick));
         }
         // a trip that brought items is progress however long it took (Python: refills call watch.progress)
         if (gained) stall.progress(tick, body.pose());

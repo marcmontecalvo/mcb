@@ -8,6 +8,7 @@ import com.vulpine.mcb.core.supply.Items;
 import com.vulpine.mcb.core.supply.SupplyLedger;
 import com.vulpine.mcb.core.supply.SupplyRules;
 import com.vulpine.mcb.core.world.Cell;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -46,6 +47,8 @@ final class Supplies {
     /** The load (or gift) that last achieved nothing, with the stores as they were then. */
     private final Map<String, List<Object>> futile = new HashMap<>();
     private final Map<String, NoWay> unreachable = new HashMap<>();
+    /** Chests a body failed to use, with the tick of the last failure (a chest is named unreachable while it stays unread). */
+    private final Map<Cell, Long> unreachableChests = new TreeMap<>();
 
     private record NoWay(long until, List<Object> stores) {}
 
@@ -196,6 +199,33 @@ final class Supplies {
     void unreachable(String id, long tick) {
         underway.remove(id);
         unreachable.put(id, new NoWay(tick + UNREACHABLE, state(Map.of())));
+    }
+
+    /** A body could not use {@code chest} at {@code tick} (no way to it): what it holds is not known from this. */
+    void unreachableChest(Cell chest, long tick) {
+        unreachableChests.merge(chest, tick, Math::max);
+    }
+
+    /**
+     * The chests the job could not use and has not been able to read since, in cell order. A chest that is
+     * read afterwards (by any body of the crew) is reachable again and drops out.
+     */
+    List<Cell> unreachableChests() {
+        List<Cell> out = new ArrayList<>();
+        unreachableChests.forEach((cell, tick) -> {
+            var box = crew.ledger().container(cell);
+            if (box.isPresent() && (!box.get().known() || box.get().seenTick() <= tick)) out.add(cell);
+        });
+        return out;
+    }
+
+    /** True when some chest the job could not use was never read: what it holds is unknown, not missing. */
+    boolean unreadChestUnreachable() {
+        for (Cell cell : unreachableChests()) {
+            var box = crew.ledger().container(cell);
+            if (box.isPresent() && !box.get().known()) return true;
+        }
+        return false;
     }
 
     /** This body could not get to a chest, and nothing has changed in them since. */

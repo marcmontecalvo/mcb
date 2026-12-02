@@ -345,8 +345,14 @@ public final class BuildJob implements Job {
         else if (idleTicks >= BLOCKED_TICKS && crew.deferrals.onlyNoStance(tick) && !crew.occupiedTarget(tick)
             && !crew.towerToCome(tick)
             && workers.values().stream().noneMatch(w -> w.backingOff(tick)) && !closeUp() && !raiseAgain()) {
-            // a fetch says what the chests lack; with no chest nobody fetches, and the bill still says what is short
-            ctx.ledger().reportShortfall(plan.shortfall(), tick);
+            // A fetch says what the chests lack; with no chest nobody fetches, and the bill still says what is short.
+            // A chest that could not be reached and was never read may hold it all: the report then names the
+            // chest, and what it may hold is unknown, not missing.
+            List<Cell> unreachable = crew.supplies.unreachableChests();
+            if (!unreachable.isEmpty()) {
+                ctx.hub().emit(id, "job_chest_unreachable", Map.of("chests", unreachable.stream().map(Cell::text).toList()));
+            }
+            if (!crew.supplies.unreadChestUnreachable()) ctx.ledger().reportShortfall(plan.shortfall(), tick);
             end(JobStatus.FAILED, "blocked");
         }
     }

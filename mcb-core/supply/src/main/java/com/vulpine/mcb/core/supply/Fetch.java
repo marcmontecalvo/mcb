@@ -5,6 +5,7 @@ import com.vulpine.mcb.core.body.Body.ContainerOp;
 import com.vulpine.mcb.core.job.Task;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
@@ -43,6 +44,8 @@ public final class Fetch implements Task {
     private final Set<Cell> skipped = new TreeSet<>();
     private final Set<Cell> noDeposit = new TreeSet<>();
     private final Map<Cell, String> blocked = new TreeMap<>();
+    /** The chests that ended this fetch as failed: ones it could not use that hold, or may hold, what it lacked. */
+    private final Set<Cell> unreachable = new TreeSet<>();
 
     private Status status = Status.RUNNING;
     private String reason = "";
@@ -113,6 +116,14 @@ public final class Fetch implements Task {
         finish(Status.FAILED, "cancelled");
     }
 
+    /**
+     * The chests this fetch failed on (empty unless it ended FAILED with a reason other than cancelled). Whether
+     * they hold what it lacked is unknown when the ledger never read them.
+     */
+    public Set<Cell> unreachable() {
+        return Collections.unmodifiableSet(new TreeSet<>(unreachable));
+    }
+
     /** Final once the task ended; before that, progress so far. */
     public Result result() {
         if (ended != null) return ended;
@@ -163,13 +174,18 @@ public final class Fetch implements Task {
             }
         }
         if (gained().isEmpty()) {
+            String why = null;
             for (Map.Entry<Cell, String> b : blocked.entrySet()) {
                 var box = ledger.container(b.getKey());
                 if (box.isPresent() && (!box.get().known()
                     || missing.keySet().stream().anyMatch(i -> box.get().contents().containsKey(i)))) {
-                    finish(Status.FAILED, b.getValue());
-                    return false;
+                    unreachable.add(b.getKey());
+                    if (why == null) why = b.getValue();
                 }
+            }
+            if (why != null) {
+                finish(Status.FAILED, why);
+                return false;
             }
         }
         ledger.reportShortfall(ledger.unobtainable(body.id(), missing, tick, canCraft()), tick);
