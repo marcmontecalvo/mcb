@@ -16,6 +16,10 @@ public final class BreakTaskTest {
         return out;
     }
 
+    private static com.google.gson.JsonObject request(String json) {
+        return com.google.gson.JsonParser.parseString(json).getAsJsonObject();
+    }
+
     public static void main(String[] args) {
         // Hit points by distance; a mob covers the two nearest rays.
         var points = List.of(1.0, 2.0, 3.0);
@@ -92,6 +96,12 @@ public final class BreakTaskTest {
         noBlock.put("fluid", "water");
         noBlock.put("item", null);
         check(BodyRuntime.eventData(noBlock).equals(Map.of("fluid", "water")), "event data drops null values");
+
+        // The tool of a break: the one asked for, the body's best when none is, and no item for the bare hand.
+        check("minecraft:stone_axe".equals(BreakTask.toolFor(request("{\"tool\":\"minecraft:stone_axe\"}"), () -> "best")),
+                "the tool asked for");
+        check("best".equals(BreakTask.toolFor(request("{}"), () -> "best")), "none asked: the best held");
+        check(BreakTask.toolFor(request("{\"tool\":\"hand\"}"), () -> "best") == null, "the bare hand, never the best held");
         System.out.println("BreakTaskTest ok");
     }
 }

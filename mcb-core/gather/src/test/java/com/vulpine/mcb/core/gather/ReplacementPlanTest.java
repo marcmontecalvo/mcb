@@ -103,6 +103,23 @@ class ReplacementPlanTest {
         throw new AssertionError("no craft of " + item + ": " + plan);
     }
 
+    // The bare hand is the only other way to an axe's own material.
+
+    @Test
+    void aWornAxeThatCannotSupplyItsReplacementsLogsHasThemBrokenByHandAndTheRestWaits() {
+        var plan = plan(Map.of(LOG, 40), Map.of("minecraft:wooden_axe", 1, TABLE, 1), "minecraft:wooden_axe", 1, withTable());
+        var logs = plan.steps().stream().filter(s -> s instanceof GatherStep.Gather g && g.item().equals(LOG))
+            .map(GatherStep.Gather.class::cast).toList();
+        assertEquals(2, logs.size(), plan.toString());
+        var first = logs.getFirst();
+        assertEquals(null, first.toolKind(), plan.toString());
+        assertEquals(List.of("minecraft:wooden_axe"), first.hold().barred(), plan.toString());
+        assertEquals("minecraft:wooden_axe", logs.getLast().hold().awaits(), plan.toString());
+        assertTrue(firstGather(plan, LOG) < firstCraft(plan, "minecraft:oak_planks"), plan.toString());
+        assertTrue(walk(plan, Map.of("minecraft:wooden_axe", 1, TABLE, 1), "minecraft:wooden_axe").end().get(LOG) >= 40,
+            plan.toString());
+    }
+
     // The tool mines its own replacement's material.
 
     @Test
@@ -293,6 +310,28 @@ class ReplacementPlanTest {
             .orElseThrow(() -> new AssertionError(plan.toString()));
         assertEquals("minecraft:shears", shear.hold().awaits(), plan.toString());
         assertTrue(firstCraft(plan, "minecraft:shears") < plan.steps().indexOf(shear), plan.toString());
+    }
+
+    // A replacement that is not to be had: the body found its material nowhere.
+
+    private static GatherPlanner.Options unreplaceable(String tool) {
+        return new GatherPlanner.Options(Set.of(Station.CRAFTING_TABLE), Set.of(), null, 0, false, null, Set.of(tool));
+    }
+
+    @Test
+    void anUnreplaceableToolIsUsedForTheWorkWithNoCopyPlannedAndNothingMinedForOne() {
+        var have = Map.of(IRON_PICK, 1, LOG, 20);
+        var plan = plan(Map.of(DIAMOND, 20), have, IRON_PICK, 3, unreplaceable(IRON_PICK));
+        assertEquals(0, crafted(plan, IRON_PICK), plan.toString());
+        assertEquals(List.of(DIAMOND), plan.steps().stream().filter(s -> s instanceof GatherStep.Gather)
+            .map(s -> ((GatherStep.Gather) s).item()).toList(), plan.toString());
+        assertEquals(GatherStep.Hold.NONE, gather(plan, DIAMOND).hold(), plan.toString());
+    }
+
+    @Test
+    void onceAnUnreplaceableToolIsGoneACopyIsPlannedAsForAnyBody() {
+        var plan = PLANNER.plan(Map.of(DIAMOND, 20), new Inventory(Map.of(LOG, 20), 30), unreplaceable(IRON_PICK));
+        assertEquals(1, crafted(plan, IRON_PICK), plan.toString());
     }
 
     private static GatherStep.Gather gather(GatherPlanner.Plan plan, String item) {

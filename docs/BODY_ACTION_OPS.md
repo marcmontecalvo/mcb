@@ -70,7 +70,8 @@ a log when holding an axe, makes a path with a shovel or farmland with a hoe.
 
 ### `break_block`
 Request: `{"pos":[x,y,z]}` plus optional `"tool"` (otherwise the best tool in
-the inventory for the block, chosen like `equip`). The body aims at the block and
+the inventory for the block, chosen like `equip`). `"tool":"hand"` (`Body.BARE_HAND`) digs by hand with nothing that
+takes wear, as when no suitable tool is held; a caller sends it so the body does not pick a tool it is sparing. The body aims at the block and
 holds attack across ticks until it breaks, the target changes, or 400 ticks pass.
 It does not move.
 `_done` (emitted when the block is gone): `{"pos", "broken": "<state>", "ticks"}`.

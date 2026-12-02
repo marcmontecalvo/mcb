@@ -920,7 +920,17 @@ Owner's rule, in the Java gather planner (`Replacements`; offline only).
   mined without the held tool. A tool that mines only its own material counts the replacements' share in that gather.
 - **Work that comes after a replacement waits for it** (`GatherStep.Hold`): the body does not start it while the plan
   says so, even when the step before it cannot start; it does other work meanwhile, or the job ends with what is missing.
-  Mining that makes a replacement without the worn tool does not wear that tool, also when the lesser one breaks.
+  Mining that makes a replacement without the worn tool does not wear that tool, also when the lesser one breaks. That
+  covers the digs that make room for a station (`Niche`) and taking a crafting table up again: they dig by hand or with
+  another tool, or elsewhere, and wear a spared tool only when the station can be placed no other way. Material that only
+  the bare hand can mine without the worn tool (logs, for an axe) is part of the replacement like any other.
+- **A replacement that cannot be had is given up, and the worn tool is used** (owner: do not come back empty-handed).
+  Once the job's search has found no source for something the replacement takes (the same not-found verdict that ends a
+  want as missing, after exploring; no timer or failure count; a full inventory is not this), the plan makes no copy for
+  that body (`Options.unreplaceable`): the hold lifts and the worn tool spends what it has left on the waiting work. The
+  job reports the replacement's missing material (`missing` rows with `replaces`), even when the work gets done, and the
+  work's own shortfall if the tool breaks first. A new assignment looks again; a tool that is gone is planned for as
+  for any body.
 
 ## FOUND.md pass (December 2, 2026)
 

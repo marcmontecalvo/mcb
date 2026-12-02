@@ -38,16 +38,18 @@ spare_pickaxes: 0..64 (default 3), carry_logs: 0..2304 (default 16)   kit when o
 `phase` (planning|gathering|smelting|done), `want`, `have` (carried + delivered), `short`,
 `plan` [{step, kind, item, count, done, owner, status}], `bodies` {id: {state, step, mined, killed, crafted,
 smelted, picked, walk_ticks, act_ticks, idle_ticks, stalls, failed{reason: n}}}, `stations`, `furnaces`
-[{cell, owner, item, count, ready_tick}], `missing` [{item, reason}], `surplus`, `stop`
+[{cell, owner, item, count, ready_tick}], `missing` [{item, reason, replaces?}], `surplus`, `stop`
 (null|done|missing|stalled|cancelled), `milestones` {phase: tick}.
 `bodies.<id>.state` is the one declared reason the body is waiting or what it is doing (`walking`,
 `break_block`, `felling_tree`, `planning_turn`, `taking_side` (one tick between sitting down on a vein and walking to
 it, while others are about), `furnace_cooking`, `pickup_delay`, `drops_falling_or_spawning`, `widening_block_scan`,
 `healing`, `candidate_claimed`, ...).
 `furnaces[].owner` is empty between the loader leaving and the next split.
-`missing` lists exactly the wants still short (or not delivered) and why; food is never in it.
+`missing` lists the wants still short (or not delivered) and why; food is never in it. A row with `replaces` is no want:
+it is material for a new copy of that worn tool that could not be had, and is listed also when `stop` is `done`.
 
 Events: `job_phase {phase}`, `job_step_done {step, body, kind}`, `job_missing {items}`,
+`job_replacement_missing {body, tool, items}` (`items` {item: reason}; a worn tool's replacement is given up),
 `job_worker_stalled {body, reason}`, `job_wait {body, reason, end, cell}` (a declared wait started or changed; `cell` for `furnace_cooking`;
 `{body, reason: "share_done"}` without `end`, once, when a body holds its share and the rest is too small to share while another is still at work),
 `job_chest_given_up {cell, reason}`, `job_deposit_found {deposit, kind: vein|tree, item, cells, open}` (once for each
@@ -91,7 +93,14 @@ a deposit; moving along it says nothing more).
 - A plan step says what the replacement asks of it (`GatherStep.Hold`). `awaits`: the step is not started
   (`awaiting_replacement`, a step that needs an earlier one), so the body takes other work or the job ends with what the
   earlier step is missing. `barred`: tools the step may not wear, in `canStart`, `MineBlocks` and `FellTree`; the next
-  plan, from the inventory with the replacement in it, drops both.
+  plan, from the inventory with the replacement in it, drops both. The tools the plan bars are also spared by the digs
+  for a station's place (`Niche`) and the recovery of a crafting table: by hand (`Body.BARE_HAND`) or with another tool,
+  else another spot; a station that can be placed no other way is dug for with the spared tool.
+- A replacement that cannot be had is given up: when nothing of the plan can be done and something the replacement takes
+  is missing from the plan or its search found it nowhere (`Search.MISSING`; never for a full inventory),
+  `Options.unreplaceable` stops the plan making a copy of that tool, so the hold lifts and the worn one is used up. The
+  job reports the material (`missing` rows with `replaces`) and any shortfall of the work. The body looks again after it
+  has explored on or is assigned anew.
 - The walk of a miner that digs on is motion (`Action.advances`), however long it takes.
 - A body with no way to any block it sees remembers that at that place (`Rejected`) and asks again when it
   has moved 4 blocks or after 600 ticks, not each second. `help_coming`: a maker whose helper brings the rest waits, declared.

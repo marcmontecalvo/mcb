@@ -66,6 +66,9 @@ public final class GatherJob implements Job {
     /** What each body that left held as it left (its inventory as reported); only the report of a job nobody is left in counts it. */
     private final Map<String, Map<String, Integer>> heldWhenLeft = new LinkedHashMap<>();
     private final Map<String, Integer> delivered = new TreeMap<>();
+    /** The replacements of worn tools that could not be had: what each lacked and why. It stays when the body leaves. */
+    private final Map<Replacement, Map<String, String>> unreplaced = new LinkedHashMap<>();
+    private record Replacement(String body, String tool) {}
     private final Map<String, Long> milestones = new LinkedHashMap<>();
     private JobStatus status = JobStatus.RUNNING;
     private String phase = "planning";
@@ -422,8 +425,28 @@ public final class GatherJob implements Job {
             var row = Map.<String, Object>of("item", item, "reason", reason);
             if (lacking.containsKey(item) && !result.contains(row)) result.add(row);
         }));
+        // Told whether or not the wants were had: the worn tool was spent where a new one was due.
+        unreplaced.forEach((replacement, items) -> items.forEach((item, reason) -> {
+            var row = new LinkedHashMap<String, Object>();
+            row.put("item", item);
+            row.put("reason", reason);
+            row.put("replaces", replacement.tool());
+            if (!result.contains(row)) result.add(row);
+        }));
         return result;
     }
+
+    /** A body's worn tool is spent on its work: these, which its replacement takes, could not be had. */
+    void replacementMissing(String body, String tool, Map<String, String> items) {
+        var known = unreplaced.computeIfAbsent(new Replacement(body, tool), ignored -> new LinkedHashMap<>());
+        // Found nowhere again after looking from elsewhere is nothing new to tell.
+        if (known.keySet().containsAll(items.keySet())) return;
+        known.putAll(items);
+        context.hub().emit(id, "job_replacement_missing", Map.of("body", body, "tool", tool, "items", new TreeMap<>(items)));
+    }
+
+    /** The body made one of these after all. */
+    void replacementMade(String body, String tool) { unreplaced.remove(new Replacement(body, tool)); }
 
     @Override public Map<String, Object> snapshot() {
         var bodies = new LinkedHashMap<>(departed);

@@ -13,15 +13,19 @@ import java.util.Set;
 record Niche(Cell cell, String tool) {
     private static final int[][] SIDES = {{-1, 0}, {0, -1}, {0, 1}, {1, 0}};
 
-    /** The first that is natural ground no water or lava is behind, the upper ones first: they are in full view. */
-    static Optional<Niche> beside(GatherOps ops, SupplyLedger supply, GamePack pack, String station, Set<Cell> tried) {
+    /**
+     * The first that is natural ground no water or lava is behind, the upper ones first: they are in full view. A wall
+     * that only one of the {@code spared} tools opens is passed over, and one the hand opens is dug by hand.
+     */
+    static Optional<Niche> beside(GatherOps ops, SupplyLedger supply, GamePack pack, String station, Set<Cell> tried,
+                                  Set<String> spared) {
         var tools = new ToolPolicy(pack);
         Cell feet = ops.body.pose().cell();
         for (int up = 1; up >= 0; up--) {
             for (int[] side : SIDES) {
                 Cell cell = feet.offset(side[0], up, side[1]);
                 if (tried.contains(cell) || supply.isProtected(cell) || !takes(supply.world(), pack, station, cell)) continue;
-                var breaking = tools.breaking(BlockState.name(supply.world().state(cell)), "hand", ops.body.inventory());
+                var breaking = tools.breaking(BlockState.name(supply.world().state(cell)), "hand", ops.body.inventory(), spared);
                 if (breaking.able()) return Optional.of(new Niche(cell, breaking.tool()));
             }
         }

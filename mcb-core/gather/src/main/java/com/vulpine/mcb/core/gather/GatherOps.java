@@ -9,6 +9,7 @@ import com.vulpine.mcb.core.job.StallWatch;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Supplier;
 
 final class GatherOps {
@@ -51,6 +52,8 @@ final class GatherOps {
     DropWatch sunk;
     /** Where the job keeps what a cancelled task of this body left lying; null where there is none. */
     Strays strays;
+    /** The worn tools the body's plan spares: they are not worn digging a spot for a station. */
+    Set<String> spared = Set.of();
 
     GatherOps(Body body, StepBoard board) {
         this.body = body;

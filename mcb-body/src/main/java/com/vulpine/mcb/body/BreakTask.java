@@ -1,6 +1,7 @@
 package com.vulpine.mcb.body;
 
 import com.google.gson.JsonObject;
+import com.vulpine.mcb.core.body.Body;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerPlayer;
@@ -10,6 +11,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import java.util.Comparator;
 import java.util.List;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.function.ToDoubleFunction;
 
 /**
@@ -51,7 +53,7 @@ final class BreakTask {
         if (state.isAir()) throw new BodyActions.Fail("nothing_to_break");
         if (state.getDestroySpeed(level, pos) < 0) throw new BodyActions.Fail("unbreakable");
         BodyBuild.nearestHit(player, pos); // out_of_reach / no_line_of_sight before touching the inventory
-        String tool = request.has("tool") ? request.get("tool").getAsString() : bestTool(player, state);
+        String tool = toolFor(request, () -> bestTool(player, state));
         if (tool != null) BodyBuild.selectItem(player, tool);
         else player.getInventory().setSelectedSlot(StrikeSlot.wearFreeSlot(player)); // no tool wears on a hand dig
         var held = player.getItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND);
@@ -62,6 +64,13 @@ final class BreakTask {
         var task = new BreakTask(sequence, pos, state);
         task.aim(player);
         return task;
+    }
+
+    /** The item to break with: the one asked for, else the best held; null is the bare hand. */
+    static String toolFor(JsonObject request, Supplier<String> best) {
+        if (!request.has("tool")) return best.get();
+        String asked = request.get("tool").getAsString();
+        return Body.BARE_HAND.equals(asked) ? null : asked;
     }
 
     /** Null while running; "done" when the block is gone or changed; else a failure reason. */

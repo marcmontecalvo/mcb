@@ -41,7 +41,13 @@ public interface Body {
         return false;
     }
 
-    /** Breaks with {@code tool} (an item id the body carries), or with the best tool it carries when null. */
+    /** As a {@link #breakBlock} tool: dig with an empty hand, whatever the body carries, so that no tool wears. */
+    String BARE_HAND = "hand";
+
+    /**
+     * Breaks with {@code tool} (an item id the body carries, or {@link #BARE_HAND}), or with the best tool it carries
+     * when null.
+     */
     Action breakBlock(Cell c, String tool);
 
     default Action breakBlock(Cell c) {
