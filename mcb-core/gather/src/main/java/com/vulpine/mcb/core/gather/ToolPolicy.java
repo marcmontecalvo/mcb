@@ -61,11 +61,23 @@ final class ToolPolicy {
         return new Breaking(tool, tool != null || required == null && tier <= 0);
     }
 
+    /**
+     * The tool to break with: the lowest tier that harvests, so better tools keep their durability (spec B12). Among
+     * tools of that tier the most worn goes first, so fresh ones last: the one whose most worn piece has the smallest
+     * fraction of its durability left. A piece whose wear is not known counts as new; names settle the rest.
+     */
     String lowest(String kind, int minimum, Inventory inventory) {
         if (kind == null) return null;
         return inventory.counts().keySet().stream().map(this::tool).filter(Objects::nonNull)
             .filter(t -> t.kind().equals(kind) && t.rank() >= minimum)
-            .min(Comparator.comparingInt(Tool::rank).thenComparing(Tool::item)).map(Tool::item).orElse(null);
+            .min(Comparator.comparingInt(Tool::rank).thenComparingDouble(t -> remaining(inventory, t)).thenComparing(Tool::item))
+            .map(Tool::item).orElse(null);
+    }
+
+    /** The fraction of its durability the most worn known piece of this tool has left; 1 when no piece's wear is known. */
+    private static double remaining(Inventory inventory, Tool tool) {
+        var uses = inventory.uses(tool.item());
+        return uses.isEmpty() ? 1.0 : Math.min(1.0, uses.getLast() / (double) tool.durability());
     }
 
     String pickaxeFor(int rank) {

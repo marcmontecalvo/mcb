@@ -62,7 +62,7 @@ final class PlanExpansion {
             var deps = dependencies.computeIfAbsent(item, ignored -> new HashSet<>());
             var stocked = stockConversion(item, left);
             switch (stocked == null ? source : stocked) {
-                case CostModel.Mining mining -> mine(item, left, mining.block(), deps);
+                case CostModel.Mining mining -> mine(item, left, taken, mining.block(), deps);
                 case CostModel.Mob mob -> animal(item, left, mob, deps);
                 case CostModel.Conversion conversion -> transform(item, left, conversion, deps);
                 case Making making -> make(item, left, making, deps);
@@ -116,9 +116,15 @@ final class PlanExpansion {
         deps.add(tool.item());
     }
 
-    private void mine(String item, int n, Block block, Set<String> deps) {
+    /**
+     * {@code held} is the stock of {@code item} the body already has toward this need. It goes into the proposed tool's
+     * own material first, so a body holding cobble makes its stone pickaxe at once and needs no lesser tool to mine
+     * the material for it.
+     */
+    private void mine(String item, int n, int held, Block block, Set<String> deps) {
         Tool proposed = graph.proposedCeiling(block);
         int bootstrap = bootstrap(item, block, proposed);
+        if (bootstrap > 0) bootstrap = Math.max(0, bootstrap - held);
         if (bootstrap < 0 || bootstrap >= n) {
             minePart(item, n, block, deps);
             return;
