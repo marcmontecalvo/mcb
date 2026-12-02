@@ -10,8 +10,8 @@ import com.vulpine.mcb.core.world.Cell;
  * a slice per tick, and turn its verdict into a route to follow, a replan, or the end of the walk.
  */
 final class Planning {
-    /** A plan that died within this many expansions of the start found nothing walkable around the body. */
-    private static final int BOXED_IN_EXPANSIONS = 5;
+    /** How far round its start (blocks on each axis) a search must have got for the body not to be shut in. */
+    private static final int OUT_BLOCKS = 9;
 
     private final Env env;
     private final Healing healing;
@@ -125,9 +125,9 @@ final class Planning {
 
     /** The search is out of nodes, or of places to go: the second proves the goal unreachable, the first only that it is far. */
     private void deadEnd(Walk w, Frame f, RoutePlanner.Result r, RoutePlanner planner) {
-        // No expansion at all is boxed in only when the start itself has no footing: the planner also gives up before
-        // it begins for a goal that cannot be stood at, which says nothing about the body.
-        w.boxedIn = planner.startStranded() || r.expanded() > 0 && r.expanded() <= BOXED_IN_EXPANSIONS;
+        // Shut in: no footing to start from, or every move the body has was tried and none leads out of the ground round
+        // it. A drop refused for health alone is a way out that waits for the body to heal.
+        w.boxedIn = planner.startStranded() || planner.healthShortfall() == 0 && planner.enclosed(OUT_BLOCKS);
         RoutePlanner.Partial partial = planner.partial();
         if (partial != null && w.progress.accepts(partial)) {
             env.emit("partial_route", "plan_id", w.planId, "from", partial.from(), "left", partial.left(),

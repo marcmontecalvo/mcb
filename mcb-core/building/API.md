@@ -40,6 +40,14 @@ one neighbour out, the cell goes in, the neighbour goes back by the ordinary rul
 plain block of the template (no detail, door, glass, container, gravity block or protected cell, nothing hanging on it)
 that drops its own item by hand or has one to spare. An opening that turns out to lead nowhere is closed again and not
 repeated until a block near the cell changes.
+A body that is **shut in** (`WayOut.marooned`: no walk leads it anywhere; a door is walked through) gets out
+(`ShutIn`): a fall it survives, then its own scaffold column (`Egress`), then whatever else its planner finds, and last
+`BreakOut`. The column goes up ahead of the work in there, unless a fall leads out; the fall, the planner's walk and the
+break-out wait until nothing is left to do in there. `BreakOut` takes at most two blocks of the template that this job
+placed, that may be cut (`TerrainBlocks`), hold nothing up and can be put back. `BreakOuts` keeps their cells out of the plan until the body is
+out and nobody stands behind them; then they are ordinary missing cells. Another body standing on one of them walks
+off it, as off a cell something is to be placed in. Events: `job_break_out` {body, cells},
+`job_shut_in` {body, cell, why} when nothing may be broken. A walk to a stand the body is walled off from blames nothing.
 Scaffolding that would do but is not to be had is in `shortfall` and told as `job_shortfall`. The footholds a walk puts
 up belong to the job like its own scaffolds. A body that already carries things for later loads no more of them.
 After details, `CleanupTasks` (roots, top

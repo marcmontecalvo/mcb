@@ -19,7 +19,6 @@ import com.vulpine.mcb.core.supply.Stow;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -53,24 +52,20 @@ final class Worker {
     final WorkerStats stats;
     private final StallWatch stall = new StallWatch();
     private final WayOut wayOut;
+    private final ShutIn shutIn;
 
     private Action action;
     private String op;
     private BuildTask task;
     private Scout.Walk walk;
+    /** What the walk under way is for when it is one to get out, else null. */
+    private ShutIn.Leg leg;
     /** Where the last walk to a stand ended: as near the middle of its cell as it gets. */
     private Pose arrived;
     /** The stand it walked to last and what for, until something else is begun; null once looked at. */
     private Scout.Walk reached;
     /** The walk was cancelled by this worker because nothing it was for is left to do, or no way leads there any more: not a failure. */
     private boolean abandoned;
-    /**
-     * Where walks failed with the body having nowhere to go, the board then, and the stands they were to: this body
-     * leaves those stands alone from there until the board changes. No other body is told.
-     */
-    private Cell shutAt;
-    private long shutVersion;
-    private Set<Cell> shutStands = new HashSet<>();
     private long startTick;
     private Pose startPose;
     /** The board as it was when the walk's way was last known to be open. */
@@ -100,6 +95,7 @@ final class Worker {
         this.id = body.id();
         this.stats = stats;
         this.wayOut = new WayOut(crew);
+        this.shutIn = new ShutIn(crew, body);
     }
 
     Body body() {
@@ -239,6 +235,7 @@ final class Worker {
         fell = null;
         action = null;
         walk = null;
+        leg = null;
         crew.walking(id, null);
         crew.claims().releaseAll(id);
         stats.state = state;
@@ -254,11 +251,20 @@ final class Worker {
             && crew.around(id, tick).equals(idleAround)) {
             return WorkerStats.Use.IDLE;
         }
+        // its own way out through the job's blocks comes before anything else: nobody puts them back meanwhile
+        BreakOuts.Hold breakOut = crew.breakOuts.of(id);
+        if (breakOut != null) {
+            return follow(shutIn.carryOut(breakOut, tick), assignment, feet, crew.deferrals.generation(), tick, again);
+        }
         Optional<Tree> next = crew.felling.take(crew.trees(), id, feet, tick);
         if (next.isPresent()) return fell(next.get(), tick);
         boolean marooned = wayOut.marooned(feet);
+        if (!marooned) shutIn.free();
         boolean more = work.pool().tasks().stream().anyMatch(t -> !wayDown(t));
-        if (marooned && more && again && ScaffoldMoves.climbOut(crew, id, feet, body.inventory(), tick)) return decide(tick, false);
+        // a fall it survives comes before scaffolding; it is taken once nothing is left to do in here (ShutIn.stuck)
+        if (marooned && more && again && !shutIn.falls() && ScaffoldMoves.climbOut(crew, id, feet, body.inventory(), tick)) {
+            return decide(tick, false);
+        }
         List<BuildTask> open = open(work, tick);
         // a shut-in body's way out comes down last: until then it would only have to go up again
         if (more) open.removeIf(this::wayDown);
@@ -273,7 +279,7 @@ final class Worker {
             here = local(work, help, feet, tick);
         }
         if (here != null) return edit(here, tick);
-        return away(work, open, assignment, feet, tick, again);
+        return away(work, open, assignment, feet, marooned, more, tick, again);
     }
 
     private BuildTask local(Crew.Work work, List<BuildTask> tasks, Cell feet, long tick) {
@@ -286,15 +292,21 @@ final class Worker {
         return here;
     }
 
-    private WorkerStats.Use away(Crew.Work work, List<BuildTask> open, Assignment assignment, Cell feet, long tick,
-                                 boolean again) {
+    private WorkerStats.Use away(Crew.Work work, List<BuildTask> open, Assignment assignment, Cell feet, boolean marooned,
+                                 boolean more, long tick, boolean again) {
         // Nothing left here for this body (done, out of items, or not reachable after all): the cells
         // its spot covered go back to the others now, not when the claims run out.
         releaseSpot(tick);
         missed(open, tick);
         long generation = crew.deferrals.generation();
         Scout.Move move = Scout.next(crew, work, open, body, zone, assignment,
-            tasks -> local(work, tasks, feet, tick), offCentre(), shutFrom(feet) ? shutStands : Set.of(), tick);
+            tasks -> local(work, tasks, feet, tick), offCentre(), tick);
+        if (!(move instanceof Scout.Walk || move instanceof Scout.Edit || move instanceof Scout.Planned)) {
+            // nothing to walk to or to do from here: a body that is shut in with work left gets out before it waits
+            boolean wanted = marooned && (more || !crew.stanceless(tick).isEmpty());
+            ShutIn.Step step = shutIn.stuck(wanted, move, tick);
+            if (step != null) return follow(step, assignment, feet, generation, tick, again);
+        }
         switch (move) {
             case Scout.Walk w -> {
                 return walk(w, tick);
@@ -320,9 +332,49 @@ final class Worker {
         }
     }
 
-    /** Walks sent from here told it that it has nowhere to go, and nothing around it has changed since. */
-    private boolean shutFrom(Cell feet) {
-        return feet.equals(shutAt) && shutVersion == crew.board.version();
+    private WorkerStats.Use follow(ShutIn.Step step, Assignment assignment, Cell feet, long generation, long tick,
+                                   boolean again) {
+        return switch (step) {
+            case ShutIn.Edit e -> edit(e.task(), tick);
+            case ShutIn.Move m -> escape(m, tick);
+            case ShutIn.Wait w -> {
+                releaseSpot(tick);
+                yield waiting(w.why(), assignment, feet, generation, tick);
+            }
+            case ShutIn.Again a -> again ? decide(tick, false) : WorkerStats.Use.IDLE;
+        };
+    }
+
+    /** A walk to get out: to no stand and for no cell, so that its failing says nothing of either. */
+    private WorkerStats.Use escape(ShutIn.Move m, long tick) {
+        releaseSpot(tick);
+        walk = null;
+        reached = null;
+        task = null;
+        leg = m.leg();
+        crew.walking(id, null);
+        op = StallWatch.WALK;
+        begin(tick, m.what());
+        stats.state = "walking";
+        action = body.goTo(m.goal(), m.rules());
+        if (action.status().terminal()) settle(tick);
+        return WorkerStats.Use.WALK;
+    }
+
+    private void settleEscape(long tick) {
+        Action a = action;
+        action = null;
+        ShutIn.Leg done = leg;
+        leg = null;
+        boolean given = abandoned;
+        abandoned = false;
+        if (a.status() == Action.Status.DONE) {
+            arrived = body.pose();
+            judge(tick, body.pose().cell(), true);
+        } else if (!given) {
+            stats.failure(a.reason());
+            shutIn.failed(done, tick); // each way out is tried once: failing at it is no stall
+        }
     }
 
     private WorkerStats.Use waiting(String why, Assignment assignment, Cell feet, long generation, long tick) {
@@ -538,6 +590,10 @@ final class Worker {
     }
 
     private void settle(long tick) {
+        if (leg != null) {
+            settleEscape(tick);
+            return;
+        }
         Action a = action;
         action = null;
         boolean ok = a.status() == Action.Status.DONE;
@@ -552,14 +608,7 @@ final class Worker {
                 crew.claims().release(ClaimKey.stand(target), id);
             } else if (!ok) {
                 stats.failure(a.reason());
-                if (a.boxedIn()) {
-                    // the body has nowhere to go from here: that stand is no worse for the others, so only this body leaves it alone
-                    Cell here = body.pose().cell();
-                    if (!shutFrom(here)) shutStands = new HashSet<>();
-                    shutAt = here;
-                    shutVersion = crew.board.version();
-                    shutStands.add(target);
-                } else if (ABOUT_STAND.contains(a.reason())) {
+                if (ABOUT_STAND.contains(a.reason()) && !shutOff(target)) {
                     // that stand did not work for these cells: try them from elsewhere for a while
                     for (BuildTask t : walk.covers()) crew.deferrals.avoid(t.cell(), target, tick);
                 }
@@ -579,6 +628,15 @@ final class Worker {
             task = null;
         }
         judge(tick, target, ok);
+    }
+
+    /**
+     * The body is shut in and the stand is not in there with it: it was walled off, and the walk that failed says
+     * nothing of the stand. What the body does about it is the next decision's: it gets out ({@link ShutIn}).
+     */
+    private boolean shutOff(Cell stand) {
+        Cell feet = body.pose().cell();
+        return wayOut.marooned(feet) && crew.reach().wayOut(feet, Set.of(), stand::equals) == null;
     }
 
     private void settleFetch(long tick, Task.Status s) {

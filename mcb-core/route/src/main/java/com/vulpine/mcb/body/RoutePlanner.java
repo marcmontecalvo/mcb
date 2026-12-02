@@ -216,6 +216,19 @@ public final class RoutePlanner {
     /** The search ended before it began because the start has no footing: a fact about the body, not about the goal. */
     public boolean startStranded() { return stranded; }
 
+    /**
+     * The search ran out of places to go and none of them is more than {@code blocks} from the start on any axis:
+     * whatever the goal, the body's own moves lead nowhere out of the ground round it. False when the search did not
+     * run (it can give up on the goal alone), or stopped for any other reason.
+     */
+    public boolean enclosed(int blocks) {
+        if (terminal == null || expanded == 0 || !terminal.status.equals("unreachable") || !frontier.isEmpty()) return false;
+        for (Node n : costs.keySet()) {
+            if (Math.abs(n.x - start.x) > blocks || Math.abs(n.y - start.y) > blocks || Math.abs(n.z - start.z) > blocks) return false;
+        }
+        return true;
+    }
+
     /** The unweighted search estimate from node (parity tool and tests). */
     double estimate(Node node) { return heuristic(node) / (heuristicWeight == 0 ? 1 : heuristicWeight); }
 

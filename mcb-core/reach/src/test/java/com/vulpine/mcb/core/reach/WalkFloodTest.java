@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.vulpine.mcb.body.FallDamage;
+import com.vulpine.mcb.body.RoutePlanner;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.MemoryWorld;
@@ -27,6 +29,15 @@ class WalkFloodTest {
 
     private static WalkFlood walk(MemoryWorld w, Cell from, int drop, int limit) {
         return WalkFlood.from(ReachFixtures.world(w), from, drop, limit);
+    }
+
+    @Test
+    void theDropABodySurvivesGoesByItsHealthAndIsNeverLessThanTheOneAWalkTakes() {
+        assertEquals(SpotRequest.DEFAULT_DROP, WalkFlood.survivableDrop(FallDamage.HEALTH_FLOOR));
+        int whole = WalkFlood.survivableDrop(20);
+        assertTrue(whole > SpotRequest.DEFAULT_DROP, "a whole body takes a deeper fall: " + whole);
+        assertTrue(WalkFlood.survivableDrop(12) < whole, "a hurt one less of it");
+        assertTrue(whole <= RoutePlanner.LANDING_MAX);
     }
 
     @Test
@@ -103,12 +114,31 @@ class WalkFloodTest {
     @Test
     void aWoodenDoorInAWallIsWalkedThrough() {
         // _walkable stepped up onto the upper half (2) and down the far side (1); a body opens the door.
-        // (Whether an iron door is standable is RouteGeometry's call, not the flood's.)
         var w = flat();
         for (int z = -12; z <= 12; z++) for (int y = 64; y <= 65; y++) w.set(new Cell(1, y, z), "minecraft:stone");
         w.set(new Cell(1, 64, 0), "minecraft:oak_door[facing=east,half=lower,hinge=left,open=false,powered=false]");
         w.set(new Cell(1, 65, 0), "minecraft:oak_door[facing=east,half=upper,hinge=left,open=false,powered=false]");
         assertEquals(2, flood(w, 3).get(new Cell(2, 64, 0)));
+    }
+
+    /**
+     * Its shut panel is thin enough to stand beside, so the geometry offers the cell: a walk that took it would go
+     * through the panel, which only a redstone signal moves.
+     */
+    @Test
+    void aShutIronDoorInAWallIsNotWalkedThrough() {
+        for (String facing : new String[] {"east", "west"}) {
+            var w = flat();
+            for (int z = -12; z <= 12; z++) for (int y = 64; y <= 67; y++) w.set(new Cell(1, y, z), "minecraft:stone");
+            String door = "minecraft:iron_door[facing=" + facing + ",half=HALF,hinge=left,open=OPEN,powered=false]";
+            w.set(new Cell(1, 64, 0), door.replace("HALF", "lower").replace("OPEN", "false"));
+            w.set(new Cell(1, 65, 0), door.replace("HALF", "upper").replace("OPEN", "false"));
+            assertFalse(flood(w, 3).containsKey(new Cell(1, 64, 0)), facing);
+            assertFalse(flood(w, 3).containsKey(new Cell(2, 64, 0)), facing);
+            w.set(new Cell(1, 64, 0), door.replace("HALF", "lower").replace("OPEN", "true"));
+            w.set(new Cell(1, 65, 0), door.replace("HALF", "upper").replace("OPEN", "true"));
+            assertEquals(2, flood(w, 3).get(new Cell(2, 64, 0)), "an open one is walked through, " + facing);
+        }
     }
 
     @Test

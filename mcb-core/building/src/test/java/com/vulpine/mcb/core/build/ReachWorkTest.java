@@ -85,6 +85,24 @@ class ReachWorkTest {
         assertTrue(asked.size() <= 26, "the cells within three steps, the start twice: " + asked.size());
     }
 
+    /** A way out by any fall the body survives: a plain walk drops three blocks at most. */
+    @Test
+    void aWayOutByADropTakesTheFallsTheBodySurvives() {
+        world.fill(Box.of(new Cell(0, 69, -1), new Cell(2, 69, 1)), STONE);
+        Cell high = new Cell(1, 70, 0);
+        java.util.function.Predicate<Cell> ground = c -> c.y() <= 65;
+        assertNull(work.wayOut(high, Map.of(), ground), "five down is more than a walk drops");
+        assertNotNull(work.dropOut(high, Map.of(), ground, 20));
+        assertNull(work.dropOut(high, Map.of(), ground, 7), "it would leave less than the health a fall must");
+    }
+
+    @Test
+    void aBlockIsHarvestedWithWhatIsCarriedOrByHandWhenItNeedsNoTool() {
+        assertTrue(work.harvests("minecraft:oak_planks", Set.of()));
+        assertFalse(work.harvests(STONE, Set.of("minecraft:oak_planks")));
+        assertTrue(work.harvests(STONE, Set.of("minecraft:wooden_pickaxe")));
+    }
+
     @Test
     void cellSixUpIsOutOfReach() {
         world.fill(Box.of(new Cell(1, 65, 2), new Cell(1, 71, 2)), STONE);

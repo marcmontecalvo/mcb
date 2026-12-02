@@ -7,6 +7,7 @@ import com.vulpine.mcb.core.reach.BlockTable;
 import com.vulpine.mcb.core.reach.ReachWorld;
 import com.vulpine.mcb.core.reach.SpotRequest;
 import com.vulpine.mcb.core.reach.Verdict;
+import com.vulpine.mcb.core.reach.WalkFlood;
 import com.vulpine.mcb.core.reach.Walks;
 import com.vulpine.mcb.core.reach.Work;
 import com.vulpine.mcb.core.world.Cell;
@@ -102,6 +103,16 @@ public final class ReachWork implements WorkReach {
     @Override
     public List<Cell> wayOut(Cell from, Map<Cell, String> placed, Predicate<Cell> out) {
         return WayFinder.find(reachWorld(), from, placed, out, MAX_DROP);
+    }
+
+    @Override
+    public List<Cell> dropOut(Cell from, Map<Cell, String> placed, Predicate<Cell> out, double health) {
+        return WayFinder.find(reachWorld(), from, placed, out, WalkFlood.survivableDrop(health));
+    }
+
+    @Override
+    public boolean harvests(String state, Set<String> carried) {
+        return blocks.harvestable(state, null) || carried.stream().anyMatch(item -> blocks.harvestable(state, item));
     }
 
     @Override

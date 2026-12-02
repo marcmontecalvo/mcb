@@ -15,8 +15,9 @@ import java.util.TreeSet;
  * targets: what a reach goal's body can work from where it arrived (empty when it failed, or
  * arrived because nothing was left to do).
  * placed: footholds this walk placed (the job cleans them up or adopts them as scaffolds);
- * broken: cells it broke with the state they had. boxedIn: the last plan died within 5
- * expansions of the start, none at all included (nothing around the body is walkable). lastPlan: the last planner
+ * broken: cells it broke with the state they had. boxedIn: the body is shut in: the start of the
+ * last plan has no footing, or the plan tried every move there was and none led more than 9 blocks
+ * from the start. lastPlan: the last planner
  * status; motorReason: the last motor reason that forced a replan; damage: hit points the body
  * lost while the walk ran (falls, mobs, hunger); noSpotWhy: for no_spot, the reach unit's refusal
  * counts such as {@code no_line_of_sight=27 out_of_reach=40} ("" otherwise).

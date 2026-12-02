@@ -301,7 +301,9 @@ public final class BuildJob implements Job {
 
     /** Nobody can do anything with a block out: it goes back first. */
     private boolean closeUp() {
-        if (!crew.openings.abandon()) return false;
+        boolean out = crew.openings.abandon();
+        out |= crew.breakOuts.abandonAll(tick);
+        if (!out) return false;
         idleTicks = 0;
         return true;
     }
@@ -311,7 +313,7 @@ public final class BuildJob implements Job {
         if (stalledOut && workers.isEmpty()) {
             end(JobStatus.FAILED, "stalled");
         } else if (idleTicks >= BLOCKED_TICKS && crew.deferrals.onlyNoStance(tick) && !crew.occupiedTarget(tick)
-            && workers.values().stream().noneMatch(w -> w.backingOff(tick)) && !raiseAgain()) {
+            && workers.values().stream().noneMatch(w -> w.backingOff(tick)) && !closeUp() && !raiseAgain()) {
             end(JobStatus.FAILED, crew.siteAudit(tick).stop() == SiteTasks.Stop.UNKNOWN ? "site_unknown" : "site_blocked");
         }
     }
@@ -329,7 +331,7 @@ public final class BuildJob implements Job {
         boolean structureLeft = open && (BuildOptions.UNTIL_STRUCTURE.equals(crew.options.until())
             || StructureLeft.any(plan, crew.deferrals, tick) || crew.structureTowerToCome(tick));
         Phase now = structureLeft ? Phase.STRUCTURE
-            : !plan.finished() || crew.board.count(Verdict.UNKNOWN) != 0 ? Phase.DETAILS
+            : !plan.finished() || crew.board.count(Verdict.UNKNOWN) != 0 || crew.breakOuts.live() ? Phase.DETAILS
             : !crew.board.scaffolds().isEmpty() || storeLeftovers(tick) ? Phase.CLEANUP : Phase.DONE;
         enter(now);
         if (!open && !milestones.containsKey("structure_done")) {

@@ -70,6 +70,15 @@ public interface WorkReach {
     /** As {@link #wayOut(Cell, Set, Predicate)}, with these blocks in the world: a door is walked through, a wall is not. */
     List<Cell> wayOut(Cell from, Map<Cell, String> placed, Predicate<Cell> out);
 
+    /**
+     * As {@link #wayOut(Cell, Map, Predicate)}, for a body with this health that may take every fall it survives
+     * ({@link com.vulpine.mcb.core.reach.WalkFlood#survivableDrop}), not only the drops ordinary work walks.
+     */
+    List<Cell> dropOut(Cell from, Map<Cell, String> placed, Predicate<Cell> out, double health);
+
+    /** Breaking this block with the best of the carried items leaves its drop: the hand where it needs no tool. */
+    boolean harvests(String state, Set<String> carried);
+
     /** The same questions with these blocks in the world (air where one is taken out). */
     WorkReach with(Map<Cell, String> placed);
 

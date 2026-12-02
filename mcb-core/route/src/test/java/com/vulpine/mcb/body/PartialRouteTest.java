@@ -88,6 +88,28 @@ class PartialRouteTest {
     }
 
     @Test
+    void aSearchThatRanOutOfPlacesNearItsStartWasEnclosedThere() {
+        var box = rock().fill(BEDROCK, -1, 1, 0, 3, -1, 1).clear(0, 0, 1, 2, 0, 0);
+        var p = planner(box, new Node(0, 1, 0), new Node(50, 1, 0));
+        assertFalse(p.enclosed(9), "not searched yet");
+        assertEquals("unreachable", p.search(10_000).status());
+        assertTrue(p.enclosed(9));
+    }
+
+    @Test
+    void aSearchThatGotFarFromItsStartOrReachedItsGoalWasNotEnclosed() {
+        // a long passage through bedrock, the goal in a room of its own beyond its end
+        var passage = rock().fill(BEDROCK, -4, 20, -2, 20, -8, 8).clear(0, 15, 1, 2, 0, 0).clear(18, 18, 1, 2, 0, 0);
+        var far = planner(passage, new Node(0, 1, 0), new Node(18, 1, 0));
+        assertEquals("unreachable", far.search(10_000).status());
+        assertFalse(far.enclosed(9), "the passage leads further than that");
+        assertTrue(far.enclosed(15));
+        var there = planner(rock(), new Node(0, 1, 0), new Node(4, 1, 0));
+        assertEquals("reached", there.search(10_000).status());
+        assertFalse(there.enclosed(9));
+    }
+
+    @Test
     void aReachedGoalHasNoPartialAndNeitherHasASearchStillRunning() {
         var p = planner(rock(), new Node(0, 1, 0), new Node(4, 1, 0));
         assertNull(p.partial());

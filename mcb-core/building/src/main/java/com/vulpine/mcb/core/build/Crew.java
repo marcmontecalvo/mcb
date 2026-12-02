@@ -65,6 +65,7 @@ final class Crew {
     final Deferrals deferrals = new Deferrals();
     final ScaffoldPlans scaffolding = new ScaffoldPlans();
     final Openings openings = new Openings(this);
+    final BreakOuts breakOuts = new BreakOuts(this);
     final Supplies supplies = new Supplies(this);
     private final PlaceRules rules;
     /** What another running job owns in this job's dimension: the same answer for every walk of the job. */
@@ -82,6 +83,7 @@ final class Crew {
     private long workPlans = -1;
     private long workTrees = -1;
     private long workOpenings = -1;
+    private long workBreakOuts = -1;
     /** Nothing is left to do (of the structure; at all) in the work as it is. */
     private List<Boolean> quiet = List.of(false, false);
     private Set<Cell> reserved;
@@ -104,6 +106,7 @@ final class Crew {
     private Plan whole;
     private long wholeVersion;
     private long wholeOpenings;
+    private long wholeBreakOuts;
     private Map<String, Integer> wholeStock = Map.of();
 
     Crew(String jobId, BuildBoard board, BuildContext ctx, BuildOptions options, Map<Phase, TaskSource> sources) {
@@ -186,6 +189,17 @@ final class Crew {
         members.remove(id);
         scaffolding.drop(id);
         supplies.gone(id);
+        breakOuts.gone(id);
+    }
+
+    /** Another running job owns the cell. */
+    boolean ownedByOther(Cell c) {
+        return others.test(c);
+    }
+
+    /** How many of the item the job has beyond what it still has to place. */
+    int spare(String item) {
+        return stock().getOrDefault(item, 0) - whole().unbuilt().getOrDefault(item, 0);
     }
 
     /**
@@ -265,12 +279,14 @@ final class Crew {
         scaffolding.settledAt(rest);
         openings.askedAt(rest);
         openings.review(tick);
+        breakOuts.review(tick);
         Set<Cell> deferred = deferrals.active(tick);
         deferred.addAll(openings.held());
+        deferred.addAll(breakOuts.held());
         long generation = deferrals.generation();
         if (work != null && workVersion == board.version() && workGeneration == deferrals.generation()
             && workPhase == phase && workStock.equals(stock) && workPlans == scaffolding.version()
-            && workTrees == felling.version() && workOpenings == openings.version()) {
+            && workTrees == felling.version() && workOpenings == openings.version() && workBreakOuts == breakOuts.version()) {
             return work;
         }
         // first: it drops the plans that are done, and the pool rests on what is left of them
@@ -319,6 +335,7 @@ final class Crew {
         workPlans = scaffolding.version();
         workTrees = felling.version();
         workOpenings = openings.version();
+        workBreakOuts = breakOuts.version();
         ledger().setNeed(siting ? siteResult.need() : plan.remaining());
         return work;
     }
@@ -338,7 +355,7 @@ final class Crew {
     /** A tower is up or still to go up: a plan stands, or a cell no stance reaches has not had its turn. */
     boolean towersPending(Set<Cell> deferred, long tick) {
         if (phase == Phase.SITE) return false; // no tower is raised for the site: a cell no stance reaches ends it blocked
-        if (scaffolding.building() || openings.live()) return true;
+        if (scaffolding.building() || openings.live() || breakOuts.live()) return true;
         // the tower a scaffold is taken down from holds nothing up
         for (Cell c : deferred) {
             if (deferrals.stanceless(c, tick) && scaffolding.pending(c, members.keySet()) && !board.scaffolds().containsKey(c)) return true;
@@ -353,7 +370,7 @@ final class Crew {
 
     /** As {@link #towerToCome}, for the cells of the structure alone. */
     boolean structureTowerToCome(long tick) {
-        return scaffolding.building(this::structure) || openings.live(this::structure)
+        return scaffolding.building(this::structure) || openings.live(this::structure) || breakOuts.live(this::structure)
             || stanceless(tick).stream().anyMatch(t -> t.structure() && scaffolding.pending(t.cell(), members.keySet()));
     }
 
@@ -377,13 +394,17 @@ final class Crew {
         return out;
     }
 
-    /** The plan with nothing set aside but the block that is out for another. */
+    /** The plan with nothing set aside but the blocks that are out: for another block, or to let a body out. */
     Plan whole() {
         Map<String, Integer> stock = stock();
-        if (whole == null || wholeVersion != board.version() || wholeOpenings != openings.version() || !wholeStock.equals(stock)) {
-            whole = rules.plan(Stock.of(stock), openings.held(), board.scaffolds().keySet());
+        if (whole == null || wholeVersion != board.version() || wholeOpenings != openings.version()
+            || wholeBreakOuts != breakOuts.version() || !wholeStock.equals(stock)) {
+            Set<Cell> out = new HashSet<>(openings.held());
+            out.addAll(breakOuts.held());
+            whole = rules.plan(Stock.of(stock), out, board.scaffolds().keySet());
             wholeVersion = board.version();
             wholeOpenings = openings.version();
+            wholeBreakOuts = breakOuts.version();
             wholeStock = stock;
         }
         return whole;

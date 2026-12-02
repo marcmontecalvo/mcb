@@ -1,5 +1,7 @@
 package com.vulpine.mcb.core.reach;
 
+import com.vulpine.mcb.body.FallDamage;
+import com.vulpine.mcb.body.RoutePlanner;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.Collections;
@@ -75,6 +77,16 @@ public final class WalkFlood {
      */
     public static WalkFlood until(ReachWorld world, Cell from, int maxDrop, int limit, Predicate<Cell> until) {
         return new WalkFlood(world, from, maxDrop, limit, until);
+    }
+
+    /**
+     * The longest fall a walk may plan for a body of this health: the deepest that leaves it the health a planned fall
+     * must ({@link FallDamage#HEALTH_FLOOR}), and never less than a walk takes anyway ({@link SpotRequest#DEFAULT_DROP}).
+     * For the one who asks whether there is any way down at all; ordinary work walks the default.
+     */
+    public static int survivableDrop(double health) {
+        FallDamage.Body body = FallDamage.Body.HEALTHY.withHealth(health);
+        return Math.max(SpotRequest.DEFAULT_DROP, FallDamage.deepestDrop(body, false, RoutePlanner.LANDING_MAX));
     }
 
     /** The cell the flood stopped at; null when none was accepted. */
@@ -159,7 +171,15 @@ public final class WalkFlood {
     }
 
     static boolean passable(ReachWorld world, Cell node) {
-        return world.standable(node) || doorOverAFloor(world, node);
+        return world.standable(node) ? !shutIronDoor(world.state(node)) : doorOverAFloor(world, node);
+    }
+
+    /**
+     * Only a redstone signal opens it. Its panel is thin enough to stand beside, so the geometry offers the cell, and
+     * a walk through the cell would go through the panel.
+     */
+    private static boolean shutIronDoor(String state) {
+        return state != null && state.startsWith("minecraft:iron_door[") && state.contains("open=false");
     }
 
     /**

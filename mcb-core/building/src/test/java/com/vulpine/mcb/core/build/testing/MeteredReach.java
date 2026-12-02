@@ -59,6 +59,22 @@ public final class MeteredReach implements WorkReach {
     }
 
     @Override
+    public List<Cell> dropOut(Cell from, Map<Cell, String> placed, Predicate<Cell> out, double health) {
+        long t0 = System.nanoTime();
+        ways++;
+        try {
+            return real.dropOut(from, placed, out, health);
+        } finally {
+            wayNanos += System.nanoTime() - t0;
+        }
+    }
+
+    @Override
+    public boolean harvests(String state, Set<String> carried) {
+        return real.harvests(state, carried);
+    }
+
+    @Override
     public WorkReach with(Map<Cell, String> placed) {
         return real.with(placed);
     }

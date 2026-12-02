@@ -8,6 +8,7 @@ import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.item.ItemIds;
+import com.vulpine.mcb.core.item.TerrainBlocks;
 import com.vulpine.mcb.core.reach.ReachFixtures;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.List;
@@ -110,6 +111,33 @@ class NavigatorBoxedInTest {
         rig.run(walk, 900);
         assertEquals(Action.Status.FAILED, walk.status(), walk.detail());
         assertTrue(walk.boxedIn(), walk.detail());
+    }
+
+    /** Shut in is a question about the ground, not about how few nodes the search opened: a big room is no way out. */
+    @Test
+    void aBodyInABigRoomItCannotLeaveIsBoxedInThoughTheSearchWentFar() {
+        NavRig rig = NavRig.walking().floor(-8, 16, -8, 8, 64);
+        for (int y = 64; y <= 65; y++) {
+            for (int d = -4; d <= 4; d++) {
+                rig.block(4, y, d, "minecraft:chest").block(-4, y, d, "minecraft:chest")
+                    .block(d, y, 4, "minecraft:chest").block(d, y, -4, "minecraft:chest");
+            }
+        }
+        GoToAction walk = rig.goTo(NavRig.standOn(12, 64, 0));
+        rig.run(walk, 900);
+        assertEquals(Action.Status.FAILED, walk.status(), walk.detail());
+        assertTrue(rig.expanded() > 5, "the search saw the whole room: " + rig.expanded());
+        assertTrue(walk.boxedIn(), walk.detail());
+    }
+
+    /** A pocket of two cells on open ground with a way out of it is no pocket at all, however short the search. */
+    @Test
+    void aWalkThatFailsAtOnceBesideOpenGroundIsNotBoxedIn() {
+        NavRig rig = NavRig.walking().floor(-4, 20, -4, 4, 64);
+        GoToAction walk = rig.goTo(NavRig.standOn(16, 90, 0));
+        rig.run(walk, 900);
+        assertEquals(Action.Status.FAILED, walk.status(), walk.detail());
+        assertFalse(walk.boxedIn(), walk.detail());
     }
 
     @Test

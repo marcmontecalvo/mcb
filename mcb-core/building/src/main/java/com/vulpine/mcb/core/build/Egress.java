@@ -2,13 +2,16 @@ package com.vulpine.mcb.core.build;
 
 import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.scaffold.Towers;
+import com.vulpine.mcb.core.reach.WalkFlood;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * Which cells of the site a body can walk out of, and what scaffolding lets it out of one it cannot. A
@@ -18,6 +21,10 @@ import java.util.Set;
  */
 final class Egress {
     private static final int[][] SIDES = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+    /** How far round a pocket, over it and under it, a cell to walk away from is looked for. */
+    private static final int BESIDE = 3, ABOVE = 2, BELOW = 20;
+    /** The most such cells one walk is sent to. */
+    private static final int EXITS = 32;
 
     private final Crew crew;
     private final Box room;
@@ -55,15 +62,86 @@ final class Egress {
     }
 
     /**
-     * A body with its feet in {@code feet} is shut in: no walk leads it anywhere. In the room that is "no way out of
-     * the room" ({@link #out}). Outside it every cell is outside the room, so that question is always answered yes
-     * and a body in a pit there was never shut in; it asks for a walk that leaves the ground round it instead.
-     * Independent of the phase: a pit dug while the site is prepared shuts a body in as well as a wall does.
+     * A body with its feet in {@code feet} is shut in: no walk leads it anywhere ({@link #past}). Independent of the
+     * phase: a pit dug while the site is prepared shuts a body in as well as a wall does.
      */
     boolean shut(Cell feet) {
         if (room.contains(feet)) return !out(feet);
+        return crew.reach().wayOut(feet, Set.of(), past(feet)) == null;
+    }
+
+    /**
+     * Where a walk from {@code feet} has to get to for the body to have left: out of the room. Outside it every cell
+     * is outside the room, so that question is always answered yes and a body in a pit there was never shut in; it
+     * has to leave the ground round it instead.
+     */
+    Predicate<Cell> past(Cell feet) {
+        if (room.contains(feet)) return c -> !room.contains(c);
         Box round = new Box(feet, feet).grow(BuildJob.SCAFFOLD_ROOM + 1);
-        return crew.reach().wayOut(feet, Set.of(), c -> !round.contains(c)) == null;
+        return c -> !round.contains(c);
+    }
+
+    /** Every cell the body walks to from {@code from}, itself among them; null when that is more than a walk looks at. */
+    Set<Cell> pocket(Cell from) {
+        Set<Cell> seen = walked(from);
+        return seen.size() >= WalkFlood.LIMIT ? null : seen;
+    }
+
+    private Set<Cell> walked(Cell from) {
+        Set<Cell> seen = new HashSet<>();
+        seen.add(from);
+        crew.reach().wayOut(from, Set.of(), c -> {
+            seen.add(c);
+            return false;
+        });
+        return seen;
+    }
+
+    /**
+     * Cells beside the pocket that a body stands in and walks away from, the nearest first: what the body's own
+     * planner is asked to get to, since it knows of ways that the standing spots do not.
+     */
+    Set<Cell> exits(Cell feet, Set<Cell> pocket) {
+        int low = feet.y(), high = feet.y(), west = feet.x(), east = feet.x(), north = feet.z(), south = feet.z();
+        for (Cell c : pocket) {
+            low = Math.min(low, c.y());
+            high = Math.max(high, c.y());
+            west = Math.min(west, c.x());
+            east = Math.max(east, c.x());
+            north = Math.min(north, c.z());
+            south = Math.max(south, c.z());
+        }
+        List<Cell> stands = new ArrayList<>();
+        for (int x = west - BESIDE; x <= east + BESIDE; x++) {
+            for (int z = north - BESIDE; z <= south + BESIDE; z++) {
+                for (int y = low - BELOW; y <= high + ABOVE; y++) {
+                    Cell c = new Cell(x, y, z);
+                    if (!pocket.contains(c) && standable(c)) stands.add(c);
+                }
+            }
+        }
+        stands.sort(Comparator.comparingLong(feet::distanceSquared).thenComparing(Comparator.naturalOrder()));
+        Predicate<Cell> past = past(feet);
+        Set<Cell> out = new LinkedHashSet<>();
+        Set<Cell> dead = new HashSet<>();
+        for (Cell c : stands) {
+            if (out.size() == EXITS) break;
+            if (dead.contains(c)) continue;
+            Set<Cell> seen = new HashSet<>();
+            seen.add(c);
+            boolean leads = past.test(c) || crew.reach().wayOut(c, Set.of(), n -> {
+                seen.add(n);
+                return past.test(n);
+            }) != null;
+            if (leads) out.add(c);
+            else dead.addAll(seen);
+        }
+        return out;
+    }
+
+    private boolean standable(Cell c) {
+        String under = crew.board.world().state(c.offset(0, -1, 0));
+        return under != null && States.isSolid(under, crew.board.facts()) && clear(c) && clear(c.offset(0, 1, 0));
     }
 
     /**
@@ -71,12 +149,7 @@ final class Egress {
      * which has no way out, can raise where it walks and leave from the top of; empty when there is none.
      */
     List<Cell> climb(Cell from) {
-        Set<Cell> here = new HashSet<>();
-        here.add(from);
-        crew.reach().wayOut(from, Set.of(), c -> {
-            here.add(c);
-            return false;
-        });
+        Set<Cell> here = walked(from);
         List<Cell> feet = new ArrayList<>(here);
         if (feet.size() == 1) return List.of(); // a body does not build where it stands, and there is nowhere else
         feet.sort(Comparator.comparingLong(from::distanceSquared).thenComparing(Comparator.naturalOrder()));

@@ -95,6 +95,13 @@ class NoStanceRefusalsTest {
             @Override public List<Cell> wayOut(Cell from, java.util.Map<Cell, String> placed, java.util.function.Predicate<Cell> out) {
                 return rig.reach.wayOut(from, placed, out);
             }
+            @Override public List<Cell> dropOut(Cell from, java.util.Map<Cell, String> placed,
+                    java.util.function.Predicate<Cell> out, double health) {
+                return rig.reach.dropOut(from, placed, out, health);
+            }
+            @Override public boolean harvests(String state, java.util.Set<String> carried) {
+                return rig.reach.harvests(state, carried);
+            }
             @Override public WorkReach with(java.util.Map<Cell, String> placed) {
                 return rig.reach.with(placed);
             }
