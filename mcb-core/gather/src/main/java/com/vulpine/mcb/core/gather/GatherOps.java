@@ -57,6 +57,11 @@ final class GatherOps {
         return action != null;
     }
 
+    /** The action under way is a walk. */
+    boolean walking() {
+        return action != null && op.equals(StallWatch.WALK);
+    }
+
     void walk(long tick, Goal goal, Cell target, WalkRules rules) {
         start(tick, StallWatch.WALK, target, () -> body.goTo(goal, rules));
     }

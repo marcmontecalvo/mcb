@@ -68,6 +68,8 @@ final class GatherWorker {
 
     Body body() { return ops.body; }
     boolean settled() { return settled; }
+    /** What it is doing now; null between tasks. */
+    Task task() { return task; }
     Map<String, String> lost() { return lost; }
 
     /** What of its share is not delivered, held or not. */
@@ -84,13 +86,36 @@ final class GatherWorker {
         return Stream.concat(Stream.of(body().pose().cell()), task instanceof WorkTask work ? work.aim().stream() : Stream.empty());
     }
 
-    /** Its share as divided among the same bodies again: what could not be had stays so. */
+    /**
+     * Its share as divided among the same bodies again: what could not be had stays so. A task on its way goes on
+     * while it is still for something the share needs (a smaller or larger share of the same work, a want added), and
+     * wraps up where the walk ends; one whose share is emptied or no longer holds what it is for wraps up at once, as
+     * does one past its walk.
+     */
     void reassign(Map<String, Integer> share) {
         if (share.equals(deliveries.owed())) return;
         var gone = Map.copyOf(lost);
         assign(share);
         lost.putAll(gone);
-        if (task instanceof WorkTask work) work.wrapUp();
+        if (!(task instanceof WorkTask work)) return;
+        if (ops.walking() && !share.isEmpty() && serves(work, sought(share))) work.wrapUpAfterWalk();
+        else work.wrapUp();
+    }
+
+    /** Whether the task's reason stands: what its step brings in or makes is sought, or else what the task itself serves. */
+    private boolean serves(WorkTask work, Set<String> sought) {
+        var made = step == null ? List.<String>of() : StepRules.outputs(step);
+        return made.isEmpty() ? work.serves(sought) : !Collections.disjoint(made, sought);
+    }
+
+    /** Every item the share needs, held or not: what its wants stand for and what the plan for them brings in or makes. */
+    private Set<String> sought(Map<String, Integer> share) {
+        var held = projected(job.furnaces.keptBy(body().id()));
+        var wants = new LinkedHashMap<>(deliveries.remaining());
+        wants.putAll(share);
+        var sought = new HashSet<>(StepRules.outputs(planFor(job.wants.planned(wants, held.counts()), held).steps()));
+        wants.keySet().forEach(want -> sought.addAll(job.planner.members(want)));
+        return sought;
     }
 
     void assign(Map<String, Integer> share) {

@@ -289,6 +289,8 @@ public final class GatherJob implements Job {
         return workers.values().stream().filter(w -> !w.body().id().equals(body)).flatMap(GatherWorker::whereabouts).toList();
     }
 
+    GatherWorker worker(String body) { return workers.get(body); }
+
     private boolean able(Body body, String want) { return !workers.get(body.id()).lost().containsKey(want); }
 
     /** Those at work on a want stay on it; the others come after them. */
