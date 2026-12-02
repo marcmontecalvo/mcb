@@ -75,7 +75,7 @@ phase, stop (null while running; done | blocked | site_blocked | site_unknown | 
 done, total, counts {correct, wrong, missing, unknown},
 milestones {site_ready: tick, structure_done: tick},
 bodies {id: {state, zone, task, placed, broken, used, already, failed {reason: n}, idle_ticks, walk_ticks, act_ticks, fetch_ticks, stalls}},
-shortfall {item: n}, foreign [{cell "x,y,z", state}], scaffolds [{cell, owner, state}],
+shortfall {item: n}, unreachable_chests ["x,y,z"], foreign [{cell "x,y,z", state}], scaffolds [{cell, owner, state}],
 deferred [{cell, reason, until, refusals?}], no_stance_refusals {reason: n}, stall_reason, long_stops [{body, kind, op, target, ticks, ok}], plans
 (structure_done: every structure cell is in; shortfall: materials, and the scaffolding or temporary block set-aside cells lack)
 ```
@@ -87,6 +87,8 @@ gone). `no_stance_refusals` adds them over the live `no_stance` cells. The reaso
 first set aside, and kept while it stays set aside.
 Events (`job_` prefix, in the hub list): `job_phase {phase}`, `job_milestone {name}`,
 `job_worker_stalled {body, reason}`, `job_shortfall {items}`, `job_foreign {cell, state}`,
+`job_chest_unreachable {chests}` (a blocked build could not reach these chests and has not read them since; while one
+of them was never read, no `job_shortfall` is told, since what it holds is unknown, not missing),
 `job_no_stance {cell, refusals}` (a cell is first set aside because no stand reaches it; `refusals` as above).
 
 ## Board and order (shared truth; for the lab and tests)
