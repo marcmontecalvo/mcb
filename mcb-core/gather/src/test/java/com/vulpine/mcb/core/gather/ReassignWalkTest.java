@@ -140,6 +140,16 @@ class ReassignWalkTest {
     }
 
     @Test
+    void aWalkToMineThatWasKeptDigsOnceWhereItArrivesBeforeItWrapsUp() {
+        var worker = mining(Map.of(SAND, 20));
+        var walk = worker.task();
+        worker.reassign(Map.of(SAND, 3));
+        for (int i = 0; i < 600 && worker.task() == walk; i++) rig.tick();
+        assertNotSame(walk, worker.task(), "it wrapped up");
+        assertTrue(worker.ops.mined >= 1, "it dug where the walk ended: " + worker.ops.mined);
+    }
+
+    @Test
     void aWalkToMineStopsWhenTheShareIsEmptied() {
         var worker = mining(Map.of(SAND, 20));
         worker.reassign(Map.of());
