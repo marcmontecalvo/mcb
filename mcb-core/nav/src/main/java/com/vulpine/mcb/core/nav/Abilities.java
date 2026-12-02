@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.nav;
 
 import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.item.ItemIds;
+import com.vulpine.mcb.core.item.TerrainBlocks;
 import com.vulpine.mcb.core.reach.BlockTable;
 import java.util.ArrayList;
 import java.util.Comparator;

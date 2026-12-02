@@ -1,14 +1,14 @@
-package com.vulpine.mcb.core.nav;
+package com.vulpine.mcb.core.item;
 
-import com.vulpine.mcb.core.item.ItemIds;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
 /**
- * The one list of blocks a walk may cut through, shared by the planner's break set ({@link Abilities#TERRAIN}) and the
- * body's step motor (its default-tool table), so the two cannot disagree about what a step may break.
+ * The one list of blocks a walk may cut through, shared by the planner's break set (nav's {@code Abilities}), the
+ * body's step motor (its default-tool table) and a builder breaking out through its own wall, so they cannot disagree
+ * about what may be broken to get through.
  *
  * <p>A body shut in by anything it can cut must be able to cut its way out, so the list is every block a forest,
  * a quarry, a nether fortress or a builder leaves around a body: all leaves, logs, wood, stems, hyphae and planks of
@@ -16,7 +16,7 @@ import java.util.Set;
  * bricks, stone variants, wool, concrete, glass, mud). Protected cells already forbid a break and costly cells make one
  * expensive, so a house the caller wants kept is the caller's to protect or price, not a reason to leave the body
  * trapped. What is never on it: containers, stations, spawners, beds, doors and the other blocks
- * {@link Abilities} refuses as footholds, whose loss costs the owner more than a detour.
+ * nav refuses as footholds, whose loss costs the owner more than a detour.
  */
 public final class TerrainBlocks {
     private static final List<String> WOODS = List.of("oak", "spruce", "birch", "jungle", "acacia", "dark_oak", "mangrove",

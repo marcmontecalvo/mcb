@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.vulpine.mcb.core.Golden;
 import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.item.ItemIds;
+import com.vulpine.mcb.core.item.TerrainBlocks;
 import com.vulpine.mcb.core.reach.ReachFixtures;
 import java.util.HashSet;
 import java.util.List;

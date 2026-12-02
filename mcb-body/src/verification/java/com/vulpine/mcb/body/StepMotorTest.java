@@ -3,7 +3,7 @@ package com.vulpine.mcb.body;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.vulpine.mcb.core.nav.StepRules;
-import com.vulpine.mcb.core.nav.TerrainBlocks;
+import com.vulpine.mcb.core.item.TerrainBlocks;
 
 /** Plan admission must reject policy/shape violations before any player input. */
 public final class StepMotorTest {

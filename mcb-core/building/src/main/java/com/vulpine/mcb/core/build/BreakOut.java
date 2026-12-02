@@ -1,0 +1,231 @@
+package com.vulpine.mcb.core.build;
+
+import com.vulpine.mcb.core.body.Body;
+import com.vulpine.mcb.core.build.rules.Gate;
+import com.vulpine.mcb.core.build.rules.Materials;
+import com.vulpine.mcb.core.build.rules.States;
+import com.vulpine.mcb.core.build.rules.Verdict;
+import com.vulpine.mcb.core.item.BlockFacts;
+import com.vulpine.mcb.core.item.TerrainBlocks;
+import com.vulpine.mcb.core.job.ClaimKey;
+import com.vulpine.mcb.core.world.BlockState;
+import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.WorldView;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.function.Predicate;
+
+/**
+ * Which of the job's own blocks a body with no other way out takes out: the last resort, after a walk or a door, a
+ * fall it survives and a scaffold column. A block qualifies only when a worker of this job placed it, nothing says
+ * to leave it (a person's protected cell, a container, another job's cell, a door, a station, a bed), nothing rests
+ * on it or would flow in, and it can be put back: its own item drops, or there is one more of it than the build
+ * needs. The fewest blocks win; among equals the ones that need no spare, then the shorter way out.
+ */
+final class BreakOut {
+    /** The most blocks one way out takes: a wall two thick, or one too high to step over with a single block out. */
+    static final int MOST = 2;
+    private static final int[][] SIDES = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+    private static final int[][] FACES = {{1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}, {0, 1, 0}, {0, -1, 0}};
+
+    /** The blocks to take out, in the order they come out, and the cell outside that the way out comes to. */
+    record Found(List<Cell> blocks, Cell exit) {
+        Found {
+            blocks = List.copyOf(blocks);
+        }
+    }
+
+    /** A set of blocks that opens a way: how many of them take a spare to put back, and the way. */
+    private record Way(List<Cell> blocks, int spares, List<Cell> route) {}
+
+    private final Crew crew;
+    private final Body body;
+    private final Cell feet;
+    private final Set<Cell> pocket;
+    private final Predicate<Cell> past;
+    private final long tick;
+
+    private BreakOut(Crew crew, Egress egress, Body body, Set<Cell> pocket, long tick) {
+        this.crew = crew;
+        this.body = body;
+        this.feet = body.pose().cell();
+        this.pocket = pocket;
+        this.past = egress.past(feet);
+        this.tick = tick;
+    }
+
+    /**
+     * The blocks to break for the body, shut into {@code pocket}; null when none that may be broken lets it out, or
+     * when a fall leads out as things are (nothing is broken for that).
+     */
+    static Found find(Crew crew, Egress egress, Body body, Set<Cell> pocket, long tick) {
+        return new BreakOut(crew, egress, body, pocket, tick).search();
+    }
+
+    private Found search() {
+        if (way(Map.of(), feet) != null) return null;
+        List<Cell> near = beside().stream().filter(c -> breakable(crew, body, c, tick)).toList();
+        Found one = best(near.stream().map(List::of).toList());
+        if (one != null) return one;
+        Set<List<Cell>> pairs = new LinkedHashSet<>();
+        for (Cell first : near) {
+            for (int[] d : FACES) {
+                Cell second = first.offset(d[0], d[1], d[2]);
+                if (!second.equals(first) && breakable(crew, body, second, tick)) {
+                    pairs.add(List.copyOf(new TreeSet<>(List.of(first, second))));
+                }
+            }
+        }
+        return best(List.copyOf(pairs));
+    }
+
+    /** The template cells a body in the pocket walks against: round its feet and head, over a step, and under it. */
+    private Set<Cell> beside() {
+        Set<Cell> out = new TreeSet<>();
+        for (Cell p : pocket) {
+            for (int[] d : SIDES) for (int dy = -1; dy <= 2; dy++) out.add(p.offset(d[0], dy, d[1]));
+            out.add(p.offset(0, -1, 0));
+            out.add(p.offset(0, 2, 0));
+        }
+        out.removeAll(pocket);
+        out.removeIf(c -> crew.board.index(c) < 0);
+        return out;
+    }
+
+    /**
+     * A block the job may take out of its own wall and put back. Asked again before the break: what was so when the
+     * way was chosen need not be so when the body gets to it.
+     */
+    static boolean breakable(Crew crew, Body body, Cell c, long tick) {
+        BuildBoard board = crew.board;
+        String target = board.template().cells().get(c);
+        if (target == null || board.verdict(c) != Verdict.OK || !board.placedByJob(c)) return false;
+        if (crew.guarded().contains(c) || crew.ownedByOther(c) || crew.openings.held().contains(c)) return false;
+        if (crew.deferrals.deferred(c, tick) || crew.claims().heldByOther(ClaimKey.cell(c), body.id(), tick)) return false;
+        WorldView world = board.world();
+        BlockFacts facts = board.facts();
+        String state = world.state(c);
+        BlockState s = States.parse(state);
+        String name = s.name();
+        // a positive list: containers, stations, spawners, beds and doors are not on it
+        if (!(TerrainBlocks.BREAKABLE.contains(name) || name.endsWith("_stairs") || name.endsWith("_slab"))) return false;
+        if (States.supportKind(s, facts) != null || facts.of(name).gravity()) return false;
+        String above = world.state(c.offset(0, 1, 0));
+        if (above == null || States.isScaffolding(above) || facts.of(States.parse(above).name()).gravity()) return false;
+        for (int[] d : FACES) {
+            String beside = world.state(c.offset(d[0], d[1], d[2]));
+            if (beside == null || States.isWet(beside)) return false;
+        }
+        if (crew.members().values().stream().anyMatch(m -> m.pose().cell().offset(0, -1, 0).equals(c))) return false;
+        Map<String, Integer> cost = Materials.cost(target, facts);
+        return cost.size() == 1 && cost.values().iterator().next() == 1
+            && crew.reach().harvests(state, body.inventory().counts().keySet());
+    }
+
+    private Found best(List<List<Cell>> sets) {
+        List<Way> ways = new ArrayList<>();
+        for (List<Cell> blocks : sets) {
+            if (crew.breakOuts.givenUp(blocks, tick)) continue;
+            int spares = spares(blocks);
+            if (spares < 0 || !holdsNothing(blocks)) continue;
+            List<Cell> route = way(air(blocks), feet);
+            if (route != null) ways.add(new Way(blocks, spares, route));
+        }
+        ways.sort(Comparator.comparingInt(Way::spares).thenComparingInt(w -> w.route().size())
+            .thenComparing(w -> w.blocks().getFirst()).thenComparing(w -> w.blocks().getLast()));
+        for (Way w : ways) {
+            List<Cell> order = order(w.blocks());
+            if (order == null) continue;
+            Cell exit = exit(w);
+            if (exit != null && comesBack(w.blocks(), exit)) return new Found(order, exit);
+        }
+        return null;
+    }
+
+    private List<Cell> way(Map<Cell, String> placed, Cell from) {
+        return crew.reach().dropOut(from, placed, past, body.vitals().health());
+    }
+
+    private static Map<Cell, String> air(List<Cell> blocks) {
+        Map<Cell, String> out = new HashMap<>();
+        for (Cell c : blocks) out.put(c, BlockState.AIR);
+        return out;
+    }
+
+    /** How many of the blocks do not drop what puts them back; -1 when there is no spare for one of those. */
+    private int spares(List<Cell> blocks) {
+        Map<String, Integer> need = new HashMap<>();
+        for (Cell c : blocks) {
+            String item = Materials.cost(crew.board.template().cells().get(c), crew.board.facts()).keySet().iterator().next();
+            if (!Openings.dropsItself(States.parse(crew.board.world().state(c)).name(), item)) need.merge(item, 1, Integer::sum);
+        }
+        int all = 0;
+        for (Map.Entry<String, Integer> e : need.entrySet()) {
+            if (crew.spare(e.getKey()) < e.getValue()) return -1;
+            all += e.getValue();
+        }
+        return all;
+    }
+
+    /** Nothing beside the blocks hangs on them. */
+    private boolean holdsNothing(List<Cell> blocks) {
+        WorldView world = crew.board.world();
+        BlockFacts facts = crew.board.facts();
+        WorldView out = Openings.over(world, air(blocks));
+        for (Cell c : blocks) {
+            for (int[] d : FACES) {
+                Cell n = c.offset(d[0], d[1], d[2]);
+                String state = world.state(n);
+                if (blocks.contains(n) || state == null || States.REPLACEABLE.contains(States.parse(state).name())) continue;
+                if (Gate.check(n, state, world, facts) == null && Gate.check(n, state, out, facts) != null) return false;
+            }
+        }
+        return true;
+    }
+
+    /** The order the blocks can be broken in from inside, the upper first where either can; null when in none. */
+    private List<Cell> order(List<Cell> blocks) {
+        List<Cell> high = new ArrayList<>(blocks);
+        high.sort(Comparator.comparingInt((Cell c) -> -c.y()).thenComparing(Comparator.naturalOrder()));
+        if (breakableInTurn(high)) return high;
+        List<Cell> low = high.reversed();
+        return high.size() > 1 && breakableInTurn(low) ? low : null;
+    }
+
+    private boolean breakableInTurn(List<Cell> blocks) {
+        for (int i = 0; i < blocks.size(); i++) {
+            WorkReach then = crew.reach().with(air(blocks.subList(0, i)));
+            if (then.spots(feet, List.of(Openings.breaking(blocks.get(i))), Set.of()).spots().isEmpty()) return false;
+        }
+        return true;
+    }
+
+    /** The first cell of the way, out from behind the blocks, that still leads out with the blocks back. */
+    private Cell exit(Way w) {
+        Set<Cell> behind = BreakOuts.behind(pocket, w.blocks());
+        for (Cell c : w.route()) {
+            if (!behind.contains(c) && way(Map.of(), c) != null) return c;
+        }
+        return null;
+    }
+
+    /** From outside, the blocks can go back in, the lower first. */
+    private boolean comesBack(List<Cell> blocks, Cell exit) {
+        List<Cell> low = new ArrayList<>(blocks);
+        low.sort(Comparator.comparingInt(Cell::y).thenComparing(Comparator.naturalOrder()));
+        for (int i = 0; i < low.size(); i++) {
+            Cell c = low.get(i);
+            String target = crew.board.template().cells().get(c);
+            BuildTask back = new BuildTask(BuildTask.Kind.PLACE, c, States.placeState(target), null,
+                Materials.cost(target, crew.board.facts()), null, false, 0, true, false, false, false);
+            if (crew.reach().with(air(low.subList(i, low.size()))).spots(exit, List.of(back), pocket).spots().isEmpty()) return false;
+        }
+        return true;
+    }
+}

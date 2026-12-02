@@ -87,7 +87,7 @@ final class Openings {
             ? List.of(breaking(now.block())) : List.of();
     }
 
-    private static BuildTask breaking(Cell c) {
+    static BuildTask breaking(Cell c) {
         return new BuildTask(BuildTask.Kind.BREAK, c, null, null, Map.of(), null, false, 0, false, false, false, false);
     }
 
@@ -200,9 +200,13 @@ final class Openings {
 
     /** The broken block's item is the one that puts it back, or there is one more of it than the build needs. */
     private boolean returned(String block, String item) {
+        return dropsItself(block, item) || crew.spare(item) > 0;
+    }
+
+    /** Broken by hand, the block drops the one item that puts it back. */
+    static boolean dropsItself(String block, String item) {
         DropTable drops = GamePack.vanilla().drops();
-        if (drops.of(block, drops.tier(0)).equals(List.of(Loot.one(item)))) return true;
-        return crew.stock().getOrDefault(item, 0) > crew.whole().unbuilt().getOrDefault(item, 0);
+        return drops.of(block, drops.tier(0)).equals(List.of(Loot.one(item)));
     }
 
     /** With the block out the cell can be placed, with the cell in the block can, and nothing round it falls. */
@@ -226,7 +230,7 @@ final class Openings {
         return Gate.check(c, state, world, facts) == null && Props.propCells(c, state, world, facts).isEmpty();
     }
 
-    private static WorldView over(WorldView world, Map<Cell, String> placed) {
+    static WorldView over(WorldView world, Map<Cell, String> placed) {
         return c -> {
             String s = placed.get(c);
             return s != null ? s : world.state(c);

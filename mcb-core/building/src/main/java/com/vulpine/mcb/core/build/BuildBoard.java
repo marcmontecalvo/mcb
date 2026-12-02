@@ -14,10 +14,12 @@ import java.util.BitSet;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.BiFunction;
 
 /**
@@ -54,6 +56,8 @@ public final class BuildBoard implements WorldChanges {
     private final Map<Cell, ScaffoldMark> scaffolds = new LinkedHashMap<>();
     private final Map<Cell, String> foreign = new LinkedHashMap<>();
     private final Map<Cell, Expected> expected = new HashMap<>();
+    /** The template cells whose block is one a worker of the job placed and nobody has changed for another since. */
+    private final Set<Cell> laid = new HashSet<>();
 
     /** Reads every template cell once from {@code world}; later changes arrive through {@link #onChange}. */
     public BuildBoard(Template template, BlockFacts facts, WorldView world, Box watch) {
@@ -208,6 +212,22 @@ public final class BuildBoard implements WorldChanges {
         expected.values().removeIf(e -> now - e.tick() > EXPECT_TICKS);
     }
 
+    /**
+     * Whether the block in a template cell is one the job placed: the announced block arriving makes it so, and any
+     * other block (or air) in the cell ends it. The same block restated (a stair's shape, a fence's arms) keeps it.
+     */
+    private void provenance(Cell c, String oldState, String newState, Expected e) {
+        String name = States.parse(newState).name();
+        if (States.AIR.contains(name)) laid.remove(c);
+        else if (e != null && !e.scaffold() && States.parse(e.state()).name().equals(name)) laid.add(c);
+        else if (oldState == null || !States.parse(oldState).name().equals(name)) laid.remove(c);
+    }
+
+    /** The cell holds a block a worker of this job placed (not one that stood there already, or that somebody else put). */
+    boolean placedByJob(Cell c) {
+        return laid.contains(c);
+    }
+
     private static boolean opened(String oldState) {
         return oldState != null && States.REPLACEABLE.contains(States.parse(oldState).name());
     }
@@ -222,6 +242,7 @@ public final class BuildBoard implements WorldChanges {
         Expected e = expected.get(c);
         boolean own = e != null && States.same(e.state(), newState);
         if (own) expected.remove(c);
+        if (i != null) provenance(c, oldState, newState, e);
         if (States.AIR.contains(States.parse(newState).name())) {
             scaffolds.remove(c);
             foreign.remove(c);

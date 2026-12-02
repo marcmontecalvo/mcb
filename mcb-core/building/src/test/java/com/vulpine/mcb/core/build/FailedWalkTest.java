@@ -102,43 +102,57 @@ class FailedWalkTest {
         assertEquals(1, failed("refused"), "it still says so in its numbers");
     }
 
-    /** The stand it was sent to is left alone by this body only; no stand is blamed for the others. */
+    /** "Shut in", says the walk, and the ground round the body says otherwise: the walk failed like any other. */
     @Test
-    void aBodyWithNowhereToGoLeavesThatStandAloneAndBlamesNoStand() {
+    void aBoxedInWalkOfABodyThatCanWalkAwayBlamesItsStandForAWhile() {
         firstWalk();
         Object stand = goal();
-        ((ActionHandle) body.last()).failBoxedIn("unreachable", "nothing to stand on");
-        long walks = walks();
-        assertTrue(walksAgain(walks), "it tries another stand");
-        assertNotEquals(stand, goal(), "not the one it just could not leave for");
+        ((ActionHandle) body.last()).failBoxedIn("unreachable", "no way");
+        assertTrue(walksAgain(1), "it tries another stand");
+        assertNotEquals(stand, goal());
+        assertEquals(1, job.crew().deferrals.avoiding(), "for a while, as any stand that did not work");
+    }
+
+    /** The body was walled in on the way: the stand is no worse for it, the body has to get out first. */
+    @Test
+    void aWalkThatFailedBecauseTheBodyWasWalledInBlamesNoStand() {
+        firstWalk();
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                if (dx == 0 && dz == 0) continue;
+                world.set(new Cell(dx, 65, 8 + dz), "minecraft:bedrock");
+                world.set(new Cell(dx, 66, 8 + dz), "minecraft:bedrock");
+            }
+        }
+        ((ActionHandle) body.last()).failBoxedIn("unreachable", "walled in");
+        hub.tick(++tick);
         assertEquals(0, job.crew().deferrals.avoiding());
     }
 
-    /** Once the ground around it changes it may try the stand again. */
+    /**
+     * Every stand fails, the first one only once: nothing excludes it for good, so it is tried again when its
+     * backoff ends and the job finishes (it used to end blocked with every stand struck off).
+     */
     @Test
-    void theStandIsOpenAgainWhenTheGroundAroundTheBodyChanges() {
+    void aStandThatFailedOnceIsTriedAgainThoughEveryOtherStandFailsToo() {
         firstWalk();
-        Object stand = goal();
-        ((ActionHandle) body.last()).failBoxedIn("unreachable", "nothing to stand on");
-        assertTrue(walksAgain(1), "it goes to another stand");
-        assertNotEquals(stand, goal());
-        world.set(new Cell(2, 65, 1), "minecraft:stone"); // beside the cell, off the way to the stand: the board's version moves
-        body.last().fail("cancelled", "");
-        assertTrue(walksAgain(2));
-        assertEquals(stand, goal(), "it is the best stand again");
-    }
-
-    /** Each walk it is sent on tells it the same; when none is left to offer the job is blocked, not walking until the stall rule ends it. */
-    @Test
-    void aJobWhoseBodyIsShutInOnEveryStandEndsBlocked() {
-        firstWalk();
-        for (int i = 0; i < 200 && job.snapshot().get("stop") == null; i++) {
-            ActionHandle last = (ActionHandle) body.last();
-            if (last.status() == com.vulpine.mcb.core.body.Action.Status.RUNNING) last.failBoxedIn("unreachable", "nothing to stand on");
+        Object good = goal();
+        boolean refused = false;
+        for (int i = 0; i < 3000 && job.snapshot().get("stop") == null; i++) {
+            if (body.last().status() == com.vulpine.mcb.core.body.Action.Status.RUNNING) {
+                ScriptedBody.Call call = body.calls().getLast();
+                boolean walk = call.op().equals("goTo");
+                if (walk && (!refused || !call.args().get(0).equals(good))) {
+                    refused |= call.args().get(0).equals(good);
+                    ((ActionHandle) body.last()).failBoxedIn("unreachable", "no way");
+                } else {
+                    Puppet.play(body, world);
+                }
+            }
             hub.tick(++tick);
         }
-        assertEquals("blocked", job.snapshot().get("stop"));
-        assertEquals(0, job.crew().deferrals.avoiding());
+        assertEquals(COBBLE, world.state(CELL), String.valueOf(job.snapshot()));
+        assertEquals("done", job.snapshot().get("stop"), String.valueOf(job.snapshot()));
     }
 
     /** Where the newest walk was sent. */

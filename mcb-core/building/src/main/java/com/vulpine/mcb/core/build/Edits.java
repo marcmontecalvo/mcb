@@ -38,7 +38,9 @@ final class Edits {
             if (crew.board.verdict(c) == Verdict.OK) crew.deferrals.done(c);
             return new Outcome(true, true, false);
         }
-        if (!noEffect && task.kind() != BuildTask.Kind.SCAFFOLD && !crew.openings.opens(c) && crew.board.verdict(c) == Verdict.OK) {
+        // a block that was to come out and is still there has not been done by anyone
+        boolean takingOut = crew.openings.opens(c) || crew.breakOuts.holds(c);
+        if (!noEffect && task.kind() != BuildTask.Kind.SCAFFOLD && !takingOut && crew.board.verdict(c) == Verdict.OK) {
             stats.already++; // a person or another body did it: done, not a failure
             crew.deferrals.done(c);
             return new Outcome(true, false, false);

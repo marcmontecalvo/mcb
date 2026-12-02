@@ -826,7 +826,7 @@ claims in `mcb-core`); see IMPLEMENTED.md for what is and is not done.
   exact fall damage against its health, in stages where possible. It never needs scaffolding
   to descend. Too hurt means eat and wait, not fail. A hungry body with nothing to eat cannot
   heal, so that walk ends `too_hurt_to_drop` rather than wait forever (seen live Nov 30).
-- **One cut list for planner and step motor** (`TerrainBlocks` in `nav`), wide enough that a
+- **One cut list for planner and step motor** (`TerrainBlocks`, now in `base`), wide enough that a
   body shut in by anything ordinary can cut its way out: all woods, leaves, building stone,
   wool, concrete, glass. Never on it: containers, stations, spawners, beds, doors. A place
   the caller wants kept is the caller's to protect or price. Consequence seen live: a goal
@@ -922,3 +922,38 @@ questions left for the owner in 5.2.
 - **A build behind another job's cells withholds its shortfall** while a chest it cannot reach is unread, and says
   `job_chest_unreachable`: what an unread chest holds is unknown, not missing.
 - **The simulator's inventory is the game's:** a selected slot and an offhand, the tool in hand wears.
+
+## A shut-in build bot breaks out through its own block (December 2)
+
+Owner decision, final. A build bot that has shut itself in gets out, in this order:
+
+1. **A door.** Walks go through wooden doors and fence gates, so a body with one is not shut in. Doors are never broken,
+   and a shut iron door is no way through.
+2. **A drop** it survives (priced by fall damage against its health).
+3. **A scaffold climb-out** (`Egress.climb`, `ScaffoldMoves.climbOut`). Then whatever else its own planner finds (a
+   ladder, water, a cut through ground nobody owns, spare blocks to stand on).
+4. **Its own block.** It breaks template blocks its own job placed, steps out, and they are put back (`BreakOut`,
+   `BreakOuts`, `ShutIn` in the building unit).
+
+The order is a preference, not a reason to walk off from work. A drop, the planner's walk out and the break-out wait
+until the body has nothing left to do where it is. A column is raised ahead of that work, so nothing closes over where it
+goes, but not while an untried drop leads out. (Dropping first made three builders on the house-large roof jump off,
+climb back and jump again until the job ended `blocked`.)
+
+Rules of the last step:
+- Only blocks on the `TerrainBlocks.BREAKABLE` list (plus stairs and slabs) that a worker of this job placed. Never a
+  door, container, station or bed, a cell the job did not place, another job's cell, a protected cell, or a block that
+  holds scaffolding, a support or a body.
+- A block comes out only if it can go back: it drops its own item, or the build has a spare of it.
+- Fewest blocks first (at most two), then the fewest spares needed, then the shortest way out.
+- While the body is behind them the blocks are held out of the plan, so nobody (itself included) puts one back. When it
+  is out and nobody stands behind them, the hold ends and the empty cells are ordinary open work from the board's audit.
+- A way that fails is left alone for `Deferrals.AVOID_TICKS`, then may be chosen again: no permanent ban.
+- When nothing may be broken, the job says so (`job_shut_in`) and the others go on.
+
+A boxed-in walk no longer excludes a stand for the body that walked. A failed walk to a stand outside the pocket of a
+body that is shut in blames nothing: the body gets out, and the stand is as good as before. `boxedIn` is no longer a count of planner expansions: it is
+a start with no way on (`startStranded`) or a start enclosed in a region of a few blocks (`RoutePlanner.enclosed`).
+
+Limit: provenance is kept for the running job only, so blocks that an earlier attempt at the same build placed are not
+broken.
