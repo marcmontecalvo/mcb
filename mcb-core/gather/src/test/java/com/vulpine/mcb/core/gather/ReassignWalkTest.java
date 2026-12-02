@@ -154,6 +154,21 @@ class ReassignWalkTest {
         assertFalse(worker.ops.active());
     }
 
+    @Test
+    void aWalkWrappedUpBetweenPollsCountsEveryTickItRan() {
+        var worker = start(Map.of("want", Map.of(SAND, 20), "starter_tools", false));
+        until(worker, Explore.class);
+        long began = rig.now;
+        long before = worker.ops.walkTicks;
+        for (int i = 0; i < 3; i++) rig.tick();
+        assertTrue(worker.ops.active(), "still walking");
+        worker.reassign(Map.of());
+        assertFalse(worker.ops.active());
+        assertEquals(before + (rig.now - began), worker.ops.walkTicks);
+        worker.ops.cancel();
+        assertEquals(before + (rig.now - began), worker.ops.walkTicks, "once");
+    }
+
     private SupplyLedger ledger() {
         return new SupplyLedger("g", rig.hub.claims(), rig.world, rig.pack.items(), new RecipeBook(),
             StationSpots.reach(() -> ReachFixtures.world(rig.world)));

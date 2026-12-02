@@ -59,6 +59,44 @@ class WrapUpTest {
         assertEquals(counted, ops.walkTicks);
     }
 
+    @Test
+    void aStopWithNoActionCountsNothing() {
+        ops.stop(9);
+        assertEquals(0, ops.walkTicks);
+        assertEquals(0, ops.actTicks);
+        assertEquals(0, ops.idleTicks);
+    }
+
+    @Test
+    void aStopAfterTheActionSettledDoesNotCountItAgain() {
+        ops.walk(1, Goal.near(far, 1), far, WalkRules.OPEN);
+        for (int t = 2; t < 400 && ops.poll(t) == null; t++) rig.tick();
+        long walked = ops.walkTicks;
+        assertTrue(walked > 0);
+        ops.stop(walked + 50);
+        assertEquals(walked, ops.walkTicks, "the ticks since it ended were spent with no action: they are no walk's");
+        assertEquals(0, ops.actTicks);
+    }
+
+    @Test
+    void aStopCountsAnActionToTheTickItIsStoppedAtNotTheLastPoll() {
+        ops.walk(1, Goal.near(far, 1), far, WalkRules.OPEN);
+        assertNull(ops.poll(3));
+        ops.stop(8);
+        assertEquals(7, ops.walkTicks);
+        ops.stop(20);
+        assertEquals(7, ops.walkTicks);
+    }
+
+    @Test
+    void aCancelledActCountsAsActNotWalk() {
+        ops.start(2, "mine", far, () -> bot.goTo(Goal.near(far, 1), WalkRules.OPEN));
+        assertNull(ops.poll(6));
+        ops.cancel();
+        assertEquals(4, ops.actTicks);
+        assertEquals(0, ops.walkTicks);
+    }
+
     private static void tickTo(WorkTask task, GatherRig rig, long from, int ticks) {
         for (int i = 0; i < ticks; i++) {
             rig.tick();
