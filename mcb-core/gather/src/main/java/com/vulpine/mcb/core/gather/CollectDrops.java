@@ -19,14 +19,19 @@ final class CollectDrops extends WorkTask {
     /** A new item's pickup delay is 10 ticks; a drop already within reach of the body gets that long first. */
     static final int PICKUP_WAIT_TICKS = 10;
     private static final int ARRIVED_WAIT_TICKS = 20;
+    /** A drop two walks to it did not bring in cannot be had. */
+    private static final int FAILED_WALKS = 2;
     private final DropWatch watch;
     private final List<String> items;
     private final Predicate<Drop> worth;
     private final long appear;
     private final WalkRules rules;
     private final Set<String> waited = new HashSet<>();
-    /** Drops a walk within range did not bring in, by the cell they lay in: the next walk goes onto that cell. */
-    private final Map<String, Cell> onto = new HashMap<>();
+    /** Walks to a drop that did not bring it in: the drop's own, wherever the water carried it between them. */
+    private record Tried(Cell last, int walks) { }
+
+    /** What each drop has had of them, by uuid: after a walk to its cell the next goes onto that cell, if it still lies there. */
+    private final Map<String, Tried> tried = new HashMap<>();
     private final int heldAtStart;
     private boolean walked;
     private int held;
@@ -101,9 +106,12 @@ final class CollectDrops extends WorkTask {
         int now = held();
         if (now > held) ops.picked += now - held;
         else if (walked && watch.has(chosen.uuid())) {
-            Cell cell = chosen.cell();
-            // Walked onto its very cell and it is still there. One that moved on meanwhile is worth another walk.
-            if (cell.equals(onto.put(chosen.uuid(), cell))) watch.leave(chosen.uuid());
+            // A walk that ends with the drop still lying and not in is one failed walk to that drop; one the water carried
+            // on meanwhile counts as much as one that lay still, or a drop adrift is chased until it comes to rest.
+            var before = tried.get(chosen.uuid());
+            int walks = before == null ? 1 : before.walks() + 1;
+            if (walks >= FAILED_WALKS) watch.leave(chosen.uuid());
+            else tried.put(chosen.uuid(), new Tried(chosen.cell(), walks));
         }
         chosen = null;
     }
@@ -133,7 +141,8 @@ final class CollectDrops extends WorkTask {
             return;
         }
         Cell cell = drop.cell();
-        ops.walk(tick, Goal.standOn(cell.equals(onto.get(drop.uuid())) ? Set.of(cell) : watch.stands(drop)), cell, rules);
+        var before = tried.get(drop.uuid());
+        ops.walk(tick, Goal.standOn(before != null && cell.equals(before.last()) ? Set.of(cell) : watch.stands(drop)), cell, rules);
     }
 
     private int held() { return items.stream().distinct().mapToInt(ops.body.inventory()::count).sum(); }
