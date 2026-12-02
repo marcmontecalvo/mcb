@@ -216,6 +216,69 @@ class StallWatchTest {
         assertEquals(Kind.IDLE, w.check(300, "breakBlock", HOLE, false, 250, AT, AT).kind());
     }
 
+    // ---- a hindered walk (another body, another job's cells or the clock cut it short) is no evidence ----
+
+    @Test
+    void hinderedWalksFromOneSpotAreNeitherATrapNorAStreak() {
+        StallWatch w = new StallWatch();
+        long t = 0;
+        for (int i = 0; i < 8; i++) {
+            Verdict v = w.check(t + 101, StallWatch.WALK, FAR, false, true, t, AT, AT);
+            assertEquals(Kind.IDLE, v.kind(), "walk " + i);
+            assertNull(v.stopReason());
+            t += 101;
+        }
+        assertEquals(List.of(), w.stalls(), "a hindered walk is no stall");
+    }
+
+    @Test
+    void aLongHinderedWalkIsNotDead() {
+        StallWatch w = new StallWatch();
+        Verdict v = w.check(StallWatch.DEAD_TICKS,StallWatch.WALK, FAR, false, true, 0, AT, AT);
+        assertNull(v.stopReason());
+        assertEquals(Kind.IDLE, v.kind());
+    }
+
+    @Test
+    void aHinderedWalkDoesNotFeedTheStallsOfWalksThatFailForGood() {
+        StallWatch w = new StallWatch();
+        long t = 0;
+        // Two refused walks, then a run of hindered ones: the trap needs four refused walks in a row, not four of any.
+        for (int i = 0; i < 2; i++) {
+            w.check(t + 101, StallWatch.WALK, new Cell(10 + i, 64, 0), false, t, AT, AT);
+            t += 101;
+        }
+        for (int i = 0; i < 4; i++) {
+            Verdict v = w.check(t + 101, StallWatch.WALK, new Cell(20 + i, 64, 0), false, true, t, AT, AT);
+            assertNull(v.stopReason());
+            t += 101;
+        }
+        assertEquals(2, w.stalls().size());
+    }
+
+    @Test
+    void aBodyStuckForGoodIsStillEndedAfterHinderedWalks() {
+        StallWatch w = new StallWatch();
+        long t = 0;
+        for (int i = 0; i < 3; i++) {
+            w.check(t + 101, StallWatch.WALK, FAR, false, true, t, AT, AT);
+            t += 101;
+        }
+        Verdict v = null;
+        for (int i = 0; i < 4; i++) {
+            v = w.check(t + 101, StallWatch.WALK, new Cell(10 + i, 64, 0), false, t, AT, AT);
+            t += 101;
+        }
+        assertTrue(v.stops(false));
+        assertTrue(v.stopReason().startsWith("trapped: 4 stalls in a row"), v.stopReason());
+    }
+
+    @Test
+    void aHinderedWalkThatGotNearerStillCountsAsProgress() {
+        Verdict v = new StallWatch().check(40, StallWatch.WALK, FARTHER, false, true, 0, AT, new Pose(3.5, 64.0, 0.5, 0f, 0f, true));
+        assertEquals(Kind.PROGRESS, v.kind());
+    }
+
     @Test
     void longStopRecordsCarryWhereAndHowLong() {
         StallWatch w = new StallWatch();
