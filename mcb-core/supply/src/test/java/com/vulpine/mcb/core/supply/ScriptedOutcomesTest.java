@@ -105,6 +105,30 @@ class ScriptedOutcomesTest {
         assertTrue(rig.ledger.reservations(clock.tick()).isEmpty());
         assertTrue(rig.ledger.shortfall().isEmpty());
         assertEquals(Status.FAILED, f.tick(9999));
+        assertEquals(java.util.Set.of(NEAR, FAR), f.unreachable(), "both chests are named, not only the first");
+    }
+
+    @Test
+    void anUnreadChestItCouldNotReachIsNamedAndNothingIsReportedShort() {
+        rig.unknown(NEAR);
+        bot.unreachable.add(NEAR);
+        Fetch f = fetch(PLANKS, 64);
+
+        assertEquals(Status.FAILED, clock.run(f));
+
+        assertEquals("unreachable", f.reason());
+        assertEquals(java.util.Set.of(NEAR), f.unreachable());
+        assertTrue(rig.ledger.shortfall().isEmpty(), "what the chest holds is unknown, not missing");
+    }
+
+    @Test
+    void aFetchThatEndedDoneNamesNoUnreachableChest() {
+        rig.known(NEAR, PLANKS, 100);
+        Fetch f = fetch(PLANKS, 64);
+
+        assertEquals(Status.DONE, clock.run(f));
+
+        assertTrue(f.unreachable().isEmpty());
     }
 
     @Test

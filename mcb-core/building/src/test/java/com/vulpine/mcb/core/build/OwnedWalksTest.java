@@ -71,6 +71,37 @@ class OwnedWalksTest {
         assertEquals("blocked", b.job.snapshot().get("stop"), String.valueOf(b.job.snapshot()));
     }
 
+    /**
+     * The chest was never read, so what it holds is unknown, not missing: the report names the chest that could not
+     * be reached and does not tell the player to bring the planks it holds.
+     */
+    @Test
+    void aBlockedBuildNamesTheChestItCouldNotReachAndNotItsItemsAsShort() {
+        SimWorld w = world();
+        SimBuild b = build(w);
+        b.sim.hub().start(new OwnerJob(PLUG), List.of());
+        b.start();
+        b.run(3000);
+        Map<String, Object> snap = b.job.snapshot();
+        assertEquals("blocked", snap.get("stop"), String.valueOf(snap));
+        assertEquals(List.of(CHEST.text()), snap.get("unreachable_chests"), String.valueOf(snap));
+        assertEquals(Map.of(), snap.get("shortfall"), "the chest's planks are not missing: " + snap);
+        var told = b.sim.hub().events(0).stream().filter(e -> e.type().equals("job_shortfall")).toList();
+        assertEquals(List.of(), told, "no shortfall event for what the chest may hold");
+        var unreachable = b.sim.hub().events(0).stream().filter(e -> e.type().equals("job_chest_unreachable")).toList();
+        assertEquals(1, unreachable.size(), String.valueOf(b.sim.hub().events(0)));
+        assertEquals(List.of(CHEST.text()), unreachable.get(0).data().get("chests"));
+    }
+
+    @Test
+    void aBuildWhoseChestWasReadNeverCallsItUnreachable() {
+        SimWorld w = world();
+        SimBuild b = build(w).start();
+        b.run(3000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        assertEquals(List.of(), b.job.snapshot().get("unreachable_chests"));
+    }
+
     @Test
     void theWayIsTakenOnceTheOwnerHasEnded() {
         SimWorld w = world();
