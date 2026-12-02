@@ -207,6 +207,64 @@ class HinderedWalkTest {
         assertNotNull(ops.stalled);
     }
 
+    // ---- a body hindered on every walk is not kept alive by that ----
+
+    /** The reason the job's one worker was ended with, or null while it works on. */
+    private String endedWith() {
+        return rig.hub.events(0).stream().filter(e -> e.type().equals("job_worker_stalled"))
+            .map(e -> String.valueOf(e.data().get("reason"))).findFirst().orElse(null);
+    }
+
+    /**
+     * A body that is held up on every walk keeps asking, and a deferral is no headway: with nothing gained and nowhere
+     * nearer in all that time, the stall rule ends it as it ends any body without useful work.
+     */
+    private void endsWithoutUsefulWork() {
+        // Far past the stall window (100) and the longest the body may go without useful work (1200).
+        rig.run(4000);
+        assertNotNull(endedWith(), "still asking after 4000 ticks: " + bot.log.size() + " walks, " + rig.state());
+        assertTrue(endedWith().startsWith("no_useful_work:"), endedWith());
+        assertFalse(rig.running());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"body_in_way", "cells_taken", "deadline"})
+    void aBodyHinderedOnEveryExplorationWalkIsEndedByTheStallRule(String reason) {
+        bot.hinderAlways = reason;
+        rig.start(Map.of("want", Map.of(LOG, 1), "explore_cap", 16));
+        endsWithoutUsefulWork();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"body_in_way", "cells_taken", "deadline"})
+    void aBodyHinderedOnEveryWalkToItsBlocksIsEndedByTheStallRule(String reason) {
+        rig.put(12, 64, 0, LOG);
+        bot.hinderAlways = reason;
+        rig.start(Map.of("want", Map.of(LOG, 1), "explore_cap", 0));
+        endsWithoutUsefulWork();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"body_in_way", "cells_taken", "deadline"})
+    void aBodyHinderedOnEveryWalkToItsAnimalIsEndedByTheStallRule(String reason) {
+        bot.hinderAlways = reason;
+        rig.cow("a", 14, 0).start(Map.of("want", Map.of(BEEF, 1), "explore_cap", 0));
+        endsWithoutUsefulWork();
+    }
+
+    /** The rule ends a body that gets nowhere, not one that was held up a while and then got through. */
+    @Test
+    void aBodyHeldUpForAWhileAndThenLetThroughStillGetsItsWork() {
+        rig.put(12, 64, 0, LOG);
+        bot.hinderAlways = "body_in_way";
+        rig.start(Map.of("want", Map.of(LOG, 1), "explore_cap", 0));
+        rig.run(1000);
+        assertNull(endedWith(), "held up for less than the limit: " + rig.state());
+        bot.hinderAlways = null;
+        assertEquals("done", rig.run(3000).stop(), String.valueOf(rig.missing()));
+        assertEquals(1, bot.count(LOG));
+    }
+
     // ---- a failure is counted once ----
 
     @Test

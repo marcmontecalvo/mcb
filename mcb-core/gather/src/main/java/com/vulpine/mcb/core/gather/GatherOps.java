@@ -138,6 +138,17 @@ final class GatherOps {
         watch.reset(tick);
     }
 
+    /**
+     * A walk another body, another job's cells or the clock cut short: it is asked again. It is no declared wait and no
+     * progress, so neither the stall clock nor {@link UsefulWork} is moved by it: a body held up on every walk is ended
+     * by those rules like any other that gets nowhere.
+     */
+    void hindered(long tick, String reason) {
+        wait = reason;
+        idleTicks++;
+        board.renew(tick);
+    }
+
     /** A pause before another try; it counts as time without useful work. */
     void rest(String reason) {
         wait = reason;
