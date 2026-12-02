@@ -58,7 +58,7 @@ final class MineBlocks extends WorkTask {
         this.targets = new MineTargets(ops, job, step.sources());
         this.targetCount = held() + step.itemCount();
         // What sinks is neither got nor walked to; the worker keeps it for when it floats up.
-        this.watch = new DropWatch(job.context.drops(), step.outputs(), job::reach, ops.sunk);
+        this.watch = new DropWatch(job.context.drops(), step.outputs(), job::reach, ops.sunk, job.strays);
         this.gain = held();
     }
 
@@ -147,7 +147,9 @@ final class MineBlocks extends WorkTask {
     }
 
     /** Worth the few steps whatever else there is. */
-    static boolean closeBy(Drop drop, Pose body) { return body.distanceTo(drop.cell()) <= NEAR_DROP; }
+    static boolean closeBy(Drop drop, Pose body) { return closeBy(drop.cell(), body); }
+
+    static boolean closeBy(Cell cell, Pose body) { return body.distanceTo(cell) <= NEAR_DROP; }
 
     private boolean felled(long tick) {
         if (felling.tick(tick) == Status.RUNNING) return false;
@@ -249,6 +251,8 @@ final class MineBlocks extends WorkTask {
     @Override public void cancel() {
         if (drops != null) drops.cancel();
         if (felling != null) felling.cancel();
+        // What came out of its breaks and was not brought in is the job's: another body may finish the tree or the vein.
+        watch.leaveStrays();
         super.cancel();
     }
 }

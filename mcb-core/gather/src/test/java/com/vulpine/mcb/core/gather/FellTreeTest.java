@@ -135,6 +135,21 @@ class FellTreeTest {
     }
 
     @Test
+    void theLogsABodyBrokeBeforeItLeftAreCollectedByTheOneThatFinishesTheTree() {
+        var logs = tree(4, 0, 6);
+        bot.throwDrops = 2;
+        want(6);
+        rig.until(() -> standing(logs).size() == 4);
+        var other = rig.body("other", -3, 0);
+        rig.hub.join("g", other);
+        rig.hub.leave("g", "bot");
+        assertEquals(2, rig.drops.size(), "the two the first body broke lie where they were thrown");
+        assertEquals("done", rig.run(4000).stop());
+        assertEquals(6, other.count(LOG));
+        assertEquals(List.of(), rig.drops);
+    }
+
+    @Test
     void oneBodyToATree() {
         var logs = tree(4, 0, 6);
         bot.breakTicks = 90;

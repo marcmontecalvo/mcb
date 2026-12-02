@@ -51,6 +51,8 @@ public final class GatherJob implements Job {
     final DeliveryChest chest;
     final HelpDesk help = new HelpDesk();
     final WalkTurn walks = new WalkTurn();
+    /** What bodies left lying when their work was cancelled: the next to work near it follows it on. */
+    final Strays strays = new Strays();
     private final String id;
     private final Function<WorldView, ReachWorld> reach;
     private final Map<String, GatherWorker> workers = new LinkedHashMap<>();
