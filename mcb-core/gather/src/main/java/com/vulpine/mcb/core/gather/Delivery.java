@@ -11,6 +11,7 @@ import com.vulpine.mcb.core.supply.SupplyRules;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Supplier;
 
 /** Moves an exact selection of items into or out of one chest, sized again at the open chest. */
@@ -54,6 +55,17 @@ final class Delivery extends WorkTask {
         if (phase != Phase.WALK) return;
         ops.cancel();
         stopShort();
+    }
+
+    /**
+     * A trip that brings carries what the share needs, all of it: with one item no longer the share's, the cargo is
+     * not what the trip was made for. A trip that makes room puts away what the share does not need, so it stops once
+     * the share needs any of it. A trip for the help of others has nothing to do with the share.
+     */
+    @Override boolean serves(Set<String> sought) {
+        if (why == Why.FETCH_HELP) return true;
+        var items = requested.get().keySet();
+        return why == Why.MAKE_ROOM ? items.stream().noneMatch(sought::contains) : sought.containsAll(items);
     }
 
     @Override void advance(long tick) {

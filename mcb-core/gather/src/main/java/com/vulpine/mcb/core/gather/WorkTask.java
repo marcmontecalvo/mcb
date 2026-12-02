@@ -3,6 +3,7 @@ package com.vulpine.mcb.core.gather;
 import com.vulpine.mcb.core.job.Task;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.Optional;
+import java.util.Set;
 
 /** Tick a single worker's operation and let the work inspect its settled result. */
 abstract class WorkTask implements Task {
@@ -11,6 +12,7 @@ abstract class WorkTask implements Task {
     private String reason = "";
     private boolean deferred;
     private boolean stopped;
+    private boolean wrapAfterWalk;
 
     WorkTask(GatherOps ops) {
         this.ops = ops;
@@ -19,8 +21,18 @@ abstract class WorkTask implements Task {
     @Override public final Status tick(long tick) {
         if (status != Status.RUNNING) return status;
         advance(tick);
+        if (wrapAfterWalk && status == Status.RUNNING && !ops.walking()) {
+            wrapAfterWalk = false;
+            wrapUp();
+        }
         return status;
     }
+
+    /**
+     * What it is for stands though its body's share was divided anew: the walk it is on goes on, and it wraps up where
+     * the walk ends, so the work that follows is sized and chosen by the new share.
+     */
+    final void wrapUpAfterWalk() { wrapAfterWalk = true; }
 
     abstract void advance(long tick);
 
@@ -36,6 +48,12 @@ abstract class WorkTask implements Task {
      * once, by {@link #stopShort}; where something is, finishing it is the clean point and it ends as it would.
      */
     void wrapUp() {}
+
+    /**
+     * Whether what it is for stands when the body's share is divided anew. {@code sought} is every item the new share
+     * needs brought in, made or kept. A task that stands in no relation to the items serves as long as there is a share.
+     */
+    boolean serves(Set<String> sought) { return true; }
 
     /** Ends at a clean point with the work not done: nothing failed, nothing was achieved, nothing is left half done. */
     final void stopShort() {
