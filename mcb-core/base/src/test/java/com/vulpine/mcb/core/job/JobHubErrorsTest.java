@@ -73,8 +73,8 @@ class JobHubErrorsTest {
     @Test
     void aBrokenTickFailsOnlyItsOwnJob() {
         JobHubTest.TestJob other = new JobHubTest.TestJob("j2");
-        hub.start(job, List.of(a));
-        hub.start(other, List.of(b));
+        hub.start(job, JobHubTest.OVERWORLD, List.of(a));
+        hub.start(other, JobHubTest.OVERWORLD, List.of(b));
         job.throwIn = "tick";
         hub.tick(4);
         assertBroken("tick");
@@ -88,21 +88,21 @@ class JobHubErrorsTest {
 
     @Test
     void theBodiesOfABrokenJobStopWhatTheyWereDoing() {
-        hub.start(job, List.of(a));
+        hub.start(job, JobHubTest.OVERWORLD, List.of(a));
         Action walk = a.goTo(Goal.near(new Cell(0, 64, 0), 1));
         job.throwIn = "tick";
         hub.tick(1);
         assertEquals("cancelled", walk.reason());
         assertFalse(a.busy());
         // and can be given other work at once
-        hub.start(new JobHubTest.TestJob("j2"), List.of(a));
+        hub.start(new JobHubTest.TestJob("j2"), JobHubTest.OVERWORLD, List.of(a));
         assertEquals(Optional.of("j2"), hub.jobOf("a"));
     }
 
     @Test
     void aBrokenJoinFailsTheJobAndAdmitsNobodyElse() {
         job.throwIn = "join";
-        hub.start(job, List.of(a, b));
+        hub.start(job, JobHubTest.OVERWORLD, List.of(a, b));
         assertBroken("join");
         assertEquals(List.of("a"), job.members);
         assertEquals(Optional.empty(), hub.jobOf("b"));
@@ -110,7 +110,7 @@ class JobHubErrorsTest {
 
     @Test
     void aBrokenLeaveStillFreesTheBody() {
-        hub.start(job, List.of(a, b));
+        hub.start(job, JobHubTest.OVERWORLD, List.of(a, b));
         job.throwIn = "leave";
         assertTrue(hub.leave("j1", "a"));
         assertBroken("leave");
@@ -119,7 +119,7 @@ class JobHubErrorsTest {
 
     @Test
     void aBrokenStatusOrSnapshotFailsTheJob() {
-        hub.start(job, List.of(a));
+        hub.start(job, JobHubTest.OVERWORLD, List.of(a));
         job.throwIn = "status";
         hub.tick(1);
         assertBroken("status");
@@ -127,7 +127,7 @@ class JobHubErrorsTest {
 
     @Test
     void aBrokenSnapshotKeepsTheErrorAsItsState() {
-        hub.start(job, List.of(a));
+        hub.start(job, JobHubTest.OVERWORLD, List.of(a));
         job.throwIn = "snapshot";
         hub.tick(1);
         assertBroken("snapshot");
@@ -136,7 +136,7 @@ class JobHubErrorsTest {
 
     @Test
     void aBrokenCancelFailsTheJob() {
-        hub.start(job, List.of(a));
+        hub.start(job, JobHubTest.OVERWORLD, List.of(a));
         job.throwIn = "cancel";
         assertTrue(hub.cancel("j1", "operator"));
         assertBroken("cancel");
@@ -145,7 +145,7 @@ class JobHubErrorsTest {
 
     @Test
     void aStopThatAlsoBreaksIsReportedWithTheFirstError() {
-        hub.start(job, List.of(a));
+        hub.start(job, JobHubTest.OVERWORLD, List.of(a));
         job.throwIn = "tick";
         job.cancelThrows = true;
         hub.tick(1);
@@ -155,7 +155,7 @@ class JobHubErrorsTest {
 
     @Test
     void theErrorJoinsTheJobsOwnSnapshot() {
-        hub.start(job, List.of(a));
+        hub.start(job, JobHubTest.OVERWORLD, List.of(a));
         job.throwIn = "tick";
         hub.tick(1);
         assertTrue(state().containsKey("calls"));
@@ -165,7 +165,7 @@ class JobHubErrorsTest {
     @Test
     void withoutAListenerABrokenJobIsStillInTheEvents() {
         JobHub quiet = new JobHub();
-        quiet.start(job, List.of());
+        quiet.start(job, JobHubTest.OVERWORLD, List.of());
         job.throwIn = "tick";
         quiet.tick(1);
         assertTrue(quiet.events(0).stream().anyMatch(e -> e.type().equals("job_error")));
@@ -173,8 +173,8 @@ class JobHubErrorsTest {
 
     @Test
     void aJobThatCannotSayWhatItOwnsBreaksAndTheAskerKeepsOff() {
-        hub.start(job, List.of(a));
-        hub.start(new JobHubTest.TestJob("j2"), List.of(b));
+        hub.start(job, JobHubTest.OVERWORLD, List.of(a));
+        hub.start(new JobHubTest.TestJob("j2"), JobHubTest.OVERWORLD, List.of(b));
         job.throwIn = "owns";
         assertTrue(hub.ownedByOther("j2", "minecraft:overworld", new Cell(0, 0, 0)));
         assertBroken("owns");

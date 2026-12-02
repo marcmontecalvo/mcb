@@ -39,7 +39,7 @@ class NoStanceRefusalsTest {
         for (int y = 65; y <= 76; y++) pillar.put(new Cell(0, y, 0), COBBLE);
         BuildJob job = BuildJob.create(BuildRig.JOB, BuildRig.template(pillar), BuildOptions.defaults(), ctx);
         world.listen(job.changes());
-        hub.start(job, List.of(body));
+        hub.start(job, "minecraft:overworld", List.of(body));
         return job;
     }
 

@@ -35,7 +35,7 @@ class IdleAvoidExpiryTest {
         world.fill(Box.of(new Cell(-12, 64, -12), new Cell(16, 64, 16)), "minecraft:stone");
         job = rig.job(BuildRig.template(Map.of(CELL, PLANKS)), BuildOptions.defaults());
         world.listen(job.changes());
-        hub.start(job, List.of(body));
+        hub.start(job, "minecraft:overworld", List.of(body));
     }
 
     /** Every stand anywhere near the cell is left alone from {@code at}, bar the ones {@code except} names. */

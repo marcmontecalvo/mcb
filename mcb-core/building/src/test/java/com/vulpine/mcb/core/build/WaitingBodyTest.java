@@ -74,7 +74,7 @@ class WaitingBodyTest {
     private BuildJob start(Body body) {
         BuildJob job = rig.job(BuildRig.template(Map.of(CELL, PLANKS)), BuildOptions.defaults());
         world.listen(job.changes());
-        hub.start(job, List.of(body));
+        hub.start(job, "minecraft:overworld", List.of(body));
         return job;
     }
 

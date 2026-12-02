@@ -79,7 +79,7 @@ class FellTreeTest {
     void logsOfAnotherJobStand() {
         var logs = tree(4, 0, 6);
         var house = Set.of(new Cell(4, 68, 0), new Cell(4, 69, 0));
-        rig.hub.start(new OwningJob(house), List.of());
+        rig.hub.start(new OwningJob(house), rig.dimension(), List.of());
         assertEquals("done", want(3).run(2000).stop());
         assertEquals(house, standing(logs));
         assertEquals(4, bot.count(LOG));

@@ -173,7 +173,7 @@ public final class Simulation {
     }
 
     public void start(Job job, Collection<SimBody> members) {
-        hub.start(job, members);
+        hub.start(job, world.dimension(), members);
         jobIds.add(job.id());
     }
 

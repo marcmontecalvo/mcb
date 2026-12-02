@@ -63,7 +63,7 @@ class OwnedWalksTest {
     void aBuildLeavesTheCellsAnotherJobOwns() {
         SimWorld w = world();
         SimBuild b = build(w);
-        b.sim.hub().start(new OwnerJob(PLUG), List.of());
+        b.sim.start(new OwnerJob(PLUG), List.of());
         b.start();
         b.run(3000);
         assertEquals(Set.of(), cut(w), "the plug is another job's: " + b.job.snapshot());
@@ -79,7 +79,7 @@ class OwnedWalksTest {
     void aBlockedBuildNamesTheChestItCouldNotReachAndNotItsItemsAsShort() {
         SimWorld w = world();
         SimBuild b = build(w);
-        b.sim.hub().start(new OwnerJob(PLUG), List.of());
+        b.sim.start(new OwnerJob(PLUG), List.of());
         b.start();
         b.run(3000);
         Map<String, Object> snap = b.job.snapshot();
@@ -106,7 +106,7 @@ class OwnedWalksTest {
         for (int x = 0; x < 4; x++) cells.put(new Cell(x, 65, 4), PLANKS);
         SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of(near, CHEST));
         b.add("b0", new Cell(2, 65, 0), Map.of());
-        b.sim.hub().start(new OwnerJob(PLUG), List.of());
+        b.sim.start(new OwnerJob(PLUG), List.of());
         b.start();
         b.run(3000);
         Map<String, Object> snap = b.job.snapshot();
@@ -130,7 +130,7 @@ class OwnedWalksTest {
     void theWayIsTakenOnceTheOwnerHasEnded() {
         SimWorld w = world();
         SimBuild b = build(w);
-        b.sim.hub().start(new OwnerJob(PLUG), List.of());
+        b.sim.start(new OwnerJob(PLUG), List.of());
         assertTrue(b.sim.hub().cancel(OwnerJob.ID, "over"));
         b.start();
         b.run(3000);

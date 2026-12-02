@@ -90,7 +90,7 @@ final class Rig implements WorldFeed, Players {
         var others = ((WalkRules) body.calls().getFirst().args().get(1)).others();
         Cell cell = new Cell(10, 64, 0);
         assertFalse(others.test(cell), "nobody's");
-        hub.start(new OwningJob(Box.of(cell, cell)), List.of());
+        hub.start(new OwningJob(Box.of(cell, cell)), dimension(), List.of());
         assertTrue(others.test(cell), "the build's");
         assertFalse(others.test(cell.offset(1, 0, 0)), "beside it");
         hub.cancel(OwningJob.ID, "done");

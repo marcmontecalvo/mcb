@@ -232,7 +232,7 @@ class MineAnyTest {
     @Test
     void blocksOfAnotherRunningJobAreNotTaken() {
         rig.put(2, 64, 0, SAND).put(7, 64, 0, SAND);
-        rig.hub.start(new OwningJob(Set.of(new Cell(2, 64, 0))), List.of());
+        rig.hub.start(new OwningJob(Set.of(new Cell(2, 64, 0))), rig.dimension(), List.of());
         start(1);
         rig.tick();
         assertEquals(Set.of(new Cell(7, 64, 0)), walk().targets());

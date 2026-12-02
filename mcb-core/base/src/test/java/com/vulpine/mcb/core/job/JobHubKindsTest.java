@@ -113,6 +113,30 @@ class JobHubKindsTest {
     }
 
     @Test
+    void aJobMadeElsewhereAnswersOnlyForTheDimensionItWasStartedIn() {
+        Cell mine = new Cell(1, 64, 1);
+        hub.register("test", this::make);
+        hub.start(new JobHubTest.TestJob("made") {
+            @Override public boolean owns(Cell cell) { return cell.equals(mine); }
+        }, NETHER, List.of(new ScriptedBody("n")));
+        hub.start(request("j2", "test"), feed, List.of(a));
+        assertTrue(hub.ownedByOther("j2", NETHER, mine));
+        assertFalse(hub.ownedByOther("j2", OVERWORLD, mine), "the same cell of another dimension is free");
+        assertFalse(hub.ownedByOther("made", NETHER, mine), "its own");
+    }
+
+    @Test
+    void aJobMustHaveADimensionAndARequestedOneAWorld() {
+        assertThrows(NullPointerException.class, () -> hub.start(new JobHubTest.TestJob("made"), null, List.of(a)));
+        hub.register("test", this::make);
+        assertThrows(NullPointerException.class, () -> hub.start(request("j1", "test"), null, List.of(a)));
+        assertThrows(NullPointerException.class, () -> hub.replace(request("j1", "test"), null, List.of(a), "x"));
+        assertEquals(List.of(), hub.running(), "nothing changed");
+        assertEquals(Optional.empty(), hub.jobOf("a"));
+    }
+
+
+    @Test
     void anUnknownKindIsRefusedAndNamed() {
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
             () -> hub.start(request("j1", "nope"), feed, List.of(a)));
@@ -183,10 +207,10 @@ class JobHubKindsTest {
     void finishedJobsAreKeptUpToALimitOldestDroppedFirst() {
         JobHub small = new JobHub(2);
         for (String id : List.of("j1", "j2", "j3")) {
-            small.start(new JobHubTest.TestJob(id), List.of());
+            small.start(new JobHubTest.TestJob(id), OVERWORLD, List.of());
             small.cancel(id, "x");
         }
-        small.start(new JobHubTest.TestJob("live"), List.of());
+        small.start(new JobHubTest.TestJob("live"), OVERWORLD, List.of());
         assertEquals(List.of("j2", "j3"), small.finished());
         assertEquals(Optional.empty(), small.snapshot("j1"));
         assertTrue(small.snapshot("j2").isPresent());
@@ -207,7 +231,7 @@ class JobHubKindsTest {
 
     @Test
     void theHubOwnsOneClaimTable() {
-        hub.start(new JobHubTest.TestJob("j1"), List.of(a));
+        hub.start(new JobHubTest.TestJob("j1"), OVERWORLD, List.of(a));
         ClaimKey stand = ClaimKey.stand(new Cell(0, 64, 0));
         hub.claims().claim(stand, "a", 0);
         hub.leave("j1", "a");
@@ -219,7 +243,7 @@ class JobHubKindsTest {
 
     @Test
     void aFinishedJobsBodiesHoldNoClaims() {
-        hub.start(new JobHubTest.TestJob("j1"), List.of(a));
+        hub.start(new JobHubTest.TestJob("j1"), OVERWORLD, List.of(a));
         hub.claims().claim(ClaimKey.zone("z"), "a", 0);
         hub.cancel("j1", "x");
         assertEquals(0, hub.claims().size());

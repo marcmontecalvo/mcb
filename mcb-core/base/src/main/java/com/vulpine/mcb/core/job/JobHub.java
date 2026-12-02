@@ -107,7 +107,7 @@ public final class JobHub {
         JobFactory factory = kinds.get(request.kind());
         if (factory == null) throw new IllegalArgumentException("unknown_kind: " + request.kind());
         requireNew(request.id());
-        Entry entry = new Entry(feed);
+        Entry entry = new Entry(Objects.requireNonNull(feed, "feed").dimension(), feed);
         try {
             entry.job = factory.create(request, entry);
             if (!entry.job.id().equals(request.id())) {
@@ -120,11 +120,15 @@ public final class JobHub {
         return entry;
     }
 
-    /** Starts a job made elsewhere; refused (nothing changes) if the id was used or a body is busy elsewhere. */
-    public void start(Job job, Collection<? extends Body> bodies) {
+    /**
+     * Starts a job made elsewhere, working in {@code dimension}: the one the caller's bodies are in (a body does not know
+     * its own). Refused (nothing changes) if the id was used or a body is busy elsewhere.
+     */
+    public void start(Job job, String dimension, Collection<? extends Body> bodies) {
+        Objects.requireNonNull(dimension, "dimension");
         requireNew(job.id());
         requireFree(bodies);
-        Entry entry = new Entry(null);
+        Entry entry = new Entry(dimension, null);
         entry.job = job;
         begin(entry, bodies);
     }
@@ -199,15 +203,15 @@ public final class JobHub {
 
     /**
      * The cell of {@code dimension} is another running job's ({@link Job#owns}); a job that cannot say breaks, and the cell
-     * is left alone. A job works in one dimension: its cells are not owned in another. A job started with no world
-     * ({@link #start(Job, Collection)}) has no dimension and answers for every one. {@code jobId} is the asker's own job,
+     * is left alone. A job works in one dimension ({@link JobContext#dimension}, or the one it was started with by
+     * {@link #start(Job, String, Collection)}): its cells are not owned in another. {@code jobId} is the asker's own job,
      * whose cells are never another's; null for a walk that belongs to no job, which keeps off every running job's.
      */
     public boolean ownedByOther(String jobId, String dimension, Cell cell) {
         boolean owned = false;
         for (Entry entry : List.copyOf(running.values())) {
             if (entry.job.id().equals(jobId)) continue;
-            if (entry.dimension != null && !entry.dimension.equals(dimension)) continue;
+            if (!entry.dimension.equals(dimension)) continue;
             boolean[] owns = {true};
             run(entry, "owns", () -> owns[0] = entry.job.owns(cell));
             owned |= owns[0];
@@ -381,16 +385,17 @@ public final class JobHub {
         final Map<String, Body> bodies = new LinkedHashMap<>();
         private final WorldFeed feed;
         private final List<WorldFeed.Watch> watches = new ArrayList<>();
-        /** Null for a job made with no world. */
+        /** The one dimension the job works in; never null. */
         final String dimension;
         Job job;
         /** No longer running: ended, or never started. */
         boolean over;
         boolean broken;
 
-        Entry(WorldFeed feed) {
+        /** {@code feed} is null only for a job made elsewhere, which is never given a context. */
+        Entry(String dimension, WorldFeed feed) {
+            this.dimension = Objects.requireNonNull(dimension, "dimension");
             this.feed = feed;
-            this.dimension = feed == null ? null : feed.dimension();
         }
 
         @Override public String dimension() { return dimension; }
