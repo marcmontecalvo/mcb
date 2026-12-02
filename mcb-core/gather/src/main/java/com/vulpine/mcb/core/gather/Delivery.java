@@ -22,6 +22,8 @@ final class Delivery extends WorkTask {
     private final Why why;
     private final Cell cell;
     private final Supplier<Map<String, Integer>> requested;
+    /** What the trip set out with: its reason, whatever the share asks for when it gets there. */
+    private final Set<String> carried;
     private final WalkRules rules;
     private final ClaimKey key;
     private final int sign;
@@ -36,6 +38,7 @@ final class Delivery extends WorkTask {
         this.why = why;
         this.cell = cell;
         this.requested = requested;
+        this.carried = Set.copyOf(requested.get().keySet());
         this.rules = rules;
         this.key = ClaimKey.container(cell);
         this.sign = why == Why.FETCH_HELP ? 1 : -1;
@@ -64,8 +67,7 @@ final class Delivery extends WorkTask {
      */
     @Override boolean serves(Set<String> sought) {
         if (why == Why.FETCH_HELP) return true;
-        var items = requested.get().keySet();
-        return why == Why.MAKE_ROOM ? items.stream().noneMatch(sought::contains) : sought.containsAll(items);
+        return why == Why.MAKE_ROOM ? carried.stream().noneMatch(sought::contains) : sought.containsAll(carried);
     }
 
     @Override void advance(long tick) {

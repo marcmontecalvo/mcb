@@ -131,6 +131,25 @@ class ReassignWalkTest {
     }
 
     @Test
+    void aDeliveryWalkThatWasKeptDeliversWhatTheNewShareAsksForNotWhatItWasSizedWith() {
+        var worker = delivering(Map.of(SAND, 5));
+        worker.reassign(Map.of(SAND, 4));
+        for (int i = 0; i < 600 && rig.chests.get(new Cell(12, 64, 0)).isEmpty(); i++) rig.tick();
+        assertEquals(4, rig.chests.get(new Cell(12, 64, 0)).getOrDefault(SAND, 0), "the share of 4, not the 5 it set out with");
+        assertEquals(1, bot.count(SAND), "what the share does not ask for stays held");
+    }
+
+    @Test
+    void aWalkToMineThatWasKeptDigsOnceWhereItArrivesBeforeItWrapsUp() {
+        var worker = mining(Map.of(SAND, 20));
+        var walk = worker.task();
+        worker.reassign(Map.of(SAND, 3));
+        for (int i = 0; i < 600 && worker.task() == walk; i++) rig.tick();
+        assertNotSame(walk, worker.task(), "it wrapped up");
+        assertTrue(worker.ops.mined >= 1, "it dug where the walk ended: " + worker.ops.mined);
+    }
+
+    @Test
     void aWalkToMineStopsWhenTheShareIsEmptied() {
         var worker = mining(Map.of(SAND, 20));
         worker.reassign(Map.of());
