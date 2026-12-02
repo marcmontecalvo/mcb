@@ -122,7 +122,7 @@ final class ContainerRun {
         boolean ok = done.status() == Action.Status.DONE;
         if (phase == Phase.WALK) {
             if (ok) phase = Phase.ACT;
-            else if (done.reason().equals("busy")) deferred = true;
+            else if (done.reason().equals("busy") || Action.hindered(done.reason())) deferred = true; // asked again, not written off
             else return end(Kind.BLOCKED, done.reason(), false);
             return null;
         }

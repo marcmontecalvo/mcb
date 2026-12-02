@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.gather;
 
+import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Body.ContainerOp;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Inventory;
@@ -91,7 +92,9 @@ final class Delivery extends WorkTask {
         }
         if (!result.ok()) {
             if (result.reason().equals("not_a_container")) supply.forget(cell);
-            fail(result.reason());
+            // Another body in the way, cells another job took, a motor out of time: the chest is fine, ask again.
+            if (phase == Phase.WALK && Action.hindered(result.reason())) defer(result.reason());
+            else fail(result.reason());
             return;
         }
         switch (phase) {

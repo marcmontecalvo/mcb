@@ -133,7 +133,7 @@ public final class Navigator implements WorldChanges {
         Cell focus = w.ends.focus();
         String why = w.clock.update(f.tick, f.pose, focus, focus == null ? 0 : f.pose.distanceTo(focus));
         if (!why.isEmpty()) {
-            w.fail(why);
+            w.fail(w.clockEnd(why));
             return;
         }
         if (reflex.check(w, f)) return;

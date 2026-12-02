@@ -32,6 +32,8 @@ final class Scripted {
 
     final ScriptedBody body;
     final Set<Cell> unreachable = new TreeSet<>();
+    /** A walk to the chest ends once with this reason (another body in the way, cells taken, ...); the next walk goes through. */
+    final Map<Cell, String> hindered = new TreeMap<>();
     int walkTicks = 1;
     ContainerAnswer container = this::moveAsked;
     private final Rig rig;
@@ -77,6 +79,8 @@ final class Scripted {
                 case "goTo" -> {
                     if (unreachable.contains(Rig.target((Goal) c.args().getFirst()))) {
                         c.handle().fail("unreachable", "no path");
+                    } else if (hindered.containsKey(Rig.target((Goal) c.args().getFirst()))) {
+                        c.handle().fail(hindered.remove(Rig.target((Goal) c.args().getFirst())), "hindered");
                     } else if (tick - since + 1 >= walkTicks) {
                         c.handle().done("arrived");
                     }

@@ -5,6 +5,8 @@ import com.vulpine.mcb.core.world.Cell;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static com.vulpine.mcb.core.gather.GatherRig.*;
 import static org.junit.jupiter.api.Assertions.*;
@@ -127,6 +129,28 @@ class GatherCrewTest {
         assertEquals("done", rig.run(2000).stop(), String.valueOf(rig.missing()));
         assertEquals(0, bot.asked(at("WITHDRAW", NEAR)), bot.log.toString());
         assertEquals(20, rig.chests.get(NEAR).get(PLANKS));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"body_in_way", "cells_taken", "deadline"})
+    void aWalkToAChestThatAnotherBodyOrTimeHinderedIsAskedAgainNotWrittenOff(String reason) {
+        store(STORE, 16, 16);
+        bot.hindered.put(STORE, reason);
+        rig.start(Map.of("want", Map.of(PLANKS, 8), "starter_tools", false));
+        assertEquals("done", rig.run(3000).stop(), String.valueOf(rig.missing()));
+        assertEquals(8, bot.count(PLANKS));
+        assertEquals(0, bot.asked("break"), bot.log.toString());
+        assertEquals(1, bot.asked(at("WITHDRAW", STORE)), bot.log.toString());
+    }
+
+    @Test
+    void aWalkToAChestThatMadeNoProgressStillWritesTheChestOff() {
+        store(STORE, 16, 16);
+        bot.hindered.put(STORE, "stuck");
+        rig.start(Map.of("want", Map.of(PLANKS, 4), "starter_tools", false));
+        assertEquals("done", rig.run(3000).stop(), String.valueOf(rig.missing()));
+        assertEquals(0, bot.asked(at("WITHDRAW", STORE)), bot.log.toString());
+        assertTrue(bot.asked("break") >= 1);
     }
 
     @Test

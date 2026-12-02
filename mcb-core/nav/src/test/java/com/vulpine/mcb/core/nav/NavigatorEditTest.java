@@ -147,7 +147,7 @@ class NavigatorEditTest {
         NavRig rig = walled(true);
         GoToAction walk = toTheStep(rig, new HashSet<>(), true);
         assertEquals(0, rig.motor.steps.size());
-        assertEquals(GoToAction.UNREACHABLE, walk.reason(), "planned again: the corridor has no other way");
+        assertEquals(GoToAction.CELLS_TAKEN, walk.reason(), "planned again: the corridor has no other way, and the cells are why");
         assertEquals(0, (int) rig.named("plan_accepted").get(1).fields().get("excluded"), "the edge is not at fault");
     }
 

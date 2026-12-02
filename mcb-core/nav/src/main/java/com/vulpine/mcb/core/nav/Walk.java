@@ -86,6 +86,8 @@ final class Walk {
     int plans, replans;
     String lastPlan = "", motorReason = "";
     boolean boxedIn;
+    /** What last hindered the walk without a word against its stand ({@link GoToAction#BODY_IN_WAY} ...); "" when nothing. */
+    private String hindrance = "";
     /** Hit points lost since the walk began (hunger, mobs and falls alike). */
     double damage;
     String noSpotWhy = "";
@@ -148,6 +150,7 @@ final class Walk {
         ends = new Ends(goal);
         progress = new Progress();
         cleared = false;
+        passed();
         clock.gained(tick);
         replan();
     }
@@ -176,6 +179,29 @@ final class Walk {
 
     void fail(String reason) {
         ending = reason;
+    }
+
+    /**
+     * Something other than the stand hindered the walk (another body in the way, cells somebody took, a motor
+     * that ran out of time): the cause is kept until an order the motor finishes shows the walk past it.
+     */
+    void hindered(String cause) {
+        hindrance = cause;
+    }
+
+    /** An order finished: the walk is past what hindered it. */
+    void passed() {
+        hindrance = "";
+    }
+
+    /** What the clocks ended the walk with, or the hindrance a walk that stalled after it names instead. */
+    String clockEnd(String why) {
+        return hindrance.isEmpty() ? why : hindrance;
+    }
+
+    /** No route left: cells another job took are why when the walk was last turned back by them. */
+    String deadEnd() {
+        return hindrance.equals(GoToAction.CELLS_TAKEN) ? GoToAction.CELLS_TAKEN : GoToAction.UNREACHABLE;
     }
 
     /** Failed because the motor refused what the navigator built: the code is the detail. */
