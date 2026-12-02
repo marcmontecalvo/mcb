@@ -87,6 +87,42 @@ class ToolWearPlanTest {
             && ((GatherStep.Craft) s).recipeId().equals("minecraft:stone_pickaxe")).findFirst().orElseThrow().getClass());
     }
 
+    private static int craftsOf(GatherPlanner.Plan plan) {
+        return plan.steps().stream().filter(GatherStep.Craft.class::isInstance).mapToInt(s -> ((GatherStep.Craft) s).times()).sum();
+    }
+
+    /** After a break the body holds cobble: a stone pickaxe lasts 131 blocks against a wooden one's 59, so it is the cheaper tool per block. */
+    @Test
+    void aReplanAfterABreakWithCobbleOnHandChoosesStonePickaxes() {
+        var have = Map.of(TABLE, 1, LOG, 20, COBBLE, 40);
+        var plan = PLANNER.plan(Map.of(COBBLE, 300), new Inventory(have, 30), GatherPlanner.Options.DEFAULT);
+        assertEquals(0, crafted(plan, "minecraft:wooden_pickaxe"), plan.toString());
+        assertTrue(crafted(plan, "minecraft:stone_pickaxe") >= 1, plan.toString());
+        assertTrue(crafted(plan, "minecraft:stone_pickaxe") * DURABILITY >= mined(plan), plan.toString());
+        assertTrue(craftsOf(plan) <= 8, craftsOf(plan) + " crafts: " + plan);
+    }
+
+    @Test
+    void theCobbleOnHandMakesTheStonePickaxesWhateverTheAmountAndTheMiningLeftIsCounted() {
+        // 9 cobble is the material of the three pickaxes 300 blocks need; with less on hand a lesser tool still mines the rest
+        for (int held : new int[] {9, 10, 100, 200}) {
+            var have = Map.of(TABLE, 1, LOG, 20, COBBLE, held);
+            var plan = PLANNER.plan(Map.of(COBBLE, 300), new Inventory(have, 30), GatherPlanner.Options.DEFAULT);
+            int stone = crafted(plan, "minecraft:stone_pickaxe");
+            assertEquals(0, crafted(plan, "minecraft:wooden_pickaxe"), held + ": " + plan);
+            assertTrue(stone >= 1 && craftsOf(plan) <= 8, held + ": " + plan);
+            assertTrue(stone * DURABILITY >= mined(plan), held + ": " + plan);
+            // what is mined plus what is held, less the cobble the pickaxes took, is the 300 wanted
+            assertEquals(300, held + mined(plan) - 3 * stone, held + ": " + plan);
+        }
+    }
+
+    @Test
+    void aReplanWithoutCobbleStillStartsFromAWoodenPickaxe() {
+        var plan = PLANNER.plan(Map.of(COBBLE, 300), new Inventory(Map.of(TABLE, 1, LOG, 20), 30), GatherPlanner.Options.DEFAULT);
+        assertTrue(crafted(plan, "minecraft:wooden_pickaxe") >= 1, plan.toString());
+    }
+
     @Test
     void severalWornPiecesAddUp() {
         var have = Map.of(STONE_PICK, 2, TABLE, 1, LOG, 20);

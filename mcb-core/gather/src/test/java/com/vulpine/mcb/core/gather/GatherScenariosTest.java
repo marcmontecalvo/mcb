@@ -225,7 +225,10 @@ class GatherScenariosTest {
         for (int i = 0; i < 40; i++) body.items().wear(WOOD_PICKAXE);
         wilds.gather(COBBLE, 100).run(8000).print("G8").done();
         assertTrue(wilds.held(COBBLE) >= 100, wilds::report);
-        assertEquals(1, wilds.held(TABLE), "its own table is taken back");
+        // The body holds cobble when the pickaxe breaks, so the replacement is a stone pickaxe made at once, not a wooden
+        // one first. Its table is not lost: kept, or placed as the job's station where the body stood.
+        assertEquals(1, wilds.held(PICKAXE), wilds::report);
+        assertEquals(1, wilds.held(TABLE) + wilds.left(TABLE), "its table is kept or stands as the job's station: " + wilds.report());
     }
 
     @Test
