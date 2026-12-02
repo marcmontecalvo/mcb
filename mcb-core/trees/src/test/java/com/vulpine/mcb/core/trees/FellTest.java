@@ -225,8 +225,20 @@ class FellTest {
         body.pose(at(new Cell(9, 65, 9)));
         Fell fell = fell(rules);
         fell.tick(1);
-        assertSame(rules, body.calls().getLast().args().get(1));
+        // the caller's rules, with the log still standing protected as well: a walk never breaks a log of the tree
+        assertEquals(rules.withProtected(Set.of(BASE)), body.calls().getLast().args().get(1));
         assertEquals(Goal.reachToBreak(BASE), body.calls().getLast().args().get(0));
+    }
+
+    @Test
+    void walksNeverBreakALogOfTheTreeAndKeepTheCallersProtectedCells() {
+        trunk(3);
+        Cell mine = new Cell(5, 65, 5);
+        body.pose(at(new Cell(9, 65, 9)));
+        Fell fell = fell(WalkRules.OPEN.withProtected(Set.of(mine)));
+        fell.tick(1);
+        WalkRules given = (WalkRules) body.calls().getLast().args().get(1);
+        assertEquals(Set.of(mine, BASE, BASE.offset(0, 1, 0), BASE.offset(0, 2, 0)), given.protectedCells());
     }
 
     @Test

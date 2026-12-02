@@ -128,8 +128,19 @@ public final class Fell implements Task {
         Goal walk = nextWalk(left);
         if (walk == null) return end(Status.FAILED, lastRefusal);
         walked.add(walk);
-        act(StallWatch.WALK, left.getFirst(), body.goTo(walk, rules));
+        act(StallWatch.WALK, left.getFirst(), body.goTo(walk, walkRules(left)));
         return status;
+    }
+
+    /**
+     * The caller's rules for a walk, with every log still standing protected as well: the logs are this task's to
+     * break (it sees each one fall and its drop), so a walk neither cuts one for headroom or a foothold nor takes down
+     * the very log it was sent to reach.
+     */
+    private WalkRules walkRules(List<Cell> left) {
+        Set<Cell> keep = new HashSet<>(rules.protectedCells());
+        keep.addAll(left);
+        return rules.withProtected(keep);
     }
 
     @Override

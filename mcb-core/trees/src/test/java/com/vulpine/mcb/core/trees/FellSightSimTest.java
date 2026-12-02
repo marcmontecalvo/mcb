@@ -43,7 +43,23 @@ class FellSightSimTest {
             (pose, cell) -> new ReachCheck(sim.reachWorld()).breakFrom(ReachCheck.eye(pose), cell).ok());
     }
 
+    /** Every log of the scene's column the walk (not a break of the task) took down, and the cells of the scene still logs. */
+    private final List<String> walkBroke = new ArrayList<>();
+    private List<Cell> logsStanding() {
+        List<Cell> out = new ArrayList<>();
+        for (int y = 60; y <= 80; y++) {
+            for (int x = 85; x <= 95; x++) {
+                for (int z = -51; z <= -41; z++) {
+                    Cell c = new Cell(x, y, z);
+                    if (LOG.equals(world.state(c))) out.add(c);
+                }
+            }
+        }
+        return out;
+    }
+
     private void play(Fell fell) {
+        List<Cell> before = logsStanding();
         for (int tick = 1; tick < 600; tick++) {
             status = fell.tick(tick);
             Fell.Ended ended = fell.ended();
@@ -55,7 +71,13 @@ class FellSightSimTest {
                 ticks = tick;
                 return;
             }
+            boolean walking = fell.action() != null && !fell.op().equals("breakBlock");
             sim.step();
+            List<Cell> after = logsStanding();
+            if (walking) {
+                for (Cell c : before) if (!after.contains(c)) walkBroke.add(c.text());
+            }
+            before = after;
         }
         throw new AssertionError("never ended: " + refusals + broken);
     }
@@ -68,9 +90,11 @@ class FellSightSimTest {
         assertEquals(List.of(), refusals, "no break was sent to find out whether a log can be seen");
         for (int y = 69; y <= 71; y++) assertEquals(AIR, world.state(new Cell(90, y, -46)));
         assertTrue(fell.left().isEmpty());
-        // two refused probes and 249 ticks before the body's verdict was asked first
-        assertTrue(ticks <= 249, "ticks " + ticks);
-        // the top log is no longer in reach from here: the walk to it takes it down
-        assertEquals(List.of("88,69,-47", "90,69,-46", "90,70,-46"), broken);
+        assertEquals(List.of(), walkBroke, "a walk to reach a log never takes a log down on the way");
+        assertEquals(List.of(), logsStanding(), "no log of the scene stands after Fell is done");
+        // two refused probes and 249 ticks before the body's verdict was asked first; the top log is no longer in
+        // reach from here, and the task now breaks it itself (the walk used to take it down) after a walk round
+        assertTrue(ticks <= 275, "ticks " + ticks);
+        assertEquals(List.of("88,69,-47", "90,69,-46", "90,70,-46", "90,71,-46"), broken);
     }
 }
