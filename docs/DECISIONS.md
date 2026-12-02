@@ -996,3 +996,20 @@ a start with no way on (`startStranded`) or a start enclosed in a region of a fe
 
 Limit: provenance is kept for the running job only, so blocks that an earlier attempt at the same build placed are not
 broken.
+
+## Another job's cells and finished builds on the way (December 2)
+
+Owner decision, final (handoff item #3). Two bodies on one house are one job, so crossing a gap in its own unbuilt wall
+is fine. This is about cells that are not the walker's job's:
+
+- **A way blocked by another job's cells is a wait, not an end.** A build whose only way to its chest (or any stand)
+  crosses another running job's cells does not end `blocked` / `fetch_unreachable` for good. The body does any other
+  work it can reach. With nothing left it can do, it says what it is waiting on (which job, which cells) and idles. It
+  tries again when that job ends or its cells change (a door goes in, a wall section is placed or removed): tied to what
+  changed, not to a timer or a failure count.
+- **Finished builds stay protected.** A finished build's cells stay owned after its job ends, so no walk (build, gather,
+  goto, follow) breaks its walls, roof, floor or glass. Walks go through its doors. A finished build without a door is
+  walked around, never cut through.
+
+Replaces the earlier behaviour in [migration/handoff_companion.md](migration/handoff_companion.md) ("does not wait for the
+other job to end"). Not built yet: [migration/HANDOFF_2026-12-02.md](migration/HANDOFF_2026-12-02.md) section 4.
