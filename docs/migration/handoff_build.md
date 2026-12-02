@@ -89,8 +89,8 @@ The doorway deadlock and the body marooned on the roof are gone on the new simul
 - details + cleanup, slab given: 4,598 / 2,564 / 3,540, all 4,410 cells, 0 scaffolds left.
 - At `3aba69d` (reported): details as saved, 2 bodies end `blocked` at 4,158 with the slab and two doors left (right);
   3 bodies: item 1.
-Command: `--tests "*BuildBenchTest"` with the Gradle line below; `*SiteBenchTest` for site. 8 `PhaseAccountTest` cases
-run only with `MCB_BUILD_BENCH` set: measurements that write CSV, not gates.
+Command: `--tests "*BuildBenchTest"` with the Gradle line below; `*SiteBenchTest` for site. The benches and 8 `PhaseAccountTest`
+cases carry the `bench` tag (`a7ad4734`): `test` and `check` leave them out; they are measurements that write CSV, not gates.
 
 ## Commands that work (PowerShell, worktree root)
 `$env:JAVA_HOME='D:\mcb\runtime\toolchains\jdk\jdk-25.0.4.1+1'; $env:GRADLE_USER_HOME='D:\mcb\runtime\gradle-cache'; & .\mcb-core\gradlew.bat -p mcb-core :building:test --rerun --offline --console=plain --tests "*X"`

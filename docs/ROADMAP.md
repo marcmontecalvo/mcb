@@ -61,13 +61,13 @@ and a 10 s search before `unreachable`.
   merge and delete the Python copy; do not patch it.
 - Route field, heuristic and `provablyUnreachable` are not sliced by the plan deadline (0.3 s in one tick).
 - A starving gather body eats only what is in view; it never goes to look for food.
-- Ownership of cells ignores the dimension; gather, build and `goto` walks do not ask `ownedByOther`.
 
 **Migration sequence.** On main: step 2, step 5 (S3-S6; S7 pending), step 4's unit and job kind,
 step 6's unit and job kind, the navigation change for goals with many stands, and step 3's simulator
 rebuild with gather's whole-tree felling (offline only).
 Scaffold routes are on main (live: 14 of 16, [IMPLEMENTED.md](IMPLEMENTED.md)).
-In worktrees: step 7 (companion jobs), build leftovers, crew memory. Where everything stands and what comes next:
+Also on main since Dec 1 evening, offline gates only: the build unit's finishes, step 7 (companion goto, follow, gather and
+build as Java jobs) and crew memory part 1; their live checks are owed. Where everything stands and what comes next:
 [migration/HANDOFF_2026-12-01.md](migration/HANDOFF_2026-12-01.md).
 
 1. Finish the live requalification (site passed on the merged mod, `8c62ae1`): repeat
