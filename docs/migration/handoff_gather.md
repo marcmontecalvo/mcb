@@ -39,22 +39,25 @@ Read first: `docs/migration/gather_port_spec.md` (sections 2 = behaviours B1-B27
   a chest throws away what it dug (`ThrowAway`).
 
 ## Scenario results (ticks, simulator, 1 / 2 / 3 bodies)
+Measured 2026-12-02 at ff6596f9.
+
 | Scenario | Ticks |
 |---|---|
 | G1 stone pickaxe from nothing | 960 |
-| G2 iron pickaxe with coal and smelting | 4554 |
-| G3 logs / stone / ore | 23154 / 11468 / 8752, 7537 / 3724 / 2636, 6650 / 3220 / 3146 |
+| G2 iron pickaxe with coal and smelting | 4619 |
+| G3 logs / stone / ore | 23154 / 11429 / 8019, 7590 / 3769 / 2740, 6809 / 4438 / 2935 |
 | G4 tree, ore taken by somebody else | 531, 206 |
-| G5 chest emptied (3 bodies) | 2377 |
-| G6 refill on site (2 bodies), nothing there | 1259, 2 (`missing`) |
+| G5 chest emptied (3 bodies) | 2178 |
+| G6 refill on site (2 bodies), nothing there | 1410, 2 (`missing`) |
 | G7 gravel, water and lava | 823, 974 |
-| G8 tool wears out, underground | 3709, 2442 |
-| G9 eats, hunts when hungry, no food about | 242, 418-519, 210 |
-| G9 cow, sheep | 4682 / 1584 / 1148, 2282 / 1243 / 875 |
-| G10 one joins, one boxed in (3 bodies) | 5155 |
-| iron out of sight, no iron (want 96, ends `missing`) | 2910, 3564 / 1715 / 1429 |
-| drop into a cave, into water | 1291, 2360 |
+| G8 tool wears out, underground | 2314, 2442 |
+| G9 eats, hunts when hungry, no food about | 242, 418-521, 210 |
+| G9 cow, sheep | 4682 / 1584 / 985, 2282 / 1243 / 885 |
+| G10 one joins, one boxed in (3 bodies) | 5156 |
+| iron out of sight, no iron (want 96, ends `missing`) | 2966, 3564 / 1715 / 1429 |
+| drop into a cave, into water | 1254, 1104 |
 | full body in the open | 1347 |
+| P9 300 cobble: flat with tools, bare (trees about), worn stone pickaxe, held cobble and worn wooden pickaxe, kept to home, under 60 dirt | 7115, 7984, 7428, 5809, 7123, 7673 |
 
 ## Faults the scenarios showed (fixed at the cause)
 - A long dig in one place counted as standing still (`action_timeout`): `Action.advances`, used by the gather watch.
@@ -73,13 +76,14 @@ Read first: `docs/migration/gather_port_spec.md` (sections 2 = behaviours B1-B27
    Next: switch Python callers (spec section 8) and delete Python.
 2. Bridge op `gather_plan {want, inventory}` for `run-build.py supply_contents` (spec Q8).
 3. In `route` (another agent's unit): the field, heuristic and `provablyUnreachable` are not sliced by the plan deadline.
-   A boxed-in body's plan takes about 0.3 s in one tick (seen in G10); live that is six ticks.
+   A boxed-in body's plan takes about 0.3 s in one tick (seen in G10, old run, not re-timed; the scenario print has no plan
+   time); live that is six ticks.
 4. ~~Supply counts a joined chest twice when both halves are listed as containers.~~ Fixed by crew memory
    (`docs/CREW_MEMORY.md`): `CrewStock` keys a double chest by its kept half, so either half finds the one container
    (`CrewStockTest.aDoubleChestIsOneContainerWhicheverHalfWasOpened`). The sim still does not model joined chests.
 5. Less than 32 of a want is gathered by one body (`WantSplitter.MIN_SHARE`), so one body also looks for it. Searching
-   nearest-in-ring first made one body's "iron out of sight" 2910 ticks instead of 2073; three bodies search in 1429
-   what took one 3564.
+   nearest-in-ring first made one body's "iron out of sight" 2910 ticks instead of 2073 (old run; 2966 on 2026-12-02,
+   the 2073 variant is not re-run); three bodies search in 1429 what took one 3564 (same on 2026-12-02).
 6. A body that is done stands where it ended; in a tunnel it can be in another's way.
 
 ## Decisions taken (why)
