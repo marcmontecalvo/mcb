@@ -143,6 +143,31 @@ class ReplacementWaitTest {
         assertTrue(body.inventory().uses(STONE_PICK).contains(1), "the worn pickaxe was spared: " + wilds.report());
     }
 
+    /** The cobble the body has got out of the ground: what it holds and what still lies there. */
+    private static int cobbleDug(Wilds wilds) {
+        return wilds.held(COBBLE) + wilds.world.itemEntities().stream()
+            .filter(drop -> COBBLE.equals(drop.item())).mapToInt(drop -> drop.count()).sum();
+    }
+
+    /** The same with the break placed inside the share, whenever the cobble is picked up. */
+    @Test
+    void theWornPickaxeKeepsItsUseWhenTheLesserOneBreaksMidShare() {
+        var wilds = stone().tree(-12, 0, 5);
+        var body = wilds.body("a", 0, 0, STONE_PICK, 1, WOODEN_PICK, 1, TABLE, 1);
+        wear(body, STONE_PICK, 131, 1);
+        only(wilds, Map.of(COBBLE, 20));
+        // Its first dig is the share's first block: from here it has one more in it, of the two the share still takes.
+        wilds.until(() -> body.inventory().uses(WOODEN_PICK).contains(58), 30_000);
+        wear(body, WOODEN_PICK, 58, 1);
+        wilds.until(() -> body.inventory().count(WOODEN_PICK) == 0, 30_000);
+        assertTrue(cobbleDug(wilds) < 3, "the lesser pickaxe did not break under the share: " + wilds.report());
+        wilds.until(() -> wilds.held(COBBLE) >= 3, 30_000);
+        assertEquals(List.of(1), body.inventory().uses(STONE_PICK), "the worn pickaxe dug part of the share: " + wilds.report());
+        wilds.run(30_000).print("lesser pickaxe breaks mid-share").done();
+        assertTrue(wilds.held(COBBLE) >= 20, wilds::report);
+        assertTrue(body.inventory().uses(STONE_PICK).contains(1), "the worn pickaxe was used though another could be made: " + wilds.report());
+    }
+
     /** A worn axe whose replacement takes logs it cannot supply: they are broken by hand, which wears nothing. */
     @Test
     void theReplacementsLogsAreBrokenByHandNotWithTheWornAxe() {

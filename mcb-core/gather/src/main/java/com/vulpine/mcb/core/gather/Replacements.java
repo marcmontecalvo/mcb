@@ -16,7 +16,9 @@ import java.util.stream.Stream;
  * iron for an iron one); inputs such as sticks need no such tool and can be got at any time.
  *
  * <p>The held tool <em>supplies</em> its replacement when the material is on hand, or when the uses left cover mining it
- * and the work itself wants more than the replacement takes of at most one item of it. The mining of the material then
+ * and the work itself wants more than the replacement takes of at most one item of it. Material is on hand when it is
+ * held over what the wants keep ({@link HeldStock}) and what the replacements found on hand before it take; what a
+ * want keeps counts toward that want, so the replacement's share comes on top of it. The mining of the material then
  * does not wait for the replacement, so it counts the replacement's share with what the work wants, while other mining
  * does. Material the work wants more of than the replacement takes is mined after the rest of the replacement's. A tool
  * whose work is its own material alone is therefore used until it breaks, and the re-plan crafts the new one.
@@ -80,6 +82,7 @@ final class Replacements {
                                Map<String, Map<String, Integer>> work) {
         var materials = new LinkedHashMap<String, Builder>();
         var replaced = new LinkedHashSet<String>();
+        var spoken = new HashMap<String, Integer>();
         make.keySet().forEach(item -> {
             Tool tool = model.toolPolicy.tool(item);
             if (tool == null || !worn(model.inventory, tool)) return;
@@ -89,7 +92,10 @@ final class Replacements {
             var excess = new LinkedHashSet<String>();
             var matched = new LinkedHashSet<String>();
             chain.mined().forEach((mined, count) -> (mines.getOrDefault(mined, 0) > count ? excess : matched).add(mined));
-            boolean onHand = chain.mined().entrySet().stream().allMatch(e -> model.inventory.has(e.getKey(), e.getValue()));
+            boolean onHand = chain.mined().entrySet().stream()
+                .allMatch(e -> model.free(e.getKey()) - spoken.getOrDefault(e.getKey(), 0) >= e.getValue());
+            // One craft step makes all the copies, so all of it that is held goes to them.
+            if (onHand) chain.mined().forEach((mined, count) -> spoken.merge(mined, count * make.get(item), Integer::sum));
             boolean supplies = onHand || chain.blocks() <= ToolPolicy.heldUses(model.inventory, tool) && excess.size() <= 1;
             if (supplies) {
                 chain.mined().keySet().forEach(mined -> {
