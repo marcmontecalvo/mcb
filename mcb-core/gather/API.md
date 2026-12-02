@@ -41,7 +41,9 @@ smelted, picked, walk_ticks, act_ticks, idle_ticks, stalls, failed{reason: n}}},
 [{cell, owner, item, count, ready_tick}], `missing` [{item, reason}], `surplus`, `stop`
 (null|done|missing|stalled|cancelled), `milestones` {phase: tick}.
 `bodies.<id>.state` is the one declared reason the body is waiting or what it is doing (`walking`,
-`break_block`, `felling_tree`, `planning_turn`, `furnace_cooking`, `pickup_delay`, `drops_falling_or_spawning`, `widening_block_scan`, `healing`, `candidate_claimed`, ...).
+`break_block`, `felling_tree`, `planning_turn`, `taking_side` (one tick between sitting down on a vein and walking to
+it, while others are about), `furnace_cooking`, `pickup_delay`, `drops_falling_or_spawning`, `widening_block_scan`,
+`healing`, `candidate_claimed`, ...).
 `furnaces[].owner` is empty between the loader leaving and the next split.
 `missing` lists exactly the wants still short (or not delivered) and why; food is never in it.
 
@@ -119,15 +121,28 @@ before -> after (2026-12-01):
 Buried blocks were cheap before (0.05 for 1, 4.6 for 64). One such search a tick per job (`WalkTurn`, the others wait
 `planning_turn`). Eight stays: more candidates bring little once a walk may end at any of them.
 
-Bodies of one job work out of each other's reach, also of where the others are going. What is in reach is broken before
-anything is collected.
+A body seated on a deposit (below) takes these from its side of it only, with no spacing from the others. One on none
+works out of the others' reach, also of where they are going and where seated bodies dig. What is in reach is broken
+before anything is collected.
 
 ## Deposits
 
 The job keeps one book (`DepositBook`) of the veins and trees its scans find. A body sits on the deposit of the best
-block it chooses, of the block it breaks or of the tree it fells, on one at a time; it gets up when it turns to other
-work, finishes its share, leaves, or the job ends. A tree has one seat, and whoever fells it takes it. The blocks of a
-deposit another body sits on are left alone while there is any other block to take; with nothing else a vein is shared.
+block it chooses, of the block it breaks or of the tree it fells, on one at a time. A tree has one seat, and whoever
+fells it takes it.
+
+- Choosing: blocks of deposits nobody else sits on come first. With only others' deposits in view, a body joins a vein
+  of them, the one with the most left for each body on it; a tree is never joined. With neither, it waits
+  `candidate_claimed`.
+- Coming in: the first block (`Deposit.entry`) is the nearest, or for a joiner one near it and far from where the
+  others dig. A body joining a vein ranks its first walk from there, so that it walks round to its own end.
+- Sides (`Deposit.side`): the blocks nearer a body's anchor than any other seated body's, less what it found no way to
+  and what others claim. A walk is for blocks of one side of one deposit. Deposit blocks are taken however far from
+  the body's view they run.
+- Side empty: sides are cut anew at every choice. A body whose side stays empty gets up; if it had broken any of the
+  deposit, the mining step ends as done (wanted count or not) and the next plan says what is still wanted.
+- A seat lasts while the body mines or eats, over a new share and a new plan too. It ends when the body starts other
+  work (smelting, crafting, delivering, a chest, searching, hunting), sits down elsewhere, settles or leaves.
 
 ## Drops
 

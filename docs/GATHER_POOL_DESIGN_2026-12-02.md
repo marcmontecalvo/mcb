@@ -340,8 +340,9 @@ the same want.
 3. **Book in the targets.** `MineTargets.scan` notes deposits; `FIND` candidates skip seated deposits; picking a vein
    cell seats the body; walk candidates are claimed at walk start, released on arrival;
    `job_deposit_found`/`job_deposit_seat`.
-4. **Sides.** Deposit pieces draw from their side without patch/elbow/roomy/seenNear; `MineBlocks` ends on side empty;
-   re-split within a deposit; tree elbow moves to unworked-deposit choice (`TreeUnitTargetsTest`).
+4. **Sides** (done December 2; notes below). Deposit pieces draw from their side without patch/elbow/roomy/seenNear;
+   `MineBlocks` ends on side empty; re-split within a deposit; tree elbow moves to unworked-deposit choice
+   (`TreeUnitTargetsTest`).
 5. **`WorkPool` for raw wants, stopping at the count.** Pieces, pull in `decide`, choice order, explore only when
    uncovered, bulk sizing, animals, `Search` kept across pieces, delivery of all held wants; delete
    `takeOver`/`helps`/`share`/`smallest`/`MIN_MORE`; new `share_done` trigger. New tests 1, 4, 5; `TeamTest`,
@@ -358,6 +359,32 @@ the same want.
    one live companion gather under the lab rules; measure `GRAB_REACH` on a mixed-ore scenario; update
    `docs/ROADMAP.md`, `docs/IMPLEMENTED.md`, `docs/DECISIONS.md`, `docs/DECISION_MATRIX.md`, handoff P14 (now intended),
    P14b (folded into step 4), P30 (closed by step 5).
+
+### 9.1 As built in step 4
+
+- **Seat lifetime.** A seat lasts while its body mines or eats (`WorkTask.keepsSeat`), also across a new mining task
+  (a re-divided share, a new plan, a gather step for something else that takes no seat). It ends when the body starts
+  other work (smelt, craft, deliver, chest, search, hunt: a body away holds no side), its side is empty, it sits down
+  elsewhere, settles or leaves. Ending it with every task made two bodies lose their veins to a re-divided share and
+  walk past each other to swap them (G3 ore, 3 bodies: 3541 ticks, against 3007).
+- **Anchor and entry (4.4).** The first seat of a body is at `Deposit.entry` too (nearest, when alone). Until it has
+  broken a block the anchor stays at the entry, and with others on the deposit its walk is ranked from there; after
+  that the anchor follows the next target. Moving the anchor to the next target before the first break let a joiner's
+  anchor drift to the face nearest it and cut the sides along instead of across.
+- **Seated before claiming.** Sitting down on a vein with others in the job costs one declared tick (`taking_side`),
+  so that bodies choosing in the same tick see each other's seats before anyone claims. Claims never move: a body that
+  joins after a walk has set out gets what that walk did not claim.
+- **A walk is for one side of one deposit.** Up to step 3 its 8 candidates could span veins.
+- **Side empty.** Started: the body gets up and `MineBlocks` ends done. Not started: it gets up and chooses again in
+  the same step.
+- **For step 5.** `Answer.SPENT` is the end of a `DEPOSIT` piece, `join` is 4.3 item 3. Not built: 4.3 item 1 over the
+  whole book (a body only takes deposits its own scan shows, so it may join a vein in view while an unworked one is
+  known further off), distance in the join ranking, and the stop rule. `takeOver` re-divides counts at the end of a
+  job and sends a body far for a block or two; it is a large part of the spread between runs of the ore scenarios
+  (switched off, two bodies over 16 vein layouts took 8% less time). It goes with step 5.
+- **8.1 test 1** is in `DepositSeatsTest` without the count (`twoBodiesSplitOneVeinFromOppositeSidesAndBothMineItOut`);
+  "ends `done` with 12" needs steps 5 and 6. `ClaimedWorkTest.twoBodiesShareOneTree` passes unchanged; its two columns
+  do not touch, so they are two deposits and not one split by side as 8.2 has it.
 
 ## 10. Risks
 

@@ -65,6 +65,9 @@ abstract class WorkTask implements Task {
     /** True once it ended by {@link #stopShort}: it is neither a step done nor a failure. */
     final boolean stoppedShort() { return stopped; }
 
+    /** Whether the body goes on digging where it did, or stays there, while this runs: else its seat on a deposit ends. */
+    boolean keepsSeat() { return false; }
+
     /** The block it works at or is on its way to. */
     Optional<Cell> aim() { return Optional.empty(); }
 

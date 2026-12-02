@@ -98,6 +98,11 @@ final class DepositBook {
     /** The deposit that holds this block, as last read. */
     Optional<Deposit> at(Cell cell) { return Optional.ofNullable(held.get(cell)); }
 
+    /** The deposit this body is seated on. */
+    Optional<Deposit> seatOf(String body) {
+        return deposits().stream().filter(d -> d.seats().containsKey(body)).findFirst();
+    }
+
     /** A body of the job sets about breaking this block: when it is found gone, it was broken by the job. */
     void breaking(Cell cell, String body) {
         if (held.containsKey(cell)) breaking.put(cell, body);

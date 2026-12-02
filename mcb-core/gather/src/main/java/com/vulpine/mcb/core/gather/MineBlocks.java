@@ -15,7 +15,8 @@ import java.util.function.Predicate;
 
 /**
  * Mines blocks until the step's items are held: everything that can be worked from where the body stands,
- * then one walk to whichever of the next blocks the navigator finds cheapest.
+ * then one walk to whichever of the next blocks the navigator finds cheapest. A body that dug a deposit also ends
+ * when nothing is left of its side of it.
  */
 final class MineBlocks extends WorkTask {
     private enum Phase { CHOOSE, WALK, BREAK }
@@ -81,6 +82,8 @@ final class MineBlocks extends WorkTask {
     }
 
     @Override Optional<Cell> aim() { return Optional.ofNullable(aim); }
+
+    @Override boolean keepsSeat() { return true; }
 
     /**
      * A break under way, a tree being felled and what lies about are brought in; a walk has begun nothing at its
@@ -177,6 +180,13 @@ final class MineBlocks extends WorkTask {
         if (collecting(tick, true)) return;
         switch (targets.next(tick, targetCount - held())) {
             case FOUND -> walk(tick);
+            // Whoever else chooses in this tick sees the seat, so each walk claims blocks of its own side only.
+            case SEATED -> ops.waiting(tick, "taking_side");
+            // Nothing is left of its side: the piece of work is done, and what else is wanted is for the next plan.
+            case SPENT -> {
+                watch.leaveStrays();
+                done();
+            }
             case WIDEN -> ops.waiting(tick, "widening_block_scan");
             case CLAIMED -> defer("candidate_claimed");
             case NONE -> fail(targets.anyRejected() ? "no_reachable_source" : "no_source_in_view");
