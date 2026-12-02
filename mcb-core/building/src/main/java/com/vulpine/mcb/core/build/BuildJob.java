@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.build;
 
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.WalkRules;
+import com.vulpine.mcb.core.build.order.PlaceCell;
 import com.vulpine.mcb.core.build.order.Plan;
 import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.rules.Template;
@@ -55,6 +56,8 @@ public final class BuildJob implements Job {
     static final int SCAFFOLD_ROOM = 8;
 
     private long idleTicks;
+    /** What the last {@code job_shortfall} about scaffolding and temporary blocks said. */
+    private Map<String, Integer> lacking = Map.of();
     /** The board as it was when the cells set aside were last all looked at again. */
     private long raisedAt = -1;
     private long tick;
@@ -68,6 +71,7 @@ public final class BuildJob implements Job {
         // the box reaches the hill dirt the site may cut (a block there that nobody reports would leave the plan stale)
         int room = Math.max(options.margin() + SiteRules.BORROW_RADIUS, SCAFFOLD_ROOM);
         BuildBoard board = new BuildBoard(template, ctx.facts(), ctx.world(), BuildBoard.watchBox(template, room));
+        board.walkers(this::walker);
         this.crew = new Crew(id, board, ctx, options, TaskSource.standard());
         siteReady = first != Phase.SITE;
         crew.phase(first);
@@ -120,7 +124,7 @@ public final class BuildJob implements Job {
 
     /** What the job still needs for its remaining cells (a walk must not spend it). */
     public Map<String, Integer> reservedItems() {
-        return crew.work(tick).plan().remaining();
+        return crew.work(tick).plan().unbuilt();
     }
 
     /** Both of the above as one value: what every walk of the job is made under, a worker's and a fetch's. */
@@ -158,10 +162,20 @@ public final class BuildJob implements Job {
         if (!board.watch().contains(c)) return;
         crew.deferrals.changed(c);
         crew.scaffolding.changed(c, oldState, newState);
+        crew.openings.changed(c, oldState, newState);
         if (board.verdict(c) == Verdict.OK) crew.deferrals.done(c);
         if (!wasForeign && board.foreign().containsKey(c)) {
             ctx.hub().emit(id, "job_foreign", Map.of("cell", c.text(), "state", newState));
         }
+    }
+
+    private String walker(Cell c, String state) {
+        for (Map.Entry<String, Worker> w : workers.entrySet()) if (w.getValue().laying(c, state)) return w.getKey();
+        return null;
+    }
+
+    Map<String, Worker> workers() {
+        return workers;
     }
 
     @Override
@@ -207,7 +221,16 @@ public final class BuildJob implements Job {
         }
         worked |= crew.deferrals.generation() != generation;
         idleTicks = worked || workers.isEmpty() ? 0 : idleTicks + 1;
+        if (idleTicks > 0) tellLacking();
         progress(tick);
+    }
+
+    /** Nobody works and what would put a cell in reach is not to be had: the host is told, while something can still come of it. */
+    private void tellLacking() {
+        Map<String, Integer> now = crew.scaffolding.lacking();
+        if (now.equals(lacking)) return;
+        lacking = now;
+        if (!now.isEmpty()) ctx.hub().emit(id, "job_shortfall", Map.of("items", new LinkedHashMap<>(now)));
     }
 
     /** The stall rule ended this worker: it leaves through the hub, its claims go with it. */
@@ -262,6 +285,13 @@ public final class BuildJob implements Job {
         return true;
     }
 
+    /** Nobody can do anything with a block out: it goes back first. */
+    private boolean closeUp() {
+        if (!crew.openings.abandon()) return false;
+        idleTicks = 0;
+        return true;
+    }
+
     /** The site ended the job: stuck on cells nothing can reach or break, or cells that never loaded. */
     private void siteEnds(long tick) {
         if (stalledOut && workers.isEmpty()) {
@@ -279,14 +309,16 @@ public final class BuildJob implements Job {
             return;
         }
         Plan plan = crew.work(tick).plan();
-        // A structure cell no standing spot reaches does not hold the milestone, nor what waits only on
-        // it: until towers and bridges land nothing here can place them, and the details would wait for nothing.
-        boolean structureLeft = StructureLeft.any(plan, crew.deferrals, tick);
+        boolean open = plan.places().stream().anyMatch(PlaceCell::structure);
+        // A structure cell nobody can place holds up no detail, nor does what waits only on it; a tower still to
+        // go up for one does. A job that ends with the structure has no details to go on with.
+        boolean structureLeft = open && (BuildOptions.UNTIL_STRUCTURE.equals(crew.options.until())
+            || StructureLeft.any(plan, crew.deferrals, tick) || crew.structureTowerToCome(tick));
         Phase now = structureLeft ? Phase.STRUCTURE
             : !plan.finished() || crew.board.count(Verdict.UNKNOWN) != 0 ? Phase.DETAILS
             : !crew.board.scaffolds().isEmpty() || storeLeftovers(tick) ? Phase.CLEANUP : Phase.DONE;
         enter(now);
-        if (!structureLeft && !milestones.containsKey("structure_done")) {
+        if (!open && !milestones.containsKey("structure_done")) {
             milestones.put("structure_done", tick);
             ctx.hub().emit(id, "job_milestone", Map.of("name", "structure_done", "tick", tick));
             if (BuildOptions.UNTIL_STRUCTURE.equals(crew.options.until())) {
@@ -298,7 +330,7 @@ public final class BuildJob implements Job {
         else if (stalledOut && workers.isEmpty()) end(JobStatus.FAILED, "stalled");
         else if (idleTicks >= BLOCKED_TICKS && crew.deferrals.onlyNoStance(tick) && !crew.occupiedTarget(tick)
             && !crew.towerToCome(tick)
-            && workers.values().stream().noneMatch(w -> w.backingOff(tick)) && !raiseAgain()) {
+            && workers.values().stream().noneMatch(w -> w.backingOff(tick)) && !closeUp() && !raiseAgain()) {
             end(JobStatus.FAILED, "blocked");
         }
     }
@@ -341,6 +373,13 @@ public final class BuildJob implements Job {
     long now() { return tick; }
 
     long elapsed() { return firstTick < 0 ? 0 : tick - firstTick + 1; }
+
+    /** What the cells need and nobody has, and what is missing to reach them. */
+    Map<String, Integer> shortfall() {
+        Map<String, Integer> out = new LinkedHashMap<>(crew.ledger().shortfall());
+        crew.scaffolding.lacking().forEach((item, n) -> out.merge(item, n, Math::max));
+        return out;
+    }
 
     String stallReason() { return stallReason; }
 

@@ -19,6 +19,7 @@ import java.util.Set;
  */
 public final class RoutePlanner {
     public record Node(int x, double y, int z) {
+        @Override public int hashCode() { return Long.hashCode(key(x, (int) Math.floor(y), z)); }
         double distance(Node o) { return Math.sqrt(sq(x - o.x) + sq(y - o.y) + sq(z - o.z)); }
     }
     /** status: searching (call again), reached, segment (exit through unknown), incomplete, unreachable. */
@@ -201,6 +202,7 @@ public final class RoutePlanner {
     private double exitValue = Double.POSITIVE_INFINITY;
     private int expanded;
     private Result terminal;
+    private boolean stranded;
 
     /** One-shot search to nodeLimit expansions (tests and the parity tool). */
     Result search(int nodeLimit) {
@@ -210,6 +212,10 @@ public final class RoutePlanner {
     }
 
     public int expanded() { return expanded; }
+
+    /** The search ended before it began because the start has no footing: a fact about the body, not about the goal. */
+    public boolean startStranded() { return stranded; }
+
     /** The unweighted search estimate from node (parity tool and tests). */
     double estimate(Node node) { return heuristic(node) / (heuristicWeight == 0 ? 1 : heuristicWeight); }
 
@@ -385,8 +391,10 @@ public final class RoutePlanner {
                 if (!ticks || !baritoneSearch || reach != null || region()) throw new IllegalStateException("a goal set needs tick costs and the Baritone search, and no other goal");
                 goals = new GoalSet(ends, k -> stanceCosts.getOrDefault(k, 0.0), n -> mayStand(n.x, (int) n.y, n.z));
             }
-            if (!stance(start) && !(climb && climbOnly(start)) && !canRecoverStart() && !submerged(start))
+            if (!stance(start) && !(climb && climbOnly(start)) && !canRecoverStart() && !submerged(start)) {
+                stranded = true;
                 return terminal = new Result("unreachable", List.of(), 0, 0, List.of());
+            }
             if (goals != null && goals.isEmpty() || provablyUnreachable() || noGoalStance()) return terminal = new Result("unreachable", List.of(), 0, 0, List.of());
             best = start;
             costs.put(start, 0.0); nodes.add(start);
@@ -1596,7 +1604,7 @@ public final class RoutePlanner {
         int y = (int)from.y, ty = (int)to.y;
         if (ty == y + 1) return empty(at(from.x, y + 2, from.z)) && empty(at(from.x, y + 3, from.z)) && empty(at(to.x, y + 3, to.z));
         if (ty < y) for (int cy = ty; cy < y + 2; cy++) if (!empty(at(to.x, cy, to.z))) return false;
-        return true;
+        return ty >= y || !plateBetween(from, to);
     }
 
     // --- swimming ---
@@ -1774,8 +1782,17 @@ public final class RoutePlanner {
     private boolean scaffoldFloor(Node n) {
         var c = at(n.x, n.y, n.z);
         if (!integral(n.y) || !scaffolding(c) || !dry(c)) return false;
-        return (c.get("properties") instanceof Map<?, ?> m && "true".equals(m.get("bottom")))
-                || sturdy(at(n.x, n.y - 1, n.z));
+        return hanging(c) || sturdy(at(n.x, n.y - 1, n.z));
+    }
+    /** Scaffolding with a bottom plate: it holds a body inside or above the cell, sneaking too. */
+    private static boolean hanging(Map<String, Object> c) {
+        return RouteGeometry.plated(c);
+    }
+    /** A body that steps into the column at source's height and comes down to target passes a plate on the way. */
+    private boolean plateBetween(Node source, Node target) {
+        for (int y = (int) Math.floor(target.y + EPS) + 1; y <= source.y + EPS; y++)
+            if (hanging(cell(target.x, y, target.z))) return true;
+        return false;
     }
     private boolean climbOnly(Node n) { return climbable(at(n.x, n.y, n.z)) && !blockStandable(n); }
     private boolean openOrClimb(Map<String, Object> c) { return empty(c) || climbable(c); }
@@ -1894,8 +1911,10 @@ public final class RoutePlanner {
 
     // --- collision geometry (mclab.collision_geometry) ---
 
+    /** One number per cell, mixed so that neighbouring cells do not share hash buckets ({@code Long.hashCode} folds x onto z). */
     public static long key(int x, int y, int z) {
-        return (((long) x & 0x3FFFFFF) << 38) | (((long) y & 0xFFF) << 26) | ((long) z & 0x3FFFFFF);
+        long packed = (((long) x & 0x3FFFFFF) << 38) | (((long) y & 0xFFF) << 26) | ((long) z & 0x3FFFFFF);
+        return packed * 0x9E3779B97F4A7C15L;
     }
     private static long key(int[] p) { return key(p[0], p[1], p[2]); }
     private Map<String, Object> cell(int x, int y, int z) {
@@ -1908,8 +1927,11 @@ public final class RoutePlanner {
     }
     private Map<String, Object> baseCell(int x, int y, int z) {
         long key = key(x, y, z);
-        if (!cells.containsKey(key)) cells.put(key, reader.cell(x, y, z));
-        return cells.get(key);
+        var known = cells.get(key);
+        if (known != null || cells.containsKey(key)) return known;
+        var read = reader.cell(x, y, z);
+        cells.put(key, read);
+        return read;
     }
     private static boolean safe(Map<String, Object> cell) {
         return cell != null && "minecraft:empty".equals(cell.getOrDefault("fluid", "minecraft:empty"))
@@ -1999,7 +2021,7 @@ public final class RoutePlanner {
             // (small house run 20261116T234547601261Z searched 10000 nodes past one).
             double top = Math.max(target.y + 1.8, source.y + 1.8 + (target.y - source.y > .6 ? 1.2 : 0));
             clear = clearColumn(source.x, source.z, source.y, top) && clearColumn(target.x, target.z, target.y, top);
-        } else clear = clearColumn(target.x, target.z, target.y, source.y + 1.8);
+        } else clear = clearColumn(target.x, target.z, target.y, source.y + 1.8) && !plateBetween(source, target);
         if (!clear) return false;
         // A clear stance centre can hide a thin entry-face obstacle (an open
         // trapdoor on a house wall). Admit the same swept hitbox as the motor.

@@ -26,7 +26,7 @@ final class Fallbacks {
      * may be spent on it.
      */
     static Fallback first(List<PlaceCell> cells, Set<Cell> pending, Set<Cell> givenUp, Stock stock,
-                          Map<String, Integer> remaining, Set<Cell> reserved, WorldView world, BlockFacts facts) {
+                          Map<String, Integer> unbuilt, Set<Cell> reserved, WorldView world, BlockFacts facts) {
         for (PlaceCell t : cells) {
             Cell pos = t.cell();
             GateReason reason = t.gate();
@@ -34,7 +34,7 @@ final class Fallbacks {
             if (reason == GateReason.BELOW && pending.contains(pos.offset(0, -1, 0))) continue;
             if (reason == GateReason.UNFILLED) {
                 // water under the block: dirt fills the column up from the bed; permanent, never cleaned up
-                if (stock.count(FILL_ITEM) <= remaining.getOrDefault(FILL_ITEM, 0)) {
+                if (stock.count(FILL_ITEM) <= unbuilt.getOrDefault(FILL_ITEM, 0)) {
                     return new Fallback(Fallback.Kind.NEED_FILL, null, FILL_ITEM, pos);
                 }
                 Cell cell = Columns.scaffoldPos(pos, world, facts, reserved, false, false, false);
@@ -44,7 +44,7 @@ final class Fallbacks {
             if (reason != GateReason.FLOATING && reason != GateReason.BELOW) continue;
             String item = null;
             for (String i : SCAFFOLD_ITEMS) {
-                if (stock.count(i) > remaining.getOrDefault(i, 0)) {
+                if (stock.count(i) > unbuilt.getOrDefault(i, 0)) {
                     item = i;
                     break;
                 }
@@ -56,7 +56,11 @@ final class Fallbacks {
             // A floating block is placed against the side of a column beside it, as high as it:
             // scaffolding has no solid top to click from the ground, and its side is clicked to go up.
             Cell cell = Columns.scaffoldPos(pos, world, facts, reserved, floating, scaffolding && floating, scaffolding);
-            if (cell != null) return new Fallback(Fallback.Kind.SCAFFOLD, cell, item, pos);
+            if (cell == null) continue;
+            // A column that stops short of the block holds nothing: put up and taken back, it went up again.
+            int column = pos.y() - cell.y() + (floating ? 1 : 0);
+            return stock.count(item) - unbuilt.getOrDefault(item, 0) >= column ? new Fallback(Fallback.Kind.SCAFFOLD, cell, item, pos)
+                : new Fallback(Fallback.Kind.NEED_SCAFFOLD_ITEM, null, FILL_ITEM, pos);
         }
         return null;
     }

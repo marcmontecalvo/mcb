@@ -305,6 +305,18 @@ class BodyOpsTest {
         done(b.placeBlock(c(2, 2, 2), STONE));
     }
 
+    @Test
+    void theOtherHalfOfABedOrATallFlowerComesWithTheFirst() {
+        Simulation sim = T.flat();
+        SimBody b = sim.addBody("a", c(0, 1, 0), T.items("minecraft:red_bed", 2, "minecraft:lilac", 1));
+        done(b.placeBlock(c(2, 1, 0), "minecraft:red_bed[facing=south,occupied=false,part=foot]"));
+        assertEquals("minecraft:red_bed[facing=south,occupied=false,part=head]", sim.world().state(c(2, 1, 1)));
+        sim.world().set(c(-2, 1, 1), STONE);
+        failed(b.placeBlock(c(-2, 1, 0), "minecraft:red_bed[facing=south,occupied=false,part=foot]"), "no_support_face");
+        done(b.placeBlock(c(2, 1, -1), "minecraft:lilac[half=lower]"));
+        assertEquals("minecraft:lilac[half=upper]", sim.world().state(c(2, 2, -1)));
+    }
+
     // --- useBlock
 
     @Test

@@ -1,8 +1,10 @@
 package com.vulpine.mcb.core.build;
 
+import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -17,6 +19,8 @@ final class WayOut {
     private final Crew crew;
     private final Box room;
     private List<Cell> way;
+    /** The blocks {@link #way} was found with: it holds only once they stand. */
+    private Map<Cell, String> with = Map.of();
     private long version = -1;
 
     WayOut(Crew crew) {
@@ -31,21 +35,34 @@ final class WayOut {
         Box site = room;
         if (!site.contains(feet)) return true; // outside the site there is ground all around
         Cell c = t.cell();
-        if (way != null && version == crew.board.version() && way.get(0).equals(feet) && !across(way, c)) return true;
-        way = crew.reach().wayOut(feet, Set.of(c), cell -> !site.contains(cell));
+        if (holds(feet) && !across(way, c)) return true;
+        with = placed(t);
+        way = crew.reach().wayOut(feet, with, cell -> !site.contains(cell));
         version = crew.board.version();
         return way != null || marooned(feet); // a body with no way out has none to keep
+    }
+
+    /** The task's block, and the upper half that comes with a door's lower one. */
+    private static Map<Cell, String> placed(BuildTask t) {
+        if (!t.door()) return Map.of(t.cell(), t.state());
+        return Map.of(t.cell(), t.state(), t.cell().offset(0, 1, 0), States.parse(t.state()).with("half", "upper").toString());
     }
 
     /** The body standing in {@code feet} cannot walk out of the site. */
     boolean marooned(Cell feet) {
         if (crew.phase() == Phase.SITE || !room.contains(feet)) return false;
-        if (way != null && version == crew.board.version() && way.get(0).equals(feet)) return false;
+        if (holds(feet)) return false;
         List<Cell> found = crew.reach().wayOut(feet, Set.of(), cell -> !room.contains(cell));
         if (found == null) return true;
         way = found;
+        with = Map.of();
         version = crew.board.version();
         return false;
+    }
+
+    private boolean holds(Cell feet) {
+        if (way == null || version != crew.board.version() || !way.get(0).equals(feet)) return false;
+        return with.entrySet().stream().allMatch(e -> e.getValue().equals(crew.board.world().state(e.getKey())));
     }
 
     /** The block it places changes the board: the kept way still holds if the block is not on it. */

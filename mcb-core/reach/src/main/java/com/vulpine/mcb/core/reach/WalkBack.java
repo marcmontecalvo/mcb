@@ -6,6 +6,8 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.PriorityQueue;
+import java.util.Set;
+import java.util.TreeSet;
 
 /**
  * The walks that end in some stands, followed backward until they meet a flood that was cut off. In open country
@@ -21,6 +23,11 @@ record WalkBack(Cell stand, int cost, boolean limited) {
 
     static WalkBack meet(ReachWorld world, WalkFlood flood, Collection<Cell> stands, int maxDrop, int limit) {
         return new Search(world, flood, maxDrop, limit).run(stands);
+    }
+
+    /** Every cell a walk to one of the stands comes by, the stands included; empty when there are more than {@code limit}. */
+    static Set<Cell> before(ReachWorld world, Collection<Cell> stands, int maxDrop, int limit) {
+        return new Search(world, null, maxDrop, limit).all(stands);
     }
 
     private static final class Search {
@@ -40,7 +47,7 @@ record WalkBack(Cell stand, int cost, boolean limited) {
         }
 
         WalkBack run(Collection<Cell> stands) {
-            for (Cell s : stands) relax(s, 0, s);
+            for (Cell s : stands) if (WalkFlood.passable(world, s)) relax(s, 0, s);
             while (!heap.isEmpty()) {
                 if (cost.size() > limit) return new WalkBack(null, -1, true);
                 Node top = heap.poll();
@@ -52,6 +59,16 @@ record WalkBack(Cell stand, int cost, boolean limited) {
             return new WalkBack(null, -1, false);
         }
 
+        Set<Cell> all(Collection<Cell> stands) {
+            for (Cell s : stands) if (WalkFlood.passable(world, s)) relax(s, 0, s);
+            while (!heap.isEmpty()) {
+                if (cost.size() > limit) return Set.of();
+                Node top = heap.poll();
+                if (top.cost() <= cost.get(top.cell())) before(top);
+            }
+            return new TreeSet<>(cost.keySet());
+        }
+
         /** The cells a walk goes to this one from: the flood's steps, turned round. */
         private void before(Node node) {
             Cell to = node.cell();
@@ -59,17 +76,20 @@ record WalkBack(Cell stand, int cost, boolean limited) {
                 for (int dy = 1; dy >= -maxDrop; dy--) {
                     // a body at this height steps onto the first floor from one above its feet down
                     if (dy < 1 && WalkFlood.passable(world, to.offset(0, 1 - dy, 0))) break;
-                    come(node, to.offset(-step[0], -dy, -step[1]), dy > 0 ? WalkFlood.STEP_UP : WalkFlood.STEP_LEVEL);
+                    if (dy < 0 && !WalkFlood.falls(world, to, to.y() - dy)) break;
+                    Cell at = to.offset(-step[0], -dy, -step[1]);
+                    if (dy > 0 && !WalkFlood.rises(world, at, to)) continue;
+                    come(node, at, dy > 0 ? WalkFlood.STEP_UP : WalkFlood.STEP_LEVEL);
                 }
             }
             Cell below = to.offset(0, -1, 0), above = to.offset(0, 1, 0);
             if (Stands.isScaffolding(world.state(below))) come(node, below, WalkFlood.CLIMB);
-            if (Stands.isScaffolding(world.state(above)) || Stands.isScaffolding(world.state(to))) come(node, above, WalkFlood.DESCEND);
+            if (Stands.isScaffolding(world.state(to))) come(node, above, WalkFlood.DESCEND);
         }
 
         /** Where the flood started counts whatever it is: a body stands there. */
         private void come(Node node, Cell at, int step) {
-            if (at.equals(flood.from()) || WalkFlood.passable(world, at)) relax(at, node.cost() + step, node.stand());
+            if (flood != null && at.equals(flood.from()) || WalkFlood.passable(world, at)) relax(at, node.cost() + step, node.stand());
         }
 
         private void relax(Cell c, int sofar, Cell stand) {

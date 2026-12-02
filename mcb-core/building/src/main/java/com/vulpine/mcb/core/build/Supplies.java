@@ -138,7 +138,7 @@ final class Supplies {
             items.forEach((item, n) -> all.merge(item, n, Math::max));
             return crew.ledger().facts().slots(all) <= SupplyRules.INVENTORY_SLOTS - SPARE_SLOTS;
         });
-        if (want.isEmpty()) want = crafted(id, a, ahead, tick);
+        if (want.isEmpty()) want = crafted(id, a, ahead && !a.carriesLater(id), tick);
         want = crew.ledger().share(id, want, tick);
         boolean lacks = want.entrySet().stream().anyMatch(e -> !body.inventory().has(e.getKey(), e.getValue()));
         return lacks && canAsk(id, want) ? want : Map.of();

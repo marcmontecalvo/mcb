@@ -29,10 +29,22 @@ public interface TaskSource {
     static Map<Phase, TaskSource> standard() {
         Map<Phase, TaskSource> out = new EnumMap<>(Phase.class);
         CleanupTasks cleanup = new CleanupTasks();
-        out.put(Phase.STRUCTURE, (plan, board, aside, towers) -> BuildOrder.pool(plan));
+        out.put(Phase.STRUCTURE, (plan, board, aside, towers) -> towers ? structure(BuildOrder.pool(plan)) : BuildOrder.pool(plan));
         out.put(Phase.DETAILS, (plan, board, aside, towers) -> detailsThenCleanup(plan, board, aside, towers, cleanup));
         out.put(Phase.CLEANUP, (plan, board, aside, towers) -> with(BuildOrder.pool(plan), cleanup.all(board)));
         return out;
+    }
+
+    private static boolean temporary(BuildTask t) {
+        return t.kind() == BuildTask.Kind.SCAFFOLD && !t.permanent();
+    }
+
+    /**
+     * While a tower is still to go up for a structure cell the details wait as they do for any other cell of it, and no
+     * cell gets a temporary block to be placed against: the tower's cell may be the block it goes against.
+     */
+    private static Pool structure(Pool pool) {
+        return new Pool(pool.version(), pool.tasks().stream().filter(t -> !t.detail() && !t.door() && !temporary(t)).toList(), pool.needs(), pool.needScaffoldItem());
     }
 
     /**

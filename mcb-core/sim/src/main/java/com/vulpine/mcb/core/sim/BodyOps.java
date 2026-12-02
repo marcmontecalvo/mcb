@@ -60,19 +60,33 @@ final class BodyOps {
             return b.refuse(SimReasons.NO_SUPPORT_FACE, "nothing to place " + c.text() + " against");
         }
         BlockState parsed = BlockState.parse(state);
-        boolean door = parsed.name().endsWith("_door") && "lower".equals(parsed.property("half"));
-        Cell upper = c.offset(0, 1, 0);
-        if (door) {
-            String over = sim.world().state(upper);
-            if (over == null || !sim.terrain().blocks().replaceable(over)) {
-                return b.refuse(SimReasons.OCCUPIED, "door's upper cell " + upper.text() + " holds " + over);
+        Cell other = otherHalf(parsed, c);
+        if (other != null) {
+            String there = sim.world().state(other);
+            if (there == null || !sim.terrain().blocks().replaceable(there)) {
+                return b.refuse(SimReasons.OCCUPIED, "its other half's cell " + other.text() + " holds " + there);
             }
-            if (sim.occupant(upper).isPresent()) return b.refuse(SimReasons.ENTITY_IN_WAY, "door's upper cell is occupied");
+            // a bed goes in under a body that stands there, as in the game: the server asks only for the clicked cell
+            if (other.y() != c.y() && sim.occupant(other).isPresent()) return b.refuse(SimReasons.ENTITY_IN_WAY, "its upper cell is occupied");
         }
         sim.world().set(c, state);
-        if (door) sim.world().set(upper, parsed.with("half", "upper").toString());
+        if (other != null) {
+            sim.world().set(other, (other.y() == c.y() ? parsed.with("part", "head") : parsed.with("half", "upper")).toString());
+        }
         b.items().remove(item, count);
         return b.completed("placed " + state + " at " + c.text());
+    }
+
+    /** Where the second half of a door, a tall flower or a bed goes when its first is placed; null for anything else. */
+    private static Cell otherHalf(BlockState placed, Cell c) {
+        if ("lower".equals(placed.property("half"))) return c.offset(0, 1, 0);
+        if (!"foot".equals(placed.property("part"))) return null;
+        return switch (placed.property("facing")) {
+            case "north" -> c.offset(0, 0, -1);
+            case "south" -> c.offset(0, 0, 1);
+            case "west" -> c.offset(-1, 0, 0);
+            default -> c.offset(1, 0, 0);
+        };
     }
 
     static ActionHandle use(SimBody b, Cell c, String requestedItem) {

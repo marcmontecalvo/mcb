@@ -21,8 +21,9 @@ Tests and the sim use `ShapeTable.vanilla()` and the pack copy in `golden/reach/
 Make one `ReachWorld` per decision (it caches reads within it; never keep it across ticks).
 
 `ReachWorld.routeFacts(c)` is the RouteGeometry/RoutePlanner cell map (`block`, `state`,
-`fluid`, `collision_boxes`, `properties`): nav builds its planner reader from it. It is one map per state, shared by
-every cell and search, and must not be changed.
+`fluid`, `collision_boxes`, `properties`, `replaceable`): nav builds its planner reader from it. It is one map per
+state, shared by every cell, search and `with` overlay, and must not be changed. A `with` overlay is a fresh world over
+the plain one: its own cells (also one made unknown) are answered before the plain world's reads.
 
 ## Checks
 | Type | Members | Status |
@@ -100,6 +101,9 @@ Golden agreement and each pinned difference are in the tests (`GoldenReach*Test`
 A click on a block that can be replaced (one layer of snow, a vine) puts the block into its own cell, whatever face is
 clicked, as BlockPlaceContext does; not one of the item's own kind.
 
+A walk steps up only with head room over the take-off cell, stands in no closed door's upper half, drops through no block
+and does not sink through the plate of a scaffold that hangs. `Walks` answers whether a walk leads somewhere once given
+scaffolding stands; `Batch.walk` is the walk to a planned stand.
 In open country `WalkFlood` always hits its limit; `WalkBack` then follows the walks that end in the stands backward, so a
 roof nobody walks up to is known to be out of reach.
 

@@ -3,10 +3,8 @@ package com.vulpine.mcb.core.build;
 import com.vulpine.mcb.core.reach.ReachWorld;
 import com.vulpine.mcb.core.reach.WalkFlood;
 import com.vulpine.mcb.core.world.Cell;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.Predicate;
 
 /**
@@ -14,24 +12,16 @@ import java.util.function.Predicate;
  * spot ranking uses.
  */
 final class WayFinder {
-    private static final String SOLID = "minecraft:stone";
-
     private WayFinder() {}
 
     /**
-     * The feet cells from {@code from} to the cheapest cell {@code out} accepts (of equals the lowest), {@code blocked} cells
-     * read as solid; null when none can be walked to. A start that already qualifies is the whole way.
+     * The feet cells from {@code from} to the cheapest cell {@code out} accepts (of equals the lowest), the {@code placed}
+     * blocks in the world; null when none can be walked to. A start that already qualifies is the whole way.
      */
-    static List<Cell> find(ReachWorld world, Cell from, Set<Cell> blocked, Predicate<Cell> out, int maxDrop) {
+    static List<Cell> find(ReachWorld world, Cell from, Map<Cell, String> placed, Predicate<Cell> out, int maxDrop) {
         if (out.test(from)) return List.of(from);
-        ReachWorld solid = blocked.isEmpty() ? world : world.with(solidCells(blocked));
-        WalkFlood flood = WalkFlood.until(solid, from, maxDrop, WalkFlood.LIMIT, out);
+        ReachWorld then = placed.isEmpty() ? world : world.with(placed);
+        WalkFlood flood = WalkFlood.until(then, from, maxDrop, WalkFlood.LIMIT, out);
         return flood.found() == null ? null : flood.route(flood.found());
-    }
-
-    private static Map<Cell, String> solidCells(Set<Cell> blocked) {
-        Map<Cell, String> out = new HashMap<>();
-        for (Cell c : blocked) out.put(c, SOLID);
-        return out;
     }
 }

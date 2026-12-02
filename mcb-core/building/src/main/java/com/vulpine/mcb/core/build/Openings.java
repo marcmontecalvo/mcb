@@ -1,0 +1,254 @@
+package com.vulpine.mcb.core.build;
+
+import com.vulpine.mcb.core.body.Inventory;
+import com.vulpine.mcb.core.build.order.Pool;
+import com.vulpine.mcb.core.build.rules.Gate;
+import com.vulpine.mcb.core.build.rules.Materials;
+import com.vulpine.mcb.core.build.rules.States;
+import com.vulpine.mcb.core.build.rules.Verdict;
+import com.vulpine.mcb.core.build.scaffold.Props;
+import com.vulpine.mcb.core.item.BlockFacts;
+import com.vulpine.mcb.core.item.DropTable;
+import com.vulpine.mcb.core.item.GamePack;
+import com.vulpine.mcb.core.item.Loot;
+import com.vulpine.mcb.core.world.BlockState;
+import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.WorldView;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Predicate;
+
+/**
+ * The block taken out for a cell that what is already built shuts in on every side: no stand and no scaffolding
+ * reaches it, whatever else is built. One of its six neighbours comes out, the cell goes in through the gap, and the
+ * neighbour goes back in by the ordinary rules. One at a time, and only when there is nothing else to do: until then
+ * a cell may still come within reach by itself. The block comes out only if its item is there to put it back with, if
+ * nothing hangs on it, and if the cell can be placed (and both cells reached) once it is out.
+ */
+final class Openings {
+    /** The cell it is for and the block that is out, or coming out. */
+    private record Opening(Cell target, Cell block) {}
+
+    /** A way to open a cell: the block, the scaffolding that takes and how far or how much that is. */
+    private record Way(Cell block, List<Cell> scaffolding, double cost) {}
+
+    /** Any walk is shorter than putting up scaffolding. */
+    private static final double SCAFFOLDING = 1000;
+    /** A block this close to a target decides what reaches it. */
+    private static final int NEAR = 4;
+    private static final int[][] FACES = {{0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}, {0, 1, 0}, {0, -1, 0}};
+
+    private final Crew crew;
+    private Opening now;
+    /** The blocks that came out, or could not, and did not help: not again until something near the target changes. */
+    private final Map<Cell, Set<Cell>> tried = new HashMap<>();
+    /** Who found no block to take out for a target, as things are. */
+    private final Map<Cell, Set<String>> asked = new HashMap<>();
+    /** The targets scaffolding would reach if there were enough of it: what they lack is scaffolding. */
+    private final Set<Cell> inReach = new HashSet<>();
+    private List<Object> askedAt = List.of();
+    private long version;
+
+    Openings(Crew crew) {
+        this.crew = crew;
+    }
+
+    /** Bumps whenever a block is to come out or to go back, so a plan made under it knows it is stale. */
+    long version() {
+        return version;
+    }
+
+    /** The block that is out (or coming out): nobody places it, and it holds up no layer. */
+    Set<Cell> held() {
+        return now == null ? Set.of() : Set.of(now.block());
+    }
+
+    /** A block is out, or coming out. */
+    boolean live() {
+        return live(c -> true);
+    }
+
+    /** As {@link #live()}, for one of these targets. */
+    boolean live(Predicate<Cell> targets) {
+        return now != null && targets.test(now.target());
+    }
+
+    /** This block comes out although it is what the template wants. */
+    boolean opens(Cell c) {
+        return now != null && now.block().equals(c);
+    }
+
+    /** The task to take it out; none once it is out. */
+    List<BuildTask> tasks(long tick) {
+        return now != null && standing(now.block()) && !crew.deferrals.deferred(now.block(), tick)
+            ? List.of(breaking(now.block())) : List.of();
+    }
+
+    private static BuildTask breaking(Cell c) {
+        return new BuildTask(BuildTask.Kind.BREAK, c, null, null, Map.of(), null, false, 0, false, false, false, false);
+    }
+
+    private boolean standing(Cell block) {
+        return crew.board.verdict(block) == Verdict.OK;
+    }
+
+    /** Ends the opening when its cell is in, or when it turned out to be no way to it: the block then goes back. */
+    void review(long tick) {
+        if (now == null) return;
+        if (standing(now.target())) {
+            tried.remove(now.target());
+            close();
+        } else if (standing(now.block()) ? crew.deferrals.stanceless(now.block(), tick) : lost(tick)) {
+            abandon();
+        }
+    }
+
+    /** The block is out and the cell is no nearer: nothing reaches it, or its item is gone. */
+    private boolean lost(long tick) {
+        Cell t = now.target();
+        if (crew.deferrals.stanceless(t, tick) && !crew.scaffolding.pending(t, crew.members().keySet())) return true;
+        return crew.whole().places().stream().anyMatch(p -> p.cell().equals(t) && p.shortOfStock());
+    }
+
+    /** Lets the block go back (or stay) without its cell; false when none is out. */
+    boolean abandon() {
+        if (now == null) return false;
+        tried.computeIfAbsent(now.target(), k -> new HashSet<>()).add(now.block());
+        close();
+        return true;
+    }
+
+    private void close() {
+        now = null;
+        version++;
+    }
+
+    /** A block changed: what did not help near it may now. The blocks taken out and put back are no such change. */
+    void changed(Cell c, String was, String is) {
+        if (tried.isEmpty() || States.isScaffolding(was) || States.isScaffolding(is) || opens(c)) return;
+        for (Set<Cell> blocks : tried.values()) if (blocks.contains(c)) return;
+        tried.keySet().removeIf(t ->
+            Math.abs(t.x() - c.x()) <= NEAR && Math.abs(t.y() - c.y()) <= NEAR && Math.abs(t.z() - c.z()) <= NEAR);
+    }
+
+    /** {@code key}: what the answers rest on; when it is not what they rested on, they are forgotten. */
+    void askedAt(List<Object> key) {
+        if (key.equals(askedAt)) return;
+        askedAt = key;
+        asked.clear();
+        inReach.clear();
+    }
+
+    /** Scaffolding would reach this target if there were more of it. */
+    void inReach(Cell target) {
+        inReach.add(target);
+    }
+
+    /** No work is left in the pool (no structure work, for a cell of the structure) but taking scaffolding down. */
+    static boolean quiet(Pool pool, BuildBoard board, boolean structure) {
+        for (BuildTask t : pool.tasks()) {
+            boolean down = t.kind() == BuildTask.Kind.BREAK && board.scaffolds().containsKey(t.cell());
+            boolean later = structure && t.kind() == BuildTask.Kind.PLACE && !t.structure();
+            if (!down && !later && !t.reachOnly()) return false;
+        }
+        return true;
+    }
+
+    /** True when a block is now to come out for {@code t}, which no scaffolding by anybody reaches. */
+    boolean make(String self, Cell feet, BuildTask t, Inventory inv, long tick) {
+        if (now != null || t.kind() != BuildTask.Kind.PLACE || inReach.contains(t.cell()) || crew.scaffolding.any()) return false;
+        if (crew.scaffolding.pending(t.cell(), crew.members().keySet())) return false;
+        if (!quiet(crew.work(tick).pool(), crew.board, t.structure())) return false;
+        if (!asked.computeIfAbsent(t.cell(), k -> new HashSet<>()).add(self)) return false;
+        Way way = way(self, feet, t, inv, tick);
+        if (way == null) return false;
+        if (!way.scaffolding().isEmpty()
+            && !Scaffolder.register(crew, ScaffoldPlans.Plan.reach(self, t.cell(), way.scaffolding()), tick)) return false;
+        crew.scaffolding.unsettle(t.cell()); // with the block out it is another question
+        now = new Opening(t.cell(), way.block());
+        version++;
+        return true;
+    }
+
+    private Way way(String self, Cell feet, BuildTask t, Inventory inv, long tick) {
+        Way best = null;
+        for (int[] d : FACES) {
+            Cell n = t.cell().offset(d[0], d[1], d[2]);
+            if (tried.getOrDefault(t.cell(), Set.of()).contains(n) || !removable(n) || !fits(n, t)) continue;
+            Way w = way(self, feet, t, n, inv, tick);
+            if (w != null && (best == null || w.cost() < best.cost())) best = w;
+        }
+        return best;
+    }
+
+    /** A plain block of the template, as it should be, that comes out whole and can be put back. */
+    private boolean removable(Cell n) {
+        String state = crew.board.template().cells().get(n);
+        if (state == null || !standing(n) || crew.options.protectedCells().contains(n)) return false;
+        BlockState s = States.parse(state);
+        BlockFacts facts = crew.board.facts();
+        if (!States.isStructure(state) || States.isGlazing(state) || States.FLUIDS.contains(s.name())
+            || States.supportKind(s, facts) != null || facts.of(s.name()).gravity()) return false;
+        if (States.isScaffolding(crew.board.world().state(n.offset(0, 1, 0)))) return false; // it stands on the block
+        if (crew.ledger().containers().stream().anyMatch(c -> c.cell().equals(n))) return false;
+        Map<String, Integer> cost = Materials.cost(state, facts);
+        return cost.size() == 1 && cost.values().iterator().next() == 1 && returned(s.name(), cost.keySet().iterator().next());
+    }
+
+    /** The broken block's item is the one that puts it back, or there is one more of it than the build needs. */
+    private boolean returned(String block, String item) {
+        DropTable drops = GamePack.vanilla().drops();
+        if (drops.of(block, drops.tier(0)).equals(List.of(Loot.one(item)))) return true;
+        return crew.stock().getOrDefault(item, 0) > crew.whole().unbuilt().getOrDefault(item, 0);
+    }
+
+    /** With the block out the cell can be placed, with the cell in the block can, and nothing round it falls. */
+    private boolean fits(Cell n, BuildTask t) {
+        BlockFacts facts = crew.board.facts();
+        WorldView world = crew.board.world();
+        WorldView out = over(world, Map.of(n, BlockState.AIR));
+        String back = States.placeState(crew.board.template().cells().get(n));
+        if (!goesIn(t.cell(), t.state(), out, facts)
+            || !goesIn(n, back, over(world, Map.of(n, BlockState.AIR, t.cell(), t.state())), facts)) return false;
+        for (int[] d : FACES) {
+            Cell m = n.offset(d[0], d[1], d[2]);
+            String state = world.state(m);
+            if (m.equals(t.cell()) || state == null || States.REPLACEABLE.contains(States.parse(state).name())) continue;
+            if (Gate.check(m, state, world, facts) == null && Gate.check(m, state, out, facts) != null) return false;
+        }
+        return true;
+    }
+
+    private static boolean goesIn(Cell c, String state, WorldView world, BlockFacts facts) {
+        return Gate.check(c, state, world, facts) == null && Props.propCells(c, state, world, facts).isEmpty();
+    }
+
+    private static WorldView over(WorldView world, Map<Cell, String> placed) {
+        return c -> {
+            String s = placed.get(c);
+            return s != null ? s : world.state(c);
+        };
+    }
+
+    /** How a body gets at both the block and, once it is out, the cell: on foot, or from scaffolding; null when it does not. */
+    private Way way(String self, Cell feet, BuildTask t, Cell n, Inventory inv, long tick) {
+        Map<Cell, String> out = Map.of(n, BlockState.AIR);
+        WorkReach opened = crew.reach().with(out);
+        BuildTask breaking = breaking(n);
+        Set<Cell> taken = crew.taken(self, tick);
+        double walk = Double.MAX_VALUE;
+        for (WorkReach.Spot s : opened.spots(feet, List.of(t), taken).spots()) walk = Math.min(walk, s.walk());
+        if (walk < Double.MAX_VALUE) {
+            return crew.reach().spots(feet, List.of(breaking), taken).spots().isEmpty() ? null : new Way(n, List.of(), walk);
+        }
+        List<Cell> cells = Scaffolder.cells(crew, t, opened, over(crew.board.world(), out), feet,
+            c -> crew.reach().check(c, breaking) == null, tick);
+        if (cells.isEmpty()) return null;
+        if (Scaffolder.obtainable(crew, inv, cells.size())) return new Way(n, cells, SCAFFOLDING + cells.size());
+        Scaffolder.lacks(crew, cells.size());
+        return null;
+    }
+}

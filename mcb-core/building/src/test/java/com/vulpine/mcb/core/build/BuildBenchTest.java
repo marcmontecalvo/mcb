@@ -21,44 +21,70 @@ class BuildBenchTest {
         Map<Integer, StageBench.Run> runs = new LinkedHashMap<>();
         for (int n = 1; n <= 3; n++) runs.put(n, StageBench.run(StageBench.SITE_READY, n, BuildOptions.UNTIL_STRUCTURE, MAX_TICKS));
         print("structure", runs);
-        StageBench.Run one = runs.get(1);
-        StringBuilder left = new StringBuilder("structure cells left after one body:\n");
-        StageBench.structureLeft(one).forEach((c, w) -> left.append("  ").append(c.text()).append(' ').append(w).append('\n'));
-        System.out.println(left);
         for (StageBench.Run r : runs.values()) {
-            assertEquals("until_structure", r.job().snapshot().get("stop"), String.valueOf(r.job().snapshot()));
+            assertEquals("until_structure", r.job().snapshot().get("stop"), r.bodies() + " bodies: " + BenchWhy.text(r));
+            assertEquals(Map.of(), StageBench.structureLeft(r), r.bodies() + " bodies: " + BenchWhy.text(r));
         }
-        assertTrue(runs.get(3).result().ticks() < runs.get(1).result().ticks());
+        assertTrue(runs.get(3).result().ticks() < runs.get(1).result().ticks(),
+            "three bodies no faster than one: " + BenchWhy.text(runs.get(3)) + " against " + BenchWhy.text(runs.get(1)));
     }
 
     /** The stage as saved: one oak slab short, so the plan never finishes and cleanup never starts. */
     @Test
     void detailsFromStructureDone() {
         Map<Integer, StageBench.Run> runs = new LinkedHashMap<>();
-        for (int n = 1; n <= 3; n++) runs.put(n, StageBench.run(StageBench.STRUCTURE_DONE, n, null, MAX_TICKS));
+        for (int n = 1; n <= 2; n++) runs.put(n, asSaved(n));
         print("details", runs);
         StageBench.Run one = runs.get(1);
-        assertEquals(Map.of("minecraft:oak_slab", 1), one.job().snapshot().get("shortfall"));
+        assertEquals(Map.of("minecraft:oak_slab", 1), one.job().snapshot().get("shortfall"), BenchWhy.text(one));
         System.out.println("details left with 1: " + one.left());
+        for (StageBench.Run r : runs.values()) {
+            assertEquals(placesLeft(one), placesLeft(r), r.bodies() + " bodies: " + BenchWhy.text(r));
+        }
+    }
+
+    /** The same with three bodies, which leave what one leaves and end by themselves. */
+    @Test
+    void detailsFromStructureDoneWithThreeBodies() {
+        StageBench.Run r = asSaved(3);
+        System.out.println("details with 3: " + BenchWhy.text(r));
+        assertEquals("blocked", r.job().snapshot().get("stop"), "not over: " + BenchWhy.text(r) + " " + r.job().snapshot());
+        StageBench.Run one = asSaved(1);
+        assertEquals(placesLeft(one), placesLeft(r), "three bodies: " + BenchWhy.text(r) + " one: " + BenchWhy.text(one));
+    }
+
+    /** Wall time a run of the stage as saved may take; a run that ends takes 10 to 30 s. */
+    private static final long AS_SAVED_NANOS = 180_000_000_000L;
+
+    private static StageBench.Run asSaved(int bodies) {
+        long end = System.nanoTime() + AS_SAVED_NANOS;
+        return StageBench.run(StageBench.STRUCTURE_DONE, bodies, null, MAX_TICKS, j -> System.nanoTime() - end > 0);
+    }
+
+    /** What is still to be placed; the rest is scaffolding, which stays up until the house is complete. */
+    private static java.util.Set<com.vulpine.mcb.core.world.Cell> placesLeft(StageBench.Run r) {
+        java.util.Set<com.vulpine.mcb.core.world.Cell> out = new java.util.HashSet<>();
+        r.left().forEach((c, w) -> { if (w.startsWith("PLACE")) out.add(c); });
+        return out;
     }
 
     /**
      * The slab handed over, as an operator would: details, doors and the scaffolds' cleanup, under a tick cap. Reported
-     * are the cells done, the cells no stand reaches (deferred no_stance) and the cells simply not reached yet.
+     * are the cells done, the cells no stand reaches (deferred no_stance) and the cells simply not reached yet; all must be done.
      */
     @Test
     void detailsAndCleanupWithTheMissingSlab() {
         Map<Integer, StageBench.Run> runs = new LinkedHashMap<>();
         for (int n = 1; n <= 3; n++) {
             runs.put(n, StageBench.run(StageBench.STRUCTURE_DONE, n, null, DETAIL_CAP, Map.of("minecraft:oak_slab", 1),
-                BuildBenchTest::allDone));
+                j -> false));
         }
         print("details+cleanup", runs);
         for (StageBench.Run r : runs.values()) {
+            assertEquals("done", r.job().snapshot().get("stop"), r.bodies() + " bodies: " + BenchWhy.text(r));
             Tally t = tally(r);
             System.out.println("details+cleanup bodies=" + r.bodies() + " " + t);
-            assertTrue(t.done() >= t.total() * 0.95, "cells done " + t);
-            assertTrue(t.blocked() <= t.total() * 0.02, "cells no stand reaches " + t);
+            assertEquals(new Tally(t.total(), t.total(), 0, 0, 0, 0), t, r.bodies() + " bodies: " + BenchWhy.text(r));
         }
     }
 

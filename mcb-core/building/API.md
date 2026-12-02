@@ -1,7 +1,7 @@
 # building API (`com.vulpine.mcb.core.build`, project `:building`)
 
 Building a template in the live world as one shared job for any number of bodies (and people).
-Everything listed is implemented and tested; the last section names what only the simulator limits.
+Everything listed is implemented and tested.
 
 ## Creating a job (host side: mcb-body, the simulator, tests)
 ```java
@@ -17,8 +17,8 @@ hub.start(job, bodies);   hub.join("build-1", body);   hub.leave("build-1", id)
 | base `item.BlockFacts` | the shared table (the game's own pack); this unit reads item, gravity, needs_support and full_cube and keeps no table of its own |
 | `BuildOptions` | record `(int margin, String until, Set<Cell> protectedCells, Set<Cell> keepCells)`; `defaults()` (1, null, {}, {}), `withUntil("site"/"structure"/null)`, `withProtected(cells)`; protected cells are never edited |
 | `BuildContext` | record `(WorldView world, BlockFacts facts, JobHub hub, SupplyLedger ledger, WorkReach reach)`: one ledger shared by all workers; `claims()` = the hub's table, shared with every other job's bodies (make the ledger over `hub.claims()` too); `reach` answers spot questions. Hosts use `BuildContext.live(world, facts, hub, ledger, BlockShapes, BlockTable)` = production `ReachWork` over the same world (no table to default to, so `reach` is never null) |
-| `WorkReach` | `check(feet, BuildTask) -> null / reason` (doable from there); `spots(from, tasks, taken) -> Spots(List<Spot(stand, walk, covers)>, complete)` (stands to walk to and what each does; `complete` = nothing reachable was left out); `wayOut(from, blocked, out) -> feet cells / null`; `refusals(from, task, taken) -> reason -> count` (default empty: why no stand reaches the cell). Production: `ReachWork`; tests: `build.testing.SimReach` over the sim's rules |
-| `ReachWork implements WorkReach` | `new ReachWork(world, BlockShapes, BlockTable)`. `check` = reach `Spots.arrived` (real eye, crowding) with any neighbour as support; `spots` = `Batch.plan` (8 stands max, best first: most work per step walked), each stand's works re-checked on the world as it is (`Batch.from`), stands with no edit-free walk dropped; `complete` is false when the plan hit its limit with tasks left, a stand's work had to wait on another's, or the walk flood ran into its limit (`WalkFlood.limited()`); `wayOut` = the `WalkFlood` route with the blocked cells solid (`WayFinder`); `refusals` = `Spots.refusals`. One `ReachWorld` per question. Differs from `SimReach`: one stand per task (not every stand), the executor's attach rules (wall sign on a bed foot), flood costs, no search box |
+| `WorkReach` | `check(feet, BuildTask) -> null / reason` (doable from there); `spots(from, tasks, taken) -> Spots(List<Spot(stand, walk, covers)>, complete)` (stands to walk to and what each does; `complete` = nothing reachable was left out); `wayOut(from, blocked cells or a map of placed blocks, out) -> feet cells / null`; `ways(from) -> Ways`: `to(cell, scaffolding)` = some walk leads there once that scaffolding stands, `into(task)` = the cells it could be done from and every cell that leads to them; `with(placed)` = the same questions with these blocks in the world (air where one is taken out); `refusals(from, task, taken) -> reason -> count` (default empty: why no stand reaches the cell). Production, bench and tests: `ReachWork` |
+| `ReachWork implements WorkReach` | `new ReachWork(world, BlockShapes, BlockTable)`. `check` = reach `Spots.arrived` (real eye, crowding) with any neighbour as support; `spots` = `Batch.plan` (8 stands max, best first: most work per step walked), each stand's works re-checked on the world as it is (`Batch.from`), stands with no edit-free walk dropped (the walk is measured on the world as it is; one cut off on the way is given up); `complete` is false when the plan hit its limit with tasks left, a stand's work had to wait on another's, or the walk flood ran into its limit (`WalkFlood.limited()`); `wayOut` = the `WalkFlood` route with the blocked cells solid (`WayFinder`); `refusals` = `Spots.refusals`. One `ReachWorld` per question. |
 | `BuildJob implements Job` | `create(id, template, options, ctx)`; `kind()` = `build`; `changes()`, `watchBox()`, `board()`, `plans()` (rule evaluations), `adoptScaffolds(cells)` (a resumed stage's scaffolds are the job's) |
 
 Join / leave work at any tick, mid-phase included. Each worker starts at most one body action per
@@ -30,7 +30,19 @@ matches counts as `already`; repeated failures defer the cell job-wide with doub
 by a change next to it); cells no stand reaches are deferred `no_stance`. Only when everything else is
 done or `no_stance`, an idle body plans a bridge or tower (`Scaffolder`, `Towers`): `ScaffoldPlans`
 holds one plan per owner, its next unplaced cell is an ordinary SCAFFOLD task, items come from the
-inventory or the ledger (scaffolding first, then dirt). After details, `CleanupTasks` (roots, top
+inventory or the ledger (scaffolding first, then dirt). What it can put up, in order:
+- a tower or bridge whose top a walk leads to, or a column at the edge of a floor the cell is worked from (REACH);
+- a temporary block for a cell whose face nothing gives it (`PropWork`: two hoppers that face each other, a hopper over
+  a chest that comes later): scaffolding, else a spare plain block; it comes down as soon as the cell is in (PROP);
+- a tower to take down a scaffold no stand reaches (DOWN); a marooned body's own column (OUT, `Egress`).
+When none of that reaches a cell and nothing else is left to do, the cell is shut in by what is built: `Openings` takes
+one neighbour out, the cell goes in, the neighbour goes back by the ordinary rules. One at a time. The neighbour is a
+plain block of the template (no detail, door, glass, container, gravity block or protected cell, nothing hanging on it)
+that drops its own item by hand or has one to spare. An opening that turns out to lead nowhere is closed again and not
+repeated until a block near the cell changes.
+Scaffolding that would do but is not to be had is in `shortfall` and told as `job_shortfall`. The footholds a walk puts
+up belong to the job like its own scaffolds. A body that already carries things for later loads no more of them.
+After details, `CleanupTasks` (roots, top
 first) takes down every scaffold, shared by all bodies; indoor strays go before details. A worker the
 stall rule stops (`stopReason`) leaves through the hub with its claims. The job ends DONE (board
 matches, no scaffold), FAILED `stalled` (no member left) or `blocked` (all idle 60 ticks with only
@@ -54,6 +66,8 @@ reaches the dirt site prep may borrow (`margin` + 10); `WayOut` (never wall a bo
 plus 8 round it. Site ends: FAILED `site_blocked` (idle 60 ticks, cells that stay wrong) or `site_unknown`
 (cells never loaded). The phase in the snapshot is the earliest with work left. Milestones are emitted
 once, when the board first satisfies them: `site_ready`, `structure_done` (event `job_milestone {name, tick}`).
+`structure_done` = every structure cell is in. Details are not held back by the layer rule, only by the structure
+and by what they stand or hang on.
 
 ## Snapshot (`hub.snapshot(id).get("state")`), JSON-shaped
 ```
@@ -63,7 +77,7 @@ milestones {site_ready: tick, structure_done: tick},
 bodies {id: {state, zone, task, placed, broken, used, already, failed {reason: n}, idle_ticks, walk_ticks, act_ticks, fetch_ticks, stalls}},
 shortfall {item: n}, foreign [{cell "x,y,z", state}], scaffolds [{cell, owner, state}],
 deferred [{cell, reason, until, refusals?}], no_stance_refusals {reason: n}, stall_reason, long_stops [{body, kind, op, target, ticks, ok}], plans
-(structure_done: every structure cell left is no_stance-deferred or hangs on one)
+(structure_done: every structure cell is in; shortfall: materials, and the scaffolding or temporary block set-aside cells lack)
 ```
 `deferred[].refusals` (only on a `no_stance` entry whose reach port could say why): the reach unit's count of
 candidate cells around the cell that each refusal took out, e.g. `{unstandable: 410, out_of_reach: 96, no_support_face: 12}`
@@ -73,8 +87,7 @@ gone). `no_stance_refusals` adds them over the live `no_stance` cells. The reaso
 first set aside, and kept while it stays set aside.
 Events (`job_` prefix, in the hub list): `job_phase {phase}`, `job_milestone {name}`,
 `job_worker_stalled {body, reason}`, `job_shortfall {items}`, `job_foreign {cell, state}`,
-`job_no_stance {cell, refusals}` (a cell is first set aside because no stand reaches it; `refusals` as above,
-empty with the simulator's reach).
+`job_no_stance {cell, refusals}` (a cell is first set aside because no stand reaches it; `refusals` as above).
 
 ## Board and order (shared truth; for the lab and tests)
 | Type | Members |
@@ -87,10 +100,3 @@ empty with the simulator's reach).
 Trees and felling one are the `trees` unit (`trees/API.md`); `Felling` shares the site's trees out by `Tree.claim()`.
 A running build answers `Job.owns(cell)` for its template cells, protected cells and standing scaffolds, so other
 jobs (gather) leave them alone (`JobHub.ownedByOther`).
-
-## Sim-limited (not build faults)
-The simulated walker cannot drop down from a roof, so a body that ends on a wall top stalls and cells
-reachable only from the ground stay undone in `BuildBenchTest`; the bench reports cells done, blocked
-by the walker (`no_stance`) and not reached, under a tick cap. The bench and the job tests use the
-simulator's `WorkReach` (`build.testing.SimReach`); production uses `ReachWork`. Pots take no
-plant in the sim, so the two potted plants of house-large never complete there.

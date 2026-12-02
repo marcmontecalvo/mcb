@@ -48,14 +48,24 @@ public final class MeteredReach implements WorkReach {
     }
 
     @Override
-    public List<Cell> wayOut(Cell from, Set<Cell> blocked, Predicate<Cell> out) {
+    public List<Cell> wayOut(Cell from, Map<Cell, String> placed, Predicate<Cell> out) {
         long t0 = System.nanoTime();
         ways++;
         try {
-            return real.wayOut(from, blocked, out);
+            return real.wayOut(from, placed, out);
         } finally {
             wayNanos += System.nanoTime() - t0;
         }
+    }
+
+    @Override
+    public WorkReach with(Map<Cell, String> placed) {
+        return real.with(placed);
+    }
+
+    @Override
+    public Ways ways(Cell from) {
+        return real.ways(from);
     }
 
     @Override

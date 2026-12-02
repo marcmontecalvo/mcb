@@ -102,13 +102,13 @@ class WalkFloodTest {
 
     @Test
     void aWoodenDoorInAWallIsWalkedThrough() {
-        // the flood treats either half of a door as passable; _walkable steps up onto the upper half (2) and
-        // down the far side (1). (Whether an iron door is standable is RouteGeometry's call, not the flood's.)
+        // _walkable stepped up onto the upper half (2) and down the far side (1); a body opens the door.
+        // (Whether an iron door is standable is RouteGeometry's call, not the flood's.)
         var w = flat();
         for (int z = -12; z <= 12; z++) for (int y = 64; y <= 65; y++) w.set(new Cell(1, y, z), "minecraft:stone");
         w.set(new Cell(1, 64, 0), "minecraft:oak_door[facing=east,half=lower,hinge=left,open=false,powered=false]");
         w.set(new Cell(1, 65, 0), "minecraft:oak_door[facing=east,half=upper,hinge=left,open=false,powered=false]");
-        assertEquals(3, flood(w, 3).get(new Cell(2, 64, 0)));
+        assertEquals(2, flood(w, 3).get(new Cell(2, 64, 0)));
     }
 
     @Test
@@ -160,5 +160,67 @@ class WalkFloodTest {
     @Test
     void theOrderOfTheResultDoesNotChangeBetweenRuns() {
         assertEquals(flood(flat(), 3).keySet().stream().toList(), flood(flat(), 3).keySet().stream().toList());
+    }
+
+    /** A body steps off its floor beside the wall: a beam at its knees or its head is in the way of the drop under it. */
+    @Test
+    void aDropGoesThroughNoBlock() {
+        for (int beam : new int[] {66, 67}) {
+            var w = flat();
+            w.fill(new Box(new Cell(0, 64, 0), new Cell(0, 65, 0)), "minecraft:stone");
+            Cell top = new Cell(0, 66, 0), under = new Cell(1, 64, 0);
+            assertEquals(1, walk(w, top, 3, WalkFlood.LIMIT).cost(under));
+            for (int[] d : WalkFlood.STEPS) for (int y = beam; y <= 67; y++) w.set(new Cell(d[0], y, d[1]), "minecraft:stone");
+            assertFalse(walk(w, top, 3, WalkFlood.LIMIT).costs().containsKey(under), "beam at " + beam);
+            assertEquals(-1, WalkBack.meet(ReachFixtures.world(w), walk(w, top, 3, WalkFlood.LIMIT), List.of(under), 3, WalkFlood.LIMIT).cost());
+        }
+    }
+
+    /** ScaffoldingBlock: the plate under a hanging block holds a sneaking body too; a column is sunk through. */
+    @Test
+    void aBodyDoesNotSinkOutOfTheBottomOfAHangingScaffold() {
+        var w = new MemoryWorld().fill(new Box(new Cell(-3, 63, -3), new Cell(3, 63, 3)), "minecraft:stone")
+            .fill(new Box(new Cell(-3, 64, -3), new Cell(3, 70, 3)), "minecraft:air");
+        Cell hanging = new Cell(0, 66, 0), below = new Cell(0, 65, 0);
+        w.set(hanging, "minecraft:scaffolding[bottom=true,distance=1,waterlogged=false]");
+        for (int[] d : WalkFlood.STEPS) for (int y = 66; y <= 70; y++) w.set(new Cell(d[0], y, d[1]), "minecraft:stone");
+        assertEquals(List.of(hanging, hanging.offset(0, 1, 0)), List.copyOf(walk(w, hanging, 3, WalkFlood.LIMIT).costs().keySet()));
+        w.set(below, SCAFFOLD).set(new Cell(0, 64, 0), SCAFFOLD);
+        assertTrue(walk(w, hanging, 3, WalkFlood.LIMIT).costs().containsKey(new Cell(1, 64, 0)));
+    }
+
+    /** The head goes up with the feet on a jump: a stair's upper half over the take-off stops it. */
+    @Test
+    void aStepUpNeedsHeadRoomForTheJump() {
+        // a pit one deep: the only way out of it is a step up
+        var w = new MemoryWorld().fill(new Box(new Cell(-12, 60, -12), new Cell(12, 64, 12)), "minecraft:stone")
+            .fill(new Box(new Cell(-12, 65, -12), new Cell(12, 70, 12)), "minecraft:air").set(HERE, "minecraft:air");
+        Cell up = new Cell(0, 65, 1);
+        assertEquals(WalkFlood.STEP_UP, walk(w, HERE, 3, WalkFlood.LIMIT).cost(up));
+        assertEquals(WalkFlood.STEP_UP, WalkBack.meet(ReachFixtures.world(w), walk(w, HERE, 3, 1), List.of(up), 3, WalkFlood.LIMIT).cost());
+        w.set(new Cell(0, 66, 0), "minecraft:oak_stairs[facing=south,half=top,shape=straight,waterlogged=false]");
+        assertEquals(-1, walk(w, HERE, 3, WalkFlood.LIMIT).cost(up));
+        assertEquals(-1, WalkBack.meet(ReachFixtures.world(w), walk(w, HERE, 3, 1), List.of(up), 3, WalkFlood.LIMIT).cost());
+    }
+
+    /** Inside scaffolding the body climbs to the height it steps off at: no jump, so less head room. */
+    @Test
+    void aStepUpOutOfScaffoldingIsAClimb() {
+        var w = flat();
+        Cell up = new Cell(0, 65, 1);
+        w.set(up.offset(0, -1, 0), "minecraft:stone").set(HERE, SCAFFOLD);
+        w.set(new Cell(0, 66, 0), "minecraft:oak_trapdoor[facing=south,half=top,open=false,powered=false,waterlogged=false]");
+        assertEquals(WalkFlood.STEP_UP, walk(w, HERE, 3, WalkFlood.LIMIT).cost(up));
+    }
+
+    /** Its upper half stands over a door, not over a floor: nobody steps up onto a closed door. */
+    @Test
+    void aDoorIsWalkedThroughNotOver() {
+        var w = flat();
+        Cell door = new Cell(1, 64, 0);
+        w.set(door, "minecraft:oak_door[facing=east,half=lower,hinge=left,open=false,powered=false]");
+        w.set(door.offset(0, 1, 0), "minecraft:oak_door[facing=east,half=upper,hinge=left,open=false,powered=false]");
+        assertEquals(WalkFlood.STEP_LEVEL, walk(w, HERE, 3, WalkFlood.LIMIT).cost(door));
+        assertEquals(-1, walk(w, HERE, 3, WalkFlood.LIMIT).cost(door.offset(0, 1, 0)));
     }
 }

@@ -3,6 +3,7 @@ package com.vulpine.mcb.core.build;
 import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -60,7 +61,32 @@ public interface WorkReach {
      * solid: the feet cells from {@code from} to the first such cell, or null when there is none. The
      * worker asks it before a place, so a body on a wall top does not build in the way it came up.
      */
-    List<Cell> wayOut(Cell from, Set<Cell> blocked, Predicate<Cell> out);
+    default List<Cell> wayOut(Cell from, Set<Cell> blocked, Predicate<Cell> out) {
+        Map<Cell, String> solid = new HashMap<>();
+        for (Cell c : blocked) solid.put(c, "minecraft:stone");
+        return wayOut(from, solid, out);
+    }
+
+    /** As {@link #wayOut(Cell, Set, Predicate)}, with these blocks in the world: a door is walked through, a wall is not. */
+    List<Cell> wayOut(Cell from, Map<Cell, String> placed, Predicate<Cell> out);
+
+    /** The same questions with these blocks in the world (air where one is taken out). */
+    WorkReach with(Map<Cell, String> placed);
+
+    /** Where a body with its feet in {@code from} could walk with scaffolding put up: for {@link Scaffolder}. */
+    Ways ways(Cell from);
+
+    /** The walks of one decision. */
+    interface Ways {
+        /** Some walk leads to {@code to} once the {@code scaffolding} stands (or it is too far to say that none does). */
+        boolean to(Cell to, Collection<Cell> scaffolding);
+
+        /**
+         * The cells a body could do the task from if it could get there, and every cell it would come to them by;
+         * empty when there is no such cell, or more ways in than the search takes in.
+         */
+        Set<Cell> into(BuildTask task);
+    }
 
     /**
      * Why no stand reaches the task's cell: how many candidate cells around it each refusal reason took

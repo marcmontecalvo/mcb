@@ -42,6 +42,8 @@ public final class GoToAction implements Action {
 
     @Override public String detail() { return outcome == null ? "" : outcome.text(); }
 
+    @Override public boolean boxedIn() { return outcome != null && outcome.boxedIn(); }
+
     /** Null while RUNNING. */
     public NavOutcome outcome() { return outcome; }
 

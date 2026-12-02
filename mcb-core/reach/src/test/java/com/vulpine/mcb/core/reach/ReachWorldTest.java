@@ -69,6 +69,42 @@ class ReachWorldTest {
         assertEquals("minecraft:dirt[snowy=false]", second.state(new Cell(1, 64, 0)));
     }
 
+    /** The plain world has read a cell, its facts, its outline and the stand over it: a virtual cell still wins every one of them. */
+    @Test
+    void aVirtualCellNeverHidesBehindWhatThePlainWorldHasRead() {
+        var plain = ReachFixtures.world(flat());
+        var floor = new Cell(0, 63, 0);
+        assertEquals("minecraft:stone", plain.state(floor));
+        assertEquals("minecraft:stone", plain.routeFacts(floor).get("block"));
+        assertFalse(plain.seen(floor).isEmpty());
+        assertTrue(plain.standable(C));
+
+        var unknown = new HashMap<Cell, String>();
+        unknown.put(floor, null);
+        var made = plain.with(unknown);
+        assertNull(made.state(floor));
+        assertNull(made.routeFacts(floor), "a cell made unknown has no facts");
+        assertNull(made.seen(floor), "nor an outline");
+        assertFalse(made.standable(C), "unknown support is not support");
+
+        var dug = plain.with(Map.of(floor, "minecraft:air"));
+        assertEquals("minecraft:air", dug.routeFacts(floor).get("block"));
+        assertFalse(dug.standable(C), "nothing under the feet");
+        assertFalse(plain.with(Map.of(C.offset(0, 1, 0), "minecraft:stone")).standable(C), "no head room");
+
+        // a layer over a layer keeps the first one's unknown cell, and the plain world is as it was
+        var second = made.with(Map.of(C.offset(1, 0, 0), "minecraft:stone"));
+        assertNull(second.state(floor));
+        assertNull(second.routeFacts(floor));
+        assertFalse(second.standable(C));
+        assertEquals("minecraft:stone", plain.state(floor));
+        assertTrue(plain.standable(C));
+
+        // facts are one map per state, whichever world and cell asked: nothing is kept for each cell
+        assertSame(plain.routeFacts(new Cell(1, 63, 0)), second.routeFacts(new Cell(2, 63, 0)));
+        assertSame(plain.routeFacts(floor), second.routeFacts(C.offset(1, 0, 0)), "a virtual cell of a known state shares its facts");
+    }
+
     @Test
     void virtualStatesAreCanonical() {
         var layered = ReachFixtures.world(flat()).with(Map.of(C, "oak_slab[waterlogged=false,type=top]"));

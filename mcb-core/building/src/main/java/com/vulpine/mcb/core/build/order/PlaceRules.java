@@ -137,6 +137,8 @@ public final class PlaceRules {
         }
 
         LinkedHashMap<String, Integer> remaining = remaining(out, givenUp, stock);
+        Map<String, Integer> unbuilt = new HashMap<>(remaining);
+        for (PlaceCell c : out) if (givenUp.contains(c.cell())) c.cost().forEach((item, n) -> unbuilt.merge(item, n, Integer::sum));
         LinkedHashMap<String, Integer> shortfall = new LinkedHashMap<>();
         remaining.forEach((item, n) -> {
             int have = stock.count(item);
@@ -144,10 +146,10 @@ public final class PlaceRules {
         });
         Set<Cell> pending = new HashSet<>();
         for (PlaceCell c : out) pending.add(c.cell());
-        Fallback fallback = Fallbacks.first(out, pending, givenUp, stock, remaining, f.reserved, world, board.facts());
-        Map<Zone, Fallback> zoneFallbacks = zoneFallbacks(out, pending, givenUp, stock, remaining);
+        Fallback fallback = Fallbacks.first(out, pending, givenUp, stock, unbuilt, f.reserved, world, board.facts());
+        Map<Zone, Fallback> zoneFallbacks = zoneFallbacks(out, pending, givenUp, stock, unbuilt);
         return new Plan(board.version(), br.breaks(), uses, out, lowest, zoneLowest, givenUp, br.sealedBlockers(),
-            othersLeft, structureLeft, structureZones, remaining, shortfall, fallback, zoneFallbacks);
+            othersLeft, structureLeft, structureZones, remaining, unbuilt, shortfall, fallback, zoneFallbacks);
     }
 
     /** Placeable this tick, the layer and reach rules aside (Python's ready_now). */
@@ -195,7 +197,7 @@ public final class PlaceRules {
         if (r.sealedBlocker) return PlaceStatus.SEALED_BLOCKER;
         if (r.shortOfStock) return PlaceStatus.SHORT;
         if (r.gate != null) return PlaceStatus.GATED;
-        if (low != null && r.cell.y() > low) return PlaceStatus.ABOVE_LAYER;
+        if (low != null && r.cell.y() > low && !facts.detail[i]) return PlaceStatus.ABOVE_LAYER;
         return PlaceStatus.READY;
     }
 
@@ -220,7 +222,7 @@ public final class PlaceRules {
 
     /** Step 9 per zone, for each zone that has no READY cell: what a worker sent there could do. */
     private Map<Zone, Fallback> zoneFallbacks(List<PlaceCell> cells, Set<Cell> pending, Set<Cell> givenUp, Stock stock,
-                                              Map<String, Integer> remaining) {
+                                              Map<String, Integer> unbuilt) {
         Map<Zone, List<PlaceCell>> byZone = new LinkedHashMap<>();
         Set<Zone> ready = new HashSet<>();
         for (PlaceCell c : cells) {
@@ -237,7 +239,7 @@ public final class PlaceRules {
             // case, it ran only when nothing at all could be placed.
             List<PlaceCell> stuck = new ArrayList<>(list.size());
             for (PlaceCell c : list) if (!besidePlaceable(c.cell(), placeable)) stuck.add(c);
-            Fallback fb = Fallbacks.first(stuck, pending, givenUp, stock, remaining, facts.reserved, board.world(), board.facts());
+            Fallback fb = Fallbacks.first(stuck, pending, givenUp, stock, unbuilt, facts.reserved, board.world(), board.facts());
             if (fb != null) out.put(zone, fb);
         });
         return out;
