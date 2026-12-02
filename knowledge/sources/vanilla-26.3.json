@@ -2,34 +2,44 @@
  "schema": 1,
  "sources": {
   "minecraft:oak_log": {
-   "where": "tree"
+   "where": "tree",
+   "deposit": "tree"
   },
   "minecraft:spruce_log": {
-   "where": "tree"
+   "where": "tree",
+   "deposit": "tree"
   },
   "minecraft:birch_log": {
-   "where": "tree"
+   "where": "tree",
+   "deposit": "tree"
   },
   "minecraft:jungle_log": {
-   "where": "tree"
+   "where": "tree",
+   "deposit": "tree"
   },
   "minecraft:acacia_log": {
-   "where": "tree"
+   "where": "tree",
+   "deposit": "tree"
   },
   "minecraft:dark_oak_log": {
-   "where": "tree"
+   "where": "tree",
+   "deposit": "tree"
   },
   "minecraft:cherry_log": {
-   "where": "tree"
+   "where": "tree",
+   "deposit": "tree"
   },
   "minecraft:mangrove_log": {
-   "where": "tree"
+   "where": "tree",
+   "deposit": "tree"
   },
   "minecraft:pale_oak_log": {
-   "where": "tree"
+   "where": "tree",
+   "deposit": "tree"
   },
   "minecraft:poplar_log": {
-   "where": "tree"
+   "where": "tree",
+   "deposit": "tree"
   },
   "minecraft:stone": {
    "where": "underground",
@@ -210,6 +220,15 @@
    "y": [
     -16,
     320
+   ],
+   "biomes": "mountains"
+  },
+  "minecraft:deepslate_emerald_ore": {
+   "where": "underground",
+   "deposit": "vein",
+   "y": [
+    -16,
+    0
    ],
    "biomes": "mountains"
   },

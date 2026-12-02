@@ -75,7 +75,7 @@ class GatherFactsTest {
 
     @Test
     void sourcesSayWhereToLook() {
-        assertEquals(new SourceFacts("tree", null), PACK.sources().get("minecraft:oak_log"));
+        assertEquals(new SourceFacts("tree", null, DepositKind.TREE), PACK.sources().get("minecraft:oak_log"));
         assertEquals(new SourceFacts("tree", "shears"), PACK.sources().get("minecraft:vine"));
         assertEquals("mob", PACK.sources().get("minecraft:cow").where());
         assertNull(PACK.sources().get("minecraft:torch"));
@@ -101,25 +101,34 @@ class GatherFactsTest {
             assertTrue(veins.contains("minecraft:deepslate_" + ore + "_ore"), "deepslate " + ore);
         }
         assertTrue(veins.contains("minecraft:emerald_ore"));
+        assertTrue(veins.contains("minecraft:deepslate_emerald_ore"));
     }
 
     @Test
-    void anOakLogFormsATree() {
-        assertEquals(DepositKind.TREE, deposit("minecraft:oak_log"));
+    void everyLogFormsATreeAndNothingElseDoes() {
+        Set<String> trees = new TreeSet<>();
+        Set<String> logs = new TreeSet<>();
+        PACK.sources().forEach((id, source) -> {
+            if (source.deposit() == DepositKind.TREE) trees.add(id);
+            if (id.endsWith("_log")) logs.add(id);
+        });
+        assertEquals(logs, trees);
+        assertTrue(trees.contains("minecraft:oak_log"));
     }
 
     @Test
     void whatIsDugAnywhereIsBulk() {
-        for (String id : List.of("stone", "sand", "clay", "sugar_cane", "cow")) {
+        for (String id : List.of("stone", "sand", "clay", "sugar_cane", "cow", "vine")) {
             assertEquals(DepositKind.BULK, deposit("minecraft:" + id), id);
         }
     }
 
     @Test
-    void anEntryWithoutTheDepositFieldGoesByWhereItIs() {
-        var sources = SourceFacts.fromJson("{\"sources\":{\"a:trunk\":{\"where\":\"tree\"},\"a:rock\":{\"where\":\"underground\"},"
+    void anEntryWithoutTheDepositFieldIsBulkWhereverItIs() {
+        var sources = SourceFacts.fromJson("{\"sources\":{\"a:trunk\":{\"where\":\"tree\",\"deposit\":\"tree\"},\"a:vine\":{\"where\":\"tree\"},\"a:rock\":{\"where\":\"underground\"},"
             + "\"a:ore\":{\"where\":\"underground\",\"deposit\":\"vein\"}}}");
         assertEquals(DepositKind.TREE, sources.get("a:trunk").deposit());
+        assertEquals(DepositKind.BULK, sources.get("a:vine").deposit());
         assertEquals(DepositKind.BULK, sources.get("a:rock").deposit());
         assertEquals(DepositKind.VEIN, sources.get("a:ore").deposit());
     }

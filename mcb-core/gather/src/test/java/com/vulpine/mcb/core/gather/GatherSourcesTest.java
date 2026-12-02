@@ -37,8 +37,8 @@ class GatherSourcesTest {
     }
 
     @Test
-    void aBlockThatNeedsAToolKeepsTheKindOfItsSource() {
-        assertKind(DepositKind.TREE, "vine", "vine");
+    void aVineOnATreeIsNoTree() {
+        assertKind(DepositKind.BULK, "vine", "vine");
     }
 
     @Test
