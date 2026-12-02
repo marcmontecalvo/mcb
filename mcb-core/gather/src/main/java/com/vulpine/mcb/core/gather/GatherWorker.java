@@ -33,7 +33,7 @@ final class GatherWorker {
     private final Search search;
     private final Hunger hunger;
     private final StepChooser chooser;
-    private final UsefulWork useful = new UsefulWork();
+    final UsefulWork useful = new UsefulWork();
     private final Deliveries deliveries;
     private final Map<String, String> lost = new LinkedHashMap<>();
     private GatherPlanner.Plan plan;
@@ -404,8 +404,12 @@ final class GatherWorker {
         if (fetching != null && !stopped && !ops.sunk.sunk(fetching)) ops.sunk.leave(fetching);
         fetching = null;
         // A place searched is progress whether or not it could be stood on: the places to search are finite.
-        boolean gained = completed instanceof Explore;
-        if (completed instanceof Explore explore) search.moved(explore.place(), explore.arrived());
+        // One given up on the way looked at nothing: no place is searched and nothing is gained.
+        boolean gained = completed instanceof Explore && !stopped;
+        if (completed instanceof Explore explore) {
+            if (stopped) search.gaveUp();
+            else search.moved(explore.place(), explore.arrived());
+        }
         if (completed instanceof Delivery delivery) gained = deliveries.settle(delivery, tick);
         if (completed instanceof ChestTrip trip) {
             gained = !trip.got().isEmpty();
@@ -417,6 +421,9 @@ final class GatherWorker {
             gained = true;
         }
         if (gained) useful.gained(tick, body().inventory().counts());
+        // Stopped short is no step and no failure, but what it brought in on the way still counts (a hunt wrapped up
+        // after its kill holds the meat): the stall clock is not judged, only moved by a real gain.
+        if (stopped) noteGain(tick);
         if (done) {
             chooser.succeeded(taskKey);
             if (work != null) {
@@ -458,12 +465,17 @@ final class GatherWorker {
 
     private void judge(long tick, String reason) {
         failedOps = ops.failedOps;
+        noteGain(tick);
+        if (ops.stalled == null && useful.stuck(tick)) ops.stalled = "no_useful_work:" + reason;
+    }
+
+    /** Moves the stall clock if the body now holds more of anything it seeks than at the last gain. */
+    private void noteGain(long tick) {
         var sought = new HashSet<String>();
         if (plan != null) sought.addAll(StepRules.outputs(plan.steps()));
         deliveries.remaining().keySet().forEach(want -> sought.addAll(job.planner.members(want)));
         sought.addAll(job.pack.items().foods());
         useful.look(tick, body().inventory().counts(), sought);
-        if (ops.stalled == null && useful.stuck(tick)) ops.stalled = "no_useful_work:" + reason;
     }
 
     private void settle() {
