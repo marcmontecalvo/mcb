@@ -42,9 +42,12 @@ counts: one pool of work per want, found sources recorded as shared deposits, an
 
 The source data has no vein/bulk distinction today (`SourceFacts(where, requiresTool)`; ores are
 `"where": "underground"` like stone, `knowledge/sources/vanilla-26.3.json:123`). Add `"deposit": "vein"` to every ore
-entry (coal, copper, iron, gold, redstone, lapis, diamond, emerald, nether gold, nether quartz, ancient debris, and the
-deepslate forms) and read it as `SourceFacts.deposit()` → `VEIN | TREE | BULK`. Logs are `TREE` by their existing
-`where: tree`. Everything else is `BULK`. This lives in data, not in a Java list, so a new ore is one JSON line.
+entry (coal, copper, iron, gold, redstone, lapis, diamond, emerald and their deepslate forms) and read it as
+`SourceFacts.deposit()` → `VEIN | TREE | BULK`. Logs say `"deposit": "tree"`; it is never read from `where`, since a
+vine is `where: tree` and is no tree to fell. Everything without the field is `BULK`. This lives in data, not in a Java
+list, so a new ore is one JSON line. (Done in step 1, `234d2eec`.) Nether gold, nether quartz and ancient debris have
+no source entries yet: the source data has no dimension, and listing them as `underground` would send bodies looking
+for quartz in the overworld. They get entries with the dimension when nether gathering is built.
 `GatherSources.Block` (`GatherSources.java`) gains the `deposit` kind next to `kind` and `search`.
 
 ### 3.2 What a deposit stores
