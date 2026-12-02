@@ -102,6 +102,17 @@ public final class Simulation {
         return addBody(id, feet, Map.of());
     }
 
+    /**
+     * Adds a body whose feet are at the exact point (x, y, z), anywhere in the cell they are in, with an empty 36-slot
+     * inventory. The cell must be standable and free as for {@link #addBody(String, Cell)}; the point itself is not
+     * checked against the neighbouring blocks, so a body leaning on a wall is the test's to place.
+     */
+    public SimBody addBody(String id, double x, double y, double z) {
+        SimBody body = addBody(id, new Cell((int) Math.floor(x), (int) Math.floor(y), (int) Math.floor(z)));
+        body.setPose(x, y, z);
+        return body;
+    }
+
     /** The feet cell must be standable and free; ids are unique among bodies and people. */
     public SimBody addBody(String id, Cell feet, Map<String, Integer> items) {
         requireNewId(id);

@@ -264,8 +264,16 @@ public final class SimBody implements Body {
 
     /** Repositions a fixture body, cancelling any action and clearing its velocity. */
     public void setFeet(Cell c) {
+        setPose(c.x() + .5, c.y(), c.z() + .5);
+    }
+
+    /**
+     * Repositions a fixture body at an exact point, cancelling any action and clearing its velocity. Reach and sight
+     * read the eye from this point, so a body can stand where a live one does, not only at a cell's middle.
+     */
+    public void setPose(double x, double y, double z) {
         cancel();
-        travel.physics().place(c.x() + .5, c.y(), c.z() + .5);
+        travel.physics().place(x, y, z);
     }
 
     void hold(String item) { held = item; }
