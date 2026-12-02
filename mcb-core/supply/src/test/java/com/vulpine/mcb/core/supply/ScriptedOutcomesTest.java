@@ -188,6 +188,24 @@ class ScriptedOutcomesTest {
         assertEquals(map(PLANKS, 24), rig.ledger.shortfall(), "a genuine shortfall is still told");
     }
 
+    /** A doubted chest reads as unopened until looked into again; once read and found lacking, the shortfall is real. */
+    @Test
+    void aDoubtedChestThatIsReadAgainAndLacksTheItemsStillReportsTheShortfall() {
+        rig.known(NEAR, COBBLE, 100);
+        rig.ledger.doubt(NEAR);
+        assertTrue(rig.ledger.container(NEAR).orElseThrow().contents().isEmpty(), "the job sees it as unopened");
+        List<Object> told = new ArrayList<>();
+        rig.ledger.onShortfall(told::add);
+        Fetch f = fetch(PLANKS, 64);
+
+        assertEquals(Status.DONE, clock.run(f));
+
+        assertTrue(f.unreachable().isEmpty());
+        assertEquals(map(PLANKS, 64), rig.ledger.shortfall(), "read again, it lacks the planks: really short");
+        assertEquals(1, told.size());
+        assertTrue(rig.ledger.container(NEAR).orElseThrow().known(), "the look ended the doubt");
+    }
+
     @Test
     void peekFailureSkipsTheUnknownChest() {
         rig.unknown(NEAR);
