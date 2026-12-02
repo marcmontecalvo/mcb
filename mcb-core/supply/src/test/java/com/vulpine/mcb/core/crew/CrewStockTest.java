@@ -313,6 +313,67 @@ class CrewStockTest {
     }
 
     @Test
+    void aReservationMovesToTheSurvivingHalfWhenTheHalfItWasKeptUnderIsBroken() {
+        stock.observe(R, map(LOG, 4), 2, "bob");
+        stock.reserve("cid", R, map(LOG, 3), 6);
+        assertEquals(List.of(L), stock.reservations(6).stream().map(Reservation::cell).toList());
+        breakHalf(world, L, R);
+        assertEquals(List.of(new Reservation("cid", R, LOG, 3, 6 + CrewStock.RESERVE_TTL)), stock.reservations(7));
+        assertEquals(3, stock.reservedAt(R, LOG, "ann", 7));
+        assertEquals(0, stock.reservedAt(L, LOG, "ann", 7), "nothing stands at the broken half");
+    }
+
+    @Test
+    void aReservationStaysWhenTheHalfItIsKeptUnderSurvives() {
+        stock.observe(L, map(LOG, 4), 2, "bob");
+        stock.reserve("cid", R, map(LOG, 3), 6);
+        breakHalf(world, R, L);
+        assertEquals(List.of(new Reservation("cid", L, LOG, 3, 6 + CrewStock.RESERVE_TTL)), stock.reservations(7));
+        assertEquals(3, stock.reservedAt(L, LOG, "ann", 7));
+    }
+
+    @Test
+    void aReservationIsDroppedWhenBothHalvesAreBroken() {
+        stock.observe(L, map(LOG, 4), 2, "bob");
+        stock.reserve("cid", L, map(LOG, 3), 6);
+        world.set(L, "minecraft:air").set(R, "minecraft:air");
+        assertTrue(stock.reservations(7).isEmpty());
+        assertEquals(0, stock.reserved(LOG, "cid"::equals, 7));
+    }
+
+    @Test
+    void aReservationIsDroppedWhenASingleContainerIsBroken() {
+        stock.observe(A, map(LOG, 4), 2, "bob");
+        stock.reserve("cid", A, map(LOG, 3), 6);
+        world.set(A, "minecraft:air");
+        assertEquals(List.of(), stock.reservations(7));
+        stock.observe(B, map(LOG, 4), 2, "bob");
+        stock.reserve("cid", B, map(LOG, 3), 6);
+        world.set(B, "minecraft:air");
+        stock.containers();
+        assertEquals(0, stock.reserved(LOG, "cid"::equals, 7));
+    }
+
+    @Test
+    void aReservationAtAnUnloadedBrokenHalfIsKeptAsIs() {
+        stock.observe(L, map(LOG, 4), 2, "bob");
+        stock.reserve("cid", L, map(LOG, 3), 6);
+        world.unload(R);
+        assertEquals(3, stock.reserved(LOG, "cid"::equals, 7));
+        assertEquals(1, stock.reservations(7).size());
+    }
+
+    @Test
+    void forgettingAContainerDropsWhatWasReservedAtIt() {
+        stock.observe(R, map(LOG, 4), 2, "bob");
+        stock.reserve("cid", R, map(LOG, 3), 6);
+        stock.observe(A, map(LOG, 4), 2, "bob");
+        stock.reserve("cid", A, map(LOG, 1), 6);
+        stock.forget(R);
+        assertEquals(List.of(new Reservation("cid", A, LOG, 1, 6 + CrewStock.RESERVE_TTL)), stock.reservations(7));
+    }
+
+    @Test
     void anEmptyDoubleLeavesItsSurvivingHalfKnownEmpty() {
         stock.observe(L, map(), 3, "ann");
         breakHalf(world, L, R);
