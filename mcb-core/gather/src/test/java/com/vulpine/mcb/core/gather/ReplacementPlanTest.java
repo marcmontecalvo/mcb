@@ -130,6 +130,83 @@ class ReplacementPlanTest {
         assertTrue(end.get(DIAMOND) >= 6, plan.toString());
     }
 
+    // Held material counts once: toward the want that names it, or toward a replacement.
+
+    /**
+     * What is held of the cobble is the want's, so it does not lift the bar on the worn pickaxe: the replacement's
+     * three are on top of the twenty. What is held goes into the replacement first and the new pickaxe mines it
+     * back; whatever the held cobble leaves of the three is another pickaxe's.
+     */
+    @ParameterizedTest
+    @ValueSource(ints = {0, 2, 3})
+    void cobbleTheWantClaimsDoesNotSupplyTheReplacement(int held) {
+        var have = new HashMap<>(Map.of(STONE_PICK, 1, WOODEN_PICK, 1, TABLE, 1));
+        if (held > 0) have.put(COBBLE, held);
+        var plan = plan(Map.of(COBBLE, 20), have, STONE_PICK, 1, withTable());
+        var gathers = gathers(plan, COBBLE);
+        assertEquals(1, crafted(plan, STONE_PICK), plan.toString());
+        assertEquals(23 - held, gathers.stream().mapToInt(GatherStep.Gather::itemCount).sum(), plan.toString());
+        assertEquals(3 - held, gathers.stream().filter(g -> g.hold().barred().contains(STONE_PICK))
+            .mapToInt(GatherStep.Gather::itemCount).sum(), plan.toString());
+        assertTrue(gathers.stream().allMatch(g -> g.hold().barred().contains(STONE_PICK)
+            || STONE_PICK.equals(g.hold().awaits())), "the worn pickaxe is free to dig: " + plan);
+        var walk = walk(plan, have, STONE_PICK);
+        assertEquals(0, walk.wornUses(), plan.toString());
+        assertTrue(walk.end().get(COBBLE) >= 20, plan.toString());
+    }
+
+    /** Three over the want are the replacement's, one short of that are not. */
+    @ParameterizedTest
+    @CsvSource({"23, true", "22, false"})
+    void onlyCobbleOverTheWantIsOnHandForTheReplacement(int held, boolean onHand) {
+        var wants = Map.of(COBBLE, 20);
+        var inventory = new Inventory(Map.of(COBBLE, held, STONE_PICK, 1, TABLE, 1), 30, Map.of(STONE_PICK, List.of(1)));
+        var replacements = decide(wants, inventory, Map.of(STONE_PICK, 1));
+        assertEquals(onHand ? Set.of() : Set.of(STONE_PICK), replacements.of(COBBLE).barred());
+    }
+
+    /** With the replacement's three over the want, it is crafted from them and nothing is mined for it. */
+    @Test
+    void cobbleOverTheWantMakesTheReplacementWithoutMiningAny() {
+        var have = Map.of(COBBLE, 23, STONE_PICK, 1, TABLE, 1);
+        var plan = plan(Map.of(COBBLE, 20, RAW_IRON, 5), have, STONE_PICK, 1, withTable());
+        assertEquals(List.of(), gathers(plan, COBBLE), plan.toString());
+        assertEquals(1, crafted(plan, STONE_PICK), plan.toString());
+        var walk = walk(plan, have, STONE_PICK);
+        assertEquals(0, walk.wornUses(), plan.toString());
+        assertTrue(walk.end().get(COBBLE) >= 20, plan.toString());
+    }
+
+    /** Two replacements cannot both be made of the same stock. */
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1})
+    void whatOneReplacementTakesFromStockIsNotOnHandForTheNext(int shortBy) {
+        var bare = new CostModel(GamePack.vanilla(), new Inventory(Map.of(), 30), GatherPlanner.Options.DEFAULT);
+        var have = new HashMap<String, Integer>();
+        for (String pick : List.of(IRON_PICK, STONE_PICK)) {
+            bare.chain(bare.toolPolicy.tool(pick)).mined().forEach((item, count) -> have.merge(item, count, Integer::sum));
+        }
+        have.merge(COBBLE, -shortBy, Integer::sum);
+        have.putAll(Map.of(IRON_PICK, 1, STONE_PICK, 1));
+        var inventory = new Inventory(have, 30, Map.of(IRON_PICK, List.of(1), STONE_PICK, List.of(1)));
+        var make = new LinkedHashMap<String, Integer>();
+        make.put(IRON_PICK, 1);
+        make.put(STONE_PICK, 1);
+        var replacements = decide(Map.of(), inventory, make);
+        assertEquals(shortBy == 0 ? Set.of() : Set.of(STONE_PICK), replacements.of(COBBLE).barred(), have.toString());
+    }
+
+    private static Replacements decide(Map<String, Integer> wants, Inventory inventory, Map<String, Integer> make) {
+        var model = new CostModel(GamePack.vanilla(), inventory, GatherPlanner.Options.DEFAULT,
+            HeldStock.of(wants, List.of(), inventory));
+        return Replacements.decide(model, make, wants.keySet(), Map.of());
+    }
+
+    private static List<GatherStep.Gather> gathers(GatherPlanner.Plan plan, String item) {
+        return plan.steps().stream().filter(s -> s instanceof GatherStep.Gather g && g.item().equals(item))
+            .map(GatherStep.Gather.class::cast).toList();
+    }
+
     // The tool mines its own replacement's material.
 
     @Test
