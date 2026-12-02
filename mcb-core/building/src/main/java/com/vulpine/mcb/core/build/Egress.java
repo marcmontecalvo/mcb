@@ -55,6 +55,18 @@ final class Egress {
     }
 
     /**
+     * A body with its feet in {@code feet} is shut in: no walk leads it anywhere. In the room that is "no way out of
+     * the room" ({@link #out}). Outside it every cell is outside the room, so that question is always answered yes
+     * and a body in a pit there was never shut in; it asks for a walk that leaves the ground round it instead.
+     * Independent of the phase: a pit dug while the site is prepared shuts a body in as well as a wall does.
+     */
+    boolean shut(Cell feet) {
+        if (room.contains(feet)) return !out(feet);
+        Box round = new Box(feet, feet).grow(BuildJob.SCAFFOLD_ROOM + 1);
+        return crew.reach().wayOut(feet, Set.of(), c -> !round.contains(c)) == null;
+    }
+
+    /**
      * The shortest scaffolding column (bottom up, the nearest of equals) that a body in {@code from},
      * which has no way out, can raise where it walks and leave from the top of; empty when there is none.
      */

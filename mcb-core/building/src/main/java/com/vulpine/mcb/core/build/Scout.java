@@ -247,7 +247,7 @@ final class Scout {
             this.offCentre = offCentre;
             this.tick = tick;
             this.egress = egress;
-            marooned = crew.phase() != Phase.SITE && !egress.out(feet);
+            marooned = egress.shut(feet);
         }
 
         /** Some stand it can walk to, or may be able to, reaches the task. */
