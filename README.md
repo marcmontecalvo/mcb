@@ -53,7 +53,7 @@ inventory to iron pickaxe passed 9/9 on Nov 2, and 7/9 after the latest changes
 the 84-block small house passes 4/4, and the 1,228-block large house is next.
 
 ```powershell
-# Gather from empty to an iron pickaxe on a natural seed
+# Gather from empty to an iron pickaxe on a natural seed (the mod's gather job)
 uv run --locked python scripts/run-gather.py --start X Y Z --iron --seed 42424242
 # Build from empty (M5); omit --empty to kit the materials instead
 uv run --locked python scripts/run-build.py --start X Y Z --empty --seed 31415926 [--build FILE]

@@ -109,13 +109,13 @@ PLAIN = {
     ),
     "battery:iron-xray": (
         "Big jobs",
-        "Iron pickaxe (sees ore)",
-        "Works up to an iron pickaxe and can sense buried ore nearby.",
+        "Iron pickaxe",
+        "Starts empty-handed and works up to an iron pickaxe.",
     ),
     "battery:iron-mine": (
         "Big jobs",
-        "Iron pickaxe (strip mining)",
-        "The same job, but it can't see ore, so it strip-mines to find it.",
+        "Iron pickaxe (short sight)",
+        "The same job seeing only 8 blocks around, so it has to go looking for ore.",
     ),
     "battery:iron-raw": (
         "Big jobs",

@@ -106,7 +106,13 @@ refresh; a live body needs a new spawn to adopt a different awareness profile.
 It is separate from Minecraft server view distance. The current bridge has no
 operator setting in these dataclasses that changes the server's view distance.
 
-### GatherOptions — `run.gather`
+### Gather job — `run.vision_radius`, `run.spare_pickaxes`, `run.carry_logs`
+
+`run-gather.py` sends these as the payload of the mod's `gather` job, with the job's
+own bounds: `vision_radius` 32 (1–64), `spare_pickaxes` 3 (0–64), `carry_logs` 16
+(0–2304, 0 = no logs kit).
+
+### GatherOptions — `run.gather` (build runner only, until the build unit moves)
 
 | Field | Default / accepted values | Consumer |
 | --- | --- | --- |
@@ -129,9 +135,7 @@ native body bridge fields.
 
 Gather and build launch scripts use `run_config_cli.parse_run`. Shared flags are
 `--run-config PATH`, `--preset NAME`, and `--print-config`. Gather flags are
-`--start X Y Z`, `--iron`, `--seed`, `--tool-choice`,
-`--ore-collect`, `--no-ore-vision`, `--vision-radius`, `--search-radius`,
-`--strip-leg`, `--strip-turn`, `--strip-max-legs`, `--spare-pickaxes`,
+`--start X Y Z`, `--iron`, `--seed`, `--vision-radius`, `--spare-pickaxes`,
 `--carry-logs`, and `--raw-iron`. Build flags are `--start`, `--resume`,
 `--build`, `--dx`, `--dz`, `--rotation`, `--margin`, `--inspect`, `--preview`,
 `--preview-offset`, `--empty`, `--supply`, `--coal`, `--stage`,

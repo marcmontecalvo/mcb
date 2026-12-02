@@ -26,7 +26,7 @@ from live_common import (
     results_folder,
 )
 
-from mclab import jobs_client
+from mclab import job_driver, jobs_client
 from mclab.collision_geometry import standable
 from mclab.companion_body import (
     companion_world,
@@ -36,6 +36,7 @@ from mclab.companion_body import (
 )
 from mclab.companion_progress import write_progress
 from mclab.companion_session import load_awareness
+from mclab.job_driver import held, judge, settle
 from mclab.memory_policy import MemoryPolicy
 from mclab.multi_build import Bot
 from mclab.multi_build_session import close_extras, join_session, spawn_extras
@@ -129,35 +130,8 @@ def payload(name, chest, vision=None):
     return out
 
 
-def ticks_taken(events, first, last):
-    """Server ticks from job_started to job_ended, else between two snapshots."""
-    ticks = {e["type"]: e["data"].get("job_tick") for e in events}
-    if ticks.get("job_started") is not None and ticks.get("job_ended") is not None:
-        return ticks["job_ended"] - ticks["job_started"]
-    if first and last:
-        return last["tick"] - first["tick"]
-    return None
-
-
-def held(inventories, item):
-    bare = item.removeprefix(M)
-    return sum(inv.get(bare, 0) + inv.get(M + bare, 0) for inv in inventories)
-
-
 def shares(inventories, item):
     return [held([inv], item) for inv in inventories]
-
-
-def judge(want, snapshot, inventories):
-    """DONE and every wanted count really held across ``inventories``."""
-    counts = [f"{item} {held(inventories, item)}/{n}" for item, n in want.items()]
-    enough = all(held(inventories, item) >= n for item, n in want.items())
-    state = snapshot.get("state") or {}
-    status = snapshot.get("status")
-    detail = f"{status} stop={state.get('stop')} " + " ".join(counts)
-    if state.get("missing"):
-        detail += f" missing={state['missing']}"
-    return status == "DONE" and enough, detail
 
 
 def dropped_near(nearby, item):
@@ -256,14 +230,6 @@ def blind_start(cells, start):
 # -- live driver ----------------------------------------------------------------
 
 
-def settle(bridge):
-    """Wait out the kit's home move: a teleport, and the server refuses jobs and ops
-    (body_not_ready) until the body has settled. The state turns a tick later.
-    (``state`` is the lab's: ``running`` throughout.)"""
-    bridge.ticks(2)
-    bridge.wait(lambda s: s["body_state"] == "ready", timeout=10)
-
-
 def lay(bridge, start, place):
     """Place ``place`` round ``start``; return the kit entries that undo it."""
     cells = [[start[i] + p["offset"][i] for i in range(3)] for p in place]
@@ -279,50 +245,26 @@ def lay(bridge, start, place):
     ]
 
 
-def watch(bridges, job_id, folder, name, timeout):
-    """Snapshots (first, last) of the job until it ends or ``timeout`` passes."""
-    deadline = time.monotonic() + timeout
-    first = None
-    while True:
-        for b in bridges:
-            b.state()  # keeps the bodies' streams read; never /policy
-        snap = jobs_client.job_snapshot(bridges[0], job_id)
-        first = first or snap
-        state = snap.get("state") or {}
+def run_job(bot_bridges, name, job_id, body_ids, folder, timeout, chest=None, **kw):
+    """The case's gather job, watched to its end: (snapshot, events, ticks)."""
+
+    def tell(state):
         write_progress(
             folder,
             job="gather-job",
             stage=f"{name}: {state.get('phase')}",
             detail=f"have={state.get('have')} short={state.get('short')}",
         )
-        if snap["status"] != "RUNNING":
-            return first, snap
-        if time.monotonic() >= deadline:
-            try:
-                jobs_client.cancel_job(bridges[0], job_id, "time_limit")
-            except jobs_client.JobError:
-                pass  # it ended between the snapshot and the cancel
-            snap = jobs_client.job_snapshot(bridges[0], job_id)
-            return first, {**snap, "timed_out": True}
-        time.sleep(0.25)
 
-
-def run_job(bot_bridges, name, job_id, body_ids, folder, timeout, chest=None, **kw):
-    """Start one gather job and watch it; never leave it running."""
-    bridge = bot_bridges[0]
-    jobs_client.start_job(
-        bridge, job_id, "gather", body_ids, **payload(name, chest, **kw)
+    return job_driver.run_job(
+        bot_bridges,
+        job_id,
+        "gather",
+        body_ids,
+        payload(name, chest, **kw),
+        timeout=timeout,
+        tell=tell,
     )
-    try:
-        first, last = watch(bot_bridges, job_id, folder, name, timeout)
-    except BaseException:
-        try:
-            jobs_client.cancel_job(bridge, job_id, "driver_cancelled")
-        except jobs_client.JobError:
-            pass
-        raise
-    events = jobs_client.job_events(bridge, job_id)
-    return last, events, ticks_taken(events, first, last)
 
 
 def run_case(name, bridge, body, memory, folder, args, started):
