@@ -90,7 +90,7 @@ public final class BodyHub implements AutoCloseable {
         jobHub.register(ScriptJob.KIND, ScriptJob::create);
         // A job reads its crew's stock, which ServerJobs knows once it has the job's bodies (it is built below).
         CrewStocks stocks = this::crewStock;
-        jobHub.register(com.vulpine.mcb.core.build.BuildJob.KIND, new BuildJobs(() -> KnowledgeDump.blockTable(server), stocks));
+        jobHub.register(com.vulpine.mcb.core.build.BuildJob.KIND, new BuildJobs(() -> KnowledgeDump.blockTable(server), LiveShapes.INSTANCE, stocks));
         // Walks is built first: the gather job reads its block table for reach checks.
         jobHub.register(GatherJob.KIND, GatherJob.factory(GamePack.vanilla(),
                 world -> new ReachWorld(world, LiveShapes.INSTANCE, walks.table()), stocks));

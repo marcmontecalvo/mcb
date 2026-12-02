@@ -159,6 +159,23 @@ def job_events(bridge: Bridge, job_id: str) -> list[dict]:
     ]
 
 
+def gather_plan(
+    bridge: Bridge,
+    want: dict[str, int],
+    inventory: dict[str, int] | None = None,
+    *,
+    timeout: float = OP_TIMEOUT_S,
+) -> dict:
+    """What the gather planner would do to hold ``want`` starting from ``inventory``:
+    ``{tasks, missing, cost, surplus}``. Read-only. A task or missing entry is a dict
+    with its ``type`` and snake_case fields; a null field is absent from it."""
+    fields: dict = {"want": want}
+    if inventory is not None:
+        fields["inventory"] = inventory
+    data = _call(bridge, "gather_plan", timeout, **fields)[0]
+    return {key: data[key] for key in ("tasks", "missing", "cost", "surplus")}
+
+
 def region_dump(
     bridge: Bridge,
     box: list[list[int]],

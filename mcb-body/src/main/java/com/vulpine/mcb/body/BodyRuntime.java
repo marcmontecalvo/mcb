@@ -123,7 +123,7 @@ public final class BodyRuntime implements AutoCloseable {
 
     /** Ops a body in a job still takes from the bridge: they read, keep it alive, or stop it (cancel always works). */
     static final Set<String> JOB_SAFE_OPS = Set.of("heartbeat", "cancel_route", "release", "despawn", "trace",
-            "dump_knowledge", "region_dump");
+            "dump_knowledge", "region_dump", "gather_plan");
     /** Job-issued ops by their sequence: negative, so they never meet a client's (which are positive). */
     private final Map<Long, com.vulpine.mcb.core.body.ActionHandle> jobOps = new HashMap<>();
     private long jobSequence;
@@ -844,6 +844,7 @@ public final class BodyRuntime implements AutoCloseable {
             // Without a body only liveness and an idempotent despawn are meaningful.
             if (inbound.admin() && op.equals("dump_knowledge")) { dumpKnowledge(request, sequence); return; }
             if (inbound.admin() && op.equals("region_dump")) { regionDump(request, sequence); return; }
+            if (inbound.admin() && op.equals("gather_plan")) { gatherPlan(request, sequence); return; }
             if (inbound.admin() && (op.equals("heartbeat") || op.equals("despawn"))) {
                 emit("received", "fabric_start", Map.of("op", op, "request_sequence", sequence));
                 if (op.equals("despawn")) emit("despawned", "fabric_start", Map.of("request_sequence", sequence));
@@ -999,6 +1000,7 @@ public final class BodyRuntime implements AutoCloseable {
             }
             case "dump_knowledge" -> dumpKnowledge(request, sequence);
             case "region_dump" -> regionDump(request, sequence);
+            case "gather_plan" -> gatherPlan(request, sequence);
             case "craft" -> bodyAction("craft", sequence, player -> BodyActions.craft(server, player, request));
             case "furnace" -> bodyAction("furnace", sequence, player -> BodyActions.furnace(server, player, request));
             case "equip" -> bodyAction("equip", sequence, player -> BodyActions.equip(player, request));
@@ -1079,6 +1081,11 @@ public final class BodyRuntime implements AutoCloseable {
             emit("knowledge_failed", "fabric_start", Map.of("request_sequence", sequence, "reason",
                     String.valueOf(error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage())));
         }
+    }
+
+    /** The gather planner's answer ({@link GatherPlanOp}); needs no body. */
+    private void gatherPlan(JsonObject request, long sequence) {
+        GatherPlanOp.run(request, sequence, (type, data) -> emit(type, "fabric_start", data));
     }
 
     /** A box's blocks and containers in stage-file shape ({@link RegionDump}); needs no body. */

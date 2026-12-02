@@ -2,6 +2,10 @@
 
 Verified = static AST import scan (top-level and lazy imports). Categories are judgement from docstring + importers; those marked (inferred) in the notes are less certain. Dynamic imports/`python -m` are not seen by the scan.
 
+Gather, Dec 2, 2026 (the line counts and importer counts below are the older scan's): the `gather_*` modules and
+`knowledge.py` are still all imported, by the build path (`companion_jobs.build_job`, `run-build.py`), the companion's
+container memory and `item_stack` users; see [gather_port_spec.md](gather_port_spec.md) section 8.
+
 ## 1. src/mclab files
 
 | path | lines | role (module docstring line 1) | category | importers src/scripts/tests |
@@ -242,7 +246,7 @@ Top PORT/MIXED files by size:
 | resolve-dependencies.py | 102 | Explicit maintainer operation; normal setup consumes the committed lock. | KEEP |
 | run-battery.py | 382 | Run the live regression checks one at a time and write one verdict per check. | KEEP |
 | run-build.py | 1064 | Live build run (companion track: M2 with materials given, M5 with --empty). | drives build_plan, collision_geometry, companion_body, companion_jobs, gather_options, gather_plan ... |
-| run-gather.py | 164 | Live gather run (companion track, M4 on the real body). Written, not yet run. | drives companion_body, companion_jobs, gather_options, gather_plan, gather_runner |
+| run-gather.py | 153 | Live gather run: the mod's `gather` job per target (Dec 2, 2026; `mclab/job_driver.py`, 90 lines). | drives companion_body (session), companion_jobs (knowledge pack), job_driver, live_common; no gather_* module |
 | summarize-natural-comparison.py | 24 | Aggregate frozen natural-run summaries without discarding failed attempts. | KEEP |
 | summarize-navigation-performance.py | 33 | Summarize a completed hill cohort, retaining its source and result provenance. | KEEP |
 
@@ -355,7 +359,7 @@ scripts/run-build.py
 - per-tick steering itself is the mod op `follow_route` (listed in bridge.py and native_driver.py:622) i.e. already Java-side (inferred: not read in Java). Python's tick loop = drive_native polling + replanning + terrain_steps execution.
 
 scripts/run-gather.py
-- scripts/run-gather.py:main -> :run -> gather_runner.py:run_gather -> same CompanionBody -> goto_stance/walk_to -> control_loop.drive -> native_driver.drive_native (gather_dig / gather_strip / gather_storage are helpers called from run_gather)
+- scripts/run-gather.py:main -> :run -> job_driver.run_job -> jobs_client.start_job (`gather`) -> Java `GatherJob` (since Dec 2, 2026; the Python gather runner is left to the build path below)
 
 Companion MCP tools (goto / follow / build / gather)
 - src/mclab/mcb_mcp.py (JSON-RPC stdio; tool call) -> companion_api.py:ApiClient (loopback HTTP) -> companion_host.py:_dispatch (validated by companion_intents) -> Fleet/Member (companion_fleet.py) job queue (inferred for queue) -> companion_session.py:Session.run -> Session.goto | follow | gather | build

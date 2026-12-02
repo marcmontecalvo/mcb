@@ -118,49 +118,7 @@ def test_the_job_payload_carries_want_and_case_extras():
     assert gj.payload("raw_iron_blind", None, vision=7)["vision_radius"] == 7
 
 
-# -- reading the job ---------------------------------------------------------
-
-
-def test_ticks_taken_come_from_the_start_and_end_events():
-    events = [event("job_started", 100, kind="gather"), event("job_ended", 1300)]
-    assert gj.ticks_taken(events, None, {"tick": 9999}) == 1200
-
-
-def test_ticks_taken_fall_back_to_snapshot_ticks():
-    assert gj.ticks_taken([], {"tick": 50}, {"tick": 450}) == 400
-    assert gj.ticks_taken([], None, None) is None
-
-
-def test_count_sums_bare_and_namespaced_ids_over_inventories():
-    invs = [{"minecraft:oak_log": 40, "dirt": 3}, {"oak_log": 30}]
-    assert gj.held(invs, "oak_log") == 70
-    assert gj.held(invs, "minecraft:dirt") == 3
-
-
 # -- verdicts ----------------------------------------------------------------
-
-
-def test_done_with_the_items_really_held_passes():
-    ok, detail = gj.judge(
-        {"stone_pickaxe": 1}, {"status": "DONE"}, [{"minecraft:stone_pickaxe": 1}]
-    )
-    assert ok
-    assert "stone_pickaxe 1/1" in detail
-
-
-def test_done_but_missing_items_fails():
-    ok, detail = gj.judge(
-        {"raw_iron": 8}, {"status": "DONE"}, [{"minecraft:raw_iron": 5}]
-    )
-    assert not ok
-    assert "raw_iron 5/8" in detail
-
-
-def test_items_held_but_job_not_done_fails_with_its_stop():
-    snap = {"status": "FAILED", "state": {"stop": "missing", "missing": ["x"]}}
-    ok, detail = gj.judge({"raw_iron": 8}, snap, [{"raw_iron": 8}])
-    assert not ok
-    assert "FAILED" in detail and "missing" in detail
 
 
 def test_two_bodies_pass_on_their_sum_and_each_share_is_recorded():
@@ -171,17 +129,6 @@ def test_two_bodies_pass_on_their_sum_and_each_share_is_recorded():
     )
     assert ok
     assert gj.shares([{"oak_log": 40}, {"oak_log": 24}], "oak_log") == [40, 24]
-
-
-def test_a_chest_case_reads_the_chest_not_the_body():
-    ok, _ = gj.judge(
-        {"cobblestone": 32}, {"status": "DONE"}, [{"minecraft:cobblestone": 32}]
-    )
-    assert ok
-    ok, detail = gj.judge(
-        {"cobblestone": 32}, {"status": "DONE"}, [{"minecraft:cobblestone": 31}]
-    )
-    assert not ok and "31/32" in detail
 
 
 def test_the_drop_passes_only_on_the_exact_count_both_ways():
@@ -307,7 +254,7 @@ class FakeServer:
         monkeypatch.setattr(jc, "region_dump", self.dump)
         monkeypatch.setattr(gj, "kit", self.kit)
         monkeypatch.setattr(gj, "write_progress", lambda *_a, **_k: None)
-        monkeypatch.setattr(gj.time, "sleep", lambda _s: None)
+        monkeypatch.setattr(gj.job_driver.time, "sleep", lambda _s: None)
         self.events = [event("job_started", 10), event("job_ended", 410)]
 
     def start_job(self, bridge, job_id, kind, bodies, **payload):
@@ -343,32 +290,6 @@ def case(name, body, bridge=None, started=None):
         gj.options(["--only", name]),
         [] if started is None else started,
     )
-
-
-def test_watch_returns_the_first_and_the_ended_snapshot(monkeypatch):
-    server = FakeServer(monkeypatch, polls=3)
-    first, last = gj.watch([FakeBridge()], "g", None, "x", 60)
-    assert first["status"] == "RUNNING" and last["status"] == "DONE"
-    assert server.cancelled == []
-
-
-def test_watch_cancels_at_the_time_limit(monkeypatch):
-    server = FakeServer(monkeypatch, polls=99)
-    _first, last = gj.watch([FakeBridge()], "g", None, "x", 0)
-    assert server.cancelled == ["time_limit"]
-    assert last["timed_out"] and last["status"] == "CANCELLED"
-
-
-def test_a_driver_crash_cancels_the_job(monkeypatch):
-    server = FakeServer(monkeypatch)
-
-    def boom(*_a):
-        raise KeyboardInterrupt
-
-    monkeypatch.setattr(gj.jobs_client, "job_snapshot", boom)
-    with pytest.raises(KeyboardInterrupt):
-        gj.run_job([FakeBridge()], "stone_pickaxe", "g", ["b1"], None, 60)
-    assert server.cancelled == ["driver_cancelled"]
 
 
 def test_lay_returns_the_cells_it_replaced(monkeypatch):

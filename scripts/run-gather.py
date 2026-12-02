@@ -1,41 +1,46 @@
-# ruff: noqa: E501
-"""Live gather run (companion track, M4 on the real body). Written, not yet run.
+"""Live gather run: the mod's gather job on the real body.
 
 Usage (lab server up, idle lab; start = a feet cell next to trees and stone):
-    uv run --locked python scripts/run-gather.py --start X Y Z [--iron]
+    uv run --locked python scripts/run-gather.py --start X Y Z [--iron | --raw-iron N]
+        [--seed N] [--vision-radius R] [--spare-pickaxes N] [--carry-logs N]
 
-Kits an empty inventory, then targets a stone pickaxe and (with --iron) an iron pickaxe,
-through companion_body.CompanionBody + gather_runner.run_gather. Results folder: results/companion/<stamp>/.
+Kits an empty inventory, then runs one ``gather`` job per target: a stone pickaxe,
+then an iron pickaxe (--iron) or N raw iron (--raw-iron). A target passes when its
+job ended DONE and the bot really holds the items. Results folder:
+results/companion/<stamp>/, with gather-<target>.json per target (the final job
+snapshot, the job's events, the inventory).
 """
 
 import argparse
-import json
 import sys
+from functools import partial
 
 from live_common import digest_on_exit, finish, kit, record_crash, results_folder
 
+from mclab import job_driver
 from mclab.companion_body import (
     companion_world,
     end_session,
     open_bridge,
     start_session,
 )
-from mclab.companion_jobs import load_vanilla_pack
 from mclab.companion_progress import write_progress
-from mclab.gather_options import GatherOptions
-from mclab.gather_plan import plan, summarize
-from mclab.gather_runner import GatherState, run_gather
+from mclab.paths import write_json
 from mclab.recorder import exclusive_arena
 from mclab.run_config import policies
 from mclab.run_config_cli import invocation, parse_run
 from mclab.run_launch import launch_record, record_outcome
 from mclab.run_launch import record_effective_run as record_run
 
-M = "minecraft:"
+# a target's job is cancelled after this long
+TIMEOUTS_S = {"stone_pickaxe": 300, "iron_pickaxe": 900, "raw_iron": 900}
+# run settings the gather job takes as they are
+JOB_SETTINGS = ("vision_radius", "spare_pickaxes", "carry_logs")
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser()
+def options(argv=None):
+    """(args, resolved run config) of a command line (``None``: this process's)."""
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--start", nargs=3, type=int, required=True)
     parser.add_argument(
         "--iron", action="store_true", help="then target an iron pickaxe"
@@ -45,103 +50,83 @@ def main() -> int:
         type=int,
         help="run in a fresh copy of this natural seed's world (the lab world is flat)",
     )
-    parser.add_argument(
-        "--tool-choice",
-        choices=("lowest_sufficient", "best"),
-        default="lowest_sufficient",
-    )
-    parser.add_argument(
-        "--ore-collect", choices=("greedy", "specific"), default="greedy"
-    )
-    parser.add_argument("--no-ore-vision", action="store_true", help="old ore reach")
-    parser.add_argument("--vision-radius", type=int, default=32, help="max 64")
-    parser.add_argument("--search-radius", type=int, help="default: all sensed")
-    parser.add_argument(
-        "--strip-leg", type=int, default=64, help="blocks per strip leg"
-    )
-    parser.add_argument(
-        "--strip-turn", type=int, default=16, help="blocks per connector"
-    )
-    parser.add_argument("--strip-max-legs", type=int, default=8, help="0: unlimited")
-    parser.add_argument("--spare-pickaxes", type=int, default=3, help="carried below")
-    parser.add_argument("--carry-logs", type=int, default=16, help="0: no kit")
+    parser.add_argument("--vision-radius", type=int, help="blocks seen around, max 64")
+    parser.add_argument("--spare-pickaxes", type=int, help="carried below ground")
+    parser.add_argument("--carry-logs", type=int, help="0: no kit")
     parser.add_argument(
         "--raw-iron", type=int, metavar="N", help="mine N raw iron, no smelting"
     )
-    args, config = parse_run(parser, "gather")
-    with digest_on_exit(), launch_record(config):
-        result = run(args, config)
-        record_outcome(result)
-        return result
+    return parse_run(parser, "gather", argv)
+
+
+def targets(args) -> list[tuple[str, int]]:
+    """(item, count) per job, in order."""
+    out = [("stone_pickaxe", 1)]
+    if args.raw_iron:
+        out.append(("raw_iron", args.raw_iron))
+    elif args.iron:
+        out.append(("iron_pickaxe", 1))
+    return out
+
+
+def gather(bridge, body, folder, args, number, item, count) -> dict:
+    """Run one target's job; keep its evidence and return its summary row."""
+    label = item.replace("_", " ")
+    want = {"minecraft:" + item: count}
+    payload = {"want": want, **{name: getattr(args, name) for name in JOB_SETTINGS}}
+    total = len(targets(args))
+    show = partial(write_progress, folder, job="gather", done=number, total=total)
+
+    def tell(state):
+        show(
+            stage=f"{label}: {state.get('phase')}",
+            detail=f"have={state.get('have')} short={state.get('short')}",
+        )
+
+    show(stage=label)
+    snapshot, events, ticks = job_driver.run_job(
+        [bridge],
+        f"{bridge.episode_id}-{item}",
+        "gather",
+        [bridge.body_id],
+        payload,
+        timeout=TIMEOUTS_S[item],
+        tell=tell,
+    )
+    body.observe()
+    inventory = body.inventory()
+    write_json(
+        folder / f"gather-{label.replace(' ', '-')}.json",
+        {
+            "snapshot": snapshot,
+            "events": events,
+            "ticks": ticks,
+            "inventory": inventory,
+        },
+    )
+    passed, detail = job_driver.judge(want, snapshot, [inventory])
+    return {"case": label, "pass": passed, "detail": f"{detail} ticks={ticks}"}
 
 
 def run(args, config):
-    opts = GatherOptions(**config["run"]["gather"])
     folder = results_folder()
     folder.mkdir(parents=True, exist_ok=True)
     record_run(folder, config, invocation=invocation())
     write_progress(folder, job="gather", stage="starting")
-    knowledge = load_vanilla_pack()
     rows: list[dict] = []
-    state = GatherState()
+    wanted = targets(args)
     with exclusive_arena(), companion_world(args.seed):
         bridge = open_bridge(folder)
         memory = None
         try:
-            body, memory = start_session(
-                bridge,
-                folder,
-                args.start,
-                **policies(config),
-            )
+            body, memory = start_session(bridge, folder, args.start, **policies(config))
             kit(bridge, inventory=[])
-            body.observe()
-            targets = [(M + "stone_pickaxe", "stone pickaxe")]
-            if args.raw_iron:
-                targets.append((M + "raw_iron", "raw iron"))
-            elif args.iron:
-                targets.append((M + "iron_pickaxe", "iron pickaxe"))
-            for i, (item, label) in enumerate(targets):
-                write_progress(
-                    folder, job="gather", stage=label, done=i, total=len(targets)
-                )
-                wanted = {item: args.raw_iron if item == M + "raw_iron" else 1}
-                first = plan(
-                    wanted,
-                    body.inventory(),
-                    knowledge,
-                    state.stations,
-                    starter_tools=True,
-                    kit=opts,
-                )
-                print(summarize(first))
-                report = run_gather(
-                    first, body, knowledge, wanted, state=state, opts=opts
-                )
-                body.observe()
-                (folder / f"gather-{label.replace(' ', '-')}.json").write_text(
-                    json.dumps(
-                        {
-                            "stop": report.stop,
-                            "done": report.done,
-                            "failures": report.failures,
-                            "replans": report.replans,
-                            "ate": report.ate,
-                            "stations": {k: list(v) for k, v in state.stations.items()},
-                            "ops": body.log,
-                            "policies": body.policies,
-                        },
-                        indent=1,
-                    ),
-                    encoding="utf-8",
-                )
-                rows.append(
-                    {
-                        "case": label,
-                        "pass": body.inventory().get(item, 0) >= wanted[item],
-                        "detail": f"stop={report.stop} tasks={len(report.done)} failures={report.failures[:3]}",
-                    }
-                )
+            job_driver.settle(bridge)
+            # idle_gaps judges standstills between these two records
+            bridge.record("job_started", {"job": "gather"})
+            for number, (item, count) in enumerate(wanted):
+                rows.append(gather(bridge, body, folder, args, number, item, count))
+            bridge.record("job_finished", {"job": "gather"})
         except Exception as error:  # noqa: BLE001 - recorded, run ends as failed
             record_crash(folder, rows, error)
         finally:
@@ -150,7 +135,18 @@ def run(args, config):
                     end_session(bridge, memory)
             finally:
                 bridge.close()
+    write_progress(
+        folder, job="gather", stage="done", done=len(wanted), total=len(wanted)
+    )
     return finish(folder, rows, "run-gather")
+
+
+def main() -> int:
+    args, config = options()
+    with digest_on_exit(), launch_record(config):
+        result = run(args, config)
+        record_outcome(result)
+        return result
 
 
 if __name__ == "__main__":

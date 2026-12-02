@@ -83,14 +83,12 @@ CHECKS: dict[str, tuple[list[str], int]] = {
     "animals": (["scripts/check-animals.py"], 600),
     "natural-ops": (["scripts/check-natural-ops.py"], 300),
     "site-fill": (["scripts/check-site-fill.py"], 600),
-    # Same seed and start: ore vision (sensed buried ore) against strip mining blind.
-    "iron-xray": (IRON, 900),
-    "iron-mine": ([*IRON, "--no-ore-vision"], 900),
+    # Same seed and start: the full vision radius against a short one, which has to
+    # go looking for ore. The limit is the two jobs' own plus five minutes.
+    "iron-xray": (IRON, 1500),
+    "iron-mine": ([*IRON, "--vision-radius", "8"], 1500),
     # Mining only: stone pickaxes, no smelting or iron tools.
-    "iron-raw": (
-        [a for a in IRON if a != "--iron"] + ["--raw-iron", "3", "--no-ore-vision"],
-        900,
-    ),
+    "iron-raw": ([a for a in IRON if a != "--iron"] + ["--raw-iron", "3"], 1500),
     "small-house": (
         [
             "scripts/run-build.py",

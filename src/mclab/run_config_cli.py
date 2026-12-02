@@ -8,18 +8,6 @@ from pathlib import Path
 from mclab.paths import ROOT
 from mclab.run_config import resolve_config
 
-GATHER_FLAGS = {
-    "tool_choice": "tool_choice",
-    "ore_collect": "ore_collect",
-    "vision_radius": "vision_radius",
-    "search_radius": "search_radius",
-    "strip_leg": "strip_leg",
-    "strip_turn": "strip_turn",
-    "strip_max_legs": "strip_max_legs",
-    "spare_pickaxes": "spare_pickaxes",
-    "carry_logs": "carry_logs",
-}
-
 
 def parse_run(parser, test, argv=None):
     """Return a legacy runner namespace and the JSON-compatible resolved snapshot."""
@@ -36,16 +24,12 @@ def parse_run(parser, test, argv=None):
     source = explicit.pop("run_config", None)
     preset = explicit.pop("preset", None)
     print_config = explicit.pop("print_config", False)
-    overrides = {"run": {}}
-    for name, value in explicit.items():
-        if name == "no_ore_vision":
-            overrides["run"].setdefault("gather", {})["ore_vision"] = not value
-        elif test == "gather" and name in GATHER_FLAGS:
-            if name == "strip_max_legs" and value == 0:
-                value = None  # existing CLI spelling for unlimited
-            overrides["run"].setdefault("gather", {})[GATHER_FLAGS[name]] = value
-        else:
-            overrides["run"][name] = str(value) if isinstance(value, Path) else value
+    overrides = {
+        "run": {
+            name: str(value) if isinstance(value, Path) else value
+            for name, value in explicit.items()
+        }
+    }
     try:
         base = json.loads(source.read_text(encoding="utf-8")) if source else None
         config = resolve_config(test, preset=preset, base=base, overrides=overrides)

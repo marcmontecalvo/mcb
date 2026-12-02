@@ -72,9 +72,13 @@ Measured 2026-12-02 at ff6596f9.
   cost. Facts are kept by state now.
 
 ## Left, in order
-1. Live checks are done (Dec 1, 2026, IMPLEMENTED "Java gather job"; battery `results/battery/qual-7de07758/gather`).
-   Next: switch Python callers (spec section 8) and delete Python.
-2. Bridge op `gather_plan {want, inventory}` for `run-build.py supply_contents` (spec Q8).
+1. Live checks of the job are done (Dec 1, 2026, IMPLEMENTED "Java gather job"; battery
+   `results/battery/qual-7de07758/gather`). On Dec 2 `run-gather.py` and `run-build.py --supply` moved to the mod
+   (branch `t3/gather-java-cutover`, spec section 8 "Where the cut-over stands"). Owed live, after `mclab mod-install`
+   (new op): the battery cases `iron-xray`, `iron-mine`, `iron-raw`, `check-gather-job.py`, and
+   `run-build.py --supply` with each `--coal` form.
+2. Delete the Python gather. It waits for the build unit (`companion_jobs.build_job`, `run-build.py`) and the combat
+   unit (`companion_session`/`companion_host` container memory) to stop importing it.
 3. In `route` (another agent's unit): the field, heuristic and `provablyUnreachable` are not sliced by the plan deadline.
    A boxed-in body's plan takes about 0.3 s in one tick (seen in G10, old run, not re-timed; the scenario print has no plan
    time); live that is six ticks.

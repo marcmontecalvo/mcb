@@ -283,6 +283,40 @@ def test_region_dump_failure_raises(server):
     assert raised.value.reason == "too_large"
 
 
+PLAN = {
+    "tasks": [{"type": "Gather", "block": "minecraft:oak_log", "count": 1}],
+    "missing": [],
+    "cost": 4.5,
+    "surplus": [["minecraft:oak_planks", 3]],
+}
+
+
+def test_gather_plan_sends_want_and_stock_and_returns_the_plan(server):
+    server.replies["gather_plan"] = lambda p: [("gather_plan_done", dict(PLAN))]
+    got = jobs_client.gather_plan(
+        server.bridge, {"oak_planks": 1}, {"minecraft:coal": 2}
+    )
+    assert got == PLAN
+    sent = op_posts(server, "gather_plan")[0]
+    assert sent["want"] == {"oak_planks": 1}
+    assert sent["inventory"] == {"minecraft:coal": 2}
+
+
+def test_gather_plan_without_stock_sends_none(server):
+    server.replies["gather_plan"] = lambda p: [("gather_plan_done", dict(PLAN))]
+    jobs_client.gather_plan(server.bridge, {"oak_planks": 1})
+    assert "inventory" not in op_posts(server, "gather_plan")[0]
+
+
+def test_gather_plan_refusal_raises(server):
+    server.replies["gather_plan"] = lambda p: [
+        ("gather_plan_failed", {"reason": "bad_request", "detail": "want"})
+    ]
+    with pytest.raises(JobError) as raised:
+        jobs_client.gather_plan(server.bridge, {})
+    assert raised.value.reason == "bad_request" and raised.value.detail == "want"
+
+
 OUTCOME = {
     "end": [1, 64, 2],
     "spot": [1, 64, 2],

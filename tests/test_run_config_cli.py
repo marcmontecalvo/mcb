@@ -212,11 +212,12 @@ def test_runner_records_identity_before_initialization_failure(
     )
 
     def fail():
-        raise RuntimeError("knowledge unavailable")
+        raise RuntimeError("world unavailable")
 
-    globals_["load_vanilla_pack"] = fail
+    # the first thing each runner does after recording who it is
+    globals_["load_vanilla_pack" if test == "build" else "exclusive_arena"] = fail
     monkeypatch.setattr(sys, "argv", [f"run-{test}.py", "--start", "1", "70", "3"])
-    with pytest.raises(RuntimeError, match="knowledge unavailable"):
+    with pytest.raises(RuntimeError, match="world unavailable"):
         program["main"]()
     config = json.loads((folder / "run_config.json").read_text())
     assert config["run"]["start"] == [1, 70, 3]

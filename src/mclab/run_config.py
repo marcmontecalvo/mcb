@@ -57,6 +57,11 @@ class RunSettings:
     scaffolding: int | None = None
     iron: bool = False
     raw_iron: int | None = None
+    # the mod's gather job (job kind ``gather``), with its own bounds and defaults
+    vision_radius: int = 32
+    spare_pickaxes: int = 3
+    carry_logs: int = 16
+    # the build's own gathering, until the build unit moves to the mod
     gather: GatherOptions = None  # initialized in defaults
     course: str | None = None
     show_markers: bool = False
@@ -102,6 +107,8 @@ TESTS = (
     "companion",
     *play_runs.FAMILIES,
 )
+# Settings of run-gather.py's own.
+_GATHER_JOB = ("iron", "raw_iron", "vision_radius", "spare_pickaxes", "carry_logs")
 # Families that carry memory and awareness policies.
 _POLICIES = ("gather", "build")
 _NO_POLICIES = tuple(t for t in TESTS if t not in _POLICIES)
@@ -124,6 +131,9 @@ _PATTERNS = {
 }
 _METADATA = {
     (GatherOptions, "vision_radius"): {"minimum": 1, "maximum": 64, "units": "blocks"},
+    (RunSettings, "vision_radius"): {"minimum": 1, "maximum": 64, "units": "blocks"},
+    (RunSettings, "spare_pickaxes"): {"minimum": 0, "maximum": 64},
+    (RunSettings, "carry_logs"): {"minimum": 0, "maximum": 2304},
     (RunSettings, "margin"): {"minimum": 0, "units": "blocks"},
     (Awareness, "horizontal_radius_blocks"): {
         "minimum": 1,
@@ -327,7 +337,7 @@ def resolve_config(
         "show_markers",
     )
     allowed = {
-        "gather": {"start", "seed", "iron", "raw_iron", "gather"},
+        "gather": {"start", "seed", *_GATHER_JOB},
         "build": {"start", "seed", "gather", *build_fields},
         "courses": {"course", "seed", "operation", "count", "development"},
         "battery": {"checks", "output", "timeout", "no_restart"},
@@ -369,6 +379,12 @@ def resolve_config(
         raise ValueError("Invalid build rotation")
     if run["raw_iron"] is not None and run["raw_iron"] <= 0:
         raise ValueError("raw_iron must be positive")
+    for name in ("vision_radius", "spare_pickaxes", "carry_logs"):
+        bounds = _METADATA[(RunSettings, name)]
+        if not bounds["minimum"] <= run[name] <= bounds["maximum"]:
+            raise ValueError(
+                f"run.{name} must be {bounds['minimum']} to {bounds['maximum']}"
+            )
     if run["scaffolding"] is not None and run["scaffolding"] < 0:
         raise ValueError("scaffolding must be nonnegative")
     if test == "build" and run["origin"] is not None:
@@ -562,10 +578,9 @@ def config_schema() -> dict:
     schema["properties"]["body"]["properties"]["awareness"]["properties"]["preset"][
         "enum_by_test"
     ] = {"gather": ["sections"], "build": ["sections"]}
-    for name in ("gather", "iron", "raw_iron"):
-        run[name]["supported_tests"] = (
-            ["gather", "build"] if name == "gather" else ["gather"]
-        )
+    run["gather"]["supported_tests"] = ["build"]
+    for name in _GATHER_JOB:
+        run[name]["supported_tests"] = ["gather"]
     for name in (
         "build",
         "resume",

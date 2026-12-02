@@ -86,26 +86,32 @@ def test_gather_that_stalled_has_no_reason_of_its_own(ready):  # noqa: F811
         session.run("gather", _gather(), API, _progress()[1])
 
 
-def _logs_knowledge():
-    return SimpleNamespace(
-        foods={}, item_tags={LOGS: ("minecraft:oak_log", "minecraft:spruce_log")}
-    )
-
-
 def test_a_group_is_gathered_as_the_group(ready):  # noqa: F811
     session, bridge, _ = ready(
-        _gathering(4, "done", item=LOGS, status="DONE", stop="done"),
-        knowledge=_logs_knowledge,
+        _gathering(4, "done", item=LOGS, status="DONE", stop="done")
     )
     assert session.run("gather", _gather(LOGS), API, _progress()[1])["held"] == 4
     assert _starts(bridge)[0]["want"] == {LOGS: 4}
 
 
-def test_an_unknown_group_starts_nothing(ready):  # noqa: F811
-    session, bridge, _ = ready(knowledge=_logs_knowledge)
-    with pytest.raises(cs.JobFailed, match="no group of items called no such tag"):
-        session.run("gather", _gather("#minecraft:no_such_tag"), API, _progress()[1])
-    assert _starts(bridge) == []
+def test_what_a_group_holds_is_the_jobs_to_say(ready):  # noqa: F811
+    unknown = "#minecraft:no_such_tag"
+    why = "no member of this group can be got"
+    session, bridge, _ = ready(
+        _gathering(
+            0,
+            item=unknown,
+            status="FAILED",
+            stop="missing",
+            missing=[{"item": unknown, "reason": why}],
+        )
+    )
+    with pytest.raises(cs.JobFailed) as raised:
+        session.run("gather", _gather(unknown), API, _progress()[1])
+    assert str(raised.value) == (
+        f"I have 0/4 no such tag; gathering stopped (missing: {why})"
+    )
+    assert _starts(bridge)[0]["want"] == {unknown: 4}
 
 
 @pytest.mark.parametrize("intent", ["gather", "build"])

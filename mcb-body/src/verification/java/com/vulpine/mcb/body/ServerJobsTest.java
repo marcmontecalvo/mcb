@@ -6,6 +6,8 @@ import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.job.Job;
 import com.vulpine.mcb.core.job.JobHub;
 import com.vulpine.mcb.core.job.JobStatus;
+import com.vulpine.mcb.core.reach.BlockShapes;
+import com.vulpine.mcb.core.reach.Box3;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.DropView;
@@ -41,6 +43,15 @@ public final class ServerJobsTest {
     }
 
     private static final Cell TABLE = new Cell(9, 65, 10);
+
+    /** The fake world's shapes: air is empty, all else a cube. The live registry is not up in this JVM. */
+    private static final BlockShapes CUBES = new BlockShapes() {
+        @Override public List<Box3> collision(String state) {
+            return state.equals("minecraft:air") ? List.of() : List.of(new Box3(0, 0, 0, 1, 1, 1));
+        }
+
+        @Override public List<Box3> outline(String state) { return collision(state); }
+    };
 
     private record Feed() implements WorldFeed {
         @Override public String dimension() { return "minecraft:overworld"; }
@@ -275,7 +286,7 @@ public final class ServerJobsTest {
         var hub = hub();
         var held = new ServerJobs[1];
         hub.register("build", new BuildJobs(() -> com.vulpine.mcb.core.reach.BlockTable.fromPack("{\"blocks\":{}}", "{}", "{}"),
-                (job, context) -> held[0].stock(job)));
+                CUBES, (job, context) -> held[0].stock(job)));
         var s = server(hub);
         held[0] = s;
         var template = Map.<String, Object>of("schema", 1, "size", List.of(1, 1, 1), "palette", List.of("minecraft:air"), "blocks", "AAA=");
