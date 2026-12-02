@@ -2,34 +2,44 @@
  "schema": 1,
  "sources": {
   "minecraft:oak_log": {
-   "where": "tree"
+   "where": "tree",
+   "deposit": "tree"
   },
   "minecraft:spruce_log": {
-   "where": "tree"
+   "where": "tree",
+   "deposit": "tree"
   },
   "minecraft:birch_log": {
-   "where": "tree"
+   "where": "tree",
+   "deposit": "tree"
   },
   "minecraft:jungle_log": {
-   "where": "tree"
+   "where": "tree",
+   "deposit": "tree"
   },
   "minecraft:acacia_log": {
-   "where": "tree"
+   "where": "tree",
+   "deposit": "tree"
   },
   "minecraft:dark_oak_log": {
-   "where": "tree"
+   "where": "tree",
+   "deposit": "tree"
   },
   "minecraft:cherry_log": {
-   "where": "tree"
+   "where": "tree",
+   "deposit": "tree"
   },
   "minecraft:mangrove_log": {
-   "where": "tree"
+   "where": "tree",
+   "deposit": "tree"
   },
   "minecraft:pale_oak_log": {
-   "where": "tree"
+   "where": "tree",
+   "deposit": "tree"
   },
   "minecraft:poplar_log": {
-   "where": "tree"
+   "where": "tree",
+   "deposit": "tree"
   },
   "minecraft:stone": {
    "where": "underground",
@@ -94,6 +104,7 @@
   },
   "minecraft:coal_ore": {
    "where": "underground",
+   "deposit": "vein",
    "y": [
     0,
     320
@@ -101,6 +112,7 @@
   },
   "minecraft:deepslate_coal_ore": {
    "where": "underground",
+   "deposit": "vein",
    "y": [
     -64,
     0
@@ -108,6 +120,7 @@
   },
   "minecraft:copper_ore": {
    "where": "underground",
+   "deposit": "vein",
    "y": [
     -16,
     112
@@ -115,6 +128,7 @@
   },
   "minecraft:deepslate_copper_ore": {
    "where": "underground",
+   "deposit": "vein",
    "y": [
     -64,
     0
@@ -122,6 +136,7 @@
   },
   "minecraft:iron_ore": {
    "where": "underground",
+   "deposit": "vein",
    "y": [
     -64,
     72
@@ -129,6 +144,7 @@
   },
   "minecraft:deepslate_iron_ore": {
    "where": "underground",
+   "deposit": "vein",
    "y": [
     -64,
     0
@@ -136,6 +152,7 @@
   },
   "minecraft:gold_ore": {
    "where": "underground",
+   "deposit": "vein",
    "y": [
     -64,
     32
@@ -143,6 +160,7 @@
   },
   "minecraft:deepslate_gold_ore": {
    "where": "underground",
+   "deposit": "vein",
    "y": [
     -64,
     0
@@ -150,6 +168,7 @@
   },
   "minecraft:redstone_ore": {
    "where": "underground",
+   "deposit": "vein",
    "y": [
     -64,
     15
@@ -157,6 +176,7 @@
   },
   "minecraft:deepslate_redstone_ore": {
    "where": "underground",
+   "deposit": "vein",
    "y": [
     -64,
     0
@@ -164,6 +184,7 @@
   },
   "minecraft:lapis_ore": {
    "where": "underground",
+   "deposit": "vein",
    "y": [
     -64,
     64
@@ -171,6 +192,7 @@
   },
   "minecraft:deepslate_lapis_ore": {
    "where": "underground",
+   "deposit": "vein",
    "y": [
     -64,
     0
@@ -178,6 +200,7 @@
   },
   "minecraft:diamond_ore": {
    "where": "underground",
+   "deposit": "vein",
    "y": [
     -64,
     16
@@ -185,6 +208,7 @@
   },
   "minecraft:deepslate_diamond_ore": {
    "where": "underground",
+   "deposit": "vein",
    "y": [
     -64,
     0
@@ -192,9 +216,19 @@
   },
   "minecraft:emerald_ore": {
    "where": "underground",
+   "deposit": "vein",
    "y": [
     -16,
     320
+   ],
+   "biomes": "mountains"
+  },
+  "minecraft:deepslate_emerald_ore": {
+   "where": "underground",
+   "deposit": "vein",
+   "y": [
+    -16,
+    0
    ],
    "biomes": "mountains"
   },

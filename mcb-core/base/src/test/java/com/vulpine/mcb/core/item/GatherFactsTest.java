@@ -6,12 +6,14 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.vulpine.mcb.core.item.SourceFacts.DepositKind;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -73,10 +75,73 @@ class GatherFactsTest {
 
     @Test
     void sourcesSayWhereToLook() {
-        assertEquals(new SourceFacts("tree", null), PACK.sources().get("minecraft:oak_log"));
+        assertEquals(new SourceFacts("tree", null, DepositKind.TREE), PACK.sources().get("minecraft:oak_log"));
         assertEquals(new SourceFacts("tree", "shears"), PACK.sources().get("minecraft:vine"));
         assertEquals("mob", PACK.sources().get("minecraft:cow").where());
         assertNull(PACK.sources().get("minecraft:torch"));
+    }
+
+    @Test
+    void ironAndDeepslateIronOreFormVeins() {
+        assertEquals(DepositKind.VEIN, deposit("minecraft:iron_ore"));
+        assertEquals(DepositKind.VEIN, deposit("minecraft:deepslate_iron_ore"));
+    }
+
+    @Test
+    void everyListedOreFormsAVeinAndNothingElseDoes() {
+        Set<String> veins = new TreeSet<>();
+        Set<String> ores = new TreeSet<>();
+        PACK.sources().forEach((id, source) -> {
+            if (source.deposit() == DepositKind.VEIN) veins.add(id);
+            if (id.endsWith("_ore") || id.equals("minecraft:ancient_debris")) ores.add(id);
+        });
+        assertEquals(ores, veins);
+        for (String ore : List.of("coal", "copper", "iron", "gold", "redstone", "lapis", "diamond")) {
+            assertTrue(veins.contains("minecraft:" + ore + "_ore"), ore);
+            assertTrue(veins.contains("minecraft:deepslate_" + ore + "_ore"), "deepslate " + ore);
+        }
+        assertTrue(veins.contains("minecraft:emerald_ore"));
+        assertTrue(veins.contains("minecraft:deepslate_emerald_ore"));
+    }
+
+    @Test
+    void everyLogFormsATreeAndNothingElseDoes() {
+        Set<String> trees = new TreeSet<>();
+        Set<String> logs = new TreeSet<>();
+        PACK.sources().forEach((id, source) -> {
+            if (source.deposit() == DepositKind.TREE) trees.add(id);
+            if (id.endsWith("_log")) logs.add(id);
+        });
+        assertEquals(logs, trees);
+        assertTrue(trees.contains("minecraft:oak_log"));
+    }
+
+    @Test
+    void whatIsDugAnywhereIsBulk() {
+        for (String id : List.of("stone", "sand", "clay", "sugar_cane", "cow", "vine")) {
+            assertEquals(DepositKind.BULK, deposit("minecraft:" + id), id);
+        }
+    }
+
+    @Test
+    void anEntryWithoutTheDepositFieldIsBulkWhereverItIs() {
+        var sources = SourceFacts.fromJson("{\"sources\":{\"a:trunk\":{\"where\":\"tree\",\"deposit\":\"tree\"},\"a:vine\":{\"where\":\"tree\"},\"a:rock\":{\"where\":\"underground\"},"
+            + "\"a:ore\":{\"where\":\"underground\",\"deposit\":\"vein\"}}}");
+        assertEquals(DepositKind.TREE, sources.get("a:trunk").deposit());
+        assertEquals(DepositKind.BULK, sources.get("a:vine").deposit());
+        assertEquals(DepositKind.BULK, sources.get("a:rock").deposit());
+        assertEquals(DepositKind.VEIN, sources.get("a:ore").deposit());
+    }
+
+    @Test
+    void anUnknownDepositValueIsRefused() {
+        var thrown = assertThrows(IllegalArgumentException.class,
+            () -> SourceFacts.fromJson("{\"sources\":{\"a:ore\":{\"where\":\"underground\",\"deposit\":\"vien\"}}}"));
+        assertTrue(thrown.getMessage().contains("a:ore"), thrown.getMessage());
+    }
+
+    private static DepositKind deposit(String id) {
+        return PACK.sources().get(id).deposit();
     }
 
     @Test

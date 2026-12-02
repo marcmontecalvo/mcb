@@ -3,6 +3,7 @@ package com.vulpine.mcb.core.gather;
 import com.vulpine.mcb.core.item.GamePack;
 import com.vulpine.mcb.core.item.Loot;
 import com.vulpine.mcb.core.item.Recipe;
+import com.vulpine.mcb.core.item.SourceFacts.DepositKind;
 import com.vulpine.mcb.core.item.Transform;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -14,7 +15,7 @@ import java.util.TreeSet;
 
 final class GatherSources {
     record Block(String block, int rank, double yield, double hardness, String kind,
-                 double search, boolean required, boolean known, int margin) {}
+                 double search, DepositKind deposit, boolean required, boolean known, int margin) {}
     record Animal(String type, Loot loot, String toolKind, boolean known) {}
 
     static final Set<Recipe.Station> STATIONS = Set.of(
@@ -37,7 +38,7 @@ final class GatherSources {
             var facts = pack.blocks().of(block);
             if (source != null && source.requiresTool() != null && facts.item() != null) {
                 add(blocks, facts.item(), new Block(block, 0, 1, facts.hardness(), source.requiresTool(),
-                    search(pack, block), true, known.contains(block), 0));
+                    search(pack, block), source.deposit(), true, known.contains(block), 0));
             }
         }
         for (String block : pack.drops().blocks()) {
@@ -51,7 +52,8 @@ final class GatherSources {
                 for (var drop : pack.drops().of(block, tier)) {
                     if (drop.expected() <= 0 || !seen.add(drop.item())) continue;
                     add(blocks, drop.item(), new Block(block, pack.drops().rank(tier), drop.expected(),
-                        facts.hardness(), kind, search(pack, block), false, known.contains(block), margin(drop)));
+                        facts.hardness(), kind, search(pack, block), deposit(pack, block), false, known.contains(block),
+                        margin(drop)));
                 }
             }
         }
@@ -83,6 +85,12 @@ final class GatherSources {
     private static double search(GamePack pack, String block) {
         var source = pack.sources().get(block);
         return source == null ? 300 : SEARCH.getOrDefault(source.where(), 300.0);
+    }
+
+    /** A block with no source of its own (only ever seen) is bulk. */
+    private static DepositKind deposit(GamePack pack, String block) {
+        var source = pack.sources().get(block);
+        return source == null ? DepositKind.BULK : source.deposit();
     }
 
     static int margin(Loot drop) {
