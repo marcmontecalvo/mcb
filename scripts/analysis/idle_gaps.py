@@ -28,7 +28,11 @@ shorter than --min-seconds. Evidence (wall time):
            is gone (job_body_gone)
 A body counts as having active work when its own client asked for some (any request
 but spawn/despawn/stop/heartbeat/kit), a course started, or a job_joined names it (a
-team job another body's client started; read by data.body, in any body's log).
+team job another body's client started; read by data.body, in any body's log). A body
+whose only work is that join is active from its first join until its job ends or it
+leaves it (job_ended / job_left, matched by job_id); its standstills inside that span are
+judged like any body's, by its own evidence, and neither before the join nor after the
+end is judged. A job that never ends in the log leaves the body's own end.
 Thinking, planning, map uploads, rejected routes, retries are never evidence.
 A hole between samples shorter than --min-seconds is bridged (the body counts as
 standing still across it); a hole that long or longer is "unknown" and cuts windows.
@@ -166,6 +170,11 @@ def load(path: Path) -> dict:
     # (launch, body named): a job_joined names the body the server added to a job, whichever
     # body's client started it and whichever body's log records it
     joined: set = set()
+    # (launch, body, job_id) -> (tick, first wall seen) of the body joining / leaving that job;
+    # (launch, job_id) -> the same for the job's end. Each is recorded in every body's log.
+    joins: dict = {}
+    lefts: dict = {}
+    job_ends: dict = {}
     for e in event_log.records(path, types=sorted(PARSE)):
         identity = (e.get("run_id"), e.get("episode_id"), e.get("body_id"))
         launch = e.get("launch_id") or (e.get("payload") or {}).get("launch_id")
@@ -324,6 +333,19 @@ def load(path: Path) -> dict:
             job_waits[key] = min(w, job_waits.get(key, w))
         if k == "job_joined" and d.get("body") is not None:
             joined.add((p.get("launch_id"), d["body"]))
+            if isinstance(tick, (int, float)):
+                first_seen(
+                    joins, (p.get("launch_id"), d["body"], d.get("job_id")), tick, w
+                )
+        if (
+            k == "job_left"
+            and d.get("body") is not None
+            and isinstance(tick, (int, float))
+        ):
+            # the body left this job (a gone body leaves it too): it works for it no more
+            first_seen(lefts, (p.get("launch_id"), d["body"], d.get("job_id")), tick, w)
+        if k == "job_ended" and isinstance(tick, (int, float)):
+            first_seen(job_ends, (p.get("launch_id"), d.get("job_id")), tick, w)
         if k == "job_body_gone" and d.get("body") is not None:
             key = (p.get("launch_id"), d["body"])
             gone[key] = min(w, gone.get(key, w))
@@ -402,6 +424,16 @@ def load(path: Path) -> dict:
 
         if any(body == body_id and ours(launch) for launch, body in joined):
             # a job the server put this body in is its work, though its own client asked for none
+            if not b["active_request"]:
+                # and only while it is in the job: its own evidence is judged inside that span
+                clip_to_jobs(
+                    b,
+                    [
+                        (at, left_or_end(lefts, job_ends, launch, body, job))
+                        for (launch, body, job), at in joins.items()
+                        if body == body_id and ours(launch)
+                    ],
+                )
             b["active_request"] = True
 
         own = sorted(
@@ -417,6 +449,36 @@ def load(path: Path) -> dict:
             b, own, ended, others_done(body_id, ours, job_waits, joined, gone, streams)
         )
     return bodies
+
+
+def first_seen(table, key, tick, w):
+    """Record the earliest (tick, wall) seen for ``key``: every bridge logs a job event."""
+    table[key] = min(table.get(key, (tick, w)), (tick, w))
+
+
+def left_or_end(lefts, job_ends, launch, body, job):
+    """(tick, wall) at which ``body`` stopped working for ``job``: it left, or the job ended,
+    whichever came first; None if neither is in the log."""
+    seen = [
+        x for x in (lefts.get((launch, body, job)), job_ends.get((launch, job))) if x
+    ]
+    return min(seen, default=None)
+
+
+def clip_to_jobs(b, spans):
+    """Cut the active interval of a body whose only work is the jobs it joined to them.
+
+    ``spans``: for each job joined, ((tick, wall) of the join, (tick, wall) of its leaving or
+    end, or None). The body is active from its first join to the last of those ends, never
+    beyond its own start and end; one job that never ends in the log leaves its own end.
+    """
+    start = min(at for at, _ in spans)
+    if b["ready"] is None or start[0] > b["ready"]:
+        b["ready"], b["ready_wall"] = start
+    if all(end for _, end in spans):
+        end = max(end for _, end in spans)
+        if b["end"] is None or end[0] < b["end"]:
+            b["end"], b["end_wall"] = end
 
 
 def work_signs(streams, waits):
