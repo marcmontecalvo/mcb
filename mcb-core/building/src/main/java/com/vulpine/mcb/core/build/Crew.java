@@ -86,6 +86,12 @@ final class Crew {
     private List<Boolean> quiet = List.of(false, false);
     private Set<Cell> reserved;
     private Set<Cell> guarded;
+    /** Counts the times {@link #reserved} was rebuilt: the rules made from it are good while it stands. */
+    private long reservedVersion;
+    /** The walk rules last made, and what they were made from: the cells they protect and what they keep back. */
+    private WalkRules walkRules;
+    private long ruledVersion = -1;
+    private Map<String, Integer> ruledItems;
     /** The container blocks {@link #guarded} and {@link #reserved} were last built with. */
     private Set<Cell> guardedBoxes;
     /** A tick began since the containers were last read: the next ask reads them again, once. */
@@ -214,6 +220,7 @@ final class Crew {
         boxesVersion = ctx.ledger().containersVersion(); // after the read: settling it may drop a broken one
         if (reserved != null && boxes.equals(guardedBoxes)) return;
         guardedBoxes = boxes;
+        reservedVersion++;
         guarded = new TreeSet<>(options.protectedCells());
         guarded.addAll(boxes);
         if (reserved == null) reserved = new TreeSet<>(); // in cell order: every walk copies it
@@ -226,10 +233,19 @@ final class Crew {
 
     /**
      * What the job adds to a walk of any of its bodies: what it builds and protects is not edited, nor is what
-     * another running job owns (asked live), and what it still has to place is not spent on the way.
+     * another running job owns (asked live), and what it still has to place is not spent on the way. The rules copy
+     * the protected cells (a template's worth) so they are made again only when those cells or what is still to
+     * place change, not at every walk: every walk between hands out the same object.
      */
     WalkRules walkRules(long tick) {
-        return WalkRules.OPEN.withProtected(reserved()).withReserved(work(tick).plan().unbuilt()).withOthers(others);
+        Set<Cell> cells = reserved();
+        Map<String, Integer> items = work(tick).plan().unbuilt();
+        if (walkRules == null || ruledVersion != reservedVersion || !items.equals(ruledItems)) {
+            walkRules = WalkRules.OPEN.withProtected(cells).withReserved(items).withOthers(others);
+            ruledVersion = reservedVersion;
+            ruledItems = items;
+        }
+        return walkRules;
     }
 
     Map<String, Body> members() {
