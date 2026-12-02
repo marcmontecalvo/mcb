@@ -72,7 +72,7 @@ final class CollectDrops extends WorkTask {
     }
 
     @Override void advance(long tick) {
-        watch.look(tick);
+        watch.look(tick, ops.body.pose());
         if (!watch.isEmpty()) seen = true;
         if (ops.active() && !arrived(tick)) return;
         if (chosen != null) {

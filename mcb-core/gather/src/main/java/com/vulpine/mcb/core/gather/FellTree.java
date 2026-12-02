@@ -97,7 +97,7 @@ final class FellTree extends WorkTask {
             if (drops.tick(tick) != Status.RUNNING) over();
             return;
         }
-        watch.look(tick);
+        watch.look(tick, ops.body.pose());
         if (ops.active() && ops.poll(tick) == null) return;
         Status felling = fell.tick(tick);
         count(fell.ended(), tick);

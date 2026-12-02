@@ -137,7 +137,7 @@ final class GatherWorker {
     void tick(long tick) {
         if (settled || ops.stalled != null) return;
         // Followed every tick: one that floats up is found where it got to.
-        ops.sunk.look(tick);
+        ops.sunk.look(tick, body().pose());
         useful.tick(tick, body().pose().cell(), ops.declaredTicks);
         if (task != null) {
             Task.Status status = task.tick(tick);

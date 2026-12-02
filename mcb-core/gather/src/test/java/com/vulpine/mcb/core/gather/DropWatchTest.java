@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.Drop;
 import java.util.ArrayList;
@@ -18,6 +19,88 @@ class DropWatchTest {
         .filter(d -> Math.hypot(Math.hypot(d.x() - x, d.y() - y), d.z() - z) <= radius).toList(), List.of(LOG));
 
     private static Drop log(String id, int count, double x, double y, double z) { return new Drop(id, LOG, count, x, y, z, false); }
+
+    /** The radius of every search the watch made, in order. */
+    private final List<Double> searched = new ArrayList<>();
+    private final DropWatch counted = new DropWatch((x, y, z, radius) -> {
+        searched.add(radius);
+        return there.stream().filter(d -> Math.hypot(Math.hypot(d.x() - x, d.y() - y), d.z() - z) <= radius).toList();
+    }, List.of(LOG));
+
+    private double widest() { return searched.stream().mapToDouble(Double::doubleValue).max().orElse(0); }
+
+    /** One log seen lying at tick 0 at (4.5, 64, 0.5), whose searches are not counted yet. */
+    private void lying() {
+        there.add(log("mine", 1, 4.5, 64, 0.5));
+        counted.at(new Cell(4, 64, 0), 0);
+        counted.look(0);
+        searched.clear();
+    }
+
+    @Test
+    void aDropThatVanishedIsNotSearchedForAcrossTheLoadedWorld() {
+        lying();
+        there.clear();
+        counted.look(1);
+        assertTrue(counted.isEmpty());
+        assertTrue(widest() <= 10, "searched out to " + widest());
+    }
+
+    @Test
+    void aDropThatDriftedBetweenTwoLooksIsStillFound() {
+        lying();
+        there.set(0, log("mine", 1, 10.5, 64, 0.5));
+        counted.look(1);
+        assertEquals(10.5, counted.lying().getFirst().x(), 0.01);
+        assertTrue(widest() <= 10, "searched out to " + widest());
+    }
+
+    @Test
+    void aDropThatDriftedAcrossManyTicksWithoutALookIsFoundWithinWhatItCanTravel() {
+        lying();
+        // 20 ticks unseen: an item falls at most 1.96 blocks a tick, so up to about 40 blocks away is possible.
+        there.set(0, log("mine", 1, 34.5, 64, 0.5));
+        counted.look(20);
+        assertEquals(34.5, counted.lying().getFirst().x(), 0.01);
+        assertTrue(widest() <= 41, "searched out to " + widest());
+    }
+
+    @Test
+    void aDropFurtherOffThanItCouldHaveGoneIsNotSearchedOutTo() {
+        lying();
+        there.set(0, log("mine", 1, 500.5, 64, 0.5));
+        counted.look(1);
+        assertTrue(counted.isEmpty());
+        assertTrue(widest() <= 10, "searched out to " + widest());
+    }
+
+    @Test
+    void aDropTheBodyStoodAtWhenItVanishedWasPickedUpAndIsNotSearchedFor() {
+        lying();
+        there.clear();
+        // A long gap since the last look would allow a wide search; a pick-up needs none.
+        counted.look(100, new Pose(4.5, 64, 0.5, 0, 0, true));
+        assertTrue(counted.isEmpty());
+        assertTrue(widest() <= 10, "searched out to " + widest());
+    }
+
+    @Test
+    void aDropOutOfTheBodysReachThatVanishedAfterALongGapIsSearchedForOutToWhatItCouldHaveTravelled() {
+        lying();
+        there.clear();
+        counted.look(100, new Pose(40.5, 64, 0.5, 0, 0, true));
+        assertTrue(counted.isEmpty());
+        assertEquals(196, widest(), 0.01);
+    }
+
+    @Test
+    void oneThatMergedIntoAnotherStackIsFoundWithoutAWiderSearch() {
+        lying();
+        there.set(0, log("pile", 5, 4.9, 64, 0.5));
+        counted.look(1);
+        assertEquals(5, counted.count());
+        assertTrue(widest() <= 10, "searched out to " + widest());
+    }
 
     @Test
     void onlyWhatAppearsWhereTheBodyWorkedIsItsOwn() {
