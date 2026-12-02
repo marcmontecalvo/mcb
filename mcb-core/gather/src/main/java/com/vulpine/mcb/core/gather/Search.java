@@ -95,6 +95,9 @@ final class Search {
         missingNow.clear();
     }
 
+    /** The body gave up the look it was going to before it began: it is going nowhere, and nothing was searched. */
+    void gaveUp() { searched.there(body.id()); }
+
     void reset() {
         queues.clear();
         reasons.clear();

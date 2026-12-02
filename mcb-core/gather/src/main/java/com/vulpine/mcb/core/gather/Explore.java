@@ -28,10 +28,13 @@ final class Explore extends WorkTask {
     /** It came to the place: what it does not see from there is not there to see. */
     boolean arrived() { return arrived; }
 
-    /** Nothing is begun on the way to a place to look from: the walk stops where it is. */
+    /**
+     * Nothing is begun on the way to a place to look from: the walk stops where it is. It looked at nothing, so it is
+     * no step done and no place is searched ({@link #arrived} stays false).
+     */
     @Override void wrapUp() {
         ops.cancel();
-        done();
+        stopShort();
     }
 
     @Override void advance(long tick) {
