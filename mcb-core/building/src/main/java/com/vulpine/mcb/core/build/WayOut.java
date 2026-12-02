@@ -50,8 +50,8 @@ final class WayOut {
 
     /** The body standing in {@code feet} cannot walk out of the site. */
     boolean marooned(Cell feet) {
-        if (crew.phase() == Phase.SITE || !room.contains(feet)) return false;
         if (holds(feet)) return false;
+        if (!room.contains(feet)) return new Egress(crew).shut(feet);
         List<Cell> found = crew.reach().wayOut(feet, Set.of(), cell -> !room.contains(cell));
         if (found == null) return true;
         way = found;
