@@ -49,23 +49,26 @@ final class BreakOut {
     private final Cell feet;
     private final Set<Cell> pocket;
     private final Predicate<Cell> past;
+    private final boolean fellShort;
     private final long tick;
 
-    private BreakOut(Crew crew, Egress egress, Body body, Set<Cell> pocket, long tick) {
+    private BreakOut(Crew crew, Egress egress, Body body, Set<Cell> pocket, boolean fellShort, long tick) {
         this.crew = crew;
         this.body = body;
         this.feet = body.pose().cell();
         this.pocket = pocket;
         this.past = egress.past(feet);
+        this.fellShort = fellShort;
         this.tick = tick;
     }
 
     /**
      * The blocks to break for the body, shut into {@code pocket}; null when none that may be broken lets it out, or
-     * when a fall leads out as things are (nothing is broken for that).
+     * when a fall leads out as things are (nothing is broken for that). {@code fellShort}: the walk down the fall out
+     * of the pocket as it stands failed, so that fall is no way out; a walk, or a fall by the opened cells, is.
      */
-    static Found find(Crew crew, Egress egress, Body body, Set<Cell> pocket, long tick) {
-        return new BreakOut(crew, egress, body, pocket, tick).search();
+    static Found find(Crew crew, Egress egress, Body body, Set<Cell> pocket, boolean fellShort, long tick) {
+        return new BreakOut(crew, egress, body, pocket, fellShort, tick).search();
     }
 
     private Found search() {
@@ -148,8 +151,27 @@ final class BreakOut {
         return null;
     }
 
+    /** A way out from {@code from} with {@code placed} in the world: a walk, or a fall the body survives. */
     private List<Cell> way(Map<Cell, String> placed, Cell from) {
-        return crew.reach().dropOut(from, placed, past, body.vitals().health());
+        List<Cell> down = crew.reach().dropOut(from, placed, past, body.vitals().health());
+        if (!fellShort || down == null) return down;
+        List<Cell> walk = crew.reach().wayOut(from, placed, past);
+        if (walk != null) return walk;
+        // not the fall that failed: one that goes by an opened cell, or that is nowhere in the pocket
+        return down.stream().noneMatch(pocket::contains) || placed.keySet().stream().anyMatch(c -> passes(down, c))
+            ? down : null;
+    }
+
+    /** The body's feet or head are in the cell somewhere along the way, a fall from step to step included. */
+    static boolean passes(List<Cell> way, Cell c) {
+        Cell at = way.getFirst();
+        for (Cell to : way) {
+            if (to.x() == c.x() && to.z() == c.z() && c.y() >= Math.min(at.y(), to.y()) && c.y() <= Math.max(at.y(), to.y()) + 1) {
+                return true;
+            }
+            at = to;
+        }
+        return false;
     }
 
     private static Map<Cell, String> air(List<Cell> blocks) {

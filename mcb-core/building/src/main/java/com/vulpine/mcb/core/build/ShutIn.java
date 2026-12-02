@@ -4,6 +4,7 @@ import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.build.rules.Verdict;
+import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -13,6 +14,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 
 /**
  * How one body that is shut in gets out, in order (a door never shuts a body in: walks go through it): a fall it
@@ -22,8 +24,11 @@ import java.util.TreeMap;
  * a {@link Step}; the worker does it.
  */
 final class ShutIn {
-    /** What an escape walk is for: to see whether there is a way, to a cell to break from, or out through the gap. */
-    enum Leg { LOOK, STAND, EXIT }
+    /**
+     * What an escape walk is for: to see whether there is a way (the planner's, behind another's break-out, or only
+     * out of its way), down a fall, to a cell to break from, or out through the gap.
+     */
+    enum Leg { LOOK, DROP, STAND, EXIT }
 
     sealed interface Step permits Edit, Move, Wait, Again {}
 
@@ -45,6 +50,10 @@ final class ShutIn {
     private final String id;
     /** The walks out looked for, by the ground and the load they were looked for with: each once. */
     private final Set<List<Object>> looked = new HashSet<>();
+    /** Of those, the falls whose walk failed: they are no way out, so a block may be broken in spite of them. */
+    private final Set<List<Object>> fellShort = new HashSet<>();
+    /** The fall it set out on last, as {@link #looked} knows it. */
+    private List<Object> dropping;
     /** The host was told that nothing gets this body out. */
     private boolean told;
     /** The cell it last walked to in order to break from there. */
@@ -59,6 +68,7 @@ final class ShutIn {
     /** The body can walk away: what it tried while it could not is forgotten. */
     void free() {
         looked.clear();
+        fellShort.clear();
         told = false;
     }
 
@@ -75,9 +85,12 @@ final class ShutIn {
      * out, or this has been tried as things are.
      */
     private Move drop(Egress egress, Cell feet, Set<Cell> pocket, long tick) {
-        if (!looked.add(tried(Look.FALL, pocket))) return null;
+        List<Object> how = tried(Look.FALL, pocket);
+        if (!looked.add(how)) return null;
         List<Cell> way = fall(egress, feet);
-        return way == null ? null : new Move(Goal.standOn(way.getLast()), crew.walkRules(tick), Leg.LOOK, "drop down and out");
+        if (way == null) return null;
+        dropping = how;
+        return new Move(Goal.standOn(way.getLast()), crew.walkRules(tick), Leg.DROP, "drop down and out");
     }
 
     private List<Cell> fall(Egress egress, Cell feet) {
@@ -95,10 +108,10 @@ final class ShutIn {
         return exits.isEmpty() ? null : new Move(Goal.standOn(exits), crew.walkRules(tick), Leg.LOOK, "look for a way out");
     }
 
-    /** The cells the body is shut in with, unless it is on its way up its own column or they are too many to look at. */
+    /** The cells the body is shut in with ({@link Egress#trap}), unless it is on its way up its own column. */
     private Set<Cell> pocket(Egress egress, Cell feet) {
         ScaffoldPlans.Plan own = crew.scaffolding.of(id);
-        return own != null && own.out() ? null : egress.pocket(feet);
+        return own != null && own.out() ? null : egress.trap(feet);
     }
 
     /** What marks one way out as tried: with the ground as it is and what the body carries. */
@@ -125,7 +138,9 @@ final class ShutIn {
             Verdict now = crew.board.verdict(c);
             if (now == Verdict.PLACE) continue; // it is out
             if (!BreakOut.breakable(crew, body, c, tick)) {
-                if (crew.members().values().stream().anyMatch(m -> m.pose().cell().offset(0, -1, 0).equals(c))) {
+                // another stands on it, or has it in hand (one behind these blocks breaks it for this body)
+                if (crew.claims().heldByOther(ClaimKey.cell(c), id, tick)
+                    || crew.members().values().stream().anyMatch(m -> m.pose().cell().offset(0, -1, 0).equals(c))) {
                     return new Wait("waiting_for_body");
                 }
                 return giveUp(tick);
@@ -133,12 +148,12 @@ final class ShutIn {
             BuildTask breaking = Openings.breaking(c);
             if (crew.reach().check(body.pose(), breaking) == null) return new Edit(breaking);
             Set<Cell> taken = crew.taken(id, tick);
-            Optional<Cell> stand = stand(hold, breaking, taken);
+            Optional<Cell> stand = stand(hold, breaking, feet, taken);
             if (stand.isPresent() && !(stand.get().equals(feet) && feet.equals(stood))) {
                 stood = stand.get();
                 return new Move(Goal.standOn(stood), crew.walkRules(tick), Leg.STAND, "walk " + stood.text() + " to break out");
             }
-            if (stand.isEmpty() && !taken.isEmpty() && stand(hold, breaking, Set.of()).isPresent()) {
+            if (stand.isEmpty() && !taken.isEmpty() && stand(hold, breaking, feet, Set.of()).isPresent()) {
                 return new Wait("waiting_for_body");
             }
             return giveUp(tick);
@@ -146,14 +161,56 @@ final class ShutIn {
         return leave(hold, Leg.EXIT, tick);
     }
 
-    /** A cell behind the blocks to break one from, one it is not in already first. */
-    private Optional<Cell> stand(BreakOuts.Hold hold, BuildTask breaking, Set<Cell> taken) {
-        Cell feet = body.pose().cell();
-        return crew.reach().spots(feet, List.of(breaking), taken).spots().stream()
+    /** A cell behind the blocks for a body in {@code from} to break one from, one it is not in already first. */
+    private Optional<Cell> stand(BreakOuts.Hold hold, BuildTask breaking, Cell from, Set<Cell> taken) {
+        return crew.reach().spots(from, List.of(breaking), taken).spots().stream()
             .filter(s -> hold.inside.contains(s.stand()))
-            .min(Comparator.comparing((WorkReach.Spot s) -> s.stand().equals(feet)).thenComparingDouble(WorkReach.Spot::walk)
+            .min(Comparator.comparing((WorkReach.Spot s) -> s.stand().equals(from)).thenComparingDouble(WorkReach.Spot::walk)
                 .thenComparing(WorkReach.Spot::stand))
             .map(WorkReach.Spot::stand);
+    }
+
+    /**
+     * Behind another's break-out whose next block is still in, and it is this body that keeps the other from it (it
+     * stands on the only spot the other could break it from, or on the block): this one breaks it from where it is,
+     * or else gets out of the way. Null when the other is not kept from it by this body.
+     */
+    private Step help(BreakOuts.Hold hold, long tick) {
+        Body breaker = crew.members().get(hold.breaker);
+        Optional<Cell> next = hold.blocks.stream().filter(c -> crew.board.verdict(c) == Verdict.OK).findFirst();
+        if (breaker == null || next.isEmpty()) return null;
+        BuildTask breaking = Openings.breaking(next.get());
+        Cell feet = body.pose().cell();
+        boolean on = feet.offset(0, -1, 0).equals(next.get());
+        Cell from = breaker.pose().cell();
+        Cell wanted = null; // the spot this body keeps the other from
+        if (!on) {
+            Set<Cell> taken = crew.taken(hold.breaker, tick);
+            if (crew.reach().check(breaker.pose(), breaking) == null || stand(hold, breaking, from, taken).isPresent()) return null;
+            taken.remove(feet);
+            taken.remove(feet.offset(0, 1, 0));
+            wanted = stand(hold, breaking, from, taken).orElse(null);
+            if (wanted == null) return null;
+        }
+        if (crew.reach().check(body.pose(), breaking) == null && BreakOut.breakable(crew, body, next.get(), tick)) {
+            return new Edit(breaking);
+        }
+        return makeRoom(hold, next.get(), wanted, tick);
+    }
+
+    /** A walk to some other cell behind the blocks, off the block and clear of the wanted spot; null when there is none. */
+    private Move makeRoom(BreakOuts.Hold hold, Cell block, Cell wanted, long tick) {
+        Cell feet = body.pose().cell();
+        Set<Cell> pocket = new Egress(crew).pocket(feet);
+        if (pocket == null || !looked.add(List.of(hold, feet))) return null;
+        Set<Cell> taken = crew.taken(id, tick);
+        Set<Cell> room = new TreeSet<>();
+        for (Cell c : pocket) {
+            if (c.equals(feet) || !hold.inside.contains(c) || taken.contains(c) || c.offset(0, -1, 0).equals(block)) continue;
+            if (c.equals(wanted) || c.offset(0, 1, 0).equals(wanted)) continue;
+            room.add(c);
+        }
+        return room.isEmpty() ? null : new Move(Goal.standOn(room), crew.walkRules(tick), Leg.LOOK, "make room to break out");
     }
 
     private Move leave(BreakOuts.Hold hold, Leg leg, long tick) {
@@ -166,25 +223,35 @@ final class ShutIn {
         return new Again();
     }
 
-    /** An escape walk failed: the walk through the job's own blocks, or to them, is given up. */
+    /**
+     * An escape walk failed. A fall that did is no way out as things are, so the next one is taken; the walk through
+     * the job's own blocks, or to them, is given up. A walk that only looked has nothing to undo.
+     */
     void failed(Leg leg, long tick) {
-        if (leg != Leg.LOOK) giveUp(tick);
+        switch (leg) {
+            case DROP -> fellShort.add(dropping);
+            case STAND, EXIT -> giveUp(tick);
+            case LOOK -> { }
+        }
     }
 
     /**
      * There is nothing to walk to or to do where the body is ({@code move} is what it would do instead): behind
-     * another's break-out it follows it out; shut in with work it cannot get to ({@code wanted}), it leaves, by a
-     * fall, by what its planner finds or by a break-out of its own. Null: {@code move} stands.
+     * another's break-out it follows it out, and until the way is open helps it where it is in the way; shut in
+     * ({@code marooned}), it leaves, by a fall, by what its planner finds or by a break-out of its own. Null:
+     * {@code move} stands.
      */
-    Step stuck(boolean wanted, Scout.Move move, long tick) {
+    Step stuck(boolean marooned, Scout.Move move, long tick) {
         Cell feet = body.pose().cell();
         BreakOuts.Hold other = crew.breakOuts.around(feet);
         if (other != null) {
             boolean open = other.blocks.stream().noneMatch(c -> crew.board.verdict(c) == Verdict.OK);
             // a walk that only follows: when it fails, the one whose break-out it is carries on
-            return open && looked.add(List.of(other)) ? leave(other, Leg.LOOK, tick) : new Wait("waiting_for_break_out");
+            if (open && looked.add(List.of(other))) return leave(other, Leg.LOOK, tick);
+            Step help = open ? null : help(other, tick);
+            return help != null ? help : new Wait("waiting_for_break_out");
         }
-        if (!wanted) return null;
+        if (!marooned) return null;
         Egress egress = new Egress(crew);
         Set<Cell> pocket = pocket(egress, feet);
         if (pocket == null) return null;
@@ -192,7 +259,7 @@ final class ShutIn {
         Move out = drop(egress, feet, pocket, tick);
         if (out == null) out = look(egress, feet, pocket, tick);
         if (out != null) return out;
-        BreakOut.Found found = BreakOut.find(crew, egress, body, pocket, tick);
+        BreakOut.Found found = BreakOut.find(crew, egress, body, pocket, fellShort.contains(tried(Look.FALL, pocket)), tick);
         if (found != null) {
             stood = null;
             crew.breakOuts.start(body, pocket, found);

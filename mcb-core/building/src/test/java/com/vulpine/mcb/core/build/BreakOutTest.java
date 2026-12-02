@@ -3,19 +3,36 @@ package com.vulpine.mcb.core.build;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.vulpine.mcb.core.body.Action;
+import com.vulpine.mcb.core.body.ActionHandle;
 import com.vulpine.mcb.core.body.Body;
+import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.body.Inventory;
+import com.vulpine.mcb.core.body.Pose;
+import com.vulpine.mcb.core.body.ScriptedBody;
 import com.vulpine.mcb.core.build.testing.BuildRig;
+import com.vulpine.mcb.core.build.testing.Facts;
+import com.vulpine.mcb.core.build.testing.Puppet;
 import com.vulpine.mcb.core.build.testing.SimBuild;
 import com.vulpine.mcb.core.job.Job;
 import com.vulpine.mcb.core.job.JobEvent;
+import com.vulpine.mcb.core.job.JobHub;
 import com.vulpine.mcb.core.job.JobStatus;
+import com.vulpine.mcb.core.reach.ReachFixtures;
+import com.vulpine.mcb.core.reach.ShapeTable;
 import com.vulpine.mcb.core.sim.SimWorld;
+import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.MemoryWorld;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiPredicate;
+import java.util.function.Predicate;
+import java.util.function.UnaryOperator;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -106,12 +123,21 @@ class BreakOutTest {
 
         /** Bedrock over the room and its walls: no column leads out of it, whatever the body carries. */
         Room roofed() {
-            for (int x = 0; x <= 6; x++) for (int z = 0; z <= 6; z++) world.set(new Cell(x, 68, z), BEDROCK);
+            return roofed(6);
+        }
+
+        Room roofed(int far) {
+            for (int x = 0; x <= far; x++) for (int z = 0; z <= far; z++) world.set(new Cell(x, 68, z), BEDROCK);
             return this;
         }
 
         void assertFinished() {
             assertEquals(JobStatus.DONE, build.job.status(), String.valueOf(build.job.snapshot()));
+            assertBuilt();
+        }
+
+        /** Every cell of the template holds its block. */
+        void assertBuilt() {
             template.forEach((c, state) -> assertEquals(com.vulpine.mcb.core.world.BlockState.name(state),
                 com.vulpine.mcb.core.world.BlockState.name(world.state(c)), "at " + c.text()));
         }
@@ -256,8 +282,380 @@ class BreakOutTest {
         room.start(Map.of());
         room.build.sim.hub().join(BuildRig.JOB, room.build.add("b1", new Cell(-10, 65, 3), Map.of(PLANKS, 7)));
         room.build.run(3000);
-        room.assertFinished();
+        room.assertBuilt();
         assertEquals(List.of(), room.broken);
+        // all there is to build stands, and the job says what is left: a body in there
+        assertShutInFor(room.build.job, room.events("job_shut_in"), "b0");
+    }
+
+    @Test
+    void aJobWithNothingElseLeftGetsItsShutInBodyOutBeforeItIsDone() {
+        Room room = new Room(ring(PLANKS, 2), Set.of());
+        room.template.remove(OUTSIDE);
+        room.start(Map.of()); // nothing to stand on: with a block to spare its planner would climb out
+        room.build.run(3000);
+        room.assertFinished();
+        assertEquals(1, room.broken.size(), "one block, once: " + room.broken);
+        assertOutside(room, "b0");
+    }
+
+    @Test
+    void aJobThatEndsWithTheStructureGetsItsShutInBodyOutFirst() {
+        Room room = new Room(ring(PLANKS, 2), Set.of());
+        room.template.remove(OUTSIDE);
+        room.options = BuildOptions.defaults().withUntil(BuildOptions.UNTIL_STRUCTURE);
+        room.start(Map.of());
+        room.build.run(3000);
+        room.assertFinished();
+        assertEquals("until_structure", room.build.job.snapshot().get("stop"));
+        assertEquals(1, room.broken.size(), "one block, once: " + room.broken);
+        assertOutside(room, "b0");
+    }
+
+    @Test
+    void aJobThatEndsWithTheSiteIsNotDoneWithABodyInAPit() {
+        SimWorld world = ScaffoldingTest.ground();
+        ring(BEDROCK, 3).forEach(world::set);
+        SimBuild b = new SimBuild(world, BuildRig.template(Map.of(OUTSIDE, PLANKS)),
+            BuildOptions.defaults().withUntil(BuildOptions.UNTIL_SITE), List.of());
+        b.add("b0", new Cell(3, 65, 3), Map.of());
+        b.start();
+        b.run(3000);
+        assertEquals(JobStatus.FAILED, b.job.status(), String.valueOf(b.job.snapshot()));
+        assertShutInFor(b.job, b.sim.hub().events(0).stream().filter(e -> e.type().equals("job_shut_in")).toList(), "b0");
+    }
+
+    /** An island: no walk leaves the site because there is nowhere to leave it to, which shuts nobody in. */
+    @Test
+    void aBodyOnGroundThatEndsAtTheSiteIsNotShutIn() {
+        SimWorld world = new SimWorld();
+        world.fill(Box.of(new Cell(-4, 63, -4), new Cell(4, 64, 4)), STONE);
+        Cell work = new Cell(0, 65, 0);
+        SimBuild b = new SimBuild(world, BuildRig.template(Map.of(work, PLANKS)), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(3, 65, 3), Map.of(PLANKS, 1));
+        b.start();
+        b.run(1000);
+
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        assertEquals(PLANKS, world.state(work));
+        assertEquals(List.of(), b.sim.hub().events(0).stream().filter(e -> e.type().equals("job_shut_in")).toList());
+    }
+
+    private static void assertShutInFor(BuildJob job, List<JobEvent> told, String body) {
+        assertEquals(JobStatus.FAILED, job.status(), String.valueOf(job.snapshot()));
+        assertEquals("shut_in", job.snapshot().get("stop"), String.valueOf(job.snapshot()));
+        assertEquals(1, told.size(), "told once: " + told);
+        assertEquals(body, told.getFirst().data().get("body"));
+    }
+
+    private static void assertOutside(Room room, String body) {
+        Cell at = room.build.sim.bodies().stream().filter(b -> b.id().equals(body)).findFirst().orElseThrow().feet();
+        assertTrue(at.x() < 0 || at.x() > 6 || at.z() < 0 || at.z() > 6, body + " is still at " + at.text());
+    }
+
+    @Test
+    void aWayThatFailedIsTriedAgainOnceTheGroundChangesRatherThanEndingTheJob() {
+        Room room = longRoom().roofed(14).start(Map.of(PLANKS, 1));
+        room.build.run(job -> !room.broken.isEmpty(), 1000);
+        // something comes down outside the gap before the body is through it, and the one way out is gone
+        for (int y = 65; y <= 67; y++) room.world.set(new Cell(-1, y, 3), BEDROCK);
+        room.build.run(job -> !room.events("job_shut_in").isEmpty(), 1000);
+        assertEquals(1, room.events("job_shut_in").size(), String.valueOf(room.build.job.snapshot()));
+        // away from the pocket: nothing the body is shut in with changes
+        for (int y = 65; y <= 67; y++) room.world.set(new Cell(-1, y, 3), "minecraft:air");
+        room.build.run(3000);
+        room.assertFinished();
+        assertEquals(2, room.events("job_break_out").size(), String.valueOf(room.broken));
+    }
+
+    @Test
+    void aWayWhoseWalkOnceFailedIsTriedAgainRatherThanEndingTheJob() {
+        Scripted s = Scripted.ring();
+        s.gapClosesOnTheWayOut(1);
+        s.run(2000);
+        assertEquals(JobStatus.DONE, s.job.status(), String.valueOf(s.job.snapshot()));
+        assertEquals(2, s.events("job_break_out").size());
+        assertEquals(PLANKS, s.world.state(TOP));
+    }
+
+    @Test
+    void aWayWhoseWalkAlwaysFailsEndsTheJobOnceItHasBeenTriedAgain() {
+        Scripted s = Scripted.ring();
+        s.gapClosesOnTheWayOut(Integer.MAX_VALUE);
+        s.run(3000);
+        assertEquals(JobStatus.FAILED, s.job.status(), String.valueOf(s.job.snapshot()));
+        assertEquals("blocked", s.job.snapshot().get("stop"));
+        assertEquals(2, s.events("job_break_out").size(), "once, and once more when the job would have ended");
+        assertEquals(1, s.events("job_shut_in").size(), "told once");
+    }
+
+    @Test
+    void aBodyOnTheOnlySpotTheBlockCanBeBrokenFromBreaksItItself() {
+        Cell spot = TOP.offset(1, -1, 0);
+        Scripted s = Scripted.twoInATightPocket(ring(BEDROCK, 2), PLANKS, spot,
+            Puppet.items(PLANKS, 8), Puppet.items(PLANKS, 8));
+        s.run(3000);
+        assertEquals(JobStatus.DONE, s.job.status(), String.valueOf(s.job.snapshot()));
+        assertEquals(List.of("b1"), s.brokeTop(), "the one standing there");
+        assertEquals(PLANKS, s.world.state(TOP));
+    }
+
+    @Test
+    void aBodyOnTheOnlySpotThatCannotBreakTheBlockMakesRoom() {
+        Cell spot = TOP.offset(1, -1, 0);
+        // stone takes a pickaxe, and the body on the spot has none
+        Scripted s = Scripted.twoInATightPocket(ring(BEDROCK, 2), STONE, spot,
+            Puppet.items(PLANKS, 8, STONE, 2, PICKAXE, 1), Puppet.items(PLANKS, 8));
+        s.run(3000);
+        assertEquals(JobStatus.DONE, s.job.status(), String.valueOf(s.job.snapshot()));
+        assertEquals(List.of("b0"), s.brokeTop(), "the one whose break-out it is");
+        assertEquals(STONE, s.world.state(TOP));
+    }
+
+    @Test
+    void aFollowerWithNothingToDoWalksOutThroughTheOpenGap() {
+        Cell spot = TOP.offset(1, -1, 0);
+        Scripted s = Scripted.twoInATightPocket(ring(BEDROCK, 2), STONE, spot,
+            Puppet.items(PLANKS, 8, STONE, 2, PICKAXE, 1), Puppet.items());
+        s.run(3000);
+        assertEquals(JobStatus.DONE, s.job.status(), String.valueOf(s.job.snapshot()));
+        assertTrue(!Scripted.inRing(s.bodies.get(1).pose().cell()), "still in: " + s.bodies.get(1).pose().cell());
+        assertEquals(STONE, s.world.state(TOP));
+    }
+
+    @Test
+    void aWayPassesTheCellsItWalksAndFallsThrough() {
+        List<Cell> way = List.of(new Cell(0, 70, 0), new Cell(1, 66, 0), new Cell(2, 66, 0));
+        assertTrue(BreakOut.passes(way, new Cell(1, 68, 0)), "fallen through");
+        assertTrue(BreakOut.passes(way, new Cell(1, 71, 0)), "the head as the fall begins");
+        assertTrue(BreakOut.passes(way, new Cell(2, 67, 0)), "the head along the floor");
+        assertTrue(!BreakOut.passes(way, new Cell(1, 72, 0)), "over the head");
+        assertTrue(!BreakOut.passes(way, new Cell(2, 65, 0)), "under the feet");
+        assertTrue(!BreakOut.passes(way, new Cell(1, 68, 1)), "beside the way");
+    }
+
+    @Test
+    void aDropWhoseWalkFailsFallsThroughToABlockBeingBroken() {
+        Scripted s = Scripted.ledge();
+        s.fails = (body, walk) -> !Scripted.onTheLedge(walk) && s.events("job_break_out").isEmpty();
+        s.run(2000);
+        assertEquals(JobStatus.DONE, s.job.status(), String.valueOf(s.job.snapshot()));
+        assertEquals(1, s.events("job_break_out").size());
+        assertEquals(List.of(), s.events("job_shut_in"));
+    }
+
+    /**
+     * A job whose bodies the test plays: every action succeeds as {@link Puppet} plays it, unless it is a walk
+     * {@link #fails} says fails.
+     */
+    private static final class Scripted {
+        final MemoryWorld world = new MemoryWorld();
+        final JobHub hub = new JobHub();
+        final List<ScriptedBody> bodies = new ArrayList<>();
+        final List<String> top = new ArrayList<>();
+        /** Which walks fail. */
+        BiPredicate<ScriptedBody, ScriptedBody.Call> fails = (body, walk) -> false;
+        BuildJob job;
+        private long tick;
+
+        Scripted() {
+            world.fill(Box.of(new Cell(-12, 64, -12), new Cell(18, 64, 18)), STONE);
+        }
+
+        /** In and out of the low ring leads through TOP only: no walk crosses while a block is in it. */
+        private boolean crosses(ScriptedBody body, ScriptedBody.Call walk) {
+            return inRing(body.pose().cell()) != inRing(goal(walk));
+        }
+
+        private boolean gapOpen() {
+            return com.vulpine.mcb.core.world.BlockState.AIR.equals(world.state(TOP));
+        }
+
+        /** The first {@code times} walks through the gap fail, and by then the block is back in it. */
+        void gapClosesOnTheWayOut(int times) {
+            int[] left = {times};
+            fails = (body, walk) -> {
+                if (!crosses(body, walk)) return false;
+                if (!gapOpen()) return true;
+                if (left[0] == 0) return false;
+                left[0]--;
+                job.crew().board.expect(TOP, PLANKS, body.id(), tick);
+                world.set(TOP, PLANKS);
+                return true;
+            };
+        }
+
+        ScriptedBody body(String id, Cell feet, Inventory items) {
+            ScriptedBody b = new ScriptedBody(id).pose(Puppet.at(feet)).inventory(items);
+            bodies.add(b);
+            return b;
+        }
+
+        /**
+         * {@code walls} are the job's own, put up before it began; {@code theirs} stood before them and are part of the
+         * build; OUTSIDE is the one thing left to build.
+         */
+        void start(Map<Cell, String> walls, Map<Cell, String> theirs, UnaryOperator<WorkReach> reach) {
+            theirs.forEach(world::set);
+            Map<Cell, String> template = new LinkedHashMap<>(theirs);
+            template.putAll(walls);
+            template.put(OUTSIDE, PLANKS);
+            BuildRig rig = new BuildRig(world, hub);
+            BuildContext live = BuildContext.live(world, Facts.vanilla(), hub, rig.ledger, ShapeTable.vanilla(),
+                ReachFixtures.blocks(), BuildRig.DIMENSION);
+            job = BuildJob.create(BuildRig.JOB, BuildRig.template(template), BuildOptions.defaults(),
+                new BuildContext(world, live.facts(), hub, rig.ledger, reach.apply(live.reach()), BuildRig.DIMENSION));
+            world.listen(job.changes());
+            walls.forEach((c, state) -> {
+                job.crew().board.expect(c, state, "b0", 0);
+                world.set(c, state);
+            });
+            hub.start(job, BuildRig.DIMENSION, List.copyOf(bodies));
+        }
+
+        /** One body in a low bedrock ring whose one plank is TOP. */
+        static Scripted ring() {
+            Scripted s = new Scripted();
+            Map<Cell, String> walls = BreakOutTest.ring(BEDROCK, 2);
+            walls.put(TOP, PLANKS);
+            s.body("b0", new Cell(3, 65, 3), Puppet.items(PLANKS, 8));
+            s.start(walls, Map.of(), r -> r);
+            s.gapClosesOnTheWayOut(0);
+            return s;
+        }
+
+        /** Two bodies in a ring whose block TOP can be broken from {@code spot} only; the second stands there. */
+        static Scripted twoInATightPocket(Map<Cell, String> walls, String block, Cell spot, Inventory first, Inventory second) {
+            Scripted s = new Scripted();
+            walls.put(TOP, block);
+            s.body("b0", new Cell(3, 65, 3), first);
+            s.body("b1", spot, second);
+            s.start(walls, Map.of(), r -> new OnlyFrom(r, TOP, spot));
+            s.gapClosesOnTheWayOut(0);
+            return s;
+        }
+
+        /**
+         * A room five blocks over the ground: open on one side, where a fall leads down, and on the other a wall of
+         * the job's planks with steps behind it.
+         */
+        static Scripted ledge() {
+            Scripted s = new Scripted();
+            Map<Cell, String> walls = new LinkedHashMap<>();
+            Map<Cell, String> ground = new LinkedHashMap<>();
+            for (int x = 0; x <= 4; x++) {
+                for (int z = 1; z <= 4; z++) {
+                    ground.put(new Cell(x, 69, z), STONE);
+                    if (x == 0 || x == 4 || z == 4) {
+                        for (int y = 70; y <= 71; y++) walls.put(new Cell(x, y, z), x == 4 && z < 4 ? PLANKS : BEDROCK);
+                    }
+                }
+            }
+            for (int step = 0; step < 5; step++) {
+                for (int y = 65; y <= 69 - step; y++) ground.put(new Cell(5 + step, y, 2), STONE);
+            }
+            s.body("b0", new Cell(2, 70, 2), Puppet.items(PLANKS, 8));
+            s.start(walls, ground, r -> r);
+            return s;
+        }
+
+        private static boolean inRing(Cell c) {
+            return c.x() > 0 && c.x() < 6 && c.z() > 0 && c.z() < 6;
+        }
+
+        /** The walk ends in the room on the ledge. */
+        static boolean onTheLedge(ScriptedBody.Call walk) {
+            Cell to = goal(walk);
+            return to.y() == 70 && to.x() > 0 && to.x() < 4 && to.z() > 0 && to.z() < 4;
+        }
+
+        private static Cell goal(ScriptedBody.Call walk) {
+            return ((Goal.StandOn) walk.args().getFirst()).cells().first();
+        }
+
+        List<JobEvent> events(String type) {
+            return hub.events(0).stream().filter(e -> e.type().equals(type)).toList();
+        }
+
+        /** Who broke TOP, in order. */
+        List<String> brokeTop() {
+            return top;
+        }
+
+        void run(int ticks) {
+            for (int i = 0; i < ticks && !job.status().terminal(); i++) {
+                for (ScriptedBody b : bodies) settle(b);
+                hub.tick(++tick);
+            }
+        }
+
+        private void settle(ScriptedBody b) {
+            if (b.calls().isEmpty() || b.last().status() != Action.Status.RUNNING) return;
+            ScriptedBody.Call call = b.calls().getLast();
+            if (call.op().equals("goTo") && fails.test(b, call)) {
+                ((ActionHandle) b.last()).fail("unreachable", "");
+                return;
+            }
+            if (call.op().equals("breakBlock") && call.args().getFirst().equals(TOP)) top.add(b.id());
+            Puppet.play(b, world);
+        }
+    }
+
+    /** The production reach, but for one block that can be broken from one cell only. */
+    private record OnlyFrom(WorkReach real, Cell block, Cell from) implements WorkReach {
+        private boolean breaks(BuildTask t) {
+            return t.kind() == BuildTask.Kind.BREAK && t.cell().equals(block);
+        }
+
+        @Override
+        public String check(Cell feet, BuildTask task) {
+            if (breaks(task) && !feet.equals(from)) return "out_of_reach";
+            return real.check(feet, task);
+        }
+
+        @Override
+        public String check(Pose body, BuildTask task) {
+            if (breaks(task) && !body.cell().equals(from)) return "out_of_reach";
+            return real.check(body, task);
+        }
+
+        @Override
+        public Spots spots(Cell start, Collection<BuildTask> tasks, Set<Cell> taken) {
+            List<BuildTask> rest = tasks.stream().filter(t -> !breaks(t)).toList();
+            Spots others = real.spots(start, rest, taken);
+            List<Spot> out = new ArrayList<>(others.spots());
+            for (BuildTask t : tasks) {
+                if (!breaks(t) || taken.contains(from) || real.check(from, t) != null) continue;
+                List<Cell> way = real.wayOut(start, Set.of(), from::equals);
+                if (way != null) out.add(new Spot(from, way.size() - 1, List.of(t)));
+            }
+            return new Spots(out, others.complete());
+        }
+
+        @Override
+        public List<Cell> wayOut(Cell start, Map<Cell, String> placed, Predicate<Cell> out) {
+            return real.wayOut(start, placed, out);
+        }
+
+        @Override
+        public List<Cell> dropOut(Cell start, Map<Cell, String> placed, Predicate<Cell> out, double health) {
+            return real.dropOut(start, placed, out, health);
+        }
+
+        @Override
+        public boolean harvests(String state, Set<String> carried) {
+            return real.harvests(state, carried);
+        }
+
+        @Override
+        public WorkReach with(Map<Cell, String> placed) {
+            return new OnlyFrom(real.with(placed), block, from);
+        }
+
+        @Override
+        public Ways ways(Cell start) {
+            return real.ways(start);
+        }
     }
 
     @Test

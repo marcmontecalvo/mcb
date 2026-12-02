@@ -77,7 +77,7 @@ final class Egress {
      */
     Predicate<Cell> past(Cell feet) {
         if (room.contains(feet)) return c -> !room.contains(c);
-        Box round = new Box(feet, feet).grow(BuildJob.SCAFFOLD_ROOM + 1);
+        Box round = round(feet);
         return c -> !round.contains(c);
     }
 
@@ -85,6 +85,35 @@ final class Egress {
     Set<Cell> pocket(Cell from) {
         Set<Cell> seen = walked(from);
         return seen.size() >= WalkFlood.LIMIT ? null : seen;
+    }
+
+    /**
+     * The pocket a body that has to leave ({@link #shut}) is shut into: {@link #pocket}, when there is ground out
+     * where it has to get to that it is kept from. Null also when there is none: on an island, or a floor that ends
+     * at the site, no walk leaves because there is nowhere to leave to, and nothing shuts a body in.
+     */
+    Set<Cell> trap(Cell feet) {
+        Set<Cell> pocket = pocket(feet);
+        return pocket != null && groundPast(feet) ? pocket : null;
+    }
+
+    /** A body could stand somewhere just past what it has to leave, at the heights there or well under or over them. */
+    private boolean groundPast(Cell feet) {
+        Box ring = (room.contains(feet) ? room : round(feet)).grow(1);
+        for (int x = ring.min().x(); x <= ring.max().x(); x++) {
+            boolean side = x == ring.min().x() || x == ring.max().x();
+            int step = side ? 1 : ring.max().z() - ring.min().z(); // between the two sides: only the ends
+            for (int z = ring.min().z(); z <= ring.max().z(); z += step) {
+                for (int y = ring.min().y() - BELOW; y <= ring.max().y() + BELOW; y++) {
+                    if (standable(new Cell(x, y, z))) return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static Box round(Cell feet) {
+        return new Box(feet, feet).grow(BuildJob.SCAFFOLD_ROOM + 1);
     }
 
     private Set<Cell> walked(Cell from) {

@@ -25,13 +25,16 @@ import java.util.Map;
  * the supply ledger come from the host. Members join and leave at any tick, mid-phase too; a worker the
  * stall rule stops leaves through the hub and the others take its cells once its claims are gone.
  * The job ends DONE when the board matches the template and no scaffold stands, or at the milestone
- * {@code until} names; FAILED when its members stalled out or nobody has had anything to do for
- * {@link #BLOCKED_TICKS} ticks with nothing left to wait for; CANCELLED on cancel.
+ * {@code until} names, and in either case with no body shut in; FAILED when its members stalled out or nobody has
+ * had anything to do for {@link #BLOCKED_TICKS} ticks with nothing left to wait for (stop {@link #SHUT_IN} when
+ * all that is left is a body nothing gets out); CANCELLED on cancel.
  */
 public final class BuildJob implements Job {
     /** All members idle this long, with no deferral that time alone ends: nothing more will happen. */
     public static final long BLOCKED_TICKS = 60;
     public static final String KIND = "build";
+    /** Why a job stopped when all that was left was a body shut in that nothing gets out. */
+    static final String SHUT_IN = "shut_in";
     /** The standing scaffolds a snapshot lists and a resumed job takes over. */
     public static final int MAX_SCAFFOLDS = 4096;
 
@@ -176,6 +179,7 @@ public final class BuildJob implements Job {
         crew.deferrals.changed(c);
         crew.scaffolding.changed(c, oldState, newState);
         crew.openings.changed(c, oldState, newState);
+        crew.breakOuts.changed(c, oldState, newState);
         if (board.verdict(c) == Verdict.OK) crew.deferrals.done(c);
         if (!wasForeign && board.foreign().containsKey(c)) {
             ctx.hub().emit(id, "job_foreign", Map.of("cell", c.text(), "state", newState));
@@ -260,17 +264,18 @@ public final class BuildJob implements Job {
     /**
      * While the site is not ready the job is in SITE; the tick the audit finds nothing left to break or fill
      * emits {@code site_ready} once and hands the workers the structure. False when that ends the job
-     * ({@code until} = site).
+     * ({@code until} = site). A job that ends there stays in SITE while a body is still on its way out of a pocket.
      */
     private boolean leaveSite(long tick) {
-        if (!crew.siteAudit(tick).ready()) {
+        boolean untilSite = BuildOptions.UNTIL_SITE.equals(crew.options.until());
+        if (!crew.siteAudit(tick).ready() || untilSite && holdsTheEnd()) {
             enter(Phase.SITE);
             return true;
         }
         siteReady = true;
         milestones.put("site_ready", tick);
         ctx.hub().emit(id, "job_milestone", Map.of("name", "site_ready", "tick", tick));
-        if (BuildOptions.UNTIL_SITE.equals(crew.options.until())) {
+        if (untilSite) {
             enter(Phase.SITE);
             end(JobStatus.DONE, "until_site");
             return false;
@@ -308,13 +313,28 @@ public final class BuildJob implements Job {
         return true;
     }
 
-    /** The site ended the job: stuck on cells nothing can reach or break, or cells that never loaded. */
+    /**
+     * Nobody can do anything, but a body is shut in and a way out through the job's blocks that failed is only waiting
+     * out its time: it is tried now ({@link BreakOuts#retry}).
+     */
+    private boolean retryWaysOut() {
+        if (!anyShutIn() || !crew.breakOuts.retry(tick)) return false;
+        idleTicks = 0;
+        return true;
+    }
+
+    /**
+     * The site ended the job: stuck on cells nothing can reach or break, cells that never loaded, or, in a job that
+     * ends with a site that is ready, on a body nothing gets out.
+     */
     private void siteEnds(long tick) {
         if (stalledOut && workers.isEmpty()) {
             end(JobStatus.FAILED, "stalled");
         } else if (idleTicks >= BLOCKED_TICKS && crew.deferrals.onlyNoStance(tick) && !crew.occupiedTarget(tick)
-            && workers.values().stream().noneMatch(w -> w.backingOff(tick)) && !closeUp() && !raiseAgain()) {
-            end(JobStatus.FAILED, crew.siteAudit(tick).stop() == SiteTasks.Stop.UNKNOWN ? "site_unknown" : "site_blocked");
+            && workers.values().stream().noneMatch(w -> w.backingOff(tick)) && !closeUp() && !raiseAgain() && !retryWaysOut()) {
+            SiteTasks.Audit audit = crew.siteAudit(tick);
+            end(JobStatus.FAILED, audit.ready() && anyShutIn() ? SHUT_IN
+                : audit.stop() == SiteTasks.Stop.UNKNOWN ? "site_unknown" : "site_blocked");
         }
     }
 
@@ -326,27 +346,33 @@ public final class BuildJob implements Job {
         }
         Plan plan = crew.work(tick).plan();
         boolean open = plan.places().stream().anyMatch(PlaceCell::structure);
+        boolean untilStructure = BuildOptions.UNTIL_STRUCTURE.equals(crew.options.until());
         // A structure cell nobody can place holds up no detail, nor does what waits only on it; a tower still to
         // go up for one does. A job that ends with the structure has no details to go on with.
-        boolean structureLeft = open && (BuildOptions.UNTIL_STRUCTURE.equals(crew.options.until())
+        boolean structureLeft = open && (untilStructure
             || StructureLeft.any(plan, crew.deferrals, tick) || crew.structureTowerToCome(tick));
-        Phase now = structureLeft ? Phase.STRUCTURE
-            : !plan.finished() || crew.board.count(Verdict.UNKNOWN) != 0 || crew.breakOuts.live() ? Phase.DETAILS
-            : !crew.board.scaffolds().isEmpty() || storeLeftovers(tick) ? Phase.CLEANUP : Phase.DONE;
+        // such a job stays in its structure while a body is still on its way out of it
+        boolean held = untilStructure && !open && holdsTheEnd();
+        boolean unfinished = !plan.finished() || crew.board.count(Verdict.UNKNOWN) != 0 || crew.breakOuts.live();
+        Phase now = structureLeft || held ? Phase.STRUCTURE
+            : unfinished ? Phase.DETAILS
+            : !crew.board.scaffolds().isEmpty() || storeLeftovers(tick) || anyShutIn() ? Phase.CLEANUP : Phase.DONE;
         enter(now);
         if (!open && !milestones.containsKey("structure_done")) {
             milestones.put("structure_done", tick);
             ctx.hub().emit(id, "job_milestone", Map.of("name", "structure_done", "tick", tick));
-            if (BuildOptions.UNTIL_STRUCTURE.equals(crew.options.until())) {
-                end(JobStatus.DONE, "until_structure");
-                return;
-            }
         }
-        if (now == Phase.DONE) end(JobStatus.DONE, "done");
+        if (untilStructure && !open && !held) end(JobStatus.DONE, "until_structure");
+        else if (now == Phase.DONE) end(JobStatus.DONE, "done");
         else if (stalledOut && workers.isEmpty()) end(JobStatus.FAILED, "stalled");
         else if (idleTicks >= BLOCKED_TICKS && crew.deferrals.onlyNoStance(tick) && !crew.occupiedTarget(tick)
             && !crew.towerToCome(tick)
-            && workers.values().stream().noneMatch(w -> w.backingOff(tick)) && !closeUp() && !raiseAgain()) {
+            && workers.values().stream().noneMatch(w -> w.backingOff(tick)) && !closeUp() && !raiseAgain() && !retryWaysOut()) {
+            // all that is left is to get a body out, and nothing does
+            if (anyShutIn() && (held || !unfinished && crew.board.scaffolds().isEmpty())) {
+                end(JobStatus.FAILED, SHUT_IN);
+                return;
+            }
             // A fetch says what the chests lack; with no chest nobody fetches, and the bill still says what is short.
             // A chest that could not be reached and was never read may hold it all: the report then names the
             // chest, and what it may hold is unknown, not missing.
@@ -357,6 +383,16 @@ public final class BuildJob implements Job {
             if (!crew.supplies.unreadChestUnreachable()) ctx.ledger().reportShortfall(plan.shortfall(), tick);
             end(JobStatus.FAILED, "blocked");
         }
+    }
+
+    /** Some body of the crew is shut in a pocket ({@link Worker#shutIn}). */
+    private boolean anyShutIn() {
+        return workers.values().stream().anyMatch(Worker::shutIn);
+    }
+
+    /** The job does not end well yet: blocks are out to let a body out, or a body is still shut in. */
+    private boolean holdsTheEnd() {
+        return crew.breakOuts.live() || anyShutIn();
     }
 
     private boolean storeLeftovers(long tick) {

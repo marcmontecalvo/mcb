@@ -966,6 +966,20 @@ Rules of the last step:
 - A way that fails is left alone for `Deferrals.AVOID_TICKS`, then may be chosen again: no permanent ban.
 - When nothing may be broken, the job says so (`job_shut_in`) and the others go on.
 
+Amended the same day, closing four ways a bot could stay stuck or the job end wrongly (order and block choice unchanged):
+- **A job is not done with a bot shut in.** It gets out and the block goes back first, also in a job that ends with the
+  site or the structure. If nothing gets it out, the job ends FAILED with the new stop `shut_in`; `blocked` would say
+  that work is left undone, which need not be so.
+- **The end of a job does not wait out an avoid time.** When it would otherwise end with a bot shut in, the failed
+  break-outs are brought back at once: each once on the ground as it is, and again whenever the ground has changed since.
+  A block that went out and back as it was is no change. This is tied to what changed, not to a timer or a failure count.
+- **A bot in the breaker's way helps.** Behind another's break-out, standing on its block or on the only spot to break it
+  from, a bot breaks the block itself if it can and may, else makes room.
+- **A way whose walk failed gives way to the next one,** down to the break-out. A fall whose walk failed on the ground as
+  it is no longer rules out breaking a block.
+- **Shut in means kept from somewhere** (`Egress.trap`). On an island or a floor that ends at the site no walk leaves
+  because there is nowhere to go: such a bot is not shut in, and its job does not end `shut_in`.
+
 A boxed-in walk no longer excludes a stand for the body that walked. A failed walk to a stand outside the pocket of a
 body that is shut in blames nothing: the body gets out, and the stand is as good as before. `boxedIn` is no longer a count of planner expansions: it is
 a start with no way on (`startStranded`) or a start enclosed in a region of a few blocks (`RoutePlanner.enclosed`).

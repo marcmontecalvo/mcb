@@ -86,6 +86,9 @@ final class Worker {
     private Cell idleFeet;
     /** What else the idle decision was made on: it is made again when this changes, and at no set time. */
     private List<Object> idleAround;
+    /** What {@link #shutIn()} was last answered on, and the answer. */
+    private List<Object> shutKey;
+    private boolean shut;
     /** Stopped by the stall rule, with nothing left that it can put away. */
     private boolean retired;
 
@@ -262,7 +265,7 @@ final class Worker {
         if (!marooned) shutIn.free();
         boolean more = work.pool().tasks().stream().anyMatch(t -> !wayDown(t));
         // a fall it survives comes before scaffolding; it is taken once nothing is left to do in here (ShutIn.stuck)
-        if (marooned && more && again && !shutIn.falls() && ScaffoldMoves.climbOut(crew, id, feet, body.inventory(), tick)) {
+        if (marooned && again && !shutIn.falls() && ScaffoldMoves.climbOut(crew, id, feet, body.inventory(), tick)) {
             return decide(tick, false);
         }
         List<BuildTask> open = open(work, tick);
@@ -279,7 +282,7 @@ final class Worker {
             here = local(work, help, feet, tick);
         }
         if (here != null) return edit(here, tick);
-        return away(work, open, assignment, feet, marooned, more, tick, again);
+        return away(work, open, assignment, feet, marooned, tick, again);
     }
 
     private BuildTask local(Crew.Work work, List<BuildTask> tasks, Cell feet, long tick) {
@@ -293,7 +296,7 @@ final class Worker {
     }
 
     private WorkerStats.Use away(Crew.Work work, List<BuildTask> open, Assignment assignment, Cell feet, boolean marooned,
-                                 boolean more, long tick, boolean again) {
+                                 long tick, boolean again) {
         // Nothing left here for this body (done, out of items, or not reachable after all): the cells
         // its spot covered go back to the others now, not when the claims run out.
         releaseSpot(tick);
@@ -302,9 +305,9 @@ final class Worker {
         Scout.Move move = Scout.next(crew, work, open, body, zone, assignment,
             tasks -> local(work, tasks, feet, tick), offCentre(), tick);
         if (!(move instanceof Scout.Walk || move instanceof Scout.Edit || move instanceof Scout.Planned)) {
-            // nothing to walk to or to do from here: a body that is shut in with work left gets out before it waits
-            boolean wanted = marooned && (more || !crew.stanceless(tick).isEmpty());
-            ShutIn.Step step = shutIn.stuck(wanted, move, tick);
+            // nothing to walk to or to do from here: a body that is shut in gets out before it waits, whether or not
+            // there is work left for it (a job does not end with a body in a pocket it can leave)
+            ShutIn.Step step = shutIn.stuck(marooned, move, tick);
             if (step != null) return follow(step, assignment, feet, generation, tick, again);
         }
         switch (move) {
@@ -559,9 +562,23 @@ final class Worker {
     boolean storeLeftovers(long tick) {
         if (busy()) return true;
         Map<String, Integer> give = crew.supplies.leftovers(body);
-        if (give.isEmpty()) return false;
+        if (give.isEmpty() || shutIn()) return false; // a shut-in body gets out first
         store(give, tick);
         return true;
+    }
+
+    /**
+     * The body is shut in a pocket ({@link Egress#trap}): no walk leads it out, and there is ground out there that it
+     * is kept from. The job does not end well while it is.
+     */
+    boolean shutIn() {
+        Cell feet = body.pose().cell();
+        List<Object> now = List.of(feet, crew.board.version());
+        if (!now.equals(shutKey)) {
+            shutKey = now;
+            shut = wayOut.marooned(feet) && new Egress(crew).trap(feet) != null;
+        }
+        return shut;
     }
 
     /** Holds the zone it works (only if nobody else does); lets go of the one it leaves. */
