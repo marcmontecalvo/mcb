@@ -895,7 +895,8 @@ claims in `mcb-core`); see IMPLEMENTED.md for what is and is not done.
   walk's dimension, at every plan and every edit (`WalkRules.others`), not a copy from its start: a job that starts or ends
   mid-walk counts, and a job in another dimension keeps nothing of this one. A plan older than the job is caught at the
   edit, which is stopped and planned again without blaming its edge. A build whose only way to its chest crosses another
-  job's cells ends `blocked` (`fetch_unreachable`); it does not wait for that job (owner's call pending, handoff 5.2).
+  job's cells defers the fetch and reports `job_chest_unreachable` (changed December 2, below; owner's call still pending,
+  handoff 5.2).
 - **Companion: one job_stop per bot** ends its job, queued jobs, walk and running action in one tick. The Java queue
   is first come, first served per body; the Host worker keeps ordering Python and Java jobs until combat is Java.
 - **Companion: what a player is and what a bot may know are apart.** The `Players` port answers for everyone online in
@@ -905,3 +906,19 @@ claims in `mcb-core`); see IMPLEMENTED.md for what is and is not done.
   lists them, `/mcb stop <name>` stops one and `/mcb stop all` every one. It ends work in the mod, without Python.
 - **A step keeps its reserve item by item,** never as one total: a cap on a total refuses steps whose materials the
   reserve does not touch. One rule (`StepRules.spendable`) for the mod's motor and the simulator's.
+
+## FOUND.md pass (December 2, 2026)
+
+Offline gates only; every item is listed in [migration/HANDOFF_2026-12-01.md](migration/HANDOFF_2026-12-01.md) 5.3, and the
+questions left for the owner in 5.2.
+- **A hindered walk is nobody's fault.** A walk cut short by another body, another job's cells or the clock says so
+  (`Action.hindered`). Its callers defer or retry instead of blaming the target; it is no stall evidence (`StallWatch`
+  returns IDLE), keeps its explore point, counts once, and is no progress. A body held up on every walk is therefore ended
+  by its worker's useful-work rule (`no_useful_work:<reason>`), not by a counter of its own.
+- **A tree is one unit** for the felling elbow and the walk goal: a log is a target only when every log of its tree is
+  roomy, and the best targets are whole trees (`MineTargets`). No body pillars up to a canopy.
+- **A drop is searched for only as far as it can have moved** (`DropWatch`); a drop two failed walks away is left.
+- **A cancelled task's lying drops go to the job's pool of strays,** so another body picks them up.
+- **A build behind another job's cells withholds its shortfall** while a chest it cannot reach is unread, and says
+  `job_chest_unreachable`: what an unread chest holds is unknown, not missing.
+- **The simulator's inventory is the game's:** a selected slot and an offhand, the tool in hand wears.
