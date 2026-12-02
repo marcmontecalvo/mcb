@@ -120,6 +120,16 @@ class ReplacementPlanTest {
             plan.toString());
     }
 
+    /** The iron needs a furnace and the furnace cobble, which another pickaxe has to be made to mine. */
+    @Test
+    void theCobbleOfTheFurnaceAReplacementSmeltsInIsMinedBeforeTheFurnaceIsCrafted() {
+        var have = Map.of(IRON_PICK, 1, WOODEN_PICK, 1, TABLE, 1, LOG, 16);
+        var plan = plan(Map.of(DIAMOND, 6), have, IRON_PICK, 3, withTable());
+        assertEquals(List.of(), plan.missing(), plan.toString());
+        var end = walk(plan, have, IRON_PICK).end();
+        assertTrue(end.get(DIAMOND) >= 6, plan.toString());
+    }
+
     // The tool mines its own replacement's material.
 
     @Test

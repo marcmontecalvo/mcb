@@ -5,6 +5,7 @@ import com.vulpine.mcb.core.item.GamePack;
 import com.vulpine.mcb.core.item.Recipe.Station;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -70,18 +71,24 @@ public final class GatherPlanner {
     }
 
     public Plan plan(Map<String, Integer> wishes, Inventory inventory, Options options) {
-        var model = new CostModel(pack, inventory, options);
+        var named = new LinkedHashMap<String, Integer>();
+        wishes.forEach((item, count) -> {
+            if (count > 0 && !item.startsWith("#")) named.merge(item, count, Math::max);
+        });
+        var opening = new CostModel(pack, inventory, options, HeldStock.of(named, List.of(), inventory));
         var missing = new ArrayList<Missing>();
         Map<String, Integer> grouped = new LinkedHashMap<>();
         Map<String, Set<String>> groups = new LinkedHashMap<>();
+        var quotas = new ArrayList<HeldStock.Quota>();
         wishes.forEach((item, count) -> {
             if (count <= 0) return;
-            if (item.startsWith("#")) group(item, count, model, grouped, groups, missing);
+            if (item.startsWith("#")) group(item, count, opening, grouped, groups, quotas, missing);
             else grouped.merge(item, count, Math::max);
         });
         Map<String, Integer> wants = options.starterTools() && grouped.containsKey(STONE_PICKAXE)
             ? withStarter(grouped, inventory) : grouped;
-        Missing food = options.foodPoints() > 0 ? addFood(wants, model) : null;
+        Missing food = options.foodPoints() > 0 ? addFood(wants, opening) : null;
+        var model = new CostModel(pack, inventory, options, HeldStock.of(wants, quotas, inventory));
         Expanded expanded = bestExpansion(model, wants, groups, groups.keySet());
         if (options.kit() != null) {
             var kit = kitTargets(expanded.steps(), inventory, options.kit(), model.toolPolicy);
@@ -90,7 +97,8 @@ public final class GatherPlanner {
                 flex.removeAll(wants.keySet());
                 flex.addAll(groups.keySet());
                 kit.forEach((item, count) -> wants.merge(item, count, Math::max));
-                expanded = bestExpansion(model, wants, groups, flex);
+                var kitted = new CostModel(pack, inventory, options, HeldStock.of(wants, quotas, inventory));
+                expanded = bestExpansion(kitted, wants, groups, flex);
             }
         }
         missing.addAll(expanded.expansion().missing);
@@ -104,15 +112,16 @@ public final class GatherPlanner {
     }
 
     private void group(String item, int count, CostModel model, Map<String, Integer> wants,
-                       Map<String, Set<String>> groups, List<Missing> missing) {
+                       Map<String, Set<String>> groups, List<HeldStock.Quota> quotas, List<Missing> missing) {
         var members = members(item);
+        quotas.add(new HeldStock.Quota(members, count));
+        int left = count - members.stream().mapToInt(model.inventory::count).sum();
+        if (left <= 0) return;
         var reachable = members.stream().filter(model.held.cost()::containsKey).toList();
         if (reachable.isEmpty()) {
             missing.add(new Missing(item, "no member of this group can be got"));
             return;
         }
-        int left = count - members.stream().mapToInt(model.inventory::count).sum();
-        if (left <= 0) return;
         var seen = reachable.stream().filter(i -> model.sources.blocks.getOrDefault(i, List.of()).stream()
             .anyMatch(GatherSources.Block::known)).toList();
         String choice = (seen.isEmpty() ? reachable : seen).stream().min(Comparator
@@ -195,10 +204,42 @@ public final class GatherPlanner {
             .sorted(Comparator.comparingDouble((String i) -> model.fresh.cost().get(i) / items.nutrition(i)).thenComparing(Comparator.naturalOrder()));
     }
 
+    /**
+     * The cheapest expansion. A price per item cannot tell whether the stock held of something is worth the station and
+     * fuel it takes to turn into what is wanted, so each such draw the sources leave out is tried on the whole plan.
+     */
     private static Expanded bestExpansion(CostModel model, Map<String, Integer> wants,
                                           Map<String, Set<String>> groups, Set<String> flex) {
+        Map<String, List<CostModel.Making>> drawn = new LinkedHashMap<>();
+        Expanded best = bestTools(model, wants, groups, flex, drawn);
+        var tried = new HashSet<String>();
+        while (true) {
+            var expansion = best.expansion();
+            String item = expansion.demanded.stream()
+                .filter(i -> !tried.contains(i) && !expansion.undrawn(i).isEmpty()).findFirst().orElse(null);
+            if (item == null) return best;
+            tried.add(item);
+            var trial = new LinkedHashMap<>(drawn);
+            trial.put(item, expansion.undrawn(item));
+            var candidate = bestTools(model, wants, groups, flex, trial);
+            if (better(candidate, best)) {
+                best = candidate;
+                drawn = trial;
+            }
+        }
+    }
+
+    /** Whether the candidate gets more of what is wanted, or as much for less. */
+    private static boolean better(Expanded candidate, Expanded best) {
+        int missing = candidate.expansion().missing.size();
+        int previous = best.expansion().missing.size();
+        return missing < previous || missing == previous && candidate.expansion().cost < best.expansion().cost - 1e-6;
+    }
+
+    private static Expanded bestTools(CostModel model, Map<String, Integer> wants, Map<String, Set<String>> groups,
+                                      Set<String> flex, Map<String, List<CostModel.Making>> drawn) {
         Map<String, Integer> ceilings = new LinkedHashMap<>();
-        Expanded best = expand(model, wants, groups, flex, ceilings);
+        Expanded best = expand(model, wants, groups, flex, ceilings, drawn);
         var mined = new LinkedHashMap<String, Integer>();
         for (var step : best.steps()) {
             if (step instanceof GatherStep.Gather mining && mining.toolKind() != null && !mining.toolKind().equals("shears")) {
@@ -213,10 +254,8 @@ public final class GatherPlanner {
                 if (model.ceiling(kind, rank) == null) continue;
                 var trial = new LinkedHashMap<>(ceilings);
                 trial.put(kind, rank);
-                var candidate = expand(model, wants, groups, flex, trial);
-                int missing = candidate.expansion().missing.size();
-                int previous = best.expansion().missing.size();
-                if (missing < previous || missing == previous && candidate.expansion().cost < best.expansion().cost - 1e-6) {
+                var candidate = expand(model, wants, groups, flex, trial, drawn);
+                if (better(candidate, best)) {
                     best = candidate;
                     ceilings = trial;
                 }
@@ -226,8 +265,9 @@ public final class GatherPlanner {
     }
 
     private static Expanded expand(CostModel model, Map<String, Integer> wants, Map<String, Set<String>> groups,
-                                   Set<String> flex, Map<String, Integer> ceilings) {
-        var expansion = PlanExpansion.settle(model, wants, groups, flex, ceilings,
+                                   Set<String> flex, Map<String, Integer> ceilings,
+                                   Map<String, List<CostModel.Making>> drawn) {
+        var expansion = PlanExpansion.settle(model, wants, groups, flex, ceilings, drawn,
             (make, work) -> Replacements.decide(model, make, wants.keySet(), work));
         return new Expanded(expansion, expansion.ordered());
     }

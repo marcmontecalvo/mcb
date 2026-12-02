@@ -17,6 +17,16 @@ Depends on base (api), reach, supply and trees (implementation). Design and what
 
 Everything else is package-private.
 
+## Held items in a plan
+
+- What is held counts first toward the wants that name it (a `#tag` want keeps that many of its members). Only what is
+  over is free to be used as an ingredient or fuel.
+- Free stock that can be made into something wanted (ore smelted, a block unpacked) is a source like any other, priced
+  against mining, for as far as it goes; the rest of the want is got the usual way.
+- A required tool count is new copies: one made for the work comes on top of those held.
+- A worn held tool is waited for (its replacement planned first) only where nothing else would do the work. A cycle of
+  needs is opened elsewhere first.
+
 ## Payload (`job_start kind=gather`)
 
 ```

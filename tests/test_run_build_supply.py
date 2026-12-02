@@ -78,9 +78,9 @@ def test_the_supply_adds_what_the_plan_takes_on_top_of_the_house(
     for item, n in RAW.items():
         assert give[item] == targets.get(item, 0) + n + program["SUPPLY_MARGIN"]
     assert give["minecraft:coal_block"] == 4
-    assert give["minecraft:cooked_beef"] == program["SUPPLY_FOOD"][
-        "minecraft:cooked_beef"
-    ]
+    assert (
+        give["minecraft:cooked_beef"] == program["SUPPLY_FOOD"]["minecraft:cooked_beef"]
+    )
     assert len(planner.calls) == 2
 
 
@@ -102,24 +102,25 @@ def test_the_plan_crafts_the_coal_consumers_without_seeing_the_house(
     }
 
 
-def test_the_ore_form_hands_over_no_coal_only_ore_and_fuel(program, knowledge, build):
-    """The planner does not smelt held ore for coal, it mines coal: the ore form's own
-    furnace queue is what makes it, so that coal is never added to the bins."""
+@pytest.mark.parametrize("coal", ["item", "block", "ore"])
+def test_every_coal_form_adds_what_the_plan_still_takes(
+    program, knowledge, build, coal
+):
+    """The planner makes coal from whatever form it holds, so coal it would still take
+    from the world is short in every form."""
 
     def wants_coal(want, inventory):
-        coal = {"type": "Gather", "block": "minecraft:coal_ore", "count": 7}
-        coal |= {"item": "minecraft:coal", "item_count": 7}
-        return {"tasks": [coal], "missing": [], "cost": 1.0, "surplus": []}
+        task = {"type": "Gather", "block": "minecraft:coal_ore", "count": 7}
+        task |= {"item": "minecraft:coal", "item_count": 7}
+        short = inventory.get("minecraft:coal", 0) < 7 + program["SUPPLY_MARGIN"]
+        return {"tasks": [task] if short else [], "missing": [], "cost": 1.0}
 
-    give = program["supply_contents"](build, knowledge, "ore", wants_coal)
-    assert "minecraft:coal" not in give
-    assert give["minecraft:coal_ore"] == 32
-    assert give["minecraft:birch_log"] >= program["COAL_FORMS"]["ore"][
-        "minecraft:birch_log"
-    ]
-    # a form that is coal already still adds what the plan is short of
-    with pytest.raises(RuntimeError, match="did not converge"):
-        program["supply_contents"](build, knowledge, "item", wants_coal)
+    give = program["supply_contents"](build, knowledge, coal, wants_coal)
+
+    form = program["COAL_FORMS"][coal]
+    assert give["minecraft:coal"] >= 7 + program["SUPPLY_MARGIN"]
+    for item, n in form.items():
+        assert give[item] >= n, item
 
 
 def test_a_house_with_nothing_to_craft_asks_for_no_plan(program, knowledge):

@@ -143,7 +143,7 @@ final class Replacements {
 
     private static Chain chain(CostModel model, Tool tool, Replacements replacing) {
         var bare = new CostModel(model.pack, new Inventory(Map.of(tool.item(), 1), model.inventory.freeSlots()), model.options);
-        var one = PlanExpansion.settle(bare, Map.of(tool.item(), 2), Map.of(), Set.of(), Map.of(),
+        var one = PlanExpansion.settle(bare, Map.of(tool.item(), 2), Map.of(), Set.of(), Map.of(), Map.of(),
             (make, work) -> replacing);
         var mined = new LinkedHashMap<String, Integer>();
         int blocks = 0;

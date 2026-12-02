@@ -3,11 +3,13 @@
 import dataclasses
 import json
 import math
+import random
 from collections import Counter
 from pathlib import Path
 
 import pytest
 
+from mclab.gather_check import Replay
 from mclab.gather_plan import (
     Craft,
     Equip,
@@ -235,3 +237,240 @@ def test_stone_is_gathered_for_a_furnace_when_two_pickaxes_are_held():
     cobble = sum(t.item_count for t in _of(r, Gather) if t.item == M + "cobblestone")
     assert r.ok
     assert cobble >= 8
+
+
+# ---- held stock -----------------------------------------------------------
+# What is held counts first toward the wants that name it, only what is over is
+# free to be used up, and what is held and can be made into something wanted is a
+# source of it like any other, for as far as it goes.
+FURNACE = {"crafting_table": True, "furnace": True}
+
+
+def _mc(counts):
+    return {
+        (("#" + M + i[1:]) if i.startswith("#") else M + i): n
+        for i, n in counts.items()
+    }
+
+
+def _members(item):
+    return K_NO_MOBS.item_tags[item] if item.startswith("#") else (item,)
+
+
+def _meets(targets, held, stations=None):
+    targets, held = _mc(targets), _mc(held)
+    r = plan(targets, held, K_NO_MOBS, stations)
+    assert r.missing == ()
+    replay = Replay(K_NO_MOBS, held, stations, None)
+    for i, t in enumerate(r.tasks):
+        replay.step(i, t)
+    assert replay.problems == [], r.tasks
+    for item, n in targets.items():
+        assert sum(replay.inv[i] for i in _members(item)) >= n, (item, r.tasks)
+    return r
+
+
+def _smelted(r, ingredient):
+    return sum(t.count for t in _of(r, Smelt) if t.ingredient == M + ingredient)
+
+
+def _mined(r, *items):
+    return sum(t.item_count for t in _of(r, Gather) if t.item in {M + i for i in items})
+
+
+def test_held_ingots_that_are_wanted_do_not_make_the_pickaxe():
+    r = _meets({"iron_ingot": 3, "iron_pickaxe": 1}, {"iron_ingot": 3})
+
+    assert _smelted(r, "raw_iron") == 3
+
+
+def test_a_tool_made_for_the_work_is_added_to_the_count_that_is_partly_held():
+    _meets({"iron_ingot": 16}, {"iron_ingot": 8})
+
+
+def test_what_is_over_the_want_is_free_to_use():
+    r = _meets(
+        {"iron_ingot": 3, "iron_pickaxe": 1},
+        {"iron_ingot": 6, "stick": 2},
+        {"crafting_table": True},
+    )
+
+    assert len(r.tasks) == 1
+
+
+@pytest.mark.parametrize(
+    "targets, held",
+    [
+        ({"#planks": 4, "chest": 1}, {"oak_planks": 4}),
+        ({"#planks": 8, "chest": 1}, {"oak_planks": 2, "birch_planks": 3}),
+    ],
+)
+def test_members_held_for_a_group_want_are_kept_for_it(targets, held):
+    _meets(targets, held)
+
+
+@pytest.mark.parametrize(
+    "ore, result, count",
+    [
+        ("coal_ore", "coal", 64),
+        ("deepslate_coal_ore", "coal", 64),
+        ("iron_ore", "iron_ingot", 8),
+        ("deepslate_iron_ore", "iron_ingot", 8),
+        ("copper_ore", "copper_ingot", 8),
+        ("raw_copper", "copper_ingot", 8),
+    ],
+)
+def test_held_ore_is_smelted_rather_than_mined_again(ore, result, count):
+    r = _meets({result: count}, {ore: count})
+
+    assert _smelted(r, ore) == count
+    assert _mined(r, result, "raw_iron", "raw_copper") == 0
+
+
+@pytest.mark.parametrize(
+    "ore, result, usual, count, ores",
+    [
+        ("coal_ore", "coal", "coal", 64, 8),
+        ("iron_ore", "iron_ingot", "raw_iron", 16, 8),
+        ("deepslate_copper_ore", "copper_ingot", "raw_copper", 20, 5),
+    ],
+)
+def test_held_ore_covers_what_it_can_and_the_rest_is_got_the_usual_way(
+    ore, result, usual, count, ores
+):
+    r = _meets({result: count}, {ore: ores}, FURNACE)
+
+    assert _smelted(r, ore) == ores
+    assert _mined(r, usual) >= count - ores
+
+
+def test_mining_stays_the_source_when_a_furnace_for_a_little_held_ore_costs_more():
+    r = _meets({"coal": 4}, {"coal_ore": 1})
+
+    assert _smelted(r, "coal_ore") == 0
+
+
+def test_held_blocks_are_unpacked_as_far_as_they_go():
+    r = _meets({"iron_ingot": 30}, {"iron_block": 2}, FURNACE)
+
+    assert 12 <= _mined(r, "raw_iron") < 30
+
+
+def test_held_ore_and_held_blocks_are_both_used():
+    r = _meets({"iron_ingot": 30}, {"iron_block": 2, "iron_ore": 12}, FURNACE)
+
+    assert _smelted(r, "iron_ore") == 12
+    assert _mined(r, "raw_iron") == 0
+
+
+def test_a_tool_is_never_the_means_of_getting_its_own_material():
+    """A copper pickaxe is cheap on paper, but its own copper is not mined with it."""
+    _meets({"gold_nugget": 4, "oak_planks": 4}, {}, FURNACE)
+
+
+@pytest.mark.parametrize("pickaxes, cobblestone", [(24, 0), (24, 17), (3, 2)])
+def test_a_batch_of_the_tool_that_mines_its_own_material_waits_for_all_of_it(
+    pickaxes, cobblestone
+):
+    held = {"cobblestone": cobblestone} if cobblestone else {}
+
+    _meets({"stone_pickaxe": pickaxes}, held, FURNACE)
+
+
+def test_the_tools_made_for_the_work_are_new_ones_on_top_of_those_held():
+    """Two wooden pickaxes are 118 uses: the one made for the rest is not taken to be
+    one of the two."""
+    _meets({"cobblestone": 130}, {"wooden_pickaxe": 2}, FURNACE)
+
+
+def test_a_tool_cheap_only_for_the_stock_is_not_made_to_get_the_means_of_getting_it():
+    """The golden pickaxe is cheap only while gold is held; its gold would take the
+    pickaxes it is meant to precede."""
+    _meets(
+        {"gold_block": 1, "crafting_table": 1, "gold_ingot": 17},
+        {"gold_nugget": 17, "cobblestone": 3, "charcoal": 1},
+        FURNACE,
+    )
+
+
+@pytest.mark.parametrize(
+    "targets", [{"cobblestone": 3}, {"golden_sword": 1}, {"stone_pickaxe": 1}]
+)
+def test_logs_do_not_wait_for_a_worn_axe_they_can_be_got_without(targets):
+    """The worn axe's replacement takes cobblestone, so the pickaxe, so logs: logs,
+    which need no axe, are not what waits."""
+    axe = {"item": M + "stone_axe", "count": 1, "damage": 63, "max_damage": 131}
+    wants = _mc(targets)
+
+    r = plan(wants, [axe], K_NO_MOBS)
+
+    assert r.missing == ()
+    made = [t.result for t in _of(r, Craft) if t.result.endswith("_pickaxe")]
+    assert M + "wooden_pickaxe" in made, r.tasks
+    assert M + "golden_pickaxe" not in made, r.tasks
+    replay = Replay(K_NO_MOBS, [axe], None, None)
+    for i, t in enumerate(r.tasks):
+        replay.step(i, t)
+    assert replay.problems == [], r.tasks
+
+
+def test_the_cobble_of_a_furnace_wanted_late_is_mined_before_the_furnace_is_crafted():
+    """The iron of a new pickaxe needs a furnace, and the furnace cobblestone, which a
+    held pickaxe mines: no demand arrives after its item's turn and gets lost."""
+    held = [
+        {"item": M + "iron_pickaxe", "count": 1, "damage": 247, "max_damage": 250},
+        {"item": M + "wooden_pickaxe", "count": 1},
+        {"item": M + "crafting_table", "count": 1},
+        {"item": M + "oak_log", "count": 16},
+    ]
+
+    # Not replayed: unlike Java, this planner still digs with a pickaxe that wears out.
+    r = plan({M + "diamond": 6}, held, K_NO_MOBS, {"crafting_table": (0, 0, 0)})
+
+    assert r.missing == ()
+    furnace = next(
+        i for i, t in enumerate(r.tasks) if getattr(t, "result", "") == M + "furnace"
+    )
+    mined = sum(
+        t.item_count
+        for t in r.tasks[:furnace]
+        if isinstance(t, Gather) and t.item == M + "cobblestone"
+    )
+    assert mined >= 8, r.tasks
+
+
+_POOL = (
+    "oak_log oak_planks #planks stick coal charcoal coal_block coal_ore iron_ingot "
+    "iron_block iron_nugget raw_iron raw_iron_block iron_ore copper_ingot copper_block "
+    "raw_copper copper_ore gold_ingot gold_nugget gold_block cobblestone stone sand "
+    "glass crafting_table furnace chest torch iron_pickaxe stone_pickaxe "
+    "wooden_pickaxe bone_meal bone_block wheat hay_block"
+).split()
+
+
+def test_whatever_is_held_a_plan_meets_its_wants_in_order():
+    failures = []
+
+    def fitting(counted):  # pickaxes do not stack: forty would not fit the inventory
+        return {i: min(n, 4) if "pickaxe" in i else n for i, n in counted.items()}
+
+    for seed in range(400):
+        rng = random.Random(seed)
+        counts = (1, 2, 3, 4, 8, 9, 17, 40)
+        targets = fitting(
+            {rng.choice(_POOL): rng.choice(counts) for _ in range(rng.randint(1, 3))}
+        )
+        held = fitting(
+            {
+                item: rng.choice(counts)
+                for item in (rng.choice(_POOL) for _ in range(rng.randint(1, 4)))
+                if not item.startswith("#")
+            }
+        )
+        stations = rng.choice((None, FURNACE))
+        try:
+            if not plan(_mc(targets), _mc(held), K_NO_MOBS, stations).missing:
+                _meets(targets, held, stations)
+        except AssertionError as failure:
+            failures.append(f"seed {seed} {targets} {held}: {str(failure)[:200]}")
+    assert failures[:8] == [], f"{len(failures)} of 400 plans fail"

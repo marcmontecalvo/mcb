@@ -11,13 +11,15 @@ from __future__ import annotations
 
 import math
 from collections import Counter
-from collections.abc import Collection, Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from typing import Any, NamedTuple
 
 from mclab import companion_combat as combat
 from mclab.gather_check import Replay, check_order, summarize
+from mclab.gather_graph import MADE, PlanGraph
 from mclab.gather_kit import kit_targets
 from mclab.gather_options import GatherOptions
+from mclab.gather_stock import FREE, HeldStock, Quota, held_stock
 from mclab.gather_storage import add_storage
 from mclab.gather_tasks import (
     DEFAULT_DURABILITY,
@@ -97,6 +99,8 @@ SMELT_BATCH = 8  # items smelted per fuel purchase when pricing fuel in the mode
 MAX_SOLVE_ITERATIONS = 200
 EPS = 1e-9
 REST = "#rest"  # key suffix of the second half of a split gather
+# key suffix of what is made out of held stock, where the rest is got another way
+STOCK = "#stock"
 MAX_TOOL_PASSES = 8
 MAX_POLICY_RANK = 3  # no diamond/netherite tools just to mine faster
 
@@ -187,12 +191,12 @@ class _Model:
         executable: Collection[str],
         known_blocks: Collection[str],
         prefer: Mapping[str, float],
+        stock: HeldStock = FREE,
     ) -> None:
         self.k = k
         self.inv = {i: n for i, n in inventory.items() if n > 0}
         self.wear = wear
-        self.policy: dict[str, int] = {}  # tool kind -> tier rank ceiling (G2)
-        self._upstream: dict[str, frozenset[str]] = {}
+        self.stock = stock
         self.known = {s for s, where in stations.items() if where}
         self.executable = frozenset(executable)
         self.prefer = prefer
@@ -221,6 +225,39 @@ class _Model:
         )
         self.cost, self.best = self._solve(held=True)
         self.cost_n, self.best_n = self._solve(held=False)
+
+    def reserve(self, stock: HeldStock) -> None:
+        """Re-prices what is held for other wants (see `gather_stock`)."""
+        self.stock = stock
+        self.cost, self.best = self._solve(held=True)
+
+    # held stock
+    def free(self, item: str) -> int:
+        """How many of the held `item` no want keeps."""
+        return self.inv.get(item, 0) - self.stock.kept.get(item, 0)
+
+    def takes_free(self, rec: _Rec) -> bool:
+        """Whether a craft of `rec` can take a whole slot, or more, from what is
+        free."""
+        return any(self.free(self.pick(opts, self.cost)) > 0 for opts, _ in rec.ing)
+
+    def from_stock(self, item: str) -> list[Option]:
+        """The recipes of `item` that one craft's worth of free stock can start,
+        cheapest first. Equipment is not material: a tool or armour held is never
+        smelted down because the arithmetic says it is cheap."""
+
+        def stocked(opts: tuple[str, ...], count: int) -> bool:
+            chosen = self.pick(opts, self.cost)
+            durable = self.k.items.get(chosen, {}).get("durability")
+            return self.free(chosen) >= count and not durable
+
+        found = [
+            quote
+            for rec in self.recs.get(item, ())
+            if any(stocked(opts, count) for opts, count in rec.ing)
+            and (quote := self.quote(rec, self.cost)) is not None
+        ]
+        return [option for _, option in sorted(found, key=lambda q: q[0])]
 
     # indexing
     def tier_name(self, rank: int) -> str:
@@ -409,9 +446,9 @@ class _Model:
         return sorted((i, t) for i, t in burnable.items() if i in allowed)
 
     def fuel_choices(self) -> list[tuple[str, int]]:
-        """Fuels the expansion may pick: coal, sticks, held fuels and the cheapest
+        """Fuels the expansion may pick: coal, sticks, free held fuels and the cheapest
         member of each fuel tag (few, so the dependency graph stays acyclic)."""
-        keep = {i for i, _ in self.fuels if i in FUEL_ITEMS or self.inv.get(i, 0) > 0}
+        keep = {i for i, _ in self.fuels if i in FUEL_ITEMS or self.free(i) > 0}
         for tag in FUEL_TAGS:
             members = [i for i, _ in self.fuels if i in self.k.item_tags.get(tag, ())]
             if members:
@@ -430,56 +467,36 @@ class _Model:
             r for r in ranks if r <= MAX_POLICY_RANK and self.ceiling_tool(kind, r)
         )
 
-    def upstream(self, tool_item: str) -> frozenset[str]:
-        """Items the tool is (transitively) built from, tools for them included."""
-        if tool_item not in self._upstream:
-            saved, self.policy = self.policy, {}
-            try:
-                seen: set[str] = set()
-                stack = [tool_item]
-                while stack:
-                    i = stack.pop()
-                    if i not in seen:
-                        seen.add(i)
-                        stack.extend(_children(self, i, self.best))
-            finally:
-                self.policy = saved
-            self._upstream[tool_item] = frozenset(seen)
-        return self._upstream[tool_item]
-
-    def policy_tool(self, g: _Gat, item: str | None) -> _Tool | None:
-        """The ceiling tool the tool-progression pass fixed for this gather, if any.
-        Gathers of items the tool itself is made from keep the lowest-tier logic."""
-        if not self.policy or item is None or g.need_tool or not g.kind:
-            return None
-        ceiling = self.policy.get(g.kind)
-        if ceiling is None or g.rank > ceiling:
-            return None
-        tool = self.ceiling_tool(g.kind, ceiling)
-        if tool is None or item in self.upstream(tool.item):
-            return None
-        return tool
-
     def candidates(
-        self, g: _Gat, cost: Mapping[str, float] | None = None, item: str | None = None
+        self,
+        g: _Gat,
+        ceiling: _Tool | None = None,
+        unmakeable: Collection[str] = (),
+        cost: Mapping[str, float] | None = None,
     ) -> list[_Tool | None]:
         """Tools worth considering: bare hand, held tools, and the cheapest tool of
         exactly the tier the drop needs (a higher tier would be built from this very
-        tier). Only one craftable tool, so the dependency graph stays acyclic. With a
-        tool-progression policy the policy's tool replaces the craftable one."""
+        tier). Only one craftable tool, so the dependency graph stays acyclic. A
+        `ceiling` tool replaces the craftable one. None of the `unmakeable` tools is
+        made; those held still serve."""
         cost = self.cost if cost is None else cost
-        pol = self.policy_tool(g, item)
+        if ceiling is not None and ceiling.item in unmakeable:
+            ceiling = None
         out: list[_Tool | None] = [] if g.need_tool else ([None] if g.rank == 0 else [])
         made: list[_Tool] = []
         for t in self.tools.get(g.kind, ()) if g.kind else ():
             if self.inv.get(t.item, 0) > 0 and t.rank >= g.rank:
                 out.append(t)
-            elif pol is None and ((g.rank > 0 and t.rank == g.rank) or g.need_tool):
+            elif (
+                ceiling is None
+                and t.item not in unmakeable
+                and ((g.rank > 0 and t.rank == g.rank) or g.need_tool)
+            ):
                 made.append(t)
-        if pol is not None:
-            if pol not in out:
-                out.append(pol)
-        elif made and cost is not None:
+        if ceiling is not None:
+            if ceiling not in out:
+                out.append(ceiling)
+        elif made:
             out.append(min(made, key=lambda t: cost.get(t.item, INF)))
         return out
 
@@ -489,18 +506,6 @@ class _Model:
             if r.cook is None and (mat := sum(n for o, n in r.ing if item in o)):
                 return mat
         return 0
-
-    def transform_tool(self, default: str, tr: TransformDef, item: str) -> _Tool:
-        """Tool for a transform: the policy's ceiling tool when one is set, the
-        output is not part of it and no tool of the kind is held; else `default`."""
-        tool = self.tool_by_item[default]
-        ceiling = self.policy.get(tr.tool)
-        if ceiling is None or self.inv.get(default, 0):
-            return tool
-        pol = self.ceiling_tool(tr.tool, ceiling)
-        if pol is None or item in self.upstream(pol.item):
-            return tool
-        return pol
 
     def pick_tool(self, kind: str, cost: Mapping[str, float]) -> _Tool | None:
         """Tool for a transform: a held one if any, else the cheapest to make."""
@@ -547,7 +552,7 @@ class _Model:
     ) -> list[tuple[float, Option]]:
         out: list[tuple[float, Option]] = []
         for g in self.gathers.get(item, ()):
-            for t in self.candidates(g, cost):
+            for t in self.candidates(g, cost=cost):
                 tool_c = 0.0
                 if t is not None and self.inv.get(t.item, 0) == 0:
                     tool_c = cost.get(t.item, INF) / t.dur
@@ -574,26 +579,34 @@ class _Model:
                 c = cost.get(tr.input, INF) + TRANSFORM_OVERHEAD + tool_c / tool.dur
                 out.append((c / tr.count, ("transform", tr, tool.item)))
         for r in self.recs.get(item, ()):
-            total = sum(
-                (min((cost.get(o, INF) for o in opts), default=INF)) * n
-                for opts, n in r.ing
-            )
-            fuel: str | None = None
-            if r.cook is not None:
-                fuel, fuel_c = self.fuel_for(r, cost)
-                total += fuel_c + r.cook * SMELT_WAIT_FACTOR
-            total += CRAFT_OVERHEAD
-            c = total / r.out + self._station_cost(r.station, cost) / STATION_AMORTIZE
-            out.append((c, ("smelt", r, fuel) if r.cook is not None else ("craft", r)))
+            if (quote := self.quote(r, cost)) is not None:
+                out.append(quote)
         scale = self.prefer.get(item, 1.0)
-        return [
-            (c * scale, o)
-            for c, o in out
-            if c < INF and (o[0] != "smelt" or o[2] is not None)
-        ]
+        return [(c * scale, o) for c, o in out if c < INF]
+
+    def quote(self, r: _Rec, cost: Mapping[str, float]) -> tuple[float, Option] | None:
+        """What one of its result costs by recipe `r`, or None when it cannot be
+        made."""
+        total = sum(
+            (min((cost.get(o, INF) for o in opts), default=INF)) * n
+            for opts, n in r.ing
+        )
+        fuel: str | None = None
+        if r.cook is not None:
+            fuel, fuel_c = self.fuel_for(r, cost)
+            if fuel is None:
+                return None
+            total += fuel_c + r.cook * SMELT_WAIT_FACTOR
+        total += CRAFT_OVERHEAD
+        c = total / r.out + self._station_cost(r.station, cost) / STATION_AMORTIZE
+        if not c < INF:
+            return None
+        return c, ("smelt", r, fuel) if r.cook is not None else ("craft", r)
 
     def _solve(self, *, held: bool) -> tuple[dict[str, float], dict[str, Option]]:
-        cost: dict[str, float] = {i: HELD_COST for i in self.inv} if held else {}
+        cost: dict[str, float] = (
+            {i: HELD_COST for i in self.inv if self.free(i) > 0} if held else {}
+        )
         for _ in range(MAX_SOLVE_ITERATIONS):  # Bellman-Ford style relaxation
             changed = False
             for item in self.producible:
@@ -650,70 +663,6 @@ class _Model:
 
 
 # ---- expansion ------------------------------------------------------------
-def _recipe_children(m: _Model, rec: _Rec) -> list[str]:
-    out = [m.pick(opts, m.cost) for opts, _ in rec.ing]
-    if rec.station != "inventory" and rec.station not in m.known:
-        out.append(f"minecraft:{rec.station}")
-    return out
-
-
-def _children(m: _Model, item: str, best: Mapping[str, Option]) -> list[str]:
-    """Items whose demand `item` may add to (so they must be expanded after it)."""
-    opt = best.get(item)
-    if opt is None:
-        return []
-    if opt[0] == "hunt":
-        return []
-    if opt[0] == "shear":
-        return [opt[2]]
-    if opt[0] == "gather":
-        # An unworn held tool adds no demand; an ordering edge to it would only
-        # close the tool <-> material cycle (stone pickaxe <-> cobblestone).
-        return [
-            t.item
-            for t in m.candidates(opt[1], item=item)
-            if t and not (m.inv.get(t.item) and m.held_uses(t) >= m.inv[t.item] * t.dur)
-        ]
-    if opt[0] == "transform":
-        return [opt[1].input, m.transform_tool(opt[2], opt[1], item).item]
-    out = _recipe_children(m, opt[1])
-    if opt[0] == "smelt":
-        # `_fuel` never burns the smelted item itself; listing it as a fuel candidate
-        # would self-cycle (coal from coal ore) and drop the held/container choice
-        out += [f for f, _ in m.fuel_choices() if f != opt[1].result]
-    return out
-
-
-def _visit(m, i, best, state, order, cycle) -> None:
-    state[i] = 1
-    for c in _children(m, i, best):
-        if state.get(c) == 1:
-            cycle.append(c)
-        elif c not in state:
-            _visit(m, c, best, state, order, cycle)
-    state[i] = 2
-    order.append(i)
-
-
-def _consumers_first(m: _Model, roots: list[str], best: dict[str, Option]) -> list[str]:
-    """Topological order of the chosen-option graph, consumers before ingredients.
-    A cycle (e.g. ingot <-> block when one is held) is broken by falling back to the
-    held-agnostic choice for the item the cycle re-enters."""
-    order: list[str] = []
-    for _ in range(len(best) + 1):
-        order, state, cycle = [], {}, []
-        for r in roots:
-            if r not in state:
-                _visit(m, r, best, state, order, cycle)
-        if not cycle:
-            break
-        alt = m.best_n.get(cycle[0])
-        if alt is None or alt == best.get(cycle[0]):
-            break
-        best[cycle[0]] = alt
-    return order[::-1]
-
-
 def _group(task: Task) -> str:
     if isinstance(task, Craft | Smelt):
         return task.station
@@ -727,24 +676,33 @@ class _Expander:
     def __init__(
         self,
         m: _Model,
+        graph: PlanGraph,
         targets: Mapping[str, int],
         tool_make: Mapping[str, int] | None = None,
     ) -> None:
         self.m = m
+        self.graph = graph
         self.need: dict[str, int] = {i: n for i, n in targets.items() if n > 0}
         self.tool_make = dict(tool_make or {})
         self.targets = frozenset(self.need)
-        for tool, n in self.tool_make.items():
-            # a tool that is also a target serves both: one craft, not two
-            self.need[tool] = (
-                max(self.need[tool], n)
-                if tool in self.targets
-                else self.need.get(tool, 0) + n
-            )
         self.have = dict(m.inv)
+        for item, n in m.stock.aside.items():
+            self.have[item] = self.have.get(item, 0) - n
+        # A required tool count is NEW copies: the copies held are already counted in
+        # their uses left, and must not also be taken against it, whichever way the
+        # tool's cycle with its own material is cut. A tool also asked for needs them
+        # on top of the copies held, which count toward what was asked, not the work.
+        for tool, n in self.tool_make.items():
+            if tool in self.targets:
+                self.need[tool] = max(self.need[tool], m.inv.get(tool, 0) + n)
+            else:
+                self.need[tool] = n
+                self.have[tool] = 0
+        self.expanded: set[str] = set()  # items whose turn has come
+        # the items something had to be got of, past what is held of them (ordered)
+        self.demanded: dict[str, None] = {}
         # ingredient -> stand-ins; a group target starts with its members
         self.alts: dict[str, set[str]] = {r: set(g) for r, g in m.groups.items()}
-        self.best = dict(m.best)
         self.uses: Counter[str] = Counter()
         self.tasks: dict[str, list[Task]] = {}
         self.deps: dict[str, set[str]] = {}
@@ -754,39 +712,88 @@ class _Expander:
         self.total = 0.0  # estimated ticks of work in the plan
 
     def run(self) -> None:
-        for item in _consumers_first(self.m, list(self.need), self.best):
+        for item in self.graph.consumers_first(list(self.need)):
             n = self.need.get(item, 0)
             take = min(self.have.get(item, 0), n)
             self.have[item] = self.have.get(item, 0) - take
+            self.expanded.add(item)
             n -= take
-            opt = self.best.get(item)
             if n <= 0:
                 continue
+            self.demanded[item] = None
+            draws = self._draws(item, n)
+            rest = n - sum(covers for _, covers in draws)
+            if draws:
+                self._draw(item, draws, item if rest == 0 else item + STOCK)
+                if rest == 0:
+                    continue
+            opt = self.graph.selected.get(item)
             if opt is None:
                 self.missing.append(Missing(item, self.m.reason(item)))
                 continue
-            opt = self._stock_conversion(item, n) or opt
             d = self.deps.setdefault(item, set())
-            getattr(self, "_" + opt[0])(item, n, opt, d)
+            getattr(self, "_" + opt[0])(item, rest, opt, d)
 
-    def _stock_conversion(self, item: str, n: int) -> Option | None:
-        """A recipe the cycle break (see `_consumers_first`) replaced with mining
-        that stock can pay for outright: unwrapping a supplied coal block into coal.
-        The graph pass has no quantities, so the swap is re-checked here, where the
-        amount needed and what the containers hold are both known."""
-        alt = self.m.best.get(item)
-        if alt is None or alt[0] != "craft" or alt == self.best.get(item):
-            return None
-        rec: _Rec = alt[1]
-        if rec.station not in {"inventory", *self.m.known, *self.stations}:
-            return None  # a station the order never expands would be added too late
-        times = math.ceil(n / rec.out - EPS)
-        if any(
-            self.have.get(self.m.pick(opts, self.m.cost), 0) < count * times
-            for opts, count in rec.ing
-        ):
-            return None
-        return alt
+    # draws on free stock
+    def undrawn(self, item: str) -> list[Option]:
+        """The ways to make `item` out of free stock that this expansion neither
+        draws on nor gets it by."""
+        chosen = self.graph.selected.get(item)
+        used = [d[1] for d in self.graph.draws(item)]
+        if chosen is not None and chosen[0] in MADE:
+            used.append(chosen[1])
+        return [o for o in self.m.from_stock(item) if o[1] not in used]
+
+    def _draws(self, item: str, n: int) -> list[tuple[Option, int]]:
+        """The draws that go toward `n` of the item, each as far as the stock it takes
+        lasts: (the option, how many of the item it covers)."""
+        out: list[tuple[Option, int]] = []
+        taken: Counter[str] = Counter()
+        left = n
+        for opt in self.graph.draws(item):
+            rec: _Rec = opt[1]
+            per_craft: Counter[str] = Counter()
+            for opts, count in rec.ing:
+                chosen = self.m.pick(opts, self.m.cost)
+                if self.m.free(chosen) > 0:
+                    per_craft[chosen] += count
+            if not per_craft:
+                continue
+            times = min(
+                math.ceil(left / rec.out - EPS),
+                *((self._available(i) - taken[i]) // c for i, c in per_craft.items()),
+            )
+            if times <= 0:
+                continue
+            for i, c in per_craft.items():
+                taken[i] += c * times
+            covers = min(left, times * rec.out)
+            out.append((opt, covers))
+            left -= covers
+        return out
+
+    def _draw(self, item: str, draws: list[tuple[Option, int]], key: str) -> None:
+        d = self.deps.setdefault(key, set())
+        self.tasks[key] = [self._make(item, n, opt, d, draw=True) for opt, n in draws]
+
+    def _available(self, item: str) -> int:
+        """How much of the held `item` nothing has a claim on yet."""
+        stock = self.have.get(item, 0)
+        if item in self.expanded:
+            return stock
+        return max(0, stock - self.need.get(item, 0))
+
+    def _add_need(self, item: str, n: int, d: set[str]) -> None:
+        d.add(item)
+        if item not in self.expanded:
+            self.need[item] = self.need.get(item, 0) + n
+            return
+        # Demand that arrives after the item's turn is met from what is left, or not
+        # at all, but never lost.
+        covered = min(self.have.get(item, 0), n)
+        self.have[item] = self.have.get(item, 0) - covered
+        if covered < n:
+            self.missing.append(Missing(item, "no source"))
 
     # tools: uses are summed over the whole plan; the number of tools to craft is
     # settled by re-running with `tool_make` until it covers the uses (see _expand)
@@ -810,24 +817,28 @@ class _Expander:
         if rec.station == "inventory" or rec.station in self.m.known:
             return
         station_item = f"minecraft:{rec.station}"
-        if rec.station not in self.stations:
-            self.stations.add(rec.station)
-            self.total += PLACE_STATION_TICKS
-            self.need[station_item] = self.need.get(station_item, 0) + 1
-        d.add(station_item)
+        if rec.station in self.stations:
+            d.add(station_item)
+            return
+        self.stations.add(rec.station)
+        self.total += PLACE_STATION_TICKS
+        self._add_need(station_item, 1, d)
 
     def _ingredients(
-        self, rec: _Rec, times: int, d: set[str], skip: str | None = None
+        self, rec: _Rec, times: int, d: set[str], *, draw: bool
     ) -> dict[str, int]:
         used: dict[str, int] = {}
         for slot, (opts, count) in enumerate(rec.ing):
-            if skip is not None and skip in opts:
-                continue
             chosen = self.m.pick(opts, self.m.cost)
             self.alts[chosen] = self._stand_ins(rec, slot, opts, chosen)
-            used[chosen] = used.get(chosen, 0) + count * times
-            self.need[chosen] = self.need.get(chosen, 0) + count * times
-            d.add(chosen)
+            n = count * times
+            used[chosen] = used.get(chosen, 0) + n
+            # Stock past its turn in the expansion has nothing left to ask for: a
+            # draw takes it as it is.
+            if draw and self.m.free(chosen) > 0 and chosen in self.expanded:
+                self.have[chosen] = self.have.get(chosen, 0) - n
+            else:
+                self._add_need(chosen, n, d)
         return used
 
     def _stand_ins(
@@ -876,30 +887,36 @@ class _Expander:
     def _choose(self, g: _Gat, item: str, blocks: int) -> _Tool | None | bool:
         options = [
             (self._gather_cost(g, t, blocks), i, t)
-            for i, t in enumerate(self.m.candidates(g, item=item))
+            for i, t in enumerate(
+                self.m.candidates(
+                    g, self.graph.mining_ceiling(g, item), self.graph.barred(item)
+                )
+            )
         ]
         options = [o for o in options if o[0] < INF]
         return min(options)[2] if options else False
 
     def _bootstrap(self, g: _Gat, item: str, n: int) -> tuple[_Tool, int] | None:
-        """For a gather of the very material the policy's tool is crafted from
+        """For a gather of the very material the ceiling tool is crafted from
         (cobblestone for a stone pickaxe): (tool, blocks to mine with the lower tier
         first). The rest is mined with the tool, after it is crafted."""
-        m = self.m
-        ceiling = m.policy.get(g.kind or "")
-        if ceiling is None or g.rank > ceiling or g.need_tool:
+        tool = self.graph.proposed_ceiling(g)
+        if (
+            tool is None
+            or self.m.inv.get(tool.item, 0)
+            or item not in self.graph.upstream(tool.item)
+        ):
             return None
-        tool = m.ceiling_tool(g.kind or "", ceiling)
-        if tool is None or m.inv.get(tool.item, 0) or item not in m.upstream(tool.item):
-            return None
-        material = m.material_of(tool, item)
+        material = self.m.material_of(tool, item)
         if not material:
             return None
-        return tool, min(n, material * self.tool_make.get(tool.item, 0))
+        # every copy the plan crafts, those asked for among them, comes out of the
+        # one craft step
+        return tool, min(n, material * self.need.get(tool.item, 0))
 
     def _gather(self, item: str, n: int, opt: Option, d: set[str]) -> None:
         g: _Gat = opt[1]
-        split = self._bootstrap(g, item, n) if self.m.policy else None
+        split = self._bootstrap(g, item, n)
         if split is None or n <= split[1]:
             self._mine(item, n, g, d, item)
             return
@@ -987,13 +1004,12 @@ class _Expander:
     # transforming
     def _transform(self, item: str, n: int, opt: Option, d: set[str]) -> None:
         tr: TransformDef = opt[1]
-        tool = self.m.transform_tool(opt[2], tr, item)
+        tool = self.graph.transform_tool(opt, item)
         times = math.ceil(n / tr.count - EPS)
         if times * tr.count > n:
             self.surplus[item] += times * tr.count - n
-        self.need[tr.input] = self.need.get(tr.input, 0) + times
+        self._add_need(tr.input, times, d)
         self.total += times * TRANSFORM_OVERHEAD
-        d.add(tr.input)
         self._use_tool(tool, times, d)
         self.tasks[item] = [
             Equip(tool.item),
@@ -1006,52 +1022,54 @@ class _Expander:
         total = times * (rec.cook or 200)
         best = (INF, default, math.ceil(total / dict(self.m.fuels)[default] - EPS))
         for item, ticks in self.m.fuel_choices():
-            if item == rec.result:
+            if item == rec.result or item in self.graph.barred(rec.result):
                 continue
             units = math.ceil(total / ticks - EPS)
-            held = min(self.have.get(item, 0), units)
-            c = held * HELD_COST + (units - held) * self.m.cost_n.get(item, INF)
+            held = min(self._available(item), units)
+            # a fuel whose turn has passed only serves as far as it is already there
+            if held < units and item in self.expanded:
+                continue
+            c = held * HELD_COST
+            if held < units:
+                c += (units - held) * self.m.cost_n.get(item, INF)
             if c < best[0]:
                 best = (c, item, units)
         return best[1], best[2]
 
     def _craft(self, item: str, n: int, opt: Option, d: set[str]) -> None:
-        rec: _Rec = opt[1]
-        times = math.ceil(n / rec.out - EPS)
-        if times * rec.out > n:
-            self.surplus[item] += times * rec.out - n
-        used = self._ingredients(rec, times, d)
-        self._station(rec, d)
-        self.total += times * CRAFT_OVERHEAD
-        self.tasks[item] = [
-            Craft(
-                rec.id, times, rec.station, item, tuple(used.items()), times * rec.out
-            )
-        ]
+        self.tasks[item] = [self._make(item, n, opt, d, draw=False)]
 
     def _smelt(self, item: str, n: int, opt: Option, d: set[str]) -> None:
+        self.tasks[item] = [self._make(item, n, opt, d, draw=False)]
+
+    def _make(
+        self, item: str, n: int, opt: Option, d: set[str], *, draw: bool
+    ) -> Craft | Smelt:
+        """The step that makes `n` of `item` by a recipe, and what it needs."""
         rec: _Rec = opt[1]
         times = math.ceil(n / rec.out - EPS)
         if times * rec.out > n:
             self.surplus[item] += times * rec.out - n
-        used = self._ingredients(rec, times, d)
+        used = self._ingredients(rec, times, d, draw=draw)
         self._station(rec, d)
+        if opt[0] == "craft":
+            self.total += times * CRAFT_OVERHEAD
+            return Craft(
+                rec.id, times, rec.station, item, tuple(used.items()), times * rec.out
+            )
         self.total += times * (CRAFT_OVERHEAD + (rec.cook or 200) * SMELT_WAIT_FACTOR)
         fuel, fuel_count = self._fuel(rec, times, opt[2])
-        self.need[fuel] = self.need.get(fuel, 0) + fuel_count
-        d.add(fuel)
-        self.tasks[item] = [
-            Smelt(
-                rec.id,
-                times,
-                fuel,
-                fuel_count,
-                rec.station,
-                item,
-                next(iter(used)),
-                times * rec.out,
-            )
-        ]
+        self._add_need(fuel, fuel_count, d)
+        return Smelt(
+            rec.id,
+            times,
+            fuel,
+            fuel_count,
+            rec.station,
+            item,
+            next(iter(used)),
+            times * rec.out,
+        )
 
 
 def food_needed(estimated_ticks: float, current_food: float) -> int:
@@ -1090,15 +1108,18 @@ def _add_food(
 Expansion = tuple[_Expander, list[Task]]
 
 
+Draws = Mapping[str, Sequence[Option]]  # item -> recipes to plan from stock
+
+
 def _expand(
     m: _Model,
     targets: Mapping[str, int],
     policy: dict[str, int],
+    from_stock: Draws,
 ) -> Expansion:
-    m.policy = policy
     make: dict[str, int] = {}
     for _ in range(MAX_TOOL_PASSES):
-        ex = _Expander(m, targets, make)
+        ex = _Expander(m, PlanGraph(m, policy, from_stock), targets, make)
         ex.run()
         required = ex.required_make()
         if all(n <= make.get(t, 0) for t, n in required.items()):
@@ -1107,12 +1128,39 @@ def _expand(
     return ex, _insert_stations(_schedule(ex.tasks, ex.deps), ex.stations)
 
 
+def _better(candidate: Expansion, best: Expansion) -> bool:
+    """Whether the candidate gets more of what is wanted, or as much for less."""
+    return (len(candidate[0].missing), candidate[0].total) < (
+        len(best[0].missing),
+        best[0].total - 1e-6,
+    )
+
+
 def _best_expansion(m: _Model, targets: Mapping[str, int]) -> Expansion:
+    """The cheapest expansion. A price per item cannot tell whether the stock held of
+    something is worth the station and fuel it takes to turn into what is wanted, so
+    each such draw the sources leave out is tried on the whole plan."""
+    drawn: dict[str, Sequence[Option]] = {}
+    best = _best_tools(m, targets, drawn)
+    tried: set[str] = set()
+    while True:
+        ex = best[0]
+        item = next((i for i in ex.demanded if i not in tried and ex.undrawn(i)), None)
+        if item is None:
+            return best
+        tried.add(item)
+        trial = {**drawn, item: ex.undrawn(item)}
+        candidate = _best_tools(m, targets, trial)
+        if _better(candidate, best):
+            best, drawn = candidate, trial
+
+
+def _best_tools(m: _Model, targets: Mapping[str, int], from_stock: Draws) -> Expansion:
     """Tool progression (G2/G3): expand once with the per-item tool logic, then try
     a tier ceiling per tool kind (all gathers of that kind that the ceiling tool is
     not itself built from use it) and keep a ceiling when the whole plan is cheaper
     across ALL block types. Coordinate descent over the kinds, most mined first."""
-    best = _expand(m, targets, {})
+    best = _expand(m, targets, {}, from_stock)
     policy: dict[str, int] = {}
     mined: Counter[str] = Counter()
     for t in best[1]:
@@ -1123,11 +1171,8 @@ def _best_expansion(m: _Model, targets: Mapping[str, int]) -> Expansion:
     for kind, _ in mined.most_common():
         for rank in m.policy_ranks(kind):
             trial = {**policy, kind: rank}
-            cand = _expand(m, targets, trial)
-            if (len(cand[0].missing), cand[0].total) < (
-                len(best[0].missing),
-                best[0].total - 1e-6,
-            ):
+            cand = _expand(m, targets, trial, from_stock)
+            if _better(cand, best):
                 best, policy = cand, trial
     return best
 
@@ -1172,6 +1217,8 @@ def plan(
     if spare_chest:  # one carried chest is kept back to be placed as storage
         planned[CHEST] -= 1
     reachable = +planned + container_contents(boxes)
+    wishes = {i: n for i, n in targets.items() if n > 0}
+    named = {i: n for i, n in wishes.items() if not i.startswith("#")}
     m = _Model(
         knowledge,
         reachable,
@@ -1180,10 +1227,9 @@ def plan(
         executable_stations,
         known_blocks,
         DEFAULT_PREFER if prefer is None else prefer,
+        stock=held_stock(named, [], reachable),
     )
-    goal, m.groups, group_missing = _group_targets(
-        m, {i: n for i, n in targets.items() if n > 0}, counts
-    )
+    goal, m.groups, quotas, group_missing = _group_targets(m, wishes, counts)
     flexible = frozenset(m.groups)
     m.flex = flexible
     if starter_tools and STONE_PICKAXE in goal:
@@ -1193,11 +1239,13 @@ def plan(
         if food_target and food_target > 0
         else None
     )
+    m.reserve(held_stock(goal, quotas, reachable, counts))
     ex, ordered = _best_expansion(m, goal)
     if kit is not None and (extra := kit_targets(ordered, counts, knowledge, kit)):
         # ore ahead: carry a table, spare pickaxes and logs down (gather_kit)
         m.flex = (frozenset(extra) - goal.keys()) | flexible
         goal = {**goal, **{i: max(n, goal.get(i, 0)) for i, n in extra.items()}}
+        m.reserve(held_stock(goal, quotas, reachable, counts))
         ex, ordered = _best_expansion(m, goal)
     done = add_storage(ordered, counts, boxes, knowledge, goal, keep=keep)
     if done.needs_chest and with_chest:
@@ -1220,22 +1268,24 @@ def group_members(knowledge: Knowledge, item: str) -> tuple[str, ...]:
 
 def _group_targets(
     m: _Model, goal: Mapping[str, int], counts: Mapping[str, int]
-) -> tuple[dict[str, int], dict[str, frozenset[str]], list[Missing]]:
+) -> tuple[dict[str, int], dict[str, frozenset[str]], list[Quota], list[Missing]]:
     """Group targets (``#tag``) as one member. Members held of any kind count; the
     rest is planned as one member with every other member as a stand-in, so the runner
     takes whichever is closest (and a crafted member's ingredient slot takes any of the
     members' ingredients: any log for planks). The member planned is one seen nearby,
     else the cheapest to get (held ingredients, then the oak preference). Each re-plan
     recomputes this from the inventory. Returns (goal, {member planned: members},
-    missing)."""
+    what each group keeps of the members held, missing)."""
     out: dict[str, int] = {}
     groups: dict[str, frozenset[str]] = {}
+    quotas: list[Quota] = []
     missing: list[Missing] = []
     for item, n in goal.items():
         if not item.startswith("#"):
             out[item] = max(n, out.get(item, 0))
             continue
         members = group_members(m.k, item)
+        quotas.append((members, n))
         found = [i for i in members if m.cost.get(i, INF) < INF]
         if not found:
             missing.append(Missing(item, "no member of this group can be got"))
@@ -1251,7 +1301,7 @@ def _group_targets(
         rep = min(seen or found, key=lambda i: (m.cost[i], m.prefer.get(i, 1.0), i))
         out[rep] = max(out.get(rep, 0), counts.get(rep, 0) + need)
         groups[rep] = frozenset(members)
-    return out, groups, missing
+    return out, groups, quotas, missing
 
 
 STONE_PICKAXE = "minecraft:stone_pickaxe"
@@ -1373,8 +1423,11 @@ def _schedule(tasks: dict[str, list[Task]], deps: dict[str, set[str]]) -> list[T
         its second half is done, except for the tool crafted in between."""
         if c in tasks and c not in done:
             return True
-        r = c + REST
-        return r in tasks and r not in done and i not in needs(r)
+        # the item's other parts, unless the part itself comes after this step
+        return any(
+            part in tasks and part not in done and i not in needs(part)
+            for part in (c + REST, c + STOCK)
+        )
 
     remaining = list(reversed(tasks))
     done: set[str] = set()

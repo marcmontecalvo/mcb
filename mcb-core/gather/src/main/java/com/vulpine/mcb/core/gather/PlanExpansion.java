@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -29,6 +30,9 @@ final class PlanExpansion {
     private final Map<String, List<GatherStep>> steps = new LinkedHashMap<>();
     private final Map<String, Set<String>> dependencies = new LinkedHashMap<>();
     private final Set<Recipe.Station> stations = new HashSet<>();
+    private final Set<String> expanded = new HashSet<>();
+    /** The items something had to be got of, past what the body held of them. */
+    final Set<String> demanded = new LinkedHashSet<>();
     final Map<String, Integer> surplus = new LinkedHashMap<>();
     final List<Missing> missing = new ArrayList<>();
     double cost;
@@ -36,16 +40,20 @@ final class PlanExpansion {
     /**
      * Expands until the tools it plans cover the uses its work takes, and returns that expansion.
      *
+     * @param fromStock draws on free stock to plan beyond those the cheapest sources give
      * @param replacing how the worn tools are replaced, from the copies to make and what is mined before any is made
      */
     static PlanExpansion settle(CostModel model, Map<String, Integer> targets, Map<String, Set<String>> groups,
                                 Set<String> flexible, Map<String, Integer> ceilings,
+                                Map<String, List<Making>> fromStock,
                                 BiFunction<Map<String, Integer>, Map<String, Map<String, Integer>>, Replacements> replacing) {
         var tools = new LinkedHashMap<String, Integer>();
         Map<String, Map<String, Integer>> work = Map.of();
         // Re-price after adding tool crafts. A plan that consumes all its spare uses needs another pass.
         for (int pass = 0; ; pass++) {
-            var expansion = new PlanExpansion(model, targets, groups, flexible, ceilings, tools, replacing.apply(tools, work));
+            var replacements = replacing.apply(tools, work);
+            var graph = new PlanGraph(model, ceilings, replacements, fromStock);
+            var expansion = new PlanExpansion(model, graph, targets, groups, flexible, tools, replacements);
             expansion.expand();
             // The first pass makes no tool, so what it mines is the work's own.
             if (pass == 0) work = expansion.work();
@@ -57,17 +65,18 @@ final class PlanExpansion {
         }
     }
 
-    private PlanExpansion(CostModel model, Map<String, Integer> targets, Map<String, Set<String>> groups,
-                          Set<String> flexible, Map<String, Integer> ceilings, Map<String, Integer> make,
+    private PlanExpansion(CostModel model, PlanGraph graph, Map<String, Integer> targets,
+                          Map<String, Set<String>> groups, Set<String> flexible, Map<String, Integer> make,
                           Replacements replacements) {
         this.model = model;
         this.replacements = replacements;
-        this.graph = new PlanGraph(model, ceilings, replacements);
+        this.graph = graph;
         this.targets = Set.copyOf(targets.keySet());
         this.flexible = flexible;
         this.need = new LinkedHashMap<>(targets);
         this.make = make;
         this.have = new HashMap<>(model.inventory.counts());
+        model.stock.aside().forEach((item, count) -> have.merge(item, -count, Integer::sum));
         this.alternatives = new HashMap<>(groups);
         // A required tool count is NEW copies: the copies held are already counted in their uses left, and
         // must not also be taken against it, whichever way the tool's cycle with its own material is cut.
@@ -83,40 +92,83 @@ final class PlanExpansion {
         });
     }
 
+    /** The ways to make {@code item} out of free stock that this expansion neither draws on nor gets it by. */
+    List<Making> undrawn(String item) {
+        return model.fromStock(item).stream().filter(making -> !(graph.selected.get(item) instanceof Making chosen
+            && chosen.recipe().equals(making.recipe()))
+            && graph.draws(item).stream().noneMatch(draw -> draw.recipe().equals(making.recipe()))).toList();
+    }
+
     private void expand() {
         for (String item : graph.consumersFirst(need.keySet())) {
             int count = need.getOrDefault(item, 0);
             int taken = Math.min(have.getOrDefault(item, 0), count);
             have.merge(item, -taken, Integer::sum);
+            expanded.add(item);
             int left = count - taken;
             if (left == 0) continue;
+            demanded.add(item);
+            var draws = draws(item, left);
+            int rest = left - draws.stream().mapToInt(Draw::covers).sum();
+            if (!draws.isEmpty()) {
+                draw(item, draws, rest == 0 ? item : item + Scheduler.STOCK);
+                if (rest == 0) continue;
+            }
             var source = graph.selected.get(item);
             if (source == null) {
                 missing.add(new Missing(item, model.reason(item)));
                 continue;
             }
             var deps = dependencies.computeIfAbsent(item, ignored -> new HashSet<>());
-            var stocked = stockConversion(item, left);
-            switch (stocked == null ? source : stocked) {
-                case CostModel.Mining mining -> mine(item, left, taken, mining.block(), deps);
-                case CostModel.Mob mob -> animal(item, left, mob, deps);
-                case CostModel.Conversion conversion -> transform(item, left, conversion, deps);
-                case Making making -> make(item, left, making, deps);
+            switch (source) {
+                case CostModel.Mining mining -> mine(item, rest, taken, mining.block(), deps);
+                case CostModel.Mob mob -> animal(item, rest, mob, deps);
+                case CostModel.Conversion conversion -> transform(item, rest, conversion, deps);
+                case Making making -> steps.put(item, List.of(make(item, rest, making, deps, false)));
             }
         }
     }
 
-    private Making stockConversion(String item, int n) {
-        if (!(model.held.best().get(item) instanceof Making original) || original.fuel() != null
-            || original.equals(graph.selected.get(item))) return null;
-        var recipe = original.recipe();
-        if (!model.hasStation(recipe.station()) && !stations.contains(recipe.station())) return null;
-        int times = Math.ceilDiv(n, recipe.count());
-        for (var input : recipe.inputs()) {
-            String chosen = CostModel.pick(input, model.held.cost());
-            if (have.getOrDefault(chosen, 0) < input.count() * times) return null;
+    /** One recipe worked on free stock: as often as {@code times}, for {@code covers} of what is wanted. */
+    private record Draw(Making making, int times, int covers) {}
+
+    /** The draws that go toward {@code n} of the item, each as far as the stock it takes lasts. */
+    private List<Draw> draws(String item, int n) {
+        var result = new ArrayList<Draw>();
+        var taken = new HashMap<String, Integer>();
+        int left = n;
+        for (Making making : graph.draws(item)) {
+            var recipe = making.recipe();
+            var perCraft = new LinkedHashMap<String, Integer>();
+            for (var input : recipe.inputs()) {
+                String chosen = CostModel.pick(input, model.held.cost());
+                if (model.free(chosen) > 0) perCraft.merge(chosen, input.count(), Integer::sum);
+            }
+            int times = Math.ceilDiv(left, recipe.count());
+            for (var entry : perCraft.entrySet()) {
+                times = Math.min(times, (available(entry.getKey()) - taken.getOrDefault(entry.getKey(), 0)) / entry.getValue());
+            }
+            if (perCraft.isEmpty() || times <= 0) continue;
+            int uses = times;
+            perCraft.forEach((input, count) -> taken.merge(input, count * uses, Integer::sum));
+            int covers = Math.min(left, times * recipe.count());
+            result.add(new Draw(making, times, covers));
+            left -= covers;
         }
-        return original;
+        return result;
+    }
+
+    private void draw(String item, List<Draw> draws, String key) {
+        var deps = dependencies.computeIfAbsent(key, ignored -> new HashSet<>());
+        var planned = new ArrayList<GatherStep>();
+        for (Draw draw : draws) planned.add(make(item, draw.covers(), draw.making(), deps, true));
+        steps.put(key, planned);
+    }
+
+    /** How much of the held {@code item} nothing has a claim on yet. */
+    private int available(String item) {
+        int stock = have.getOrDefault(item, 0);
+        return expanded.contains(item) ? stock : Math.max(0, stock - need.getOrDefault(item, 0));
     }
 
     List<GatherStep.Gather> mining() {
@@ -159,7 +211,7 @@ final class PlanExpansion {
     private List<GatherStep> holding(String key, List<GatherStep> planned) {
         var step = planned.getLast();
         String tool = planned.getFirst() instanceof GatherStep.Equip gear ? gear.item() : null;
-        var material = replacements.of(key.endsWith(Scheduler.REST) ? key.substring(0, key.length() - Scheduler.REST.length()) : key);
+        var material = replacements.of(Scheduler.item(key));
         // A tool it is planned with after all, no other getting the block, is not barred from it.
         var barred = step instanceof GatherStep.Gather
             ? material.barred().stream().filter(item -> !item.equals(tool)).sorted().toList() : List.<String>of();
@@ -180,8 +232,7 @@ final class PlanExpansion {
             return true;
         }
         return material.after().stream().anyMatch(earlier ->
-            (steps.containsKey(earlier) || steps.containsKey(earlier + Scheduler.REST))
-                && !Scheduler.needs(earlier, dependencies).contains(key));
+            Scheduler.keys(earlier).anyMatch(steps::containsKey) && !Scheduler.needs(earlier, dependencies).contains(key));
     }
 
     private Map<String, Integer> requiredTools() {
@@ -247,7 +298,8 @@ final class PlanExpansion {
         for (Recipe recipe : model.sources.recipes.getOrDefault(proposed.item(), List.of())) {
             if (recipe.cookTicks() != 0) continue;
             int material = recipe.inputs().stream().filter(in -> in.options().contains(item)).mapToInt(Recipe.Ingredient::count).sum();
-            if (material > 0) return material * make.getOrDefault(proposed.item(), 0);
+            // Every copy the plan crafts, those asked for among them, comes out of the one craft step.
+            if (material > 0) return material * need.getOrDefault(proposed.item(), 0);
         }
         return -1;
     }
@@ -256,7 +308,7 @@ final class PlanExpansion {
         int count = CostModel.units(n, block.yield()) + block.margin();
         Tool bestTool = null;
         double bestCost = CostModel.INF;
-        var choices = model.miningTools(block, model.held.cost(), graph.miningCeiling(block, item));
+        var choices = model.miningTools(block, model.held.cost(), graph.miningCeiling(block, item), graph.barred(item));
         var allowed = choices.stream().filter(tool -> tool == null || !barred.contains(tool.item())).toList();
         // With no other tool that gets this block, the barred one mines what it can.
         for (Tool tool : allowed.isEmpty() ? choices : allowed) {
@@ -336,7 +388,8 @@ final class PlanExpansion {
             transform.id(), times, transform.input(), item, tool.kind(), output)));
     }
 
-    private void make(String item, int n, Making source, Set<String> deps) {
+    /** The craft or smelt that gets {@code n} of the item, as a draw on free stock or as its source. */
+    private GatherStep make(String item, int n, Making source, Set<String> deps, boolean draw) {
         var recipe = source.recipe();
         int times = Math.ceilDiv(n, recipe.count());
         int output = times * recipe.count();
@@ -347,7 +400,12 @@ final class PlanExpansion {
             String chosen = CostModel.pick(input, model.held.cost());
             alternatives.put(chosen, standIns(recipe, slot, input, chosen));
             int count = input.count() * times;
-            addNeed(chosen, count, deps);
+            // Stock past its turn in the expansion has nothing left to ask for: a draw takes it as it is.
+            if (draw && model.free(chosen) > 0 && expanded.contains(chosen)) {
+                have.merge(chosen, -count, Integer::sum);
+            } else {
+                addNeed(chosen, count, deps);
+            }
             used.merge(chosen, count, Integer::sum);
         }
         if (!model.hasStation(recipe.station())) {
@@ -362,16 +420,15 @@ final class PlanExpansion {
         String station = CostModel.stationName(recipe.station());
         if (source.fuel() == null) {
             cost += times * CostModel.CRAFT_TICKS;
-            steps.put(item, List.of(GatherStep.Craft.of(recipe.id(), times, station, item, used, output)));
-        } else {
-            int ticks = times * recipe.cookTicks();
-            var fuel = fuel(item, ticks, source.fuel());
-            int count = Math.ceilDiv(ticks, fuel.ticks());
-            addNeed(fuel.item(), count, deps);
-            cost += times * (CostModel.CRAFT_TICKS + recipe.cookTicks() * 0.25);
-            steps.put(item, List.of(new GatherStep.Smelt(recipe.id(), times, fuel.item(), count, station,
-                item, used.keySet().iterator().next(), output)));
+            return GatherStep.Craft.of(recipe.id(), times, station, item, used, output);
         }
+        int ticks = times * recipe.cookTicks();
+        var fuel = fuel(item, ticks, source.fuel());
+        int count = Math.ceilDiv(ticks, fuel.ticks());
+        addNeed(fuel.item(), count, deps);
+        cost += times * (CostModel.CRAFT_TICKS + recipe.cookTicks() * 0.25);
+        return new GatherStep.Smelt(recipe.id(), times, fuel.item(), count, station,
+            item, used.keySet().iterator().next(), output);
     }
 
     private Set<String> standIns(Recipe recipe, int slot, Recipe.Ingredient input, String chosen) {
@@ -394,9 +451,11 @@ final class PlanExpansion {
         var best = fallback;
         double price = CostModel.INF;
         for (var fuel : model.expansionFuels) {
-            if (fuel.item().equals(output)) continue;
+            if (fuel.item().equals(output) || graph.barred(output).contains(fuel.item())) continue;
             int units = Math.ceilDiv(ticks, fuel.ticks());
-            int held = Math.min(units, have.getOrDefault(fuel.item(), 0));
+            int held = Math.min(units, available(fuel.item()));
+            // A fuel past its turn in the expansion can only be burnt from what is left of it.
+            if (held < units && expanded.contains(fuel.item())) continue;
             double candidate = held * CostModel.HELD;
             if (held < units) candidate += (units - held) * CostModel.price(model.fresh.cost(), fuel.item());
             if (candidate < price) {
@@ -408,8 +467,15 @@ final class PlanExpansion {
     }
 
     private void addNeed(String item, int count, Set<String> deps) {
-        need.merge(item, count, Integer::sum);
         deps.add(item);
+        if (!expanded.contains(item)) {
+            need.merge(item, count, Integer::sum);
+            return;
+        }
+        // Demand that arrives after the item's turn is met from what is left, or not at all, but never lost.
+        int covered = Math.min(have.getOrDefault(item, 0), count);
+        have.merge(item, -covered, Integer::sum);
+        if (covered < count) missing.add(new Missing(item, "no source"));
     }
 
     private void surplus(String item, int count) {

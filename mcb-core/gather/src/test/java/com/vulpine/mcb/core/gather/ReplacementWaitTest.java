@@ -98,7 +98,10 @@ class ReplacementWaitTest {
         wilds.fill(56, Wilds.GROUND, 0, 58, Wilds.GROUND, 1, IRON_ORE);
         only(wilds, Map.of(DIAMOND, 6));
         wilds.until(() -> wilds.left(DIAMOND_ORE) < 8, 30_000);
-        assertTrue(wilds.held(IRON_PICK) == 2, "a diamond was broken before the replacement: " + wilds.report());
+        // The three ingots are smelted and gone again: they are the pickaxe.
+        assertEquals(3, ((Number) wilds.metrics("a").get("smelted")).intValue(), wilds::report);
+        assertEquals(0, wilds.held("minecraft:iron_ingot"), "a diamond was broken before the replacement: " + wilds.report());
+        assertTrue(wilds.held(IRON_PICK) >= 1, wilds::report);
         wilds.run(30_000).print("iron found").done();
         assertTrue(wilds.held(DIAMOND) >= 6, wilds::report);
     }
