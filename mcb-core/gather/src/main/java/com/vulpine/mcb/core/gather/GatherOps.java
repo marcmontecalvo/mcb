@@ -32,6 +32,8 @@ final class GatherOps {
     /** The last tick this was started or polled at: what a cancel counts the action's ticks up to. */
     private long now;
     private long motionTick;
+    /** The reason the last settled operation was counted a failure by, until another begins; null when it was not. */
+    private String counted;
     /** Ticks spent in waits that name what ends them, and operations that failed: what {@link UsefulWork} is judged by. */
     long declaredTicks;
     int failedOps;
@@ -72,6 +74,7 @@ final class GatherOps {
         if (action != null) throw new IllegalStateException("gather action already active");
         op = name;
         target = at;
+        counted = null;
         lastMove = start = body.pose();
         motionTick = startTick = now = tick;
         advances = 0;
@@ -102,13 +105,15 @@ final class GatherOps {
         action = null;
         used(tick);
         boolean ok = settled.status() == Action.Status.DONE;
+        boolean hindered = !ok && Action.hindered(settled.reason());
         if (ok) board.renew(tick);
-        else if (!Action.hindered(settled.reason())) {
+        else if (!hindered) {
             // A walk another body, another job's cells or the clock cut short failed nothing of this body's.
             failedOps++;
             failure(settled.reason());
+            counted = settled.reason();
         }
-        verdict(watch.check(tick, op, target, ok, startTick, start, here));
+        verdict(watch.check(tick, op, target, ok, hindered, startTick, start, here));
         return new Result(settled);
     }
 
@@ -141,6 +146,15 @@ final class GatherOps {
 
     void failure(String reason) {
         if (reason != null && !reason.isEmpty()) failures.merge(reason, 1, Integer::sum);
+    }
+
+    /**
+     * Counts the failure a task ended with, unless the operation that ended it was counted when it settled
+     * ({@link #poll}): the same failure is one, whichever of the two sees it first.
+     */
+    void taskFailure(String reason) {
+        if (!reason.equals(counted)) failure(reason);
+        counted = null;
     }
 
     /** Ends the action under way, if any, and counts its ticks up to the last tick it was seen at: once, here. */

@@ -35,6 +35,9 @@ final class Search {
     /** Where it last came to look, and where it stood then. */
     private Cell place;
     private Cell stood;
+    /** The place last given and the sources whose rings it was taken from, until the body is there or gives it up. */
+    private Cell going;
+    private Set<String> taken = Set.of();
 
     Search(Body body, Searched searched, Cell home, int cap) {
         this.body = body;
@@ -65,7 +68,9 @@ final class Search {
             var left = left(key);
             var free = left.stream().filter(p -> !searched.another(body.id(), p)).toList();
             Cell point = nearest(free.isEmpty() ? List.copyOf(left) : free);
-            missingNow.forEach(other -> queues.get(other).remove(point));
+            taken = new LinkedHashSet<>();
+            for (String other : missingNow) if (queues.get(other).remove(point)) taken.add(other);
+            going = point;
             searched.going(body.id(), point);
             return Optional.of(point);
         }
@@ -98,9 +103,27 @@ final class Search {
     /** The body gave up the look it was going to before it began: it is going nowhere, and nothing was searched. */
     void gaveUp() { searched.there(body.id()); }
 
+    /**
+     * The walk to the place last given was cut short by something that says nothing of the place: it was never looked
+     * from, so it goes back at the head of every ring it was taken from (it was of the innermost one there was) and
+     * is tried again. What the body missed is still missed: it has not moved.
+     */
+    void kept() {
+        searched.there(body.id());
+        if (going == null) return;
+        for (String key : taken) {
+            var queue = queues.get(key);
+            if (queue != null && !queue.contains(going)) queue.addFirst(going);
+        }
+        going = null;
+        taken = Set.of();
+    }
+
     void reset() {
         queues.clear();
         reasons.clear();
         missingNow.clear();
+        going = null;
+        taken = Set.of();
     }
 }

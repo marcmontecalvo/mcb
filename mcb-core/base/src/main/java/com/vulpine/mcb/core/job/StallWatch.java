@@ -93,6 +93,15 @@ public final class StallWatch {
      * when the op began at {@code startTick}, {@code here} the pose now.
      */
     public Verdict check(long tick, String op, Cell target, boolean ok, long startTick, Pose start, Pose here) {
+        return check(tick, op, target, ok, false, startTick, start, here);
+    }
+
+    /**
+     * As above; {@code hindered} says the failed walk was cut short by another body, another job's cells or the
+     * clock ({@code Action.hindered}). Such a walk that made no headway is no evidence either way: it is never a
+     * stall, and does not count toward a streak, a trap or death.
+     */
+    public Verdict check(long tick, String op, Cell target, boolean ok, boolean hindered, long startTick, Pose start, Pose here) {
         long elapsed = tick - startTick;
         if (last == null) {
             // the clock starts when the first op did, not when it ended
@@ -115,7 +124,9 @@ public final class StallWatch {
             return new Verdict(Kind.PROGRESS, 0, 0, false, null);
         }
         long idle = tick - last;
-        if (idle <= STALL_TICKS) return new Verdict(Kind.IDLE, idle, streak, false, null);
+        // Held up by another body, another job's cells or the clock says nothing of this body: it is not a stall, a
+        // streak, a trap or death. The window goes on running, so a body that never gets anywhere is ended all the same.
+        if (idle <= STALL_TICKS || hindered) return new Verdict(Kind.IDLE, idle, streak, false, null);
 
         // consecutive means the same op on the same target: different unreachable targets are
         // bounded failures, not one retry loop

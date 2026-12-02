@@ -434,6 +434,7 @@ final class GatherWorker {
         boolean gained = completed instanceof Explore && !stopped;
         if (completed instanceof Explore explore) {
             if (stopped) search.gaveUp();
+            else if (explore.deferred()) search.kept();
             else search.moved(explore.place(), explore.arrived());
         }
         if (completed instanceof Delivery delivery) gained = deliveries.settle(delivery, tick);
@@ -469,7 +470,7 @@ final class GatherWorker {
             ops.waiting(tick, reason);
             return;
         }
-        ops.failure(reason);
+        ops.taskFailure(reason);
         if (work != null && Search.MISSING.contains(reason)) {
             // Food is eaten when it is near; nobody goes looking for it.
             if (feeding) hunger.giveUp();

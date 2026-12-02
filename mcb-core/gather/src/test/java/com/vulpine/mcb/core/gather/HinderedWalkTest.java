@@ -179,7 +179,57 @@ class HinderedWalkTest {
         assertEquals(3, bot.count(COBBLE));
     }
 
+    // ---- the stall rule ----
+
+    /** Walks one op of 101 ticks to its end, as a motor that is held up does. */
+    private void walkedFor101Ticks(long from) {
+        ops.walk(from, com.vulpine.mcb.core.body.Goal.near(FAR, 4, 4), FAR, WalkRules.OPEN);
+        assertNotNull(ops.poll(from + 101));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"body_in_way", "cells_taken", "deadline"})
+    void walksThatWereHinderedAreNoEvidenceOfBeingTrapped(String reason) {
+        for (int i = 0; i < 8; i++) {
+            bot.hinderNext.add(reason);
+            walkedFor101Ticks(i * 101L);
+        }
+        assertNull(ops.stalled, "held up by others is not trapped");
+        assertEquals(List.of(), ops.watch.stalls());
+    }
+
+    @Test
+    void walksThatGotNowhereStillEndTheBodyStalled() {
+        for (int i = 0; i < 4 && ops.stalled == null; i++) {
+            bot.hinderNext.add("stuck");
+            walkedFor101Ticks(i * 101L);
+        }
+        assertNotNull(ops.stalled);
+    }
+
+    // ---- a failure is counted once ----
+
+    @Test
+    void anExplorationWalkThatGotNowhereIsOneFailure() {
+        bot.hinderNext.add("stuck");
+        rig.start(Map.of("want", Map.of(LOG, 1), "explore_cap", 16)).run(60);
+        assertEquals(1, rig.failed("bot").get("stuck"), rig.failed("bot") + " " + bot.log);
+        assertTrue(rig.failed("bot").getOrDefault("no_source_in_view", 0) >= 1, "a failure no walk made is still counted: " + rig.failed("bot"));
+    }
+
     // ---- jobs ----
+
+    /** A place never looked at stays to be looked from: the next look goes to the same place. */
+    @ParameterizedTest
+    @ValueSource(strings = {"body_in_way", "cells_taken", "deadline"})
+    void aHinderedWalkToAPlaceToLookFromLeavesThePlaceToBeTriedAgain(String reason) {
+        bot.hinderNext.add(reason);
+        rig.start(Map.of("want", Map.of(LOG, 1), "explore_cap", 16)).run(120);
+        var walks = bot.log.stream().filter(l -> l.startsWith("goTo ")).toList();
+        assertTrue(walks.size() >= 2, bot.log.toString());
+        assertEquals(walks.get(0), walks.get(1), "the place it was kept from is the next one it goes to: " + walks);
+        assertEquals(0, rig.failed("bot").getOrDefault(reason, 0));
+    }
 
     @ParameterizedTest
     @ValueSource(strings = {"body_in_way", "cells_taken", "deadline"})
