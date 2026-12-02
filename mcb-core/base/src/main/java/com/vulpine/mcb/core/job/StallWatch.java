@@ -125,7 +125,8 @@ public final class StallWatch {
         }
         long idle = tick - last;
         // Held up by another body, another job's cells or the clock says nothing of this body: it is not a stall, a
-        // streak, a trap or death. The window goes on running, so a body that never gets anywhere is ended all the same.
+        // streak, a trap or death. A body held up on every walk is ended by its worker's useful-work rule instead
+        // (gather: UsefulWork, as no_useful_work:<reason>).
         if (idle <= STALL_TICKS || hindered) return new Verdict(Kind.IDLE, idle, streak, false, null);
 
         // consecutive means the same op on the same target: different unreachable targets are
