@@ -112,6 +112,7 @@ class OwnedCellsSimTest {
 
     @Test
     void aBuildThatStartsWhileTheWayLeadsThroughItsCellsIsGoneRound() {
+        controlFollowerCuts();
         wall();
         scene.steve.at(1).moveTo(cell(30, 64, -5));
         scene.follow(3).ticks(30);
@@ -125,6 +126,7 @@ class OwnedCellsSimTest {
     @ParameterizedTest
     @ValueSource(ints = {0, 2, 4, 6, 8, 10, 12, 14, 16, 20, 24})
     void aBuildThatStartsInTheMiddleOfTheCutIsCutNoFurther(int later) {
+        controlFollowerCuts();
         wall();
         scene.steve.at(1).moveTo(cell(30, 64, -5));
         scene.follow(3);
@@ -201,6 +203,7 @@ class OwnedCellsSimTest {
 
     @Test
     void aGotoGoesRoundARunningBuild() {
+        controlGotoCuts();
         wall();
         build(WALL);
         scene.world.listen((c, was, now) -> scene.edits.add(c));
