@@ -392,6 +392,9 @@ def load(path: Path) -> dict:
             by_tick_and_time.values(), key=lambda s: (s[0], s[1], s[5])
         )
         b["events"].sort(key=lambda x: x[0])
+    streams = {}
+    for (*_, body_id, _generation), b in bodies.items():
+        streams.setdefault(body_id, []).append(b)
     for (*_, body_id, _generation), b in bodies.items():
 
         def ours(launch, b=b):
@@ -411,9 +414,20 @@ def load(path: Path) -> dict:
         )
         b["actions"] += furnace_waits(b, [x for x in own if x[3] is not None])
         b["actions"] += share_waits(
-            b, own, ended, others_done(body_id, ours, job_waits, joined, gone)
+            b, own, ended, others_done(body_id, ours, job_waits, joined, gone, streams)
         )
     return bodies
+
+
+def work_signs(streams, waits):
+    """(tick, wall) of a body's signs of work: a walk, plan, break, place or craft in its
+    own streams (``bodies`` entries), and each of its job_wait declarations (tick, wall, ...)."""
+    return [
+        (tick, w)
+        for b in streams
+        for w, tick, k, _ in b["events"]
+        if k.startswith(WORK_SIGNS) and isinstance(tick, (int, float))
+    ] + [(tick, w) for tick, w, *_ in waits]
 
 
 def furnace_waits(b, waits):
@@ -445,22 +459,50 @@ def furnace_waits(b, waits):
     return out
 
 
-def others_done(body_id, ours, job_waits, joined, gone):
-    """(bodies, wall by which all are done) of the job's other bodies, for ``share_waits``.
+def others_done(body_id, ours, job_waits, joined, gone, streams):
+    """(bodies, their done spans) of the job's other bodies, for ``share_waits``.
 
-    A body is done when it declares its own ``share_done`` or the job loses it. The wall is
-    None while any of them has not done so (the last one's, otherwise).
+    A body is done from each ``share_done`` it declares until its first later sign of work
+    (takeOver can hand a settled body more), and for good once the job loses it. Its spans
+    are merged (wall from, wall to) pairs; the job's ``share_done`` is re-declared on every
+    settle, so only a declaration with no later work counts as done for the rest of the run.
     """
     others = {body for launch, body in joined if body != body_id and ours(launch)}
-    done = []
+    spans = []
     for other in others:
-        walls = [
-            w
-            for (launch, body, _, reason, end), w in job_waits.items()
-            if body == other and reason == SHARE_DONE and end is None and ours(launch)
-        ] + [w for (launch, body), w in gone.items() if body == other and ours(launch)]
-        done.append(min(walls, default=None))
-    return others, (None if None in done else max(done, default=None))
+        waits = sorted(
+            (tick, w, reason, end)
+            for (launch, body, tick, reason, end), w in job_waits.items()
+            if body == other and ours(launch)
+        )
+        signs = work_signs(
+            [s for s in streams.get(other, ()) if ours(s["launch"])], waits
+        )
+        done = [
+            (w, max(w, min((x for t, x in signs if t > tick), default=math.inf)))
+            for tick, w, reason, end in waits
+            if reason == SHARE_DONE and end is None
+        ] + [
+            (w, math.inf)
+            for (launch, body), w in gone.items()
+            if body == other and ours(launch)
+        ]
+        spans.append(merge(done))
+    return others, spans
+
+
+def all_done_from(spans, w):
+    """The first wall at or after ``w`` at which every body is in one of its done ``spans``
+    (one merged list per body), or None if that never happens."""
+    common = [(w, math.inf)]
+    for body in spans:
+        common = [
+            (max(a, c), min(z, d))
+            for a, z in common
+            for c, d in body
+            if max(a, c) < min(z, d)
+        ]
+    return min((a for a, _ in common), default=None)
 
 
 def share_waits(b, waits, ended, others):
@@ -471,17 +513,13 @@ def share_waits(b, waits, ended, others):
     body's first later sign of work (a walk, plan, break, place or craft of its own, or its
     next declaration) or the job's end, whichever comes first; with neither, to its last sample.
     The word is true only while another body of the job is still at work: with no other body
-    recorded it excuses nothing, and it ends when ``others`` (their bodies, the wall by
-    which every one is done or None) are all done.
+    recorded it excuses nothing, and it ends at the first moment from its declaration on at
+    which ``others`` (their bodies, their done spans from ``others_done``) are all done.
     """
-    bodies, all_done = others
+    bodies, spans = others
     if not bodies:
         return []
-    signs = [
-        (tick, w)
-        for w, tick, k, _ in b["events"]
-        if k.startswith(WORK_SIGNS) and isinstance(tick, (int, float))
-    ] + [(tick, w) for tick, w, _, _ in waits]
+    signs = work_signs([b], waits)
     last = max((s[1] for s in b["samples"]), default=None)
     out = []
     for tick, w, reason, end in waits:
@@ -489,6 +527,7 @@ def share_waits(b, waits, ended, others):
             continue
         later = [x for t, x in signs if t > tick] + [x for t, x in ended if t >= tick]
         until = min(later, default=w if last is None else last)
+        all_done = all_done_from(spans, w)
         if all_done is not None:
             until = min(until, all_done)
         out.append((w, max(w, until), SHARE_DONE))

@@ -596,7 +596,8 @@ def test_a_collect_too_late_or_no_collect_leaves_the_wait_flagged(tmp_path):
 
 
 def test_a_furnace_wait_excuses_nothing_past_its_declared_end(tmp_path):
-    # declared to tick 100 and collected at 110: the rest of the 19 s standing is not excused
+    # declared to tick 100 and collected at 110: the rest of the 19 s standing is
+    # not excused
     r = run(tmp_path, _furnace_wait(_job_wait(10, 100), _collect(110)))
     assert [w["kind"] for w in r] == ["VIOLATION"]
     assert r[0]["unjustified_s"] > 12
@@ -726,6 +727,48 @@ def test_share_done_holds_while_one_of_three_bodies_is_still_at_work(tmp_path):
         _standing_in_team(_share_done(10), other, team=("b", "other", "third")),
     )
     assert [w["kind"] for w in r] == ["EXEMPT"], r
+
+
+def _work_of(body, tick):
+    e = ev("plan_accepted", tick)
+    e["body_id"] = body
+    return e
+
+
+def test_another_bodys_share_done_counts_only_until_it_is_given_work_again(tmp_path):
+    # the other body held its share at tick 8, then takeOver gave it more and it
+    # worked on (tick 20): when this body declares its share done at 50, somebody
+    # is still at work
+    events = (_share_done(8, body="other"), _work_of("other", 20), _share_done(50))
+    r = run(tmp_path, _standing_in_team(*events))
+    assert [w["kind"] for w in r] == ["EXEMPT"], r
+
+
+def test_the_excuse_ends_when_the_reworked_body_declares_its_share_done_again(tmp_path):
+    events = (
+        _share_done(8, body="other"),
+        _work_of("other", 20),
+        _share_done(50),
+        _share_done(200, body="other"),
+    )
+    r = run(tmp_path, _standing_in_team(*events))
+    assert [w["kind"] for w in r] == ["VIOLATION"], r
+    assert 8 < r[0]["unjustified_s"] < 10, r
+
+
+def test_all_others_must_be_done_at_the_same_time(tmp_path):
+    # "other" is done 8..20 and again from 200; "third" is done only from 100:
+    # every other body is done together first at 200
+    events = (
+        _share_done(8, body="other"),
+        _work_of("other", 20),
+        _share_done(100, body="third"),
+        _share_done(50),
+        _share_done(200, body="other"),
+    )
+    r = run(tmp_path, _standing_in_team(*events, team=("b", "other", "third")))
+    assert [w["kind"] for w in r] == ["VIOLATION"], r
+    assert 8 < r[0]["unjustified_s"] < 10, r
 
 
 def _joined(tick, body="b"):
