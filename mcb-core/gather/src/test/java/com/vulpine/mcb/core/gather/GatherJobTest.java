@@ -375,32 +375,123 @@ class GatherJobTest {
         assertEquals(Map.of(LOG, 3), state().get("short"));
     }
 
-    /** What a dead body held lies on the ground: the job does not have it. */
+    private static final Vitals DEAD = new Vitals(0, 20, 20, 0);
+
+    /** Death with keepInventory off: the items lie on the ground, so the body's own inventory reads empty. */
+    private void dieDroppingEverything(ScriptedBody who) {
+        who.vitals(DEAD);
+        who.inventory(new Inventory(Map.of(), 36));
+    }
+
+    /** Death with keepInventory on: the body keeps what it carried, so its inventory is not touched. */
+    private void dieKeepingEverything(ScriptedBody who) {
+        who.vitals(DEAD);
+    }
+
+    /** What a body dead with keepInventory off held lies on the ground: its inventory reads empty, and the job has nothing. */
     @Test
-    void whatADeadBodyHeldIsNotHad() {
+    void aBodyThatDiesWithKeepInventoryOffHasWhatItReallyHoldsWhichIsNothing() {
         body.inventory(new Inventory(Map.of(LOG, 5), 35));
         start(Map.of("want", Map.of(LOG, 8)));
         hub.tick(1);
-        body.vitals(new Vitals(0, 20, 20, 0));
+        dieDroppingEverything(body);
         hub.tick(2);
         assertEquals("FAILED", hub.snapshot("g").orElseThrow().get("status"));
         assertEquals(Map.of(), state().get("have"));
         assertEquals(Map.of(LOG, 8), state().get("short"));
     }
 
+    /** With keepInventory on the dead body still holds its items: the job counts them. */
     @Test
-    void ofTwoLastBodiesOnlyTheOneThatLeftAliveCounts() {
+    void aBodyThatDiesWithKeepInventoryOnStillCountsItsItems() {
+        body.inventory(new Inventory(Map.of(LOG, 5), 35));
+        start(Map.of("want", Map.of(LOG, 8)));
+        hub.tick(1);
+        dieKeepingEverything(body);
+        hub.tick(2);
+        assertEquals("FAILED", hub.snapshot("g").orElseThrow().get("status"));
+        assertEquals(Map.of(LOG, 5), state().get("have"));
+        assertEquals(Map.of(LOG, 3), state().get("short"));
+    }
+
+    /** The body leaves in the same breath it dies, before the job's tick looks at its health: only its inventory tells. */
+    @Test
+    void aBodyThatLeavesRightAfterDyingIsCountedFromItsRealInventory() {
+        body.inventory(new Inventory(Map.of(LOG, 5), 35));
+        start(Map.of("want", Map.of(LOG, 8)));
+        hub.tick(1);
+        dieKeepingEverything(body);
+        hub.leave("g", "bot");
+        hub.tick(2);
+        assertEquals(Map.of(LOG, 5), state().get("have"));
+        assertEquals(Map.of(LOG, 3), state().get("short"));
+    }
+
+    @Test
+    void aBodyThatLeavesRightAfterDyingWithKeepInventoryOffIsCountedAsEmpty() {
+        body.inventory(new Inventory(Map.of(LOG, 5), 35));
+        start(Map.of("want", Map.of(LOG, 8)));
+        hub.tick(1);
+        dieDroppingEverything(body);
+        hub.leave("g", "bot");
+        hub.tick(2);
+        assertEquals(Map.of(), state().get("have"));
+        assertEquals(Map.of(LOG, 8), state().get("short"));
+    }
+
+    /** The body has stood up again (full health) by the time it leaves: what it holds is what it holds, either way. */
+    @Test
+    void aBodyThatLeavesAfterRespawningWithKeepInventoryOnIsCountedFromItsRealInventory() {
+        body.inventory(new Inventory(Map.of(LOG, 5), 35));
+        start(Map.of("want", Map.of(LOG, 8)));
+        hub.tick(1);
+        dieKeepingEverything(body);
+        body.vitals(Vitals.FULL);
+        hub.leave("g", "bot");
+        hub.tick(2);
+        assertEquals(Map.of(LOG, 5), state().get("have"));
+    }
+
+    @Test
+    void aBodyThatLeavesAfterRespawningWithKeepInventoryOffIsCountedFromItsRealInventory() {
+        body.inventory(new Inventory(Map.of(LOG, 5), 35));
+        start(Map.of("want", Map.of(LOG, 8)));
+        hub.tick(1);
+        dieDroppingEverything(body);
+        body.vitals(Vitals.FULL);
+        hub.leave("g", "bot");
+        hub.tick(2);
+        assertEquals(Map.of(), state().get("have"));
+    }
+
+    @Test
+    void ofTwoLastBodiesWhatEachReallyHoldsCountsWhetherOneDiedWithKeepInventoryOffOrOn() {
         var other = new ScriptedBody("bot2");
         body.inventory(new Inventory(Map.of(LOG, 2), 35));
         other.inventory(new Inventory(Map.of(LOG, 3), 35));
         start(Map.of("want", Map.of(LOG, 8)), List.of(body, other));
         hub.tick(1);
-        body.vitals(new Vitals(0, 20, 20, 0));
+        dieDroppingEverything(body);
         hub.leave("g", "bot2");
         hub.tick(2);
         assertEquals("FAILED", hub.snapshot("g").orElseThrow().get("status"));
         assertEquals(Map.of(LOG, 3), state().get("have"));
         assertEquals(Map.of(LOG, 5), state().get("short"));
+    }
+
+    @Test
+    void ofTwoLastBodiesOneThatDiedKeepingItsInventoryCountsToo() {
+        var other = new ScriptedBody("bot2");
+        body.inventory(new Inventory(Map.of(LOG, 2), 35));
+        other.inventory(new Inventory(Map.of(LOG, 3), 35));
+        start(Map.of("want", Map.of(LOG, 8)), List.of(body, other));
+        hub.tick(1);
+        dieKeepingEverything(body);
+        hub.leave("g", "bot2");
+        hub.tick(2);
+        assertEquals("FAILED", hub.snapshot("g").orElseThrow().get("status"));
+        assertEquals(Map.of(LOG, 5), state().get("have"));
+        assertEquals(Map.of(LOG, 3), state().get("short"));
     }
 
     @Test
