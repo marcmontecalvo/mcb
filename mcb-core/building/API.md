@@ -40,21 +40,30 @@ one neighbour out, the cell goes in, the neighbour goes back by the ordinary rul
 plain block of the template (no detail, door, glass, container, gravity block or protected cell, nothing hanging on it)
 that drops its own item by hand or has one to spare. An opening that turns out to lead nowhere is closed again and not
 repeated until a block near the cell changes.
-A body that is **shut in** (`WayOut.marooned`: no walk leads it anywhere; a door is walked through) gets out
-(`ShutIn`): a fall it survives, then its own scaffold column (`Egress`), then whatever else its planner finds, and last
-`BreakOut`. The column goes up ahead of the work in there, unless a fall leads out; the fall, the planner's walk and the
-break-out wait until nothing is left to do in there. `BreakOut` takes at most two blocks of the template that this job
-placed, that may be cut (`TerrainBlocks`), hold nothing up and can be put back. `BreakOuts` keeps their cells out of the plan until the body is
-out and nobody stands behind them; then they are ordinary missing cells. Another body standing on one of them walks
-off it, as off a cell something is to be placed in. Events: `job_break_out` {body, cells},
-`job_shut_in` {body, cell, why} when nothing may be broken. A walk to a stand the body is walled off from blames nothing.
+A body that is **shut in** (`Egress.trap`: no walk leads it out, a door being walked through, and there is ground out
+there that it is kept from; on an island, or a floor that ends at the site, nobody is shut in) gets out (`ShutIn`): a
+fall it survives, then its own scaffold column (`Egress`), then whatever else its planner finds, and last `BreakOut`.
+The column goes up ahead of the work in there, unless a fall leads out; the fall, the planner's walk and the break-out
+wait until nothing is left to do in there. A fall or planner walk that fails falls through to the next way; once the
+walk down a fall has failed on the ground as it is, that fall no longer rules out breaking a block. `BreakOut` takes at
+most two blocks of the template that this job placed, that may be cut (`TerrainBlocks`), hold nothing up and can be put
+back. `BreakOuts` keeps their cells out of the plan until the body is out and nobody stands behind them; then they are
+ordinary missing cells. Another body standing on one of them walks off it, as off a cell something is to be placed in.
+A body behind another's break-out whose next block is still in, and who stands on it or on the only spot the other
+could break it from, breaks it itself if it can and may, and otherwise walks somewhere else behind the blocks. A set of
+blocks that failed is left for `Deferrals.AVOID_TICKS`; when the job would otherwise end with a body still shut in, it
+is tried again at once, once on the ground as it is and once more each time the ground has changed since. Events:
+`job_break_out` {body, cells}, `job_shut_in` {body, cell, why} when nothing may be broken. A walk to a stand the body
+is walled off from blames nothing.
 Scaffolding that would do but is not to be had is in `shortfall` and told as `job_shortfall`. The footholds a walk puts
 up belong to the job like its own scaffolds. A body that already carries things for later loads no more of them.
 After details, `CleanupTasks` (roots, top
 first) takes down every scaffold, shared by all bodies; indoor strays go before details. A worker the
 stall rule stops (`stopReason`) leaves through the hub with its claims. The job ends DONE (board
-matches, no scaffold), FAILED `stalled` (no member left) or `blocked` (all idle 60 ticks with only
-`no_stance` deferrals and no tower pending), CANCELLED on cancel.
+matches, no scaffold, no body shut in and no block out for one), FAILED `stalled` (no member left), `blocked` (all idle
+60 ticks with only `no_stance` deferrals and no tower pending) or `shut_in` (as `blocked`, but all that is left is a
+body nothing gets out, which `job_shut_in` names), CANCELLED on cancel. A shut-in body does not store its leftovers
+before it is out. A job that ends `until` the site or the structure waits for its bodies to get out in the same way.
 
 ## Walk rules (what a build adds to a walk)
 Abilities (break, place, drop, climb, swim) are never restricted by a build; getting off a roof is the
@@ -70,7 +79,8 @@ run (the job hands the ledger its rules). Scaffolds the job put up are not prote
 Site work is ordinary tasks (`SiteTasks`: trees whole, cuts, fills, hill dirt, leaves; read from the live
 world, every body shares them, `keepCells` and protected cells are left). Structure starts only when the
 site audit passes: that tick emits `site_ready` once (`until` = "site" ends DONE `until_site` there) and
-the site is not entered again, so a block that turns up later is foreign, not site work. The watch box
+the site is not entered again, so a block that turns up later is foreign, not site work. A job that ends there with a
+body nothing gets out ends FAILED `shut_in`. The watch box
 reaches the dirt site prep may borrow (`margin` + 10); `WayOut` (never wall a body in) uses the house
 plus 8 round it. Site ends: FAILED `site_blocked` (idle 60 ticks, cells that stay wrong) or `site_unknown`
 (cells never loaded). The phase in the snapshot is the earliest with work left. Milestones are emitted
@@ -80,7 +90,7 @@ and by what they stand or hang on.
 
 ## Snapshot (`hub.snapshot(id).get("state")`), JSON-shaped
 ```
-phase, stop (null while running; done | blocked | site_blocked | site_unknown | until_site | until_structure | stalled | cancelled),
+phase, stop (null while running; done | blocked | shut_in | site_blocked | site_unknown | until_site | until_structure | stalled | cancelled),
 done, total, counts {correct, wrong, missing, unknown},
 milestones {site_ready: tick, structure_done: tick},
 bodies {id: {state, zone, task, placed, broken, used, already, failed {reason: n}, idle_ticks, walk_ticks, act_ticks, fetch_ticks, stalls}},

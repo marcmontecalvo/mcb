@@ -9,6 +9,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Predicate;
 
@@ -40,6 +41,10 @@ final class BreakOuts {
     private final Map<String, Hold> holds = new LinkedHashMap<>();
     /** Ways that did not work, and until when they are not tried again. */
     private final Map<Set<Cell>, Long> failed = new HashMap<>();
+    /** The ways {@link #retry} has brought back on the ground as it still is. */
+    private final Set<Set<Cell>> retried = new HashSet<>();
+    /** The cells that are other than they were when {@link #retried} was last forgotten, and what each was then. */
+    private final Map<Cell, String> since = new HashMap<>();
     private long version;
 
     BreakOuts(Crew crew) {
@@ -99,7 +104,7 @@ final class BreakOuts {
             Map.of("body", body.id(), "cells", found.blocks().stream().map(Cell::text).toList()));
     }
 
-    /** These blocks were no way out when it came to it: not again for a while. */
+    /** These blocks were no way out when it came to it: not again for a while (or until {@link #retry}). */
     boolean givenUp(List<Cell> blocks, long tick) {
         Long until = failed.get(new HashSet<>(blocks));
         return until != null && tick < until;
@@ -111,6 +116,31 @@ final class BreakOuts {
         if (h == null) return;
         failed.put(new HashSet<>(h.blocks), tick + Deferrals.AVOID_TICKS);
         version++;
+    }
+
+    /** A block changed. One that is put back as it was, as a break-out's own are, changes nothing. */
+    void changed(Cell c, String was, String now) {
+        String first = since.putIfAbsent(c, was);
+        if (Objects.equals(first == null ? was : first, now)) since.remove(c);
+    }
+
+    /**
+     * Nothing else is left to happen: the ways still waiting out their time are tried again now. Each is brought back
+     * once on the ground as it is, and once more whenever the ground has changed since; false when there is none to
+     * bring back, so waiting or asking again would change nothing.
+     */
+    boolean retry(long tick) {
+        if (!since.isEmpty()) {
+            retried.clear();
+            since.clear();
+        }
+        failed.values().removeIf(until -> tick >= until);
+        List<Set<Cell>> waiting = failed.keySet().stream().filter(way -> !retried.contains(way)).toList();
+        if (waiting.isEmpty()) return false;
+        waiting.forEach(failed::remove);
+        retried.addAll(waiting);
+        version++;
+        return true;
     }
 
     /** As {@link #abandon}, for every block that is out; false when none is. */
