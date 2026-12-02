@@ -123,8 +123,21 @@ public final class CrewStock {
 
     /** The container at {@code c} is gone: what either half of a double chest said goes with it. */
     public void forget(Cell c) {
+        lost(c, otherHalf(c));
+    }
+
+    /** The container at {@code c} (and its other half) is no more: its record goes, and so does what was reserved at it. */
+    private void lost(Cell c, Optional<Cell> other) {
         drop(c);
-        otherHalf(c).ifPresent(this::drop);
+        unreserve(c);
+        other.ifPresent(o -> {
+            drop(o);
+            unreserve(o);
+        });
+    }
+
+    private void unreserve(Cell c) {
+        reservations.removeIf(r -> r.cell().equals(c));
     }
 
     /** Before a saved memory replaces this one. */
@@ -193,7 +206,7 @@ public final class CrewStock {
             int slots = BoxSlots.of(state);
             Cell mate = halves.get(c);
             if (mate != null && split(c, mate)) continue;
-            if (slots == 0) drop(c);
+            if (slots == 0) lost(c, Optional.empty());
             else if (slots == 2 * BoxSlots.SINGLE) otherHalf(c).ifPresent(o -> join(c, o));
         }
     }
@@ -208,7 +221,7 @@ public final class CrewStock {
     private void settle(Cell c) {
         Cell mate = halves.get(c);
         if (mate != null && split(c, mate)) return;
-        if (containers.containsKey(c) && gone(c)) drop(c);
+        if (containers.containsKey(c) && gone(c)) lost(c, Optional.empty());
     }
 
     /**
@@ -243,6 +256,7 @@ public final class CrewStock {
         if (otherHalf(k).filter(m::equals).isPresent()) return false;
         halves.remove(k);
         halves.remove(m);
+        reserveAfterSplit(k, m);
         Container was = lose(k);
         singles.remove(k);
         if (was == null) return true;
@@ -255,6 +269,19 @@ public final class CrewStock {
             if (empty) singles.add(half);
         }
         return true;
+    }
+
+    /**
+     * What was reserved at the double chest kept under {@code k} (its other half {@code m}) follows the half that still
+     * stands: it goes to {@code m} when {@code k} is broken, stays under {@code k} when {@code m} is, and when both
+     * stand (each a chest of its own now) stays under {@code k}. With neither standing it is dropped.
+     */
+    private void reserveAfterSplit(Cell k, Cell m) {
+        boolean kStands = BoxSlots.of(world.state(k)) > 0;
+        boolean mStands = BoxSlots.of(world.state(m)) > 0;
+        if (!kStands && mStands) rehome(k, m);
+        else if (!kStands) unreserve(k);
+        if (!mStands) unreserve(m);
     }
 
     private static Container both(Cell k, Container kept, Container half) {
