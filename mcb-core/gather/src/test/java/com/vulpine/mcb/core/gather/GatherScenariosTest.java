@@ -231,6 +231,73 @@ class GatherScenariosTest {
         assertEquals(1, wilds.held(TABLE) + wilds.left(TABLE), "its table is kept or stands as the job's station: " + wilds.report());
     }
 
+    /**
+     * 300 cobble from flat ground over stone to bedrock, no stone showing. The owner saw a body dig a vertical shaft to
+     * y=-59 and stop 22 short (no_progress); at this head it reaches 300 from a pit near the surface, never near bedrock.
+     * These pin that, for each way a body starts: tool, table, logs, trees about, or kept to its home.
+     */
+    private static Wilds threeHundredCobble(Wilds wilds, String name) {
+        wilds.gather(COBBLE, 300).run(60_000).print(name);
+        assertTrue(wilds.held(COBBLE) >= 300, wilds::report);
+        assertTrue(wilds.broken.get("a").stream().allMatch(cell -> cell.y() > 0), "it stays near the surface: " + wilds.report());
+        return wilds.done();
+    }
+
+    private static Wilds flatWithTrees() {
+        return new Wilds().tree(-6, -5, 5).tree(-9, 2, 5).tree(-4, 6, 6).tree(-14, -2, 5);
+    }
+
+    @Test
+    void p9ThreeHundredCobbleFromFlatGroundIsReached() {
+        var wilds = new Wilds();
+        wilds.body("a", 0, 0, WOOD_PICKAXE, 1, TABLE, 1, LOG, 8);
+        threeHundredCobble(wilds, "P9 flat");
+    }
+
+    @Test
+    void p9ABodyWithNothingMakesItsToolsFromTheTreesAndReachesThreeHundred() {
+        var wilds = flatWithTrees();
+        wilds.body("a", 0, 0);
+        threeHundredCobble(wilds, "P9 bare");
+    }
+
+    @Test
+    void p9AStonePickaxeNearlyWornOutIsMadeAgainWithoutATable() {
+        var wilds = flatWithTrees();
+        SimBody body = wilds.body("a", 0, 0, PICKAXE, 1);
+        for (int i = 0; i < 120; i++) body.items().wear(PICKAXE);
+        threeHundredCobble(wilds, "P9 worn");
+    }
+
+    @Test
+    void p9ABodyHoldingCobbleWithAWornWoodenPickaxeReachesThreeHundred() {
+        var wilds = new Wilds();
+        SimBody body = wilds.body("a", 0, 0, WOOD_PICKAXE, 1, TABLE, 1, LOG, 8, COBBLE, 30);
+        for (int i = 0; i < 50; i++) body.items().wear(WOOD_PICKAXE);
+        threeHundredCobble(wilds, "P9 held");
+    }
+
+    @Test
+    void p9ABodyKeptToItsHomeReachesThreeHundred() {
+        var wilds = new Wilds();
+        wilds.body("a", 0, 0, WOOD_PICKAXE, 1, TABLE, 1, LOG, 8);
+        wilds.start(Map.of("want", Map.of(COBBLE, 300), "explore_cap", 0, "home", List.of(0, 64, 0), "starter_tools", false));
+        wilds.run(60_000).print("P9 local");
+        assertTrue(wilds.held(COBBLE) >= 300, wilds::report);
+        wilds.done();
+    }
+
+    /** Dirt to y=1 for 45 cells round: the stone the body can see is below its feet or at the edge of the dirt. */
+    @Test
+    void p9StoneUnderSixtyBlocksOfDirtIsReached() {
+        var wilds = new Wilds();
+        wilds.fill(-45, 1, -45, 45, 59, 45, "minecraft:dirt");
+        wilds.body("a", 0, 0, WOOD_PICKAXE, 1, TABLE, 1, LOG, 8);
+        wilds.gather(COBBLE, 300).run(60_000).print("P9 deep");
+        assertTrue(wilds.held(COBBLE) >= 300, wilds::report);
+        wilds.done();
+    }
+
     @Test
     void g8APickaxeThatBreaksUndergroundIsMadeAgainThere() {
         var wilds = new Wilds();
