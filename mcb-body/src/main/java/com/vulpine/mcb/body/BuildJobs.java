@@ -92,7 +92,8 @@ final class BuildJobs implements JobFactory {
         BuildJob build = BuildJob.create(request.id(), template, options,
             BuildContext.live(world, pack.blocks(), job.hub(), ledger, LiveShapes.INSTANCE, blocks, c ->
                 world instanceof LiveWorld live && live.level().players().stream().anyMatch(p -> !p.isSpectator()
-                    && p.getBoundingBox().intersects(new AABB(c.x(), c.y(), c.z(), c.x() + 1, c.y() + 1, c.z() + 1)))), first);
+                    && p.getBoundingBox().intersects(new AABB(c.x(), c.y(), c.z(), c.x() + 1, c.y() + 1, c.z() + 1))),
+                job.dimension()), first);
         build.adoptScaffolds(scaffolds);
         job.watch(build.watchBox(), build.changes());
         return build;

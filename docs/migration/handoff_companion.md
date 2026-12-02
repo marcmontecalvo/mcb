@@ -17,9 +17,11 @@ Read first: `companion_port_spec.md` (2 = reply shapes, 4 = fleet and queue, 7 =
 - `scripts/check-companion-jobs.py`: live check, **never run**.
 - For the switch: a `build` that ends `blocked` with no chest reports its `shortfall` (it was empty), and `gather` takes
   32768 `protected_cells` (as many as the largest template; it was 1024).
-- Goto and follow neither cut nor build in cells another running job owns: `WalkRules.others`, a live predicate over
+- No walk cuts or builds in cells another running job owns: `WalkRules.others`, a live predicate over
   `JobHub.ownedByOther`, asked by the planner (`EditPolicy.others`, `CutRule`) and by the navigator before and during every
-  edit step (`Following`, reason `cells_taken`). Scenarios in `OwnedCellsSimTest`.
+  edit step (`Following`, reason `cells_taken`). Goto and follow (`OwnedCellsSimTest`), the `goto` op (`Walks`), the walks
+  of a gather job (gather `OwnedWalksTest`) and of a build job (building `OwnedWalksTest`, through `Crew.walkRules`) all
+  ask it. A job's own cells are never another's, so bodies of one job and two builds side by side walk freely.
 
 ## Left, in order
 1. Live: `scripts/check-companion-jobs.py` (cases in its docstring; `--only` picks some).
@@ -53,8 +55,10 @@ Read first: `companion_port_spec.md` (2 = reply shapes, 4 = fleet and queue, 7 =
 - Snapshot `stage` of a queued job is not there yet: its `status` is QUEUED.
 - `ownedByOther(jobId, dimension, cell)` is asked with a dimension: a build in the Nether keeps nothing of the overworld.
   A job started with no world feed (`start(Job, bodies)`) has no dimension and answers for every one.
-- Only goto and follow ask it for their walks. The walks of a gather or build job and of the `goto` op do not (the known
-  limit of `handoff_gather.md`).
+- A build whose only way to its chest leads through another job's cells does not cut through: the fetch is
+  unreachable and the build ends `blocked` / `fetch_unreachable`, as for any chest it cannot reach. It does not wait for
+  the other job to end.
+- The `goto` op's live wiring (`Walks.handle`) needs a server; `verifyServerJobs` checks `ServerJobs.ownedByOther`.
 - When the only way leads through a running job's cells, goto ends `unreachable` and follow tries again each second.
 - `/mcb stop` reaches companions only (bodies spawned with `companion: true`): bare with one companion, `/mcb stop <name>`,
   `/mcb stop all`. With several, bare stops none and lists them. A lab job is stopped from the lab page.

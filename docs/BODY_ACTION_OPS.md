@@ -472,7 +472,8 @@ done, results:[{do, pos, status, reason, detail, items?}]}}, changes:[[x,y,z,old
 The changes list keeps the first 256 changes inside `watch`. The job ends DONE when every script finished
 without a failure. It ends FAILED with `step_failed` or `no_workers`. With `hold` it keeps running until
 cancelled. A job body walks with the Java navigator (`Walks`, see `goto`) under `WalkRules.OPEN`: every
-ability is on, so it digs, places and climbs to its target.
+ability is on, so it digs, places and climbs to its target. No walk, a job's or a `goto` op's, cuts or builds in
+the cells another running job owns (`JobHub.ownedByOther`, asked with the body's dimension).
 
 ### Kinds `goto` and `follow`
 `goto`: `{target:{pos:[x,y,z]}|{player:name}, radius?:0..32 (2), hint?:[x,y,z]}`. Every body walks to within `radius` of

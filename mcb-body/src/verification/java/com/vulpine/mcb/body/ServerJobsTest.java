@@ -237,7 +237,38 @@ public final class ServerJobsTest {
         var finished = index(s2, "finished");
         check(finished.size() == JobHub.KEEP_FINISHED && finished.get(0).equals("k6"), "the index lists the kept ones in order");
 
+        owned();
         System.out.println("ServerJobsTest ok (" + checks + " checks)");
+    }
+
+    /** A job that owns one cell. */
+    private static final class Keeper implements Job {
+        final String id;
+        final Cell cell;
+        Keeper(String id, Cell cell) { this.id = id; this.cell = cell; }
+        @Override public String id() { return id; }
+        @Override public String kind() { return "keeper"; }
+        @Override public void join(Body body) { }
+        @Override public void leave(String bodyId) { }
+        @Override public void tick(long tick) { }
+        @Override public void cancel(String why) { }
+        @Override public JobStatus status() { return JobStatus.RUNNING; }
+        @Override public Map<String, Object> snapshot() { return Map.of(); }
+        @Override public boolean owns(Cell c) { return c.equals(cell); }
+    }
+
+    /** What a walk that belongs to no job (the goto op) is asked to leave alone: what a running job owns, in its dimension. */
+    private static void owned() {
+        var hub = hub();
+        var kept = new Cell(3, 65, 3);
+        hub.register("keeper", (request, context) -> new Keeper(request.id(), kept));
+        var s = server(hub);
+        op(s, "job_start", "job_id", "keeper", "kind", "keeper", "bodies", List.of("a"));
+        ok("job_start_done");
+        check(s.ownedByOther("b", "minecraft:overworld", kept), "a body with no job keeps off the cells of a running job");
+        check(!s.ownedByOther("b", "minecraft:overworld", kept.offset(1, 0, 0)), "and off no others");
+        check(!s.ownedByOther("b", "minecraft:the_nether", kept), "nothing of another dimension");
+        check(!s.ownedByOther("a", "minecraft:overworld", kept), "the cells of a body's own job are its own");
     }
 
     private static void buildKind() {

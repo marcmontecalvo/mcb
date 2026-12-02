@@ -200,7 +200,8 @@ public final class JobHub {
     /**
      * The cell of {@code dimension} is another running job's ({@link Job#owns}); a job that cannot say breaks, and the cell
      * is left alone. A job works in one dimension: its cells are not owned in another. A job started with no world
-     * ({@link #start(Job, Collection)}) has no dimension and answers for every one.
+     * ({@link #start(Job, Collection)}) has no dimension and answers for every one. {@code jobId} is the asker's own job,
+     * whose cells are never another's; null for a walk that belongs to no job, which keeps off every running job's.
      */
     public boolean ownedByOther(String jobId, String dimension, Cell cell) {
         boolean owned = false;

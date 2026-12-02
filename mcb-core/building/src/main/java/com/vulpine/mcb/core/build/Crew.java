@@ -29,6 +29,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Predicate;
 
 /**
  * What every worker of one job shares: the board, the claims, the ledger, the deferrals and the
@@ -64,6 +65,8 @@ final class Crew {
     final ScaffoldPlans scaffolding = new ScaffoldPlans();
     final Supplies supplies = new Supplies(this);
     private final PlaceRules rules;
+    /** What another running job owns in this job's dimension: the same answer for every walk of the job. */
+    private final Predicate<Cell> others;
     private final Map<Phase, TaskSource> sources;
     final Felling felling = new Felling(this);
     private final SiteTasks site;
@@ -95,6 +98,7 @@ final class Crew {
         this.options = options;
         this.sources = sources;
         this.rules = new PlaceRules(board);
+        this.others = cell -> ctx.hub().ownedByOther(jobId, ctx.dimension(), cell);
         // the site is not a TaskSource: its tasks depend on the job's stock and deferrals, which a source is not given
         this.site = new SiteTasks(board.template(), options.margin(), reserved());
     }
@@ -212,11 +216,11 @@ final class Crew {
     }
 
     /**
-     * What the job adds to a walk of any of its bodies: what it builds and protects is not edited, and
-     * what it still has to place is not spent on the way.
+     * What the job adds to a walk of any of its bodies: what it builds and protects is not edited, nor is what
+     * another running job owns (asked live), and what it still has to place is not spent on the way.
      */
     WalkRules walkRules(long tick) {
-        return WalkRules.OPEN.withProtected(reserved()).withReserved(work(tick).plan().remaining());
+        return WalkRules.OPEN.withProtected(reserved()).withReserved(work(tick).plan().remaining()).withOthers(others);
     }
 
     Map<String, Body> members() {

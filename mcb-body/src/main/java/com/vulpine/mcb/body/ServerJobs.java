@@ -6,6 +6,7 @@ import com.vulpine.mcb.core.job.JobHub;
 import com.vulpine.mcb.core.job.JobPayload;
 import com.vulpine.mcb.core.job.JobQueue;
 import com.vulpine.mcb.core.job.JobRequest;
+import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldFeed;
 import org.slf4j.LoggerFactory;
 
@@ -99,6 +100,14 @@ final class ServerJobs {
     static boolean handles(String op) { return OPS.contains(op); }
 
     Optional<String> jobOf(String bodyId) { return hub.jobOf(bodyId); }
+
+    /**
+     * The cell of {@code dimension} is owned by a running job this body does not work for: what its walks leave alone.
+     * A body with no job (a goto op) leaves alone what any running job owns.
+     */
+    boolean ownedByOther(String bodyId, String dimension, Cell cell) {
+        return hub.ownedByOther(hub.jobOf(bodyId).orElse(null), dimension, cell);
+    }
 
     /** A body that is gone leaves its job at the start of the next tick (never inside the job's own tick). */
     void bodyGone(String bodyId) {

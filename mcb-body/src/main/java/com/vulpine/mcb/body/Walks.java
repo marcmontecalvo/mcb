@@ -77,6 +77,11 @@ final class Walks implements AutoCloseable {
             follow();
         }
 
+        /** What a running job other than the body's own owns where the body is now: an op walk leaves it alone, live. */
+        boolean ownedByOther(Cell cell) {
+            return level != null && hub.jobs().ownedByOther(runtime.bodyId(), LiveWorlds.name(level), cell);
+        }
+
         /** The body's level, and the watched box re-centred on it once it has moved {@link #RECENTRE} blocks. */
         void follow() {
             var p = runtime.player();
@@ -155,7 +160,8 @@ final class Walks implements AutoCloseable {
         data.put("request_sequence", sequence);
         data.put("goal", raw.get("goal"));
         hub.emit(runtime, "goto_started", "fabric_start", BodyRuntime.eventData(data));
-        start(walker(runtime), parsed.goal(), parsed.rules(), sequence);
+        var w = walker(runtime);
+        start(w, parsed.goal(), parsed.rules().withOthers(cell -> w.ownedByOther(cell)), sequence);
     }
 
     private void refuse(BodyRuntime runtime, long sequence, String reason, String detail) {

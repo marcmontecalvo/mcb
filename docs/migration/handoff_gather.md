@@ -116,8 +116,8 @@ Fidelity notes: Python food table has 16 foods vs Java 28; costs compared with 1
 ## Known limits
 - A finished house is owned by no running job: give its cells as `protected_cells`. Bare logs of one are mined log by log,
   and a log under grown leaves looks like a tree.
-- The navigator keeps clear of `protected_cells`, and near a tree being felled of other jobs' cells too; other walks may
-  still cut through another running job's cells.
+- The navigator keeps clear of `protected_cells` and of the cells another running job owns (`WalkRules.others`, over
+  `JobHub.ownedByOther` with the job's dimension; `OwnedWalksTest`), so a walk may go round a plug it cannot cut.
 - A body that leaves mid-tree once the need is met leaves the rest standing.
 - Touching crowns and branches join trees (up to 5 columns): claimed as one, mined log by log above 40 logs.
 - Nothing of this is verified live.

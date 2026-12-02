@@ -23,6 +23,8 @@ import java.util.function.Predicate;
  */
 public final class BuildRig {
     public static final String JOB = "build";
+    /** The jobs of these tests have no world feed, so they answer for every dimension. */
+    public static final String DIMENSION = "minecraft:overworld";
 
     public final WorldView world;
     public final JobHub hub;
@@ -44,7 +46,7 @@ public final class BuildRig {
         // no crafting-station spot: the build tests carry what they place
         this.ledger = new SupplyLedger(JOB, claims, world, ItemFacts.vanilla(), RecipeBook.vanilla(), (c, f, t) -> Optional.empty());
         this.reach = new MeteredReach(world);
-        this.ctx = new BuildContext(world, Facts.vanilla(), hub, ledger, reach, occupied);
+        this.ctx = new BuildContext(world, Facts.vanilla(), hub, ledger, reach, occupied, DIMENSION);
     }
 
     public BuildJob job(Template template, BuildOptions options) {
