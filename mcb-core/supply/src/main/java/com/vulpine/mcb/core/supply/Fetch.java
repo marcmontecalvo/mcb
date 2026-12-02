@@ -44,7 +44,7 @@ public final class Fetch implements Task {
     private final Set<Cell> skipped = new TreeSet<>();
     private final Set<Cell> noDeposit = new TreeSet<>();
     private final Map<Cell, String> blocked = new TreeMap<>();
-    /** The chests that ended this fetch as failed: ones it could not use that hold, or may hold, what it lacked. */
+    /** The chests it could not use that hold, or may hold, what it lacked. */
     private final Set<Cell> unreachable = new TreeSet<>();
 
     private Status status = Status.RUNNING;
@@ -117,7 +117,8 @@ public final class Fetch implements Task {
     }
 
     /**
-     * The chests this fetch failed on (empty unless it ended FAILED with a reason other than cancelled). Whether
+     * The chests this fetch could not use that hold, or may hold, what it lacked: it ended FAILED on them, or it
+     * gained something from other chests and ended DONE short. Empty when it was cancelled or lacked nothing. Whether
      * they hold what it lacked is unknown when the ledger never read them.
      */
     public Set<Cell> unreachable() {
@@ -173,24 +174,38 @@ public final class Fetch implements Task {
                 return true;
             }
         }
-        if (gained().isEmpty()) {
-            String why = null;
-            for (Map.Entry<Cell, String> b : blocked.entrySet()) {
-                var box = ledger.container(b.getKey());
-                if (box.isPresent() && (!box.get().known()
-                    || missing.keySet().stream().anyMatch(i -> box.get().contents().containsKey(i)))) {
-                    unreachable.add(b.getKey());
-                    if (why == null) why = b.getValue();
-                }
-            }
-            if (why != null) {
-                finish(Status.FAILED, why);
-                return false;
-            }
+        String why = markUnreachable(missing);
+        if (why != null && gained().isEmpty()) {
+            finish(Status.FAILED, why);
+            return false;
         }
-        ledger.reportShortfall(ledger.unobtainable(body.id(), missing, tick, canCraft()), tick);
+        // A chest that could not be reached and was never read may hold all of it: unknown is not missing.
+        if (!unreadUnreachable()) {
+            ledger.reportShortfall(ledger.unobtainable(body.id(), missing, tick, canCraft()), tick);
+        }
         finish(Status.DONE, "");
         return false;
+    }
+
+    /**
+     * Names the chests this fetch could not use that hold, or may hold, what it still lacks (whatever it gained
+     * on the way). Returns why the first of them failed, null when there is none.
+     */
+    private String markUnreachable(Map<String, Integer> missing) {
+        String why = null;
+        for (Map.Entry<Cell, String> b : blocked.entrySet()) {
+            var box = ledger.container(b.getKey());
+            if (box.isPresent() && (!box.get().known()
+                || missing.keySet().stream().anyMatch(i -> box.get().contents().containsKey(i)))) {
+                unreachable.add(b.getKey());
+                if (why == null) why = b.getValue();
+            }
+        }
+        return why;
+    }
+
+    private boolean unreadUnreachable() {
+        return unreachable.stream().anyMatch(c -> ledger.container(c).map(box -> !box.known()).orElse(false));
     }
 
     private boolean canCraft() {
