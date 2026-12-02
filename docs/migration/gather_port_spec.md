@@ -194,6 +194,33 @@ Delete with this unit (after live qualification): `gather_runner.py`, `gather_pl
 Tests deleted: `tests/test_gather_runner.py` 1186, `test_gather_plan.py` 588, `test_gather_dig.py` 485, `test_gather_strip.py` 320, `test_gather_plan_real.py` 237, `test_gather_kit.py` 162, `test_gather_fixes.py` 161, `test_gather_groups.py` 73, `test_gather_options.py` 70, `test_gather_tree.py` 66, `test_knowledge.py` 165 (with knowledge.py); gather parts of `test_companion_jobs.py`, `test_companion_session.py`, `test_phase1_companion_policies.py`, `test_run_config.py`, `test_build_checkpoint.py` (counts not read, inferred); `test_companion_consumables.py` 478 and `test_companion_gear.py` 38 with combat.
 Label-only mentions to update (no logic): `dashboard*.py`, `run_digest.py`, `run_history.py`, `prune.py`, `build_stats.py`, `scripts/analysis/idle_gaps.py`, `terrain_steps.py:401`, `companion_body.py:4,88` (EAT_BELOW).
 
+### Where the cut-over stands (December 2, 2026, branch `t3/gather-java-cutover`)
+
+Switched to the mod (offline tests; live checks owed):
+
+- `scripts/run-gather.py` runs the `gather` job per target (`job_driver.py`, shared with `check-gather-job.py`). The
+  settings it sends are `run.vision_radius`, `run.spare_pickaxes` and `run.carry_logs`; `run.gather` is the build
+  runner's only. Battery: `iron-xray` as before, `iron-mine` sees 8 blocks, `iron-raw` wants 3 raw iron (Q5).
+- `scripts/run-build.py` `supply_contents` plans with the read-only bridge op `gather_plan` (Q8,
+  [BODY_ACTION_OPS.md](../BODY_ACTION_OPS.md)).
+- `companion_session` gather and build were already the Java kinds; the `#tag` check against `gather_plan.py` is gone,
+  the job reports a group nothing can be got from.
+
+Not switched, and what holds it:
+
+- Build unit. `companion_jobs.build_job` (materials, starter pickaxe, refill and the storage helpers) and
+  `scripts/run-build.py` (`GatherOptions` from `run.gather`, `GatherState`, `hydrate_containers`, `item_stack`). The
+  Java build job has not run on a server and `run-build-java.py` refuses `--empty`, storey order, `--coal ore` and a
+  band `--until` ([handoff_build.md](handoff_build.md)).
+- Combat unit. `companion_session` keeps its container memory for the defence weapon pick-up (`STATION_REACH`,
+  `flush_containers`, `GatherState`, `hydrate_containers`) and `companion_host` a `GatherState` per session.
+- `item_stack`: `companion_body.py` and `run-build-java.py` import it from `gather_tasks.py`.
+
+So **no gather module or gather test is deleted yet**: each module still has an importer (`gather_check`, `gather_kit`,
+`gather_options`, `gather_storage` through `gather_plan`; `gather_dig`, `gather_strip` through `gather_runner`;
+`gather_fake` serves the `build_job` tests and `golden/generators/gen_supply.py`). `knowledge.py` stays for the same
+reason.
+
 ## 9. Open questions for the architect (recommended answers)
 
 1. How do several bodies share one plan? Recommend: split big wants by quantity (`WantSplitter`), each body plans its own chain; tiny wants go to one owner, helpers mine raw inputs and deliver to a chest. A shared step DAG with item hand-offs between bodies is much more complex for little gain: crafting is instant, walking is the cost.
@@ -211,7 +238,7 @@ Answers taken: Q1 split by quantity (`WantSplitter`, shares of at least 32; idle
 deliver them to the chest), Q2 hook only (`TreeFelling`; `SINGLE_LOG` until building publishes a felling task, so logs
 are mined one by one; since Dec 1, 2026 the `trees` unit fells them, `gather/API.md` "Trees"), Q3 yes (`WorldScan` in base, `LiveSections` palette check in the mod), Q4 full planner,
 Q5 strip mining dropped, Q6 staircase NOT ported (see below), Q7 base additions landed in commit 74f55ff,
-Q8 not done (no `gather_plan` bridge op yet).
+Q8 done December 2, 2026 (bridge op `gather_plan`, `docs/BODY_ACTION_OPS.md`).
 
 Ported and golden-checked (`golden/gather/`, see `mcb-core/golden/README.md`): the planner (`CostModel` = `_Model`,
 `PlanExpansion` = `_Expander`, `PlanGraph`/`Scheduler` = `_schedule`, tool ceilings, starter tools, kit, group targets,
@@ -241,5 +268,5 @@ Differs from Python:
   asked for gets its new copies on top of the held ones. Python is not changed; the `golden/gather/plan.json` cases that
   differ (`house_mid_job`, `diamond_worn`) hold the Java planner's output (`golden/generators/gather_java_plans.json`).
 
-Not done: sim scenarios G1-G10 (the simulator lacks item drops by tier, furnaces, durability, mobs and food),
-building's felling task, the `gather_plan` bridge op (Q8), switching the Python callers (section 8), live checks.
+Not done: switching the build and combat unit's Python callers (section 8) and live checks of the switched ones.
+The sim scenarios G1-G10 and tree felling landed later ([handoff](handoff_gather.md)).

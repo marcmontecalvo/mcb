@@ -24,8 +24,9 @@ Python-navigation items below; where they disagree, this section wins.
 from the Python) holds `base`, `route`, `reach`, `nav`, `supply`, `sim`, `building` and `gather`;
 `mcb-body` bundles them and adds job ops, `region_dump` and the `goto` op. Companion walks run
 on the Java `goto`. The mod registers the `build` and `gather` job kinds. The gather job is proven live
-by `check-gather-job.py` (Dec 1, IMPLEMENTED "Java gather job"), but the Python runners still do
-the lab's builds and gathers, walking on the Java `goto`. Live on the merged mod
+by `check-gather-job.py` (Dec 1, IMPLEMENTED "Java gather job") and `run-gather.py` drives it (Dec 2,
+not run live yet), but the Python runner still does the lab's builds, gathering their materials and
+walking on the Java `goto`. Live on the merged mod
 (Nov 30, after the descent/abilities change and the sign fix): `check-goto.py` 20/20,
 `check-jobs.py` 16/16, battery subset 8/8, one-bot house-large structure PASS in 1,096 s
 (baseline 1,154-1,343 s) and details PASS in 437 s (baseline 533-596 s), one run each. The
@@ -111,14 +112,16 @@ the owner's questions in 5.2. Where everything stands and what comes next:
    confirmed D1-D5 on Nov 30). Left: S7, the Java body ops only Python used, after the open
    branches merge.
 6. Gather unit ([migration/gather_port_spec.md](migration/gather_port_spec.md)): merged, proven
-   on the simulator (scenarios G1-G10) and live ([handoff](migration/handoff_gather.md)). Left:
-   switching the Python callers and deleting the Python gather.
+   on the simulator (scenarios G1-G10) and live ([handoff](migration/handoff_gather.md)). The lab
+   gather runner and the `--supply` kit pricing use the mod (offline only; live checks owed). Left:
+   deleting the Python gather, which the Python build runner (step 4) and the companion's container
+   memory (step 8) still import.
 7. Companion jobs in Java ([migration/companion_port_spec.md](migration/companion_port_spec.md)):
    goto, follow, a player lookup, the job queue and per-bot stop run in Java, offline tested
    ([handoff](migration/handoff_companion.md)). Python keeps the MCP/HTTP API, intents, chat and
    a thin fleet view; the companion's gather and build run as the Java kinds. Left: the live
-   check (`scripts/check-companion-jobs.py`); the lab scripts' gather and build on the Java kinds,
-   then the Python runners go; the Host worker's own queue goes when combat is Java (step 8).
+   check (`scripts/check-companion-jobs.py`); the lab build runner on the Java kind (the gather
+   runner is), then the Python runners go; the Host worker's own queue goes when combat is Java (step 8).
 8. Combat deciders in Java ([migration/combat_world_port_spec.md](migration/combat_world_port_spec.md)):
    guard, target choice, tactic, fight or flee, the attack job; squads after that. Named
    places as a small Java place book; drop the sqlite world memory.

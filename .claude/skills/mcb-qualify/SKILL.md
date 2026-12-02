@@ -24,8 +24,9 @@ bodies after 32 qualification spawns.
   → `hill-default hill-water hill-ladder wading wading-trapped scaffold` (the hill-* checks run `scripts/check-goto.py --only hill_walk hill_cut hill_place`,
   `hill_water`, `hill_ladder` (which also runs `hill_ladder_down`): one Java `goto` each)
 - `gather_*` → `natural-ops animals` (iron-* are Q3)
-- `mcb-core/gather/**` → `gather-job-stone_pickaxe gather-job-deliver_chest gather-job-full_inventory gather-job-drop_op`
-  (`scripts/check-gather-job.py --only <case>`; `gather-job-iron_pickaxe`, `-raw_iron`, `-raw_iron_blind`, `-oak_log_two` are Q3)
+- `mcb-core/gather/**`, `job_driver.py` → `gather-job-stone_pickaxe gather-job-deliver_chest gather-job-full_inventory gather-job-drop_op`
+  (`scripts/check-gather-job.py --only <case>`; `gather-job-iron_pickaxe`, `-raw_iron`, `-raw_iron_blind`, `-oak_log_two` are Q3;
+  `run-gather.py` changes need an `iron-*` case, also Q3)
 - `build_*`, `site_prep.py`, `scaffolding.py` → `scaffold site-fill` (small-house is Q3)
 - `mcb-core/building/**`, `mcb-core/supply/**` → `scaffold site-fill` (small-house is Q3)
 - `dashboard*`, `ui/**` → Q1 only
