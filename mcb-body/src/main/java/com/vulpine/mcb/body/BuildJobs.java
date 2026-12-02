@@ -14,6 +14,7 @@ import com.vulpine.mcb.core.job.JobContext;
 import com.vulpine.mcb.core.job.JobFactory;
 import com.vulpine.mcb.core.job.JobPayload;
 import com.vulpine.mcb.core.job.JobRequest;
+import com.vulpine.mcb.core.reach.BlockShapes;
 import com.vulpine.mcb.core.reach.BlockTable;
 import com.vulpine.mcb.core.reach.ReachWorld;
 import com.vulpine.mcb.core.supply.RecipeBook;
@@ -42,12 +43,17 @@ final class BuildJobs implements JobFactory {
     private static final int MAX_CHESTS = 64;
     private static final int MAX_PROTECTED = 1_024;
     private final Supplier<BlockTable> blockTable;
+    private final BlockShapes shapes;
     private final CrewStocks stocks;
     private BlockTable blocks;
 
-    /** {@code stocks}: the crew stock a job reads, its first body's crew's in its dimension. */
-    BuildJobs(Supplier<BlockTable> blockTable, CrewStocks stocks) {
+    /**
+     * {@code shapes}: reach's block shapes, {@link LiveShapes} on a server. {@code stocks}: the crew stock a job
+     * reads, its first body's crew's in its dimension.
+     */
+    BuildJobs(Supplier<BlockTable> blockTable, BlockShapes shapes, CrewStocks stocks) {
         this.blockTable = blockTable;
+        this.shapes = shapes;
         this.stocks = stocks;
     }
 
@@ -86,11 +92,11 @@ final class BuildJobs implements JobFactory {
         if (blocks == null) blocks = blockTable.get();
         var world = job.world();
         var ledger = new SupplyLedger(request.id(), job.hub().claims(), stocks.of(request, job), pack.items(), RecipeBook.vanilla(),
-            StationSpots.reach(() -> new ReachWorld(world, LiveShapes.INSTANCE, blocks)));
+            StationSpots.reach(() -> new ReachWorld(world, shapes, blocks)));
         chests.forEach(ledger::addContainer);
         if (table != null) ledger.noteStation(Recipe.Station.CRAFTING_TABLE, table);
         BuildJob build = BuildJob.create(request.id(), template, options,
-            BuildContext.live(world, pack.blocks(), job.hub(), ledger, LiveShapes.INSTANCE, blocks, c ->
+            BuildContext.live(world, pack.blocks(), job.hub(), ledger, shapes, blocks, c ->
                 world instanceof LiveWorld live && live.level().players().stream().anyMatch(p -> !p.isSpectator()
                     && p.getBoundingBox().intersects(new AABB(c.x(), c.y(), c.z(), c.x() + 1, c.y() + 1, c.z() + 1))),
                 job.dimension()), first);
