@@ -1,4 +1,4 @@
-"""Topic 7: run-build.py supply bins, companion_jobs.materials_of and the refill/withdraw plan."""
+"""Topic 7: run-build.py pack_into, companion_jobs.materials_of and the refill/withdraw plan."""
 
 from __future__ import annotations
 
@@ -49,33 +49,7 @@ def stacks_for(items, knowledge):
 
 cases = {}
 
-# =============== run-build.py supply =========================================================
-rows = []
-for fp in FIXTURES:
-    name = fixture_name(fp)
-    build = load_build(fp)
-    for coal in ("item", "block", "ore"):
-        row = {"fixture": fp.name, "coal": coal}
-        try:
-            give = PROG["supply_contents"](build, VK, coal)
-            bins = PROG["supply_bins"](give, VK)
-            boxes = PROG["supply_boxes"](give, VK)
-            row.update({"give": dict(sorted(give.items())), "bins": bins, "boxes": boxes,
-                        "item_stacks": stacks_for(give, VK)})
-        except Exception as e:  # recorded, not hidden
-            row["error"] = f"{type(e).__name__}: {e}"
-        rows.append(row)
-cases["supply_run_build"] = {
-    "functions": ["scripts/run-build.py supply_contents(build, knowledge, coal) -> dict[str,int] (sorted by item here; the function's own order is give-insertion order)",
-                  "supply_bins(give, knowledge) -> list[list[{item,count}]]", "supply_boxes(give, knowledge) -> list[{kind,pos,contents}]",
-                  "supply_tool_stacks() -> list[{item,count}]"],
-    "knowledge": "companion_jobs.load_vanilla_pack() (knowledge/26.3-446ec6bbd497 + sources/transforms/foods)",
-    "constants": {k: PROG[k] for k in ("COAL_CONSUMERS", "COAL_FORMS", "BIN_TOOLS", "TOOL_SLOTS", "CHEST_SLOTS", "CAPS", "OFFSETS", "STATES",
-                                       "SUPPLY_ROUNDS", "SUPPLY_MARGIN", "SUPPLY_FOOD", "SUPPLY_TOOLS")},
-    "supply_tool_stacks": PROG["supply_tool_stacks"](),
-    "depends_on": "mclab.gather_plan.plan (the gather planner) inside supply_contents: the Java port of that planner is outside this golden; compare 'give' only once it exists",
-    "rows": rows}
-
+# =============== run-build.py pack_into ======================================================
 pk = []
 pool = sorted(VK.items)
 stack_kinds = Counter(item_stack(VK.items, i) for i in pool)

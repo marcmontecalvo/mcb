@@ -6,8 +6,8 @@ Each file records inputs together with the exact outputs of today's Python, prod
 Provenance: git commit `226be3fe554eb90d3be1c06a5dcecf7616a8d831` (worktree `D:\mcb-wt\multi-build`).
 **Dirty tree:** the tree was NOT clean when generated. Other sessions had uncommitted edits in `scripts/run-build.py`,
 `scripts/build-mod.ps1`, `src/mclab/{modbuild,paths,run_config,run_digest}.py`, some tests, docs, and untracked
-`src/mclab/multi_build*.py`. None of those touch the functions recorded here, except that `supply/supply_run_build.json`
-used the working-tree `scripts/run-build.py` (loaded by `runpy`). Nothing under `src/`, `tests/`, `scripts/` was changed by the generators.
+`src/mclab/multi_build*.py`. None of those touch the functions recorded here. Nothing under `src/`, `tests/`, `scripts/` was
+changed by the generators.
 
 The generators are kept in `mcb-core/golden/generators/` (`gen_*.py` and `common.py`). They import the Python modules that the migration will later delete (`mclab.build_plan`, `mclab.site_prep`, `scripts/run-build.py` and others), so they will stop running once those are removed; the recorded files are then the only reference. Reruns were byte-identical (checked by sha256 of every file).
 
@@ -56,7 +56,6 @@ Every JSON file also carries its own `function`/`functions` field with the signa
 | `scaffold/scaffolding.json` | 38 | `mclab.scaffolding.distances/survivors/roots/can_place` |
 | `scaffold/column_scaffold.json` (80), `scaffold_pos.json` (53), `tower_cells.json` (78; `can_reach` recorded as a declarative rule plus call log), `bridge_cells.json` (52), `scaffold_distance.json` (25), `prop_cells.json` (76), `sealed_air.json` (58), `given_up.json` (44), `cleanup_actions.json` (32) | rows | `mclab.build_plan._column_scaffold`, `_scaffold_pos`, `tower_cells`, `bridge_cells`, `_scaffold_distance`, `prop_cells`, `sealed_air`, `_given_up`, `cleanup_actions` (signatures in each file) |
 | `scaffold/next_actions_scaffold_runs.json` | 6 full scenarios (incl. the real house at origin y=0 and y=3) | `build_plan.next_actions(template, world, blocks, inventory, limit=8, scaffolds, near=None)` looped as `tests/test_build_plan.py::run` |
-| `supply/supply_run_build.json` | 3 fixtures x 3 coal forms | `scripts/run-build.py`: `supply_contents(build, knowledge, coal)`, `supply_bins`, `supply_boxes`, `supply_tool_stacks()` |
 | `supply/pack_into.json` | 14 (1 recorded error) | `scripts/run-build.py pack_into(items, knowledge, caps)` |
 | `supply/materials_of.json`, `materials_left.json.gz` | 4 / 26 | `companion_jobs.materials_of(build, knowledge)`; `materials_left(template, world, knowledge)`; `phase_left(template, world, knowledge)` |
 | `supply/refill_helpers.json` | `_load` 40, `_make_room` 40, `_withdraw_plan` 30, topups 30, junk 30 | `companion_jobs._load(wanted, body, knowledge, state, *, first=())`, `_make_room`, `_withdraw_plan(needed, body, state, *, delta=False)`, `_food_topup`, `_scaffold_topup`, `junk(inventory, wanted, foods=(), *, stow_dirt=False)`, `_keeping`, `_essential`, `_stored` |
@@ -79,8 +78,8 @@ Stall uses a scripted body of the same shape (`position`, ops, optional `escape_
 - **Pre-site house-large terrain:** no checkpoint of the world before site preparation exists. `site/` uses the tests' terrains,
   seeded terrains and the post-site stage worlds (`D:\mcb\results\stages\build_house-large@-24,64,56#31415926\{site_ready,structure_done}.json`;
   cells outside the stage list are unknown).
-- **`supply_contents` depends on `mclab.gather_plan.plan`**, whose Java port is outside this scope. Compare `give` only once the planner is ported;
-  `refill.json` records the gather planner calls through spies instead of porting it.
+- **`refill.json` records the Python gather planner calls through spies.** `run-build.py supply_contents` has no golden: it
+  asks the mod (`gather_plan`).
 - `scaffold_course.py` and `scaffold_challenges.py` are lab geometry, not build rules, and are not covered.
 - No live body, server or run was used.
 
