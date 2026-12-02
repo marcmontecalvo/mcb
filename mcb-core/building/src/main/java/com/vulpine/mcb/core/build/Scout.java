@@ -323,7 +323,10 @@ final class Scout {
                 failed.add(s.stand());
                 continue;
             }
-            if (s.stand().equals(feet) && !look.offCentre) continue; // nothing here was doable, or the worker would not ask
+            if (s.stand().equals(feet) && !look.offCentre) { // nothing here was doable, or the worker would not ask
+                failed.add(s.stand()); // so the search names the stands beside it, which may reach what this one did not
+                continue;
+            }
             List<BuildTask> usable = new ArrayList<>();
             for (BuildTask t : s.covers()) {
                 if (crew.deferrals.avoided(t.cell(), s.stand(), tick)) {
