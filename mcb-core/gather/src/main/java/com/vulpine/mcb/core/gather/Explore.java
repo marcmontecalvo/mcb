@@ -44,7 +44,7 @@ final class Explore extends WorkTask {
             if (result == null) return;
             arrived = result.ok();
             if (arrived) done();
-            else fail(result.reason());
+            else failUnlessHindered(result.reason());
         }
     }
 

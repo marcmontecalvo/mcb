@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.gather;
 
+import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.item.GamePack;
@@ -88,11 +89,17 @@ final class GatherStation extends WorkTask {
                 place(tick);
                 return;
             }
-            tried.add(placed);
+            boolean hindered = !result.ok() && !placing && !digging && Action.hindered(result.reason());
+            // A walk another body, another job's cells or the clock cut short says nothing of the spot: it is asked again.
+            if (!hindered) tried.add(placed);
             ops.board.release(ClaimKey.station(placed));
             placed = null;
             placing = false;
             digging = false;
+            if (hindered) {
+                defer(result.reason());
+                return;
+            }
         }
         placed = existing.get().orElse(null);
         if (placed != null) {

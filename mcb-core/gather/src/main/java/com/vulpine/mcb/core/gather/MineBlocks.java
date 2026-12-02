@@ -104,7 +104,7 @@ final class MineBlocks extends WorkTask {
         if (ended == Phase.WALK) {
             if (result.ok()) return false;
             // Any other end is the walk's own trouble and says nothing about the blocks: ask again later.
-            if (!NO_WAY.contains(result.reason())) fail(result.reason());
+            if (!NO_WAY.contains(result.reason())) failUnlessHindered(result.reason());
             else targets.rejectChosen();
             return !NO_WAY.contains(result.reason());
         }

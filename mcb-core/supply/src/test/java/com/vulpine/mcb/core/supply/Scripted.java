@@ -20,7 +20,7 @@ import java.util.TreeSet;
  * {@link ScriptedBody} plus the answers. Walks end DONE after {@link #walkTicks} unless the goal
  * is {@link #unreachable}; container requests are answered by {@link #container}, by default
  * moving exactly what was asked between the rig's chest and the body, with no limits; anything
- * else fails {@code unsupported}.
+ * placements end DONE and crafts end DONE with the product in hand; anything else fails {@code unsupported}.
  */
 final class Scripted {
     private static final int SLOTS = 36;
@@ -87,6 +87,16 @@ final class Scripted {
                 }
                 case "container" -> container.answer(c, (ContainerOp) c.args().get(1), (Cell) c.args().getFirst(),
                     asked(c));
+                case "placeBlock" -> {
+                    rig.world.set((Cell) c.args().getFirst(), (String) c.args().get(1));
+                    give((String) c.args().get(1), -1);
+                    c.handle().done("");
+                }
+                case "craft" -> {
+                    // The vanilla recipes are named by what they make; what they use up is not tracked here.
+                    give((String) c.args().getFirst(), (Integer) c.args().get(1));
+                    c.handle().done("");
+                }
                 default -> c.handle().fail("unsupported", c.op());
             }
         }

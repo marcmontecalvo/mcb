@@ -106,7 +106,9 @@ final class StationPlacement implements Task {
         Action done = action;
         action = null;
         if (done.status() == Action.Status.FAILED) {
-            if (done.reason().equals("busy")) return false; // asked again next tick
+            // Busy, or a walk another body, another job's cells or the clock cut short says nothing of the spot: the
+            // same spot is asked again next tick.
+            if (done.reason().equals("busy") || Action.hindered(done.reason())) return false;
             spotFailed();
             return true;
         }

@@ -52,7 +52,7 @@ final class ThrowAway extends WorkTask {
         if (ops.active()) {
             var result = ops.poll(tick);
             if (result == null) return;
-            if (!result.ok()) fail(result.reason());
+            if (!result.ok()) failUnlessHindered(result.reason());
             else if (thrown) done();
             if (!result.ok() || thrown) return;
         }
