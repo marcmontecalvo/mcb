@@ -66,15 +66,24 @@ final class DropWatch {
     /** What lay under water at the last look, with no cell out of it to be picked up from. */
     private final Set<String> sunk = new HashSet<>();
 
+    /** Where the job keeps what a cancelled task left; null for nowhere. */
+    private final Strays strays;
+
     DropWatch(DropView drops, Collection<String> items) {
         this(drops, items, null, null);
     }
 
     DropWatch(DropView drops, Collection<String> items, Supplier<ReachWorld> world, DropWatch keep) {
+        this(drops, items, world, keep, null);
+    }
+
+    /** One that takes up what the job's cancelled tasks left near its body, and leaves what it follows there if it is cancelled. */
+    DropWatch(DropView drops, Collection<String> items, Supplier<ReachWorld> world, DropWatch keep, Strays strays) {
         this.drops = drops;
         this.items = new HashSet<>(items);
         this.world = world;
         this.keep = keep;
+        this.strays = strays;
     }
 
     /** Something at this cell gave, or is about to give, its items. */
@@ -90,6 +99,7 @@ final class DropWatch {
      * last seen, and not at all where it was in {@code body}'s reach (null: not known): that body took it.
      */
     void look(long tick, Pose body) {
+        if (strays != null && body != null) takeStrays(tick, body);
         origins.values().removeIf(until -> until < tick);
         var found = new TreeMap<String, Drop>();
         origins.keySet().forEach(c -> see(drops.near(c.x() + 0.5, c.y() + 0.5, c.z() + 0.5, APPEARS_WITHIN), found));
@@ -114,6 +124,32 @@ final class DropWatch {
             sunk.add(one.drop.uuid());
             if (keep != null) keep.follow(one.drop, tick);
         }
+    }
+
+    /** What another task left of these items within the body's reach is followed from here on, as last seen. */
+    private void takeStrays(long tick, Pose body) {
+        strays.take(items, cell -> MineBlocks.closeBy(cell, body), tick, new Strays.Taker() {
+            @Override public void drop(Drop drop, long seen) {
+                if (left.contains(drop.uuid())) return;
+                note(drop, tick);
+                lying.get(drop.uuid()).seen = seen;
+            }
+
+            @Override public void origin(Cell cell, long until) { origins.merge(cell, until, Math::max); }
+        });
+    }
+
+    /**
+     * The task that followed this is cancelled: what it still waits for is of the job, for whoever works nearby next.
+     * What sank is already with the body that keeps it.
+     */
+    void leaveStrays() {
+        if (strays == null) return;
+        var lost = lying.values().stream().filter(l -> !sunk.contains(l.drop.uuid())).map(l -> new Strays.Lost(l.drop, l.seen)).toList();
+        var coming = origins.entrySet().stream().map(e -> new Strays.Origin(e.getKey(), e.getValue(), Set.copyOf(items))).toList();
+        strays.leave(new Strays.Left(lost, coming));
+        lying.clear();
+        origins.clear();
     }
 
     private static List<Drop> withUuid(List<Drop> near, Drop was) {
