@@ -1,5 +1,7 @@
 """Scaffold challenges: geometry a bot or a human attempts, and its verdicts."""
 
+import dataclasses
+
 import pytest
 
 from mclab import scaffold_challenges as sch
@@ -164,6 +166,20 @@ def test_a_jump_is_not_a_bridge(name, turns, length):
     assert not sch.bridge_stands(c, set(cells[1:]))  # no root: it fell
     island_side = {cells[-1]}  # a cell by the island alone, set from the island
     assert not sch.bridge_stands(c, island_side)
+
+
+def test_a_bridge_that_touches_the_island_at_a_corner_is_walked_off():
+    # run 20261201T054359288414Z: one diagonal step off the last scaffolding, on the
+    # ground every tick; nothing to jump
+    c = sch.by_name("bridge-l")
+    cells = {(1, 0, -1), (2, 0, -1), (2, 0, -2), (3, 0, -2)}
+    assert sch.bridge_stands(c, cells)
+    assert not sch.bridge_stands(c, cells - {(3, 0, -2)})
+    assert not sch.bridge_stands(c, cells - {(2, 0, -2)})
+    assert not sch.bridge_stands(c, {(x, y + 1, z) for x, y, z in cells} | {(1, 0, -1)})
+    for corner in ((3, 0, -3), (3, 1, -3), (4, 0, -2), (4, 1, -2)):
+        shut = dataclasses.replace(c, cells={**c.cells, corner: "minecraft:glass"})
+        assert not sch.bridge_stands(shut, cells), corner  # no room past the corner
 
 
 def test_the_bridge_verdict_needs_the_bridge_standing():

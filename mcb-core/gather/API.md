@@ -46,7 +46,8 @@ smelted, picked, walk_ticks, act_ticks, idle_ticks, stalls, failed{reason: n}}},
 `missing` lists exactly the wants still short (or not delivered) and why; food is never in it.
 
 Events: `job_phase {phase}`, `job_step_done {step, body, kind}`, `job_missing {items}`,
-`job_worker_stalled {body, reason}`,
+`job_worker_stalled {body, reason}`, `job_wait {body, reason, end, cell}` (a declared wait started or changed; `cell` for `furnace_cooking`;
+`{body, reason: "share_done"}` without `end`, once, when a body holds its share and the rest is too small to share while another is still at work),
 `job_chest_given_up {cell, reason}`.
 
 ## When a body waits, gives up or stalls
@@ -71,9 +72,15 @@ Events: `job_phase {phase}`, `job_step_done {step, body, kind}`, `job_missing {i
 - A crafting table placed because the shared one is more than 8 blocks off is taken back after the craft; the
   shared table and furnaces stay. A body far from the shared table counts as having none if it can place or make one
   where it stands. A station finds a spot over several levels; in a shaft a wall block is dug out for it (`Niche`).
+- Tool wear: the plan counts the uses a work takes against the uses held (`Inventory.uses`; a piece whose wear is not
+  known counts as new) and plans the tools it lacks, new copies only, as in the goldens. A tool that wears out under
+  a mining task ends that task at once, with what was mined brought in, and is no failure (`missing_tool` is only for
+  a body that had no tool to begin with): the next plan makes the tool again from what was mined, at a table.
 - The walk of a miner that digs on is motion (`Action.advances`), however long it takes.
 - A body with no way to any block it sees remembers that at that place (`Rejected`) and asks again when it
   has moved 4 blocks or after 600 ticks, not each second. `help_coming`: a maker whose helper brings the rest waits, declared.
+- A body that dies leaves what it held on the ground: it is not had, its share is divided again among the bodies left, and
+  the report of a job nobody is left in does not count it (a body that leaves alive is counted at what it carried off).
 - Who is done takes over what another still has to gather, largest part first; those at work on it stay on it. Less
   than 32 of a want is not split.
 - Search: one record for the job (`Searched`) of where anybody looked: no body goes where another has been or is on its
@@ -109,6 +116,15 @@ anything is collected.
 `DropWatch` follows the items of the body's own work by uuid, from where they appear to wherever they fall or float, and
 gives every cell they can be picked up from; merged items are followed as one. `CollectDrops` walks to those cells. Items
 of another body's work, or that lay there before, are left.
+A drop is sunk when its own cell is water (waterlogged blocks and water plants too) and no cell it can be picked up from is
+open: a known cell where a body stands on a floor with room above, or floats at the surface with its head in the air.
+Cells under water, in stone, with no room for a body, with nothing to stand or float on, or not loaded are not open, so a
+cave shut under the seabed or an unloaded sky is no way to a drop. Whether a body can walk to an open cell is for the walk
+to say. A sunk drop is neither counted as got nor walked to nor waited for, and the worker keeps it. This holds for every
+fetch (mine, fell, craft, hunt, transform): they hand what sank to the worker's watch.
+Once it has floated up and settled, lies within 16 blocks and is still short, the worker fetches it first; it is dropped
+when gone, collected, or after one failed fetch. A kept drop is followed by its uuid at any distance in loaded space.
+A settled drop is walked to at any height when a place to stand or swim to it is known; where none is, it is left.
 
 ## Trees
 
@@ -119,6 +135,28 @@ owns in this dimension (`JobHub.ownedByOther`, a build's template, protected cel
 to see a log. What the step wants is collected; saplings, sticks and apples are not chased. A body that leaves gives up
 its claims, and the others take what still stands. Giants (2x2 trunks, more than 40 logs) and stands without grown
 leaves (maybe a build) are mined log by log.
+
+## Wrap-up
+
+When the need is met while a worker is mid-task, the worker passes `wrapUp` to the task (`WorkTask.wrapUp`). The task stops
+at its first clean point. `stopShort` ends it as neither a step done nor a failure: claims go back, the chooser is not
+judged, nothing is counted as collected. Where finishing is the clean point, the task finishes as it would.
+
+| Task | On wrap-up |
+|---|---|
+| `MineBlocks`, `Explore` | As before. `MineBlocks` ends after the block or tree under way. |
+| `FellTree` | Owned by `MineBlocks`, which finishes the whole tree: a tree is never left with a top hanging. |
+| `HuntAnimals` | Walking: stops. A fight and the pick-up after it finish; no new animal is chosen. |
+| `CollectDrops` | A spare fetch (sunk drops floated up) stops. A fetch of what the step wants goes on. |
+| `CollectFurnace` | Walking: stops, the batch stays. Taking the output finishes. |
+| `LoadFurnace` | Walking: stops, the batch is closed. Fuel and load finish. |
+| `CraftItems` | Walking to a table or placing a local one: stops. A craft under way finishes. |
+| `TransformBlocks` | Walking: stops and the station claim is released. A transform under way finishes. |
+| `GatherStation` | Walking: stops. Placing or digging for it finishes. |
+| `Delivery` | Walking: stops, the items stay held. At the chest it finishes. |
+| `ThrowAway` | Before the throw: stops. The throw finishes. |
+
+`GatherOps.cancel` counts the ticks of the walk it ends, once, up to the last tick the action was started or polled at.
 
 ## Claims
 

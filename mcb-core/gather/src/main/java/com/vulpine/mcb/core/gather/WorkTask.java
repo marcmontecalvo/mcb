@@ -10,6 +10,7 @@ abstract class WorkTask implements Task {
     private Status status = Status.RUNNING;
     private String reason = "";
     private boolean deferred;
+    private boolean stopped;
 
     WorkTask(GatherOps ops) {
         this.ops = ops;
@@ -30,8 +31,20 @@ abstract class WorkTask implements Task {
         reason = why;
     }
 
-    /** What it is for may be another's by now: it brings in what it has begun and ends. */
+    /**
+     * What it is for may be another's by now: it stops at its first clean point. Where nothing is begun that is at
+     * once, by {@link #stopShort}; where something is, finishing it is the clean point and it ends as it would.
+     */
     void wrapUp() {}
+
+    /** Ends at a clean point with the work not done: nothing failed, nothing was achieved, nothing is left half done. */
+    final void stopShort() {
+        status = Status.DONE;
+        stopped = true;
+    }
+
+    /** True once it ended by {@link #stopShort}: it is neither a step done nor a failure. */
+    final boolean stoppedShort() { return stopped; }
 
     /** The block it works at or is on its way to. */
     Optional<Cell> aim() { return Optional.empty(); }

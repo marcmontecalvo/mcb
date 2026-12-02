@@ -14,8 +14,11 @@ import java.util.function.ToDoubleBiFunction;
 final class WantSplitter {
     /** A share worth setting a body up for. */
     static final int MIN_SHARE = 32;
-    /** A share worth the way of one that has some of it already, and so what it takes to get it. */
-    static final int MIN_MORE = 8;
+    /**
+     * A share worth the way of one that has some of it already, and so what it takes to get it: about one tree or
+     * vein, so a body done with its share takes half of a rest that small instead of standing by.
+     */
+    static final int MIN_MORE = 4;
 
     private WantSplitter() {}
 

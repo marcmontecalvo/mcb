@@ -32,7 +32,7 @@ public final class WalkFlood {
     /** The cell each cell was reached from; the start has none. */
     private final Map<Cell, Cell> parents = new HashMap<>();
     private final PriorityQueue<Node> heap = new PriorityQueue<>(Comparator.comparingInt(Node::cost).thenComparing(Node::cell));
-    private final Map<Cell, Integer> costs;
+    private Map<Cell, Integer> costs;
     private final boolean limited;
     private final Cell found;
 
@@ -58,7 +58,6 @@ public final class WalkFlood {
             if (top.cost() == cost.get(top.cell()) && until.test(top.cell())) at = top.cell();
         }
         this.found = at;
-        this.costs = Collections.unmodifiableMap(new TreeMap<>(cost));
         heap.clear();
     }
 
@@ -84,14 +83,17 @@ public final class WalkFlood {
     public Cell from() { return from; }
 
     /** The cost of every cell walked to, in cell order. */
-    public Map<Cell, Integer> costs() { return costs; }
+    public Map<Cell, Integer> costs() {
+        if (costs == null) costs = Collections.unmodifiableMap(new TreeMap<>(cost));
+        return costs;
+    }
 
     /** The cost of the walk to a cell; -1 when the flood did not reach it. */
-    public int cost(Cell cell) { return costs.getOrDefault(cell, -1); }
+    public int cost(Cell cell) { return cost.getOrDefault(cell, -1); }
 
     /** The cells the feet pass, the start and {@code cell} included; null when the flood did not reach it. */
     public List<Cell> route(Cell cell) {
-        if (!costs.containsKey(cell)) return null;
+        if (!cost.containsKey(cell)) return null;
         var route = new LinkedList<Cell>();
         for (Cell at = cell; at != null; at = parents.get(at)) route.addFirst(at);
         return List.copyOf(route);
@@ -107,6 +109,8 @@ public final class WalkFlood {
             for (int dy = 1; dy >= -maxDrop; dy--) {
                 Cell node = at.offset(step[0], dy, step[1]);
                 if (!passable(world, node)) continue;
+                if (dy > 0 && !rises(world, at, node)) continue;
+                if (dy < 0 && !falls(world, node, at.y())) break;
                 relax(at, node, top.cost() + (dy > 0 ? STEP_UP : STEP_LEVEL));
                 break;
             }
@@ -119,7 +123,19 @@ public final class WalkFlood {
         Cell up = at.offset(0, 1, 0), down = at.offset(0, -1, 0);
         boolean inside = Stands.isScaffolding(world.state(at));
         if (inside && passable(world, up)) relax(at, up, sofar + CLIMB);
-        if ((inside || Stands.isScaffolding(world.state(down))) && passable(world, down)) relax(at, down, sofar + DESCEND);
+        // not out of the bottom of a hanging one: its plate holds a sneaking body too (ScaffoldingBlock.getCollisionShape)
+        if (Stands.isScaffolding(world.state(down)) && passable(world, down)) relax(at, down, sofar + DESCEND);
+    }
+
+    /** A body that steps off a floor at {@code fromY} gets down to {@code node}: nothing in the column between stops it. */
+    static boolean falls(ReachWorld world, Cell node, int fromY) {
+        return world.clear(node, node.y() + 1, fromY + 1.8);
+    }
+
+    /** A body goes from {@code at} up onto {@code node}: a jump lifts its head 1.2, a climb in scaffolding 1 (RoutePlanner.stepClear). */
+    static boolean rises(ReachWorld world, Cell at, Cell node) {
+        double top = at.y() + (Stands.isScaffolding(world.state(at)) ? 2.8 : 3.0);
+        return world.clear(at, at.y() + 1.8, top) && world.clear(node, at.y() + 2.8, top);
     }
 
     private void relax(Cell parent, Cell node, int sofar) {
@@ -146,7 +162,10 @@ public final class WalkFlood {
         return world.standable(node) || doorOverAFloor(world, node);
     }
 
-    /** A wooden door or fence gate is opened on the way; one over no floor is a hole. Iron doors need a redstone signal. */
+    /**
+     * A wooden door or fence gate is opened on the way; one over no floor is a hole, and the upper half of a door
+     * stands over a door. Iron doors need a redstone signal.
+     */
     private static boolean doorOverAFloor(ReachWorld world, Cell node) {
         String state = world.state(node);
         if (state == null) return false;
@@ -155,7 +174,7 @@ public final class WalkFlood {
         if (!door) return false;
         Cell under = node.offset(0, -1, 0);
         String below = world.state(under);
-        return below != null && (!world.collision(under).isEmpty() || Stands.isScaffolding(below));
+        return below != null && !BlockState.name(below).equals(name) && (!world.collision(under).isEmpty() || Stands.isScaffolding(below));
     }
 
     private record Node(int cost, Cell cell) {}

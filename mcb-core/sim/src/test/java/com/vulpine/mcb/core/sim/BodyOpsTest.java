@@ -305,6 +305,18 @@ class BodyOpsTest {
         done(b.placeBlock(c(2, 2, 2), STONE));
     }
 
+    @Test
+    void theOtherHalfOfABedOrATallFlowerComesWithTheFirst() {
+        Simulation sim = T.flat();
+        SimBody b = sim.addBody("a", c(0, 1, 0), T.items("minecraft:red_bed", 2, "minecraft:lilac", 1));
+        done(b.placeBlock(c(2, 1, 0), "minecraft:red_bed[facing=south,occupied=false,part=foot]"));
+        assertEquals("minecraft:red_bed[facing=south,occupied=false,part=head]", sim.world().state(c(2, 1, 1)));
+        sim.world().set(c(-2, 1, 1), STONE);
+        failed(b.placeBlock(c(-2, 1, 0), "minecraft:red_bed[facing=south,occupied=false,part=foot]"), "no_support_face");
+        done(b.placeBlock(c(2, 1, -1), "minecraft:lilac[half=lower]"));
+        assertEquals("minecraft:lilac[half=upper]", sim.world().state(c(2, 2, -1)));
+    }
+
     // --- useBlock
 
     @Test
@@ -429,7 +441,63 @@ class BodyOpsTest {
         failed(b.container(c(30, 1, 0), ContainerOp.PEEK, Map.of()), "out_of_reach");
     }
 
+    @Test
+    void withdrawnItemsLandWhereTheLiveBodyPutsThem() {
+        Simulation sim = chestWorld();
+        SimBody b = sim.addBody("a", c(0, 1, 0));
+        // a part of a stack goes item by item into the first free main slot, a whole stack is shift-clicked
+        done(b.container(c(2, 1, 0), ContainerOp.WITHDRAW, T.items(DIRT, 4)));
+        assertEquals(DIRT, b.items().at(9).item());
+        done(b.container(c(2, 1, 0), ContainerOp.WITHDRAW, T.items("minecraft:diamond", 2)));
+        assertEquals("minecraft:diamond", b.items().at(8).item());
+    }
+
+    @Test
+    void aBagOfPartialStacksIsFullWhateverTheCountsWouldPackTo() {
+        Simulation sim = chestWorld();
+        SimBody b = sim.addBody("a", c(0, 1, 0));
+        for (int i = 0; i < SimInventory.BODY_SLOTS; i++) b.items().put(i, STONE, 1);
+        assertEquals(36, b.items().count(STONE));
+        failed(b.container(c(2, 1, 0), ContainerOp.WITHDRAW, T.items(DIRT, 4)), "inventory_full");
+        assertEquals(0, b.items().count(DIRT));
+        // it still takes what joins a partial stack
+        sim.world().putContainer(c(2, 1, 1), "minecraft:chest", T.items(STONE, 5));
+        done(b.container(c(2, 1, 1), ContainerOp.WITHDRAW, T.items(STONE, 5)));
+        assertEquals(41, b.items().count(STONE));
+    }
+
     // --- craft, equip, eat
+
+    @Test
+    void aCraftedStackIsShiftClickedIntoTheLastHotbarSlot() {
+        Simulation sim = T.flat();
+        SimBody b = sim.addBody("a", c(0, 1, 0), T.items("minecraft:oak_log", 1));
+        done(b.craft("minecraft:oak_planks", 1, null));
+        assertEquals("minecraft:oak_planks", b.items().at(8).item());
+        assertEquals(4, b.items().at(8).count());
+        assertEquals(null, b.items().at(0), "the log is gone from its slot");
+    }
+
+    @Test
+    void aCraftMayUseTheSlotItsLastIngredientFreed() {
+        Simulation sim = T.flat();
+        SimBody b = sim.addBody("a", c(0, 1, 0));
+        for (int i = 0; i < SimInventory.BODY_SLOTS - 1; i++) b.items().put(i, STONE, 1);
+        b.items().put(35, "minecraft:oak_log", 1);
+        done(b.craft("minecraft:oak_planks", 1, null));
+        assertEquals(4, b.items().count("minecraft:oak_planks"));
+        assertEquals("minecraft:oak_planks", b.items().at(35).item());
+    }
+
+    @Test
+    void aCraftWithNoSlotLeftForItsResultIsRefusedWhateverTheCountsWouldPackTo() {
+        Simulation sim = T.flat();
+        SimBody b = sim.addBody("a", c(0, 1, 0));
+        for (int i = 0; i < SimInventory.BODY_SLOTS - 1; i++) b.items().put(i, STONE, 1);
+        b.items().put(35, "minecraft:oak_log", 2);
+        failed(b.craft("minecraft:oak_planks", 1, null), "inventory_full");
+        assertEquals(2, b.items().count("minecraft:oak_log"));
+    }
 
     @Test
     void craftingPlanksAndSticks() {

@@ -2,6 +2,13 @@ package com.vulpine.mcb.core.world;
 
 /** One block position. Ordered by x, then y, then z so sets of cells iterate the same way every run. */
 public record Cell(int x, int y, int z) implements Comparable<Cell> {
+    /** Mixed: the record's own (31 * (31 * x + y) + z) gives neighbours one hash, and maps of cells are what a plan reads. */
+    @Override
+    public int hashCode() {
+        int h = x * 0x9E3779B1 + y * 0x85EBCA77 + z * 0xC2B2AE3D;
+        return h ^ h >>> 15;
+    }
+
     public Cell offset(int dx, int dy, int dz) {
         return new Cell(x + dx, y + dy, z + dz);
     }

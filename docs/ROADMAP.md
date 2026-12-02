@@ -23,8 +23,9 @@ Python-navigation items below; where they disagree, this section wins.
 **State.** `mcb-core/` (plain Java 25, JUnit 5, 80% line gate per package, goldens recorded
 from the Python) holds `base`, `route`, `reach`, `nav`, `supply`, `sim`, `building` and `gather`;
 `mcb-body` bundles them and adds job ops, `region_dump` and the `goto` op. Companion walks run
-on the Java `goto`. The mod registers the `build` and `gather` job kinds, but neither has run
-live: the Python runners still do live builds and gathers, walking on the Java `goto`. Live on the merged mod
+on the Java `goto`. The mod registers the `build` and `gather` job kinds. The gather job is proven live
+by `check-gather-job.py` (Dec 1, IMPLEMENTED "Java gather job"), but the Python runners still do
+the lab's builds and gathers, walking on the Java `goto`. Live on the merged mod
 (Nov 30, after the descent/abilities change and the sign fix): `check-goto.py` 20/20,
 `check-jobs.py` 16/16, battery subset 8/8, one-bot house-large structure PASS in 1,096 s
 (baseline 1,154-1,343 s) and details PASS in 437 s (baseline 533-596 s), one run each. The
@@ -44,15 +45,32 @@ pillar check-placement had left behind (fixed in `553872c`, rerun PASS). `iron-x
 standstill at the search cap) passes on `79bc623`. `small-house` built every block there, but the
 run failed on a 5.8 s standstill at its end: waits for the sensor in the Python build runner ran
 to their full 60 ticks. They now end when the house is seen finished. One plan over all stands of a
-goal and partial routes (see [IMPLEMENTED.md](IMPLEMENTED.md)) are newer than these runs and have
-not run live.
+goal and partial routes (see [IMPLEMENTED.md](IMPLEMENTED.md)) are newer than these runs. With them,
+the one-bot house failed on Dec 1 (1,208/1,227): a step order's reserve was one total capped at 128.
+The reserve is now per item, and on `1dfc6d3` structure and details pass (1,227/1,227); on the combined
+`8c62ae1` all three stages pass (job 498, 721 and 392 s, one run each). Open: standstills of 5 s or more
+in every stage (longest 14 s), as on Nov 30. Dec 1 cases: a build approach that times out
+(`native_step_no_progress`), a route step that runs to its deadline (`route_step_deadline`, 10-11 s, twice),
+and a 10 s search before `unreachable`.
+
+**Open from the scaffold merge (`8a48c44`).**
+- `scaffold-challenges`: one `descend` search takes 8.5k nodes and the body stands 7.4 s. Find why the
+  estimate is that loose on the way down.
+- `scaffold-course` leg 7: `companion_body.collect_drops` / `walk_to_drop` walks to scaffolding that has
+  already fallen. Port the take-down pickup to Java (`CollectDrops`, `DropWatch`) after the gather
+  merge and delete the Python copy; do not patch it.
+- Route field, heuristic and `provablyUnreachable` are not sliced by the plan deadline (0.3 s in one tick).
+- A starving gather body eats only what is in view; it never goes to look for food.
+- Ownership of cells ignores the dimension; gather, build and `goto` walks do not ask `ownedByOther`.
 
 **Migration sequence.** On main: step 2, step 5 (S3-S6; S7 pending), step 4's unit and job kind,
-step 6's unit and job kind, and the navigation change for goals with many stands (not live yet).
-In a worktree: step 3 (simulator). Where everything stands and what comes next:
-[migration/HANDOFF_2026-11-30.md](migration/HANDOFF_2026-11-30.md).
+step 6's unit and job kind, the navigation change for goals with many stands, and step 3's simulator
+rebuild with gather's whole-tree felling (offline only).
+Scaffold routes are on main (live: 14 of 16, [IMPLEMENTED.md](IMPLEMENTED.md)).
+In worktrees: step 7 (companion jobs), build leftovers, crew memory. Where everything stands and what comes next:
+[migration/HANDOFF_2026-12-01.md](migration/HANDOFF_2026-12-01.md).
 
-1. Finish the live requalification: rerun the one-bot site phase on the merged mod; repeat
+1. Finish the live requalification (site passed on the merged mod, `8c62ae1`): repeat
    structure and details twice more each so the comparison with the baseline (3 runs each:
    site 538-570 s, structure 1,154-1,343 s, details 533-596 s) is a measured figure; run the
    full Q2 battery; run a raid and a PvP round on the arena server, which got the same mod
@@ -90,9 +108,9 @@ In a worktree: step 3 (simulator). Where everything stands and what comes next:
    [migration/py_nav_delete_plan.md](migration/py_nav_delete_plan.md) are done (the owner
    confirmed D1-D5 on Nov 30). Left: S7, the Java body ops only Python used, after the open
    branches merge.
-6. Gather unit ([migration/gather_port_spec.md](migration/gather_port_spec.md)): merged offline and
-   proven on the simulator, scenarios G1-G10 ([handoff](migration/handoff_gather.md)). Left:
-   live qualification, then switching the Python callers and deleting the Python gather.
+6. Gather unit ([migration/gather_port_spec.md](migration/gather_port_spec.md)): merged, proven
+   on the simulator (scenarios G1-G10) and live ([handoff](migration/handoff_gather.md)). Left:
+   switching the Python callers and deleting the Python gather.
 7. Companion jobs in Java ([migration/companion_port_spec.md](migration/companion_port_spec.md)):
    goto, follow, a player lookup, the job queue and per-bot stop run in Java, offline tested
    ([handoff](migration/handoff_companion.md)). Python keeps the MCP/HTTP API, intents, chat and

@@ -91,6 +91,37 @@ class NavigatorBoxedInTest {
     }
 
     @Test
+    void aBodyWithNothingToStandOnIsBoxedInAtZeroExpansions() {
+        NavRig rig = NavRig.walking().floor(3, 10, -4, 4, 64);
+        rig.body.at(0.5, 64, 0.5).onGround(true);
+        GoToAction walk = rig.goTo(NavRig.standOn(6, 64, 0));
+        rig.run(walk, 200);
+        assertEquals(Action.Status.FAILED, walk.status(), walk.detail());
+        assertEquals(0, rig.expanded(), "the plan died at its start");
+        assertTrue(walk.outcome().boxedIn(), walk.detail());
+        assertTrue(walk.detail().contains("boxed_in"), walk.detail());
+        assertTrue(walk.boxedIn());
+    }
+
+    @Test
+    void aBodyWalledInByWhatItMayNotBreakIsBoxedIn() {
+        NavRig rig = boxedIn("minecraft:chest");
+        GoToAction walk = rig.goTo(NavRig.standOn(6, 64, 0));
+        rig.run(walk, 900);
+        assertEquals(Action.Status.FAILED, walk.status(), walk.detail());
+        assertTrue(walk.boxedIn(), walk.detail());
+    }
+
+    @Test
+    void aWalkThatFailsFarFromTheBodyIsNotBoxedIn() {
+        NavRig rig = NavRig.walking().floor(-4, 10, -4, 4, 64);
+        GoToAction walk = rig.goTo(NavRig.standOn(6, 80, 0)); // nothing there to stand on
+        rig.run(walk, 900);
+        assertEquals(Action.Status.FAILED, walk.status(), walk.detail());
+        assertFalse(walk.boxedIn(), walk.detail());
+    }
+
+    @Test
     void protectedCellsForbidABreakWhateverTheyAreMadeOfAndCostlyOnesOnlyPriceIt() {
         Set<Cell> ring = new java.util.HashSet<>();
         for (int y = 64; y <= 65; y++) {

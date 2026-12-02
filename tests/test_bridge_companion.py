@@ -1,8 +1,11 @@
 """Bridge as the companion host uses it: body-only mode, no budget, trim, cancel."""
 
+import shutil
+from pathlib import Path
+
 import pytest
 
-from mclab import bridge
+from mclab import bridge, event_log
 from mclab.paths import write_json
 
 BODY_ONLY = {"bridge_port": 18775, "supervisor_port": 18776, "lab_mod": False}
@@ -110,6 +113,37 @@ def test_body_only_drain_reads_the_body_stream_only(body_only, monkeypatch):
     assert body_only.drain() == [{"tick": 2, "type": "x"}]
     assert [path for _, path, _ in calls] == ["/events?after=0"]
     assert body_only.cursor == 4
+
+
+def test_shared_events_are_recorded_under_the_reading_bodys_own_identity(
+    body_only, monkeypatch, tmp_path
+):
+    """An event no body owns carries the first body's ids; each log restates them."""
+    first = {"run_id": "run-1", "episode_id": "ep-1", "body_id": "body-1"}
+    shared = {"tick": 2, "type": "job_wait", "launch_id": "play-launch", **first}
+    own = {
+        "tick": 3,
+        "type": "x",
+        "run_id": body_only.run_id,
+        "episode_id": body_only.episode_id,
+        "body_id": body_only.body_id,
+    }
+    events = {"gap": False, "latest_sequence": 5, "events": [shared, own]}
+    fake_raw(body_only, monkeypatch, {"/events?after=0": events})
+    body_only.drain()
+    body_only.stream.flush()
+    store = tmp_path / "copy.sqlite3"
+    for suffix in ("", "-wal", "-shm"):
+        source = Path(str(body_only.stream.name) + suffix)
+        if source.exists():
+            shutil.copy(source, str(store) + suffix)
+    records = [r for r in event_log.records(store) if r["type"] == "server_event"]
+    assert len(records) == 2
+    for record in records:
+        for key in ("run_id", "episode_id", "body_id"):
+            assert record["payload"][key] == record[key] == getattr(body_only, key)
+    assert records[0]["payload"]["launch_id"] == "play-launch"
+    assert body_only.events[0]["body_id"] == "body-1"  # the in-memory event is as read
 
 
 def test_no_budget_means_unbounded_requests(body_only, monkeypatch):

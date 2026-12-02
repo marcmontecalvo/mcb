@@ -5,6 +5,7 @@ import com.vulpine.mcb.core.build.rules.Verdict;
 import com.vulpine.mcb.core.build.rules.Zones;
 import com.vulpine.mcb.core.item.ItemIds;
 import com.vulpine.mcb.core.world.Cell;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -12,6 +13,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.function.Predicate;
 
 /**
  * The scaffolding the job has decided to put up for cells nobody can stand to reach: a tower or a
@@ -23,13 +26,48 @@ import java.util.Set;
 final class ScaffoldPlans {
     static final String ITEM = ItemIds.SCAFFOLDING;
 
-    /**
-     * {@code bridge}: cells hang off standing scaffolding instead of rising from the ground; {@code out}:
-     * the column a shut-in body leaves by ({@link Egress}), its target the cell on top.
-     */
-    record Plan(String owner, Cell target, List<Cell> cells, boolean bridge, boolean out) {
+    enum Kind {
+        /** A stand: a tower or a bridge. */
+        REACH,
+        /** The column a shut-in body leaves by ({@link Egress}); its target is the cell on top. */
+        OUT,
+        /** A stand to take a scaffold down from that no other stand reaches; it is kept until that one is gone. */
+        DOWN,
+        /** A face to click ({@link PropWork}); it comes down as soon as the target is in. */
+        PROP
+    }
+
+    record Plan(String owner, Cell target, List<Cell> cells, Kind kind, String item) {
         Plan {
             cells = List.copyOf(cells);
+        }
+
+        static Plan reach(String owner, Cell target, List<Cell> cells) {
+            return new Plan(owner, target, cells, Kind.REACH, ITEM);
+        }
+
+        static Plan down(String owner, Cell target, List<Cell> cells) {
+            return new Plan(owner, target, cells, Kind.DOWN, ITEM);
+        }
+
+        static Plan out(String owner, List<Cell> column) {
+            return new Plan(owner, column.getLast().offset(0, 1, 0), column, Kind.OUT, ITEM);
+        }
+
+        boolean out() {
+            return kind == Kind.OUT;
+        }
+
+        private boolean done(Crew crew) {
+            return switch (kind) {
+                case OUT -> false;
+                case DOWN -> !crew.board.scaffolds().containsKey(target);
+                case REACH, PROP -> crew.board.verdict(target) == Verdict.OK;
+            };
+        }
+
+        private boolean stands(String state) {
+            return state != null && States.parse(state).name().equals(item);
         }
     }
 
@@ -43,9 +81,15 @@ final class ScaffoldPlans {
     private final Set<Cell> towered = new HashSet<>();
     /** Targets and the bodies that could put nothing up for them: not asked again until the world or the stock changes. */
     private final Map<Cell, Set<String>> settled = new HashMap<>();
+    /** What nobody had enough of for that: item -> how many more. */
+    private final Map<String, Integer> lacking = new TreeMap<>();
     private List<Object> settledAt = List.of();
     /** The columns shut-in bodies left by, and come back by to take them down. */
     private final Set<Cell> ways = new HashSet<>();
+    /** The temporary blocks that stand for a face, until their target is in and they are gone. */
+    private final List<Plan> props = new ArrayList<>();
+    /** The stands to take scaffolds down from, until those are gone. */
+    private final List<Plan> standing = new ArrayList<>();
     private long version;
 
     Plan of(String owner) {
@@ -77,9 +121,49 @@ final class ScaffoldPlans {
         return !byOwner.isEmpty();
     }
 
+    /** Some plan is live that the build itself waits for. */
+    boolean building() {
+        return building(c -> true);
+    }
+
+    /** As {@link #building()}, of the plans for these targets (and the columns out: those go before everything). */
+    boolean building(Predicate<Cell> targets) {
+        return byOwner.values().stream().anyMatch(p -> p.out() || p.kind() != Kind.DOWN && targets.test(p.target()));
+    }
+
+    /**
+     * The scaffolds that do not come down yet: what stands of the live plans, and the stands scaffolds are taken down
+     * from, with all that they hang on. A stand nobody gets to its scaffold from is of no use any more.
+     */
+    Set<Cell> held(Crew crew, long tick) {
+        standing.removeIf(p -> p.done(crew) || crew.deferrals.stanceless(p.target(), tick));
+        Set<Cell> out = new HashSet<>();
+        ArrayDeque<Cell> todo = new ArrayDeque<>();
+        for (Plan p : byOwner.values()) if (!p.out()) todo.addAll(p.cells());
+        for (Plan p : standing) todo.addAll(p.cells());
+        while (!todo.isEmpty()) {
+            Cell c = todo.poll();
+            if (!crew.board.scaffolds().containsKey(c) || !out.add(c)) continue;
+            for (int[] d : new int[][] {{1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}, {0, 1, 0}, {0, -1, 0}}) todo.add(c.offset(d[0], d[1], d[2]));
+        }
+        for (Plan p : byOwner.values()) if (p.kind() == Kind.DOWN) out.remove(p.target());
+        for (Plan p : standing) out.remove(p.target());
+        return out;
+    }
+
     /** {@code self} can put up nothing that serves this target, as things are (another may hold the scaffolding for it). */
     void settle(Cell target, String self) {
         settled.computeIfAbsent(target, k -> new HashSet<>()).add(self);
+    }
+
+    /** Something could be put up with {@code n} more of the item than any body can get hold of. */
+    void lacks(String item, int n) {
+        if (n > 0) lacking.merge(item, n, Math::max);
+    }
+
+    /** What the job is short of to put up what the cells it has set aside need: item -> how many more. */
+    Map<String, Integer> lacking() {
+        return new TreeMap<>(lacking);
     }
 
     /** {@code now}: what the answers rest on; when it is not what they rested on, they are forgotten. */
@@ -87,11 +171,18 @@ final class ScaffoldPlans {
         if (now.equals(settledAt)) return;
         settledAt = now;
         settled.clear();
+        lacking.clear();
     }
 
     /** A tower for this target was finished, or none by {@code self} is possible as things are: it makes no plan for it. */
     boolean settled(Cell target, String self) {
         return towered.contains(target) || settled.getOrDefault(target, Set.of()).contains(self);
+    }
+
+    /** The target is another question now than when it was settled. */
+    void unsettle(Cell target) {
+        towered.remove(target);
+        settled.remove(target);
     }
 
     /** Some of the bodies may still put something up for the target. */
@@ -136,10 +227,10 @@ final class ScaffoldPlans {
         return null;
     }
 
-    /** Scaffolding blocks still to place for {@code p}. */
+    /** Blocks still to place for {@code p}. */
     int missing(Plan p, Crew crew) {
         int n = 0;
-        for (Cell c : p.cells()) if (!States.isScaffolding(crew.board.world().state(c))) n++;
+        for (Cell c : p.cells()) if (!p.stands(crew.board.world().state(c))) n++;
         return n;
     }
 
@@ -151,7 +242,7 @@ final class ScaffoldPlans {
     List<BuildTask> tasks(Crew crew, long tick) {
         List<BuildTask> out = new ArrayList<>();
         for (Plan p : List.copyOf(byOwner.values())) {
-            if (!crew.members().containsKey(p.owner()) || !p.out() && crew.board.verdict(p.target()) == Verdict.OK) {
+            if (!crew.members().containsKey(p.owner()) || p.done(crew)) {
                 drop(p.owner());
                 continue;
             }
@@ -159,8 +250,8 @@ final class ScaffoldPlans {
             boolean blocked = false;
             for (Cell c : p.cells()) {
                 String s = crew.board.world().state(c);
-                if (States.isScaffolding(s)) continue;
-                if (s == null || !States.REPLACEABLE.contains(States.parse(s).name()) || crew.deferrals.deferred(c, tick)) {
+                if (p.stands(s)) continue;
+                if (s == null || !States.REPLACEABLE.contains(States.parse(s).name()) || setAside(crew, p, c, tick)) {
                     blocked = true;
                 }
                 next = c;
@@ -170,6 +261,8 @@ final class ScaffoldPlans {
                 finished(p.target());
                 crew.deferrals.release(p.target());
                 drop(p.owner());
+                if (p.kind() == Kind.PROP) props.add(p);
+                if (p.kind() == Kind.DOWN) standing.add(p);
                 continue;
             }
             if (blocked) {
@@ -177,13 +270,31 @@ final class ScaffoldPlans {
                 crew.deferrals.noStance(p.target(), tick);
                 continue;
             }
-            out.add(task(crew, p.target(), next));
+            out.add(task(crew, p, next));
+        }
+        out.addAll(takenBack(crew));
+        return out;
+    }
+
+    /** A temporary block goes where no stand reaches the template's block: that is why it is put there. */
+    private static boolean setAside(Crew crew, Plan p, Cell c, long tick) {
+        return crew.deferrals.deferred(c, tick) && !(p.kind() == Kind.PROP && crew.deferrals.stanceless(c, tick));
+    }
+
+    /** The temporary blocks whose targets are in: the lowest of each comes out and the rest falls with it. */
+    private List<BuildTask> takenBack(Crew crew) {
+        List<BuildTask> out = new ArrayList<>();
+        props.removeIf(p -> p.cells().stream().noneMatch(crew.board.scaffolds()::containsKey));
+        for (Plan p : props) {
+            if (crew.board.verdict(p.target()) != Verdict.OK) continue;
+            p.cells().stream().filter(crew.board.scaffolds()::containsKey).findFirst().ifPresent(c ->
+                out.add(new BuildTask(BuildTask.Kind.BREAK, c, null, null, Map.of(), null, false, 0, false, false, false, false)));
         }
         return out;
     }
 
-    static BuildTask task(Crew crew, Cell target, Cell next) {
-        return new BuildTask(BuildTask.Kind.SCAFFOLD, next, ITEM, ITEM, Map.of(ITEM, 1), Zones.zoneOf(crew.board.template(), target),
-            false, 0, false, false, false, false);
+    static BuildTask task(Crew crew, Plan p, Cell next) {
+        return new BuildTask(BuildTask.Kind.SCAFFOLD, next, p.item(), p.item(), Map.of(p.item(), 1),
+            Zones.zoneOf(crew.board.template(), p.target()), false, 0, false, false, false, false);
     }
 }

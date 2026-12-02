@@ -8,6 +8,7 @@ import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * The node the planner starts from: the stance the body really rests on, not just the cell
@@ -61,14 +62,39 @@ final class StartNode {
         Node low = new Node(cx, h - 0.5, cz);
         if (standable(g, low)) return low;
         // A sliver of a neighbouring stair's low step whose high half fills that column.
-        return nearest(pose, g, touched, 0.5).orElse(centre);
+        Optional<Node> stair = nearest(pose, g, touched, 0.5);
+        if (stair.isPresent()) return stair.get();
+        // On a hanging scaffold's bottom plate (2/16 up) the body rests at no floor of any column; the
+        // planner stands it in the scaffold's own cell, at the cell's integer height.
+        if (h - Math.floor(h) == PLATE) {
+            touched.add(centre);
+            Set<Node> cells = new LinkedHashSet<>();
+            for (Node c : touched) cells.add(new Node(c.x(), Math.floor(h), c.z()));
+            Optional<Node> plate = nearest(pose, cells, n -> hanging(g, n));
+            if (plate.isPresent()) return plate.get();
+        }
+        return centre;
+    }
+
+    /** A scaffold's bottom plate is 2/16 above its cell. */
+    private static final double PLATE = 2.0 / 16;
+
+    /** Scaffolding with the bottom plate the world gave it ({@code bottom=true}); no state means no plate. */
+    private static boolean hanging(RouteGeometry g, Node n) {
+        return g.scaffoldPlate(point(n));
     }
 
     /** The standable column among {@code columns} (raised by {@code lift}) nearest the feet, ties by x then z. */
     private static Optional<Node> nearest(Pose pose, RouteGeometry g, Set<Node> columns, double lift) {
-        return columns.stream()
-            .map(c -> new Node(c.x(), c.y() + lift, c.z()))
-            .filter(c -> standable(g, c))
+        Set<Node> raised = new LinkedHashSet<>();
+        for (Node c : columns) raised.add(new Node(c.x(), c.y() + lift, c.z()));
+        return nearest(pose, raised, n -> standable(g, n));
+    }
+
+    /** The node among {@code nodes} that {@code keep} accepts nearest the feet, ties by x then z. */
+    private static Optional<Node> nearest(Pose pose, Set<Node> nodes, Predicate<Node> keep) {
+        return nodes.stream()
+            .filter(keep)
             .min(Comparator.comparingDouble((Node c) -> Math.hypot(c.x() + 0.5 - pose.x(), c.z() + 0.5 - pose.z()))
                 .thenComparingInt(Node::x).thenComparingInt(Node::z));
     }

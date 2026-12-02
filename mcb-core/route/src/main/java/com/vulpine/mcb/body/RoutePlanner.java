@@ -19,6 +19,7 @@ import java.util.Set;
  */
 public final class RoutePlanner {
     public record Node(int x, double y, int z) {
+        @Override public int hashCode() { return Long.hashCode(key(x, (int) Math.floor(y), z)); }
         double distance(Node o) { return Math.sqrt(sq(x - o.x) + sq(y - o.y) + sq(z - o.z)); }
     }
     /** status: searching (call again), reached, segment (exit through unknown), incomplete, unreachable. */
@@ -201,6 +202,7 @@ public final class RoutePlanner {
     private double exitValue = Double.POSITIVE_INFINITY;
     private int expanded;
     private Result terminal;
+    private boolean stranded;
 
     /** One-shot search to nodeLimit expansions (tests and the parity tool). */
     Result search(int nodeLimit) {
@@ -210,8 +212,15 @@ public final class RoutePlanner {
     }
 
     public int expanded() { return expanded; }
+
+    /** The search ended before it began because the start has no footing: a fact about the body, not about the goal. */
+    public boolean startStranded() { return stranded; }
+
     /** The unweighted search estimate from node (parity tool and tests). */
     double estimate(Node node) { return heuristic(node) / (heuristicWeight == 0 ? 1 : heuristicWeight); }
+
+    /** The dig field's part of it (tests). */
+    double digEstimate(Node node) { return field(node); }
 
     private boolean canRecoverStart() {
         return edits != null && edits.stepEdits && !edits.breakCosts.isEmpty()
@@ -382,8 +391,10 @@ public final class RoutePlanner {
                 if (!ticks || !baritoneSearch || reach != null || region()) throw new IllegalStateException("a goal set needs tick costs and the Baritone search, and no other goal");
                 goals = new GoalSet(ends, k -> stanceCosts.getOrDefault(k, 0.0), n -> mayStand(n.x, (int) n.y, n.z));
             }
-            if (!stance(start) && !(climb && climbOnly(start)) && !canRecoverStart() && !submerged(start))
+            if (!stance(start) && !(climb && climbOnly(start)) && !canRecoverStart() && !submerged(start)) {
+                stranded = true;
                 return terminal = new Result("unreachable", List.of(), 0, 0, List.of());
+            }
             if (goals != null && goals.isEmpty() || provablyUnreachable() || noGoalStance()) return terminal = new Result("unreachable", List.of(), 0, 0, List.of());
             best = start;
             costs.put(start, 0.0); nodes.add(start);
@@ -835,6 +846,36 @@ public final class RoutePlanner {
         }
         return 0;
     }
+    private double minPlace() { return PLACE + (edits.scaffoldSupply == 0 ? SOLID_PLACE : 0); }
+    /**
+     * Ticks of placing the block under a step up to (x, y, z), INF when none can be: like planEdit, down from there to
+     * the first block with something to place it against, a floor under it or a wall beside it (anchored). Scaffolding on
+     * a wall alone falls, so there the block is a solid one. Priced as placed in mid-air, every column beside a tower was
+     * as good as the tower's, and one was climbed a column short of its goal (run 20261201T054338963199Z).
+     */
+    private double stepUpFooting(int x, int y, int z) {
+        int limit = Math.min(edits.maxStack, Math.min(edits.placeBudget, edits.placeSupply));
+        double above = 0;
+        for (int py = y - 1; py >= y - limit; py--) {
+            var c = baseCell(x, py, z);
+            if (edits.keeps(x, py, z) || c == null || !empty(c)
+                    || edits.protectedBlocks.contains(c.get("block"))) return INF;
+            var under = baseCell(x, py - 1, z);
+            if (under != null && sturdy(under)) return above + minPlace();
+            if (under != null && edits.allowBridge) {
+                boolean wall = false, held = false;
+                for (var d : DIRECTIONS) {
+                    var beside = baseCell(x + d[0], py, z + d[1]);
+                    wall |= fullDry(beside);
+                    held |= edits.scaffoldSupply > 0 && scaffolding(beside);
+                }
+                if (wall && !held && edits.solidSupply() == 0) return INF;
+                if (wall) return above + PLACE + BRIDGE_PLACE + (held ? 0 : SOLID_PLACE);
+            }
+            above += minPlace() + STACK_PLACE;
+        }
+        return INF;
+    }
     private double riseField(Node node) {
         if (riseQueue == null) riseFieldInit();
         int ny = (int) Math.floor(node.y + EPS);
@@ -903,7 +944,7 @@ public final class RoutePlanner {
         boolean canPlace = !supported && canPlaceSupport(x, y, z);
         if (!supported && !canPlace) return;
         double rate = riseRate();
-        double minPlace = PLACE + (edits.scaffoldSupply == 0 ? SOLID_PLACE : 0);
+        double minPlace = minPlace();
         double riseMove = Math.max(JUMP, WALK) + (baritoneSearch ? JUMP_PENALTY : 0);
         boolean canBreak = !edits.breakCosts.isEmpty();
         double digFeet = canBreak ? enterCost(x, y, z) : 0;
@@ -916,13 +957,9 @@ public final class RoutePlanner {
                 var under = baseCell(x, y - 2, z);
                 double bridge = under != null && !sturdy(under) ? BRIDGE_PLACE : 0;
                 horizPlace = EDIT_STEP + minPlace + bridge + EDIT_CHAIN * e;
-                // A step-up edit cannot bridge off c.below() (p.y == c.y, not c.y - 1): anchored() only
-                // succeeds via a sturdy floor within maxStack below, a full-cube side wall beside p,
-                // or a prior placement under p (which costs as much as pillar + level bridge when allowPillar).
-                boolean sideWall = false;
-                for (var d : DIRECTIONS) if (fullDry(baseCell(x + d[0], y - 1, z + d[1]))) { sideWall = true; break; }
-                if (sd > 0) stepUpPlace = EDIT_STEP + sd * minPlace + STACK_PLACE * (sd - 1) + EDIT_CHAIN * e;
-                else if (sideWall || !edits.allowPillar) stepUpPlace = horizPlace;
+                stepUpPlace = EDIT_STEP + stepUpFooting(x, y, z) + EDIT_CHAIN * e;
+                // With no pillar the block is put on one placed before it.
+                if (stepUpPlace == INF && !edits.allowPillar) stepUpPlace = horizPlace;
             } else if (sd > 0) {
                 horizPlace = EDIT_STEP + sd * minPlace + STACK_PLACE * (sd - 1) + EDIT_CHAIN * e;
                 stepUpPlace = horizPlace;
@@ -1072,7 +1109,7 @@ public final class RoutePlanner {
     // --- dig-aware heuristic: a relaxed cell graph searched backward from the goal ---
     // Without it a buried goal is priced at the walk rate (~4 ticks a block) while breaking stone costs ~150
     // (runs 20261113T174328610209Z, 20261113T171138236559Z: floods of 10000 nodes). The relaxed graph has one
-    // node per cell (8 horizontal neighbours, up, down, a step up, a gap of two), no collision shapes, and each cell
+    // node per cell (8 horizontal neighbours, up, down, a step up, the gap jumps), no collision shapes, and each cell
     // costs what entering it would at least cost: walk rate if passable, EDIT_STEP + break cost if breakable, unknown
     // space at the unknown penalty (or at stone price when known solid lies above it); unbreakable solid, rock beside
     // a fluid and lava are walls. A move no edit makes (a rise through air, a dive, a dig into a lake) must not be one
@@ -1081,9 +1118,13 @@ public final class RoutePlanner {
     static final int FIELD_BUDGET = 150_000, FIELD_MARGIN_H = 16, FIELD_MARGIN_V = 8, COVER_SCAN = 64;
     private final Map<Long, Integer> fieldEditCount = new HashMap<>();  // dig moves on each stance's field path
     static final double INF = Double.POSITIVE_INFINITY;
-    private PriorityQueue<double[]> fieldQueue;  // {distance, x, y, z}
+    private PriorityQueue<double[]> fieldQueue;  // {distance, x, y, z, blocks left to fall: 0 standing}
+    // Over nothing to stand on a body has two states. Standing (these three): a floor was paid for, and the search's
+    // nodes stand. In the air (air*): walked off the cell before, it only falls.
     private final Map<Long, Double> fieldDistance = new HashMap<>();  // settled cells
     private final Map<Long, Double> fieldTentative = new HashMap<>();
+    private final Map<Long, Double> airDistance = new HashMap<>(), airTentative = new HashMap<>();
+    private final Map<Long, Integer> airEditCount = new HashMap<>();
     private final Map<Long, Double> enterCosts = new HashMap<>();
     private int fieldX0, fieldX1, fieldY0, fieldY1, fieldZ0, fieldZ1;
     private double stoneStep = -1;
@@ -1102,7 +1143,7 @@ public final class RoutePlanner {
         int ny = (int) Math.floor(node.y);
         long k = key(node.x, ny, node.z);
         Double d = fieldDistance.get(k);
-        while (d == null && !fieldQueue.isEmpty() && fieldDistance.size() < FIELD_BUDGET) {
+        while (d == null && !fieldQueue.isEmpty() && fieldDistance.size() + airDistance.size() < FIELD_BUDGET) {
             fieldSettle();
             d = fieldDistance.get(k);
         }
@@ -1169,7 +1210,7 @@ public final class RoutePlanner {
             fieldX0 = Math.min(start.x, goals.lowX()) - mh; fieldX1 = Math.max(start.x, goals.highX()) + mh;
             fieldZ0 = Math.min(start.z, goals.lowZ()) - mh; fieldZ1 = Math.max(start.z, goals.highZ()) + mh;
             fieldY0 = Math.min((int) Math.floor(start.y), goals.lowY()) - mv; fieldY1 = Math.max((int) Math.floor(start.y), goals.highY()) + mv;
-            for (var g : goals.all()) fieldRelax(g.x(), g.y(), g.z(), g.price(), 0);
+            for (var g : goals.all()) fieldRelax(g.x(), g.y(), g.z(), g.price(), 0, 0);
             return;
         }
         fieldX0 = Math.min(start.x, goal.x) - mh; fieldX1 = Math.max(start.x, goal.x) + mh;
@@ -1184,7 +1225,7 @@ public final class RoutePlanner {
             if (x < fieldX0 || x > fieldX1 || z < fieldZ0 || z > fieldZ1 || y < fieldY0 || y > fieldY1) continue;
             if (reach != null && !losClearForField(x, y, z)) continue;
             fieldTentative.put(key(x, y, z), 0.0);
-            fieldQueue.add(new double[]{0, x, y, z});
+            fieldQueue.add(new double[]{0, x, y, z, 0});
         }
     }
     private boolean losClearForField(int sx, int sy, int sz) {
@@ -1212,23 +1253,27 @@ public final class RoutePlanner {
      * break costs and one EDIT_STEP. Digging is cardinal or vertical only, as in planEdit/downward; diagonals
      * walk. A rise is a step up onto something to stand on, a climb, a swim or a placed block: priced as a free jump
      * through open air, a 16-block shaft cost 50 ticks where the real climb cost thousands, and every search for the
-     * surface flooded the cave below it (run 20261201T013615057221Z, plans 210-238). A level move between two cells
-     * with nothing under them bridges (a placed block); falls need no support.
+     * surface flooded the cave below it (run 20261201T013615057221Z, plans 210-238).
+     *
+     * Over nothing to stand on, s is settled once standing (reached by the moves that place its floor) and once in the
+     * air (reached by those that do not). Only a standing body edits, steps up, or walks off into the air, so nothing is
+     * built or climbed from a cell that was only fallen through (the recorded climb's first block was free that way).
      */
     private void fieldSettle() {
         var e = fieldQueue.poll();
         int x = (int) e[1], y = (int) e[2], z = (int) e[3];
+        int fall = (int) e[4];
+        boolean air = fall > 0;
         long k = key(x, y, z);
-        if (fieldDistance.putIfAbsent(k, e[0]) != null) return;
-        int chain = fieldEditCount.getOrDefault(k, 0);
+        if ((air ? airDistance : fieldDistance).putIfAbsent(k, e[0]) != null) return;
+        int chain = (air ? airEditCount : fieldEditCount).getOrDefault(k, 0);
         double sFeet = enterCost(x, y, z), sHead = enterCost(x, y + 1, z);
-        boolean supported = naturalSupport(x, y, z);
+        boolean supported = naturalSupport(x, y, z), placed = !supported && !air;
         // Nobody dives: a cell under water is entered only from water, sideways or rising (swimOut).
         boolean deep = wet(x, y + 1, z);
         for (var d : FIELD_STEPS) {
             int cx = x + d[0], cy = y + d[1], cz = z + d[2];
-            if (cx < fieldX0 || cx > fieldX1 || cz < fieldZ0 || cz > fieldZ1 || cy < fieldY0 || cy > fieldY1) continue;
-            if (fieldDistance.containsKey(key(cx, cy, cz))) continue;
+            if (cx < fieldX0 || cx > fieldX1 || cz < fieldZ0 || cz > fieldZ1) continue;
             // Body cells of s that c's body does not cover: rising one, only s's head is new; dropping one, only s's feet.
             // c = s + d: d[1] == 1 means c is above s (the move drops), so c's feet already open s's head.
             double feet = d[1] == -1 ? 0 : sFeet, head = d[1] == 1 ? 0 : sHead;
@@ -1237,45 +1282,58 @@ public final class RoutePlanner {
             boolean diagonal = d[0] != 0 && d[2] != 0;
             if (diagonal && (dig || !fieldCorner(x, y, z, d))) continue;
             if (deep && (d[1] == 1 || !wet(cx, cy, cz))) continue;
+            if (d[1] == 1 && fall >= Math.max(maxDrop, LANDING_MAX)) continue;
+            boolean standing = dig || d[1] == 0;  // only a body standing at c makes the move; one in the air falls
             double place = 0;
-            if (d[1] == -1 && !liftable(x, cy, z)) {
-                if (!extra || !edits.allowPillar || !fieldPlaces(x, cy, z)) continue;
-                place = fieldPlace();
-            } else if (d[1] == 0 && !supported && !naturalSupport(cx, cy, cz)) {
-                if (diagonal || !fieldPlaces(x, y - 1, z)) continue;
-                place = fieldPlace();
+            if (d[1] == -1) {
+                if (air) continue;
+                if (!liftable(x, cy, z)) {
+                    if (!extra || !edits.allowPillar || !fieldPlaces(x, cy, z)) continue;
+                    place = minPlace();
+                    standing = true;
+                }
+            } else if (placed) {
+                standing = true;
+                if (d[1] == 0) {
+                    if (diagonal || !fieldPlaces(x, y - 1, z)) continue;
+                    place = minPlace();
+                } else if (edits.scaffoldSupply == 0 || naturalSupport(cx, cy, cz)) {
+                    continue;  // down from a placed floor a body stands again only inside scaffolding
+                }
+            } else if (air && diagonal) {
+                continue;  // a ledge is walked off straight
             }
+            if (fieldSettled(cx, cy, cz, standing)) continue;
             boolean edit = dig || place > 0;
+            if (fieldWalkOnly(y, cy) && (edit || baseCell(cx, cy, cz) == null)) continue;
             // EDIT_CHAIN: the j-th edit counted back from the goal pays j chains (k edits sum to k(k-1)/2 either way),
             // so the field prefers few edits as editCost does.
             double step = edit ? EDIT_STEP + feet + head + place + EDIT_CHAIN * chain : 0;
             step += d[1] == -1 ? JUMP : d[1] == 1 ? (dig ? fallTicks(1) : fallTicks(2) / 2) : COST_HEURISTIC * (diagonal ? SQRT2 : 1);
             boolean enteredUnknown = (d[1] != -1 && baseCell(x, y, z) == null) || (d[1] != 1 && baseCell(x, y + 1, z) == null);
             if (!edit && unknownPenalty > 1 && enteredUnknown) step += (unknownPenalty - 1) * COST_HEURISTIC;
-            fieldRelax(cx, cy, cz, e[0] + step, chain + (edit ? 1 : 0));
+            fieldRelax(cx, cy, cz, e[0] + step, chain + (edit ? 1 : 0), standing ? 0 : fall + 1);
         }
-        if (sFeet == INF || sHead == INF || y - 1 < fieldY0) return;
-        // A gap jump: two cells of nothing to stand on are flown over (one is, by the level moves above).
-        if (supported && sFeet == 0 && sHead == 0 && maxGap >= 2 && sprint) {
-            for (var d : DIRECTIONS) {
-                int cx = x + 3 * d[0], cz = z + 3 * d[1];
-                if (cx < fieldX0 || cx > fieldX1 || cz < fieldZ0 || cz > fieldZ1) continue;
-                if (naturalSupport(x + d[0], y, z + d[1]) || naturalSupport(x + 2 * d[0], y, z + 2 * d[1])) continue;
-                if (!fieldOpen(x + d[0], y, z + d[1]) || !fieldOpen(x + 2 * d[0], y, z + 2 * d[1])) continue;
-                fieldRelax(cx, y, cz, e[0] + 3 * COST_HEURISTIC, chain);
-            }
+        if (air || sFeet == INF || sHead == INF) return;
+        if (supported && sFeet == 0 && sHead == 0 && maxGap > 0) for (var d : DIRECTIONS) for (int width = 1; width <= maxGap; width++) {
+            int cx = x + (width + 1) * d[0], cz = z + (width + 1) * d[1];
+            if (cx < fieldX0 || cx > fieldX1 || cz < fieldZ0 || cz > fieldZ1 || width > 1 && !sprint) continue;
+            if (fieldGap(x, y, z, d, width)) fieldRelax(cx, y, cz, e[0] + (width + 1) * COST_HEURISTIC, chain, 0);
         }
         // Steps up: c beside and one below s. A dug one cuts what planEdit cuts: s's body and the cell over it, and
         // the cell the source's jump needs (the source's own head cell + 1 was s's when the stair goes on).
-        if (!supported && !fieldPlaces(x, y - 1, z)) return;
-        double place = supported ? 0 : fieldPlace(), over = enterCost(x, y + 2, z);
+        if (!supported && !canPlaceSupport(x, y, z)) return;
+        double footing = supported ? 0 : stepUpFooting(x, y, z), over = enterCost(x, y + 2, z);
         for (var d : DIRECTIONS) {
             int cx = x + d[0], cz = z + d[1];
             if (cx < fieldX0 || cx > fieldX1 || cz < fieldZ0 || cz > fieldZ1) continue;
             if (fieldDistance.containsKey(key(cx, y - 1, cz))) continue;
             double jump = enterCost(cx, y + 1, cz);
             if (jump == INF || deep && !wet(cx, y - 1, cz)) continue;
+            double place = Math.min(footing, supported ? 0 : fieldFootingPair(x, y, z, cx, cz));
+            if (place == INF) continue;
             boolean dig = sFeet > 0 || sHead > 0 || jump > 0, edit = dig || place > 0;
+            if (fieldWalkOnly(y, y - 1) && (edit || baseCell(cx, y - 1, cz) == null)) continue;
             double step = COST_HEURISTIC;
             if (edit) {
                 double source = enterCost(cx, y + 2, cz);
@@ -1284,7 +1342,7 @@ public final class RoutePlanner {
             } else if (unknownPenalty > 1 && (baseCell(x, y, z) == null || baseCell(x, y + 1, z) == null)) {
                 step += (unknownPenalty - 1) * COST_HEURISTIC;
             }
-            fieldRelax(cx, y - 1, cz, e[0] + step, chain + (edit ? 1 : 0));
+            fieldRelax(cx, y - 1, cz, e[0] + step, chain + (edit ? 1 : 0), 0);
         }
     }
     /** A diagonal step passes the corner: the columns beside it are open (one is enough where the search says so). */
@@ -1293,12 +1351,43 @@ public final class RoutePlanner {
         return baritoneDiagonal ? one || two : one && two;
     }
     private boolean fieldOpen(int x, int y, int z) { return enterCost(x, y, z) == 0 && enterCost(x, y + 1, z) == 0; }
-    private void fieldRelax(int cx, int cy, int cz, double total, int chain) {
+    /** A move from cy to y with an end above or below the box: nothing is dug or placed there, known ground is
+     *  walked (the recorded climb's way out goes over a hill 14 above its goal; cut off, the estimate tunnelled it). */
+    private boolean fieldWalkOnly(int y, int cy) {
+        return Math.min(y, cy) < fieldY0 || Math.max(y, cy) > fieldY1;
+    }
+    /** A jump over width cells of nothing lands on (x, y, z), coming from d: the search's gap, less what its take-off asks
+     *  (a floor that may be placed). */
+    private boolean fieldGap(int x, int y, int z, int[] d, int width) {
+        for (int o = -2; o <= width; o++) {
+            int gx = x + o * d[0], gz = z + o * d[1];
+            for (int h = 0; h < 4; h++) if (enterCost(gx, y + h, gz) != 0) return false;
+            var under = baseCell(gx, y - 1, gz);
+            if (o > 0) {
+                var deep = baseCell(gx, y - 2, gz);
+                if (naturalSupport(gx, y, gz) || deep != null && !empty(deep)) return false;
+            } else if (under == null ? unknownPenalty <= 0 : !fullDry(under)) {
+                return false;
+            }
+        }
+        return true;
+    }
+    /** A move from c: a standing body's, or a fall (of so many blocks to its landing), made by one in the air as well. */
+    private void fieldRelax(int cx, int cy, int cz, double total, int chain, int fall) {
+        relax(fieldTentative, fieldEditCount, cx, cy, cz, total, chain, 0);
+        if (fall > 0 && !naturalSupport(cx, cy, cz)) relax(airTentative, airEditCount, cx, cy, cz, total, chain, fall);
+    }
+    private void relax(Map<Long, Double> tentative, Map<Long, Integer> count, int cx, int cy, int cz, double total, int chain,
+            int fall) {
         long ck = key(cx, cy, cz);
-        if (total >= fieldTentative.getOrDefault(ck, INF)) return;
-        fieldTentative.put(ck, total);
-        fieldEditCount.put(ck, chain);
-        fieldQueue.add(new double[]{total, cx, cy, cz});
+        if (total >= tentative.getOrDefault(ck, INF)) return;
+        tentative.put(ck, total);
+        count.put(ck, chain);
+        fieldQueue.add(new double[]{total, cx, cy, cz, fall});
+    }
+    private boolean fieldSettled(int cx, int cy, int cz, boolean standing) {
+        long ck = key(cx, cy, cz);
+        return fieldDistance.containsKey(ck) && (standing || airDistance.containsKey(ck) || naturalSupport(cx, cy, cz));
     }
     /** A body at (x, y, z) rises a block without placing: it climbs, swims, stands on a part block, or nothing is known. */
     private boolean liftable(int x, int y, int z) {
@@ -1311,11 +1400,21 @@ public final class RoutePlanner {
         var c = baseCell(x, y, z);
         return c != null && !dry(c);
     }
-    /** A block can be put in (x, y, z) to stand on, as far as the policy says: its price is fieldPlace. */
+    /** A block can be put in (x, y, z) to stand on, as far as the policy says: its price is minPlace. */
     private boolean fieldPlaces(int x, int y, int z) {
         return edits.allowPlace && edits.placeSupply > 0 && edits.placeBudget > 0 && !edits.keeps(x, y, z);
     }
-    private double fieldPlace() { return PLACE + (edits.scaffoldSupply == 0 ? SOLID_PLACE : 0); }
+    /**
+     * The footing (stepUpFooting) of a step up from (cx, y - 1, cz) alone: a block bridged off the floor there and one on
+     * it, in one edit. Scaffolding is not stacked from a body standing on scaffolding (planEdit), which a floor still to
+     * be placed is as long as any is held.
+     */
+    private double fieldFootingPair(int x, int y, int z, int cx, int cz) {
+        if (!edits.allowBridge || edits.maxStack < 2 || edits.placeBudget < 2 || edits.placeSupply < 2) return INF;
+        if (!canPlaceSupport(x, y - 1, z) || !empty(baseCell(x, y - 3, z))) return INF;
+        if (edits.scaffoldSupply > 0 && !sturdyTop(baseCell(cx, y - 2, cz))) return INF;
+        return 2 * minPlace() + STACK_PLACE + BRIDGE_PLACE;
+    }
     /** Price of opening one body cell: 0 passable, its break cost if breakable, INF for walls and lava. */
     private double enterCost(int x, int y, int z) {
         long k = key(x, y, z);
@@ -1505,7 +1604,7 @@ public final class RoutePlanner {
         int y = (int)from.y, ty = (int)to.y;
         if (ty == y + 1) return empty(at(from.x, y + 2, from.z)) && empty(at(from.x, y + 3, from.z)) && empty(at(to.x, y + 3, to.z));
         if (ty < y) for (int cy = ty; cy < y + 2; cy++) if (!empty(at(to.x, cy, to.z))) return false;
-        return true;
+        return ty >= y || !plateBetween(from, to);
     }
 
     // --- swimming ---
@@ -1683,8 +1782,17 @@ public final class RoutePlanner {
     private boolean scaffoldFloor(Node n) {
         var c = at(n.x, n.y, n.z);
         if (!integral(n.y) || !scaffolding(c) || !dry(c)) return false;
-        return (c.get("properties") instanceof Map<?, ?> m && "true".equals(m.get("bottom")))
-                || sturdy(at(n.x, n.y - 1, n.z));
+        return hanging(c) || sturdy(at(n.x, n.y - 1, n.z));
+    }
+    /** Scaffolding with a bottom plate: it holds a body inside or above the cell, sneaking too. */
+    private static boolean hanging(Map<String, Object> c) {
+        return RouteGeometry.plated(c);
+    }
+    /** A body that steps into the column at source's height and comes down to target passes a plate on the way. */
+    private boolean plateBetween(Node source, Node target) {
+        for (int y = (int) Math.floor(target.y + EPS) + 1; y <= source.y + EPS; y++)
+            if (hanging(cell(target.x, y, target.z))) return true;
+        return false;
     }
     private boolean climbOnly(Node n) { return climbable(at(n.x, n.y, n.z)) && !blockStandable(n); }
     private boolean openOrClimb(Map<String, Object> c) { return empty(c) || climbable(c); }
@@ -1803,8 +1911,10 @@ public final class RoutePlanner {
 
     // --- collision geometry (mclab.collision_geometry) ---
 
+    /** One number per cell, mixed so that neighbouring cells do not share hash buckets ({@code Long.hashCode} folds x onto z). */
     public static long key(int x, int y, int z) {
-        return (((long) x & 0x3FFFFFF) << 38) | (((long) y & 0xFFF) << 26) | ((long) z & 0x3FFFFFF);
+        long packed = (((long) x & 0x3FFFFFF) << 38) | (((long) y & 0xFFF) << 26) | ((long) z & 0x3FFFFFF);
+        return packed * 0x9E3779B97F4A7C15L;
     }
     private static long key(int[] p) { return key(p[0], p[1], p[2]); }
     private Map<String, Object> cell(int x, int y, int z) {
@@ -1817,8 +1927,11 @@ public final class RoutePlanner {
     }
     private Map<String, Object> baseCell(int x, int y, int z) {
         long key = key(x, y, z);
-        if (!cells.containsKey(key)) cells.put(key, reader.cell(x, y, z));
-        return cells.get(key);
+        var known = cells.get(key);
+        if (known != null || cells.containsKey(key)) return known;
+        var read = reader.cell(x, y, z);
+        cells.put(key, read);
+        return read;
     }
     private static boolean safe(Map<String, Object> cell) {
         return cell != null && "minecraft:empty".equals(cell.getOrDefault("fluid", "minecraft:empty"))
@@ -1908,7 +2021,7 @@ public final class RoutePlanner {
             // (small house run 20261116T234547601261Z searched 10000 nodes past one).
             double top = Math.max(target.y + 1.8, source.y + 1.8 + (target.y - source.y > .6 ? 1.2 : 0));
             clear = clearColumn(source.x, source.z, source.y, top) && clearColumn(target.x, target.z, target.y, top);
-        } else clear = clearColumn(target.x, target.z, target.y, source.y + 1.8);
+        } else clear = clearColumn(target.x, target.z, target.y, source.y + 1.8) && !plateBetween(source, target);
         if (!clear) return false;
         // A clear stance centre can hide a thin entry-face obstacle (an open
         // trapdoor on a house wall). Admit the same swept hitbox as the motor.

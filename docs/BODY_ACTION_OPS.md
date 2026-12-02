@@ -297,11 +297,14 @@ polls and before each defence step.
 Request: `{"pos":[x,y,z], "items":[{"item","count"}, ...]}`. Turns to the middle of the
 block at `pos` and throws the items, a stack at a time, as the drop key does
 (`Player.drop`): they fly off from the eyes, land about two to four blocks away on open
-ground and cannot be picked up for 40 ticks. All of them or none.
+ground and cannot be picked up for 40 ticks. All of them or none. The count of an item comes
+from its smallest stacks first, whole while they fit, then part of the next smallest (equal stacks
+from the higher slot, so the main inventory before the hotbar), so a surplus the size of a partial
+stack frees its slot (`ActionLogic.dropPlan`).
 `_done`: `{"toward", "dropped": {item: count}}`. `_failed`: `missing_item`,
 `unknown_item`, `invalid_count`, `route_active`, `busy`.
 Used by the gather job to clear an inventory full of by-products where there is no chest
-(`mcb-core/gather/API.md`). No live check yet.
+(`mcb-core/gather/API.md`). Live check: `scripts/check-gather-job.py --only drop_op`.
 
 ### `use_entity`
 Request: `{"entity":"<uuid>", "item":"<item>"?}`. A single normal use on the

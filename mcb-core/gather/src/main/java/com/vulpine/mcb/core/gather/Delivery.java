@@ -46,6 +46,16 @@ final class Delivery extends WorkTask {
     Map<String, Integer> moved() { return moved; }
     boolean arrived() { return phase != Phase.WALK; }
 
+    /**
+     * On the way to the chest it stops, the items stay held. Once at the chest (claimed, looked into, moving, checking)
+     * finishing is the clean point: a half-made move is settled by the census, and what moved is counted.
+     */
+    @Override void wrapUp() {
+        if (phase != Phase.WALK) return;
+        ops.cancel();
+        stopShort();
+    }
+
     @Override void advance(long tick) {
         if (phase == Phase.CLAIM) {
             if (ops.board.take(key, tick)) peek(tick, Phase.PEEK);

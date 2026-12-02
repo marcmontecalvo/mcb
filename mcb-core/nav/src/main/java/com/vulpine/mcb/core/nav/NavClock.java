@@ -32,7 +32,7 @@ final class NavClock {
         paused = false;
     }
 
-    /** A route point was reached or an edit was confirmed: the walk advanced even if the body stood still. */
+    /** A route point reached, a block broken or placed by a step, or an edit confirmed: the walk advanced, the body may have stood still. */
     void moved(long tick) {
         lastProgress = tick;
     }

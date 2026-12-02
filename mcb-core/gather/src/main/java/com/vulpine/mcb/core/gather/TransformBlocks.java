@@ -21,6 +21,7 @@ final class TransformBlocks extends WorkTask {
     private Cell cell;
     private Phase phase = Phase.CHOOSE;
     private CollectDrops collect;
+    private boolean last;
 
     TransformBlocks(GatherOps ops, GatherStep.Transform step, JobContext context, SupplyLedger supply,
                     ToolPolicy tools, WalkRules rules) {
@@ -79,7 +80,23 @@ final class TransformBlocks extends WorkTask {
         }
     }
 
+    /**
+     * Before the input block is placed it stops, and no other spot is looked for. Once it is placed, finishing is the
+     * clean point: it is used, broken, and its output collected, so no block of ours is left standing in the world.
+     */
+    @Override void wrapUp() {
+        last = true;
+        if (phase != Phase.WALK) return;
+        ops.cancel();
+        ops.board.release(ClaimKey.station(cell));
+        phase = Phase.CHOOSE;
+    }
+
     private void choose(long tick) {
+        if (last) {
+            stopShort();
+            return;
+        }
         if (!ops.body.inventory().has(step.input(), 1) || tools.lowest(step.toolKind(), 0, ops.body.inventory()) == null) {
             fail("missing_transform_input");
             return;

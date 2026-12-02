@@ -901,3 +901,5 @@ claims in `mcb-core`); see IMPLEMENTED.md for what is and is not done.
 - **Companion: `/mcb stop` is for companions, by name.** It ends the work of bodies spawned with `companion: true` and
   nothing else, so a lab job on the same server goes on. Bare means the only companion; with several it stops none and
   lists them, `/mcb stop <name>` stops one and `/mcb stop all` every one. It ends work in the mod, without Python.
+- **A step keeps its reserve item by item,** never as one total: a cap on a total refuses steps whose materials the
+  reserve does not touch. One rule (`StepRules.spendable`) for the mod's motor and the simulator's.

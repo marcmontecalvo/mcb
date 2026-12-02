@@ -32,7 +32,7 @@ import java.util.TreeMap;
 final class MotorRig implements MotorBody, NavTerrain {
     static final MovePolicy MOVES = new MovePolicy(true, true, true, 3, 2, true, true);
     static final Set<String> PROTECTED = Set.of("minecraft:gold_block");
-    static final StepRules RULES = new StepRules(true, true, true, true, 8, 40, 0, 3, 160, List.of("minecraft:cobblestone"),
+    static final StepRules RULES = new StepRules(true, true, true, true, 8, 40, Map.of(), 3, 160, List.of("minecraft:cobblestone"),
         PROTECTED, Set.of(new Cell(50, 64, 50)));
 
     final MemoryWorld world = new MemoryWorld();

@@ -47,7 +47,7 @@ class GoldenSpotsTest {
     private static Map<String, Set<Integer>> pinned() {
         // each category's reason is checked per case in Run.category / compareWalk / compareFields; the ids are the recording's
         var out = new TreeMap<String, Set<Integer>>();
-        out.put("executor_sight_rule", Set.of(0, 1, 5, 15, 24, 25, 30, 35, 40, 45, 50, 59, 64, 69, 74, 79, 84, 93, 98, 103, 108, 113, 118));
+        out.put("executor_sight_rule", Set.of(0, 1, 5, 15, 24, 25, 30, 40, 45, 50, 59, 64, 69, 74, 79, 93, 98, 108, 113, 118));
         out.put("none_target_is_air_to_place_and_solid_to_walk", Set.of(6));
         out.put("sound_at_the_reach_limit", Set.of(100));
         out.put("stands_inside_a_scaffolding_tower", Set.of(123, 124));
@@ -55,6 +55,11 @@ class GoldenSpotsTest {
         out.put("stands_more_than_one_above", Set.of(
             36, 38, 39, 42, 46, 48, 49, 69, 70, 72, 73, 74, 76, 85, 87, 88, 90, 93, 95, 105, 108, 109, 111, 112,
             114, 116, 117));
+        // a walk past a block in the way of a drop or a jump, or over a door, which the body does not make (checked
+        // against PythonWalk, rule by rule)
+        out.put("walk_through_a_block", Set.of(22, 23, 24, 31, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84,
+            85, 86, 87, 88, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117));
+        out.put("walk_through_a_block+executor_sight_rule", Set.of(35, 84, 103));
         out.put("walk_through_a_scaffolding_tower", Set.of(16, 17, 123, 124));
         return out;
     }
@@ -77,6 +82,8 @@ class GoldenSpotsTest {
         final List<Spot> javaSpots;
         final List<Cell> high;
         final List<Cell> java, javaAir;
+        /** The recorded walk is Python's own, and the two rules it left out make it Java's. */
+        final boolean walkedThroughBlocks;
 
         @SuppressWarnings("unchecked")
         Run(Map<String, Object> c, ReachWorld strictWorld, ReachWorld airWorld) {
@@ -103,6 +110,8 @@ class GoldenSpotsTest {
             this.javaSpots = found.stream().filter(s -> s.stand().y() <= target.y() + 1).toList();
             this.java = stands(javaSpots);
             this.javaAir = stands(new Spots(asAir, reach).find(request));
+            this.walkedThroughBlocks = !javaWalk().equals(pythonWalk()) && near(PythonWalk.costs(plain, request.from(), request.maxDrop(), false)).equals(pythonWalk())
+                && near(PythonWalk.costs(plain, request.from(), request.maxDrop(), true)).equals(javaWalk());
         }
 
         List<Cell> stands(List<Spot> spots) {
@@ -167,8 +176,10 @@ class GoldenSpotsTest {
             common.retainAll(got);
             var commonJava = new ArrayList<>(got);
             commonJava.retainAll(python);
-            // a tower moves the walk costs the ranking is built on, so only a tower-free case must keep its order
-            if (!(tower || sight) || (!tower && !common.equals(commonJava))) return null;
+            // a tower moves the walk costs the ranking is built on, and so does a walk through a block
+            if (!tower && !walkedThroughBlocks && !common.equals(commonJava)) return null;
+            if (!(tower || sight)) return walkedThroughBlocks ? "walk_through_a_block" : null;
+            if (!tower && !common.equals(commonJava)) return "walk_through_a_block+executor_sight_rule";
             return tower && sight ? "stands_inside_a_scaffolding_tower+executor_sight_rule" : tower ? "stands_inside_a_scaffolding_tower" : "executor_sight_rule";
         }
 
@@ -217,20 +228,38 @@ class GoldenSpotsTest {
             }
         }
 
+        private Map<Cell, Integer> javaWalk() {
+            return near(WalkFlood.from(plain, request.from(), request.maxDrop(), WalkFlood.LIMIT).costs());
+        }
+
         @SuppressWarnings("unchecked")
-        void compareWalk(GoldenReach.Tally tally, int i) {
-            var javaCosts = WalkFlood.from(plain, request.from(), request.maxDrop(), WalkFlood.LIMIT).costs();
-            var pythonCosts = new HashMap<Cell, Integer>();
+        private Map<Cell, Integer> pythonWalk() {
+            var out = new HashMap<Cell, Integer>();
             for (Object o : (List<Object>) c.get("walk")) {
                 var row = (List<Object>) o;
-                pythonCosts.put(GoldenReach.cell(row), ((Number) row.get(3)).intValue());
+                out.put(GoldenReach.cell(row), ((Number) row.get(3)).intValue());
             }
-            var seen = new HashMap<Cell, Integer>();
-            javaCosts.forEach((cell, cost) -> {
+            return out;
+        }
+
+        /** The cells round the target, which are the ones recorded. */
+        private Map<Cell, Integer> near(Map<Cell, Integer> costs) {
+            var out = new HashMap<Cell, Integer>();
+            costs.forEach((cell, cost) -> {
                 int far = Math.max(Math.abs(cell.x() - target.x()), Math.max(Math.abs(cell.y() - target.y()), Math.abs(cell.z() - target.z())));
-                if (far <= 6) seen.put(cell, cost);
+                if (far <= 6) out.put(cell, cost);
             });
+            return out;
+        }
+
+        void compareWalk(GoldenReach.Tally tally, int i) {
+            var seen = javaWalk();
+            var pythonCosts = pythonWalk();
             if (seen.equals(pythonCosts)) return;
+            if (walkedThroughBlocks) {
+                tally.differ("walk_through_a_block", i, c.get("source") + " " + walkDiff(seen, pythonCosts));
+                return;
+            }
             // a cell in or beside a scaffolding column is one RouteGeometry lets a body stand in and climb through,
             // where python's walk saw no floor; costs elsewhere agree
             var cells = new HashSet<Cell>(seen.keySet());

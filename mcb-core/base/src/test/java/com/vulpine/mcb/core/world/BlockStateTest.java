@@ -3,6 +3,7 @@ package com.vulpine.mcb.core.world;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -87,5 +88,17 @@ class BlockStateTest {
     @Test
     void nullIsRejected() {
         assertThrows(NullPointerException.class, () -> BlockState.parse(null));
+    }
+
+    /** Planning asks about the same few hundred states millions of times: one parse each. */
+    @Test
+    void aCanonicalTextIsParsedOnce() {
+        String text = "minecraft:oak_stairs[facing=east,half=bottom,shape=straight,waterlogged=false]";
+        assertSame(BlockState.parse(text), BlockState.parse(new String(text.toCharArray())));
+        assertSame(text, BlockState.canonical(text));
+        assertEquals(BlockState.parse(text), BlockState.parse("oak_stairs[ half=bottom, facing=east,shape=straight,waterlogged=false ]"));
+        assertEquals("minecraft:oak_stairs", BlockState.name(text));
+        assertEquals("east", BlockState.property(text, "facing"));
+        for (int i = 0; i < 2; i++) assertThrows(IllegalArgumentException.class, () -> BlockState.parse("minecraft:oak_stairs[facing]"));
     }
 }

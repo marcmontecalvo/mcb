@@ -47,6 +47,10 @@ class GatherJobTest {
     final List<Drop> drops = new ArrayList<>();
 
     void start(Map<String, Object> payload) {
+        start(payload, List.of(body));
+    }
+
+    void start(Map<String, Object> payload, List<ScriptedBody> bodies) {
         hub.register(GatherJob.KIND, GatherJob.factory(GamePack.vanilla(), ReachFixtures::world));
         hub.start(new JobRequest("g", "gather", payload), new WorldFeed() {
             @Override public String dimension() { return "minecraft:overworld"; }
@@ -59,7 +63,7 @@ class GatherJobTest {
                     new WorldScan.Found(cell, BlockState.name(world.state(cell))))
                     .filter(found -> query.blocks().contains(found.block())).limit(query.limit()).toList();
             }
-        }, List.of(body));
+        }, bodies);
     }
 
     @Test
@@ -87,6 +91,8 @@ class GatherJobTest {
         String cobble = "minecraft:cobblestone";
         String wooden = "minecraft:wooden_pickaxe", iron = "minecraft:iron_pickaxe";
         world.set(TARGET, "minecraft:stone");
+        // The drop lies on a floor: a body could stand there.
+        world.set(TARGET.offset(0, -1, 0), "minecraft:stone");
         body.inventory(new Inventory(Map.of(wooden, 1, iron, 1), 34));
         start(Map.of("want", Map.of(cobble, 1)));
         hub.tick(1);
@@ -100,7 +106,9 @@ class GatherJobTest {
         body.last().done("");
         hub.tick(3);
         hub.tick(4);
-        assertEquals(Goal.standOn(DropWatch.around(lying)), call("goTo").args().getFirst());
+        var stands = new DropWatch((x, y, z, radius) -> List.of(), List.of(cobble), () -> ReachFixtures.world(world), null).stands(lying);
+        assertTrue(stands.contains(new Cell(8, 64, 0)));
+        assertEquals(Goal.standOn(stands), call("goTo").args().getFirst());
         body.inventory(new Inventory(Map.of(wooden, 1, iron, 1, cobble, 1), 33));
         drops.clear();
         body.last().done("");
@@ -339,6 +347,99 @@ class GatherJobTest {
         assertEquals("stalled", state().get("stop"));
         assertEquals(0, hub.claims().size());
         assertFalse(body.busy());
+    }
+
+    @Test
+    void aJobWhoseLastBodyStalledReportsWhatThatBodyHeld() {
+        body.inventory(new Inventory(Map.of(LOG, 5), 35));
+        start(Map.of("want", Map.of(LOG, 8)));
+        for (long tick = 1; tick <= 4000; tick++) hub.tick(tick);
+        assertEquals("FAILED", hub.snapshot("g").orElseThrow().get("status"));
+        assertEquals("stalled", state().get("stop"));
+        assertEquals(Map.of(LOG, 5), state().get("have"));
+        assertEquals(Map.of(LOG, 3), state().get("short"));
+    }
+
+    @Test
+    void bodiesThatLeaveOnTheSameTickAreSummedWhenNoneIsLeft() {
+        var other = new ScriptedBody("bot2");
+        body.inventory(new Inventory(Map.of(LOG, 2), 35));
+        other.inventory(new Inventory(Map.of(LOG, 3), 35));
+        start(Map.of("want", Map.of(LOG, 8)), List.of(body, other));
+        hub.tick(1);
+        hub.leave("g", "bot");
+        hub.leave("g", "bot2");
+        hub.tick(2);
+        assertEquals("FAILED", hub.snapshot("g").orElseThrow().get("status"));
+        assertEquals(Map.of(LOG, 5), state().get("have"));
+        assertEquals(Map.of(LOG, 3), state().get("short"));
+    }
+
+    /** What a dead body held lies on the ground: the job does not have it. */
+    @Test
+    void whatADeadBodyHeldIsNotHad() {
+        body.inventory(new Inventory(Map.of(LOG, 5), 35));
+        start(Map.of("want", Map.of(LOG, 8)));
+        hub.tick(1);
+        body.vitals(new Vitals(0, 20, 20, 0));
+        hub.tick(2);
+        assertEquals("FAILED", hub.snapshot("g").orElseThrow().get("status"));
+        assertEquals(Map.of(), state().get("have"));
+        assertEquals(Map.of(LOG, 8), state().get("short"));
+    }
+
+    @Test
+    void ofTwoLastBodiesOnlyTheOneThatLeftAliveCounts() {
+        var other = new ScriptedBody("bot2");
+        body.inventory(new Inventory(Map.of(LOG, 2), 35));
+        other.inventory(new Inventory(Map.of(LOG, 3), 35));
+        start(Map.of("want", Map.of(LOG, 8)), List.of(body, other));
+        hub.tick(1);
+        body.vitals(new Vitals(0, 20, 20, 0));
+        hub.leave("g", "bot2");
+        hub.tick(2);
+        assertEquals("FAILED", hub.snapshot("g").orElseThrow().get("status"));
+        assertEquals(Map.of(LOG, 3), state().get("have"));
+        assertEquals(Map.of(LOG, 5), state().get("short"));
+    }
+
+    @Test
+    void whileABodyIsLeftOnlyTheBodiesPresentCount() {
+        var other = new ScriptedBody("bot2");
+        body.inventory(new Inventory(Map.of(LOG, 2), 35));
+        other.inventory(new Inventory(Map.of(LOG, 3), 35));
+        start(Map.of("want", Map.of(LOG, 8)), List.of(body, other));
+        hub.tick(1);
+        body.vitals(new Vitals(0, 20, 20, 0));
+        hub.tick(2);
+        assertEquals("RUNNING", hub.snapshot("g").orElseThrow().get("status"));
+        assertEquals(Map.of(LOG, 3), state().get("have"));
+        assertEquals(Map.of(LOG, 5), state().get("short"));
+    }
+
+    @Test
+    void aDeliverWalkThatDigsSlowlyWithoutMovingIsNotTimedOut() {
+        // Live run 20261201T154444725221Z: a step of four blocks dug by hand took about 640 ticks with the body
+        // standing still; each block broken is the walk's progress, and the job must not cancel it at 600.
+        String axe = "minecraft:stone_axe";
+        Cell chest = new Cell(1, 64, 1);
+        world.set(chest, "minecraft:chest");
+        body.inventory(new Inventory(Map.of(axe, 2), 34));
+        start(Map.of("want", Map.of(axe, 1), "deliver", Map.of("container", List.of(1, 64, 1))));
+        hub.tick(1);
+        assertEquals(Goal.reachToUse(chest), call("goTo").args().getFirst());
+        int walks = body.calls().size();
+        for (long tick = 2; tick <= 2000; tick++) {
+            if (tick % 160 == 0) body.last().advance();
+            hub.tick(tick);
+        }
+        assertNull(state().get("stop"));
+        assertTrue(body.busy(), "the walk is still running");
+        assertEquals(walks, body.calls().size(), "no cancel and no new walk");
+        assertEquals(Goal.reachToUse(chest), call("goTo").args().getFirst());
+        body.last().done("");
+        hub.tick(2001);
+        assertEquals(List.of(chest, ContainerOp.PEEK, Map.of()), call("container").args());
     }
 
     /** The walk to {@link #TARGET} ends where it can be broken from. */

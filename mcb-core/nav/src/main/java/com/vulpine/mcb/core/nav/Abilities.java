@@ -17,10 +17,11 @@ import java.util.Set;
  * or the hand); fallCosts: the same for gravity blocks, which add the settle time of what drops
  * after a cut; tools: block -> the carried tool that cuts it best (absent = hand); materials:
  * items the walk may place as footholds, most spendable first; solids / scaffolding: how many of
- * each it may spend; reserveHeld: solids kept back for the owner (the step motor must not touch them).
+ * each it may spend; reserve: how many of each item it may spend are kept back for the owner
+ * (an item wholly kept back is in neither materials nor reserve: no step places it).
  */
 record Abilities(Map<String, Double> breakCosts, Map<String, Double> fallCosts, Map<String, String> tools,
-                 List<String> materials, int solids, int scaffolding, int reserveHeld) {
+                 List<String> materials, int solids, int scaffolding, Map<String, Integer> reserve) {
     /**
      * The blocks a walk may cut through: {@link TerrainBlocks#BREAKABLE}, the one list the step motor's tool table is
      * built from too (see there for why it reaches past natural terrain).
@@ -72,15 +73,16 @@ record Abilities(Map<String, Double> breakCosts, Map<String, Double> fallCosts, 
             if (blocks.gravity(block)) falls.put(block, cut + BREAK_EXTRA_TICKS + FALL_SETTLE_TICKS);
         }
         Map<String, Integer> spendable = new LinkedHashMap<>();
-        int scaffolding = 0, reserveHeld = 0;
+        Map<String, Integer> keep = new LinkedHashMap<>();
+        int scaffolding = 0;
         for (Map.Entry<String, Integer> e : inventory.counts().entrySet()) {
             String item = e.getKey();
             boolean scaffold = item.equals(ItemIds.SCAFFOLDING);
             if (!scaffold && !foothold(blocks, item)) continue;
             int kept = Math.min(e.getValue(), reserved.getOrDefault(item, 0));
             int spend = e.getValue() - kept;
-            if (!scaffold) reserveHeld += kept;
             if (spend <= 0) continue;
+            if (kept > 0) keep.put(item, kept);
             if (scaffold) scaffolding = spend;
             else spendable.put(item, spend);
         }
@@ -88,7 +90,7 @@ record Abilities(Map<String, Double> breakCosts, Map<String, Double> fallCosts, 
         // The stack we hold most of goes first so one stack runs out last.
         materials.sort(Comparator.comparingInt((String m) -> -spendable.get(m)).thenComparing(Comparator.naturalOrder()));
         int solids = spendable.values().stream().mapToInt(Integer::intValue).sum();
-        return new Abilities(breaks, falls, tools, materials, solids, scaffolding, reserveHeld);
+        return new Abilities(breaks, falls, tools, materials, solids, scaffolding, keep);
     }
 
     /** A carried item that places as a full cube that stays put and is not worth more than a step. */

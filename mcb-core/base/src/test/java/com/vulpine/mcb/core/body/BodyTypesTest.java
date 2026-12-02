@@ -188,6 +188,18 @@ class BodyTypesTest {
     }
 
     @Test
+    void aFailureFromABodyWithNowhereToGoSaysSoAndOtherActionsDoNot() {
+        ActionHandle shut = new ActionHandle();
+        shut.failBoxedIn("unreachable", "nothing to stand on");
+        assertEquals(Action.Status.FAILED, shut.status());
+        assertEquals("unreachable", shut.reason());
+        assertTrue(shut.boxedIn());
+        ActionHandle plain = ActionHandle.failed("unreachable", "");
+        assertFalse(plain.boxedIn());
+        assertFalse(new ActionHandle().boxedIn());
+    }
+
+    @Test
     void actionHandleFailureNeedsAReason() {
         assertThrows(IllegalArgumentException.class, () -> new ActionHandle().fail("", "x"));
     }

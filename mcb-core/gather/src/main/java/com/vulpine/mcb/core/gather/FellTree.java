@@ -3,6 +3,7 @@ package com.vulpine.mcb.core.gather;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.job.StallWatch;
+import com.vulpine.mcb.core.reach.ReachCheck;
 import com.vulpine.mcb.core.trees.Fell;
 import com.vulpine.mcb.core.trees.Tree;
 import com.vulpine.mcb.core.trees.Trees;
@@ -49,7 +50,7 @@ final class FellTree extends WorkTask {
         this.fell = new Fell(ops.body, world, tree, rules.withProtected(keptAround(job, rules, tree)), c -> {
             String state = world.state(c);
             return state == null ? null : tools.breaking(BlockState.name(state), step.minTier(), ops.body.inventory()).tool();
-        });
+        }, (pose, cell) -> new ReachCheck(job.reach()).breakFrom(ReachCheck.eye(pose), cell).ok());
     }
 
     /**

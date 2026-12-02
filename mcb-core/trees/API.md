@@ -19,7 +19,7 @@ A half-felled tree has a new base. Build keeps the tree it found; gather also cl
 
 ## Felling (`Fell`, a base `Task`)
 ```java
-Fell fell = new Fell(body, world, tree, rules);        // or with Function<Cell, String> tool; nothing is sent yet
+Fell fell = new Fell(body, world, tree, rules, sight); // or (.., rules, tool, sight) with Function<Cell, String> tool; nothing is sent yet
 switch (fell.tick(tick)) { ... }                       // once per tick until DONE / FAILED
 ```
 | Member | Meaning |
@@ -29,8 +29,14 @@ switch (fell.tick(tick)) { ... }                       // once per tick until DO
 | `op()`, `target()`, `action()` | the action running, named as `StallWatch.check` wants it (`goTo` / `breakBlock`) |
 | `ended()` | the op that ended in the last tick, or null |
 
-Beside the trunk it breaks every log in reach bottom-up, steps into the column the trunk stood in, breaks
-upward, then walks to each log still out of reach (the navigator climbs). Leaves, vines, plants and logs on the
-line to a log are cut. A pillar standing in the trunk's cells is broken from under the feet on the way down.
+`BreakSight.breaks(pose, cell)` is the body's own verdict on a break (reach's `ReachCheck.breakFrom` from the
+real eye, which the body applies too). Trees does not depend on reach, so the host builds it: gather from
+`new ReachCheck(job.reach()).breakFrom(ReachCheck.eye(pose), cell).ok()`, building from its `WorkReach.check`.
+
+Beside the trunk it breaks every log the sight says yes to, bottom-up, steps into the column the trunk stood in,
+breaks upward, then walks to each log still out of reach (the navigator climbs). A log is never sent to the body to
+find out whether it is seen. For a log the sight denies and the arm could reach, the soft block (leaf, vine, plant)
+nearest the eye that is first on a line from the eye to some point of the log is cut, when the sight says the body
+can break it. A pillar standing in the trunk's cells is broken from under the feet on the way down.
 Cells in `rules.protectedCells()` are never broken and do not count as left. The tool is what `tool` names for a
 cell, the body's best where it names none. Claims and drops are the caller's.

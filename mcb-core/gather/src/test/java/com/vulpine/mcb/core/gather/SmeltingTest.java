@@ -23,6 +23,41 @@ class SmeltingTest {
         return rig.furnaces.keySet().iterator().next();
     }
 
+    private List<Map<String, Object>> waits() {
+        return rig.hub.events(0).stream().filter(e -> e.type().equals("job_wait")).map(e -> e.data()).toList();
+    }
+
+    @SuppressWarnings("unchecked")
+    private long readyTick() {
+        var furnaces = (List<Map<String, Object>>) rig.state().get("furnaces");
+        return ((Number) furnaces.getFirst().get("ready_tick")).longValue();
+    }
+
+    @Test
+    void aCookingBatchIsOneDeclaredWait() {
+        Cell furnace = loadFurnace(8);
+        rig.run(300);
+        var waits = waits();
+        assertEquals(1, waits.size(), waits.toString());
+        assertEquals(Map.of("body", "bot", "reason", "furnace_cooking", "end", readyTick(), "cell", furnace.text()),
+            waits.getFirst());
+    }
+
+    @Test
+    void aWaitThatChangesIsDeclaredAgain() {
+        Cell furnace = loadFurnace(2);
+        long first = readyTick();
+        rig.furnaces.get(furnace).started += 100; // the furnace cooks slower than the job reckoned
+        rig.until(() -> waits().size() > 1);
+        var waits = waits();
+        assertEquals(2, waits.size(), waits.toString());
+        assertEquals(first, waits.getFirst().get("end"));
+        assertEquals("furnace_cooking", waits.getLast().get("reason"));
+        assertEquals(readyTick(), waits.getLast().get("end"));
+        assertTrue(readyTick() > first);
+        assertEquals("done", rig.run(800).stop());
+    }
+
     @Test
     void furnaceStaysClaimedThroughALongCook() {
         Cell furnace = loadFurnace(8);

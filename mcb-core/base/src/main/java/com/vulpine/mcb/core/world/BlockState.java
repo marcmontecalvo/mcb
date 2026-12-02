@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.SortedMap;
 import java.util.TreeMap;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 
 /**
@@ -18,6 +19,8 @@ public record BlockState(String name, Map<String, String> properties) {
 
     private static final Pattern NAME = Pattern.compile("[a-z0-9_.-]+:[a-z0-9_./-]+");
     private static final Pattern TOKEN = Pattern.compile("[a-z0-9_]+");
+    /** States by their canonical text, as many as the game has: a plan asks about the same few hundred millions of times. */
+    private static final Map<String, BlockState> PARSED = new ConcurrentHashMap<>();
 
     public BlockState {
         Objects.requireNonNull(name, "name");
@@ -34,6 +37,14 @@ public record BlockState(String name, Map<String, String> properties) {
     }
 
     public static BlockState parse(String text) {
+        BlockState known = PARSED.get(text);
+        if (known != null) return known;
+        BlockState parsed = read(text);
+        if (parsed.toString().equals(text)) PARSED.put(text, parsed);
+        return parsed;
+    }
+
+    private static BlockState read(String text) {
         String s = text.strip();
         int open = s.indexOf('[');
         if (open < 0) {
@@ -60,7 +71,7 @@ public record BlockState(String name, Map<String, String> properties) {
     }
 
     public static String canonical(String text) {
-        return parse(text).toString();
+        return PARSED.containsKey(text) ? text : parse(text).toString();
     }
 
     public static String name(String text) {

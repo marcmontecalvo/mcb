@@ -62,8 +62,18 @@ class WantSplitterTest {
     @Test
     void whoIsAtItGoesOnBeforeWhoHasMore() {
         held.put("a", Map.of(OAK, 32));
-        held.put("b", Map.of(OAK, 24));
+        held.put("b", Map.of(OAK, 26));
         free.add("a");
+        assertEquals(Map.of("a", Map.of(OAK, 32), "b", Map.of(OAK, 32)), divide(wants(OAK, 64), a, b));
+    }
+
+    @Test
+    void oneTreesWorthIsSharedWithWhoHasSomeAndLessIsNot() {
+        held.put("a", Map.of(OAK, 32));
+        held.put("b", Map.of(OAK, 20));
+        free.add("a");
+        assertEquals(Map.of("a", Map.of(OAK, 38), "b", Map.of(OAK, 26)), divide(wants(OAK, 64), a, b));
+        held.put("b", Map.of(OAK, 25));
         assertEquals(Map.of("a", Map.of(OAK, 32), "b", Map.of(OAK, 32)), divide(wants(OAK, 64), a, b));
     }
 
@@ -71,7 +81,7 @@ class WantSplitterTest {
     void eachKeepsWhatItHasAndTheHolderGetsTheRest() {
         held.put("a", Map.of(OAK, 6));
         held.put("b", Map.of(OAK, 2));
-        assertEquals(Map.of("a", Map.of(OAK, 18), "b", Map.of(OAK, 2)), divide(wants(OAK, 20), a, b));
+        assertEquals(Map.of("a", Map.of(OAK, 13), "b", Map.of(OAK, 2)), divide(wants(OAK, 15), a, b));
     }
 
     @Test

@@ -38,6 +38,16 @@ final class ThrowAway extends WorkTask {
         this.rules = rules;
     }
 
+    /**
+     * Before the throw it stops, wherever it walks to for room. The throw itself is finished: finishing is the clean
+     * point, as what is half thrown is neither held nor where it lies.
+     */
+    @Override void wrapUp() {
+        if (thrown) return;
+        ops.cancel();
+        stopShort();
+    }
+
     @Override void advance(long tick) {
         if (ops.active()) {
             var result = ops.poll(tick);

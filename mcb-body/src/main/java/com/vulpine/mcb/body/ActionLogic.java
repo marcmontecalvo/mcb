@@ -15,6 +15,8 @@ final class ActionLogic {
 
     record Stack(String item, int count) {}
     record Slot(int index, String item, int count, boolean toolOrFood) {}
+    /** Take {@code count} items out of inventory slot {@code slot}. */
+    record Take(int slot, int count) {}
 
     /** Animals and hostile mobs: not tamed, not a player and not a villager. */
     static boolean allowedTarget(boolean animal, boolean hostile, boolean tamed, boolean player, boolean villager) {
@@ -84,5 +86,32 @@ final class ActionLogic {
         var have = totals(available);
         for (var e : totals(requested).entrySet()) if (have.getOrDefault(e.getKey(), 0) < e.getValue()) return e.getKey();
         return null;
+    }
+
+    /**
+     * Which slots a drop of {@code wanted} (item -> count, in its iteration order) takes from, so that slots come
+     * free: the smallest stacks of an item first, whole while they fit in what is left, then part of the next
+     * smallest. Equal stacks give from the higher slot first, so the main inventory (9..35) before the hotbar.
+     * {@code slots} is indexed by inventory slot; takes no more than there is.
+     */
+    static List<Take> dropPlan(List<Stack> slots, Map<String, Integer> wanted) {
+        var out = new ArrayList<Take>();
+        for (var e : wanted.entrySet()) {
+            var order = new ArrayList<Integer>();
+            for (int i = 0; i < slots.size(); i++) {
+                var s = slots.get(i);
+                if (s.count() > 0 && s.item().equals(e.getKey())) order.add(i);
+            }
+            order.sort((a, b) -> slots.get(a).count() != slots.get(b).count()
+                    ? Integer.compare(slots.get(a).count(), slots.get(b).count()) : Integer.compare(b, a));
+            int left = e.getValue();
+            for (int i : order) {
+                if (left <= 0) break;
+                int n = Math.min(left, slots.get(i).count());
+                out.add(new Take(i, n));
+                left -= n;
+            }
+        }
+        return out;
     }
 }

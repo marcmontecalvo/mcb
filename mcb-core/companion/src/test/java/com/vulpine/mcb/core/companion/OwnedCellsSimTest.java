@@ -20,8 +20,15 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 /** Walks past what another job builds: its cells are neither cut nor built in while it runs. */
 class OwnedCellsSimTest {
-    /** Across the whole floor but for the cells from z = 8 on. */
-    private static final Box WALL = Box.of(cell(20, 64, -10), cell(20, 70, 7));
+    /**
+     * Across the floor from its bottom up (no tunnel under it), but for the cells from z = 21 on either way: going round
+     * it is a walk of some forty cells more, so with nobody building in it, cutting through it is the way (the control of
+     * each test that cuts). Longer or taller and the planner's node budget runs out before it finds the way round.
+     */
+    private static final Box WALL = Box.of(cell(20, 60, -20), cell(20, 70, 20));
+    /** The floor past the scene's own, which the wall stands on to its ends. */
+    private static final Box FLOOR_AFTER = Box.of(cell(-10, 60, 11), cell(120, 63, 23)),
+        FLOOR_BEFORE = Box.of(cell(-10, 60, -23), cell(120, 63, -11));
     /** Through the whole floor, too wide to jump. */
     private static final Box PIT = Box.of(cell(18, 60, -10), cell(22, 63, 10));
 
@@ -29,8 +36,38 @@ class OwnedCellsSimTest {
     private final SimBody bot = scene.bot("bot", 0, 0);
 
     private Scene wall() {
-        scene.world.fill(WALL, Scene.STONE);
-        return scene;
+        return wall(scene);
+    }
+
+    private static Scene floor(Scene in) {
+        in.world.fill(FLOOR_AFTER, Scene.STONE);
+        in.world.fill(FLOOR_BEFORE, Scene.STONE);
+        return in;
+    }
+
+    private static Scene wall(Scene in) {
+        floor(in).world.fill(WALL, Scene.STONE);
+        return in;
+    }
+
+    /** The control: the same wall with no job building in it, and a follower sent through it. */
+    private static void controlFollowerCuts() {
+        Scene free = wall(new Scene(cell(5, 64, 0)));
+        free.bot("bot", 0, 0);
+        free.steve.at(1).moveTo(cell(30, 64, -5));
+        free.follow(3).ticks(400);
+        assertFalse(editsIn(free, WALL).isEmpty(), "control, nobody builds: through the wall is the shortest way: " + free);
+    }
+
+    /** The control: the same wall with no job building in it, and a goto sent through it. */
+    private static void controlGotoCuts() {
+        Scene free = wall(new Scene(cell(5, 64, 0)));
+        free.bot("bot", 0, 0);
+        free.world.listen((c, was, now) -> free.edits.add(c));
+        free.go(Map.of("pos", List.of(30, 64, -5)));
+        for (int i = 0; i < 500 && free.status().equals("RUNNING"); i++) free.ticks(1);
+        assertEquals("DONE", free.status(), free::toString);
+        assertFalse(editsIn(free, WALL).isEmpty(), "control, nobody builds: " + free);
     }
 
     private void build(Box cells) {
@@ -42,7 +79,11 @@ class OwnedCellsSimTest {
     }
 
     private Set<Cell> editsIn(Box cells) {
-        Set<Cell> in = new TreeSet<>(scene.edits);
+        return editsIn(scene, cells);
+    }
+
+    private static Set<Cell> editsIn(Scene of, Box cells) {
+        Set<Cell> in = new TreeSet<>(of.edits);
         in.removeIf(c -> !cells.contains(c));
         return in;
     }
@@ -54,6 +95,7 @@ class OwnedCellsSimTest {
 
     @Test
     void aFollowerGoesRoundARunningBuildAndThroughItOnceThatEnded() {
+        controlFollowerCuts();
         wall();
         build(WALL);
         scene.steve.at(1).moveTo(cell(30, 64, -5));
@@ -108,7 +150,10 @@ class OwnedCellsSimTest {
 
     @Test
     void theOnlyWayIsTakenOnceTheBuildInItEnds() {
-        scene.world.fill(Box.of(cell(20, 64, -10), cell(20, 75, 10)), "minecraft:bedrock");
+        // The bot's side is a room shut in bedrock (walls, ceiling, and below the floor); the plug is the door.
+        scene.world.fill(Box.of(cell(-12, 55, -12), cell(20, 90, 12)), "minecraft:bedrock");
+        scene.world.fill(Box.of(cell(-10, 60, -10), cell(19, 63, 10)), Scene.STONE);
+        scene.world.fill(Box.of(cell(-10, 64, -10), cell(19, 85, 10)), "minecraft:air");
         Box plug = Box.of(cell(20, 64, 0), cell(20, 65, 0));
         scene.world.fill(plug, Scene.STONE);
         build(plug);
@@ -133,6 +178,7 @@ class OwnedCellsSimTest {
 
     @Test
     void aFollowerCutsThroughTheCellsOfABuildInAnotherDimension() {
+        controlFollowerCuts();
         wall();
         buildInTheNether(WALL);
         scene.steve.at(1).moveTo(cell(30, 64, -5));
@@ -143,6 +189,7 @@ class OwnedCellsSimTest {
 
     @Test
     void aGotoCutsThroughTheCellsOfABuildInAnotherDimension() {
+        controlGotoCuts();
         wall();
         buildInTheNether(WALL);
         scene.world.listen((c, was, now) -> scene.edits.add(c));

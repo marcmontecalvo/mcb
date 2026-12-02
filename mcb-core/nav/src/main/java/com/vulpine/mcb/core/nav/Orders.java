@@ -45,7 +45,7 @@ final class Orders {
         List<String> materials = new ArrayList<>(abilities.materials());
         if (abilities.scaffolding() > 0) materials.add(ItemIds.SCAFFOLDING);
         StepRules step = new StepRules(abilities.mayBreak(), place, place, place, BREAK_BUDGET, PLACE_BUDGET,
-            abilities.reserveHeld(), MAX_STACK, STEP_TICKS, materials, Set.of(), protectedCells);
+            abilities.reserve(), MAX_STACK, STEP_TICKS, materials, Set.of(), protectedCells);
         // A pillar ends standing on the block it placed: that is its exit.
         Spot exit = e.kind().equals("pillar") ? spot(e.target()) : null;
         return new StepOrder(id, spot(e.source()), spot(e.target()), e.kind(), cells(e.breaks()), cells(e.places()),

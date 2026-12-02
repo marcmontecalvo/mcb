@@ -9,21 +9,26 @@ import java.util.Set;
 public final class RouteGeometry implements RouteMotor.Geometry {
     /** Sensor facts of one cell ({@code block}, {@code fluid}, {@code collision_boxes}, {@code properties}), null when unknown. */
     public interface Reader { Map<String, Object> cell(int x, int y, int z); }
-    private record Key(int x, int y, int z) { }
+    private record Key(int x, int y, int z) {
+        @Override public int hashCode() { return Long.hashCode(RoutePlanner.key(x, y, z)); }
+    }
     private static final Set<String> HAZARDS = Set.of("minecraft:lava", "minecraft:fire", "minecraft:soul_fire",
             "minecraft:powder_snow", "minecraft:cactus", "minecraft:sweet_berry_bush", "minecraft:magma_block",
             "minecraft:campfire", "minecraft:soul_campfire", "minecraft:bubble_column", "minecraft:wither_rose");
+    private static final Set<String> NO_FLUID = Set.of("minecraft:empty", "empty", "");
     private final Reader reader;
     private final Map<Key, Map<String, Object>> cache = new HashMap<>();
     public RouteGeometry(Reader reader) { this.reader = reader; }
     private Map<String, Object> cell(int x, int y, int z) {
         var key = new Key(x, y, z);
-        if (!cache.containsKey(key)) cache.put(key, reader.cell(x, y, z));
-        return cache.get(key);
+        var known = cache.get(key);
+        if (known != null || cache.containsKey(key)) return known;
+        var read = reader.cell(x, y, z);
+        cache.put(key, read);
+        return read;
     }
     private boolean admitted(Map<String, Object> cell) {
-        return cell != null && !HAZARDS.contains(cell.get("block"))
-                && Set.of("minecraft:empty", "empty", "").contains(cell.getOrDefault("fluid", "minecraft:empty"));
+        return cell != null && !HAZARDS.contains(cell.get("block")) && NO_FLUID.contains(cell.getOrDefault("fluid", "minecraft:empty"));
     }
     private static List<?> boxes(Map<String, Object> cell) {
         return cell.get("collision_boxes") instanceof List<?> list ? list : List.of();
@@ -112,7 +117,7 @@ public final class RouteGeometry implements RouteMotor.Geometry {
     /** Known, collision-free, non-hazard air: the head can breathe here. */
     private boolean breathable(int x, int y, int z) {
         var cell = cell(x, y, z);
-        return collisionFree(cell) && Set.of("minecraft:empty", "empty", "").contains(cell.getOrDefault("fluid", "minecraft:empty"));
+        return collisionFree(cell) && NO_FLUID.contains(cell.getOrDefault("fluid", "minecraft:empty"));
     }
     /** Known, collision-free, non-hazard water or air. Unknown cells are never passable. */
     private boolean swimmable(int x, int y, int z) {
@@ -225,6 +230,15 @@ public final class RouteGeometry implements RouteMotor.Geometry {
 
     private static boolean scaffolding(Map<String, Object> cell) { return cell != null && "minecraft:scaffolding".equals(cell.get("block")); }
     @Override public boolean scaffolding(RouteMotor.Point p) { return scaffolding(cell((int) p.x(), (int) p.y(), (int) p.z())); }
+    /**
+     * Scaffolding the world gave its bottom plate: the {@code bottom=true} block state (vanilla sets it
+     * when the block is neither grounded nor over scaffolding). A cell whose facts carry no state has
+     * no plate: nothing is inferred from the cells around it.
+     */
+    static boolean plated(Map<String, Object> cell) {
+        return scaffolding(cell) && cell.get("properties") instanceof Map<?, ?> state && "true".equals(state.get("bottom"));
+    }
+    @Override public boolean scaffoldPlate(RouteMotor.Point p) { return plated(cell((int) p.x(), (int) p.y(), (int) p.z())); }
     @Override public boolean scaffoldTop(RouteMotor.Point p) {
         return p.y() == Math.floor(p.y())
                 && scaffolding(cell((int) Math.floor(p.x()), (int) p.y() - 1, (int) Math.floor(p.z())));

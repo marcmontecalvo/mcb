@@ -40,8 +40,37 @@ class FellTest {
         return new Pose(c.x() + 0.5, c.y(), c.z() + 0.5, 0, 0, true);
     }
 
+    /** Cells the body cannot break from anywhere, as an unbreakable or unloaded one. */
+    private final Set<Cell> unbreakable = new java.util.HashSet<>();
+
     private Fell fell(WalkRules rules) {
-        return new Fell(body, world, Trees.treeAt(world, BASE, c -> false), rules);
+        return new Fell(body, world, Trees.treeAt(world, BASE, c -> false), rules, c -> null, this::sees);
+    }
+
+    /** A small model of the body's verdict: in reach of the arm, and the first block on a line to some point of the cell is the cell. */
+    private boolean sees(Pose p, Cell cell) {
+        if (unbreakable.contains(cell)) return false;
+        double eye = p.y() + 1.62;
+        double dx = Math.max(0, Math.max(cell.x() - p.x(), p.x() - (cell.x() + 1)));
+        double dy = Math.max(0, Math.max(cell.y() - eye, eye - (cell.y() + 1)));
+        double dz = Math.max(0, Math.max(cell.z() - p.z(), p.z() - (cell.z() + 1)));
+        if (dx * dx + dy * dy + dz * dz > Goal.DEFAULT_REACH * Goal.DEFAULT_REACH) return false;
+        for (double ox : new double[] {0.1, 0.5, 0.9}) for (double oy : new double[] {0.1, 0.5, 0.9}) for (double oz : new double[] {0.1, 0.5, 0.9}) {
+            if (firstBlock(p, eye, cell.x() + ox, cell.y() + oy, cell.z() + oz).equals(cell)) return true;
+        }
+        return false;
+    }
+
+    private Cell firstBlock(Pose p, double eye, double tx, double ty, double tz) {
+        double lx = tx - p.x(), ly = ty - eye, lz = tz - p.z();
+        int steps = (int) Math.ceil(Math.sqrt(lx * lx + ly * ly + lz * lz) / 0.02);
+        Cell last = null;
+        for (int i = 0; i <= steps; i++) {
+            double t = (double) i / steps;
+            last = new Cell((int) Math.floor(p.x() + lx * t), (int) Math.floor(eye + ly * t), (int) Math.floor(p.z() + lz * t));
+            if (!world.state(last).equals(AIR)) return last;
+        }
+        return last;
     }
 
     /** Plays the body until the task ends: breaks clear their cell, walks land where a navigator would. */
@@ -124,26 +153,58 @@ class FellTest {
     }
 
     @Test
-    void leavesInTheWayOfALogAreCutAndTheLogTriedAgain() {
+    void theLeafOnTheWayToAHiddenLogIsCutAndNothingIsSentToFindOutWhetherTheLogIsSeen() {
         trunk(2);
         world.set(BASE.offset(1, 1, 0), LEAF);
         body.pose(at(BASE.offset(2, 0, 0)));
-        refuse.put(BASE, "no_line_of_sight");
-        world.listen((c, was, now) -> { if (c.equals(BASE.offset(1, 1, 0))) refuse.clear(); });
         assertEquals(Task.Status.DONE, play(fell(WalkRules.OPEN)));
-        // logs in view come first; a log that broke may have opened the view, so the hidden one is asked again
-        assertEquals(List.of("refused 0,65,0", "break 0,66,0", "refused 0,65,0", "break 1,66,0", "break 0,65,0"), did);
+        // the leaf hides both logs from here; nothing is a probe, and the leaf is cut once
+        assertEquals(List.of("break 1,66,0", "break 0,65,0", "break 0,66,0"), did);
     }
 
     @Test
-    void aHiddenLogDoesNotStopTheOnesAboveIt() {
+    void aHiddenLogDoesNotStopTheOnesAboveItAndWhatIsNotSoftIsNotCut() {
         trunk(3);
         world.set(BASE.offset(1, 0, 0), "minecraft:stone");
-        body.pose(at(BASE.offset(2, 1, 0)));
-        refuse.put(BASE, "no_line_of_sight");
-        world.listen((c, was, now) -> { if (c.equals(BASE.offset(0, 2, 0))) refuse.clear(); });
-        assertEquals(Task.Status.DONE, play(fell(WalkRules.OPEN)));
-        assertEquals(List.of("refused 0,65,0", "break 0,66,0", "refused 0,65,0", "break 0,67,0", "break 0,65,0"), did);
+        world.set(BASE.offset(1, 1, 0), "minecraft:stone");
+        body.pose(at(BASE.offset(2, 0, 0)));
+        Fell fell = fell(WalkRules.OPEN);
+        assertEquals(Task.Status.FAILED, play(fell));
+        assertEquals(List.of("break 0,67,0", "walk Reach", "walk Near"), did.subList(0, 3));
+        assertEquals("minecraft:stone", world.state(BASE.offset(1, 0, 0)));
+        assertEquals(List.of(BASE, BASE.offset(0, 1, 0)), fell.left());
+    }
+
+    @Test
+    void aLeafThatIsNotOnAnyLineToTheLogIsLeftStanding() {
+        trunk(1);
+        world.set(BASE.offset(1, 0, 0), "minecraft:stone");
+        world.set(BASE.offset(2, 2, 0), LEAF);
+        body.pose(at(BASE.offset(2, 0, 0)));
+        play(fell(WalkRules.OPEN));
+        assertEquals(LEAF, world.state(BASE.offset(2, 2, 0)));
+        assertFalse(did.contains("break 2,67,0"), did::toString);
+    }
+
+    @Test
+    void aLeafTheBodyCannotBreakFromHereIsNotChosenToCutALogFree() {
+        trunk(1);
+        world.set(BASE.offset(1, 0, 0), LEAF);
+        unbreakable.add(BASE.offset(1, 0, 0));
+        body.pose(at(BASE.offset(2, 0, 0)));
+        play(fell(WalkRules.OPEN));
+        assertFalse(did.contains("break 1,65,0"), did::toString);
+        assertFalse(did.stream().anyMatch(s -> s.startsWith("refused")), did::toString);
+    }
+
+    @Test
+    void aLogInPlainViewIsBrokenFirstWhateverLeafStandsNearIt() {
+        trunk(2);
+        world.set(BASE.offset(1, 2, 0), LEAF);
+        body.pose(at(BASE.offset(2, 0, 0)));
+        Fell fell = fell(WalkRules.OPEN);
+        fell.tick(1);
+        assertEquals(java.util.Arrays.asList(BASE, null), body.calls().getLast().args());
     }
 
     @Test
@@ -220,7 +281,7 @@ class FellTest {
     void eachCellIsBrokenWithTheToolItsOwnerNames() {
         trunk(2);
         body.pose(at(BASE.offset(1, 0, 0)));
-        Fell fell = new Fell(body, world, Trees.treeAt(world, BASE, c -> false), WalkRules.OPEN, c -> c.equals(BASE) ? "minecraft:stone_axe" : null);
+        Fell fell = new Fell(body, world, Trees.treeAt(world, BASE, c -> false), WalkRules.OPEN, c -> c.equals(BASE) ? "minecraft:stone_axe" : null, this::sees);
         fell.tick(1);
         assertEquals(List.of(BASE, "minecraft:stone_axe"), body.calls().getLast().args());
         assertSame(body.last(), fell.action());

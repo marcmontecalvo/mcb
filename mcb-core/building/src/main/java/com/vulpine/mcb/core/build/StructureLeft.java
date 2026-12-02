@@ -10,7 +10,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Whether structure work is still left that the job can do, which is what holds {@code structure_done}.
+ * Whether structure work is still left that the job can do, which is what holds the structure phase
+ * ({@code structure_done} itself waits for every structure cell to be in).
  * A cell no stand reaches ({@code no_stance}) does not hold it, nor does what the rules give up with it.
  * Nor does a gated cell that waits only on such cells: a floating plank of the roof ridge has nothing to
  * be placed against until the unreachable eaves below it are in, so it waits for towers, not for this

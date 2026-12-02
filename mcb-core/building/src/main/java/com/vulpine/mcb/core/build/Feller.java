@@ -6,6 +6,8 @@ import com.vulpine.mcb.core.trees.Tree;
 import com.vulpine.mcb.core.job.StallWatch;
 import com.vulpine.mcb.core.job.Task;
 import com.vulpine.mcb.core.world.BlockState;
+import com.vulpine.mcb.core.world.Cell;
+import java.util.Map;
 
 /** A worker's {@link Fell} of one tree as part of the job: the tree is its own, its breaks are the job's. */
 final class Feller {
@@ -22,7 +24,13 @@ final class Feller {
         this.tree = tree;
         crew.claims().claim(tree.claim(), body.id(), tick);
         // not the cells of the walls: the tree stands where some of them go
-        fell = new Fell(body, crew.board.world(), tree, crew.walkRules(tick).withProtected(crew.felling.kept()));
+        fell = new Fell(body, crew.board.world(), tree, crew.walkRules(tick).withProtected(crew.felling.kept()), c -> null,
+            (pose, cell) -> crew.reach().check(pose, breaking(cell)) == null);
+    }
+
+    /** A break of {@code cell}: what the reach port judges a body's stand by. */
+    private static BuildTask breaking(Cell cell) {
+        return new BuildTask(BuildTask.Kind.BREAK, cell, null, null, Map.of(), null, false, 0, false, false, false, false);
     }
 
     /** What the tick went on; IDLE when the tree is down or given up, and nothing was started. */

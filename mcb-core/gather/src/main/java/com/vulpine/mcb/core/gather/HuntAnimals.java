@@ -32,6 +32,7 @@ final class HuntAnimals extends WorkTask {
     private int before;
     private Phase phase = Phase.CHOOSE;
     private CollectDrops collect;
+    private boolean last;
 
     HuntAnimals(GatherOps ops, JobContext context, String type, String item, String tool, boolean shear,
                 int count, int wanted, int radius, WalkRules rules) {
@@ -57,6 +58,17 @@ final class HuntAnimals extends WorkTask {
         }
     }
 
+    /**
+     * Walking to an animal stops, and no other is chosen. A fight under way is finished, and the drops it leaves are
+     * collected: a kill with its meat left lying would be lost, so the clean point is the collection done.
+     */
+    @Override void wrapUp() {
+        last = true;
+        if (phase != Phase.WALK) return;
+        ops.cancel();
+        next();
+    }
+
     private List<Entity> visible() { return visible(ops.body, context, radius); }
 
     static List<Entity> visible(Body body, JobContext context, int radius) {
@@ -72,6 +84,10 @@ final class HuntAnimals extends WorkTask {
     private void choose(long tick) {
         if (held() >= target || taken >= count) {
             done();
+            return;
+        }
+        if (last) {
+            stopShort();
             return;
         }
         if (!shear && ops.body.vitals().health() <= Hunger.WEAK_HEALTH) {

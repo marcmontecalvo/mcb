@@ -1,4 +1,6 @@
 // Trees: what one is and how a body takes it down. Shared by every unit that meets one (build, gather).
 dependencies {
     api project(':base')
+    // The simulator judges a break as the game does, for the tests that check Fell against it.
+    testImplementation project(':sim')
 }

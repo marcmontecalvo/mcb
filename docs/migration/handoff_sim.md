@@ -26,13 +26,9 @@ Structure ends with `structure_done` in all three; the sim bodies no longer dead
 - tests: a seal of stone is no seal for a navigator that cuts (bedrock now); a filled station spot is refused by the walk.
 
 ## Findings not fixed (none fails a test)
-- Four detail cells end `no_stance`: hoppers -17,67,60 and -16,67,60 (one needs the other's side face), hopper -9,77,65 and
-  trapdoor -9,78,64 on the chimney. Their dependants and the doors wait for them, so details end `blocked` with
-  15-19 cells open and 23-27 scaffolds standing, out of 4,410.
-- `structure_done` is announced while structure cells are only deferred (2 / 4 / 26 cells with 1 / 2 / 3 bodies).
-- A job blocked for want of scaffolding reports no shortfall. A body with nothing to do loads single detail items.
-- Spot searches are the planning cost: 228 / 454 / 717 floods in structure take half the wall time, mostly
-  `BlockState.parse` in `PlaceSearch`. In `RoutePlanner` the share is `provablyUnreachable` and `potentialStances`.
+- The build findings (four cells without a stand, `structure_done`, scaffolding shortfall, loading single items) are
+  fixed on `t3/build-unit-finishes` and planning cost is cut there (`ec425b1`); one 3-body bench is still red:
+  `handoff_build.md`.
 - The centring motor passes the centre and comes back (about 0.25 blocks each way) at the end of a walk.
 - A walk the flood calls walkable can end `unreachable`; motor reasons still seen: `route_unexpected_fall`,
   `route_step_deadline`, `route_swept_geometry_unknown_or_unsafe`, `native_step_budget`.

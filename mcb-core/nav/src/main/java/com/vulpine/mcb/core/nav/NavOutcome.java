@@ -16,7 +16,7 @@ import java.util.TreeSet;
  * arrived because nothing was left to do).
  * placed: footholds this walk placed (the job cleans them up or adopts them as scaffolds);
  * broken: cells it broke with the state they had. boxedIn: the last plan died within 5
- * expansions of the start (nothing around the body is walkable). lastPlan: the last planner
+ * expansions of the start, none at all included (nothing around the body is walkable). lastPlan: the last planner
  * status; motorReason: the last motor reason that forced a replan; damage: hit points the body
  * lost while the walk ran (falls, mobs, hunger); noSpotWhy: for no_spot, the reach unit's refusal
  * counts such as {@code no_line_of_sight=27 out_of_reach=40} ("" otherwise).

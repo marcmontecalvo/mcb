@@ -193,6 +193,29 @@ class ReachWorkTest {
         }
     }
 
+    /** The step placed from one spot is the way up to the next: until it stands, nobody walks to that one. */
+    @Test
+    void aSpotOnlyAnotherSpotsWorkMakesWalkableIsNotNamedAndTheSearchIsIncomplete() {
+        world.fill(Box.of(new Cell(-2, 65, 2), new Cell(8, 66, 2)), STONE);
+        List<BuildTask> tasks = List.of(place(new Cell(1, 65, 1), STONE), place(new Cell(4, 67, 2), STONE));
+        WorkReach.Spots spots = work.spots(FEET, tasks, Set.of());
+        assertTrue(covers(spots, new Cell(1, 65, 1)));
+        assertTrue(spots.spots().stream().allMatch(s -> s.stand().y() == 65), spots.spots().toString());
+        assertFalse(spots.complete());
+    }
+
+    /** The same of a stand that has no floor yet, in open country, where the walk to it is looked for from its own side. */
+    @Test
+    void aSpotOnAFloorStillToBePlacedIsNotNamed() {
+        world.fill(Box.of(new Cell(-60, 64, -60), new Cell(60, 64, 60)), STONE);
+        world.fill(Box.of(new Cell(-2, 65, 2), new Cell(8, 66, 2)), STONE);
+        List<BuildTask> tasks = List.of(place(new Cell(1, 65, 1), STONE), place(new Cell(1, 67, 2), STONE));
+        WorkReach.Spots spots = work.spots(FEET, tasks, Set.of());
+        assertTrue(covers(spots, new Cell(1, 65, 1)));
+        assertTrue(spots.spots().stream().allMatch(s -> s.stand().y() == 65), spots.spots().toString());
+        assertFalse(spots.complete());
+    }
+
     /** The third layer goes on the second layer's top, which no eye on the floor sees; only stands up there would do it. */
     @Test
     void workOnlyStandsNobodyCanWalkToReachLeavesACompleteEmptySearch() {

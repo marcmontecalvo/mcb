@@ -40,7 +40,8 @@ final class CraftItems extends WorkTask {
         }
         if (phase == Phase.PLACE_LOCAL) {
             Task.Status status = local.tick(tick);
-            if (status == Status.DONE) {
+            if (status == Status.DONE && local.stoppedShort()) stopShort();
+            else if (status == Status.DONE) {
                 table = local.cell();
                 craft(tick);
             } else if (status == Status.FAILED) fail(local.reason());
@@ -75,6 +76,20 @@ final class CraftItems extends WorkTask {
             }
             default -> throw new IllegalStateException("unexpected craft phase " + phase);
         }
+    }
+
+    /**
+     * Before a table is in use it stops: on the way to one, or on the way to a place for its own. Once its own table
+     * is down, finishing is the clean point: the craft is made and the table taken up again, so none is left behind.
+     */
+    @Override void wrapUp() {
+        if (phase == Phase.PLACE_LOCAL) {
+            local.wrapUp();
+            return;
+        }
+        if (phase != Phase.CHOOSE && phase != Phase.WALK) return;
+        ops.cancel();
+        stopShort();
     }
 
     private void choose(long tick) {

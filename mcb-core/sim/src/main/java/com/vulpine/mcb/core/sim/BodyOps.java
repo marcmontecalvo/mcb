@@ -60,19 +60,33 @@ final class BodyOps {
             return b.refuse(SimReasons.NO_SUPPORT_FACE, "nothing to place " + c.text() + " against");
         }
         BlockState parsed = BlockState.parse(state);
-        boolean door = parsed.name().endsWith("_door") && "lower".equals(parsed.property("half"));
-        Cell upper = c.offset(0, 1, 0);
-        if (door) {
-            String over = sim.world().state(upper);
-            if (over == null || !sim.terrain().blocks().replaceable(over)) {
-                return b.refuse(SimReasons.OCCUPIED, "door's upper cell " + upper.text() + " holds " + over);
+        Cell other = otherHalf(parsed, c);
+        if (other != null) {
+            String there = sim.world().state(other);
+            if (there == null || !sim.terrain().blocks().replaceable(there)) {
+                return b.refuse(SimReasons.OCCUPIED, "its other half's cell " + other.text() + " holds " + there);
             }
-            if (sim.occupant(upper).isPresent()) return b.refuse(SimReasons.ENTITY_IN_WAY, "door's upper cell is occupied");
+            // a bed goes in under a body that stands there, as in the game: the server asks only for the clicked cell
+            if (other.y() != c.y() && sim.occupant(other).isPresent()) return b.refuse(SimReasons.ENTITY_IN_WAY, "its upper cell is occupied");
         }
         sim.world().set(c, state);
-        if (door) sim.world().set(upper, parsed.with("half", "upper").toString());
+        if (other != null) {
+            sim.world().set(other, (other.y() == c.y() ? parsed.with("part", "head") : parsed.with("half", "upper")).toString());
+        }
         b.items().remove(item, count);
         return b.completed("placed " + state + " at " + c.text());
+    }
+
+    /** Where the second half of a door, a tall flower or a bed goes when its first is placed; null for anything else. */
+    private static Cell otherHalf(BlockState placed, Cell c) {
+        if ("lower".equals(placed.property("half"))) return c.offset(0, 1, 0);
+        if (!"foot".equals(placed.property("part"))) return null;
+        return switch (placed.property("facing")) {
+            case "north" -> c.offset(0, 0, -1);
+            case "south" -> c.offset(0, 0, 1);
+            case "west" -> c.offset(-1, 0, 0);
+            default -> c.offset(1, 0, 0);
+        };
     }
 
     static ActionHandle use(SimBody b, Cell c, String requestedItem) {
@@ -191,7 +205,7 @@ final class BodyOps {
     private static String take(SimBody b, SimFurnace furnace) {
         FurnaceState.Slot output = furnace.state().output();
         if (output.empty()) return null;
-        int fitted = b.items().add(output.item(), output.count());
+        int fitted = b.items().addShifted(output.item(), output.count());
         if (fitted == 0) return SimReasons.INVENTORY_FULL;
         furnace.take(fitted);
         return null;
@@ -217,15 +231,15 @@ final class BodyOps {
         return b.completed("crafted_items=" + crafted * recipe.count() + (stop == null ? "" : " " + stop));
     }
 
-    /** Takes the ingredients and adds what they make; why not, or null. */
+    /** Takes the ingredients and shift-clicks what they make into the bag; why not, or null. */
     private static String craftOnce(SimInventory items, Recipe recipe) {
         Map<String, Integer> take = recipe.consume(items.contents(), 1);
         if (take == null) return SimReasons.MISSING_INGREDIENTS;
-        SimInventory trial = SimInventory.of(items.slots(), items.contents());
+        SimInventory trial = items.copy();
         take.forEach(trial::remove);
-        if (trial.add(recipe.output(), recipe.count()) < recipe.count()) return SimReasons.INVENTORY_FULL;
+        if (trial.addShifted(recipe.output(), recipe.count()) < recipe.count()) return SimReasons.INVENTORY_FULL;
         take.forEach(items::remove);
-        items.add(recipe.output(), recipe.count());
+        items.addShifted(recipe.output(), recipe.count());
         return null;
     }
 

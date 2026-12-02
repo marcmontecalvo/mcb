@@ -164,6 +164,14 @@ def test_lab_state_wins_while_lab_is_busy():
     assert idle["state"] == "ready"
 
 
+@pytest.mark.parametrize("policy", [False, True])
+@pytest.mark.parametrize("raw", ["ready", "settling", "dead"])
+def test_a_running_attempt_does_not_hide_the_body_state(raw, policy):
+    body = {"tick": 5, "state": raw, "body": {}}
+    state = bridge.merge(body, {"state": "running"}, policy=policy)
+    assert (state["state"], state["body_state"]) == ("running", raw)
+
+
 def test_request_budget_is_bounded(client):
     client.budget = 1
     client.envelope("heartbeat")

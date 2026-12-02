@@ -196,6 +196,47 @@ class NavigatorEditTest {
     }
 
     @Test
+    void eachBlockAStepBreaksIsProgressBeforeTheWholeStepIsConfirmed() {
+        // A three-high wall cannot be stepped over: the step cuts through it, block by block. The body carries no
+        // pickaxe, so each block takes a long while, and only the step's confirmation would come at the end.
+        NavRig rig = walled(true);
+        rig.block(5, 66, 0, STONE);
+        GoToAction walk = toTheStep(rig);
+        List<Cell> breaks = rig.motor.steps.get(0).breaks();
+        assertTrue(breaks.size() >= 2, "a step of several breaks: " + breaks);
+        long before = walk.advances();
+        for (int i = 0; i < 50; i++) {
+            rig.report(MotorStatus.Kind.STEP, MotorStatus.State.FOLLOWING, "", 0, List.of(), List.of());
+            rig.tick();
+        }
+        assertEquals(before, walk.advances(), "a step that has broken nothing yet has not advanced");
+        for (int n = 1; n <= breaks.size(); n++) {
+            for (int i = 0; i < 50; i++) {
+                rig.report(MotorStatus.Kind.STEP, MotorStatus.State.FOLLOWING, "", 0, List.of(), breaks.subList(0, n));
+                rig.tick();
+            }
+            assertEquals(before + n, walk.advances(), "each break counts once, the ticks without a new one do not");
+        }
+        assertEquals(Action.Status.RUNNING, walk.status(), walk.detail());
+        assertEquals(0, rig.count("native_step_confirmed"), "the step itself is not confirmed yet");
+    }
+
+    @Test
+    void eachBlockAStepPlacesIsProgressToo() {
+        NavRig rig = walled(true);
+        GoToAction walk = toTheStep(rig);
+        long before = walk.advances();
+        List<Cell> placed = List.of(new Cell(4, 66, 0), new Cell(4, 67, 0));
+        rig.report(MotorStatus.Kind.STEP, MotorStatus.State.FOLLOWING, "", 0, placed.subList(0, 1), List.of());
+        rig.tick();
+        rig.tick();
+        assertEquals(before + 1, walk.advances());
+        rig.report(MotorStatus.Kind.STEP, MotorStatus.State.FOLLOWING, "", 0, placed, List.of());
+        rig.tick();
+        assertEquals(before + 2, walk.advances());
+    }
+
+    @Test
     void aStepOrderTheMotorRefusesFailsRefused() {
         NavRig rig = walled(true);
         GoToAction walk = rig.goTo(NavRig.standOn(8, 64, 0));

@@ -1,15 +1,18 @@
 package com.vulpine.mcb.core.build;
 
+import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.reach.BlockShapes;
 import com.vulpine.mcb.core.reach.BlockTable;
 import com.vulpine.mcb.core.reach.ReachWorld;
 import com.vulpine.mcb.core.reach.SpotRequest;
 import com.vulpine.mcb.core.reach.Verdict;
+import com.vulpine.mcb.core.reach.Walks;
 import com.vulpine.mcb.core.reach.Work;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -43,6 +46,9 @@ public final class ReachWork implements WorkReach {
      * so the cap bounds the decision; a search that stops here with tasks left is not complete.
      */
     static final int SPOTS = 8;
+
+    /** A scaffold as it stands on the ground or hangs from its tower; a body walks on and in either the same way. */
+    private static final String SCAFFOLD = "minecraft:scaffolding[bottom=false,distance=0,waterlogged=false]";
 
     private final WorldView world;
     private final BlockShapes shapes;
@@ -94,8 +100,35 @@ public final class ReachWork implements WorkReach {
     }
 
     @Override
-    public List<Cell> wayOut(Cell from, Set<Cell> blocked, Predicate<Cell> out) {
-        return WayFinder.find(reachWorld(), from, blocked, out, MAX_DROP);
+    public List<Cell> wayOut(Cell from, Map<Cell, String> placed, Predicate<Cell> out) {
+        return WayFinder.find(reachWorld(), from, placed, out, MAX_DROP);
+    }
+
+    @Override
+    public WorkReach with(Map<Cell, String> placed) {
+        Map<Cell, String> over = Map.copyOf(placed);
+        return new ReachWork(c -> {
+            String s = over.get(c);
+            return s != null ? s : world.state(c);
+        }, shapes, blocks, spotLimit);
+    }
+
+    @Override
+    public Ways ways(Cell from) {
+        Walks walks = new Walks(reachWorld(), from, MAX_DROP);
+        return new Ways() {
+            @Override
+            public boolean to(Cell to, Collection<Cell> scaffolding) {
+                Map<Cell, String> built = new HashMap<>();
+                for (Cell c : scaffolding) built.put(c, SCAFFOLD);
+                return walks.reaches(to, built);
+            }
+
+            @Override
+            public Set<Cell> into(BuildTask task) {
+                return walks.into(workOf(task).goal());
+            }
+        };
     }
 
     @Override

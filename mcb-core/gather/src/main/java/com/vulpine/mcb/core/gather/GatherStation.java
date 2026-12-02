@@ -61,6 +61,16 @@ final class GatherStation extends WorkTask {
 
     Cell cell() { return placed; }
 
+    /**
+     * On the way to a spot it stops. Digging a niche and placing are finishing at the clean point: a niche half dug is
+     * a hole, and a station placed is the job's to use. A shared station's claims are freed when the worker lets go.
+     */
+    @Override void wrapUp() {
+        if (placing || digging) return;
+        ops.cancel();
+        stopShort();
+    }
+
     @Override void advance(long tick) {
         if (ops.active()) {
             var result = ops.poll(tick);

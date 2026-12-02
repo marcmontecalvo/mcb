@@ -6,6 +6,7 @@ import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldScan;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -57,12 +58,16 @@ final class MineTargets {
     String block(Cell cell) { return known.get(cell); }
     boolean anyRejected() { return !rejected.isEmpty(); }
 
-    /** Chooses the blocks to walk to. {@code CLAIMED} means others hold every block there is. */
+    /**
+     * Chooses the blocks to walk to. {@code CLAIMED} means others hold every block there is and one of them comes
+     * free in time; the logs of a tree another body fells never do, so they count as none.
+     */
     Answer next(long tick, int need) {
         Cell here = ops.body.pose().cell();
         look(here, tick);
         while (true) {
-            var valid = known.keySet().stream().filter(this::valid).toList();
+            var fellers = fellers(tick);
+            var valid = known.keySet().stream().filter(c -> valid(c) && !felledBy(fellers, c, tick)).toList();
             var free = Candidates.byYield(valid, here, need).stream().filter(c -> free(c, tick)).toList();
             if (!free.isEmpty()) {
                 var apart = free.stream().filter(c -> !ops.board.busy(patchOf(c), tick)).toList();
@@ -105,6 +110,23 @@ final class MineTargets {
     private boolean free(Cell cell, long tick) {
         var holder = holders.get(cell);
         return !ops.board.busy(ClaimKey.cell(cell), tick) && (holder == null || !ops.board.busy(holder, tick));
+    }
+
+    /** The other bodies that hold a tree: each fells it, and holds its logs with it. */
+    private Set<String> fellers(long tick) {
+        var fellers = new HashSet<>(job.context.hub().claims().ofKind(ClaimKey.TREE, tick).values());
+        fellers.remove(ops.body.id());
+        return fellers;
+    }
+
+    /**
+     * The log comes down with a tree another body fells: who holds it holds a tree as well (a feller takes the tree
+     * and each of its logs together), and a tree comes down whole. A block held on its own, being broken, comes free.
+     * Read from the live claims: once the feller lets go, what it left standing is there to take.
+     */
+    private boolean felledBy(Set<String> fellers, Cell cell, long tick) {
+        if (fellers.isEmpty()) return false;
+        return job.context.hub().claims().owner(ClaimKey.cell(cell), tick).filter(fellers::contains).isPresent();
     }
 
     /** Not while that claim is another's. */

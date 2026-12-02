@@ -76,6 +76,17 @@ final class CollectFurnace extends WorkTask {
         fail(why);
     }
 
+    /**
+     * Not yet at the furnace, it stops with the record kept: the batch is still to be taken later. Once the take has
+     * begun, finishing is the clean point: what the furnace gives is in the inventory or the record says what is left.
+     */
+    @Override void wrapUp() {
+        if (phase == Phase.TAKE) return;
+        ops.cancel();
+        batch.busy = false;
+        stopShort();
+    }
+
     @Override public void cancel() {
         batch.busy = false;
         super.cancel();

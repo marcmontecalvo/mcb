@@ -41,14 +41,20 @@ final class StandPlan {
                 planEnded = true;
                 break;
             }
-            // The batch plans later stands on the world with earlier work done. Keep what this stand does on
-            // the world as it is (its own row laid in order counts): the rest waits for the earlier stand.
+            // The batch plans later stands on the world with earlier work done. One a body can only walk to then is
+            // none yet, and of one it can walk to it keeps what is done there on the world as it is (its own row laid
+            // in order counts): the rest waits for the earlier stand.
+            int walk = batch.walk(from, sw.spot().stand(), ReachWork.MAX_DROP);
+            if (walk < 0) {
+                dropped = true;
+                continue;
+            }
             List<Work> doable = batch.from(sw.spot().stand(), sw.works());
             dropped |= doable.size() < sw.works().size();
             List<BuildTask> covers = new ArrayList<>();
             for (Work w : doable) covers.addAll(byWork.get(w));
             named.addAll(doable);
-            if (!covers.isEmpty()) spots.add(new WorkReach.Spot(sw.spot().stand(), sw.spot().walk(), covers));
+            if (!covers.isEmpty()) spots.add(new WorkReach.Spot(sw.spot().stand(), walk, covers));
         }
         // Complete: nothing reachable was left out. Out when the plan ran into its limit with work left, when a
         // stand's work had to wait on another's, or when a stand for what is left may be walkable further than was looked.

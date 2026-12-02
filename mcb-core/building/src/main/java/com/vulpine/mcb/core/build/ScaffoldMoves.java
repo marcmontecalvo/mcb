@@ -10,6 +10,7 @@ import com.vulpine.mcb.core.world.Cell;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 
 /** What a body decides about scaffolding plans: to make one, to go for its blocks, to let it go, to climb out by one. */
 final class ScaffoldMoves {
@@ -36,53 +37,69 @@ final class ScaffoldMoves {
         List<Cell> column = new Egress(crew).climb(feet);
         if (column.isEmpty() || inv.count(ScaffoldPlans.ITEM) < column.size()) return false;
         if (now != null) crew.scaffolding.drop(self); // a plan it can only carry out once it is out
-        return Scaffolder.register(crew, new ScaffoldPlans.Plan(self, column.getLast().offset(0, 1, 0), column, false, true), tick);
+        return Scaffolder.register(crew, ScaffoldPlans.Plan.out(self, column), tick);
     }
 
     /**
-     * Nothing is doable and the only thing set aside is cells no stance reaches: scaffolding puts a
-     * stance there. The nearest such cell that no plan serves gets a bridge or a tower (Python's
+     * Nothing is doable and the only thing set aside is cells no stance reaches: a temporary block gives a cell the
+     * face it lacks, scaffolding puts a stance there. The nearest such cell that no plan serves gets it (Python's
      * {@code _tower}, which also ran only when every other action was gone), so a body never builds
      * scaffolding for a cell that the next floor would have made reachable anyway.
      */
     static Scout.Move plan(Scout.Search look, Inventory inv) {
         Crew crew = look.crew;
         String self = look.self;
-        Cell feet = look.feet;
         long tick = look.tick;
         if (crew.phase() == Phase.SITE || crew.scaffolding.of(self) != null) return null;
         List<BuildTask> lost = crew.stanceless(tick);
-        lost.sort(Comparator.comparingDouble((BuildTask t) -> Scout.flat(feet, t.cell())).thenComparing(BuildTask::cell));
+        lost.sort(Comparator.comparingDouble((BuildTask t) -> Scout.flat(look.feet, t.cell())).thenComparing(BuildTask::cell));
+        PropWork prop = new PropWork(crew);
         for (BuildTask t : lost) {
             if (crew.scaffolding.served(t.cell()) || crew.scaffolding.settled(t.cell(), self)) continue;
             // a body shut in puts up only what it can begin from in there
-            if (Scaffolder.plan(crew, self, t, inv, c -> !look.marooned || look.reaches(ScaffoldPlans.task(crew, t.cell(), c)), tick)) return new Scout.Planned();
+            Predicate<Cell> mine = c -> !look.marooned
+                || look.reaches(ScaffoldPlans.task(crew, ScaffoldPlans.Plan.reach(self, t.cell(), List.of(c)), c));
+            boolean made = prop.needed(t) ? prop.plan(self, t, inv, tick) : Scaffolder.plan(crew, self, look.feet, t, inv, mine, tick);
+            if (made) return new Scout.Planned();
+        }
+        if (look.marooned) return null;
+        // what nothing can be put up for may be shut in by what is already built
+        for (BuildTask t : lost) {
+            if (!crew.scaffolding.served(t.cell()) && !prop.needed(t) && crew.openings.make(self, look.feet, t, inv, tick)) {
+                return new Scout.Planned();
+            }
         }
         return null;
     }
 
     /**
-     * A body whose plan needs more scaffolding than it holds goes for it first: a tower of six blocks
+     * A body whose plan needs more than it holds goes for it first: a tower of six blocks
      * with three in hand would stop half way. Null when it holds enough or has no plan; a plan the job
      * cannot supply is given up and its target set aside.
      */
     static Scout.Load load(Crew crew, String self, Inventory inv, long tick) {
         ScaffoldPlans.Plan p = crew.scaffolding.of(self);
         if (p == null) return null;
+        String item = p.item();
         int need = crew.scaffolding.missing(p, crew);
-        int held = inv.count(ScaffoldPlans.ITEM);
+        int held = inv.count(item);
         if (held >= need) return null;
         SupplyLedger ledger = crew.ledger();
         Map<String, Integer> stored = ledger.stored();
-        // The top-up is a lone builder's: with more bodies each leaves the others their part of what there is.
-        int part = Math.ceilDiv(held + stored.getOrDefault(ScaffoldPlans.ITEM, 0), Math.max(1, crew.members().size()));
-        int topped = held + SupplyRules.scaffoldTopup(inv, stored).getOrDefault(ScaffoldPlans.ITEM, 0);
-        int total = Math.max(need, Math.min(topped, part));
-        Map<String, Integer> want = ledger.share(self, Map.of(ScaffoldPlans.ITEM, total), tick);
-        int missing = want.getOrDefault(ScaffoldPlans.ITEM, 0) - held;
+        int total = need;
+        if (item.equals(ScaffoldPlans.ITEM)) {
+            // The top-up is a lone builder's: with more bodies each leaves the others their part of what there is.
+            int part = Math.ceilDiv(held + stored.getOrDefault(item, 0), Math.max(1, crew.members().size()));
+            int topped = held + SupplyRules.scaffoldTopup(inv, stored).getOrDefault(item, 0);
+            total = Math.max(need, Math.min(topped, part));
+        }
+        Map<String, Integer> want = ledger.share(self, Map.of(item, total), tick);
+        int missing = want.getOrDefault(item, 0) - held;
         boolean allSeen = ledger.containers().stream().allMatch(CrewStock.Container::known);
-        if (allSeen && stored.getOrDefault(ScaffoldPlans.ITEM, 0) + held < need) {
+        int lacking = need - held - stored.getOrDefault(item, 0);
+        if (allSeen && lacking > 0) {
             crew.scaffolding.drop(self);
+            crew.scaffolding.lacks(item, lacking);
             crew.deferrals.noStance(p.target(), tick);
             return null;
         }

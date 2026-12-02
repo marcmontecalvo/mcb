@@ -103,6 +103,16 @@ public final class Batch {
         return new Plan(out, unseen);
     }
 
+    /**
+     * What the walk to a stand costs on the world as it is, with none of a plan's work done; -1 when there is
+     * none, or none is known. A spot of {@link #plan} carries the walk its body has once the spots before it are done.
+     */
+    public int walk(Cell from, Cell stand, int maxDrop) {
+        WalkFlood flood = spots.flood(from, maxDrop);
+        int cost = flood.cost(stand);
+        return cost >= 0 || !flood.limited() ? cost : WalkBack.meet(world, flood, List.of(stand), maxDrop, WalkFlood.LIMIT).cost();
+    }
+
     /** The greedy fixed point behind {@link #from}, for any eye (a sound spot repeats it from the off-centre ones). */
     private List<Work> doable(ReachWorld base, Vec eye, Cell stand, Collection<Work> pending) {
         var left = new ArrayList<Work>(pending);

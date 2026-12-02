@@ -69,9 +69,8 @@ Read first: `docs/migration/gather_port_spec.md` (sections 2 = behaviours B1-B27
   cost. Facts are kept by state now.
 
 ## Left, in order
-1. Live checks (user runs them): `job_start kind=gather` for `stone_pickaxe` from empty, `iron_pickaxe`, `raw_iron 8`
-   (with and without iron in sight), a 2-body `oak_log 64`, a delivery to a chest, a full inventory without a chest;
-   op `drop`; then switch Python callers (spec section 8) and delete Python.
+1. Live checks are done (Dec 1, 2026, IMPLEMENTED "Java gather job"; battery `results/battery/qual-7de07758/gather`).
+   Next: switch Python callers (spec section 8) and delete Python.
 2. Bridge op `gather_plan {want, inventory}` for `run-build.py supply_contents` (spec Q8).
 3. In `route` (another agent's unit): the field, heuristic and `provablyUnreachable` are not sliced by the plan deadline.
    A boxed-in body's plan takes about 0.3 s in one tick (seen in G10); live that is six ticks.
@@ -120,7 +119,14 @@ Fidelity notes: Python food table has 16 foods vs Java 28; costs compared with 1
   `JobHub.ownedByOther` with the job's dimension; `OwnedWalksTest`), so a walk may go round a plug it cannot cut.
 - A body that leaves mid-tree once the need is met leaves the rest standing.
 - Touching crowns and branches join trees (up to 5 columns): claimed as one, mined log by log above 40 logs.
-- Nothing of this is verified live.
+- A worn tool's replacements made from the very item it mines (a stone pickaxe, cobble) are planned before the gather
+  they come from, as in golden `cobble_300_worn`: the job mines until the tool breaks, then re-plans with the material.
+  The re-plan may choose wooden pickaxes over stone ones (the planner's price), each a trip to the table.
+- A felled log belongs to a body by owner, not by tree.
+- Sunk drops: bodies swim only at the surface, so a sunk drop is left until it floats up. Whether a body can walk to a
+  place it could stand at (a cave air pocket with room and a floor) is not known to the watch; the walk fails once and the
+  drop is left. A drop up a ledge is walked to at any height, so a failed climb costs one or two walks.
+- A live furnace wait declared twice in a row (the re-declaration rule of the idle check) has not happened live yet.
 
 ## Traps
 - `golden/generators/common.py` hard-codes `REPO = D:\mcb-wt\multi-build`; `gen_gather.py` overrides `OUT` and

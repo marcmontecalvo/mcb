@@ -61,7 +61,7 @@ class NavigatorAbilitiesTest {
         rig.body.inventory(new Inventory(Map.of(COBBLE, 6, "minecraft:iron_pickaxe", 1), 20));
         rig.run(rig.goTo(NavRig.standOn(8, 64, 0), WalkRules.OPEN.withReserved(Map.of(COBBLE, 2))), 600);
         StepRules rules = rig.motor.steps.get(0).rules();
-        assertEquals(2, rules.reserveBlocks());
+        assertEquals(Map.of(COBBLE, 2), rules.reserve());
         assertEquals("minecraft:iron_pickaxe", rig.motor.steps.get(0).tools().get("minecraft:stone"));
         assertTrue(rules.protectedBlocks().isEmpty());
     }

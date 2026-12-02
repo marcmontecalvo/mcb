@@ -24,6 +24,8 @@ import java.util.Set;
  * @param structureZones the zones with a ready structure cell (for a zone-local detail rule)
  * @param remaining      what every cell not given up still costs, plus a cheapest tool for each tool kind
  *                       the stock lacks, in Python's Counter order
+ * @param unbuilt        what every cell still to place costs, given up or not: a cell set aside is built later, so
+ *                       nothing temporary and no walk may spend its blocks
  * @param shortfall      how much of each remaining item the stock lacks
  * @param fallback       Python's step 9 over the whole build: what to do when nothing can be placed
  * @param zoneFallbacks  the same per zone, for every zone without a READY cell
@@ -31,7 +33,7 @@ import java.util.Set;
 public record Plan(long version, List<BreakCell> breaks, List<UseCell> uses, List<PlaceCell> places, Integer lowest,
                    Map<Zone, Integer> zoneLowest, Set<Cell> givenUp, Set<Cell> sealedBlockers, boolean othersLeft,
                    boolean structureLeft, Set<Zone> structureZones, LinkedHashMap<String, Integer> remaining,
-                   LinkedHashMap<String, Integer> shortfall, Fallback fallback, Map<Zone, Fallback> zoneFallbacks) {
+                   Map<String, Integer> unbuilt, LinkedHashMap<String, Integer> shortfall, Fallback fallback, Map<Zone, Fallback> zoneFallbacks) {
     public Plan {
         breaks = List.copyOf(breaks);
         uses = List.copyOf(uses);
@@ -41,6 +43,7 @@ public record Plan(long version, List<BreakCell> breaks, List<UseCell> uses, Lis
         sealedBlockers = Set.copyOf(sealedBlockers);
         structureZones = Set.copyOf(structureZones);
         remaining = new LinkedHashMap<>(remaining);
+        unbuilt = Map.copyOf(unbuilt);
         shortfall = new LinkedHashMap<>(shortfall);
         zoneFallbacks = Map.copyOf(zoneFallbacks);
     }

@@ -32,6 +32,9 @@ final class MineBlocks extends WorkTask {
     private final int targetCount;
     private final DropWatch watch;
     private boolean last;
+    /** The tool the last break was started with, and whether it wore out. */
+    private String brokeWith;
+    private boolean outOfTool;
     private int broken;
     /** Blocks broken since anything was gained or appeared: what they give is still to come. */
     private int unseen;
@@ -54,7 +57,8 @@ final class MineBlocks extends WorkTask {
         this.rules = rules;
         this.targets = new MineTargets(ops, job, step.sources());
         this.targetCount = held() + step.itemCount();
-        this.watch = new DropWatch(job.context.drops(), step.outputs());
+        // What sinks is neither got nor walked to; the worker keeps it for when it floats up.
+        this.watch = new DropWatch(job.context.drops(), step.outputs(), job::reach, ops.sunk);
         this.gain = held();
     }
 
@@ -66,7 +70,7 @@ final class MineBlocks extends WorkTask {
             var result = ops.poll(tick);
             if (result == null || settled(tick, result)) return;
         }
-        if (last || gain + unseen >= targetCount || broken >= step.count()) {
+        if (last || outOfTool || gain + unseen >= targetCount || broken >= step.count()) {
             if (!collecting(tick, held() < targetCount)) done();
         } else if (!StepRules.room(step.outputs(), ops.body.inventory(), tools.items())) fail("inventory_full");
         else choose(tick);
@@ -74,7 +78,17 @@ final class MineBlocks extends WorkTask {
 
     @Override Optional<Cell> aim() { return Optional.ofNullable(aim); }
 
-    @Override void wrapUp() { last = true; }
+    /**
+     * A break under way, a tree being felled and what lies about are brought in; a walk has begun nothing at its
+     * target, so it stops where it is.
+     */
+    @Override void wrapUp() {
+        last = true;
+        if (phase != Phase.WALK) return;
+        ops.cancel();
+        phase = Phase.CHOOSE;
+        aim = null;
+    }
 
     private void look(long tick) {
         watch.look(tick);
@@ -104,7 +118,7 @@ final class MineBlocks extends WorkTask {
             return false;
         }
         if (result.reason().equals("missing_tool")) {
-            fail("missing_tool");
+            toolGone();
             return true;
         }
         targets.reject(target);
@@ -204,11 +218,23 @@ final class MineBlocks extends WorkTask {
         target = cell;
         var choice = tools.breaking(targets.block(cell), step.minTier(), ops.body.inventory());
         if (!choice.able()) {
-            fail("missing_tool");
+            ops.board.release(ClaimKey.cell(cell));
+            toolGone();
             return;
         }
+        brokeWith = choice.tool();
         phase = Phase.BREAK;
         ops.start(tick, "break_block", cell, () -> ops.body.breakBlock(cell, choice.tool()));
+    }
+
+    /**
+     * No tool is left to break with. One that wore out under this very task ends it where it stands, with what
+     * was mined brought in: the next plan makes the tool again, from what was mined, at a table. With none to
+     * begin with it is the step that fails.
+     */
+    private void toolGone() {
+        if (brokeWith != null && ops.body.inventory().count(brokeWith) == 0) outOfTool = true;
+        else fail("missing_tool");
     }
 
     private void goingTo(Cell cell, long tick) {
