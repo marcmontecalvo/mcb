@@ -523,7 +523,9 @@ and is allowed while a body is in one. `gather_plan_done` `{request_sequence, ta
 missing:[{type:"Missing", item, reason}], cost, surplus:[[item,count]]}`, the shape of the planner golden
 (`mcb-core/golden/gather/plan.json`): `type` is the step's name (`Gather`, `Hunt`, `Shear`, `Craft`,
 `Smelt`, `Transform`, `PlaceStation`, `Equip`), the other keys are its snake_case fields, and a null field is
-left out on the wire. No known stations, blocks or kit are assumed. Failures: `gather_plan_failed`
+left out on the wire. A `Gather`, `Shear` or `Transform` step under a worn tool's replacement also has
+`hold:{awaits, barred}` (it waits for `awaits` to be replaced; it wears none of `barred`); the op's inventory
+carries no wear, so its own answers have none. No known stations, blocks or kit are assumed. Failures: `gather_plan_failed`
 `{request_sequence, reason:"bad_request", detail}`. Python: `mclab.jobs_client.gather_plan`.
 
 ### World change feed (no op)

@@ -91,6 +91,8 @@ final class StepChooser {
     private Block blocked(GatherStep step, String equip, long tick) {
         String key = StepRules.key(step);
         var held = ops.body.inventory();
+        // The worn tool it would wear is in hand, but the plan has this work after the replacement.
+        if (step.hold().awaits() != null) return new Block(step, key, Why.NEEDS_EARLIER, "awaiting_replacement", tick);
         if (!StepRules.canStart(step, held, job.pack, tools, equip) || !hasStation(step)) {
             return new Block(step, key, Why.NEEDS_EARLIER, "missing_input", tick);
         }

@@ -49,7 +49,19 @@ public final class PlanQuery {
         return out;
     }
 
+    /** A step as the golden plans have it; a step under a worn tool's replacement ({@link GatherStep.Hold}) says so. */
     private static Map<String, Object> step(GatherStep step) {
+        var out = fieldsOf(step);
+        if (!step.hold().equals(GatherStep.Hold.NONE)) {
+            var hold = new LinkedHashMap<String, Object>();
+            hold.put("awaits", step.hold().awaits());
+            hold.put("barred", step.hold().barred());
+            out.put("hold", hold);
+        }
+        return out;
+    }
+
+    private static Map<String, Object> fieldsOf(GatherStep step) {
         String type = step.getClass().getSimpleName();
         return switch (step) {
             case GatherStep.Gather s -> fields(type, "block", s.block(), "count", s.count(), "tool_kind", s.toolKind(),

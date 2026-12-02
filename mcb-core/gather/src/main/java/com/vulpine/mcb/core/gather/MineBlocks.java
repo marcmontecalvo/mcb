@@ -254,7 +254,7 @@ final class MineBlocks extends WorkTask {
         // Taken in the tick it was seen free: from here on nobody else breaks it.
         ops.board.take(ClaimKey.cell(cell), tick);
         target = cell;
-        var choice = tools.breaking(targets.block(cell), step.minTier(), ops.body.inventory());
+        var choice = tools.breaking(targets.block(cell), step.minTier(), ops.body.inventory(), step.hold().barred());
         if (!choice.able()) {
             ops.board.release(ClaimKey.cell(cell));
             toolGone();

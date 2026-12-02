@@ -266,7 +266,8 @@ Differs from Python:
   home, else placed from a held chest, else a chest is added to its wants).
 - A worn tool is replaced by the Java rule ([DECISIONS.md](../DECISIONS.md) "Replacing a worn tool"), and a tool also
   asked for gets its new copies on top of the held ones. Python is not changed; the `golden/gather/plan.json` cases that
-  differ (`house_mid_job`, `diamond_worn`) hold the Java planner's output (`golden/generators/gather_java_plans.json`).
+  differ (`cobble_300_worn`, `house_mid_job`, `diamond_worn`, `seeded_5`) hold the Java planner's output
+  (`golden/generators/gather_java_plans.json`). Java steps also carry a `hold` where a replacement puts one.
 
 Not done: switching the build and combat unit's Python callers (section 8) and live checks of the switched ones.
 The sim scenarios G1-G10 and tree felling landed later ([handoff](handoff_gather.md)).

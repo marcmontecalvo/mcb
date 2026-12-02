@@ -82,10 +82,14 @@ a deposit; moving along it says nothing more).
 - When a worn tool is replaced (`Replacements`): the replacement's material is what is mined with the tool's own kind
   to make it. The held tool supplies it when it is on hand, or when the uses left cover mining it and the work wants more
   than the replacement takes of at most one such item: that mining does not wait for the replacement (the other items of
-  the material first), other mining with the tool does. A tool whose work mines only the one material item is not
-  replaced up front: it mines until it breaks. Otherwise the material is mined without the held tool (with a lesser one,
-  made if need be) and the replacement is made before the work's own mining; of a material also asked for, only the
-  replacement's share comes first.
+  the material first) and counts the replacement's share, other mining with the tool does wait. A tool whose work mines
+  only its own material therefore mines until it breaks, and the re-plan makes the new one. Otherwise the material is
+  mined without the held tool (with a lesser one, made if need be) and the replacement is made before the work's own
+  mining; of a material also asked for, only the replacement's share comes first.
+- A plan step says what the replacement asks of it (`GatherStep.Hold`). `awaits`: the step is not started
+  (`awaiting_replacement`, a step that needs an earlier one), so the body takes other work or the job ends with what the
+  earlier step is missing. `barred`: tools the step may not wear, in `canStart`, `MineBlocks` and `FellTree`; the next
+  plan, from the inventory with the replacement in it, drops both.
 - The walk of a miner that digs on is motion (`Action.advances`), however long it takes.
 - A body with no way to any block it sees remembers that at that place (`Rejected`) and asks again when it
   has moved 4 blocks or after 600 ticks, not each second. `help_coming`: a maker whose helper brings the rest waits, declared.

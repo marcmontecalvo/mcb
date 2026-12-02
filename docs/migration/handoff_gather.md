@@ -128,9 +128,9 @@ Fidelity notes: Python food table has 16 foods vs Java 28; costs compared with 1
 - A body that leaves mid-tree once the need is met leaves the rest standing.
 - Touching crowns and branches join trees (up to 5 columns): claimed as one, mined log by log above 40 logs.
 - Worn-tool replacements (`Replacements`, [DECISIONS.md](../DECISIONS.md) "Replacing a worn tool"): a tool that mines its
-  own replacement's material keeps mining and is replaced after it breaks (golden `cobble_300_worn`: its replacements are
-  listed before the gather they come from, cannot start, and the re-plan makes them); one that cannot supply its
-  replacement is replaced before the work that would break it. Bootstrap counts what the body already holds and the most
+  own replacement's material keeps mining and is replaced after it breaks (golden `cobble_300_worn`: the gather counts
+  the replacements' cobble, and the re-plan after the break makes them); one that cannot supply its replacement is
+  replaced before the work that would break it, which the body holds back until then. Bootstrap counts what the body already holds and the most
   worn tool of a tier is used first (`108660aa`); with fewer than 9 cobble the re-plan still crafts wooden pickaxes (4 to
   10 crafts measured for 300 cobble, not the 46 once reported).
 - A felled log belongs to a body by owner, not by tree.

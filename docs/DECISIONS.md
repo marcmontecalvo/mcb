@@ -917,7 +917,10 @@ Owner's rule, in the Java gather planner (`Replacements`; offline only).
 - **Mixed jobs are judged by what the job's own mining yields before the tool runs out:** the held tool supplies the
   replacement when the material is on hand, or its uses cover mining it and the work wants more than the replacement
   takes of at most one item of it (what is wanted in excess is mined last of that material). Otherwise the material is
-  mined without the held tool.
+  mined without the held tool. A tool that mines only its own material counts the replacements' share in that gather.
+- **Work that comes after a replacement waits for it** (`GatherStep.Hold`): the body does not start it while the plan
+  says so, even when the step before it cannot start; it does other work meanwhile, or the job ends with what is missing.
+  Mining that makes a replacement without the worn tool does not wear that tool, also when the lesser one breaks.
 
 ## FOUND.md pass (December 2, 2026)
 

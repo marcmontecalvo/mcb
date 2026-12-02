@@ -126,6 +126,31 @@ class ReplacementPlanTest {
         assertTrue(end.get(COBBLE) >= 120, "ends with " + end.get(COBBLE) + " cobble: " + plan);
     }
 
+    // The replacements' cobble is counted with what is wanted, so the body ends with all that was asked for.
+    @ParameterizedTest
+    @CsvSource({"3, 300", "11, 300", "31, 120", "100, 500"})
+    void theMaterialOfEveryReplacementIsMinedOnTopOfWhatIsWanted(int uses, int wanted) {
+        var have = Map.of(STONE_PICK, 1, TABLE, 1, LOG, 20);
+        var plan = plan(Map.of(COBBLE, wanted), have, STONE_PICK, uses, GatherPlanner.Options.DEFAULT);
+        int copies = crafted(plan, STONE_PICK);
+        assertTrue(copies > 0, plan.toString());
+        var gathers = plan.steps().stream().filter(s -> s instanceof GatherStep.Gather g && g.item().equals(COBBLE)).toList();
+        assertEquals(1, gathers.size(), plan.toString());
+        assertEquals(wanted + 3 * copies, ((GatherStep.Gather) gathers.getFirst()).itemCount(), plan.toString());
+        assertTrue(firstGather(plan, COBBLE) < firstCraft(plan, STONE_PICK), plan.toString());
+        assertTrue(walk(plan, have, STONE_PICK).end().get(COBBLE) >= wanted, plan.toString());
+    }
+
+    @Test
+    void aWornIronPickaxeOnRawIronCountsItsReplacementsIronAndMinesTheCobbleFirst() {
+        var have = Map.of(IRON_PICK, 1, LOG, 20);
+        var plan = plan(Map.of(RAW_IRON, 150), have, IRON_PICK, 40, withTable());
+        assertEquals(1, crafted(plan, IRON_PICK), plan.toString());
+        assertTrue(firstGather(plan, COBBLE) < firstGather(plan, RAW_IRON), plan.toString());
+        var walk = walk(plan, have, IRON_PICK);
+        assertTrue(walk.end().get(RAW_IRON) >= 150, "ends with " + walk.end().get(RAW_IRON) + " raw iron: " + plan);
+    }
+
     @Test
     void aToolThatBreaksBeforeItsOwnMaterialIsMinedGetsThatMaterialWithAnotherTool() {
         var have = Map.of(STONE_PICK, 1, TABLE, 1, LOG, 20);
@@ -213,5 +238,64 @@ class ReplacementPlanTest {
         var have = Map.of(IRON_PICK, 1, LOG, 20);
         var plan = plan(Map.of(DIAMOND, 20), have, IRON_PICK, 100, withTable());
         assertEquals(0, crafted(plan, IRON_PICK), plan.toString());
+        assertTrue(plan.steps().stream().allMatch(s -> s.hold().equals(GatherStep.Hold.NONE)), plan.toString());
+    }
+
+    // What the plan's steps tell the body, which takes whichever of them can start.
+
+    @Test
+    void theDiamondsWaitForTheReplacementAndItsMaterialMayNotWearTheOldPickaxe() {
+        var have = Map.of(IRON_PICK, 1, LOG, 20);
+        var plan = plan(Map.of(DIAMOND, 20), have, IRON_PICK, 3, withTable());
+        assertEquals(IRON_PICK, gather(plan, DIAMOND).hold().awaits(), plan.toString());
+        assertEquals(List.of(), gather(plan, DIAMOND).hold().barred(), plan.toString());
+        for (var item : List.of(COBBLE, RAW_IRON)) {
+            assertEquals(new GatherStep.Hold(null, List.of(IRON_PICK)), gather(plan, item).hold(), plan.toString());
+        }
+    }
+
+    @Test
+    void aMaterialMinedAfterTheRestOfTheReplacementsWaitsWhileThatRestIsStillToBeMined() {
+        var plan = plan(Map.of(RAW_IRON, 150), Map.of(IRON_PICK, 1, LOG, 20), IRON_PICK, 40, withTable());
+        assertEquals(IRON_PICK, gather(plan, RAW_IRON).hold().awaits(), plan.toString());
+        assertEquals(GatherStep.Hold.NONE, gather(plan, COBBLE).hold(), plan.toString());
+    }
+
+    @Test
+    void withThatRestHeldTheMaterialWaitsForNothing() {
+        var plan = plan(Map.of(RAW_IRON, 150), Map.of(IRON_PICK, 1, LOG, 20, COBBLE, 20), IRON_PICK, 40, withTable());
+        assertEquals(GatherStep.Hold.NONE, gather(plan, RAW_IRON).hold(), plan.toString());
+    }
+
+    @Test
+    void aToolsOwnMaterialWaitsForNothing() {
+        var have = Map.of(STONE_PICK, 1, TABLE, 1, LOG, 20);
+        var plan = plan(Map.of(COBBLE, 300), have, STONE_PICK, 11, GatherPlanner.Options.DEFAULT);
+        assertEquals(GatherStep.Hold.NONE, gather(plan, COBBLE).hold(), plan.toString());
+    }
+
+    @Test
+    void strippingLogsWaitsForTheAxeThatReplacesTheWornOne() {
+        var have = Map.of("minecraft:stone_axe", 1, TABLE, 1, COBBLE, 30);
+        var plan = plan(Map.of("minecraft:stripped_oak_log", 40), have, "minecraft:stone_axe", 5,
+            GatherPlanner.Options.DEFAULT);
+        var strip = plan.steps().stream().filter(s -> s instanceof GatherStep.Transform).findFirst()
+            .orElseThrow(() -> new AssertionError(plan.toString()));
+        assertEquals("minecraft:stone_axe", strip.hold().awaits(), plan.toString());
+        assertTrue(firstCraft(plan, "minecraft:stone_axe") < plan.steps().indexOf(strip), plan.toString());
+    }
+
+    @Test
+    void shearingWaitsForTheShearsThatReplaceTheWornOnes() {
+        var have = Map.of("minecraft:shears", 1, STONE_PICK, 1, TABLE, 1, LOG, 20);
+        var plan = plan(Map.of("minecraft:white_wool", 40), have, "minecraft:shears", 2, GatherPlanner.Options.DEFAULT);
+        var shear = plan.steps().stream().filter(s -> s instanceof GatherStep.Shear).findFirst()
+            .orElseThrow(() -> new AssertionError(plan.toString()));
+        assertEquals("minecraft:shears", shear.hold().awaits(), plan.toString());
+        assertTrue(firstCraft(plan, "minecraft:shears") < plan.steps().indexOf(shear), plan.toString());
+    }
+
+    private static GatherStep.Gather gather(GatherPlanner.Plan plan, String item) {
+        return (GatherStep.Gather) plan.steps().get(firstGather(plan, item));
     }
 }
