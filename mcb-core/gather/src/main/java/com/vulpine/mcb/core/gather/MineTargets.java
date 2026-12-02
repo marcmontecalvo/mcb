@@ -62,8 +62,9 @@ final class MineTargets {
     boolean anyRejected() { return !rejected.isEmpty(); }
 
     /**
-     * Chooses the blocks to walk to. {@code CLAIMED} means others hold every block there is and one of them comes
-     * free in time; the logs of a tree another body fells never do, so they count as none.
+     * Chooses the blocks to walk to, and seats the body on the deposit of the best. {@code CLAIMED} means others
+     * hold every block there is and one of them comes free in time; the logs of a tree another body fells never do,
+     * so they count as none.
      */
     Answer next(long tick, int need) {
         Cell here = ops.body.pose().cell();
@@ -74,9 +75,11 @@ final class MineTargets {
             var valid = known.keySet().stream().filter(c -> valid(c) && !felledBy(fellers, c, tick)).toList();
             var free = Candidates.byYield(valid, here, need).stream().filter(c -> free(c, tick)).toList();
             if (!free.isEmpty()) {
-                var apart = free.stream().filter(c -> !ops.board.busy(patchOf(c), tick)).toList();
+                var open = unseated(free);
+                var apart = open.stream().filter(c -> !ops.board.busy(patchOf(c), tick)).toList();
                 var roomy = roomy(apart, here);
-                chosen = best(!roomy.isEmpty() ? roomy : !apart.isEmpty() ? apart : free);
+                chosen = best(!roomy.isEmpty() ? roomy : !apart.isEmpty() ? apart : open);
+                job.takeSeat(ops.body.id(), chosen.getFirst());
                 return Answer.FOUND;
             }
             if (scanned == tick) {
@@ -95,8 +98,20 @@ final class MineTargets {
     double nearest(long tick) {
         var here = ops.body.pose();
         look(here.cell(), tick);
-        return known.keySet().stream().filter(c -> valid(c) && free(c, tick)).mapToDouble(here::distanceTo).min()
-            .orElse(Double.POSITIVE_INFINITY);
+        var free = known.keySet().stream().filter(c -> valid(c) && free(c, tick)).toList();
+        return unseated(free).stream().mapToDouble(here::distanceTo).min().orElse(Double.POSITIVE_INFINITY);
+    }
+
+    /** The block is of a deposit another body is seated on, and this one is not. */
+    private boolean anothers(Cell cell) {
+        return job.deposits.at(cell).map(Deposit::seats)
+            .filter(seats -> !seats.isEmpty() && !seats.containsKey(ops.body.id())).isPresent();
+    }
+
+    /** Those not on a deposit another body is seated on; all of them once there is nothing else. */
+    private List<Cell> unseated(List<Cell> free) {
+        var open = free.stream().filter(c -> !anothers(c)).toList();
+        return open.isEmpty() ? free : open;
     }
 
     /**
@@ -169,11 +184,17 @@ final class MineTargets {
     /** Not while that claim is another's. */
     void leaveTo(Cell cell, ClaimKey holder) { holders.put(cell, holder); }
 
-    /** The blocks within {@code distance} this body may take. */
+    /**
+     * The blocks within {@code distance} this body may take. Those of a deposit another body is seated on are among
+     * them only when there is no other block anywhere it has looked.
+     */
     List<Cell> around(Cell here, int distance, long tick) {
         look(here, tick);
-        return known.keySet().stream()
+        var near = known.keySet().stream()
             .filter(c -> c.distanceSquared(here) <= (long) distance * distance && valid(c) && free(c, tick)).toList();
+        var open = near.stream().filter(c -> !anothers(c)).toList();
+        if (!open.isEmpty() || near.isEmpty()) return open;
+        return known.keySet().stream().anyMatch(c -> !anothers(c) && valid(c) && free(c, tick)) ? List.of() : near;
     }
 
     /** The live block is still one this body may take from where it stands. */
@@ -219,5 +240,6 @@ final class MineTargets {
             local ? 6 : 48, local ? 12 : 48, limit));
         truncated = found.size() >= limit;
         found.forEach(f -> known.put(f.cell(), f.block()));
+        found.forEach(f -> job.found(f.cell(), f.block()));
     }
 }

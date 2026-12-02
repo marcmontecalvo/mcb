@@ -7,6 +7,7 @@ import com.vulpine.mcb.core.crew.CrewStocks;
 import com.vulpine.mcb.core.item.GamePack;
 import com.vulpine.mcb.core.item.Recipe;
 import com.vulpine.mcb.core.item.Recipe.Station;
+import com.vulpine.mcb.core.item.SourceFacts.DepositKind;
 import com.vulpine.mcb.core.job.Job;
 import com.vulpine.mcb.core.job.JobContext;
 import com.vulpine.mcb.core.job.JobFactory;
@@ -24,6 +25,7 @@ import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -53,6 +55,10 @@ public final class GatherJob implements Job {
     final WalkTurn walks = new WalkTurn();
     /** What bodies left lying when their work was cancelled: the next to work near it follows it on. */
     final Strays strays = new Strays();
+    /** The veins and trees the job's scans found, and who is on them. */
+    final DepositBook deposits;
+    /** The ids of the deposits the job's log has been told of. */
+    private final Set<String> told = new HashSet<>();
     private final String id;
     private final Function<WorldView, ReachWorld> reach;
     private final Map<String, GatherWorker> workers = new LinkedHashMap<>();
@@ -97,6 +103,7 @@ public final class GatherJob implements Job {
         this.planner = new GatherPlanner(pack);
         this.home = request.home();
         this.wants = new Wants(planner::members);
+        this.deposits = new DepositBook(pack, context::world, wants, this::kept, () -> request.exploreCap() == 0 ? home : null);
         var recipes = new RecipeBook();
         for (var recipe : pack.recipes().all()) {
             if (GatherSources.STATIONS.contains(recipe.station())) recipes.add(recipe);
@@ -145,6 +152,46 @@ public final class GatherJob implements Job {
             ruled = own;
         }
         return rules;
+    }
+
+    /** A scan found this block: the deposit it is part of is recorded, and the job's log told of one that is new. */
+    void found(Cell cell, String block) {
+        if (deposits.at(cell).filter(d -> d.matches(block)).isPresent()) return;
+        // A block can turn out to be part of a deposit the log knows already, so it is the id that says what is new.
+        deposits.note(cell).filter(d -> told.add(d.id())).ifPresent(d -> {
+            var data = new LinkedHashMap<String, Object>();
+            data.put("deposit", d.id());
+            data.put("kind", d.kind().name().toLowerCase(Locale.ROOT));
+            data.put("item", d.item());
+            data.put("cells", d.cells().size());
+            data.put("open", d.open());
+            context.hub().emit(id, "job_deposit_found", data);
+        });
+    }
+
+    /** The body fells the tree of this log: the tree's one seat is its own, whoever had only set out for it. */
+    void takeTree(String body, Cell log) {
+        deposits.at(log).filter(d -> d.kind() == DepositKind.TREE)
+            .ifPresent(d -> List.copyOf(d.seats().keySet()).stream().filter(other -> !other.equals(body)).forEach(d::unseat));
+        takeSeat(body, log);
+    }
+
+    /**
+     * The body works this block from now on: it is seated on the deposit the block is part of, with its anchor
+     * there, and on no other. A bulk block is of no deposit, and a tree another body has takes no second seat.
+     */
+    void takeSeat(String body, Cell cell) {
+        var there = deposits.at(cell);
+        deposits.deposits().stream().filter(d -> there.orElse(null) != d).forEach(d -> d.unseat(body));
+        there.ifPresent(d -> {
+            boolean seated = d.seats().containsKey(body);
+            if (!d.seat(body, cell) || seated) return;
+            var data = new LinkedHashMap<String, Object>();
+            data.put("body", body);
+            data.put("deposit", d.id());
+            data.put("entry", cell.text());
+            context.hub().emit(id, "job_deposit_seat", data);
+        });
     }
 
     /** The stations a body has the use of. A table far off counts only when it cannot have one where it is. */

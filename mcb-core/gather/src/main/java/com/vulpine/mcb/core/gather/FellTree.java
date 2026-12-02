@@ -107,6 +107,10 @@ final class FellTree extends WorkTask {
         Status felling = fell.tick(tick);
         count(fell.ended(), tick);
         if (felling == Status.RUNNING) {
+            if (fell.op().equals("breakBlock") && logs.containsKey(fell.target())) {
+                job.takeSeat(ops.body.id(), fell.target());
+                job.deposits.breaking(fell.target(), ops.body.id());
+            }
             ops.start(tick, fell.op(), fell.target(), fell::action);
             if (!fell.op().equals(StallWatch.WALK)) ops.wait = "felling_tree";
         } else {

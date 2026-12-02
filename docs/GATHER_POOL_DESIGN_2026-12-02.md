@@ -269,9 +269,10 @@ Replaces `WantSplitter` (and its `MIN_SHARE = 32`, `WantSplitter.java:16`).
 | `FellTree` | Kept; its claim (`FellTree.java:68`) is the tree deposit's one seat. |
 | `Rejected` | Kept, per body; feeds side and coverage. |
 
-Events added (`API.md`): `deposit_found {deposit, kind, item, cells, open}`, `deposit_seat {body, deposit, entry}`,
-`deposit_done {deposit}`, `job_piece {body, want, kind, count, deposit}`. These make the "who joined what" question a
-log query instead of a guess.
+Events added (`API.md`; every job event type starts `job_`): `job_deposit_found {deposit, kind, item, cells, open}`
+(`cells` is how many), `job_deposit_seat {body, deposit, entry}`, `job_deposit_done {deposit}`,
+`job_piece {body, want, kind, count, deposit}`. These make the "who joined what" question a log query instead of a
+guess.
 
 ## 8. Tests
 
@@ -319,7 +320,7 @@ as one seat, leafless log columns as a vein.
 - `GatherScenariosTest`:
   - `grove` (G3 logs): logs ≥ 300 and ≤ 300 + bodies × the largest tree; each tree felled by one body (kept).
   - `veins` (G3 ore): RAW_IRON ≥ 96, every started vein mined out, 2 bodies at least 1.7× faster than 1, and a
-    `deposit_seat` of a second body on an already seated vein.
+    `job_deposit_seat` of a second body on an already seated vein.
   - `quarry` (G3 stone): unchanged, stops at 360.
   - `g5`: 6 furnaces / 3 bodies now splits 2/2/2, so `help_coming` is no longer expected; the help assertion moves to a
     new `g5HelpForOneFurnace` (1 furnace, 3 bodies, chest).
@@ -337,7 +338,8 @@ the same want.
 2. **`Deposit` and `DepositBook`.** Flood fill, open/merge, lazy refresh, trees via `FellTree.of`, coverage, sides,
    joiner entry. Unit tests only.
 3. **Book in the targets.** `MineTargets.scan` notes deposits; `FIND` candidates skip seated deposits; picking a vein
-   cell seats the body; walk candidates are claimed at walk start, released on arrival; `deposit_found`/`deposit_seat`.
+   cell seats the body; walk candidates are claimed at walk start, released on arrival;
+   `job_deposit_found`/`job_deposit_seat`.
 4. **Sides.** Deposit pieces draw from their side without patch/elbow/roomy/seenNear; `MineBlocks` ends on side empty;
    re-split within a deposit; tree elbow moves to unworked-deposit choice (`TreeUnitTargetsTest`).
 5. **`WorkPool` for raw wants, stopping at the count.** Pieces, pull in `decide`, choice order, explore only when

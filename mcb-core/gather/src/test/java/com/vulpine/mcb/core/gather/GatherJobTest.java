@@ -341,7 +341,7 @@ class GatherJobTest {
             hub.tick(tick);
         }
         assertNull(state().get("stop"));
-        assertTrue(hub.claims().owner(ClaimKey.cell(TARGET), 1500).isEmpty(), "a block is claimed to be broken, not to be walked to");
+        assertEquals("bot", hub.claims().owner(ClaimKey.cell(TARGET), 1500).orElse(null), "held while it walks there");
         assertEquals("bot", hub.claims().owner(MineTargets.patchOf(TARGET), 1500).orElse(null));
         for (long tick = 1501; tick <= 4000; tick++) hub.tick(tick);
         assertEquals("stalled", state().get("stop"));
