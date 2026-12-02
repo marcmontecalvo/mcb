@@ -39,6 +39,8 @@ final class CollectDrops extends WorkTask {
     private long pickup;
     private boolean seen;
     private boolean spare;
+    /** Its watch is its own, made for it by {@link #from}; one it was given belongs to the task that gave it. */
+    private boolean owns;
 
     /** Collects all that {@code watch} follows; until {@code appear} more may come. */
     CollectDrops(GatherOps ops, DropWatch watch, Collection<String> items, WalkRules rules, long appear, Predicate<Drop> worth) {
@@ -55,9 +57,17 @@ final class CollectDrops extends WorkTask {
     static CollectDrops from(GatherOps ops, DropView drops, Collection<String> items, Cell origin, long tick, boolean mayAppear,
                              WalkRules rules) {
         // Where the body keeps what sank, this watch reads the same water and hands it on.
-        var watch = ops.sunk == null ? new DropWatch(drops, items) : ops.sunk.sharing(drops, items);
+        var watch = ops.sunk == null ? new DropWatch(drops, items, null, null, ops.strays) : ops.sunk.sharing(drops, items, ops.strays);
         watch.at(origin, tick);
-        return new CollectDrops(ops, watch, items, rules, tick + (mayAppear ? DropWatch.APPEAR_TICKS : 0), drop -> true);
+        var collect = new CollectDrops(ops, watch, items, rules, tick + (mayAppear ? DropWatch.APPEAR_TICKS : 0), drop -> true);
+        collect.owns = true;
+        return collect;
+    }
+
+    /** What it follows and has not brought in is the job's when it is cancelled: whoever works near it next follows it on. */
+    @Override public void cancel() {
+        if (owns) watch.leaveStrays();
+        super.cancel();
     }
 
     /**

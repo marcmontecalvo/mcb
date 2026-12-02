@@ -32,6 +32,22 @@ class HuntTest {
         assertEquals(2, bot.count(BEEF));
     }
 
+    /** A kill's meat lying when its hunter leaves is the job's: the next body to hunt near it brings it in too. */
+    @Test
+    void theMeatOfAKillLeftLyingByAHunterThatLeftIsCollectedByTheNextHunter() {
+        rig.cow("a", 4, 0).start(Map.of("want", Map.of(BEEF, 4), "explore_cap", 0));
+        rig.until(() -> !rig.drops.isEmpty());
+        rig.tick();
+        rig.tick();
+        assertEquals(1, rig.drops.size(), "the kill's meat lies where it fell");
+        var other = rig.body("other", 0, 3);
+        rig.cow("b", 2, 3);
+        rig.hub.join("g", other);
+        rig.hub.leave("g", "bot");
+        assertEquals("done", rig.run(3000).stop(), other.log.toString());
+        assertEquals(4, other.count(BEEF), other.log.toString());        assertEquals(List.of(), rig.drops);
+    }
+
     @Test
     void animalsThatCannotBeCaughtEndMissing() {
         bot.escapes.add("a");

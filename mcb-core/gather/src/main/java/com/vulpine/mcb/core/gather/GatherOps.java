@@ -47,6 +47,8 @@ final class GatherOps {
     String stalled;
     /** What sank out of reach of this body's work, kept for when it floats up; null where nobody keeps it. */
     DropWatch sunk;
+    /** Where the job keeps what a cancelled task of this body left lying; null where there is none. */
+    Strays strays;
 
     GatherOps(Body body, StepBoard board) {
         this.body = body;

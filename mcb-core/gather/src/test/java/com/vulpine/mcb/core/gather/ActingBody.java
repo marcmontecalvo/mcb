@@ -301,7 +301,7 @@ final class ActingBody implements Body {
             rig.living.remove(target);
             x += chase;
             double at = target.x() + chase;
-            rig.drops.add(new Drop("beef" + nextDrop++, GatherRig.BEEF, 2, at + 2, target.y(), target.z()));
+            rig.drops.add(new Drop("beef-" + id + nextDrop++, GatherRig.BEEF, 2, at + 2, target.y(), target.z()));
             running.done("", new FightReport(1, true, new FightReport.At(at, target.y(), target.z())));
         }));
     }
