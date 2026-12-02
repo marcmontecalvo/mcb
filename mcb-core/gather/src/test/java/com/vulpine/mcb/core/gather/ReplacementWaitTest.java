@@ -127,8 +127,9 @@ class ReplacementWaitTest {
     }
 
     /**
-     * The lesser pickaxe wears out under the share, sooner than planned: the task ends there and does not go on
-     * with the worn one, since another can be made.
+     * The lesser pickaxe wears out under the share, sooner than planned: the worn one does not take over, since another
+     * can be made, and keeps its use until the replacement is crafted. After that it may spend it (the owner's rule spares
+     * it only until then), and the held cobble the job was asked for do not stand in for the replacement's.
      */
     @Test
     void aLesserPickaxeThatBreaksUnderTheShareIsNotSucceededByTheWornOne() {
@@ -138,9 +139,13 @@ class ReplacementWaitTest {
         only(wilds, Map.of(COBBLE, 20));
         wilds.until(() -> wilds.held(COBBLE) > 0, 30_000);
         wear(body, WOODEN_PICK, 58, 1);
+        wilds.until(() -> body.inventory().uses(STONE_PICK).stream().anyMatch(uses -> uses > 1), 30_000);
+        assertTrue(body.inventory().uses(STONE_PICK).contains(1),
+            "the worn pickaxe was used before its replacement was crafted: " + wilds.report());
         wilds.run(30_000).print("lesser pickaxe breaks").done();
         assertTrue(wilds.held(COBBLE) >= 20, wilds::report);
-        assertTrue(body.inventory().uses(STONE_PICK).contains(1), "the worn pickaxe was spared: " + wilds.report());
+        assertTrue(body.inventory().uses(STONE_PICK).stream().anyMatch(uses -> uses > 1),
+            "the replacement was not made: " + wilds.report());
     }
 
     /** The cobble the body has got out of the ground: what it holds and what still lies there. */
