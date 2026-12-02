@@ -3,6 +3,8 @@ package com.vulpine.mcb.core.build;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.body.ScriptedBody;
@@ -354,6 +356,48 @@ class BuildJobTest {
         assertEquals(job.walkRules(), walks.get(0));
         assertTrue(walks.get(0).protectedCells().contains(kept));
         assertTrue(walks.get(0).reserved().getOrDefault(PLANKS, 0) >= 1, walks.toString());
+    }
+
+    @Test
+    void theJobHandsOutOneRulesObjectWhileNothingItDependsOnChanges() {
+        ScriptedBody a = body("a", new Cell(12, 65, 12), PLANKS, 4);
+        BuildJob job = start(row(3), a);
+        step();
+        WalkRules first = job.walkRules();
+        assertSame(first, job.walkRules());
+        step();
+        assertSame(first, job.walkRules(), "a tick with no edit and no new chest leaves the rules as they were");
+        assertSame(first, walksOf(a).get(0), "the walk was made under the very object the job hands out");
+    }
+
+    @Test
+    void aChestLearntMakesNewRulesThatProtectIt() {
+        ScriptedBody a = body("a", new Cell(12, 65, 12), PLANKS, 4);
+        BuildJob job = start(row(3), a);
+        step();
+        WalkRules before = job.walkRules();
+        Cell chest = new Cell(12, 65, 14);
+        world.set(chest, "minecraft:chest[facing=north,type=single,waterlogged=false]");
+        rig.ledger.addContainer(chest);
+        WalkRules after = job.walkRules();
+        assertNotSame(before, after);
+        assertTrue(after.protectedCells().contains(chest));
+        assertFalse(before.protectedCells().contains(chest), "the earlier rules stay as they were");
+        assertSame(after, job.walkRules());
+    }
+
+    @Test
+    void whatTheJobHasPlacedMakesNewRulesThatReserveLess() {
+        ScriptedBody a = body("a", new Cell(1, 65, 2), PLANKS, 4);
+        BuildJob job = start(row(3), a);
+        step();
+        WalkRules before = job.walkRules();
+        assertTrue(before.reserved().getOrDefault(PLANKS, 0) >= 1, before.toString());
+        run(job, 100, a);
+        WalkRules after = job.walkRules();
+        assertNotSame(before, after);
+        assertTrue(after.reserved().isEmpty(), after.toString());
+        assertSame(after, job.walkRules());
     }
 
     @Test
