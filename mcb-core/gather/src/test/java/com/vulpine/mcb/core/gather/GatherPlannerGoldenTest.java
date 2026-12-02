@@ -54,24 +54,16 @@ class GatherPlannerGoldenTest {
         var options = new GatherPlanner.Options(stations, java.util.Set.copyOf(strings(row.get("known"))),
             prefer, row.get("food").isJsonNull() ? 0 : row.get("food").getAsInt(), row.get("starter").getAsBoolean(), kit);
         var actual = PLANNER.plan(counts(row.get("targets")), new Inventory(counts, 36, wear), options);
-        var gson = new GsonBuilder().serializeNulls().setFieldNamingPolicy(
-            com.google.gson.FieldNamingPolicy.LOWER_CASE_WITH_UNDERSCORES).create();
-        assertEquals(row.get("tasks"), gson.toJsonTree(actual.steps().stream().map(step -> {
-            JsonObject json = gson.toJsonTree(step).getAsJsonObject();
-            json.addProperty("type", step.getClass().getSimpleName());
-            return json;
-        }).toList()), name);
-        assertEquals(row.get("missing"), gson.toJsonTree(actual.missing().stream().map(missing -> {
-            JsonObject json = gson.toJsonTree(missing).getAsJsonObject();
-            json.addProperty("type", "Missing");
-            return json;
-        }).toList()), name);
+        // the same serialization the gather_plan op answers with
+        var json = new GsonBuilder().serializeNulls().create().toJsonTree(PlanQuery.json(actual)).getAsJsonObject();
+        assertEquals(row.get("tasks"), json.get("tasks"), name);
+        assertEquals(row.get("missing"), json.get("missing"), name);
         double cost = row.get("cost").getAsDouble();
         assertEquals(cost, actual.cost(), Math.max(1e-9, cost * 1e-6), name);
         assertEquals(counts(row.get("surplus")), actual.surplus(), name);
     }
 
-    private static Map<String, Integer> counts(JsonElement json) {
+    static Map<String, Integer> counts(JsonElement json) {
         Map<String, Integer> counts = new LinkedHashMap<>();
         for (var raw : json.getAsJsonArray()) {
             var pair = raw.getAsJsonArray();

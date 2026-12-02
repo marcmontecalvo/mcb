@@ -399,7 +399,8 @@ a job starts plans in the same tick, and the motor order the navigator gives tak
 tick too.
 
 **A body in a job** refuses every direct op except `heartbeat`, `cancel_route`, `release`, `despawn`,
-`trace`, `dump_knowledge` and `region_dump`, plus `/controls`. The refusal is `body_in_job:<job id>`.
+`trace`, `dump_knowledge`, `region_dump` and `gather_plan`, plus `/controls`. The refusal is
+`body_in_job:<job id>`.
 `job_cancel` and `job_stop` always work. The idle watchdog does not run while the body is in a job. A body that is
 despawned, retired or dies leaves its job at the start of the next tick (`job_body_gone`, then `job_left`).
 
@@ -515,6 +516,16 @@ cells per part. Cells in unloaded chunks are skipped and counted in `unloaded`. 
 chests, barrels and shulker boxes inside the box or listed in `containers` (up to 256). The box holds at most
 131072 cells. Failures: `bad_request`, `too_large`, `unknown_dimension`.
 
+### `gather_plan`
+`{want:{item|"#tag":count}, inventory?:{item:count}}`. What the gather planner would do to hold `want`
+starting from `inventory` (default empty). Read-only: it looks at no world, container or body, needs no job
+and is allowed while a body is in one. `gather_plan_done` `{request_sequence, tasks:[{type, ...}],
+missing:[{type:"Missing", item, reason}], cost, surplus:[[item,count]]}`, the shape of the planner golden
+(`mcb-core/golden/gather/plan.json`): `type` is the step's name (`Gather`, `Hunt`, `Shear`, `Craft`,
+`Smelt`, `Transform`, `PlaceStation`, `Equip`), the other keys are its snake_case fields, and a null field is
+left out on the wire. No known stations, blocks or kit are assumed. Failures: `gather_plan_failed`
+`{request_sequence, reason:"bad_request", detail}`. Python: `mclab.jobs_client.gather_plan`.
+
 ### World change feed (no op)
 A mixin on `LevelChunk.setBlockState` records every real state change on the server thread.
 `WorldWatch.flush()` delivers the changes in order, at the start of the next tick, to the subscriptions
@@ -571,8 +582,8 @@ Nav's own events (`walk_finished`, `plan_accepted`, `plan_finished`, `partial_ro
 to the same body's event log.
 
 **One driver per body.** While a goto walk runs, the body refuses every op except `goto` (which replaces
-it), `heartbeat`, `cancel_route`, `release`, `despawn`, `trace`, `dump_knowledge` and `region_dump`,
-with `body_in_goto`; `/controls` is refused the same way. The reverse is `body_busy` above. A body in a
+it), `heartbeat`, `cancel_route`, `release`, `despawn`, `trace`, `dump_knowledge`, `region_dump` and
+`gather_plan`, with `body_in_goto`; `/controls` is refused the same way. The reverse is `body_busy` above. A body in a
 job refuses `goto` with `body_in_job:<job id>`. `cancel_route` (and `release`, and a companion's `/mcb stop`) ends the walk.
 The idle watchdog does not run while a goto walk runs.
 

@@ -16,15 +16,21 @@ record GatherRequest(Map<String, Integer> wants, Cell home, int exploreCap, int 
     /** As many as the largest template a build takes. */
     private static final int MAX_PROTECTED = 32_768;
 
-    static GatherRequest read(Map<String, Object> payload) {
+    /** {@code want}: item or {@code #tag} to a count of at least one, namespaced; never empty. */
+    static Map<String, Integer> wants(Object raw) {
         var wants = new LinkedHashMap<String, Integer>();
-        JobPayload.object(payload.get("want"), "want").forEach((item, count) -> {
+        JobPayload.object(raw, "want").forEach((item, count) -> {
             if (item.isBlank() || item.equals("#")) throw JobPayload.bad("want");
             String id = item.startsWith("#") ? "#" + ItemIds.namespaced(item.substring(1)) : ItemIds.namespaced(item);
             int n = JobPayload.whole(count, "want." + item, 1, Integer.MAX_VALUE);
             if (wants.putIfAbsent(id, n) != null) throw JobPayload.bad("duplicate want " + item);
         });
         if (wants.isEmpty()) throw JobPayload.bad("want");
+        return wants;
+    }
+
+    static GatherRequest read(Map<String, Object> payload) {
+        var wants = wants(payload.get("want"));
         Cell home = payload.get("home") == null ? null : JobPayload.cell(payload.get("home"), "home");
         var delivery = payload.get("deliver") == null ? Map.<String, Object>of()
             : JobPayload.object(payload.get("deliver"), "deliver");
