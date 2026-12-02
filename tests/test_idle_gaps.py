@@ -809,6 +809,134 @@ def test_a_joined_body_that_stands_still_is_still_a_violation(tmp_path):
     assert wins[0]["unjustified_s"] > 9
 
 
+def _team_run(tmp_path, *events, stop):
+    """A body whose client asked for nothing: ready, the events, then its own stop."""
+    events = [ev("body_state", 0, {"state": "ready"}), *events, ev("stopped", stop)]
+    f = tmp_path / "events.jsonl"
+    f.write_text("\n".join(map(json.dumps, events)), encoding="utf8")
+    res = ig.analyse(f, 5.0, 0.5)
+    meta = next(r for r in res if r["kind"] == "META" and r["body"][2] == "b")
+    return meta, [r for r in res if r["kind"] != "META"]
+
+
+def _job_ended(tick):
+    return ev("job_ended", tick, {"job_id": "g", "status": "DONE"})
+
+
+def _job_left(tick, body="b"):
+    return ev("job_left", tick, {"body": body, "job_id": "g"})
+
+
+def _break(tick, position=(1, 2, 3)):
+    start = ev(
+        "dig_packet",
+        tick,
+        {"action": "START_DESTROY_BLOCK", "position": list(position)},
+    )
+    return [start, ev("block_broken", tick + 20, {"position": list(position)})]
+
+
+def test_a_joined_body_that_works_is_conclusive_with_no_violation(tmp_path):
+    # bot-2 of oak_log_two: joined at the job's start, moves, then stands between breaks
+    work = [e for t in range(100, 240, 40) for e in _break(t)]
+    meta, wins = _team_run(
+        tmp_path,
+        _joined(20),
+        *[sample(t, t * 0.2) for t in range(20, 100)],
+        *still(100, 260, 20.0),
+        *work,
+        _job_ended(260),
+        stop=262,
+    )
+    assert meta["incomplete"] == [], meta
+    assert [w["kind"] for w in wins] == ["EXEMPT"], wins
+
+
+def test_a_joined_body_that_joins_and_then_stands_while_the_job_lives_is_flagged(
+    tmp_path,
+):
+    meta, wins = _team_run(
+        tmp_path,
+        _joined(20),
+        *[sample(t, t * 0.2) for t in range(20, 60)],
+        *still(60, 300, 8.0),
+        _job_ended(300),
+        stop=302,
+    )
+    assert [w["kind"] for w in wins] == ["VIOLATION"], wins
+    assert wins[0]["unjustified_s"] > 9, wins
+
+
+def test_a_joined_body_is_not_judged_after_its_job_ends(tmp_path):
+    # the job ended at tick 200: the body standing from 150 on stood 2.5 s of the job
+    meta, wins = _team_run(
+        tmp_path,
+        _joined(20),
+        *[sample(t, t * 0.2) for t in range(20, 150)],
+        *still(150, 600, 30.0),
+        _job_ended(200),
+        stop=602,
+    )
+    assert [w for w in wins if w["kind"] == "VIOLATION"] == [], wins
+    assert meta["tick_span"][1] <= 200, meta
+
+
+def test_a_joined_body_is_not_judged_after_it_leaves_the_job(tmp_path):
+    # the job goes on for others; this body left at tick 200, then stands to its stop
+    meta, wins = _team_run(
+        tmp_path,
+        _joined(20),
+        *[sample(t, t * 0.2) for t in range(20, 150)],
+        *still(150, 600, 30.0),
+        _job_left(200),
+        _job_ended(590),
+        stop=602,
+    )
+    assert [w for w in wins if w["kind"] == "VIOLATION"] == [], wins
+    assert meta["tick_span"][1] <= 200, meta
+
+
+def test_a_joined_body_is_not_judged_before_it_joins(tmp_path):
+    # ready long before the job reached it: standing then is no work it was given
+    meta, wins = _team_run(
+        tmp_path,
+        _joined(140),
+        *still(0, 140, 0.0),
+        *[sample(t, (t - 140) * 0.2) for t in range(140, 300)],
+        _job_ended(300),
+        stop=302,
+    )
+    assert wins == [], wins
+    assert meta["tick_span"][0] >= 140, meta
+
+
+def test_a_joined_body_whose_job_never_ends_in_the_log_is_judged_to_its_own_end(
+    tmp_path,
+):
+    meta, wins = _team_run(
+        tmp_path,
+        _joined(20),
+        *[sample(t, t * 0.2) for t in range(20, 60)],
+        *still(60, 300, 8.0),
+        stop=302,
+    )
+    assert [w["kind"] for w in wins] == ["VIOLATION"], wins
+
+
+def test_a_body_with_requests_of_its_own_is_still_judged_after_the_job_ends(tmp_path):
+    # only a body whose work is the join alone has its span cut to the job's
+    meta, wins = _team_run(
+        tmp_path,
+        ev("course_started", 0),
+        _joined(20),
+        *[sample(t, t * 0.2) for t in range(20, 150)],
+        *still(150, 600, 30.0),
+        _job_ended(200),
+        stop=602,
+    )
+    assert [w["kind"] for w in wins] == ["VIOLATION"], wins
+
+
 def test_job_started_opens_the_window_after_the_harness_setup(tmp_path):
     # The scaffold course clears and builds its area before the body moves (run
     # 20261118T013316689139Z: 3.1 s counted against leg 0 for the kit's own work)
