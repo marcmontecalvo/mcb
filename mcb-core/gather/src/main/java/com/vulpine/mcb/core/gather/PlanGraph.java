@@ -15,12 +15,14 @@ import java.util.Set;
 final class PlanGraph {
     private final CostModel model;
     private final Map<String, Integer> ceilings;
+    private final Replacements replacements;
     private final Map<String, Set<String>> upstream = new HashMap<>();
     final Map<String, Source> selected;
 
-    PlanGraph(CostModel model, Map<String, Integer> ceilings) {
+    PlanGraph(CostModel model, Map<String, Integer> ceilings, Replacements replacements) {
         this.model = model;
         this.ceilings = ceilings;
+        this.replacements = replacements;
         selected = new LinkedHashMap<>(model.held.best());
     }
 
@@ -57,6 +59,7 @@ final class PlanGraph {
             case CostModel.Mob mob -> mob.tool() == null ? List.of() : List.of(mob.tool().item());
             case CostModel.Mining mining -> model.miningTools(mining.block(), model.held.cost(),
                 useCeiling ? miningCeiling(mining.block(), item) : null).stream().filter(tool -> tool != null
+                    && !replacements.of(item).unwaited().contains(tool.item())
                     && (!model.inventory.has(tool.item(), 1) || ToolPolicy.heldUses(model.inventory, tool)
                         < model.inventory.count(tool.item()) * tool.durability())).map(Tool::item).toList();
             case CostModel.Conversion conversion -> List.of(conversion.transform().input(),

@@ -123,10 +123,12 @@ Fidelity notes: Python food table has 16 foods vs Java 28; costs compared with 1
   `JobHub.ownedByOther` with the job's dimension; `OwnedWalksTest`), so a walk may go round a plug it cannot cut.
 - A body that leaves mid-tree once the need is met leaves the rest standing.
 - Touching crowns and branches join trees (up to 5 columns): claimed as one, mined log by log above 40 logs.
-- A worn tool's replacements made from the very item it mines (a stone pickaxe, cobble) are planned before the gather
-  they come from, as in golden `cobble_300_worn`: the job mines until the tool breaks, then re-plans with the material.
-  Bootstrap counts what the body already holds and the most worn tool of a tier is used first (`108660aa`); with fewer than
-  9 cobble the re-plan still crafts wooden pickaxes (4 to 10 crafts measured for 300 cobble, not the 46 once reported).
+- Worn-tool replacements (`Replacements`, [DECISIONS.md](../DECISIONS.md) "Replacing a worn tool"): a tool that mines its
+  own replacement's material keeps mining and is replaced after it breaks (golden `cobble_300_worn`: its replacements are
+  listed before the gather they come from, cannot start, and the re-plan makes them); one that cannot supply its
+  replacement is replaced before the work that would break it. Bootstrap counts what the body already holds and the most
+  worn tool of a tier is used first (`108660aa`); with fewer than 9 cobble the re-plan still crafts wooden pickaxes (4 to
+  10 crafts measured for 300 cobble, not the 46 once reported).
 - A felled log belongs to a body by owner, not by tree.
 - Sunk drops: bodies swim only at the surface, so a sunk drop is left until it floats up. Whether a body can walk to a
   place it could stand at (a cave air pocket with room and a floor) is not known to the watch; the walk fails once and the

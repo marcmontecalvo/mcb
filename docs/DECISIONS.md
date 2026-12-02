@@ -907,6 +907,18 @@ claims in `mcb-core`); see IMPLEMENTED.md for what is and is not done.
 - **A step keeps its reserve item by item,** never as one total: a cap on a total refuses steps whose materials the
   reserve does not touch. One rule (`StepRules.spendable`) for the mod's motor and the simulator's.
 
+## Replacing a worn tool (December 2, 2026)
+
+Owner's rule, in the Java gather planner (`Replacements`; offline only).
+- **A tool that mines its own replacement's material keeps mining** and is replaced when it breaks: no replacement,
+  lesser tool or stockpile up front.
+- **A replacement that needs what the job will not produce is made before the mining that would break the tool,** so the
+  body is not left mid-job without it.
+- **Mixed jobs are judged by what the job's own mining yields before the tool runs out:** the held tool supplies the
+  replacement when the material is on hand, or its uses cover mining it and the work wants more than the replacement
+  takes of at most one item of it (what is wanted in excess is mined last of that material). Otherwise the material is
+  mined without the held tool.
+
 ## FOUND.md pass (December 2, 2026)
 
 Offline gates only; every item is listed in [migration/HANDOFF_2026-12-01.md](migration/HANDOFF_2026-12-01.md) 5.3, and the

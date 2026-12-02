@@ -73,9 +73,17 @@ Events: `job_phase {phase}`, `job_step_done {step, body, kind}`, `job_missing {i
   shared table and furnaces stay. A body far from the shared table counts as having none if it can place or make one
   where it stands. A station finds a spot over several levels; in a shaft a wall block is dug out for it (`Niche`).
 - Tool wear: the plan counts the uses a work takes against the uses held (`Inventory.uses`; a piece whose wear is not
-  known counts as new) and plans the tools it lacks, new copies only, as in the goldens. A tool that wears out under
-  a mining task ends that task at once, with what was mined brought in, and is no failure (`missing_tool` is only for
-  a body that had no tool to begin with): the next plan makes the tool again from what was mined, at a table.
+  known counts as new) and plans the tools it lacks, new copies only; for a tool also asked for (a kit spare) they come
+  on top of the copies held. A tool that wears out under a mining task ends that task at once, with what was mined
+  brought in, and is no failure (`missing_tool` is only for a body that had no tool to begin with): the next plan makes
+  the tool again from what was mined, at a table.
+- When a worn tool is replaced (`Replacements`): the replacement's material is what is mined with the tool's own kind
+  to make it. The held tool supplies it when it is on hand, or when the uses left cover mining it and the work wants more
+  than the replacement takes of at most one such item: that mining does not wait for the replacement (the other items of
+  the material first), other mining with the tool does. A tool whose work mines only the one material item is not
+  replaced up front: it mines until it breaks. Otherwise the material is mined without the held tool (with a lesser one,
+  made if need be) and the replacement is made before the work's own mining; of a material also asked for, only the
+  replacement's share comes first.
 - The walk of a miner that digs on is motion (`Action.advances`), however long it takes.
 - A body with no way to any block it sees remembers that at that place (`Rejected`) and asks again when it
   has moved 4 blocks or after 600 ticks, not each second. `help_coming`: a maker whose helper brings the rest waits, declared.
