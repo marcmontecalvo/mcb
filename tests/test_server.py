@@ -189,6 +189,9 @@ def test_start_respawns_a_console_killed_supervisor(monkeypatch, tmp_path):
     assert len(spawned) == 3
     # The state file carries the last spawn's pid so status() can date the file.
     assert json.loads((tmp_path / "supervisor.json").read_text())["pid"] == 4002
+    # The supervisor's output went to the redirected log, not the checkout's runtime/.
+    assert server.SUPERVISOR_LOG.parent == tmp_path
+    assert server.SUPERVISOR_LOG.exists()
 
 
 @pytest.mark.parametrize(

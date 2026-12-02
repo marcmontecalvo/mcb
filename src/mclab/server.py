@@ -28,6 +28,7 @@ from mclab.paths import (
 )
 
 STATE = INSTANCE.state
+SUPERVISOR_LOG = INSTANCE.supervisor_log
 
 
 def port_free(port: int) -> bool:
@@ -186,7 +187,7 @@ def _start(accept_eula: bool = False) -> dict:
             "launch_id": secrets.token_hex(16),
         },
     )
-    logfile = INSTANCE.supervisor_log
+    logfile = SUPERVISOR_LOG
     for attempt in range(4):
         with logfile.open("ab") as output:
             proc = _spawn_detached(output)

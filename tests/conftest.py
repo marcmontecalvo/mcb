@@ -33,6 +33,15 @@ def isolated_launch_records(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def isolated_supervisor_log(tmp_path, monkeypatch):
+    """Starting the supervisor in a test must never append to the checkout's
+    runtime/supervisor.log (the folder does not exist in a fresh worktree)."""
+    from mclab import server
+
+    monkeypatch.setattr(server, "SUPERVISOR_LOG", tmp_path / "supervisor.log")
+
+
+@pytest.fixture(autouse=True)
 def no_real_orphan_kills(monkeypatch):
     """A unit test that reaches server start or stop must never kill a real lab JVM."""
     from mclab import server
