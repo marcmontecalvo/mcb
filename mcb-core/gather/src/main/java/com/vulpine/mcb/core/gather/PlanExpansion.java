@@ -13,9 +13,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.BiFunction;
 
 final class PlanExpansion {
     private final CostModel model;
+    private final Replacements replacements;
     private final PlanGraph graph;
     private final Set<String> targets;
     private final Set<String> flexible;
@@ -31,23 +33,57 @@ final class PlanExpansion {
     final List<Missing> missing = new ArrayList<>();
     double cost;
 
-    PlanExpansion(CostModel model, Map<String, Integer> targets, Map<String, Set<String>> groups,
-                  Set<String> flexible, Map<String, Integer> ceilings, Map<String, Integer> make) {
+    /**
+     * Expands until the tools it plans cover the uses its work takes, and returns that expansion.
+     *
+     * @param replacing how the worn tools are replaced, from the copies to make and what is mined before any is made
+     */
+    static PlanExpansion settle(CostModel model, Map<String, Integer> targets, Map<String, Set<String>> groups,
+                                Set<String> flexible, Map<String, Integer> ceilings,
+                                BiFunction<Map<String, Integer>, Map<String, Map<String, Integer>>, Replacements> replacing) {
+        var tools = new LinkedHashMap<String, Integer>();
+        Map<String, Map<String, Integer>> work = Map.of();
+        // Re-price after adding tool crafts. A plan that consumes all its spare uses needs another pass.
+        for (int pass = 0; ; pass++) {
+            var expansion = new PlanExpansion(model, targets, groups, flexible, ceilings, tools, replacing.apply(tools, work));
+            expansion.expand();
+            // The first pass makes no tool, so what it mines is the work's own.
+            if (pass == 0) work = expansion.work();
+            var required = expansion.requiredTools();
+            if (pass == 7 || required.entrySet().stream().allMatch(e -> e.getValue() <= tools.getOrDefault(e.getKey(), 0))) {
+                return expansion;
+            }
+            required.forEach((item, count) -> tools.merge(item, count, Math::max));
+        }
+    }
+
+    private PlanExpansion(CostModel model, Map<String, Integer> targets, Map<String, Set<String>> groups,
+                          Set<String> flexible, Map<String, Integer> ceilings, Map<String, Integer> make,
+                          Replacements replacements) {
         this.model = model;
-        this.graph = new PlanGraph(model, ceilings);
+        this.replacements = replacements;
+        this.graph = new PlanGraph(model, ceilings, replacements);
         this.targets = Set.copyOf(targets.keySet());
         this.flexible = flexible;
         this.need = new LinkedHashMap<>(targets);
         this.make = make;
         this.have = new HashMap<>(model.inventory.counts());
         this.alternatives = new HashMap<>(groups);
-        make.forEach((item, count) -> need.merge(item, count, Math::max));
         // A required tool count is NEW copies: the copies held are already counted in their uses left, and
         // must not also be taken against it, whichever way the tool's cycle with its own material is cut.
-        make.keySet().stream().filter(item -> !this.targets.contains(item)).forEach(item -> have.put(item, 0));
+        // A tool also asked for (a spare of the kit) needs them on top of the copies held, which count toward
+        // what was asked but not toward the work.
+        make.forEach((item, count) -> {
+            if (this.targets.contains(item)) {
+                need.merge(item, model.inventory.count(item) + count, Math::max);
+            } else {
+                need.put(item, count);
+                have.put(item, 0);
+            }
+        });
     }
 
-    void expand() {
+    private void expand() {
         for (String item : graph.consumersFirst(need.keySet())) {
             int count = need.getOrDefault(item, 0);
             int taken = Math.min(have.getOrDefault(item, 0), count);
@@ -83,6 +119,25 @@ final class PlanExpansion {
         return original;
     }
 
+    List<GatherStep.Gather> mining() {
+        return steps.values().stream().flatMap(List::stream).filter(GatherStep.Gather.class::isInstance)
+            .map(GatherStep.Gather.class::cast).toList();
+    }
+
+    boolean smelts() {
+        return steps.values().stream().flatMap(List::stream).anyMatch(GatherStep.Smelt.class::isInstance);
+    }
+
+    /** What is mined with each kind of tool, and how many. */
+    private Map<String, Map<String, Integer>> work() {
+        var result = new HashMap<String, Map<String, Integer>>();
+        for (var step : mining()) {
+            if (step.toolKind() != null) result.computeIfAbsent(step.toolKind(), ignored -> new HashMap<>())
+                .merge(step.item(), step.itemCount(), Integer::sum);
+        }
+        return result;
+    }
+
     List<GatherStep> ordered() {
         var ordered = Scheduler.order(steps, dependencies, GatherStep::group);
         var placed = new HashSet<Recipe.Station>();
@@ -97,7 +152,7 @@ final class PlanExpansion {
         return result;
     }
 
-    Map<String, Integer> requiredTools() {
+    private Map<String, Integer> requiredTools() {
         var result = new LinkedHashMap<String, Integer>();
         uses.forEach((item, count) -> {
             int copies = copies(model.toolPolicy.tool(item), count);
@@ -122,22 +177,35 @@ final class PlanExpansion {
      * the material for it.
      */
     private void mine(String item, int n, int held, Block block, Set<String> deps) {
+        var material = replacements.of(item);
+        if (!material.barred().isEmpty()) {
+            // The share of the tools that cannot supply their replacement is another tool's; the work's own rest waits for it.
+            int share = material.asked() ? Math.clamp(material.share() - held, 0, n) : n;
+            Tool replaced = model.toolPolicy.tool(material.barred().iterator().next());
+            split(item, n, share, block, replaced, material.barred(), deps);
+            return;
+        }
         Tool proposed = graph.proposedCeiling(block);
         int bootstrap = bootstrap(item, block, proposed);
         if (bootstrap > 0) bootstrap = Math.max(0, bootstrap - held);
-        if (bootstrap < 0 || bootstrap >= n) {
-            minePart(item, n, block, deps);
+        split(item, n, bootstrap < 0 ? n : bootstrap, block, proposed, Set.of(), deps);
+    }
+
+    /** Mines {@code first} of the {@code n} with a tool not {@code barred}, and the rest with {@code later} once it is made. */
+    private void split(String item, int n, int first, Block block, Tool later, Set<String> barred, Set<String> deps) {
+        if (first >= n) {
+            minePart(item, n, block, barred, deps);
             return;
         }
-        if (bootstrap > 0) minePart(item, bootstrap, block, deps);
-        int rest = n - bootstrap;
+        if (first > 0) minePart(item, first, block, barred, deps);
+        int rest = n - first;
         int count = CostModel.units(rest, block.yield()) + block.margin();
         var restDeps = new HashSet<String>();
-        use(proposed, count, restDeps);
+        use(later, count, restDeps);
         String key = item + Scheduler.REST;
         dependencies.put(key, restDeps);
-        cost += count * CostModel.blockCost(block, proposed);
-        steps.put(key, List.of(new GatherStep.Equip(proposed.item()), miningStep(item, rest, block, count, proposed)));
+        cost += count * CostModel.blockCost(block, later);
+        steps.put(key, List.of(new GatherStep.Equip(later.item()), miningStep(item, rest, block, count, later)));
     }
 
     private int bootstrap(String item, Block block, Tool proposed) {
@@ -150,11 +218,14 @@ final class PlanExpansion {
         return -1;
     }
 
-    private void minePart(String item, int n, Block block, Set<String> deps) {
+    private void minePart(String item, int n, Block block, Set<String> barred, Set<String> deps) {
         int count = CostModel.units(n, block.yield()) + block.margin();
         Tool bestTool = null;
         double bestCost = CostModel.INF;
-        for (Tool tool : model.miningTools(block, model.held.cost(), graph.miningCeiling(block, item))) {
+        var choices = model.miningTools(block, model.held.cost(), graph.miningCeiling(block, item));
+        var allowed = choices.stream().filter(tool -> tool == null || !barred.contains(tool.item())).toList();
+        // With no other tool that gets this block, the barred one mines what it can.
+        for (Tool tool : allowed.isEmpty() ? choices : allowed) {
             double price = count * CostModel.blockCost(block, tool);
             if (tool != null) {
                 int before = uses.getOrDefault(tool.item(), 0);
@@ -177,6 +248,9 @@ final class PlanExpansion {
             steps.put(item, List.of(step));
         } else {
             use(bestTool, count, deps);
+            var material = replacements.of(item);
+            deps.removeAll(material.unwaited());
+            deps.addAll(material.after());
             steps.put(item, List.of(new GatherStep.Equip(bestTool.item()), step));
         }
     }

@@ -217,17 +217,8 @@ public final class GatherPlanner {
 
     private static Expanded expand(CostModel model, Map<String, Integer> wants, Map<String, Set<String>> groups,
                                    Set<String> flex, Map<String, Integer> ceilings) {
-        var tools = new LinkedHashMap<String, Integer>();
-        // Re-price after adding tool crafts. A plan that consumes all its spare uses needs another pass.
-        for (int pass = 0; ; pass++) {
-            var expansion = new PlanExpansion(model, wants, groups, flex, ceilings, tools);
-            expansion.expand();
-            var required = expansion.requiredTools();
-            if (required.entrySet().stream().allMatch(e -> e.getValue() <= tools.getOrDefault(e.getKey(), 0))) {
-                return new Expanded(expansion, expansion.ordered());
-            }
-            if (pass == 7) return new Expanded(expansion, expansion.ordered());
-            required.forEach((item, count) -> tools.merge(item, count, Math::max));
-        }
+        var expansion = PlanExpansion.settle(model, wants, groups, flex, ceilings,
+            (make, work) -> Replacements.decide(model, make, wants.keySet(), work));
+        return new Expanded(expansion, expansion.ordered());
     }
 }

@@ -237,6 +237,9 @@ Differs from Python:
 - Re-planning happens after each task from the live inventory and live world; no `GatherState`, no sightings archive.
 - Delivery replaces the storage pass: the worker deposits wanted items into the delivery chest (found within 24 of
   home, else placed from a held chest, else a chest is added to its wants).
+- A worn tool is replaced by the Java rule ([DECISIONS.md](../DECISIONS.md) "Replacing a worn tool"), and a tool also
+  asked for gets its new copies on top of the held ones. Python is not changed; the `golden/gather/plan.json` cases that
+  differ (`house_mid_job`, `diamond_worn`) hold the Java planner's output (`golden/generators/gather_java_plans.json`).
 
 Not done: sim scenarios G1-G10 (the simulator lacks item drops by tier, furnaces, durability, mobs and food),
 building's felling task, the `gather_plan` bridge op (Q8), switching the Python callers (section 8), live checks.

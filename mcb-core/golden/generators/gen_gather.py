@@ -8,6 +8,7 @@ replaced by one that passes the tasks through; everything else is the module as 
 
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -388,6 +389,14 @@ for i in range(20):
             groups[k + gp.REST] = "gather"
             deps[k + gp.REST] = {r.choice(keys)} - {k}
     schedules.append(schedule_case(f"seeded_{i}", groups, deps))
+
+# The cases where the Java planner deliberately differs from this one (when a worn tool's replacement is
+# planned, docs/migration/gather_port_spec.md "Differs from Python"): their outputs are the Java planner's.
+JAVA_PLANS = json.loads(
+    (Path(__file__).with_name("gather_java_plans.json")).read_text(encoding="utf-8")
+)
+assert set(JAVA_PLANS) <= {row["name"] for row in plans}, JAVA_PLANS.keys()
+plans = [row | JAVA_PLANS.get(row["name"], {}) for row in plans]
 
 c.write("gather", "plan", {"cases": plans, "schedules": schedules}, depth=2)
 

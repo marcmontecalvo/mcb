@@ -45,6 +45,8 @@ final class CostModel {
     final ToolPolicy toolPolicy;
     final GatherSources sources;
     final Map<String, List<Tool>> tools = new HashMap<>();
+    private final Map<String, Replacements.Chain> chains = new HashMap<>();
+    private final Map<String, Replacements.Chain> barredChains = new HashMap<>();
     final List<Fuel> fuels;
     final List<Fuel> expansionFuels;
     final String weapon;
@@ -195,6 +197,14 @@ final class CostModel {
         Tool extra = ceiling == null ? made : ceiling;
         if (extra != null && !choices.contains(extra)) choices.add(extra);
         return choices;
+    }
+
+    Replacements.Chain chain(Tool tool) {
+        return chains.computeIfAbsent(tool.item(), ignored -> Replacements.chain(this, tool));
+    }
+
+    Replacements.Chain chainWithout(Tool tool) {
+        return barredChains.computeIfAbsent(tool.item(), ignored -> Replacements.chainWithout(this, tool));
     }
 
     Tool ceiling(String kind, int rank) {
