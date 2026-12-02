@@ -131,10 +131,6 @@ def supply_contents(build: dict, knowledge, coal: str, gather_plan) -> dict[str,
         for t in done["tasks"]:
             if t["type"] in WORLD_STEPS:
                 wanted[t.get("item") or t["block"]] += t.get("item_count") or t["count"]
-        if coal == "ore":
-            # the planner mines coal rather than smelting held ore; the build smelts
-            # the ore it is handed, and that is what this form is here to test
-            del wanted["minecraft:coal"]  # a Counter: absent is fine
         if not wanted:
             break
         stock.update({i: n + SUPPLY_MARGIN for i, n in wanted.items()})

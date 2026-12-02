@@ -19,7 +19,11 @@ class ReplacementWaitTest {
         for (int i = 0; i < durability - left; i++) body.items().wear(tool);
     }
 
-    /** A body with an iron pickaxe of three uses, a table and logs, beside diamond ore. */
+    /**
+     * A body with an iron pickaxe of three uses, a table and logs, beside diamond ore. Once the furnace for its
+     * replacement stands, those uses are enough for the replacement's iron, so the plan may spend them on that; and
+     * walking digs with the fastest pickaxe carried. What holds is that none of them goes on a diamond.
+     */
     private static Wilds diamonds() {
         var wilds = new Wilds();
         wilds.fill(4, Wilds.GROUND, 0, 7, Wilds.GROUND, 1, DIAMOND_ORE);
@@ -38,7 +42,6 @@ class ReplacementWaitTest {
         var wilds = diamonds();
         only(wilds, Map.of(DIAMOND, 6)).run(30_000).print("replacement iron nowhere");
         assertEquals(8, wilds.left(DIAMOND_ORE), wilds::report);
-        assertEquals(1, wilds.held(IRON_PICK), "the worn pickaxe was spared: " + wilds.report());
         assertTrue(!wilds.running(), wilds::report);
         assertTrue(String.valueOf(wilds.state().get("missing")).contains("raw_iron"), wilds::report);
     }
@@ -58,7 +61,10 @@ class ReplacementWaitTest {
         wilds.fill(56, Wilds.GROUND, 0, 58, Wilds.GROUND, 1, IRON_ORE);
         only(wilds, Map.of(DIAMOND, 6));
         wilds.until(() -> wilds.left(DIAMOND_ORE) < 8, 30_000);
-        assertTrue(wilds.held(IRON_PICK) == 2, "a diamond was broken before the replacement: " + wilds.report());
+        // The three ingots are smelted and gone again: they are the pickaxe.
+        assertEquals(3, ((Number) wilds.metrics("a").get("smelted")).intValue(), wilds::report);
+        assertEquals(0, wilds.held("minecraft:iron_ingot"), "a diamond was broken before the replacement: " + wilds.report());
+        assertTrue(wilds.held(IRON_PICK) >= 1, wilds::report);
         wilds.run(30_000).print("iron found").done();
         assertTrue(wilds.held(DIAMOND) >= 6, wilds::report);
     }

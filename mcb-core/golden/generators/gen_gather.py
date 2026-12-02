@@ -291,6 +291,48 @@ plans = [
     plan_case("piston_dispenser", {"piston": 2, "dispenser": 1}),
     plan_case("lantern", {"lantern": 2}),
     plan_case("armour", {"iron_helmet": 1, "iron_chestplate": 1, "leather_boots": 1}),
+    # What is held counts first toward the wants that name it; the rest is free.
+    plan_case(
+        "held_ingots_wanted",
+        {"iron_ingot": 3, "iron_pickaxe": 1},
+        {"iron_ingot": 3},
+    ),
+    plan_case("held_ingots_partly", {"iron_ingot": 16}, {"iron_ingot": 8}),
+    plan_case(
+        "held_planks_for_group",
+        {"#minecraft:planks": 4, "chest": 1},
+        {"oak_planks": 4},
+    ),
+    plan_case("held_coal_ore", {"coal": 64}, {"coal_ore": 64}),
+    plan_case(
+        "held_copper_ore_part",
+        {"copper_ingot": 20},
+        {"deepslate_copper_ore": 5},
+        stations=["crafting_table", "furnace"],
+    ),
+    plan_case(
+        "held_iron_ore_and_blocks",
+        {"iron_ingot": 30},
+        {"iron_block": 2, "iron_ore": 12},
+        stations=["crafting_table", "furnace"],
+    ),
+    plan_case(
+        "tool_own_material",
+        {"gold_nugget": 4, "oak_planks": 4},
+        stations=["crafting_table", "furnace"],
+    ),
+    plan_case(
+        "tool_batch",
+        {"stone_pickaxe": 3},
+        {"cobblestone": 2},
+        stations=["crafting_table", "furnace"],
+    ),
+    plan_case(
+        "tools_beyond_held",
+        {"cobblestone": 130},
+        {"wooden_pickaxe": 2},
+        stations=["crafting_table", "furnace"],
+    ),
 ]
 
 # Seeded draws over everything the planner can make, from inventories of every kind.

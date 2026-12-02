@@ -42,6 +42,7 @@ final class CostModel {
     final GamePack pack;
     final Inventory inventory;
     final GatherPlanner.Options options;
+    final HeldStock stock;
     final ToolPolicy toolPolicy;
     final GatherSources sources;
     final Map<String, List<Tool>> tools = new HashMap<>();
@@ -55,9 +56,14 @@ final class CostModel {
     final Solution fresh;
 
     CostModel(GamePack pack, Inventory inventory, GatherPlanner.Options options) {
+        this(pack, inventory, options, HeldStock.FREE);
+    }
+
+    CostModel(GamePack pack, Inventory inventory, GatherPlanner.Options options, HeldStock stock) {
         this.pack = pack;
         this.inventory = inventory;
         this.options = options;
+        this.stock = stock;
         this.sources = new GatherSources(pack, options.known());
         this.toolPolicy = new ToolPolicy(pack);
         for (String item : pack.itemIds()) {
@@ -85,7 +91,7 @@ final class CostModel {
 
     private List<Fuel> expansionFuels() {
         var keep = new TreeSet<>(BOUGHT_FUEL);
-        for (Fuel fuel : fuels) if (inventory.has(fuel.item(), 1)) keep.add(fuel.item());
+        for (Fuel fuel : fuels) if (free(fuel.item()) > 0) keep.add(fuel.item());
         for (String tag : FUEL_TAGS) {
             List<String> members = pack.tag(tag);
             fuels.stream().filter(fuel -> members.contains(fuel.item()))
@@ -95,9 +101,39 @@ final class CostModel {
         return fuels.stream().filter(fuel -> keep.contains(fuel.item())).toList();
     }
 
+    /** How many of the held {@code item} no want keeps. */
+    int free(String item) {
+        return inventory.count(item) - stock.kept().getOrDefault(item, 0);
+    }
+
+    /** Whether a craft of {@code recipe} can take a whole slot, or more, from what is free. */
+    boolean takesFree(Recipe recipe) {
+        for (var input : recipe.inputs()) if (free(pick(input, held.cost())) > 0) return true;
+        return false;
+    }
+
+    /**
+     * The recipes of {@code item} that one craft's worth of free stock can start, cheapest first. Equipment is not
+     * material: a tool or armour held is never smelted down because the arithmetic says it is cheap.
+     */
+    List<Making> fromStock(String item) {
+        var found = new ArrayList<Quote>();
+        for (Recipe recipe : sources.recipes.getOrDefault(item, List.of())) {
+            boolean stocked = recipe.inputs().stream().anyMatch(input -> {
+                String chosen = pick(input, held.cost());
+                return free(chosen) >= input.count() && pack.items().durability(chosen) == 0;
+            });
+            if (!stocked) continue;
+            Quote quote = quote(recipe, held.cost());
+            if (quote != null) found.add(quote);
+        }
+        return found.stream().sorted(Comparator.comparingDouble(Quote::cost)).map(q -> (Making) q.source()).toList();
+    }
+
     private Solution solve(boolean includeHeld) {
         Map<String, Double> cost = new HashMap<>();
-        if (includeHeld) inventory.counts().keySet().forEach(item -> cost.put(item, HELD));
+        if (includeHeld) inventory.counts().keySet().stream().filter(item -> free(item) > 0)
+            .forEach(item -> cost.put(item, HELD));
         // Relax only improving prices. Recompute the winning acquisition even for held items,
         // since their stack can cover only part of the demand.
         boolean changed;
@@ -153,32 +189,44 @@ final class CostModel {
             }
         }
         for (Recipe recipe : sources.recipes.getOrDefault(item, List.of())) {
-            double total = 0;
-            for (var input : recipe.inputs()) total += input.count() * price(cost, pick(input, cost));
-            Fuel fuel = null;
-            if (recipe.cookTicks() > 0) {
-                double fuelCost = INF;
-                for (Fuel option : fuels) {
-                    if (option.item().equals(item)) continue;
-                    double candidate = price(cost, option.item()) * units(8 * recipe.cookTicks(), option.ticks()) / 8;
-                    if (candidate < fuelCost) {
-                        fuel = option;
-                        fuelCost = candidate;
-                    }
-                }
-                total += fuelCost + recipe.cookTicks() * 0.25;
-            }
-            double station = hasStation(recipe.station()) ? 0 : price(cost, recipe.station().block()) + PLACE_TICKS;
-            double candidate = (total + CRAFT_TICKS) / recipe.count() + station / 16.0;
-            if (candidate < best) {
-                best = candidate;
-                source = new Making(recipe, fuel);
+            Quote quote = quote(recipe, cost);
+            if (quote != null && quote.cost() < best) {
+                best = quote.cost();
+                source = quote.source();
             }
         }
         return new Quote(best * options.prefer().getOrDefault(item, 1.0), source);
     }
 
+    /** What one of its result costs by {@code recipe}, or null when it cannot be made. */
+    private Quote quote(Recipe recipe, Map<String, Double> cost) {
+        double total = 0;
+        for (var input : recipe.inputs()) total += input.count() * price(cost, pick(input, cost));
+        Fuel fuel = null;
+        if (recipe.cookTicks() > 0) {
+            double fuelCost = INF;
+            for (Fuel option : fuels) {
+                if (option.item().equals(recipe.output())) continue;
+                double candidate = price(cost, option.item()) * units(8 * recipe.cookTicks(), option.ticks()) / 8;
+                if (candidate < fuelCost) {
+                    fuel = option;
+                    fuelCost = candidate;
+                }
+            }
+            total += fuelCost + recipe.cookTicks() * 0.25;
+        }
+        double station = hasStation(recipe.station()) ? 0 : price(cost, recipe.station().block()) + PLACE_TICKS;
+        double candidate = (total + CRAFT_TICKS) / recipe.count() + station / 16.0;
+        return Double.isFinite(candidate) ? new Quote(candidate, new Making(recipe, fuel)) : null;
+    }
+
     List<Tool> miningTools(Block block, Map<String, Double> cost, Tool ceiling) {
+        return miningTools(block, cost, ceiling, Set.of());
+    }
+
+    /** The same, making none of the {@code unmakeable} tools: those held still serve. */
+    List<Tool> miningTools(Block block, Map<String, Double> cost, Tool ceiling, Set<String> unmakeable) {
+        if (ceiling != null && unmakeable.contains(ceiling.item())) ceiling = null;
         List<Tool> choices = new ArrayList<>();
         if (!block.required() && block.rank() == 0) choices.add(null);
         Tool made = null;
@@ -186,7 +234,8 @@ final class CostModel {
         for (Tool tool : block.kind() == null ? List.<Tool>of() : tools.getOrDefault(block.kind(), List.of())) {
             if (inventory.has(tool.item(), 1) && tool.rank() >= block.rank()) {
                 choices.add(tool);
-            } else if (ceiling == null && (block.required() || block.rank() > 0 && tool.rank() == block.rank())) {
+            } else if (ceiling == null && !unmakeable.contains(tool.item())
+                && (block.required() || block.rank() > 0 && tool.rank() == block.rank())) {
                 double candidate = price(cost, tool.item());
                 if (made == null || candidate < cheapest) {
                     cheapest = candidate;

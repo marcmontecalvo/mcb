@@ -8,9 +8,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.stream.Stream;
 
 final class Scheduler {
+    /** An item's rest that waits for the tool made after its first part. */
     static final String REST = "#rest";
+    /** What is made of the item out of held stock, where the rest of it is got another way. */
+    static final String STOCK = "#stock";
     private static final Map<String, Integer> RANK = Map.of("gather", 0, "inventory", 1, "crafting_table", 2, "furnace", 3);
 
     private Scheduler() {}
@@ -49,9 +53,20 @@ final class Scheduler {
     private static boolean waiting(String key, String dep, Map<String, ?> tasks, Set<String> done,
                                    Map<String, Set<String>> deps, Map<String, Set<String>> transitive) {
         if (tasks.containsKey(dep) && !done.contains(dep)) return true;
-        String rest = dep + REST;
-        return tasks.containsKey(rest) && !done.contains(rest)
-            && !transitive.computeIfAbsent(rest, r -> needs(r, deps)).contains(key);
+        // The item's other parts, unless the part itself comes after this step.
+        return keys(dep).skip(1).anyMatch(part -> tasks.containsKey(part) && !done.contains(part)
+            && !transitive.computeIfAbsent(part, p -> needs(p, deps)).contains(key));
+    }
+
+    /** The keys an item's steps may be planned under, the item itself first. */
+    static Stream<String> keys(String item) {
+        return Stream.of(item, item + REST, item + STOCK);
+    }
+
+    /** The item whose steps are planned under {@code key}. */
+    static String item(String key) {
+        int part = key.indexOf('#');
+        return part < 0 ? key : key.substring(0, part);
     }
 
     /** Everything that comes before {@code key}, directly or through others. */
