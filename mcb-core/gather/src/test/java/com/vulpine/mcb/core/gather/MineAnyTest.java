@@ -151,6 +151,8 @@ class MineAnyTest {
         start(1);
         rig.tick();
         assertEquals(Set.of(new Cell(7, 64, 0)), walk().targets());
+        // The walk's hold on it lapses, and another takes it.
+        rig.hub.claims().release(ClaimKey.cell(new Cell(7, 64, 0)), "bot");
         rig.hold(ClaimKey.cell(new Cell(7, 64, 0)), 100);
         at(4.5, 0.5);
         body.last().done("");
@@ -166,7 +168,7 @@ class MineAnyTest {
         var other = new ScriptedBody("other").pose(new Pose(1.5, 64, 0.5, 0, 0, true));
         start(64, other);
         rig.run(2);
-        var taken = rig.hub.claims().keysOf("bot", rig.now);
+        var taken = rig.hub.claims().keysOf("bot", rig.now).stream().filter(k -> k.kind().equals(ClaimKey.ZONE)).toList();
         assertEquals(1, taken.size(), taken.toString());
         assertTrue(walk(other).targets().stream().noneMatch(c -> taken.contains(MineTargets.patchOf(c))), taken + " and " + walk(other));
     }
@@ -174,7 +176,8 @@ class MineAnyTest {
     /** The search for stands is paid inside the tick: one a tick, whoever asks. */
     @Test
     void twoBodiesNeverStartTheirWalksInOneTick() {
-        rig.put(7, 64, 0, SAND).put(-9, 64, 0, SAND);
+        // More blocks than one walk takes, so there are some for the second.
+        for (int x = 7; x < 7 + MineTargets.CANDIDATES; x++) rig.put(x, 64, 0, SAND).put(-x - 1, 64, 0, SAND);
         var other = new ScriptedBody("other").pose(new Pose(0.5, 64, 2.5, 0, 0, true));
         start(64, other);
         rig.tick();

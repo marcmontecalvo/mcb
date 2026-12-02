@@ -48,7 +48,9 @@ smelted, picked, walk_ticks, act_ticks, idle_ticks, stalls, failed{reason: n}}},
 Events: `job_phase {phase}`, `job_step_done {step, body, kind}`, `job_missing {items}`,
 `job_worker_stalled {body, reason}`, `job_wait {body, reason, end, cell}` (a declared wait started or changed; `cell` for `furnace_cooking`;
 `{body, reason: "share_done"}` without `end`, once, when a body holds its share and the rest is too small to share while another is still at work),
-`job_chest_given_up {cell, reason}`.
+`job_chest_given_up {cell, reason}`, `job_deposit_found {deposit, kind: vein|tree, item, cells, open}` (once for each
+deposit a scan finds; `cells` is how many it held then), `job_deposit_seat {body, deposit, entry}` (a body sat down on
+a deposit; moving along it says nothing more).
 
 ## When a body waits, gives up or stalls
 
@@ -99,7 +101,8 @@ Events: `job_phase {phase}`, `job_step_done {step, body, kind}`, `job_missing {i
 `MineTargets` names the best 8 free blocks (by distance and yield) and the body walks to all of them at once
 (`Goal.reachToBreakAny`): the navigator picks by cost, carves stands, and goes part of the way if it must. At the end,
 and before any walk, `reach.Spots.served` says which blocks can be broken from where the body stands; that is the
-function the navigator fills its outcome's targets with. The nearest one is claimed and broken. A walk that ends
+function the navigator fills its outcome's targets with. The body claims every block of a walk as it sets out, keeps
+on arrival those it can break from where it stands, and lets the rest go. The nearest one is broken. A walk that ends
 `unreachable` or `no_spot` passes over all 8 for this step; any other end says nothing about them and is tried again
 after 20 ticks.
 
@@ -118,6 +121,13 @@ Buried blocks were cheap before (0.05 for 1, 4.6 for 64). One such search a tick
 
 Bodies of one job work out of each other's reach, also of where the others are going. What is in reach is broken before
 anything is collected.
+
+## Deposits
+
+The job keeps one book (`DepositBook`) of the veins and trees its scans find. A body sits on the deposit of the best
+block it chooses, of the block it breaks or of the tree it fells, on one at a time; it gets up when it turns to other
+work, finishes its share, leaves, or the job ends. A tree has one seat, and whoever fells it takes it. The blocks of a
+deposit another body sits on are left alone while there is any other block to take; with nothing else a vein is shared.
 
 ## Drops
 
@@ -168,7 +178,8 @@ judged, nothing is counted as collected. Where finishing is the clean point, the
 
 ## Claims
 
-`cell(block)` for the block being broken, `zone("patch:<cell>")` soft claim on the 6-cell patch of the
+`cell(block)` for the block being broken and for every block of a walk (on arrival, those broken from the stand; a walk
+that fails or is given up keeps none, nor does a feller but its tree's), `zone("patch:<cell>")` soft claim on the 6-cell patch of the
 best candidate so bodies spread, `tree(<base>)` plus `cell` on every log of a tree being felled (the build unit takes
 the same `tree` claim), `zone("mob:<uuid>")` one hunter per animal,
 `zone("furnace:<cell>")` from loading until the batch is out, held in the job's name (bodies come and go);

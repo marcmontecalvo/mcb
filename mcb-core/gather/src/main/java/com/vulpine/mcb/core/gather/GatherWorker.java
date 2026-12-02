@@ -510,6 +510,7 @@ final class GatherWorker {
 
     private void settle() {
         settled = true;
+        job.deposits.unseat(body().id());
         if (!lost.isEmpty()) job.help.left(body().id());
         ops.wait = lost.isEmpty() ? "done" : lost.values().iterator().next();
     }
@@ -520,6 +521,7 @@ final class GatherWorker {
         ops.sunk.leaveAll(job.strays);
         ops.cancel();
         ops.board.releaseAll();
+        job.deposits.unseat(body().id());
     }
 
     Map<String, Integer> surplus() { return plan == null ? Map.of() : plan.surplus(); }

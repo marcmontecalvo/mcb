@@ -8,6 +8,7 @@ import com.vulpine.mcb.core.reach.Spots;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.Drop;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
@@ -41,6 +42,8 @@ final class MineBlocks extends WorkTask {
     private long appear;
     private int gain;
     private Cell target;
+    /** The blocks a walk claimed that are still this body's: all of them under way, then those in reach of the stand. */
+    private List<Cell> walked = List.of();
     /** Where this body works, or most likely will: others go elsewhere if they can. */
     private ClaimKey patch;
     private Cell aim;
@@ -71,6 +74,7 @@ final class MineBlocks extends WorkTask {
             if (result == null || settled(tick, result)) return;
         }
         if (last || outOfTool || gain + unseen >= targetCount || broken >= step.count()) {
+            letGo(c -> false);
             if (!collecting(tick, held() < targetCount)) done();
         } else if (!StepRules.room(step.outputs(), ops.body.inventory(), tools.items())) fail("inventory_full");
         else choose(tick);
@@ -86,6 +90,7 @@ final class MineBlocks extends WorkTask {
         last = true;
         if (phase != Phase.WALK) return;
         ops.cancel();
+        letGo(c -> false);
         phase = Phase.CHOOSE;
         aim = null;
     }
@@ -102,7 +107,11 @@ final class MineBlocks extends WorkTask {
         Phase ended = phase;
         phase = Phase.CHOOSE;
         if (ended == Phase.WALK) {
-            if (result.ok()) return false;
+            if (result.ok()) {
+                keepServed();
+                return false;
+            }
+            letGo(c -> false);
             // Any other end is the walk's own trouble and says nothing about the blocks: ask again later.
             if (!NO_WAY.contains(result.reason())) failUnlessHindered(result.reason());
             else targets.rejectChosen();
@@ -193,8 +202,32 @@ final class MineBlocks extends WorkTask {
         }
         var chosen = targets.chosen();
         goingTo(chosen.getFirst(), tick);
+        claim(chosen, tick);
         phase = Phase.WALK;
         ops.walk(tick, Goal.reachToBreakAny(Set.copyOf(chosen)), chosen.getFirst(), rules);
+    }
+
+    /**
+     * Every block the walk may end at is this body's from the start, so that nobody else sets out for one: those it
+     * had before and does not walk to are given up.
+     */
+    private void claim(List<Cell> cells, long tick) {
+        letGo(cells::contains);
+        walked = cells.stream().filter(c -> ops.board.take(ClaimKey.cell(c), tick)).toList();
+    }
+
+    /** A walk's end: of its blocks the body keeps those it will break from where it stands. */
+    private void keepServed() {
+        Pose pose = ops.body.pose();
+        Set<Cell> served = pose.onGround() && !walked.isEmpty()
+            ? new Spots(job.reach()).served(pose, Goal.reachToBreakAny(Set.copyOf(walked))) : Set.of();
+        letGo(served::contains);
+    }
+
+    /** Gives up the walk's blocks that are not to be kept. */
+    private void letGo(Predicate<Cell> keep) {
+        walked.stream().filter(keep.negate()).forEach(c -> ops.board.release(ClaimKey.cell(c)));
+        walked = walked.stream().filter(keep).toList();
     }
 
     private void work(long tick, Cell cell) {
@@ -210,6 +243,9 @@ final class MineBlocks extends WorkTask {
             choose(tick);
             return;
         }
+        // A feller's other blocks would be taken for logs that come down with its tree, so it holds none.
+        letGo(tree.get().allLogs()::contains);
+        job.takeTree(ops.body.id(), cell);
         felling = new FellTree(ops, job, step, rules, tree.get(), watch);
         felling.tick(tick);
     }
@@ -224,6 +260,8 @@ final class MineBlocks extends WorkTask {
             toolGone();
             return;
         }
+        job.takeSeat(ops.body.id(), cell);
+        job.deposits.breaking(cell, ops.body.id());
         brokeWith = choice.tool();
         phase = Phase.BREAK;
         ops.start(tick, "break_block", cell, () -> ops.body.breakBlock(cell, choice.tool()));
