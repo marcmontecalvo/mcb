@@ -57,7 +57,13 @@ final class Deliveries {
     Choice deliver(Map<String, Integer> items, long tick) {
         Cell chest = job.chest.current(job.home(), tick);
         if (chest == null) return placeChest(items.getOrDefault(CHEST, 0), tick);
-        return trip(helps() ? Delivery.Why.BRING_HELP : Delivery.Why.DELIVER, DELIVER, chest, () -> items, tick);
+        // Sized again where it is handed over: a share divided anew on the way is what is delivered, not the old one.
+        return trip(helps() ? Delivery.Why.BRING_HELP : Delivery.Why.DELIVER, DELIVER, chest, this::due, tick);
+    }
+
+    /** What of the share's items the body holds now, as the share stands now. */
+    private Map<String, Integer> due() {
+        return job.wants.share(remaining(), ops.body.inventory().counts()).items();
     }
 
     /** Puts away what the job has no use for; where there is no chest, throws away what came in unwanted. */
