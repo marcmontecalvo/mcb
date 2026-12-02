@@ -16,7 +16,8 @@ companion are partial: see IMPLEMENTED.md and the handoffs). Do not read a spec 
 |---|---|
 | `ARCHITECTURE.md` | Binding spec: units, dependencies, ports, test rules |
 | `nav_port_spec.md` | Plan for the navigator port (now built in `mcb-core/nav`; the spec is the design record) |
-| `HANDOFF_2026-12-01.md` | **Start here.** What is done, pending and parked, and the next actions (replaces `HANDOFF_2026-11-30.md`) |
+| `HANDOFF_2026-12-02.md` | **Start here.** Status after December 2: what is done, owed live, waiting on the owner, and next |
+| `HANDOFF_2026-12-01.md` | Back burner, open questions, the December 2 findings pass, working rules and traps (replaces `HANDOFF_2026-11-30.md`) |
 | `gather_port_spec.md` | Plan for the gather unit (first part in progress on `t3/gather-java-unit`) |
 | `companion_port_spec.md` | Plan for companion jobs (goto, follow, gather, build) in Java. goto and follow are done offline; gather and build wait for live qualification: `handoff_companion.md` |
 | `combat_world_port_spec.md` | Plan for combat deciders and named places in Java (not started) |

@@ -70,8 +70,10 @@ Scaffold routes are on main (live: 14 of 16, [IMPLEMENTED.md](IMPLEMENTED.md)).
 Also on main since Dec 1 evening, offline gates only: the build unit's finishes, step 7 (companion goto, follow, gather and
 build as Java jobs) and crew memory part 1; their live checks are owed. The December 2 FOUND.md pass (hindered walks,
 trees as one unit, drop range, strays, withheld shortfall, simulator inventory) is offline only too: handoff 5.3, with
-the owner's questions in 5.2. Where everything stands and what comes next:
-[migration/HANDOFF_2026-12-01.md](migration/HANDOFF_2026-12-01.md).
+the owner's questions in 5.2. Also Dec 2, offline only: worn-tool replacement, gather callers on the mod (`gather_plan`),
+gather pool steps 1-4 (shared deposits, sides), the shut-in build bot's break-out, and the planner's held items; one live
+qualification round is owed for all of it. Where everything stands and what comes next:
+[migration/HANDOFF_2026-12-02.md](migration/HANDOFF_2026-12-02.md).
 
 1. Finish the live requalification (site passed on the merged mod, `8c62ae1`): repeat
    structure and details twice more each so the comparison with the baseline (3 runs each:
