@@ -76,7 +76,8 @@ final class MineTargets {
             if (!free.isEmpty()) {
                 var apart = free.stream().filter(c -> !ops.board.busy(patchOf(c), tick)).toList();
                 var roomy = roomy(apart, here);
-                chosen = best(!roomy.isEmpty() ? roomy : !apart.isEmpty() ? apart : free);                return Answer.FOUND;
+                chosen = best(!roomy.isEmpty() ? roomy : !apart.isEmpty() ? apart : free);
+                return Answer.FOUND;
             }
             if (scanned == tick) {
                 if (truncated) {
