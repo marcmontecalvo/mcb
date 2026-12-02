@@ -41,6 +41,8 @@ final class ActingBody implements Body {
     private final Map<String, Integer> items = new LinkedHashMap<>();
     /** Every request, as {@code op target}. */
     final List<String> log = new ArrayList<>();
+    /** The tool each break was asked with, in order; null where the body was left to pick. */
+    final List<String> brokeWith = new ArrayList<>();
     final Set<Cell> unreachable = new HashSet<>();
     /** The first walk to this cell ends with this reason (another body in the way, ...); the next one goes through. */
     final Map<Cell, String> hindered = new HashMap<>();
@@ -173,6 +175,7 @@ final class ActingBody implements Body {
     @Override
     public Action breakBlock(Cell c, String tool) {
         String what = "break " + c.text();
+        brokeWith.add(tool);
         // What a break reaches is the rule gather itself asks, so the two never disagree.
         if (new Spots(ReachFixtures.world(rig.world)).served(pose(), Goal.reachToBreak(c)).isEmpty()) return refuse(what, "out_of_reach");
         if (breakFails.containsKey(BlockState.name(rig.world.state(c)))) {

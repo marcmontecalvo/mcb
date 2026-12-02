@@ -148,7 +148,8 @@ final class Replacements {
         var mined = new LinkedHashMap<String, Integer>();
         int blocks = 0;
         for (GatherStep.Gather step : one.mining()) {
-            if (!tool.kind().equals(step.toolKind())) continue;
+            // Material barred to the tool is still the replacement's when the bare hand, of no kind, is what mines it.
+            if (!tool.kind().equals(step.toolKind()) && !replacing.of(step.item()).barred().contains(tool.item())) continue;
             mined.merge(step.item(), step.itemCount(), Integer::sum);
             blocks += step.count();
         }

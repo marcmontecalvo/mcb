@@ -370,6 +370,32 @@ class WrapUpTest {
         assertEquals(0, rig.placed(TABLE));
     }
 
+    /** A table is cut fastest with an axe; one the plan spares is not what takes the table up again. */
+    @Test
+    void aSparedAxeIsNotWhatTakesTheCraftingTableUpAgain() {
+        bot.give("minecraft:oak_planks", 3).give("minecraft:stick", 2).give(TABLE, 1).give("minecraft:stone_axe", 1);
+        ops.spared = java.util.Set.of("minecraft:stone_axe");
+        var task = craft(ledger());
+        long tick = tickUntilAsked(task, "craft");
+        task.wrapUp();
+        finishOff(task, tick);
+        // the axe it has just made is the other one it holds
+        assertEquals(java.util.List.of("minecraft:wooden_axe"), bot.brokeWith);
+        assertEquals(1, bot.count(TABLE));
+    }
+
+    @Test
+    void theCraftingTableIsTakenUpByHandWhileEveryAxeHeldIsSpared() {
+        bot.give("minecraft:oak_planks", 3).give("minecraft:stick", 2).give(TABLE, 1).give("minecraft:stone_axe", 1);
+        ops.spared = java.util.Set.of("minecraft:stone_axe", "minecraft:wooden_axe");
+        var task = craft(ledger());
+        long tick = tickUntilAsked(task, "craft");
+        task.wrapUp();
+        finishOff(task, tick);
+        assertEquals(java.util.List.of(com.vulpine.mcb.core.body.Body.BARE_HAND), bot.brokeWith);
+        assertEquals(1, bot.count(TABLE));
+    }
+
     @Test
     void aTransformOnItsWayStopsAndFreesItsSpot() {
         bot.give("minecraft:stone_axe", 1).give(LOG, 1);

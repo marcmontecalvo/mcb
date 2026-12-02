@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.gather;
 
+import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.body.WalkRules;
@@ -262,7 +263,8 @@ final class MineBlocks extends WorkTask {
         }
         job.takeSeat(ops.body.id(), cell);
         job.deposits.breaking(cell, ops.body.id());
-        brokeWith = choice.tool();
+        // A hand does not wear out: breaking by it, no tool of this task's is there to be gone.
+        brokeWith = Body.BARE_HAND.equals(choice.tool()) ? null : choice.tool();
         phase = Phase.BREAK;
         ops.start(tick, "break_block", cell, () -> ops.body.breakBlock(cell, choice.tool()));
     }

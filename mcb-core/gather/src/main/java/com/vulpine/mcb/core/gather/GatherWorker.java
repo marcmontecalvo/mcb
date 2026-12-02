@@ -19,7 +19,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.stream.Stream;
 
 /** One body's share of the job: what it does next, until its wants are had or cannot be. */
@@ -37,6 +39,8 @@ final class GatherWorker {
     final UsefulWork useful = new UsefulWork();
     private final Deliveries deliveries;
     private final Map<String, String> lost = new LinkedHashMap<>();
+    /** The worn tools whose replacement search has given up on: they are worn out on the work instead. */
+    private final Set<String> unreplaceable = new HashSet<>();
     private GatherPlanner.Plan plan;
     private GatherStep step;
     private Task task;
@@ -124,6 +128,7 @@ final class GatherWorker {
         deliveries.assign(share);
         lost.clear();
         search.reset();
+        unreplaceable.clear();
         chooser.reset();
         noChest = false;
         fruitless = null;
@@ -133,7 +138,7 @@ final class GatherWorker {
 
     GatherPlanner.Plan planFor(Map<String, Integer> wants, Inventory held) {
         return job.planner.plan(wants, held, new GatherPlanner.Options(job.stations(body()), Set.of(), null, 0,
-            job.request.starter(), job.request.kit()));
+            job.request.starter(), job.request.kit(), unreplaceable));
     }
 
     void tick(long tick) {
@@ -194,11 +199,19 @@ final class GatherWorker {
         var targets = job.wants.planned(open, held.counts());
         if (chestWanted) targets.merge(Deliveries.CHEST, 1, Integer::sum);
         plan = planFor(targets, held);
+        // Work off the plan's steps, a station's niche or a table taken up, spares what the steps do.
+        ops.spared = barred(plan);
         if (floated(open, tick) || feed(held, blocks, tick) || begin(tick, deliveries.fetchHelp(plan.steps(), tick), blocks)) return true;
         if (prefetch(targets, held, tick)) return true;
         if (begin(tick, chooser.choose(plan.steps(), open, tick), blocks)) return true;
         boolean full = blocks.stream().anyMatch(b -> b.why() == Why.FULL);
         return full && begin(tick, deliveries.makeRoom(open, plan.steps(), tick), blocks) || explore(blocks, tick);
+    }
+
+    private static Set<String> barred(GatherPlanner.Plan plan) {
+        var barred = new HashSet<String>();
+        plan.steps().forEach(step -> barred.addAll(step.hold().barred()));
+        return barred;
     }
 
     /**
@@ -356,7 +369,8 @@ final class GatherWorker {
 
     /**
      * Nothing of the plan can be done. Each want still short is tried on its own plan; one with no way left
-     * is lost with the reason. True when there is something to do or wait for, or nothing more to decide.
+     * is lost with the reason, unless only a replacement that cannot be had stands in its way. True when there is
+     * something to do or wait for, or nothing more to decide.
      */
     private boolean giveUp(Map<String, Integer> open, long tick) {
         var held = projected(job.furnaces.keptBy(body().id()));
@@ -367,11 +381,49 @@ final class GatherWorker {
             var own = new ArrayList<Block>();
             if (begin(tick, chooser.choose(alone.steps(), open, tick), own)) return true;
             if (explore(own, tick) || pause(List.of(), own, tick)) return true;
+            // Planned anew without that replacement, the work may start after all.
+            if (giveUpReplacements(alone, own, held)) return false;
             reasons.put(want, reason(want, alone, own));
         }
         if (reasons.isEmpty()) settle();
         lost.putAll(reasons);
         return reasons.isEmpty();
+    }
+
+    /**
+     * Gives up on each worn tool this plan holds work for whose replacement cannot be had: something it takes is
+     * missing from the plan, or search has found it nowhere, as it would have to for a want to be lost. The tool is
+     * then worn out on the work, and the job reports what was not to be had. True when any was given up on; each is
+     * only once, until the body looks from elsewhere or its share changes.
+     */
+    private boolean giveUpReplacements(GatherPlanner.Plan alone, List<Block> blocks, Inventory held) {
+        // With no room, nothing is known about what could be had.
+        if (blocks.stream().anyMatch(b -> b.why() == Why.FULL)) return false;
+        var gone = new LinkedHashMap<String, String>();
+        alone.missing().forEach(m -> gone.putIfAbsent(m.item(), m.reason()));
+        blocks.stream().filter(b -> b.why() == Why.NONE && Search.MISSING.contains(b.reason()))
+            .forEach(b -> StepRules.outputs(b.step()).forEach(item -> gone.putIfAbsent(item, b.reason())));
+        if (gone.isEmpty()) return false;
+        boolean any = false;
+        for (String tool : heldFor(alone)) {
+            var replacement = planFor(Map.of(tool, body().inventory().count(tool) + 1), held);
+            var takes = new HashSet<>(StepRules.outputs(replacement.steps()));
+            replacement.missing().forEach(m -> takes.add(m.item()));
+            var lacking = new LinkedHashMap<>(gone);
+            lacking.keySet().retainAll(takes);
+            if (lacking.isEmpty()) continue;
+            unreplaceable.add(tool);
+            job.replacementMissing(body().id(), tool, lacking);
+            any = true;
+        }
+        return any;
+    }
+
+    /** The tools some step of the plan waits for the replacement of, or may not wear until it is made. */
+    private static Set<String> heldFor(GatherPlanner.Plan plan) {
+        var tools = new TreeSet<>(barred(plan));
+        plan.steps().stream().map(step -> step.hold().awaits()).filter(Objects::nonNull).forEach(tools::add);
+        return tools;
     }
 
     private static String reason(String want, GatherPlanner.Plan alone, List<Block> blocks) {
@@ -436,7 +488,11 @@ final class GatherWorker {
         if (completed instanceof Explore explore) {
             if (stopped) search.gaveUp();
             else if (explore.deferred()) search.kept();
-            else search.moved(explore.place(), explore.arrived());
+            else {
+                search.moved(explore.place(), explore.arrived());
+                // What was missed may be in view from here, and so may what a replacement takes.
+                unreplaceable.clear();
+            }
         }
         if (completed instanceof Delivery delivery) gained = deliveries.settle(delivery, tick);
         if (completed instanceof ChestTrip trip) {
@@ -457,6 +513,11 @@ final class GatherWorker {
             if (work != null) {
                 lastFinished = work.getClass().getSimpleName();
                 job.context.hub().emit(job.id(), "job_step_done", Map.of("step", ++sequence, "body", body().id(), "kind", lastFinished));
+            }
+            // A new copy made: it is a tool like any other, and nothing is missing for it any more.
+            if (work instanceof GatherStep.Craft craft) {
+                unreplaceable.remove(craft.result());
+                job.replacementMade(body().id(), craft.result());
             }
         } else if (!stopped) {
             failed((WorkTask) completed, work, tick);

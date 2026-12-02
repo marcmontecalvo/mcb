@@ -144,7 +144,8 @@ public final class SimBody implements Body {
         }
         String block = BlockState.name(state);
         if (sim.costs().breakTicks(block, null) < 0) return refuse(SimReasons.UNBREAKABLE, block + " cannot be broken");
-        String tool = requestedTool == null ? bestTool(state) : ItemIds.namespaced(requestedTool);
+        String tool = requestedTool == null ? bestTool(state)
+            : requestedTool.equals(BARE_HAND) ? null : ItemIds.namespaced(requestedTool);
         if (tool != null && items.count(tool) < 1) return refuse(SimReasons.MISSING_ITEM, "no " + tool + " to break with");
         String why = reach(c, Goal.Purpose.BREAK, null);
         if (why != null) return refuse(why, "cannot break " + c.text() + " from " + feet().text());
@@ -431,8 +432,8 @@ public final class SimBody implements Body {
     }
 
     /**
-     * The carried tool that harvests the block, of those the one that breaks it in the fewest ticks, else bare hands.
-     * Ties go to the held item, then to item id order; a tool that is no faster than a hand still wins a tie.
+     * The carried tool that harvests the block, of those the one that breaks it in the fewest ticks; null, the bare
+     * hand, when none does better than it. Ties between tools go to the held item, then to item id order.
      */
     private String bestTool(String state) {
         String block = BlockState.name(state);
@@ -441,10 +442,10 @@ public final class SimBody implements Body {
         if (inHand != null) candidates.add(inHand);
         items.contents().keySet().stream().filter(i -> !i.equals(inHand)).forEach(candidates::add);
         candidates.removeIf(i -> SimItems.toolClass(i).equals("hand"));
-        candidates.add(null);
+        // The hand is what a tool has to beat: one no better is not picked up, held or not, as on the live body.
         String best = null;
-        int bestTicks = Integer.MAX_VALUE;
-        boolean harvests = false;
+        int bestTicks = sim.costs().breakTicks(block, null);
+        boolean harvests = sim.world().blocks().harvestable(state, null);
         for (String tool : candidates) {
             int t = sim.costs().breakTicks(block, tool);
             boolean harvest = sim.world().blocks().harvestable(state, tool);

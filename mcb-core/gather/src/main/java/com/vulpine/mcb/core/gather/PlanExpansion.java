@@ -193,7 +193,9 @@ final class PlanExpansion {
         return result;
     }
 
+    /** The new copies {@code count} uses take; none of a held tool no more of which can be had, which does what it can. */
     private int copies(Tool tool, int count) {
+        if (model.options.unreplaceable().contains(tool.item()) && model.inventory.count(tool.item()) > 0) return 0;
         return Math.max(0, Math.ceilDiv(count - ToolPolicy.heldUses(model.inventory, tool), tool.durability()));
     }
 

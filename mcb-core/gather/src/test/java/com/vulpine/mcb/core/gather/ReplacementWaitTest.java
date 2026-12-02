@@ -4,8 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.sim.SimBody;
+import java.util.List;
 import java.util.Map;
-import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 
 /** Work that waits for a worn tool's replacement does not start while the replacement cannot be made, on the simulator. */
@@ -13,17 +13,22 @@ class ReplacementWaitTest {
     private static final String COBBLE = "minecraft:cobblestone", DIAMOND = "minecraft:diamond",
         DIAMOND_ORE = "minecraft:diamond_ore", IRON_ORE = "minecraft:iron_ore",
         IRON_PICK = "minecraft:iron_pickaxe", STONE_PICK = "minecraft:stone_pickaxe",
-        WOODEN_PICK = "minecraft:wooden_pickaxe", TABLE = "minecraft:crafting_table", LOG = "minecraft:oak_log";
+        WOODEN_PICK = "minecraft:wooden_pickaxe", TABLE = "minecraft:crafting_table", LOG = "minecraft:oak_log",
+        FURNACE = "minecraft:furnace", RAW_IRON = "minecraft:raw_iron", WOODEN_AXE = "minecraft:wooden_axe",
+        REDSTONE = "minecraft:redstone", REDSTONE_ORE = "minecraft:redstone_ore";
 
     private static void wear(SimBody body, String tool, int durability, int left) {
         for (int i = 0; i < durability - left; i++) body.items().wear(tool);
     }
 
-    /** A body with an iron pickaxe of three uses, a table and logs, beside diamond ore. */
+    /**
+     * A body with an iron pickaxe of three uses beside diamond ore, with all that its replacement takes but the iron:
+     * it digs nothing underground, where the walk back would be dug with whatever tool cuts fastest.
+     */
     private static Wilds diamonds() {
         var wilds = new Wilds();
         wilds.fill(4, Wilds.GROUND, 0, 7, Wilds.GROUND, 1, DIAMOND_ORE);
-        var body = wilds.body("a", 0, 0, IRON_PICK, 1, TABLE, 1, LOG, 16);
+        var body = wilds.body("a", 0, 0, IRON_PICK, 1, STONE_PICK, 1, TABLE, 1, FURNACE, 1, LOG, 16);
         wear(body, IRON_PICK, 250, 3);
         return wilds;
     }
@@ -33,14 +38,49 @@ class ReplacementWaitTest {
         return wilds.start(Map.of("want", wants, "starter_tools", false, "spare_pickaxes", 0, "carry_logs", 0));
     }
 
+    /** What the job reports missing for {@code item}, as rows. */
+    @SuppressWarnings("unchecked")
+    private static List<Map<String, Object>> missing(Wilds wilds, String item) {
+        return ((List<Map<String, Object>>) wilds.state().get("missing")).stream()
+            .filter(row -> item.equals(row.get("item"))).toList();
+    }
+
+    /** The one row for the replacement's material, which says what it was wanted for. */
+    private static void reportsNoIronForTheReplacement(Wilds wilds) {
+        var rows = missing(wilds, RAW_IRON);
+        assertEquals(1, rows.size(), wilds::report);
+        assertEquals(IRON_PICK, rows.getFirst().get("replaces"), wilds::report);
+        assertEquals("no_source_in_view", rows.getFirst().get("reason"), wilds::report);
+    }
+
+    /** Once the iron is known to be nowhere, the worn pickaxe is not saved for a replacement that never comes. */
     @Test
-    void diamondsAreNotMinedWithAWornPickaxeWhileItsReplacementsIronIsNowhere() {
+    void theWornPickaxeSpendsItsUsesOnTheDiamondsOnceItsReplacementsIronIsNowhere() {
         var wilds = diamonds();
         only(wilds, Map.of(DIAMOND, 6)).run(30_000).print("replacement iron nowhere");
-        assertEquals(8, wilds.left(DIAMOND_ORE), wilds::report);
-        assertEquals(1, wilds.held(IRON_PICK), "the worn pickaxe was spared: " + wilds.report());
+        assertEquals(5, wilds.left(DIAMOND_ORE), wilds::report);
+        assertEquals(3, wilds.held(DIAMOND), wilds::report);
+        assertEquals(0, wilds.held(IRON_PICK), wilds::report);
         assertTrue(!wilds.running(), wilds::report);
-        assertTrue(String.valueOf(wilds.state().get("missing")).contains("raw_iron"), wilds::report);
+        assertEquals(1, missing(wilds, DIAMOND).size(), wilds::report);
+        reportsNoIronForTheReplacement(wilds);
+    }
+
+    /**
+     * A redstone ore drops four or five, so the plan takes a block more than five ores for twenty and sees to a
+     * replacement; five ores always make twenty.
+     */
+    @Test
+    void theWornPickaxesUsesFinishTheWorkWhenItsReplacementsIronIsNowhere() {
+        var wilds = new Wilds();
+        wilds.fill(4, Wilds.GROUND, 0, 7, Wilds.GROUND, 1, REDSTONE_ORE);
+        var body = wilds.body("a", 0, 0, IRON_PICK, 1, TABLE, 1, FURNACE, 1, LOG, 16);
+        wear(body, IRON_PICK, 250, 5);
+        only(wilds, Map.of(REDSTONE, 20)).run(30_000).print("worn uses finish the work").done();
+        assertTrue(wilds.held(REDSTONE) >= 20, wilds::report);
+        assertTrue(wilds.left(REDSTONE_ORE) >= 3, wilds::report);
+        assertEquals(List.of(), missing(wilds, REDSTONE), wilds::report);
+        reportsNoIronForTheReplacement(wilds);
     }
 
     @Test
@@ -48,7 +88,7 @@ class ReplacementWaitTest {
         var wilds = diamonds().tree(-6, 0, 5).tree(-6, 4, 5).tree(-10, 2, 5);
         only(wilds, Map.of(DIAMOND, 6, LOG, 24)).run(30_000).print("independent work");
         assertTrue(wilds.held(LOG) >= 24, wilds::report);
-        assertEquals(8, wilds.left(DIAMOND_ORE), wilds::report);
+        assertEquals(5, wilds.left(DIAMOND_ORE), wilds::report);
         assertTrue(!wilds.running(), wilds::report);
     }
 
@@ -70,42 +110,47 @@ class ReplacementWaitTest {
         return wilds;
     }
 
-    /** How many of those sixteen still stand; the rock under the ground is not counted. */
-    private static long standing(Wilds wilds) {
-        return IntStream.rangeClosed(3, 6).boxed()
-            .flatMap(x -> IntStream.rangeClosed(0, 3).mapToObj(z -> wilds.at(x, Wilds.GROUND, z)))
-            .filter("minecraft:stone"::equals).count();
-    }
-
     /** The share of cobble for the replacement is another pickaxe's, and there is no wood to make one. */
     @Test
-    void theReplacementsShareIsNotMinedWithTheWornPickaxeWhileTheLesserOneCannotBeMade() {
+    void theWornPickaxeMinesWhatItCanOnceThereIsNoWoodForTheLesserOne() {
         var wilds = stone();
         var body = wilds.body("a", 0, 0, STONE_PICK, 1, TABLE, 1);
         wear(body, STONE_PICK, 131, 1);
         only(wilds, Map.of(COBBLE, 20)).run(30_000).print("no wood for the lesser pickaxe");
-        assertEquals(1, wilds.held(STONE_PICK), "the worn pickaxe was spared: " + wilds.report());
-        assertEquals(16, standing(wilds), wilds::report);
+        assertEquals(0, wilds.held(STONE_PICK), wilds::report);
+        assertEquals(1, wilds.held(COBBLE), wilds::report);
         assertTrue(!wilds.running(), wilds::report);
         assertTrue(String.valueOf(wilds.state().get("missing")).contains("log"), wilds::report);
     }
 
     /**
      * The lesser pickaxe wears out under the share, sooner than planned: the task ends there and does not go on
-     * with the worn one.
+     * with the worn one, since another can be made.
      */
     @Test
     void aLesserPickaxeThatBreaksUnderTheShareIsNotSucceededByTheWornOne() {
-        var wilds = stone();
+        var wilds = stone().tree(-12, 0, 5);
         var body = wilds.body("a", 0, 0, STONE_PICK, 1, WOODEN_PICK, 1, TABLE, 1);
         wear(body, STONE_PICK, 131, 1);
         only(wilds, Map.of(COBBLE, 20));
-        wilds.until(() -> standing(wilds) < 16, 30_000);
+        wilds.until(() -> wilds.held(COBBLE) > 0, 30_000);
         wear(body, WOODEN_PICK, 58, 1);
-        wilds.run(30_000).print("lesser pickaxe breaks");
-        assertEquals(0, wilds.held(WOODEN_PICK), wilds::report);
-        assertEquals(1, wilds.held(STONE_PICK), "the worn pickaxe was spared: " + wilds.report());
-        assertEquals(14, standing(wilds), wilds::report);
-        assertTrue(!wilds.running(), wilds::report);
+        wilds.run(30_000).print("lesser pickaxe breaks").done();
+        assertTrue(wilds.held(COBBLE) >= 20, wilds::report);
+        assertTrue(body.inventory().uses(STONE_PICK).contains(1), "the worn pickaxe was spared: " + wilds.report());
+    }
+
+    /** A worn axe whose replacement takes logs it cannot supply: they are broken by hand, which wears nothing. */
+    @Test
+    void theReplacementsLogsAreBrokenByHandNotWithTheWornAxe() {
+        var wilds = new Wilds().tree(4, 0, 6).tree(4, 5, 6).tree(8, 2, 6).tree(8, 7, 6).tree(12, 0, 6).tree(12, 5, 6)
+            .tree(16, 2, 6).tree(16, 7, 6);
+        var body = wilds.body("a", 0, 0, WOODEN_AXE, 1, TABLE, 1);
+        wear(body, WOODEN_AXE, 59, 1);
+        only(wilds, Map.of(LOG, 40));
+        wilds.until(() -> wilds.held(LOG) >= 3, 30_000);
+        assertEquals(List.of(1), body.inventory().uses(WOODEN_AXE), "the worn axe was spared: " + wilds.report());
+        wilds.run(30_000).print("replacement logs by hand").done();
+        assertTrue(wilds.held(LOG) >= 40, wilds::report);
     }
 }

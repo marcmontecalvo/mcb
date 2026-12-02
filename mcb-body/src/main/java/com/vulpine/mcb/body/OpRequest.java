@@ -19,8 +19,12 @@ import java.util.TreeMap;
 final class OpRequest {
     private OpRequest() {}
 
+    /** {@link Body#BARE_HAND} names no item, so it goes as it is. */
     static JsonObject breakBlock(Cell c, String tool) {
-        return with(at(c), "tool", tool);
+        if (!Body.BARE_HAND.equals(tool)) return with(at(c), "tool", tool);
+        var request = at(c);
+        request.addProperty("tool", tool);
+        return request;
     }
 
     static JsonObject placeBlock(Cell c, String state) {

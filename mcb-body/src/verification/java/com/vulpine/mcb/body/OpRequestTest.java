@@ -22,7 +22,8 @@ public final class OpRequestTest {
     public static void main(String[] args) {
         is(OpRequest.breakBlock(AT, null), "{\"pos\":[1,64,-2]}");
         is(OpRequest.breakBlock(AT, "iron_pickaxe"), "{\"pos\":[1,64,-2],\"tool\":\"minecraft:iron_pickaxe\"}");
-        is(OpRequest.placeBlock(AT, "minecraft:oak_log[axis=x]"), "{\"pos\":[1,64,-2],\"state\":\"minecraft:oak_log[axis=x]\"}");
+        is(OpRequest.breakBlock(AT, Body.BARE_HAND), "{\"pos\":[1,64,-2],\"tool\":\"hand\"}"); // no item, no namespace
+        is(OpRequest.placeBlock(AT, "minecraft:oak_log[axis=x]"),"{\"pos\":[1,64,-2],\"state\":\"minecraft:oak_log[axis=x]\"}");
         is(OpRequest.useBlock(AT, null), "{\"pos\":[1,64,-2]}");
         is(OpRequest.useBlock(AT, "minecraft:bone_meal"), "{\"pos\":[1,64,-2],\"item\":\"minecraft:bone_meal\"}");
 

@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.gather;
 
+import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.item.GamePack;
 import com.vulpine.mcb.core.item.ItemFacts;
@@ -57,14 +58,26 @@ final class ToolPolicy {
         return breaking(block, minTier, inventory, List.of());
     }
 
-    /** The same, wearing none of the {@code barred} tools. */
+    /**
+     * The same, wearing none of the {@code barred} tools: with no other chosen while a barred one of the block's kind
+     * is carried, the bare hand, since a body left to take its best tool would take that one.
+     */
     Breaking breaking(String block, String minTier, Inventory inventory, Collection<String> barred) {
         var source = pack.sources().get(block);
         String required = source == null ? null : source.requiresTool();
         String kind = required != null ? required : pack.blocks().of(block).mineable().stream().findFirst().orElse(null);
         int tier = required == null ? Math.max(harvestRank(block), rank(minTier)) : 0;
         String tool = lowest(kind, tier, inventory, barred);
-        return new Breaking(tool, tool != null || required == null && tier <= 0);
+        boolean able = tool != null || required == null && tier <= 0;
+        if (tool == null && barred.stream().anyMatch(item -> inventory.count(item) > 0 && isKind(item, kind))) {
+            tool = Body.BARE_HAND;
+        }
+        return new Breaking(tool, able);
+    }
+
+    private boolean isKind(String item, String kind) {
+        var tool = tool(item);
+        return tool != null && tool.kind().equals(kind);
     }
 
     /**

@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.body.Action;
+import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Body.ContainerOp;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Vitals;
@@ -106,6 +107,31 @@ class BodyOpsTest {
         int ticks = T.run(sim, a, 100);
         assertEquals(sim.costs().breakTicks(DIRT, null), ticks);
         assertTrue(a.detail().contains("with hand"), a.detail());
+    }
+
+    @Test
+    void askedToDigByHandItWearsNothingThoughABetterToolIsCarried() {
+        Simulation sim = T.flat();
+        sim.world().set(c(2, 1, 0), DIRT);
+        SimBody b = sim.addBody("a", c(0, 1, 0), T.items(IRON_SHOVEL, 1));
+        Action a = b.breakBlock(c(2, 1, 0), Body.BARE_HAND);
+        int ticks = T.run(sim, a, 100);
+        assertEquals(sim.costs().breakTicks(DIRT, null), ticks);
+        assertTrue(a.detail().contains("with hand"), a.detail());
+        assertEquals(List.of(250), b.inventory().uses(IRON_SHOVEL), "the shovel is as new");
+    }
+
+    /** As the live body does: a tool no better than the hand is not picked, though it is the one held. */
+    @Test
+    void aHeldToolNoBetterThanTheHandIsNotWorn() {
+        Simulation sim = T.flat();
+        sim.world().set(c(2, 1, 0), DIRT);
+        SimBody b = sim.addBody("a", c(0, 1, 0), T.items("minecraft:iron_pickaxe", 1));
+        done(b.equip("minecraft:iron_pickaxe"));
+        Action a = b.breakBlock(c(2, 1, 0));
+        T.run(sim, a, 100);
+        assertTrue(a.detail().contains("with hand"), a.detail());
+        assertEquals(List.of(250), b.inventory().uses("minecraft:iron_pickaxe"), "the pickaxe is as new");
     }
 
     @Test

@@ -27,13 +27,23 @@ public final class GatherPlanner {
         }
     }
 
+    /**
+     * @param unreplaceable tools no more of which can be had for now: one the body holds is worn out on the work, and no
+     *     copy of it is planned while it lasts
+     */
     public record Options(Set<Station> stations, Set<String> known, Map<String, Double> prefer,
-                          int foodPoints, boolean starterTools, Kit kit) {
+                          int foodPoints, boolean starterTools, Kit kit, Set<String> unreplaceable) {
         public static final Options DEFAULT = new Options(Set.of(), Set.of(), null, 0, false, null);
+
+        public Options(Set<Station> stations, Set<String> known, Map<String, Double> prefer,
+                       int foodPoints, boolean starterTools, Kit kit) {
+            this(stations, known, prefer, foodPoints, starterTools, kit, Set.of());
+        }
 
         public Options {
             stations = Set.copyOf(stations);
             known = Set.copyOf(known);
+            unreplaceable = Set.copyOf(unreplaceable);
             prefer = prefer == null ? PREFER : Map.copyOf(prefer);
             if (prefer.values().stream().anyMatch(p -> !Double.isFinite(p) || p <= 0)) {
                 throw new IllegalArgumentException("preferences must be positive and finite");

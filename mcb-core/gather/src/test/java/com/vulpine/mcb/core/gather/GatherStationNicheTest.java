@@ -338,7 +338,7 @@ class GatherStationNicheTest {
 
     private Niche niche(String station) {
         noSpot();
-        return Niche.beside(ops, supply, rig.pack, station, new java.util.HashSet<>()).orElse(null);
+        return Niche.beside(ops, supply, rig.pack, station, new java.util.HashSet<>(), ops.spared).orElse(null);
     }
 
     @Test
@@ -348,6 +348,71 @@ class GatherStationNicheTest {
         var niche = niche(FURNACE);
         assertEquals(UP_W, niche.cell());
         assertEquals(PICKAXE, niche.tool());
+    }
+
+    // ---- worn tools the plan spares ----
+
+    @Test
+    void aSparedToolIsPassedOverForAnotherOfItsKind() {
+        shaft("minecraft:stone");
+        bot.give(PICKAXE, 1).give("minecraft:stone_pickaxe", 1);
+        ops.spared = java.util.Set.of(PICKAXE);
+        assertEquals("minecraft:stone_pickaxe", niche(FURNACE).tool());
+    }
+
+    @Test
+    void aWallTheHandCanDigIsDugByHandWhenItsOnlyToolIsSpared() {
+        shaft(DIRT);
+        bot.give("minecraft:wooden_shovel", 1);
+        ops.spared = java.util.Set.of("minecraft:wooden_shovel");
+        var niche = niche(FURNACE);
+        assertEquals(UP_W, niche.cell());
+        assertEquals(com.vulpine.mcb.core.body.Body.BARE_HAND, niche.tool());
+    }
+
+    @Test
+    void anotherWallIsChosenOverOneOnlyASparedToolOpens() {
+        shaft("minecraft:stone");
+        rig.put(0, 65, -1, DIRT);
+        bot.give(PICKAXE, 1);
+        ops.spared = java.util.Set.of(PICKAXE);
+        assertEquals(UP_N, niche(FURNACE).cell());
+    }
+
+    @Test
+    void noWallIsANicheWhenOnlyASparedToolOpensAny() {
+        shaft("minecraft:stone");
+        bot.give(PICKAXE, 1);
+        ops.spared = java.util.Set.of(PICKAXE);
+        assertNull(niche(FURNACE));
+    }
+
+    /** As a plan does with a block no other tool gets: rather than leave the body without its station. */
+    @Test
+    void aSparedToolOpensTheNicheWhenThereIsNoOtherPlaceForTheStation() {
+        shaft("minecraft:stone");
+        noSpot();
+        bot.give(PICKAXE, 1).give(FURNACE, 1);
+        ops.spared = java.util.Set.of(PICKAXE);
+        var task = station(FURNACE);
+        run(task, 1);
+        assertEquals(Task.Status.DONE, task.tick(999), task.reason());
+        assertEquals(UP_W, task.cell());
+        assertEquals(1, rig.placed(FURNACE));
+    }
+
+    @Test
+    void aSpotOnAnotherLevelIsWalkedToRatherThanASparedToolWornOnTheWall() {
+        shaft("minecraft:stone");
+        var far = new Cell(6, 70, 0);
+        supply = ledger((center, feet, taken) -> taken.contains(far) ? Optional.empty() : Optional.of(far));
+        bot.give(PICKAXE, 1).give(FURNACE, 1);
+        ops.spared = java.util.Set.of(PICKAXE);
+        var task = station(FURNACE);
+        rig.tick();
+        task.tick(1);
+        assertEquals(0, bot.asked("break"), bot.log.toString());
+        assertTrue(rig.hub.claims().keysOf("bot", rig.now).contains(ClaimKey.station(far)));
     }
 
     @Test
@@ -399,6 +464,6 @@ class GatherStationNicheTest {
         noSpot();
         bot.give(PICKAXE, 1);
         var tried = new java.util.HashSet<Cell>(java.util.Set.of(UP_W, UP_N));
-        assertEquals(UP_S, Niche.beside(ops, supply, rig.pack, FURNACE, tried).orElseThrow().cell());
+        assertEquals(UP_S, Niche.beside(ops, supply, rig.pack, FURNACE, tried, ops.spared).orElseThrow().cell());
     }
 }
