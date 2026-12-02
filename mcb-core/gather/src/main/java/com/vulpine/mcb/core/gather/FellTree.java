@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeSet;
+import java.util.function.Predicate;
 
 /**
  * Takes one tree down whole, however many logs are wanted: what stays up would hang in the air. The body holds
@@ -58,9 +59,13 @@ final class FellTree extends WorkTask {
      * for a giant, which would fill the pack for a few logs, and for a log of nobody's that stands on a kept one.
      */
     static Optional<Tree> of(GatherJob job, Cell log) {
-        WorldView world = job.context.world();
+        return of(job.context.world(), job::kept, log);
+    }
+
+    /** The same, of a world and the cells in it that are to be left. */
+    static Optional<Tree> of(WorldView world, Predicate<Cell> kept, Cell log) {
         if (!Trees.isLog(world.state(log))) return Optional.empty();
-        return Optional.ofNullable(Trees.treeAt(world, log, job::kept))
+        return Optional.ofNullable(Trees.treeAt(world, log, kept))
             .filter(t -> !Trees.isHuge(t) && Trees.grown(world, t));
     }
 

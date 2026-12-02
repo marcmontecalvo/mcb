@@ -22,6 +22,9 @@ final class Wants {
 
     private static boolean group(String want) { return want.startsWith("#"); }
 
+    /** Whether the item counts towards the want: it is the wanted item, or a member of the wanted group. */
+    boolean fills(String want, String item) { return members.apply(want).contains(item); }
+
     Share share(Map<String, Integer> wants, Map<String, Integer> counts) {
         var pool = new HashMap<>(counts);
         return share(wants, pool);
