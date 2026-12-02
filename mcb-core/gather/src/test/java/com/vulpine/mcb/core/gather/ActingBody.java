@@ -42,6 +42,8 @@ final class ActingBody implements Body {
     /** Every request, as {@code op target}. */
     final List<String> log = new ArrayList<>();
     final Set<Cell> unreachable = new HashSet<>();
+    /** The first walk to this cell ends with this reason (another body in the way, ...); the next one goes through. */
+    final Map<Cell, String> hindered = new HashMap<>();
     final Set<String> escapes = new HashSet<>();
     final Map<String, String> breakFails = new HashMap<>();
     int breakTicks = 5;
@@ -119,6 +121,10 @@ final class ActingBody implements Body {
         if (unreachable.contains(named)) {
             log.add("goTo " + named.text());
             return ActionHandle.failed("unreachable", "");
+        }
+        if (hindered.containsKey(named)) {
+            log.add("goTo " + named.text());
+            return ActionHandle.failed(hindered.remove(named), "");
         }
         Cell to = goal instanceof Goal.Reach || goal instanceof Goal.ReachAny ? named.offset(named.x() > Math.floor(x) ? -1 : 1, 0, 0) : named;
         int[] planning = {planTicks};

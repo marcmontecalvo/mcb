@@ -23,7 +23,7 @@ final class Following {
     /** The motors' refusal when the body's health no longer allows a planned drop. */
     private static final String HURT = "route_drop_hurts";
     /** An edit not made, or not made to its end: somebody owns its cells now. */
-    static final String TAKEN = "cells_taken";
+    static final String TAKEN = GoToAction.CELLS_TAKEN;
     private final Env env;
     /** The step order the motor is working on and how many blocks it had edited when last read. */
     private String stepOrder = "";
@@ -66,6 +66,7 @@ final class Following {
             case RouteFeed.Edit e -> {
                 if (taken(w, e.edit())) {
                     w.motorReason = TAKEN;
+                    w.hindered(TAKEN);
                     w.replans++;
                     w.replan();
                     return;
@@ -174,6 +175,7 @@ final class Following {
             case DONE -> {
                 routeFinished(s);
                 w.advanced(f.tick);
+                w.passed();
                 w.index = w.to;
                 w.idle();
                 next(w, f);
@@ -203,7 +205,14 @@ final class Following {
         w.replans++;
         Node[] edge = edge(w, s);
         if (edge != null && blames(reason, f, edge)) w.edges.exclude(edge[0], edge[1]);
+        if (reason.equals("route_no_progress") && edge != null && f.crowd().blocks(edge[0], edge[1])) w.hindered(GoToAction.BODY_IN_WAY);
+        else if (deadline(reason)) w.hindered(GoToAction.DEADLINE);
         w.replan();
+    }
+
+    /** A motor that ran out of its time ("route_step_deadline", "native_step_deadline", "native_gap_deadline"). */
+    private static boolean deadline(String reason) {
+        return reason.endsWith("_deadline");
     }
 
     /**
@@ -257,6 +266,7 @@ final class Following {
             w.record(s);
             w.feed.markDone(w.edit);
             w.advanced(f.tick);
+            w.passed();
             env.emit("native_step_confirmed", "step_id", s.id());
             // A pillar or a cut straight down moves the body onto the target itself; the rest walk onto it.
             if (w.edit.kind().equals("pillar") || w.edit.kind().equals("downward")) w.index = w.from + 1;
@@ -267,6 +277,7 @@ final class Following {
         }
         env.emit("native_step_failed", "step_id", s.id(), "reason", bad);
         w.motorReason = bad;
+        if (deadline(bad)) w.hindered(GoToAction.DEADLINE);
         // A deep cut refused for health (the motor re-reads it before breaking the floor) says nothing against the
         // edge: the replan under the new health takes it, or waits to heal, as for a route's drop.
         if (!bad.equals(HURT)) w.edges.exclude(w.edit.source(), w.edit.target());
@@ -294,6 +305,7 @@ final class Following {
         env.ports.motor().cancel(TAKEN);
         env.emit("native_step_failed", "step_id", s.id(), "reason", TAKEN);
         w.motorReason = TAKEN;
+        w.hindered(TAKEN);
         w.record(s);
         w.replans++;
         w.replan();
@@ -320,6 +332,7 @@ final class Following {
             "reason", s.reason());
         if (s.state() == MotorStatus.State.DONE) {
             w.advanced(f.tick);
+            w.passed();
             w.index = w.from + 1;
             w.idle();
             next(w, f);
@@ -327,6 +340,7 @@ final class Following {
         }
         // A failed jump is a bad edge, not a failed walk: the planner finds another way or says there is none.
         w.motorReason = s.reason();
+        if (deadline(s.reason())) w.hindered(GoToAction.DEADLINE);
         w.edges.exclude(w.feed.node(w.from), w.feed.node(w.from + 1));
         w.replans++;
         w.replan();

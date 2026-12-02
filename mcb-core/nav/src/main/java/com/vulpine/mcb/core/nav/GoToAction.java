@@ -18,6 +18,18 @@ public final class GoToAction implements Action {
     public static final String NO_PROGRESS = "no_progress";
     /** The body made no progress at all (no route point, edit or movement) for NavClock.STUCK_TICKS. */
     public static final String STUCK = "stuck";
+    /**
+     * A clock ended the walk (stuck or no_progress) after the walk last had to give way to another body: a body's box
+     * stood on its edge and the motor made no progress. The stand is not at fault; try again when the body has moved on.
+     */
+    public static final String BODY_IN_WAY = Action.BODY_IN_WAY;
+    /**
+     * A clock ended the walk, or no way was left, after another body or job came to own cells its plan would have
+     * edited. The stand is not at fault; try again when they are let go.
+     */
+    public static final String CELLS_TAKEN = Action.CELLS_TAKEN;
+    /** A clock ended the walk after a motor ran out of time on a route, step or gap: timing, not the stand. */
+    public static final String DEADLINE = Action.DEADLINE;
     /** cancel(), or a newer goTo replaced this one. */
     public static final String CANCELLED = "cancelled";
     /** A motor refused an order the navigator built: a navigator / motor disagreement to fix. */

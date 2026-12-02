@@ -13,6 +13,20 @@ public interface Action {
         }
     }
 
+    /**
+     * A walk's failure reasons that say nothing against its goal: it was hindered, not refused. Another body stood
+     * in the way, another job came to own cells the walk would have edited, or a motor ran out of time. The caller
+     * asks again later, the way it does for a body that is busy; it does not write the stand or chest off.
+     */
+    String BODY_IN_WAY = "body_in_way";
+    String CELLS_TAKEN = "cells_taken";
+    String DEADLINE = "deadline";
+
+    /** The reason is one of {@link #BODY_IN_WAY}, {@link #CELLS_TAKEN}, {@link #DEADLINE}. */
+    static boolean hindered(String reason) {
+        return reason.equals(BODY_IN_WAY) || reason.equals(CELLS_TAKEN) || reason.equals(DEADLINE);
+    }
+
     Status status();
 
     /** Why it failed (a short code such as {@code unreachable}); empty unless FAILED. */

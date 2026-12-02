@@ -148,6 +148,6 @@ final class Planning {
             w.again = true;
             return;
         }
-        w.fail(GoToAction.UNREACHABLE);
+        w.fail(w.deadEnd());
     }
 }

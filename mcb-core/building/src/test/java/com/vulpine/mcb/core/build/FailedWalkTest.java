@@ -18,6 +18,8 @@ import com.vulpine.mcb.core.world.MemoryWorld;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** A failed walk blames its stand only when the failure is about the stand; the other failures are met by what they mean. */
 class FailedWalkTest {
@@ -69,6 +71,26 @@ class FailedWalkTest {
         body.last().fail("cancelled", "replaced");
         assertTrue(walksAgain(1));
         assertEquals(0, job.crew().deferrals.avoiding());
+    }
+
+    /** Another body in the way, cells another job took and a motor that ran out of time say nothing of the stand. */
+    @ParameterizedTest
+    @ValueSource(strings = {"body_in_way", "cells_taken", "deadline"})
+    void aWalkThatWasHinderedNotBlockedSaysNothingOfItsStand(String reason) {
+        firstWalk();
+        body.last().fail(reason, "");
+        assertTrue(walksAgain(1), "it is sent again");
+        assertEquals(0, job.crew().deferrals.avoiding());
+        assertEquals(1, failed(reason), "it still says so in its numbers");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"stuck", "no_progress"})
+    void aWalkThatGotNowhereStillBlamesItsStand(String reason) {
+        firstWalk();
+        body.last().fail(reason, "");
+        assertTrue(walksAgain(1));
+        assertEquals(1, job.crew().deferrals.avoiding());
     }
 
     @Test

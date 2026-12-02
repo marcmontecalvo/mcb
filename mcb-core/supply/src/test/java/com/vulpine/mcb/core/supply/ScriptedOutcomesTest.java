@@ -18,6 +18,8 @@ import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Outcomes the simulator never produces: a walk that cannot arrive, a chest the world calls a
@@ -61,6 +63,34 @@ class ScriptedOutcomesTest {
         assertEquals(List.of(at(ContainerOp.WITHDRAW, FAR)), bot.ops());
         assertEquals(2, bot.calls("goTo").size());
         assertTrue(rig.ledger.reservations(clock.tick()).isEmpty());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"body_in_way", "cells_taken", "deadline"})
+    void aWalkHinderedByAnotherBodyOrTimeDoesNotWriteTheChestOff(String reason) {
+        rig.known(NEAR, PLANKS, 100);
+        rig.known(FAR, PLANKS, 100);
+        bot.hindered.put(NEAR, reason);
+        Fetch f = fetch(PLANKS, 64);
+
+        assertEquals(Status.DONE, clock.run(f));
+
+        assertEquals(List.of(at(ContainerOp.WITHDRAW, NEAR)), bot.ops(), "the same chest, asked again");
+        assertEquals(2, bot.calls("goTo").size());
+        assertTrue(f.unreachable().isEmpty());
+        assertEquals(64, bot.count(PLANKS));
+    }
+
+    @Test
+    void aWalkThatMadeNoProgressStillWritesTheChestOff() {
+        rig.known(NEAR, PLANKS, 100);
+        rig.known(FAR, PLANKS, 100);
+        bot.hindered.put(NEAR, "stuck");
+        Fetch f = fetch(PLANKS, 64);
+
+        assertEquals(Status.DONE, clock.run(f));
+
+        assertEquals(List.of(at(ContainerOp.WITHDRAW, FAR)), bot.ops());
     }
 
     @Test
