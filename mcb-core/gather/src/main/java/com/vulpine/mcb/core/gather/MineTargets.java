@@ -8,6 +8,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -38,6 +39,8 @@ final class MineTargets {
     private final Set<Cell> rejected;
     /** Logs of a tree somebody else has something of, by the claim that stands in the way. */
     private final Map<Cell, ClaimKey> holders = new HashMap<>();
+    /** What each block is worked with (its tree's logs), read from the live world once for each choice. */
+    private final Map<Cell, List<Cell>> units = new HashMap<>();
     private Cell centre;
     private long scanned = Long.MIN_VALUE;
     private int limit = 256;
@@ -66,14 +69,14 @@ final class MineTargets {
         Cell here = ops.body.pose().cell();
         look(here, tick);
         while (true) {
+            units.clear();
             var fellers = fellers(tick);
             var valid = known.keySet().stream().filter(c -> valid(c) && !felledBy(fellers, c, tick)).toList();
             var free = Candidates.byYield(valid, here, need).stream().filter(c -> free(c, tick)).toList();
             if (!free.isEmpty()) {
                 var apart = free.stream().filter(c -> !ops.board.busy(patchOf(c), tick)).toList();
                 var roomy = roomy(apart, here);
-                chosen = best(!roomy.isEmpty() ? roomy : !apart.isEmpty() ? apart : free);
-                return Answer.FOUND;
+                chosen = best(!roomy.isEmpty() ? roomy : !apart.isEmpty() ? apart : free);                return Answer.FOUND;
             }
             if (scanned == tick) {
                 if (truncated) {
@@ -95,16 +98,49 @@ final class MineTargets {
             .orElse(Double.POSITIVE_INFINITY);
     }
 
-    /** Those out of reach of who works next to them, where that is no detour. */
+    /**
+     * Those out of reach of who works next to them, where that is no detour. A tree is one place to work: it is out of
+     * reach only when every log of it is, so a trunk whose top alone clears the elbow is not left to be walked to by
+     * its canopy.
+     */
     private List<Cell> roomy(List<Cell> apart, Cell here) {
         if (apart.isEmpty()) return apart;
         var others = job.others(ops.body.id());
         double far = Math.sqrt(apart.getFirst().distanceSquared(here)) + Candidates.DETOUR;
         return apart.stream().filter(c -> c.distanceSquared(here) <= far * far
-            && others.stream().noneMatch(p -> p.distanceSquared(c) < Candidates.ELBOW * Candidates.ELBOW)).toList();
+            && (others.isEmpty() || unit(c).stream().noneMatch(l -> others.stream().anyMatch(p -> p.distanceSquared(l) < Candidates.ELBOW * Candidates.ELBOW))))
+            .toList();
     }
 
-    private static List<Cell> best(List<Cell> cells) { return cells.stream().limit(CANDIDATES).toList(); }
+    /**
+     * The blocks that are worked as one with this block: the standing logs of its tree, lowest first, else the block
+     * alone. A walk to a tree is for all of them, so the navigator prices the ground stands as well as the canopy's.
+     */
+    private List<Cell> unit(Cell cell) {
+        var known = units.get(cell);
+        if (known != null) return known;
+        var tree = FellTree.of(job, cell);
+        if (tree.isEmpty()) {
+            units.put(cell, List.of(cell));
+            return units.get(cell);
+        }
+        var logs = tree.get().logsBottomUp(job.context.world()).stream().filter(l -> !rejected.contains(l)).toList();
+        logs.forEach(l -> units.put(l, logs));
+        return units.computeIfAbsent(cell, c -> List.of(c));
+    }
+
+    /**
+     * The first blocks of the ranking, a tree whole: it takes in every log of the tree it reaches, and the cap of
+     * {@link #CANDIDATES} is for how many blocks are begun, not for how many of one tree there are.
+     */
+    private List<Cell> best(List<Cell> cells) {
+        var out = new LinkedHashSet<Cell>();
+        for (Cell cell : cells) {
+            if (out.size() >= CANDIDATES) break;
+            out.addAll(unit(cell));
+        }
+        return List.copyOf(out);
+    }
 
     /** Nobody else is working the block itself, or the tree it belongs to. */
     private boolean free(Cell cell, long tick) {
