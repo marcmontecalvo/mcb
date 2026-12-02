@@ -145,6 +145,50 @@ class ScriptedOutcomesTest {
     }
 
     @Test
+    void anUnreadChestItCouldNotReachAfterSomethingWasGainedIsNamedAndNothingIsReportedShort() {
+        rig.known(NEAR, PLANKS, 40);
+        rig.unknown(FAR);
+        bot.unreachable.add(FAR);
+        List<Object> told = new ArrayList<>();
+        rig.ledger.onShortfall(told::add);
+        Fetch f = fetch(PLANKS, 64);
+
+        assertEquals(Status.DONE, clock.run(f));
+
+        assertEquals(40, bot.count(PLANKS));
+        assertEquals(map(PLANKS, 24), f.result().shortBy());
+        assertEquals(Set.of(FAR), f.unreachable(), "the chest was never read");
+        assertTrue(rig.ledger.shortfall().isEmpty(), "what the unread chest holds is unknown, not missing");
+        assertTrue(told.isEmpty(), "nobody is told to bring it");
+    }
+
+    @Test
+    void aReadChestItCouldNotReachAfterSomethingWasGainedIsNamedToo() {
+        rig.known(NEAR, PLANKS, 40);
+        rig.known(FAR, PLANKS, 100);
+        bot.unreachable.add(FAR);
+        Fetch f = fetch(PLANKS, 64);
+
+        assertEquals(Status.DONE, clock.run(f));
+
+        assertEquals(Set.of(FAR), f.unreachable());
+        assertTrue(rig.ledger.shortfall().isEmpty());
+    }
+
+    @Test
+    void aReadChestThatLacksTheItemsIsNotUnreachableAndTheShortfallIsTold() {
+        rig.known(NEAR, PLANKS, 40);
+        rig.known(FAR, COBBLE, 100);
+        bot.unreachable.add(FAR);
+        Fetch f = fetch(PLANKS, 64);
+
+        assertEquals(Status.DONE, clock.run(f));
+
+        assertTrue(f.unreachable().isEmpty(), "the chest was read and holds no planks");
+        assertEquals(map(PLANKS, 24), rig.ledger.shortfall(), "a genuine shortfall is still told");
+    }
+
+    @Test
     void peekFailureSkipsTheUnknownChest() {
         rig.unknown(NEAR);
         rig.known(FAR, PLANKS, 100);

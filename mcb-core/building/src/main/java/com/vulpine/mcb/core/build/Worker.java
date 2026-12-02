@@ -590,8 +590,9 @@ final class Worker {
         if (s == Task.Status.FAILED) {
             stats.failure("fetch_" + f.reason());
             if (!gained) crew.supplies.unreachable(id, tick);
-            f.unreachable().forEach(chest -> crew.supplies.unreachableChest(chest, tick));
         }
+        // a fetch that gained something and then could not reach a chest names it too
+        f.unreachable().forEach(chest -> crew.supplies.unreachableChest(chest, tick));
         // a trip that brought items is progress however long it took (Python: refills call watch.progress)
         if (gained) stall.progress(tick, body.pose());
     }

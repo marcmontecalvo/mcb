@@ -93,6 +93,30 @@ class OwnedWalksTest {
         assertEquals(List.of(CHEST.text()), unreachable.get(0).data().get("chests"));
     }
 
+    /**
+     * A near chest holds only part of the planks; the rest may be in the chest behind the other job's cells. The fetch
+     * that brought the near planks ends short, and it must not tell the player to bring what the unread chest may hold.
+     */
+    @Test
+    void aFetchThatGainedSomeAndCouldNotReachTheOtherChestTellsNoShortfall() {
+        SimWorld w = world();
+        Cell near = new Cell(2, 65, -3);
+        w.putContainer(near, "minecraft:chest", Map.of(PLANKS, 2));
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        for (int x = 0; x < 4; x++) cells.put(new Cell(x, 65, 4), PLANKS);
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of(near, CHEST));
+        b.add("b0", new Cell(2, 65, 0), Map.of());
+        b.sim.hub().start(new OwnerJob(PLUG), List.of());
+        b.start();
+        b.run(3000);
+        Map<String, Object> snap = b.job.snapshot();
+        assertEquals("blocked", snap.get("stop"), String.valueOf(snap));
+        assertEquals(List.of(CHEST.text()), snap.get("unreachable_chests"), String.valueOf(snap));
+        assertEquals(Map.of(), snap.get("shortfall"), String.valueOf(snap));
+        var told = b.sim.hub().events(0).stream().filter(e -> e.type().equals("job_shortfall")).toList();
+        assertEquals(List.of(), told, "the unread chest's planks are unknown, not missing");
+    }
+
     @Test
     void aBuildWhoseChestWasReadNeverCallsItUnreachable() {
         SimWorld w = world();
