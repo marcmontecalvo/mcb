@@ -46,6 +46,7 @@ final class Deferrals {
     private final Map<Cell, Integer> repeats = new HashMap<>();
     private final Map<Pair, Long> avoid = new HashMap<>();
     private long generation;
+    private long avoidChanges;
 
     /** Counts a failure on the cell; at {@link #TRIES} the cell is deferred (returns true). */
     boolean failed(Cell cell, String reason, long tick) {
@@ -141,7 +142,7 @@ final class Deferrals {
     }
 
     void avoid(Cell cell, Cell stand, long tick) {
-        avoid.put(new Pair(cell, stand), tick + AVOID_TICKS);
+        if (avoid.put(new Pair(cell, stand), tick + AVOID_TICKS) == null) avoidChanges++;
     }
 
     boolean avoided(Cell cell, Cell stand, long tick) {
@@ -154,9 +155,18 @@ final class Deferrals {
         return avoid.size();
     }
 
+    /**
+     * Moves each time a pairing starts to be left alone or stops being (it lapsed). A body that idles because of what
+     * is avoided is woken by this, not by how many pairings there are: one that lapses on the tick another is added
+     * leaves the count as it was.
+     */
+    long avoidChanges() {
+        return avoidChanges;
+    }
+
     /** Bounds memory: forgets pairings that expired. */
     void prune(long tick) {
-        avoid.values().removeIf(until -> tick >= until);
+        if (avoid.values().removeIf(until -> tick >= until)) avoidChanges++;
     }
 
     List<Map<String, Object>> snapshot(long tick) {

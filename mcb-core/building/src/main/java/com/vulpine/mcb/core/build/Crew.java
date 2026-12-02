@@ -441,7 +441,7 @@ final class Crew {
         out.add(ledger().reservations(tick).stream().map(r -> List.of(r.body(), r.cell(), r.item(), r.count())).toList());
         out.add(supplies.waitsForChest(self, tick));
         out.add(supplies.old(tick));
-        out.add(deferrals.avoiding());
+        out.add(deferrals.avoidChanges());
         return out;
     }
 
