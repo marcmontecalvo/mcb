@@ -55,7 +55,7 @@ public final class GatherJob implements Job {
     private final Function<WorldView, ReachWorld> reach;
     private final Map<String, GatherWorker> workers = new LinkedHashMap<>();
     private final Map<String, Map<String, Object>> departed = new LinkedHashMap<>();
-    /** What each body that left carried away (nothing if it died); only the report of a job nobody is left in counts it. */
+    /** What each body that left held as it left (its inventory as reported); only the report of a job nobody is left in counts it. */
     private final Map<String, Map<String, Integer>> heldWhenLeft = new LinkedHashMap<>();
     private final Map<String, Integer> delivered = new TreeMap<>();
     private final Map<String, Long> milestones = new LinkedHashMap<>();
@@ -172,9 +172,10 @@ public final class GatherJob implements Job {
         if (worker == null) return;
         worker.cancel();
         departed.put(bodyId, worker.snapshot());
-        // What a dead body held lies on the ground: its share is the job's again, and no drop is chased for it.
-        boolean dead = worker.body().vitals().health() <= 0;
-        heldWhenLeft.put(bodyId, dead ? Map.of() : Map.copyOf(worker.body().inventory().counts()));
+        // What the body holds is what its inventory reports, dead or alive: a body that died with keepInventory off
+        // dropped its items (its inventory is empty, they lie on the ground), one that died with it on still has them.
+        // Health says nothing of this, and nor does when the body leaves relative to its respawn.
+        heldWhenLeft.put(bodyId, Map.copyOf(worker.body().inventory().counts()));
         furnaces.left(bodyId);
         shareDone.remove(bodyId);
         help.left(bodyId);
