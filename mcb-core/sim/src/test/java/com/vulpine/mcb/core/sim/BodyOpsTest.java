@@ -556,6 +556,56 @@ class BodyOpsTest {
     }
 
     @Test
+    void equipPutsTheItemInTheSelectedHotbarSlotAsTheLiveBodyDoes() {
+        Simulation sim = T.flat();
+        SimBody b = sim.addBody("a", c(0, 1, 0));
+        b.items().put(20, "minecraft:iron_pickaxe", 1);
+        done(b.equip("minecraft:iron_pickaxe"));
+        assertEquals(0, b.items().selected());
+        assertEquals("minecraft:iron_pickaxe", b.items().at(0).item());
+        assertEquals(null, b.items().at(20));
+    }
+
+    @Test
+    void aBreakWearsTheCopyItHoldsNotTheFirstWornOne() {
+        Simulation sim = T.flat();
+        sim.world().set(c(2, 1, 0), STONE);
+        SimBody b = sim.addBody("a", c(0, 1, 0));
+        b.items().put(5, "minecraft:iron_pickaxe", 1);
+        b.items().put(12, "minecraft:iron_pickaxe", 1, 100);
+        T.run(sim, b.breakBlock(c(2, 1, 0)), 100);
+        assertEquals(1, b.items().at(5).wear(), "the lowest copy is the one equipped");
+        assertEquals(100, b.items().at(12).wear());
+    }
+
+    @Test
+    void aBreakWithAnAskedToolHoldsThatToolToo() {
+        Simulation sim = T.flat();
+        sim.world().set(c(2, 1, 0), STONE);
+        SimBody b = sim.addBody("a", c(0, 1, 0));
+        b.items().put(1, "minecraft:iron_pickaxe", 1, 100);
+        b.items().put(2, "minecraft:iron_pickaxe", 1);
+        T.run(sim, b.breakBlock(c(2, 1, 0), "minecraft:iron_pickaxe"), 100);
+        assertEquals(101, b.items().at(1).wear());
+        assertEquals(0, b.items().at(2).wear());
+        assertEquals(1, b.items().selected());
+    }
+
+    @Test
+    void aCraftingBatchStopsWhereTheResultHasNoRoomAndSaysSo() {
+        Simulation sim = T.flat();
+        SimBody b = sim.addBody("a", c(0, 1, 0));
+        for (int i = 0; i < SimInventory.BODY_SLOTS - 2; i++) b.items().put(i, STONE, 1);
+        b.items().put(34, "minecraft:oak_planks", 6);
+        b.items().put(35, "minecraft:stick", 60);
+        Action batch = b.craft("minecraft:stick", 3, null);
+        done(batch);
+        assertEquals("crafted_items=4 inventory_full", batch.detail(), "as live: what fitted, then the reason");
+        assertEquals(4, b.items().count("minecraft:oak_planks"), "the failed second craft took nothing");
+        assertEquals(64, b.items().count("minecraft:stick"));
+    }
+
+    @Test
     void equipAndEat() {
         Simulation sim = T.flat();
         SimBody b = sim.addBody("a", c(0, 1, 0), T.items("minecraft:cooked_beef", 2, "minecraft:apple", 1, STONE, 1))

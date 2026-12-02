@@ -14,8 +14,12 @@ import java.util.stream.IntStream;
  * Slots with vanilla stack sizes: a body's inventory (36) or a container's (27). A stack stays in the slot it
  * landed in and nothing merges by itself, so a bag of partial stacks is as full as the game would say.
  *
- * <p>Where things land follows the game. An item the body picks up or is given goes to the first partial stack of
- * its kind, else the first empty slot, from slot 0 (the hotbar is slots 0-8, the main rows 9-35). What the menus
+ * <p>Where things land follows the game. An item the body picks up or is given goes to the partial stack of its
+ * kind in the selected hotbar slot, else in the offhand, else the first partial stack from slot 0, else the first
+ * empty slot (the hotbar is slots 0-8, the main rows 9-35; an empty selected slot has no priority). The offhand
+ * lies outside the 36 slots: it is not counted, not listed and not taken from, as the live inventory snapshot
+ * leaves it out. A tool wears in the selected slot when that holds it ({@link #select} is the live equip: the
+ * lowest slot holding the item, swapped into the hotbar). What the menus
  * shift-click into the body (a withdrawal of a whole stack, a crafted stack, a furnace's output) goes the same way
  * but from the last hotbar slot back, then the main rows from their end. A part of a stack moved by hand goes
  * item by item in the menu's order: the main rows, then the hotbar. Anything taken out comes from the lowest
@@ -34,6 +38,10 @@ public final class SimInventory {
     private final Stack[] cells;
     /** The first slots are the hotbar: only a body's inventory has one. */
     private final int hotbar;
+    /** The selected hotbar slot, the body's hand; 0 when there is no hotbar. */
+    private int selected;
+    /** The offhand: only a body's inventory has one; null when empty. */
+    private Stack offhand;
 
     public SimInventory(int slots) {
         if (slots <= 0) throw new IllegalArgumentException("slots must be positive: " + slots);
@@ -52,10 +60,56 @@ public final class SimInventory {
     public SimInventory copy() {
         SimInventory out = new SimInventory(cells.length);
         System.arraycopy(cells, 0, out.cells, 0, cells.length);
+        out.selected = selected;
+        out.offhand = offhand;
         return out;
     }
 
     public int slots() { return cells.length; }
+
+    /** The selected hotbar slot: the one in the body's hand. */
+    public int selected() { return selected; }
+
+    /** Selects a hotbar slot, as a number key does. */
+    public void selectHotbar(int slot) {
+        if (hotbar == 0) throw new IllegalArgumentException("no hotbar to select from");
+        if (slot < 0 || slot >= hotbar) throw new IllegalArgumentException("not a hotbar slot: " + slot);
+        selected = slot;
+    }
+
+    /**
+     * Takes an item into the hand as the live equip does: the lowest slot holding it (worn or not), kept where it is
+     * on the hotbar, else swapped into the first empty hotbar slot, else the selected one. Returns the selected slot,
+     * or -1 (nothing changes) when none holds it or there is no hotbar.
+     */
+    public int select(String item) {
+        if (hotbar == 0) return -1;
+        int found = -1;
+        for (int i = 0; i < cells.length && found < 0; i++) if (cells[i] != null && cells[i].item().equals(item)) found = i;
+        if (found < 0) return -1;
+        if (found >= hotbar) {
+            int into = -1;
+            for (int i = 0; i < hotbar && into < 0; i++) if (cells[i] == null) into = i;
+            if (into < 0) into = selected;
+            Stack swapped = cells[into];
+            cells[into] = cells[found];
+            cells[found] = swapped;
+            found = into;
+        }
+        selected = found;
+        return selected;
+    }
+
+    /** What lies in the offhand, or null when it is empty. */
+    public Stack offhand() { return offhand; }
+
+    /** Lays a stack in the empty offhand, as a scene's setup. */
+    public void putOffhand(String item, int count) {
+        if (hotbar == 0) throw new IllegalArgumentException("only a body has an offhand");
+        if (offhand != null) throw new IllegalArgumentException("the offhand is taken");
+        if (count < 1 || count > SimItems.stackSize(item)) throw new IllegalArgumentException(count + " " + item + " in one slot");
+        offhand = new Stack(item, count, 0);
+    }
 
     /** What lies in {@code slot}, or null when it is empty. */
     public Stack at(int slot) {
@@ -101,7 +155,26 @@ public final class SimInventory {
     public int add(String item, int n) { return add(item, n, 0); }
 
     /** Adds as many as fit, each this worn (0 for new and for anything that does not wear). */
-    int add(String item, int n, int wear) { return place(item, n, wear, forward()); }
+    int add(String item, int n, int wear) {
+        if (n < 0) throw new IllegalArgumentException("negative count " + n);
+        int size = SimItems.stackSize(item);
+        int left = n;
+        // the game looks first at the selected slot, then the offhand, for a stack with room
+        if (hotbar > 0) {
+            Stack hand = cells[selected];
+            if (hand != null && mergesWith(hand, item, wear)) {
+                int put = Math.min(left, size - hand.count());
+                cells[selected] = hand.withCount(hand.count() + put);
+                left -= put;
+            }
+            if (left > 0 && offhand != null && mergesWith(offhand, item, wear)) {
+                int put = Math.min(left, size - offhand.count());
+                offhand = offhand.withCount(offhand.count() + put);
+                left -= put;
+            }
+        }
+        return n - left + place(item, left, wear, forward());
+    }
 
     /** Adds as many as fit as a menu's shift-click does, and returns how many were added. */
     public int addShifted(String item, int n) { return place(item, n, 0, shiftOrder()); }
@@ -138,24 +211,30 @@ public final class SimInventory {
         return true;
     }
 
-    /** Remaining uses of the first copy used by a body, or zero for an absent or non-damageable item. */
+    /** Remaining uses of the copy that wears (see {@link #wear}), or zero for an absent or non-damageable item. */
     public int durabilityLeft(String item) {
         if (item == null) return 0;
-        int[] used = usedFirst(item);
-        return used.length == 0 ? 0 : ItemFacts.vanilla().durability(item) - cells[used[0]].wear();
+        int slot = activeSlot(item);
+        return slot < 0 ? 0 : ItemFacts.vanilla().durability(item) - cells[slot].wear();
     }
 
-    /** Wears the active copy once and removes it when its last use is spent. */
+    /**
+     * Wears the active copy once and empties its slot when its last use is spent. The active copy is the one in
+     * hand, as in the game; an item that is not in hand (a fixture ageing a tool nobody holds) wears its worn copy
+     * first, then the lowest.
+     */
     public void wear(String item) {
         int left = durabilityLeft(item);
         if (left == 0) return;
-        if (left == 1) {
-            remove(item, 1);
-        } else {
-            int slot = usedFirst(item)[0];
-            Stack s = cells[slot];
-            cells[slot] = new Stack(item, s.count(), s.wear() + 1);
-        }
+        int slot = activeSlot(item);
+        Stack s = cells[slot];
+        cells[slot] = left == 1 ? null : new Stack(item, s.count(), s.wear() + 1);
+    }
+
+    private int activeSlot(String item) {
+        if (hotbar > 0 && cells[selected] != null && cells[selected].item().equals(item)) return selected;
+        int[] used = usedFirst(item);
+        return used.length == 0 ? -1 : used[0];
     }
 
     /**
