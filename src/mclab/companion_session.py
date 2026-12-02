@@ -1766,11 +1766,7 @@ class Session:
         return combat.ordered_tactic(kind, inventory, loyal=loyal, kiting=kiting)
 
     def gather(self, args: dict, actor, progress) -> dict:
-        from mclab.gather_plan import group_members
-
         item, count = args["item"], args["count"]
-        if not group_members(self.knowledge(), item):
-            raise JobFailed(f"I know no group of items called {_short(item)}")
         state, why, gathered = self._gather({item: count}, progress)
         held = _total(state.get("have"))
         if why is None:

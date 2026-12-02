@@ -87,6 +87,15 @@ class GatherJobTest {
     }
 
     @Test
+    void unknownGroupEndsWithReason() {
+        start(Map.of("want", Map.of("#no_such_tag", 4)));
+        hub.tick(1);
+        assertEquals("missing", state().get("stop"));
+        assertEquals(List.of(Map.of("item", "#minecraft:no_such_tag", "reason", "no member of this group can be got")),
+            state().get("missing"));
+    }
+
+    @Test
     void minesWithLowestHeldToolThenWalksOntoDrop() {
         String cobble = "minecraft:cobblestone";
         String wooden = "minecraft:wooden_pickaxe", iron = "minecraft:iron_pickaxe";
