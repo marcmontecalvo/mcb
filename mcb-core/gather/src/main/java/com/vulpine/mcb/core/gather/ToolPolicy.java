@@ -3,6 +3,7 @@ package com.vulpine.mcb.core.gather;
 import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.item.GamePack;
 import com.vulpine.mcb.core.item.ItemFacts;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
@@ -53,11 +54,16 @@ final class ToolPolicy {
     record Breaking(String tool, boolean able) {}
 
     Breaking breaking(String block, String minTier, Inventory inventory) {
+        return breaking(block, minTier, inventory, List.of());
+    }
+
+    /** The same, wearing none of the {@code barred} tools. */
+    Breaking breaking(String block, String minTier, Inventory inventory, Collection<String> barred) {
         var source = pack.sources().get(block);
         String required = source == null ? null : source.requiresTool();
         String kind = required != null ? required : pack.blocks().of(block).mineable().stream().findFirst().orElse(null);
         int tier = required == null ? Math.max(harvestRank(block), rank(minTier)) : 0;
-        String tool = lowest(kind, tier, inventory);
+        String tool = lowest(kind, tier, inventory, barred);
         return new Breaking(tool, tool != null || required == null && tier <= 0);
     }
 
@@ -67,9 +73,13 @@ final class ToolPolicy {
      * fraction of its durability left. A piece whose wear is not known counts as new; names settle the rest.
      */
     String lowest(String kind, int minimum, Inventory inventory) {
+        return lowest(kind, minimum, inventory, List.of());
+    }
+
+    private String lowest(String kind, int minimum, Inventory inventory, Collection<String> barred) {
         if (kind == null) return null;
-        return inventory.counts().keySet().stream().map(this::tool).filter(Objects::nonNull)
-            .filter(t -> t.kind().equals(kind) && t.rank() >= minimum)
+        return inventory.counts().keySet().stream().filter(item -> !barred.contains(item)).map(this::tool)
+            .filter(Objects::nonNull).filter(t -> t.kind().equals(kind) && t.rank() >= minimum)
             .min(Comparator.comparingInt(Tool::rank).thenComparingDouble(t -> remaining(inventory, t)).thenComparing(Tool::item))
             .map(Tool::item).orElse(null);
     }

@@ -17,9 +17,9 @@ import java.util.stream.Stream;
  *
  * <p>The held tool <em>supplies</em> its replacement when the material is on hand, or when the uses left cover mining it
  * and the work itself wants more than the replacement takes of at most one item of it. The mining of the material then
- * does not wait for the replacement, while other mining does. When the material is all the work mines, and one item,
- * nothing changes: the craft cannot start until the tool has mined for it, so the tool is used until it breaks and the
- * re-plan crafts the new one.
+ * does not wait for the replacement, so it counts the replacement's share with what the work wants, while other mining
+ * does. Material the work wants more of than the replacement takes is mined after the rest of the replacement's. A tool
+ * whose work is its own material alone is therefore used until it breaks, and the re-plan crafts the new one.
  *
  * <p>Otherwise the held tool cannot supply it: the material, with what any lesser tool for it takes, is mined without
  * that tool, and the work's own mining waits for the replacement. That includes more of a material the plan is asked
@@ -27,6 +27,9 @@ import java.util.stream.Stream;
  *
  * <p>A replacement that smelts could burn a fuel that is mined with the same kind of tool (coal, for a pickaxe). Such
  * a fuel's mining never waits for the replacement it may be needed to make.
+ *
+ * <p>The plan's steps carry this to the body ({@link GatherStep.Hold}): work that waits is not started while the plan
+ * says it does, whatever else of the plan cannot be done, and a barred tool is not worn.
  */
 final class Replacements {
     /**
@@ -49,16 +52,23 @@ final class Replacements {
         static final Material NONE = new Material(Set.of(), Set.of(), 0, false, Set.of());
     }
 
-    static final Replacements NONE = new Replacements(Map.of());
+    static final Replacements NONE = new Replacements(Set.of(), Map.of());
 
+    private final Set<String> tools;
     private final Map<String, Material> materials;
 
-    private Replacements(Map<String, Material> materials) {
+    private Replacements(Set<String> tools, Map<String, Material> materials) {
+        this.tools = tools;
         this.materials = materials;
     }
 
     Material of(String item) {
         return materials.getOrDefault(item, Material.NONE);
+    }
+
+    /** Whether the held, worn {@code tool} is being replaced. */
+    boolean replaces(String tool) {
+        return tools.contains(tool);
     }
 
     /**
@@ -69,9 +79,11 @@ final class Replacements {
     static Replacements decide(CostModel model, Map<String, Integer> make, Set<String> targets,
                                Map<String, Map<String, Integer>> work) {
         var materials = new LinkedHashMap<String, Builder>();
+        var replaced = new LinkedHashSet<String>();
         make.keySet().forEach(item -> {
             Tool tool = model.toolPolicy.tool(item);
             if (tool == null || !worn(model.inventory, tool)) return;
+            replaced.add(item);
             Chain chain = model.chain(tool);
             Map<String, Integer> mines = work.getOrDefault(tool.kind(), Map.of());
             var excess = new LinkedHashSet<String>();
@@ -80,7 +92,6 @@ final class Replacements {
             boolean onHand = chain.mined().entrySet().stream().allMatch(e -> model.inventory.has(e.getKey(), e.getValue()));
             boolean supplies = onHand || chain.blocks() <= ToolPolicy.heldUses(model.inventory, tool) && excess.size() <= 1;
             if (supplies) {
-                if (!onHand && mines.size() == 1 && chain.mined().keySet().containsAll(mines.keySet())) return;
                 chain.mined().keySet().forEach(mined -> {
                     var material = materials.computeIfAbsent(mined, ignored -> new Builder());
                     material.unwaited.add(item);
@@ -104,10 +115,10 @@ final class Replacements {
                 if (!supplies) material.barred.add(item);
             });
         });
-        if (materials.isEmpty()) return NONE;
+        if (replaced.isEmpty()) return NONE;
         var built = new HashMap<String, Material>();
         materials.forEach((item, b) -> built.put(item, new Material(b.unwaited, b.barred, b.share, b.asked, b.after)));
-        return new Replacements(built);
+        return new Replacements(replaced, built);
     }
 
     /** The fuels mined with the tool's kind. */
@@ -127,7 +138,7 @@ final class Replacements {
         var bars = new HashMap<String, Material>();
         var bar = new Material(Set.of(tool.item()), Set.of(tool.item()), 0, false, Set.of());
         model.chain(tool).mined().keySet().forEach(item -> bars.put(item, bar));
-        return chain(model, tool, new Replacements(bars));
+        return chain(model, tool, new Replacements(Set.of(), bars));
     }
 
     private static Chain chain(CostModel model, Tool tool, Replacements replacing) {

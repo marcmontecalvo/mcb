@@ -305,6 +305,12 @@
             "minecraft:deepslate"
           ]
         ],
+        "hold": {
+          "awaits": null,
+          "barred": [
+            "minecraft:iron_pickaxe"
+          ]
+        },
         "type": "Gather"
       },
       {
@@ -353,6 +359,12 @@
         "margin": 0,
         "expected": 1.0,
         "alternatives": [],
+        "hold": {
+          "awaits": null,
+          "barred": [
+            "minecraft:iron_pickaxe"
+          ]
+        },
         "type": "Gather"
       },
       {
@@ -402,6 +414,10 @@
         "margin": 0,
         "expected": 1.0,
         "alternatives": [],
+        "hold": {
+          "awaits": "minecraft:iron_pickaxe",
+          "barred": []
+        },
         "type": "Gather"
       }
     ],
@@ -415,6 +431,427 @@
       [
         "minecraft:stick",
         2
+      ]
+    ]
+  },
+  "cobble_300_worn": {
+    "tasks": [
+      {
+        "block": "minecraft:oak_log",
+        "count": 2,
+        "tool_kind": null,
+        "min_tier": "hand",
+        "item": "minecraft:oak_log",
+        "item_count": 2,
+        "margin": 0,
+        "expected": 1.0,
+        "alternatives": [
+          [
+            "minecraft:acacia_log",
+            "minecraft:acacia_log"
+          ],
+          [
+            "minecraft:birch_log",
+            "minecraft:birch_log"
+          ],
+          [
+            "minecraft:cherry_log",
+            "minecraft:cherry_log"
+          ],
+          [
+            "minecraft:dark_oak_log",
+            "minecraft:dark_oak_log"
+          ],
+          [
+            "minecraft:jungle_log",
+            "minecraft:jungle_log"
+          ],
+          [
+            "minecraft:mangrove_log",
+            "minecraft:mangrove_log"
+          ],
+          [
+            "minecraft:pale_oak_log",
+            "minecraft:pale_oak_log"
+          ],
+          [
+            "minecraft:poplar_log",
+            "minecraft:poplar_log"
+          ],
+          [
+            "minecraft:spruce_log",
+            "minecraft:spruce_log"
+          ]
+        ],
+        "type": "Gather"
+      },
+      {
+        "item": "minecraft:stone_pickaxe",
+        "type": "Equip"
+      },
+      {
+        "block": "minecraft:stone",
+        "count": 309,
+        "tool_kind": "pickaxe",
+        "min_tier": "wood",
+        "item": "minecraft:cobblestone",
+        "item_count": 309,
+        "margin": 0,
+        "expected": 1.0,
+        "alternatives": [],
+        "type": "Gather"
+      },
+      {
+        "recipe_id": "minecraft:oak_planks",
+        "times": 2,
+        "station": "inventory",
+        "result": "minecraft:oak_planks",
+        "ingredients": [
+          [
+            "minecraft:oak_log",
+            2
+          ]
+        ],
+        "result_count": 8,
+        "type": "Craft"
+      },
+      {
+        "recipe_id": "minecraft:stick",
+        "times": 2,
+        "station": "inventory",
+        "result": "minecraft:stick",
+        "ingredients": [
+          [
+            "minecraft:oak_planks",
+            4
+          ]
+        ],
+        "result_count": 8,
+        "type": "Craft"
+      },
+      {
+        "recipe_id": "minecraft:crafting_table",
+        "times": 1,
+        "station": "inventory",
+        "result": "minecraft:crafting_table",
+        "ingredients": [
+          [
+            "minecraft:oak_planks",
+            4
+          ]
+        ],
+        "result_count": 1,
+        "type": "Craft"
+      },
+      {
+        "kind": "crafting_table",
+        "type": "PlaceStation"
+      },
+      {
+        "recipe_id": "minecraft:stone_pickaxe",
+        "times": 3,
+        "station": "crafting_table",
+        "result": "minecraft:stone_pickaxe",
+        "ingredients": [
+          [
+            "minecraft:cobblestone",
+            9
+          ],
+          [
+            "minecraft:stick",
+            6
+          ]
+        ],
+        "result_count": 3,
+        "type": "Craft"
+      }
+    ],
+    "missing": [],
+    "cost": 31616.25,
+    "surplus": [
+      [
+        "minecraft:stick",
+        2
+      ]
+    ]
+  },
+  "seeded_5": {
+    "tasks": [
+      {
+        "item": "minecraft:golden_axe",
+        "type": "Equip"
+      },
+      {
+        "block": "minecraft:oak_log",
+        "count": 167,
+        "tool_kind": "axe",
+        "min_tier": "hand",
+        "item": "minecraft:oak_log",
+        "item_count": 167,
+        "margin": 0,
+        "expected": 1.0,
+        "alternatives": [],
+        "type": "Gather"
+      },
+      {
+        "recipe_id": "minecraft:oak_planks",
+        "times": 167,
+        "station": "inventory",
+        "result": "minecraft:oak_planks",
+        "ingredients": [
+          [
+            "minecraft:oak_log",
+            167
+          ]
+        ],
+        "result_count": 668,
+        "type": "Craft"
+      },
+      {
+        "recipe_id": "minecraft:crafting_table",
+        "times": 1,
+        "station": "inventory",
+        "result": "minecraft:crafting_table",
+        "ingredients": [
+          [
+            "minecraft:oak_planks",
+            4
+          ]
+        ],
+        "result_count": 1,
+        "type": "Craft"
+      },
+      {
+        "recipe_id": "minecraft:stick",
+        "times": 4,
+        "station": "inventory",
+        "result": "minecraft:stick",
+        "ingredients": [
+          [
+            "minecraft:oak_planks",
+            8
+          ]
+        ],
+        "result_count": 16,
+        "type": "Craft"
+      },
+      {
+        "kind": "crafting_table",
+        "type": "PlaceStation"
+      },
+      {
+        "recipe_id": "minecraft:oak_boat",
+        "times": 130,
+        "station": "crafting_table",
+        "result": "minecraft:oak_boat",
+        "ingredients": [
+          [
+            "minecraft:oak_planks",
+            650
+          ]
+        ],
+        "result_count": 130,
+        "type": "Craft"
+      },
+      {
+        "recipe_id": "minecraft:wooden_pickaxe",
+        "times": 1,
+        "station": "crafting_table",
+        "result": "minecraft:wooden_pickaxe",
+        "ingredients": [
+          [
+            "minecraft:oak_planks",
+            3
+          ],
+          [
+            "minecraft:stick",
+            2
+          ]
+        ],
+        "result_count": 1,
+        "type": "Craft"
+      },
+      {
+        "item": "minecraft:wooden_pickaxe",
+        "type": "Equip"
+      },
+      {
+        "block": "minecraft:stone",
+        "count": 3,
+        "tool_kind": "pickaxe",
+        "min_tier": "wood",
+        "item": "minecraft:cobblestone",
+        "item_count": 3,
+        "margin": 0,
+        "expected": 1.0,
+        "alternatives": [
+          [
+            "minecraft:cobbled_deepslate",
+            "minecraft:deepslate"
+          ]
+        ],
+        "type": "Gather"
+      },
+      {
+        "recipe_id": "minecraft:stone_pickaxe",
+        "times": 1,
+        "station": "crafting_table",
+        "result": "minecraft:stone_pickaxe",
+        "ingredients": [
+          [
+            "minecraft:cobblestone",
+            3
+          ],
+          [
+            "minecraft:stick",
+            2
+          ]
+        ],
+        "result_count": 1,
+        "type": "Craft"
+      },
+      {
+        "item": "minecraft:stone_pickaxe",
+        "type": "Equip"
+      },
+      {
+        "block": "minecraft:stone",
+        "count": 8,
+        "tool_kind": "pickaxe",
+        "min_tier": "wood",
+        "item": "minecraft:cobblestone",
+        "item_count": 8,
+        "margin": 0,
+        "expected": 1.0,
+        "alternatives": [
+          [
+            "minecraft:cobbled_deepslate",
+            "minecraft:deepslate"
+          ]
+        ],
+        "type": "Gather"
+      },
+      {
+        "item": "minecraft:stone_pickaxe",
+        "type": "Equip"
+      },
+      {
+        "block": "minecraft:iron_ore",
+        "count": 3,
+        "tool_kind": "pickaxe",
+        "min_tier": "stone",
+        "item": "minecraft:raw_iron",
+        "item_count": 3,
+        "margin": 0,
+        "expected": 1.0,
+        "alternatives": [],
+        "type": "Gather"
+      },
+      {
+        "recipe_id": "minecraft:furnace",
+        "times": 1,
+        "station": "crafting_table",
+        "result": "minecraft:furnace",
+        "ingredients": [
+          [
+            "minecraft:cobblestone",
+            8
+          ]
+        ],
+        "result_count": 1,
+        "type": "Craft"
+      },
+      {
+        "kind": "furnace",
+        "type": "PlaceStation"
+      },
+      {
+        "recipe_id": "minecraft:iron_ingot_from_smelting_raw_iron",
+        "count": 3,
+        "fuel": "minecraft:coal",
+        "fuel_count": 1,
+        "station": "furnace",
+        "result": "minecraft:iron_ingot",
+        "ingredient": "minecraft:raw_iron",
+        "result_count": 3,
+        "type": "Smelt"
+      },
+      {
+        "recipe_id": "minecraft:iron_pickaxe",
+        "times": 1,
+        "station": "crafting_table",
+        "result": "minecraft:iron_pickaxe",
+        "ingredients": [
+          [
+            "minecraft:iron_ingot",
+            3
+          ],
+          [
+            "minecraft:stick",
+            2
+          ]
+        ],
+        "result_count": 1,
+        "type": "Craft"
+      },
+      {
+        "item": "minecraft:iron_pickaxe",
+        "type": "Equip"
+      },
+      {
+        "block": "minecraft:gold_ore",
+        "count": 15,
+        "tool_kind": "pickaxe",
+        "min_tier": "iron",
+        "item": "minecraft:raw_gold",
+        "item_count": 15,
+        "margin": 0,
+        "expected": 1.0,
+        "alternatives": [],
+        "type": "Gather"
+      },
+      {
+        "recipe_id": "minecraft:gold_ingot_from_smelting_raw_gold",
+        "count": 15,
+        "fuel": "minecraft:coal",
+        "fuel_count": 2,
+        "station": "furnace",
+        "result": "minecraft:gold_ingot",
+        "ingredient": "minecraft:raw_gold",
+        "result_count": 15,
+        "type": "Smelt"
+      },
+      {
+        "recipe_id": "minecraft:golden_axe",
+        "times": 5,
+        "station": "crafting_table",
+        "result": "minecraft:golden_axe",
+        "ingredients": [
+          [
+            "minecraft:gold_ingot",
+            15
+          ],
+          [
+            "minecraft:stick",
+            10
+          ]
+        ],
+        "result_count": 5,
+        "type": "Craft"
+      }
+    ],
+    "missing": [
+      {
+        "type": "Missing",
+        "item": "minecraft:waxed_copper_trapdoor",
+        "reason": "no source"
+      }
+    ],
+    "cost": 17310.0,
+    "surplus": [
+      [
+        "minecraft:oak_planks",
+        3
       ]
     ]
   }

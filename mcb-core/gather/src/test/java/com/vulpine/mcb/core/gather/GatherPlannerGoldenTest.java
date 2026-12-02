@@ -59,6 +59,8 @@ class GatherPlannerGoldenTest {
         assertEquals(row.get("tasks"), gson.toJsonTree(actual.steps().stream().map(step -> {
             JsonObject json = gson.toJsonTree(step).getAsJsonObject();
             json.addProperty("type", step.getClass().getSimpleName());
+            // Python's rows have no holds: a row names one only where a worn tool's replacement puts it there.
+            if (step.hold().equals(GatherStep.Hold.NONE)) json.remove("hold");
             return json;
         }).toList()), name);
         assertEquals(row.get("missing"), gson.toJsonTree(actual.missing().stream().map(missing -> {

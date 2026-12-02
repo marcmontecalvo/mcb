@@ -50,7 +50,8 @@ final class FellTree extends WorkTask {
         var tools = new ToolPolicy(job.pack);
         this.fell = new Fell(ops.body, world, tree, rules.withProtected(keptAround(job, rules, tree)), c -> {
             String state = world.state(c);
-            return state == null ? null : tools.breaking(BlockState.name(state), step.minTier(), ops.body.inventory()).tool();
+            return state == null ? null
+                : tools.breaking(BlockState.name(state), step.minTier(), ops.body.inventory(), step.hold().barred()).tool();
         }, (pose, cell) -> new ReachCheck(job.reach()).breakFrom(ReachCheck.eye(pose), cell).ok());
     }
 

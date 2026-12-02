@@ -138,8 +138,11 @@ final class PlanExpansion {
         return result;
     }
 
+    /** The steps in the order they are done, each with what the replacement of worn tools asks of it. */
     List<GatherStep> ordered() {
-        var ordered = Scheduler.order(steps, dependencies, GatherStep::group);
+        var held = new LinkedHashMap<String, List<GatherStep>>();
+        steps.forEach((key, planned) -> held.put(key, holding(key, planned)));
+        var ordered = Scheduler.order(held, dependencies, GatherStep::group);
         var placed = new HashSet<Recipe.Station>();
         List<GatherStep> result = new ArrayList<>();
         for (var step : ordered) {
@@ -150,6 +153,35 @@ final class PlanExpansion {
             result.add(step);
         }
         return result;
+    }
+
+    /** The steps planned under {@code key}, an item or the rest of one, with the hold on the last: the work itself. */
+    private List<GatherStep> holding(String key, List<GatherStep> planned) {
+        var step = planned.getLast();
+        String tool = planned.getFirst() instanceof GatherStep.Equip gear ? gear.item() : null;
+        var material = replacements.of(key.endsWith(Scheduler.REST) ? key.substring(0, key.length() - Scheduler.REST.length()) : key);
+        // A tool it is planned with after all, no other getting the block, is not barred from it.
+        var barred = step instanceof GatherStep.Gather
+            ? material.barred().stream().filter(item -> !item.equals(tool)).sorted().toList() : List.<String>of();
+        String awaits = tool != null && replacements.replaces(tool) && waits(key, tool, material) ? tool : null;
+        var hold = new GatherStep.Hold(awaits, barred);
+        if (hold.equals(GatherStep.Hold.NONE)) return planned;
+        var result = new ArrayList<>(planned);
+        result.set(result.size() - 1, step.with(hold));
+        return result;
+    }
+
+    /**
+     * Whether the step comes after the replacement of the tool it wears: after its craft, or after the material the
+     * plan mines before it. Never for a step the craft or that material itself comes after.
+     */
+    private boolean waits(String key, String tool, Replacements.Material material) {
+        if (dependencies.getOrDefault(key, Set.of()).contains(tool) && !Scheduler.needs(tool, dependencies).contains(key)) {
+            return true;
+        }
+        return material.after().stream().anyMatch(earlier ->
+            (steps.containsKey(earlier) || steps.containsKey(earlier + Scheduler.REST))
+                && !Scheduler.needs(earlier, dependencies).contains(key));
     }
 
     private Map<String, Integer> requiredTools() {

@@ -55,7 +55,8 @@ final class StepRules {
     /** Whether the body holds what the step starts from; an earlier step of the plan provides what it does not. */
     static boolean canStart(GatherStep step, Inventory held, GamePack pack, ToolPolicy tools, String equip) {
         return switch (step) {
-            case GatherStep.Gather s -> s.sources().stream().anyMatch(b -> tools.breaking(b, s.minTier(), held).able());
+            case GatherStep.Gather s -> s.sources().stream()
+                .anyMatch(b -> tools.breaking(b, s.minTier(), held, s.hold().barred()).able());
             case GatherStep.Craft s -> pack.recipes().get(s.recipeId()).consume(held.counts(), s.times()) != null;
             case GatherStep.Smelt s -> held.has(s.ingredient(), 1) && held.has(s.fuel(), 1);
             case GatherStep.Transform s -> held.has(s.input(), 1) && tools.lowest(s.toolKind(), 0, held) != null;
@@ -90,6 +91,7 @@ final class StepRules {
     static GatherStep.Gather part(GatherStep.Gather s, int items) {
         if (items >= s.itemCount()) return s;
         int count = Math.max(1, Math.ceilDiv(s.count() * items, s.itemCount()));
-        return new GatherStep.Gather(s.block(), count, s.toolKind(), s.minTier(), s.item(), items, s.margin(), s.expected(), s.alternatives());
+        return new GatherStep.Gather(s.block(), count, s.toolKind(), s.minTier(), s.item(), items, s.margin(), s.expected(),
+            s.alternatives(), s.hold());
     }
 }

@@ -54,7 +54,8 @@ final class Scheduler {
             && !transitive.computeIfAbsent(rest, r -> needs(r, deps)).contains(key);
     }
 
-    private static Set<String> needs(String key, Map<String, Set<String>> deps) {
+    /** Everything that comes before {@code key}, directly or through others. */
+    static Set<String> needs(String key, Map<String, Set<String>> deps) {
         var seen = new HashSet<String>();
         var pending = new ArrayDeque<>(deps.getOrDefault(key, Set.of()));
         while (!pending.isEmpty()) {
