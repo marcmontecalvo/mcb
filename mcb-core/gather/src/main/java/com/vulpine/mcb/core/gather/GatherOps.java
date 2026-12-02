@@ -103,7 +103,8 @@ final class GatherOps {
         used(tick);
         boolean ok = settled.status() == Action.Status.DONE;
         if (ok) board.renew(tick);
-        else {
+        else if (!Action.hindered(settled.reason())) {
+            // A walk another body, another job's cells or the clock cut short failed nothing of this body's.
             failedOps++;
             failure(settled.reason());
         }

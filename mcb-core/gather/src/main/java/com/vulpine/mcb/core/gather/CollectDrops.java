@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.gather;
 
+import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.world.Cell;
@@ -34,6 +35,8 @@ final class CollectDrops extends WorkTask {
     private final Map<String, Tried> tried = new HashMap<>();
     private final int heldAtStart;
     private boolean walked;
+    /** The walk just ended was cut short by another body, another job's cells or the clock: it says nothing of the drop. */
+    private boolean hindered;
     private int held;
     private Drop chosen;
     private long pickup;
@@ -108,14 +111,20 @@ final class CollectDrops extends WorkTask {
             return true;
         }
         var result = ops.poll(tick);
-        if (result != null) pickup = result.ok() ? tick + ARRIVED_WAIT_TICKS : tick;
+        if (result != null) {
+            pickup = result.ok() ? tick + ARRIVED_WAIT_TICKS : tick;
+            hindered = !result.ok() && Action.hindered(result.reason());
+        }
         return result != null;
     }
 
     private void settle() {
         int now = held();
         if (now > held) ops.picked += now - held;
-        else if (walked && watch.has(chosen.uuid())) {
+        else if (hindered) {
+            // Asked again as it was: this task is embedded in work that leaves what it does not bring in, so it cannot defer.
+            hindered = false;
+        } else if (walked && watch.has(chosen.uuid())) {
             // A walk that ends with the drop still lying and not in is one failed walk to that drop; one the water carried
             // on meanwhile counts as much as one that lay still, or a drop adrift is chased until it comes to rest.
             var before = tried.get(chosen.uuid());

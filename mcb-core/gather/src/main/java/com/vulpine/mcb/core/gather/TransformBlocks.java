@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.gather;
 
+import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.job.ClaimKey;
@@ -46,7 +47,11 @@ final class TransformBlocks extends WorkTask {
         if (result == null) return;
         if (!result.ok()) {
             // A spot that cannot be reached or built on is not the only one; what stands there already is.
-            if (phase == Phase.WALK || phase == Phase.PLACE) {
+            if (phase == Phase.WALK && Action.hindered(result.reason())) {
+                // Not the spot's fault: it stays a candidate and the walk to it is asked again later.
+                ops.board.release(ClaimKey.station(cell));
+                defer(result.reason());
+            } else if (phase == Phase.WALK || phase == Phase.PLACE) {
                 tried.add(cell);
                 ops.board.release(ClaimKey.station(cell));
                 choose(tick);

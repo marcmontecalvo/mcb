@@ -51,6 +51,8 @@ public final class Fell implements Task {
     private final Map<Cell, Cell> refused = new HashMap<>();
     /** Walks made since the last break that worked: none is repeated until the world changed. */
     private final Set<Goal> walked = new HashSet<>();
+    /** The goal of the walk running or last run. */
+    private Goal walking;
     private Action running;
     private String op = "";
     private Cell target;
@@ -128,6 +130,7 @@ public final class Fell implements Task {
         Goal walk = nextWalk(left);
         if (walk == null) return end(Status.FAILED, lastRefusal);
         walked.add(walk);
+        walking = walk;
         act(StallWatch.WALK, left.getFirst(), body.goTo(walk, walkRules(left)));
         return status;
     }
@@ -170,6 +173,11 @@ public final class Fell implements Task {
             if (!broke) return;
             refused.clear();
             walked.clear();
+            return;
+        }
+        // A walk another body, another job's cells or the clock cut short says nothing of its goal: it may be made again.
+        if (!broke && Action.hindered(a.reason())) {
+            walked.remove(walking);
             return;
         }
         lastRefusal = a.reason();

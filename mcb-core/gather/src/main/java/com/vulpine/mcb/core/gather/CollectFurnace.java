@@ -73,7 +73,7 @@ final class CollectFurnace extends WorkTask {
     private void retry(long tick, String why) {
         batch.busy = false;
         batch.retryTick = tick + FurnaceBook.RETRY_TICKS;
-        fail(why);
+        failUnlessHindered(why);
     }
 
     /**

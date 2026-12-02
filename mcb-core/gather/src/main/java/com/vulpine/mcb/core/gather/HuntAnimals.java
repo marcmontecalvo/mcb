@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.gather;
 
+import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.FightOrder;
 import com.vulpine.mcb.core.body.FightReport;
@@ -141,7 +142,11 @@ final class HuntAnimals extends WorkTask {
         if (live != null) entity = live;
         if (result == null) return;
         if (!result.ok()) {
-            next();
+            if (phase == Phase.WALK && Action.hindered(result.reason())) {
+                // The animal was not at fault: it stays a candidate, and the walk to it is asked again later.
+                ops.board.release(key(entity));
+                defer(result.reason());
+            } else next();
             return;
         }
         if (phase == Phase.WALK) {

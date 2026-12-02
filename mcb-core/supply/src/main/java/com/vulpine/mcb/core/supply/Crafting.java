@@ -233,7 +233,8 @@ final class Crafting implements Task {
         Action done = action;
         action = null;
         if (done.status() == Action.Status.FAILED) {
-            return done.reason().equals("busy") ? false : end(Status.FAILED, done.reason());
+            // Busy, or a walk another body, another job's cells or the clock cut short: asked again next tick.
+            return done.reason().equals("busy") || Action.hindered(done.reason()) ? false : end(Status.FAILED, done.reason());
         }
         if (plan.steps().get(index).recipe().station() != Station.INVENTORY && !walked) {
             walked = true;

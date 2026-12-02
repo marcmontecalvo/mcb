@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.gather;
 
+import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.job.Task;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.Optional;
@@ -71,6 +72,15 @@ abstract class WorkTask implements Task {
     final void defer(String why) {
         deferred = true;
         fail(why);
+    }
+
+    /**
+     * Ends because a walk did: one that another body, another job's cells or the clock cut short says nothing about
+     * where it went, so the work is asked again (as {@link #defer} does); any other end is the work's failure.
+     */
+    final void failUnlessHindered(String why) {
+        if (Action.hindered(why)) defer(why);
+        else fail(why);
     }
 
     final boolean deferred() { return deferred; }

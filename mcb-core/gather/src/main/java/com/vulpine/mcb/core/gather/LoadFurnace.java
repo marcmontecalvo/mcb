@@ -124,7 +124,7 @@ final class LoadFurnace extends WorkTask {
 
     private void stop(String why) {
         book.close(furnace);
-        fail(why);
+        failUnlessHindered(why);
     }
 
     @Override public void cancel() {

@@ -31,6 +31,8 @@ class FellTest {
     /** Cells whose break is refused, with the reason; a walk that must fail is listed by goal kind. */
     private final java.util.Map<Cell, String> refuse = new java.util.HashMap<>();
     private final Set<String> blockedWalks = new java.util.HashSet<>();
+    /** The first walk of a goal kind ends with this reason; the next of that kind goes through. */
+    private final java.util.Map<String, String> hinderedWalks = new java.util.HashMap<>();
 
     private void trunk(int height) {
         for (int i = 0; i < height; i++) world.set(BASE.offset(0, i, 0), LOG);
@@ -95,6 +97,10 @@ class FellTest {
                 Goal goal = (Goal) call.args().get(0);
                 String kind = goal.getClass().getSimpleName();
                 did.add("walk " + kind);
+                if (hinderedWalks.containsKey(kind)) {
+                    call.handle().fail(hinderedWalks.remove(kind), "");
+                    continue;
+                }
                 if (blockedWalks.contains(kind)) {
                     call.handle().fail("unreachable", "");
                     continue;
@@ -118,6 +124,25 @@ class FellTest {
         body.pose(at(new Cell(8, 65, 8)));
         assertEquals(Task.Status.DONE, play(fell(WalkRules.OPEN)));
         assertEquals(List.of("walk Reach", "break 0,65,0", "break 0,66,0", "break 0,67,0", "break 0,68,0"), did);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"body_in_way", "cells_taken", "deadline"})
+    void aWalkAnotherBodyOrTheClockCutShortIsMadeAgainNotWrittenOff(String reason) {
+        trunk(4);
+        body.pose(at(new Cell(8, 65, 8)));
+        hinderedWalks.put("Reach", reason);
+        assertEquals(Task.Status.DONE, play(fell(WalkRules.OPEN)));
+        assertEquals(List.of("walk Reach", "walk Reach", "break 0,65,0", "break 0,66,0", "break 0,67,0", "break 0,68,0"), did);
+    }
+
+    @Test
+    void aWalkThatMadeNoProgressIsStillNotMadeAgain() {
+        trunk(4);
+        body.pose(at(new Cell(8, 65, 8)));
+        hinderedWalks.put("Reach", "stuck");
+        assertEquals(Task.Status.DONE, play(fell(WalkRules.OPEN)));
+        assertEquals(List.of("walk Reach", "walk Near"), did.subList(0, 2));
     }
 
     @Test

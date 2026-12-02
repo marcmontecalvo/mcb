@@ -44,7 +44,11 @@ final class CraftItems extends WorkTask {
             else if (status == Status.DONE) {
                 table = local.cell();
                 craft(tick);
-            } else if (status == Status.FAILED) fail(local.reason());
+            } else if (status == Status.FAILED) {
+                // Its spot's walk was cut short, not the spot's fault: this craft is asked again, as the station's was.
+                if (local.deferred()) defer(local.reason());
+                else fail(local.reason());
+            }
             return;
         }
         if (phase == Phase.COLLECT) {
@@ -56,7 +60,7 @@ final class CraftItems extends WorkTask {
         switch (phase) {
             case WALK -> {
                 if (result.ok()) craft(tick);
-                else fail(result.reason());
+                else failUnlessHindered(result.reason());
             }
             case CRAFT -> {
                 ops.crafted += Math.max(0, ops.body.inventory().count(step.result()) - before);
