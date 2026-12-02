@@ -46,6 +46,8 @@ final class ActingBody implements Body {
     final Map<Cell, String> hindered = new HashMap<>();
     /** The next walks, whatever they go to, end with these reasons, in order; the one after goes through. */
     final java.util.ArrayDeque<String> hinderNext = new java.util.ArrayDeque<>();
+    /** Every walk, whatever it goes to, ends with this reason, for as long as it is set. */
+    String hinderAlways;
     final Set<String> escapes = new HashSet<>();
     final Map<String, String> breakFails = new HashMap<>();
     int breakTicks = 5;
@@ -119,6 +121,10 @@ final class ActingBody implements Body {
             var over = new ActionHandle();
             over.done("");
             return over;
+        }
+        if (hinderAlways != null) {
+            log.add("goTo " + named.text());
+            return ActionHandle.failed(hinderAlways, "");
         }
         if (!hinderNext.isEmpty()) {
             log.add("goTo " + named.text());

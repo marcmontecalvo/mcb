@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.gather;
 
+import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.crew.CrewStock.Container;
@@ -430,8 +431,8 @@ final class GatherWorker {
         if (fetching != null && !stopped && !ops.sunk.sunk(fetching)) ops.sunk.leave(fetching);
         fetching = null;
         // A place searched is progress whether or not it could be stood on: the places to search are finite.
-        // One given up on the way looked at nothing: no place is searched and nothing is gained.
-        boolean gained = completed instanceof Explore && !stopped;
+        // One given up on the way, or held up on it, looked at nothing: no place is searched and nothing is gained.
+        boolean gained = completed instanceof Explore explored && !stopped && !explored.deferred();
         if (completed instanceof Explore explore) {
             if (stopped) search.gaveUp();
             else if (explore.deferred()) search.kept();
@@ -460,14 +461,16 @@ final class GatherWorker {
         } else if (!stopped) {
             failed((WorkTask) completed, work, tick);
         }
-        if (!stopped && !((WorkTask) completed).deferred()) judge(tick, done ? "no_item_change" : completed.reason());
+        // A wait another owner ends is not judged; a walk held up is: asking again and again gets nowhere.
+        if (!stopped && (!((WorkTask) completed).deferred() || Action.hindered(completed.reason()))) judge(tick, done ? "no_item_change" : completed.reason());
     }
 
     private void failed(WorkTask completed, GatherStep work, long tick) {
         String reason = completed.reason();
         if (completed.deferred()) {
             chooser.deferred(taskKey, reason, tick);
-            ops.waiting(tick, reason);
+            if (Action.hindered(reason)) ops.hindered(tick, reason);
+            else ops.waiting(tick, reason);
             return;
         }
         ops.taskFailure(reason);

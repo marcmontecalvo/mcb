@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.gather;
 
+import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.item.Recipe.Station;
 import com.vulpine.mcb.core.job.Task;
 import com.vulpine.mcb.core.supply.Items;
@@ -55,7 +56,13 @@ final class StepChooser {
 
     void reset() { retries.clear(); }
     void succeeded(String key) { retries.remove(key); }
-    void deferred(String key, String reason, long tick) { retries.put(key, new Retry(Why.WAIT, reason, tick + RETRY_TICKS)); }
+    /**
+     * Left for a moment, to be asked again. What another owner holds is a wait that owner ends; a walk held up is not a
+     * wait anyone declared, so it rests as a failure does (and is judged by the stall rule) without being one.
+     */
+    void deferred(String key, String reason, long tick) {
+        retries.put(key, new Retry(Action.hindered(reason) ? Why.FAILED : Why.WAIT, reason, tick + RETRY_TICKS));
+    }
     void failed(String key, String reason, long tick) { retries.put(key, new Retry(Why.FAILED, reason, tick + RETRY_TICKS)); }
 
     /** Why this work is left for a moment; null when it may be tried. */
