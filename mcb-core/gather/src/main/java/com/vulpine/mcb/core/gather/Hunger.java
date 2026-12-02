@@ -54,6 +54,8 @@ final class Hunger {
         attempted = food;
         attemptEnds = now + RETRY_TICKS;
         return new WorkTask(ops) {
+            @Override boolean keepsSeat() { return true; }
+
             @Override void advance(long tick) {
                 if (!ops.active()) {
                     ops.start(tick, "eat", null, () -> ops.body.eat(food));

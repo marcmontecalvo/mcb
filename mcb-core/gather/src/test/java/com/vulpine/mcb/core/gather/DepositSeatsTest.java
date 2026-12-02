@@ -4,6 +4,7 @@ import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.body.ScriptedBody;
+import com.vulpine.mcb.core.body.Vitals;
 import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.job.JobEvent;
 import com.vulpine.mcb.core.job.JobRequest;
@@ -26,7 +27,7 @@ import static org.junit.jupiter.api.Assertions.*;
 /** A running job records the deposits its scans find, seats bodies on them and holds the blocks of each walk. */
 class DepositSeatsTest {
     private static final String IRON_ORE = "minecraft:iron_ore", STONE_PICKAXE = "minecraft:stone_pickaxe",
-        SAND = "minecraft:sand", LEAVES = "minecraft:oak_leaves";
+        SAND = "minecraft:sand", LEAVES = "minecraft:oak_leaves", BREAD = "minecraft:bread";
 
     private final GatherRig rig = new GatherRig();
     private GatherJob job;
@@ -145,11 +146,12 @@ class DepositSeatsTest {
         assertEquals(Set.of("a"), seated());
     }
 
+    /** It comes in where the vein is nearest, though the blocks further in have more about them. */
     @Test
-    void aBodyThatPicksAVeinIsSeatedAtItsBestBlock() {
-        line(5, 7, 0, IRON_ORE);
+    void aBodyThatPicksAVeinIsSeatedAtItsNearestBlock() {
+        line(5, 15, 0, IRON_ORE);
         var a = miner("a", 0.5, 0.5);
-        start(Map.of(RAW, 12), a);
+        start(Map.of(RAW, 64), a);
         untilTold(a);
         var deposit = deposit(at(5, 0));
         assertEquals(List.of(Map.of("body", "a", "deposit", deposit.id(), "entry", at(5, 0).text())), events("job_deposit_seat"));
@@ -202,16 +204,236 @@ class DepositSeatsTest {
     }
 
     @Test
-    void theOnlyVeinInViewIsShared() {
+    void aSecondBodyOnTheOnlyVeinComesInFromTheFarEndAndTakesItsSide() {
         var vein = line(6, 15, 0, IRON_ORE);
         var a = miner("a", 0.5, 0.5);
         var b = miner("b", 0.5, 2.5);
         start(Map.of(RAW, 64), a, b);
         untilTold(a, b);
-        assertTrue(vein.containsAll(walk(b)), walk(b).toString());
-        assertTrue(walk(b).stream().noneMatch(walk(a)::contains), walk(a) + " and " + walk(b));
         assertEquals(Set.of("a", "b"), deposit(at(6, 0)).seats().keySet());
+        assertEquals(at(6, 0), deposit(at(6, 0)).seats().get("a").anchor(), "the near end");
+        assertEquals(at(15, 0), deposit(at(6, 0)).seats().get("b").anchor(), "the far end");
+        assertEquals(vein, union(walk(a), walk(b)));
+        assertTrue(walk(a).stream().allMatch(c -> walk(b).stream().allMatch(d -> c.x() < d.x())), walk(a) + " and " + walk(b));
+        assertEquals(walk(a), claimed("a"));
+        assertEquals(walk(b), claimed("b"));
         assertEquals(2, events("job_deposit_seat").size());
+    }
+
+    private static Set<Cell> union(Set<Cell> one, Set<Cell> other) {
+        var all = new LinkedHashSet<>(one);
+        all.addAll(other);
+        return all;
+    }
+
+    /** Fewer blocks than one walk takes: each holds its own side, and neither waits for what the other holds. */
+    @Test
+    void aVeinOfFewBlocksIsHeldOnlySideBySide() {
+        var vein = line(6, 11, 0, IRON_ORE);
+        var a = miner("a", 0.5, 0.5);
+        var b = miner("b", 0.5, 2.5);
+        start(Map.of(RAW, 64), a, b);
+        untilTold(a, b);
+        assertEquals(3, walk(a).size(), walk(a).toString());
+        assertEquals(vein, union(walk(a), walk(b)));
+        assertEquals(walk(a), claimed("a"));
+        assertEquals(walk(b), claimed("b"));
+        assertTrue(events("job_wait").stream().noneMatch(e -> e.get("reason").equals("candidate_claimed")),
+            events("job_wait").toString());
+    }
+
+    @Test
+    void aWalkIsForTheBlocksOfOneDepositAndAnotherBodyTakesTheNext() {
+        var first = line(6, 8, 0, IRON_ORE);
+        var second = line(11, 13, 0, IRON_ORE);
+        var a = miner("a", 0.5, 0.5);
+        var b = miner("b", 0.5, 2.5);
+        start(Map.of(RAW, 64), a, b);
+        untilTold(a, b);
+        assertEquals(first, walk(a));
+        assertEquals(second, walk(b));
+    }
+
+    @Test
+    void aBodyThatJoinsTakesTheVeinWithTheMostLeftForEachBodyOnIt() {
+        var big = line(5, 12, 0, IRON_ORE);
+        line(-14, -12, 0, IRON_ORE);
+        var a = miner("a", 3.5, 2.5);
+        var b = miner("b", -9.5, 2.5);
+        var c = miner("c", -8.5, -2.5);
+        start(Map.of(RAW, 96), a, b, c);
+        untilTold(a, b, c);
+        assertEquals(Set.of("a", "c"), deposit(at(5, 0)).seats().keySet());
+        assertEquals(Set.of("b"), deposit(at(-14, 0)).seats().keySet());
+        assertTrue(big.containsAll(walk(c)), walk(c).toString());
+        assertTrue(walk(c).stream().noneMatch(claimed("a")::contains), claimed("a") + " and " + walk(c));
+    }
+
+    @Test
+    void aSeatedBodyTakesItsDepositsBlocksBeyondItsView() {
+        var vein = line(5, 11, 0, IRON_ORE);
+        var a = miner("a", 0.5, 0.5);
+        var factory = GatherJob.factory(rig.pack, ReachFixtures::world);
+        rig.hub.register(GatherJob.KIND, (request, context) -> {
+            var made = factory.create(request, context);
+            job = (GatherJob) made;
+            return made;
+        });
+        rig.hub.start(new JobRequest("g", GatherJob.KIND, Map.of("want", Map.of(RAW, 64), "starter_tools", false,
+            "vision_radius", 6)), rig, List.of(a));
+        untilTold(a);
+        assertEquals(vein, walk(a));
+    }
+
+    @Test
+    void aTreeBesideWhereAnotherDigsIsLeftForOneThatIsNot() {
+        var beside = tree(5, 0, 4);
+        var apart = tree(5, 12, 4);
+        line(8, 9, 1, IRON_ORE);
+        var a = miner("a", 0.5, 0.5);
+        start(Map.of(LOG, 4), a);
+        job.deposits.note(at(8, 1));
+        job.takeSeat("x", at(8, 1));
+        untilTold(a);
+        assertTrue(walk(a).stream().noneMatch(beside::contains), "someone digs at the foot of that tree: " + walk(a));
+        assertEquals(apart, walk(a));
+    }
+
+    /** The piece of a body that has broken blocks of its vein ends when its side is empty, wanted count or not. */
+    @Test
+    void aStartedSideThatIsEmptyEndsTheStepAndTheBodyTakesOtherWork() {
+        var near = line(1, 3, 0, IRON_ORE);
+        var far = line(-12, -10, 0, IRON_ORE);
+        var a = miner("a", 0.5, 0.5);
+        start(Map.of(RAW, 64), a);
+        untilTold(a);
+        assertEquals("breakBlock", a.calls().getLast().op());
+        near.forEach(cell -> rig.world.set(cell, "minecraft:air"));
+        a.last().done("");
+        rig.until(() -> a.calls().getLast().op().equals("goTo"));
+        assertEquals(far, walk(a));
+        assertEquals(1, events("job_step_done").size(), events("job_step_done").toString());
+    }
+
+    /** What others hold of a vein is not its side: with nothing left to it, it gets up and its piece ends, once. */
+    @Test
+    void aBodyWhoseSideOthersHoldGetsUpFromTheVein() {
+        var vein = line(1, 6, 0, IRON_ORE);
+        var a = miner("a", 0.5, 0.5);
+        start(Map.of(RAW, 64), a);
+        untilTold(a);
+        var first = (Cell) a.calls().getLast().args().getFirst();
+        vein.stream().filter(cell -> !cell.equals(first))
+            .forEach(cell -> assertTrue(rig.hub.claims().claim(ClaimKey.cell(cell), "x", rig.now)));
+        rig.world.set(first, "minecraft:air");
+        a.last().done("");
+        rig.until(() -> !events("job_step_done").isEmpty());
+        rig.run(3);
+        assertTrue(seated().isEmpty(), seated().toString());
+        assertEquals(1, events("job_step_done").size(), events("job_step_done").toString());
+    }
+
+    @Test
+    void aSideThatIsGoneBeforeItWasStartedIsLeftForOtherWorkInTheSameStep() {
+        var near = line(8, 10, 0, IRON_ORE);
+        var far = line(-12, -10, 0, IRON_ORE);
+        var a = miner("a", 0.5, 0.5);
+        start(Map.of(RAW, 64), a);
+        untilTold(a);
+        assertEquals(near, walk(a));
+        near.forEach(cell -> rig.world.set(cell, "minecraft:air"));
+        a.last().done("");
+        rig.run(2);
+        assertEquals(far, walk(a));
+        assertEquals(Set.of("a"), deposit(at(-12, 0)).seats().keySet());
+        assertTrue(events("job_step_done").isEmpty(), events("job_step_done").toString());
+    }
+
+    /** A new share ends the mining task, not the mining: the body keeps its place on the vein. */
+    @Test
+    void aSeatOutlastsAMiningTaskThatAnotherFollows() {
+        line(1, 6, 0, IRON_ORE);
+        var a = miner("a", 0.5, 0.5);
+        start(Map.of(RAW, 64), a);
+        untilTold(a);
+        assertEquals("breakBlock", a.calls().getLast().op());
+        var first = (Cell) a.calls().getLast().args().getFirst();
+        job.worker("a").reassign(Map.of(RAW, 32));
+        rig.world.set(first, "minecraft:air");
+        a.inventory(new Inventory(Map.of(STONE_PICKAXE, 1, RAW, 1), 30));
+        a.last().done("");
+        rig.until(() -> a.calls().size() > 1);
+        assertEquals(1, events("job_step_done").size(), events("job_step_done").toString());
+        assertEquals(Set.of("a"), seated());
+        assertEquals(1, events("job_deposit_seat").size(), events("job_deposit_seat").toString());
+    }
+
+    /** It eats where it digs. */
+    @Test
+    void aBodyThatEatsKeepsItsSeat() {
+        line(1, 6, 0, IRON_ORE);
+        var a = miner("a", 0.5, 0.5);
+        a.inventory(new Inventory(Map.of(STONE_PICKAXE, 1, BREAD, 2), 30));
+        start(Map.of(RAW, 64), a);
+        untilTold(a);
+        var first = (Cell) a.calls().getLast().args().getFirst();
+        a.vitals(new Vitals(20, 20, 14, 0));
+        job.worker("a").reassign(Map.of(RAW, 32));
+        rig.world.set(first, "minecraft:air");
+        a.last().done("");
+        rig.until(() -> a.calls().getLast().op().equals("eat"));
+        assertEquals(Set.of("a"), seated());
+    }
+
+    /** A body that goes to do something else holds no side: the others split the vein without it. */
+    @Test
+    void aSeatEndsWhenItsBodyTurnsToOtherWork() {
+        line(6, 11, 0, IRON_ORE);
+        var a = miner("a", 0.5, 0.5);
+        start(Map.of(RAW, 3, TABLE, 1), a);
+        untilTold(a);
+        assertEquals(Set.of("a"), seated());
+        a.inventory(new Inventory(Map.of(STONE_PICKAXE, 1, RAW, 3, "minecraft:oak_planks", 4), 30));
+        a.last().done("");
+        rig.until(() -> !events("job_step_done").isEmpty());
+        rig.run(2);
+        assertTrue(rig.running(), "the table is still to be made");
+        assertTrue(seated().isEmpty(), seated().toString());
+    }
+
+    /** The waits for what a break gave to show and be picked up: the body is bringing it in, not standing about. */
+    private static final Set<String> DROP_WAITS = Set.of("drops_falling_or_spawning", "pickup_delay");
+
+    /** Design 8.1, test 1, without the pool's stop rule (steps 5 and 6): the vein is mined out by both. */
+    @Test
+    void twoBodiesSplitOneVeinFromOppositeSidesAndBothMineItOut() {
+        var vein = line(-6, 5, 0, IRON_ORE);
+        var a = rig.body("a", -10, 0).give(STONE_PICKAXE, 1);
+        var b = rig.body("b", 10, 0).give(STONE_PICKAXE, 1);
+        a.breakTicks = b.breakTicks = 20;
+        start(Map.of(RAW, 64), a, b);
+        var idle = new java.util.HashMap<ActingBody, Integer>();
+        rig.until(() -> {
+            var standing = vein.stream().filter(c -> rig.world.state(c).equals(IRON_ORE)).toList();
+            boolean unclaimed = standing.stream().anyMatch(c -> rig.hub.claims().owner(ClaimKey.cell(c), rig.now).isEmpty());
+            for (var body : List.of(a, b)) {
+                int ticks = idle.merge(body, 1, Integer::sum);
+                if (body.busy() || !unclaimed || rig.now < 5 || DROP_WAITS.contains(job.worker(body.id()).ops.wait)) idle.put(body, 0);
+                else assertTrue(ticks <= 3, body.id() + " stands while there is vein nobody holds, tick " + rig.now + " " + job.worker(body.id()).ops.wait);
+            }
+            return standing.isEmpty();
+        });
+        var brokenByA = broken(a);
+        var brokenByB = broken(b);
+        assertEquals(vein.size(), brokenByA.size() + brokenByB.size(), a.log + " " + b.log);
+        assertEquals(vein, union(Set.copyOf(brokenByA), Set.copyOf(brokenByB)), "no block twice");
+        assertTrue(brokenByA.size() >= 4 && brokenByB.size() >= 4, brokenByA.size() + " and " + brokenByB.size());
+        assertEquals(at(5, 0), brokenByB.getFirst(), "from the end away from the other");
+        assertTrue(brokenByA.stream().allMatch(c -> brokenByB.stream().allMatch(d -> c.x() < d.x())), brokenByA + " and " + brokenByB);
+    }
+
+    private static List<Cell> broken(ActingBody body) {
+        return body.log.stream().filter(l -> l.startsWith("break ")).map(l -> Cell.parse(l.substring("break ".length()))).toList();
     }
 
     @Test
@@ -256,7 +478,7 @@ class DepositSeatsTest {
         start(Map.of(RAW, 64), a, b);
         rig.until(() -> events("job_wait").stream().anyMatch(e -> e.equals(Map.of("body", "a", "reason", GatherJob.SHARE_DONE))));
         assertTrue(events("job_deposit_seat").stream().anyMatch(e -> e.get("body").equals("a")));
-        assertFalse(deposit(at(0, 4)).finished(), "there is vein left to sit on");
+        assertTrue(job.deposits.deposits().stream().anyMatch(d -> !d.finished()), "there is vein left to sit on");
         assertFalse(seated().contains("a"), seated().toString());
     }
 

@@ -1,25 +1,40 @@
 package com.vulpine.mcb.core.gather;
 
+import com.vulpine.mcb.core.item.SourceFacts.DepositKind;
 import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldScan;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Stream;
 
 /**
  * Which blocks to mine next: the one place that chooses. It names the best few, and the navigator picks among
- * them by what they cost to reach. One scan serves until it is used up or the body has left its area; every use
- * reads the live block.
+ * them by what they cost to reach.
+ *
+ * <p>A body on a deposit takes them from its side of it ({@link Deposit#side}), which keeps it apart from the others
+ * on it, so no spacing of any other kind applies there. A body on none chooses among what one scan has shown it,
+ * keeping clear of the others, and sits down on the deposit of what it chose. A scan serves until it is used up or
+ * the body has left its area; every use reads the live block.
  */
 final class MineTargets {
-    enum Answer { FOUND, WIDEN, CLAIMED, NONE }
+    /**
+     * {@code SEATED} is a seat just taken with others about, who may take theirs before this body holds any block of
+     * it; {@code SPENT} that nothing is left on its side of the deposit it dug.
+     */
+    enum Answer { FOUND, SEATED, SPENT, WIDEN, CLAIMED, NONE }
 
     /**
      * How many blocks one walk is planned for. The stands of all of them are looked for inside the tick that starts
@@ -56,33 +71,45 @@ final class MineTargets {
         this.local = job.request.exploreCap() == 0;
     }
 
-    /** The blocks of the last {@code FOUND}, best first. */
+    /** The blocks of the last choice, best first. */
     List<Cell> chosen() { return chosen; }
-    String block(Cell cell) { return known.get(cell); }
+    /** The kind of block that stands there. */
+    String block(Cell cell) { return BlockState.name(job.context.world().state(cell)); }
     boolean anyRejected() { return !rejected.isEmpty(); }
 
     /**
-     * Chooses the blocks to walk to, and seats the body on the deposit of the best. {@code CLAIMED} means others
-     * hold every block there is and one of them comes free in time; the logs of a tree another body fells never do,
-     * so they count as none.
+     * Chooses the blocks to walk to ({@code FOUND}, {@code SEATED}). A body on a deposit takes them from its side;
+     * one whose side is empty gets up, and is done with its piece if it broke any of the deposit ({@code SPENT}),
+     * else it chooses afresh. A body on none takes the best of what nobody else sits on, and sits down on the deposit
+     * of the first; with only others' deposits in view it joins a vein of them. {@code CLAIMED} means others hold
+     * every block there is and one of them comes free in time; the logs of a tree another body fells never do, so
+     * they count as none.
      */
     Answer next(long tick, int need) {
         Cell here = ops.body.pose().cell();
         look(here, tick);
+        units.clear();
+        var left = new HashSet<Deposit>();
+        var own = seated().orElse(null);
+        if (own != null) {
+            var side = side(own, tick);
+            if (!side.isEmpty()) {
+                choose(own, side, here, need);
+                return Answer.FOUND;
+            }
+            boolean dug = own.started(me());
+            own.unseat(me());
+            if (dug) return Answer.SPENT;
+            left.add(own);
+        }
         while (true) {
             units.clear();
             var fellers = fellers(tick);
             var valid = known.keySet().stream().filter(c -> valid(c) && !felledBy(fellers, c, tick)).toList();
-            var free = Candidates.byYield(valid, here, need).stream().filter(c -> free(c, tick)).toList();
-            if (!free.isEmpty()) {
-                var open = unseated(free);
-                var apart = open.stream().filter(c -> !ops.board.busy(patchOf(c), tick)).toList();
-                var roomy = roomy(apart, here);
-                chosen = best(!roomy.isEmpty() ? roomy : !apart.isEmpty() ? apart : open);
-                job.takeSeat(ops.body.id(), chosen.getFirst());
-                return Answer.FOUND;
-            }
+            var open = Candidates.byYield(valid, here, need).stream().filter(c -> !anothers(c) && free(c, tick)).toList();
+            if (!open.isEmpty()) return take(open, here, need, tick);
             if (scanned == tick) {
+                if (join(valid, left, here, need, tick)) return Answer.SEATED;
                 if (truncated) {
                     limit = (int) Math.min(Integer.MAX_VALUE, (long) limit * 2);
                     centre = null;
@@ -94,38 +121,138 @@ final class MineTargets {
         }
     }
 
-    /** How far it is to the nearest block this body may take, as far as it has looked. */
+    /** Chooses among blocks nobody else sits on: clear of the others where that is no detour. */
+    private Answer take(List<Cell> open, Cell here, int need, long tick) {
+        var apart = open.stream().filter(c -> !ops.board.busy(patchOf(c), tick)).toList();
+        var roomy = roomy(apart, here);
+        var ranked = !roomy.isEmpty() ? roomy : !apart.isEmpty() ? apart : open;
+        var deposit = job.deposits.at(ranked.getFirst()).orElse(null);
+        if (deposit == null) {
+            chosen = best(ranked.stream().filter(c -> job.deposits.at(c).isEmpty()).toList());
+            job.takeSeat(me(), chosen.getFirst());
+            return Answer.FOUND;
+        }
+        // The first of the ranking is a block it may take, so there is a side to sit down to.
+        sit(deposit, here, need, tick);
+        return deposit.kind() == DepositKind.VEIN && !job.others(me()).isEmpty() ? Answer.SEATED : Answer.FOUND;
+    }
+
+    /**
+     * Sits down on a deposit where the body comes into it ({@link Deposit#entry}: near itself and far from whoever
+     * digs there) and chooses from the side that gives it; false, and no seat, where that gives it nothing.
+     */
+    private boolean sit(Deposit deposit, Cell here, int need, long tick) {
+        var barred = new HashSet<>(rejected);
+        deposit.workable().stream().filter(c -> !takable(c, tick)).forEach(barred::add);
+        var entry = deposit.entry(me(), here, barred, claimant(tick));
+        if (entry.isEmpty()) return false;
+        job.takeSeat(me(), entry.get());
+        var side = side(deposit, tick);
+        if (side.isEmpty()) {
+            deposit.unseat(me());
+            return false;
+        }
+        choose(deposit, side, here, need);
+        return true;
+    }
+
+    /**
+     * Sits down on a vein others dig, one it has seen a block of: the one with the most left for each body on it. A
+     * tree is never joined.
+     */
+    private boolean join(List<Cell> seen, Set<Deposit> left, Cell here, int need, long tick) {
+        return seen.stream().filter(c -> anothers(c) && free(c, tick)).map(c -> job.deposits.at(c).orElseThrow()).distinct()
+            .filter(d -> d.kind() == DepositKind.VEIN && !left.contains(d))
+            .sorted(Comparator.<Deposit>comparingDouble(d -> d.remaining() / d.seats().size()).reversed()
+                .thenComparingInt(d -> d.age))
+            .toList().stream().anyMatch(d -> sit(d, here, need, tick));
+    }
+
+    /**
+     * Chooses from this body's side of its deposit. Until it has dug there its anchor stays where it came in, so that
+     * the sides are cut from the ends; and while others are on the deposit too, its blocks are ranked from there, so
+     * that it walks round to its own end. Alone, or once it digs, they are ranked from where it stands (the navigator
+     * is given the face towards it), and the anchor follows the next target.
+     */
+    private void choose(Deposit deposit, List<Cell> side, Cell here, int need) {
+        var seat = deposit.seats().get(me());
+        boolean coming = !seat.started() && deposit.seats().size() > 1 && side.contains(seat.anchor());
+        var ranked = Candidates.byYield(side, coming ? seat.anchor() : here, need);
+        chosen = deposit.kind() == DepositKind.TREE ? best(ranked) : ranked.stream().limit(CANDIDATES).toList();
+        if (seat.started()) job.takeSeat(me(), chosen.getFirst());
+    }
+
+    /** The deposit this body is on, if it is one of the blocks it is after. */
+    private Optional<Deposit> seated() {
+        return job.deposits.seatOf(me()).filter(d -> !Collections.disjoint(d.blocks(), kinds));
+    }
+
+    /** The blocks of its side of the deposit that this body may take now. */
+    private List<Cell> side(Deposit deposit, long tick) {
+        var gaveUp = new HashMap<String, Set<Cell>>();
+        gaveUp.put(me(), rejected);
+        return deposit.side(me(), body -> gaveUp.computeIfAbsent(body, this::givenUp), claimant(tick)).stream()
+            .filter(c -> takable(c, tick)).toList();
+    }
+
+    /** What another body found no way to from where it is. */
+    private Set<Cell> givenUp(String body) {
+        var worker = job.worker(body);
+        return worker == null ? Set.of() : worker.ops.rejected.at(worker.body().pose().cell(), job.now());
+    }
+
+    private Function<Cell, Optional<String>> claimant(long tick) {
+        return cell -> job.context.hub().claims().owner(ClaimKey.cell(cell), tick);
+    }
+
+    /**
+     * A block of a deposit is one this body may take: a kind it is after, within a local job's reach, not what it
+     * stands on over a drop, and nobody else's. How far it can be seen from says nothing: the deposit is known.
+     */
+    private boolean takable(Cell cell, long tick) {
+        String state = job.context.world().state(cell);
+        return state != null && kinds.contains(BlockState.name(state)) && (!local || Candidates.near(cell, job.home()))
+            && Candidates.floored(job.context.world(), cell, ops.body.pose().cell()) && free(cell, tick);
+    }
+
+    /** How far it is to the nearest block this body may take, as far as it knows. */
     double nearest(long tick) {
         var here = ops.body.pose();
         look(here.cell(), tick);
-        var free = known.keySet().stream().filter(c -> valid(c) && free(c, tick)).toList();
-        return unseated(free).stream().mapToDouble(here::distanceTo).min().orElse(Double.POSITIVE_INFINITY);
+        List<Cell> may = seated().map(d -> side(d, tick)).orElse(List.of());
+        if (may.isEmpty()) {
+            var free = known.keySet().stream().filter(c -> valid(c) && free(c, tick)).toList();
+            var open = free.stream().filter(c -> !anothers(c)).toList();
+            may = open.isEmpty() ? free : open;
+        }
+        return may.stream().mapToDouble(here::distanceTo).min().orElse(Double.POSITIVE_INFINITY);
     }
 
     /** The block is of a deposit another body is seated on, and this one is not. */
     private boolean anothers(Cell cell) {
         return job.deposits.at(cell).map(Deposit::seats)
-            .filter(seats -> !seats.isEmpty() && !seats.containsKey(ops.body.id())).isPresent();
-    }
-
-    /** Those not on a deposit another body is seated on; all of them once there is nothing else. */
-    private List<Cell> unseated(List<Cell> free) {
-        var open = free.stream().filter(c -> !anothers(c)).toList();
-        return open.isEmpty() ? free : open;
+            .filter(seats -> !seats.isEmpty() && !seats.containsKey(me())).isPresent();
     }
 
     /**
-     * Those out of reach of who works next to them, where that is no detour. A tree is one place to work: it is out of
-     * reach only when every log of it is, so a trunk whose top alone clears the elbow is not left to be walked to by
-     * its canopy.
+     * Those out of reach of where others work and dig, where that is no detour. A tree is one place to work: it is out
+     * of reach only when every log of it is, so a trunk whose top alone clears the elbow is not left to be walked to
+     * by its canopy.
      */
     private List<Cell> roomy(List<Cell> apart, Cell here) {
         if (apart.isEmpty()) return apart;
-        var others = job.others(ops.body.id());
+        var others = elbows();
         double far = Math.sqrt(apart.getFirst().distanceSquared(here)) + Candidates.DETOUR;
         return apart.stream().filter(c -> c.distanceSquared(here) <= far * far
             && (others.isEmpty() || unit(c).stream().noneMatch(l -> others.stream().anyMatch(p -> p.distanceSquared(l) < Candidates.ELBOW * Candidates.ELBOW))))
             .toList();
+    }
+
+    /** Where the other bodies are, where they are going, and where those on a deposit dig. */
+    private List<Cell> elbows() {
+        var anchors = job.deposits.deposits().stream().flatMap(d -> d.seats().entrySet().stream())
+            .filter(seat -> !seat.getKey().equals(me())).map(seat -> seat.getValue().anchor());
+        return Stream.concat(job.others(me()).stream(), anchors).filter(Objects::nonNull).distinct().toList();
     }
 
     /**
@@ -167,7 +294,7 @@ final class MineTargets {
     /** The other bodies that hold a tree: each fells it, and holds its logs with it. */
     private Set<String> fellers(long tick) {
         var fellers = new HashSet<>(job.context.hub().claims().ofKind(ClaimKey.TREE, tick).values());
-        fellers.remove(ops.body.id());
+        fellers.remove(me());
         return fellers;
     }
 
@@ -178,26 +305,23 @@ final class MineTargets {
      */
     private boolean felledBy(Set<String> fellers, Cell cell, long tick) {
         if (fellers.isEmpty()) return false;
-        return job.context.hub().claims().owner(ClaimKey.cell(cell), tick).filter(fellers::contains).isPresent();
+        return claimant(tick).apply(cell).filter(fellers::contains).isPresent();
     }
 
     /** Not while that claim is another's. */
     void leaveTo(Cell cell, ClaimKey holder) { holders.put(cell, holder); }
 
-    /**
-     * The blocks within {@code distance} this body may take. Those of a deposit another body is seated on are among
-     * them only when there is no other block anywhere it has looked.
-     */
+    /** The blocks within {@code distance} this body may take: of its side if it is on a deposit, else of no one's. */
     List<Cell> around(Cell here, int distance, long tick) {
         look(here, tick);
-        var near = known.keySet().stream()
-            .filter(c -> c.distanceSquared(here) <= (long) distance * distance && valid(c) && free(c, tick)).toList();
-        var open = near.stream().filter(c -> !anothers(c)).toList();
-        if (!open.isEmpty() || near.isEmpty()) return open;
-        return known.keySet().stream().anyMatch(c -> !anothers(c) && valid(c) && free(c, tick)) ? List.of() : near;
+        var own = seated().orElse(null);
+        long far = (long) distance * distance;
+        if (own != null) return side(own, tick).stream().filter(c -> c.distanceSquared(here) <= far).toList();
+        return known.keySet().stream().filter(c -> c.distanceSquared(here) <= far && !anothers(c) && valid(c) && free(c, tick))
+            .toList();
     }
 
-    /** The live block is still one this body may take from where it stands. */
+    /** The live block is still one this body, on no deposit, may take from where it stands. */
     private boolean valid(Cell cell) {
         String kind = known.get(cell);
         if (kind == null || rejected.contains(cell) || job.kept(cell)) return false;
@@ -222,6 +346,8 @@ final class MineTargets {
     void rejectChosen() { chosen.forEach(this::reject); }
 
     static ClaimKey patchOf(Cell cell) { return ClaimKey.zone("patch:" + Candidates.patch(cell).text()); }
+
+    private String me() { return ops.body.id(); }
 
     private boolean left(Cell here) {
         return !local && (Math.hypot(here.x() - centre.x(), here.z() - centre.z()) > radius / 2.0

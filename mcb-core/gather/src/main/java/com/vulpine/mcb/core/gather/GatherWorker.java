@@ -413,6 +413,8 @@ final class GatherWorker {
         step = work;
         feeding = false;
         failedOps = ops.failedOps;
+        // A body gone to smelt, craft, deliver or search holds no side: the others split the deposit without it.
+        if (!((WorkTask) next).keepsSeat()) job.deposits.unseat(body().id());
         Task.Status status = task.tick(tick);
         if (status != Task.Status.RUNNING) finish(tick, status);
     }
