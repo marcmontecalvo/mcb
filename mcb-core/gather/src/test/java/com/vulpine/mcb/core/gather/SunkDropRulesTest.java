@@ -128,7 +128,7 @@ class SunkDropRulesTest {
         assertEquals(0, bot.asked("goTo"), bot.log.toString());
     }
 
-    // --- 4: a kept drop is followed by its uuid, however far it goes ---
+    // --- 4: a kept drop is followed by its uuid, as far as it can have gone since the last look ---
 
     @Test
     void aKeptDropThatDriftedFarBetweenTwoLooksIsStillFollowed() {
@@ -137,11 +137,23 @@ class SunkDropRulesTest {
         keep.look(0);
         assertTrue(keep.sunk("log"));
         there.clear();
-        there.add(new Drop("log", LOG, 1, 47.5, 64, 0.5, true));
-        watch.look(1);
-        keep.look(1);
-        assertEquals(47.5, keep.lying().getFirst().x(), 0.01);
+        // 20 ticks between two looks: an item can fall some 39 blocks in that time.
+        there.add(new Drop("log", LOG, 1, 44.5, 64, 0.5, true));
+        watch.look(20);
+        keep.look(20);
+        assertEquals(44.5, keep.lying().getFirst().x(), 0.01);
         assertFalse(keep.sunk("log"));
+    }
+
+    @Test
+    void aKeptDropFurtherOffThanItCanHaveGoneSinceTheLastLookIsNotChasedAcrossTheWorld() {
+        pool(5);
+        lies(7.5, 59.2);
+        keep.look(0);
+        there.clear();
+        there.add(new Drop("log", LOG, 1, 47.5, 64, 0.5, true));
+        keep.look(1);
+        assertTrue(keep.isEmpty());
     }
 
     @Test

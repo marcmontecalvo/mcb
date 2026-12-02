@@ -91,7 +91,7 @@ final class MineBlocks extends WorkTask {
     }
 
     private void look(long tick) {
-        watch.look(tick);
+        watch.look(tick, ops.body.pose());
         int got = held() + watch.count();
         if (got > gain || tick >= appear) unseen = 0;
         gain = got;

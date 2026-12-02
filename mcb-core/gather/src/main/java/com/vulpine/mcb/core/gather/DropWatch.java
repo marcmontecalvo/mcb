@@ -26,6 +26,12 @@ final class DropWatch {
     private static final int AROUND = 10;
     /** Loaded space from any point in it: a server loads at most 32 chunks out. */
     private static final int LOADED = 1024;
+    /**
+     * The most an item travels in a tick: its terminal fall, as gravity 0.04 and drag 0.98 settle at 0.04 * 0.98 / 0.02
+     * = 1.96 blocks (EntityType.ITEM, ItemEntity.tick). Water carries it far slower, a throw or a dispenser starts it
+     * slower, so no look can have missed more than this much per tick since it last saw the item.
+     */
+    private static final double ITEM_SPEED = 1.96;
     /** Two of them become one where they are this near. */
     private static final double MERGES_WITHIN = 1.5;
     /** One that has not moved further than this for so long lies there, or floats there. */
@@ -43,6 +49,8 @@ final class DropWatch {
         Drop anchor;
         long since;
         long first;
+        /** The tick it was last seen. */
+        long seen;
     }
 
     private final DropView drops;
@@ -74,16 +82,27 @@ final class DropWatch {
         origins.put(origin, tick + APPEAR_TICKS);
     }
 
-    void look(long tick) {
+    /** A look with nobody known to be picking things up. */
+    void look(long tick) { look(tick, null); }
+
+    /**
+     * Follows what lies. One that is gone from where it was is looked for only as far as it can have gone since it was
+     * last seen, and not at all where it was in {@code body}'s reach (null: not known): that body took it.
+     */
+    void look(long tick, Pose body) {
         origins.values().removeIf(until -> until < tick);
         var found = new TreeMap<String, Drop>();
         origins.keySet().forEach(c -> see(drops.near(c.x() + 0.5, c.y() + 0.5, c.z() + 0.5, APPEARS_WITHIN), found));
         for (Lying one : lying.values()) {
             Drop was = one.drop;
-            var same = same(was, AROUND);
+            var around = drops.near(was.x(), was.y(), was.z(), AROUND);
+            var same = withUuid(around, was);
             // One that went further between two looks (thrown, carried by water) is still the same item.
-            if (same.isEmpty()) same = same(was, LOADED);
-            see(same.isEmpty() ? drops.near(was.x(), was.y(), was.z(), MERGES_WITHIN) : same, found);
+            if (same.isEmpty() && !(body != null && inRange(was, body))) {
+                double reach = Math.min(LOADED, (tick - one.seen) * ITEM_SPEED);
+                if (reach > AROUND) same = withUuid(drops.near(was.x(), was.y(), was.z(), reach), was);
+            }
+            see(same.isEmpty() ? merged(around, was) : same, found);
         }
         lying.keySet().retainAll(found.keySet());
         found.values().forEach(d -> note(d, tick));
@@ -97,8 +116,14 @@ final class DropWatch {
         }
     }
 
-    private List<Drop> same(Drop was, double radius) {
-        return drops.near(was.x(), was.y(), was.z(), radius).stream().filter(d -> d.uuid().equals(was.uuid())).toList();
+    private static List<Drop> withUuid(List<Drop> near, Drop was) {
+        return near.stream().filter(d -> d.uuid().equals(was.uuid())).toList();
+    }
+
+    /** What it became part of: stacks lying where it was. */
+    private static List<Drop> merged(List<Drop> near, Drop was) {
+        return near.stream().filter(d -> Math.sqrt(Math.pow(d.x() - was.x(), 2) + Math.pow(d.y() - was.y(), 2)
+            + Math.pow(d.z() - was.z(), 2)) <= MERGES_WITHIN).toList();
     }
 
     /** A watch of one cell's work that reads the same water and hands what sank on to this one, to be had when it floats up. */
@@ -125,6 +150,7 @@ final class DropWatch {
             return fresh;
         });
         one.drop = drop;
+        one.seen = tick;
         if (one.anchor != null && Math.abs(drop.x() - one.anchor.x()) <= REST_BLOCKS
             && Math.abs(drop.y() - one.anchor.y()) <= REST_BLOCKS && Math.abs(drop.z() - one.anchor.z()) <= REST_BLOCKS) return;
         one.anchor = drop;
