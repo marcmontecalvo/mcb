@@ -152,7 +152,7 @@ public final class SimBody implements Body {
         breakCell = c;
         breakState = state;
         breakTool = tool;
-        if (requestedTool != null) hold(tool);
+        if (tool != null) hold(tool); // the live break equips its tool, asked for or chosen
         dug = 0;
         digTicks = 0;
         blockedTicks = 0;
@@ -268,7 +268,11 @@ public final class SimBody implements Body {
         travel.physics().place(c.x() + .5, c.y(), c.z() + .5);
     }
 
-    void hold(String item) { held = item; }
+    /** Takes the item into the hand as the live equip does: into the selected hotbar slot (see {@link SimInventory#select}). */
+    void hold(String item) {
+        held = item;
+        items.select(item);
+    }
 
     void exhaust(double by) { health.exhaust(by); }
 

@@ -241,17 +241,196 @@ class SimInventoryTest {
         SimInventory inv = new SimInventory(SimInventory.BODY_SLOTS);
         int durability = inv.durabilityLeft(PICK);
         assertEquals(0, durability, "none held");
-        inv.put(0, PICK, 1);
-        inv.add(PICK, 1, 100);
+        inv.put(1, PICK, 1);
+        inv.add(PICK, 1, 100); // lands in slot 0, the selected one: the piece in hand
         int full = ItemFacts.vanilla().durability(PICK);
-        assertEquals(full - 100, inv.durabilityLeft(PICK), "a worn piece is used before a new one");
+        assertEquals(full - 100, inv.durabilityLeft(PICK), "the piece in hand is the one used");
         inv.wear(PICK);
-        assertEquals(101, inv.at(1).wear());
-        assertEquals(0, inv.at(0).wear());
+        assertEquals(101, inv.at(0).wear());
+        assertEquals(0, inv.at(1).wear());
         for (int i = full - 101; i > 0; i--) inv.wear(PICK);
-        assertEquals(null, inv.at(1), "worn out: the piece is gone from its slot");
-        assertEquals(PICK, itemAt(inv, 0));
+        assertEquals(null, inv.at(0), "worn out: the piece is gone from its slot");
+        assertEquals(PICK, itemAt(inv, 1));
         assertEquals(1, inv.count(PICK));
+    }
+
+    @Test
+    void theCopyInHandIsTheOneWornNotTheFirstWornOne() {
+        SimInventory inv = new SimInventory(SimInventory.BODY_SLOTS);
+        inv.put(5, PICK, 1);
+        inv.put(12, PICK, 1, 100);
+        assertEquals(5, inv.select(PICK), "as the live equip: the lowest slot holding it");
+        assertEquals(5, inv.selected());
+        inv.wear(PICK);
+        assertEquals(1, inv.at(5).wear(), "the piece in hand wears");
+        assertEquals(100, inv.at(12).wear(), "the worn one in the bag does not");
+        assertEquals(ItemFacts.vanilla().durability(PICK) - 1, inv.durabilityLeft(PICK));
+    }
+
+    @Test
+    void theCopyInHandBreaksAndItsSlotEmptiesWhileTheOtherStays() {
+        SimInventory inv = new SimInventory(SimInventory.BODY_SLOTS);
+        inv.put(0, PICK, 1, ItemFacts.vanilla().durability(PICK) - 1);
+        inv.put(1, PICK, 1);
+        inv.select(PICK);
+        inv.wear(PICK);
+        assertEquals(null, inv.at(0));
+        assertEquals(0, inv.at(1).wear());
+        assertEquals(1, inv.count(PICK));
+    }
+
+    @Test
+    void anItemNotInHandWearsAsBeforeTheWornCopyFirst() {
+        SimInventory inv = new SimInventory(SimInventory.BODY_SLOTS);
+        inv.put(0, STONE, 3);
+        inv.put(2, PICK, 1);
+        inv.put(3, PICK, 1, 100);
+        inv.wear(PICK); // a fixture ageing a tool nobody holds
+        assertEquals(0, inv.at(2).wear());
+        assertEquals(101, inv.at(3).wear());
+    }
+
+    @Test
+    void selectingFromTheMainRowsSwapsIntoTheFirstEmptyHotbarSlotElseTheSelectedOne() {
+        SimInventory inv = new SimInventory(SimInventory.BODY_SLOTS);
+        inv.put(0, STONE, 1);
+        inv.put(20, PICK, 1);
+        assertEquals(1, inv.select(PICK), "the first empty hotbar slot");
+        assertEquals(PICK, itemAt(inv, 1));
+        assertEquals(null, inv.at(20));
+        SimInventory full = new SimInventory(SimInventory.BODY_SLOTS);
+        for (int i = 0; i < 9; i++) full.put(i, STONE, i + 1);
+        full.put(20, PICK, 1);
+        full.selectHotbar(4);
+        assertEquals(4, full.select(PICK), "a full hotbar: the selected slot");
+        assertEquals(PICK, itemAt(full, 4));
+        assertEquals(STONE, itemAt(full, 20));
+        assertEquals(5, full.at(20).count(), "the swapped-out stack goes where the pick was");
+        assertEquals(-1, full.select("minecraft:diamond"), "nothing to select");
+        assertEquals(4, full.selected());
+    }
+
+    @Test
+    void aSelectedHotbarSlotAlreadyHoldingTheItemIsNotMoved() {
+        SimInventory inv = new SimInventory(SimInventory.BODY_SLOTS);
+        inv.put(7, PICK, 1);
+        assertEquals(7, inv.select(PICK));
+        assertEquals(PICK, itemAt(inv, 7));
+        assertEquals(7, inv.selected());
+    }
+
+    @Test
+    void aChestHasNoHandAndNoSelection() {
+        SimInventory chest = new SimInventory(SimInventory.CHEST_SLOTS);
+        chest.put(3, PICK, 1);
+        assertEquals(-1, chest.select(PICK));
+        assertEquals(0, chest.selected());
+        assertThrows(IllegalArgumentException.class, () -> chest.selectHotbar(0));
+    }
+
+    @Test
+    void selectedHotbarSlotsAreOnlyTheHotbar() {
+        SimInventory inv = new SimInventory(SimInventory.BODY_SLOTS);
+        assertThrows(IllegalArgumentException.class, () -> inv.selectHotbar(9));
+        assertThrows(IllegalArgumentException.class, () -> inv.selectHotbar(-1));
+    }
+
+    @Test
+    void aPickupFillsTheSelectedSlotBeforeAnyOtherPartialStack() {
+        SimInventory inv = new SimInventory(SimInventory.BODY_SLOTS);
+        inv.put(2, STONE, 10);
+        inv.put(6, STONE, 10);
+        inv.selectHotbar(6);
+        assertEquals(5, inv.add(STONE, 5));
+        assertEquals(15, inv.at(6).count());
+        assertEquals(10, inv.at(2).count());
+    }
+
+    @Test
+    void aPickupOverflowingTheSelectedSlotGoesToTheOffhandThenTheOtherPartialStacksThenAnEmptySlot() {
+        SimInventory inv = new SimInventory(SimInventory.BODY_SLOTS);
+        inv.put(2, STONE, 10);
+        inv.put(6, STONE, 62);
+        inv.putOffhand(STONE, 63);
+        inv.selectHotbar(6);
+        assertEquals(3, inv.add(STONE, 3));
+        assertEquals(64, inv.at(6).count());
+        assertEquals(64, inv.offhand().count());
+        assertEquals(10, inv.at(2).count(), "the other partial stack is still untouched");
+        assertEquals(54, inv.add(STONE, 54));
+        assertEquals(64, inv.at(2).count());
+        assertEquals(null, inv.at(0));
+        assertEquals(20, inv.add(STONE, 20));
+        assertEquals(20, inv.at(0).count(), "an empty slot last, the first one");
+    }
+
+    @Test
+    void anOffhandStackTakesAPickupBeforeTheBagAndIsNotPartOfTheBag() {
+        SimInventory inv = new SimInventory(SimInventory.BODY_SLOTS);
+        inv.put(1, STONE, 10);
+        inv.putOffhand(STONE, 10);
+        inv.add(STONE, 5);
+        assertEquals(15, inv.offhand().count());
+        assertEquals(10, inv.at(1).count());
+        assertEquals(10, inv.count(STONE), "the live inventory snapshot leaves the offhand out");
+        assertEquals(35, inv.freeSlots());
+    }
+
+    @Test
+    void anOffhandOfAnotherItemOrAFullOneTakesNothing() {
+        SimInventory inv = new SimInventory(SimInventory.BODY_SLOTS);
+        inv.putOffhand("minecraft:dirt", 10);
+        inv.add(STONE, 5);
+        assertEquals(10, inv.offhand().count());
+        assertEquals(5, inv.at(0).count());
+        SimInventory full = new SimInventory(SimInventory.BODY_SLOTS);
+        full.putOffhand(STONE, 64);
+        full.add(STONE, 5);
+        assertEquals(64, full.offhand().count());
+        assertEquals(5, full.at(0).count());
+    }
+
+    @Test
+    void anEmptySelectedSlotOrAnEmptyOffhandGetsNoPriorityOverTheFirstEmptySlot() {
+        SimInventory inv = new SimInventory(SimInventory.BODY_SLOTS);
+        inv.selectHotbar(5);
+        inv.add(STONE, 3);
+        assertEquals(3, inv.at(0).count());
+        assertEquals(null, inv.at(5));
+        assertEquals(null, inv.offhand());
+    }
+
+    @Test
+    void aWornPieceIsOnlyEverPutInAnEmptySlotEvenWhenSelectedOneIsSameItem() {
+        SimInventory inv = new SimInventory(SimInventory.BODY_SLOTS);
+        inv.put(4, PICK, 1);
+        inv.selectHotbar(4);
+        inv.add(PICK, 1, 50);
+        assertEquals(1, inv.at(4).count());
+        assertEquals(50, inv.at(0).wear());
+    }
+
+    @Test
+    void aMenuShiftClickIgnoresTheSelectedSlot() {
+        SimInventory inv = new SimInventory(SimInventory.BODY_SLOTS);
+        inv.put(0, STONE, 10);
+        inv.put(8, STONE, 10);
+        inv.selectHotbar(0);
+        inv.addShifted(STONE, 5);
+        assertEquals(15, inv.at(8).count(), "from the last hotbar slot back, whatever is selected");
+        assertEquals(10, inv.at(0).count());
+    }
+
+    @Test
+    void aCopyKeepsTheSelectionAndTheOffhand() {
+        SimInventory inv = new SimInventory(SimInventory.BODY_SLOTS);
+        inv.selectHotbar(3);
+        inv.putOffhand(STONE, 4);
+        SimInventory copy = inv.copy();
+        assertEquals(3, copy.selected());
+        assertEquals(4, copy.offhand().count());
+        copy.add(STONE, 1);
+        assertEquals(4, inv.offhand().count(), "the copy is its own");
     }
 
     @Test
