@@ -61,9 +61,16 @@ final class Deliveries {
         return trip(helps() ? Delivery.Why.BRING_HELP : Delivery.Why.DELIVER, DELIVER, chest, this::due, tick);
     }
 
-    /** What of the share's items the body holds now, as the share stands now. */
+    /**
+     * What the body hands over: for a helper the part of its quota it holds, otherwise everything it holds of the
+     * job's wants, whoever's share it was.
+     */
     private Map<String, Integer> due() {
-        return job.wants.share(remaining(), ops.body.inventory().counts()).items();
+        var counts = ops.body.inventory().counts();
+        if (helps()) return job.wants.share(remaining(), counts).items();
+        var all = new LinkedHashMap<String, Integer>();
+        job.request.wants().keySet().forEach(want -> all.put(want, Integer.MAX_VALUE));
+        return job.wants.share(all, counts).items();
     }
 
     /** Puts away what the job has no use for; where there is no chest, throws away what came in unwanted. */

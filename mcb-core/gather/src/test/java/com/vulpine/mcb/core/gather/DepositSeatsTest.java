@@ -33,13 +33,17 @@ class DepositSeatsTest {
     private GatherJob job;
 
     private void start(Map<String, Object> want, com.vulpine.mcb.core.body.Body... bodies) {
+        start(want, 0, bodies);
+    }
+
+    private void start(Map<String, Object> want, int exploreCap, com.vulpine.mcb.core.body.Body... bodies) {
         var factory = GatherJob.factory(rig.pack, ReachFixtures::world);
         rig.hub.register(GatherJob.KIND, (request, context) -> {
             var made = factory.create(request, context);
             job = (GatherJob) made;
             return made;
         });
-        rig.hub.start(new JobRequest("g", GatherJob.KIND, Map.of("want", want, "starter_tools", false, "explore_cap", 0)),
+        rig.hub.start(new JobRequest("g", GatherJob.KIND, Map.of("want", want, "starter_tools", false, "explore_cap", exploreCap)),
             rig, List.of(bodies));
     }
 
@@ -215,8 +219,8 @@ class DepositSeatsTest {
         assertEquals(at(15, 0), deposit(at(6, 0)).seats().get("b").anchor(), "the far end");
         assertEquals(vein, union(walk(a), walk(b)));
         assertTrue(walk(a).stream().allMatch(c -> walk(b).stream().allMatch(d -> c.x() < d.x())), walk(a) + " and " + walk(b));
-        assertEquals(walk(a), claimed("a"));
-        assertEquals(walk(b), claimed("b"));
+        assertEquals(Set.of(at(6, 0)), claimed("a"), "a walk holds the first block of a vein only");
+        assertEquals(Set.of(at(15, 0)), claimed("b"));
         assertEquals(2, events("job_deposit_seat").size());
     }
 
@@ -236,8 +240,8 @@ class DepositSeatsTest {
         untilTold(a, b);
         assertEquals(3, walk(a).size(), walk(a).toString());
         assertEquals(vein, union(walk(a), walk(b)));
-        assertEquals(walk(a), claimed("a"));
-        assertEquals(walk(b), claimed("b"));
+        assertEquals(1, claimed("a").size());
+        assertEquals(1, claimed("b").size());
         assertTrue(events("job_wait").stream().noneMatch(e -> e.get("reason").equals("candidate_claimed")),
             events("job_wait").toString());
     }
@@ -432,6 +436,123 @@ class DepositSeatsTest {
         assertTrue(brokenByA.stream().allMatch(c -> brokenByB.stream().allMatch(d -> c.x() < d.x())), brokenByA + " and " + brokenByB);
     }
 
+    /** Design 8.1, test 1: both mine the vein from their ends, and the job is done when the count is held. */
+    @Test
+    void twoBodiesSplitOneVeinFromOppositeSidesAndBothMineUntilDone() {
+        var vein = line(-6, 5, 0, IRON_ORE);
+        var a = rig.body("a", -10, 0).give(STONE_PICKAXE, 1);
+        var b = rig.body("b", 10, 0).give(STONE_PICKAXE, 1);
+        a.breakTicks = b.breakTicks = 20;
+        start(Map.of(RAW, 12), a, b);
+        rig.until(() -> !rig.running());
+        assertEquals("done", rig.stop());
+        var brokenByA = broken(a);
+        var brokenByB = broken(b);
+        assertEquals(vein.size(), brokenByA.size() + brokenByB.size(), a.log + " " + b.log);
+        assertEquals(vein, union(Set.copyOf(brokenByA), Set.copyOf(brokenByB)), "no block twice");
+        assertTrue(brokenByA.size() >= 4 && brokenByB.size() >= 4, brokenByA.size() + " and " + brokenByB.size());
+        assertEquals(at(5, 0), brokenByB.getFirst(), "from the end away from the other");
+        assertTrue(brokenByA.stream().allMatch(c -> brokenByB.stream().allMatch(d -> c.x() < d.x())), brokenByA + " and " + brokenByB);
+        assertEquals(12, a.count(RAW) + b.count(RAW));
+    }
+
+    private List<String> pieces(String kind) {
+        return events("job_piece").stream().filter(e -> e.get("kind").equals(kind)).map(e -> (String) e.get("body")).toList();
+    }
+
+    /** Design 8.1, test 5a: what the known deposits cover is worked, and nobody goes looking for more. */
+    @Test
+    void aFreeBodyExploresOnlyWhenKnownDepositsDoNotCover() {
+        line(-6, 5, 0, IRON_ORE);
+        line(-6, 5, 12, IRON_ORE);
+        var a = rig.body("a", -10, 0).give(STONE_PICKAXE, 1);
+        var b = rig.body("b", 10, 12).give(STONE_PICKAXE, 1);
+        start(Map.of(RAW, 20), 8, a, b);
+        rig.until(() -> !rig.running());
+        assertEquals("done", rig.stop());
+        assertEquals(List.of(), pieces("find"), events("job_piece").toString());
+        assertEquals(2, pieces("deposit").size(), events("job_piece").toString());
+        assertTrue(rig.hub.events(0).stream().noneMatch(e -> e.type().equals("job_wait")
+            && "no_source_in_view".equals(e.data().get("reason"))));
+        assertTrue(a.count(RAW) > 0 && b.count(RAW) > 0, a.count(RAW) + " " + b.count(RAW));
+    }
+
+    /** Design 8.1, test 5b: what they do not cover is looked for by the body the known vein has no side for. */
+    @Test
+    void aFreeBodyExploresWhenKnownDepositsDoNotCover() {
+        line(-6, 5, 0, IRON_ORE);
+        var a = rig.body("a", -10, 0).give(STONE_PICKAXE, 1);
+        var b = rig.body("b", 10, 0).give(STONE_PICKAXE, 1);
+        start(Map.of(RAW, 30), 8, a, b);
+        rig.run(200);
+        assertTrue(pieces("find").contains("b"), events("job_piece").toString());
+        assertEquals(List.of("a"), pieces("deposit"), events("job_piece").toString());
+    }
+
+    /** Design 4.3: a free body starts no deposit while what the others work gives what the team is short of. */
+    @Test
+    void aFreeBodyStartsNoTreeWhileTheTreeAnotherFellsCoversTheShortage() {
+        var first = tree(4, 0, 4);
+        var second = tree(-4, 0, 4);
+        var a = rig.body("a", 2, 0);
+        var b = rig.body("b", -2, 0);
+        start(Map.of(LOG, 4), a, b);
+        rig.until(() -> !rig.running());
+        assertEquals("done", rig.stop());
+        var standing = java.util.stream.Stream.of(first, second)
+            .filter(t -> t.stream().allMatch(c -> String.valueOf(rig.world.state(c)).startsWith(LOG))).count();
+        assertEquals(1, standing, events("job_deposit_seat").toString());
+        assertEquals(4, a.count(LOG) + b.count(LOG));
+    }
+
+    /** A body with nothing to take says so once, and again only after it was given a piece since. */
+    @Test
+    void shareDoneIsSaidOnceUntilTheBodyIsGivenAPiece() {
+        start(Map.of(LOG, 8), miner("a", 0.5, 0.5), miner("b", 3.5, 0.5));
+        var bulk = new WorkPool.Piece(LOG, WorkPool.Kind.BULK, null);
+        job.pool.idle("b");
+        assertEquals(0, shareDones("b"), "nobody else holds a piece: nobody to wait for");
+        job.pool.given("a", bulk, 4);
+        job.pool.idle("b");
+        job.pool.idle("b");
+        assertEquals(1, shareDones("b"));
+        job.pool.given("b", bulk, 4);
+        job.pool.release("b");
+        job.pool.idle("b");
+        assertEquals(2, shareDones("b"), "given a piece since, it says so anew");
+    }
+
+    /** A body done with all it was given says so once, whoever holds a piece, until it is given work again. */
+    @Test
+    void aDoneBodySaysSoOnceUntilItIsGivenWorkAgain() {
+        start(Map.of(LOG, 8), miner("a", 0.5, 0.5), miner("b", 3.5, 0.5));
+        job.pool.done("b");
+        job.pool.done("b");
+        assertEquals(1, shareDones("b"), "the job goes on, so another is at work, piece or not");
+        job.pool.idle("b");
+        assertEquals(1, shareDones("b"), "done or idle, it is the same stretch");
+        job.pool.working("b");
+        job.pool.done("b");
+        assertEquals(2, shareDones("b"), "given work since, it says so anew");
+    }
+
+    private long shareDones(String body) {
+        return events("job_wait").stream().filter(e -> body.equals(e.get("body")) && GatherJob.SHARE_DONE.equals(e.get("reason"))).count();
+    }
+
+    /** What the others' deposits are still to give is counted against the shortage, and not this body's own. */
+    @Test
+    void theDepositsOthersSitOnAreComingIn() {
+        var log = tree(6, 0, 4).iterator().next();
+        start(Map.of(LOG, 8), miner("a", 0.5, 0.5));
+        rig.run(2);
+        assertEquals(Set.of("a"), deposit(log).seats().keySet());
+        assertTrue(job.raw(LOG));
+        assertEquals(java.util.Optional.of(LOG), job.rawWant(List.of(LOG)));
+        assertEquals(4, job.deposits.coming(LOG, "b"), 1e-9);
+        assertEquals(0, job.deposits.coming(LOG, "a"), 1e-9);
+    }
+
     private static List<Cell> broken(ActingBody body) {
         return body.log.stream().filter(l -> l.startsWith("break ")).map(l -> Cell.parse(l.substring("break ".length()))).toList();
     }
@@ -469,17 +590,14 @@ class DepositSeatsTest {
     }
 
     @Test
-    void aFinishedShareUnseatsTheBody() {
+    void bodiesAreUnseatedWhenTheTeamHoldsTheCountAndVeinIsLeft() {
         for (int z = 2; z <= 4; z++) line(-15, 15, z, IRON_ORE);
         var a = rig.body("a", 0, 0).give(STONE_PICKAXE, 1);
         var b = rig.body("b", -6, 0).give(STONE_PICKAXE, 1);
-        // a is done with its half, and what b is left with is too little to take over, while b is still at it.
-        b.breakTicks = 80;
         start(Map.of(RAW, 64), a, b);
-        rig.until(() -> events("job_wait").stream().anyMatch(e -> e.equals(Map.of("body", "a", "reason", GatherJob.SHARE_DONE))));
+        rig.until(() -> a.inventory().count(RAW) + b.inventory().count(RAW) >= 64 && seated().isEmpty());
         assertTrue(events("job_deposit_seat").stream().anyMatch(e -> e.get("body").equals("a")));
         assertTrue(job.deposits.deposits().stream().anyMatch(d -> !d.finished()), "there is vein left to sit on");
-        assertFalse(seated().contains("a"), seated().toString());
     }
 
     @Test

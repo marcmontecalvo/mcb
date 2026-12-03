@@ -61,7 +61,7 @@ final class MineBlocks extends WorkTask {
         this.tools = new ToolPolicy(job.pack);
         this.step = step;
         this.rules = rules;
-        this.targets = new MineTargets(ops, job, step.sources());
+        this.targets = new MineTargets(ops, job, step.sources(), job.rawWant(step.outputs()).orElse(null));
         this.targetCount = held() + step.itemCount();
         // What sinks is neither got nor walked to; the worker keeps it for when it floats up.
         this.watch = new DropWatch(job.context.drops(), step.outputs(), job::reach, ops.sunk, job.strays);
@@ -190,7 +190,10 @@ final class MineBlocks extends WorkTask {
                 done();
             }
             case WIDEN -> ops.waiting(tick, "widening_block_scan");
-            case CLAIMED -> defer("candidate_claimed");
+            case CLAIMED -> {
+                defer("candidate_claimed");
+                job.pool.idle(ops.body.id());
+            }
             case NONE -> fail(targets.anyRejected() ? "no_reachable_source" : "no_source_in_view");
         }
     }
@@ -214,7 +217,7 @@ final class MineBlocks extends WorkTask {
         }
         var chosen = targets.chosen();
         goingTo(chosen.getFirst(), tick);
-        claim(chosen, tick);
+        claim(targets.claims(), tick);
         phase = Phase.WALK;
         ops.walk(tick, Goal.reachToBreakAny(Set.copyOf(chosen)), chosen.getFirst(), rules);
     }
@@ -273,6 +276,7 @@ final class MineBlocks extends WorkTask {
             return;
         }
         job.takeSeat(ops.body.id(), cell);
+        targets.working(cell, targetCount - held());
         job.deposits.breaking(cell, ops.body.id());
         // A hand does not wear out: breaking by it, no tool of this task's is there to be gone.
         brokeWith = Body.BARE_HAND.equals(choice.tool()) ? null : choice.tool();

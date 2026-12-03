@@ -61,10 +61,14 @@ final class MineTargets {
     private int limit = 256;
     private boolean truncated;
     private List<Cell> chosen = List.of();
+    private List<Cell> claims = List.of();
+    /** The raw want of the request these blocks are for: the team's, so its pieces are told to the pool. */
+    private final String want;
 
-    MineTargets(GatherOps ops, GatherJob job, Collection<String> kinds) {
+    MineTargets(GatherOps ops, GatherJob job, Collection<String> kinds, String want) {
         this.ops = ops;
         this.job = job;
+        this.want = want;
         this.kinds = Set.copyOf(kinds);
         this.rejected = ops.rejected.at(ops.body.pose().cell(), job.now());
         this.radius = job.request.visionRadius();
@@ -73,6 +77,13 @@ final class MineTargets {
 
     /** The blocks of the last choice, best first. */
     List<Cell> chosen() { return chosen; }
+    /**
+     * The blocks of the last choice a walk holds from the start: all of a tree, which comes down whole, and of blocks
+     * on no deposit. Of a vein only the first: the rest of it stays with whoever is nearer, as the sides say, so that
+     * a vein of few blocks is not held whole by the first body to walk to it; what the walk reaches is taken as it
+     * is broken.
+     */
+    List<Cell> claims() { return claims; }
     /** The kind of block that stands there. */
     String block(Cell cell) { return BlockState.name(job.context.world().state(cell)); }
     boolean anyRejected() { return !rejected.isEmpty(); }
@@ -95,6 +106,7 @@ final class MineTargets {
             var side = side(own, tick);
             if (!side.isEmpty()) {
                 choose(own, side, here, need);
+                piece(own, need);
                 return Answer.FOUND;
             }
             boolean dug = own.started(me());
@@ -106,19 +118,57 @@ final class MineTargets {
             units.clear();
             var fellers = fellers(tick);
             var valid = known.keySet().stream().filter(c -> valid(c) && !felledBy(fellers, c, tick)).toList();
-            var open = Candidates.byYield(valid, here, need).stream().filter(c -> !anothers(c) && free(c, tick)).toList();
-            if (!open.isEmpty()) return take(open, here, need, tick);
-            if (scanned == tick) {
-                if (join(valid, left, here, need, tick)) return Answer.SEATED;
-                if (truncated) {
-                    limit = (int) Math.min(Integer.MAX_VALUE, (long) limit * 2);
-                    centre = null;
-                    return Answer.WIDEN;
-                }
-                return valid.isEmpty() ? Answer.NONE : Answer.CLAIMED;
-            }
+            // A deposit nobody works is taken wherever it is known: the scan shows what is round the body only.
+            var reachable = Stream.concat(valid.stream(), unworked(valid, fellers, tick).stream()).toList();
+            var open = Candidates.byYield(reachable, here, need).stream().filter(c -> !anothers(c) && free(c, tick)).toList();
+            if (!open.isEmpty() && !inHand()) return take(open, here, need, tick);
+            if (!open.isEmpty()) return join(left, here, need, tick) ? Answer.SEATED : Answer.CLAIMED;
+            if (scanned == tick) return nothingFree(valid, left, here, need, tick);
             scan(here, tick);
         }
+    }
+
+    /**
+     * No block is free to take. The team's want is gone for when the deposits it knows do not give what is still
+     * short: the body looks for more. Else it joins a vein others dig, widens what it sees, or waits for a block to
+     * come free; a body of a job that may not explore ends with none in view.
+     */
+    private Answer nothingFree(List<Cell> valid, Set<Deposit> left, Cell here, int need, long tick) {
+        boolean pooled = want != null && !local && valid.stream().allMatch(c -> job.deposits.at(c).isPresent());
+        boolean uncovered = pooled && job.shortage(want) - Math.ceil(job.deposits.covered(want, rejected)) > 0;
+        if (!uncovered && join(left, here, need, tick)) return Answer.SEATED;
+        if (truncated) {
+            limit = (int) Math.min(Integer.MAX_VALUE, (long) limit * 2);
+            centre = null;
+            return Answer.WIDEN;
+        }
+        if (uncovered) {
+            job.pool.given(me(), new WorkPool.Piece(want, WorkPool.Kind.FIND, null), need);
+            return Answer.NONE;
+        }
+        // With none in view, it waits only for the deposits others work to give what the team is short of.
+        return valid.isEmpty() && (!pooled || job.shortage(want) == 0) ? Answer.NONE : Answer.CLAIMED;
+    }
+
+    /**
+     * The deposits the others sit on are still to give what the team is short of, or it is short of nothing: a deposit
+     * begun now would be dug past the count. The body joins a vein of theirs, or waits until the shortage outgrows
+     * what is in hand (or the job wraps up).
+     */
+    private boolean inHand() {
+        if (want == null) return false;
+        return job.deposits.coming(want, me()) >= job.shortage(want);
+    }
+
+    /** The blocks of the deposits that nobody sits on, known from before or from far off, that this body may take. */
+    private List<Cell> unworked(List<Cell> seen, Set<String> fellers, long tick) {
+        if (local) return List.of();
+        var have = new HashSet<>(seen);
+        return job.deposits.deposits().stream()
+            .filter(d -> d.seats().isEmpty() && !Collections.disjoint(d.blocks(), kinds))
+            .flatMap(d -> d.workable().stream())
+            .filter(c -> !have.contains(c) && !rejected.contains(c) && !felledBy(fellers, c, tick) && takable(c, tick))
+            .toList();
     }
 
     /** Chooses among blocks nobody else sits on: clear of the others where that is no detour. */
@@ -129,7 +179,9 @@ final class MineTargets {
         var deposit = job.deposits.at(ranked.getFirst()).orElse(null);
         if (deposit == null) {
             chosen = best(ranked.stream().filter(c -> job.deposits.at(c).isEmpty()).toList());
+            claims = chosen;
             job.takeSeat(me(), chosen.getFirst());
+            if (want != null) job.pool.given(me(), new WorkPool.Piece(want, WorkPool.Kind.BULK, null), need);
             return Answer.FOUND;
         }
         // The first of the ranking is a block it may take, so there is a side to sit down to.
@@ -153,17 +205,32 @@ final class MineTargets {
             return false;
         }
         choose(deposit, side, here, need);
+        piece(deposit, need);
         return true;
     }
 
+    /** A block broken from where the body stands is of a deposit it works, whichever way it came to it. */
+    void working(Cell cell, int need) { job.deposits.at(cell).ifPresent(d -> piece(d, need)); }
+
+    /** The deposit's side is this body's piece of the team's want. */
+    private void piece(Deposit deposit, int need) {
+        if (want != null) job.pool.given(me(), new WorkPool.Piece(want, WorkPool.Kind.DEPOSIT, deposit.id()), need);
+    }
+
     /**
-     * Sits down on a vein others dig, one it has seen a block of: the one with the most left for each body on it. A
-     * tree is never joined.
+     * Sits down on a vein others dig, one known of anywhere: the one with the most left for each body on it, less the
+     * further it is (a detour of {@link Candidates#DETOUR} halves it). A tree is never joined.
      */
-    private boolean join(List<Cell> seen, Set<Deposit> left, Cell here, int need, long tick) {
-        return seen.stream().filter(c -> anothers(c) && free(c, tick)).map(c -> job.deposits.at(c).orElseThrow()).distinct()
-            .filter(d -> d.kind() == DepositKind.VEIN && !left.contains(d))
-            .sorted(Comparator.<Deposit>comparingDouble(d -> d.remaining() / d.seats().size()).reversed()
+    private boolean join(Set<Deposit> left, Cell here, int need, long tick) {
+        var near = new HashMap<Deposit, Double>();
+        for (var d : job.deposits.deposits()) {
+            if (d.kind() != DepositKind.VEIN || Collections.disjoint(d.blocks(), kinds) || d.seats().isEmpty()
+                || d.seats().containsKey(me()) || left.contains(d)) continue;
+            d.workable().stream().filter(c -> !rejected.contains(c) && takable(c, tick)).mapToDouble(c -> Math.sqrt(c.distanceSquared(here))).min()
+                .ifPresent(dist -> near.put(d, dist));
+        }
+        return near.keySet().stream()
+            .sorted(Comparator.<Deposit>comparingDouble(d -> d.remaining() / d.seats().size() / (1 + near.get(d) / Candidates.DETOUR)).reversed()
                 .thenComparingInt(d -> d.age))
             .toList().stream().anyMatch(d -> sit(d, here, need, tick));
     }
@@ -179,6 +246,7 @@ final class MineTargets {
         boolean coming = !seat.started() && deposit.seats().size() > 1 && side.contains(seat.anchor());
         var ranked = Candidates.byYield(side, coming ? seat.anchor() : here, need);
         chosen = deposit.kind() == DepositKind.TREE ? best(ranked) : ranked.stream().limit(CANDIDATES).toList();
+        claims = deposit.kind() == DepositKind.TREE ? chosen : chosen.subList(0, 1);
         if (seat.started()) job.takeSeat(me(), chosen.getFirst());
     }
 
@@ -311,12 +379,16 @@ final class MineTargets {
     /** Not while that claim is another's. */
     void leaveTo(Cell cell, ClaimKey holder) { holders.put(cell, holder); }
 
-    /** The blocks within {@code distance} this body may take: of its side if it is on a deposit, else of no one's. */
+    /**
+     * The blocks within {@code distance} this body may take: of its side if it is on a deposit, else of no one's,
+     * none while the others' deposits are to give what is short.
+     */
     List<Cell> around(Cell here, int distance, long tick) {
         look(here, tick);
         var own = seated().orElse(null);
         long far = (long) distance * distance;
         if (own != null) return side(own, tick).stream().filter(c -> c.distanceSquared(here) <= far).toList();
+        if (inHand()) return List.of();
         return known.keySet().stream().filter(c -> c.distanceSquared(here) <= far && !anothers(c) && valid(c) && free(c, tick))
             .toList();
     }

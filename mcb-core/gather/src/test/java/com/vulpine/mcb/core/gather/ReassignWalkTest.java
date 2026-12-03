@@ -17,8 +17,9 @@ import static com.vulpine.mcb.core.gather.GatherRig.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * A body's share is divided again when another body is done or joins. A walk goes on when its reason stands (what it
- * walks for is still wanted); it stops when the share is emptied or no longer has what the walk is for.
+ * What a body is asked for is set again when another body is done or joins: crafted wants are divided anew, a raw want
+ * stays the team's whole and the body works a piece of it. A walk goes on when its reason stands (what it walks for is
+ * still wanted); it stops when what the body is asked for is emptied or no longer has what the walk is for.
  */
 class ReassignWalkTest {
     private static final String SAND = "minecraft:sand", DIRT = "minecraft:dirt";
@@ -131,12 +132,12 @@ class ReassignWalkTest {
     }
 
     @Test
-    void aDeliveryWalkThatWasKeptDeliversWhatTheNewShareAsksForNotWhatItWasSizedWith() {
+    void aDeliveryWalkDeliversEverythingHeldOfTheWantWhateverTheShare() {
         var worker = delivering(Map.of(SAND, 5));
         worker.reassign(Map.of(SAND, 4));
         for (int i = 0; i < 600 && rig.chests.get(new Cell(12, 64, 0)).isEmpty(); i++) rig.tick();
-        assertEquals(4, rig.chests.get(new Cell(12, 64, 0)).getOrDefault(SAND, 0), "the share of 4, not the 5 it set out with");
-        assertEquals(1, bot.count(SAND), "what the share does not ask for stays held");
+        assertEquals(5, rig.chests.get(new Cell(12, 64, 0)).getOrDefault(SAND, 0), "all of it: the job's wants are due, not a share");
+        assertEquals(0, bot.count(SAND));
     }
 
     @Test

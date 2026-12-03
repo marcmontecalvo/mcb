@@ -43,9 +43,18 @@ class ClaimedWorkTest {
         return rig;
     }
 
+    /** The tree being felled covers the want: there is nothing to look for, so the body waits for it. */
+    @Test
+    void waitsWhileAnotherFellsATreeThatCoversTheWant() {
+        felling(tree(3, 0, 4), 900).start(Map.of("want", Map.of(LOG, 1), "explore_cap", 8)).run(300);
+        assertEquals("candidate_claimed", rig.metrics("bot").get("state"));
+        assertFalse(rig.failed("bot").containsKey("no_source_in_view"), rig.failed("bot").toString());
+        assertTrue(bot.log.stream().noneMatch(l -> l.startsWith("goTo ")), bot.log.toString());
+    }
+
     @Test
     void exploresWhileAnotherFellsTheOnlyTree() {
-        felling(tree(3, 0, 4), 900).start(Map.of("want", Map.of(LOG, 1), "explore_cap", 8));
+        felling(tree(3, 0, 4), 900).start(Map.of("want", Map.of(LOG, 8), "explore_cap", 8));
         for (int i = 0; i < 300 && rig.running(); i++) {
             rig.tick();
             assertNotEquals("candidate_claimed", rig.metrics("bot").get("state"), "tick " + rig.now);
@@ -140,7 +149,9 @@ class ClaimedWorkTest {
         rig.start(Map.of("want", Map.of(LOG, 64)));
         assertEquals("done", rig.run(8000).stop());
         assertEquals(0, rig.metrics("second").get("stalls"));
-        assertEquals(64, rig.have().get(LOG));
+        // Design 4.5: blocks stop at the count, a break under way completes, so each other body may bring one over.
+        int logs = rig.have().get(LOG);
+        assertTrue(logs >= 64 && logs <= 65, "logs " + logs);
     }
 
     @Test
