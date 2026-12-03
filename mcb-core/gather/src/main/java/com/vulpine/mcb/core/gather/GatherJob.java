@@ -267,7 +267,7 @@ public final class GatherJob implements Job {
         pool.deposits();
         // The team holds all that is wanted: whoever is still at work wraps up what is at hand and settles.
         if (!reassess && lacking().isEmpty()) {
-            workers.values().stream().filter(w -> !w.settled()).forEach(w -> w.reassign(Map.of()));
+            workers.values().stream().filter(w -> !w.settled() && !w.finishing()).forEach(w -> w.reassign(Map.of()));
         }
         if (!reassess && workers.values().stream().allMatch(w -> w.settled() || help.helps(w.body().id()))) {
             if (lacking().isEmpty()) end(JobStatus.DONE, "done");
@@ -290,7 +290,7 @@ public final class GatherJob implements Job {
     private void cover() {
         for (String want : rawWants()) {
             if (covered(want)) {
-                if (covered.add(want)) workers.values().forEach(w -> w.wrapUp(planner.members(want)));
+                if (covered.add(want)) workers.values().forEach(w -> w.wrapUp(want));
             } else if (covered.remove(want)) reassess = true;
         }
     }

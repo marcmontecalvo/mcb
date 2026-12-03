@@ -46,17 +46,40 @@ final class WorkPool {
      */
     int size(String body, String want, int shortage) {
         var piece = held.get(body);
-        if (piece != null && piece.want().equals(want) && piece.kind() == Kind.DEPOSIT) {
-            var deposit = job.deposits.deposits().stream().filter(d -> d.id().equals(piece.deposit())).findFirst().orElse(null);
-            if (deposit != null && deposit.seats().containsKey(body)) {
-                return Math.min(shortage, (int) Math.ceil(deposit.remaining() / deposit.seats().size()));
-            }
+        var deposit = seat(body, want);
+        if (deposit != null) {
+            int side = (int) Math.ceil(deposit.remaining() / deposit.seats().size());
+            return finishing(body, want) ? side : Math.min(shortage, side);
         }
         long bulk = held.entrySet().stream().filter(e -> !e.getKey().equals(body) && e.getValue().want().equals(want)
             && e.getValue().kind() == Kind.BULK).count();
         boolean bodyBulk = piece != null && piece.want().equals(want) && piece.kind() != Kind.DEPOSIT;
         long sharing = bodyBulk ? bulk + 1 : Math.max(1, job.bodies());
         return (int) Math.ceil(shortage / (double) Math.max(1, sharing));
+    }
+
+    /** The deposit the body works as its piece of the want, if it is seated there still. */
+    private Deposit seat(String body, String want) {
+        var piece = held.get(body);
+        if (piece == null || !piece.want().equals(want) || piece.kind() != Kind.DEPOSIT) return null;
+        return job.deposits.deposits().stream().filter(d -> d.id().equals(piece.deposit()) && d.seats().containsKey(body))
+            .findFirst().orElse(null);
+    }
+
+    /**
+     * The body has begun the deposit it works for the want and the request has deposits finished: its piece is the
+     * rest of its side, whatever the team is short of (none, once the count is held). A body that has not broken a
+     * block of it yet is not finishing anything.
+     */
+    boolean finishing(String body, String want) {
+        var deposit = job.request.finishDeposits() ? seat(body, want) : null;
+        return deposit != null && deposit.started(body);
+    }
+
+    /** The body is finishing the deposit of whatever want its piece is of. */
+    boolean finishing(String body) {
+        var piece = held.get(body);
+        return piece != null && finishing(body, piece.want());
     }
 
     /** The body's piece is done with; a search stays until the body is given another. */

@@ -35,8 +35,9 @@ class FellTreeTest {
         return trunk(x, z, height, LOG);
     }
 
+    /** Finishing is off: these are about which logs a count takes, and a leafless column is a vein finishing would empty. */
     private GatherRig want(int logs) {
-        return rig.start(Map.of("want", Map.of(LOG, logs), "starter_tools", false, "explore_cap", 0));
+        return rig.start(Map.of("want", Map.of(LOG, logs), "starter_tools", false, "explore_cap", 0, "finish_deposits", false));
     }
 
     private Set<Cell> standing(Set<Cell> cells) {
@@ -200,6 +201,14 @@ class FellTreeTest {
         var leafless = trunk(4, 0, 5, LOG);
         assertEquals("done", want(1).run(1000).stop());
         assertEquals(4, standing(leafless).size());
+    }
+
+    @Test
+    void aLeaflessColumnIsMinedOutWhenDepositsAreFinished() {
+        var leafless = trunk(4, 0, 5, LOG);
+        var started = rig.start(Map.of("want", Map.of(LOG, 1), "starter_tools", false, "explore_cap", 0));
+        assertEquals("done", started.run(2000).stop());
+        assertEquals(Set.of(), standing(leafless));
     }
 
     @Test

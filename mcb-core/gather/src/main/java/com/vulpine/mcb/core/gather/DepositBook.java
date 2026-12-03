@@ -151,6 +151,9 @@ final class DepositBook {
     /** The body is on no deposit any more. */
     void unseat(String body) { deposits().forEach(d -> d.unseat(body)); }
 
+    /** The body is on no deposit it has not begun: a seat is kept only by a body that has broken a block of it. */
+    void unseatUnstarted(String body) { deposits().stream().filter(d -> !d.started(body)).forEach(d -> d.unseat(body)); }
+
     private boolean underground(String block) {
         var source = pack.sources().get(block);
         return source != null && "underground".equals(source.where());

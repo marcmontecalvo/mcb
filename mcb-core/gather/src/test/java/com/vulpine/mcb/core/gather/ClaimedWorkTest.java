@@ -149,9 +149,9 @@ class ClaimedWorkTest {
         rig.start(Map.of("want", Map.of(LOG, 64)));
         assertEquals("done", rig.run(8000).stop());
         assertEquals(0, rig.metrics("second").get("stalls"));
-        // Design 4.5: blocks stop at the count, a break under way completes, so each other body may bring one over.
+        // Design 4.5: each body brings down the tree it has begun, the count passed or not.
         int logs = rig.have().get(LOG);
-        assertTrue(logs >= 64 && logs <= 65, "logs " + logs);
+        assertTrue(logs >= 64 && logs <= 66, "logs " + logs);
     }
 
     @Test

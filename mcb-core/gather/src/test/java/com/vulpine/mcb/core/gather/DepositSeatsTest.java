@@ -37,14 +37,19 @@ class DepositSeatsTest {
     }
 
     private void start(Map<String, Object> want, int exploreCap, com.vulpine.mcb.core.body.Body... bodies) {
+        start(want, exploreCap, Map.of(), bodies);
+    }
+
+    private void start(Map<String, Object> want, int exploreCap, Map<String, Object> options, com.vulpine.mcb.core.body.Body... bodies) {
         var factory = GatherJob.factory(rig.pack, ReachFixtures::world);
         rig.hub.register(GatherJob.KIND, (request, context) -> {
             var made = factory.create(request, context);
             job = (GatherJob) made;
             return made;
         });
-        rig.hub.start(new JobRequest("g", GatherJob.KIND, Map.of("want", want, "starter_tools", false, "explore_cap", exploreCap)),
-            rig, List.of(bodies));
+        var payload = new java.util.HashMap<String, Object>(Map.of("want", want, "starter_tools", false, "explore_cap", exploreCap));
+        payload.putAll(options);
+        rig.hub.start(new JobRequest("g", GatherJob.KIND, payload), rig, List.of(bodies));
     }
 
     /** A body with a pickaxe good for the little ore asked of it here, so that mining is the first thing it does. */
@@ -456,6 +461,48 @@ class DepositSeatsTest {
         assertEquals(12, a.count(RAW) + b.count(RAW));
     }
 
+    /** Design 8.1, test 2: a vein holding more than the want is mined out by the body that began it. */
+    @Test
+    void aVeinHoldingMoreThanTheWantIsMinedOut() {
+        var vein = line(-6, 5, 0, IRON_ORE);
+        var a = rig.body("a", -10, 0).give(STONE_PICKAXE, 1);
+        a.breakTicks = 20;
+        start(Map.of(RAW, 5), a);
+        rig.until(() -> !rig.running());
+        assertEquals("done", rig.stop());
+        assertEquals(vein.size(), broken(a).size(), a.log.toString());
+        assertEquals(12, a.count(RAW));
+        assertTrue(vein.stream().noneMatch(c -> rig.world.state(c).equals(IRON_ORE)));
+    }
+
+    /** Design 8.1, test 3: with finishing off the count stops the mining, a break in flight finishing. */
+    @Test
+    void withFinishingOffMiningStopsAtTheCount() {
+        var vein = line(-6, 5, 0, IRON_ORE);
+        var a = rig.body("a", -10, 0).give(STONE_PICKAXE, 1);
+        a.breakTicks = 20;
+        start(Map.of(RAW, 5), 0, Map.of("finish_deposits", false), a);
+        rig.until(() -> !rig.running());
+        assertEquals("done", rig.stop());
+        assertTrue(a.count(RAW) >= 5 && a.count(RAW) <= 6, "" + a.count(RAW));
+        assertTrue(vein.stream().anyMatch(c -> rig.world.state(c).equals(IRON_ORE)));
+    }
+
+    /** Two bodies, the count met by the first alone: the second, not yet at a block of the vein, is unseated and settles. */
+    @Test
+    void aBodySeatedButNotStartedAtTheCountIsUnseatedAndSettles() {
+        line(-6, 5, 0, IRON_ORE);
+        var a = rig.body("a", -10, 0).give(STONE_PICKAXE, 1);
+        var b = rig.body("b", 150, 0).give(STONE_PICKAXE, 1);
+        a.breakTicks = 20;
+        start(Map.of(RAW, 5), a, b);
+        rig.until(() -> !rig.running());
+        assertEquals("done", rig.stop());
+        assertEquals(List.of(), broken(b), b.log.toString());
+        assertEquals(12, a.count(RAW));
+        assertTrue(job.deposits.deposits().stream().allMatch(d -> d.seats().isEmpty()));
+    }
+
     private List<String> pieces(String kind) {
         return events("job_piece").stream().filter(e -> e.get("kind").equals(kind)).map(e -> (String) e.get("body")).toList();
     }
@@ -594,7 +641,7 @@ class DepositSeatsTest {
         for (int z = 2; z <= 4; z++) line(-15, 15, z, IRON_ORE);
         var a = rig.body("a", 0, 0).give(STONE_PICKAXE, 1);
         var b = rig.body("b", -6, 0).give(STONE_PICKAXE, 1);
-        start(Map.of(RAW, 64), a, b);
+        start(Map.of(RAW, 64), 0, Map.of("finish_deposits", false), a, b);
         rig.until(() -> a.inventory().count(RAW) + b.inventory().count(RAW) >= 64 && seated().isEmpty());
         assertTrue(events("job_deposit_seat").stream().anyMatch(e -> e.get("body").equals("a")));
         assertTrue(job.deposits.deposits().stream().anyMatch(d -> !d.finished()), "there is vein left to sit on");
