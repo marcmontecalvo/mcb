@@ -9,6 +9,8 @@ import com.vulpine.mcb.core.supply.SupplyLedger;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.DropView;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
 final class CraftItems extends WorkTask {
     private enum Phase { CHOOSE, PLACE_LOCAL, WALK, CRAFT, RECOVER, COLLECT }
@@ -124,6 +126,11 @@ final class CraftItems extends WorkTask {
             phase = Phase.WALK;
             ops.walk(tick, Goal.reachToUse(table).within(3.5), table, rules);
         }
+    }
+
+    /** What the craft under way will put in the inventory when it lands: the item and the count; empty until it starts. */
+    Optional<Map.Entry<String, Integer>> making() {
+        return phase == Phase.CRAFT ? Optional.of(Map.entry(step.result(), step.times() * step.resultCount())) : Optional.empty();
     }
 
     private void craft(long tick) {

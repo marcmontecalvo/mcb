@@ -38,6 +38,9 @@ final class Deliveries {
     }
 
     /** The share, less what was delivered of it. */
+    /** All the body was given to bring, delivered or not. */
+    Map<String, Integer> share() { return wanted; }
+
     Map<String, Integer> owed() { return job.wants.shortage(wanted, delivered); }
 
     private boolean helps() { return job.help.helps(ops.body.id()); }

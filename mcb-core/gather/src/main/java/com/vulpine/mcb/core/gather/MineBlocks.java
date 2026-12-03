@@ -204,6 +204,8 @@ final class MineBlocks extends WorkTask {
                 defer("candidate_claimed");
                 job.pool.idle(ops.body.id());
             }
+            // Its share is done while the others' deposits cover the rest: asked again, it takes what they leave short.
+            case IN_HAND -> defer(GatherJob.SHARE_DONE);
             case NONE -> fail(targets.anyRejected() ? "no_reachable_source" : "no_source_in_view");
         }
     }
@@ -271,6 +273,7 @@ final class MineBlocks extends WorkTask {
         // A feller's other blocks would be taken for logs that come down with its tree, so it holds none.
         letGo(tree.get().allLogs()::contains);
         job.takeTree(ops.body.id(), cell);
+        targets.working(cell, targetCount - held());
         felling = new FellTree(ops, job, step, rules, tree.get(), watch);
         felling.tick(tick);
     }

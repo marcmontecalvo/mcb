@@ -32,9 +32,11 @@ import java.util.stream.Stream;
 final class MineTargets {
     /**
      * {@code SEATED} is a seat just taken with others about, who may take theirs before this body holds any block of
-     * it; {@code SPENT} that nothing is left on its side of the deposit it dug.
+     * it; {@code SPENT} that nothing is left on its side of the deposit it dug; {@code IN_HAND} that the deposits
+     * others sit on still give what the team is short of, so that one begun now would be dug past the count: nothing
+     * is held from this body, its share is done until the shortage outgrows them.
      */
-    enum Answer { FOUND, SEATED, SPENT, WIDEN, CLAIMED, NONE }
+    enum Answer { FOUND, SEATED, SPENT, WIDEN, CLAIMED, IN_HAND, NONE }
 
     /**
      * How many blocks one walk is planned for. The stands of all of them are looked for inside the tick that starts
@@ -122,7 +124,7 @@ final class MineTargets {
             var reachable = Stream.concat(valid.stream(), unworked(valid, fellers, tick).stream()).toList();
             var open = Candidates.byYield(reachable, here, need).stream().filter(c -> !anothers(c) && free(c, tick)).toList();
             if (!open.isEmpty() && !inHand()) return take(open, here, need, tick);
-            if (!open.isEmpty()) return join(left, here, need, tick) ? Answer.SEATED : Answer.CLAIMED;
+            if (!open.isEmpty()) return join(left, here, need, tick) ? Answer.SEATED : Answer.IN_HAND;
             if (scanned == tick) return nothingFree(valid, left, here, need, tick);
             scan(here, tick);
         }
@@ -146,8 +148,10 @@ final class MineTargets {
             job.pool.given(me(), new WorkPool.Piece(want, WorkPool.Kind.FIND, null), need);
             return Answer.NONE;
         }
-        // With none in view, it waits only for the deposits others work to give what the team is short of.
-        return valid.isEmpty() && (!pooled || job.shortage(want) == 0) ? Answer.NONE : Answer.CLAIMED;
+        // With none in view, it waits only for the deposits others work to give what the team is short of: what the
+        // others of this job sit on is in hand; a tree another job fells is held, and its logs come free in time.
+        if (valid.isEmpty() && (!pooled || job.shortage(want) == 0)) return Answer.NONE;
+        return inHand() ? Answer.IN_HAND : Answer.CLAIMED;
     }
 
     /**

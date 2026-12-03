@@ -80,6 +80,8 @@ public final class GatherJob implements Job {
     private String stop;
     private Cell home;
     private boolean reassess = true;
+    /** What the last look at re-offering saw; null while no body is free. */
+    private List<Object> offered;
     final Searched searched = new Searched();
     /** The raw wants the team holds the count of: those at work on them wrap up. */
     private final Set<String> covered = new HashSet<>();
@@ -264,6 +266,7 @@ public final class GatherJob implements Job {
             return;
         }
         if (!reassess) cover();
+        if (!reassess) reoffer();
         pool.deposits();
         // The team holds all that is wanted: whoever is still at work wraps up what is at hand and settles.
         if (!reassess && lacking().isEmpty()) {
@@ -320,17 +323,58 @@ public final class GatherJob implements Job {
     }
 
     private Map<String, Map<String, Integer>> divide(Map<String, Integer> remaining, List<Body> bodies) {
-        return CraftSplit.divide(remaining, bodies, wants, this::owned, (body, want) -> bodies.size() == 1
-            ? Optional.of(new CraftSplit.Unit(0, 1)) : unit(body, want));
+        return CraftSplit.divide(remaining, bodies, wants, this::owned, body -> makeable(body, remaining),
+            (body, want) -> bodies.size() == 1 ? Optional.of(new CraftSplit.Unit(0, 1)) : unit(body, want, remaining.getOrDefault(want, 0)));
+    }
+
+    /**
+     * The whole units of each crafted want a body can still make from what it holds, with nothing to gather, hunt or
+     * shear: the inputs it carries toward its crafts are committed (design 6). A craft under way is counted in
+     * {@link #owned}, so its units are taken off.
+     */
+    private Map<String, Integer> makeable(Body body, Map<String, Integer> wanted) {
+        var worker = workers.get(body.id());
+        var held = body.inventory();
+        var making = worker.making();
+        var extra = new TreeMap<String, Integer>();
+        wanted.forEach((want, count) -> {
+            if (worker.lost().containsKey(want)) return;
+            var members = planner.members(want);
+            int have = members.stream().mapToInt(held::count).sum();
+            int underway = members.stream().mapToInt(item -> making.getOrDefault(item, 0)).sum();
+            int low = makeableUnits(worker, held, want, have, Math.max(0, count - have));
+            if (low - underway > 0) extra.put(want, low - underway);
+        });
+        return extra;
+    }
+
+    /** The most units, up to {@code cap}, of a want that a plan reaches from what is held without going out for anything. */
+    private int makeableUnits(GatherWorker worker, Inventory held, String want, int have, int cap) {
+        int low = 0, high = cap;
+        while (low < high) {
+            int mid = (low + high + 1) / 2;
+            var plan = worker.planFor(Map.of(want, have + mid), held);
+            if (plan.missing().isEmpty() && plan.steps().stream().noneMatch(GatherJob::fetches)) low = mid;
+            else high = mid - 1;
+        }
+        return low;
+    }
+
+    /** A step that goes out for something instead of working with what the body holds. */
+    private static boolean fetches(GatherStep step) {
+        return step instanceof GatherStep.Gather || step instanceof GatherStep.Hunt || step instanceof GatherStep.Shear;
     }
 
     /** One unit of a crafted want, made from what the body holds: empty when its plan misses something or the want is lost for it. */
-    private Optional<CraftSplit.Unit> unit(Body body, String want) {
+    private Optional<CraftSplit.Unit> unit(Body body, String want, int wanted) {
         var worker = workers.get(body.id());
         if (worker.lost().containsKey(want)) return Optional.empty();
-        var plan = worker.planFor(Map.of(want, 1), body.inventory());
-        if (!plan.missing().isEmpty()) return Optional.empty();
         var members = planner.members(want);
+        // One unit beyond what the body already owns the inputs for: what it holds is committed, not offered again.
+        int have = members.stream().mapToInt(body.inventory()::count).sum();
+        int held = have + makeableUnits(worker, body.inventory(), want, have, Math.max(0, wanted - have));
+        var plan = worker.planFor(Map.of(want, held + 1), body.inventory());
+        if (!plan.missing().isEmpty()) return Optional.empty();
         int perCraft = plan.steps().stream().filter(step -> !Collections.disjoint(StepRules.outputs(step), members))
             .reduce((first, last) -> last).map(step -> switch (step) {
                 case GatherStep.Craft s -> s.resultCount();
@@ -354,9 +398,16 @@ public final class GatherJob implements Job {
         chest.current(home, tick);
         help.clearQuotas();
         furnaces.adopt(workers.keySet().iterator().next());
+        var allocation = allocation();
+        allocation.forEach((body, want) -> workers.get(body).assign(want));
+        if (chest.chosen() != null) assignHelp(allocation);
+        reassess = false;
+    }
+
+    /** Each body's share of what the team still lacks: a raw want is the whole team's, the crafted rest is divided. */
+    private Map<String, Map<String, Integer>> allocation() {
         var remaining = wants.shortage(request.wants(), delivered);
         var bodies = workers.values().stream().map(GatherWorker::body).toList();
-        // A raw want is the whole team's, each body's to gather until the team holds it; the rest is divided.
         var raw = new LinkedHashMap<>(remaining);
         raw.keySet().removeIf(want -> !raw(want));
         var crafted = new LinkedHashMap<>(remaining);
@@ -367,9 +418,30 @@ public final class GatherJob implements Job {
             whole.putAll(raw);
             allocation.put(body, whole);
         });
-        allocation.forEach((body, want) -> workers.get(body).assign(want));
-        if (chest.chosen() != null) assignHelp(allocation);
-        reassess = false;
+        return allocation;
+    }
+
+    /**
+     * A body done with all it was given while another has crafts it has not begun is offered them: the crafted rest is
+     * divided anew when that moves a whole craft to the free body. Looked at again only when who is free, what the
+     * others are to deliver or what they hold has changed.
+     */
+    private void reoffer() {
+        var free = workers.values().stream().filter(w -> w.settled() && w.lost().isEmpty() && !help.helps(w.body().id())).toList();
+        var key = new ArrayList<Object>();
+        workers.values().forEach(w -> Collections.addAll(key, w.body().id(), w.settled(), w.owed(), wants.shortage(request.wants(), owned(w.body()))));
+        // The team holding all that is wanted leaves nothing to offer: the shares are being wrapped up.
+        if (free.isEmpty() || lacking().isEmpty() || key.equals(offered)) {
+            if (free.isEmpty()) offered = null;
+            return;
+        }
+        offered = key;
+        var allocation = allocation();
+        // Only a whole craft moved to a free body is worth it: its crafted share would grow.
+        if (free.stream().noneMatch(w -> allocation.get(w.body().id()).entrySet().stream()
+            .anyMatch(e -> !raw(e.getKey()) && e.getValue() > w.share().getOrDefault(e.getKey(), 0)))) return;
+        context.hub().emit(id, "job_reoffer", Map.of("free", free.stream().map(w -> w.body().id()).toList(), "shares", allocation));
+        allocation.forEach((body, want) -> workers.get(body).reassign(want));
     }
 
     private void assignHelp(Map<String, Map<String, Integer>> allocation) {
@@ -391,6 +463,7 @@ public final class GatherJob implements Job {
     private Map<String, Integer> owned(Body body) {
         var counts = new TreeMap<>(body.inventory().counts());
         furnaces.keptBy(body.id()).forEach(batch -> counts.merge(batch.step.result(), batch.output(), Integer::sum));
+        workers.get(body.id()).making().forEach((item, count) -> counts.merge(item, count, Integer::sum));
         return counts;
     }
 

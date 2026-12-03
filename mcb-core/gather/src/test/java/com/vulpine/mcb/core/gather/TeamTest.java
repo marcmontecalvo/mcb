@@ -121,6 +121,29 @@ class TeamTest {
         rig.put(x, 64 + height, z, "minecraft:oak_leaves");
     }
 
+    /**
+     * oak_log_two (qual-d8ece628): a free tree in view, but the tree another body fells still gives what the team is
+     * short of, so beginning it would dig past the count. Nothing is claimed: the body's share is done, and it says
+     * that once rather than a claimed block every retry, which ended the word and left it standing unexcused.
+     */
+    @Test
+    void aBodyHoldingOffATreeTheOthersCoverSaysItsShareIsDone() {
+        tree(4, 0, 4);
+        tree(-4, 0, 4);
+        bot.breakTicks = 100;
+        var second = rig.body("second", 0, 1);
+        second.breakTicks = 100;
+        rig.start(Map.of("want", Map.of(LOG, 4), "starter_tools", false, "explore_cap", 8));
+        rig.until(() -> bot.asked("break") + second.asked("break") > 0);
+        rig.run(200);
+        assertEquals(java.util.List.of(GatherJob.SHARE_DONE), waits().stream().map(w -> w.get("reason")).toList(),
+            waits().toString());
+        assertTrue(waits().stream().noneMatch(w -> w.containsKey("end")), waits().toString());
+        assertEquals("done", rig.run(3000).stop());
+        assertEquals(1, (bot.asked("break") > 0 ? 1 : 0) + (second.asked("break") > 0 ? 1 : 0),
+            "one tree gives the count: the other is left standing");
+    }
+
     /** raw_iron_two: one body held the count and stood, saying nothing, while the other brought down the tree it had begun. */
     @Test
     void aBodyDoneWhileAnotherFinishesItsTreeSaysSoOnce() {
