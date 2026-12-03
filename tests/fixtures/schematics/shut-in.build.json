@@ -1,0 +1,20 @@
+{
+ "schema": 1,
+ "name": "Shut-in room",
+ "source": "generated",
+ "data_version": null,
+ "size": [
+  9,
+  2,
+  3
+ ],
+ "palette": [
+  "minecraft:air",
+  "minecraft:cobblestone"
+ ],
+ "blocks": "AQABAAEAAAAAAAAAAAAAAAAAAQAAAAEAAAAAAAAAAAAAAAEAAQABAAEAAAAAAAAAAAAAAAAAAQABAAEAAAAAAAAAAAAAAAAAAQAAAAEAAAAAAAAAAAAAAAAAAQABAAEAAAAAAAAAAAAAAAAA",
+ "materials": {
+  "minecraft:cobblestone": 17
+ },
+ "flags": []
+}

@@ -110,6 +110,8 @@ GATHER_JOB = {
     "iron_pickaxe": 900,
     "raw_iron": 900,
     "raw_iron_blind": 1200,
+    "raw_iron_two": 900,
+    "raw_iron_three": 1200,
     "oak_log_two": 600,
     "deliver_chest": 400,
     "full_inventory": 400,

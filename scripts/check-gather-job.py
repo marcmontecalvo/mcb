@@ -62,11 +62,28 @@ GROUND = {
 DROP = 5  # drop_op: of a kitted stack of 16 cobblestone
 # Seed 42424242's wood is oak (at most 37 oak logs within 40 blocks of a chunk,
 # docs/ROADMAP_HISTORY_2026-11-15.md): 64 logs makes two bodies walk for them.
+VEIN_KIT = [{"item": M + "stone_pickaxe", "count": 1}]
 CASES = {
     "stone_pickaxe": {"want": {"stone_pickaxe": 1}, "timeout": 300},
     "iron_pickaxe": {"want": {"iron_pickaxe": 1}, "timeout": 900},
     "raw_iron": {"want": {"raw_iron": 8}, "timeout": 900, "kit": IRON_KIT},
     "raw_iron_blind": {"want": {"raw_iron": 8}, "timeout": 1200, "kit": IRON_KIT},
+    # step 4's sides, live: bodies seat round the vein and mine their own side,
+    # a joiner enters from the far end (seed 42424242's ore lies near the start)
+    "raw_iron_two": {
+        "want": {"raw_iron": 8},
+        "timeout": 900,
+        "kit": IRON_KIT,
+        "bodies": 2,
+        "extra_kit": VEIN_KIT,
+    },
+    "raw_iron_three": {
+        "want": {"raw_iron": 8},
+        "timeout": 1200,
+        "kit": IRON_KIT,
+        "bodies": 3,
+        "extra_kit": VEIN_KIT,
+    },
     "oak_log_two": {"want": {"oak_log": 64}, "timeout": 600, "bodies": 2},
     "deliver_chest": {"want": {"cobblestone": 32}, "timeout": 400},
     # ThrowAway (mcb-core/gather/ThrowAway.java) throws only what came in since the
@@ -109,6 +126,11 @@ def kit_inventory(name):
     if name == "drop_op":
         return [{"item": M + "cobblestone", "count": 16}]
     return list(CASES[name].get("kit", []))
+
+
+def extra_kit(name):
+    """What each body joining the case's job is kitted with (beside body 1)."""
+    return list(CASES[name].get("extra_kit", []))
 
 
 def dirt_shell():
@@ -313,12 +335,12 @@ def run_case(name, bridge, body, memory, folder, args, started):
         if name == "deliver_chest":
             undo = lay(bridge, start, [{"state": M + "chest", "offset": list(CHEST)}])
             chest = [start[i] + CHEST[i] for i in range(3)]
-        if case.get("bodies", 1) == 2:
+        if case.get("bodies", 1) > 1:
             first = Bot(1, bridge, body, memory, folder, name=bridge.body_name)
             policy = {"awareness": load_awareness(), "memory_policy": MemoryPolicy()}
             extras = spawn_extras(
                 first,
-                2,
+                case["bodies"],
                 folder=folder,
                 start=tuple(start),
                 reserved=set(),
@@ -327,7 +349,8 @@ def run_case(name, bridge, body, memory, folder, args, started):
                 give=lambda who, stacks: kit(bridge, player=who, inventory=stacks),
                 join=lambda k, f, cell: join_session(k, f, cell, policy=policy),
             )
-            kit(bridge, player=extras[0].name, inventory=[], food=20)
+            for x in extras:
+                kit(bridge, player=x.name, inventory=extra_kit(name), food=20)
             bridges += [x.bridge for x in extras]
             body_ids += [x.bridge.body_id for x in extras]
         # idle_gaps judges standstills from job_started to the first job_finished:
@@ -355,7 +378,7 @@ def run_case(name, bridge, body, memory, folder, args, started):
         if vision is not None:
             detail += f" vision={vision} nearest_ore={evidence['nearest_ore']}"
         if extras:
-            detail += f" shares={shares(found, 'oak_log')}"
+            detail += f" shares={shares(found, next(iter(case['want'])))}"
         if name == "full_inventory":
             evidence["thrown"] = thrown(bridge.events[seen:])
             detail += " " + thrown_text(evidence["thrown"])

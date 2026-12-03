@@ -31,6 +31,8 @@ NAMES = (
     "iron_pickaxe",
     "raw_iron",
     "raw_iron_blind",
+    "raw_iron_two",
+    "raw_iron_three",
     "oak_log_two",
     "deliver_chest",
     "full_inventory",
@@ -73,6 +75,10 @@ def test_every_case_has_a_timeout_and_the_job_cases_a_want():
     assert gj.CASES["stone_pickaxe"]["want"] == {"stone_pickaxe": 1}
     assert gj.CASES["iron_pickaxe"]["want"] == {"iron_pickaxe": 1}
     assert gj.CASES["raw_iron"]["want"] == {"raw_iron": 8}
+    assert gj.CASES["raw_iron_two"]["want"] == {"raw_iron": 8}
+    assert gj.CASES["raw_iron_two"]["bodies"] == 2
+    assert gj.CASES["raw_iron_three"]["want"] == {"raw_iron": 8}
+    assert gj.CASES["raw_iron_three"]["bodies"] == 3
     assert gj.CASES["oak_log_two"]["want"] == {"oak_log": 64}
     assert gj.CASES["oak_log_two"]["bodies"] == 2
     assert gj.CASES["deliver_chest"]["want"] == {"cobblestone": 32}
@@ -85,11 +91,22 @@ def test_the_pickaxe_cases_start_empty_handed():
 
 
 def test_the_iron_cases_bring_two_stone_pickaxes_and_sixteen_logs():
-    for name in ("raw_iron", "raw_iron_blind"):
+    for name in ("raw_iron", "raw_iron_blind", "raw_iron_two", "raw_iron_three"):
         assert gj.kit_inventory(name) == [
             {"item": "minecraft:stone_pickaxe", "count": 2},
             {"item": "minecraft:oak_log", "count": 16},
         ]
+
+
+def test_the_iron_multi_body_cases_kit_each_joiner_with_a_stone_pickaxe():
+    # the simulator and the live body both refuse a bare-handed iron ore: every
+    # body joins the vein already able to mine it
+    for name in ("raw_iron_two", "raw_iron_three"):
+        assert gj.extra_kit(name) == [{"item": "minecraft:stone_pickaxe", "count": 1}]
+
+
+def test_the_log_case_joiners_stay_empty_handed():
+    assert gj.extra_kit("oak_log_two") == []
 
 
 def test_the_full_inventory_kit_leaves_exactly_one_slot_free():
@@ -186,7 +203,14 @@ def test_the_battery_runs_every_case_on_its_own():
 def test_fast_qualification_skips_the_long_gather_jobs():
     from mclab.qualification_battery import FAST_EXCLUDE
 
-    slow = {"iron_pickaxe", "raw_iron", "raw_iron_blind", "oak_log_two"}
+    slow = {
+        "iron_pickaxe",
+        "raw_iron",
+        "raw_iron_blind",
+        "raw_iron_two",
+        "raw_iron_three",
+        "oak_log_two",
+    }
     for name in NAMES:
         assert (f"gather-job-{name}" in FAST_EXCLUDE) == (name in slow)
 
@@ -531,6 +555,43 @@ def test_the_drop_case_counts_both_ways(monkeypatch):
     assert ok, detail
     items = [{"item": "minecraft:cobblestone", "count": 5}]
     assert sent == [("drop", {"pos": [71, 71, -64], "items": items})]
+
+
+def test_three_bodies_join_one_job_and_get_their_own_kit(monkeypatch):
+    server = FakeServer(monkeypatch)
+    bridges = []
+    for body_id in ("b2", "b3"):
+        b = FakeBridge()
+        b.body_id = body_id
+        bridges.append(b)
+    extras = [
+        gj.Bot(
+            2, bridges[0], FakeBody({"minecraft:raw_iron": 3}), None, None, name="Two"
+        ),
+        gj.Bot(
+            3, bridges[1], FakeBody({"minecraft:raw_iron": 2}), None, None, name="Three"
+        ),
+    ]
+    closed = []
+    counts = []
+    monkeypatch.setattr(
+        gj, "spawn_extras", lambda *a, **k: counts.append(a[1]) or extras
+    )
+    monkeypatch.setattr(gj, "close_extras", closed.append)
+    monkeypatch.setattr(gj, "load_awareness", lambda: None)
+    ok, detail, _ = case("raw_iron_three", FakeBody({"minecraft:raw_iron": 3}))
+    assert ok, detail
+    assert counts == [3]  # bodies 2 and 3 beside body 1
+    assert server.started[0][2] == ["b1", "b2", "b3"]
+    assert "shares=[3, 3, 2]" in detail
+    # each joiner is kitted by name: a pickaxe so it can mine its side of the vein
+    assert [k["player"] for k in server.kits if "player" in k] == ["Two", "Three"]
+    assert all(
+        k["inventory"] == [{"item": "minecraft:stone_pickaxe", "count": 1}]
+        for k in server.kits
+        if "player" in k
+    )
+    assert closed == [[extras[0], extras[1]]]
 
 
 def test_two_bodies_join_one_job_and_count_together(monkeypatch):
