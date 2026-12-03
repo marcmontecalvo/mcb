@@ -87,10 +87,19 @@ final class GatherWorker {
             && !Collections.disjoint(StepRules.outputs(step), items);
     }
 
-    /** The team holds the count of a want these are of: a task bringing them in wraps up what is at hand. */
-    void wrapUp(List<String> items) {
-        if (!settled && gathers(items) && task instanceof WorkTask work) work.wrapUp();
+    /**
+     * The team holds the count of the want: a task bringing it in wraps up what is at hand, and a body seated on a
+     * deposit it has not begun leaves it. One finishing the deposit it has begun goes on ({@link WorkPool#finishing}).
+     */
+    void wrapUp(String want) {
+        // A body finishing a deposit for another want it gathers too (its piece is that one's) goes on as well.
+        if (settled || !gathers(job.planner.members(want)) || job.pool.finishing(body().id())) return;
+        job.deposits.unseatUnstarted(body().id());
+        if (task instanceof WorkTask work) work.wrapUp();
     }
+
+    /** It is finishing a deposit, so the count does not end its work. */
+    boolean finishing() { return !settled && job.pool.finishing(body().id()); }
 
     /** Where it is and where it is going to work. */
     Stream<Cell> whereabouts() {

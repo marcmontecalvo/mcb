@@ -34,6 +34,9 @@ want:           {item|"#tag": count}       required, counts >= 1, names namespac
 home:           [x,y,z] | null              default: the first body's cell
 explore_cap:    0..64 (default 64)          0 = never leave home's area (refill mode)
 vision_radius:  1..64 (default 32)          block search radius around the body
+finish_deposits: bool (default true)        a body that has begun a vein or tree mines it out after the team
+                                            holds the count; false = everything stops at the count (a tree
+                                            begun still comes down whole). Not a boolean = rejected
 deliver:        {container: [x,y,z]|null}   present = deposit the wanted items into that chest
                                             (null: nearest chest within 24 of home, else place one);
                                             a full or destroyed chest is given up for another

@@ -421,9 +421,28 @@ the same want.
   the first body held the 8 raw iron and stood 45.6 s, saying nothing, while the second brought down the acacia it had
   begun for its kit's logs (`TeamTest.aBodyDoneWhileAnotherFinishesItsTreeSaysSoOnce`,
   `DepositSeatsTest.aDoneBodySaysSoOnceUntilItIsGivenWorkAgain`).
-- **Not built.** `finish_deposits` (6), `CraftSplit` (7), HELP into the pool (8), `grab_ores` (8b), re-offering settled
+- **Not built.** `CraftSplit` (7), HELP into the pool (8), `grab_ores` (8b), re-offering settled
   bodies on pool news (4.6). `DepositSeatsTest.shareDoneIsSaidOnceUntilTheBodyIsGivenAPiece` covers the `share_done`
   re-arm.
+
+### 9.3 As built in step 6
+
+- **One place.** `WorkPool.finishing(body, want)`: the request has `finish_deposits` (default true, a non-boolean is
+  `bad("finish_deposits")`), the body is seated on its DEPOSIT piece of the want, and it has broken a block of that
+  deposit (`Deposit.started`). `WorkPool.size` (a finishing body's piece is its whole side, not the shortage),
+  `GatherWorker.wrapUp` (a finishing body is not wrapped up), `GatherJob.tick` (not reassigned to nothing) and
+  `MineBlocks.advance` (no stop at the count or step count) all read it; nothing else decides it.
+- **Unstarted seats go.** At the count a body seated but not started is unseated (`DepositBook.unseatUnstarted`) and
+  settles; BULK, FIND and animal pieces wrap up at once. The job is `done` when every worker is settled.
+- **Surprise: the last drop.** A finishing body whose side is spent now collects every drop lying (`collectingAll`);
+  the usual rule leaves drops past the near radius when nothing is lacking, which left the last log of a line behind.
+- **Surprise: two wants, one vein.** `cover` fires per want; a body finishing a vein for want A was wrapped up when
+  want B (also gathered from it) was covered, depending on the want order. `wrapUp` now asks `finishing(body)`, whatever
+  want the piece is of.
+- **Assertions changed.** With the count passed, started log veins and trees are mined out, so
+  `ClaimedWorkTest.twoBodiesShareOneTree` allows 64..66 logs and `TeamTest.aGroupAndItsMemberAreBothFilled` expects 6.
+  `FellTreeTest` log-by-log cases and `DepositSeatsTest.bodiesAreUnseatedWhenTheTeamHoldsTheCountAndVeinIsLeft` run
+  with `finish_deposits` false, since they test the stop at the count.
 
 ## 10. Risks
 

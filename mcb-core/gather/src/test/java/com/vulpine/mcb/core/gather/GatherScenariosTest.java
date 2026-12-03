@@ -57,7 +57,8 @@ class GatherScenariosTest {
         for (int row = 0; row < 7; row++) for (int i = 0; i < 10; i++) wilds.tree(-27 + 6 * i, 8 + 6 * row, 5);
         bodies(wilds, bodies);
         wilds.gather(LOG, 300).run(60_000).print("G3 logs").done();
-        assertTrue(wilds.held(LOG) >= 300, wilds::report);
+        // Each body ends the tree it has begun: at most one tree of 5 over the count per body.
+        assertTrue(wilds.held(LOG) >= 300 && wilds.held(LOG) <= 300 + bodies * 5, wilds::report);
         wilds.fellers.forEach((tree, by) -> assertEquals(1, by.size(), () -> tree.text() + " felled by " + by));
         return wilds;
     }
@@ -100,6 +101,14 @@ class GatherScenariosTest {
         bodies(wilds, bodies, PICKAXE, 4, LOG, 16);
         wilds.gather(RAW_IRON, 96).run(60_000).print("G3 ore").done();
         assertTrue(wilds.held(RAW_IRON) >= 96, wilds::report);
+        // A vein begun is mined out: of each, all 12 blocks stand or none do.
+        for (int i = 0; i < 9; i++) {
+            int x = -24 + 6 * i, z = 8 + i * 5 % 16;
+            long standing = java.util.stream.IntStream.rangeClosed(56, 58).boxed()
+                .flatMap(y -> java.util.stream.IntStream.of(x, x + 1).boxed().flatMap(dx -> java.util.stream.IntStream.of(z, z + 1)
+                    .mapToObj(dz -> Wilds.c(dx, y, dz)))).filter(c -> IRON_ORE.equals(wilds.world.state(c))).count();
+            assertTrue(standing == 0 || standing == 12, "vein " + i + " left at " + standing + "\n" + wilds.report());
+        }
         return wilds;
     }
 

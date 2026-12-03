@@ -213,7 +213,8 @@ class TeamTest {
         for (int x = 3; x < 9; x++) rig.put(x, 64, 0, LOG);
         rig.start(Map.of("want", Map.of(LOG, 2, "#minecraft:logs", 2)));
         assertEquals("done", rig.run(800).stop(), rig.missing() + " " + bot.count(LOG));
-        assertEquals(4, bot.count(LOG));
+        // The six logs are one vein; the body that began it mines it out.
+        assertEquals(6, bot.count(LOG));
     }
 
     @Test
@@ -301,6 +302,24 @@ class TeamTest {
         rig.put(4, 70, 0, "minecraft:oak_leaves");
         var second = rig.body("second", -10, 10);
         rig.start(Map.of("want", Map.of(LOG, 64), "starter_tools", false, "explore_cap", 0));
+        rig.until(() -> bot.asked("break") > 0);
+        second.give(LOG, 64);
+        assertEquals("done", rig.run(2000).stop());
+        logs.removeIf(c -> com.vulpine.mcb.core.world.BlockState.isAir(rig.world.state(c)));
+        assertEquals(java.util.Set.of(), logs, bot.log.toString());
+        assertEquals(6, bot.count(LOG));
+    }
+
+    @Test
+    void aTreeBeingFelledComesDownWholeWithFinishingOff() {
+        var logs = new java.util.LinkedHashSet<Cell>();
+        for (int y = 64; y < 70; y++) {
+            rig.put(4, y, 0, LOG);
+            logs.add(new Cell(4, y, 0));
+        }
+        rig.put(4, 70, 0, "minecraft:oak_leaves");
+        var second = rig.body("second", -10, 10);
+        rig.start(Map.of("want", Map.of(LOG, 64), "starter_tools", false, "finish_deposits", false, "explore_cap", 0));
         rig.until(() -> bot.asked("break") > 0);
         second.give(LOG, 64);
         assertEquals("done", rig.run(2000).stop());

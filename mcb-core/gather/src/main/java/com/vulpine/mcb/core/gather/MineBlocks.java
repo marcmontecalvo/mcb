@@ -76,7 +76,8 @@ final class MineBlocks extends WorkTask {
             var result = ops.poll(tick);
             if (result == null || settled(tick, result)) return;
         }
-        if (last || outOfTool || gain + unseen >= targetCount || broken >= step.count()) {
+        boolean finishing = job.pool.finishing(ops.body.id());
+        if (last || outOfTool || !finishing && (gain + unseen >= targetCount || broken >= step.count())) {
             letGo(c -> false);
             if (!collecting(tick, held() < targetCount)) done();
         } else if (!StepRules.room(step.outputs(), ops.body.inventory(), tools.items())) fail("inventory_full");
@@ -151,8 +152,16 @@ final class MineBlocks extends WorkTask {
 
     /** Starts to collect what is worth it; false when nothing is. */
     private boolean collecting(long tick, boolean lacking) {
+        return collecting(tick, lacking ? targets.nearest(tick) : 0);
+    }
+
+    /** A deposit finished past the count is all kept: whatever lies from it is worth the walk. */
+    private boolean collectingAll(long tick) {
+        return collecting(tick, Double.MAX_VALUE);
+    }
+
+    private boolean collecting(long tick, double other) {
         Pose from = ops.body.pose();
-        double other = lacking ? targets.nearest(tick) : 0;
         worth = d -> closeBy(d, from) || from.distanceTo(d.cell()) <= other;
         if (unseen == 0 && watch.lying().stream().noneMatch(worth)) return false;
         drops = new CollectDrops(ops, watch, step.outputs(), rules, appear, worth);
@@ -186,6 +195,7 @@ final class MineBlocks extends WorkTask {
             case SEATED -> ops.waiting(tick, "taking_side");
             // Nothing is left of its side: the piece of work is done, and what else is wanted is for the next plan.
             case SPENT -> {
+                if (job.pool.finishing(ops.body.id()) && collectingAll(tick)) return;
                 watch.leaveStrays();
                 done();
             }
