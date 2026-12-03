@@ -162,15 +162,32 @@ class GatherScenariosTest {
         wilds.sim.addHuman(human);
         wilds.start(Map.of("want", Map.of("minecraft:furnace", 6), "starter_tools", false, "explore_cap", 0,
             "deliver", Map.of("container", List.of(2, 64, -4))));
+        while (wilds.running() && wilds.sim.tick() < 12_000) {
+            wilds.step();
+        }
+        wilds.print("G5").done();
+        for (String id : List.of("b0", "b1", "b2")) assertEquals(2, wilds.metrics(id).get("crafted"), "split 2/2/2: " + wilds.report());
+        assertEquals(6, wilds.world.container(c(2, 64, -4)).orElseThrow().count("minecraft:furnace"), wilds::report);
+    }
+
+    @Test
+    void g5HelpForOneFurnace() {
+        var wilds = new Wilds();
+        wilds.put(2, 64, -4, CHEST);
+        wilds.fill(-10, 60, 8, 10, 64, 14, STONE);
+        bodies(wilds, 3, PICKAXE, 3, TABLE, 1);
+        var human = SimHuman.scripted("p", c(4, 64, -4));
+        for (int tick = 100; tick < 6000; tick += 50) human.at(tick).take(c(2, 64, -4), Map.of(COBBLE, 64));
+        wilds.sim.addHuman(human);
+        wilds.start(Map.of("want", Map.of("minecraft:furnace", 1), "starter_tools", false, "explore_cap", 0,
+            "deliver", Map.of("container", List.of(2, 64, -4))));
         boolean waited = false;
         while (wilds.running() && wilds.sim.tick() < 12_000) {
             wilds.step();
-            waited |= "help_coming".equals(wilds.metrics("b0").get("state"));
+            for (String id : List.of("b0", "b1", "b2")) waited |= "help_coming".equals(wilds.metrics(id).get("state"));
         }
-        wilds.print("G5").done();
-        assertTrue(waited, "the maker names what it waits for");
-        assertTrue(((Map<?, ?>) wilds.metrics("b0").get("failed")).containsKey("delivery_items_missing"), wilds::report);
-        assertEquals(6, wilds.world.container(c(2, 64, -4)).orElseThrow().count("minecraft:furnace"), wilds::report);
+        wilds.print("G5 help").done();
+        assertTrue(waited, "a helper names what it waits for: " + wilds.report());
     }
 
     @Test

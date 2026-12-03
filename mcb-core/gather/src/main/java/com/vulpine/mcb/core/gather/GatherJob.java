@@ -320,9 +320,25 @@ public final class GatherJob implements Job {
     }
 
     private Map<String, Map<String, Integer>> divide(Map<String, Integer> remaining, List<Body> bodies) {
-        return WantSplitter.divide(remaining, bodies, wants, this::owned, (body, item) ->
-            bodies.size() == 1 ? 0 : planner.plan(Map.of(item, 1), body.inventory(), new GatherPlanner.Options(
-                stations(body), Set.of(), null, 0, false, null)).cost());
+        return CraftSplit.divide(remaining, bodies, wants, this::owned, (body, want) -> bodies.size() == 1
+            ? Optional.of(new CraftSplit.Unit(0, 1)) : unit(body, want));
+    }
+
+    /** One unit of a crafted want, made from what the body holds: empty when its plan misses something or the want is lost for it. */
+    private Optional<CraftSplit.Unit> unit(Body body, String want) {
+        var worker = workers.get(body.id());
+        if (worker.lost().containsKey(want)) return Optional.empty();
+        var plan = worker.planFor(Map.of(want, 1), body.inventory());
+        if (!plan.missing().isEmpty()) return Optional.empty();
+        var members = planner.members(want);
+        int perCraft = plan.steps().stream().filter(step -> !Collections.disjoint(StepRules.outputs(step), members))
+            .reduce((first, last) -> last).map(step -> switch (step) {
+                case GatherStep.Craft s -> s.resultCount();
+                case GatherStep.Smelt s -> s.resultCount();
+                case GatherStep.Transform s -> s.resultCount();
+                default -> 1;
+            }).orElse(1);
+        return Optional.of(new CraftSplit.Unit(plan.cost(), perCraft));
     }
 
     /** Where the other bodies of the job are and are going to work. */

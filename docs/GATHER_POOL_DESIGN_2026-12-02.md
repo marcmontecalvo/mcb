@@ -421,7 +421,7 @@ the same want.
   the first body held the 8 raw iron and stood 45.6 s, saying nothing, while the second brought down the acacia it had
   begun for its kit's logs (`TeamTest.aBodyDoneWhileAnotherFinishesItsTreeSaysSoOnce`,
   `DepositSeatsTest.aDoneBodySaysSoOnceUntilItIsGivenWorkAgain`).
-- **Not built.** `CraftSplit` (7), HELP into the pool (8), `grab_ores` (8b), re-offering settled
+- **Not built.** HELP into the pool (8), `grab_ores` (8b), re-offering settled
   bodies on pool news (4.6). `DepositSeatsTest.shareDoneIsSaidOnceUntilTheBodyIsGivenAPiece` covers the `share_done`
   re-arm.
 
@@ -443,6 +443,22 @@ the same want.
   `ClaimedWorkTest.twoBodiesShareOneTree` allows 64..66 logs and `TeamTest.aGroupAndItsMemberAreBothFilled` expects 6.
   `FellTreeTest` log-by-log cases and `DepositSeatsTest.bodiesAreUnseatedWhenTheTeamHoldsTheCountAndVeinIsLeft` run
   with `finish_deposits` false, since they test the stop at the count.
+
+### 9.4 As built in step 7
+
+- **Where.** `CraftSplit.divide` (replaces `WantSplitter`; `WantSplitterTest` is deleted, its `Wants` cases are in
+  `WantsTest`). `GatherJob.divide` gives it a `Unit(cost, perCraft)` per body and crafted want from `unit`: the
+  body's own `planFor` one unit from its inventory; no unit when the plan has `missing` or the want is in the worker's
+  `lost`. `perCraft` is the `resultCount` of the last step that outputs the want (one for a gather or a smelt).
+- **Rule.** Owned parts are kept first (largest owner first, as before), even by a body that cannot make more. The rest
+  is split in whole crafts among `min(makers, crafts)` bodies by plan cost, the extra crafts to the cheapest; the last
+  portion is capped at what is wanted. One body in the job skips the planning.
+- **No body can.** The first body by id holds the whole want, so it is lost with a reason from its own plan and
+  `missing` still reports it (otherwise nothing would be lost and the job would end without a reason).
+- **Free-body re-split.** The split is redone on join, leave and a collected batch, as before; a body's owned part (inventory
+  and furnace batches) is never cut. An item between ingredients and result is not counted (a craft is one tick).
+- **G5.** 6 furnaces / 3 bodies now 2/2/2, so the maker no longer waits on `help_coming` and the chest delivery
+  succeeds; `g5HelpForOneFurnace` keeps `help_coming` covered. HelpDesk is unchanged.
 
 ## 10. Risks
 
