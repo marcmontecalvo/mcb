@@ -277,7 +277,7 @@ class GatherJobTest {
     }
 
     @Test
-    void deliversExactRequestedToolAndRetainsTheOtherItems() {
+    void deliversEverythingHeldOfTheWantedToolAndRetainsTheOtherItems() {
         String axe = "minecraft:stone_axe";
         Cell chest = new Cell(1, 64, 1);
         world.set(chest, "minecraft:chest");
@@ -290,9 +290,9 @@ class GatherJobTest {
         assertEquals(List.of(chest, ContainerOp.PEEK, Map.of()), call("container").args());
         body.last().done("", Map.of());
         hub.tick(3);
-        assertEquals(List.of(chest, ContainerOp.DEPOSIT, Map.of(axe, 1)), call("container").args());
-        body.inventory(new Inventory(Map.of(axe, 1, LOG, 5), 34));
-        body.last().done("", Map.of(axe, 1));
+        assertEquals(List.of(chest, ContainerOp.DEPOSIT, Map.of(axe, 2)), call("container").args());
+        body.inventory(new Inventory(Map.of(LOG, 5), 34));
+        body.last().done("", Map.of(axe, 2));
         hub.tick(4);
         assertEquals("done", state().get("stop"));
         assertEquals(Map.of(axe, 2), state().get("have"));

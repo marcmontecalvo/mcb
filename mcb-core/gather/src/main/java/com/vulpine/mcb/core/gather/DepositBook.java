@@ -142,6 +142,12 @@ final class DepositBook {
             .mapToDouble(d -> d.workable().stream().filter(c -> !rejected.contains(c)).count() * d.perBlock()).sum();
     }
 
+    /** What the deposits other bodies sit on are still to give towards the want: the team's work in hand. */
+    double coming(String want, String body) {
+        return deposits().stream().filter(d -> wants.fills(want, d.item()) && d.seats().keySet().stream().anyMatch(b -> !b.equals(body)))
+            .mapToDouble(Deposit::remaining).sum();
+    }
+
     /** The body is on no deposit any more. */
     void unseat(String body) { deposits().forEach(d -> d.unseat(body)); }
 

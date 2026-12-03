@@ -386,6 +386,38 @@ the same want.
   "ends `done` with 12" needs steps 5 and 6. `ClaimedWorkTest.twoBodiesShareOneTree` passes unchanged; its two columns
   do not touch, so they are two deposits and not one split by side as 8.2 has it.
 
+### 9.2 As built in step 5
+
+- **Pool.** `WorkPool` holds each body's piece (`DEPOSIT`, `BULK`, `FIND`) and tells `job_piece`, `job_deposit_done` and
+  `share_done`. Raw wants (those with a Gather step) are given whole to every body and no longer go through
+  `WantSplitter`; crafted wants still do. `takeOver`, `helps`, `share`, `smallest`, `MIN_MORE` and `turn` are gone.
+- **Choice (4.3).** In `MineTargets`: an unworked deposit known anywhere in the book first; then `FIND` only when the
+  team's shortage minus what the known deposits cover is above 0; then `join`, with distance in the rank; then wait
+  (`candidate_claimed`, with `share_done` when another body holds a piece). A piece is also told when a body breaks
+  a block from where it stands.
+- **Walk claims.** A walk on a vein claims its first cell only (a tree and bulk keep all), so a second body on a small
+  vein is not starved by 8 claims.
+- **Piece size.** `GatherWorker.decide` sizes each raw want of the request to the body's piece before anything reads
+  it: what the body holds plus `WorkPool.size` of the team's shortage. The satisfied check, the plan and `giveUp` all
+  see the same number, so a body whose team holds the count delivers what it has and plans no more. Sized only in the
+  plan at first, `giveUp` planned the whole want and two bodies of a refill sat on `candidate_claimed` at 65 of 64
+  (`g6ARefillStaysOnItsSite`, `TeamTest.whatTheTeamHoldsIsDeliveredWithoutDiggingMore`). A help quota (an item not in
+  the request) is the body's own to bring whole and is not sized.
+- **Work in hand.** A free body takes no new deposit, and none in reach, while the deposits other bodies sit on are to
+  give at least what the team is short of (`DepositBook.coming`); it joins a vein of theirs or waits. Without it a
+  second body started a tree the first one's tree already covered
+  (`DepositSeatsTest.aFreeBodyStartsNoTreeWhileTheTreeAnotherFellsCoversTheShortage`).
+- **Stop.** `GatherJob.cover` wraps every body up when a raw want's shortage (against the whole request, so a group and
+  its member are not filled by the same logs) is 0. Breaks and trees under way finish, so a count can be passed by one
+  per body (sand 64: up to 66; `ClaimedWorkTest.twoBodiesShareOneTree` 64 or 65). Deliveries hand over everything held
+  of the wants.
+- **G3 ticks, main and step 5 (1/2/3 bodies).** Ore 6809/4444/3007 -> 6809/3360/2575. Stone 7590/3769/2740 ->
+  7590/3871/2747. Logs 23381/11489/7813 -> 23381/11765/8067: still 2 to 3% slower with 2 and 3 bodies. The work-in-hand
+  rule does not change these numbers, so the extra felling in the grove comes from another path; open. The 2-body ore
+  before-number in 9.1 (3355) did not reproduce at the start of this step (4444).
+- **Not built.** `finish_deposits` (6), `CraftSplit` (7), HELP into the pool (8), `grab_ores` (8b).
+  `DepositSeatsTest.shareDoneIsSaidOnceUntilTheBodyIsGivenAPiece` covers the `share_done` re-arm.
+
 ## 10. Risks
 
 - **Large ore veins.** The deep iron and copper "large veins" run to hundreds of blocks with raw-ore blocks mixed in.

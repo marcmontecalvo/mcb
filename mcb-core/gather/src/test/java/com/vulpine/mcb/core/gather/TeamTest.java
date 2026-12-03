@@ -25,8 +25,9 @@ class TeamTest {
         var second = rig.body("second", 0, 2);
         rig.start(Map.of("want", Map.of("minecraft:sand", 64), "starter_tools", false));
         assertEquals("done", rig.run(4000).stop());
-        assertEquals(32, bot.count("minecraft:sand"));
-        assertEquals(32, second.count("minecraft:sand"));
+        // Sand is dug anywhere: the team count stops them, so what each has is not 32 and 32.
+        assertTrue(bot.count("minecraft:sand") + second.count("minecraft:sand") >= 64);
+        assertTrue(bot.count("minecraft:sand") > 0 && second.count("minecraft:sand") > 0);
     }
 
     private void field(int rows) {
@@ -34,7 +35,7 @@ class TeamTest {
     }
 
     @Test
-    void whoIsDoneTakesOverWorkOfTheOther() {
+    void aFastBodyKeepsDiggingWhileASlowOneDoes() {
         field(10);
         var second = rig.body("second", 0, 2);
         second.breakTicks = 200;
@@ -51,7 +52,7 @@ class TeamTest {
 
     /** oak_log_two: one done at its 32 stood while the other, 12 short, gathered them alone. */
     @Test
-    void whoIsDoneTakesATreesWorthFromTheOther() {
+    void aBodyHoldingMostOfTheWantLeavesTheRestToTheOther() {
         field(10);
         var second = rig.body("second", 0, 2);
         rig.start(Map.of("want", Map.of(SAND, 64), "starter_tools", false));
@@ -61,36 +62,58 @@ class TeamTest {
         second.give(SAND, 32 - second.count(SAND));
         assertEquals("done", rig.run(6000).stop());
         assertTrue(second.count(SAND) >= 36, bot.count(SAND) + "+" + second.count(SAND) + " " + waits());
-        assertEquals(64, bot.count(SAND) + second.count(SAND));
+        // A break under way when the count is reached still lands.
+        int got = bot.count(SAND) + second.count(SAND);
+        assertTrue(got >= 64 && got <= 66, "got " + got);
     }
 
+    /** Design 8.1, test 4: bulk has no deposit to finish, so the team's count is the only stop. */
     @Test
-    void whoHasNothingLeftToTakeOverSaysSoOnce() {
-        field(4);
-        bot.give(SAND, 32);
-        var second = rig.body("second", 0, 2).give(SAND, 25);
-        rig.start(Map.of("want", Map.of(SAND, 64), "starter_tools", false));
+    void bulkCobbleStopsAtTheCount() {
+        for (int x = 3; x < 11; x++) for (int z = -5; z < 5; z++) for (int y = 62; y < 64; y++) rig.put(x, y, z, STONE);
+        bot.give(PICKAXE, 1);
+        var second = rig.body("second", 0, 2).give(PICKAXE, 1);
+        rig.start(Map.of("want", Map.of(COBBLE, 40), "starter_tools", false));
         assertEquals("done", rig.run(6000).stop());
-        assertEquals(java.util.List.of(Map.of("body", "second", "reason", "share_done")), waits());
-        assertEquals(39, bot.count(SAND));
-        assertEquals(25, second.count(SAND));
+        int got = bot.count(COBBLE) + second.count(COBBLE);
+        assertTrue(got >= 40 && got <= 42, "dug " + got);
+        assertTrue(bot.count(COBBLE) > 0 && second.count(COBBLE) > 0);
+        int breaks = bot.brokeWith.size() + second.brokeWith.size();
+        assertTrue(breaks <= 42, "every break was needed: " + breaks);
     }
 
+    /**
+     * g6: the team held the count but each body, short of the whole want on its own, planned the rest unsized and
+     * never brought it to the chest. What the team holds is a body's piece: it delivers what it has.
+     */
     @Test
-    void whoIsGivenWorkAndDoneAgainSaysSoAgain() {
-        field(4);
-        bot.give(SAND, 32);
-        var second = rig.body("second", 0, 2).give(SAND, 25);
-        rig.start(Map.of("want", Map.of(SAND, 64), "starter_tools", false));
-        rig.until(() -> !waits().isEmpty());
-        rig.run(20);
-        assertEquals(1, waits().size(), waits().toString());
-        var third = rig.body("third", 1, -2);
-        rig.hub.join("g", third);
-        assertEquals("done", rig.run(6000).stop());
-        var said = waits().stream().map(w -> w.get("body")).toList();
-        assertEquals(2, java.util.Collections.frequency(said, "second"), waits().toString());
-        assertEquals(1, java.util.Collections.frequency(said, "third"), waits().toString());
+    void whatTheTeamHoldsIsDeliveredWithoutDiggingMore() {
+        for (int x = 3; x < 9; x++) for (int z = -3; z < 4; z++) rig.put(x, 64, z, STONE);
+        bot.give(PICKAXE, 1).give(COBBLE, 20);
+        var second = rig.body("second", 0, 2).give(PICKAXE, 1).give(COBBLE, 20);
+        rig.chest(NEAR.x(), NEAR.y(), NEAR.z(), Map.of()).start(Map.of("want", Map.of(COBBLE, 40), "starter_tools", false,
+            "deliver", Map.of("container", java.util.List.of(NEAR.x(), NEAR.y(), NEAR.z()))));
+        assertEquals("done", rig.run(3000).stop(), rig.missing() + " " + waits());
+        assertEquals(0, bot.brokeWith.size() + second.brokeWith.size(), "nothing was short");
+    }
+
+    private void tree(int x, int z) {
+        for (int y = 64; y < 68; y++) rig.put(x, y, z, LOG);
+    }
+
+    private long shareDone() {
+        return rig.hub.events(0).stream().filter(e -> e.type().equals("job_wait") && GatherJob.SHARE_DONE.equals(e.data().get("reason"))).count();
+    }
+
+    /** One tree covers the want: the body that finds it taken and nothing else known says so once. */
+    @Test
+    void aBodyWithNothingToTakeWhileAnotherHoldsAPieceSaysSoOnce() {
+        rig.put(4, 64, 0, LOG);
+        bot.breakTicks = 60;
+        rig.body("second", 0, 2);
+        rig.start(Map.of("want", Map.of(LOG, 1), "starter_tools", false, "explore_cap", 8));
+        rig.run(600);
+        assertEquals(1, shareDone(), "said " + shareDone() + " " + waits() + rig.hub.events(0).stream().map(e -> e.type() + e.data()).toList());
     }
 
     @Test
@@ -171,7 +194,7 @@ class TeamTest {
     void aGroupAndItsMemberAreBothFilled() {
         for (int x = 3; x < 9; x++) rig.put(x, 64, 0, LOG);
         rig.start(Map.of("want", Map.of(LOG, 2, "#minecraft:logs", 2)));
-        assertEquals("done", rig.run(800).stop());
+        assertEquals("done", rig.run(800).stop(), rig.missing() + " " + bot.count(LOG));
         assertEquals(4, bot.count(LOG));
     }
 

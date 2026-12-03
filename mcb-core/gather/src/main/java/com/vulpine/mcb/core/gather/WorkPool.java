@@ -1,0 +1,90 @@
+package com.vulpine.mcb.core.gather;
+
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * The pieces of a raw want that bodies hold: the one place that says who works what, and tells the log. A raw want
+ * is the whole team's: each body is given a piece as it comes free, from a deposit nobody works, from the blocks
+ * anywhere, or the search for more, and the want stops when the team holds the count.
+ */
+final class WorkPool {
+    /** A deposit's side, blocks dug anywhere, or the search for a deposit. */
+    enum Kind { DEPOSIT, BULK, FIND }
+
+    /** What a body works: the want, the kind, and the deposit (none for the others). */
+    record Piece(String want, Kind kind, String deposit) {}
+
+    private final GatherJob job;
+    private final Map<String, Piece> held = new HashMap<>();
+    /** The bodies that said there was nothing to take, until they are given a piece. */
+    private final Set<String> idle = new HashSet<>();
+    private final Set<String> finished = new HashSet<>();
+
+    WorkPool(GatherJob job) { this.job = job; }
+
+    /** The body takes the piece, told once while it is the same. */
+    void given(String body, Piece piece, int count) {
+        idle.remove(body);
+        if (piece.equals(held.put(body, piece))) return;
+        var data = new LinkedHashMap<String, Object>();
+        data.put("body", body);
+        data.put("want", piece.want());
+        data.put("kind", piece.kind().name().toLowerCase(java.util.Locale.ROOT));
+        data.put("count", count);
+        data.put("deposit", piece.deposit());
+        job.context.hub().emit(job.id(), "job_piece", data);
+    }
+
+    /**
+     * What the body's plan is sized to for the want of which the team is short of {@code shortage}: a deposit's side
+     * is its expected yield, blocks anywhere are an equal part of the shortage among the bodies on them (every body
+     * of the job, until it has a piece), and the search is what no known deposit covers.
+     */
+    int size(String body, String want, int shortage) {
+        var piece = held.get(body);
+        if (piece != null && piece.want().equals(want) && piece.kind() == Kind.DEPOSIT) {
+            var deposit = job.deposits.deposits().stream().filter(d -> d.id().equals(piece.deposit())).findFirst().orElse(null);
+            if (deposit != null && deposit.seats().containsKey(body)) {
+                return Math.min(shortage, (int) Math.ceil(deposit.remaining() / deposit.seats().size()));
+            }
+        }
+        long bulk = held.entrySet().stream().filter(e -> !e.getKey().equals(body) && e.getValue().want().equals(want)
+            && e.getValue().kind() == Kind.BULK).count();
+        boolean bodyBulk = piece != null && piece.want().equals(want) && piece.kind() != Kind.DEPOSIT;
+        long sharing = bodyBulk ? bulk + 1 : Math.max(1, job.bodies());
+        return (int) Math.ceil(shortage / (double) Math.max(1, sharing));
+    }
+
+    /** The body's piece is done with; a search stays until the body is given another. */
+    void release(String body) {
+        var piece = held.get(body);
+        if (piece != null && piece.kind() != Kind.FIND) held.remove(body);
+    }
+
+    void left(String body) {
+        held.remove(body);
+        idle.remove(body);
+    }
+
+    /**
+     * The body found nothing to take. While another body holds a piece it says so, once until it is given one: the
+     * log's standstill check excuses its standing on this word.
+     */
+    void idle(String body) {
+        if (held.keySet().stream().noneMatch(other -> !other.equals(body))) return;
+        if (idle.add(body)) job.context.hub().emit(job.id(), "job_wait", Map.of("body", body, "reason", GatherJob.SHARE_DONE));
+    }
+
+    /** Says of each deposit once that nothing of it is left. */
+    void deposits() {
+        for (var deposit : job.deposits.deposits()) {
+            if (deposit.broken() > 0 && deposit.finished() && finished.add(deposit.id())) {
+                job.context.hub().emit(job.id(), "job_deposit_done", Map.of("deposit", deposit.id()));
+            }
+        }
+    }
+}

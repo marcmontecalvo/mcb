@@ -1013,3 +1013,18 @@ is fine. This is about cells that are not the walker's job's:
 
 Replaces the earlier behaviour in [migration/handoff_companion.md](migration/handoff_companion.md) ("does not wait for the
 other job to end"). First bullet built Dec 3 (builds only): the nav layer re-plans a failed walk once with `others` off and fails `others_cells` when that succeeds (also when the walk has no stand at all under its own rules but has some with their cells allowed); a build waits on the owner (`job_waiting`, snapshot `waits`) and retries when it ends or its cells change. Gather, goto and follow keep their old give-up. Second bullet built Dec 3 too. Both checked live together Dec 3 (`scripts/check-build-kept.py`, 14/14).
+
+## Gather work pool, step 5 (December 3)
+
+Built from the owner's Dec 2 rule (one work pool, bots share veins and trees, bulk stops at the count;
+[GATHER_POOL_DESIGN_2026-12-02.md](GATHER_POOL_DESIGN_2026-12-02.md) 4.3-4.5, as built in 9.2):
+
+- **A body's want of a raw item is its piece, decided once.** `GatherWorker.decide` sizes each raw want of the request
+  to what the body holds plus its piece of the team's shortage, before the satisfied check, the plan and `giveUp` read
+  it. Sizing in one of them only let another plan the whole want: two bodies of a refill held 65 of 64 and never
+  delivered. A help quota is not the team's and is brought whole.
+- **No new deposit while the work in hand covers the shortage.** A free body neither walks to nor fells in reach a
+  deposit nobody sits on while those others sit on are to give what the team still lacks; it joins a vein or waits
+  declared. Rejected: letting it start and relying on the stop rule, which fells a whole extra tree.
+- **The count may be passed by one per body.** A break or tree under way when the team reaches the count finishes
+  (4.5); tests allow it (`twoBodiesShareOneTree` 64 or 65, sand 64 to 66).

@@ -87,6 +87,11 @@ final class GatherWorker {
             && !Collections.disjoint(StepRules.outputs(step), items);
     }
 
+    /** The team holds the count of a want these are of: a task bringing them in wraps up what is at hand. */
+    void wrapUp(List<String> items) {
+        if (!settled && gathers(items) && task instanceof WorkTask work) work.wrapUp();
+    }
+
     /** Where it is and where it is going to work. */
     Stream<Cell> whereabouts() {
         return Stream.concat(Stream.of(body().pose().cell()), task instanceof WorkTask work ? work.aim().stream() : Stream.empty());
@@ -127,7 +132,6 @@ final class GatherWorker {
     void assign(Map<String, Integer> share) {
         deliveries.assign(share);
         lost.clear();
-        search.reset();
         unreplaceable.clear();
         chooser.reset();
         noChest = false;
@@ -160,7 +164,8 @@ final class GatherWorker {
     private void decide(long tick) {
         while (true) {
             var all = deliveries.remaining();
-            var open = new LinkedHashMap<>(all);
+            // A raw want is the team's: this body is after its piece of it, and what it holds is all once the team has it.
+            var open = sized(all, body().inventory().counts());
             open.keySet().removeAll(lost.keySet());
             var blocks = new ArrayList<Block>();
             var share = job.wants.share(all, body().inventory().counts());
@@ -191,6 +196,20 @@ final class GatherWorker {
                 return;
             }
         }
+    }
+
+    /**
+     * A raw want of the request is planned to the piece of it that this body works: what it holds of it and what the
+     * piece yields. What the body was given to bring for another (help) is its own to bring whole.
+     */
+    private LinkedHashMap<String, Integer> sized(Map<String, Integer> open, Map<String, Integer> counts) {
+        var sized = new LinkedHashMap<>(open);
+        open.forEach((want, n) -> {
+            if (!job.raw(want) || !job.request.wants().containsKey(want)) return;
+            int have = job.planner.members(want).stream().mapToInt(m -> counts.getOrDefault(m, 0)).sum();
+            sized.put(want, Math.min(n, have + job.pool.size(body().id(), want, job.shortage(want))));
+        });
+        return sized;
     }
 
     /** Starts the next useful thing for these wants, if there is one. */
@@ -479,6 +498,7 @@ final class GatherWorker {
         boolean done = status == Task.Status.DONE && !stopped;
         task = null;
         step = null;
+        job.pool.release(body().id());
         ops.board.releaseAll();
         // Fetched once: what was not brought in is left, unless it sank again.
         // A fetch stopped short leaves the drop to be fetched again.
@@ -573,6 +593,7 @@ final class GatherWorker {
 
     private void settle() {
         settled = true;
+        job.pool.release(body().id());
         job.deposits.unseat(body().id());
         if (!lost.isEmpty()) job.help.left(body().id());
         ops.wait = lost.isEmpty() ? "done" : lost.values().iterator().next();

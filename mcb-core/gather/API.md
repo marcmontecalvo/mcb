@@ -61,7 +61,8 @@ it is material for a new copy of that worn tool that could not be had, and is li
 Events: `job_phase {phase}`, `job_step_done {step, body, kind}`, `job_missing {items}`,
 `job_replacement_missing {body, tool, items}` (`items` {item: reason}; a worn tool's replacement is given up),
 `job_worker_stalled {body, reason}`, `job_wait {body, reason, end, cell}` (a declared wait started or changed; `cell` for `furnace_cooking`;
-`{body, reason: "share_done"}` without `end`, once, when a body holds its share and the rest is too small to share while another is still at work),
+`{body, reason: "share_done"}` without `end`, once for each idle stretch, when a body has nothing to take while another body holds a piece; a new piece re-arms it),
+`job_piece {body, want, kind: deposit|bulk|find, count, deposit}` (a body is given a piece of a raw want: a deposit's side, blocks dug anywhere, or the search for more; told once while it is the same), `job_deposit_done {deposit}` (once: nothing is left of a deposit that was dug),
 `job_chest_given_up {cell, reason}`, `job_deposit_found {deposit, kind: vein|tree, item, cells, open}` (once for each
 deposit a scan finds; `cells` is how many it held then), `job_deposit_seat {body, deposit, entry}` (a body sat down on
 a deposit; moving along it says nothing more).
@@ -116,8 +117,12 @@ a deposit; moving along it says nothing more).
   has moved 4 blocks or after 600 ticks, not each second. `help_coming`: a maker whose helper brings the rest waits, declared.
 - A body that dies leaves what it held on the ground: it is not had, its share is divided again among the bodies left, and
   the report of a job nobody is left in does not count it (a body that leaves alive is counted at what it carried off).
-- Who is done takes over what another still has to gather, largest part first; those at work on it stay on it. Less
-  than 32 of a want is not split.
+- A raw want (one the world gives: logs, ore, stone, sand) is the team's pool, not split into counts. Each free body is
+  given a piece: an unworked deposit known anywhere, else the search for one while what is short is not covered by the
+  deposits known, else the best vein others dig (ranked by what is left, bodies on it and distance), else it waits. No
+  body begins a new deposit while those others work are still to give what is short. The
+  want stops when the team holds the count: every body wraps up, a tree begun comes down whole. What is held of the
+  job's wants is all delivered, overshoot too. Crafted wants are still split by count (not under 32).
 - Search: one record for the job (`Searched`) of where anybody looked: no body goes where another has been or is on its
   way. A hungry body without food hunts what it sees and goes on working when there is nothing.
 

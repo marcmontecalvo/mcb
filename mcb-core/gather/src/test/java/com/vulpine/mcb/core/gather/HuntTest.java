@@ -52,7 +52,7 @@ class HuntTest {
     void animalsThatCannotBeCaughtEndMissing() {
         bot.escapes.add("a");
         rig.cow("a", 4, 0).start(Map.of("want", Map.of(BEEF, 1), "explore_cap", 8)).run(3000);
-        assertEquals("missing", rig.stop());
+        assertEquals("missing", rig.stop(), rig.hub.events(0).stream().map(e -> e.type() + e.data()).toList().toString());
         assertEquals(0, rig.metrics("bot").get("killed"));
         assertEquals(List.of(Map.of("item", BEEF, "reason", "animals_not_caught")), rig.missing());
     }
@@ -82,7 +82,7 @@ class HuntTest {
         bot.vitals = new Vitals(4, 20, 4, 0);
         rig.cow("a", 4, 0).put(3, 64, 3, LOG).start(Map.of("want", Map.of(BEEF, 1, LOG, 1), "explore_cap", 8)).run(3000);
         assertEquals(1, bot.count(LOG));
-        assertEquals("missing", rig.stop());
+        assertEquals("missing", rig.stop(), rig.hub.events(0).stream().map(e -> e.type() + e.data()).toList().toString());
         assertEquals(List.of(Map.of("item", BEEF, "reason", "low_health")), rig.missing());
     }
 }
