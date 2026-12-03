@@ -376,7 +376,12 @@ final class GatherWorker {
         idleUntil = waits.stream().mapToLong(Block::until).min().orElseThrow();
         idleReason = shown.reason();
         idleDeclared = shown.why() == Why.WAIT;
-        if (idleDeclared) {
+        if (idleDeclared && idleReason.equals(GatherJob.SHARE_DONE)) {
+            // Done with its share while others work: said once for the stretch, with no end, as the pool says it.
+            declaredWait = null;
+            job.pool.idle(body().id());
+            ops.waiting(tick, idleReason);
+        } else if (idleDeclared) {
             declare(furnaceOf.containsKey(shown) ? furnaceOf.get(shown)
                 : FurnaceBook.next(job.furnaces.batches()).map(b -> b.cell).orElse(null));
             ops.waiting(tick, idleReason);

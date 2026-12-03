@@ -64,7 +64,7 @@ it is material for a new copy of that worn tool that could not be had, and is li
 Events: `job_phase {phase}`, `job_step_done {step, body, kind}`, `job_missing {items}`,
 `job_replacement_missing {body, tool, items}` (`items` {item: reason}; a worn tool's replacement is given up),
 `job_worker_stalled {body, reason}`, `job_wait {body, reason, end, cell}` (a declared wait started or changed; `cell` for `furnace_cooking`;
-`{body, reason: "share_done"}` without `end`, once for each idle stretch, when a body has nothing to take while another body holds a piece, or is done with all it was given (and gave up on nothing) while the job goes on; a new piece or new work re-arms it),
+`{body, reason: "share_done"}` without `end`, once for each idle stretch, when a body has nothing to take while another body holds a piece, holds off a deposit it would dig past the count because the deposits others sit on still give what the team is short of (state `share_done`, no ended wait), or is done with all it was given (and gave up on nothing) while the job goes on; a new piece or new work re-arms it),
 `job_piece {body, want, kind: deposit|bulk|find, count, deposit}` (a body is given a piece of a raw want: a deposit's side, blocks dug anywhere, or the search for more; told once while it is the same), `job_deposit_done {deposit}` (once: nothing is left of a deposit that was dug),
 `job_chest_given_up {cell, reason}`, `job_deposit_found {deposit, kind: vein|tree, item, cells, open}` (once for each
 deposit a scan finds; `cells` is how many it held then), `job_deposit_seat {body, deposit, entry}` (a body sat down on
@@ -164,7 +164,8 @@ fells it takes it.
 
 - Choosing: blocks of deposits nobody else sits on come first. With only others' deposits in view, a body joins a vein
   of them, the one with the most left for each body on it; a tree is never joined. With neither, it waits
-  `candidate_claimed`.
+  `candidate_claimed`. A free deposit it would dig past the count, while the deposits others sit on still give what
+  the team is short of, it leaves: its share is done (`share_done`) until the shortage outgrows them.
 - Coming in: the first block (`Deposit.entry`) is the nearest, or for a joiner one near it and far from where the
   others dig. A body joining a vein ranks its first walk from there, so that it walks round to its own end.
 - Sides (`Deposit.side`): the blocks nearer a body's anchor than any other seated body's, less what it found no way to
