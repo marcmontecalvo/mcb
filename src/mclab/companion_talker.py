@@ -34,6 +34,8 @@ RESULT_CHARS = 2000
 # The bot speaking for itself: the talker's own replies, never a model tool call.
 SPEAK_ACTOR = Actor("api")
 STATUS_ACTOR = Actor("api")
+# Jobs whose "waiting" stage means held by another job's cells (said in chat once).
+WAIT_INTENTS = frozenset({"build"})
 
 
 def format_job_outcome(job: dict) -> str | None:
@@ -153,6 +155,8 @@ class Talker:
         self._cond = threading.Condition()
         self._busy = False
         self._closed = False
+        # per running job, the waits already said (each once per job; let go at its end)
+        self._waits_said: dict[str, set[str]] = {}
         self._log_lock = threading.Lock()
         self._thread = threading.Thread(
             target=self._run, daemon=True, name="companion-talker"
@@ -178,16 +182,23 @@ class Talker:
             self._room.append((label, line))
 
     def on_event(self, event: dict) -> None:
-        """Host event observer: narrate finished chat/command jobs when active."""
-        if self._closed or event.get("type") != "job_finished":
-            return
-        if self._is_active is not None and not self._is_active():
+        """Host event observer: narrate finished chat/command jobs, and a build
+        held by another job's cells, when active."""
+        kind = event.get("type")
+        if self._closed or kind not in ("job_finished", "job_progress"):
             return
         job = event.get("data") or {}
+        if kind == "job_finished":
+            with self._cond:
+                self._waits_said.pop(job.get("id"), None)
+        if self._is_active is not None and not self._is_active():
+            return
         actor = job.get("actor") or {}
         if actor.get("source") not in ("chat", "command"):
             return
-        line = format_job_outcome(job)
+        line = (
+            format_job_outcome(job) if kind == "job_finished" else self._wait_line(job)
+        )
         if not line:
             return
         with self._cond:
@@ -195,6 +206,22 @@ class Talker:
                 return
             self._queue.append((None, line))
             self._cond.notify_all()
+
+    def _wait_line(self, job: dict) -> str | None:
+        """'Waiting on job X for cells.' the first time a build is held by that wait;
+        None for any other progress (an arena's next wave is a stage, not a wait)."""
+        progress = job.get("progress") or {}
+        detail = progress.get("detail")
+        if job.get("intent") not in WAIT_INTENTS or progress.get("stage") != "waiting":
+            return None
+        if not detail:
+            return None
+        with self._cond:
+            said = self._waits_said.setdefault(job.get("id"), set())
+            if detail in said:
+                return None
+            said.add(detail)
+        return f"Waiting {detail}."
 
     def hear(
         self, actor: Actor, text: str, *, engaged: bool = True, record: bool = True

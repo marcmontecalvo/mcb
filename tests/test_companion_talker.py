@@ -718,6 +718,56 @@ def test_job_finished_narrates_chat_jobs_only_when_active(make):
     assert "house-small" in said[1] and "missing materials" in said[1]
 
 
+def _progress_event(job_id, stage, detail, *, intent="build", actor=OWNER):
+    return {
+        "type": "job_progress",
+        "data": {
+            "id": job_id,
+            "intent": intent,
+            "actor": actor.to_dict(),
+            "progress": {"stage": stage, "done": 1, "total": 2, "detail": detail},
+        },
+    }
+
+
+def test_a_build_waiting_on_another_job_is_said_once_per_wait(make):
+    talker, host, _ = make([])
+    wait = "on job gather-7 for 8,65,0"
+    talker.on_event(_progress_event("j1", "waiting", wait))
+    talker.on_event(_progress_event("j1", "waiting", wait))  # a throttled repeat
+    talker.on_event(_progress_event("j1", "structure", ""))
+    talker.on_event(_progress_event("j1", "waiting", "on job build-2 for 9,65,0"))
+    # held again between tasks: already said for this job, the status still shows it
+    talker.on_event(_progress_event("j1", "waiting", wait))
+    talker.on_event({"type": "job_finished", "data": {"id": "j1", "actor": {}}})
+    talker.on_event(_progress_event("j2", "waiting", wait))  # another build: said
+    assert talker.wait_idle(5)
+    assert host.said() == [
+        "Waiting on job gather-7 for 8,65,0.",
+        "Waiting on job build-2 for 9,65,0.",
+        "Waiting on job gather-7 for 8,65,0.",
+    ]
+    assert talker._waits_said == {"j2": {wait}}  # a finished job's waits are let go
+
+
+def test_other_waits_and_other_askers_are_not_said(make):
+    active = [True]
+    talker, host, _ = make([], is_active=lambda: active[0])
+    # an arena attack waits for its next wave: the stage, not another job's cells
+    talker.on_event(
+        _progress_event("j1", "waiting", "arena: the next wave", intent="attack")
+    )
+    talker.on_event(
+        _progress_event("j2", "waiting", "on job g for 1,65,0", actor=Actor("mcp"))
+    )
+    talker.on_event(_progress_event("j3", "waiting", ""))  # nothing to name
+    talker.on_event(_progress_event("j4", "structure", "on job g for 1,65,0"))
+    active[0] = False
+    talker.on_event(_progress_event("j5", "waiting", "on job g for 1,65,0"))
+    assert talker.wait_idle(5)
+    assert host.said() == []
+
+
 def test_talker_includes_team_context_and_team_chat_labels(make):
     talker, host, backend = make([text("Covering Ann!")])
     talker._team_status = lambda: {

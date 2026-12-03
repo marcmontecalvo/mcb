@@ -441,6 +441,9 @@ public final class BuildJob implements Job {
 
     long elapsed() { return firstTick < 0 ? 0 : tick - firstTick + 1; }
 
+    /** Nobody worked this tick and a wait on another job's cells is held: the job waits on that job, it is not stuck. */
+    boolean held() { return idleTicks > 0 && crew.waits.any(); }
+
     /** What the cells need and nobody has, and what is missing to reach them. */
     Map<String, Integer> shortfall() {
         Map<String, Integer> out = new LinkedHashMap<>(crew.ledger().shortfall());

@@ -394,9 +394,9 @@ def _total(counts: dict | None) -> int:
 WAIT_CELLS = 3  # cells named in a line about a wait; the rest is counted
 
 
-def _waiting(waits) -> str | None:
+def _waiting(waits) -> str:
     """What a build waits on (other jobs' cells its only way crosses), as one line:
-    each job once, with the cells it holds in the way. None when it waits on nothing."""
+    each job once, with the cells it holds in the way. Empty when there are none."""
     on: dict[str, set[str]] = {}
     for wait in waits or ():
         on.setdefault(wait["on"], set()).update(wait["cells"])
@@ -406,16 +406,20 @@ def _waiting(waits) -> str | None:
         more = len(named) - WAIT_CELLS
         text = " ".join(named[:WAIT_CELLS]) + (f" and {more} more" if more > 0 else "")
         parts.append(f"job {job} for {text}")
-    return f"waiting on {'; '.join(parts)}" if parts else None
+    return f"on {'; '.join(parts)}" if parts else ""
 
 
 def _building(state: dict) -> dict:
-    """A Java build's state as progress fields."""
+    """A Java build's state as progress fields. While it is ``held`` (nobody works
+    and a wait on other jobs' cells is held), its stage is ``waiting`` (a quiet
+    stage, not a stall) and the detail names them; otherwise the detail is "" so
+    the host clears it."""
+    detail = _waiting(state.get("waits")) if state.get("held") else ""
     return {
-        "stage": state.get("phase"),
+        "stage": "waiting" if detail else state.get("phase"),
         "done": state.get("done"),
         "total": state.get("total"),
-        "detail": _waiting(state.get("waits")),
+        "detail": detail,
     }
 
 

@@ -73,6 +73,20 @@ class BuildWaitsTest {
         assertEquals(Set.of(), cut(w), "the plug is not touched");
         assertEquals(List.of(), b.job.snapshot().get("unreachable_chests"), "a chest behind a job is not unreachable");
         assertTrue(b.sim.hub().events(0).stream().noneMatch(e -> e.type().equals("job_chest_unreachable")));
+        assertEquals(true, b.job.snapshot().get("held"), "nothing else to do: the job is held by the wait");
+    }
+
+    @Test
+    void aBuildIsHeldOnlyWhileNobodyWorks() {
+        SimWorld w = world("minecraft:dirt");
+        SimBuild b = build(w);
+        b.sim.start(new OwnerJob(PLUG), List.of());
+        b.start();
+        b.run(3000);
+        assertEquals(true, b.job.snapshot().get("held"), String.valueOf(b.job.snapshot()));
+        assertTrue(b.sim.hub().cancel(OwnerJob.ID, "over"));
+        b.run(2);
+        assertEquals(false, b.job.snapshot().get("held"), "the wait is lifted and the body goes: " + b.job.snapshot());
     }
 
     @Test
@@ -159,5 +173,6 @@ class BuildWaitsTest {
         assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
         assertEquals(List.of(), waitingEvents(b));
         assertFalse(((List<?>) b.job.snapshot().get("waits")).iterator().hasNext());
+        assertEquals(false, b.job.snapshot().get("held"));
     }
 }

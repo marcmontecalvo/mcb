@@ -95,7 +95,8 @@ re-plans once with `others` off to attribute it; see nav API). The build does no
 job does not end while only waits remain. `Waits` (on `Crew`) keeps each wait with the owning jobs, their
 `Job.cellsVersion` stamps and the cells; `JobHub.ownersOf(dimension, cells)` gives the owners. A wait is lifted when the
 owner ended or its stamp moved (a build's stamp is its board version). No timer, count or limit. `BuildJob.cellsVersion()`
-= board version.
+= board version. The snapshot's `held` is true while nobody worked this tick and a wait is held: the job waits on
+another job rather than being stuck (the companion shows it as the quiet stage `waiting` and says it in chat once).
 
 ## Snapshot (`hub.snapshot(id).get("state")`), JSON-shaped
 ```
@@ -103,7 +104,7 @@ phase, stop (null while running; done | blocked | shut_in | site_blocked | site_
 done, total, counts {correct, wrong, missing, unknown},
 milestones {site_ready: tick, structure_done: tick},
 bodies {id: {state, zone, task, placed, broken, used, already, failed {reason: n}, idle_ticks, walk_ticks, act_ticks, fetch_ticks, stalls}},
-shortfall {item: n}, unreachable_chests ["x,y,z"], waits [{for, on (job id), cells ["x,y,z"]}], foreign [{cell "x,y,z", state}], scaffolds [{cell, owner, state}],
+shortfall {item: n}, unreachable_chests ["x,y,z"], waits [{for, on (job id), cells ["x,y,z"]}], held, foreign [{cell "x,y,z", state}], scaffolds [{cell, owner, state}],
 deferred [{cell, reason, until, refusals?}], no_stance_refusals {reason: n}, stall_reason, long_stops [{body, kind, op, target, ticks, ok}], plans
 (structure_done: every structure cell is in; shortfall: materials, and the scaffolding or temporary block set-aside cells lack)
 ```
