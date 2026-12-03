@@ -148,6 +148,28 @@ class BuildKeptTest {
         assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
     }
 
+    /**
+     * A job stopped at a milestone ({@code until}) is one phase of a build, not a finished one: it keeps nothing, so the
+     * next phase's job over the same template starts (the lab driver runs site, structure and details as three jobs).
+     */
+    @Test
+    void aBuildStoppedAtAMilestoneKeepsNothingAndTheNextPhaseStarts() {
+        SimWorld w = world(true);
+        SimBuild b = second(w);
+        BuildRig rig = new BuildRig(w, b.sim.hub(), c -> b.sim.occupant(c).isPresent());
+        var template = BuildRig.template(house(true));
+        BuildJob a = BuildJob.create(HOUSE, template, BuildOptions.defaults().withUntil(BuildOptions.UNTIL_STRUCTURE), rig.ctx);
+        w.listen(a.changes());
+        SimBody builder = b.sim.addBody("a0", new Cell(3, 65, 2), Map.of(PLANKS, 128, "minecraft:scaffolding", 16));
+        b.sim.start(a, List.of(builder));
+        b.sim.runUntil(s -> a.status().terminal(), 6000);
+        assertEquals(JobStatus.DONE, a.status(), String.valueOf(a.snapshot()));
+        assertEquals("until_structure", a.stop());
+        assertEquals(Set.of(), a.keeps());
+        assertTrue(b.sim.hub().kept().isEmpty(), "nothing kept after one phase");
+        BuildJob.create(HOUSE + "-details", template, BuildOptions.defaults(), rig.ctx, Phase.DETAILS);
+    }
+
     @Test
     void aTemplateOverAKeptBuildIsRefused() {
         SimWorld w = world(true);

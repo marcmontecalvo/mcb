@@ -309,7 +309,7 @@ def drive(
         payload["crafting_table"] = resumed["crafting_table"]
     deadline = time.monotonic() + args.max_minutes * 60 if args.max_minutes else None
     for phase in build_lab.phases(resumed, args.until):
-        job_id = f"{bridge.episode_id}-{phase}"
+        job_id = build_lab.job_id(bridge, phase)
         started = time.monotonic()
         jobs_client.start_job(bridge, job_id, "build", body_ids, phase=phase, **payload)
         try:
@@ -433,7 +433,11 @@ def run(args, config, parser):
             record_crash(folder, rows, error)
         finally:
             try:
-                multi_build_session.close_extras(extras)
+                try:
+                    # the arena is wiped after the run: the house built here is not kept
+                    build_lab.release(bridge)
+                finally:
+                    multi_build_session.close_extras(extras)
             finally:
                 try:
                     if memory is not None:

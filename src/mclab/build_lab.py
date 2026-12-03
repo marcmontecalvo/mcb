@@ -15,6 +15,29 @@ LABELS = {
     "cleanup": "cleanup",
     "done": "done",
 }
+
+
+def job_id(bridge, phase: str) -> str:
+    """The id of the run's job for one phase."""
+    return f"{bridge.episode_id}-{phase}"
+
+
+def release(bridge) -> list[str]:
+    """Lets go of the builds this run finished (a finished build's cells stay owned
+    until released): the run's arena is wiped after it, and the next run builds there
+    again. The ids released; a phase that kept nothing is skipped."""
+    released = []
+    for phase in PHASES:
+        try:
+            jobs_client.release_job(bridge, job_id(bridge, phase))
+        except jobs_client.JobError as error:
+            if error.reason != "no_kept_job":
+                raise
+            continue
+        released.append(job_id(bridge, phase))
+    return released
+
+
 TIMING_KEYS = {
     "site": "clearing_and_site_prep",
     "structure": "building_structure",

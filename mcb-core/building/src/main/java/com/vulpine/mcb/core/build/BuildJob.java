@@ -152,9 +152,12 @@ public final class BuildJob implements Job {
     /**
      * What stays this job's once it is DONE: the cells the template builds or leaves empty, but not its scaffolds
      * (gone by then) and not the cells it protects (chests, a crafting table, a request's own {@code protected_cells}).
+     * Nothing for a job stopped at a milestone ({@code until}): that is one phase of a build, and the next phase's job
+     * works the same cells.
      */
     @Override
     public Set<Cell> keeps() {
+        if (!"done".equals(stop)) return Set.of();
         Set<Cell> guarded = crew.guarded();
         Set<Cell> kept = new TreeSet<>();
         for (int i = 0; i < crew.board.size(); i++) {

@@ -146,3 +146,27 @@ def test_the_report_sums_each_bodys_phases_and_keeps_every_long_stop():
     assert [row["ticks"] for row in out["long_stops"]] == [4, 5]
     assert out["final_diff"] == {"breaks": 0, "places": 4, "unknown": 0}
     assert out["phases_s"] == {"clearing_and_site_prep": 1.5, "placing_details": 2.5}
+
+
+def test_release_lets_go_of_the_builds_the_run_finished(monkeypatch):
+    released = []
+
+    def release(bridge, job_id):
+        if job_id.endswith("-details"):
+            released.append((bridge, job_id))
+            return {"job_id": job_id, "cells": 54}
+        raise build_lab.jobs_client.JobError("job_release", "no_kept_job", job_id)
+
+    monkeypatch.setattr(build_lab.jobs_client, "release_job", release)
+    bridge = SimpleNamespace(episode_id="ep")
+    assert build_lab.release(bridge) == ["ep-details"]
+    assert released == [(bridge, "ep-details")]
+
+
+def test_release_raises_what_is_not_a_missing_kept_build(monkeypatch):
+    def release(bridge, job_id):
+        raise build_lab.jobs_client.JobError("job_release", "bad_request", job_id)
+
+    monkeypatch.setattr(build_lab.jobs_client, "release_job", release)
+    with pytest.raises(build_lab.jobs_client.JobError):
+        build_lab.release(SimpleNamespace(episode_id="ep"))
