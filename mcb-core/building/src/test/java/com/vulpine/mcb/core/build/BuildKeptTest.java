@@ -33,12 +33,23 @@ class BuildKeptTest {
 
     /** A planked shed with the chest inside it: the only way to the chest is through it. */
     private static Map<Cell, String> house(boolean doors) {
+        return house(doors, false);
+    }
+
+    /**
+     * {@code air}: the inside is the template's too, as air (a schematic's house lists every cell of its box), so the
+     * finished house keeps its inside.
+     */
+    private static Map<Cell, String> house(boolean doors, boolean air) {
         Map<Cell, String> cells = new LinkedHashMap<>();
         for (int x = 6; x <= 12; x++)
             for (int y = 65; y <= 67; y++)
                 for (int z = -1; z <= 1; z++) {
                     boolean interior = x >= 7 && x <= 11 && z == 0 && y <= 66;
-                    if (interior) continue;
+                    if (interior) {
+                        if (air) cells.put(new Cell(x, y, z), "minecraft:air");
+                        continue;
+                    }
                     cells.put(new Cell(x, y, z), PLANKS);
                 }
         if (doors) {
@@ -70,8 +81,12 @@ class BuildKeptTest {
 
     /** Builds the house in {@code b}'s simulation with its own body and returns the job (DONE). */
     private static BuildJob finishHouse(SimBuild b, SimWorld w, boolean doors) {
+        return finishHouse(b, w, house(doors));
+    }
+
+    private static BuildJob finishHouse(SimBuild b, SimWorld w, Map<Cell, String> house) {
         BuildRig rig = new BuildRig(w, b.sim.hub(), c -> b.sim.occupant(c).isPresent());
-        BuildJob a = BuildJob.create(HOUSE, BuildRig.template(house(doors)), BuildOptions.defaults(), rig.ctx);
+        BuildJob a = BuildJob.create(HOUSE, BuildRig.template(house), BuildOptions.defaults(), rig.ctx);
         w.listen(a.changes());
         SimBody builder = b.sim.addBody("a0", new Cell(3, 65, 2), Map.of(PLANKS, 128, "minecraft:scaffolding", 16));
         b.sim.start(a, List.of(builder));
@@ -122,6 +137,25 @@ class BuildKeptTest {
         assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
         assertEquals(before, states(w, solid), "the shed's walls, roof and floor read as they did");
         assertTrue(w.state(new Cell(6, 65, 0)).startsWith("minecraft:oak_door"), "the door is still a door");
+    }
+
+    /**
+     * A schematic's house lists its inside as air, so the finished house keeps its inside too: a chest put in there
+     * later is still fetched from, through the door, and nothing of the house is edited.
+     */
+    @Test
+    void aChestInsideAKeptHouseWhoseInsideIsTemplateAirIsFetchedThroughTheDoor() {
+        SimWorld w = world(true);
+        SimBuild b = second(w);
+        BuildJob a = finishHouse(b, w, house(true, true));
+        assertTrue(a.keeps().contains(CHEST), "the inside is kept");
+        Set<Cell> solid = new java.util.TreeSet<>(a.keeps());
+        solid.removeIf(c -> w.state(c).startsWith("minecraft:oak_door") || c.equals(CHEST));
+        Map<Cell, String> before = states(w, solid);
+        startSecond(b);
+        b.run(8000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        assertEquals(before, states(w, solid), "the house's walls, roof, floor and inside read as they did");
     }
 
     @Test

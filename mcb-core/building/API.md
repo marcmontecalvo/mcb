@@ -90,7 +90,8 @@ and by what they stand or hang on.
 
 ## Waiting on another job
 A fetch, stand or site walk whose only way crosses another running job's cells fails `others_cells` (the navigator
-re-plans once with `others` off to attribute it; see nav API). The build does not count it toward `blocked` /
+re-plans once with `others` off to attribute it, also when the goal has no stand at all until their cells may be cut;
+see nav API). The build does not count it toward `blocked` /
 `site_blocked`: the chest (or the task/stand pair) is held with no expiry, the body does other reachable work, and the
 job does not end while only waits remain. `Waits` (on `Crew`) keeps each wait with the owning jobs, their
 `Job.cellsVersion` stamps and the cells; `JobHub.ownersOf(dimension, cells)` gives the owners. A wait is lifted when the

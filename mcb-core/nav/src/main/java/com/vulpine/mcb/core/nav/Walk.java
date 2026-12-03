@@ -64,6 +64,8 @@ final class Walk {
     int probeLimit;
     /** The probe ran for the current plan input: a second failure is final. */
     boolean probed;
+    /** How the walk fails when the probe blames none of their cells: what it would have failed with unprobed. */
+    String unblamed = GoToAction.UNREACHABLE;
     /** The other jobs' cells the relaxed route edits, set when the walk fails {@code others_cells}. */
     Set<Cell> othersCells = Set.of();
     /** What the last plan asked, so the relaxed search asks the same. */

@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.nav;
 
 import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.Collections;
@@ -8,6 +9,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
@@ -46,25 +48,46 @@ final class Ends {
         var found = new TreeMap<Cell, Double>();
         switch (goal) {
             case Goal.StandOn s -> s.cells().forEach(c -> found.put(c, 0.0));
-            case Goal.Reach r -> reach(env, w, f, found);
-            case Goal.ReachAny any -> reach(env, w, f, found);
+            case Goal.Reach r -> reach(env, w, w.rules, f, found);
+            case Goal.ReachAny any -> reach(env, w, w.rules, f, found);
             case Goal.Near n -> {
                 focus = n.centre();
                 return true;
             }
         }
+        claimed = price(found, env, f);
+        prices = found;
+        focus = nearest(found, f).orElse(focus);
+        return !found.isEmpty();
+    }
+
+    /**
+     * The stands a reach goal would have if other jobs' cells could be cut, priced as {@link #read} prices them; empty for
+     * any other goal. Nothing of this walk's own ends changes: it is what a walk with no stand asks before blaming them.
+     */
+    SortedMap<Cell, Double> withoutOthers(Env env, Walk w, Frame f) {
+        var found = new TreeMap<Cell, Double>();
+        if (claims()) reach(env, w, w.rules.withoutOthers(), f, found);
+        price(found, env, f);
+        return found;
+    }
+
+    /** The stand of these nearest the body; empty when there are none. */
+    static Optional<Cell> nearest(SortedMap<Cell, Double> stands, Frame f) {
+        return stands.keySet().stream().min(Comparator.comparingDouble((Cell c) -> f.pose.distanceTo(c)).thenComparing(c -> c));
+    }
+
+    /** Drops the stands that failed and prices the ones another body claimed; returns those. */
+    private Set<Cell> price(Map<Cell, Double> found, Env env, Frame f) {
         found.keySet().removeAll(dropped);
         var theirs = new HashSet<>(Crowd.claims(env.ports.claims(), env.bodyId, f.tick));
         theirs.retainAll(found.keySet());
         theirs.forEach(c -> found.merge(c, CLAIMED_COST, Double::sum));
-        claimed = theirs;
-        prices = found;
-        focus = found.keySet().stream().min(Comparator.comparingDouble((Cell c) -> f.pose.distanceTo(c)).thenComparing(c -> c)).orElse(focus);
-        return !found.isEmpty();
+        return theirs;
     }
 
-    private void reach(Env env, Walk w, Frame f, Map<Cell, Double> into) {
-        var cuts = f.abilities().mayBreak() ? PlanRequests.cuts(env.live, w.rules, f.abilities(), w.kept()) : null;
+    private void reach(Env env, Walk w, WalkRules rules, Frame f, Map<Cell, Double> into) {
+        var cuts = f.abilities().mayBreak() ? PlanRequests.cuts(env.live, rules, f.abilities(), w.kept()) : null;
         env.stances.stands(goal, f.crowd().occupied(), cuts).forEach((c, stand) -> into.put(c, stand.cost()));
     }
 

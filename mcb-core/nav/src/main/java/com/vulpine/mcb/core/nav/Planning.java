@@ -5,6 +5,7 @@ import com.vulpine.mcb.body.RoutePlanner.Node;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.Set;
+import java.util.SortedMap;
 import java.util.TreeSet;
 
 /**
@@ -74,19 +75,34 @@ final class Planning {
         return true;
     }
 
-    /** No stand at all is a fact about the goal; none left is the end of a walk that tried them. */
+    /**
+     * No stand at all is a fact about the goal; none left is the end of a walk that tried them. Unless other jobs' cells
+     * are why: when allowing them gives stands, the relaxed search to those stands is the evidence, as after a dead end.
+     */
     private void noStand(Walk w, Frame f) {
-        if (w.ends.anyDropped()) {
-            w.fail(GoToAction.UNREACHABLE);
-            return;
+        String reason = noStandReason(w, f);
+        if (w.rules.hasOthers() && !w.probed) {
+            SortedMap<Cell, Double> stands = w.ends.withoutOthers(env, w, f);
+            if (!stands.isEmpty()) {
+                Node start = StartNode.of(f.pose, f.body, f.geometry);
+                Goal.Near target = Goal.near(Ends.nearest(stands, f).orElseThrow(), 0);
+                startProbe(w, new PlanRequests.PlanInput(env.live, start, target, w.rules.withoutOthers(), f.abilities(),
+                    f.body, w.edges.excluded(), w.favored, f.crowd().stanceCosts(), w.kept(), stands), reason);
+                return;
+            }
         }
+        w.fail(reason);
+    }
+
+    private String noStandReason(Walk w, Frame f) {
+        if (w.ends.anyDropped()) return GoToAction.UNREACHABLE;
         StringBuilder why = new StringBuilder();
         if (w.ends.claims()) {
             env.stances.refusals(w.goal, f.crowd().occupied())
                 .forEach((reason, n) -> why.append(why.length() == 0 ? "" : " ").append(reason).append('=').append(n));
         }
         w.noSpotWhy = why.toString();
-        w.fail(GoToAction.NO_SPOT);
+        return GoToAction.NO_SPOT;
     }
 
     private void reached(Walk w, Frame f, RoutePlanner.Result r) {
@@ -156,7 +172,10 @@ final class Planning {
             return;
         }
         if (w.rules.hasOthers() && !w.probed && w.deadEnd().equals(GoToAction.UNREACHABLE)) {
-            startProbe(w);
+            PlanRequests.PlanInput in = w.input;
+            startProbe(w, new PlanRequests.PlanInput(in.reader(), in.start(), in.target(), in.rules().withoutOthers(),
+                in.abilities(), in.body(), w.edges.excluded(), in.favored(), in.stanceCosts(), in.kept(), in.ends()),
+                GoToAction.UNREACHABLE);
             return;
         }
         w.fail(w.deadEnd());
@@ -164,14 +183,12 @@ final class Planning {
 
     /**
      * Only on a failure: the same search with other jobs' cells allowed. If it reaches, those cells are why the walk
-     * failed, and the evidence is the cells it would edit. Nothing is guessed from the failure alone.
+     * failed, and the evidence is the cells it would edit. Nothing is guessed from the failure alone: when the relaxed
+     * search edits none of theirs, the walk fails as it would have ({@code unblamed}).
      */
-    private void startProbe(Walk w) {
+    private void startProbe(Walk w, PlanRequests.PlanInput relaxed, String unblamed) {
         w.probed = true;
-        PlanRequests.PlanInput in = w.input;
-        PlanRequests.PlanInput relaxed = new PlanRequests.PlanInput(in.reader(), in.start(), in.target(),
-            in.rules().withoutOthers(), in.abilities(), in.body(), w.edges.excluded(), in.favored(), in.stanceCosts(),
-            in.kept(), in.ends());
+        w.unblamed = unblamed;
         PlanRequests.Built built = PlanRequests.build(relaxed);
         w.probe = built.planner();
         w.probeLimit = built.nodeLimit();
@@ -190,7 +207,7 @@ final class Planning {
         }
         env.emit("plan_probe", "plan_id", w.planId, "status", r.status(), "others", theirs.size());
         if (theirs.isEmpty()) {
-            w.fail(w.deadEnd());
+            w.fail(w.unblamed);
             return;
         }
         w.othersCells = theirs;
