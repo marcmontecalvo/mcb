@@ -4,6 +4,8 @@ import com.vulpine.mcb.body.RoutePlanner;
 import com.vulpine.mcb.body.RoutePlanner.Node;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.world.Cell;
+import java.util.Set;
+import java.util.TreeSet;
 
 /**
  * The planner's life inside a walk: build one plan over all the goal's stands on the live world, give it
@@ -22,6 +24,10 @@ final class Planning {
     }
 
     void tick(Walk w, Frame f) {
+        if (w.probe != null) {
+            probe(w);
+            return;
+        }
         if (w.planner == null && !begin(w, f)) return;
         RoutePlanner.Result r = w.planner.advance(w.built.nodeLimit(), env.ports.budget().sliceDeadlineNanos());
         if (r.status().equals("searching")) return;
@@ -57,6 +63,7 @@ final class Planning {
         PlanRequests.PlanInput in = new PlanRequests.PlanInput(env.live, start, w.destination(), w.rules, f.abilities(),
             f.body, w.edges.excluded(), w.favored, f.crowd().stanceCosts(), w.kept(), w.ends.prices());
         PlanRequests.Built built = PlanRequests.build(in);
+        w.input = in;
         w.built = built;
         w.planner = built.planner();
         w.plans++;
@@ -148,6 +155,50 @@ final class Planning {
             w.again = true;
             return;
         }
+        if (w.rules.hasOthers() && !w.probed && w.deadEnd().equals(GoToAction.UNREACHABLE)) {
+            startProbe(w);
+            return;
+        }
         w.fail(w.deadEnd());
+    }
+
+    /**
+     * Only on a failure: the same search with other jobs' cells allowed. If it reaches, those cells are why the walk
+     * failed, and the evidence is the cells it would edit. Nothing is guessed from the failure alone.
+     */
+    private void startProbe(Walk w) {
+        w.probed = true;
+        PlanRequests.PlanInput in = w.input;
+        PlanRequests.PlanInput relaxed = new PlanRequests.PlanInput(in.reader(), in.start(), in.target(),
+            in.rules().withoutOthers(), in.abilities(), in.body(), w.edges.excluded(), in.favored(), in.stanceCosts(),
+            in.kept(), in.ends());
+        PlanRequests.Built built = PlanRequests.build(relaxed);
+        w.probe = built.planner();
+        w.probeLimit = built.nodeLimit();
+    }
+
+    private void probe(Walk w) {
+        RoutePlanner.Result r = w.probe.advance(w.probeLimit, env.ports.budget().sliceDeadlineNanos());
+        if (r.status().equals("searching")) return;
+        w.probe = null;
+        Set<Cell> theirs = new TreeSet<>();
+        if (r.status().equals("reached")) {
+            for (RoutePlanner.Edit e : r.steps()) {
+                for (int[] c : e.breaks()) owned(w, theirs, c);
+                for (int[] c : e.places()) owned(w, theirs, c);
+            }
+        }
+        env.emit("plan_probe", "plan_id", w.planId, "status", r.status(), "others", theirs.size());
+        if (theirs.isEmpty()) {
+            w.fail(w.deadEnd());
+            return;
+        }
+        w.othersCells = theirs;
+        w.fail(GoToAction.OTHERS_CELLS);
+    }
+
+    private static void owned(Walk w, Set<Cell> into, int[] c) {
+        Cell cell = new Cell(c[0], c[1], c[2]);
+        if (w.rules.others().test(cell)) into.add(cell);
     }
 }

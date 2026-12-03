@@ -9,6 +9,7 @@ import com.vulpine.mcb.core.supply.SupplyLedger;
 import com.vulpine.mcb.core.supply.SupplyRules;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -201,6 +202,25 @@ final class Supplies {
         unreachable.put(id, new NoWay(tick + UNREACHABLE, state(Map.of())));
     }
 
+    /** The wait key of the body's errands: its way to the chests crosses another job's cells. */
+    static String waitKey(String id) {
+        return "chests:" + id;
+    }
+
+    /**
+     * The body's way to the chests crosses {@code cells} of another running job: it waits on that job, and asks again
+     * the moment the job ends or its cells change. False when no job owns them any more (try again at once).
+     */
+    boolean waitOnOthers(String id, Collection<Cell> cells) {
+        return crew.waits.add(waitKey(id), cells, () -> retry(id));
+    }
+
+    /** What the body asked for is asked again, whatever the stores held when it was refused. */
+    void retry(String id) {
+        futile.remove(id);
+        unreachable.remove(id);
+    }
+
     /** A body could not use {@code chest} at {@code tick} (no way to it): what it holds is not known from this. */
     void unreachableChest(Cell chest, long tick) {
         unreachableChests.merge(chest, tick, Math::max);
@@ -230,6 +250,7 @@ final class Supplies {
 
     /** This body could not get to a chest, and nothing has changed in them since. */
     boolean waitsForChest(String id, long tick) {
+        if (crew.waits.has(waitKey(id))) return true; // behind another job's cells: no timer, its end or change lifts it
         NoWay no = unreachable.get(id);
         return no != null && tick < no.until() && no.stores().equals(state(Map.of()));
     }

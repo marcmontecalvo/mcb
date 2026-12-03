@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.gather;
 
+import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Pose;
@@ -26,7 +27,7 @@ final class MineBlocks extends WorkTask {
     private static final int STAND_REACH = 8;
     private static final int NEAR_DROP = 12;
     /** A walk that ends like this has looked at every place to work its targets from. */
-    private static final Set<String> NO_WAY = Set.of("unreachable", "no_spot");
+    private static final Set<String> NO_WAY = Set.of("unreachable", "no_spot", Action.OTHERS_CELLS);
     private final GatherJob job;
     private final ToolPolicy tools;
     private final GatherStep.Gather step;

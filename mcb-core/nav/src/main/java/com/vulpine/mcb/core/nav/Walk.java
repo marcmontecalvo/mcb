@@ -56,6 +56,19 @@ final class Walk {
     PlanRequests.Built built;
     String planId = "";
 
+    /**
+     * The relaxed search run after a failed plan (the same plan with other jobs' cells allowed); null when none runs.
+     * It tells whether those cells are why the walk failed.
+     */
+    RoutePlanner probe;
+    int probeLimit;
+    /** The probe ran for the current plan input: a second failure is final. */
+    boolean probed;
+    /** The other jobs' cells the relaxed route edits, set when the walk fails {@code others_cells}. */
+    Set<Cell> othersCells = Set.of();
+    /** What the last plan asked, so the relaxed search asks the same. */
+    PlanRequests.PlanInput input;
+
     // Route being followed: the plan's route, where the body is on it, and the last route (favoured by the next plan).
     RouteFeed feed;
     int index;
@@ -158,6 +171,8 @@ final class Walk {
     /** Back to planning from wherever the body is; the last route stays as the favoured one. */
     void replan() {
         planner = null;
+        probe = null;
+        probed = false;
         idle();
         go(Phase.PLAN);
     }
@@ -239,6 +254,7 @@ final class Walk {
 
     NavOutcome outcome(Pose end, long now, Set<Cell> served) {
         return new NavOutcome(ending, end, spotOrNull(end), startTick < 0 ? 0 : now - startTick, plans,
-            replans, lastPlan, motorReason, boxedIn, List.copyOf(placed), broken, damage, noSpotWhy, new TreeSet<>(served));
+            replans, lastPlan, motorReason, boxedIn, List.copyOf(placed), broken, damage, noSpotWhy, new TreeSet<>(served),
+            new TreeSet<>(othersCells));
     }
 }

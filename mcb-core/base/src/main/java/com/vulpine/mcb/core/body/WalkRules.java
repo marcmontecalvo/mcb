@@ -67,6 +67,16 @@ public record WalkRules(Set<Cell> protectedCells, Map<Cell, Double> costlyCells,
         return new WalkRules(protectedCells, costlyCells, keepShut, reserved, true, others);
     }
 
+    /** Somebody else's cells are named at all: false for the default, so a walk with none has nothing to attribute to. */
+    public boolean hasOthers() {
+        return others != NOBODY;
+    }
+
+    /** The same rules with nobody else's cells to leave alone: the relaxed search that tells whose cells are the cause. */
+    public WalkRules withoutOthers() {
+        return withOthers(NOBODY);
+    }
+
     public WalkRules withOthers(Predicate<Cell> owned) {
         return new WalkRules(protectedCells, costlyCells, keepShut, reserved, noFallDamage, owned);
     }

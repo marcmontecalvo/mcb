@@ -67,6 +67,7 @@ final class Crew {
     final Openings openings = new Openings(this);
     final BreakOuts breakOuts = new BreakOuts(this);
     final Supplies supplies = new Supplies(this);
+    final Waits waits = new Waits(this);
     private final PlaceRules rules;
     /** What another running job owns in this job's dimension: the same answer for every walk of the job. */
     private final Predicate<Cell> others;

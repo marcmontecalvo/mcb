@@ -2,7 +2,9 @@ package com.vulpine.mcb.core.nav;
 
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.world.Cell;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * The {@link Action} a {@link Navigator} hands out for one goTo. RUNNING until the walk ends;
@@ -30,6 +32,11 @@ public final class GoToAction implements Action {
     public static final String CELLS_TAKEN = Action.CELLS_TAKEN;
     /** A clock ended the walk after a motor ran out of time on a route, step or gap: timing, not the stand. */
     public static final String DEADLINE = Action.DEADLINE;
+    /**
+     * The walk's only way edits cells another running job owns: the same search, with their cells allowed, reaches the
+     * goal. {@link #othersCells()} names them. The goal is fine; the caller waits for that job.
+     */
+    public static final String OTHERS_CELLS = Action.OTHERS_CELLS;
     /** cancel(), or a newer goTo replaced this one. */
     public static final String CANCELLED = "cancelled";
     /** A motor refused an order the navigator built: a navigator / motor disagreement to fix. */
@@ -60,6 +67,8 @@ public final class GoToAction implements Action {
     @Override public String detail() { return outcome == null ? "" : outcome.text(); }
 
     @Override public boolean boxedIn() { return outcome != null && outcome.boxedIn(); }
+
+    @Override public Set<Cell> othersCells() { return outcome == null ? Set.of() : outcome.othersCells(); }
 
     /** Null while RUNNING. */
     public NavOutcome outcome() { return outcome; }

@@ -132,6 +132,12 @@ public final class BuildJob implements Job {
         return java.util.Collections.unmodifiableSet(crew.reserved());
     }
 
+    /** Moves when the job's cells or their blocks change: other jobs waiting on them look again then. */
+    @Override
+    public long cellsVersion() {
+        return crew.board.version();
+    }
+
     /** What the template builds or leaves empty, the job's protected cells and its scaffolds. */
     @Override
     public boolean owns(Cell c) {
@@ -225,6 +231,7 @@ public final class BuildJob implements Job {
         if (status.terminal()) return;
         this.tick = tick;
         crew.newTick();
+        crew.waits.lift();
         if (firstTick < 0) firstTick = tick;
         crew.board.prune(tick);
         crew.deferrals.prune(tick);
@@ -330,7 +337,7 @@ public final class BuildJob implements Job {
     private void siteEnds(long tick) {
         if (stalledOut && workers.isEmpty()) {
             end(JobStatus.FAILED, "stalled");
-        } else if (idleTicks >= BLOCKED_TICKS && crew.deferrals.onlyNoStance(tick) && !crew.occupiedTarget(tick)
+        } else if (idleTicks >= BLOCKED_TICKS && !crew.waits.any() && crew.deferrals.onlyNoStance(tick) && !crew.occupiedTarget(tick)
             && workers.values().stream().noneMatch(w -> w.backingOff(tick)) && !closeUp() && !raiseAgain() && !retryWaysOut()) {
             SiteTasks.Audit audit = crew.siteAudit(tick);
             end(JobStatus.FAILED, audit.ready() && anyShutIn() ? SHUT_IN
@@ -365,7 +372,7 @@ public final class BuildJob implements Job {
         if (untilStructure && !open && !held) end(JobStatus.DONE, "until_structure");
         else if (now == Phase.DONE) end(JobStatus.DONE, "done");
         else if (stalledOut && workers.isEmpty()) end(JobStatus.FAILED, "stalled");
-        else if (idleTicks >= BLOCKED_TICKS && crew.deferrals.onlyNoStance(tick) && !crew.occupiedTarget(tick)
+        else if (idleTicks >= BLOCKED_TICKS && !crew.waits.any() && crew.deferrals.onlyNoStance(tick) && !crew.occupiedTarget(tick)
             && !crew.towerToCome(tick)
             && workers.values().stream().noneMatch(w -> w.backingOff(tick)) && !closeUp() && !raiseAgain() && !retryWaysOut()) {
             // all that is left is to get a body out, and nothing does

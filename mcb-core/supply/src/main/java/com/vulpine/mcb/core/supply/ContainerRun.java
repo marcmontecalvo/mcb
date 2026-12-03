@@ -8,6 +8,7 @@ import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 
 /**
@@ -50,6 +51,7 @@ final class ContainerRun {
     private Map<String, Integer> before = Map.of();
     private Cell claimed;
     private boolean deferred;
+    private Set<Cell> othersCells = Set.of();
 
     ContainerRun(SupplyLedger ledger, Body body) {
         this.ledger = ledger;
@@ -62,6 +64,11 @@ final class ContainerRun {
         op = kind;
         items = want;
         phase = Phase.WALK;
+    }
+
+    /** When the last walk failed {@link Action#OTHERS_CELLS}: the cells of other jobs its only way edits; else empty. */
+    Set<Cell> othersCells() {
+        return othersCells;
     }
 
     boolean idle() {
@@ -123,7 +130,10 @@ final class ContainerRun {
         if (phase == Phase.WALK) {
             if (ok) phase = Phase.ACT;
             else if (done.reason().equals("busy") || Action.hindered(done.reason())) deferred = true; // asked again, not written off
-            else return end(Kind.BLOCKED, done.reason(), false);
+            else {
+                othersCells = done.othersCells();
+                return end(Kind.BLOCKED, done.reason(), false);
+            }
             return null;
         }
         if (ok) {

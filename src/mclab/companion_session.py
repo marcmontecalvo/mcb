@@ -391,13 +391,31 @@ def _total(counts: dict | None) -> int:
     return sum((counts or {}).values())
 
 
+WAIT_CELLS = 3  # cells named in a line about a wait; the rest is counted
+
+
+def _waiting(waits) -> str | None:
+    """What a build waits on (other jobs' cells its only way crosses), as one line:
+    each job once, with the cells it holds in the way. None when it waits on nothing."""
+    on: dict[str, set[str]] = {}
+    for wait in waits or ():
+        on.setdefault(wait["on"], set()).update(wait["cells"])
+    parts = []
+    for job, cells in on.items():
+        named = sorted(cells, key=lambda c: tuple(int(v) for v in c.split(",")))
+        more = len(named) - WAIT_CELLS
+        text = " ".join(named[:WAIT_CELLS]) + (f" and {more} more" if more > 0 else "")
+        parts.append(f"job {job} for {text}")
+    return f"waiting on {'; '.join(parts)}" if parts else None
+
+
 def _building(state: dict) -> dict:
     """A Java build's state as progress fields."""
     return {
         "stage": state.get("phase"),
         "done": state.get("done"),
         "total": state.get("total"),
-        "detail": None,
+        "detail": _waiting(state.get("waits")),
     }
 
 

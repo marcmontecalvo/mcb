@@ -188,7 +188,7 @@ class NavigatorEditTest {
         WalkRules rules = WalkRules.OPEN.withOthers(theirs::contains);
         GoToAction walk = rig.goTo(NavRig.standOn(8, 64, 0), rules);
         rig.run(walk, 600);
-        assertEquals(GoToAction.UNREACHABLE, walk.reason());
+        assertEquals(GoToAction.OTHERS_CELLS, walk.reason());
         theirs.clear();
         walk = rig.goTo(NavRig.standOn(8, 64, 0), rules);
         rig.run(walk, 600);

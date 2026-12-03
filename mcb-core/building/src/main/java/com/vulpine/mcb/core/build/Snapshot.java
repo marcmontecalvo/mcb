@@ -40,6 +40,7 @@ final class Snapshot {
         m.put("shortfall", job.shortfall());
         // chests no body could use and none has read since: what they hold is unknown, so it is no shortfall
         m.put("unreachable_chests", crew.supplies.unreachableChests().stream().map(Cell::text).toList());
+        m.put("waits", crew.waits.snapshot());
         crew.ledger().station(Recipe.Station.CRAFTING_TABLE).ifPresent(c -> m.put("crafting_table", List.of(c.x(), c.y(), c.z())));
         // what keeps the site from being ready and why: a job that ends site_blocked must say which cells
         Map<Cell, String> blocked = crew.siteBlocked();

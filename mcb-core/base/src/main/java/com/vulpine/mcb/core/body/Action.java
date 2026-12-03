@@ -1,7 +1,9 @@
 package com.vulpine.mcb.core.body;
 
+import com.vulpine.mcb.core.world.Cell;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /** Handle of one body action, polled each tick until it settles. */
 public interface Action {
@@ -27,6 +29,12 @@ public interface Action {
         return reason.equals(BODY_IN_WAY) || reason.equals(CELLS_TAKEN) || reason.equals(DEADLINE);
     }
 
+    /**
+     * A walk failed because its only way edits cells another running job owns: the same search works once they are
+     * allowed. Not hindered and not written against the goal; the caller waits for that job, see {@link #othersCells()}.
+     */
+    String OTHERS_CELLS = "others_cells";
+
     Status status();
 
     /** Why it failed (a short code such as {@code unreachable}); empty unless FAILED. */
@@ -41,6 +49,14 @@ public interface Action {
      */
     default boolean boxedIn() {
         return false;
+    }
+
+    /**
+     * For a walk that failed {@link #OTHERS_CELLS}: the other jobs' cells the relaxed route would break or place in;
+     * empty for every other action.
+     */
+    default Set<Cell> othersCells() {
+        return Set.of();
     }
 
     /**

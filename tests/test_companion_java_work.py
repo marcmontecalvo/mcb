@@ -288,3 +288,40 @@ def test_a_build_of_a_broken_job_says_its_error(ready, house):  # noqa: F811
     session, *_ = ready(_job("FAILED", error="NullPointerException"))
     with pytest.raises(cs.JobFailed, match="stopped: NullPointerException"):
         session.run("build", _build(), API, _progress()[1])
+
+
+def test_a_build_waiting_on_another_job_says_which_and_where(ready, house):  # noqa: F811
+    wait = {"for": "chests:b0", "on": "gather-7", "cells": ["8,65,0", "8,66,0"]}
+    session, _, _ = ready(
+        _building(1, waits=[wait]),
+        _building(1, waits=[wait]),
+        _building(1),
+        _building(2, "done", "DONE", stop="done"),
+    )
+    calls, progress = _progress()
+    session.run("build", _build(), API, progress)
+    assert calls == [
+        {
+            "stage": "structure",
+            "done": 1,
+            "total": 2,
+            "detail": "waiting on job gather-7 for 8,65,0 8,66,0",
+        },
+        {"stage": "structure", "done": 1, "total": 2, "detail": None},
+        {"stage": "done", "done": 2, "total": 2, "detail": None},
+    ]
+
+
+def test_a_wait_names_a_few_cells_and_counts_the_rest(ready, house):  # noqa: F811
+    cells = [f"{x},65,0" for x in range(5)]
+    wait = {"for": "stand:1,65,0", "on": "gather-7", "cells": cells}
+    other = {"for": "chests:b0", "on": "build-2", "cells": ["9,65,0"]}
+    session, _, _ = ready(
+        _building(1, waits=[wait, other]), _building(2, "done", "DONE", stop="done")
+    )
+    calls, progress = _progress()
+    session.run("build", _build(), API, progress)
+    assert calls[0]["detail"] == (
+        "waiting on job gather-7 for 0,65,0 1,65,0 2,65,0 and 2 more;"
+        " job build-2 for 9,65,0"
+    )

@@ -1,7 +1,7 @@
 package com.vulpine.mcb.core.build;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.build.testing.BuildRig;
@@ -27,10 +27,14 @@ class OwnedWalksTest {
     private static final Set<Cell> PLUG = Set.of(new Cell(8, 65, 0), new Cell(8, 66, 0));
 
     private static SimWorld world() {
+        return world("minecraft:dirt");
+    }
+
+    private static SimWorld world(String plug) {
         SimWorld w = new SimWorld();
         w.fill(Box.of(new Cell(-4, 64, -12), new Cell(18, 64, 12)), "minecraft:stone");
         w.fill(Box.of(new Cell(8, 64, -12), new Cell(8, 75, 12)), "minecraft:bedrock");
-        PLUG.forEach(c -> w.set(c, "minecraft:dirt"));
+        PLUG.forEach(c -> w.set(c, plug));
         w.putContainer(CHEST, "minecraft:chest", Map.of(PLANKS, 64));
         return w;
     }
@@ -58,7 +62,7 @@ class OwnedWalksTest {
         assertEquals(PLUG, cut(w), "through the plug is the only way to the chest");
     }
 
-    /** With no other way to the chest, the fetch is unreachable: the build ends blocked, as for any chest it cannot reach. */
+    /** With no other way to the chest, the build waits on the owner (BuildWaitsTest) and does not end. */
     @Test
     void aBuildLeavesTheCellsAnotherJobOwns() {
         SimWorld w = world();
@@ -67,8 +71,8 @@ class OwnedWalksTest {
         b.start();
         b.run(3000);
         assertEquals(Set.of(), cut(w), "the plug is another job's: " + b.job.snapshot());
-        assertNotEquals(JobStatus.DONE, b.job.status());
-        assertEquals("blocked", b.job.snapshot().get("stop"), String.valueOf(b.job.snapshot()));
+        assertEquals(JobStatus.RUNNING, b.job.status(), String.valueOf(b.job.snapshot()));
+        assertNull(b.job.snapshot().get("stop"), String.valueOf(b.job.snapshot()));
     }
 
     /**
@@ -77,9 +81,8 @@ class OwnedWalksTest {
      */
     @Test
     void aBlockedBuildNamesTheChestItCouldNotReachAndNotItsItemsAsShort() {
-        SimWorld w = world();
+        SimWorld w = world("minecraft:bedrock"); // nobody can cut it
         SimBuild b = build(w);
-        b.sim.start(new OwnerJob(PLUG), List.of());
         b.start();
         b.run(3000);
         Map<String, Object> snap = b.job.snapshot();
@@ -99,14 +102,13 @@ class OwnedWalksTest {
      */
     @Test
     void aFetchThatGainedSomeAndCouldNotReachTheOtherChestTellsNoShortfall() {
-        SimWorld w = world();
+        SimWorld w = world("minecraft:bedrock");
         Cell near = new Cell(2, 65, -3);
         w.putContainer(near, "minecraft:chest", Map.of(PLANKS, 2));
         Map<Cell, String> cells = new LinkedHashMap<>();
         for (int x = 0; x < 4; x++) cells.put(new Cell(x, 65, 4), PLANKS);
         SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of(near, CHEST));
         b.add("b0", new Cell(2, 65, 0), Map.of());
-        b.sim.start(new OwnerJob(PLUG), List.of());
         b.start();
         b.run(3000);
         Map<String, Object> snap = b.job.snapshot();
