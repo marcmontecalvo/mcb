@@ -125,7 +125,7 @@ a deposit; moving along it says nothing more).
   deposits known, else the best vein others dig (ranked by what is left, bodies on it and distance), else it waits. No
   body begins a new deposit while those others work are still to give what is short. The
   want stops when the team holds the count: every body wraps up, a tree begun comes down whole. What is held of the
-  job's wants is all delivered, overshoot too. Crafted wants are still split by count (not under 32).
+  job's wants is all delivered, overshoot too. A crafted want (made by a craft, smelt or transform: furnaces, sticks) is split in whole crafts among the bodies that can reach its inputs, each keeping what it owns and the cheapest plans taking the larger parts (5 furnaces, 2 bodies: 3 and 2; 64 sticks: 32 and 32); one item is never split and there is no minimum share.
 - Search: one record for the job (`Searched`) of where anybody looked: no body goes where another has been or is on its
   way. A hungry body without food hunts what it sees and goes on working when there is nothing.
 
