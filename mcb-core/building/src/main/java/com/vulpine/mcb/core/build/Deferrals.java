@@ -145,6 +145,16 @@ final class Deferrals {
         if (avoid.put(new Pair(cell, stand), tick + AVOID_TICKS) == null) avoidChanges++;
     }
 
+    /** The stand is left alone for the cell until {@link #unhold}: it waits on another job, not on time. */
+    void hold(Cell cell, Cell stand) {
+        if (avoid.put(new Pair(cell, stand), Long.MAX_VALUE) == null) avoidChanges++;
+    }
+
+    /** What {@link #hold} left alone is tried again. */
+    void unhold(Cell cell, Cell stand) {
+        if (avoid.remove(new Pair(cell, stand)) != null) avoidChanges++;
+    }
+
     boolean avoided(Cell cell, Cell stand, long tick) {
         Long until = avoid.get(new Pair(cell, stand));
         return until != null && tick < until;

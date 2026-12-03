@@ -34,4 +34,11 @@ public interface Job {
      * ask {@link JobHub#ownedByOther} before they take a block away.
      */
     default boolean owns(Cell cell) { return false; }
+
+    /**
+     * A number that moves whenever the cells this job owns, or the blocks in them, change; never negative. A job waiting
+     * on this one reads it through {@link JobHub#cellsStamp} and tries again when it differs from what it saw. 0 for a
+     * job whose cells never change.
+     */
+    default long cellsVersion() { return 0; }
 }

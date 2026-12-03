@@ -724,6 +724,56 @@ def test_status_explains_a_running_and_a_stalled_job(made, monkeypatch):
         value.shutdown(timeout=5)
 
 
+def test_a_waiting_job_is_not_stalled_and_its_detail_clears_on_resuming(
+    made, monkeypatch
+):
+    clock = Clock()
+    value = Host(made_factory(made), bot={"name": "MCBot"}, idle_s=0.01, clock=clock)
+    value.start()
+    resume = threading.Event()
+    try:
+        assert value.wait_ready(5)
+
+        def build(session, args, actor, progress):
+            progress(
+                stage="waiting", done=1, total=2, detail="on job gather-7 for 8,65,0"
+            )
+            assert resume.wait(5)
+            progress(stage="structure", done=1, total=2, detail="")
+            return block(session, args, actor, progress)
+
+        made[0].behaviour["goto"] = build
+        submit(value)
+        assert _until(lambda: value.status()["job"] is not None)
+        assert _until(
+            lambda: value.status()["explanation"]
+            == "Running goto: waiting 1/2 (on job gather-7 for 8,65,0)."
+        )
+        clock.now += companion_host.STALL_SECONDS + 5
+        assert value.status()["explanation"] == (
+            "Running goto: waiting 1/2 (on job gather-7 for 8,65,0)."
+        )
+        resume.set()
+        assert made[0].blocking.wait(5)
+        assert value.status()["explanation"] == "Running goto: structure 1/2."
+    finally:
+        resume.set()
+        made[0].gate.set()
+        value.shutdown(timeout=5)
+
+
+def test_progress_events_name_who_asked_for_the_job(host, made):
+    def walk(session, args, actor, progress):
+        progress(stage="walking", done=1, total=2)
+        return {}
+
+    made[0].behaviour["goto"] = walk
+    job = submit(host)
+    assert host.wait_job(job["id"], 5)["state"] == "succeeded"
+    events = [e["data"] for e in host.events()["events"] if e["type"] == "job_progress"]
+    assert events and all(e["actor"] == job["actor"] for e in events)
+
+
 def made_factory(made):
     def factory():
         session = FakeSession()

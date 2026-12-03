@@ -1012,4 +1012,4 @@ is fine. This is about cells that are not the walker's job's:
   walked around, never cut through.
 
 Replaces the earlier behaviour in [migration/handoff_companion.md](migration/handoff_companion.md) ("does not wait for the
-other job to end"). Not built yet: [migration/HANDOFF_2026-12-02.md](migration/HANDOFF_2026-12-02.md) section 4.
+other job to end"). First bullet built Dec 3 (builds only): the nav layer re-plans a failed walk once with `others` off and fails `others_cells` when that succeeds; a build waits on the owner (`job_waiting`, snapshot `waits`) and retries when it ends or its cells change. Gather, goto and follow keep their old give-up. Second bullet not built yet: [migration/HANDOFF_2026-12-02.md](migration/HANDOFF_2026-12-02.md) section 4.

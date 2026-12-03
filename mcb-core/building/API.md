@@ -88,13 +88,23 @@ once, when the board first satisfies them: `site_ready`, `structure_done` (event
 `structure_done` = every structure cell is in. Details are not held back by the layer rule, only by the structure
 and by what they stand or hang on.
 
+## Waiting on another job
+A fetch, stand or site walk whose only way crosses another running job's cells fails `others_cells` (the navigator
+re-plans once with `others` off to attribute it; see nav API). The build does not count it toward `blocked` /
+`site_blocked`: the chest (or the task/stand pair) is held with no expiry, the body does other reachable work, and the
+job does not end while only waits remain. `Waits` (on `Crew`) keeps each wait with the owning jobs, their
+`Job.cellsVersion` stamps and the cells; `JobHub.ownersOf(dimension, cells)` gives the owners. A wait is lifted when the
+owner ended or its stamp moved (a build's stamp is its board version). No timer, count or limit. `BuildJob.cellsVersion()`
+= board version. The snapshot's `held` is true while nobody worked this tick and a wait is held: the job waits on
+another job rather than being stuck (the companion shows it as the quiet stage `waiting` and says it in chat once).
+
 ## Snapshot (`hub.snapshot(id).get("state")`), JSON-shaped
 ```
 phase, stop (null while running; done | blocked | shut_in | site_blocked | site_unknown | until_site | until_structure | stalled | cancelled),
 done, total, counts {correct, wrong, missing, unknown},
 milestones {site_ready: tick, structure_done: tick},
 bodies {id: {state, zone, task, placed, broken, used, already, failed {reason: n}, idle_ticks, walk_ticks, act_ticks, fetch_ticks, stalls}},
-shortfall {item: n}, unreachable_chests ["x,y,z"], foreign [{cell "x,y,z", state}], scaffolds [{cell, owner, state}],
+shortfall {item: n}, unreachable_chests ["x,y,z"], waits [{for, on (job id), cells ["x,y,z"]}], held, foreign [{cell "x,y,z", state}], scaffolds [{cell, owner, state}],
 deferred [{cell, reason, until, refusals?}], no_stance_refusals {reason: n}, stall_reason, long_stops [{body, kind, op, target, ticks, ok}], plans
 (structure_done: every structure cell is in; shortfall: materials, and the scaffolding or temporary block set-aside cells lack)
 ```
@@ -108,6 +118,7 @@ Events (`job_` prefix, in the hub list): `job_phase {phase}`, `job_milestone {na
 `job_worker_stalled {body, reason}`, `job_shortfall {items}`, `job_foreign {cell, state}`,
 `job_chest_unreachable {chests}` (a blocked build could not reach these chests and has not read them since; while one
 of them was never read, no `job_shortfall` is told, since what it holds is unknown, not missing),
+`job_waiting {on, stamp, cells}` (once per new wait or changed stamp: the build waits on job `on` for those cells),
 `job_no_stance {cell, refusals}` (a cell is first set aside because no stand reaches it; `refusals` as above).
 
 ## Board and order (shared truth; for the lab and tests)

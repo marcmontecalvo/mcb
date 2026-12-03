@@ -555,7 +555,12 @@ class Host:
             if announce:
                 self._emit_locked(
                     "job_progress",
-                    {"id": job_id, "intent": job["intent"], "progress": dict(progress)},
+                    {
+                        "id": job_id,
+                        "intent": job["intent"],
+                        "actor": copy.deepcopy(job["actor"]),
+                        "progress": dict(progress),
+                    },
                 )
             record = copy.deepcopy(job) if announce else None
         if record is not None:

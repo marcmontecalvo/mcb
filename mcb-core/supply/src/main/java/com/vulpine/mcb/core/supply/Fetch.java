@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.supply;
 
+import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Body.ContainerOp;
 import com.vulpine.mcb.core.job.Task;
@@ -46,6 +47,8 @@ public final class Fetch implements Task {
     private final Map<Cell, String> blocked = new TreeMap<>();
     /** The chests it could not use that hold, or may hold, what it lacked. */
     private final Set<Cell> unreachable = new TreeSet<>();
+    /** The blocked chests whose only way crosses other jobs' cells, with those cells. */
+    private final Map<Cell, Set<Cell>> behindOthers = new TreeMap<>();
 
     private Status status = Status.RUNNING;
     private String reason = "";
@@ -122,7 +125,19 @@ public final class Fetch implements Task {
      * they hold what it lacked is unknown when the ledger never read them.
      */
     public Set<Cell> unreachable() {
-        return Collections.unmodifiableSet(new TreeSet<>(unreachable));
+        Set<Cell> out = new TreeSet<>(unreachable);
+        out.removeAll(behindOthers.keySet());
+        return Collections.unmodifiableSet(out);
+    }
+
+    /**
+     * The cells of other running jobs that the only way to some unusable chest edits (see {@link Action#OTHERS_CELLS}).
+     * Those chests are not in {@link #unreachable}: nothing is wrong with them, the job waits for the other one.
+     */
+    public Set<Cell> othersCells() {
+        Set<Cell> out = new TreeSet<>();
+        for (Cell c : unreachable) if (behindOthers.containsKey(c)) out.addAll(behindOthers.get(c));
+        return Collections.unmodifiableSet(out);
     }
 
     /** Final once the task ended; before that, progress so far. */
@@ -248,6 +263,7 @@ public final class Fetch implements Task {
             }
             case BLOCKED -> {
                 blocked.putIfAbsent(cell, r.reason());
+                if (r.reason().equals(Action.OTHERS_CELLS)) behindOthers.putIfAbsent(cell, run.othersCells());
                 skipped.add(cell);
             }
             case OK -> {

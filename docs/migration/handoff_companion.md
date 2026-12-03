@@ -58,7 +58,7 @@ Read first: `companion_port_spec.md` (2 = reply shapes, 4 = fleet and queue, 7 =
 - A build whose only way to its chest leads through another job's cells does not cut through: the fetch is
   unreachable and the build ends `blocked` / `fetch_unreachable`, as for any chest it cannot reach. It does not wait for
   the other job to end. **Superseded by the owner's December 2 decision** ([../DECISIONS.md](../DECISIONS.md) "Another
-  job's cells and finished builds on the way"): it will wait and retry; not built yet.
+  job's cells and finished builds on the way"): it waits and retries (built Dec 3 for builds).
 - The `goto` op's live wiring (`Walks.handle`) needs a server; `verifyServerJobs` checks `ServerJobs.ownedByOther`.
 - When the only way leads through a running job's cells, goto ends `unreachable` and follow tries again each second.
 - `/mcb stop` reaches companions only (bodies spawned with `companion: true`): bare with one companion, `/mcb stop <name>`,

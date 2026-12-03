@@ -20,13 +20,23 @@ import java.util.TreeSet;
  * from the start. lastPlan: the last planner
  * status; motorReason: the last motor reason that forced a replan; damage: hit points the body
  * lost while the walk ran (falls, mobs, hunger); noSpotWhy: for no_spot, the reach unit's refusal
- * counts such as {@code no_line_of_sight=27 out_of_reach=40} ("" otherwise).
+ * counts such as {@code no_line_of_sight=27 out_of_reach=40} ("" otherwise); othersCells: for {@code others_cells},
+ * the other jobs' cells the relaxed route would edit (empty otherwise).
  */
 public record NavOutcome(String reason, Pose end, Cell spot, long ticks, int plans, int replans, String lastPlan,
                          String motorReason, boolean boxedIn, List<Cell> placed, Map<Cell, String> broken,
-                         double damage, String noSpotWhy, SortedSet<Cell> targets) {
+                         double damage, String noSpotWhy, SortedSet<Cell> targets, SortedSet<Cell> othersCells) {
+    /** An outcome that names no other job's cells. */
+    public NavOutcome(String reason, Pose end, Cell spot, long ticks, int plans, int replans, String lastPlan,
+                      String motorReason, boolean boxedIn, List<Cell> placed, Map<Cell, String> broken,
+                      double damage, String noSpotWhy, SortedSet<Cell> targets) {
+        this(reason, end, spot, ticks, plans, replans, lastPlan, motorReason, boxedIn, placed, broken, damage, noSpotWhy,
+            targets, new TreeSet<>());
+    }
+
     public NavOutcome {
-        targets = Collections.unmodifiableSortedSet(new TreeSet<>(targets));
+        othersCells = Collections.unmodifiableSortedSet(new TreeSet<>(othersCells));
+        targets =Collections.unmodifiableSortedSet(new TreeSet<>(targets));
         placed = List.copyOf(placed);
         broken = Collections.unmodifiableMap(new TreeMap<>(broken));
     }
@@ -49,6 +59,7 @@ public record NavOutcome(String reason, Pose end, Cell spot, long ticks, int pla
         if (!broken.isEmpty()) b.append(" broken=").append(broken.size());
         if (damage > 0) b.append(" damage=").append(damage);
         if (!noSpotWhy.isEmpty()) b.append(" refusals=").append(noSpotWhy);
+        if (!othersCells.isEmpty()) b.append(" others=").append(othersCells.size());
         return b.toString();
     }
 }

@@ -624,12 +624,17 @@ final class Worker {
             if (!ok && abandoned) {
                 crew.claims().release(ClaimKey.stand(target), id);
             } else if (!ok) {
-                stats.failure(a.reason());
-                if (ABOUT_STAND.contains(a.reason()) && !shutOff(target)) {
-                    // that stand did not work for these cells: try them from elsewhere for a while
-                    for (BuildTask t : walk.covers()) crew.deferrals.avoid(t.cell(), target, tick);
+                if (a.reason().equals(Action.OTHERS_CELLS) && waitOnOthersForStand(a, target)) {
+                    // the way crosses another job's cells: not a failure of the stand, the cells wait for that job
+                    crew.claims().release(ClaimKey.stand(target), id);
+                } else {
+                    stats.failure(a.reason());
+                    if (ABOUT_STAND.contains(a.reason()) && !shutOff(target)) {
+                        // that stand did not work for these cells: try them from elsewhere for a while
+                        for (BuildTask t : walk.covers()) crew.deferrals.avoid(t.cell(), target, tick);
+                    }
+                    crew.claims().release(ClaimKey.stand(target), id);
                 }
-                crew.claims().release(ClaimKey.stand(target), id);
             }
             walk = null;
             crew.walking(id, null);
@@ -656,15 +661,30 @@ final class Worker {
         return wayOut.marooned(feet) && crew.reach().wayOut(feet, Set.of(), stand::equals) == null;
     }
 
+    /**
+     * A walk to a stand failed because its only way edits cells another job owns: the stand is left alone for the
+     * tasks it covered until that job ends or its cells change. False when nobody owns them any more.
+     */
+    private boolean waitOnOthersForStand(Action a, Cell stand) {
+        List<Cell> pairs = walk.covers().stream().map(BuildTask::cell).toList();
+        boolean waiting = crew.waits.add("stand:" + stand.text(), a.othersCells(), () -> {
+            for (Cell c : pairs) crew.deferrals.unhold(c, stand);
+        });
+        if (waiting) for (Cell c : pairs) crew.deferrals.hold(c, stand);
+        return waiting;
+    }
+
     private void settleFetch(long tick, Task.Status s) {
         Fetch f = fetch;
         fetch = null;
         boolean gained = !f.result().got().isEmpty();
         crew.supplies.end(id, errand, gained);
         if (!gained) stats.emptyFetches++;
+        // a chest whose only way crosses another job's cells is waited for, not given up on
+        boolean waiting = !f.othersCells().isEmpty() && crew.supplies.waitOnOthers(id, f.othersCells());
         if (s == Task.Status.FAILED) {
-            stats.failure("fetch_" + f.reason());
-            if (!gained) crew.supplies.unreachable(id, tick);
+            if (!waiting) stats.failure("fetch_" + f.reason());
+            if (!gained && !waiting) crew.supplies.unreachable(id, tick);
         }
         // a fetch that gained something and then could not reach a chest names it too
         f.unreachable().forEach(chest -> crew.supplies.unreachableChest(chest, tick));

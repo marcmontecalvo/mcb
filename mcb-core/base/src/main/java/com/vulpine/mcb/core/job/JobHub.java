@@ -219,6 +219,39 @@ public final class JobHub {
         return owned;
     }
 
+    /**
+     * Which other running jobs own which of the cells ({@link Job#owns}): job id to the cells of {@code cells} it owns,
+     * in start order, only the jobs that own any. Same rules as {@link #ownedByOther}: the asker's own and other
+     * dimensions' jobs are left out; a job that cannot say owns none.
+     */
+    public Map<String, Set<Cell>> ownersOf(String jobId, String dimension, Collection<Cell> cells) {
+        Map<String, Set<Cell>> owners = new LinkedHashMap<>();
+        for (Entry entry : List.copyOf(running.values())) {
+            if (entry.job.id().equals(jobId) || !entry.dimension.equals(dimension)) continue;
+            Set<Cell> owned = new TreeSet<>();
+            run(entry, "owns", () -> {
+                for (Cell cell : cells) if (entry.job.owns(cell)) owned.add(cell);
+            });
+            if (!owned.isEmpty()) owners.put(entry.job.id(), owned);
+        }
+        return owners;
+    }
+
+    /** What {@link #cellsStamp} reads for a job that is not running (ended, or never started): it differs from any running job's. */
+    public static final long ENDED = -1;
+
+    /**
+     * Moves whenever the cells of the running job {@code jobId} (or their blocks) change, so a job waiting on it
+     * compares it with the one it saw ({@link Job#cellsVersion}); {@link #ENDED} once the job is no longer running.
+     */
+    public long cellsStamp(String jobId) {
+        Entry entry = running.get(jobId);
+        if (entry == null) return ENDED;
+        long[] stamp = {ENDED};
+        run(entry, "cellsVersion", () -> stamp[0] = entry.job.cellsVersion());
+        return stamp[0];
+    }
+
     /** Ids of running jobs in start order. */
     public List<String> running() {
         return List.copyOf(running.keySet());
