@@ -304,13 +304,13 @@ class FakeServer:
         return {"type": "kit_done", "nearby": []}
 
 
-def case(name, body, bridge=None, started=None):
+def case(name, body, bridge=None, started=None, folder=None):
     return gj.run_case(
         name,
         bridge or FakeBridge(),
         body,
         None,
-        None,
+        folder,
         gj.options(["--only", name]),
         [] if started is None else started,
     )
@@ -557,7 +557,7 @@ def test_the_drop_case_counts_both_ways(monkeypatch):
     assert sent == [("drop", {"pos": [71, 71, -64], "items": items})]
 
 
-def test_three_bodies_join_one_job_and_get_their_own_kit(monkeypatch):
+def test_three_bodies_join_one_job_and_get_their_own_kit(monkeypatch, tmp_path):
     server = FakeServer(monkeypatch)
     bridges = []
     for body_id in ("b2", "b3"):
@@ -574,14 +574,22 @@ def test_three_bodies_join_one_job_and_get_their_own_kit(monkeypatch):
     ]
     closed = []
     counts = []
-    monkeypatch.setattr(
-        gj, "spawn_extras", lambda *a, **k: counts.append(a[1]) or extras
-    )
+    folders = []
+
+    def spawn(*a, **k):
+        counts.append(a[1])
+        folders.append(k["folder"])
+        return extras
+
+    monkeypatch.setattr(gj, "spawn_extras", spawn)
     monkeypatch.setattr(gj, "close_extras", closed.append)
     monkeypatch.setattr(gj, "load_awareness", lambda: None)
-    ok, detail, _ = case("raw_iron_three", FakeBody({"minecraft:raw_iron": 3}))
+    ok, detail, _ = case(
+        "raw_iron_three", FakeBody({"minecraft:raw_iron": 3}), folder=tmp_path
+    )
     assert ok, detail
     assert counts == [3]  # bodies 2 and 3 beside body 1
+    assert folders == [tmp_path / "raw_iron_three"]  # one call, no bot folder reused
     assert server.started[0][2] == ["b1", "b2", "b3"]
     assert "shares=[3, 3, 2]" in detail
     # each joiner is kitted by name: a pickaxe so it can mine its side of the vein
