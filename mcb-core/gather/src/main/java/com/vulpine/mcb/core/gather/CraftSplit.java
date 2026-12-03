@@ -32,23 +32,30 @@ final class CraftSplit {
     private CraftSplit() {}
 
     /**
-     * @param owned what counts as a body's: its inventory and what cooks for it
+     * @param owned what counts as a body's: its inventory, what cooks for it and the craft under way
+     * @param committed the whole units of each want a body can make from inputs it already holds, nothing to fetch
      * @param unit the body's way to one unit of the want; empty when its plan misses something or the want is lost
      *     for it
      */
     static Map<String, Map<String, Integer>> divide(Map<String, Integer> wants, List<Body> workers, Wants rules,
                                                     Function<Body, Map<String, Integer>> owned,
+                                                    Function<Body, Map<String, Integer>> committed,
                                                     BiFunction<Body, String, Optional<Unit>> unit) {
         var allocation = new LinkedHashMap<String, Map<String, Integer>>();
         workers.forEach(body -> allocation.put(body.id(), new LinkedHashMap<>()));
         if (workers.isEmpty()) return allocation;
-        // What each already owns stays with it, whoever owns most first.
+        // What each already owns, and can make from what it holds, stays with it, whoever keeps most first.
+        Function<Body, Map<String, Integer>> kept = body -> {
+            var all = new java.util.TreeMap<>(owned.apply(body));
+            committed.apply(body).forEach((item, n) -> all.merge(item, n, Integer::sum));
+            return all;
+        };
         var shares = new LinkedHashMap<Body, Integer>();
-        workers.forEach(body -> shares.put(body, rules.share(wants, owned.apply(body)).filled().values().stream()
+        workers.forEach(body -> shares.put(body, rules.share(wants, kept.apply(body)).filled().values().stream()
             .mapToInt(Integer::intValue).sum()));
         Map<String, Integer> left = new LinkedHashMap<>(wants);
         for (Body body : workers.stream().sorted(Comparator.comparingInt((Body b) -> -shares.get(b)).thenComparing(Body::id)).toList()) {
-            var filled = rules.share(left, owned.apply(body)).filled();
+            var filled = rules.share(left, kept.apply(body)).filled();
             allocation.get(body.id()).putAll(filled);
             left = Wants.minus(left, filled);
         }

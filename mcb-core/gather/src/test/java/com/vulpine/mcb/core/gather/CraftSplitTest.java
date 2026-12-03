@@ -17,6 +17,7 @@ class CraftSplitTest {
     private final Wants rules = new Wants(want -> want.equals(LOGS) ? List.of(OAK, BIRCH) : List.of(want));
     private final Body a = new ScriptedBody("a"), b = new ScriptedBody("b"), c = new ScriptedBody("c");
     private final Map<String, Map<String, Integer>> held = new LinkedHashMap<>();
+    private final Map<String, Map<String, Integer>> committed = new LinkedHashMap<>();
     private final Set<String> cannot = new HashSet<>();
     private final Map<String, Integer> perCraft = new LinkedHashMap<>();
 
@@ -27,7 +28,7 @@ class CraftSplitTest {
     }
 
     private Map<String, Map<String, Integer>> divide(Map<String, Integer> wants, Body... bodies) {
-        return CraftSplit.divide(wants, List.of(bodies), rules, body -> held.getOrDefault(body.id(), Map.of()), this::unit);
+        return CraftSplit.divide(wants, List.of(bodies), rules, body -> held.getOrDefault(body.id(), Map.of()), body -> committed.getOrDefault(body.id(), Map.of()), this::unit);
     }
 
     private static Map<String, Integer> wants(Object... pairs) {
@@ -113,6 +114,15 @@ class CraftSplitTest {
         assertEquals(Map.of("a", Map.of(FURNACE, 4), "b", Map.of(FURNACE, 1)), divide(wants(FURNACE, 5), a, b));
         held.put("a", Map.of(FURNACE, 5));
         assertEquals(Map.of("a", Map.of(FURNACE, 5), "b", Map.of()), divide(wants(FURNACE, 5), a, b));
+    }
+
+    /** What a body can make from inputs it holds is its own, owned or not yet made. */
+    @Test
+    void aBodyKeepsWhatItCanMakeFromWhatItHolds() {
+        committed.put("a", Map.of(FURNACE, 3));
+        assertEquals(Map.of("a", Map.of(FURNACE, 4), "b", Map.of(FURNACE, 2)), divide(wants(FURNACE, 6), a, b));
+        held.put("a", Map.of(FURNACE, 2));
+        assertEquals(Map.of("a", Map.of(FURNACE, 5), "b", Map.of(FURNACE, 1)), divide(wants(FURNACE, 6), a, b));
     }
 
     @Test

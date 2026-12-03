@@ -471,14 +471,23 @@ the same want.
 - **What a body makes is its own.** `owned` did not count a craft under way. It does now (`CraftItems.making`, from the
   start of the craft action until it lands; a smelt was already counted from the load, by `Batch.output`). So the maker
   of a craft that is about to land never has it moved. This replaces the "a craft is one tick" note in 9.4.
-- **Tests.** `ReofferTest`: six furnaces, two bodies, the far one slow to begin: done in 410 ticks against 2159 without
+- **Tests.** `ReofferTest`: six furnaces, two bodies, the far one slow to begin: done in 880 ticks against 2159 without
   the re-split (the near body crafts all six); a craft under way is not taken; a split that moves nothing is not made;
   `share_done` is said once, after the offer. `CraftSplitTest.aFreeBodyTakesNothingBelowWhatAnotherOwnsAndIsMaking`
   is the unit case. G3 and G5 ticks are unchanged (no free body there has an unbegun craft).
-- **Open: materials.** `CraftSplit` plans one unit per body, so a free body may be offered more crafts than its
-  materials make where nothing can be gathered. `TeamTest.onlyOneSharedTableIsPlaced` and
-  `aTableFarFromTheSharedOneIsPlacedAndTakenBack` gave each body planks for exactly half of 64 chests on a map with no
-  trees; the first body to finish was offered the rest and stalled. Both now give planks for all 64.
+- **Materials are committed.** What a body holds toward its crafts is its own (design 6), so the owned pass of
+  `CraftSplit.divide` keeps, besides what a body owns (inventory, furnace batches, the craft under way), the whole
+  units it can make from inputs already in its inventory. `GatherJob.makeable` asks the planner: the most units of the
+  want whose plan has no `missing` and no Gather, Hunt or Shear step (a binary search over `GatherPlanner.plan`, minus
+  the units already under way). It is the `committed` parameter of `CraftSplit.divide`, so `allocate()` and `reoffer()`
+  both see it. `unit()` then costs the next unit beyond them, its search bounded by what is left of the want.
+  `TeamTest.onlyOneSharedTableIsPlaced` and `aTableFarFromTheSharedOneIsPlacedAndTakenBack` keep planks for exactly half
+  of 64 chests each on a map with no trees; the first body done is no longer offered crafts it has no materials for.
+  Regression: `ReofferTest.aBodyIsNotStrippedOfCraftsItHoldsTheInputsFor` (two bodies with planks for 32 chests, no
+  trees, one slow: each crafts its 32, no re-offer), unit case
+  `CraftSplitTest.aBodyKeepsWhatItCanMakeFromWhatItHolds`. The furnace example now ends in 880 ticks (2159 without
+  re-offering; 410 before `unit()` costed the next unit instead of the first, which had made a body holding finished
+  furnaces look free).
 - **Wired.** Crafted wants only: the other 4.6 news is covered below.
 - **Already covered.** A body leaving or dying: seats and claims are released and the job reassesses
   (`DepositSeatsTest.aBodyThatLeavesAndAJobThatEndsGiveUpTheirSeatsAndClaims`, `TeamTest.aBodyJoinsAndLeavesMidJob`,

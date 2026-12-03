@@ -199,7 +199,7 @@ class TeamTest {
     @Test
     void onlyOneSharedTableIsPlaced() {
         var second = rig.body("second", 1, 1);
-        for (var body : new ActingBody[] {bot, second}) body.give(TABLE, 1).give("minecraft:oak_planks", 8 * 64);
+        for (var body : new ActingBody[] {bot, second}) body.give(TABLE, 1).give("minecraft:oak_planks", 8 * 32);
         rig.start(Map.of("want", Map.of(CHEST, 64)));
         for (int i = 0; i < 600 && rig.running(); i++) {
             rig.tick();
@@ -241,7 +241,7 @@ class TeamTest {
     @Test
     void aTableFarFromTheSharedOneIsPlacedAndTakenBack() {
         var far = rig.body("second", 15, 15);
-        for (var body : new ActingBody[] {bot, far}) body.give(TABLE, 1).give("minecraft:oak_planks", 8 * 64);
+        for (var body : new ActingBody[] {bot, far}) body.give(TABLE, 1).give("minecraft:oak_planks", 8 * 32);
         rig.start(Map.of("want", Map.of(CHEST, 64)));
         assertEquals("done", rig.run(2000).stop());
         assertTrue(far.asked("place " + TABLE) == 1 && bot.asked("place " + TABLE) == 1, far.log.toString());

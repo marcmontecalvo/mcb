@@ -90,4 +90,22 @@ class ReofferTest {
         assertTrue(said.stream().allMatch(e -> e.seq() > offered), "near said share_done before it was offered work: " + said);
         assertTrue(said.size() <= 1, "said " + said);
     }
+
+    /**
+     * The regression: each body holds planks for half of 64 chests and there are no trees. The first to finish must not
+     * be handed the other's unbegun crafts, which it has no planks for and cannot gather.
+     */
+    @Test
+    void aBodyIsNotStrippedOfCraftsItHoldsTheInputsFor() {
+        far = rig.body("far", 1, 1);
+        for (var body : new ActingBody[] {near, far}) body.give(TABLE, 1).give("minecraft:oak_planks", 8 * 32);
+        far.craftTicks = 40;
+        rig.start(Map.of("want", Map.of(CHEST, 64), "starter_tools", false, "explore_cap", 0));
+        rig.run(2000);
+        assertEquals("done", rig.stop(), "ticks " + rig.now);
+        assertEquals(64, rig.have().get(CHEST));
+        assertEquals(32, crafted("near"));
+        assertEquals(32, crafted("far"));
+        assertEquals(List.of(), events("job_reoffer"));
+    }
 }
