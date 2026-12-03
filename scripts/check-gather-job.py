@@ -341,7 +341,9 @@ def run_case(name, bridge, body, memory, folder, args, started):
             extras = spawn_extras(
                 first,
                 case["bodies"],
-                folder=folder,
+                # one call may hold several multi-body cases: their bot folders
+                # belong to the case, not to the shared run folder
+                folder=folder / name if folder else None,
                 start=tuple(start),
                 reserved=set(),
                 is_standable=lambda c: standable(memory.cells, c),
