@@ -116,6 +116,24 @@ class TeamTest {
         assertEquals(1, shareDone(), "said " + shareDone() + " " + waits() + rig.hub.events(0).stream().map(e -> e.type() + e.data()).toList());
     }
 
+    private void tree(int x, int z, int height) {
+        for (int y = 64; y < 64 + height; y++) rig.put(x, y, z, LOG);
+        rig.put(x, 64 + height, z, "minecraft:oak_leaves");
+    }
+
+    /** raw_iron_two: one body held the count and stood, saying nothing, while the other brought down the tree it had begun. */
+    @Test
+    void aBodyDoneWhileAnotherFinishesItsTreeSaysSoOnce() {
+        tree(4, 0, 6);
+        bot.breakTicks = 100;
+        var second = rig.body("second", -10, 10);
+        rig.start(Map.of("want", Map.of(LOG, 8), "starter_tools", false, "explore_cap", 0));
+        rig.until(() -> bot.asked("break") > 0);
+        second.give(LOG, 8);
+        assertEquals("done", rig.run(3000).stop());
+        assertEquals(java.util.List.of(Map.of("body", "second", "reason", GatherJob.SHARE_DONE)), waits());
+    }
+
     @Test
     void aBodyAloneNeverSaysItsShareIsDone() {
         field(4);

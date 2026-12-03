@@ -76,6 +76,19 @@ final class WorkPool {
      */
     void idle(String body) {
         if (held.keySet().stream().noneMatch(other -> !other.equals(body))) return;
+        shareDone(body);
+    }
+
+    /**
+     * The body is done with all it was given while the job goes on, so another is still at work (a tree it began
+     * comes down whole, say): it says so once until it is given work again.
+     */
+    void done(String body) { shareDone(body); }
+
+    /** The body was given work again: the next time it stands idle is said anew. */
+    void working(String body) { idle.remove(body); }
+
+    private void shareDone(String body) {
         if (idle.add(body)) job.context.hub().emit(job.id(), "job_wait", Map.of("body", body, "reason", GatherJob.SHARE_DONE));
     }
 

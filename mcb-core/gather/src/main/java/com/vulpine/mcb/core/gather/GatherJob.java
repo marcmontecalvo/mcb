@@ -277,6 +277,9 @@ public final class GatherJob implements Job {
             }
             return;
         }
+        // The job goes on, so someone is still at work: a body done with all it was given says so. One that gave up on
+        // a want does not.
+        if (!reassess) workers.values().stream().filter(w -> w.settled() && w.lost().isEmpty()).forEach(w -> pool.done(w.body().id()));
         phase(!furnaces.batches().isEmpty() ? "smelting" : "gathering");
     }
 

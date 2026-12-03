@@ -415,8 +415,15 @@ the same want.
   7590/3871/2747. Logs 23381/11489/7813 -> 23381/11765/8067: still 2 to 3% slower with 2 and 3 bodies. The work-in-hand
   rule does not change these numbers, so the extra felling in the grove comes from another path; open. The 2-body ore
   before-number in 9.1 (3355) did not reproduce at the start of this step (4444).
-- **Not built.** `finish_deposits` (6), `CraftSplit` (7), HELP into the pool (8), `grab_ores` (8b).
-  `DepositSeatsTest.shareDoneIsSaidOnceUntilTheBodyIsGivenAPiece` covers the `share_done` re-arm.
+- **Done while others work.** A settled body (that gave up on nothing) says `share_done` once while the job goes on,
+  piece or not, through the same once-per-stretch set as the idle word; being given work again re-arms it. Step 5
+  first dropped this with `takeOver`, and live `raw_iron_two` (`20261203T173428263093Z`) failed its standstill check:
+  the first body held the 8 raw iron and stood 45.6 s, saying nothing, while the second brought down the acacia it had
+  begun for its kit's logs (`TeamTest.aBodyDoneWhileAnotherFinishesItsTreeSaysSoOnce`,
+  `DepositSeatsTest.aDoneBodySaysSoOnceUntilItIsGivenWorkAgain`).
+- **Not built.** `finish_deposits` (6), `CraftSplit` (7), HELP into the pool (8), `grab_ores` (8b), re-offering settled
+  bodies on pool news (4.6). `DepositSeatsTest.shareDoneIsSaidOnceUntilTheBodyIsGivenAPiece` covers the `share_done`
+  re-arm.
 
 ## 10. Risks
 

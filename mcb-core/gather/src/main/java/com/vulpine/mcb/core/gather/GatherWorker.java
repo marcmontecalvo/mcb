@@ -137,6 +137,7 @@ final class GatherWorker {
         noChest = false;
         fruitless = null;
         idleUntil = 0;
+        if (settled) job.pool.working(body().id());
         settled = false;
     }
 

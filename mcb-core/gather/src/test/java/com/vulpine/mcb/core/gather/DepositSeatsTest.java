@@ -522,6 +522,20 @@ class DepositSeatsTest {
         assertEquals(2, shareDones("b"), "given a piece since, it says so anew");
     }
 
+    /** A body done with all it was given says so once, whoever holds a piece, until it is given work again. */
+    @Test
+    void aDoneBodySaysSoOnceUntilItIsGivenWorkAgain() {
+        start(Map.of(LOG, 8), miner("a", 0.5, 0.5), miner("b", 3.5, 0.5));
+        job.pool.done("b");
+        job.pool.done("b");
+        assertEquals(1, shareDones("b"), "the job goes on, so another is at work, piece or not");
+        job.pool.idle("b");
+        assertEquals(1, shareDones("b"), "done or idle, it is the same stretch");
+        job.pool.working("b");
+        job.pool.done("b");
+        assertEquals(2, shareDones("b"), "given work since, it says so anew");
+    }
+
     private long shareDones(String body) {
         return events("job_wait").stream().filter(e -> body.equals(e.get("body")) && GatherJob.SHARE_DONE.equals(e.get("reason"))).count();
     }
