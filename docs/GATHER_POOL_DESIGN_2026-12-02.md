@@ -421,8 +421,7 @@ the same want.
   the first body held the 8 raw iron and stood 45.6 s, saying nothing, while the second brought down the acacia it had
   begun for its kit's logs (`TeamTest.aBodyDoneWhileAnotherFinishesItsTreeSaysSoOnce`,
   `DepositSeatsTest.aDoneBodySaysSoOnceUntilItIsGivenWorkAgain`).
-- **Not built.** HELP into the pool (8), `grab_ores` (8b), re-offering settled
-  bodies on pool news (4.6). `DepositSeatsTest.shareDoneIsSaidOnceUntilTheBodyIsGivenAPiece` covers the `share_done`
+- **Not built.** HELP into the pool (8), `grab_ores` (8b). `DepositSeatsTest.shareDoneIsSaidOnceUntilTheBodyIsGivenAPiece` covers the `share_done`
   re-arm.
 
 ### 9.3 As built in step 6
@@ -459,6 +458,36 @@ the same want.
   and furnace batches) is never cut. An item between ingredients and result is not counted (a craft is one tick).
 - **G5.** 6 furnaces / 3 bodies now 2/2/2, so the maker no longer waits on `help_coming` and the chest delivery
   succeeds; `g5HelpForOneFurnace` keeps `help_coming` covered. HelpDesk is unchanged.
+
+### 9.5 As built: re-offering
+
+- **Trigger.** `GatherJob.reoffer`, each tick when no allocation is pending: a body is free when it is settled, has
+  nothing lost and is not a help body, and the team still lacks something. It runs `CraftSplit` again (`allocation()`,
+  the same call `allocate` uses) and reassigns everyone (`GatherWorker.reassign`, so a shrinking body keeps a serving
+  walk) only if a free body's share of a crafted want would grow, that is, it is given at least one whole craft. A
+  memo of each body's settled state, owed share and shortage keeps an unchanged situation from being re-split every
+  tick. A body that takes work is re-armed (`WorkPool.working`) and says `share_done` again only when done again.
+  Event `job_reoffer {free, shares}`.
+- **What a body makes is its own.** `owned` did not count a craft under way. It does now (`CraftItems.making`, from the
+  start of the craft action until it lands; a smelt was already counted from the load, by `Batch.output`). So the maker
+  of a craft that is about to land never has it moved. This replaces the "a craft is one tick" note in 9.4.
+- **Tests.** `ReofferTest`: six furnaces, two bodies, the far one slow to begin: done in 410 ticks against 2159 without
+  the re-split (the near body crafts all six); a craft under way is not taken; a split that moves nothing is not made;
+  `share_done` is said once, after the offer. `CraftSplitTest.aFreeBodyTakesNothingBelowWhatAnotherOwnsAndIsMaking`
+  is the unit case. G3 and G5 ticks are unchanged (no free body there has an unbegun craft).
+- **Open: materials.** `CraftSplit` plans one unit per body, so a free body may be offered more crafts than its
+  materials make where nothing can be gathered. `TeamTest.onlyOneSharedTableIsPlaced` and
+  `aTableFarFromTheSharedOneIsPlacedAndTakenBack` gave each body planks for exactly half of 64 chests on a map with no
+  trees; the first body to finish was offered the rest and stalled. Both now give planks for all 64.
+- **Wired.** Crafted wants only: the other 4.6 news is covered below.
+- **Already covered.** A body leaving or dying: seats and claims are released and the job reassesses
+  (`DepositSeatsTest.aBodyThatLeavesAndAJobThatEndsGiveUpTheirSeatsAndClaims`, `TeamTest.aBodyJoinsAndLeavesMidJob`,
+  the death cases in `GatherJobTest`). A crafted want un-met by a death goes through `reassess` and `allocate`.
+- **Not needed for raw wants.** A body that is waiting for a piece is not settled: while the team is short of the
+  count its open set is non-empty and it asks the pool on every decision, so a deposit noted or merged, a piece
+  released, or a want made short by a death reaches it with nothing added (`shareDoneIsSaidOnceUntilTheBodyIsGivenAPiece`
+  covers the re-arm). A body is settled only when the team holds the count, and the job then ends; a try to build a
+  test where a raw want fell short again after that showed the job already done.
 
 ## 10. Risks
 

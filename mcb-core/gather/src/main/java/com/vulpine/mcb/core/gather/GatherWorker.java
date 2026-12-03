@@ -78,6 +78,14 @@ final class GatherWorker {
     Task task() { return task; }
     Map<String, String> lost() { return lost; }
 
+    /** What the craft it is making will add to its inventory: not yet held, but its own. */
+    Map<String, Integer> making() {
+        return task instanceof CraftItems craft ? craft.making().map(e -> Map.of(e.getKey(), e.getValue())).orElse(Map.of()) : Map.of();
+    }
+
+    /** All it was given to bring, delivered or not. */
+    Map<String, Integer> share() { return deliveries.share(); }
+
     /** What of its share is not delivered, held or not. */
     Map<String, Integer> owed() { return deliveries.owed(); }
 

@@ -80,6 +80,8 @@ public final class GatherJob implements Job {
     private String stop;
     private Cell home;
     private boolean reassess = true;
+    /** What the last look at re-offering saw; null while no body is free. */
+    private List<Object> offered;
     final Searched searched = new Searched();
     /** The raw wants the team holds the count of: those at work on them wrap up. */
     private final Set<String> covered = new HashSet<>();
@@ -264,6 +266,7 @@ public final class GatherJob implements Job {
             return;
         }
         if (!reassess) cover();
+        if (!reassess) reoffer();
         pool.deposits();
         // The team holds all that is wanted: whoever is still at work wraps up what is at hand and settles.
         if (!reassess && lacking().isEmpty()) {
@@ -354,9 +357,16 @@ public final class GatherJob implements Job {
         chest.current(home, tick);
         help.clearQuotas();
         furnaces.adopt(workers.keySet().iterator().next());
+        var allocation = allocation();
+        allocation.forEach((body, want) -> workers.get(body).assign(want));
+        if (chest.chosen() != null) assignHelp(allocation);
+        reassess = false;
+    }
+
+    /** Each body's share of what the team still lacks: a raw want is the whole team's, the crafted rest is divided. */
+    private Map<String, Map<String, Integer>> allocation() {
         var remaining = wants.shortage(request.wants(), delivered);
         var bodies = workers.values().stream().map(GatherWorker::body).toList();
-        // A raw want is the whole team's, each body's to gather until the team holds it; the rest is divided.
         var raw = new LinkedHashMap<>(remaining);
         raw.keySet().removeIf(want -> !raw(want));
         var crafted = new LinkedHashMap<>(remaining);
@@ -367,9 +377,30 @@ public final class GatherJob implements Job {
             whole.putAll(raw);
             allocation.put(body, whole);
         });
-        allocation.forEach((body, want) -> workers.get(body).assign(want));
-        if (chest.chosen() != null) assignHelp(allocation);
-        reassess = false;
+        return allocation;
+    }
+
+    /**
+     * A body done with all it was given while another has crafts it has not begun is offered them: the crafted rest is
+     * divided anew when that moves a whole craft to the free body. Looked at again only when who is free, what the
+     * others are to deliver or what they hold has changed.
+     */
+    private void reoffer() {
+        var free = workers.values().stream().filter(w -> w.settled() && w.lost().isEmpty() && !help.helps(w.body().id())).toList();
+        var key = new ArrayList<Object>();
+        workers.values().forEach(w -> Collections.addAll(key, w.body().id(), w.settled(), w.owed(), wants.shortage(request.wants(), owned(w.body()))));
+        // The team holding all that is wanted leaves nothing to offer: the shares are being wrapped up.
+        if (free.isEmpty() || lacking().isEmpty() || key.equals(offered)) {
+            if (free.isEmpty()) offered = null;
+            return;
+        }
+        offered = key;
+        var allocation = allocation();
+        // Only a whole craft moved to a free body is worth it: its crafted share would grow.
+        if (free.stream().noneMatch(w -> allocation.get(w.body().id()).entrySet().stream()
+            .anyMatch(e -> !raw(e.getKey()) && e.getValue() > w.share().getOrDefault(e.getKey(), 0)))) return;
+        context.hub().emit(id, "job_reoffer", Map.of("free", free.stream().map(w -> w.body().id()).toList(), "shares", allocation));
+        allocation.forEach((body, want) -> workers.get(body).reassign(want));
     }
 
     private void assignHelp(Map<String, Map<String, Integer>> allocation) {
@@ -391,6 +422,7 @@ public final class GatherJob implements Job {
     private Map<String, Integer> owned(Body body) {
         var counts = new TreeMap<>(body.inventory().counts());
         furnaces.keptBy(body.id()).forEach(batch -> counts.merge(batch.step.result(), batch.output(), Integer::sum));
+        workers.get(body.id()).making().forEach((item, count) -> counts.merge(item, count, Integer::sum));
         return counts;
     }
 

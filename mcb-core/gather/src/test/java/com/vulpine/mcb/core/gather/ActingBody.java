@@ -53,6 +53,8 @@ final class ActingBody implements Body {
     final Set<String> escapes = new HashSet<>();
     final Map<String, String> breakFails = new HashMap<>();
     int breakTicks = 5;
+    /** How long a craft takes before its result lands. */
+    int craftTicks = 1;
     int planTicks;
     /** While it stands still for planTicks it gets a block out of its way this often; 0 for never. */
     int digTicks;
@@ -297,7 +299,7 @@ final class ActingBody implements Body {
 
     @Override
     public Action craft(String recipe, int times, Cell table) {
-        return start("craft " + recipe, after(1, () -> {
+        return start("craft " + recipe, after(craftTicks, () -> {
             var known = rig.pack.recipes().get(recipe);
             var used = known.consume(items, times);
             if (used == null) {
