@@ -79,13 +79,16 @@ public final class BodyHub implements AutoCloseable {
     private final ServerCrews crews;
     /** mcb-crews.json in the world's folder: loaded at start, written when the world saves and when the server stops. */
     private final java.nio.file.Path crewsFile;
+    /** mcb-kept.json beside it: the finished builds whose cells stay owned; same loading and saving, and saved when it changes. */
+    private final java.nio.file.Path keptFile;
+    private final com.vulpine.mcb.core.job.JobHub jobHub;
     /** Each body's navigator (mcb-core/nav/API.md): job walks and goto ops; ticked in {@link #preTick}. */
     private final Walks walks;
     private static final java.lang.reflect.Type JSON_MAP = new com.google.gson.reflect.TypeToken<Map<String, Object>>() { }.getType();
 
     public BodyHub(MinecraftServer server) throws IOException {
         this.server = server;
-        var jobHub = new JobHub();
+        var jobHub = this.jobHub = new JobHub();
         this.walks = new Walks(this, jobHub.claims());
         jobHub.register(ScriptJob.KIND, ScriptJob::create);
         // A job reads its crew's stock, which ServerJobs knows once it has the job's bodies (it is built below).
@@ -102,6 +105,9 @@ public final class BodyHub implements AutoCloseable {
         this.crews = new ServerCrews(launchId, jobBodies, dimension -> worlds.feed(dimension).world());
         this.crewsFile = server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).resolve(ServerCrews.FILE);
         crews.load(crewsFile);
+        this.keptFile = server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).resolve(ServerKept.FILE);
+        ServerKept.load(jobHub, keptFile);
+        ServerKept.watch(jobHub, keptFile);
         this.jobs = new ServerJobs(launchId, jobHub, jobBodies, worlds, crews,
                 (type, data) -> emitShared(type, "fabric_start", data));
         this.blank = new BodyRuntime(server, this);
@@ -137,7 +143,7 @@ public final class BodyHub implements AutoCloseable {
     }
 
     /** The world saved (Fabric AFTER_SAVE, server thread): the crews' memory is saved beside it. */
-    void saved() { crews.save(crewsFile); }
+    void saved() { crews.save(crewsFile); ServerKept.save(jobHub, keptFile); }
 
     Walks walks() { return walks; }
 
@@ -605,6 +611,7 @@ public final class BodyHub implements AutoCloseable {
         active = null;
         jobs.close();
         crews.save(crewsFile);
+        ServerKept.save(jobHub, keptFile);
         walks.close();
         WorldWatch.clear();
         bodies.all().forEach(BodyRuntime::close);

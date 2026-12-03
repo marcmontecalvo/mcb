@@ -55,7 +55,7 @@ final class ServerJobs {
         void emit(String type, Map<String, Object> data);
     }
 
-    static final Set<String> OPS = Set.of("job_start", "job_join", "job_leave", "job_cancel", "job_stop", "crew_assign");
+    static final Set<String> OPS = Set.of("job_start", "job_join", "job_leave", "job_cancel", "job_stop", "job_release", "crew_assign");
     /** The dimension of a job that names none and has no body to be in. */
     static final String OVERWORLD = "minecraft:overworld";
     private static final Gson GSON = new Gson();
@@ -94,7 +94,7 @@ final class ServerJobs {
         this.crews = crews;
         this.events = events;
         hub.onError((job, where, error) -> LoggerFactory.getLogger("mcb-body").error("Job {} failed in {}", job, where, error));
-        this.index = stamped(Map.of("running", List.of(), "queued", List.of(), "finished", List.of()));
+        this.index = stamped(Map.of("running", List.of(), "queued", List.of(), "finished", List.of(), "kept", keptIndex()));
     }
 
     static boolean handles(String op) { return OPS.contains(op); }
@@ -140,6 +140,7 @@ final class ServerJobs {
                 case "job_leave" -> leave(request);
                 case "job_cancel" -> cancel(request);
                 case "job_stop" -> stop(request);
+                case "job_release" -> release(request);
                 case "crew_assign" -> assign(request);
                 default -> throw new IllegalArgumentException("unknown_job_op: " + op);
             };
@@ -293,6 +294,17 @@ final class ServerJobs {
         return reply;
     }
 
+    /** {@code job_release {job_id}}: the owner lets go of a finished build's cells; they are no one's from now on. */
+    private Map<String, Object> release(Map<String, Object> request) {
+        String id = JobPayload.id(request, "job_id");
+        int cells = hub.kept().stream().filter(k -> k.id().equals(id)).mapToInt(k -> k.cells().size()).findFirst().orElse(-1);
+        if (!hub.release(id)) throw new IllegalStateException("no_kept_job: " + id);
+        var reply = new LinkedHashMap<String, Object>();
+        reply.put("job_id", id);
+        reply.put("cells", cells);
+        return reply;
+    }
+
     private Map<String, Object> stop(Map<String, Object> request) {
         String bodyId = JobPayload.id(request, "body");
         return end(bodyId, request.get("why") instanceof String w && !w.isBlank() ? w : "stop");
@@ -350,8 +362,22 @@ final class ServerJobs {
         queued.forEach(entry -> known.add((String) entry.get("id")));
         published.keySet().retainAll(known);
         owners.keySet().retainAll(Set.copyOf(running));
-        index = stamped(Map.of("running", running, "queued", queued, "finished", finished));
+        index = stamped(Map.of("running", running, "queued", queued, "finished", finished, "kept", keptIndex()));
         crews.publishDue(tick);
+    }
+
+    /** The finished builds whose cells stay owned: {@code [{id, kind, dimension, cells}]}, cells being the count. */
+    private List<Map<String, Object>> keptIndex() {
+        var out = new java.util.ArrayList<Map<String, Object>>();
+        for (var k : hub.kept()) {
+            var one = new LinkedHashMap<String, Object>();
+            one.put("id", k.id());
+            one.put("kind", k.kind());
+            one.put("dimension", k.dimension());
+            one.put("cells", k.cells().size());
+            out.add(one);
+        }
+        return out;
     }
 
     private void publish(String id) {
@@ -370,7 +396,7 @@ final class ServerJobs {
     /** The job's latest snapshot as JSON, or null; any thread. */
     String snapshotJson(String id) { return published.get(id); }
 
-    /** {@code {"running": [ids], "queued": [{id, kind, bodies, position}], "finished": [ids]}}; any thread. */
+    /** {@code {"running": [ids], "queued": [{id, kind, bodies, position}], "finished": [ids], "kept": [{id, kind, dimension, cells}]}}; any thread. */
     String indexJson() { return index; }
 
     /** The server stops: every job is cancelled, which closes its watches. */

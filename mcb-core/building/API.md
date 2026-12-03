@@ -95,7 +95,7 @@ re-plans once with `others` off to attribute it; see nav API). The build does no
 job does not end while only waits remain. `Waits` (on `Crew`) keeps each wait with the owning jobs, their
 `Job.cellsVersion` stamps and the cells; `JobHub.ownersOf(dimension, cells)` gives the owners. A wait is lifted when the
 owner ended or its stamp moved (a build's stamp is its board version). No timer, count or limit. `BuildJob.cellsVersion()`
-= board version. The snapshot's `held` is true while nobody worked this tick and a wait is held: the job waits on
+= board version. A finished build's cells stay owned: `BuildJob.keeps()` (template cells built and left empty, not scaffolds or guarded cells) is recorded by `JobHub` as a kept entry when the job ends DONE (`job_kept`), saved in `mcb-kept.json`, and held against every walk until the owner's `job_release`. Its `cellsStamp` is constant while kept and `ENDED` after release, so a wait on it holds quietly and lifts on release; a template over a kept entry is refused `kept_cells: <id>`; walks use its doors. The snapshot's `held` is true while nobody worked this tick and a wait is held: the job waits on
 another job rather than being stuck (the companion shows it as the quiet stage `waiting` and says it in chat once).
 
 ## Snapshot (`hub.snapshot(id).get("state")`), JSON-shaped

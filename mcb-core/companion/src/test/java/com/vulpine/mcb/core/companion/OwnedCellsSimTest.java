@@ -212,4 +212,53 @@ class OwnedCellsSimTest {
         assertEquals("DONE", scene.status(), scene::toString);
         assertEquals(Set.of(), scene.edits);
     }
+
+    /** The build ends DONE: its cells stay its own, so the hub keeps them and the job itself is gone. */
+    private void buildFinishes(OwningJob job) {
+        job.finish();
+        scene.sim.step();
+        scene.sim.step();
+        assertEquals(1, scene.sim.hub().kept().size(), "kept: " + scene.sim.hub().kept());
+    }
+
+    @Test
+    void aGotoGoesRoundAFinishedBuild() {
+        controlGotoCuts();
+        wall();
+        OwningJob house = new OwningJob(WALL);
+        scene.sim.start(house, List.of());
+        buildFinishes(house);
+        scene.world.listen((c, was, now) -> scene.edits.add(c));
+        scene.go(Map.of("pos", List.of(30, 64, -5)));
+        for (int i = 0; i < 500 && scene.status().equals("RUNNING"); i++) scene.ticks(1);
+        assertEquals("DONE", scene.status(), scene::toString);
+        assertEquals(Set.of(), scene.edits, "a finished build is gone round like a running one");
+    }
+
+    @Test
+    void aGotoCutsThroughAFinishedBuildOnceItIsReleased() {
+        wall();
+        OwningJob house = new OwningJob(WALL);
+        scene.sim.start(house, List.of());
+        buildFinishes(house);
+        assertTrue(scene.sim.hub().release(OwningJob.ID));
+        scene.world.listen((c, was, now) -> scene.edits.add(c));
+        scene.go(Map.of("pos", List.of(30, 64, -5)));
+        for (int i = 0; i < 500 && scene.status().equals("RUNNING"); i++) scene.ticks(1);
+        assertEquals("DONE", scene.status(), scene::toString);
+        assertFalse(editsIn(WALL).isEmpty(), "released: through the wall is the shortest way again: " + scene);
+    }
+
+    @Test
+    void aFollowerGoesRoundAFinishedBuild() {
+        controlFollowerCuts();
+        wall();
+        OwningJob house = new OwningJob(WALL);
+        scene.sim.start(house, List.of());
+        buildFinishes(house);
+        scene.steve.at(scene.sim.tick() + 1).moveTo(cell(30, 64, -5));
+        scene.follow(3).ticks(400);
+        near();
+        assertEquals(Set.of(), scene.edits, "there is a way round");
+    }
 }

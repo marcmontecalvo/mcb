@@ -429,6 +429,10 @@ most recently finished jobs.
 `{job_id, why?}` (default `requested`). `_done`: `{job_id}`. Failure: `no_running_job`. A queued job is dropped and
 ends CANCELLED.
 
+### `job_release`
+`{job_id}`. `_done`: `{job_id}`. Failure: `no_kept_job`. A build that ended DONE keeps its cells owned (see "Job events");
+this op is the owner's way to let them go. Walks then treat the cells as free again, and a job waiting on them goes on.
+
 ### `job_stop`
 `{body, why?}` (default `stop`). Ends whatever the body does, in one tick: its job (the job ends for its other bodies
 too), its queued jobs, its walk and its running action. `_done`: `{body, stopped?, cancelled:[ids]}`, where `stopped` is
@@ -439,12 +443,15 @@ A lab job's bodies are never stopped by it.
 
 ### Job events
 `job_started`, `job_joined`, `job_left`, `job_body_gone`, `job_cancelled`, `job_ended` `{status}`,
-`job_error` `{where, error}`, and any event a kind emits. Each carries `job_id` and `job_tick`, and goes
+`job_error` `{where, error}`, `job_kept` `{cells}` (a job that ended DONE keeps `Job.keeps()` owned: a finished build keeps its
+walls, roof, floor and doors, not its inside; no walk breaks or places in them, and walks use the doors; saved in
+`mcb-kept.json` in the world root and reloaded at start), `job_released`, and any event a kind emits. Each carries `job_id` and `job_tick`, and goes
 into the bridge event log. A job that throws ends FAILED and emits `job_error`; its watches close, its claims
 are released, and the other jobs keep running (`JobHub` isolates each job).
 
 ### `GET /jobs` and `GET /jobs?id=<job id>`
-Without `id`: `{schema_version, launch_id, running:[id], queued:[{id, kind, bodies, position}], finished:[id]}`.
+Without `id`: `{schema_version, launch_id, running:[id], queued:[{id, kind, bodies, position}], finished:[id], kept:[{id, kind, dimension, cells}]}`
+(`cells` is a count).
 With `id`: `{schema_version, launch_id, id, kind, status, bodies, state}`, where `state` is the kind's snapshot. A missing id gets 404
 `{error:"unknown_job"}`. The 64 most recently finished jobs keep their snapshot
 (`JobHub.KEEP_FINISHED`). Snapshots are published

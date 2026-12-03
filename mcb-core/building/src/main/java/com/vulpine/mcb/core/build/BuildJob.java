@@ -18,6 +18,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 
 /**
  * Building one template as one shared job (arch.md "build"). The job owns the board (the single live
@@ -109,6 +111,9 @@ public final class BuildJob implements Job {
         if (first != Phase.SITE && first != Phase.STRUCTURE && first != Phase.DETAILS) {
             throw new IllegalArgumentException("invalid starting phase: " + first);
         }
+        // site preparation would clear a finished build that stays owned: a template over one is never started
+        Map<String, Set<Cell>> kept = ctx.hub().keptOwnersOf(ctx.dimension(), template.cells().keySet());
+        if (!kept.isEmpty()) throw new IllegalArgumentException("kept_cells: " + kept.keySet().iterator().next());
         return new BuildJob(id, template, options, ctx, first);
     }
 
@@ -142,6 +147,21 @@ public final class BuildJob implements Job {
     @Override
     public boolean owns(Cell c) {
         return crew.board.index(c) >= 0 || crew.guarded().contains(c) || crew.board.scaffolds().containsKey(c);
+    }
+
+    /**
+     * What stays this job's once it is DONE: the cells the template builds or leaves empty, but not its scaffolds
+     * (gone by then) and not the cells it protects (chests, a crafting table, a request's own {@code protected_cells}).
+     */
+    @Override
+    public Set<Cell> keeps() {
+        Set<Cell> guarded = crew.guarded();
+        Set<Cell> kept = new TreeSet<>();
+        for (int i = 0; i < crew.board.size(); i++) {
+            Cell c = crew.board.cell(i);
+            if (!guarded.contains(c) && !crew.board.scaffolds().containsKey(c)) kept.add(c);
+        }
+        return kept;
     }
 
     /** What the job still needs for its remaining cells (a walk must not spend it). */

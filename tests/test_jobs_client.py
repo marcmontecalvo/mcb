@@ -154,6 +154,24 @@ def test_stop_names_a_body_and_tells_what_ended(server):
     assert first["body"] == "a" and first["why"] == "stop" and "why" not in second
 
 
+def test_release_names_the_kept_job_and_tells_its_cells(server):
+    server.replies["job_release"] = lambda p: [
+        ("job_release_done", {"job_id": p["job_id"], "cells": 40})
+    ]
+    done = jobs_client.release_job(server.bridge, "house")
+    assert done["job_id"] == "house" and done["cells"] == 40
+    assert op_posts(server, "job_release")[0]["job_id"] == "house"
+
+
+def test_releasing_a_job_that_keeps_nothing_raises(server):
+    server.replies["job_release"] = lambda p: [
+        ("job_release_failed", {"reason": "no_kept_job"})
+    ]
+    with pytest.raises(JobError) as raised:
+        jobs_client.release_job(server.bridge, "nope")
+    assert raised.value.reason == "no_kept_job"
+
+
 def test_a_rejection_for_the_request_raises(server):
     server.replies["job_cancel"] = lambda p: [("rejected", {"reason": "bad_schema"})]
     with pytest.raises(JobError) as raised:

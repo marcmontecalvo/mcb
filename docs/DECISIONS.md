@@ -1007,7 +1007,7 @@ is fine. This is about cells that are not the walker's job's:
   work it can reach. With nothing left it can do, it says what it is waiting on (which job, which cells) and idles. It
   tries again when that job ends or its cells change (a door goes in, a wall section is placed or removed): tied to what
   changed, not to a timer or a failure count.
-- **Finished builds stay protected.** A finished build's cells stay owned after its job ends, so no walk (build, gather,
+- **Finished builds stay protected.** Built Dec 3 (`JobHub` kept entries, `job_release`, `mcb-kept.json`; live check owed). A finished build's cells stay owned after its job ends, so no walk (build, gather,
   goto, follow) breaks its walls, roof, floor or glass. Walks go through its doors. A finished build without a door is
   walked around, never cut through.
 
