@@ -1007,9 +1007,9 @@ is fine. This is about cells that are not the walker's job's:
   work it can reach. With nothing left it can do, it says what it is waiting on (which job, which cells) and idles. It
   tries again when that job ends or its cells change (a door goes in, a wall section is placed or removed): tied to what
   changed, not to a timer or a failure count.
-- **Finished builds stay protected.** A finished build's cells stay owned after its job ends, so no walk (build, gather,
+- **Finished builds stay protected.** Built Dec 3 (`JobHub` kept entries, `job_release`, `mcb-kept.json`; live check passed, `scripts/check-build-kept.py`). A finished build's cells stay owned after its job ends, so no walk (build, gather,
   goto, follow) breaks its walls, roof, floor or glass. Walks go through its doors. A finished build without a door is
   walked around, never cut through.
 
 Replaces the earlier behaviour in [migration/handoff_companion.md](migration/handoff_companion.md) ("does not wait for the
-other job to end"). First bullet built Dec 3 (builds only): the nav layer re-plans a failed walk once with `others` off and fails `others_cells` when that succeeds; a build waits on the owner (`job_waiting`, snapshot `waits`) and retries when it ends or its cells change. Gather, goto and follow keep their old give-up. Second bullet not built yet: [migration/HANDOFF_2026-12-02.md](migration/HANDOFF_2026-12-02.md) section 4.
+other job to end"). First bullet built Dec 3 (builds only): the nav layer re-plans a failed walk once with `others` off and fails `others_cells` when that succeeds (also when the walk has no stand at all under its own rules but has some with their cells allowed); a build waits on the owner (`job_waiting`, snapshot `waits`) and retries when it ends or its cells change. Gather, goto and follow keep their old give-up. Second bullet built Dec 3 too. Both checked live together Dec 3 (`scripts/check-build-kept.py`, 14/14).

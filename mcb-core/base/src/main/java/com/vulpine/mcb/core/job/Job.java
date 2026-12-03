@@ -3,6 +3,7 @@ package com.vulpine.mcb.core.job;
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Work several bodies (and humans) do together, driven by {@link JobHub#tick}. Membership
@@ -41,4 +42,11 @@ public interface Job {
      * job whose cells never change.
      */
     default long cellsVersion() { return 0; }
+
+    /**
+     * The cells that stay this job's after it ends {@link JobStatus#DONE}: the hub keeps them owned (no walk breaks or
+     * places in them) until the owner releases them ({@link JobHub#release}). A finished build's walls, roof, floor and
+     * glass; empty for a job that leaves nothing behind.
+     */
+    default Set<Cell> keeps() { return Set.of(); }
 }

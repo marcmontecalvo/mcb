@@ -118,6 +118,13 @@ def cancel_job(
     return _call(bridge, "job_cancel", timeout, job_id=job_id, **fields)[0]
 
 
+def release_job(bridge: Bridge, job_id: str, *, timeout: float = OP_TIMEOUT_S) -> dict:
+    """Let go of a finished build's kept cells (the owner's removal of the protection
+    the finished build left); the reply has ``job_id`` and ``cells``. A job that
+    keeps nothing raises ``JobError`` with reason ``no_kept_job``."""
+    return _call(bridge, "job_release", timeout, job_id=job_id)[0]
+
+
 def stop_job(
     bridge: Bridge,
     body: str,
@@ -142,8 +149,9 @@ def job_snapshot(bridge: Bridge, job_id: str) -> dict:
 
 
 def job_index(bridge: Bridge) -> dict:
-    """``{"running": [ids], "queued": [...], "finished": [ids]}``; a queued entry is
-    ``{id, kind, bodies, position}``."""
+    """``{"running": [ids], "queued": [...], "finished": [ids], "kept": [...]}``; a
+    queued entry is ``{id, kind, bodies, position}``, a kept one ``{id, kind,
+    dimension, cells}`` (cells is the count)."""
     return bridge.http("/jobs")
 
 

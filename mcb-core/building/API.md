@@ -90,12 +90,13 @@ and by what they stand or hang on.
 
 ## Waiting on another job
 A fetch, stand or site walk whose only way crosses another running job's cells fails `others_cells` (the navigator
-re-plans once with `others` off to attribute it; see nav API). The build does not count it toward `blocked` /
+re-plans once with `others` off to attribute it, also when the goal has no stand at all until their cells may be cut;
+see nav API). The build does not count it toward `blocked` /
 `site_blocked`: the chest (or the task/stand pair) is held with no expiry, the body does other reachable work, and the
 job does not end while only waits remain. `Waits` (on `Crew`) keeps each wait with the owning jobs, their
 `Job.cellsVersion` stamps and the cells; `JobHub.ownersOf(dimension, cells)` gives the owners. A wait is lifted when the
 owner ended or its stamp moved (a build's stamp is its board version). No timer, count or limit. `BuildJob.cellsVersion()`
-= board version. The snapshot's `held` is true while nobody worked this tick and a wait is held: the job waits on
+= board version. A finished build's cells stay owned: `BuildJob.keeps()` (template cells built and left empty, not scaffolds or guarded cells) is recorded by `JobHub` as a kept entry when the job ends DONE with stop `done` (`job_kept`; a job stopped at an `until` milestone is one phase and keeps nothing; the lab driver `run-build-java.py` releases its builds when its run ends), saved in `mcb-kept.json`, and held against every walk until the owner's `job_release`. Its `cellsStamp` is constant while kept and `ENDED` after release, so a wait on it holds quietly and lifts on release; a template over a kept entry is refused `kept_cells: <id>`; walks use its doors. The snapshot's `held` is true while nobody worked this tick and a wait is held: the job waits on
 another job rather than being stuck (the companion shows it as the quiet stage `waiting` and says it in chat once).
 
 ## Snapshot (`hub.snapshot(id).get("state")`), JSON-shaped

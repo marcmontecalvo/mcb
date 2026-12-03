@@ -44,15 +44,31 @@ public final class JobHub {
         void broke(String jobId, String where, RuntimeException error);
     }
 
+    /**
+     * What a job that ended DONE leaves owned: its {@link Job#keeps} cells in {@code dimension}, until released.
+     * {@code stamp} is what {@link #cellsStamp} reads while it is kept: never negative, constant.
+     */
+    public record Kept(String id, String kind, String dimension, Set<Cell> cells, long tick, long stamp) {
+        public Kept {
+            Objects.requireNonNull(id, "id");
+            Objects.requireNonNull(kind, "kind");
+            Objects.requireNonNull(dimension, "dimension");
+            cells = Collections.unmodifiableSet(new TreeSet<>(cells));
+            if (stamp < 0) throw new IllegalArgumentException("stamp: " + stamp);
+        }
+    }
+
     private final Map<String, JobFactory> kinds = new TreeMap<>();
     private final Map<String, Entry> running = new LinkedHashMap<>();
     private final Map<String, String> jobOfBody = new HashMap<>();
     private final Map<String, Map<String, Object>> snapshots = new HashMap<>();
     private final Set<String> finished = new LinkedHashSet<>();
+    private final Map<String, Kept> kept = new LinkedHashMap<>();
     private final JobLog log = new JobLog(KEEP_EVENTS);
     private final ClaimTable claims = new ClaimTable();
     private final int keepFinished;
     private ErrorListener onError = (jobId, where, error) -> { };
+    private Runnable onKeptChange = () -> { };
     private long tick;
 
     public JobHub() {
@@ -67,6 +83,12 @@ public final class JobHub {
     /** Who hears of a broken job (a log); one listener. */
     public JobHub onError(ErrorListener listener) {
         onError = Objects.requireNonNull(listener, "listener");
+        return this;
+    }
+
+    /** Told whenever a kept entry is added or released (so the kept file can be written); one listener. */
+    public JobHub onKeptChange(Runnable listener) {
+        onKeptChange = Objects.requireNonNull(listener, "listener");
         return this;
     }
 
@@ -216,6 +238,10 @@ public final class JobHub {
             run(entry, "owns", () -> owns[0] = entry.job.owns(cell));
             owned |= owns[0];
         }
+        for (Kept k : kept.values()) {
+            if (k.id().equals(jobId) || !k.dimension().equals(dimension)) continue;
+            owned |= k.cells().contains(cell);
+        }
         return owned;
     }
 
@@ -234,7 +260,91 @@ public final class JobHub {
             });
             if (!owned.isEmpty()) owners.put(entry.job.id(), owned);
         }
+        for (Kept k : kept.values()) {
+            if (k.id().equals(jobId) || !k.dimension().equals(dimension)) continue;
+            Set<Cell> owned = new TreeSet<>();
+            for (Cell cell : cells) if (k.cells().contains(cell)) owned.add(cell);
+            if (!owned.isEmpty()) owners.put(k.id(), owned);
+        }
         return owners;
+    }
+
+    /**
+     * As {@link #ownersOf} with no asker, but only the finished jobs' kept cells: a job that must never overlap them (a
+     * build, whose site preparation would clear them) asks this, since it may wait on a running job but not on a house.
+     */
+    public Map<String, Set<Cell>> keptOwnersOf(String dimension, Collection<Cell> cells) {
+        Map<String, Set<Cell>> owners = new LinkedHashMap<>();
+        for (Kept k : kept.values()) {
+            if (!k.dimension().equals(dimension)) continue;
+            Set<Cell> owned = new TreeSet<>();
+            for (Cell cell : cells) if (k.cells().contains(cell)) owned.add(cell);
+            if (!owned.isEmpty()) owners.put(k.id(), owned);
+        }
+        return owners;
+    }
+
+    /** The finished jobs whose cells stay owned, oldest first. */
+    public List<Kept> kept() {
+        return List.copyOf(kept.values());
+    }
+
+    /** The owner lets go of a finished job's cells; false when nothing of that id is kept. */
+    public boolean release(String jobId) {
+        Kept k = kept.remove(jobId);
+        if (k == null) return false;
+        emit(jobId, "job_released", Map.of("cells", k.cells().size()));
+        onKeptChange.run();
+        return true;
+    }
+
+    /** The kept entries as plain data, for a file: what {@link #loadKept} reads back. */
+    public Map<String, Object> saveKept() {
+        List<Map<String, Object>> entries = new ArrayList<>();
+        for (Kept k : kept.values()) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("id", k.id());
+            m.put("kind", k.kind());
+            m.put("dimension", k.dimension());
+            m.put("tick", k.tick());
+            List<List<Integer>> cells = new ArrayList<>();
+            for (Cell c : k.cells()) cells.add(List.of(c.x(), c.y(), c.z()));
+            m.put("cells", cells);
+            entries.add(m);
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("version", 1);
+        out.put("kept", entries);
+        return out;
+    }
+
+    /**
+     * Restores what {@link #saveKept} wrote (numbers may be doubles, as a JSON reader gives them). An entry it cannot read
+     * is skipped; one of an id already kept replaces it. Says nothing and tells no listener: this is startup.
+     */
+    public void loadKept(Map<String, ?> saved) {
+        if (!(saved.get("kept") instanceof List<?> entries)) return;
+        for (Object o : entries) {
+            Kept k = readKept(o);
+            if (k != null) kept.put(k.id(), k);
+        }
+    }
+
+    private static Kept readKept(Object o) {
+        if (!(o instanceof Map<?, ?> m) || !(m.get("id") instanceof String id) || !(m.get("dimension") instanceof String dim)
+                || !(m.get("cells") instanceof List<?> raw)) return null;
+        Set<Cell> cells = new TreeSet<>();
+        for (Object r : raw) {
+            if (!(r instanceof List<?> xyz) || xyz.size() != 3
+                    || !(xyz.get(0) instanceof Number x) || !(xyz.get(1) instanceof Number y) || !(xyz.get(2) instanceof Number z)) {
+                return null;
+            }
+            cells.add(new Cell(x.intValue(), y.intValue(), z.intValue()));
+        }
+        if (cells.isEmpty()) return null;
+        String kind = m.get("kind") instanceof String s ? s : "unknown";
+        long tick = m.get("tick") instanceof Number n ? n.longValue() : 0;
+        return new Kept(id, kind, dim, cells, tick, 0);
     }
 
     /** What {@link #cellsStamp} reads for a job that is not running (ended, or never started): it differs from any running job's. */
@@ -242,11 +352,15 @@ public final class JobHub {
 
     /**
      * Moves whenever the cells of the running job {@code jobId} (or their blocks) change, so a job waiting on it
-     * compares it with the one it saw ({@link Job#cellsVersion}); {@link #ENDED} once the job is no longer running.
+     * compares it with the one it saw ({@link Job#cellsVersion}). A job that ended DONE and is kept reads the last version
+     * it had, constant while kept; {@link #ENDED} once the job is no longer running and not kept (or released).
      */
     public long cellsStamp(String jobId) {
         Entry entry = running.get(jobId);
-        if (entry == null) return ENDED;
+        if (entry == null) {
+            Kept k = kept.get(jobId);
+            return k == null ? ENDED : k.stamp();
+        }
         long[] stamp = {ENDED};
         run(entry, "cellsVersion", () -> stamp[0] = entry.job.cellsVersion());
         return stamp[0];
@@ -283,7 +397,7 @@ public final class JobHub {
     }
 
     private void requireNew(String jobId) {
-        if (snapshots.containsKey(jobId)) throw new IllegalStateException("job_exists: " + jobId);
+        if (snapshots.containsKey(jobId) || kept.containsKey(jobId)) throw new IllegalStateException("job_exists: " + jobId);
     }
 
     private void requireFree(Collection<? extends Body> bodies) {
@@ -375,10 +489,27 @@ public final class JobHub {
     private void end(Entry entry, JobStatus status) {
         String jobId = entry.job.id();
         running.remove(jobId);
+        if (status == JobStatus.DONE) keep(entry);
         entry.close();
         entry.bodies.keySet().forEach(this::free);
         entry.bodies.clear();
         finish(jobId, status);
+    }
+
+    /** A job that ended DONE leaves its {@link Job#keeps} cells owned. */
+    private void keep(Entry entry) {
+        Set<Cell> cells = new TreeSet<>();
+        long[] version = {0};
+        boolean ok = run(entry, "keeps", () -> {
+            cells.addAll(entry.job.keeps());
+            version[0] = entry.job.cellsVersion();
+        });
+        if (!ok || cells.isEmpty()) return;
+        Job job = entry.job;
+        Kept k = new Kept(job.id(), job.kind(), entry.dimension, cells, tick, Math.max(0, version[0]));
+        kept.put(k.id(), k);
+        emit(k.id(), "job_kept", Map.of("cells", k.cells().size()));
+        onKeptChange.run();
     }
 
     private void finish(String jobId, JobStatus status) {

@@ -77,6 +77,8 @@ public final class ServerJobsTest {
         @Override public void cancel(String why) { status = JobStatus.CANCELLED; }
         @Override public JobStatus status() { return status; }
         @Override public Map<String, Object> snapshot() { return Map.of("ticks", ticks); }
+        @Override public java.util.Set<Cell> keeps() { return keeps; }
+        java.util.Set<Cell> keeps = java.util.Set.of();
     }
 
     private static JobHub hub() {
@@ -235,6 +237,7 @@ public final class ServerJobsTest {
         dimensions();
         buildKind();
         ownerKept();
+        keptCells();
 
         // Retention is the hub's: what it forgets is not served.
         var s2 = server(hub());
@@ -302,6 +305,12 @@ public final class ServerJobsTest {
         check(closed == before + 1, "build watch closed on completion");
 
         refusals(s, template);
+        check(GSON.fromJson(s.indexJson(), JsonObject.class).getAsJsonArray("kept").size() == 1, "the finished house stays kept: " + s.indexJson());
+        op(s, "job_start", "job_id", "again", "kind", "build", "bodies", List.of("b"), "template", template, "origin", List.of(5, 65, 5));
+        failed("job_start", "kept_cells");
+        check(reply().get("detail").equals("house"), "a template over a kept house is refused, naming it: " + reply());
+        op(s, "job_release", "job_id", "house");
+        ok("job_release_done");
         overTheWire(s);
     }
 
@@ -488,6 +497,38 @@ public final class ServerJobsTest {
         s.stop("a", "player_stop");
         check(index(s, "running").equals(List.of("p2")) && queuedCount(s) == 0, "only that body's work: " + index(s, "running"));
         check(STOPPED.equals(List.of("a player_stop")), "and its walk: " + STOPPED);
+    }
+
+    /** A finished build's cells stay kept: the index lists them, job_release lets them go, and only that does. */
+    private static void keptCells() {
+        var hub = hub();
+        hub.register("house", (r, c) -> {
+            var job = new Plain(r.id());
+            job.keeps = java.util.Set.of(new Cell(1, 1, 1), new Cell(2, 1, 1));
+            job.status = JobStatus.DONE;
+            return job;
+        });
+        var s = server(hub);
+        check(GSON.fromJson(s.indexJson(), JsonObject.class).getAsJsonArray("kept").isEmpty(), "nothing kept at first");
+        check(ServerJobs.handles("job_release"), "job_release is a job op");
+        op(s, "job_start", "job_id", "h1", "kind", "house", "bodies", List.of("a"));
+        ok("job_start_done");
+        var kept = GSON.fromJson(s.indexJson(), JsonObject.class).getAsJsonArray("kept");
+        check(kept.size() == 1, "the finished build is kept: " + s.indexJson());
+        var one = kept.get(0).getAsJsonObject();
+        check(one.get("id").getAsString().equals("h1") && one.get("kind").getAsString().equals("plain")
+            && one.get("dimension").getAsString().equals("minecraft:overworld") && one.get("cells").getAsInt() == 2,
+            "id, kind, dimension, cell count: " + one);
+        op(s, "job_start", "job_id", "h1", "kind", "house", "bodies", List.of("b")); failed("job_start", "job_exists");
+        op(s, "job_release", "job_id", "zz"); failed("job_release", "no_kept_job");
+        check(reply().get("job_id").equals("zz"), "the failure names the job");
+        op(s, "job_release", "job_id", "h1");
+        ok("job_release_done");
+        check(reply().get("job_id").equals("h1") && reply().get("cells").equals(2), "released: " + reply());
+        check(EVENT_TYPES.contains("job_released"), "the hub's event is forwarded: " + EVENT_TYPES);
+        check(GSON.fromJson(s.indexJson(), JsonObject.class).getAsJsonArray("kept").isEmpty(), "gone from the index");
+        op(s, "job_release", "job_id", "h1"); failed("job_release", "no_kept_job");
+        op(s, "job_release"); failed("job_release", "bad_request");
     }
 
     /** A start that is refused leaves the crew of the job that runs under that id as it was. */

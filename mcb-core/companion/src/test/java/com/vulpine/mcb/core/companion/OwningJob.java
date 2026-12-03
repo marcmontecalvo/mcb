@@ -6,6 +6,8 @@ import com.vulpine.mcb.core.job.JobStatus;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 
 /** Another job, such as a build, that only owns some cells until it is cancelled. */
 final class OwningJob implements Job {
@@ -24,5 +26,16 @@ final class OwningJob implements Job {
     @Override public void join(Body body) { }
     @Override public void leave(String bodyId) { }
     @Override public void cancel(String why) { status = JobStatus.CANCELLED; }
+    /** The job ends DONE (the hub sees it on its next tick); what it owned then stays its own. */
+    void finish() { status = JobStatus.DONE; }
+
+    @Override public Set<Cell> keeps() {
+        Set<Cell> all = new TreeSet<>();
+        for (int x = cells.min().x(); x <= cells.max().x(); x++)
+            for (int y = cells.min().y(); y <= cells.max().y(); y++)
+                for (int z = cells.min().z(); z <= cells.max().z(); z++) all.add(new Cell(x, y, z));
+        return all;
+    }
+
     @Override public boolean owns(Cell cell) { return cells.contains(cell); }
 }
