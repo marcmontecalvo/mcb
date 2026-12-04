@@ -59,6 +59,9 @@ final class Walk {
      */
     String trouble = "";
 
+    /** Doors, gates and hatches a refused order pointed at that the body was left to open: a second refusal there is not. */
+    final java.util.Set<com.vulpine.mcb.core.world.Cell> opening = new java.util.HashSet<>();
+
     // Plan in progress.
     RoutePlanner planner;
     PlanRequests.Built built;

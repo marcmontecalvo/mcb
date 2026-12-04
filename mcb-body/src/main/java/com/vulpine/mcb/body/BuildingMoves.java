@@ -19,10 +19,11 @@ import java.util.UUID;
 /**
  * Companion moves (edits "doors" / "vines" of a plan request): how the planner and the motor see
  * wooden doors, fence gates and vines, and the body opening doors on its way.
- * - A wooden door or fence gate reads as passable (no collision): the body opens it when it comes
- *   within reach, the way a player walks through (iron doors need redstone and stay walls).
+ * - A wooden door, fence gate or trapdoor reads as passable: the body opens it when it comes
+ *   within reach, the way a player walks through (iron doors and trapdoors need redstone and stay walls).
  * - Without vines, a vine cell reads as plain air: it is never climbed (ladders and scaffolding are).
- * Trapdoors are left as they are: open ones are already passable, closed ones are floor.
+ * A closed trapdoor at the top of its cell reads as the open slab (see HandOpened); one at the bottom is floor and
+ * is walked over shut.
  * A door the body opened is closed behind it, as a player keeps mobs out (closeBehind).
  */
 final class BuildingMoves {
@@ -37,18 +38,13 @@ final class BuildingMoves {
     private static final Map<UUID, Map<BlockPos, Boolean>> OPENED = new HashMap<>();
 
     static boolean opensByHand(String block) {
-        return block != null && !block.equals("minecraft:iron_door")
-                && (block.endsWith("_door") || block.endsWith("_fence_gate"));
+        return HandOpened.opensByHand(block);
     }
 
     static Map<String, Object> view(Map<String, Object> cell, boolean doors, boolean vines) {
         if (cell == null) return null;
         Object block = cell.get("block");
-        if (doors && block instanceof String b && opensByHand(b) && !List.of().equals(cell.get("collision_boxes"))) {
-            var open = new HashMap<>(cell);
-            open.put("collision_boxes", List.of());
-            return open;
-        }
+        if (doors && block instanceof String b && opensByHand(b)) return HandOpened.opened(cell);
         if (!vines && VINES.contains(block)) {
             var air = new HashMap<>(cell);
             air.put("block", "minecraft:air");
@@ -73,9 +69,10 @@ final class BuildingMoves {
             BlockPos pos = feet.offset(dx, dy, dz);
             BlockState state = level.getBlockState(pos);
             String id = BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString();
-            if (!opensByHand(id) || !state.hasProperty(BlockStateProperties.OPEN) || state.getValue(BlockStateProperties.OPEN))
+            if (!state.hasProperty(BlockStateProperties.OPEN)
+                    || !wantsOpening(id, state.getValue(BlockStateProperties.OPEN), keepShut.contains(pos)))
                 continue;
-            if (keepShut.contains(pos) || (state.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF)
+            if ((state.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF)
                     && keepShut.contains(state.getValue(BlockStateProperties.DOUBLE_BLOCK_HALF)
                         == net.minecraft.world.level.block.state.properties.DoubleBlockHalf.LOWER ? pos.above() : pos.below())))
                 continue;
@@ -83,6 +80,11 @@ final class BuildingMoves {
             state.useWithoutItem(level, player, new BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos, false));
             OPENED.computeIfAbsent(player.getUUID(), k -> new HashMap<>()).put(pos.immutable(), false);
         }
+    }
+
+    /** A body opens a closed hand-opened cell the walk's owner does not keep shut. */
+    static boolean wantsOpening(String id, boolean open, boolean keptShut) {
+        return HandOpened.wantsOpening(id, open, keptShut);
     }
 
     /** Close each door this body opened once it has walked through and out of the doorway. */

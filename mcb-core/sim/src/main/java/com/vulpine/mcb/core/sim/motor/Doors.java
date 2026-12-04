@@ -73,7 +73,8 @@ final class Doors {
 
     private boolean kept(Cell c, Set<Cell> keepShut) {
         String half = BlockState.property(world.state(c), "half");
-        return keepShut.contains(c) || (half != null && keepShut.contains(c.offset(0, half.equals("lower") ? 1 : -1, 0)));
+        boolean door = "lower".equals(half) || "upper".equals(half); // a trapdoor's half is top or bottom: one cell
+        return keepShut.contains(c) || (door && keepShut.contains(c.offset(0, half.equals("lower") ? 1 : -1, 0)));
     }
 
     private static double distance(PlayerPhysics p, Cell c) {
