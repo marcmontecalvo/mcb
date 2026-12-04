@@ -13,6 +13,22 @@
 - **Worktrees:** Do A/B work under `D:/mcb-wt/<name>`. Never `git stash` in `D:\mcb` (other sessions keep uncommitted work there). Tests write launch records to tmp (`tests/conftest.py`), not `results/launches`.
 - **Killing processes:** by pid you started, never by name. `taskkill /IM java.exe` on Nov 30 took down the lab and arena servers and other agents' builds.
 - **Doc precedence:** `docs/NAVIGATION_DIRECTION_2026-10-28.md` overrides older docs where they conflict. Update `docs/ROADMAP.md`, `docs/IMPLEMENTED.md`, and `docs/DECISIONS.md` / `docs/DECISION_MATRIX.md` when finishing items. Do not edit `Minecraft_AI_Technical_Handoff.md`.
+- **Servers:** start play/arena servers and the dashboard detached (`Start-Process`); a server started from an agent shell dies with the session.
+- **Merge, don't linger:** the repo is public on purpose. Land finished work green on `main` and push; leave nothing parked in worktrees or branches.
+
+## Standing Rules (Marc)
+
+- **Root cause, not safeguards:** fix the planner/body fault. No failure limits, bans or retry caps that strand the planner. Gravel is not a hazard.
+- **Fail fast with a reason:** end after the 2nd identical failure and report the cause; never retry or wait forever. Loud caps are fine.
+- **No blind live reruns:** diagnose from logs and change something before re-running.
+- **Realistic play:** the bots play like a player (animals, eating, chests; the operator may `/give` shulkers; spawn near resources). No artificial difficulty. For behavior questions, answer "what would a player do?" instead of asking.
+- **Java target:** bot logic moves to Java when touched; delete the Python copy, no fallbacks. Abilities are always on (never toggled per task or per test).
+
+## Subagents
+
+- Brief them with exact paths, the one question, and the output shape and size. Don't ask them to "read the docs" or explore broadly.
+- Cheapest model that fits: Haiku for search and summaries, Sonnet for builds and test fixes, Opus only for design and final review. Use the lean `mcb-worker` agent (`.claude/agents/`) by default.
+- Every brief that may touch processes says: kill only pids you started. Start multi-hour live runs yourself; delegate only the analysis.
 
 ## On-Demand Docs (Read Before Deep Work)
 
@@ -24,3 +40,7 @@
 | **Lab operations, UI & data retention** | [docs/LAB_OPERATIONS.md](docs/LAB_OPERATIONS.md), [docs/LAB_UI.md](docs/LAB_UI.md), [docs/DATA_RETENTION.md](docs/DATA_RETENTION.md) |
 | **Java migration specs** (binding `ARCHITECTURE.md`, port plans, Python deletion plan) | [docs/migration/README.md](docs/migration/README.md) |
 | **Java migration, body ops & scaffolding** | `docs/JAVA_MIGRATION_STATUS_2026-11-03.md`, `docs/BODY_ACTION_OPS.md`, `docs/SCAFFOLDING.md` |
+| **Where the migration resumes** | [docs/migration/HANDOFF_2026-12-02.md](docs/migration/HANDOFF_2026-12-02.md) |
+| **Python→Java test-parity audit** (P1 gaps in section 4) | [docs/migration/TEST_PARITY_AUDIT_2026-12-03.md](docs/migration/TEST_PARITY_AUDIT_2026-12-03.md) |
+| **Gather work pool** (shared deposits, re-offering) | [docs/GATHER_POOL_DESIGN_2026-12-02.md](docs/GATHER_POOL_DESIGN_2026-12-02.md) |
+| **Companion MCP server** (`mclab.mcb_mcp`) | copy `.mcp.json.example` to `.mcp.json` and set `<REPO_PATH>`; skill `mcb-companion` |

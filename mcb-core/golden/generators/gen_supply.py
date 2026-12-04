@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import copy
 import json
 import runpy
 import sys
@@ -10,18 +9,16 @@ from collections import Counter
 from pathlib import Path
 
 import common as c
-from common import FIXTURES, REPO, fixture_name, load_build, rng, write
-
 import test_companion_jobs as tcj
+from common import FIXTURES, REPO, fixture_name, load_build, rng, write
 from test_build_plan import make_build
 
-from mclab import build_plan as bp
 from mclab import companion_jobs as cj
 from mclab import gather_plan as gp
+from mclab.build_plan import Template
 from mclab.gather_fake import FakeGatherBody
 from mclab.gather_runner import GatherState
-from mclab.gather_tasks import DEFAULT_STACK, Deposit, Withdraw, item_stack, slots_used
-from mclab.build_plan import Template
+from mclab.gather_tasks import DEFAULT_STACK, item_stack
 
 STAGES = "D:/mcb/results/stages/build_house-large@-24,64,56#31415926"
 M = "minecraft:"

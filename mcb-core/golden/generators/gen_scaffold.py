@@ -5,10 +5,20 @@ from __future__ import annotations
 import copy
 
 import common as c
-from common import FIXTURES, fixture_name, load_build, rng, write
-
 import test_build_plan as tbp
-from test_build_plan import AIR, BLOCKS, COBBLE, DOOR_LO, DOOR_UP, PANE, PLANKS, SCAFFOLD, STAIR, make_build
+from common import FIXTURES, fixture_name, load_build, rng, write
+from test_build_plan import (
+    AIR,
+    BLOCKS,
+    COBBLE,
+    DOOR_LO,
+    DOOR_UP,
+    PANE,
+    PLANKS,
+    SCAFFOLD,
+    STAIR,
+    make_build,
+)
 
 from mclab import build_plan as bp
 from mclab import scaffolding as sc

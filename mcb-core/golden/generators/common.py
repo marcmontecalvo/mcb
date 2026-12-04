@@ -11,7 +11,6 @@ import dataclasses
 import gzip
 import hashlib
 import json
-import os
 import random
 import sys
 from pathlib import Path

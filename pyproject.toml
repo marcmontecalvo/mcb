@@ -33,3 +33,5 @@ select = ["E", "F", "I", "B", "UP"]
 # Arena validator messages and block-name lists read better unwrapped.
 "src/mclab/arena/*" = ["E501"]
 "tests/test_arena_*" = ["E501"]
+# Golden-fixture generators: dense table-like lines are deliberate.
+"mcb-core/golden/generators/*" = ["E501", "E702", "E731"]
