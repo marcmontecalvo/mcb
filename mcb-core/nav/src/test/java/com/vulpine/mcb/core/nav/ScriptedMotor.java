@@ -10,10 +10,12 @@ final class ScriptedMotor implements MotorPort {
     MotorStatus status = MotorStatus.IDLE;
     /** What the next start returns ("" = accepted); it is cleared after one use. */
     String refusal = "";
+    /** The refusal is kept: every later start is refused too. */
+    boolean always;
 
     private String take(Object order) {
         String r = refusal;
-        refusal = "";
+        if (!always) refusal = "";
         orders.add(order);
         return r;
     }

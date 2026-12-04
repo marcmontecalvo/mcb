@@ -398,13 +398,74 @@ class NavigatorWalkTest {
     }
 
     @Test
-    void aMotorRefusalMeansTheNavigatorBuiltABadOrderAndFailsRefusedWithTheCode() {
+    void aMotorRefusalMeansTheMapWasWrongAboutOneSpotSoTheWalkReplansInsteadOfEnding() {
         NavRig rig = NavRig.scripted().floor(0, 20, -1, 1, 64);
         rig.scripted.refusal = "route_edge_permission";
         GoToAction walk = rig.goTo(NavRig.standOn(10, 64, 0));
-        rig.run(walk, 10);
+        for (int i = 0; i < 10 && rig.scripted.orders.size() < 2; i++) rig.tick();
+        assertEquals(2, rig.scripted.orders.size(), "the refused order was replaced by a new one");
+        assertEquals(Action.Status.RUNNING, walk.status(), walk.detail());
+        assertEquals(1, rig.count("order_refused"));
+        assertEquals("route_edge_permission", rig.named("order_refused").get(0).fields().get("reason"));
+        assertEquals(2, rig.count("plan_accepted"), "planned again over what the motor refused");
+    }
+
+    /** A hatch in the floor of a one-block corridor: the map reads it as ground, the motor refuses the way over it. */
+    private static NavRig hatchCorridor(NavRig rig) {
+        return rig.block(5, 63, 0, "minecraft:oak_trapdoor[half=bottom,open=false]");
+    }
+
+    @Test
+    void aClosedTrapdoorOnTheRouteIsOpenedAndWalkedThrough() {
+        NavRig rig = hatchCorridor(NavRig.walking().floor(0, 12, 0, 0, 64));
+        rig.walking.refuseRoutesThrough(new Cell(5, 64, 0), "route_edge_permission", 1);
+        GoToAction walk = rig.goTo(NavRig.standOn(10, 64, 0));
+        rig.run(walk, 800);
+        assertEquals(Action.Status.DONE, walk.status(), walk.detail());
+        assertEquals(1, rig.count("order_refused"));
+        NavRig.Event looked = rig.named("spot_looked").get(0);
+        assertEquals("5,63,0", looked.fields().get("cell"));
+        assertTrue(String.valueOf(looked.fields().get("state")).contains("oak_trapdoor"), looked.fields().toString());
+        List<RouteOrder> routes = rig.motor.routes;
+        assertTrue(routes.get(routes.size() - 1).points().stream().anyMatch(p -> p.x() == 5), "the way over the hatch was taken in the end");
+    }
+
+    @Test
+    void aRefusedSpotThatCannotBeClearedIsRoutedAround() {
+        NavRig rig = hatchCorridor(NavRig.walking().floor(0, 12, -2, 2, 64));
+        rig.walking.refuseRoutesThrough(new Cell(5, 64, 0), "route_edge_permission", Integer.MAX_VALUE);
+        GoToAction walk = rig.goTo(NavRig.standOn(10, 64, 0));
+        rig.run(walk, 800);
+        assertEquals(Action.Status.DONE, walk.status(), walk.detail());
+        assertEquals(1, rig.count("order_refused"), "one refusal, then the way round was taken");
+        assertTrue(rig.motor.routes.stream().skip(1).noneMatch(r -> r.points().stream().anyMatch(p -> p.x() == 5 && p.z() == 0)));
+    }
+
+    @Test
+    void aGoalWhoseOnlyWayCanNeitherBeClearedNorAvoidedEndsNamingTheSpot() {
+        NavRig rig = hatchCorridor(NavRig.walking().floor(0, 12, 0, 0, 64));
+        rig.walking.refuseRoutesThrough(new Cell(5, 64, 0), "route_edge_permission", Integer.MAX_VALUE);
+        GoToAction walk = rig.goTo(NavRig.standOn(10, 64, 0));
+        int ticks = rig.run(walk, 800);
         assertEquals(GoToAction.REFUSED, walk.reason());
-        assertTrue(walk.detail().contains("route_edge_permission"), walk.detail());
+        assertTrue(ticks < 20, "ends as soon as nothing is left to try, took " + ticks);
+        assertTrue(walk.detail().contains("route_edge_permission at 5,63,0 minecraft:oak_trapdoor"), walk.detail());
+    }
+
+    @Test
+    void aBodyBuriedWithNoToolsDigsOutByHand() {
+        NavRig rig = NavRig.walking().floor(-4, 8, -4, 4, 64);
+        // Sealed in under dirt and stone, with open ground beyond.
+        rig.world.fill(new com.vulpine.mcb.core.world.Box(new Cell(-3, 64, -3), new Cell(3, 65, 3)), "minecraft:stone");
+        rig.world.fill(new com.vulpine.mcb.core.world.Box(new Cell(-3, 66, -3), new Cell(3, 67, 3)), "minecraft:dirt");
+        rig.world.set(new Cell(0, 64, 0), "minecraft:air");
+        rig.world.set(new Cell(0, 65, 0), "minecraft:air");
+        assertEquals(0, rig.body.inventory().counts().size(), "empty hands");
+        GoToAction walk = rig.goTo(NavRig.standOn(6, 64, 0));
+        rig.run(walk, 3000);
+        assertEquals(Action.Status.DONE, walk.status(), walk.detail());
+        assertFalse(rig.motor.steps.isEmpty(), "it cut its way out");
+        assertTrue(rig.motor.steps.stream().allMatch(s -> s.tools().isEmpty()), "every cut was made with the hand");
     }
 
     @Test

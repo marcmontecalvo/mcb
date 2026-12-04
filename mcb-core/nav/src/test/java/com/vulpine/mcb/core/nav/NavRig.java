@@ -146,6 +146,8 @@ final class NavRig {
     long deadline = Long.MAX_VALUE;
     /** Cells past this x read as unloaded to the navigator (the motor still sees them). */
     int loadedMaxX = Integer.MAX_VALUE;
+    /** Cells the navigator's map reads as air while the world (and the motor) holds something else: a map that is wrong about a spot. */
+    final java.util.Set<Cell> unseen = new java.util.HashSet<>();
     long now;
 
     private NavRig(boolean scriptedMotor) {
@@ -168,7 +170,7 @@ final class NavRig {
             () -> deadline, claims, (name, fields) -> events.add(new Event(name, fields)), meals);
         nav = reachUnit ? new Navigator(id, ports) : new Navigator(id, ports, stances, keepShut -> {
             RouteGeometry.Reader all = TestFacts.of(this.world);
-            return (x, y, z) -> x > loadedMaxX ? null : all.cell(x, y, z);
+            return (x, y, z) -> x > loadedMaxX ? null : unseen.contains(new Cell(x, y, z)) ? TestFacts.facts("minecraft:air") : all.cell(x, y, z);
         });
         world.listen(nav);
     }
