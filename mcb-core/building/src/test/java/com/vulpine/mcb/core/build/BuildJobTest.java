@@ -258,7 +258,8 @@ class BuildJobTest {
     void wrongBlockInATemplateCellIsBrokenAndReplaced() {
         Cell cell = new Cell(2, 65, 0);
         world.set(cell, COBBLE);
-        ScriptedBody a = body("a", new Cell(1, 65, 2), PLANKS, 4);
+        // cobblestone gives way only to a pickaxe, so the body carries one
+        ScriptedBody a = body("a", new Cell(1, 65, 2), PLANKS, 4, "minecraft:wooden_pickaxe", 1);
         BuildJob job = start(Map.of(cell, PLANKS), a);
         run(job, 20, a);
         assertEquals(JobStatus.DONE, job.status());
@@ -422,6 +423,30 @@ class BuildJobTest {
         assertEquals(JobStatus.CANCELLED, job.status());
         assertTrue(rig.claims.keysOf("a", tick).isEmpty());
         assertEquals("cancelled", job.snapshot().get("stop"));
+    }
+
+    /**
+     * A temporary block sealed in unbreakable rock has no way to it that can be made: the house is done, the job
+     * says so and names the block it left and why, rather than failing "blocked".
+     */
+    @Test
+    void anUnreachableScaffoldIsLeftAfterTwoCleanupRoundsAndTheJobEnds() {
+        Map<Cell, String> house = row(2);
+        house.forEach(world::set);
+        Cell stray = new Cell(8, 66, 8);
+        world.set(stray, STONE);
+        for (int[] d : new int[][] {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}}) {
+            world.set(stray.offset(d[0], d[1], d[2]), "minecraft:bedrock");
+        }
+        ScriptedBody a = body("a", new Cell(0, 65, 2), PLANKS, 2);
+        BuildJob job = start(house, a);
+        job.adoptScaffolds(List.of(stray));
+        run(job, 3000, a);
+        assertEquals(JobStatus.DONE, job.status(), String.valueOf(job.snapshot()));
+        assertEquals("done", job.snapshot().get("stop"));
+        assertEquals(STONE, world.state(stray), "it is left standing");
+        String left = String.valueOf(job.snapshot().get("leftover"));
+        assertTrue(left.contains(stray.text()) && left.contains("reason="), left);
     }
 
     @Test
