@@ -193,7 +193,7 @@ class BuildWaitsTest {
         b.start();
         b.run(6000);
         assertEquals(JobStatus.FAILED, b.job.status(), String.valueOf(b.job.snapshot()));
-        assertEquals("blocked", b.job.snapshot().get("stop"));
+        assertEquals("gather_failed", b.job.snapshot().get("stop"));
         assertEquals(List.of(), waitingEvents(b), "another job's cells are not why");
     }
 

@@ -36,7 +36,7 @@ class FailedWalkTest {
         world.fill(Box.of(new Cell(-12, 64, -12), new Cell(16, 64, 16)), "minecraft:stone");
         BuildRig rig = new BuildRig(world, hub);
         BuildContext ctx = BuildContext.live(world, Facts.vanilla(), hub, rig.ledger, ShapeTable.vanilla(), ReachFixtures.blocks(),
-            BuildRig.DIMENSION);
+            BuildRig.DIMENSION, BuildRig.NOWHERE);
         job = BuildJob.create(BuildRig.JOB, BuildRig.template(Map.of(CELL, COBBLE)), BuildOptions.defaults(), ctx);
         world.listen(job.changes());
         hub.start(job, "minecraft:overworld", List.of(body));

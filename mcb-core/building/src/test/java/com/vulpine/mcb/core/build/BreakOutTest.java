@@ -502,9 +502,9 @@ class BreakOutTest {
             template.put(OUTSIDE, PLANKS);
             BuildRig rig = new BuildRig(world, hub);
             BuildContext live = BuildContext.live(world, Facts.vanilla(), hub, rig.ledger, ShapeTable.vanilla(),
-                ReachFixtures.blocks(), BuildRig.DIMENSION);
+                ReachFixtures.blocks(), BuildRig.DIMENSION, BuildRig.NOWHERE);
             job = BuildJob.create(BuildRig.JOB, BuildRig.template(template), BuildOptions.defaults(),
-                new BuildContext(world, live.facts(), hub, rig.ledger, reach.apply(live.reach()), BuildRig.DIMENSION));
+                new BuildContext(world, live.facts(), hub, rig.ledger, reach.apply(live.reach()), c -> false, BuildRig.DIMENSION, BuildRig.NOWHERE));
             world.listen(job.changes());
             walls.forEach((c, state) -> {
                 job.crew().board.expect(c, state, "b0", 0);

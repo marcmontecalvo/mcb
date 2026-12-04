@@ -289,7 +289,7 @@ public final class ServerJobsTest {
         var hub = hub();
         var held = new ServerJobs[1];
         hub.register("build", new BuildJobs(() -> com.vulpine.mcb.core.reach.BlockTable.fromPack("{\"blocks\":{}}", "{}", "{}"),
-                CUBES, (job, context) -> held[0].stock(job)));
+                CUBES, (job, context) -> held[0].stock(job), (request, context) -> { throw new IllegalArgumentException("no gather in this test"); }));
         var s = server(hub);
         held[0] = s;
         var template = Map.<String, Object>of("schema", 1, "size", List.of(1, 1, 1), "palette", List.of("minecraft:air"), "blocks", "AAA=");

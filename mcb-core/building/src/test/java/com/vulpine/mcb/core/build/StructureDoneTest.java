@@ -58,7 +58,7 @@ class StructureDoneTest {
         SimBuild b = ScaffoldingTest.build(w, pillar(), Map.of(STONE, 12, TORCH, 1), BuildOptions.defaults());
         b.run(6000);
         assertFalse(announced(b));
-        assertEquals("blocked", b.job.snapshot().get("stop"));
+        assertEquals("gather_failed", b.job.snapshot().get("stop"));
         assertEquals(TORCH, w.state(new Cell(2, 65, 0)));
         assertTrue(((Map<?, ?>) b.job.snapshot().get("shortfall")).containsKey(ScaffoldPlans.ITEM), b.job.snapshot().toString());
     }
@@ -69,7 +69,7 @@ class StructureDoneTest {
             BuildOptions.defaults().withUntil(BuildOptions.UNTIL_STRUCTURE));
         b.run(6000);
         assertFalse(announced(b));
-        assertEquals("blocked", b.job.snapshot().get("stop"));
+        assertEquals("gather_failed", b.job.snapshot().get("stop"));
     }
 
     /** The structure cannot be finished and the job ends: the towers it put up for it do not stay behind. */
@@ -79,7 +79,7 @@ class StructureDoneTest {
         SimBuild b = ScaffoldingTest.build(w, pillar(), Map.of(STONE, 7, TORCH, 1, ScaffoldPlans.ITEM, 30), BuildOptions.defaults());
         b.run(8000);
         assertEquals(JobStatus.FAILED, b.job.status());
-        assertEquals("blocked", b.job.snapshot().get("stop"));
+        assertEquals("gather_failed", b.job.snapshot().get("stop"));
         assertFalse(announced(b));
         assertEquals(java.util.List.of(), ScaffoldingTest.standing(w), String.valueOf(b.job.snapshot()));
     }
