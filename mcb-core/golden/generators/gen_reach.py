@@ -13,17 +13,14 @@ import json
 import time
 import types
 
-import common as c
+import test_companion_body as tcb
 from common import rng, write
 
-import test_companion_body as tcb
-
-from mclab import build_plan as bp
+from mclab import collision_geometry as cg
 from mclab import companion_body as cb
 from mclab import interaction_goal as ig
 from mclab import place_sight as ps
 from mclab import place_state as pst
-from mclab import collision_geometry as cg
 from mclab.gather_runner import _Exec
 
 SEED = "reach-v1"

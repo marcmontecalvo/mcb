@@ -6,7 +6,15 @@ import json
 from pathlib import Path
 
 import common as c
-from common import REPO, FIXTURES, fixture_name, load_build, rng, sha256, world_cells, write
+from common import (
+    FIXTURES,
+    fixture_name,
+    load_build,
+    rng,
+    sha256,
+    world_cells,
+    write,
+)
 
 from mclab import build_plan as bp
 from mclab.build_plan import Template

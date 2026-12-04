@@ -6,9 +6,8 @@ import json
 from types import SimpleNamespace
 
 import common as c
-from common import FIXTURES, fixture_name, load_build, rng, sha256, write
-
 import test_site_prep as tsp
+from common import FIXTURES, fixture_name, load_build, rng, write
 from test_build_plan import AIR, BLOCKS, HOUSE
 
 from mclab import build_plan as bp
