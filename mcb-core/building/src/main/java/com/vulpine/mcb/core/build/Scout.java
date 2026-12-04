@@ -79,6 +79,7 @@ final class Scout {
         Cell feet = body.pose().cell();
         Inventory inv = body.inventory();
         Egress egress = new Egress(crew);
+        crew.clearWants(self);
         Walk clear = vacate(crew, work, egress, self, feet, tick);
         if (clear != null) return clear;
         Map<Zone, List<BuildTask>> ready = new HashMap<>();
@@ -159,8 +160,9 @@ final class Scout {
      * ({@link BreakOuts}); null when the body is in neither.
      */
     private static Walk vacate(Crew crew, Crew.Work work, Egress egress, String self, Cell feet, long tick) {
+        Set<Cell> wanted = crew.wantedByOthers(self);
         Predicate<Cell> inTheWay = c -> placementAt(crew, work, c) || placementAt(crew, work, c.offset(0, 1, 0))
-            || crew.breakOuts.holds(c.offset(0, -1, 0));
+            || crew.breakOuts.holds(c.offset(0, -1, 0)) || wanted.contains(c);
         if (!inTheWay.test(feet)) return null;
         Predicate<Cell> free = inTheWay.negate();
         Set<Cell> taken = crew.taken(self, tick);
@@ -303,6 +305,11 @@ final class Scout {
                 WorkReach.Spots clear = crew.reach().spots(feet, missing, Set.of());
                 if (!clear.complete()) return best;
                 for (WorkReach.Spot stand : clear.spots()) for (BuildTask t : stand.covers()) reached.add(t.cell());
+                // who stands in the way is asked to step aside
+                clear.spots().stream().min(Comparator.comparingDouble(WorkReach.Spot::walk)).ifPresent(near -> {
+                    List<Cell> way = crew.reach().wayOut(feet, Set.of(), c -> c.equals(near.stand()));
+                    if (way != null) crew.want(self, new HashSet<>(way));
+                });
             }
             unreached(crew, tasks, reached, feet, tick, self);
         }

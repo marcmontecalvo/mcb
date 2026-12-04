@@ -294,6 +294,7 @@ final class Worker {
 
     /** Stops whatever is in flight and lets go of every claim (leaving, cancelled, job over). */
     void stop(String state) {
+        crew.clearWants(id);
         meals.cancel();
         if (restock != null) restock.cancel();
         restock = null;
