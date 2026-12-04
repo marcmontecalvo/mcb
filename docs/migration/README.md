@@ -23,6 +23,7 @@ companion are partial: see IMPLEMENTED.md and the handoffs). Do not read a spec 
 | `combat_world_port_spec.md` | Plan for combat deciders and named places in Java (not started) |
 | `py_nav_delete_plan.md` | Staged plan for deleting the Python navigation code; S1-S6 are done, S7 (dead Java ops) remains |
 | `py_inventory.md` | Inventory of the Python modules and what each unit takes over |
+| `TEST_PARITY_AUDIT_2026-12-03.md` | Every Python test (current and removed) checked against the Java that replaces it: 13 P1 gaps, decisions needed, proposed Java tests. Per-piece tables in `test_parity_audit/` |
 | `java_inventory.md` | Inventory of the Java the mod already had |
 | `build_flow.md` | Map of how the Python build runs, step by step |
 | `part_runner.md`, `part_site_materials.md`, `part_body.md` | Partial reports behind the build flow map: structure and details runner, site prep and materials, body ops and tick loop. Some lines are marked "inferred" |
