@@ -30,16 +30,18 @@ class RecordedClimbTest {
         "minecraft:granite", 12, "minecraft:diorite", 17, "minecraft:acacia_planks", 2, "minecraft:stick", 4), 20);
 
     /**
-     * The weight-1 routes cost 3292, 3934, 3491 and 3283. With an estimate that stood in mid-air the search took 1,600 to
+     * The caps are of the honest route: a cell an earlier step cut is open for the steps after it, so no step stands on
+     * one (the old caps, 100 nodes at about 3400, were of a route that did). The weight-1 routes cost 3292, 3934, 3491
+     * and 3283 before that. With an estimate that stood in mid-air the search took 1,600 to
      * 3,000 nodes to 4207, 4155, 4446 and 4198, or 1,000 dearer each (ea04c81).
      */
     record Climb(Goal.Near goal, double cost, int expanded) { }
 
     static Stream<Climb> asked() {
-        return Stream.of(new Climb(Goal.near(new Cell(88, 55, -60), 0), 3391.3, 100),
-            new Climb(Goal.near(new Cell(85, 55, -60), 0), 4033.0, 120),
-            new Climb(Goal.near(new Cell(87, 55, -60), 0), 3589.9, 100),
-            new Climb(Goal.near(new Cell(88, 55, -60), 3, 1), 3382.0, 100));
+        return Stream.of(new Climb(Goal.near(new Cell(88, 55, -60), 0), 5416, 4100),
+            new Climb(Goal.near(new Cell(85, 55, -60), 0), 9220, 5700),
+            new Climb(Goal.near(new Cell(87, 55, -60), 0), 5664, 4600),
+            new Climb(Goal.near(new Cell(88, 55, -60), 3, 1), 5406, 4100));
     }
 
     @ParameterizedTest

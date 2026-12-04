@@ -2227,7 +2227,11 @@ public final class RoutePlanner {
         var edit = plans.get(node);
         if (edit != null) return overlayOf(edit);
         var drop = activeScaffoldDrop(node);
-        return drop != null ? overlayOf(drop) : null;
+        if (drop != null) return overlayOf(drop);
+        if (depth.getOrDefault(node, 0) == 0) return null;
+        var out = new HashMap<Long, Map<String, Object>>();
+        addEarlierCuts(node, out);
+        return out;
     }
 
     /** Planned changes: broken cells (and the falling stack over them) become air, placed ones cubes. */
@@ -2245,12 +2249,26 @@ public final class RoutePlanner {
             out.put(key(p), distance == null ? placed : Map.of("block", "minecraft:scaffolding", "fluid", "minecraft:empty",
                     "collision_boxes", List.of(List.of(0, 0, 0, 1, 1, 1)), "scaffold_distance", distance));
         }
-        // A shaft dug by consecutive downward edits stays open: with only the last edit seen, the
-        // cell above the head reverted to stone and no plan dug deeper than 2 (run 20261112T033141102600Z).
-        // ponytail: plans keep one edit per node, so a later cheaper arrival at a source can rewrite the chain.
-        for (var e = edit; e.kind.equals("downward") && (e = plans.get(e.source)) != null && e.kind.equals("downward"); )
-            for (var p : e.breaks) out.putIfAbsent(key(p), AIR);
+        addEarlierCuts(edit.source, out);
         return out;
+    }
+
+    /**
+     * Every cell cut earlier on the best path to node stays open: with only the last edit seen, a cut cell reverted
+     * to rock, so a shaft dug by downward edits was no deeper than 2 (run 20261112T033141102600Z) and a staircase
+     * up out of a hole stood on a floor an earlier step had cut (a body buried under a 2-thick cap ended unreachable).
+     * A player digging up stands on uncut blocks or pillars. The newest cut wins; placed cells are not carried.
+     */
+    private void addEarlierCuts(Node from, Map<Long, Map<String, Object>> out) {
+        if (depth.getOrDefault(from, 0) == 0) return;
+        for (var cur = from; cur != null; cur = previous.get(cur)) {
+            var e = plans.get(cur);
+            if (e == null) continue;
+            for (var p : e.breaks) {
+                out.putIfAbsent(key(p), AIR);
+                if (extra) for (var q : fallingStack(p)) out.putIfAbsent(key(q), AIR);
+            }
+        }
     }
 
     private void addEdit(Edit edit, double base, Node from, List<Move> out) {
