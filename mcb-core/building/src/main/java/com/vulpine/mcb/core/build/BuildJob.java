@@ -62,6 +62,11 @@ public final class BuildJob implements Job {
     /** How far from the template's box the job reads its crew's containers. */
     static final int CHEST_RANGE = 64;
 
+    /** The most temporary blocks a done job lists as left standing. */
+    static final int LEFTOVER_SAMPLE = 16;
+
+    /** The temporary blocks a DONE job left standing because nothing could get to them, each with the reason. */
+    private final List<Map<String, Object>> leftover = new ArrayList<>();
     private long idleTicks;
     /** What the last {@code job_shortfall} about scaffolding and temporary blocks said. */
     private Map<String, Integer> lacking = Map.of();
@@ -403,6 +408,13 @@ public final class BuildJob implements Job {
                 end(JobStatus.FAILED, SHUT_IN);
                 return;
             }
+            // The house is done and only temporary blocks nobody can get to are left (no stand, no tower, nothing to
+            // break them from): they stay, named, and the job is done rather than failed.
+            if (now == Phase.CLEANUP && !unfinished && !anyShutIn() && !crew.board.scaffolds().isEmpty()) {
+                leaveLeftovers(tick);
+                end(JobStatus.DONE, "done");
+                return;
+            }
             // A fetch says what the chests lack; with no chest nobody fetches, and the bill still says what is short.
             // A chest that could not be reached and was never read may hold it all: the report then names the
             // chest, and what it may hold is unknown, not missing.
@@ -413,6 +425,22 @@ public final class BuildJob implements Job {
             if (!crew.supplies.unreadChestUnreachable()) ctx.ledger().reportShortfall(plan.shortfall(), tick);
             end(JobStatus.FAILED, "blocked");
         }
+    }
+
+    /** Names every temporary block left standing, and why nothing took it down, for the snapshot and the host. */
+    private void leaveLeftovers(long tick) {
+        Map<String, String> why = new LinkedHashMap<>();
+        for (Map<String, Object> d : crew.deferrals.snapshot(tick)) {
+            Object refusals = d.get("refusals");
+            why.put((String) d.get("cell"), d.get("reason") + (refusals == null ? "" : " " + refusals));
+        }
+        List<String> lacking = crew.scaffolding.lacking().keySet().stream().toList();
+        for (Cell c : crew.board.scaffolds().keySet()) {
+            if (leftover.size() >= LEFTOVER_SAMPLE) break;
+            String reason = why.getOrDefault(c.text(), "no_way_to_it") + (lacking.isEmpty() ? "" : " lacking " + lacking);
+            leftover.add(Map.of("cell", c.text(), "reason", reason));
+        }
+        ctx.hub().emit(id, "job_leftover", Map.of("cells", List.copyOf(leftover), "count", crew.board.scaffolds().size()));
     }
 
     /** Some body of the crew is shut in a pocket ({@link Worker#shutIn}). */
@@ -477,6 +505,8 @@ public final class BuildJob implements Job {
     String stallReason() { return stallReason; }
 
     Map<String, Long> milestones() { return milestones; }
+
+    List<Map<String, Object>> leftover() { return leftover; }
 
     Map<String, WorkerStats> stats() { return stats; }
 

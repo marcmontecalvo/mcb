@@ -59,6 +59,7 @@ final class Snapshot {
             scaffolds.add(Map.of("cell", e.getKey().text(), "owner", e.getValue().owner(), "state", e.getValue().state())));
         m.put("scaffolds", scaffolds);
         m.put("scaffolds_count", board.scaffolds().size());
+        m.put("leftover", List.copyOf(job.leftover()));
         var deferred = crew.deferrals.snapshot(job.now());
         m.put("deferred", deferred.stream().limit(CELL_SAMPLE).toList());
         m.put("deferred_count", deferred.size());

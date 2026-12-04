@@ -223,6 +223,67 @@ class SiteJobTest {
         assertTrue(String.valueOf(r.job().snapshot().get("site_blocked")).contains("reason="), String.valueOf(r.job().snapshot()));
     }
 
+    private static final String OBSIDIAN = "minecraft:obsidian";
+    private static final String DIAMOND_PICKAXE = "minecraft:diamond_pickaxe";
+
+    private static SimBuild obsidianSite(SimWorld w, List<Cell> chests, Map<String, Integer> kit) {
+        Map<Cell, String> house = new LinkedHashMap<>();
+        for (int x = 0; x <= 2; x++) for (int z = 0; z <= 2; z++) house.put(new Cell(x, 65, z), "minecraft:oak_planks");
+        SimBuild b = new SimBuild(w, BuildRig.template(house), BuildOptions.defaults().withUntil(BuildOptions.UNTIL_SITE), chests);
+        b.add("b0", new Cell(-3, 65, 1), kit);
+        return b.start();
+    }
+
+    /** A player with no diamond pickaxe goes and gets the one in the chest, then breaks the obsidian. */
+    @Test
+    void aSiteBreakThatNeedsAToolGetsTheToolThenBreaksIt() {
+        SimWorld w = ground();
+        Cell obsidian = new Cell(1, 65, 1);
+        w.set(obsidian, OBSIDIAN);
+        Cell chest = new Cell(-4, 65, -3);
+        w.putContainer(chest, "minecraft:barrel", Map.of(DIAMOND_PICKAXE, 1));
+        SimBuild b = obsidianSite(w, List.of(chest), Map.of());
+        b.run(4000);
+        assertEquals("until_site", b.job.snapshot().get("stop"), String.valueOf(b.job.snapshot()));
+        assertEquals("minecraft:air", w.state(obsidian));
+    }
+
+    /** A teammate that carries the pickaxe breaks it; the one without never tries (no wrong_tool failure). */
+    @Test
+    void aSiteBreakThatNeedsAToolIsLeftToTheBodyThatCarriesIt() {
+        SimWorld w = ground();
+        Cell obsidian = new Cell(1, 65, 1);
+        w.set(obsidian, OBSIDIAN);
+        Map<Cell, String> house = new LinkedHashMap<>();
+        for (int x = 0; x <= 2; x++) for (int z = 0; z <= 2; z++) house.put(new Cell(x, 65, z), "minecraft:oak_planks");
+        SimBuild b = new SimBuild(w, BuildRig.template(house), BuildOptions.defaults().withUntil(BuildOptions.UNTIL_SITE), List.of());
+        b.add("bare", new Cell(-3, 65, 1), Map.of());
+        b.add("miner", new Cell(5, 65, 1), Map.of(DIAMOND_PICKAXE, 1));
+        b.start();
+        b.run(4000);
+        assertEquals("until_site", b.job.snapshot().get("stop"), String.valueOf(b.job.snapshot()));
+        assertEquals("minecraft:air", w.state(obsidian));
+        @SuppressWarnings("unchecked")
+        Map<String, Map<String, Object>> bodies = (Map<String, Map<String, Object>>) b.job.snapshot().get("bodies");
+        assertTrue(((Map<?, ?>) bodies.get("bare").get("failed")).isEmpty(), String.valueOf(bodies));
+    }
+
+    /** Nobody carries a pickaxe that harvests it and none can be had: the site ends blocked and says what is missing. */
+    @Test
+    void aSiteBreakNoBodyCanGetTheToolForEndsTheSiteBlockedWithTheReason() {
+        SimWorld w = ground();
+        Cell obsidian = new Cell(1, 65, 1);
+        w.set(obsidian, OBSIDIAN);
+        SimBuild b = obsidianSite(w, List.of(), Map.of("minecraft:iron_pickaxe", 1));
+        b.run(1500);
+        assertEquals(JobStatus.FAILED, b.job.status(), String.valueOf(b.job.snapshot()));
+        assertEquals("site_blocked", b.job.snapshot().get("stop"));
+        assertTrue(b.job.now() < 1000, "ended within bounded ticks: " + b.job.now());
+        String blocked = String.valueOf(b.job.snapshot().get("site_blocked"));
+        assertTrue(blocked.contains(obsidian.text()) && blocked.contains(DIAMOND_PICKAXE), blocked);
+        assertEquals("minecraft:obsidian", w.state(obsidian));
+    }
+
     /** What keeps a body from a cell can be far from it: the cell is looked at again before the site is given up. */
     @Test
     void aCellSetAsideIsRaisedAgainWhenTheWorldChangedFarFromIt() {

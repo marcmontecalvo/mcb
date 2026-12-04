@@ -75,6 +75,7 @@ final class Crew {
     final Felling felling = new Felling(this);
     private final SiteTasks site;
     private SiteTasks.Result siteResult;
+    private String siteTool;
     private final Map<String, Body> members = new LinkedHashMap<>();
     private Phase phase = Phase.SITE;
     private Work work;
@@ -298,7 +299,7 @@ final class Crew {
         if (phase == Phase.SITE) {
             Set<Cell> keep = new HashSet<>(options.keepCells());
             keep.addAll(board.scaffolds().keySet());
-            siteResult = site.evaluate(board.world(), deferred, keep, carried(), stock, felling::open, plan.version());
+            siteResult = withTools(site.evaluate(board.world(), deferred, keep, carried(), stock, felling::open, plan.version()), tick);
             pool = siteResult.pool();
         } else {
             TaskSource source = sources.get(phase);
@@ -339,6 +340,67 @@ final class Crew {
         workBreakOuts = breakOuts.version();
         ledger().setNeed(siting ? siteResult.need() : plan.remaining());
         return work;
+    }
+
+    /**
+     * The tool a body should go and get so that the site's breaks can be done, or null: some body carries what every
+     * such break needs, or there is no such break. Meaningful while the phase is SITE.
+     */
+    String siteTool() {
+        return phase == Phase.SITE ? siteTool : null;
+    }
+
+    /** The body can break the block in the cell with what it carries (the bare hand where that harvests it). */
+    boolean canBreak(com.vulpine.mcb.core.body.Inventory inventory, Cell c) {
+        List<String> tools = Tools.harvesting(reach(), board.world().state(c));
+        return tools.isEmpty() || Tools.carries(inventory, tools);
+    }
+
+    /**
+     * A break the hand does not do needs a tool (the body refuses it {@code wrong_tool} without). Where some body
+     * carries one it is that body's; where none does, the tool is to be got from the chests or made from what the crew
+     * has ({@link #siteTool}); where nobody can get it the break leaves the pool and the site is blocked on it, with the
+     * tool named, so the job ends with the reason instead of offering the cell again and again.
+     */
+    private SiteTasks.Result withTools(SiteTasks.Result r, long tick) {
+        siteTool = null;
+        if (members.isEmpty()) return r;
+        boolean unopened = ledger().containers().stream().anyMatch(c -> !c.known());
+        List<BuildTask> kept = new ArrayList<>();
+        Map<Cell, String> blocked = null;
+        for (BuildTask t : r.pool().tasks()) {
+            List<String> tools = t.kind() == BuildTask.Kind.BREAK ? Tools.harvesting(reach(), board.world().state(t.cell())) : List.of();
+            if (tools.isEmpty() || members.values().stream().anyMatch(b -> Tools.carries(b.inventory(), tools))) {
+                kept.add(t);
+                continue;
+            }
+            String get = obtainable(tools, unopened, tick);
+            if (get != null) {
+                kept.add(t);
+                if (siteTool == null) siteTool = get;
+                continue;
+            }
+            if (blocked == null) blocked = new LinkedHashMap<>(r.audit().blocked());
+            blocked.put(t.cell(), "needs " + tools.getFirst());
+        }
+        if (blocked == null && siteTool == null) return r;
+        Map<String, Integer> need = new LinkedHashMap<>(r.need());
+        if (siteTool != null) need.merge(siteTool, 1, Math::max);
+        Pool pool = new Pool(r.pool().version(), kept, r.pool().needs(), r.pool().needScaffoldItem());
+        SiteTasks.Audit audit = blocked == null ? r.audit()
+            : new SiteTasks.Audit(SiteTasks.Stop.BLOCKED, blocked, r.audit().open(), r.audit().unknown());
+        return new SiteTasks.Result(pool, audit, need, r.plan(), r.trees());
+    }
+
+    /** The lowest tool of these that a body of the crew can get (an unopened chest may hold it), or null. */
+    private String obtainable(List<String> tools, boolean unopened, long tick) {
+        if (unopened) return tools.getFirst();
+        for (String tool : tools) {
+            for (String id : members.keySet()) {
+                if (ledger().cannotGet(id, Map.of(tool, 1), tick).isEmpty()) return tool;
+            }
+        }
+        return null;
     }
 
     /**

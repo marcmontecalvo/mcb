@@ -144,9 +144,16 @@ final class Supplies {
             return crew.ledger().facts().slots(all) <= SupplyRules.INVENTORY_SLOTS - SPARE_SLOTS;
         });
         if (want.isEmpty()) want = crafted(id, a, ahead && !a.carriesLater(id), tick);
+        if (want.isEmpty()) want = tool(body);
         want = crew.ledger().share(id, want, tick);
         boolean lacks = want.entrySet().stream().anyMatch(e -> !body.inventory().has(e.getKey(), e.getValue()));
         return lacks && canAsk(id, want) ? want : Map.of();
+    }
+
+    /** The tool the site's breaks need and no body carries: one body goes for it, from the chests or the crafting table. */
+    private Map<String, Integer> tool(Body body) {
+        String tool = crew.siteTool();
+        return tool == null || body.inventory().has(tool, 1) ? Map.of() : Map.of(tool, 1);
     }
 
     boolean canAsk(String id, Map<String, Integer> want) {

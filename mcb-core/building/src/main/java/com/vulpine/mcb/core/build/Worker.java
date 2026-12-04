@@ -421,9 +421,12 @@ final class Worker {
         ClaimTable claims = crew.claims();
         Set<Cell> guarded = crew.guarded();
         List<BuildTask> out = new ArrayList<>();
+        boolean siting = crew.phase() == Phase.SITE;
         for (BuildTask t : work.pool().tasks()) {
             if (guarded.contains(t.cell()) || crew.deferrals.deferred(t.cell(), tick)) continue;
             if (claims.heldByOther(ClaimKey.cell(t.cell()), id, tick)) continue;
+            // a block the hand does not break is for a body that carries the tool (or gets it); the rest never try it
+            if (siting && t.kind() == BuildTask.Kind.BREAK && !crew.canBreak(body.inventory(), t.cell())) continue;
             out.add(t);
         }
         return out;
