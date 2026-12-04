@@ -50,6 +50,8 @@ final class ActingBody implements Body {
     final java.util.ArrayDeque<String> hinderNext = new java.util.ArrayDeque<>();
     /** Every walk, whatever it goes to, ends with this reason, for as long as it is set. */
     String hinderAlways;
+    /** The next container requests are refused with these reasons, in order (no_line_of_sight, ...), before any works. */
+    final java.util.ArrayDeque<String> refusals = new java.util.ArrayDeque<>();
     final Set<String> escapes = new HashSet<>();
     final Map<String, String> breakFails = new HashMap<>();
     int breakTicks = 5;
@@ -142,26 +144,36 @@ final class ActingBody implements Body {
             log.add("goTo " + named.text());
             return ActionHandle.failed(hindered.remove(named), "");
         }
-        Cell to = goal instanceof Goal.Reach || goal instanceof Goal.ReachAny ? named.offset(named.x() > Math.floor(x) ? -1 : 1, 0, 0) : named;
+        Cell to = named;
+        if (goal instanceof Goal.Reach reach) {
+            int side = named.x() > Math.floor(x) ? -1 : 1;
+            // The stance beside the target on the near side, else the far side, else along z, as the goal allows.
+            to = java.util.stream.Stream.of(named.offset(side, 0, 0), named.offset(-side, 0, 0), named.offset(0, 0, -1),
+                    named.offset(0, 0, 1))
+                .filter(s -> !reach.avoid().contains(s)).findFirst().orElse(named.offset(side, 0, 0));
+        } else if (goal instanceof Goal.ReachAny) {
+            to = named.offset(named.x() > Math.floor(x) ? -1 : 1, 0, 0);
+        }
+        Cell stance = to;
         int[] planning = {planTicks};
         return start("goTo " + named.text(), () -> {
             if (planning[0]-- > 0) {
                 if (digTicks > 0 && planning[0] % digTicks == 0) running.advance();
                 return false;
             }
-            double dx = to.x() + 0.5 - x, dz = to.z() + 0.5 - z, left = Math.hypot(dx, dz);
+            double dx = stance.x() + 0.5 - x, dz = stance.z() + 0.5 - z, left = Math.hypot(dx, dz);
             if (left > SPEED) {
                 x += dx / left * SPEED;
                 z += dz / left * SPEED;
                 return false;
             }
-            if (Math.abs(to.y() - y) > SPEED) {
-                y += Math.signum(to.y() - y) * SPEED;
+            if (Math.abs(stance.y() - y) > SPEED) {
+                y += Math.signum(stance.y() - y) * SPEED;
                 return false;
             }
-            x = to.x() + 0.5;
-            y = to.y();
-            z = to.z() + 0.5;
+            x = stance.x() + 0.5;
+            y = stance.y();
+            z = stance.z() + 0.5;
             return true;
         });
     }
@@ -226,6 +238,9 @@ final class ActingBody implements Body {
     public Action container(Cell c, ContainerOp op, Map<String, Integer> moved) {
         String what = "container " + op + " " + c.text() + " " + moved;
         if (far(c)) return refuse(what, "out_of_reach");
+        if (!refusals.isEmpty()) return refuse(what, refusals.poll());
+        // A chest with anything on its lid will not open, as the body's will not.
+        if (rig.chests.containsKey(c) && !BlockState.isAir(rig.world.state(c.offset(0, 1, 0)))) return refuse(what, "cannot_open");
         return start(what, after(1, () -> {
             var box = rig.chests.get(c);
             if (box == null) {

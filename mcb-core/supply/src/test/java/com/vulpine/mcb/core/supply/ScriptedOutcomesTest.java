@@ -310,6 +310,178 @@ class ScriptedOutcomesTest {
         assertTrue(rig.ledger.shortfall().isEmpty());
     }
 
+    // ---- a chest that will not open ----
+
+    private static final String TABLE = "minecraft:crafting_table";
+
+    /** The chest refuses to open while anything lies on its lid, as the body does. */
+    private void lidBlocksTheChest() {
+        bot.container = (call, op, chest, asked) -> {
+            if (!com.vulpine.mcb.core.world.BlockState.isAir(rig.world.state(chest.offset(0, 1, 0)))) {
+                call.handle().fail("cannot_open", "something on the lid");
+            } else {
+                bot.moveAsked(call, op, chest, asked);
+            }
+        };
+    }
+
+    @Test
+    void aTableOnTheChestIsBrokenAndReplacedBeforeTheWithdrawIsRetried() {
+        rig.known(NEAR, PLANKS, 100);
+        Cell lid = NEAR.offset(0, 1, 0);
+        Cell elsewhere = new Cell(12, 64, 3);
+        rig.world.set(lid, TABLE);
+        rig.spotsAt(elsewhere);
+        lidBlocksTheChest();
+        Fetch f = fetch(PLANKS, 64);
+
+        assertEquals(Status.DONE, clock.run(f));
+
+        assertEquals(List.of(at(ContainerOp.WITHDRAW, NEAR), at(ContainerOp.WITHDRAW, NEAR)), bot.ops());
+        assertEquals(1, bot.calls("breakBlock").size());
+        assertEquals(lid, bot.calls("breakBlock").getFirst().args().getFirst());
+        assertEquals(List.of(elsewhere, TABLE), bot.calls("placeBlock").getFirst().args());
+        assertEquals("minecraft:air", rig.world.state(lid));
+        assertEquals(TABLE, rig.world.state(elsewhere));
+        assertEquals(64, bot.count(PLANKS));
+        assertEquals(0, bot.count(TABLE), "the table was put down again, not kept");
+    }
+
+    @Test
+    void theTableTheJobKnowsIsNotedWhereItWasPutDown() {
+        rig.known(NEAR, PLANKS, 100);
+        Cell lid = NEAR.offset(0, 1, 0);
+        Cell elsewhere = new Cell(12, 64, 3);
+        rig.world.set(lid, TABLE);
+        rig.ledger.noteStation(com.vulpine.mcb.core.item.Recipe.Station.CRAFTING_TABLE, lid);
+        rig.spotsAt(elsewhere);
+        lidBlocksTheChest();
+
+        assertEquals(Status.DONE, clock.run(fetch(PLANKS, 64)));
+
+        assertEquals(java.util.Optional.of(elsewhere), rig.ledger.station(com.vulpine.mcb.core.item.Recipe.Station.CRAFTING_TABLE));
+    }
+
+    @Test
+    void withNoFreeSpotTheBlockStaysInHandAndTheChestIsStillOpened() {
+        rig.known(NEAR, PLANKS, 100);
+        rig.world.set(NEAR.offset(0, 1, 0), TABLE);
+        lidBlocksTheChest();
+        Fetch f = fetch(PLANKS, 64);
+
+        assertEquals(Status.DONE, clock.run(f));
+
+        assertTrue(bot.calls("placeBlock").isEmpty());
+        assertEquals(1, bot.count(TABLE));
+        assertEquals(64, bot.count(PLANKS));
+    }
+
+    @Test
+    void aSpotThatCannotBeWalkedToIsWrittenOffAndAnotherTried() {
+        rig.known(NEAR, PLANKS, 100);
+        Cell bad = new Cell(12, 64, 3);
+        Cell good = new Cell(12, 64, 5);
+        rig.world.set(NEAR.offset(0, 1, 0), TABLE);
+        rig.spotsAt(bad, good);
+        bot.unreachable.add(bad);
+        lidBlocksTheChest();
+
+        assertEquals(Status.DONE, clock.run(fetch(PLANKS, 64)));
+
+        assertEquals(TABLE, rig.world.state(good));
+        assertEquals("minecraft:air", rig.world.state(bad));
+    }
+
+    @Test
+    void aBlockOnTheLidThatMustNotBeTouchedEndsTheFetchWithTheNamedReason() {
+        rig.known(NEAR, PLANKS, 100);
+        Cell lid = NEAR.offset(0, 1, 0);
+        rig.world.set(lid, TABLE);
+        rig.ledger.protect(lid::equals);
+        lidBlocksTheChest();
+        Fetch f = fetch(PLANKS, 64);
+
+        assertEquals(Status.FAILED, clock.run(f));
+
+        assertEquals("cannot_open", f.reason());
+        assertTrue(bot.calls("breakBlock").isEmpty());
+    }
+
+    @Test
+    void aChestThatWillNotOpenWithNothingOnItsLidEndsWithTheNamedReason() {
+        rig.known(NEAR, PLANKS, 100);
+        bot.refusals.add("cannot_open");
+        Fetch f = fetch(PLANKS, 64);
+
+        assertEquals(Status.FAILED, clock.run(f));
+
+        assertEquals("cannot_open", f.reason());
+        assertTrue(bot.calls("breakBlock").isEmpty());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"no_line_of_sight", "out_of_reach"})
+    void aChestRefusedNoLineOfSightIsOpenedFromAnotherStance(String reason) {
+        rig.known(NEAR, PLANKS, 100);
+        bot.standsAside = true;
+        bot.refusals.add(reason);
+        Fetch f = fetch(PLANKS, 64);
+
+        assertEquals(Status.DONE, clock.run(f));
+
+        assertEquals(List.of(at(ContainerOp.WITHDRAW, NEAR), at(ContainerOp.WITHDRAW, NEAR)), bot.ops());
+        var walks = bot.calls("goTo");
+        assertEquals(2, walks.size());
+        var first = ((com.vulpine.mcb.core.body.Goal.Reach) walks.get(0).args().getFirst());
+        var second = ((com.vulpine.mcb.core.body.Goal.Reach) walks.get(1).args().getFirst());
+        assertTrue(first.avoid().isEmpty());
+        assertEquals(Set.of(NEAR.offset(-1, 0, 0)), second.avoid(), "the stance that failed is not asked for again");
+        assertEquals(64, bot.count(PLANKS));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"no_line_of_sight", "out_of_reach"})
+    void aChestSeenFromNoStanceEndsWithTheNamedReason(String reason) {
+        rig.known(NEAR, PLANKS, 100);
+        bot.standsAside = true;
+        for (int i = 0; i < 20; i++) bot.refusals.add(reason);
+        Fetch f = fetch(PLANKS, 64);
+
+        assertEquals(Status.FAILED, clock.run(f));
+
+        assertEquals(reason, f.reason());
+        assertEquals(0, bot.count(PLANKS));
+    }
+
+    @Test
+    void aStowRefusedFromOneStanceDepositsFromAnother() {
+        rig.known(NEAR);
+        bot.standsAside = true;
+        bot.refusals.add("no_line_of_sight");
+        bot.give(ANDESITE, 10);
+        Stow s = rig.ledger.stow(bot.body);
+
+        assertEquals(Status.DONE, clock.run(s));
+
+        assertEquals(10, rig.count(NEAR, ANDESITE));
+        assertEquals(map(ANDESITE, 10), s.stowed());
+    }
+
+    @Test
+    void aStowIntoAChestWithATableOnItBreaksItAndDeposits() {
+        rig.known(NEAR);
+        rig.world.set(NEAR.offset(0, 1, 0), TABLE);
+        rig.spotsAt(new Cell(12, 64, 3));
+        lidBlocksTheChest();
+        bot.give(ANDESITE, 10);
+        Stow s = rig.ledger.stow(bot.body);
+
+        assertEquals(Status.DONE, clock.run(s));
+
+        assertEquals(10, rig.count(NEAR, ANDESITE));
+        assertEquals(TABLE, rig.world.state(new Cell(12, 64, 3)));
+    }
+
     // ---- stow ----
 
     @Test
