@@ -26,6 +26,9 @@ final class WalkingMotor implements MotorPort {
     private int stepTicks, gapTicks, nextIndex;
     private int failIndex = -1;
     private String failReason = "";
+    private Cell refuseColumn;
+    private String refuseCode = "";
+    private int refusals;
     private double gapFromX, gapFromZ;
 
     WalkingMotor(MemoryWorld world, FakeBody body) {
@@ -40,7 +43,20 @@ final class WalkingMotor implements MotorPort {
         return this;
     }
 
+    /** The next {@code times} route orders over this column are refused with this code, as a motor refuses a spot the map had wrong. */
+    WalkingMotor refuseRoutesThrough(Cell column, String code, int times) {
+        refuseColumn = column;
+        refuseCode = code;
+        refusals = times;
+        return this;
+    }
+
     @Override public String startRoute(RouteOrder order) {
+        if (refuseColumn != null && refusals > 0 && !order.centerOnly()
+            && order.points().stream().anyMatch(p -> p.x() == refuseColumn.x() && p.z() == refuseColumn.z())) {
+            refusals--;
+            return refuseCode;
+        }
         clear();
         route = order;
         nextIndex = 1;

@@ -158,6 +158,41 @@ class NavigatorReplanTest {
         assertEquals(Action.Status.DONE, walk.status());
     }
 
+    /** A one-block corridor with something at (5,64,0) the map reads as air: the motor fails every route over it. */
+    private static NavRig hiddenIn(String state) {
+        NavRig rig = NavRig.walking().floor(0, 12, 0, 0, 64);
+        Cell spot = new Cell(5, 64, 0);
+        rig.block(5, 64, 0, state);
+        rig.unseen.add(spot);
+        return rig;
+    }
+
+    @Test
+    void aSpotThatKeepsFailingIsLookedAtAndClearedOrAvoided() {
+        NavRig rig = hiddenIn("minecraft:dirt");
+        GoToAction walk = rig.goTo(NavRig.standOn(10, 64, 0));
+        rig.run(walk, 1500);
+        assertEquals(Action.Status.DONE, walk.status(), walk.detail());
+        NavRig.Event looked = rig.named("spot_looked").get(0);
+        assertEquals("5,64,0", looked.fields().get("cell"));
+        assertEquals("minecraft:dirt", looked.fields().get("state"));
+        assertTrue(walk.outcome().broken().containsKey(new Cell(5, 64, 0)), "cut with the hand, what is there was dirt");
+        assertEquals(1, rig.count("spot_cleared"));
+        assertTrue(rig.motor.steps.stream().allMatch(s -> s.tools().isEmpty()));
+    }
+
+    @Test
+    void aSpotThatCanNeitherBeClearedNorAvoidedEndsTheWalkNamingIt() {
+        NavRig rig = hiddenIn("minecraft:obsidian");
+        GoToAction walk = rig.goTo(NavRig.standOn(10, 64, 0));
+        int ticks = rig.run(walk, 1500);
+        assertEquals(GoToAction.UNREACHABLE, walk.reason());
+        assertTrue(ticks < NavClock.STUCK_TICKS, "ended on what the walk learned, not on a clock: " + ticks);
+        assertEquals(0, rig.count("spot_cleared"));
+        assertTrue(walk.outcome().motorReason().endsWith(" at 5,64,0 minecraft:obsidian"), walk.outcome().motorReason());
+        assertTrue(walk.detail().contains("5,64,0"), walk.detail());
+    }
+
     @Test
     void aMotorThatNeverMovesEndsStuckAfterTwoHundredTicks() {
         NavRig rig = NavRig.scripted().floor(0, 20, -1, 1, 64);

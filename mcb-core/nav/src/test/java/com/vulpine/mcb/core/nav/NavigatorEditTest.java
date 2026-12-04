@@ -237,16 +237,30 @@ class NavigatorEditTest {
     }
 
     @Test
-    void aStepOrderTheMotorRefusesFailsRefused() {
+    void aStepOrderTheMotorRefusesIsReplannedAndEndsRefusedWhenNothingElseIsLeft() {
+        NavRig rig = walled(true);
+        GoToAction walk = rig.goTo(NavRig.standOn(8, 64, 0));
+        rig.tick();
+        rig.report(MotorStatus.Kind.ROUTE, MotorStatus.State.DONE, "", 4, List.of(), List.of());
+        rig.scripted.refusal = "native_step_shape";
+        rig.scripted.always = true;
+        for (int i = 0; i < 10 && walk.status() == Action.Status.RUNNING; i++) rig.tick();
+        assertEquals(GoToAction.REFUSED, walk.reason(), walk.detail());
+        assertTrue(rig.motor.steps.size() >= 2, "the step was tried again once the exclusions were lifted");
+        assertEquals("native_step_shape", rig.named("order_refused").get(0).fields().get("reason"));
+        assertTrue(walk.detail().contains("native_step_shape"), walk.detail());
+    }
+
+    @Test
+    void aStepOrderTheMotorRefusesOnceIsReplannedAndTheWalkGoesOn() {
         NavRig rig = walled(true);
         GoToAction walk = rig.goTo(NavRig.standOn(8, 64, 0));
         rig.tick();
         rig.report(MotorStatus.Kind.ROUTE, MotorStatus.State.DONE, "", 4, List.of(), List.of());
         rig.scripted.refusal = "native_step_shape";
         rig.tick();
-        assertEquals(1, rig.motor.steps.size());
-        assertEquals(GoToAction.REFUSED, walk.reason());
-        assertTrue(walk.detail().contains("native_step_shape"), walk.detail());
+        assertEquals(Action.Status.RUNNING, walk.status(), walk.detail());
+        assertEquals(1, rig.count("order_refused"));
     }
 
     @Test
@@ -292,14 +306,30 @@ class NavigatorEditTest {
     }
 
     @Test
-    void aGapOrderTheMotorRefusesFailsRefused() {
+    void aGapOrderTheMotorRefusesEndsRefusedOnlyWhenNoOtherWayIsLeft() {
+        NavRig rig = NavRig.scripted().floor(0, 3, 0, 0, 64).floor(6, 10, 0, 0, 64);
+        GoToAction walk = rig.goTo(NavRig.standOn(9, 64, 0));
+        rig.tick();
+        rig.report(MotorStatus.Kind.ROUTE, MotorStatus.State.DONE, "", 3, List.of(), List.of());
+        rig.scripted.refusal = "gap_permission";
+        rig.scripted.always = true;
+        for (int i = 0; i < 10 && walk.status() == Action.Status.RUNNING; i++) rig.tick();
+        assertEquals(GoToAction.REFUSED, walk.reason(), walk.detail());
+        assertEquals("gap_permission", rig.named("order_refused").get(0).fields().get("reason"));
+        assertTrue(rig.named("order_refused").size() >= 2, "tried again once the exclusion was lifted");
+        assertTrue(walk.detail().contains("gap_permission"), walk.detail());
+    }
+
+    @Test
+    void aGapOrderTheMotorRefusesOnceIsReplannedAndTriedAgain() {
         NavRig rig = NavRig.scripted().floor(0, 3, 0, 0, 64).floor(6, 10, 0, 0, 64);
         GoToAction walk = rig.goTo(NavRig.standOn(9, 64, 0));
         rig.tick();
         rig.report(MotorStatus.Kind.ROUTE, MotorStatus.State.DONE, "", 3, List.of(), List.of());
         rig.scripted.refusal = "gap_permission";
         rig.tick();
-        assertEquals(GoToAction.REFUSED, walk.reason());
+        assertEquals(Action.Status.RUNNING, walk.status(), walk.detail());
+        assertEquals(1, rig.count("order_refused"));
     }
 
     @Test

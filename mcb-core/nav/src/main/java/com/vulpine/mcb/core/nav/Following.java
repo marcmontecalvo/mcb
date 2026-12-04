@@ -6,6 +6,7 @@ import com.vulpine.mcb.body.RoutePlanner;
 import com.vulpine.mcb.body.RoutePlanner.Node;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.BlockState;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -59,9 +60,14 @@ final class Following {
         switch (w.feed.next(w.index)) {
             case RouteFeed.Walk walk -> {
                 RouteOrder order = Orders.route(env.id("route"), walk.points(), w.rules, f.body);
-                start(w, Walk.Kind.ROUTE, order.id(), env.ports.motor().startRoute(order));
-                w.from = walk.from();
-                w.to = walk.to();
+                String refusal = env.ports.motor().startRoute(order);
+                if (refusal.isEmpty()) {
+                    w.order(Walk.Kind.ROUTE, order.id());
+                    w.from = walk.from();
+                    w.to = walk.to();
+                } else {
+                    refused(w, f, refusal, walk.from(), walk.to());
+                }
             }
             case RouteFeed.Edit e -> {
                 if (taken(w, e.edit())) {
@@ -71,19 +77,17 @@ final class Following {
                     w.replan();
                     return;
                 }
-                StepOrder order = Orders.step(env.id("step"), e.edit(), w.rules, f.abilities(), w.kept());
-                // Remember what the cells were: the job may have to put them back.
-                Map<Cell, String> before = new LinkedHashMap<>();
-                for (Cell c : order.breaks()) before.put(c, env.ports.terrain().world().state(c));
-                w.priorStates = before;
-                start(w, Walk.Kind.STEP, order.id(), env.ports.motor().startStep(order));
-                w.edit = e.edit();
-                w.from = e.from();
+                edit(w, f, e.edit(), e.from());
             }
             case RouteFeed.Jump j -> {
                 GapOrder order = Orders.gap(env.id("gap"), w.feed.node(j.from()), w.feed.node(j.from() + 1), w.rules, f.body);
-                start(w, Walk.Kind.GAP, order.id(), env.ports.motor().startGap(order));
-                w.from = j.from();
+                String refusal = env.ports.motor().startGap(order);
+                if (refusal.isEmpty()) {
+                    w.order(Walk.Kind.GAP, order.id());
+                    w.from = j.from();
+                } else {
+                    refused(w, f, refusal, j.from(), j.from() + 1);
+                }
             }
             case RouteFeed.Unfollowable u -> {
                 env.emit("route_edge_unfollowable", "from", Orders.text(u.a()), "to", Orders.text(u.b()));
@@ -95,6 +99,23 @@ final class Following {
         }
     }
 
+    /** Hands the motor one edit step. A refusal is handled like any other: what is there is looked at, the way is cut or avoided. */
+    private void edit(Walk w, Frame f, RoutePlanner.Edit edit, int from) {
+        StepOrder order = Orders.step(env.id("step"), edit, w.rules, f.abilities(), w.kept());
+        // Remember what the cells were: the job may have to put them back.
+        Map<Cell, String> before = new LinkedHashMap<>();
+        for (Cell c : order.breaks()) before.put(c, env.ports.terrain().world().state(c));
+        String refusal = env.ports.motor().startStep(order);
+        if (!refusal.isEmpty()) {
+            refused(w, f, refusal, from, from + 1);
+            return;
+        }
+        w.priorStates = before;
+        w.order(Walk.Kind.STEP, order.id());
+        w.edit = edit;
+        w.from = from;
+    }
+
     private void start(Walk w, Walk.Kind kind, String id, String refusal) {
         if (!refusal.isEmpty()) {
             w.refused(refusal);
@@ -102,6 +123,78 @@ final class Following {
         }
         w.order(kind, id);
     }
+
+    // A failed order: the map was wrong about one spot.
+
+    /** What a look at an order's cells found: the cell, what is there, the route index of the node it belongs to. */
+    private record Seen(Cell cell, String state, int at) { }
+
+    /**
+     * The motor would not take the order. What a player does: look at what is really there, cut it if it can be cut,
+     * otherwise leave the edges out of the next plan. When no way is left the walk ends REFUSED naming the spot.
+     */
+    private void refused(Walk w, Frame f, String code, int from, int to) {
+        w.motorReason = code;
+        env.emit("order_refused", "reason", code, "from", Orders.text(w.feed.node(from)), "to", Orders.text(w.feed.node(to)));
+        w.hindered(GoToAction.REFUSED);
+        if (cleared(w, f, code, from, to)) return;
+        w.replans++;
+        for (int i = from; i < to; i++) w.edges.exclude(w.feed.node(i), w.feed.node(i + 1));
+        w.replan();
+    }
+
+    /**
+     * Looks at what is really there between two route nodes after the motor failed or refused them, and starts cutting it
+     * when it can be cut. False when nothing was cut (the caller avoids the edges). The spot is kept to be named if the
+     * walk ends before an order finishes.
+     */
+    private boolean cleared(Walk w, Frame f, String code, int from, int to) {
+        Seen seen = look(w, f, from, to);
+        w.trouble = seen == null ? Orders.text(w.feed.node(to)) : seen.cell().text() + " " + seen.state();
+        if (seen == null) return false;
+        env.emit("spot_looked", "reason", code, "cell", seen.cell().text(), "state", seen.state());
+        // A cut that fails is not cut again: the edges are avoided instead.
+        // Only the edge the body stands at the start of is cut: from further along it would be a walk to the spot first.
+        if (w.clearing || seen.at() - 1 != from || !clearable(w, f, seen)) return false;
+        w.clearing = true;
+        w.idle();
+        int at = seen.at();
+        RoutePlanner.Edit cut = new RoutePlanner.Edit(w.feed.node(at - 1), w.feed.node(at),
+            List.of(new int[] {seen.cell().x(), seen.cell().y(), seen.cell().z()}), List.of(), "step", List.of());
+        edit(w, f, cut, at - 1);
+        if (w.kind == Walk.Kind.STEP) env.emit("spot_cleared", "cell", seen.cell().text(), "state", seen.state());
+        return true; // a refusal of the cut itself was handled like any other
+    }
+
+    /**
+     * The first cell of the nodes ahead (feet, head, a hatch in the floor) that holds something the body cannot be
+     * in or on: what the map said was open and is not. Null when there is nothing but air.
+     */
+    private Seen look(Walk w, Frame f, int from, int to) {
+        var world = env.ports.terrain().world();
+        for (int i = from + 1; i <= to; i++) {
+            Node n = w.feed.node(i);
+            if (f.geometry.climbable(new RouteMotor.Point(n.x(), n.y(), n.z()))) continue;
+            int y = (int) Math.floor(n.y());
+            for (int dy : new int[] {0, 1, -1}) {
+                Cell c = new Cell(n.x(), y + dy, n.z());
+                String state = world.state(c);
+                if (state == null || BlockState.isAir(state) || env.ports.terrain().blocks().liquid(state)) continue;
+                if (dy < 0 && !state.contains("trapdoor")) continue;
+                return new Seen(c, state, i);
+            }
+        }
+        return null;
+    }
+
+    /** A cell the body may cut: on its ability list, not a foothold it placed or a target, not protected, not somebody else's. */
+    private boolean clearable(Walk w, Frame f, Seen seen) {
+        String block = BlockState.parse(seen.state()).name();
+        Cell c = seen.cell();
+        return f.abilities().breakCosts().containsKey(block) && !w.kept().contains(c) && !w.rules.protectedCells().contains(c)
+            && !w.rules.others().test(c);
+    }
+
 
     /** The route is over. A segment or partial route is planned on from here; a complete one must also pass the arrival check. */
     private void end(Walk w, Frame f) {
@@ -204,10 +297,19 @@ final class Following {
         w.motorReason = reason;
         w.replans++;
         Node[] edge = edge(w, s);
-        if (edge != null && blames(reason, f, edge)) w.edges.exclude(edge[0], edge[1]);
+        if (edge != null && blames(reason, f, edge)) {
+            // The map said this edge was open and the motor found it was not: look at what is there, cut it if it can be cut.
+            if (readsMap(reason) && cleared(w, f, reason, w.from + s.nextIndex() - 1, w.from + s.nextIndex())) return;
+            w.edges.exclude(edge[0], edge[1]);
+        }
         if (reason.equals("route_no_progress") && edge != null && f.crowd().blocks(edge[0], edge[1])) w.hindered(GoToAction.BODY_IN_WAY);
         else if (deadline(reason)) w.hindered(GoToAction.DEADLINE);
         w.replan();
+    }
+
+    /** The motor read the cells and the plan's reading was wrong (what it read is gone, was never there, or is unsafe). */
+    private static boolean readsMap(String reason) {
+        return reason.equals("route_swept_geometry_unknown_or_unsafe") || reason.equals("route_target_unknown_or_changed");
     }
 
     /** A motor that ran out of its time ("route_step_deadline", "native_step_deadline", "native_gap_deadline"). */
@@ -264,6 +366,7 @@ final class Following {
             : s.reason().isEmpty() ? "motor_idle" : s.reason();
         if (bad.isEmpty()) {
             w.record(s);
+            w.clearing = false;
             w.feed.markDone(w.edit);
             w.advanced(f.tick);
             w.passed();

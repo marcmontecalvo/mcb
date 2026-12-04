@@ -51,6 +51,14 @@ final class Walk {
     /** The exclusions were cleared once since a stand was last dropped: a second dead end is final. */
     boolean cleared;
 
+    /** The step in the motor cuts a spot a failed order pointed at; a second failure there is not cut again. */
+    boolean clearing;
+    /**
+     * Where the last failed order stopped and what the map had wrong there ("x,y,z state"); named in the outcome of a
+     * walk that ends before an order finishes. "" once an order finishes.
+     */
+    String trouble = "";
+
     // Plan in progress.
     RoutePlanner planner;
     PlanRequests.Built built;
@@ -175,6 +183,7 @@ final class Walk {
         planner = null;
         probe = null;
         probed = false;
+        clearing = false;
         idle();
         go(Phase.PLAN);
     }
@@ -209,6 +218,7 @@ final class Walk {
     /** An order finished: the walk is past what hindered it. */
     void passed() {
         hindrance = "";
+        trouble = "";
     }
 
     /** What the clocks ended the walk with, or the hindrance a walk that stalled after it names instead. */
@@ -216,9 +226,13 @@ final class Walk {
         return hindrance.isEmpty() ? why : hindrance;
     }
 
-    /** No route left: cells another job took are why when the walk was last turned back by them. */
+    /**
+     * No route left: cells another job took are why when the walk was last turned back by them; a motor that refused
+     * orders over a spot nothing could clear or avoid is why when the walk was last turned back by that.
+     */
     String deadEnd() {
-        return hindrance.equals(GoToAction.CELLS_TAKEN) ? GoToAction.CELLS_TAKEN : GoToAction.UNREACHABLE;
+        if (hindrance.equals(GoToAction.CELLS_TAKEN) || hindrance.equals(GoToAction.REFUSED)) return hindrance;
+        return GoToAction.UNREACHABLE;
     }
 
     /** Failed because the motor refused what the navigator built: the code is the detail. */
@@ -255,8 +269,10 @@ final class Walk {
     }
 
     NavOutcome outcome(Pose end, long now, Set<Cell> served) {
+        // A walk that ends with a spot the motor failed on and nobody cleared names it.
+        String why = ending.isEmpty() || trouble.isEmpty() ? motorReason : motorReason + " at " + trouble;
         return new NavOutcome(ending, end, spotOrNull(end), startTick < 0 ? 0 : now - startTick, plans,
-            replans, lastPlan, motorReason, boxedIn, List.copyOf(placed), broken, damage, noSpotWhy, new TreeSet<>(served),
+            replans, lastPlan, why, boxedIn, List.copyOf(placed), broken, damage, noSpotWhy, new TreeSet<>(served),
             new TreeSet<>(othersCells));
     }
 }
