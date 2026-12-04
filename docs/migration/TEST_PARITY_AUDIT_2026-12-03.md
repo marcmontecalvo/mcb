@@ -448,8 +448,10 @@ report.
 - Chest knowledge from the Java gather (`ServerCrews`, `GET /crews`) never reaches the Python `_arm` weapon fetch [07]
   → Python wrapper test now; the combat unit later.
 - Trees [04]:
-  - a transient refusal (a mob, or a leaf break timing out) is not retried from the same stand
-    → `trees/FellTest#aRefusalThatClearsIsTriedAgainFromTheSameStand`;
+  - ~~a transient refusal (a mob, or a leaf break timing out) is not retried from the same stand~~
+    (closed Dec 4: `Fell` retries an `entity_in_way` or `timeout` once from the same stand; `trees/FellTest`
+    `#aRefusalThatClearsIsTriedAgainFromTheSameStand`, `#aCoveringLeafThatTimesOutOnceIsCutOnTheSecondTryFromTheSameStand`,
+    `#aTransientRefusalTwiceInARowFromOneStandIsRefused`);
   - a through-a-log stand has no real-scene test → `trees/FellSightSimTest#aTreeWhoseOnlyStandIsThroughALogFailsWithoutBreakingItByWalking`;
   - a foothold placed outside the trunk is never taken down (D9).
 
@@ -460,7 +462,8 @@ report.
   - protected leaf cells are never breakable (`Crew.java:239-259`; the translation was planned at
     `py_nav_delete_plan.md:180` but not done) [06].
 - `WalkRules.keepShut` is never set by any caller, so finalization walks don't keep the doors shut [06].
-- A remembered drop last seen falling is not forgotten [06] → `gather/DropWatchTest#aRememberedDropLastSeenFallingIsForgottenNotWaitedOn`.
+- ~~A remembered drop last seen falling is not forgotten [06]~~ (closed Dec 4: already correct; pinned by
+  `gather/DropWatchTest#aRememberedDropLastSeenFallingIsForgottenNotWaitedOn` and `#aDropThatLandsEndsTheWait`).
 - Failed edges and the stuck clock start fresh per walk by construction (`nav/Walk.java:39-40`), but only the rules are
   pinned by a test [05].
 - No test that a body with nothing to place takes no partial route that needs a block [05].
@@ -557,7 +560,7 @@ report.
 
 - **Planner** [03]: ~~"needs tier" reason untested~~ (closed Dec 4: `gather/CostModelReasonTest`); unhandled recipe type not reported; `foodNeeded` is dead in both
   languages; vision radius bound; group and station reporting details.
-- **Trees** [04]: axe preference by destroy speed.
+- **Trees** [04]: ~~axe preference by destroy speed~~ (closed Dec 4: mcb-body `BreakTask.bestOf`, `BreakTaskTest`).
 - **Walk** [05]: tick clocks rather than wall time; trapdoor rankings; hotbar slot choice.
 - **Session** [07]:
   - goto failure wording;
