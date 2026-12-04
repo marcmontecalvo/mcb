@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.nav;
 
 import com.vulpine.mcb.body.CutRule;
+import com.vulpine.mcb.body.HandOpened;
 import com.vulpine.mcb.body.RouteMotor;
 import com.vulpine.mcb.body.RoutePlanner;
 import com.vulpine.mcb.body.RoutePlanner.Node;
@@ -153,6 +154,12 @@ final class Following {
         w.trouble = seen == null ? Orders.text(w.feed.node(to)) : seen.cell().text() + " " + seen.state();
         if (seen == null) return false;
         env.emit("spot_looked", "reason", code, "cell", seen.cell().text(), "state", seen.state());
+        // A wooden door, gate or hatch is opened, not broken: the body opens what it comes to; the map reads it open.
+        if (opensFirstTime(w, seen)) {
+            env.emit("spot_opened", "cell", seen.cell().text(), "state", seen.state());
+            w.replan();
+            return true;
+        }
         // A cut that fails is not cut again: the edges are avoided instead.
         // Only the edge the body stands at the start of is cut: from further along it would be a walk to the spot first.
         if (w.clearing || seen.at() - 1 != from || !clearable(w, f, seen)) return false;
@@ -185,6 +192,13 @@ final class Following {
             }
         }
         return null;
+    }
+
+    /** A hand-opened cell the walk does not keep shut, the first time a refusal points at it. */
+    private static boolean opensFirstTime(Walk w, Seen seen) {
+        String block = BlockState.parse(seen.state()).name();
+        return HandOpened.opensByHand(block) && !"true".equals(BlockState.parse(seen.state()).property("open"))
+            && !w.rules.keepShut().contains(seen.cell()) && w.opening.add(seen.cell());
     }
 
     /** A cell the body may cut: on its ability list, not a foothold it placed or a target, not protected, not somebody else's. */
