@@ -469,6 +469,22 @@ class NavigatorWalkTest {
     }
 
     @Test
+    void aBodyBuriedUnderACapWithNoToolsDigsUpByHand() {
+        NavRig rig = NavRig.walking().floor(-4, 8, -4, 4, 64);
+        // Sealed in a pocket under a 2-thick dirt and stone cap, goal on top.
+        rig.world.fill(new com.vulpine.mcb.core.world.Box(new Cell(-3, 64, -3), new Cell(3, 65, 3)), "minecraft:stone");
+        rig.world.fill(new com.vulpine.mcb.core.world.Box(new Cell(-3, 66, -3), new Cell(3, 67, 3)), "minecraft:dirt");
+        rig.world.set(new Cell(0, 64, 0), "minecraft:air");
+        rig.world.set(new Cell(0, 65, 0), "minecraft:air");
+        assertEquals(0, rig.body.inventory().counts().size(), "empty hands");
+        GoToAction walk = rig.goTo(NavRig.standOn(2, 68, 0));
+        rig.run(walk, 3000);
+        assertEquals(Action.Status.DONE, walk.status(), walk.detail());
+        assertFalse(rig.motor.steps.isEmpty(), "it cut its way up");
+        assertTrue(rig.motor.steps.stream().allMatch(s -> s.tools().isEmpty()), "every cut was made with the hand");
+    }
+
+    @Test
     void slicedPlanningTakesSeveralTicksWithoutMovingAndThenWalks() {
         NavRig rig = NavRig.walking().floor(0, 45, -30, 30, 64);
         // A wall with one gap at the far side makes the search flood the near side first.
