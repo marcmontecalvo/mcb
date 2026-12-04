@@ -56,6 +56,24 @@ public final class RouteMotorTest {
         return cells;
     }
     private static final Map<String,Object> AIR=Map.of("block","minecraft:air","collision_boxes",List.of(),"fluid","minecraft:empty");
+    /** P1-13: a walk-only route whose body is pushed under water surfaces before any route progress. */
+    private static void activeNonSwimRouteWithHeadUnderWaterSurfacesBeforeProgress() {
+        var deep=pool();
+        for(int x=2;x<=4;x++) { deep.put(new Key(x,-1,0),water("0")); deep.put(new Key(x,-2,0),stone()); }
+        var g=geometry(deep);
+        var walk=motor(List.of(new RouteMotor.Point(2,1,0),new RouteMotor.Point(3,1,0),new RouteMotor.Point(4,1,0)));
+        var sunk=new RouteMotor.Pose(2.5,-1,.5,0,0,-90,false,20,true);
+        var before=walk.status().get("next_index");
+        var recover=walk.airRecovery(sunk,true,.8,g);
+        check(recover!=null && recover.jump() && recover.forward()==0,"head under water on a walk route: hold jump, no route progress");
+        check(walk.active() && walk.status().get("next_index").equals(before),"air recovery does not advance the route");
+        check(walk.airRecovery(new RouteMotor.Pose(2.5,0.4,.5,0,0,-90,false,20,true),false,1.8,g)==null,"head out of water: the route carries on");
+        check(walk.airRecovery(new RouteMotor.Pose(2.5,1,.5,0,0,-90,true,20,false),false,2.8,g)==null,"dry: no recovery");
+        var swimming=new RouteMotor("s",List.of(new RouteMotor.Point(2,1,0),new RouteMotor.Point(3,1,0)),SWIM);
+        check(swimming.airRecovery(sunk,true,.8,g)==null,"a swim route swims itself");
+        walk.stop("test");
+        check(walk.airRecovery(sunk,true,.8,g)==null,"an inactive route leaves it to tread water");
+    }
     private static void surfaceChecks() {
         var diver=new RouteMotor.Pose(.5,1,.5,0,0,0,false,20,true);
         // Open column: water at (0,1..3,0), air at (0,4,0).
@@ -901,6 +919,7 @@ public final class RouteMotorTest {
         var walledCorner=floor(); wall(walledCorner,1,1);
         check(!motor(List.of(new RouteMotor.Point(0,1,0),new RouteMotor.Point(1,1,0),new RouteMotor.Point(2,1,1)))
                 .tick(new RouteMotor.Pose(.9,1,.5,.2,0,-90,true,20),geometry(walledCorner)).sprint(),"no sprint when the post-corner sweep clips");
+        activeNonSwimRouteWithHeadUnderWaterSurfacesBeforeProgress();
         surfaceChecks(); swimAndLandingChecks(); nativeSpeedChecks(); sprintAscentChecks(); climbChecks(); letGoChecks(); diagonalChecks(); resyncAndSwimChecks();
         shapeHeightChecks(); centerOnlyClimbableChecks(); climbStaysInColumnChecks(); descentStaysInColumnChecks(); wetClimbEdgeSwimsUpChecks();
         scaffoldTopChecks();

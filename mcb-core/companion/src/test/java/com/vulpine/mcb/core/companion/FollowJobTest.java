@@ -169,6 +169,18 @@ class FollowJobTest {
     }
 
     @Test
+    void aPlayerWhoRelogsInAnotherCaseIsFoundAgain() {
+        rig.steve(4.5).start("follow", follow(3)).tick();
+        rig.logout();
+        rig.ticks(300);
+        assertEquals(false, rig.state().get("online"));
+        rig.online.put("steve", new Players.Player("STEVE", Rig.OVERWORLD, 30.5, 64, 0.5, true));
+        rig.tick();
+        assertEquals(true, rig.state().get("online"));
+        assertEquals(near(30, 3), bot.calls().getLast().args().getFirst());
+    }
+
+    @Test
     void endsAtTheLastPlaceWhenThePlayerIsInAnotherDimension() {
         rig.steve(20.5).start("follow", follow(3)).tick();
         rig.steve(20.5, 64, true, Rig.NETHER).ticks(5);
