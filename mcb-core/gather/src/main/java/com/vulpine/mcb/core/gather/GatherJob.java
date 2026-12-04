@@ -217,6 +217,11 @@ public final class GatherJob implements Job {
         return plan.missing().isEmpty() && plan.steps().stream().allMatch(GatherStep.Craft.class::isInstance);
     }
 
+    /** The bodies at work on the job. */
+    java.util.Collection<Body> mates() {
+        return workers.values().stream().map(GatherWorker::body).toList();
+    }
+
     @Override public void join(Body body) {
         if (home == null) home = body.pose().cell();
         workers.put(body.id(), new GatherWorker(this, body));

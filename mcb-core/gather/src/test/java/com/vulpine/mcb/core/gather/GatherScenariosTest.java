@@ -398,6 +398,29 @@ class GatherScenariosTest {
     }
 
     @Test
+    void aHungryBodyWithNothingToHuntEatsFromTheCrewChest() {
+        var wilds = new Wilds().tree(8, 8, 5).tree(-8, 8, 5);
+        wilds.world.putContainer(c(2, 64, -4), CHEST, Map.of(BREAD, 4));
+        SimBody body = wilds.body("b0", 0, 0).vitals(new Vitals(20, 20, 10, 0));
+        wilds.start(Map.of("want", Map.of("minecraft:dirt", 8), "starter_tools", false, "home", List.of(0, 64, 0),
+            "deliver", Map.of("container", List.of(2, 64, -4))));
+        // The crew has looked in the chest before: what it holds is known.
+        wilds.stock.addContainer(c(2, 64, -4));
+        wilds.stock.observe(c(2, 64, -4), Map.of(BREAD, 4), 0, "earlier");
+        wilds.until(() -> body.vitals().food() > 10, 400).run(3000).print("G9 chest").done();
+        assertTrue(body.vitals().food() > 10, wilds::report);
+    }
+
+    @Test
+    void aHungryBodyWithNothingToHuntAsksATeammateWhoCarriesFood() {
+        var wilds = new Wilds().tree(8, 8, 5).tree(-8, 8, 5);
+        SimBody body = wilds.body("b0", 0, 0).vitals(new Vitals(20, 20, 10, 0));
+        wilds.body("b1", 3, 0, BREAD, 6);
+        wilds.gather("minecraft:dirt", 60).until(() -> body.vitals().food() > 10, 1200).run(3000).print("G9 mate").done();
+        assertTrue(body.vitals().food() > 10, wilds::report);
+    }
+
+    @Test
     void aHungryBodyMakesNothingToHuntWithWhereThereIsNothingToHunt() {
         var wilds = new Wilds().tree(8, 8, 5).tree(-8, 8, 5);
         wilds.body("b0", 0, 0).vitals(new Vitals(20, 20, 10, 0));

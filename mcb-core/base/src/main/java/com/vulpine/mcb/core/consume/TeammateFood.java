@@ -15,6 +15,8 @@ import java.util.function.Supplier;
 public final class TeammateFood implements FoodSource {
     private static final double NEAR = 3;
     private static final long WAIT_TICKS = 100;
+    /** How long a tossed item flies before it is worth walking to. */
+    private static final long TOSS_TICKS = 20;
 
     private final ItemFacts items;
     private final Supplier<Collection<Body>> peers;
@@ -46,6 +48,7 @@ public final class TeammateFood implements FoodSource {
         private Status status = Status.RUNNING;
         private String reason = "";
         private boolean thrown;
+        private boolean stepped;
         private long waitEnds = -1;
 
         Ask(Body hungry, Body mate) {
@@ -86,6 +89,11 @@ public final class TeammateFood implements FoodSource {
                 thrown = true;
                 waitEnds = tick + WAIT_TICKS;
                 return status;
+            }
+            // What was tossed lies between the two or just past: a body steps up to its mate to take it, as a player does.
+            if (!stepped && tick >= waitEnds - WAIT_TICKS + TOSS_TICKS && !hungry.busy()) {
+                stepped = true;
+                hungry.goTo(new Goal.Near(mate.pose().cell(), 1, 2));
             }
             if (tick >= waitEnds) end(Status.FAILED, "no_pickup");
             return status;

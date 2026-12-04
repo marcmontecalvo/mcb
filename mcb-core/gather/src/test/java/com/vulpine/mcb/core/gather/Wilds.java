@@ -34,6 +34,8 @@ final class Wilds {
     private static final int STILL = 400;
 
     final GamePack pack = GamePack.vanilla();
+    /** What the crew knows of its chests, once a job has begun. */
+    com.vulpine.mcb.core.crew.CrewStock stock;
     final SimWorld world;
     final Simulation sim;
     /** What became of the world that the job did: job events in order. */
@@ -59,7 +61,7 @@ final class Wilds {
         world = new SimWorld().drops(SimWorld.DropMode.ENTITIES).rest(c -> ground(c.y() - hill.applyAsInt(c.x(), c.z()), c.y()));
         sim = new Simulation(world);
         sim.hub().onError((job, where, error) -> { throw new AssertionError(where, error); });
-        sim.hub().register(GatherJob.KIND, GatherJob.factory(pack, world -> sim.reachWorld()));
+        sim.hub().register(GatherJob.KIND, GatherJob.factory(pack, world -> sim.reachWorld(), (job, context) -> stock = new com.vulpine.mcb.core.crew.CrewStock(context.world())));
         world.listen((cell, was, now) -> {
             if (TRACE) System.out.println("SET " + sim.tick() + " " + cell.text() + " " + was + " -> " + now);
             for (SimBody body : sim.bodies()) if (body.breaking().filter(cell::equals).isPresent()) note(body.id(), cell);
