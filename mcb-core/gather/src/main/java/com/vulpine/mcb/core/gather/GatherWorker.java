@@ -1,5 +1,8 @@
 package com.vulpine.mcb.core.gather;
 
+import com.vulpine.mcb.core.consume.FoodSource;
+import com.vulpine.mcb.core.consume.Hunger;
+import com.vulpine.mcb.core.consume.TeammateFood;
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Inventory;
@@ -27,7 +30,7 @@ import java.util.stream.Stream;
 /** One body's share of the job: what it does next, until its wants are had or cannot be. */
 final class GatherWorker {
     private static final String EAT = "eat", EXPLORE = "explore", COLLECT = "collect", PREFETCH = "chest_trip",
-        FURNACE_COOKING = "furnace_cooking", FLOATED = "collect_floated";
+        FURNACE_COOKING = "furnace_cooking", FLOATED = "collect_floated", FOOD_TRIP = "food_trip";
     /** A drop that sank and floated up again is fetched from no further off. */
     private static final double FLOATED_WITHIN = 16;
 
@@ -35,6 +38,8 @@ final class GatherWorker {
     private final GatherJob job;
     private final Search search;
     private final Hunger hunger;
+    /** Where food comes from when no animal is in view: the crew's chests, then a teammate who carries some. */
+    private final List<FoodSource> foodSources;
     private final StepChooser chooser;
     final UsefulWork useful = new UsefulWork();
     private final Deliveries deliveries;
@@ -68,6 +73,10 @@ final class GatherWorker {
         ops.strays = job.strays;
         search = new Search(body, job.searched, job.home(), job.request.exploreCap());
         hunger = new Hunger(body, job.pack.items());
+        foodSources = List.of((b, tick) -> {
+            var fetch = job.supply.fetchFood(b);
+            return fetch == null ? null : fetch.withoutCrafting();
+        }, new TeammateFood(job.pack.items(), job::mates));
         chooser = new StepChooser(job, ops, search, hunger);
         deliveries = new Deliveries(job, ops, chooser);
     }
@@ -196,7 +205,7 @@ final class GatherWorker {
             }
             String food = hunger.due(tick);
             if (food != null) {
-                begin(tick, EAT, hunger.eat(ops, food, tick), null);
+                begin(tick, EAT, new Eat(ops, hunger, food, tick), null);
                 return;
             }
             if (collect(kept, blocks, tick)) return;
@@ -310,8 +319,8 @@ final class GatherWorker {
     private boolean feed(Inventory held, List<Block> blocks, long tick) {
         if (!hunger.needsFood()) return false;
         var food = foodAtHand(held);
-        // Nothing to eat in view: the work goes on until there is.
-        if (food == null) return false;
+        // No animal in view: a chest or a teammate has food, else the work goes on until there is.
+        if (food == null) return fetchFood(tick);
         var found = new ArrayList<Block>();
         if (begin(tick, chooser.choose(food.steps(), Map.of(), tick), found)) {
             feeding = true;
@@ -320,6 +329,16 @@ final class GatherWorker {
         var passing = found.stream().filter(b -> b.why() == Why.WAIT || b.why() == Why.FAILED).toList();
         blocks.addAll(passing);
         if (passing.isEmpty()) hunger.giveUp();
+        return false;
+    }
+
+    private boolean fetchFood(long tick) {
+        for (FoodSource source : foodSources) {
+            Task trip = source.bring(body(), tick);
+            if (trip == null) continue;
+            begin(tick, FOOD_TRIP, new FoodTrip(ops, trip), null);
+            return true;
+        }
         return false;
     }
 
@@ -540,6 +559,7 @@ final class GatherWorker {
             }
         }
         if (completed instanceof Delivery delivery) gained = deliveries.settle(delivery, tick);
+        if (completed instanceof FoodTrip && !done && !stopped) hunger.giveUp();
         if (completed instanceof ChestTrip trip) {
             gained = !trip.got().isEmpty();
             fruitless = gained ? null : tried;

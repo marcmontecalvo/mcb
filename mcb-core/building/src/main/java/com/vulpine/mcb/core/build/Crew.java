@@ -63,6 +63,8 @@ final class Crew {
     final BuildContext ctx;
     final BuildOptions options;
     final Deferrals deferrals = new Deferrals();
+    /** The way each body that found its stand held by another means to walk: what stands on it makes room. */
+    private final Map<String, Set<Cell>> wants = new HashMap<>();
     final ScaffoldPlans scaffolding = new ScaffoldPlans();
     final Openings openings = new Openings(this);
     final BreakOuts breakOuts = new BreakOuts(this);
@@ -542,6 +544,26 @@ final class Crew {
         out.add(supplies.waitsForChest(self, tick));
         out.add(supplies.old(tick));
         out.add(deferrals.avoidChanges());
+        out.add(wantedByOthers(self));
+        return out;
+    }
+
+    /** {@code self} has no way to its work to keep clear any more. */
+    void clearWants(String self) {
+        wants.remove(self);
+    }
+
+    /** {@code self} cannot walk to its work while another body stands on {@code way}: the cells are asked to be left. */
+    void want(String self, Set<Cell> way) {
+        wants.put(self, Set.copyOf(way));
+    }
+
+    /** The cells other bodies ask to have left free. */
+    Set<Cell> wantedByOthers(String self) {
+        Set<Cell> out = new HashSet<>();
+        wants.forEach((who, cells) -> {
+            if (!who.equals(self)) out.addAll(cells);
+        });
         return out;
     }
 
