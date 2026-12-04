@@ -432,12 +432,13 @@ report.
 - An unreachable patch is not shown to be skipped as a whole; the second-chest placement gap is unasserted [01].
 - A body down a shaft whose tool breaks: no test that it crafts and resumes or stops with a reason [02]
   → `gather/GatherScenariosTest#aBodyInAShaftItDugClimbsOutWhenTheToolBreaks`.
-- A lava wall is not asserted for `CutRule`; only water is [02] → `route/CutRuleTest#aWallWithLavaBehindIsNotCut`.
+- ~~A lava wall is not asserted for `CutRule`; only water is [02]~~ Closed Dec 4:
+  `route/CutRuleTest#aWallWithLavaBehindIsNotCut` (lava beside or above refuses the cut; lava below does not).
 - A non-moving goto failing, and a map upload not counting as a stall: both MISSING-TEST [02].
 - Resuming underground after a shaft dig restarts the surface rings [02] → MISSING-BEHAVIOR.
 - Planner [03]:
-  - the hunt weapon with the biggest single hit, and sparing a nearly worn axe (`ToolPolicy.java:115-125`, no direct
-    test);
+  - ~~the hunt weapon with the biggest single hit, and sparing a nearly worn axe~~ Closed Dec 4:
+    `gather/ToolPolicyTest#theHuntTakesTheWeaponThatKillsInFewestStrikes`, `#aWeaponTheKillWouldBreakIsSpared`;
   - a mixed mining job crafting at most one wooden pickaxe;
   - cobble for the furnace when two pickaxes are held;
   - the four December 2 planner bugs (`seeded_13`, an equipped copper pickaxe not counted as held, the starter shovel
@@ -539,8 +540,10 @@ report.
 
 **Motion**
 - Gap jumps [14b]:
-  - landing on magma or cactus is refused by code (`GapMotor.java:46` → `RouteGeometry.admitted`) but untested;
-  - runway slow-down, the four directions and bad `max_gap` values are untested.
+  - ~~landing on magma or cactus; the four directions; bad `max_gap` values~~ Closed Dec 4 in
+    `mcb-body/GapMotorTest` (magma, cactus and bubble-column landings refused in all four directions; `max_gap` -1, 3,
+    1.0 and 2.5 rejected);
+  - runway slow-down is still untested: `tick()` needs a real `ServerPlayer`.
 - Movement policy [14b]: a level waypoint over a pit that opens up with drops off; a zero-drop ascent keeping its
   support.
 - Water [14b]: flowing water costing more than still; a lily pad or ice ceiling over a surface column.
@@ -552,7 +555,7 @@ report.
 
 ### 6.5 P3, in short
 
-- **Planner** [03]: "needs tier" reason untested; unhandled recipe type not reported; `foodNeeded` is dead in both
+- **Planner** [03]: ~~"needs tier" reason untested~~ (closed Dec 4: `gather/CostModelReasonTest`); unhandled recipe type not reported; `foodNeeded` is dead in both
   languages; vision radius bound; group and station reporting details.
 - **Trees** [04]: axe preference by destroy speed.
 - **Walk** [05]: tick clocks rather than wall time; trapdoor rankings; hotbar slot choice.

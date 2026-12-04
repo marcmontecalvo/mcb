@@ -37,6 +37,13 @@ final class TestWorld implements RouteGeometry.Reader {
         return put(water, x0, x1, y0, y1, z0, z1);
     }
 
+    /** Still lava source blocks over the inclusive box. */
+    TestWorld lava(int x0, int x1, int y0, int y1, int z0, int z1) {
+        var lava = Map.<String, Object>of("block", "minecraft:lava", "fluid", "minecraft:lava",
+                "collision_boxes", List.of(), "properties", Map.of("level", "0"));
+        return put(lava, x0, x1, y0, y1, z0, z1);
+    }
+
     /** A ladder in column (x, z), on its south wall. */
     TestWorld ladder(int x, int y0, int y1, int z) {
         var ladder = Map.<String, Object>of("block", "minecraft:ladder", "fluid", "minecraft:empty",

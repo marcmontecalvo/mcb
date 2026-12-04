@@ -11,6 +11,8 @@ changed by the generators.
 
 The generators are kept in `mcb-core/golden/generators/` (`gen_*.py` and `common.py`). They import the Python modules that the migration will later delete (`mclab.build_plan`, `mclab.site_prep`, `scripts/run-build.py` and others), so they will stop running once those are removed; the recorded files are then the only reference. Reruns were byte-identical (checked by sha256 of every file).
 
+`common.REPO` is the checkout the generator file sits in (until Dec 4 it named a fixed worktree, so a run from any other checkout imported that worktree's Python and wrote into its goldens). Since recording, the Python has drifted: on Dec 4 a rerun of `gen_stall`, `gen_site` and `gen_scaffold` gives different `stall/progress_watch.json`, `site/{fill_stock,site_area}.json`, `site/{plan_site,round_plan}.json.gz` and `scaffold/sealed_air.json`, and `gen_reach` no longer imports (`test_companion_body` is gone). The Java ports are pinned to the recorded files, so do not regenerate them to "refresh" them.
+
 ## Conventions
 
 - Plain JSON, coordinates are `[x,y,z]` lists, blockstates are the exact strings Python uses
@@ -136,7 +138,7 @@ from the body's cell, restricted to cells within 6 (Chebyshev) of the target, `[
 
 ## gather (planner, helpers, candidate cells)
 
-Generator `generators/gen_gather.py` (it sets `common.OUT` and `sys.path` to its own checkout, since `common.REPO` names another one); seed prefix
+Generator `generators/gen_gather.py` (it sets `common.OUT` and `sys.path` to its own checkout; this predates `common.REPO` following the checkout); seed prefix
 `gather-v1|<topic>|<i>` (topics `plan`, `schedule`, `kit`, `tool`, `weapon`, `world`, `range`). Reruns are byte-identical. Loaded by `mcb-core/gather` tests.
 
 | File | Cases | Python |

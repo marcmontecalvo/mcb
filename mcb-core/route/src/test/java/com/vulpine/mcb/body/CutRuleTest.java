@@ -69,6 +69,14 @@ class CutRuleTest {
     }
 
     @Test
+    void aWallWithLavaBehindIsNotCut() {
+        assertFalse(rule(rock().lava(1, 1, 0, 0, 0, 0), Set.of()).allows(0, 0, 0), "lava beside it");
+        assertFalse(rule(rock().lava(0, 0, 0, 0, -1, -1), Set.of()).allows(0, 0, 0), "lava on the other side");
+        assertFalse(rule(rock().lava(0, 0, 1, 1, 0, 0), Set.of()).allows(0, 0, 0), "lava above it");
+        assertTrue(rule(rock().lava(0, 0, -1, -1, 0, 0), Set.of()).allows(0, 0, 0), "lava never rises into a cut");
+    }
+
+    @Test
     void aPolicyWithoutToolsCutsNothing() {
         var rule = new CutRule(rock(), new RoutePlanner.EditPolicy(true, Map.of(), Map.of(), false, false, false, 3, 64, 64, 0,
                 Set.of(), Set.of(), "minecraft:cobblestone"));

@@ -61,6 +61,22 @@ class ToolPolicyTest {
     }
 
     @Test
+    void theHuntTakesTheWeaponThatKillsInFewestStrikes() {
+        // a cow has 10 health: the iron axe's opening crit (13.5) kills in one strike, the iron sword needs two
+        var inv = held(Map.of("minecraft:iron_sword", 1, "minecraft:iron_axe", 1), Map.of());
+        assertEquals("minecraft:iron_axe", POLICY.huntingWeapon(inv));
+    }
+
+    @Test
+    void aWeaponTheKillWouldBreakIsSpared() {
+        // the axe wears 2 per strike; one use left would break it
+        var both = held(Map.of("minecraft:iron_axe", 1, "minecraft:iron_sword", 1), Map.of("minecraft:iron_axe", List.of(1)));
+        assertEquals("minecraft:iron_sword", POLICY.huntingWeapon(both));
+        var alone = held(Map.of("minecraft:iron_axe", 1), Map.of("minecraft:iron_axe", List.of(1)));
+        assertNull(POLICY.huntingWeapon(alone));
+    }
+
+    @Test
     void aWornPieceNeverBeatsALowerTier() {
         var inv = held(Map.of(WOOD, 1, STONE, 1), Map.of(STONE, List.of(1)));
         assertEquals(WOOD, POLICY.lowest("pickaxe", 1, inv));
