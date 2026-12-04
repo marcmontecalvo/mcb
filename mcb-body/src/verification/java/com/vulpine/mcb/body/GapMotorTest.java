@@ -13,6 +13,16 @@ public final class GapMotorTest {
         try { new GapMotor(request); throw new AssertionError("Unsafe gap admitted"); }
         catch(IllegalArgumentException expected) { checks++; }
     }
+    /** Runway/gap/landing along direction d from source (0,1,0); the landing support (k=3) uses landingBlock. */
+    private static RouteGeometry.Reader dirReader(int[] d,String landingBlock) {
+        return (x,y,z)->{
+            if(Math.abs(x)>8 || Math.abs(z)>8 || y<-3 || y>=6) return null;
+            int k=x*d[0]+z*d[1];
+            boolean solid=y==0 && (k<1 || k>2);
+            String block=solid?(k==3?landingBlock:"minecraft:stone"):"minecraft:air";
+            return Map.of("block",block,"collision_boxes",solid?List.of(List.of(0,0,0,1,1,1)):List.of(),"fluid","minecraft:empty");
+        };
+    }
     public static void main(String[] args) {
         var request=JsonParser.parseString("{\"gap_id\":\"g\",\"plan\":{\"source\":[0,1,0],\"target\":[3,1,0]},\"movement_policy\":{\"max_gap\":2,\"allow_sprint\":true}}").getAsJsonObject();
         var motor=new GapMotor(request); check(motor.active(),"admitted gap");
@@ -31,6 +41,19 @@ public final class GapMotorTest {
         check(motor.geometry(reader),"known runway, gap and landing");
         cells.remove("2,2,0"); check(!motor.geometry(reader),"unknown overhead rejects");
         motor.stop("explicit"); check(!motor.active(),"cancel stops gap");
+        // Bad max_gap values: negative, above 2, non-integer (width-2 gap so 1.0 is also below width).
+        for(String value:new String[]{"-1","3","1.0","2.5"}) {
+            bad=request.deepCopy(); bad.getAsJsonObject("movement_policy").add("max_gap",JsonParser.parseString(value)); reject(bad);
+        }
+        // All four cardinal directions, and hazardous landing support.
+        int[][] dirs={{1,0},{-1,0},{0,1},{0,-1}};
+        for(int[] d:dirs) {
+            var r=JsonParser.parseString("{\"gap_id\":\"g\",\"plan\":{\"source\":[0,1,0],\"target\":["+3*d[0]+",1,"+3*d[1]+"]},\"movement_policy\":{\"max_gap\":2,\"allow_sprint\":true}}").getAsJsonObject();
+            var m=new GapMotor(r); check(m.active(),"admitted gap dir "+d[0]+","+d[1]);
+            check(m.geometry(dirReader(d,"minecraft:stone")),"geometry dir "+d[0]+","+d[1]);
+            for(String hazard:new String[]{"minecraft:magma_block","minecraft:cactus","minecraft:bubble_column"})
+                check(!m.geometry(dirReader(d,hazard)),hazard+" landing refused dir "+d[0]+","+d[1]);
+        }
         System.out.println("GapMotor: "+checks+" permission/geometry checks passed");
     }
 }

@@ -42,7 +42,7 @@ class ScriptBody:
         s = self._step
         self.clock.t += s.get("dt", 0.0)
         mv = s.get("move", [0, 0, 0])
-        self.pos = tuple(p + d for p, d in zip(self.pos, mv))
+        self.pos = tuple(p + d for p, d in zip(self.pos, mv, strict=True))
         return s["ok"]
 
     goto_stance = walk_to = place_block = break_block = use_block = (

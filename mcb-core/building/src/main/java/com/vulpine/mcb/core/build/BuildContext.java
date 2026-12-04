@@ -15,7 +15,8 @@ import java.util.function.Predicate;
  * What a build job is given by its host: the live world and the id of its dimension, block facts, the hub (events,
  * dropping a stalled worker, the claims of every job's bodies, what other jobs own), the job's supply ledger (the host
  * tells it where the chests are) and the reach port ({@link #live} wires the production one). The restock port is
- * where a builder goes for what no chest has (null: nowhere, the job ends blocked and names what it lacks).
+ * where a builder goes for what no chest has; every host supplies one (a host with nowhere to go says so with an errand
+ * that fails, it does not leave the port out).
  */
 public record BuildContext(WorldView world, BlockFacts facts, JobHub hub, SupplyLedger ledger, WorkReach reach,
                            Predicate<Cell> occupied, String dimension, Restock restock) {
@@ -27,15 +28,7 @@ public record BuildContext(WorldView world, BlockFacts facts, JobHub hub, Supply
         Objects.requireNonNull(reach, "reach");
         Objects.requireNonNull(occupied, "occupied");
         Objects.requireNonNull(dimension, "dimension");
-    }
-
-    public BuildContext(WorldView world, BlockFacts facts, JobHub hub, SupplyLedger ledger, WorkReach reach,
-                        Predicate<Cell> occupied, String dimension) {
-        this(world, facts, hub, ledger, reach, occupied, dimension, null);
-    }
-
-    public BuildContext(WorldView world, BlockFacts facts, JobHub hub, SupplyLedger ledger, WorkReach reach, String dimension) {
-        this(world, facts, hub, ledger, reach, c -> false, dimension);
+        Objects.requireNonNull(restock, "restock");
     }
 
     /** The same context with {@code restock} as where a short builder goes for what no chest has. */
@@ -55,12 +48,13 @@ public record BuildContext(WorldView world, BlockFacts facts, JobHub hub, Supply
      * only tests pass a {@code WorkReach} of their own.
      */
     public static BuildContext live(WorldView world, BlockFacts facts, JobHub hub, SupplyLedger ledger,
-                                    BlockShapes shapes, BlockTable blocks, String dimension) {
-        return new BuildContext(world, facts, hub, ledger, new ReachWork(world, shapes, blocks), dimension);
+                                    BlockShapes shapes, BlockTable blocks, String dimension, Restock restock) {
+        return new BuildContext(world, facts, hub, ledger, new ReachWork(world, shapes, blocks), c -> false, dimension, restock);
     }
 
     public static BuildContext live(WorldView world, BlockFacts facts, JobHub hub, SupplyLedger ledger,
-                                    BlockShapes shapes, BlockTable blocks, Predicate<Cell> occupied, String dimension) {
-        return new BuildContext(world, facts, hub, ledger, new ReachWork(world, shapes, blocks), occupied, dimension);
+                                    BlockShapes shapes, BlockTable blocks, Predicate<Cell> occupied, String dimension,
+                                    Restock restock) {
+        return new BuildContext(world, facts, hub, ledger, new ReachWork(world, shapes, blocks), occupied, dimension, restock);
     }
 }

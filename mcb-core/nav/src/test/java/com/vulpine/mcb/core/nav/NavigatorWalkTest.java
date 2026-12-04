@@ -428,6 +428,20 @@ class NavigatorWalkTest {
         assertTrue(String.valueOf(looked.fields().get("state")).contains("oak_trapdoor"), looked.fields().toString());
         List<RouteOrder> routes = rig.motor.routes;
         assertTrue(routes.get(routes.size() - 1).points().stream().anyMatch(p -> p.x() == 5), "the way over the hatch was taken in the end");
+        assertEquals(1, rig.count("spot_opened"), "a player opens a wooden hatch");
+        assertEquals(0, rig.count("spot_cleared"), "and does not break it");
+        assertEquals("minecraft:oak_trapdoor[half=bottom,open=false]", rig.world.state(new Cell(5, 63, 0)),
+            "the hatch is still there: opening is the body's use, not a cut");
+    }
+
+    @Test
+    void anIronTrapdoorNobodyOpensByHandIsStillCutNotOpened() {
+        NavRig rig = NavRig.walking().floor(0, 12, 0, 0, 64).block(5, 63, 0, "minecraft:iron_trapdoor[half=bottom,open=false]");
+        rig.walking.refuseRoutesThrough(new Cell(5, 64, 0), "route_edge_permission", 1);
+        GoToAction walk = rig.goTo(NavRig.standOn(10, 64, 0));
+        rig.run(walk, 800);
+        assertEquals(0, rig.count("spot_opened"));
+        assertEquals(1, rig.count("spot_looked"));
     }
 
     @Test
@@ -437,8 +451,8 @@ class NavigatorWalkTest {
         GoToAction walk = rig.goTo(NavRig.standOn(10, 64, 0));
         rig.run(walk, 800);
         assertEquals(Action.Status.DONE, walk.status(), walk.detail());
-        assertEquals(1, rig.count("order_refused"), "one refusal, then the way round was taken");
-        assertTrue(rig.motor.routes.stream().skip(1).noneMatch(r -> r.points().stream().anyMatch(p -> p.x() == 5 && p.z() == 0)));
+        assertEquals(2, rig.count("order_refused"), "refused, the hatch is left to be opened and refused again, then the way round was taken");
+        assertTrue(rig.motor.routes.stream().skip(2).noneMatch(r -> r.points().stream().anyMatch(p -> p.x() == 5 && p.z() == 0)));
     }
 
     @Test

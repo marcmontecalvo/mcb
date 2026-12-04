@@ -64,9 +64,14 @@ class GatherScenariosTest {
     }
 
     private static void speedup(Wilds one, Wilds three, double atLeast) {
+        speedup(one, three, atLeast, 10);
+    }
+
+    /** Bodies are within 2 blocks on less than {@code 1/closeShare} of the ticks. */
+    private static void speedup(Wilds one, Wilds three, double atLeast, int closeShare) {
         double speedup = (double) one.sim.tick() / three.sim.tick();
         assertTrue(speedup >= atLeast, () -> "speedup " + speedup + "\n" + three.report());
-        assertTrue(three.sim.result().ticksWithin2() < three.sim.tick() / 10, three::report);
+        assertTrue(three.sim.result().ticksWithin2() < three.sim.tick() / closeShare, three::report);
     }
 
     @Test
@@ -117,7 +122,9 @@ class GatherScenariosTest {
         var one = veins(1);
         veins(2);
         // Eight veins of twelve, seven blocks under the grass, for three.
-        speedup(one, veins(3), 2);
+        // Bodies share a finishing vein and the tunnel to it (pooled deposits, GATHER_POOL_DESIGN_2026-12-02), so
+        // they are close for more than a tenth of the ticks; a seventh still means they spread over separate veins.
+        speedup(one, veins(3), 2, 7);
     }
 
     @Test

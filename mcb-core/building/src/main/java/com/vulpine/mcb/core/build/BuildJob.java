@@ -313,7 +313,7 @@ public final class BuildJob implements Job {
      * gather, over what the house and the build's own items are not). False when there is no way to or nobody to send.
      */
     private boolean restock(Plan plan) {
-        if (ctx.restock() == null || gatherFailed != null || abandoned) return false;
+        if (gatherFailed != null || abandoned) return false;
         Map<String, Integer> want = wanted(plan);
         if (want.isEmpty() || workers.values().stream().anyMatch(Worker::restocking)) return false;
         for (Worker w : workers.values()) {

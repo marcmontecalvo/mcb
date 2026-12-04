@@ -1,10 +1,9 @@
 package com.vulpine.mcb.core.nav;
 
+import com.vulpine.mcb.body.HandOpened;
 import com.vulpine.mcb.body.RouteGeometry;
 import com.vulpine.mcb.core.reach.ReachWorld;
 import com.vulpine.mcb.core.world.Cell;
-import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -15,8 +14,6 @@ import java.util.Set;
  * door the motor's geometry refuses and every replan ends the same way.
  */
 public final class NavFacts {
-    private static final String IRON_DOOR = "minecraft:iron_door";
-
     private NavFacts() { }
 
     /**
@@ -34,17 +31,13 @@ public final class NavFacts {
         };
     }
 
-    /** Doors and gates the motor can open read as open passages, except the ones the owner keeps shut. */
+    /** Doors, gates and trapdoors the motor can open read as open passages, except the ones the owner keeps shut. */
     public static Map<String, Object> openable(Map<String, Object> facts, Cell c, Set<Cell> keepShut) {
-        if (facts == null || keepShut.contains(c) || !(facts.get("block") instanceof String block)) return facts;
-        if (!opensByHand(block)) return facts;
-        Map<String, Object> open = new HashMap<>(facts);
-        open.put("collision_boxes", List.of());
-        return open;
+        return keepShut.contains(c) ? facts : HandOpened.opened(facts);
     }
 
-    /** Wooden doors and every fence gate: what a hand opens. Iron needs redstone. */
+    /** Wooden doors, fence gates and trapdoors: what a hand opens. Iron needs redstone. */
     public static boolean opensByHand(String block) {
-        return block.endsWith("_door") && !block.equals(IRON_DOOR) || block.endsWith("_fence_gate");
+        return HandOpened.opensByHand(block);
     }
 }

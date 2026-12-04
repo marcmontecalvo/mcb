@@ -114,17 +114,28 @@ final class BreakTask {
     /** Best inventory item for the block by destroy speed (correct-for-drops preferred); null means bare hand. */
     private static String bestTool(ServerPlayer player, BlockState state) {
         var inventory = player.getInventory();
-        String best = null;
-        float bestSpeed = 1.0f; // an empty hand
-        boolean bestCorrect = false;
+        var held = new java.util.ArrayList<Held>();
         for (int i = 0; i < 36; i++) {
             ItemStack stack = inventory.getItem(i);
             if (stack.isEmpty()) continue;
-            boolean correct = stack.isCorrectToolForDrops(state);
-            float speed = stack.getDestroySpeed(state);
-            if ((correct && !bestCorrect) || (correct == bestCorrect && speed > bestSpeed)) {
-                best = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
-                bestSpeed = speed; bestCorrect = correct;
+            held.add(new Held(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(),
+                    stack.isCorrectToolForDrops(state), stack.getDestroySpeed(state)));
+        }
+        return bestOf(held);
+    }
+
+    /** One carried item as it meets the block: does it get the drops, and how fast does it dig. */
+    record Held(String id, boolean correct, float speed) {}
+
+    /** The item to dig with: correct-for-drops first, then the fastest; the first of equals; null (the bare hand,
+     *  speed 1) when nothing beats it. */
+    static String bestOf(List<Held> held) {
+        String best = null;
+        float bestSpeed = 1.0f; // an empty hand
+        boolean bestCorrect = false;
+        for (var h : held) {
+            if ((h.correct() && !bestCorrect) || (h.correct() == bestCorrect && h.speed() > bestSpeed)) {
+                best = h.id(); bestSpeed = h.speed(); bestCorrect = h.correct();
             }
         }
         return best;

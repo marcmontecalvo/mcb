@@ -48,7 +48,7 @@ class BuildBenchTest {
     void detailsFromStructureDoneWithThreeBodies() {
         StageBench.Run r = asSaved(3);
         System.out.println("details with 3: " + BenchWhy.text(r));
-        assertEquals("blocked", r.job().snapshot().get("stop"), "not over: " + BenchWhy.text(r) + " " + r.job().snapshot());
+        assertEquals("gather_failed", r.job().snapshot().get("stop"), "not over: " + BenchWhy.text(r) + " " + r.job().snapshot());
         StageBench.Run one = asSaved(1);
         assertEquals(placesLeft(one), placesLeft(r), "three bodies: " + BenchWhy.text(r) + " one: " + BenchWhy.text(one));
     }

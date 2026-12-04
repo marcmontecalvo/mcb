@@ -77,10 +77,11 @@ class SupplyCasesTest {
         b.add("c", new Cell(-8, 65, 4), Map.of());
         b.start();
         b.run(4000);
-        assertEquals("blocked", b.job.snapshot().get("stop"));
+        assertEquals("gather_failed", b.job.snapshot().get("stop"));
         assertTrue(((Map<?, ?>) b.job.snapshot().get("shortfall")).containsKey(PLANKS), String.valueOf(b.job.snapshot().get("shortfall")));
         assertEquals(12, b.job.board().progress().missing());
-        assertTrue(stat(b, "a", "empty_fetches") + stat(b, "c", "empty_fetches") <= 2, String.valueOf(b.job.snapshot().get("bodies")));
+        // each failed restock sends a body back to the chest once more, no further
+        assertTrue(stat(b, "a", "empty_fetches") + stat(b, "c", "empty_fetches") <= 3, String.valueOf(b.job.snapshot().get("bodies")));
     }
 
     /** A companion's build: no chest to ask, only what the body carries. What it lacks is what it has to gather. */
@@ -90,7 +91,7 @@ class SupplyCasesTest {
         b.add("a", new Cell(-6, 65, 4), Map.of(PLANKS, 6));
         b.start();
         b.run(3000);
-        assertEquals("blocked", b.job.snapshot().get("stop"));
+        assertEquals("gather_failed", b.job.snapshot().get("stop"));
         assertEquals(6, b.job.board().progress().correct());
         assertEquals(Map.of(PLANKS, 10), b.job.snapshot().get("shortfall"));
     }

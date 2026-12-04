@@ -142,7 +142,7 @@ final class Wilds {
         var seen = watched.computeIfAbsent(body.id(), id -> new Watched());
         Object held = body.inventory();
         boolean waits = sim.hub().jobOf(body.id()).isEmpty() || "done".equals(metrics(body.id()).get("state"))
-            || String.valueOf(metrics(body.id()).get("state")).startsWith("furnace");
+            || String.valueOf(metrics(body.id()).get("state")).startsWith("furnace") || awaitsAHelperAtWork(body);
         if (waits || !body.pose().equals(seen.pose) || !held.equals(seen.held)) {
             seen.pose = body.pose();
             seen.held = held;
@@ -150,6 +150,21 @@ final class Wilds {
         } else if (sim.tick() - seen.since == STILL) {
             still.add(body.id() + " at " + body.pose().cell().text() + " from tick " + seen.since + ": " + metrics(body.id()));
         }
+    }
+
+    /**
+     * A named {@code help_coming} wait is no stall while another body is itself still moving or working (its last
+     * change under {@link #STILL} ticks ago): the waiter has nothing to do but wait for that help. When every other
+     * body stalls too, the waiter counts as stalled again.
+     */
+    private boolean awaitsAHelperAtWork(SimBody body) {
+        if (!"help_coming".equals(metrics(body.id()).get("state"))) return false;
+        for (SimBody other : sim.bodies()) {
+            if (other == body || "help_coming".equals(metrics(other.id()).get("state"))) continue;
+            var seen = watched.get(other.id());
+            if (seen != null && sim.tick() - seen.since < STILL) return true;
+        }
+        return false;
     }
 
     /** Runs until the job ends; it must within {@code ticks}. */

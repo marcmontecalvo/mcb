@@ -23,10 +23,10 @@ public final class SimBuild {
     public final BuildJob job;
 
     public SimBuild(SimWorld world, Template template, BuildOptions options, Collection<Cell> chests) {
-        this(world, template, options, chests, null);
+        this(world, template, options, chests, BuildRig.NOWHERE);
     }
 
-    /** {@code restock}: where a short builder goes for what no chest has; null for none. */
+    /** {@code restock}: where a short builder goes for what no chest has. */
     public SimBuild(SimWorld world, Template template, BuildOptions options, Collection<Cell> chests, Restock restock) {
         this.sim = new Simulation(world);
         sim.hub().onError((job, where, error) -> {

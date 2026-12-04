@@ -45,16 +45,19 @@ final class BuildJobs implements JobFactory {
     private final Supplier<BlockTable> blockTable;
     private final BlockShapes shapes;
     private final CrewStocks stocks;
+    private final JobFactory gather;
     private BlockTable blocks;
 
     /**
      * {@code shapes}: reach's block shapes, {@link LiveShapes} on a server. {@code stocks}: the crew stock a job
-     * reads, its first body's crew's in its dimension.
+     * reads, its first body's crew's in its dimension. {@code gather}: the gather job's factory, which a builder short of
+     * a material runs on its own body ({@link GatherErrand}).
      */
-    BuildJobs(Supplier<BlockTable> blockTable, BlockShapes shapes, CrewStocks stocks) {
+    BuildJobs(Supplier<BlockTable> blockTable, BlockShapes shapes, CrewStocks stocks, JobFactory gather) {
         this.blockTable = blockTable;
         this.shapes = shapes;
         this.stocks = stocks;
+        this.gather = gather;
     }
 
     @Override
@@ -99,7 +102,7 @@ final class BuildJobs implements JobFactory {
             BuildContext.live(world, pack.blocks(), job.hub(), ledger, shapes, blocks, c ->
                 world instanceof LiveWorld live && live.level().players().stream().anyMatch(p -> !p.isSpectator()
                     && p.getBoundingBox().intersects(new AABB(c.x(), c.y(), c.z(), c.x() + 1, c.y() + 1, c.z() + 1))),
-                job.dimension()), first);
+                job.dimension(), new GatherErrand(gather, job, request.id())), first);
         build.adoptScaffolds(scaffolds);
         job.watch(build.watchBox(), build.changes());
         return build;

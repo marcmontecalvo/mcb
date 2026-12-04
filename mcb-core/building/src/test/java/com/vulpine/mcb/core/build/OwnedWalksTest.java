@@ -86,7 +86,7 @@ class OwnedWalksTest {
         b.start();
         b.run(3000);
         Map<String, Object> snap = b.job.snapshot();
-        assertEquals("blocked", snap.get("stop"), String.valueOf(snap));
+        assertEquals("gather_failed", snap.get("stop"), String.valueOf(snap));
         assertEquals(List.of(CHEST.text()), snap.get("unreachable_chests"), String.valueOf(snap));
         assertEquals(Map.of(), snap.get("shortfall"), "the chest's planks are not missing: " + snap);
         var told = b.sim.hub().events(0).stream().filter(e -> e.type().equals("job_shortfall")).toList();
@@ -112,7 +112,7 @@ class OwnedWalksTest {
         b.start();
         b.run(3000);
         Map<String, Object> snap = b.job.snapshot();
-        assertEquals("blocked", snap.get("stop"), String.valueOf(snap));
+        assertEquals("gather_failed", snap.get("stop"), String.valueOf(snap));
         assertEquals(List.of(CHEST.text()), snap.get("unreachable_chests"), String.valueOf(snap));
         assertEquals(Map.of(), snap.get("shortfall"), String.valueOf(snap));
         var told = b.sim.hub().events(0).stream().filter(e -> e.type().equals("job_shortfall")).toList();
