@@ -141,6 +141,25 @@ Each P1 lists:
 Paths are short: `supply/` means `mcb-core/supply/src/main/java/com/vulpine/mcb/core/supply/`, and similarly for the
 other units.
 
+### 4.0 Status (Dec 4)
+
+On main as of 04ff8b91. Nothing has run live yet; mod-install and requalify come first.
+
+| Gap | Status |
+|---|---|
+| P1-1 chest blocked | Closed. `ContainerRun`/`Delivery` break and replace a lid block (ledger table moves), retry from another stance, else end with the named reason. |
+| P1-2 dig out | Closed. Nav digs out by hand. Route planner kept earlier cuts open (`RoutePlanner.addEarlierCuts`); RecordedClimb goldens re-pinned to the honest staircase. |
+| P1-3 unreached scaffolds | Closed. Job ends DONE with `job_leftover` naming up to 16 cells. |
+| P1-4 towers on abandon | Closed. An abandoned structure takes its towers down before it ends. |
+| P1-5 consumables | In progress (branch `p1/food`). |
+| P1-6 tool for a break | Closed. `Tools.harvesting`; site blocked "needs <tool>" if nobody can get it. |
+| P1-7 builder short of material | Closed. `Restock` (required) runs a real gather errand (`GatherErrand` in mcb-body); 2nd failure ends `gather_failed`. |
+| P1-8 halt and protected cells | Pinned (tests passed at once). |
+| P1-9 keep up with a walking player | Test pinned; the live 16.9-block gap did not reproduce in the sim. Needs live-log diagnosis. |
+| P1-10 relog | Body lookup by name pinned; the fault did not reproduce. Needs a real server. |
+| P1-11, P1-12 refusals | Closed. `Following` looks, opens (wooden doors, gates, trapdoors via `HandOpened`) or cuts the spot, else routes around, else ends REFUSED naming the spot. |
+| P1-13 drowning on route | Closed. `RouteMotor.airRecovery` surfaces before progress. |
+
 ### 4.1 The thirteen
 
 #### Chests and supply

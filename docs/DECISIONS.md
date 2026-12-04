@@ -1028,3 +1028,17 @@ Built from the owner's Dec 2 rule (one work pool, bots share veins and trees, bu
   declared. Rejected: letting it start and relying on the stop rule, which fells a whole extra tree.
 - **The count may be passed by one per body.** A break or tree under way when the team reaches the count finishes
   (4.5); tests allow it (`twoBodiesShareOneTree` 64 or 65, sand 64 to 66).
+
+## Parity P1 decisions (Dec 4, 2026)
+
+- **Open before cut.** A refused wooden door, gate or trapdoor is opened once (`spot_opened`) before nav cuts or
+  routes around it. Iron ones are never hand-opened (`HandOpened`).
+- **Earlier cuts stay open.** The route planner overlays every earlier cut on the path (`addEarlierCuts`). The old
+  RecordedClimb goldens stood on cut cells and were re-pinned. Search grew from ~100 to ~4,000-5,600 nodes on that
+  fixture. Watch live planning time.
+- **Restock is required.** `BuildContext` has no null restock. The host runs a gather errand with the house protected
+  and the build's items kept, and the 2nd identical failure ends `gather_failed`.
+- **Waiting for help is not a stall.** In gather scenarios, a `help_coming` waiter is exempt from the stall check
+  while another body progresses.
+- **Pooled bodies may crowd a finishing vein.** The g3 proximity limit was raised (one seventh of ticks), following the
+  Dec 2 pooled-deposit decision.

@@ -169,3 +169,22 @@ requests per session, and rejected planner model settings without a planner
 backend (**1,386 Python tests** afterwards). Still open: no inspection-wait
 state exists, and the per-second snapshot reads every session under the
 dashboard lock.
+
+## Java parity P1 gaps (Dec 4, 2026)
+
+Twelve of the thirteen P1 gaps from `docs/migration/TEST_PARITY_AUDIT_2026-12-03.md` are closed or pinned on main
+(`04ff8b91`). Section 4.0 of that audit has a row for each gap. Evidence is automated only: mcb-core and mcb-body
+checks are green, and so are 4,000 Python tests. Nothing has run live yet. Each item needs mod-install and requalify
+before a live run.
+
+- Chest recovery: a block on the lid is broken and replaced, and the chest is tried from another stance.
+- Dig-out by hand.
+- The route planner keeps cuts open, so stairs no longer stand on cut cells.
+- Wooden doors, gates and trapdoors are opened instead of broken.
+- Refusals: the bot routes around, or ends REFUSED naming the spot.
+- Surfacing on a route.
+- Scaffold leftovers are reported.
+- Tools are fetched for breaks.
+- A builder restocks through a real gather errand, and towers come down on abandon.
+
+P1-5 (consumables) is in progress. P1-9 and P1-10 did not reproduce offline, so they need live logs.
