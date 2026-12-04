@@ -53,6 +53,14 @@ public final class BuildJob implements Job {
     private String stop;
     private String stallReason;
     private boolean stalledOut;
+    /** What the last gather errand was for and how it failed, and how many times in a row it failed just so. */
+    private Map<String, Integer> gatherWant = Map.of();
+    private String gatherReason = "";
+    private int gatherFailures;
+    /** Set when a material cannot be had: the job ends with this named once its towers are down. */
+    private String gatherFailed;
+    /** The structure cannot go on: what towers stand come down before the job ends. */
+    private boolean abandoned;
     /**
      * The watch box is at least this far round the template: a tower stands up to three columns off its
      * target and a bridge runs six out from it, and a scaffold outside the box would never be seen by the
@@ -271,11 +279,56 @@ public final class BuildJob implements Job {
         for (Worker w : List.copyOf(workers.values())) {
             worked |= w.tick(tick) != WorkerStats.Use.IDLE;
             if (w.readyToLeave()) dropStalled(w);
+            collectRestock(w);
         }
         worked |= crew.deferrals.generation() != generation;
         idleTicks = worked || workers.isEmpty() ? 0 : idleTicks + 1;
         if (idleTicks > 0) tellLacking();
         progress(tick);
+    }
+
+    /** A gather errand ended: a failure is told again once; the same failure twice in a row gives the material up. */
+    private void collectRestock(Worker w) {
+        Worker.Restocked r = w.takeRestocked();
+        if (r == null) return;
+        if (r.gained()) {
+            gatherFailures = 0;
+            return;
+        }
+        gatherFailures = r.want().equals(gatherWant) && r.reason().equals(gatherReason) ? gatherFailures + 1 : 1;
+        gatherWant = r.want();
+        gatherReason = r.reason();
+        ctx.hub().emit(id, "job_gather_failed", Map.of("items", new LinkedHashMap<>(r.want()), "reason", r.reason(),
+            "times", gatherFailures));
+        if (gatherFailures >= 2) {
+            gatherFailed = r.reason();
+            stallReason = "gather_failed: " + r.reason() + " " + r.want();
+            abandoned = true;
+        }
+    }
+
+    /**
+     * Nobody can go on for want of a material: a body with nothing in flight goes to get it, as a person would (the host's
+     * gather, over what the house and the build's own items are not). False when there is no way to or nobody to send.
+     */
+    private boolean restock(Plan plan) {
+        if (ctx.restock() == null || gatherFailed != null || abandoned) return false;
+        Map<String, Integer> want = wanted(plan);
+        if (want.isEmpty() || workers.values().stream().anyMatch(Worker::restocking)) return false;
+        for (Worker w : workers.values()) {
+            if (w.busy() || w.stopReason() != null) continue;
+            w.restock(ctx.restock().errand(w.body(), want, Set.copyOf(crew.reserved()), Set.copyOf(plan.unbuilt().keySet())), want);
+            idleTicks = 0;
+            return true;
+        }
+        return false;
+    }
+
+    /** What the cells and the way to them lack and nobody has. */
+    private Map<String, Integer> wanted(Plan plan) {
+        Map<String, Integer> out = new LinkedHashMap<>(plan.shortfall());
+        crew.scaffolding.lacking().forEach((item, n) -> out.merge(item, n, Math::max));
+        return out;
     }
 
     /** Nobody works and what would put a cell in reach is not to be had: the host is told, while something can still come of it. */
@@ -389,7 +442,9 @@ public final class BuildJob implements Job {
         // such a job stays in its structure while a body is still on its way out of it
         boolean held = untilStructure && !open && holdsTheEnd();
         boolean unfinished = !plan.finished() || crew.board.count(Verdict.UNKNOWN) != 0 || crew.breakOuts.live();
-        Phase now = structureLeft || held ? Phase.STRUCTURE
+        boolean towersUp = abandoned && !crew.board.scaffolds().isEmpty();
+        Phase now = towersUp ? Phase.CLEANUP
+            : structureLeft || held ? Phase.STRUCTURE
             : unfinished ? Phase.DETAILS
             : !crew.board.scaffolds().isEmpty() || storeLeftovers(tick) || anyShutIn() ? Phase.CLEANUP : Phase.DONE;
         enter(now);
@@ -400,6 +455,7 @@ public final class BuildJob implements Job {
         if (untilStructure && !open && !held) end(JobStatus.DONE, "until_structure");
         else if (now == Phase.DONE) end(JobStatus.DONE, "done");
         else if (stalledOut && workers.isEmpty()) end(JobStatus.FAILED, "stalled");
+        else if (abandoned && !towersUp && !holdsTheEnd()) endBlocked(plan, tick); // the towers are down: now it ends
         else if (idleTicks >= BLOCKED_TICKS && !crew.waits.any() && crew.deferrals.onlyNoStance(tick) && !crew.occupiedTarget(tick)
             && !crew.towerToCome(tick)
             && workers.values().stream().noneMatch(w -> w.backingOff(tick)) && !closeUp() && !raiseAgain() && !retryWaysOut()) {
@@ -415,16 +471,29 @@ public final class BuildJob implements Job {
                 end(JobStatus.DONE, "done");
                 return;
             }
-            // A fetch says what the chests lack; with no chest nobody fetches, and the bill still says what is short.
-            // A chest that could not be reached and was never read may hold it all: the report then names the
-            // chest, and what it may hold is unknown, not missing.
-            List<Cell> unreachable = crew.supplies.unreachableChests();
-            if (!unreachable.isEmpty()) {
-                ctx.hub().emit(id, "job_chest_unreachable", Map.of("chests", unreachable.stream().map(Cell::text).toList()));
+            // short of a material: it is gone for before the job is called blocked
+            if (restock(plan)) return;
+            // the structure cannot go on: its towers come down before the job ends, not after
+            if (!abandoned && !crew.board.scaffolds().isEmpty()) {
+                abandoned = true;
+                idleTicks = 0;
+                return;
             }
-            if (!crew.supplies.unreadChestUnreachable()) ctx.ledger().reportShortfall(plan.shortfall(), tick);
-            end(JobStatus.FAILED, "blocked");
+            endBlocked(plan, tick);
         }
+    }
+
+    /** The job ends without having built it all: what is short is named, and why nothing got it. */
+    private void endBlocked(Plan plan, long tick) {
+        // A fetch says what the chests lack; with no chest nobody fetches, and the bill still says what is short.
+        // A chest that could not be reached and was never read may hold it all: the report then names the
+        // chest, and what it may hold is unknown, not missing.
+        List<Cell> unreachable = crew.supplies.unreachableChests();
+        if (!unreachable.isEmpty()) {
+            ctx.hub().emit(id, "job_chest_unreachable", Map.of("chests", unreachable.stream().map(Cell::text).toList()));
+        }
+        if (!crew.supplies.unreadChestUnreachable()) ctx.ledger().reportShortfall(plan.shortfall(), tick);
+        end(JobStatus.FAILED, gatherFailed != null ? "gather_failed" : "blocked");
     }
 
     /** Names every temporary block left standing, and why nothing took it down, for the snapshot and the host. */

@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.build.testing;
 
 import com.vulpine.mcb.core.build.BuildContext;
 import com.vulpine.mcb.core.build.BuildJob;
+import com.vulpine.mcb.core.build.Restock;
 import com.vulpine.mcb.core.build.BuildOptions;
 import com.vulpine.mcb.core.build.rules.Template;
 import com.vulpine.mcb.core.item.ItemFacts;
@@ -40,13 +41,18 @@ public final class BuildRig {
 
     /** {@code occupied}: some entity stands in the cell. */
     public BuildRig(WorldView world, JobHub hub, Predicate<Cell> occupied) {
+        this(world, hub, occupied, null);
+    }
+
+    /** {@code restock}: where a builder goes for what no chest has; null for none. */
+    public BuildRig(WorldView world, JobHub hub, Predicate<Cell> occupied, Restock restock) {
         this.world = world;
         this.hub = hub;
         this.claims = hub.claims();
         // no crafting-station spot: the build tests carry what they place
         this.ledger = new SupplyLedger(JOB, claims, world, ItemFacts.vanilla(), RecipeBook.vanilla(), (c, f, t) -> Optional.empty());
         this.reach = new MeteredReach(world);
-        this.ctx = new BuildContext(world, Facts.vanilla(), hub, ledger, reach, occupied, DIMENSION);
+        this.ctx = new BuildContext(world, Facts.vanilla(), hub, ledger, reach, occupied, DIMENSION, restock);
     }
 
     public BuildJob job(Template template, BuildOptions options) {

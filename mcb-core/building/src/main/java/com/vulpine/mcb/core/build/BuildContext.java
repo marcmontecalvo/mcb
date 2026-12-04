@@ -14,10 +14,11 @@ import java.util.function.Predicate;
 /**
  * What a build job is given by its host: the live world and the id of its dimension, block facts, the hub (events,
  * dropping a stalled worker, the claims of every job's bodies, what other jobs own), the job's supply ledger (the host
- * tells it where the chests are) and the reach port ({@link #live} wires the production one).
+ * tells it where the chests are) and the reach port ({@link #live} wires the production one). The restock port is
+ * where a builder goes for what no chest has (null: nowhere, the job ends blocked and names what it lacks).
  */
 public record BuildContext(WorldView world, BlockFacts facts, JobHub hub, SupplyLedger ledger, WorkReach reach,
-                           Predicate<Cell> occupied, String dimension) {
+                           Predicate<Cell> occupied, String dimension, Restock restock) {
     public BuildContext {
         Objects.requireNonNull(world, "world");
         Objects.requireNonNull(facts, "facts");
@@ -28,8 +29,18 @@ public record BuildContext(WorldView world, BlockFacts facts, JobHub hub, Supply
         Objects.requireNonNull(dimension, "dimension");
     }
 
+    public BuildContext(WorldView world, BlockFacts facts, JobHub hub, SupplyLedger ledger, WorkReach reach,
+                        Predicate<Cell> occupied, String dimension) {
+        this(world, facts, hub, ledger, reach, occupied, dimension, null);
+    }
+
     public BuildContext(WorldView world, BlockFacts facts, JobHub hub, SupplyLedger ledger, WorkReach reach, String dimension) {
         this(world, facts, hub, ledger, reach, c -> false, dimension);
+    }
+
+    /** The same context with {@code restock} as where a short builder goes for what no chest has. */
+    public BuildContext withRestock(Restock restock) {
+        return new BuildContext(world, facts, hub, ledger, reach, occupied, dimension, restock);
     }
 
     /** The hub's table: a job with a table of its own would not see what other jobs' bodies hold. */

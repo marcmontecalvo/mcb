@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.build.testing;
 
 import com.vulpine.mcb.core.build.BuildJob;
 import com.vulpine.mcb.core.build.BuildOptions;
+import com.vulpine.mcb.core.build.Restock;
 import com.vulpine.mcb.core.build.rules.Template;
 import com.vulpine.mcb.core.sim.SimBody;
 import com.vulpine.mcb.core.sim.SimResult;
@@ -22,11 +23,16 @@ public final class SimBuild {
     public final BuildJob job;
 
     public SimBuild(SimWorld world, Template template, BuildOptions options, Collection<Cell> chests) {
+        this(world, template, options, chests, null);
+    }
+
+    /** {@code restock}: where a short builder goes for what no chest has; null for none. */
+    public SimBuild(SimWorld world, Template template, BuildOptions options, Collection<Cell> chests, Restock restock) {
         this.sim = new Simulation(world);
         sim.hub().onError((job, where, error) -> {
             throw error; // a job that broke is a failed test with a stack trace, not a run that ended "cancelled"
         });
-        this.rig = new BuildRig(world, sim.hub(), c -> sim.occupant(c).isPresent());
+        this.rig = new BuildRig(world, sim.hub(), c -> sim.occupant(c).isPresent(), restock);
         this.job = rig.job(template, options);
         world.listen(job.changes());
         for (Cell c : chests) rig.ledger.addContainer(c);

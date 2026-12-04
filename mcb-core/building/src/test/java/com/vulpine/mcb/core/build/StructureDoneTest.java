@@ -71,4 +71,16 @@ class StructureDoneTest {
         assertFalse(announced(b));
         assertEquals("blocked", b.job.snapshot().get("stop"));
     }
+
+    /** The structure cannot be finished and the job ends: the towers it put up for it do not stay behind. */
+    @Test
+    void anAbandonedStructureTakesItsTowersDownBeforeItEnds() {
+        SimWorld w = ScaffoldingTest.ground();
+        SimBuild b = ScaffoldingTest.build(w, pillar(), Map.of(STONE, 7, TORCH, 1, ScaffoldPlans.ITEM, 30), BuildOptions.defaults());
+        b.run(8000);
+        assertEquals(JobStatus.FAILED, b.job.status());
+        assertEquals("blocked", b.job.snapshot().get("stop"));
+        assertFalse(announced(b));
+        assertEquals(java.util.List.of(), ScaffoldingTest.standing(w), String.valueOf(b.job.snapshot()));
+    }
 }

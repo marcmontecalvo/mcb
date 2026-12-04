@@ -72,6 +72,11 @@ final class Worker {
     private long wayVersion;
     private Map<String, Integer> setOutWith = Map.of();
     private Fetch fetch;
+    /** The gather errand for what the build lacks, while it is under way ({@link Restock}). */
+    private Task restock;
+    private Map<String, Integer> restockWant = Map.of();
+    private Map<String, Integer> restockHad = Map.of();
+    private Restocked restocked;
     private Stow stow;
     private WalkThenAct survey;
     private Feller fell;
@@ -115,9 +120,33 @@ final class Worker {
         return crew.supplies.waitsForChest(id, tick);
     }
 
+    /** How a gather errand ended: what it was for, whether it brought any of it home, and why not. */
+    record Restocked(Map<String, Integer> want, boolean gained, String reason) {}
+
+    /** Starts the errand for {@code want} (a body with nothing in flight). */
+    void restock(Task errand, Map<String, Integer> want) {
+        restock = errand;
+        restockWant = want;
+        restockHad = body.inventory().counts();
+        stats.state = "gathering";
+        stats.task = "gather " + want.keySet();
+        idleWork = null;
+    }
+
+    /** The errand that ended since this was last asked, once; null while none did. */
+    Restocked takeRestocked() {
+        Restocked r = restocked;
+        restocked = null;
+        return r;
+    }
+
+    boolean restocking() {
+        return restock != null;
+    }
+
     /** Something is in flight (an action or a fetch). */
     boolean busy() {
-        return action != null || fetch != null || stow != null || survey != null || fell != null;
+        return restock != null || action != null || fetch != null || stow != null || survey != null || fell != null;
     }
 
     /** It is under way and may be putting up {@code state} beside it to get there: it set out with the item in hand. */
@@ -147,6 +176,21 @@ final class Worker {
     }
 
     private WorkerStats.Use step(long tick) {
+        if (restock != null) {
+            Task.Status r = restock.tick(tick);
+            if (r == Task.Status.RUNNING) {
+                renew(tick);
+                return WorkerStats.Use.FETCH;
+            }
+            boolean gained = restockWant.keySet().stream()
+                .anyMatch(i -> body.inventory().count(i) > restockHad.getOrDefault(i, 0));
+            String why = r == Task.Status.DONE ? (gained ? "" : "nothing_gathered") : restock.reason();
+            restocked = new Restocked(restockWant, r == Task.Status.DONE && gained, why);
+            restock = null;
+            if (gained) stall.progress(tick, body.pose());
+            stats.state = "idle";
+            idleWork = null;
+        }
         if (survey != null) {
             Task.Status result = survey.tick(tick);
             if (result == Task.Status.RUNNING) {
@@ -227,6 +271,8 @@ final class Worker {
 
     /** Stops whatever is in flight and lets go of every claim (leaving, cancelled, job over). */
     void stop(String state) {
+        if (restock != null) restock.cancel();
+        restock = null;
         if (fetch != null) fetch.cancel();
         if (stow != null) stow.cancel();
         if (survey != null) survey.cancel();
