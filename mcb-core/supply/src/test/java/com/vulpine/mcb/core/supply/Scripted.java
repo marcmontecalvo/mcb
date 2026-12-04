@@ -4,8 +4,10 @@ import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Body.ContainerOp;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Inventory;
+import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.body.ScriptedBody;
 import com.vulpine.mcb.core.sim.SimInventory;
+import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -35,6 +37,10 @@ final class Scripted {
     /** A walk to the chest ends once with this reason (another body in the way, cells taken, ...); the next walk goes through. */
     final Map<Cell, String> hindered = new TreeMap<>();
     int walkTicks = 1;
+    /** Each container request is refused with the next of these reasons before any is answered. */
+    final java.util.ArrayDeque<String> refusals = new java.util.ArrayDeque<>();
+    /** A walk to a reach goal ends beside the target, on a cell the goal does not avoid, as a real body's does. */
+    boolean standsAside;
     ContainerAnswer container = this::moveAsked;
     private final Rig rig;
     private final Map<String, Integer> items = new TreeMap<>();
@@ -82,11 +88,20 @@ final class Scripted {
                     } else if (hindered.containsKey(Rig.target((Goal) c.args().getFirst()))) {
                         c.handle().fail(hindered.remove(Rig.target((Goal) c.args().getFirst())), "hindered");
                     } else if (tick - since + 1 >= walkTicks) {
+                        if (standsAside && c.args().getFirst() instanceof Goal.Reach r) stand(r);
                         c.handle().done("arrived");
                     }
                 }
-                case "container" -> container.answer(c, (ContainerOp) c.args().get(1), (Cell) c.args().getFirst(),
-                    asked(c));
+                case "container" -> {
+                    if (!refusals.isEmpty()) c.handle().fail(refusals.poll(), "refused");
+                    else container.answer(c, (ContainerOp) c.args().get(1), (Cell) c.args().getFirst(), asked(c));
+                }
+                case "breakBlock" -> {
+                    Cell at = (Cell) c.args().getFirst();
+                    give(BlockState.name(rig.world.state(at)), 1);
+                    rig.world.set(at, "minecraft:air");
+                    c.handle().done("");
+                }
                 case "placeBlock" -> {
                     rig.world.set((Cell) c.args().getFirst(), (String) c.args().get(1));
                     give((String) c.args().get(1), -1);
@@ -99,6 +114,16 @@ final class Scripted {
                 }
                 default -> c.handle().fail("unsupported", c.op());
             }
+        }
+    }
+
+    /** Stands on the first cell beside the target that the goal does not tell it to avoid. */
+    private void stand(Goal.Reach goal) {
+        Cell t = goal.target();
+        for (Cell s : List.of(t.offset(-1, 0, 0), t.offset(1, 0, 0), t.offset(0, 0, -1), t.offset(0, 0, 1))) {
+            if (goal.avoid().contains(s)) continue;
+            body.pose(new Pose(s.x() + .5, s.y(), s.z() + .5, 0, 0, true));
+            return;
         }
     }
 
