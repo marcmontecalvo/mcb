@@ -8,6 +8,7 @@ import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.rules.Template;
 import com.vulpine.mcb.core.build.rules.Verdict;
 import com.vulpine.mcb.core.build.site.SiteRules;
+import com.vulpine.mcb.core.consume.Consumables;
 import com.vulpine.mcb.core.job.Job;
 import com.vulpine.mcb.core.job.JobStatus;
 import com.vulpine.mcb.core.world.BlockState;
@@ -339,6 +340,11 @@ public final class BuildJob implements Job {
         if (!now.isEmpty()) ctx.hub().emit(id, "job_shortfall", Map.of("items", new LinkedHashMap<>(now)));
     }
 
+    /** A job whose last body went hungry with no food to be had says so; any other stall is "stalled". */
+    private String stalledEnd() {
+        return Consumables.NO_FOOD.equals(stallReason) ? Consumables.NO_FOOD : "stalled";
+    }
+
     /** The stall rule ended this worker: it leaves through the hub, its claims go with it. */
     private void dropStalled(Worker w) {
         String body = w.body().id();
@@ -417,7 +423,7 @@ public final class BuildJob implements Job {
      */
     private void siteEnds(long tick) {
         if (stalledOut && workers.isEmpty()) {
-            end(JobStatus.FAILED, "stalled");
+            end(JobStatus.FAILED, stalledEnd());
         } else if (idleTicks >= BLOCKED_TICKS && !crew.waits.any() && crew.deferrals.onlyNoStance(tick) && !crew.occupiedTarget(tick)
             && workers.values().stream().noneMatch(w -> w.backingOff(tick)) && !closeUp() && !raiseAgain() && !retryWaysOut()) {
             SiteTasks.Audit audit = crew.siteAudit(tick);
@@ -454,7 +460,7 @@ public final class BuildJob implements Job {
         }
         if (untilStructure && !open && !held) end(JobStatus.DONE, "until_structure");
         else if (now == Phase.DONE) end(JobStatus.DONE, "done");
-        else if (stalledOut && workers.isEmpty()) end(JobStatus.FAILED, "stalled");
+        else if (stalledOut && workers.isEmpty()) end(JobStatus.FAILED, stalledEnd());
         else if (abandoned && !towersUp && !holdsTheEnd()) endBlocked(plan, tick); // the towers are down: now it ends
         else if (idleTicks >= BLOCKED_TICKS && !crew.waits.any() && crew.deferrals.onlyNoStance(tick) && !crew.occupiedTarget(tick)
             && !crew.towerToCome(tick)

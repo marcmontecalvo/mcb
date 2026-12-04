@@ -3,6 +3,7 @@ package com.vulpine.mcb.core.build;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.vulpine.mcb.core.body.Vitals;
 import com.vulpine.mcb.core.build.testing.BuildRig;
 import com.vulpine.mcb.core.build.testing.SimBuild;
 import com.vulpine.mcb.core.job.JobStatus;
@@ -153,6 +154,55 @@ class SupplyCasesTest {
         b.run(8000);
         assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
         assertTrue(stat(b, "c", "placed") > 20, String.valueOf(b.job.snapshot().get("bodies")));
+    }
+
+    private static final String BREAD = "minecraft:bread";
+
+    /** A builder gone hungry with nothing to eat takes bread from the chest (SupplyLedger.topups), eats, and finishes. */
+    @Test
+    void aBuilderLowOnFoodTakesFoodFromTheChest() {
+        SimBuild b = build(wall(16, PLANKS), Map.of(PLANKS, 64, BREAD, 12), Map.of());
+        SimBody a = b.add("a", new Cell(-6, 65, 4), Map.of());
+        a.vitals(new Vitals(20, 20, 6, 0));
+        b.start();
+        int[] best = {a.vitals().food()};
+        b.run(j -> {
+            best[0] = Math.max(best[0], a.vitals().food());
+            return false;
+        }, 3000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        assertTrue(best[0] >= 14, "it ate: food peaked at " + best[0]);
+        assertTrue(world.container(CHEST).orElseThrow().count(BREAD) < 12, "the bread came out of the chest");
+    }
+
+    /** No food in any chest and none on a teammate: it works on, asks once more, then ends and says why. */
+    @Test
+    void aBuilderWithNoFoodAnywhereEndsNamingIt() {
+        SimBuild b = build(wall(60, PLANKS), Map.of(PLANKS, 400), Map.of());
+        SimBody a = b.add("a", new Cell(-6, 65, 4), Map.of());
+        a.vitals(new Vitals(20, 20, 4, 0));
+        b.start();
+        b.run(6000);
+        assertEquals(JobStatus.FAILED, b.job.status(), String.valueOf(b.job.snapshot()));
+        assertEquals("no_food", b.job.snapshot().get("stop"));
+        assertTrue(b.job.board().progress().correct() > 0, "it kept working until the second miss");
+    }
+
+    @Test
+    void aHungryBuilderWithNoChestAsksATeammateWhoHasSome() {
+        world.drops(com.vulpine.mcb.core.sim.SimWorld.DropMode.ENTITIES);
+        SimBuild b = new SimBuild(world, BuildRig.template(wall(16, PLANKS)), BuildOptions.defaults(), List.of());
+        SimBody a = b.add("a", new Cell(-6, 65, 4), Map.of(PLANKS, 16));
+        SimBody c = b.add("c", new Cell(-8, 65, 4), Map.of(BREAD, 8));
+        a.vitals(new Vitals(20, 20, 6, 0));
+        b.start();
+        int[] best = {a.vitals().food()};
+        b.run(j -> {
+            best[0] = Math.max(best[0], a.vitals().food());
+            return false;
+        }, 3000);
+        assertTrue(best[0] >= 14, "the teammate's bread was eaten: food peaked at " + best[0]);
+        assertTrue(c.inventory().count(BREAD) < 8, "the teammate gave some up");
     }
 
     @Test

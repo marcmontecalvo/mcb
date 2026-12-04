@@ -393,13 +393,23 @@ public final class SupplyLedger {
 
     public Map<String, Integer> topups(Body body) {
         Inventory held = body.inventory();
-        Map<String, Integer> stock = stored();
-        Map<String, Integer> out = new LinkedHashMap<>();
-        for (Map<String, Integer> deltas : List.of(SupplyRules.foodTopup(held, stock, facts),
-                                                    SupplyRules.scaffoldTopup(held, stock))) {
-            deltas.forEach((item, d) -> out.merge(item, held.count(item) + d, Math::max));
-        }
+        Map<String, Integer> out = new LinkedHashMap<>(foodTopup(body));
+        SupplyRules.scaffoldTopup(held, stored()).forEach((item, d) -> out.merge(item, held.count(item) + d, Math::max));
         return out;
+    }
+
+    /** Totals of food to carry (what the body holds plus what to take from the stores); empty when none is stored. */
+    public Map<String, Integer> foodTopup(Body body) {
+        Inventory held = body.inventory();
+        Map<String, Integer> out = new LinkedHashMap<>();
+        SupplyRules.foodTopup(held, stored(), facts).forEach((item, d) -> out.put(item, held.count(item) + d));
+        return out;
+    }
+
+    /** A trip to the chests for food, or null when none of them is known to hold any. */
+    public Fetch fetchFood(Body body) {
+        Map<String, Integer> want = foodTopup(body);
+        return want.isEmpty() ? null : fetch(body, want);
     }
 
     public Fetch fetch(Body body, Map<String, Integer> want) {

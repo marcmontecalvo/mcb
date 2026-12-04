@@ -12,6 +12,9 @@ import com.vulpine.mcb.core.trees.Tree;
 import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.job.ClaimTable;
 import com.vulpine.mcb.core.job.StallWatch;
+import com.vulpine.mcb.core.consume.Consumables;
+import com.vulpine.mcb.core.consume.FoodSource;
+import com.vulpine.mcb.core.consume.TeammateFood;
 import com.vulpine.mcb.core.job.Task;
 import com.vulpine.mcb.core.job.WalkThenAct;
 import com.vulpine.mcb.core.supply.Fetch;
@@ -96,6 +99,8 @@ final class Worker {
     private boolean shut;
     /** Stopped by the stall rule, with nothing left that it can put away. */
     private boolean retired;
+    /** Keeps this body fed: eats, else fetches food from a chest or a teammate, else ends the work saying why. */
+    private final Consumables meals;
 
     Worker(Crew crew, Body body, WorkerStats stats) {
         this.crew = crew;
@@ -104,6 +109,9 @@ final class Worker {
         this.stats = stats;
         this.wayOut = new WayOut(crew);
         this.shutIn = new ShutIn(crew, body);
+        this.meals = new Consumables(body, crew.ledger().facts(), List.<FoodSource>of(
+            (b, t) -> crew.ledger().fetchFood(b),
+            new TeammateFood(crew.ledger().facts(), () -> List.<com.vulpine.mcb.core.body.Body>copyOf(crew.members().values()))));
     }
 
     Body body() {
@@ -146,7 +154,7 @@ final class Worker {
 
     /** Something is in flight (an action or a fetch). */
     boolean busy() {
-        return restock != null || action != null || fetch != null || stow != null || survey != null || fell != null;
+        return restock != null || meals.active() || action != null || fetch != null || stow != null || survey != null || fell != null;
     }
 
     /** It is under way and may be putting up {@code state} beside it to get there: it set out with the item in hand. */
@@ -238,6 +246,21 @@ final class Worker {
             settleFetch(tick, s);
             if (stopReason != null) return WorkerStats.Use.FETCH;
         }
+        // A body mid-cell finishes the cell, then eats between cells: as a player would.
+        boolean midCell = task != null && !meals.active();
+        switch (midCell ? Consumables.State.FREE
+            : meals.tick(tick, () -> crew.supplies.surveyChest(id, body.pose().cell(), tick) == null)) {
+            case BUSY -> {
+                renew(tick);
+                stats.state = "eating";
+                return WorkerStats.Use.FETCH;
+            }
+            case FAILED -> {
+                stopReason = meals.reason();
+                return retire(tick);
+            }
+            case FREE -> { }
+        }
         return decide(tick, true);
     }
 
@@ -271,6 +294,7 @@ final class Worker {
 
     /** Stops whatever is in flight and lets go of every claim (leaving, cancelled, job over). */
     void stop(String state) {
+        meals.cancel();
         if (restock != null) restock.cancel();
         restock = null;
         if (fetch != null) fetch.cancel();

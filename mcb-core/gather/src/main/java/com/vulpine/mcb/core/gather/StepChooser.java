@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.gather;
 
+import com.vulpine.mcb.core.consume.Hunger;
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.item.Recipe.Station;
 import com.vulpine.mcb.core.job.Task;
@@ -130,7 +131,7 @@ final class StepChooser {
         int radius = job.request.visionRadius();
         Task task = switch (step) {
             case GatherStep.Gather mine -> new MineBlocks(ops, job, StepRules.part(mine, mine.itemCount() - helped(mine)), rules);
-            case GatherStep.Hunt hunt when hunger.fitness(tick) == Hunger.Fitness.EAT -> hunger.eat(ops, hunger.held(), tick);
+            case GatherStep.Hunt hunt when hunger.fitness(tick) == Hunger.Fitness.EAT -> new Eat(ops, hunger, hunger.held(), tick);
             case GatherStep.Hunt hunt -> new HuntAnimals(ops, job.context, hunt.entityType(), hunt.item(), hunt.weapon(), false,
                 hunt.count(), hunt.itemCount(), radius, rules);
             case GatherStep.Shear shear -> new HuntAnimals(ops, job.context, shear.entityType(), shear.item(),

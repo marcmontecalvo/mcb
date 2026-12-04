@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.gather;
 
+import com.vulpine.mcb.core.consume.Hunger;
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Inventory;
@@ -196,7 +197,7 @@ final class GatherWorker {
             }
             String food = hunger.due(tick);
             if (food != null) {
-                begin(tick, EAT, hunger.eat(ops, food, tick), null);
+                begin(tick, EAT, new Eat(ops, hunger, food, tick), null);
                 return;
             }
             if (collect(kept, blocks, tick)) return;
