@@ -3,6 +3,7 @@ package com.vulpine.mcb.core.build.testing;
 import com.vulpine.mcb.core.build.BuildContext;
 import com.vulpine.mcb.core.build.BuildJob;
 import com.vulpine.mcb.core.build.Restock;
+import com.vulpine.mcb.core.job.Task;
 import com.vulpine.mcb.core.build.BuildOptions;
 import com.vulpine.mcb.core.build.rules.Template;
 import com.vulpine.mcb.core.item.ItemFacts;
@@ -27,6 +28,13 @@ public final class BuildRig {
     /** The jobs of these tests have no world feed, so they answer for every dimension. */
     public static final String DIMENSION = "minecraft:overworld";
 
+    /** A host with nothing to gather: the errand fails at once, as a gather that finds no source does. */
+    public static final Restock NOWHERE = (body, items, protectedCells, keep) -> new Task() {
+        @Override public Status tick(long tick) { return Status.FAILED; }
+        @Override public String reason() { return "no_source"; }
+        @Override public void cancel() { }
+    };
+
     public final WorldView world;
     public final JobHub hub;
     /** The hub's table: the one every job of the host claims in. */
@@ -41,10 +49,10 @@ public final class BuildRig {
 
     /** {@code occupied}: some entity stands in the cell. */
     public BuildRig(WorldView world, JobHub hub, Predicate<Cell> occupied) {
-        this(world, hub, occupied, null);
+        this(world, hub, occupied, NOWHERE);
     }
 
-    /** {@code restock}: where a builder goes for what no chest has; null for none. */
+    /** {@code restock}: where a builder goes for what no chest has. */
     public BuildRig(WorldView world, JobHub hub, Predicate<Cell> occupied, Restock restock) {
         this.world = world;
         this.hub = hub;

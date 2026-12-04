@@ -63,7 +63,7 @@ class NoStanceRefusalsTest {
     @Test
     void theSnapshotAndTheEventSayWhyNoStandReachesTheCell() {
         BuildContext ctx = BuildContext.live(world, Facts.vanilla(), hub, rig.ledger, ShapeTable.vanilla(),
-            ReachFixtures.blocks(), BuildRig.DIMENSION);
+            ReachFixtures.blocks(), BuildRig.DIMENSION, BuildRig.NOWHERE);
         ScriptedBody body = body();
         BuildJob job = start(ctx, body);
         run(body, 60);
@@ -110,7 +110,7 @@ class NoStanceRefusalsTest {
             }
         };
         ScriptedBody body = body();
-        BuildJob job = start(new BuildContext(world, Facts.vanilla(), hub, rig.ledger, mute, BuildRig.DIMENSION), body);
+        BuildJob job = start(new BuildContext(world, Facts.vanilla(), hub, rig.ledger, mute, c -> false, BuildRig.DIMENSION, BuildRig.NOWHERE), body);
         run(body, 60);
         List<Map<String, Object>> aside = stanceless(job);
         assertFalse(aside.isEmpty(), String.valueOf(job.snapshot()));
