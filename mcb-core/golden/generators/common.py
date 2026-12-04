@@ -15,7 +15,7 @@ import random
 import sys
 from pathlib import Path
 
-REPO = Path(r"D:\mcb-wt\multi-build")
+REPO = Path(__file__).resolve().parents[3]  # <repo>/mcb-core/golden/generators/common.py
 OUT = REPO / "mcb-core" / "golden"
 for sub in ("src", "tests", "scripts"):
     p = str(REPO / sub)

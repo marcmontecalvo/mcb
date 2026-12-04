@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import copy
-
 import common as c
 import test_build_plan as tbp
 from common import FIXTURES, fixture_name, load_build, rng, write
@@ -613,7 +611,6 @@ cases["cleanup_actions"] = {
 def run_recorded(t, w, inv, scaffolds, limit=8, blocks=BLOCKS, near=None, max_batches=1500):
     batches = []
     for _ in range(max_batches):
-        before_scaf = copy.copy(scaffolds)
         kw = {"limit": limit, "scaffolds": scaffolds}
         if near is not None:
             kw["near"] = near

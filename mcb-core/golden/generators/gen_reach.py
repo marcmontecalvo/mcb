@@ -393,7 +393,7 @@ def gen_takes_block():
         (st("oak_slab", type="bottom", waterlogged="true"), None), (st("white_carpet"), None),
         (st("barrier"), None),
         # the sensor's flag wins over the name
-        (GRASS, False), (GRASS, True), (STONE, True), (AIR, False), (poppy_ := st("poppy"), True),
+        (GRASS, False), (GRASS, True), (STONE, True), (AIR, False), (st("poppy"), True),
         (WATER, False), (None, None),
     ]
     rows = []
@@ -680,7 +680,7 @@ def gen_places_from():
                     cells[(x, y, z)] = STONE if y == ty - 2 else (pick(r) if y >= ty else (STONE if r.random() < 0.8 else pick(r)))
         cells[(tx, ty, tz)] = AIR
         wid = w.add(cells)
-        for k in range(5):
+        for _ in range(5):
             node = (tx + r.randint(-4, 4), ty + r.randint(-2, 1), tz + r.randint(-4, 4))
             eye = cb.stance_eye(node)
             nb = r.choice(NEIGH)
@@ -774,7 +774,7 @@ def gen_standable():
         for y in range(fy + 1, fy + 7):
             cells[(x, y, z)] = AIR
 
-        def put(dy, s):
+        def put(dy, s, x=x, z=z):
             cells[(x, fy + dy, z)] = s
 
         f = r.choice(FACINGS)
@@ -1002,7 +1002,7 @@ def feature_world(r):
             face = "east" if axis == "x" else "south"
             op = r.choice(("false", "false", "true"))
             for t in range(-6, 7):
-                p = (lambda y, t=t: (off, y, t) if axis == "x" else (t, y, off))
+                p = (lambda y, t=t, axis=axis, off=off: (off, y, t) if axis == "x" else (t, y, off))
                 if t == g:
                     cells[p(0)] = door(face, "lower", op)
                     cells[p(1)] = door(face, "upper", op)
@@ -1397,7 +1397,7 @@ def gen_scaffold_spots():
         pi = r.choice((M + "dirt", M + "cobblestone", PLANKS))
         spos = (r.randint(0, 4) + 0.5, 0.0, r.randint(1, 4) + 0.5)
         prop_stances("seeded prop_stances", wid, spos, prop, pi, target, ts, 4.5, [], state=ts, seed=seed)
-        for k in range(4):
+        for _ in range(4):
             pos = (r.randint(0, 4) + r.choice((0.5, 0.2, 0.8)), 0.0, r.randint(1, 4) + r.choice((0.5, 0.3)))
             prop_here("seeded can_place_with_prop_here", wid, pos, prop, pi, target, ts, 4.5, state=ts, seed=seed)
     from collections import Counter

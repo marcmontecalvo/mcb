@@ -401,7 +401,7 @@ def main():
         cells = [(rnd.randint(0, 6), rnd.randint(63, 68), rnd.randint(0, 6)) for _ in range(rnd.randint(3, 25))]
         cells = list(dict.fromkeys(cells))
         w = {p: rnd.choice(states) for p in cells}
-        logs, cuts, leaves = sp._phases(cells, lambda *p: w[p])
+        logs, cuts, leaves = sp._phases(cells, lambda *p, w=w: w[p])
         ph.append({"seed": f"phases-v1|{j}", "breaks": c.ser(cells), "world_cells": c.world_cells(w),
                    "result": {"logs": c.ser(logs), "cuts": c.ser(cuts), "leaves": c.ser(leaves)}})
     solid_states = states + ["minecraft:water[level=0]", "minecraft:lava", "minecraft:seagrass", "minecraft:lily_pad", "minecraft:sea_pickle",
@@ -439,7 +439,7 @@ def main():
             rnd = rng(seed)
             site = sp.site_area(tpl, 1)
             w = random_terrain(tpl, site, rnd)
-            base = sp.plan_site(site, tpl, lambda *q: w.get(q), face=face_fn(w, FACE_NAMES if i % 2 else None))
+            base = sp.plan_site(site, tpl, lambda *q, w=w: w.get(q), face=face_fn(w, FACE_NAMES if i % 2 else None))
             pool = base.breaks + base.fills
             sk = {p: rnd.choice(["state_unreachable", "no_stance", "stalled", "forbidden"]) for p in rnd.sample(pool, min(len(pool), 5))}
             outside = (site.x1 + 5, site.ground_y, site.z1 + 5)
