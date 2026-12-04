@@ -69,6 +69,21 @@ class GotoSimTest {
     }
 
     @Test
+    void aWalkingPlayerIsKeptUpWithOnTheWay() {
+        SimBody bot = scene.bot("bot", 0, 0);
+        long there = 10;
+        for (int x = 6; x <= 118; x++, there += x % 4 == 0 ? 4 : 5) scene.steve.at(there).moveTo(cell(x, 64, 0));
+        for (int i = 0; i < 150; i++) scene.sim.step();
+        scene.go(Map.of("player", "steve"));
+        double start = scene.gap(bot);
+        scene.clear();
+        while (scene.sim.tick() < there && scene.status().equals("RUNNING")) scene.ticks(1);
+        // Someone chasing a friend who walks steadily closes the gap; it must not open past where it began.
+        assertTrue(scene.furthest.get("bot") <= start + 2, "started " + start + " " + scene);
+        assertTrue(scene.gap(bot) <= start / 2, "started " + start + " " + scene);
+    }
+
+    @Test
     void stoppedOnTheWay() {
         SimBody bot = scene.bot("bot", 0, 0);
         to(60, 64, 3).ticks(40);
