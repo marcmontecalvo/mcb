@@ -2,28 +2,17 @@
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
   "permissions": {
     "allow": [
-      "PowerShell(uv run --locked pytest *)",
-      "PowerShell(uv run --locked ruff check *)",
+      "PowerShell(uv run --locked *)",
       "PowerShell(rtk test uv run --locked pytest *)",
       "PowerShell(rtk err uv run --locked ruff check *)",
-      "PowerShell(git status *)",
-      "PowerShell(git diff *)",
-      "PowerShell(git log *)",
-      "Bash(uv run --locked pytest *)",
-      "Bash(uv run --locked ruff check *)",
-      "Bash(git status *)",
-      "Bash(git diff *)",
-      "Bash(git log *)",
+      "PowerShell(git *)",
+      "Bash(uv run *)",
+      "Bash(git *)",
+      "PowerShell(gh *)",
       "mcp__codegraph__*"
     ],
     "deny": [
-      "PowerShell(git stash *)",
-      "Bash(git stash *)",
-      "PowerShell(taskkill /IM *)",
-      "Bash(taskkill /IM *)",
-      "PowerShell(Stop-Process -Name *)",
-      "Read(./.env)",
-      "Edit(./Minecraft_AI_Technical_Handoff.md)"
+      "Read(./.env)"
     ]
   }
 }
