@@ -1,0 +1,18 @@
+{
+  "mcpServers": {
+    "mcb-fleet": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--locked",
+        "--directory",
+        ".",
+        "python",
+        "-m",
+        "mclab.mcb_mcp",
+        "--instance",
+        "play"
+      ]
+    }
+  }
+}

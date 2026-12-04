@@ -43,4 +43,4 @@
 | **Where the migration resumes** | [docs/migration/HANDOFF_2026-12-02.md](docs/migration/HANDOFF_2026-12-02.md) |
 | **Python→Java test-parity audit** (P1 gaps in section 4) | [docs/migration/TEST_PARITY_AUDIT_2026-12-03.md](docs/migration/TEST_PARITY_AUDIT_2026-12-03.md) |
 | **Gather work pool** (shared deposits, re-offering) | [docs/GATHER_POOL_DESIGN_2026-12-02.md](docs/GATHER_POOL_DESIGN_2026-12-02.md) |
-| **Companion MCP server** (`mclab.mcb_mcp`) | copy `.mcp.json.example` to `.mcp.json` and set `<REPO_PATH>`; skill `mcb-companion` |
+| **Companion MCP server** (`mclab.mcb_mcp`) | `.mcp.json` (`mcb-fleet`, play instance; needs the companion host up via `mcplay server start`). Per-bot `--claim-chat` variant in `.mcp.json.example`; skill `mcb-companion` |
