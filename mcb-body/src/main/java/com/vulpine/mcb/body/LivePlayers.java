@@ -9,23 +9,30 @@ import java.util.function.Function;
 
 /** Who is on the server and where; server thread. Somebody on the death screen is where they died. */
 final class LivePlayers implements Players {
-    private final MinecraftServer server;
-    private final Function<String, ServerPlayer> bodyPlayer;
+    private final Function<String, Optional<Player>> online;
+    private final Function<String, Optional<Player>> bodies;
 
     /** {@code bodyPlayer}: a body's living player, null while it has none. */
     LivePlayers(MinecraftServer server, Function<String, ServerPlayer> bodyPlayer) {
-        this.server = server;
-        this.bodyPlayer = bodyPlayer;
+        // Read afresh on every call: a player who relogs is a new object under the same name.
+        this(name -> Optional.ofNullable(server.getPlayerList().getPlayerByName(name)).map(LivePlayers::player), // any case
+                id -> Optional.ofNullable(bodyPlayer.apply(id)).map(LivePlayers::player));
+    }
+
+    /** The lookups themselves; each is asked again on every call and nothing is kept between them. */
+    LivePlayers(Function<String, Optional<Player>> online, Function<String, Optional<Player>> bodies) {
+        this.online = online;
+        this.bodies = bodies;
     }
 
     @Override
     public Optional<Player> find(String name) {
-        return Optional.ofNullable(server.getPlayerList().getPlayerByName(name)).map(LivePlayers::player); // any case
+        return online.apply(name);
     }
 
     @Override
     public Optional<Player> body(String bodyId) {
-        return Optional.ofNullable(bodyPlayer.apply(bodyId)).map(LivePlayers::player);
+        return bodies.apply(bodyId);
     }
 
     private static Player player(ServerPlayer p) {

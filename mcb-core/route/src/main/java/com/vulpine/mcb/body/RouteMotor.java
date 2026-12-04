@@ -201,6 +201,18 @@ public final class RouteMotor {
         return (pose.inWater && (headUnder || (!pose.grounded && geometry.deepWater(pose))))
                 || (last != null && last.treading(pose, geometry));
     }
+    /** What to hold with no motor running, or null to release: surface while the head is under water, else jump in place. */
+    public static Surface treadWay(RouteMotor last, Pose pose, boolean headUnder, double eyeY, RouteGeometry geometry) {
+        if (!afloat(last, pose, headUnder, geometry)) return null;
+        return headUnder ? surface(pose, eyeY, geometry) : Surface.UP;
+    }
+    /** An active walk-only route whose body is under water: the way up, held instead of any route progress; else null.
+     *  A swim route swims itself, and once the head is out the route carries on. */
+    public Input airRecovery(Pose pose, boolean headUnder, double eyeY, RouteGeometry geometry) {
+        if (!active() || policy.swim() || !pose.inWater || !headUnder) return null;
+        var way = surface(pose, eyeY, geometry);
+        return new Input(way.forward(), way.yaw(), way.jump(), false, way.sneak());
+    }
     /** Head under water and under a third of the air left: nothing else (a dig, a use) may hold the body down. */
     public static boolean drowning(boolean headUnder, int air, int maxAir) { return headUnder && air * 3 < maxAir; }
     public record Surface(double forward, double yaw, boolean jump, boolean sneak) {

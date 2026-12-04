@@ -780,10 +780,10 @@ public final class BodyRuntime implements AutoCloseable {
             var pose = new RouteMotor.Pose(p.getX(),p.getY(),p.getZ(),0,0,p.getYRot(),p.onGround(),
                     p.getFoodData().getFoodLevel(),p.isInWater());
             var geometry = new RouteGeometry(localReader(p));
-            hold = RouteMotor.afloat(routeMotor, pose, p.isUnderWater(), geometry);
+            // ponytail: BFS of <=400 cells each tick, no cache; cache per head cell if it shows in profiles.
+            var way = RouteMotor.treadWay(routeMotor, pose, p.isUnderWater(), p.getEyeY(), geometry);
+            hold = way != null;
             if (hold) {
-                // ponytail: BFS of <=400 cells each tick, no cache; cache per head cell if it shows in profiles.
-                var way = p.isUnderWater() ? RouteMotor.surface(pose, p.getEyeY(), geometry) : RouteMotor.Surface.UP;
                 int tick = server.getTickCount();
                 body.controls(new Controls("native-route",tick,tick,tick+2,2,way.forward(),0,way.yaw(),
                         RouteMotor.levelPitch(p.getXRot()),way.jump(),way.sneak(),false,false,false,false,false,0));
@@ -806,8 +806,11 @@ public final class BodyRuntime implements AutoCloseable {
             openDoors(p);
             var geometry = new RouteGeometry(motorReader(p));
             var velocity = p.getDeltaMovement();
-            var input = routeMotor.tick(new RouteMotor.Pose(p.getX(),p.getY(),p.getZ(),velocity.x,velocity.z,
-                    p.getYRot(),p.onGround(),p.getFoodData().getFoodLevel(),p.isInWater()),geometry,LiveSense.fallBody(p));
+            var pose = new RouteMotor.Pose(p.getX(),p.getY(),p.getZ(),velocity.x,velocity.z,
+                    p.getYRot(),p.onGround(),p.getFoodData().getFoodLevel(),p.isInWater());
+            // A walk-only route pushed under water: air first, the route waits (P1-13).
+            var air = routeMotor.airRecovery(pose,p.isUnderWater(),p.getEyeY(),geometry);
+            var input = air != null ? air : routeMotor.tick(pose,geometry,LiveSense.fallBody(p));
             if (!routeMotor.active()) {
                 body.release(); expiryTick = -1;
             } else {
