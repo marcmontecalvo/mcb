@@ -49,6 +49,10 @@ public final class Fell implements Task {
     private final BreakSight sight;
     /** Breaks the body refused for a reason the sight cannot know, and where from; a break that works forgets them. */
     private final Map<Cell, Cell> refused = new HashMap<>();
+    /** Reasons for a refusal that may clear by itself, as the body names them. */
+    private static final String ENTITY_IN_WAY = "entity_in_way", TIMEOUT = "timeout";
+    /** (cell, stand) pairs refused once for a transient reason and so tried once more. */
+    private final Set<List<Cell>> retried = new HashSet<>();
     /** Walks made since the last break that worked: none is repeated until the world changed. */
     private final Set<Goal> walked = new HashSet<>();
     /** The goal of the walk running or last run. */
@@ -172,6 +176,7 @@ public final class Fell implements Task {
         if (ok) {
             if (!broke) return;
             refused.clear();
+            retried.clear();
             walked.clear();
             return;
         }
@@ -181,7 +186,15 @@ public final class Fell implements Task {
             return;
         }
         lastRefusal = a.reason();
-        if (broke) refused.put(target, body.pose().cell());
+        if (!broke) return;
+        Cell stand = body.pose().cell();
+        // A refusal that may clear (a mob steps away, a timeout) is tried once more from the same stand; twice is refused.
+        if (transientRefusal(a.reason()) && retried.add(List.of(target, stand))) return;
+        refused.put(target, stand);
+    }
+
+    private static boolean transientRefusal(String why) {
+        return why.equals(ENTITY_IN_WAY) || why.equals(TIMEOUT);
     }
 
     /**

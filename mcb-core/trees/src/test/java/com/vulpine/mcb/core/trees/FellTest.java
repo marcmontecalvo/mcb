@@ -30,6 +30,8 @@ class FellTest {
     private final List<String> did = new ArrayList<>();
     /** Cells whose break is refused, with the reason; a walk that must fail is listed by goal kind. */
     private final java.util.Map<Cell, String> refuse = new java.util.HashMap<>();
+    /** Cells whose next break only is refused, with the reason; the one after goes through. */
+    private final java.util.Map<Cell, String> refuseOnce = new java.util.HashMap<>();
     private final Set<String> blockedWalks = new java.util.HashSet<>();
     /** The first walk of a goal kind ends with this reason; the next of that kind goes through. */
     private final java.util.Map<String, String> hinderedWalks = new java.util.HashMap<>();
@@ -84,7 +86,7 @@ class FellTest {
             if (call.handle().status().terminal()) continue;
             if (call.op().equals("breakBlock")) {
                 Cell c = (Cell) call.args().get(0);
-                String why = refuse.get(c);
+                String why = refuseOnce.containsKey(c) ? refuseOnce.remove(c) : refuse.get(c);
                 did.add((why == null ? "break " : "refused ") + c.text());
                 if (why != null) {
                     call.handle().fail(why, "");
@@ -299,6 +301,38 @@ class FellTest {
         Fell fell = fell(WalkRules.OPEN);
         assertEquals(Task.Status.FAILED, play(fell));
         assertEquals("entity_in_way", fell.reason());
+    }
+
+    @Test
+    void aRefusalThatClearsIsTriedAgainFromTheSameStand() {
+        trunk(2);
+        body.pose(at(BASE.offset(2, 0, 0)));
+        refuseOnce.put(BASE, "entity_in_way");
+        Fell fell = fell(WalkRules.OPEN);
+        assertEquals(Task.Status.DONE, play(fell));
+        assertEquals(List.of("refused 0,65,0", "break 0,65,0", "break 0,66,0"), did);
+        assertTrue(fell.left().isEmpty());
+    }
+
+    @Test
+    void aCoveringLeafThatTimesOutOnceIsCutOnTheSecondTryFromTheSameStand() {
+        trunk(2);
+        world.set(BASE.offset(1, 1, 0), LEAF);
+        body.pose(at(BASE.offset(2, 0, 0)));
+        refuseOnce.put(BASE.offset(1, 1, 0), "timeout");
+        assertEquals(Task.Status.DONE, play(fell(WalkRules.OPEN)));
+        assertEquals(List.of("refused 1,66,0", "break 1,66,0", "break 0,65,0", "break 0,66,0"), did);
+    }
+
+    @Test
+    void aTransientRefusalTwiceInARowFromOneStandIsRefused() {
+        trunk(1);
+        body.pose(at(BASE.offset(2, 0, 0)));
+        refuse.put(BASE, "timeout");
+        Fell fell = fell(WalkRules.OPEN);
+        assertEquals(Task.Status.FAILED, play(fell));
+        assertEquals("timeout", fell.reason());
+        assertEquals(List.of("refused 0,65,0", "refused 0,65,0", "walk Reach"), did.subList(0, 3));
     }
 
     @Test

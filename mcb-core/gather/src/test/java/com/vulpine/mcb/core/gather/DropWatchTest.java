@@ -94,6 +94,31 @@ class DropWatchTest {
     }
 
     @Test
+    void aRememberedDropLastSeenFallingIsForgottenNotWaitedOn() {
+        there.add(log("ghost", 1, 3.5, 67, 0.5));
+        watch.at(new Cell(3, 67, 0), 0);
+        watch.look(0);
+        assertFalse(watch.lying().isEmpty());
+        assertFalse(watch.settled(watch.lying().getFirst(), 0), "still falling");
+        there.clear();
+        watch.look(1, new Pose(0.5, 64, 0.5, 0, 0, true));
+        assertTrue(watch.isEmpty());
+        assertEquals(0, watch.count());
+        assertFalse(watch.has("ghost"));
+    }
+
+    @Test
+    void aDropThatLandsEndsTheWait() {
+        there.add(log("mine", 1, 4.5, 66, 0.5));
+        watch.at(new Cell(4, 66, 0), 0);
+        watch.look(0);
+        assertFalse(watch.settled(watch.lying().getFirst(), 0), "falling: still waited on");
+        there.set(0, new Drop("mine", LOG, 1, 4.5, 64, 0.5, true));
+        watch.look(1);
+        assertTrue(watch.settled(watch.lying().getFirst(), 1), "landed: the wait is over");
+    }
+
+    @Test
     void oneThatMergedIntoAnotherStackIsFoundWithoutAWiderSearch() {
         lying();
         there.set(0, log("pile", 5, 4.9, 64, 0.5));

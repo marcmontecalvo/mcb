@@ -432,12 +432,13 @@ report.
 - An unreachable patch is not shown to be skipped as a whole; the second-chest placement gap is unasserted [01].
 - A body down a shaft whose tool breaks: no test that it crafts and resumes or stops with a reason [02]
   → `gather/GatherScenariosTest#aBodyInAShaftItDugClimbsOutWhenTheToolBreaks`.
-- A lava wall is not asserted for `CutRule`; only water is [02] → `route/CutRuleTest#aWallWithLavaBehindIsNotCut`.
+- ~~A lava wall is not asserted for `CutRule`; only water is [02]~~ Closed Dec 4:
+  `route/CutRuleTest#aWallWithLavaBehindIsNotCut` (lava beside or above refuses the cut; lava below does not).
 - A non-moving goto failing, and a map upload not counting as a stall: both MISSING-TEST [02].
 - Resuming underground after a shaft dig restarts the surface rings [02] → MISSING-BEHAVIOR.
 - Planner [03]:
-  - the hunt weapon with the biggest single hit, and sparing a nearly worn axe (`ToolPolicy.java:115-125`, no direct
-    test);
+  - ~~the hunt weapon with the biggest single hit, and sparing a nearly worn axe~~ Closed Dec 4:
+    `gather/ToolPolicyTest#theHuntTakesTheWeaponThatKillsInFewestStrikes`, `#aWeaponTheKillWouldBreakIsSpared`;
   - a mixed mining job crafting at most one wooden pickaxe;
   - cobble for the furnace when two pickaxes are held;
   - the four December 2 planner bugs (`seeded_13`, an equipped copper pickaxe not counted as held, the starter shovel
@@ -447,8 +448,10 @@ report.
 - Chest knowledge from the Java gather (`ServerCrews`, `GET /crews`) never reaches the Python `_arm` weapon fetch [07]
   → Python wrapper test now; the combat unit later.
 - Trees [04]:
-  - a transient refusal (a mob, or a leaf break timing out) is not retried from the same stand
-    → `trees/FellTest#aRefusalThatClearsIsTriedAgainFromTheSameStand`;
+  - ~~a transient refusal (a mob, or a leaf break timing out) is not retried from the same stand~~
+    (closed Dec 4: `Fell` retries an `entity_in_way` or `timeout` once from the same stand; `trees/FellTest`
+    `#aRefusalThatClearsIsTriedAgainFromTheSameStand`, `#aCoveringLeafThatTimesOutOnceIsCutOnTheSecondTryFromTheSameStand`,
+    `#aTransientRefusalTwiceInARowFromOneStandIsRefused`);
   - a through-a-log stand has no real-scene test → `trees/FellSightSimTest#aTreeWhoseOnlyStandIsThroughALogFailsWithoutBreakingItByWalking`;
   - a foothold placed outside the trunk is never taken down (D9).
 
@@ -459,7 +462,8 @@ report.
   - protected leaf cells are never breakable (`Crew.java:239-259`; the translation was planned at
     `py_nav_delete_plan.md:180` but not done) [06].
 - `WalkRules.keepShut` is never set by any caller, so finalization walks don't keep the doors shut [06].
-- A remembered drop last seen falling is not forgotten [06] → `gather/DropWatchTest#aRememberedDropLastSeenFallingIsForgottenNotWaitedOn`.
+- ~~A remembered drop last seen falling is not forgotten [06]~~ (closed Dec 4: already correct; pinned by
+  `gather/DropWatchTest#aRememberedDropLastSeenFallingIsForgottenNotWaitedOn` and `#aDropThatLandsEndsTheWait`).
 - Failed edges and the stuck clock start fresh per walk by construction (`nav/Walk.java:39-40`), but only the rules are
   pinned by a test [05].
 - No test that a body with nothing to place takes no partial route that needs a block [05].
@@ -539,8 +543,10 @@ report.
 
 **Motion**
 - Gap jumps [14b]:
-  - landing on magma or cactus is refused by code (`GapMotor.java:46` → `RouteGeometry.admitted`) but untested;
-  - runway slow-down, the four directions and bad `max_gap` values are untested.
+  - ~~landing on magma or cactus; the four directions; bad `max_gap` values~~ Closed Dec 4 in
+    `mcb-body/GapMotorTest` (magma, cactus and bubble-column landings refused in all four directions; `max_gap` -1, 3,
+    1.0 and 2.5 rejected);
+  - runway slow-down is still untested: `tick()` needs a real `ServerPlayer`.
 - Movement policy [14b]: a level waypoint over a pit that opens up with drops off; a zero-drop ascent keeping its
   support.
 - Water [14b]: flowing water costing more than still; a lily pad or ice ceiling over a surface column.
@@ -552,9 +558,9 @@ report.
 
 ### 6.5 P3, in short
 
-- **Planner** [03]: "needs tier" reason untested; unhandled recipe type not reported; `foodNeeded` is dead in both
+- **Planner** [03]: ~~"needs tier" reason untested~~ (closed Dec 4: `gather/CostModelReasonTest`); unhandled recipe type not reported; `foodNeeded` is dead in both
   languages; vision radius bound; group and station reporting details.
-- **Trees** [04]: axe preference by destroy speed.
+- **Trees** [04]: ~~axe preference by destroy speed~~ (closed Dec 4: mcb-body `BreakTask.bestOf`, `BreakTaskTest`).
 - **Walk** [05]: tick clocks rather than wall time; trapdoor rankings; hotbar slot choice.
 - **Session** [07]:
   - goto failure wording;

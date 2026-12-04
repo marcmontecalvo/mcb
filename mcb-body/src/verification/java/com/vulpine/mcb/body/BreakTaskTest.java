@@ -102,6 +102,21 @@ public final class BreakTaskTest {
                 "the tool asked for");
         check("best".equals(BreakTask.toolFor(request("{}"), () -> "best")), "none asked: the best held");
         check(BreakTask.toolFor(request("{\"tool\":\"hand\"}"), () -> "best") == null, "the bare hand, never the best held");
+        // The fastest carried tool fells a log (vanilla speeds: stone axe 4, iron 6, gold 12, hand 1).
+        var stone = new BreakTask.Held("minecraft:stone_axe", true, 4f);
+        var iron = new BreakTask.Held("minecraft:iron_axe", true, 6f);
+        var gold = new BreakTask.Held("minecraft:golden_axe", true, 12f);
+        var dirt = new BreakTask.Held("minecraft:dirt", false, 1f);
+        check("minecraft:iron_axe".equals(BreakTask.bestOf(List.of(stone, iron))), "iron over stone");
+        check("minecraft:iron_axe".equals(BreakTask.bestOf(List.of(iron, stone))), "whatever the slot order");
+        check("minecraft:golden_axe".equals(BreakTask.bestOf(List.of(stone, gold, iron))), "speed alone ranks axes");
+        check("minecraft:stone_axe".equals(BreakTask.bestOf(List.of(dirt, stone))), "a tool over a block");
+        check(BreakTask.bestOf(List.of(dirt)) == null, "nothing faster than the hand: the bare hand");
+        check(BreakTask.bestOf(List.of()) == null, "nothing held: the bare hand");
+        // Correct-for-drops wins over a faster wrong tool (a stone pickaxe on iron ore beats a fast golden one).
+        var goldPick = new BreakTask.Held("minecraft:golden_pickaxe", false, 12f);
+        var stonePick = new BreakTask.Held("minecraft:stone_pickaxe", true, 4f);
+        check("minecraft:stone_pickaxe".equals(BreakTask.bestOf(List.of(goldPick, stonePick))), "drops before speed");
         System.out.println("BreakTaskTest ok");
     }
 }
