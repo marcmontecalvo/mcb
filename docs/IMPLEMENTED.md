@@ -172,7 +172,7 @@ dashboard lock.
 
 ## Java parity P1 gaps (Dec 4, 2026)
 
-Twelve of the thirteen P1 gaps from `docs/migration/TEST_PARITY_AUDIT_2026-12-03.md` are closed or pinned on main
+All thirteen P1 gaps from `docs/migration/TEST_PARITY_AUDIT_2026-12-03.md` are closed or pinned on main
 (`04ff8b91`). Section 4.0 of that audit has a row for each gap. Evidence is automated only: mcb-core and mcb-body
 checks are green, and so are 4,000 Python tests. Nothing has run live yet. Each item needs mod-install and requalify
 before a live run.
@@ -187,4 +187,6 @@ before a live run.
 - Tools are fetched for breaks.
 - A builder restocks through a real gather errand, and towers come down on abandon.
 
-P1-5 (consumables) is in progress. P1-9 and P1-10 did not reproduce offline, so they need live logs.
+- Hunger (P1-5): a hungry builder or gatherer eats, fetches food from a crew chest or a teammate, else ends `no_food` on the 2nd miss. An idle body standing on another's stand or route steps aside.
+
+P1-9 and P1-10 did not reproduce offline, so they need live logs.

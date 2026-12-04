@@ -151,7 +151,7 @@ On main as of 04ff8b91. Nothing has run live yet; mod-install and requalify come
 | P1-2 dig out | Closed. Nav digs out by hand. Route planner kept earlier cuts open (`RoutePlanner.addEarlierCuts`); RecordedClimb goldens re-pinned to the honest staircase. |
 | P1-3 unreached scaffolds | Closed. Job ends DONE with `job_leftover` naming up to 16 cells. |
 | P1-4 towers on abandon | Closed. An abandoned structure takes its towers down before it ends. |
-| P1-5 consumables | In progress (branch `p1/food`). |
+| P1-5 consumables | Closed: hunger in mcb-core base (Consumables, Meal, FoodSource, TeammateFood); builder and gatherer eat, fetch from a chest or a teammate, else `no_food`. Tests: HungerTest, ConsumablesTest, SupplyCasesTest, GatherScenariosTest, IdleOccupantTest. |
 | P1-6 tool for a break | Closed. `Tools.harvesting`; site blocked "needs <tool>" if nobody can get it. |
 | P1-7 builder short of material | Closed. `Restock` (required) runs a real gather errand (`GatherErrand` in mcb-body); 2nd failure ends `gather_failed`. |
 | P1-8 halt and protected cells | Pinned (tests passed at once). |
