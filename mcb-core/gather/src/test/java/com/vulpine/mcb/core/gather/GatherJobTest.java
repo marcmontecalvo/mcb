@@ -299,6 +299,38 @@ class GatherJobTest {
     }
 
     @Test
+    void protectedCellsAreNeverBrokenAndKeptItemsAreNeverDelivered() {
+        String axe = "minecraft:stone_axe";
+        Cell chest = new Cell(1, 64, 1);
+        world.set(chest, "minecraft:chest");
+        body.inventory(new Inventory(Map.of(axe, 2, LOG, 5), 33));
+        // The only log in sight is part of the house (protected); the logs in hand are kept for the build.
+        start(Map.of("want", Map.of(axe, 1), "deliver", Map.of("container", List.of(1, 64, 1)), "keep", List.of(LOG),
+            "protected_cells", List.of(List.of(8, 64, 0))));
+        hub.tick(1);
+        body.last().done("");
+        hub.tick(2);
+        body.last().done("", Map.of());
+        hub.tick(3);
+        assertEquals(List.of(chest, ContainerOp.DEPOSIT, Map.of(axe, 2)), call("container").args(), "kept logs stay in hand");
+        body.inventory(new Inventory(Map.of(LOG, 5), 34));
+        body.last().done("", Map.of(axe, 2));
+        hub.tick(4);
+        assertEquals("done", state().get("stop"));
+        assertTrue(body.calls().stream().noneMatch(c -> c.op().equals("breakBlock")), "the house is not broken");
+        assertEquals(LOG, BlockState.name(world.state(TARGET)), "still standing");
+    }
+
+    @Test
+    void aProtectedCellIsTheOnlyLogAndIsLeftAlone() {
+        start(Map.of("want", Map.of(LOG, 1), "explore_cap", 0, "protected_cells", List.of(List.of(8, 64, 0))));
+        for (long tick = 1; tick <= 6; tick++) hub.tick(tick);
+        assertTrue(body.calls().stream().noneMatch(c -> c.op().equals("breakBlock")), "the house is not broken");
+        assertEquals("missing", state().get("stop"));
+        assertEquals(LOG, BlockState.name(world.state(TARGET)), "still standing");
+    }
+
+    @Test
     void stripsAStoredLogInAClaimedSpot() {
         String axe = "minecraft:stone_axe", stripped = "minecraft:stripped_oak_log";
         floor();

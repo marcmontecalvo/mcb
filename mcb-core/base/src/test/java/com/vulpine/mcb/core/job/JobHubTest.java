@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.ScriptedBody;
 import com.vulpine.mcb.core.world.Cell;
@@ -197,6 +198,44 @@ class JobHubTest {
     @Test
     void unknownSnapshotIsEmpty() {
         assertEquals(Optional.empty(), hub.snapshot("nope"));
+    }
+
+    @Test
+    void haltCancelsEveryJobAndReleasesTheBodysControls() {
+        ScriptedBody c = new ScriptedBody("c");
+        ScriptedBody idle = new ScriptedBody("idle");
+        // a job that breaks mid-tick: it is cancelled and each of its bodies is let go of
+        TestJob broken = new TestJob("j1") {
+            @Override public void tick(long tick) { throw new IllegalStateException("boom"); }
+        };
+        // a job that cannot tidy up after a leaver: the leaver's action is cancelled all the same
+        TestJob stubborn = new TestJob("j2") {
+            @Override public void leave(String bodyId) { throw new IllegalStateException("cannot tidy"); }
+        };
+        hub.start(broken, OVERWORLD, List.of(a, b, idle));
+        hub.start(stubborn, OVERWORLD, List.of(c));
+        Action doing = a.eat("bread");
+        Action walking = b.eat("stew");
+        Action leaving = c.eat("apple");
+        assertTrue(a.busy() && b.busy() && c.busy());
+
+        hub.tick(1);
+        assertEquals("cancel job_error", broken.calls.getLast());
+        assertEquals(Action.Status.FAILED, doing.status());
+        assertEquals(Action.Status.FAILED, walking.status());
+        assertFalse(a.busy());
+        assertFalse(b.busy());
+        assertFalse(idle.busy(), "an idle body has nothing to cancel");
+        assertEquals(Optional.empty(), hub.jobOf("a"));
+        assertEquals("FAILED", hub.snapshot("j1").orElseThrow().get("status"));
+
+        assertTrue(hub.leave("j2", "c"));
+        assertEquals(Action.Status.FAILED, leaving.status());
+        assertFalse(c.busy());
+        assertEquals(Optional.empty(), hub.jobOf("c"));
+        // every body is free to take new work
+        hub.start(new TestJob("j3"), OVERWORLD, List.of(a, b, c));
+        assertEquals(Optional.of("j3"), hub.jobOf("a"));
     }
 
     @Test
