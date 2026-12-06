@@ -70,7 +70,7 @@ final class Planning {
         w.progress.ends(w.ends.prices().keySet());
         Node start = StartNode.of(f.pose, f.body, f.geometry);
         PlanRequests.PlanInput in = new PlanRequests.PlanInput(env.live, start, w.destination(), w.rules, f.abilities(),
-            f.body, w.edges.excluded(), w.favored, f.crowd().stanceCosts(), w.kept(), w.ends.prices());
+            f.body, w.edges.excluded(), w.favored, f.crowd().stanceCosts(), w.kept(), w.ends.prices(), env.history.costs());
         PlanRequests.Built built = PlanRequests.build(in);
         w.input = in;
         w.built = built;
@@ -80,7 +80,7 @@ final class Planning {
         w.planId = env.id("plan");
         env.emit("plan_accepted", "plan_id", w.planId, "start", Orders.text(start), "goal", w.destination().centre().text(),
             "stands", w.ends.prices().size(), "node_limit", built.nodeLimit(), "edits", built.edits(),
-            "place_supply", built.placeSupply(), "excluded", w.edges.excluded().size());
+            "place_supply", built.placeSupply(), "excluded", w.edges.excluded().size(), "remembered", in.edgeCosts().size());
         return true;
     }
 
@@ -96,7 +96,7 @@ final class Planning {
                 Node start = StartNode.of(f.pose, f.body, f.geometry);
                 Goal.Near target = Goal.near(Ends.nearest(stands, f).orElseThrow(), 0);
                 startProbe(w, new PlanRequests.PlanInput(env.live, start, target, w.rules.withoutOthers(), f.abilities(),
-                    f.body, w.edges.excluded(), w.favored, f.crowd().stanceCosts(), w.kept(), stands), reason);
+                    f.body, w.edges.excluded(), w.favored, f.crowd().stanceCosts(), w.kept(), stands, env.history.costs()), reason);
                 return;
             }
         }
@@ -193,7 +193,8 @@ final class Planning {
         if (w.rules.hasOthers() && !w.probed && w.deadEnd().equals(GoToAction.UNREACHABLE)) {
             PlanRequests.PlanInput in = w.input;
             startProbe(w, new PlanRequests.PlanInput(in.reader(), in.start(), in.target(), in.rules().withoutOthers(),
-                in.abilities(), in.body(), w.edges.excluded(), in.favored(), in.stanceCosts(), in.kept(), in.ends()),
+                in.abilities(), in.body(), w.edges.excluded(), in.favored(), in.stanceCosts(), in.kept(), in.ends(),
+                in.edgeCosts()),
                 GoToAction.UNREACHABLE);
             return;
         }

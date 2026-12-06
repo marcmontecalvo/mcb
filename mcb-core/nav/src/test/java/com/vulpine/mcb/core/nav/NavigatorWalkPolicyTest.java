@@ -13,6 +13,7 @@ import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.item.ItemIds;
 import com.vulpine.mcb.core.reach.ReachFixtures;
 import com.vulpine.mcb.core.world.Cell;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -61,6 +62,52 @@ class NavigatorWalkPolicyTest {
         rig.run(second, 600);
         assertEquals(Action.Status.DONE, second.status(), second.detail());
         assertEquals(0, rig.named("plan_accepted").get(plans).fields().get("excluded"), "the next walk starts with a clean slate");
+    }
+
+    // --- what the body remembers across walks ---
+
+    @Test
+    void anEdgeThatFailedOnOneWalkIsADearerEdgeOnTheNext() {
+        NavRig rig = NavRig.walking().floor(0, 45, -3, 3, 64);
+        rig.walking.failNextRouteAt(3, "route_no_progress");
+        GoToAction first = rig.goTo(NavRig.standOn(14, 64, 0));
+        rig.run(first, 600);
+        assertEquals(Action.Status.DONE, first.status(), first.detail());
+        List<Spot> failed = rig.motor.routes.get(0).points().subList(2, 4);
+        GoToAction back = rig.goTo(NavRig.standOn(0, 64, 0));
+        rig.run(back, 600);
+        assertEquals(Action.Status.DONE, back.status(), back.detail());
+
+        int plans = rig.named("plan_accepted").size(), routes = rig.motor.routes.size();
+        GoToAction again = rig.goTo(NavRig.standOn(14, 64, 0));
+        rig.run(again, 600);
+        assertEquals(Action.Status.DONE, again.status(), again.detail());
+        Map<String, Object> plan = rig.named("plan_accepted").get(plans).fields();
+        assertEquals(0, plan.get("excluded"), "nothing is banned on a new walk");
+        assertEquals(1, plan.get("remembered"), "the edge the body failed on is remembered");
+        for (RouteOrder r : rig.motor.routes.subList(routes, rig.motor.routes.size())) {
+            assertFalse(Collections.indexOfSubList(r.points(), failed) >= 0, "the route goes round the edge it failed on: " + r.points());
+        }
+    }
+
+    @Test
+    void anEdgeThatFailedAndWasThenWalkedIsForgiven() {
+        // One block wide: the failed edge is the only way, so the walk tries it again and gets through.
+        NavRig rig = NavRig.walking().floor(0, 20, 0, 0, 64);
+        rig.walking.failNextRouteAt(3, "route_no_progress");
+        GoToAction first = rig.goTo(NavRig.standOn(10, 64, 0));
+        rig.run(first, 600);
+        assertEquals(Action.Status.DONE, first.status(), first.detail());
+        assertEquals(1, rig.named("plan_accepted").get(1).fields().get("remembered"), "the failure was remembered");
+
+        GoToAction back = rig.goTo(NavRig.standOn(0, 64, 0));
+        rig.run(back, 600);
+        assertEquals(Action.Status.DONE, back.status(), back.detail());
+        int plans = rig.named("plan_accepted").size();
+        GoToAction again = rig.goTo(NavRig.standOn(10, 64, 0));
+        rig.run(again, 600);
+        assertEquals(Action.Status.DONE, again.status(), again.detail());
+        assertEquals(0, rig.named("plan_accepted").get(plans).fields().get("remembered"), "walked safely since: forgiven");
     }
 
     @Test

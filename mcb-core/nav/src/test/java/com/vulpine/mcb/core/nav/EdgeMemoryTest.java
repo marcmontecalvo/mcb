@@ -97,4 +97,22 @@ class EdgeMemoryTest {
         memory.clear();
         assertEquals(1, snapshot.size());
     }
+
+    @Test
+    void aFailedEdgeGoesIntoTheBodysHistoryAndStaysThereWhenTheWalkLetsItGo() {
+        EdgeHistory history = new EdgeHistory();
+        EdgeMemory walk = new EdgeMemory(history);
+        walk.exclude(a, b);
+        walk.clear();
+        assertEquals(1, history.failures(a, b), "the walk gave it one more try; the body still remembers it failed");
+    }
+
+    @Test
+    void anEdgeAnotherBodyBlockedIsLeftOutOfThisWalkOnly() {
+        EdgeHistory history = new EdgeHistory();
+        EdgeMemory walk = new EdgeMemory(history);
+        walk.excludeForNow(a, b);
+        assertEquals(Set.of(List.of(a, b)), walk.excluded());
+        assertEquals(0, history.failures(a, b), "a body in the way says nothing against the edge");
+    }
 }

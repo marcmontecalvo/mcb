@@ -423,7 +423,7 @@ used in one more situation.
 |---|---|---|---|
 | D1 | The body refuses a route because the world isn't what the map said (a closed trapdoor) | Open it, or go around it if it can't be opened: update the map, then replan. Stop with the cause only if nothing gets it through | P1-12 |
 | D2 | One worker's code throws | That worker drops out loudly with the error in the report; the rest of the crew carries on and picks up its share | P2, 12 |
-| D3 | An edge failed on an earlier walk (the vine rise that failed 25 times) | Remember it: a player doesn't climb the same broken vine 25 times | P2, 14a |
+| D3 | An edge failed on an earlier walk (the vine rise that failed 25 times) | Remember it: a player doesn't climb the same broken vine 25 times. **Closed (#47, Dec 6):** `EdgeHistory`, a doubling price per failure, forgiven when walked or changed | P2, 14a |
 | D4 | Buried with no tools; ore far below | Punch out by hand with the normal route (the navigator already prices hand cuts, `Abilities.java:64-74`); dig down with the normal cut route. No escape or staircase subsystem; the `handoff_gather.md:95` deferral is stale | P1-2, 02 |
 | D5 | No scaffolding held, a tower is needed | Pillar with dirt or cobblestone, whatever is spare | P2, 11 |
 | D6 | Was the block really placed? | Look at it: the world check is the confirmation. No separate debit counter | P3, 15 |
@@ -551,7 +551,7 @@ finished after a redirect was followed), fixed in `Planning.tick`.**
 - No walk-level test of a first partial route that starts with an edit, or of a thin-wall cut [13b].
 - No test that an old goal's finished search is never adopted after a redirect [13b].
 - No test that an incomplete search is retried when the terrain changes [13b].
-- Edge failures are forgotten between walks (D3). A mob in the way is never cleared (D11) [14a].
+- **Closed (#47, Dec 6):** edge failures are remembered across walks as a doubling price (D3). A mob in the way is never cleared (D11) [14a].
 - Smaller [14a]:
   - **Closed (#49, Dec 6); the unload and mid-search change cases found bugs, tracked in #95.** an identical resubmitted route must not reset the no-gain clock;
   - an unloaded cell must not lift an excluded edge (fixed, #95);
@@ -625,7 +625,7 @@ Python's recovery lived inside runner steps that were never ported as behavior. 
 | Site cell with the wrong tool | Report blocked | Re-offered forever on backoff (P1-6) | Never gives up |
 | Unreachable scaffold at cleanup | Two rounds, then skip | Ends `blocked` after idle ticks (P1-3) | Wrong end |
 | Geometry-unknown edge | Count, end `stuck` after 6 | Exclude and replan with no count (P1-11) | Bounded only by clocks |
-| Same edge across walks | Remembered, escalating | Forgotten each walk (D3) | Repeats |
+| Same edge across walks | Remembered, escalating | **Closed (#47):** priced, doubling per failure (D3) | Priced, not banned |
 | Staircase into a leaning body | Retreat, then place | Give up after 60 ticks | Gives up |
 
 When writing Java tests, test the refusal path, not only the happy path. Every Java unit with a `BLOCKED`, `REFUSED`,

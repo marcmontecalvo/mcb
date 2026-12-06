@@ -34,11 +34,18 @@ final class PlanRequests {
      * it may end on instead, with the extra ticks each costs; favored: the previous route's nodes (kept routes are
      * cheaper, so replans do not flip-flop); excluded: [source, target] edges the motor just proved fail;
      * stanceCosts: other bodies and claimed stands as extra ticks; kept: cells no step may cut away (footholds this
-     * walk placed, the targets it walks to).
+     * walk placed, the targets it walks to); edgeCosts: [source, target] edges this body failed on in earlier walks,
+     * as extra ticks (priced, never banned).
      */
     record PlanInput(RouteGeometry.Reader reader, Node start, Goal.Near target, WalkRules rules, Abilities abilities,
                      Condition body, Set<List<Node>> excluded, List<Node> favored, Map<Long, Double> stanceCosts,
-                     Set<Cell> kept, SortedMap<Cell, Double> ends) {
+                     Set<Cell> kept, SortedMap<Cell, Double> ends, Map<List<Node>, Double> edgeCosts) {
+        PlanInput(RouteGeometry.Reader reader, Node start, Goal.Near target, WalkRules rules, Abilities abilities,
+                  Condition body, Set<List<Node>> excluded, List<Node> favored, Map<Long, Double> stanceCosts,
+                  Set<Cell> kept, SortedMap<Cell, Double> ends) {
+            this(reader, start, target, rules, abilities, body, excluded, favored, stanceCosts, kept, ends, Map.of());
+        }
+
         /** To the target itself. */
         PlanInput(RouteGeometry.Reader reader, Node start, Goal.Near target, WalkRules rules, Abilities abilities,
                   Condition body, Set<List<Node>> excluded, List<Node> favored, Map<Long, Double> stanceCosts, Set<Cell> kept) {
@@ -85,7 +92,8 @@ final class PlanRequests {
             .withSurvival(0, 1, 8, List.of())
             .withFalls(in.body().fall(), in.rules().noFallDamage())
             .withHistory(Set.copyOf(in.favored()), in.excluded())
-            .withStanceCosts(in.stanceCosts());
+            .withStanceCosts(in.stanceCosts())
+            .withEdgeCosts(in.edgeCosts());
         if (in.target().radius() > 0) planner.withRegion(in.target().height());
         if (edits) planner.withEdits(editPolicy(in));
         if (!in.ends().isEmpty()) {

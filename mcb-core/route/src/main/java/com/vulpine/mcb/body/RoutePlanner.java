@@ -139,6 +139,19 @@ public final class RoutePlanner {
         this.favored = favored; this.excluded = excluded; return this;
     }
     static final double FAVOR = .5;
+    private Map<List<Node>, Double> edgeCosts = Map.of();
+    /**
+     * Extra ticks for taking an edge, keyed [source, target]: edges this body failed on in earlier walks. A price, not a
+     * ban: a way round that costs less is taken, and the edge still is when nothing else gets there. One way only.
+     */
+    public RoutePlanner withEdgeCosts(Map<List<Node>, Double> edgeCosts) {
+        for (var e : edgeCosts.entrySet()) {
+            double c = e.getValue();
+            if (!Double.isFinite(c) || c < 0) throw new IllegalArgumentException("edge cost " + c + " for " + e.getKey());
+        }
+        this.edgeCosts = Map.copyOf(edgeCosts);
+        return this;
+    }
     private Map<Long, Double> stanceCosts = Map.of();
     /**
      * Extra ticks for standing in a cell, keyed by {@link #key} of the cell the feet are in. Other bodies and
@@ -454,6 +467,7 @@ public final class RoutePlanner {
                     continue;
                 }
                 double total = cost + survival(move.target, move.cost) * (baritoneSearch && favored.contains(move.target) ? FAVOR : 1);
+                if (!edgeCosts.isEmpty()) total += edgeCosts.getOrDefault(List.of(node, move.target), 0.0);
                 if (total < costs.getOrDefault(move.target, Double.POSITIVE_INFINITY)) {
                     costs.put(move.target, total); previous.put(move.target, node);
                     takenAlong.put(move.target, taken); edgeHp.put(move.target, move.hp);

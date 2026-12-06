@@ -36,7 +36,7 @@ final class Walk {
     final WalkRules rules;
     /** Cells to break or use. */
     private final Set<Cell> targets;
-    final EdgeMemory edges = new EdgeMemory();
+    final EdgeMemory edges;
     /** Cells that changed after the current plan began searching: its route may run over what it never saw. */
     final Set<Cell> heard = new LinkedHashSet<>();
     final NavClock clock = new NavClock();
@@ -125,6 +125,12 @@ final class Walk {
     String ending;
 
     Walk(Goal goal, WalkRules rules) {
+        this(goal, rules, new EdgeHistory());
+    }
+
+    /** history: the body's failed edges across walks, which this walk's failures are written to. */
+    Walk(Goal goal, WalkRules rules, EdgeHistory history) {
+        this.edges = new EdgeMemory(history);
         this.goal = goal;
         this.rules = Objects.requireNonNull(rules, "rules");
         this.action = new GoToAction(goal);

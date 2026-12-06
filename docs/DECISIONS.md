@@ -1079,3 +1079,16 @@ Built from the owner's Dec 2 rule (one work pool, bots share veins and trees, bu
 - The rules are worked out again when the board changes, but a new object is handed out only when what they protect
   changed, so a walk's own dig elsewhere keeps the rules every walk shares. The Python build runner keeps its
   `_guarded` copy until it is deleted with the rest of the Python build path.
+
+## A failed edge is remembered across walks as a price, not a ban (December 6, #47)
+
+- **What failed on an earlier walk costs more on the next.** A player does not climb the same broken vine 25 times,
+  but will try it once more when it is the only way up. Each body keeps `EdgeHistory`: the first failure adds 40
+  ticks (about nine blocks of walking round), and each failure doubles it, up to 1280. The planner adds it to the
+  edge, so a way round is taken when it is cheaper and the edge stays usable when it is the only way.
+- **Forgiven by evidence, not by time.** Walking the edge safely forgets it, and so does any block change next to it
+  (the change may be what made it fail), whether a walk is running or not. One way only: failing up says nothing
+  about coming down. A body in the way (`route_no_progress` with the crowd on the edge) leaves the edge out of this
+  walk only and is not remembered.
+- Within one walk nothing changed: an edge the motor just failed is still left out until the world near it changes,
+  with the one cleared retry before the walk gives up. No counts, timers or bans were added.

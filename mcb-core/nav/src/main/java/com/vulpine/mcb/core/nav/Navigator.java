@@ -66,7 +66,7 @@ public final class Navigator implements WorldChanges {
      * cancelled. The first tick picks the spot and plans.
      */
     public GoToAction goTo(Goal goal, WalkRules rules) {
-        Walk next = new Walk(goal, rules);
+        Walk next = new Walk(goal, rules, env.history);
         cancel();
         walk = next;
         return walk.action;
@@ -167,9 +167,12 @@ public final class Navigator implements WorldChanges {
      */
     @Override
     public void onChange(Cell c, String oldState, String newState) {
-        if (walk == null || !walk.running() || doorSwing(oldState, newState)) return;
-        env.changes.add(c);
+        if (doorSwing(oldState, newState)) return;
         // An unload makes the cell unknown, which is no new block: why an edge failed or a stand dropped still holds.
+        // The body's memory hears every block change, walking or not: a bridge built while it stood still counts.
+        if (newState != null) env.history.lift(c);
+        if (walk == null || !walk.running()) return;
+        env.changes.add(c);
         if (newState == null) return;
         walk.edges.lift(c);
         walk.ends.lift(c);

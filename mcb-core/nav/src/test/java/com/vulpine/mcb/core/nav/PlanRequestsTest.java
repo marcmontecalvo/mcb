@@ -205,6 +205,18 @@ class PlanRequestsTest {
     }
 
     @Test
+    void rememberedEdgesArePricedNotBanned() {
+        flatFloor(-2, 8, 0, 0);
+        Node b = new Node(1, 64, 0);
+        PlanRequests.PlanInput base = input(ORIGIN, new Cell(4, 64, 0), WalkRules.OPEN, Inventory.empty(36));
+        PlanRequests.PlanInput priced = new PlanRequests.PlanInput(base.reader(), ORIGIN, base.target(), WalkRules.OPEN,
+            base.abilities(), base.body(), Set.of(), List.of(), Map.of(), Set.of(), base.ends(), Map.of(List.of(ORIGIN, b), 40.0));
+        RoutePlanner.Result plain = plan(base), r = plan(priced);
+        assertEquals("reached", r.status(), "the only way is still a way");
+        assertEquals(plain.cost() + 40, r.cost(), 1e-6);
+    }
+
+    @Test
     void sprintingNeedsFoodAboveSix() {
         world.fill(new Box(new Cell(-1, 60, 0), new Cell(3, 63, 0)), STONE);
         world.fill(new Box(new Cell(6, 60, 0), new Cell(10, 63, 0)), STONE);

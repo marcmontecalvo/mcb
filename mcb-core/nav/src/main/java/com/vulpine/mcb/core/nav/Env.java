@@ -29,6 +29,8 @@ final class Env {
     final RouteGeometry.Reader live = (x, y, z) -> facts.cell(x, y, z);
     /** Cells that changed since the last tick, in the order they changed. */
     final List<Cell> changes = new ArrayList<>();
+    /** The edges this body failed on, across its walks: priced on every plan, forgiven when walked or changed. */
+    final EdgeHistory history = new EdgeHistory();
     private int counter;
 
     Env(String bodyId, NavPorts ports, Stances stances, Sight sight) {

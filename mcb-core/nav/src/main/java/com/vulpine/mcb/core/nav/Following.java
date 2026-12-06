@@ -285,6 +285,7 @@ final class Following {
         switch (s.state()) {
             case FOLLOWING -> {
                 if (s.nextIndex() > w.lastNext) {
+                    walked(w, w.lastNext, s.nextIndex());
                     w.lastNext = s.nextIndex();
                     w.advanced(f.tick);
                 }
@@ -301,6 +302,7 @@ final class Following {
             }
             case DONE -> {
                 routeFinished(s);
+                walked(w, w.lastNext, w.to - w.from + 1);
                 w.advanced(f.tick);
                 w.passed();
                 w.index = w.to;
@@ -308,6 +310,16 @@ final class Following {
                 next(w, f);
             }
             default -> replanAfter(w, f, s);
+        }
+    }
+
+    /**
+     * The motor got past route points [fromPoint, toPoint): the edges into them were walked safely, so the body's
+     * history forgives them. points[0] is the start, so the edge into point p runs from feed node from+p-1 to from+p.
+     */
+    private static void walked(Walk w, int fromPoint, int toPoint) {
+        for (int p = Math.max(fromPoint, 1); p < toPoint && p <= w.to - w.from; p++) {
+            w.edges.walked(w.feed.node(w.from + p - 1), w.feed.node(w.from + p));
         }
     }
 
@@ -334,11 +346,17 @@ final class Following {
         if (edge != null && blames(reason, f, edge)) {
             // The map said this edge was open and the motor found it was not: look at what is there, cut it if it can be cut.
             if (readsMap(reason) && cleared(w, f, reason, w.from + s.nextIndex() - 1, w.from + s.nextIndex())) return;
-            w.edges.exclude(edge[0], edge[1]);
+            // Another body standing in the way says nothing against the edge: leave it out of this walk only.
+            if (inTheWay(reason, f, edge)) w.edges.excludeForNow(edge[0], edge[1]);
+            else w.edges.exclude(edge[0], edge[1]);
         }
-        if (reason.equals("route_no_progress") && edge != null && f.crowd().blocks(edge[0], edge[1])) w.hindered(GoToAction.BODY_IN_WAY);
+        if (inTheWay(reason, f, edge)) w.hindered(GoToAction.BODY_IN_WAY);
         else if (deadline(reason)) w.hindered(GoToAction.DEADLINE);
         w.replan();
+    }
+
+    private static boolean inTheWay(String reason, Frame f, Node[] edge) {
+        return reason.equals("route_no_progress") && edge != null && f.crowd().blocks(edge[0], edge[1]);
     }
 
     /** The motor read the cells and the plan's reading was wrong (what it read is gone, was never there, or is unsafe). */
@@ -402,6 +420,7 @@ final class Following {
             w.record(s);
             w.clearing = false;
             w.feed.markDone(w.edit);
+            w.edges.walked(w.edit.source(), w.edit.target());
             w.advanced(f.tick);
             w.passed();
             env.emit("native_step_confirmed", "step_id", s.id());
@@ -468,6 +487,7 @@ final class Following {
         env.emit("native_gap_finished", "gap_id", s.id(), "state", s.state().name().toLowerCase(java.util.Locale.ROOT),
             "reason", s.reason());
         if (s.state() == MotorStatus.State.DONE) {
+            w.edges.walked(w.feed.node(w.from), w.feed.node(w.from + 1));
             w.advanced(f.tick);
             w.passed();
             w.index = w.from + 1;
