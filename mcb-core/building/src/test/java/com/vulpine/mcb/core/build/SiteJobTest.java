@@ -304,6 +304,79 @@ class SiteJobTest {
         assertEquals("minecraft:air", w.state(target));
     }
 
+    /** A fill nothing can reach (capped by bedrock, shut in by stone) is set aside; the other hole is still filled. */
+    @Test
+    void aFillCellABodyStallsOnIsSetAsideAndTheRestIsFilled() {
+        SimWorld w = ground();
+        Cell shut = new Cell(3, 64, 3), open = new Cell(-1, 64, 1);
+        w.set(shut, "minecraft:air");
+        w.set(new Cell(3, 65, 3), "minecraft:bedrock");
+        w.set(open, "minecraft:air");
+        Run r = run(w, List.of(new Cell(-3, 65, 1)), 1500);
+        assertEquals(JobStatus.FAILED, r.job().status(), String.valueOf(r.job().snapshot()));
+        assertEquals("site_blocked", r.job().snapshot().get("stop"));
+        assertEquals("minecraft:dirt", w.state(open), "the rest of the site is filled");
+        assertEquals("minecraft:air", w.state(shut), "the cell it stalled on is left");
+        assertTrue(String.valueOf(r.job().snapshot().get("site_blocked")).contains(shut.text()), String.valueOf(r.job().snapshot()));
+    }
+
+    /** A chest in the margin is somebody's: nobody breaks it and the site ends blocked, naming it as protected. */
+    @Test
+    void aProtectedChestInTheMarginEndsTheSiteBlocked() {
+        SimWorld w = ground();
+        Cell chest = new Cell(3, 65, 3);
+        w.putContainer(chest, "minecraft:chest", Map.of("minecraft:cobblestone", 3));
+        Run r = run(w, List.of(new Cell(-3, 65, 1)), 1500);
+        assertEquals(JobStatus.FAILED, r.job().status(), String.valueOf(r.job().snapshot()));
+        assertEquals("site_blocked", r.job().snapshot().get("stop"));
+        assertTrue(String.valueOf(r.job().snapshot().get("site_blocked")).contains("protected"), String.valueOf(r.job().snapshot()));
+        assertTrue(w.state(chest).startsWith("minecraft:chest"), "the chest stands");
+        assertTrue(r.edits().isEmpty(), "nothing was edited: " + r.edits());
+    }
+
+    /** A site cell that never loads ends the job site_unknown, not blocked, and not ready. */
+    @Test
+    void aSiteCellThatNeverLoadsEndsTheSiteUnknown() {
+        SimWorld w = SimWorld.sparse();
+        w.fill(Box.of(new Cell(-12, 50, -12), new Cell(16, 64, 16)), "minecraft:stone");
+        w.fill(Box.of(new Cell(-12, 65, -12), new Cell(16, 72, 16)), "minecraft:air");
+        w.unload(new Cell(3, 65, 3));
+        Run r = run(w, List.of(new Cell(-3, 65, 1)), 1500);
+        assertEquals(JobStatus.FAILED, r.job().status(), String.valueOf(r.job().snapshot()));
+        assertEquals("site_unknown", r.job().snapshot().get("stop"));
+        assertTrue(r.job().milestones().isEmpty());
+    }
+
+    /** No filler anywhere: the hole stays, the job ends site_blocked (the shortfall, Python's need_materials). */
+    @Test
+    void aHoleWithNoFillerToBeHadEndsTheSiteBlockedWithTheHoleOpen() {
+        SimWorld w = ground();
+        Cell hole = new Cell(1, 64, 3);
+        w.set(hole, "minecraft:air");
+        Map<Cell, String> house = new LinkedHashMap<>();
+        for (int x = 0; x <= 2; x++) for (int z = 0; z <= 2; z++) house.put(new Cell(x, 65, z), "minecraft:oak_planks");
+        SimBuild b = new SimBuild(w, BuildRig.template(house), BuildOptions.defaults().withUntil(BuildOptions.UNTIL_SITE), List.of());
+        b.add("b0", new Cell(-3, 65, 1), Map.of());
+        b.start();
+        b.run(1500);
+        assertEquals(JobStatus.FAILED, b.job.status(), String.valueOf(b.job.snapshot()));
+        assertEquals("site_blocked", b.job.snapshot().get("stop"), String.valueOf(b.job.snapshot()));
+        assertEquals("minecraft:air", w.state(hole));
+        assertTrue(b.job.milestones().isEmpty());
+    }
+
+    /** One body, two holes: the one next to it is filled before the far one. */
+    @Test
+    void fillsGoToTheCellNearestTheBodyFirst() {
+        SimWorld w = ground();
+        Cell near = new Cell(-1, 64, 1), far = new Cell(3, 64, 1);
+        w.set(near, "minecraft:air");
+        w.set(far, "minecraft:air");
+        Run r = run(w, List.of(new Cell(-3, 65, 1)), 2000);
+        assertEquals(JobStatus.DONE, r.job().status(), String.valueOf(r.job().snapshot()));
+        assertTrue(r.indexOf(near) >= 0 && r.indexOf(near) < r.indexOf(far), r.edits().toString());
+    }
+
     @Test
     void aLevelSiteIsReadyAtOnceAndTheStructureStarts() {
         SimWorld w = ground();
