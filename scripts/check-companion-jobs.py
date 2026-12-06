@@ -59,6 +59,7 @@ class Check:
     def __init__(self, folder):
         self.folder, self.rows = folder, []
         self.bridges: dict[str, Bridge] = {}
+        self.away: dict[str, str] = {}  # the player names of bodies logged out
         self.origin: list[int] | None = None
         self.job: str | None = None  # the one a case started last
 
@@ -81,11 +82,12 @@ class Check:
             self.enter(name, 2, z)
 
     def enter(self, name, dx, dz):
+        """Logs the body in; one that logged out comes back as the same player."""
         x, y, z = at(self.origin, dx, 0, dz)
         bridge = self.bridges[name]
         bridge.send(
             "spawn",
-            name=bridge.body_name,
+            name=self.away.pop(name, None) or bridge.body_name,
             position=[x + 0.5, y, z + 0.5],
             coexist=True,
             replace=True,
@@ -95,6 +97,8 @@ class Check:
 
     def leave(self, name):
         bridge = self.bridges[name]
+        # despawn forgets the name, and a relog under a new one is somebody else
+        self.away[name] = bridge.body_name
         payload = bridge.send("despawn")
         bridge.acknowledge(payload, "despawned", timeout=10)
 
