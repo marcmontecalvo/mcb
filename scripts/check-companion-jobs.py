@@ -222,15 +222,34 @@ class Check:
 
     def goto_player(self):
         sequence = self.lead(EAST)
-        self.start(
+        job = self.start(
             "goto", ["first"], target={"player": self.player("leader")}, radius=2
         )
-        end = self.ended()
+        # P1-9: the largest gap while the leader walks, not only the one at the end
+        furthest = 0.0
+
+        def over():
+            nonlocal furthest
+            furthest = max(furthest, *self.to_leader("first"))
+            return self.snapshot(job)["status"] not in ("RUNNING", "QUEUED")
+
+        self.until(over)
+        end = self.snapshot(job)
         jobs_client.wait_goto(self.bridges["leader"], sequence)
+        # A goto that "arrives" where the player was when it started stops sampling
+        # early (run 20261206T050233181566Z: furthest 2.0 while the end gap was 16.9):
+        # the gap once the leader has stopped counts too.
+        final = self.to_leader("first")
+        furthest = max(furthest, *final)
         self.record(
             "goto a walking player ends beside them",
-            end["status"] == "DONE" and self.to_leader("first")[0] < 6,
-            [end["state"], self.to_leader("first")],
+            end["status"] == "DONE" and final[0] < 6,
+            [end["state"], final],
+        )
+        self.record(
+            "...and keeps up on the way",
+            furthest <= BEHIND,
+            f"furthest {round(furthest, 1)}",
         )
 
     def goto_unseen(self):

@@ -440,7 +440,8 @@ def test_walk_to_stands_within_the_radius_of_the_cell(monkeypatch):
 
     def around(pos, radius):
         x, y, z = pos
-        return jobs_client.near((x, b._stand_y(x, y, z), z), radius, height=1)
+        stand = b._stand_y(x, y, z)
+        return jobs_client.near((x, y if stand is None else stand, z), radius, height=1)
 
     assert b.walk_to((3, 0, 3), 2.0) is True
     assert log.goal == around((3, 0, 3), 2.0)
@@ -966,13 +967,13 @@ def test_stand_height_does_not_snap_up_onto_an_overhang():
 
     column(7, "dirt", "oak_leaves", "air", "oak_leaves", "air", "air")
     column(9, "dirt", "dirt", "dirt", "dirt", "air", "air")
-    assert b._stand_y(7, 1, 0) == 1
+    assert b._stand_y(7, 1, 0) is None  # no stance under the leaves, none up on them
     assert b._stand_y(9, 1, 0) == 4
     # one step up onto a lone leaf over a pond is no stance either (run
     # 20261117T033515924527Z); a step onto a block that rests on the ground is
     column(11, "air", "air", "oak_leaves", "air", "air")
     column(13, "dirt", "dirt", "air", "air")
-    assert b._stand_y(11, 2, 0) == 2
+    assert b._stand_y(11, 2, 0) is None  # not up onto the leaf
     assert b._stand_y(13, 1, 0) == 2
 
 
@@ -1235,6 +1236,53 @@ def test_drop_pickup_defers_an_item_still_falling_instead_of_giving_up(monkeypat
         b, "walk_to", lambda *a, **k: (_ for _ in ()).throw(AssertionError)
     )
     assert b.walk_to_drop((1, 75, 0), 0.8) is None  # not False: retry once it lands
+
+
+def _pit(b, x: int, floor: int, top: int) -> None:
+    """Column ``x`` at z 0: a stone floor at ``floor``, air up to ``top``."""
+    b._remember((x, floor, 0), "minecraft:stone", None, [[0, 0, 0, 1, 1, 1]])
+    for y in range(floor + 1, top + 1):
+        b._remember((x, y, 0), "minecraft:air", None, [])
+
+
+def test_stand_height_is_none_over_a_drop_deeper_than_the_search():
+    b, _, _ = body()
+    _pit(b, 1, -8, 10)  # stands at -7: 10 below 3, past STAND_SEARCH
+    assert b._stand_y(1, 3, 0) is None
+    assert b._stand_y(1, -5, 0) == -7
+
+
+def test_walk_to_keeps_the_named_height_where_no_stance_is_known(monkeypatch):
+    b, log = walking(monkeypatch)
+    _pit(b, 1, -20, 40)
+    b.walk_to((1, 20, 0), 0.5)
+    assert log.goal == jobs_client.stand_on((1, 20, 0))
+
+
+def test_drop_pickup_never_builds_up_to_an_item_over_a_deep_pit(monkeypatch):
+    # Scaffold course 20261206T045758965375Z leg 7: a stack last seen mid-fall 7 over
+    # the pit floor had no stance within the search, the stance fell back to the item's
+    # own cell, and the walk pillared 4 scaffolding up into the air. A player waits for
+    # it to land.
+    b, _, _ = body()
+    _pit(b, 1, -5, 10)
+    monkeypatch.setattr(
+        b, "walk_to", lambda *a, **k: (_ for _ in ()).throw(AssertionError)
+    )
+    assert b.walk_to_drop((1, 3, 0), 0.8) is None
+
+
+def test_a_remembered_stack_over_a_deep_pit_is_forgotten_not_walked_to(monkeypatch):
+    b, _, _ = body()
+    _pit(b, 2, -5, 10)
+    monkeypatch.setattr(b, "wait_ticks", lambda n: None)
+    views = iter([[_item("m", 3.0, x=2.5)]])  # seen mid-fall, then merged away
+    monkeypatch.setattr(b, "entities", lambda: next(views, []))
+    monkeypatch.setattr(
+        b, "walk_to", lambda *a, **k: (_ for _ in ()).throw(AssertionError)
+    )
+    b.collect_drops([(0, 0, 0)], radius=8.0)
+    assert "m" not in b._known_drops
 
 
 def test_drop_pickup_notes_why_it_did_not_walk(monkeypatch):

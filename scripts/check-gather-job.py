@@ -289,8 +289,10 @@ def run_job(bot_bridges, name, job_id, body_ids, folder, timeout, chest=None, **
     )
 
 
-def run_case(name, bridge, body, memory, folder, args, started):
-    """One case: (pass, detail, evidence). ``started``: job_started recorded."""
+def run_case(name, bridge, body, memory, folder, args, started, final=False):
+    """One case: (pass, detail, evidence). ``started``: job_started recorded and not
+    yet finished; ``final``: the call's last case, whose job end closes the main
+    body's window."""
     case = CASES[name]
     timeout = args.timeout or case["timeout"]
     start = args.start
@@ -368,6 +370,12 @@ def run_case(name, bridge, body, memory, folder, args, started):
         )
         for x in extras:
             x.bridge.record("job_finished", {"job": f"gather-job:{name}"})
+        if final and started:
+            # The body's work ends with the last job, not after the checks below:
+            # their region dumps leave it unobserved for over a second, and idle_gaps
+            # called the run UNSURE (raw_iron_three, run 20261206T044155818741Z).
+            bridge.record("job_finished", {"job": "gather-job"})
+            started.clear()
         if chest is not None:  # the chest itself, not the job's word for it
             # the box's own cell reports the chest; naming it in containers too
             # would list it twice
@@ -414,7 +422,14 @@ def main() -> int:
                 began = time.monotonic()
                 try:
                     ok, detail, evidence = run_case(
-                        name, bridge, body, memory, folder, args, started
+                        name,
+                        bridge,
+                        body,
+                        memory,
+                        folder,
+                        args,
+                        started,
+                        final=i == len(names) - 1,
                     )
                 except Exception as error:  # noqa: BLE001 - recorded, next case runs
                     ok, detail, evidence = False, f"{type(error).__name__}: {error}", {}

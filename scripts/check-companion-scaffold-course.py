@@ -247,8 +247,12 @@ class Course:
         floor_cells = [sc.at(o, dx, -sc.DEPTH, 0) for dx in sc.HOLE_X]
         floor_cells += [sc.at(o, dx, 0, 0) for dx in (sc.TOWER_A, sc.TOWER_B)]
         _clean_up(runner, template, scaffolds)
-        for _ in range(3):
-            body.wait_ticks(40)
+        # _clean_up already waits for the drops and picks them up, so look first and wait only
+        # when something is missing: a blind 40-tick wait before the first look stood the body
+        # still for 3.0 s after a clean take-down (run 20261206T040545467635Z, a standstill FAIL).
+        for attempt in range(3):
+            if attempt:
+                body.wait_ticks(40)
             body.observe()
             left = [p for p in scaffolds if block(body, p) == sc.SCAFFOLDING]
             if not left and body.inventory().get(sc.SCAFFOLDING, 0) >= START:

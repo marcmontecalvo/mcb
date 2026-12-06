@@ -938,7 +938,9 @@ class CompanionBody:
                 need[block] = need.get(block, 0) + 1
         return need
 
-    def _stand_y(self, x: int, y: int, z: int) -> int:
+    def _stand_y(self, x: int, y: int, z: int) -> int | None:
+        """The standing height in column (x, z) nearest ``y``, within STAND_SEARCH; None
+        when the known map has none there (a deep pit, an unseen column)."""
         cells = self._cells_now()
 
         def solid(cy: int) -> bool:
@@ -958,7 +960,7 @@ class CompanionBody:
             if dy > 0 and not all(solid(cy) for cy in range(y - (dy == 1), y + dy)):
                 continue
             return y + dy
-        return y
+        return None
 
     def _walk_beside_drop(self, pos: Pos, at) -> bool:
         """An item resting over an empty cell lies on a neighbour's edge: stand beside it
@@ -970,7 +972,11 @@ class CompanionBody:
             for dz in (-1, 0, 1):
                 if dx or dz:
                     sy = self._stand_y(x + dx, y, z + dz)
-                    if abs(sy - y) <= 1 and sy - here[1] <= DROP_RISE:
+                    if (
+                        sy is not None
+                        and abs(sy - y) <= 1
+                        and sy - here[1] <= DROP_RISE
+                    ):
                         spots.append((x + dx, sy, z + dz))
 
         def gap(c):
@@ -1193,7 +1199,10 @@ class CompanionBody:
 
         One region, so one plan: the navigator plans a list of cells one by one."""
         x, y, z = pos
-        centre = (x, self._stand_y(x, y, z), z)
+        # No known stance near ``pos`` (an unseen column): the navigator plans to the
+        # cell as named and learns the ground on the way.
+        stand = self._stand_y(x, y, z)
+        centre = (x, y if stand is None else stand, z)
         if radius < 1:
             return self._walk(jobs_client.stand_on(centre))
         radius = min(radius, jobs_client.MAX_NEAR_RADIUS)
@@ -1216,7 +1225,10 @@ class CompanionBody:
         x, y, z = pos
         standing_y = self._stand_y(x, y, z)
         refused = None
-        if y - standing_y > 2:
+        # No stance within the search below or above the item: it hangs over a pit or
+        # was last seen mid-fall. A player waits for it to land; building up to it put
+        # 4 scaffolding into the air (scaffold course 20261206T045758965375Z, leg 7).
+        if standing_y is None or y - standing_y > 2:
             refused = "falling"
         elif standing_y - self.position()[1] > DROP_RISE or standing_y - y > 2:
             refused = "out_of_reach"

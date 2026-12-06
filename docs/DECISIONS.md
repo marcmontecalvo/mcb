@@ -1042,3 +1042,7 @@ Built from the owner's Dec 2 rule (one work pool, bots share veins and trees, bu
   while another body progresses.
 - **Pooled bodies may crowd a finishing vein.** The g3 proximity limit was raised (one seventh of ticks), following the
   Dec 2 pooled-deposit decision.
+- **No stance, no walk to a drop (Dec 6).** `_stand_y` returns None when the known map has no stance within
+  STAND_SEARCH. A drop with no stance below it is treated as still falling (a remembered unseen one is forgotten),
+  never built up to: scaffold course 20261206T045758965375Z pillared 4 scaffolding to a stack last seen mid-fall over
+  the pit. `walk_to` keeps the named height when no stance is known.
