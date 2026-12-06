@@ -1064,3 +1064,18 @@ Built from the owner's Dec 2 rule (one work pool, bots share veins and trees, bu
   would plan around its own front door or shut the bot inside. The body closes each door it opened once it is through
   and out, or once it goes by without using it (`HandOpened.behind`, PASSED_BY 2.5 blocks). A template door the walk
   leaves in the wrong state reads as a USE on the build board and is set right in DETAILS.
+
+## Build walks: leaves in the house are cut, the house is never a shortcut (December 6, #34)
+
+- **Leaves grown into a cell of the house are in the way, not the house.** A template cell that holds leaves it does
+  not want is not protected: the walk cuts them as any leaves, and the build then places the cell. The template's own
+  leaves and the caller's protected cells stay protected.
+- **The house's own blocks are never priced for a walk, laid or not.** The Python runner's `_guarded` priced placed
+  build blocks at `BUILD_BREAK_COST` (300); in Java that would put a wall cut ahead of the door, the survivable drop
+  and the scaffold climb-out, and it contradicts the December 2 owner decision "A shut-in build bot breaks out through
+  its own block" (`BreakOut`: door, drop, scaffold, planner, and only then a block this job placed). The cost-300
+  shortcut is what cut the same walls again and again in the house-large lab (ROADMAP B2b). So the audit gap for a
+  costly set is closed as superseded, not ported.
+- The rules are worked out again when the board changes, but a new object is handed out only when what they protect
+  changed, so a walk's own dig elsewhere keeps the rules every walk shares. The Python build runner keeps its
+  `_guarded` copy until it is deleted with the rest of the Python build path.

@@ -481,10 +481,10 @@ report.
 
 ### 6.2 Body and walk policy (P2)
 
-- Build walks:
-  - no costly set for placed build blocks;
-  - protected leaf cells are never breakable (`Crew.java:239-259`; the translation was planned at
-    `py_nav_delete_plan.md:180` but not done) [06].
+- ~~Build walks: no costly set for placed build blocks; protected leaf cells are never breakable [06].~~
+  **Closed (#34, Dec 6):** leaves grown into a template cell are now cut, not protected (`Crew.walkRules`). The costly
+  set for placed build blocks is closed as superseded: the Dec 2 BreakOut decision makes the house's own blocks the
+  last way out, not a priced shortcut (DECISIONS). Tests: `BuildWalkRulesTest`.
 - ~~`WalkRules.keepShut` is never set by any caller, so finalization walks don't keep the doors shut [06].~~ **Closed (#33, Dec 6):** not a gap. A finished house's doors are walked through and shut behind the body, as a player does (`BuildingMoves.closeBehind`, rule in `HandOpened.behind`, tested in `HandOpenedTest`); keepShut stays for doors that must never open, and finalization does not set it, which would shut a bot inside the house.
 - ~~A remembered drop last seen falling is not forgotten [06]~~ (closed Dec 4: already correct; pinned by
   `gather/DropWatchTest#aRememberedDropLastSeenFallingIsForgottenNotWaitedOn` and `#aDropThatLandsEndsTheWait`).

@@ -98,6 +98,7 @@ final class Crew {
     private WalkRules walkRules;
     private long ruledVersion = -1;
     private Map<String, Integer> ruledItems;
+    private long ruledBoard = -1;
     /** The container blocks {@link #guarded} and {@link #reserved} were last built with. */
     private Set<Cell> guardedBoxes;
     /** A tick began since the containers were last read: the next ask reads them again, once. */
@@ -253,17 +254,34 @@ final class Crew {
      * What the job adds to a walk of any of its bodies: what it builds and protects is not edited, nor is what
      * another running job owns (asked live), and what it still has to place is not spent on the way. The rules copy
      * the protected cells (a template's worth) so they are made again only when those cells or what is still to
-     * place change, not at every walk: every walk between hands out the same object.
+     * place change, not at every walk: every walk between hands out the same object. Leaves grown into a cell of the
+     * house are not protected: they are cut like any leaves. The house's own blocks are never priced for a walk to
+     * break: a body walled in breaks out through them only as the last resort ({@link BreakOut}).
      */
     WalkRules walkRules(long tick) {
         Set<Cell> cells = reserved();
         Map<String, Integer> items = work(tick).plan().unbuilt();
-        if (walkRules == null || ruledVersion != reservedVersion || !items.equals(ruledItems)) {
-            walkRules = WalkRules.OPEN.withProtected(cells).withReserved(items).withOthers(others);
-            ruledVersion = reservedVersion;
-            ruledItems = items;
+        long boardVersion = board.version();
+        if (walkRules != null && ruledVersion == reservedVersion && ruledBoard == boardVersion && items.equals(ruledItems)) {
+            return walkRules;
         }
+        Set<Cell> kept = new TreeSet<>();
+        for (Cell c : cells) if (guarded.contains(c) || !grownIn(c)) kept.add(c);
+        // a change elsewhere in the watch box (a walk's own dig, a block of the house going in) keeps the object
+        if (walkRules == null || ruledVersion != reservedVersion || !items.equals(ruledItems)
+            || !kept.equals(walkRules.protectedCells())) {
+            walkRules = WalkRules.OPEN.withProtected(kept).withReserved(items).withOthers(others);
+        }
+        ruledVersion = reservedVersion;
+        ruledBoard = boardVersion;
+        ruledItems = items;
         return walkRules;
+    }
+
+    /** Leaves standing where the house wants something else: they are in the way, not the house, and are cut. */
+    private boolean grownIn(Cell c) {
+        String now = board.world().state(c);
+        return now != null && States.parse(now).name().endsWith("_leaves") && board.verdict(c) != Verdict.OK;
     }
 
     Map<String, Body> members() {
