@@ -430,7 +430,7 @@ used in one more situation.
 | D7 | Hostile mobs near the route | Route around them: pass threats to the planner, as a player keeps away from a creeper | P3, 15 |
 | D8 | "Go to the base", "the mine" | Remember named places and use them; that's the planned PlaceBook unit, not a drop | 13b |
 | D9 | Blocks placed to get somewhere (pillars, bridges, footholds) | Take them down when finished near home or a build, and get the blocks back; a one-off dirt pillar far out in the wild can stay | P2, 04, 15 |
-| D10 | Golden `seeded_13` encodes the `birch_planks` "no source" bug | Fix the golden entry by hand to the right answer | P2, 03 |
+| D10 | Golden `seeded_13` encodes the `birch_planks` "no source" bug | **Closed (#27, Dec 6):** golden corrected by hand | P2, 03 |
 | D11 | A sheep blocks a one-wide gap | Push past it or shove it aside; hit it only if it won't move and isn't someone's | P2, 14a |
 | D12 | Ground dug up around the build, idle towers, running out of footholds | Fill the holes, take down towers no longer used, carry a stack of dirt | P2, 10 |
 | D13 | Builder runs out of material | Go get it (chest, teammate or gathering), leave the house alone, come back and finish. A Java job owns the loop | P1-7, P1-4 |
@@ -461,8 +461,9 @@ report.
     `gather/ToolPolicyTest#theHuntTakesTheWeaponThatKillsInFewestStrikes`, `#aWeaponTheKillWouldBreakIsSpared`;
   - a mixed mining job crafting at most one wooden pickaxe;
   - cobble for the furnace when two pickaxes are held;
-  - the four December 2 planner bugs (`seeded_13`, an equipped copper pickaxe not counted as held, the starter shovel
-    before the table, ingredient count). No Python test proves the right answer either.
+  - ~~the four December 2 planner bugs (`seeded_13`, an equipped copper pickaxe not counted as held, the starter shovel
+    before the table, ingredient count)~~ **Closed (#27, Dec 6):** `gather/HeldStockPlanTest` pins each, and the
+    `seeded_13` golden was corrected by hand.
 - Food top-up is computed (`SupplyLedger.topups`) but never called from main; scaffold top-up is wired
   (`ScaffoldMoves.java:93`) but has no building-level test [08].
 - Chest knowledge from the Java gather (`ServerCrews`, `GET /crews`) never reaches the Python `_arm` weapon fetch [07]
@@ -648,7 +649,7 @@ Before deleting more Python, read the Java assertion rather than matching on the
 
 ### 7.4 Goldens
 
-- `seeded_13` in `golden/gather/plan.json` encodes a known planner bug, so `GatherPlannerGoldenTest` keeps it in place
+- ~~`seeded_13` in `golden/gather/plan.json` encodes a known planner bug~~ Closed (#27, Dec 6): corrected by hand
   (D10).
 - `golden/site/prepare_site.json` and `golden/gather/helpers.json` (`food_needed`) are read by no Java test.
 - A golden counts as coverage only where its data contains the case. Several "golden-covered" claims were narrowed

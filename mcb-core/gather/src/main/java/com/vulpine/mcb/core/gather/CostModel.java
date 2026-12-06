@@ -48,6 +48,7 @@ final class CostModel {
     final Map<String, List<Tool>> tools = new HashMap<>();
     private final Map<String, Replacements.Chain> chains = new HashMap<>();
     private final Map<String, Replacements.Chain> barredChains = new HashMap<>();
+    private final Map<String, Double> beyond = new HashMap<>();
     final List<Fuel> fuels;
     final List<Fuel> expansionFuels;
     final String weapon;
@@ -294,6 +295,42 @@ final class CostModel {
 
     static String stationName(Recipe.Station station) {
         return station.name().toLowerCase(Locale.ROOT);
+    }
+
+    /**
+     * What one more of the item costs past its own free stock, the rest of the stock still counted: a held stack is
+     * cheap only as far as it goes.
+     */
+    double beyondStock(String item) {
+        if (free(item) <= 0) return price(held.cost(), item);
+        return beyond.computeIfAbsent(item, ignored -> quote(item, held.cost()).cost());
+    }
+
+    /**
+     * The option of the slot cheapest once its own held stack is used up: the one to take for more than that stack.
+     * An option made out of another option of the slot is not one: it takes from the very stock that runs short.
+     */
+    String pickInBulk(Recipe.Ingredient ingredient) {
+        String best = ingredient.options().getFirst();
+        double lowest = beyondStock(best);
+        for (String item : ingredient.options()) {
+            if (madeFromAnother(item, ingredient)) continue;
+            double candidate = beyondStock(item);
+            if (candidate < lowest) {
+                best = item;
+                lowest = candidate;
+            }
+        }
+        return best;
+    }
+
+    private boolean madeFromAnother(String item, Recipe.Ingredient ingredient) {
+        return switch (held.best().get(item)) {
+            case Making making -> making.recipe().inputs().stream()
+                .anyMatch(input -> input.options().stream().anyMatch(o -> !o.equals(item) && ingredient.options().contains(o)));
+            case Conversion conversion -> ingredient.options().contains(conversion.transform().input());
+            case null, default -> false;
+        };
     }
 
     static String pick(Recipe.Ingredient ingredient, Map<String, Double> cost) {

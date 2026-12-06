@@ -397,9 +397,10 @@ final class PlanExpansion {
         Map<String, Integer> used = new LinkedHashMap<>();
         for (int slot = 0; slot < recipe.inputs().size(); slot++) {
             var input = recipe.inputs().get(slot);
-            String chosen = CostModel.pick(input, model.held.cost());
-            alternatives.put(chosen, standIns(recipe, slot, input, chosen));
             int count = input.count() * times;
+            // A draw takes the stock it was planned on; a source takes the option cheapest for all it needs.
+            String chosen = draw ? CostModel.pick(input, model.held.cost()) : pick(input, count);
+            alternatives.put(chosen, standIns(recipe, slot, input, chosen));
             // Stock past its turn in the expansion has nothing left to ask for: a draw takes it as it is.
             if (draw && model.free(chosen) > 0 && expanded.contains(chosen)) {
                 have.merge(chosen, -count, Integer::sum);
@@ -429,6 +430,22 @@ final class PlanExpansion {
         cost += times * (CostModel.CRAFT_TICKS + recipe.cookTicks() * 0.25);
         return new GatherStep.Smelt(recipe.id(), times, fuel.item(), count, station,
             item, used.keySet().iterator().next(), output);
+    }
+
+    /**
+     * The option of the slot that gets {@code count} cheapest, as a player chooses: a held stack too short for the
+     * count is worth its cheap part only, and the rest is priced as more of it is got.
+     */
+    private String pick(Recipe.Ingredient input, int count) {
+        String cheapest = CostModel.pick(input, model.held.cost());
+        String bulk = model.pickInBulk(input);
+        if (bulk.equals(cheapest) || available(cheapest) >= count) return cheapest;
+        return priceFor(bulk, count) < priceFor(cheapest, count) - CostModel.EPS ? bulk : cheapest;
+    }
+
+    private double priceFor(String item, int count) {
+        int stock = Math.min(count, available(item));
+        return stock * CostModel.HELD + (count - stock) * model.beyondStock(item);
     }
 
     private Set<String> standIns(Recipe recipe, int slot, Recipe.Ingredient input, String chosen) {

@@ -39,6 +39,8 @@ final class PlanGraph {
     private final Map<String, Set<String>> upstream = new HashMap<>();
     /** Items an item no longer waits for: with a tool or a fuel among them, one it may not use either. */
     private final Map<String, Set<String>> barred = new HashMap<>();
+    /** Held tools an item mines with but is no longer expanded before: it may still use them. */
+    private final Map<String, Set<String>> unordered = new HashMap<>();
     final Map<String, Source> selected;
     final Map<String, List<Making>> draws = new HashMap<>();
 
@@ -99,15 +101,37 @@ final class PlanGraph {
     }
 
     /**
-     * Opens one cycle, giving up as little as it can: the held price of the item the cycle re-enters, then a mere
-     * preference of order, a draw, the held price of another item of the cycle, and last the choice of a tool or fuel.
+     * Opens one cycle, giving up as little as it can: first the order before a held tool, which costs nothing (the
+     * copies that replace its wear are asked for from the start of the pass, so no demand for them comes from the
+     * mining); then the held price of the item the cycle re-enters, a mere preference of order, a draw, the held price
+     * of another item of the cycle, and last the choice of a tool or fuel.
      * Of the tools, the one dearest to make with nothing held goes first: it is the one least fit to get the means of
      * anything else.
      */
     private boolean open(List<String> cycle) {
-        if (fresh(cycle.getFirst()) || give(cycle, Edge.STOCK) || give(cycle, Edge.DRAW)) return true;
+        if (unorderHeldTool(cycle) || fresh(cycle.getFirst()) || give(cycle, Edge.STOCK) || give(cycle, Edge.DRAW)) return true;
         for (String item : cycle) if (fresh(item)) return true;
         return giveTool(cycle) || give(cycle, Edge.FUEL);
+    }
+
+    private boolean unorderHeldTool(List<String> cycle) {
+        for (int i = 0; i < cycle.size(); i++) {
+            String item = cycle.get(i);
+            String tool = cycle.get((i + 1) % cycle.size());
+            if (!(selected.get(item) instanceof CostModel.Mining) || !model.inventory.has(tool, 1)) continue;
+            Edge edge = children(item, true).get(tool);
+            if (edge != Edge.TOOL && edge != Edge.NEEDED || !sourcedTool(item, tool)) continue;
+            unordered.computeIfAbsent(item, ignored -> new HashSet<>()).add(tool);
+            return true;
+        }
+        return false;
+    }
+
+    /** Whether {@code tool} is one the item's mining may use, so the edge to it is the mining's and not a recipe's. */
+    private boolean sourcedTool(String item, String tool) {
+        var mining = (CostModel.Mining) selected.get(item);
+        return model.miningTools(mining.block(), model.held.cost(), miningCeiling(mining.block(), item), barred(item))
+            .stream().anyMatch(t -> t != null && t.item().equals(tool));
     }
 
     private boolean giveTool(List<String> cycle) {
@@ -159,6 +183,7 @@ final class PlanGraph {
         if (source != null) sourced(item, source, useCeiling).forEach((child, edge) -> add(children, child, edge));
         for (Making draw : draws(item)) drawn(item, draw).forEach((child, edge) -> add(children, child, edge));
         children.keySet().removeAll(barred(item));
+        children.keySet().removeAll(unordered.getOrDefault(item, Set.of()));
         return children;
     }
 
@@ -206,6 +231,8 @@ final class PlanGraph {
         for (var input : recipe.inputs()) {
             String chosen = CostModel.pick(input, model.held.cost());
             add(children, chosen, draw && model.free(chosen) > 0 ? Edge.STOCK : needed);
+            // A source may need more than the cheapest option's stack, and take the option cheapest past it.
+            if (!draw) add(children, model.pickInBulk(input), needed);
         }
         if (!model.hasStation(recipe.station())) add(children, recipe.station().block(), needed);
         if (making.fuel() != null) for (var fuel : model.expansionFuels) {

@@ -1051,3 +1051,8 @@ Built from the owner's Dec 2 rule (one work pool, bots share veins and trees, bu
   put away or thrown, the kit brought along kept), then picks up the strays of still-short items near it, as a player
   would. Found in battery full_inventory run 20261206T151224494924Z, which chased cobble it had no room for for ~450
   ticks.
+- **An ingredient is picked for the count it takes (Dec 6, #27).** The cheapest option by unit price can be a single
+  held item; past its stock the planner takes the option cheapest beyond its own stock, as a player would use the logs
+  in hand for a chest rather than one stray plank and a tree. An option crafted or converted from another option of the
+  same slot is never that choice: it draws on the very stock that ran short (g2 crafted oak wood out of its planks'
+  logs and stranded the iron pickaxe).

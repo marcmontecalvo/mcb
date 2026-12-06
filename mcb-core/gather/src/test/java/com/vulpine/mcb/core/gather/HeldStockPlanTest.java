@@ -239,6 +239,87 @@ class HeldStockPlanTest {
         assertFalse(crafted(plan, "golden_pickaxe"), plan.toString());
     }
 
+    /**
+     * A worn diamond axe is the tool for birch logs, and its replacement takes sticks, so planks, so birch logs. That
+     * cycle must not cost the order in which the rest is counted: every plank the hooks take is got.
+     */
+    @Test
+    void anEquippedCopperPickaxeIsHeld() {
+        var wants = items("raw_iron", 3);
+        var held = items("copper_pickaxe", 1);
+        var plan = plan(wants, held, BARE);
+        assertMeets(wants, held, plan);
+        assertTrue(plan.steps().contains(new GatherStep.Equip(id("copper_pickaxe"))), plan.toString());
+        assertFalse(plan.steps().stream().anyMatch(s -> s instanceof GatherStep.Craft), "a pickaxe is made: " + plan);
+    }
+
+    @Test
+    void anIngredientIsChosenForTheCountNeededNotOneAtATime() {
+        // One held birch plank is the cheapest plank, but a chest takes eight: the held oak logs make them all.
+        var wants = items("chest", 1);
+        var held = items("birch_planks", 1, "oak_log", 2);
+        var plan = plan(wants, held, FURNACE);
+        assertMeets(wants, held, plan);
+        assertEquals(List.of(), plan.steps().stream().filter(s -> s instanceof GatherStep.Gather).toList(), plan.toString());
+    }
+
+    @Test
+    void logsShortOfTheCountAreNotStretchedThroughWoodMadeOfThem() {
+        // Two held logs make eight planks; the other eight need logs got, not wood crafted out of the same two logs.
+        var wants = items("oak_planks", 16);
+        var held = items("oak_log", 2);
+        var plan = plan(wants, held, FURNACE);
+        assertMeets(wants, held, plan);
+        assertTrue(plan.steps().stream().noneMatch(s -> s instanceof GatherStep.Craft c && c.result().endsWith("oak_wood")),
+            plan.toString());
+    }
+
+    @Test
+    void theStarterShovelIsCraftedOnceItsTableAndIngredientsAreThere() {
+        var wants = items("stone_pickaxe", 1);
+        var held = items("wooden_pickaxe", 1, "oak_log", 2);
+        var plan = plan(wants, held, new GatherPlanner.Options(Set.of(), Set.of(), null, 0, true, null));
+        assertMeets(wants, held, plan);
+        int table = plan.steps().indexOf(new GatherStep.PlaceStation("crafting_table"));
+        for (int i = 0; i < plan.steps().size(); i++) {
+            if (plan.steps().get(i) instanceof GatherStep.Craft craft && craft.station().equals("crafting_table")) {
+                assertTrue(table >= 0 && table < i, craft.result() + " crafted before the table is placed: " + plan);
+            }
+        }
+        assertTrue(plan.steps().stream().anyMatch(s -> s instanceof GatherStep.Craft craft
+            && craft.result().equals(id("wooden_shovel"))), plan.toString());
+    }
+
+    @Test
+    void aWornHeldAxeDoesNotLeaveThePlanksItsLogsMakeWithoutASource() {
+        var wants = items("tripwire_hook", 130);
+        var held = items("stick", 34, "birch_log", 20, "diamond_axe", 1);
+        var plan = PLANNER.plan(wants, new Inventory(held, 36, Map.of(id("diamond_axe"), List.of(686))),
+            new GatherPlanner.Options(Set.of(), Set.of(), null, 0, false, null));
+        assertMeets(wants, held, plan);
+    }
+
+    /** seeded_13 of the planner golden: only the terracotta, which takes a mob's drop, is out of reach. */
+    @Test
+    void aGroupWantHeldAsBirchPlanksIsNotMissing() {
+        var wants = items("black_terracotta", 8, "tripwire_hook", 130, "blast_furnace", 2,
+            "light_blue_concrete_powder", 1);
+        var held = items("stick", 34, "white_wool", 21, "birch_log", 20, "charcoal", 37, "netherite_sword", 2,
+            "golden_axe", 2, "diamond_axe", 1);
+        var wear = Map.of(id("netherite_sword"), List.of(373, 1761), id("golden_axe"), List.of(22, 18),
+            id("diamond_axe"), List.of(686));
+        var plan = PLANNER.plan(wants, new Inventory(held, 36, wear), new GatherPlanner.Options(Set.of(),
+            Set.of(id("redstone_ore"), id("sand"), id("pale_oak_log")), null, 0, true, null));
+        assertEquals(List.of(id("black_terracotta")), plan.missing().stream().map(GatherPlanner.Missing::item).toList(),
+            plan.toString());
+        var end = run(plan, held);
+        wants.forEach((want, count) -> {
+            if (!want.equals(id("black_terracotta"))) {
+                assertTrue(end.getOrDefault(want, 0) >= count, want + " ends at " + end.get(want) + ": " + plan);
+            }
+        });
+    }
+
     private static boolean crafted(GatherPlanner.Plan plan, String item) {
         return plan.steps().stream().anyMatch(s -> s instanceof GatherStep.Craft craft && craft.result().equals(id(item)));
     }

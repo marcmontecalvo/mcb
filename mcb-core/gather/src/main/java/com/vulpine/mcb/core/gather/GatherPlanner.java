@@ -142,18 +142,46 @@ public final class GatherPlanner {
         return goals;
     }
 
+    /**
+     * Brings the wooden shovel's craft forward to before the first stone is mined, as a player would make it, but no
+     * sooner than its table stands and its ingredients are made: never later than where the expansion put it.
+     */
     static List<GatherStep> starterFirst(List<GatherStep> tasks) {
-        var starter = new ArrayList<GatherStep>();
         var rest = new ArrayList<GatherStep>();
+        GatherStep.Craft shovel = null;
+        int planned = -1;
         for (var task : tasks) {
-            if (task instanceof GatherStep.Craft craft && craft.recipeId().equals(WOODEN_SHOVEL)) starter.add(task);
-            else rest.add(task);
+            if (shovel == null && task instanceof GatherStep.Craft craft && craft.recipeId().equals(WOODEN_SHOVEL)) {
+                shovel = craft;
+                planned = rest.size();
+            } else {
+                rest.add(task);
+            }
         }
+        if (shovel == null) return rest;
         int index = 0;
-        while (index < rest.size() && !(rest.get(index) instanceof GatherStep.Gather mine
+        while (index < planned && !(rest.get(index) instanceof GatherStep.Gather mine
             && mine.item().equals("minecraft:cobblestone"))) index++;
-        rest.addAll(index, starter);
+        for (int i = index; i < planned; i++) if (readies(rest.get(i), shovel)) index = i + 1;
+        rest.add(index, shovel);
         return rest;
+    }
+
+    /** Whether the step gets something the craft takes: an ingredient, or the station it is made at. */
+    private static boolean readies(GatherStep step, GatherStep.Craft craft) {
+        String got = switch (step) {
+            case GatherStep.PlaceStation place -> place.kind();
+            case GatherStep.Craft made -> made.result();
+            case GatherStep.Gather mine -> mine.item();
+            case GatherStep.Hunt hunt -> hunt.item();
+            case GatherStep.Shear shear -> shear.item();
+            case GatherStep.Smelt smelt -> smelt.result();
+            case GatherStep.Transform transform -> transform.output();
+            case GatherStep.Equip ignored -> null;
+        };
+        if (got == null) return false;
+        if (step instanceof GatherStep.PlaceStation) return got.equals(craft.station());
+        return craft.ingredients().stream().anyMatch(in -> got.equals(in.get(0)));
     }
 
     static Map<String, Integer> kitTargets(List<GatherStep> steps, Inventory inventory, Kit options, ToolPolicy policy) {
