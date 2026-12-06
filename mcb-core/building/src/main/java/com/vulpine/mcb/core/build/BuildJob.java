@@ -38,6 +38,10 @@ public final class BuildJob implements Job {
     public static final String KIND = "build";
     /** Why a job stopped when all that was left was a body shut in that nothing gets out. */
     static final String SHUT_IN = "shut_in";
+    /** Why a worker dropped out, and the job's stop when the last one did: its own code threw. */
+    static final String WORKER_ERROR = "worker_error";
+    /** The newest worker errors the report keeps. */
+    static final int MAX_WORKER_ERRORS = 8;
     /** The standing scaffolds a snapshot lists and a resumed job takes over. */
     public static final int MAX_SCAFFOLDS = 4096;
 
@@ -48,6 +52,7 @@ public final class BuildJob implements Job {
     private final Map<String, WorkerStats> stats = new LinkedHashMap<>();
     private final Map<String, Long> milestones = new LinkedHashMap<>();
     private final List<Map<String, Object>> longStops = new ArrayList<>();
+    private final List<Map<String, Object>> workerErrors = new ArrayList<>();
     private final int total;
     private JobStatus status = JobStatus.RUNNING;
     private Phase phase;
@@ -278,9 +283,13 @@ public final class BuildJob implements Job {
         long generation = crew.deferrals.generation();
         boolean worked = false;
         for (Worker w : List.copyOf(workers.values())) {
-            worked |= w.tick(tick) != WorkerStats.Use.IDLE;
-            if (w.readyToLeave()) dropStalled(w);
-            collectRestock(w);
+            try {
+                worked |= w.tick(tick) != WorkerStats.Use.IDLE;
+                if (w.readyToLeave()) dropStalled(w);
+                collectRestock(w);
+            } catch (RuntimeException e) {
+                dropBroken(w, e);
+            }
         }
         worked |= crew.deferrals.generation() != generation;
         idleTicks = worked || workers.isEmpty() ? 0 : idleTicks + 1;
@@ -342,7 +351,22 @@ public final class BuildJob implements Job {
 
     /** A job whose last body went hungry with no food to be had says so; any other stall is "stalled". */
     private String stalledEnd() {
-        return Consumables.NO_FOOD.equals(stallReason) ? Consumables.NO_FOOD : "stalled";
+        return Consumables.NO_FOOD.equals(stallReason) || WORKER_ERROR.equals(stallReason) ? stallReason : "stalled";
+    }
+
+    /**
+     * The worker's own code threw: it drops out loudly, with the error in the report, and the rest of the crew picks up
+     * its share (its claims go with it). With nobody left the job fails naming the error.
+     */
+    private void dropBroken(Worker w, RuntimeException error) {
+        String body = w.body().id();
+        if (!workers.containsKey(body)) throw error; // it already left: this is the job's own code
+        w.broke(error);
+        stallReason = WORKER_ERROR;
+        if (workerErrors.size() >= MAX_WORKER_ERRORS) workerErrors.removeFirst();
+        workerErrors.add(Map.of("body", body, "tick", tick, "error", error.toString()));
+        ctx.hub().dropBroken(id, body, "worker " + body, error);
+        if (workers.isEmpty()) stalledOut = true;
     }
 
     /** The stall rule ended this worker: it leaves through the hub, its claims go with it. */
@@ -578,6 +602,8 @@ public final class BuildJob implements Job {
     }
 
     String stallReason() { return stallReason; }
+
+    List<Map<String, Object>> workerErrors() { return workerErrors; }
 
     Map<String, Long> milestones() { return milestones; }
 

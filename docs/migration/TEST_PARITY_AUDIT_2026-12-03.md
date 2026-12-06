@@ -517,7 +517,7 @@ report.
 - Refill [08]:
   - **Closed (#40, Dec 6); no `order` option exists, `LocalOrder` and the `PlaceRules` sort are pinned instead.** "a half-built house needs only the rest", the order option and sealed attic air are unasserted;
   - structure-before-decor is done by the `later` flag (`Assignment.java:30-31,136-158`) with no test.
-- One worker's exception ends the whole build job (D2) [12].
+- ~~One worker's exception ends the whole build job (D2) [12].~~ **Closed (#39, Dec 6):** the worker drops out through `JobHub.dropBroken` (a `job_worker_error` event and the error listener), the report lists it under `worker_errors`, and the rest of the crew carries on; with nobody left the job fails `worker_error`. Tests: `WorkerErrorTest`, `JobHubErrorsTest`.
 - **Closed (#44, Dec 6), except the two MISSING-BEHAVIOR rows: `need_materials` ends `site_blocked`, and Java has no
   approach-an-unknown-cell-once step.** Site [11]:
   - A stalled fill cell is set aside, but there is no job-level test

@@ -292,6 +292,16 @@ final class Worker {
         return !crew.reach().ways(feet).to(walk.spot().stand(), List.of());
     }
 
+    /** Its own code threw: it stops what it can and goes no further; leaving does not stop it again. */
+    void broke(RuntimeException error) {
+        stopReason = BuildJob.WORKER_ERROR;
+        try {
+            stop("error");
+        } catch (RuntimeException again) {
+            if (again != error) error.addSuppressed(again);
+        }
+    }
+
     /** Stops whatever is in flight and lets go of every claim (leaving, cancelled, job over). */
     void stop(String state) {
         crew.clearWants(id);

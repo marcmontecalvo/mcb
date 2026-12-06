@@ -30,7 +30,8 @@ import java.util.TreeSet;
  *
  * <p>An exception from a job's own code ends that job FAILED, loudly: a {@code job_error} event, the
  * {@link ErrorListener} and the error in its state. The other jobs never notice. The job's bodies stop
- * what they were doing and are free again.
+ * what they were doing and are free again. A job that can lose one body's part and go on drops just that body with
+ * {@link #dropBroken}.
  */
 public final class JobHub {
     /** Finished jobs whose snapshot stays readable. */
@@ -173,6 +174,20 @@ public final class JobHub {
         else halt(body); // it left a job that could not tidy up after it
         settle(entry);
         return true;
+    }
+
+    /**
+     * A body whose part of the job threw: told as loudly as a broken job (a {@code job_worker_error} event and the
+     * error listener), stopped, and out of the job, which goes on with the others. The job calls this from its own code.
+     */
+    public void dropBroken(String jobId, String bodyId, String where, RuntimeException error) {
+        emit(jobId, "job_worker_error", Map.of("body", bodyId, "where", where, "error", error.toString()));
+        onError.broke(jobId, where, error);
+        Entry entry = running.get(jobId);
+        Body body = entry == null ? null : entry.bodies.get(bodyId);
+        if (body == null) return;
+        halt(body);
+        leave(jobId, bodyId);
     }
 
     /** False when the job is not running. */

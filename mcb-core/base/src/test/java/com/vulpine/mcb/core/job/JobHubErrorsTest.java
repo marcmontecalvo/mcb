@@ -172,6 +172,31 @@ class JobHubErrorsTest {
     }
 
     @Test
+    void aBodyWhosePartThrewIsToldLoudlyStoppedAndOutWhileTheJobRunsOn() {
+        hub.start(job, JobHubTest.OVERWORLD, List.of(a, b));
+        a.breakBlock(new Cell(0, 0, 0), null);
+        hub.dropBroken("j1", "a", "worker a", new IllegalStateException("worker broke"));
+        assertEquals(List.of("j1 worker a"), errors);
+        assertEquals(Map.of("body", "a", "where", "worker a", "error", "java.lang.IllegalStateException: worker broke"),
+            ofType("job_worker_error").getFirst().data());
+        assertFalse(a.busy(), "what it was doing is stopped");
+        assertEquals(Optional.empty(), hub.jobOf("a"));
+        assertEquals(Optional.of("j1"), hub.jobOf("b"));
+        assertEquals(List.of("j1"), hub.running());
+        assertTrue(ofType("job_error").isEmpty(), "the job itself is not broken");
+        assertEquals(Map.of("body", "a"), ofType("job_left").getFirst().data());
+    }
+
+    @Test
+    void droppingABodyNotInTheJobOnlyTellsTheError() {
+        hub.start(job, JobHubTest.OVERWORLD, List.of(a));
+        hub.dropBroken("j1", "b", "worker b", new IllegalStateException("worker broke"));
+        assertEquals(List.of("j1 worker b"), errors);
+        assertEquals(Optional.of("j1"), hub.jobOf("a"));
+        assertTrue(ofType("job_left").isEmpty());
+    }
+
+    @Test
     void aJobThatCannotSayWhatItOwnsBreaksAndTheAskerKeepsOff() {
         hub.start(job, JobHubTest.OVERWORLD, List.of(a));
         hub.start(new JobHubTest.TestJob("j2"), JobHubTest.OVERWORLD, List.of(b));

@@ -65,6 +65,7 @@ final class Snapshot {
         m.put("deferred_count", deferred.size());
         m.put("no_stance_refusals", crew.deferrals.refusalTotals(job.now()));
         m.put("stall_reason", job.stallReason());
+        m.put("worker_errors", List.copyOf(job.workerErrors()));
         var stops = job.longStops();
         m.put("long_stops", stops.stream().skip(Math.max(0, stops.size() - STOP_SAMPLE)).toList());
         m.put("plans", crew.plans());
