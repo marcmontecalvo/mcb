@@ -63,6 +63,37 @@ class FetchTest {
         assertEquals(List.of(at(ContainerOp.WITHDRAW, NEAR)), bot.ops());
     }
 
+    /** At the chest for planks anyway, a body with no food takes bread along, up to what it keeps. */
+    @Test
+    void aFetchWithFoodAlongTakesBreadFromTheChestItVisits() {
+        rig.known(NEAR, PLANKS, 100, "minecraft:bread", 30);
+        Fetch f = fetch(PLANKS, 64).foodAlong();
+        assertEquals(Status.DONE, clock.run(f));
+        assertEquals(64, bot.count(PLANKS));
+        assertEquals(SupplyRules.FOOD_KEEP, bot.count("minecraft:bread"));
+        assertTrue(f.result().shortBy().isEmpty(), "food is never what the trip is short of");
+    }
+
+    /** Food alone is no reason for a trip: with nothing else wanted it does not walk to the chest. */
+    @Test
+    void aFetchWithFoodAlongAndNothingWantedStaysPut() {
+        rig.known(NEAR, "minecraft:bread", 30);
+        Fetch f = fetch().foodAlong();
+        assertEquals(Status.DONE, clock.run(f));
+        assertEquals(0, bot.count("minecraft:bread"));
+        assertTrue(bot.ops().isEmpty());
+    }
+
+    /** Bread in a far chest only: the trip ends at the planks and does not walk on for food. */
+    @Test
+    void aFetchWithFoodAlongDoesNotWalkOnForFood() {
+        rig.known(NEAR, PLANKS, 100);
+        rig.known(FAR, "minecraft:bread", 30);
+        Fetch f = fetch(PLANKS, 64).foodAlong();
+        assertEquals(Status.DONE, clock.run(f));
+        assertEquals(List.of(at(ContainerOp.WITHDRAW, NEAR)), bot.ops());
+    }
+
     @Test
     void anAvoidedChestIsNoSourceEvenWhenNearest() {
         rig.known(NEAR, PLANKS, 100);

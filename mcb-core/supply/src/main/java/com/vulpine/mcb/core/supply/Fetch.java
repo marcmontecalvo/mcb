@@ -60,6 +60,7 @@ public final class Fetch implements Task {
     private int crafts;
     private int craftFailures;
     private boolean craftOff;
+    private boolean foodAlong;
     private int ops;
     private long now;
 
@@ -85,6 +86,15 @@ public final class Fetch implements Task {
     /** Items the body needs right now: loaded before the rest. */
     public Fetch first(Collection<String> items) {
         first.addAll(items);
+        return this;
+    }
+
+    /**
+     * At the chests anyway, a body low on food takes some along ({@link SupplyLedger#foodTopup}), as a player
+     * would: only while the want still sends it to them, so food alone never makes or lengthens the trip.
+     */
+    public Fetch foodAlong() {
+        foodAlong = true;
         return this;
     }
 
@@ -163,7 +173,9 @@ public final class Fetch implements Task {
             finish(Status.DONE, "");
             return false;
         }
-        TripPlan.Step step = ops >= MAX_OPS ? TripPlan.Step.END : TripPlan.next(target, body.inventory(), body.pose(),
+        Map<String, Integer> carry = new LinkedHashMap<>(target);
+        if (foodAlong) ledger.foodTopup(body).forEach((item, n) -> carry.merge(item, n, Math::max));
+        TripPlan.Step step = ops >= MAX_OPS ? TripPlan.Step.END : TripPlan.next(carry, body.inventory(), body.pose(),
             ledger.containers().stream().filter(c -> !skipped.contains(c.cell())).toList(), noDeposit,
             first, keep, ledger.facts(), ledger::room, (cell, item) -> ledger.available(cell, item, body.id(), tick));
         if (step.end()) return endShort(target, tick);

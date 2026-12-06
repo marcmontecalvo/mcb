@@ -188,5 +188,6 @@ before a live run.
 - A builder restocks through a real gather errand, and towers come down on abandon.
 
 - Hunger (P1-5): a hungry builder or gatherer eats, fetches food from a crew chest or a teammate, else ends `no_food` on the 2nd miss. An idle body standing on another's stand or route steps aside.
+- Food along (#23, Dec 6): a builder at the chests for materials also takes food up to 16, as a player would. Food never starts or lengthens a trip and never counts as a shortfall. The dead `SupplyLedger.topups` was removed (scaffolding top-ups live in `ScaffoldMoves`).
 
 P1-9 and P1-10 did not reproduce offline, so they need live logs.

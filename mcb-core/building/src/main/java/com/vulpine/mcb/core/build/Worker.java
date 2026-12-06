@@ -566,7 +566,7 @@ final class Worker {
         holdZone(l.zone(), tick);
         errand = l.want();
         crew.supplies.begin(id, errand);
-        fetch = crew.ledger().fetch(body, l.want());
+        fetch = crew.ledger().fetch(body, l.want()).foodAlong();
         stats.fetching();
         begin(tick, "fetch for zone " + l.zone().text());
         stats.state = "fetching";

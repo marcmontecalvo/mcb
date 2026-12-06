@@ -492,13 +492,12 @@ class SupplyLedgerTest {
     // ---- topups, fetch, stow ----
 
     @Test
-    void topupsAreCarryTargetsFoodFirst() {
+    void foodTopupIsACarryTargetFromTheStores() {
         var a = body("a", "minecraft:bread", 6, ItemIds.SCAFFOLDING, 10);
         see(A, map("minecraft:bread", 50, ItemIds.SCAFFOLDING, 500), 0);
-        assertEquals(map("minecraft:bread", 16, ItemIds.SCAFFOLDING, 128), ledger.topups(a));
-        assertEquals(List.of("minecraft:bread", ItemIds.SCAFFOLDING), List.copyOf(ledger.topups(a).keySet()));
+        assertEquals(map("minecraft:bread", 16), ledger.foodTopup(a));
         ledger.forget(A);
-        assertTrue(ledger.topups(body("b")).isEmpty());
+        assertTrue(ledger.foodTopup(body("b")).isEmpty());
     }
 
     @Test

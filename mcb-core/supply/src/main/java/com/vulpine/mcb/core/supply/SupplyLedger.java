@@ -391,13 +391,6 @@ public final class SupplyLedger {
 
     // ---- tasks ----
 
-    public Map<String, Integer> topups(Body body) {
-        Inventory held = body.inventory();
-        Map<String, Integer> out = new LinkedHashMap<>(foodTopup(body));
-        SupplyRules.scaffoldTopup(held, stored()).forEach((item, d) -> out.merge(item, held.count(item) + d, Math::max));
-        return out;
-    }
-
     /** Totals of food to carry (what the body holds plus what to take from the stores); empty when none is stored. */
     public Map<String, Integer> foodTopup(Body body) {
         Inventory held = body.inventory();

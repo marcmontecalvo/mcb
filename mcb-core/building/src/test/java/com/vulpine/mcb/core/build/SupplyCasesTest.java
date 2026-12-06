@@ -176,6 +176,30 @@ class SupplyCasesTest {
         assertTrue(world.container(CHEST).orElseThrow().count(BREAD) < 12, "the bread came out of the chest");
     }
 
+    /** A fed builder carrying no food, at the chest for planks anyway, takes bread along (SupplyLedger.foodTopup). */
+    @Test
+    void aBuilderAtTheChestForMaterialsTakesFoodAlong() {
+        SimBuild b = build(wall(16, PLANKS), Map.of(PLANKS, 64, BREAD, 12), Map.of());
+        SimBody a = b.add("a", new Cell(-6, 65, 4), Map.of());
+        b.start();
+        b.run(3000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        assertTrue(a.inventory().count(BREAD) > 0, "it carries bread: " + a.inventory().counts() + " chest "
+            + world.container(CHEST).orElseThrow().count(BREAD) + " stats " + stats(b, "a"));
+        assertTrue(world.container(CHEST).orElseThrow().count(BREAD) < 12, "the bread came out of the chest");
+    }
+
+    /** A builder already carrying enough food leaves the chest's bread where it is. */
+    @Test
+    void aBuilderCarryingFoodLeavesTheChestsFood() {
+        SimBuild b = build(wall(16, PLANKS), Map.of(PLANKS, 64, BREAD, 12), Map.of());
+        b.add("a", new Cell(-6, 65, 4), Map.of(BREAD, 32));
+        b.start();
+        b.run(3000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        assertEquals(12, world.container(CHEST).orElseThrow().count(BREAD));
+    }
+
     /** No food in any chest and none on a teammate: it works on, asks once more, then ends and says why. */
     @Test
     void aBuilderWithNoFoodAnywhereEndsNamingIt() {
