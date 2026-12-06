@@ -190,4 +190,6 @@ before a live run.
 - Hunger (P1-5): a hungry builder or gatherer eats, fetches food from a crew chest or a teammate, else ends `no_food` on the 2nd miss. An idle body standing on another's stand or route steps aside.
 - Food along (#23, Dec 6): a builder at the chests for materials also takes food up to 16, as a player would. Food never starts or lengthens a trip and never counts as a shortfall. The dead `SupplyLedger.topups` was removed (scaffolding top-ups live in `ScaffoldMoves`).
 
-P1-9 and P1-10 did not reproduce offline, so they need live logs.
+- Goto a walking player (P1-9, #20, Dec 6): beside a seen player counts once they have stayed there a second (`GotoJob.SETTLE_TICKS`), so a player who sets off as the body gets there is walked after to where they stop. Places and a last-seen spot still count at once. Live: end gap 2.9, furthest 4.3 (run 20261206T130958925415Z).
+
+P1-10 did not reproduce offline, so it needs live logs.

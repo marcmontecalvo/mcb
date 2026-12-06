@@ -20,17 +20,22 @@ import java.util.Map;
 /**
  * Kind {@code goto}: {@code {target: {pos: [x, y, z]} | {player: name}, radius?: 0..32 (2), hint?: [x, y, z]}}. Every
  * body walks to within {@code radius} of the place, or of the player wherever they walk meanwhile (their last seen place
- * when they get out of sight). It ends when every body has arrived or has no way there; the first that has none makes it
+ * when they get out of sight); beside a player counts once they have stayed there {@link #SETTLE_TICKS}, so a player who
+ * walks on is gone after. It ends when every body has arrived or has no way there; the first that has none makes it
  * FAILED with the navigator's reason.
  */
 public final class GotoJob implements Job {
     public static final String KIND = "goto";
+    /** A player who stays beside the body this long has stopped where they were going. */
+    static final long SETTLE_TICKS = 20;
 
     private static final class Traveller {
         final Walker walker;
         String status = "walking";
         String reason = "", detail = "";
         double gap;
+        /** The tick the body got beside the goal, -1 while it is not. */
+        long reachedAt = -1;
 
         Traveller(Body body, WalkRules rules) {
             walker = new Walker(body, rules);
@@ -125,13 +130,30 @@ public final class GotoJob implements Job {
             t.reason = ended.reason();
             t.detail = ended.detail();
         }
-        // The walk decides that it arrived; what it arrived at is the goal it had then.
-        boolean moved = !goal.equals(walker.goal());
-        if (!t.status.equals("failed") && ended != null && (!moved || near(t, goal))) t.status = "arrived";
-        else if (walker.walking()) walker.turn(goal);
-        else if (t.status.equals("walking")) walker.start(goal);
+        if (t.status.equals("walking")) {
+            // The walk decides that it got there; what it got to is the goal it had then.
+            boolean moved = !goal.equals(walker.goal());
+            if (ended != null && (!moved || near(t, goal))) t.reachedAt = tick;
+            if (t.reachedAt == tick && settle() == 0) t.status = "arrived";
+            else if (walker.walking()) walker.turn(goal);
+            else if (t.reachedAt < 0) walker.start(goal);
+            else if (!near(t, goal)) {
+                // They walked on: after them again.
+                t.reachedAt = -1;
+                walker.start(goal);
+            } else if (tick - t.reachedAt >= settle()) t.status = "arrived";
+        }
         walker.clock(tick);
         t.gap = walker.body().pose().distanceTo(goal.centre());
+    }
+
+    /**
+     * How long a body stays beside the goal before it counts as there. A place stays put; a player beside the body as
+     * they set off is not where they are going, so the body keeps with them until they have stopped. Where somebody out
+     * of sight was last seen does not move either.
+     */
+    private long settle() {
+        return place != null || !target.seen() ? 0 : SETTLE_TICKS;
     }
 
     /** Close enough to a player who moved a step while the body arrived. */

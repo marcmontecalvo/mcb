@@ -155,7 +155,7 @@ On main as of 04ff8b91. Nothing has run live yet; mod-install and requalify come
 | P1-6 tool for a break | Closed. `Tools.harvesting`; site blocked "needs <tool>" if nobody can get it. |
 | P1-7 builder short of material | Closed. `Restock` (required) runs a real gather errand (`GatherErrand` in mcb-body); 2nd failure ends `gather_failed`. |
 | P1-8 halt and protected cells | Pinned (tests passed at once). |
-| P1-9 keep up with a walking player | Test pinned; the live 16.9-block gap did not reproduce in the sim. Needs live-log diagnosis. |
+| P1-9 keep up with a walking player | Fixed Dec 6 (#20): the live 16.9 was the end gap, not lag. The goto "arrived" at once beside a player who was just setting off. A seen player now has to stay beside the body for `GotoJob.SETTLE_TICKS`. Live check 20261206T130958925415Z: end gap 2.9, furthest 4.3. |
 | P1-10 relog | Body lookup by name pinned; the fault did not reproduce. Needs a real server. |
 | P1-11, P1-12 refusals | Closed. `Following` looks, opens (wooden doors, gates, trapdoors via `HandOpened`) or cuts the spot, else routes around, else ends REFUSED naming the spot. |
 | P1-13 drowning on route | Closed. `RouteMotor.airRecovery` surfaces before progress. |

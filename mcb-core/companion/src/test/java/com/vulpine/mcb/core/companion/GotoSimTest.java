@@ -84,6 +84,27 @@ class GotoSimTest {
     }
 
     @Test
+    void aPlayerWhoWalksOffJustAsItGetsThereIsGoneAfter() {
+        SimBody bot = scene.bot("bot", 3, 0);
+        assertTrue(scene.gap(bot) <= 2, scene::toString);
+        long there = scene.walk(2, cell(40, 64, 0));
+        scene.go(Map.of("player", "steve"));
+        while (scene.status().equals("RUNNING") && scene.sim.tick() < there + 400) scene.ticks(1);
+        // Beside someone as they set off is not there yet: whoever was asked over ends up where the other one stops
+        // (live run 20261206T050233181566Z ended at once and was 16.9 blocks behind when the player stopped).
+        assertEquals("DONE", scene.status(), scene::toString);
+        assertTrue(scene.sim.tick() >= there, "ended at " + scene.sim.tick() + " before " + there + " " + scene);
+        assertTrue(scene.gap(bot) <= 4, scene::toString);
+    }
+
+    @Test
+    void someoneStandingNextToItIsReachedAtOnce() {
+        scene.bot("bot", 3, 0);
+        scene.go(Map.of("player", "steve"));
+        ends("DONE", 40);
+    }
+
+    @Test
     void stoppedOnTheWay() {
         SimBody bot = scene.bot("bot", 0, 0);
         to(60, 64, 3).ticks(40);

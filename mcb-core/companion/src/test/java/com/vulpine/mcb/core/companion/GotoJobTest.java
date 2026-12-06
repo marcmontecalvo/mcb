@@ -148,8 +148,23 @@ class GotoJobTest {
         assertEquals("redirect", bot.calls().getLast().op());
         rig.at(bot, 26.5);
         bot.last().done("");
+        rig.ticks((int) GotoJob.SETTLE_TICKS);
+        assertEquals("RUNNING", rig.status(), "beside them, not yet sure they stopped");
+        assertEquals(0, rig.state().get("done"));
         rig.tick();
         assertEquals("DONE", rig.status());
+    }
+
+    @Test
+    void aPlayerWhoSetsOffAsItGetsThereIsWalkedAfter() {
+        rig.steve(20.5).start("goto", TO_STEVE).tick();
+        rig.at(bot, 18.5);
+        bot.last().done("");
+        rig.ticks(5);
+        assertEquals(1, bot.calls().size(), "beside them: it stands");
+        rig.steve(24.5).tick();
+        assertEquals("RUNNING", rig.status());
+        assertEquals(near(24), bot.calls().getLast().args().getFirst());
     }
 
     @Test
