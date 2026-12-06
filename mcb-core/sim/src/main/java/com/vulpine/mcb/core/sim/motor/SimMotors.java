@@ -94,6 +94,11 @@ public final class SimMotors implements MotorPort {
     }
 
     @Override
+    public String strike(String uuid) {
+        return body.strike(uuid);
+    }
+
+    @Override
     public void cancel(String reason) {
         if (route != null) {
             if (route.active()) route.stop(reason);

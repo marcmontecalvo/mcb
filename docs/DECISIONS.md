@@ -1092,3 +1092,16 @@ Built from the owner's Dec 2 rule (one work pool, bots share veins and trees, bu
   walk only and is not remembered.
 - Within one walk nothing changed: an edge the motor just failed is still left out until the world near it changes,
   with the one cleared retry before the walk gives up. No counts, timers or bans were added.
+
+## An animal in the way is hit once, not walked round forever (December 6, #48)
+
+- **What a player does.** Walking into a cow is the push; when that fails (the route motor reports
+  `route_no_progress` with the crowd on the edge), a player hits it once and it runs off. The walk does the same:
+  one plain hit at the nearest animal whose box is in the edge's swept box, then it replans with no hindrance. An
+  animal that comes back is hit again each time it stops the walk, until it dies and drops its loot.
+- **Only what nobody would mind.** Farm animals nobody owns: never a person, one of our bodies, a pet or tamed
+  animal, a name-tagged animal, a villager or golem, or an animal that hits back or brings friends (wolf, llama,
+  bee). With anyone like that among the blockers, nothing is hit and the walk stays hindered `body_in_way`.
+- **No collateral.** Only blockers on the edge are candidates, never one merely beside it, and the hit is sprinted
+  so a sword never sweeps the herd. It takes no motor slot (`MotorPort.strike`). A hit that could not land (out of
+  reach, out of sight) leaves the walk hindered as before.

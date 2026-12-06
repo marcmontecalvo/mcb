@@ -110,6 +110,44 @@ class AnimalTest {
     }
 
     @Test
+    void aShoveIsOneHitThatSendsTheAnimalRunning() {
+        var sim = pasture();
+        var body = sim.addBody("b", c(0, 1, 0));
+        var cow = sim.addAnimal("cow", COW, c(2, 1, 0), 3);
+        assertEquals("", body.travel().strike("cow"));
+        assertEquals(9, cow.health(), .01);
+        Entity hit = cow.entity();
+        T.steps(sim, 12);
+        assertTrue(Math.hypot(cow.entity().x() - hit.x(), cow.entity().z() - hit.z()) > 1, "it runs off");
+    }
+
+    @Test
+    void aShoveThatKillsLeavesTheDrops() {
+        var sim = pasture();
+        var body = sim.addBody("b", c(0, 1, 0), T.items(SWORD, 1));
+        body.hold(SWORD);
+        var chick = sim.addAnimal("chick", "minecraft:chicken", c(2, 1, 0), 3);
+        assertEquals("", body.travel().strike("chick"));
+        assertTrue(chick.health() <= 0);
+        assertTrue(sim.animals().isEmpty());
+        assertEquals(List.of(249), body.inventory().uses(SWORD));
+    }
+
+    @Test
+    void aShoveNeedsTheAnimalInReachAndInSight() {
+        var sim = pasture();
+        var body = sim.addBody("b", c(0, 1, 0));
+        sim.addBody("friend", c(1, 1, 0));
+        assertEquals("not_found", body.travel().strike("nobody"));
+        assertEquals("not_found", body.travel().strike("friend"), "a shove is for animals");
+        sim.addAnimal("far", COW, c(9, 1, 0), 1);
+        assertEquals("out_of_reach", body.travel().strike("far"));
+        sim.addAnimal("hidden", SHEEP, c(0, 1, 3), 1);
+        sim.world().fill(new Box(c(-1, 1, 2), c(1, 3, 2)), T.STONE);
+        assertEquals("no_line_of_sight", body.travel().strike("hidden"));
+    }
+
+    @Test
     void refusesWhatTheLiveBodyRefuses() {
         var sim = pasture();
         var body = sim.addBody("b", c(0, 1, 0), T.items(SHEARS, 1));

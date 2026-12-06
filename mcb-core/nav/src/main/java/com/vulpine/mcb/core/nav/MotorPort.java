@@ -14,6 +14,13 @@ public interface MotorPort {
 
     String startGap(GapOrder order);
 
+    /**
+     * One plain hit at an entity in the way, now, beside whatever order runs (it takes no motor slot). It never sweeps:
+     * nobody beside the target is touched. Returns "" when it landed, else why not (not_found, out_of_reach,
+     * no_line_of_sight, or the refusal for a person, pet or villager).
+     */
+    String strike(String uuid);
+
     /** Stops whatever runs; its status then reads NEEDS_REPLAN with this reason, or IDLE. */
     void cancel(String reason);
 

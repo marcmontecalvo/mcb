@@ -80,6 +80,9 @@ final class WalkingMotor implements MotorPort {
         return "";
     }
 
+    /** Walks through entities, so a hit changes nothing here: it lands. */
+    @Override public String strike(String uuid) { return ""; }
+
     @Override public void cancel(String reason) {
         clear();
         status = new MotorStatus(status.kind(), status.id(), MotorStatus.State.NEEDS_REPLAN, reason, status.nextIndex(), List.of(), List.of());

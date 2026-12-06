@@ -44,6 +44,7 @@ final class NavRig {
         final List<StepOrder> steps = new ArrayList<>();
         final List<GapOrder> gaps = new ArrayList<>();
         final List<String> cancels = new ArrayList<>();
+        final List<String> strikes = new ArrayList<>();
 
         RecordingMotor(MotorPort inner) {
             this.inner = inner;
@@ -54,6 +55,8 @@ final class NavRig {
         @Override public String startStep(StepOrder o) { steps.add(o); return inner.startStep(o); }
 
         @Override public String startGap(GapOrder o) { gaps.add(o); return inner.startGap(o); }
+
+        @Override public String strike(String uuid) { strikes.add(uuid); return inner.strike(uuid); }
 
         @Override public void cancel(String reason) { cancels.add(reason); inner.cancel(reason); }
 

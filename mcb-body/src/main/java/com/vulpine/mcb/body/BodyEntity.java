@@ -166,6 +166,28 @@ final class BodyEntity {
         return false;
     }
 
+    /**
+     * One plain hit at an animal in the walk's way, as a player shoves a cow out of a gap: aimed, in reach and in sight,
+     * and sprinted so a sword never sweeps the herd beside it. "" when it landed, else why not.
+     */
+    static String shove(ServerPlayer player, String uuid) {
+        try {
+            Entity target = find(player, uuid);
+            String refused = refusal(player, target, false);
+            if (refused != null) return refused;
+            checkReach(player, target);
+            aimAt(player, target);
+            boolean sprinting = player.isSprinting();
+            player.setSprinting(true);
+            if (target instanceof LivingEntity living) strike(player, living);
+            else player.attack(target);
+            player.setSprinting(sprinting);
+            return "";
+        } catch (BodyActions.Fail fail) {
+            return fail.getMessage();
+        }
+    }
+
     // ---- attack_entity
     /**
      * Hits one entity in reach until it dies or leaves reach (the caller walks after it).

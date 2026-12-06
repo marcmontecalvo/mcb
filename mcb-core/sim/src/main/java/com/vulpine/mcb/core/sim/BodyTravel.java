@@ -85,6 +85,11 @@ final class BodyTravel implements MotorBody, BodySense, Meals {
         BodyOps.toggle(body.sim().world(), door);
     }
 
+    @Override
+    public String strike(String id) {
+        return SimFight.shove(body, id);
+    }
+
     void pushApart(BodyTravel other) { physics.pushApart(other.physics); }
 
     void pushedBy(Cell feet) {

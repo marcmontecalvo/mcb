@@ -73,6 +73,12 @@ final class LiveMotors implements MotorPort {
     }
 
     @Override
+    public String strike(String uuid) {
+        var player = runtime.player();
+        return player == null ? "not_found" : BodyEntity.shove(player, uuid);
+    }
+
+    @Override
     public void cancel(String reason) {
         runtime.walkStop(reason);
     }

@@ -7,6 +7,10 @@ import java.util.List;
 final class ScriptedMotor implements MotorPort {
     final List<Object> orders = new ArrayList<>();
     final List<String> cancels = new ArrayList<>();
+    /** Entities hit, in order. */
+    final List<String> strikes = new ArrayList<>();
+    /** What every hit returns ("" = it landed). */
+    String strikeResult = "";
     MotorStatus status = MotorStatus.IDLE;
     /** What the next start returns ("" = accepted); it is cleared after one use. */
     String refusal = "";
@@ -25,6 +29,11 @@ final class ScriptedMotor implements MotorPort {
     @Override public String startStep(StepOrder order) { return take(order); }
 
     @Override public String startGap(GapOrder order) { return take(order); }
+
+    @Override public String strike(String uuid) {
+        strikes.add(uuid);
+        return strikeResult;
+    }
 
     @Override public void cancel(String reason) { cancels.add(reason); }
 

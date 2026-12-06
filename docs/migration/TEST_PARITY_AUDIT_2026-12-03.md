@@ -431,7 +431,7 @@ used in one more situation.
 | D8 | "Go to the base", "the mine" | Remember named places and use them; that's the planned PlaceBook unit, not a drop | 13b |
 | D9 | Blocks placed to get somewhere (pillars, bridges, footholds) | Take them down when finished near home or a build, and get the blocks back; a one-off dirt pillar far out in the wild can stay | P2, 04, 15 |
 | D10 | Golden `seeded_13` encodes the `birch_planks` "no source" bug | **Closed (#27, Dec 6):** golden corrected by hand | P2, 03 |
-| D11 | A sheep blocks a one-wide gap | Push past it or shove it aside; hit it only if it won't move and isn't someone's | P2, 14a |
+| D11 | A sheep blocks a one-wide gap | Push past it or shove it aside; hit it only if it won't move and isn't someone's | P2, 14a — **closed #48** |
 | D12 | Ground dug up around the build, idle towers, running out of footholds | Fill the holes, take down towers no longer used, carry a stack of dirt | P2, 10 |
 | D13 | Builder runs out of material | Go get it (chest, teammate or gathering), leave the house alone, come back and finish. A Java job owns the loop | P1-7, P1-4 |
 
@@ -551,7 +551,7 @@ finished after a redirect was followed), fixed in `Planning.tick`.**
 - No walk-level test of a first partial route that starts with an edit, or of a thin-wall cut [13b].
 - No test that an old goal's finished search is never adopted after a redirect [13b].
 - No test that an incomplete search is retried when the terrain changes [13b].
-- **Closed (#47, Dec 6):** edge failures are remembered across walks as a doubling price (D3). A mob in the way is never cleared (D11) [14a].
+- **Closed (#47, Dec 6):** edge failures are remembered across walks as a doubling price (D3). **Closed (#48, Dec 6):** an unowned farm animal that stops the walk is hit once and the walk goes on (D11) [14a].
 - Smaller [14a]:
   - **Closed (#49, Dec 6); the unload and mid-search change cases found bugs, tracked in #95.** an identical resubmitted route must not reset the no-gain clock;
   - an unloaded cell must not lift an excluded edge (fixed, #95);

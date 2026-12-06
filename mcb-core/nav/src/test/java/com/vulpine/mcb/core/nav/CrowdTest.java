@@ -113,6 +113,37 @@ class CrowdTest {
     }
 
     @Test
+    void blockersAreTheBodiesInTheWayAndNoneBeside() {
+        Entity inTheWay = entity("minecraft:cow", 3.5, 64, 0.5), beside = entity("minecraft:cow", 3.5, 64, 2.5);
+        Crowd c = crowd(inTheWay, beside);
+        assertEquals(List.of(inTheWay), c.blockers(new Node(2, 64, 0), new Node(4, 64, 0)));
+        assertEquals(List.of(), c.blockers(new Node(8, 64, 0), new Node(9, 64, 0)));
+    }
+
+    @Test
+    void aFarmAnimalNobodyOwnsMayBeShovedOutOfTheWay() {
+        for (String type : List.of("minecraft:cow", "minecraft:sheep", "minecraft:pig", "minecraft:chicken",
+            "minecraft:goat", "minecraft:horse", "minecraft:mooshroom", "minecraft:rabbit")) {
+            assertTrue(Crowd.clearable(entity(type, 0, 64, 0)), type);
+        }
+        Entity calf = new Entity("u", "minecraft:cow", 0, 64, 0, .45, .7, null, false, false, Set.of(Entity.BABY));
+        assertTrue(Crowd.clearable(calf), "a calf is pushed aside like its mother");
+    }
+
+    @Test
+    void peoplePetsNamedAnimalsOurBodiesAndOtherMobsAreNeverHit() {
+        assertFalse(Crowd.clearable(new Entity("u", "minecraft:cow", 0, 64, 0, .9, 1.4, null, false, true)), "named");
+        assertFalse(Crowd.clearable(new Entity("u", "minecraft:horse", 0, 64, 0, 1.4, 1.6, null, false, false,
+            Set.of(Entity.TAMED))), "somebody's horse");
+        assertFalse(Crowd.clearable(new Entity("u", "minecraft:player", 0, 64, 0, .6, 1.8, null, true, false)), "a person");
+        assertFalse(Crowd.clearable(new Entity("u", "minecraft:player", 0, 64, 0, .6, 1.8, "bot2", true, false)), "one of ours");
+        for (String type : List.of("minecraft:villager", "minecraft:iron_golem", "minecraft:wolf", "minecraft:cat",
+            "minecraft:llama", "minecraft:bee")) {
+            assertFalse(Crowd.clearable(entity(type, 0, 64, 0)), type);
+        }
+    }
+
+    @Test
     void theSweptBoxCoversTheHeightOfAClimb() {
         Crowd c = crowd(entity("minecraft:player", 3.5, 66, 0.5));
         assertTrue(c.blocks(new Node(3, 64, 0), new Node(3, 65, 0)));

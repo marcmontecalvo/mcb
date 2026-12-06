@@ -106,16 +106,34 @@ final class Crowd {
      * the way" (do not blame the edge) from "the edge is bad" (exclude it).
      */
     boolean blocks(Node a, Node b) {
+        return !blockers(a, b).isEmpty();
+    }
+
+    /** The bodies whose box is in the way of the walk between two nodes; none merely beside it. */
+    List<Entity> blockers(Node a, Node b) {
         double x0 = Math.min(a.x(), b.x()) + 0.5 - 0.3, x1 = Math.max(a.x(), b.x()) + 0.5 + 0.3;
         double z0 = Math.min(a.z(), b.z()) + 0.5 - 0.3, z1 = Math.max(a.z(), b.z()) + 0.5 + 0.3;
         double y0 = Math.min(a.y(), b.y()), y1 = Math.max(a.y(), b.y()) + BODY_HEIGHT;
+        List<Entity> in = new ArrayList<>();
         for (Entity e : bodies) {
             double r = e.width() / 2 + MARGIN;
             if (e.x() + r > x0 && e.x() - r < x1 && e.z() + r > z0 && e.z() - r < z1
-                && e.y() + e.height() > y0 && e.y() < y1) return true;
+                && e.y() + e.height() > y0 && e.y() < y1) in.add(e);
         }
-        return false;
+        return in;
     }
+
+    /**
+     * A farm animal nobody owns: a player shoves it out of a gap with a hit. Never a person, one of our bodies, a pet,
+     * a name-tagged animal, a villager or golem, or an animal that hits back or brings its friends (wolf, llama, bee).
+     */
+    static boolean clearable(Entity e) {
+        return e.bodyId() == null && !e.player() && !e.named() && !e.has(Entity.TAMED) && FARM_ANIMALS.contains(e.type());
+    }
+
+    private static final Set<String> FARM_ANIMALS = Set.of("minecraft:cow", "minecraft:mooshroom", "minecraft:sheep",
+        "minecraft:pig", "minecraft:chicken", "minecraft:rabbit", "minecraft:goat", "minecraft:horse",
+        "minecraft:donkey", "minecraft:mule");
 
     private static long key(Cell c) {
         return RoutePlanner.key(c.x(), c.y(), c.z());

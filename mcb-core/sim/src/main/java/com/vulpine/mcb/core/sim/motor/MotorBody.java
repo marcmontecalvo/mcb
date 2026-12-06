@@ -24,4 +24,7 @@ public interface MotorBody {
 
     /** Opens or shuts the door or gate in this cell. */
     void toggle(Cell door);
+
+    /** One hit at the animal with this id, beside whatever the motors do: "" when it landed, else why not. */
+    String strike(String id);
 }

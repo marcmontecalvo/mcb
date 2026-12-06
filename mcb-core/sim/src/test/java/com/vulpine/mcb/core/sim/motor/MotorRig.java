@@ -128,6 +128,15 @@ final class MotorRig implements MotorBody, NavTerrain {
         return true;
     }
 
+    /** Entities hit, in order. */
+    final java.util.List<String> strikes = new java.util.ArrayList<>();
+
+    @Override
+    public String strike(String id) {
+        strikes.add(id);
+        return "";
+    }
+
     @Override
     public void toggle(Cell door) {
         String state = world.state(door);

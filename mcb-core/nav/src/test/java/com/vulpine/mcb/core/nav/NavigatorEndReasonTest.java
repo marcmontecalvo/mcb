@@ -30,8 +30,9 @@ class NavigatorEndReasonTest {
         return rig;
     }
 
-    private static Entity cow(double x) {
-        return new Entity("u1", "minecraft:cow", x, 64, 0.5, .9, 1.4, null, false, false);
+    /** Somebody nobody may hit out of the way (a farm animal would be shoved aside). */
+    private static Entity person(double x) {
+        return new Entity("u1", "minecraft:player", x, 64, 0.5, .6, 1.8, null, true, false);
     }
 
     /** The motor makes a route point and then does nothing more until the walk is ended or max ticks pass. */
@@ -63,7 +64,7 @@ class NavigatorEndReasonTest {
     @Test
     void aWalkThatMadeNoProgressForABodyInTheWayAndThenStalledEndsBodyInWay() {
         NavRig rig = corridor();
-        rig.entities.add(cow(3.5));
+        rig.entities.add(person(3.5));
         GoToAction walk = rig.goTo(NavRig.standOn(8, 64, 0));
         rig.tick();
         rig.report(MotorStatus.Kind.ROUTE, MotorStatus.State.NEEDS_REPLAN, "route_no_progress", 3, List.of(), List.of());
@@ -76,7 +77,7 @@ class NavigatorEndReasonTest {
     @Test
     void theSameStallWithNobodyInTheWayEndsStuckAsBefore() {
         NavRig rig = corridor();
-        rig.entities.add(cow(12.5));
+        rig.entities.add(person(12.5));
         GoToAction walk = rig.goTo(NavRig.standOn(8, 64, 0));
         rig.tick();
         rig.report(MotorStatus.Kind.ROUTE, MotorStatus.State.NEEDS_REPLAN, "route_no_progress", 3, List.of(), List.of());
@@ -88,7 +89,7 @@ class NavigatorEndReasonTest {
     @Test
     void aWalkThatCompletedAStepSinceTheBodyInTheWayEndsWithTheClocksOwnReason() {
         NavRig rig = walled();
-        rig.entities.add(cow(2.0));
+        rig.entities.add(person(2.0));
         GoToAction walk = rig.goTo(NavRig.standOn(8, 64, 0));
         rig.tick();
         rig.report(MotorStatus.Kind.ROUTE, MotorStatus.State.NEEDS_REPLAN, "route_no_progress", 2, List.of(), List.of());

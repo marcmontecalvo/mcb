@@ -8,6 +8,8 @@ import com.vulpine.mcb.body.RoutePlanner.Node;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.BlockState;
+import com.vulpine.mcb.core.world.Entity;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -350,9 +352,26 @@ final class Following {
             if (inTheWay(reason, f, edge)) w.edges.excludeForNow(edge[0], edge[1]);
             else w.edges.exclude(edge[0], edge[1]);
         }
-        if (inTheWay(reason, f, edge)) w.hindered(GoToAction.BODY_IN_WAY);
-        else if (deadline(reason)) w.hindered(GoToAction.DEADLINE);
+        if (inTheWay(reason, f, edge)) {
+            if (shoved(w, f, edge)) w.advanced(f.tick);
+            else w.hindered(GoToAction.BODY_IN_WAY);
+        } else if (deadline(reason)) w.hindered(GoToAction.DEADLINE);
         w.replan();
+    }
+
+    /**
+     * Walking into it was the push and it did not give way: hit the nearest one out of the way, as a player would.
+     * Only when every body in the way is a farm animal nobody owns (a swing at an animal wedged against a person
+     * could hit the person). A landed hit is the walk acting; an animal that comes back is hit again until it dies.
+     */
+    private boolean shoved(Walk w, Frame f, Node[] edge) {
+        List<Entity> blockers = f.crowd().blockers(edge[0], edge[1]);
+        if (blockers.isEmpty() || !blockers.stream().allMatch(Crowd::clearable)) return false;
+        Entity target = blockers.stream()
+            .min(Comparator.comparingDouble(e -> Math.hypot(e.x() - f.pose.x(), e.z() - f.pose.z()))).orElseThrow();
+        String result = env.ports.motor().strike(target.uuid());
+        env.emit("nav_shove", "entity", target.uuid(), "type", target.type(), "result", result);
+        return result.isEmpty();
     }
 
     private static boolean inTheWay(String reason, Frame f, Node[] edge) {

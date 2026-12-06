@@ -1,0 +1,135 @@
+package com.vulpine.mcb.core.nav;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import com.vulpine.mcb.core.body.Action;
+import com.vulpine.mcb.core.world.Entity;
+import java.util.List;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+
+/**
+ * An animal standing in a one-wide gap: the route motor walking into it is the push; when that makes no progress the
+ * body shoves it aside with a hit, as a player would, and walks on. People, pets, named animals, our own bodies and
+ * anything that is not a farm animal are never hit: the walk goes round them or ends {@code body_in_way}.
+ */
+class NavigatorBlockerTest {
+    private static NavRig corridor() {
+        return NavRig.scripted().floor(0, 20, 0, 0, 64);
+    }
+
+    private static Entity cow(String id, double x, double z) {
+        return new Entity(id, "minecraft:cow", x, 64, z, .9, 1.4, null, false, false);
+    }
+
+    /** The walk is under way; the route then makes no progress at the edge into point 3 (x 2 to 3). */
+    private static GoToAction noProgress(NavRig rig) {
+        GoToAction walk = rig.goTo(NavRig.standOn(8, 64, 0));
+        rig.tick();
+        rig.report(MotorStatus.Kind.ROUTE, MotorStatus.State.NEEDS_REPLAN, "route_no_progress", 3, List.of(), List.of());
+        rig.tick();
+        return walk;
+    }
+
+    private static void stall(NavRig rig, GoToAction walk, int max) {
+        for (int i = 0; i < max && walk.status() == Action.Status.RUNNING; i++) {
+            rig.report(MotorStatus.Kind.ROUTE, MotorStatus.State.FOLLOWING, "", 1, List.of(), List.of());
+            rig.tick();
+        }
+    }
+
+    @Test
+    void anUnnamedAnimalBlockingTheStepIsShovedAndTheWalkGoesOn() {
+        NavRig rig = corridor();
+        rig.entities.add(cow("u1", 3.5, 0.5));
+        GoToAction walk = noProgress(rig);
+        assertEquals(List.of("u1"), rig.scripted.strikes);
+        assertEquals(Action.Status.RUNNING, walk.status());
+        assertEquals(2, rig.count("plan_accepted"), "it walks the same way again");
+        assertEquals(0, (int) rig.named("plan_accepted").get(1).fields().get("excluded"), "the edge is not held against");
+        NavRig.Event shove = rig.named("nav_shove").get(0);
+        assertEquals("u1", shove.fields().get("entity"));
+        assertEquals("minecraft:cow", shove.fields().get("type"));
+        assertEquals("", shove.fields().get("result"));
+    }
+
+    @Test
+    void anAnimalThatComesBackIsHitAgainEachTimeItStopsTheWalk() {
+        NavRig rig = corridor();
+        rig.entities.add(cow("u1", 3.5, 0.5));
+        GoToAction walk = noProgress(rig);
+        rig.report(MotorStatus.Kind.ROUTE, MotorStatus.State.NEEDS_REPLAN, "route_no_progress", 3, List.of(), List.of());
+        rig.tick();
+        assertEquals(List.of("u1", "u1"), rig.scripted.strikes, "it dies before it can block forever");
+        assertEquals(Action.Status.RUNNING, walk.status());
+    }
+
+    @Test
+    void aLandedHitIsTheWalkActingSoItIsNotNamedBodyInWay() {
+        NavRig rig = corridor();
+        rig.entities.add(cow("u1", 3.5, 0.5));
+        GoToAction walk = noProgress(rig);
+        stall(rig, walk, 400);
+        assertEquals(GoToAction.STUCK, walk.reason(), "what stalled it afterwards is the walk's own");
+    }
+
+    @Test
+    void onlyTheAnimalInTheWayIsHitNotTheOneBesideTheStep() {
+        NavRig rig = corridor();
+        rig.entities.add(cow("beside", 3.5, 2.5));
+        rig.entities.add(cow("u1", 3.5, 0.5));
+        noProgress(rig);
+        assertEquals(List.of("u1"), rig.scripted.strikes);
+    }
+
+    @Test
+    void ofTwoAnimalsInTheWayTheNearerIsHit() {
+        NavRig rig = corridor();
+        rig.entities.add(cow("far", 4.1, 0.5));
+        rig.entities.add(cow("near", 3.2, 0.5));
+        noProgress(rig);
+        assertEquals(List.of("near"), rig.scripted.strikes);
+    }
+
+    @Test
+    void whoeverCannotBeHitIsNeverHitAndTheWalkEndsBodyInWay() {
+        List<Entity> blockers = List.of(
+            new Entity("named", "minecraft:cow", 3.5, 64, 0.5, .9, 1.4, null, false, true),
+            new Entity("pet", "minecraft:horse", 3.5, 64, 0.5, 1.4, 1.6, null, false, false, Set.of(Entity.TAMED)),
+            new Entity("person", "minecraft:player", 3.5, 64, 0.5, .6, 1.8, null, true, false),
+            new Entity("ours", "minecraft:player", 3.5, 64, 0.5, .6, 1.8, "bot2", true, false),
+            new Entity("villager", "minecraft:villager", 3.5, 64, 0.5, .6, 1.95, null, false, false));
+        for (Entity blocker : blockers) {
+            NavRig rig = corridor();
+            rig.entities.add(blocker);
+            GoToAction walk = noProgress(rig);
+            stall(rig, walk, 400);
+            assertEquals(List.of(), rig.scripted.strikes, blocker.uuid());
+            assertEquals(GoToAction.BODY_IN_WAY, walk.reason(), blocker.uuid());
+            assertEquals(0, rig.count("nav_shove"), blocker.uuid());
+        }
+    }
+
+    @Test
+    void anAnimalWedgedBesideAPersonIsLeftAlone() {
+        NavRig rig = corridor();
+        rig.entities.add(cow("u1", 3.5, 0.5));
+        rig.entities.add(new Entity("person", "minecraft:player", 3.0, 64, 0.5, .6, 1.8, null, true, false));
+        GoToAction walk = noProgress(rig);
+        stall(rig, walk, 400);
+        assertEquals(List.of(), rig.scripted.strikes, "the swing could hit the person");
+        assertEquals(GoToAction.BODY_IN_WAY, walk.reason());
+    }
+
+    @Test
+    void aHitTheBodyCouldNotLandLeavesTheWalkHinderedByTheAnimal() {
+        NavRig rig = corridor();
+        rig.entities.add(cow("u1", 3.5, 0.5));
+        rig.scripted.strikeResult = "no_line_of_sight";
+        GoToAction walk = noProgress(rig);
+        assertEquals("no_line_of_sight", rig.named("nav_shove").get(0).fields().get("result"));
+        stall(rig, walk, 400);
+        assertEquals(GoToAction.BODY_IN_WAY, walk.reason());
+        assertEquals("route_no_progress", walk.outcome().motorReason());
+    }
+}

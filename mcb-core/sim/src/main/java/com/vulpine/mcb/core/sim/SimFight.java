@@ -21,6 +21,8 @@ import java.util.Objects;
  */
 final class SimFight {
     private static final double STRONG = .9, ATTACK_EXHAUSTION = .1, CLOSING = 1;
+    /** A shove comes after the walk stalled against the animal: the blow is fully charged by then. */
+    private static final int CHARGED = 100;
     private static final int GIVE_UP = 40, REPLAN = 20, CHASE = 24, TURN = 60;
     private static final int[][] WAYS = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
 
@@ -75,6 +77,25 @@ final class SimFight {
         controls = face(target.at(), 0, false);
         if (SimWeapons.strength(weapon, charged) > STRONG) strike();
         return killed ? "done" : null;
+    }
+
+    /**
+     * One charged blow at an animal in the way, with whatever is in hand: it runs off, or dies and drops its loot.
+     * "" when it landed, else not_found, out_of_reach or no_line_of_sight.
+     */
+    static String shove(SimBody body, String id) {
+        SimAnimal animal = body.sim().animal(id);
+        if (animal == null) return SimReasons.NOT_FOUND;
+        String why = BodyOps.touches(body, animal);
+        if (why != null) return why;
+        String weapon = body.held();
+        body.exhaust(ATTACK_EXHAUSTION);
+        for (int i = SimWeapons.wear(weapon); i > 0; i--) body.items().wear(weapon);
+        if (animal.hit(SimWeapons.damage(weapon, CHARGED))) {
+            body.sim().remove(animal);
+            body.sim().world().drop(animal.feet(), animal.killed(), body.items());
+        }
+        return "";
     }
 
     private void strike() {
