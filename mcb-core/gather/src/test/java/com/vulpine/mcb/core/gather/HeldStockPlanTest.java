@@ -264,6 +264,34 @@ class HeldStockPlanTest {
     }
 
     @Test
+    void aMixedMiningJobCraftsAtMostOneWoodenPickaxe() {
+        // Coal and cobble both want a wooden pickaxe; one lasts for both, so a player makes one.
+        var wants = items("coal", 8, "cobblestone", 8);
+        var held = items();
+        var plan = plan(wants, held, BARE);
+        assertMeets(wants, held, plan);
+        int made = plan.steps().stream()
+            .filter(s -> s instanceof GatherStep.Craft c && c.result().endsWith(":wooden_pickaxe"))
+            .mapToInt(s -> ((GatherStep.Craft) s).times()).sum();
+        assertTrue(made <= 1, plan.toString());
+    }
+
+    @Test
+    void twoHeldPickaxesStillMineTheCobbleForTheFurnace() {
+        // Neither held pickaxe is a furnace: smelting needs eight cobble mined with one of them.
+        var wants = items("iron_ingot", 3);
+        var held = items("wooden_pickaxe", 1, "stone_pickaxe", 1, "oak_log", 4);
+        var plan = plan(wants, held, BARE);
+        assertMeets(wants, held, plan);
+        int cobble = plan.steps().stream()
+            .filter(s -> s instanceof GatherStep.Gather g && g.item().endsWith(":cobblestone"))
+            .mapToInt(s -> ((GatherStep.Gather) s).itemCount()).sum();
+        assertTrue(cobble >= 8, plan.toString());
+        assertTrue(plan.steps().stream().anyMatch(s -> s instanceof GatherStep.Craft c && c.result().endsWith(":furnace")),
+            plan.toString());
+    }
+
+    @Test
     void logsShortOfTheCountAreNotStretchedThroughWoodMadeOfThem() {
         // Two held logs make eight planks; the other eight need logs got, not wood crafted out of the same two logs.
         var wants = items("oak_planks", 16);

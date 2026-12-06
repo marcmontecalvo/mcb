@@ -459,8 +459,9 @@ report.
 - Planner [03]:
   - ~~the hunt weapon with the biggest single hit, and sparing a nearly worn axe~~ Closed Dec 4:
     `gather/ToolPolicyTest#theHuntTakesTheWeaponThatKillsInFewestStrikes`, `#aWeaponTheKillWouldBreakIsSpared`;
-  - a mixed mining job crafting at most one wooden pickaxe;
-  - cobble for the furnace when two pickaxes are held;
+  - ~~a mixed mining job crafting at most one wooden pickaxe; cobble for the furnace when two pickaxes are held~~
+    **Closed (#28, Dec 6):** `gather/HeldStockPlanTest#aMixedMiningJobCraftsAtMostOneWoodenPickaxe`,
+    `#twoHeldPickaxesStillMineTheCobbleForTheFurnace` (both held without a change);
   - ~~the four December 2 planner bugs (`seeded_13`, an equipped copper pickaxe not counted as held, the starter shovel
     before the table, ingredient count)~~ **Closed (#27, Dec 6):** `gather/HeldStockPlanTest` pins each, and the
     `seeded_13` golden was corrected by hand.
