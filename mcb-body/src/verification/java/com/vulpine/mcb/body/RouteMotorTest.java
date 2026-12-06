@@ -838,7 +838,7 @@ public final class RouteMotorTest {
         check(guarded.active() && !near.sprint(),"corner between walls: no sprint into it");
     }
     public static void main(String[] args) {
-        var point =new RouteMotor.Point(0, 1, 0);
+        var point = new RouteMotor.Point(0, 1, 0);
         var center = new RouteMotor("center", List.of(point, point), new RouteMotor.Policy(false, false, false, 1), true, .1);
         var centerInput = center.tick(pose(.95, 1, .5, 90), geometry(floor()));
         check(center.active() && centerInput.forward() > 0, "off-center pose receives a checked centering command");
