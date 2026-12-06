@@ -489,16 +489,16 @@ final class StepMotor {
             if(!empty(cell) && !directReplace) return stopInput(tick,"native_placement_not_empty");
             selected=-1;
             boolean scaffold=scaffoldCells.contains(op.point);
-            var held=new HashMap<String,Integer>(); var first=new HashMap<String,Integer>();
+            var held=new HashMap<String,Integer>(); var stacks=new ArrayList<ActionLogic.Stack>();
             for(int n=0;n<36;n++) {  // all of the inventory, hotbar first
                 var stack=p.getInventory().getItem(n);
-                if(stack.isEmpty()) continue;
                 var item=BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
-                held.merge(item,stack.getCount(),Integer::sum); first.putIfAbsent(item,n);
+                stacks.add(new ActionLogic.Stack(item,stack.getCount()));
+                if(!stack.isEmpty()) held.merge(item,stack.getCount(),Integer::sum);
             }
             var material=StepRules.spendable(scaffold?Set.of(SCAFFOLDING):materials,reserve,item->held.getOrDefault(item,0));
             if(material==null) return stopInput(tick,"native_material_reserve");
-            selected=first.get(material);
+            selected=ActionLogic.spendSlot(stacks,material);
             if(selected>=9) selected=BodyActions.toHotbar(p,selected,-1);
             boolean sneakOk=!inScaffold(reader);
             if(scaffoldDrop) {

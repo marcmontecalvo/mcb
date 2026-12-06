@@ -114,4 +114,18 @@ final class ActionLogic {
         }
         return out;
     }
+
+    /**
+     * The slot to place or spend {@code item} from: its smallest stack, the lowest slot (the hotbar first) on a tie;
+     * -1 when none is held. A pickup fills a part stack before it takes a free slot, so spending the smallest stack
+     * first keeps at most one part stack of an item and never holds a slot that merging would free.
+     */
+    static int spendSlot(List<Stack> slots, String item) {
+        int best = -1;
+        for (int i = 0; i < slots.size(); i++) {
+            var s = slots.get(i);
+            if (s.count() > 0 && s.item().equals(item) && (best < 0 || s.count() < slots.get(best).count())) best = i;
+        }
+        return best;
+    }
 }

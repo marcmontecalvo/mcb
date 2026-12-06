@@ -193,9 +193,9 @@ final class BodyActions {
         String item = request.get("item").getAsString();
         if (Identifier.tryParse(item) == null || !BuiltInRegistries.ITEM.containsKey(Identifier.parse(item))) throw new Fail("unknown_item");
         var inventory = player.getInventory();
-        int found = -1;
-        for (int i = 0; i < 36 && found < 0; i++)
-            if (!inventory.getItem(i).isEmpty() && itemId(inventory.getItem(i)).equals(item)) found = i;
+        // The smallest stack: what is placed from it frees its slot soonest (ActionLogic.spendSlot).
+        int found = ActionLogic.spendSlot(java.util.stream.IntStream.range(0, 36).mapToObj(inventory::getItem)
+                .map(s -> new ActionLogic.Stack(itemId(s), s.getCount())).toList(), item);
         if (found < 0) throw new Fail("missing_item");
         int into = -1;
         // "slot": the hotbar slot to swap into (the caller keeps its tools and fill there).

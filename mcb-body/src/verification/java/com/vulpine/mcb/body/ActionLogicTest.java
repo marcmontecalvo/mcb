@@ -46,7 +46,25 @@ public final class ActionLogicTest {
         check(ActionLogic.firstMissing(List.of(new ActionLogic.Stack("log", 74)), have) == null, "enough");
         check("log".equals(ActionLogic.firstMissing(List.of(new ActionLogic.Stack("log", 75)), have)), "missing");
         dropTakesTheSmallestStacksFirst();
+        spendingTakesTheSmallestStackFirst();
         System.out.println("ActionLogicTest ok");
+    }
+
+    private static void spendingTakesTheSmallestStackFirst() {
+        // battery 20261206T213834Z, full_inventory (run 20261206T222652436459Z): 34 stacks of dirt and one free slot;
+        // a stray dirt picked up took the free slot, the walk then placed from a full stack, and 63 + 1 held the
+        // two slots 64 needs. The cobblestone had no room and the job ended inventory_full.
+        var held = new java.util.ArrayList<ActionLogic.Stack>();
+        held.add(new ActionLogic.Stack("minecraft:stone_pickaxe", 1));
+        for (int i = 1; i < 35; i++) held.add(new ActionLogic.Stack(DIRT, 64));
+        held.add(new ActionLogic.Stack(DIRT, 1));
+        check(ActionLogic.spendSlot(held, DIRT) == 35, "the stray single is placed first, so its slot comes free");
+
+        // a tie: the hotbar stack, which needs no swap
+        check(ActionLogic.spendSlot(slots(DIRT, 64, DIRT, 16, AIR, 0, DIRT, 64, DIRT, 64, DIRT, 64, DIRT, 64, DIRT, 64,
+                DIRT, 64, DIRT, 64, DIRT, 16), DIRT) == 1, "equal stacks: the hotbar's");
+        check(ActionLogic.spendSlot(slots(COBBLE, 3, DIRT, 64, DIRT, 40), DIRT) == 2, "another item's smaller stack is not it");
+        check(ActionLogic.spendSlot(slots(COBBLE, 3, AIR, 0), DIRT) == -1, "none held");
     }
 
     private static final String DIRT = "minecraft:dirt", COBBLE = "minecraft:cobblestone", AIR = "minecraft:air";
