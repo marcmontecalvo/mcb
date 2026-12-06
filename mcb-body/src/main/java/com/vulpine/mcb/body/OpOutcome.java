@@ -3,6 +3,7 @@ package com.vulpine.mcb.body;
 import com.vulpine.mcb.core.body.ActionHandle;
 import com.vulpine.mcb.core.body.FightReport;
 import com.vulpine.mcb.core.body.FurnaceState;
+import com.vulpine.mcb.core.world.Cell;
 
 import java.util.List;
 import java.util.Map;
@@ -29,12 +30,21 @@ final class OpOutcome {
             String code = colon < 0 ? reason : reason.substring(0, colon);
             String detail = colon < 0 ? "" : reason.substring(colon + 1);
             if (data.containsKey("placed")) detail = (detail.isEmpty() ? "" : detail + " ") + "placed=" + data.get("placed");
-            handle.fail(code.isEmpty() ? "failed" : code, detail);
+            code = code.isEmpty() ? "failed" : code;
+            var blocker = cell(data.get("blocker"));
+            if (blocker != null) handle.failBlocked(code, detail, blocker);
+            else handle.fail(code, detail);
             return;
         }
         if (data.get("furnace") instanceof Map<?, ?> furnace) handle.done(detail(data), furnace(furnace));
         else if (type.equals("fight_done")) handle.done(detail(data), fight(data));
         else handle.done(detail(data), contents(data.get("contents")));
+    }
+
+    /** A {@code [x, y, z]} reply field (the block a {@code no_line_of_sight} ray met first), or null. */
+    private static Cell cell(Object raw) {
+        if (!(raw instanceof List<?> xyz) || xyz.size() != 3 || !xyz.stream().allMatch(Number.class::isInstance)) return null;
+        return new Cell(((Number) xyz.get(0)).intValue(), ((Number) xyz.get(1)).intValue(), ((Number) xyz.get(2)).intValue());
     }
 
     /** The {@code fight} op's counters: {@code kills}, and for a fight with one target {@code killed} and {@code at}. */

@@ -442,7 +442,7 @@ report.
 
 ### 6.1 Gather, supply and trees (P2)
 
-- A refused break is not retried from another stance, and a blocker named by `no_line_of_sight` is not broken [01]
+- **Closed (#24, Dec 6).** A refused break is not retried from another stance, and a blocker named by `no_line_of_sight` is not broken [01]
   → `gather/MineBlocksRetryTest#aBreakRefusedOutOfReachIsTriedAgainFromAnotherStance`,
   `#anEntityInTheWayRetriesTheSameBlockFromAnotherStance`, `#aSolidBlockerNamedByNoLineOfSightIsBrokenFirst`.
 - `Explore.surfaceNear` (±24 y scan) has no test; the explore ring and canopy skip are unproven [01] → MISSING-TEST.
@@ -611,7 +611,7 @@ Python's recovery lived inside runner steps that were never ported as behavior. 
 |---|---|---|---|
 | Chest won't open | Clear the lid, try another stance, retry | BLOCKED once, chest skipped (P1-1) | Gives up too early |
 | Route refused by the body | Ban the edges, replan, stop after 6 | REFUSED at once (P1-12) | Gives up too early |
-| Break refused | Retry at once from another stance, break the named blocker | Rejected for 600 ticks or 4 cells | Late retry |
+| Break refused | Retry at once from another stance, break the named blocker | Closed (#24, Dec 6): `MineBlocks` retries once from another side and breaks a named, breakable blocker first | Fixed |
 | Log refusal that clears (mob, timeout) | Retry once | Never again from that stand | Gives up per stand |
 | Site cell with the wrong tool | Report blocked | Re-offered forever on backoff (P1-6) | Never gives up |
 | Unreachable scaffold at cleanup | Two rounds, then skip | Ends `blocked` after idle ticks (P1-3) | Wrong end |

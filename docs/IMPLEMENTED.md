@@ -193,3 +193,5 @@ before a live run.
 - Goto a walking player (P1-9, #20, Dec 6): beside a seen player counts once they have stayed there a second (`GotoJob.SETTLE_TICKS`), so a player who sets off as the body gets there is walked after to where they stop. Places and a last-seen spot still count at once. Live: end gap 2.9, furthest 4.3 (run 20261206T130958925415Z).
 
 P1-10 did not reproduce offline, so it needs live logs.
+
+- Break refused (#24, Dec 6): a gather break refused `out_of_reach`, `entity_in_way` or `no_line_of_sight` is tried once more at once from another side of the same block. A blocker the body names (`data.blocker`) is broken first when it is breakable, not kept and not claimed, then the block is broken from the same stance. A second refusal, or no other stance, gives the block up. Tests: `gather/MineBlocksRetryTest`, `OpOutcomeTest`.

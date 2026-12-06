@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.body;
 
+import com.vulpine.mcb.core.world.Cell;
 import java.util.Collections;
 import java.util.Map;
 import java.util.Optional;
@@ -16,6 +17,7 @@ public final class ActionHandle implements Action {
     private Map<String, Integer> moved = Map.of();
     private Optional<FurnaceState> furnace = Optional.empty();
     private Optional<FightReport> fight = Optional.empty();
+    private Optional<Cell> blocker = Optional.empty();
 
     /** An action refused before it started (busy, bad request). */
     public static ActionHandle failed(String reason, String detail) {
@@ -60,6 +62,12 @@ public final class ActionHandle implements Action {
         boxedIn = true;
     }
 
+    /** A break refused {@code no_line_of_sight}, naming the block the eye's ray met first ({@link Action#blocker()}). */
+    public void failBlocked(String reason, String detail, Cell blocker) {
+        fail(reason, detail);
+        this.blocker = Optional.of(blocker);
+    }
+
     /** Settles a container operation. The counts moved are kept even when a later transfer fails. */
     public void transfer(String reason, String detail, Map<String, Integer> items, Map<String, Integer> moved) {
         if (reason == null) done(detail, items);
@@ -82,4 +90,5 @@ public final class ActionHandle implements Action {
     @Override public Map<String, Integer> moved() { return moved; }
     @Override public Optional<FurnaceState> furnace() { return furnace; }
     @Override public Optional<FightReport> fight() { return fight; }
+    @Override public Optional<Cell> blocker() { return blocker; }
 }

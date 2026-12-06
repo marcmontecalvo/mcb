@@ -7,10 +7,14 @@ import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.reach.Spots;
+import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.Drop;
 import java.util.Comparator;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
@@ -28,6 +32,12 @@ final class MineBlocks extends WorkTask {
     private static final int NEAR_DROP = 12;
     /** A walk that ends like this has looked at every place to work its targets from. */
     private static final Set<String> NO_WAY = Set.of("unreachable", "no_spot", Action.OTHERS_CELLS);
+    /** A break refused for one of these is the stance's trouble, not the block's: from another side it may go. */
+    private static final Set<String> STANCE_REFUSALS = Set.of("out_of_reach", "entity_in_way", "no_line_of_sight");
+
+    /** A block refused from {@code from}: tried once more from elsewhere, while it is still {@code block}. */
+    private record Refusal(String block, Set<Cell> from) {}
+
     private final GatherJob job;
     private final ToolPolicy tools;
     private final GatherStep.Gather step;
@@ -54,6 +64,12 @@ final class MineBlocks extends WorkTask {
     private CollectDrops drops;
     private Predicate<Drop> worth;
     private FellTree felling;
+    /** Refused blocks to try again from another stance, oldest first. */
+    private final Map<Cell, Refusal> refused = new LinkedHashMap<>();
+    /** What a walk under way goes to break again, or null for a walk to new blocks. */
+    private Cell retrying;
+    /** The block in the way of {@link #target} being broken now, or null. */
+    private Cell clearing;
 
     MineBlocks(GatherOps ops, GatherJob job, GatherStep.Gather step, WalkRules rules) {
         super(ops);
@@ -98,6 +114,7 @@ final class MineBlocks extends WorkTask {
         ops.cancel();
         letGo(c -> false);
         phase = Phase.CHOOSE;
+        retrying = null;
         aim = null;
     }
 
@@ -113,17 +130,24 @@ final class MineBlocks extends WorkTask {
         Phase ended = phase;
         phase = Phase.CHOOSE;
         if (ended == Phase.WALK) {
+            Cell again = retrying;
+            retrying = null;
             if (result.ok()) {
                 keepServed();
+                // Another side was asked for and none that breaks it was found: no more of it.
+                if (again != null && !walked.contains(again)) giveUp(again);
                 return false;
             }
             letGo(c -> false);
             // Any other end is the walk's own trouble and says nothing about the blocks: ask again later.
             if (!NO_WAY.contains(result.reason())) failUnlessHindered(result.reason());
+            else if (again != null) giveUp(again);
             else targets.rejectChosen();
             return !NO_WAY.contains(result.reason());
         }
+        if (clearing != null) return cleared(result);
         if (result.ok()) {
+            refused.remove(target);
             broken++;
             ops.mined++;
             unseen++;
@@ -136,9 +160,64 @@ final class MineBlocks extends WorkTask {
             toolGone();
             return true;
         }
-        targets.reject(target);
         ops.board.release(ClaimKey.cell(target));
+        return refusedHere(tick, result);
+    }
+
+    /**
+     * A refused break. Something in the way that may be broken is broken first, as a player would; a block out of
+     * reach or behind a mob is tried once more from another side. Any other refusal, or a second, gives it up.
+     */
+    private boolean refusedHere(long tick, GatherOps.Result result) {
+        Cell here = ops.body.pose().cell();
+        if (!STANCE_REFUSALS.contains(result.reason()) || refused.containsKey(target)) {
+            giveUp(target);
+            return false;
+        }
+        refused.put(target, new Refusal(targets.block(target), new HashSet<>(Set.of(here))));
+        var blocker = result.action().blocker().filter(b -> clearable(b, tick));
+        if (blocker.isEmpty()) return false;
+        clear(tick, blocker.get());
+        return true;
+    }
+
+    /** What a player would take away to get at the block: neither air, nor kept, nor unbreakable, nor anyone's. */
+    private boolean clearable(Cell cell, long tick) {
+        String state = job.context.world().state(cell);
+        if (state == null || job.kept(cell) || ops.board.busy(ClaimKey.cell(cell), tick)) return false;
+        String block = BlockState.name(state);
+        if (block.equals("minecraft:air") || job.pack.blocks().of(block).hardness() < 0) return false;
+        return tools.breaking(block, "hand", ops.body.inventory(), step.hold().barred()).able();
+    }
+
+    private void clear(long tick, Cell blocker) {
+        ops.board.take(ClaimKey.cell(target), tick);
+        ops.board.take(ClaimKey.cell(blocker), tick);
+        clearing = blocker;
+        String block = BlockState.name(job.context.world().state(blocker));
+        var choice = tools.breaking(block, "hand", ops.body.inventory(), step.hold().barred());
+        phase = Phase.BREAK;
+        ops.start(tick, "break_block", blocker, () -> ops.body.breakBlock(blocker, choice.tool()));
+    }
+
+    /** The way to the block is open, and it is broken from where the body stands; else it is given up. */
+    private boolean cleared(GatherOps.Result result) {
+        ops.board.release(ClaimKey.cell(clearing));
+        clearing = null;
+        if (result.reason().equals("missing_tool")) {
+            toolGone();
+            return true;
+        }
+        if (result.ok()) refused.get(target).from().clear();
+        else giveUp(target);
         return false;
+    }
+
+    /** Not again in this task. */
+    private void giveUp(Cell cell) {
+        refused.remove(cell);
+        targets.reject(cell);
+        ops.board.release(ClaimKey.cell(cell));
     }
 
     private boolean collected(long tick) {
@@ -189,6 +268,7 @@ final class MineBlocks extends WorkTask {
             return;
         }
         if (collecting(tick, true)) return;
+        if (retry(tick)) return;
         switch (targets.next(tick, targetCount - held())) {
             case FOUND -> walk(tick);
             // Whoever else chooses in this tick sees the seat, so each walk claims blocks of its own side only.
@@ -216,10 +296,38 @@ final class MineBlocks extends WorkTask {
      */
     private Optional<Cell> inReach(long tick) {
         Pose pose = ops.body.pose();
-        var near = targets.around(pose.cell(), STAND_REACH, tick);
+        var near = targets.around(pose.cell(), STAND_REACH, tick).stream()
+            .filter(c -> !refused.containsKey(c) || !refused.get(c).from().contains(pose.cell())).toList();
         if (!pose.onGround() || near.isEmpty()) return Optional.empty();
         return new Spots(job.reach()).served(pose, Goal.reachToBreakAny(Set.copyOf(near))).stream()
             .min(Comparator.comparingLong(pose.cell()::distanceSquared).thenComparing(c -> c));
+    }
+
+    /**
+     * Walks to another side of the oldest block refused where the body stood; true when that is under way or the
+     * tick is used up. One that is gone, or that another has taken, is left.
+     */
+    private boolean retry(long tick) {
+        while (!refused.isEmpty()) {
+            var first = refused.entrySet().iterator().next();
+            Cell cell = first.getKey();
+            String now = job.context.world().state(cell);
+            if (now == null || !BlockState.name(now).equals(first.getValue().block()) || ops.board.busy(ClaimKey.cell(cell), tick)) {
+                refused.remove(cell);
+                continue;
+            }
+            if (!job.walks.take(tick)) {
+                ops.waiting(tick, "planning_turn");
+                return true;
+            }
+            goingTo(cell, tick);
+            claim(List.of(cell), tick);
+            retrying = cell;
+            phase = Phase.WALK;
+            ops.walk(tick, Goal.reachToBreak(cell, Set.copyOf(first.getValue().from())), cell, rules);
+            return true;
+        }
+        return false;
     }
 
     private void walk(long tick) {

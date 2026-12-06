@@ -4,11 +4,13 @@ import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.ActionHandle;
 import com.vulpine.mcb.core.body.FightReport;
 import com.vulpine.mcb.core.body.FurnaceState;
+import com.vulpine.mcb.core.world.Cell;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /** How an op's reply event settles a job body's action. */
 public final class OpOutcomeTest {
@@ -52,6 +54,14 @@ public final class OpOutcomeTest {
         check(plain.reason().equals("unreachable") && plain.detail().isEmpty(), "plain reason");
         check(settle("break_failed", Map.of()).reason().equals("failed"), "no reason reads failed");
         check(settle("break_failed", Map.of("reason", ":odd")).reason().equals("failed"), "empty code reads failed");
+
+        var occluded = settle("break_failed", Map.of("reason", "no_line_of_sight", "blocker", List.of(4, 65, -2),
+                "blocker_state", "minecraft:oak_leaves"));
+        check(occluded.reason().equals("no_line_of_sight") && occluded.blocker().equals(Optional.of(new Cell(4, 65, -2))),
+                "the block the ray met first is named: " + occluded.blocker());
+        check(settle("break_failed", Map.of("reason", "no_line_of_sight")).blocker().isEmpty(), "none named: no blocker");
+        check(settle("break_failed", Map.of("reason", "no_line_of_sight", "blocker", List.of(1, 2))).blocker().isEmpty(),
+                "a malformed blocker is none");
 
         var wrong = new LinkedHashMap<String, Object>();
         wrong.put("reason", "placed_wrong");
