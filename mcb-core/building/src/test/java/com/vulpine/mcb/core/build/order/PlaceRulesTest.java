@@ -175,6 +175,71 @@ class PlaceRulesTest {
         assertEquals(PlaceStatus.READY, at(p, new Cell(2, 1, 0)).status());
     }
 
+    /** The wall above a window gap is built from its own support; the gap does not hold it up. */
+    @Test
+    void aWindowGapDoesNotHoldUpTheWallAbove() {
+        world.set(new Cell(1, 2, 0), STONE);
+        cells.put(new Cell(0, 1, 0), PANE);
+        cells.put(new Cell(0, 2, 0), PLANKS);
+        Plan p = plan();
+        PlaceCell wall = at(p, new Cell(0, 2, 0));
+        assertEquals(PlaceStatus.READY, wall.status());
+        assertFalse(wall.pendingBelow());
+        assertEquals(PlaceStatus.DETAIL_HELD, at(p, new Cell(0, 1, 0)).status());
+        assertEquals(2, p.lowest());
+    }
+
+    @Test
+    void aDetailALayerUpHoldsThePaneBelowIt() {
+        world.set(new Cell(1, 1, 0), STONE);
+        cells.put(new Cell(0, 1, 0), PANE);
+        cells.put(new Cell(1, 2, 0), LANTERN);
+        Plan p = plan();
+        assertEquals(PlaceStatus.READY, at(p, new Cell(1, 2, 0)).status());
+        PlaceCell pane = at(p, new Cell(0, 1, 0));
+        assertEquals(PlaceStatus.GLAZING_HELD, pane.status());
+        assertTrue(pane.glazingHeld());
+        assertEquals(2, p.lowest());
+        // a detail far above the pane does not hold it
+        cells.remove(new Cell(1, 2, 0));
+        world.set(new Cell(1, 3, 0), STONE);
+        cells.put(new Cell(1, 4, 0), LANTERN);
+        assertEquals(PlaceStatus.READY, at(plan(), new Cell(0, 1, 0)).status());
+    }
+
+    @Test
+    void heldPanesAndBarsCauseNoFetchTrip() {
+        for (String glazing : List.of(PANE, "minecraft:iron_bars[east=false,north=false,south=false,waterlogged=false,west=false]")) {
+            cells.clear();
+            stock.remove("minecraft:glass_pane");
+            stock.remove("minecraft:iron_bars");
+            cells.put(new Cell(0, 1, 0), glazing);
+            cells.put(new Cell(2, 1, 0), LANTERN);
+            Plan p = plan();
+            PlaceCell g = at(p, new Cell(0, 1, 0));
+            assertEquals(PlaceStatus.GLAZING_HELD, g.status(), glazing);
+            assertTrue(g.shortOfStock());
+            assertTrue(BuildOrder.pool(p).needs().isEmpty(), "the lantern can still be placed: " + glazing);
+        }
+    }
+
+    @Test
+    void anUnplaceableDetailReleasesTheGlassItHeld() {
+        cells.put(new Cell(0, 1, 0), PANE);
+        cells.put(new Cell(2, 3, 0), LANTERN); // floating: gated
+        Plan floating = plan();
+        assertEquals(GateReason.FLOATING, at(floating, new Cell(2, 3, 0)).gate());
+        assertEquals(PlaceStatus.READY, at(floating, new Cell(0, 1, 0)).status());
+        assertFalse(at(floating, new Cell(0, 1, 0)).glazingHeld());
+
+        cells.put(new Cell(2, 1, 0), LANTERN); // placeable: holds the pane again...
+        assertEquals(PlaceStatus.GLAZING_HELD, at(plan(), new Cell(0, 1, 0)).status());
+        stock.remove("minecraft:lantern"); // ...until the lantern cannot be had
+        Plan none = plan();
+        assertEquals(PlaceStatus.READY, at(none, new Cell(0, 1, 0)).status());
+        assertFalse(at(none, new Cell(0, 1, 0)).glazingHeld());
+    }
+
     @Test
     void aFloatingCellIsGatedAndTheFallbackScaffoldsUnderIt() {
         cells.put(new Cell(0, 3, 0), PLANKS);
