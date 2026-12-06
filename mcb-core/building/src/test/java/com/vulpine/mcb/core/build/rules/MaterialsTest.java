@@ -8,7 +8,6 @@ import com.vulpine.mcb.core.world.Cell;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 /** Branches of the material rules the goldens do not reach. */
@@ -121,7 +120,6 @@ class MaterialsTest {
         assertNull(Materials.itemForState("minecraft:cave_air", NONE));
     }
 
-    @Disabled("bug: Materials.itemForState gives a bucket for flowing water (level>0) though stateMaterials says it costs nothing")
     @Test
     void flowingWaterHasNoPlacingItem() {
         assertNull(Materials.itemForState("minecraft:water[level=3]", NONE));

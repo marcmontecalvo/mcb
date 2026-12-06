@@ -108,9 +108,8 @@ public final class Materials {
 
     /** (item, count) to place this state; null for air, upper halves, and blocks with no item. */
     public static ItemCount itemForState(String state, BlockFacts facts) {
-        String ident = States.parse(state).name();
-        if (States.FLUIDS.contains(ident)) return new ItemCount(ident + "_bucket", 1);
-        if (ident.equals("minecraft:piston_head")) return null;
+        // A fluid is a bucket only at its source: flowing water or lava comes from the source, not from an item.
+        if (States.parse(state).name().equals("minecraft:piston_head")) return null;
         Map<String, Integer> items = stateMaterials(state, facts).items();
         if (items.isEmpty()) return null;
         // A potted plant places the pot first; the plant is used on it afterwards.
@@ -123,10 +122,6 @@ public final class Materials {
         ItemCount one = itemForState(state, facts);
         LinkedHashMap<String, Integer> out = new LinkedHashMap<>();
         if (one == null) return out;
-        if (States.FLUIDS.contains(States.parse(state).name())) {
-            out.put(one.item(), one.count());
-            return out;
-        }
         return stateMaterials(state, facts).items();
     }
 
