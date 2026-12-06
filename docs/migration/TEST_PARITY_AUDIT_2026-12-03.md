@@ -485,7 +485,7 @@ report.
   - no costly set for placed build blocks;
   - protected leaf cells are never breakable (`Crew.java:239-259`; the translation was planned at
     `py_nav_delete_plan.md:180` but not done) [06].
-- `WalkRules.keepShut` is never set by any caller, so finalization walks don't keep the doors shut [06].
+- ~~`WalkRules.keepShut` is never set by any caller, so finalization walks don't keep the doors shut [06].~~ **Closed (#33, Dec 6):** not a gap. A finished house's doors are walked through and shut behind the body, as a player does (`BuildingMoves.closeBehind`, rule in `HandOpened.behind`, tested in `HandOpenedTest`); keepShut stays for doors that must never open, and finalization does not set it, which would shut a bot inside the house.
 - ~~A remembered drop last seen falling is not forgotten [06]~~ (closed Dec 4: already correct; pinned by
   `gather/DropWatchTest#aRememberedDropLastSeenFallingIsForgottenNotWaitedOn` and `#aDropThatLandsEndsTheWait`).
 - Failed edges and the stuck clock start fresh per walk by construction (`nav/Walk.java:39-40`), but only the rules are

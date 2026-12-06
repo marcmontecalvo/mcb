@@ -33,7 +33,6 @@ final class BuildingMoves {
             "minecraft:twisting_vines_plant", "minecraft:weeping_vines", "minecraft:weeping_vines_plant",
             "minecraft:cave_vines", "minecraft:cave_vines_plant");
     private static final double OPEN_REACH = 1.5; // opened once the body is this close
-    private static final double PASSED_BY = 2.5;   // an opened door never walked through closes this far off
     /** Doors each body opened, and whether it has been in the doorway since. */
     private static final Map<UUID, Map<BlockPos, Boolean>> OPENED = new HashMap<>();
 
@@ -97,16 +96,19 @@ final class BuildingMoves {
             var door = it.next();
             BlockPos pos = door.getKey();
             BlockState state = level.getBlockState(pos);
-            if (!state.hasProperty(BlockStateProperties.OPEN) || !state.getValue(BlockStateProperties.OPEN)) {
-                it.remove(); // broken, or closed already
-                continue;
-            }
+            boolean open = state.hasProperty(BlockStateProperties.OPEN) && state.getValue(BlockStateProperties.OPEN);
             // Either half of a door may be the one recorded: the doorway spans the cell below and above.
             var doorway = new AABB(pos.getX(), pos.getY() - 1, pos.getZ(), pos.getX() + 1, pos.getY() + 2, pos.getZ() + 1);
-            if (box.intersects(doorway)) { door.setValue(true); continue; }
-            if (!door.getValue() && player.position().distanceTo(Vec3.atBottomCenterOf(pos)) <= PASSED_BY) continue;
-            state.useWithoutItem(level, player, new BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos, false));
-            it.remove();
+            switch (HandOpened.behind(open, box.intersects(doorway), door.getValue(),
+                    player.position().distanceTo(Vec3.atBottomCenterOf(pos)))) {
+                case FORGET -> it.remove();
+                case IN_DOORWAY -> door.setValue(true);
+                case WAIT -> { }
+                case CLOSE -> {
+                    state.useWithoutItem(level, player, new BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos, false));
+                    it.remove();
+                }
+            }
         }
         if (doors.isEmpty()) OPENED.remove(player.getUUID());
     }

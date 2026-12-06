@@ -56,4 +56,31 @@ public final class HandOpened {
     public static boolean wantsOpening(String block, boolean open, boolean keptShut) {
         return !open && !keptShut && opensByHand(block);
     }
+
+    /** How far off a door the body opened but never walked through is shut: it went another way. */
+    public static final double PASSED_BY = 2.5;
+
+    /** What becomes of a door the body opened, as a player shuts it behind them. */
+    public enum Behind {
+        /** It is shut or gone already: nothing to do, and no longer the body's. */
+        FORGET,
+        /** The body is in the doorway: it stays open, and the body has been through it. */
+        IN_DOORWAY,
+        /** Not yet walked through and the body is still by it: it stays open. */
+        WAIT,
+        /** The body is through and out, or went by without using it: shut it. */
+        CLOSE
+    }
+
+    /**
+     * @param open the door is open now
+     * @param inDoorway the body overlaps the doorway (both halves of a door)
+     * @param walkedThrough the body has been in the doorway since it opened the door
+     * @param distance from the body to the door's bottom centre
+     */
+    public static Behind behind(boolean open, boolean inDoorway, boolean walkedThrough, double distance) {
+        if (!open) return Behind.FORGET;
+        if (inDoorway) return Behind.IN_DOORWAY;
+        return !walkedThrough && distance <= PASSED_BY ? Behind.WAIT : Behind.CLOSE;
+    }
 }

@@ -1056,3 +1056,11 @@ Built from the owner's Dec 2 rule (one work pool, bots share veins and trees, bu
   in hand for a chest rather than one stray plank and a tree. An option crafted or converted from another option of the
   same slot is never that choice: it draws on the very stock that ran short (g2 crafted oak wood out of its planks'
   logs and stranded the iron pickaxe).
+
+## Doors on finalization walks (December 6, #33)
+
+- **A walk through a finished house opens its door and shuts it behind, as a player does.** It does not keep the door
+  shut. `WalkRules.keepShut` is for doors that must never open (another crew's, a pen); a finalization walk that set it
+  would plan around its own front door or shut the bot inside. The body closes each door it opened once it is through
+  and out, or once it goes by without using it (`HandOpened.behind`, PASSED_BY 2.5 blocks). A template door the walk
+  leaves in the wrong state reads as a USE on the build board and is set right in DETAILS.

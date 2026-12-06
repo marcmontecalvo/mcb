@@ -65,4 +65,22 @@ class HandOpenedTest {
         assertFalse(new RouteGeometry(raw).standable(at), "a closed hatch over the feet is in the way");
         assertTrue(new RouteGeometry(hand).standable(at));
     }
+
+    @Test
+    void aDoorTheBodyOpenedIsClosedBehindItOnceItIsThroughAndOut() {
+        // a player shuts the door behind them: in the doorway it stays open, out of it it is shut
+        assertEquals(HandOpened.Behind.IN_DOORWAY, HandOpened.behind(true, true, false, 0.5));
+        assertEquals(HandOpened.Behind.CLOSE, HandOpened.behind(true, false, true, 1.0));
+    }
+
+    @Test
+    void aDoorOpenedButNotYetWalkedThroughWaitsWhileTheBodyIsNearAndClosesOnceItHasGoneBy() {
+        assertEquals(HandOpened.Behind.WAIT, HandOpened.behind(true, false, false, HandOpened.PASSED_BY));
+        assertEquals(HandOpened.Behind.CLOSE, HandOpened.behind(true, false, false, HandOpened.PASSED_BY + 0.1));
+    }
+
+    @Test
+    void aDoorAlreadyShutOrBrokenIsForgotten() {
+        assertEquals(HandOpened.Behind.FORGET, HandOpened.behind(false, true, true, 0.0));
+    }
 }
