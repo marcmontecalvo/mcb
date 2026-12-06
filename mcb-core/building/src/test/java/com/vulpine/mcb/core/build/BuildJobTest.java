@@ -449,6 +449,50 @@ class BuildJobTest {
         assertTrue(left.contains(stray.text()) && left.contains("reason="), left);
     }
 
+    /** The body's first walk digs a hole in the yard on its way, as a walk through the ground does. */
+    ScriptedBody digger(Cell hole, Object... items) {
+        ScriptedBody a = body("a", new Cell(8, 65, 8), items);
+        boolean[] dug = {false};
+        a.onCall(call -> {
+            if (!call.op().equals("goTo") || dug[0]) return;
+            dug[0] = true;
+            call.handle().broke(hole, world.state(hole));
+            world.set(hole, BlockState.AIR);
+        });
+        return a;
+    }
+
+    /** Ground a job's own walk dug out round the house is filled before the house is called done. */
+    @Test
+    void aHoleTheJobsWalkDugIsFilledBeforeTheJobEnds() {
+        Cell hole = new Cell(6, 64, 6);
+        ScriptedBody a = digger(hole, PLANKS, 2, COBBLE, 2);
+        BuildJob job = start(row(2), a);
+        run(job, 400, a);
+        assertEquals(JobStatus.DONE, job.status(), String.valueOf(job.snapshot()));
+        assertEquals(COBBLE, world.state(hole), "stone comes back as the cobblestone it dropped");
+        assertEquals(1, placesAt(a, hole));
+        assertEquals(List.of(), job.snapshot().get("unrestored"));
+    }
+
+    /** With nothing to fill it the house is still done, and the hole is named. */
+    @Test
+    void aHoleNothingHeldCanFillIsNamedAndTheJobIsDone() {
+        Cell hole = new Cell(6, 64, 6);
+        ScriptedBody a = digger(hole, PLANKS, 2);
+        long cursor = hub.cursor();
+        BuildJob job = start(row(2), a);
+        run(job, 3000, a);
+        assertEquals(JobStatus.DONE, job.status(), String.valueOf(job.snapshot()));
+        assertEquals("done", job.snapshot().get("stop"));
+        assertEquals(BlockState.AIR, world.state(hole));
+        List<JobEvent> named = hub.events(cursor).stream().filter(e -> e.type().equals("job_unrestored")).toList();
+        assertEquals(1, named.size());
+        String cells = String.valueOf(named.getFirst().data().get("cells"));
+        assertTrue(cells.contains(hole.text()) && cells.contains("not held: minecraft:stone"), cells);
+        assertEquals(named.getFirst().data().get("cells"), job.snapshot().get("unrestored"));
+    }
+
     @Test
     void whatItBuildsProtectsAndScaffoldsIsTheJobsOwn() {
         Cell kept = new Cell(9, 65, 9), prop = new Cell(1, 66, 5);

@@ -1117,3 +1117,14 @@ Built from the owner's Dec 2 rule (one work pool, bots share veins and trees, bu
   a wall beside the cell the block is placed against the wall, as a player would, whatever is under it.
 - **No retreat was added.** The audit listed the lean retreat as missing; both motors already step back toward the
   source centre before aiming a layer at or above the feet. A sim test now pins it.
+
+## Walk-dug ground is restored by the build job, from the walk's own record (December 6, #36)
+
+- **Decision.** The navigator reports what each walk broke (`Action.broken()`, first state seen per cell). The build
+  job wraps each joined body so every walk it starts is watched, and fills the holes as cleanup PLACE tasks. No
+  world diffing and no second record of breaks: the walk that broke the cell is the one source.
+- **Scope.** Only ground in the job's box at or below the house's ground line; never the house, a passage cut
+  above the ground (the crew still walks it), or cut trees and plants.
+  Fill order: the block itself, its certain drop, then (natural ground only) the soil/stone filler. A hole nothing
+  held can fill does not fail the job: it is named in `job_unrestored` and the job ends `done`, the same way a
+  scaffold nobody can reach is left and named.

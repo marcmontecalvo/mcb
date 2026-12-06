@@ -81,6 +81,7 @@ public final class BuildJob implements Job {
 
     /** The temporary blocks a DONE job left standing because nothing could get to them, each with the reason. */
     private final List<Map<String, Object>> leftover = new ArrayList<>();
+    private final List<Map<String, Object>> unrestored = new ArrayList<>();
     private long idleTicks;
     /** What the last {@code job_shortfall} about scaffolding and temporary blocks said. */
     private Map<String, Integer> lacking = Map.of();
@@ -248,8 +249,10 @@ public final class BuildJob implements Job {
         if (status.terminal() || workers.containsKey(body.id())) return;
         WorkerStats s = stats.computeIfAbsent(body.id(), k -> new WorkerStats());
         s.state = "idle";
-        workers.put(body.id(), new Worker(crew, body, s));
-        crew.add(body);
+        // every walk the job sends the body on is watched: the ground it digs out is put back in cleanup
+        Body traced = new TracedBody(body, crew.restores::watch);
+        workers.put(body.id(), new Worker(crew, traced, s));
+        crew.add(traced);
         ctx.ledger().track(body);
     }
 
@@ -476,7 +479,8 @@ public final class BuildJob implements Job {
         Phase now = towersUp ? Phase.CLEANUP
             : structureLeft || held ? Phase.STRUCTURE
             : unfinished ? Phase.DETAILS
-            : !crew.board.scaffolds().isEmpty() || storeLeftovers(tick) || anyShutIn() ? Phase.CLEANUP : Phase.DONE;
+            : !crew.board.scaffolds().isEmpty() || crew.restores.open() || storeLeftovers(tick) || anyShutIn()
+                ? Phase.CLEANUP : Phase.DONE;
         enter(now);
         if (!open && !milestones.containsKey("structure_done")) {
             milestones.put("structure_done", tick);
@@ -494,10 +498,13 @@ public final class BuildJob implements Job {
                 end(JobStatus.FAILED, SHUT_IN);
                 return;
             }
-            // The house is done and only temporary blocks nobody can get to are left (no stand, no tower, nothing to
-            // break them from): they stay, named, and the job is done rather than failed.
-            if (now == Phase.CLEANUP && !unfinished && !anyShutIn() && !crew.board.scaffolds().isEmpty()) {
-                leaveLeftovers(tick);
+            // The house is done and only temporary blocks nobody can get to, or holes nothing held can fill, are left
+            // (no stand, no tower, nothing to break them from or put in them): they stay, named, and the job is done
+            // rather than failed.
+            if (now == Phase.CLEANUP && !unfinished && !anyShutIn()
+                && (!crew.board.scaffolds().isEmpty() || crew.restores.open())) {
+                if (!crew.board.scaffolds().isEmpty()) leaveLeftovers(tick);
+                if (crew.restores.open()) leaveUnrestored(tick);
                 end(JobStatus.DONE, "done");
                 return;
             }
@@ -540,6 +547,21 @@ public final class BuildJob implements Job {
             leftover.add(Map.of("cell", c.text(), "reason", reason));
         }
         ctx.hub().emit(id, "job_leftover", Map.of("cells", List.copyOf(leftover), "count", crew.board.scaffolds().size()));
+    }
+
+    /** Names every hole of the job's walks left open, and why, for the snapshot and the host. */
+    private void leaveUnrestored(long tick) {
+        Map<String, String> why = new LinkedHashMap<>();
+        for (Map<String, Object> d : crew.deferrals.snapshot(tick)) why.put((String) d.get("cell"), (String) d.get("reason"));
+        Map<Cell, String> notHeld = crew.restores.due(crew.stock(), crew.board.template()).unrestored();
+        int count = 0;
+        for (Cell c : crew.restores.openHoles()) {
+            count++;
+            if (unrestored.size() >= LEFTOVER_SAMPLE) continue;
+            String reason = notHeld.getOrDefault(c, why.getOrDefault(c.text(), "no_way_to_it"));
+            unrestored.add(Map.of("cell", c.text(), "reason", reason));
+        }
+        ctx.hub().emit(id, "job_unrestored", Map.of("cells", List.copyOf(unrestored), "count", count));
     }
 
     /** Some body of the crew is shut in a pocket ({@link Worker#shutIn}). */
@@ -608,6 +630,7 @@ public final class BuildJob implements Job {
     Map<String, Long> milestones() { return milestones; }
 
     List<Map<String, Object>> leftover() { return leftover; }
+    List<Map<String, Object>> unrestored() { return unrestored; }
 
     Map<String, WorkerStats> stats() { return stats; }
 

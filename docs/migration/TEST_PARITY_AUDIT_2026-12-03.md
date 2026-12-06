@@ -506,7 +506,7 @@ report.
   unknown neighbour as no support, a door placed closed. The half-slab completion cost still counts a whole block (noted on #43).
 - **Closed (#43, Dec 6).** Material special cases and flags [09] (`MaterialsTest` covers a subset).
 - Python build behaviors with no Java counterpart [10] (D12):
-  - restoring ground the walks broke;
+  - **Closed (#36, Dec 6).** restoring ground the walks broke;
   - reclaiming idle towers;
   - waiting for a collapse and picking up dropped scaffolding;
   - spare-foothold stock;

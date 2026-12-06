@@ -60,6 +60,7 @@ final class Snapshot {
         m.put("scaffolds", scaffolds);
         m.put("scaffolds_count", board.scaffolds().size());
         m.put("leftover", List.copyOf(job.leftover()));
+        m.put("unrestored", List.copyOf(job.unrestored()));
         var deferred = crew.deferrals.snapshot(job.now());
         m.put("deferred", deferred.stream().limit(CELL_SAMPLE).toList());
         m.put("deferred_count", deferred.size());

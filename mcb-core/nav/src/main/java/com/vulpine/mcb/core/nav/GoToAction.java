@@ -3,6 +3,7 @@ package com.vulpine.mcb.core.nav;
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.world.Cell;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
@@ -69,6 +70,8 @@ public final class GoToAction implements Action {
     @Override public boolean boxedIn() { return outcome != null && outcome.boxedIn(); }
 
     @Override public Set<Cell> othersCells() { return outcome == null ? Set.of() : outcome.othersCells(); }
+
+    @Override public Map<Cell, String> broken() { return outcome == null ? Map.of() : outcome.broken(); }
 
     /** Null while RUNNING. */
     public NavOutcome outcome() { return outcome; }

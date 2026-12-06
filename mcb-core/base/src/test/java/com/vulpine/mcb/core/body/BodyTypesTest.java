@@ -188,6 +188,19 @@ class BodyTypesTest {
     }
 
     @Test
+    void aWalkReportsTheCellsItBrokeWithWhatTheyWere() {
+        ActionHandle walk = new ActionHandle();
+        assertEquals(Map.of(), walk.broken());
+        walk.broke(new Cell(1, 63, 0), "minecraft:stone");
+        walk.broke(new Cell(0, 64, 0), "minecraft:dirt");
+        walk.broke(new Cell(1, 63, 0), "minecraft:air"); // the first state seen is the one it had
+        walk.done("arrived");
+        assertEquals(Map.of(new Cell(1, 63, 0), "minecraft:stone", new Cell(0, 64, 0), "minecraft:dirt"), walk.broken());
+        assertThrows(UnsupportedOperationException.class, () -> walk.broken().clear());
+        assertEquals(Map.of(), ActionHandle.failed("busy", "").broken());
+    }
+
+    @Test
     void aFailureFromABodyWithNowhereToGoSaysSoAndOtherActionsDoNot() {
         ActionHandle shut = new ActionHandle();
         shut.failBoxedIn("unreachable", "nothing to stand on");

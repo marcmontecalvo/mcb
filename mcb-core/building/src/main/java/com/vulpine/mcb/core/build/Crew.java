@@ -15,6 +15,7 @@ import com.vulpine.mcb.core.build.rules.Zone;
 import com.vulpine.mcb.core.build.rules.Zones;
 import com.vulpine.mcb.core.trees.Tree;
 import com.vulpine.mcb.core.build.site.Column;
+import com.vulpine.mcb.core.build.site.Site;
 import com.vulpine.mcb.core.crew.CrewStock;
 import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.job.ClaimTable;
@@ -75,6 +76,8 @@ final class Crew {
     private final Predicate<Cell> others;
     private final Map<Phase, TaskSource> sources;
     final Felling felling = new Felling(this);
+    /** The ground the job's own walks dug out round the house: filled in cleanup. */
+    final Restores restores;
     private final SiteTasks site;
     private SiteTasks.Result siteResult;
     private String siteTool;
@@ -88,6 +91,7 @@ final class Crew {
     private long workTrees = -1;
     private long workOpenings = -1;
     private long workBreakOuts = -1;
+    private long workRestores = -1;
     /** Nothing is left to do (of the structure; at all) in the work as it is. */
     private List<Boolean> quiet = List.of(false, false);
     private Set<Cell> reserved;
@@ -124,6 +128,7 @@ final class Crew {
         this.others = cell -> ctx.hub().ownedByOther(jobId, ctx.dimension(), cell);
         // the site is not a TaskSource: its tasks depend on the job's stock and deferrals, which a source is not given
         this.site = new SiteTasks(board.template(), options.margin(), reserved());
+        this.restores = new Restores(board, Site.of(board.template(), options.margin()));
     }
 
     /** The site audit as of the last {@link #work}; only meaningful while the phase is SITE. */
@@ -302,13 +307,15 @@ final class Crew {
         openings.askedAt(rest);
         openings.review(tick);
         breakOuts.review(tick);
+        restores.review();
         Set<Cell> deferred = deferrals.active(tick);
         deferred.addAll(openings.held());
         deferred.addAll(breakOuts.held());
         long generation = deferrals.generation();
         if (work != null && workVersion == board.version() && workGeneration == deferrals.generation()
             && workPhase == phase && workStock.equals(stock) && workPlans == scaffolding.version()
-            && workTrees == felling.version() && workOpenings == openings.version() && workBreakOuts == breakOuts.version()) {
+            && workTrees == felling.version() && workOpenings == openings.version() && workBreakOuts == breakOuts.version()
+            && workRestores == restores.version()) {
             return work;
         }
         // first: it drops the plans that are done, and the pool rests on what is left of them
@@ -336,6 +343,12 @@ final class Crew {
         quiet = List.of(Openings.quiet(pool, board, true), Openings.quiet(pool, board, false));
         planned = new ArrayList<>(planned);
         planned.addAll(openings.tasks(tick));
+        Map<String, Integer> restoreNeed = Map.of();
+        if (phase == Phase.CLEANUP) {
+            Restores.Due due = restores.due(stock, board.template());
+            for (BuildTask t : due.tasks()) if (!deferred.contains(t.cell())) planned.add(t);
+            restoreNeed = due.need();
+        }
         if (!planned.isEmpty()) {
             List<BuildTask> all = new ArrayList<>(pool.tasks());
             all.addAll(planned);
@@ -358,7 +371,14 @@ final class Crew {
         workTrees = felling.version();
         workOpenings = openings.version();
         workBreakOuts = breakOuts.version();
-        ledger().setNeed(siting ? siteResult.need() : plan.remaining());
+        workRestores = restores.version();
+        Map<String, Integer> need = siting ? siteResult.need() : plan.remaining();
+        if (!restoreNeed.isEmpty()) {
+            Map<String, Integer> all = new LinkedHashMap<>(need);
+            restoreNeed.forEach((item, n) -> all.merge(item, n, Integer::sum));
+            need = all;
+        }
+        ledger().setNeed(need);
         return work;
     }
 

@@ -18,6 +18,7 @@ public final class ActionHandle implements Action {
     private Optional<FurnaceState> furnace = Optional.empty();
     private Optional<FightReport> fight = Optional.empty();
     private Optional<Cell> blocker = Optional.empty();
+    private final Map<Cell, String> broken = new TreeMap<>();
 
     /** An action refused before it started (busy, bad request). */
     public static ActionHandle failed(String reason, String detail) {
@@ -75,6 +76,11 @@ public final class ActionHandle implements Action {
         this.moved = Collections.unmodifiableMap(new TreeMap<>(moved));
     }
 
+    /** The walk broke this cell, which was {@code was}; the first state given for a cell is kept. */
+    public void broke(Cell cell, String was) {
+        broken.putIfAbsent(cell, was);
+    }
+
     private void settle(Status to, String reason, String detail) {
         if (status != Status.RUNNING) throw new IllegalStateException("action already " + status);
         this.status = to;
@@ -91,4 +97,5 @@ public final class ActionHandle implements Action {
     @Override public Optional<FurnaceState> furnace() { return furnace; }
     @Override public Optional<FightReport> fight() { return fight; }
     @Override public Optional<Cell> blocker() { return blocker; }
+    @Override public Map<Cell, String> broken() { return Collections.unmodifiableMap(broken); }
 }

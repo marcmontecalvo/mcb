@@ -210,3 +210,19 @@ P1-10 did not reproduce offline, so it needs live logs.
 - Held-stock planning (#27, Dec 6): an equipped tool counts as held; a held tool's mining no longer orders a cycle that left planks without a source (`seeded_13`, corrected by hand); the starter shovel is crafted once its table is placed and its ingredients are made; an ingredient is chosen for the whole count it takes, so held logs make all the planks a chest needs instead of one held plank plus fresh logs. An option made out of another option of the same slot (oak wood from oak logs) is never the bulk choice. Tests: `gather/HeldStockPlanTest`, goldens `stone_pickaxe_starter*`, `seeded_13`, `seeded_16`.
 - Building flowing fluids (#43, Dec 6): flowing water or lava in a schematic has no placing item and costs nothing. Tests: `build/rules/MaterialsTest`, golden `states.json`.
 - Gather at depth (#25, Dec 6): a body down a mine with no ore in view explores the search ring points at its own depth, not from the surface round home. Test: `gather/GatherScenariosTest#aBodyUndergroundLooksForIronAtItsOwnDepth`.
+
+## Ground a job's walks dug out round the house is filled in cleanup (December 6, #36)
+
+- **What a player does.** A player who tunnels or steps down through the yard to get about fills those holes before
+  calling the house done. Every walk a build job sends a body on now reports the cells it broke and what they were
+  (`Action.broken()`), and the job watches each walk (`TracedBody`) and collects the holes once the walk settles
+  (`Restores`).
+- **What goes back.** Only ground: whole blocks that stand on their own, inside the job's box, outside the house, at
+  or below the house's ground line. A way a walk cut through a wall or hillside above that line (to a supply chest,
+  say) is a passage and stays open, as a player leaves the doorway they cut. Leaves, logs and plants a walk cut
+  through stay cut. A hole is filled with the block it was, else with what that block drops (stone comes back as
+  cobblestone), else, for natural ground, with fill the crew holds: soil above the ground line, stone below. A built
+  block (stone bricks) is never replaced by filler. Holes are ranked bottom first.
+- **What cannot go back is named.** With nothing held that fits, the house is still done: the job ends `done`, emits
+  `job_unrestored` with each hole and its reason (`not held: minecraft:stone`), and the snapshot carries
+  `unrestored`.

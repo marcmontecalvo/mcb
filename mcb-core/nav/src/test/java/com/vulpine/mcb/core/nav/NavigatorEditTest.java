@@ -179,6 +179,7 @@ class NavigatorEditTest {
         assertEquals(Following.TAKEN, rig.named("native_step_failed").get(0).fields().get("reason"));
         assertEquals(0, (int) rig.named("plan_accepted").get(1).fields().get("excluded"), "the edge is not at fault");
         assertEquals(Map.of(WALL_HIGH, STONE), walk.outcome().broken());
+        assertEquals(walk.outcome().broken(), walk.broken(), "the action says what the walk broke");
     }
 
     @Test
