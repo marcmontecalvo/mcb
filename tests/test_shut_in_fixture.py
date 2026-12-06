@@ -3,15 +3,20 @@
 The live check for the build's break-out (docs/DECISIONS.md "A shut-in build bot
 breaks out through its own block (December 2)") runs::
 
-    uv run --locked python scripts/run-build.py --supply --margin 0 --start 0 -60 0 \
-        --dx -1 --dz -1 --build tests/fixtures/schematics/shut-in.build.json
+    uv run --locked python scripts/run-build-java.py --supply --margin 0 \
+        --start 0 -60 0 --dx -1 --dz -1 \
+        --build tests/fixtures/schematics/shut-in.build.json
 
 on the flat lab world (its surface stands at feet y=-60; --dx/--dz -1 put the
-template's (1, y, 1) column under the body). The walls ring the body's one-cell
-column, the roof closes over it, and the one block outside the room's reach
-stays unbuilt: the job needs the body out, and the body is in. A doorless room
-without the roof is not enough - run 20261203T050943437790Z built two-high
-walls, stepped over them and never shut itself in.
+template's (1, y, 1) column under the body; the driver clears the site round the
+start first, as nothing restores the flat world). The walls ring the body's
+one-cell column, the roof closes over it, and the one block outside the room's
+reach stays unbuilt: the job needs the body out, and the body is in. A doorless
+room without the roof is not enough - run 20261203T050943437790Z built two-high
+walls, stepped over them and never shut itself in. The Java job does not shut
+itself in either: run 20261206T233545319514Z stood on its walls, stepped out and
+built the room from outside (26 placed, 0 broken), so the break-out itself is
+proved by the mod's BreakOut and Egress tests, not by this run.
 """
 
 from __future__ import annotations

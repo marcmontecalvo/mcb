@@ -104,8 +104,8 @@ No P1 gaps.
 | tests/test_run_build_java.py::test_whole_build_needs_a_terminal_empty_live_diff | current | whole build pass rule | STILL-PYTHON | build_lab.passed | lab judging of Java stop/counts | |
 | tests/test_run_build_java.py::test_a_stage_lab_passes_at_its_own_milestone | current | stage lab milestone pass | STILL-PYTHON | build_lab.passed | lab judging of Java milestones | |
 | tests/test_run_build_java.py::test_legacy_band_stages_can_be_restored_but_new_runs_stop_at_native_milestones | current | band stage restore only | PLUMBING | run-build-java stage_arg/until_arg | CLI mapping | |
-| tests/test_run_build_java.py::test_a_legacy_option_the_java_job_lacks_is_refused_before_the_arena | current | unsupported options refused | PLUMBING | run-build-java read_resume | CLI refusal; known feature gap: no --empty, non-zones --order, --coal ore in Java job | |
-| tests/test_run_build_java.py::test_the_supply_fixture_holds_the_bill_but_the_raw_inputs_of_lanterns | current | supply fixture contents | STILL-PYTHON | run-build-java supply_contents/supply_bins | lab fixture | |
+| tests/test_run_build_java.py::test_the_storey_order_is_refused_before_the_arena | current | storey order and band --until refused | PLUMBING | run-build-java read_resume | CLI refusal; storeys not ported (tied zones Nov 22); --empty and --coal ore accepted (Dec 6) | |
+| tests/test_build_supply.py (moved from test_run_build_supply.py) | current | supply stock from the mod's gather planner | STILL-PYTHON | mclab.build_supply, shared by both drivers | lab fixture | |
 
 ## Verification
 Checked by: second pass. Gaps checked: 3 (confirmed 2, changed 1, refuted 0; the changed one is a new P3 gap, see Changes). COVERED rows checked: 5 of 5 (wrong: 0; note StructureDoneTest:45 asserts stop until_structure plus the structure, the full-template DONE half is BuildJobTest:102, both cited). Cancel row confirmed: BuildJobTest:417 asserts CANCELLED, claims freed, stop "cancelled" at job level (workers' own stop reason not asserted).

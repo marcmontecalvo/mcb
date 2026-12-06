@@ -210,8 +210,9 @@ Not switched, and what holds it:
 
 - Build unit. `companion_jobs.build_job` (materials, starter pickaxe, refill and the storage helpers) and
   `scripts/run-build.py` (`GatherOptions` from `run.gather`, `GatherState`, `hydrate_containers`, `item_stack`). The
-  Java build job has not run on a server and `run-build-java.py` refuses `--empty`, storey order, `--coal ore` and a
-  band `--until` ([handoff_build.md](handoff_build.md)).
+  Java build job passes small-house live (run 20261206T232610025123Z); `run-build-java.py` takes `--empty` and
+  `--coal ore` and refuses only storey order and a band `--until` (storeys was not ported; DECISIONS.md)
+  ([handoff_build.md](handoff_build.md)).
 - Combat unit. `companion_session` keeps its container memory for the defence weapon pick-up (`STATION_REACH`,
   `flush_containers`, `GatherState`, `hydrate_containers`) and `companion_host` a `GatherState` per session.
 - `item_stack`: `companion_body.py` and `run-build-java.py` import it from `gather_tasks.py`.

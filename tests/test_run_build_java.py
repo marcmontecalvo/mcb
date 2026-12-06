@@ -152,8 +152,8 @@ def _kit_program(program, monkeypatch, planner=None):
 def test_an_empty_run_starts_with_nothing_but_the_builders_kit_chest(
     program, monkeypatch
 ):
-    """--empty (M5): empty hands, nothing cleared, the job gathers every material;
-    one chest beside the start holds the scaffolding and the shulker boxes."""
+    """--empty (M5): empty hands, the job gathers every material; one chest beside
+    the start holds the scaffolding and the shulker boxes."""
     import argparse
     import json
 
@@ -168,10 +168,97 @@ def test_an_empty_run_starts_with_nothing_but_the_builders_kit_chest(
 
     (fields,) = bridge.kits
     assert fields["inventory"] == [] and tools == []
-    assert "clear" not in fields
+    assert "clear" not in fields  # a natural world comes fresh from its snapshot
     (chest,) = fields["place"]
     assert chest["contents"] == program["BIN_TOOLS"]
     assert chests == [[START[0] - 2, START[1], START[2]]]
+
+
+SHUT_IN = ROOT / "tests/fixtures/schematics/shut-in.build.json"
+FLAT_START = [0, -60, 0]
+
+
+def _shut_in_template():
+    import json
+
+    from mclab import build_plan
+
+    schematic = json.loads(SHUT_IN.read_text(encoding="utf-8"))
+    return schematic, build_plan.Template.from_build(schematic, (-1, -60, -1), 0)
+
+
+def test_the_flat_world_clear_covers_the_site_and_the_chests(program):
+    """Nothing restores the flat lab world between runs (run 20261206T232908463432Z
+    started inside the last run's room, over its dug-out site), so a run there
+    clears a box round the start that holds the site and every chest cell."""
+    from mclab import site_prep
+
+    _, template = _shut_in_template()
+    dx, dy, dz = program["arena_clear"](template, 0, FLAT_START)
+
+    site = site_prep.site_area(template, 0)
+    for x in (site.x0, site.x1):
+        assert abs(x - FLAT_START[0]) <= dx
+    for z in (site.z0, site.z1):
+        assert abs(z - FLAT_START[2]) <= dz
+    for ox, _, oz in program["OFFSETS"]:
+        assert abs(ox) <= dx and abs(oz) <= dz
+    assert FLAT_START[1] + dy > site.top_y  # a body on the roof is cleared too
+    assert (dx, dz) == (9, 3)
+
+
+def test_a_site_past_the_lab_kits_reach_is_refused(program):
+    """The lab kit clears at most 24 out and 16 up: a bigger site belongs on a
+    natural seed, whose snapshot is fresh, and the run says so."""
+    _, template = _shut_in_template()
+    with pytest.raises(ValueError, match="--seed"):
+        program["arena_clear"](template, 0, [-30, -60, 0])
+
+
+@pytest.mark.parametrize("mode", ["empty", "supply", "bill"])
+def test_a_flat_world_run_clears_before_it_lays_the_chests(program, monkeypatch, mode):
+    import argparse
+
+    from mclab.companion_jobs import load_vanilla_pack
+
+    def planner(bridge, want, inventory):
+        return {"tasks": [], "missing": []}
+
+    bridge = _kit_program(program, monkeypatch, planner)
+    args = argparse.Namespace(
+        empty=mode == "empty",
+        supply=mode == "supply",
+        coal="item",
+        scaffolding=None,
+        start=FLAT_START,
+    )
+    schematic, _ = _shut_in_template()
+    kit_stock = program["kit_stock"]
+    kit_stock(bridge, args, schematic, load_vanilla_pack(), clear=[9, 4, 3])
+
+    (fields,) = bridge.kits
+    assert fields["clear"] == [9, 4, 3]  # the lab kit clears, then places
+    assert fields["place"]
+    # round the start, not the body: run 20261206T233445307787Z spawned over the
+    # last run's dug-out column, fell to bedrock and cleared from there
+    assert fields["at"] == FLAT_START and fields["home"] is True
+
+
+def test_a_natural_world_run_with_the_bill_is_not_flattened(program, monkeypatch):
+    import argparse
+    import json
+
+    from mclab.companion_jobs import load_vanilla_pack
+
+    bridge = _kit_program(program, monkeypatch)
+    args = argparse.Namespace(
+        empty=False, supply=False, coal="item", scaffolding=None, start=START
+    )
+    build = json.loads(HOUSE.read_text(encoding="utf-8"))
+    program["kit_stock"](bridge, args, build, load_vanilla_pack())
+
+    (fields,) = bridge.kits
+    assert "clear" not in fields
 
 
 def test_a_supply_run_stocks_what_the_mods_planner_still_wants(program, monkeypatch):

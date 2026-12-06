@@ -51,6 +51,33 @@ BIN_TOOLS = [{"item": "minecraft:scaffolding", "count": 64}] * 2 + [
     {"item": "minecraft:shulker_box", "count": 2}
 ]
 CARRIED_FOOD = {"item": "minecraft:cooked_beef", "count": 16}
+# how far the lab kit's clear reaches from the start (LabKit.MAX_RADIUS, MAX_HEIGHT)
+KIT_CLEAR_RADIUS, KIT_CLEAR_HEIGHT = 24, 16
+CLEAR_HEADROOM = 2  # a body standing on the roof: its feet and head cells
+
+
+def arena_clear(template, margin: int, start) -> list[int]:
+    """The lab kit's clear box [dx, dy, dz] round ``start`` on the flat lab world,
+    which nothing restores between runs: the site (footprint and margin) and every
+    chest cell, from the ground up to a body standing on the roof. The kit makes
+    the floor under the box solid and the box air, so the run starts on the clean
+    ground a fresh natural world would give it. A site past the kit's reach is
+    refused: run it on a natural seed."""
+    from mclab import site_prep
+
+    site = site_prep.site_area(template, margin)
+    sx, sy, sz = start
+    xs = [site.x0 - sx, site.x1 - sx, *(ox for ox, _, _ in OFFSETS)]
+    zs = [site.z0 - sz, site.z1 - sz, *(oz for _, _, oz in OFFSETS)]
+    box = [max(map(abs, xs)), site.top_y - sy + CLEAR_HEADROOM, max(map(abs, zs))]
+    dx, dy, dz = box
+    if max(dx, dz) > KIT_CLEAR_RADIUS or dy > KIT_CLEAR_HEIGHT:
+        raise ValueError(
+            f"the flat-world clear {box} is past the lab kit's reach "
+            f"({KIT_CLEAR_RADIUS} out, {KIT_CLEAR_HEIGHT} up): "
+            "build this site on a natural world with --seed"
+        )
+    return box
 
 
 def tool_stacks() -> list[dict]:
@@ -75,15 +102,20 @@ def supply_bins(stock: dict[str, int], knowledge, *, reserved=4) -> list[list[di
     raise ValueError(f"The supply fixture needs more than {used} slots")
 
 
-def kit_stock(bridge, args, build, knowledge):
+def kit_stock(bridge, args, build, knowledge, *, clear: list[int] | None = None):
     """Kit the body and lay out the chests west and north of the start (the house
     stands east and south of it). Returns the chest cells and the kitted tools.
 
-    --empty: empty hands, nothing cleared; one chest holds the scaffolding and the
-    shulker boxes and the job gathers every material. --supply: tools in hand and
-    the chests hold what the mod's planner says the build takes (the coal consumers
-    are crafted from the --coal form). Otherwise the bill of materials is stocked
-    and a box round the start is cleared."""
+    --empty: empty hands; one chest holds the scaffolding and the shulker boxes and
+    the job gathers every material. --supply: tools in hand and the chests hold what
+    the mod's planner says the build takes (the coal consumers are crafted from the
+    --coal form). Otherwise the bill of materials is stocked. ``clear`` (the flat
+    world's ``arena_clear``) is wiped first, in the same kit, round the start: the
+    kit sends the body home to it first, as it may have fallen into what the last
+    run left there."""
+    fields = {}
+    if clear is not None:
+        fields = {"clear": clear, "at": list(args.start), "home": True}
     if args.empty:
         kit(
             bridge,
@@ -95,6 +127,7 @@ def kit_stock(bridge, args, build, knowledge):
                     "contents": BIN_TOOLS,
                 }
             ],
+            **fields,
         )
         chest = [v + d for v, d in zip(args.start, OFFSETS[0], strict=True)]
         return [chest], []
@@ -123,7 +156,6 @@ def kit_stock(bridge, args, build, knowledge):
                 "contents": (special if i == 0 else []) + items,
             }
         )
-    fields = {} if args.supply else {"clear": [10, 6, 10]}
     kit(bridge, inventory=tools, place=place, **fields)
     return chests, tools
 
@@ -351,6 +383,12 @@ def run(args, config, parser):
     origin, resumed = read_resume(args, config, parser)
     schematic = json.loads(args.build.read_text(encoding="utf-8"))
     template = build_plan.Template.from_build(schematic, origin, args.rotation)
+    ground = None
+    if args.seed is None and not resumed:
+        try:  # refused before the arena is touched
+            ground = arena_clear(template, args.margin, args.start)
+        except ValueError as error:
+            parser.error(str(error))
     knowledge = load_vanilla_pack()
     folder = results_folder()
     folder.mkdir(parents=True, exist_ok=True)
@@ -387,7 +425,10 @@ def run(args, config, parser):
                     }
                 )
             else:
-                chests, tools = kit_stock(bridge, args, schematic, knowledge)
+                # a natural seed is a fresh snapshot copy; the flat world is not
+                chests, tools = kit_stock(
+                    bridge, args, schematic, knowledge, clear=ground
+                )
             if args.stage:
                 save_preview(bridge, body, folder, template, args)
                 hold(bridge, folder, progress, "staged")
