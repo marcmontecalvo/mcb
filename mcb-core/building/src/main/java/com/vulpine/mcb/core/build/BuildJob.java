@@ -229,6 +229,7 @@ public final class BuildJob implements Job {
         crew.scaffolding.changed(c, oldState, newState);
         crew.openings.changed(c, oldState, newState);
         crew.breakOuts.changed(c, oldState, newState);
+        crew.fallen.changed(c, oldState, newState, tick);
         if (board.verdict(c) == Verdict.OK) crew.deferrals.done(c);
         if (!wasForeign && board.foreign().containsKey(c)) {
             ctx.hub().emit(id, "job_foreign", Map.of("cell", c.text(), "state", newState));
@@ -280,6 +281,7 @@ public final class BuildJob implements Job {
         if (firstTick < 0) firstTick = tick;
         crew.board.prune(tick);
         crew.deferrals.prune(tick);
+        crew.fallen.look(tick);
         if (!siteReady && !leaveSite(tick)) return;
         if (phase == null || phase != crew.phase()) enter(crew.phase());
         // a tick that set cells aside learned something: the plan behind them is new, so it is not idle
@@ -479,7 +481,8 @@ public final class BuildJob implements Job {
         Phase now = towersUp ? Phase.CLEANUP
             : structureLeft || held ? Phase.STRUCTURE
             : unfinished ? Phase.DETAILS
-            : !crew.board.scaffolds().isEmpty() || crew.restores.open() || storeLeftovers(tick) || anyShutIn()
+            : !crew.board.scaffolds().isEmpty() || crew.restores.open() || crew.fallen.open()
+                || storeLeftovers(tick) || anyShutIn()
                 ? Phase.CLEANUP : Phase.DONE;
         enter(now);
         if (!open && !milestones.containsKey("structure_done")) {

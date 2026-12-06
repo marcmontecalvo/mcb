@@ -507,8 +507,8 @@ report.
 - **Closed (#43, Dec 6).** Material special cases and flags [09] (`MaterialsTest` covers a subset).
 - Python build behaviors with no Java counterpart [10] (D12):
   - **Closed (#36, Dec 6).** restoring ground the walks broke;
-  - reclaiming idle towers;
-  - waiting for a collapse and picking up dropped scaffolding;
+  - reclaiming idle towers; **Closed (#37, Dec 6).**
+  - waiting for a collapse and picking up dropped scaffolding; **Closed (#37, Dec 6).**
   - spare-foothold stock;
   - the step cap;
   - the pre-build footprint survey (Java ends `site_unknown`).

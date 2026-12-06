@@ -1,5 +1,7 @@
 package com.vulpine.mcb.core.gather;
 
+import com.vulpine.mcb.core.reach.drops.DropWatch;
+import com.vulpine.mcb.core.reach.drops.Strays;
 import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.body.Body.ContainerOp;
 import com.vulpine.mcb.core.body.FightReport;

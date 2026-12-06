@@ -1,4 +1,4 @@
-package com.vulpine.mcb.core.gather;
+package com.vulpine.mcb.core.reach.drops;
 
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.Drop;
@@ -15,18 +15,18 @@ import java.util.function.Predicate;
  * items that came out of their work and were not brought in. They belong to the job, not to the body or its task, so
  * whoever works near them next follows them on.
  */
-final class Strays {
+public final class Strays {
     /** An item a watch followed, and when it was last seen. */
-    record Lost(Drop drop, long seen) { }
+    public record Lost(Drop drop, long seen) { }
 
     /** Where something broke and its items had not all appeared yet, for the items the watch followed. */
-    record Origin(Cell cell, long until, Set<String> items) { }
+    public record Origin(Cell cell, long until, Set<String> items) { }
 
     /** What one watch hands over: its drops and where more may yet appear. */
-    record Left(List<Lost> drops, List<Origin> origins) { }
+    public record Left(List<Lost> drops, List<Origin> origins) { }
 
     /** What a watch takes up. */
-    interface Taker {
+    public interface Taker {
         void drop(Drop drop, long seen);
 
         void origin(Cell cell, long until);
@@ -36,7 +36,7 @@ final class Strays {
     private final List<Origin> origins = new ArrayList<>();
 
     /** Given up by a task that was cancelled. */
-    void leave(Left left) {
+    public void leave(Left left) {
         left.drops().forEach(l -> drops.put(l.drop().uuid(), l));
         origins.addAll(left.origins());
     }
@@ -45,7 +45,7 @@ final class Strays {
      * Hands what is of these items and within reach of the body (as {@code near} says, for a cell) to {@code taker}:
      * from then on it is that watch's, until its task is cancelled in turn. What no longer can appear is dropped.
      */
-    void take(Collection<String> items, Predicate<Cell> near, long tick, Taker taker) {
+    public void take(Collection<String> items, Predicate<Cell> near, long tick, Taker taker) {
         if (drops.isEmpty() && origins.isEmpty()) return;
         origins.removeIf(o -> o.until() < tick);
         var mine = drops.values().stream().filter(l -> items.contains(l.drop().item()) && near.test(l.drop().cell())).toList();
@@ -58,5 +58,5 @@ final class Strays {
         coming.forEach(o -> taker.origin(o.cell(), o.until()));
     }
 
-    boolean isEmpty() { return drops.isEmpty() && origins.isEmpty(); }
+    public boolean isEmpty() { return drops.isEmpty() && origins.isEmpty(); }
 }

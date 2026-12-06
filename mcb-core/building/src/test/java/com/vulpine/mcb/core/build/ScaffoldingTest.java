@@ -66,6 +66,56 @@ class ScaffoldingTest {
         assertTrue((int) bodies.get("b0").get("broken") >= 1, "and came out: " + bodies);
     }
 
+    /**
+     * A tower broken at its root falls as items, the whole column of it: the builder waits for them to land and walks
+     * over every one, as a player would, before the job is done. Nothing of it is left lying.
+     */
+    @Test
+    void aTowerThatFellIsPickedUpBeforeTheJobIsDone() {
+        Map<Cell, String> pillar = new LinkedHashMap<>();
+        for (int y = 65; y <= 76; y++) pillar.put(new Cell(0, y, 0), STONE);
+        SimWorld w = ground().drops(SimWorld.DropMode.ENTITIES);
+        SimBuild b = new SimBuild(w, BuildRig.template(pillar), BuildOptions.defaults(), List.of());
+        var body = b.add("b0", new Cell(-3, 65, 0), Map.of(STONE, 12, SCAFFOLDING, 30));
+        b.start();
+        b.run(8000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        assertEquals(List.of(), standing(w), "the tower is gone");
+        assertEquals(List.of(), lying(w), "nothing of it lies about");
+        assertEquals(30, body.inventory().count(SCAFFOLDING), "every block of the tower came back");
+    }
+
+    /**
+     * Two pillars only towers reach, and scaffolding for one tower: the first tower, idle once its pillar is up, is taken
+     * down and picked up for the second, as a player would, rather than the build stalling or fetching dirt.
+     */
+    @Test
+    void aShortTowerTakesTheIdleTowerDown() {
+        Map<Cell, String> pillars = new LinkedHashMap<>();
+        for (int y = 65; y <= 76; y++) {
+            pillars.put(new Cell(0, y, 0), STONE);
+            pillars.put(new Cell(10, y, 0), STONE);
+        }
+        SimWorld w = ground().drops(SimWorld.DropMode.ENTITIES);
+        SimBuild b = new SimBuild(w, BuildRig.template(pillars), BuildOptions.defaults(), List.of());
+        int carried = 10;
+        var body = b.add("b0", new Cell(-3, 65, 0), Map.of(STONE, 24, SCAFFOLDING, carried));
+        b.start();
+        b.run(16000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        for (Cell c : pillars.keySet()) assertEquals(STONE, w.state(c), c.text());
+        assertEquals(List.of(), standing(w), "the towers are gone");
+        assertEquals(List.of(), lying(w), "nothing of them lies about");
+        assertEquals(carried, body.inventory().count(SCAFFOLDING), "every block came back");
+        assertEquals(0, body.inventory().count("minecraft:dirt"), "no dirt was fetched");
+    }
+
+    /** Every scaffolding item lying on the site. */
+    static List<String> lying(SimWorld w) {
+        return w.drops().near(3, 70, 3, 64).stream().filter(d -> d.item().equals(SCAFFOLDING))
+            .map(d -> d.count() + "@" + d.cell().text()).toList();
+    }
+
     @Test
     void aBlockHangingInTheAirGetsScaffoldingToBePlacedAgainst() {
         Map<Cell, String> overhang = new LinkedHashMap<>();

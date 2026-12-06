@@ -211,6 +211,20 @@ P1-10 did not reproduce offline, so it needs live logs.
 - Building flowing fluids (#43, Dec 6): flowing water or lava in a schematic has no placing item and costs nothing. Tests: `build/rules/MaterialsTest`, golden `states.json`.
 - Gather at depth (#25, Dec 6): a body down a mine with no ore in view explores the search ring points at its own depth, not from the surface round home. Test: `gather/GatherScenariosTest#aBodyUndergroundLooksForIronAtItsOwnDepth`.
 
+## Fallen scaffolding is picked up; an idle tower feeds the next (December 6, #37)
+
+- **What a player does.** Scaffolding whose foot is taken out falls as items. A player walks over and picks it up
+  before calling the job done, and when a new tower is short, takes down a tower they no longer need rather than
+  fetching dirt. The crew now does both.
+- **Following the fall.** Whenever scaffolding gives (a tower taken down, a block broken out of reach, a failed
+  climb), `Fallen` follows each item from the cell it gave out of to where it comes to rest. One body goes for each
+  drop (`PickUp`, standing on it); a drop two walks could not bring in is left. Cleanup does not end while anything
+  lies about or may still appear.
+- **The idle tower.** A tower short of scaffolding defers its target; once only that set-aside work is left, cleanup
+  takes the idle towers down, their blocks are picked up, and the waiting tower goes up with them. The cells of a live
+  plan (a bridge's own root) are held and never taken. Tests: `build/ScaffoldingTest#aShortTowerTakesTheIdleTowerDown`,
+  `#aTowerThatFellIsPickedUpBeforeTheJobIsDone`, `reach/drops/DropWatchTest`.
+
 ## Ground a job's walks dug out round the house is filled in cleanup (December 6, #36)
 
 - **What a player does.** A player who tunnels or steps down through the yard to get about fills those holes before

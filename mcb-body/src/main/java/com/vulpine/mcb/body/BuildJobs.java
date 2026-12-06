@@ -99,7 +99,7 @@ final class BuildJobs implements JobFactory {
         chests.forEach(ledger::addContainer);
         if (table != null) ledger.noteStation(Recipe.Station.CRAFTING_TABLE, table);
         BuildJob build = BuildJob.create(request.id(), template, options,
-            BuildContext.live(world, pack.blocks(), job.hub(), ledger, shapes, blocks, c ->
+            BuildContext.live(world, job.drops(), pack.blocks(), job.hub(), ledger, shapes, blocks, c ->
                 world instanceof LiveWorld live && live.level().players().stream().anyMatch(p -> !p.isSpectator()
                     && p.getBoundingBox().intersects(new AABB(c.x(), c.y(), c.z(), c.x() + 1, c.y() + 1, c.z() + 1))),
                 job.dimension(), new GatherErrand(gather, job, request.id())), first);

@@ -11,7 +11,9 @@ import com.vulpine.mcb.core.job.ClaimTable;
 import com.vulpine.mcb.core.job.JobHub;
 import com.vulpine.mcb.core.supply.RecipeBook;
 import com.vulpine.mcb.core.supply.SupplyLedger;
+import com.vulpine.mcb.core.sim.SimWorld;
 import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.DropView;
 import com.vulpine.mcb.core.world.WorldView;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -27,6 +29,9 @@ public final class BuildRig {
     public static final String JOB = "build";
     /** The jobs of these tests have no world feed, so they answer for every dimension. */
     public static final String DIMENSION = "minecraft:overworld";
+
+    /** Ground with nothing ever lying on it: a world that is not simulated drops nothing. */
+    public static final DropView NO_DROPS = (x, y, z, radius) -> java.util.List.of();
 
     /** A host with nothing to gather: the errand fails at once, as a gather that finds no source does. */
     public static final Restock NOWHERE = (body, items, protectedCells, keep) -> new Task() {
@@ -60,7 +65,7 @@ public final class BuildRig {
         // no crafting-station spot: the build tests carry what they place
         this.ledger = new SupplyLedger(JOB, claims, world, ItemFacts.vanilla(), RecipeBook.vanilla(), (c, f, t) -> Optional.empty());
         this.reach = new MeteredReach(world);
-        this.ctx = new BuildContext(world, Facts.vanilla(), hub, ledger, reach, occupied, DIMENSION, restock);
+        this.ctx = new BuildContext(world, world instanceof SimWorld sim ? sim.drops() : NO_DROPS, Facts.vanilla(), hub, ledger, reach, occupied, DIMENSION, restock);
     }
 
     public BuildJob job(Template template, BuildOptions options) {

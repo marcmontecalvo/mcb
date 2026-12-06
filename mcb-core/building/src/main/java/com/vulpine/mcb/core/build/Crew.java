@@ -78,6 +78,8 @@ final class Crew {
     final Felling felling = new Felling(this);
     /** The ground the job's own walks dug out round the house: filled in cleanup. */
     final Restores restores;
+    /** Scaffolding a tower let fall, followed until it is picked up. */
+    final Fallen fallen;
     private final SiteTasks site;
     private SiteTasks.Result siteResult;
     private String siteTool;
@@ -129,6 +131,7 @@ final class Crew {
         // the site is not a TaskSource: its tasks depend on the job's stock and deferrals, which a source is not given
         this.site = new SiteTasks(board.template(), options.margin(), reserved());
         this.restores = new Restores(board, Site.of(board.template(), options.margin()));
+        this.fallen = new Fallen(ctx.drops(), ctx.reach()::world);
     }
 
     /** The site audit as of the last {@link #work}; only meaningful while the phase is SITE. */

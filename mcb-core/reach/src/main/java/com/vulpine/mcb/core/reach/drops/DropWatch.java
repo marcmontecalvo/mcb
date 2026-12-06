@@ -1,4 +1,4 @@
-package com.vulpine.mcb.core.gather;
+package com.vulpine.mcb.core.reach.drops;
 
 import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.reach.BlockTable;
@@ -17,9 +17,9 @@ import java.util.TreeSet;
 import java.util.function.Supplier;
 
 /** The items that came out of a body's work, followed from where they appeared to wherever they end up. */
-final class DropWatch {
+public final class DropWatch {
     /** An item may appear this long after the block is gone. */
-    static final int APPEAR_TICKS = 20;
+    public static final int APPEAR_TICKS = 20;
     /** It appears this near to where it comes from; what lies further off is of somebody else's work. */
     private static final double APPEARS_WITHIN = 2.5;
     /** Where one is looked for first: it rarely goes further between two looks. */
@@ -41,6 +41,8 @@ final class DropWatch {
     private static final int RESTLESS_TICKS = 80;
     /** How far a player's box is stretched to pick up, and half an item: Player.aiStep, EntityType.ITEM. */
     private static final double SIDE = 0.3 + 1 + 0.125, DOWN = 0.5 + 0.25, UP = 1.8 + 0.5;
+    /** Items lying this near a body are worth the few steps whatever else there is. */
+    public static final int NEAR = 12;
     /** Where in its cell a body that arrived may stand, from the middle. */
     private static final double OFF_CENTRE = 0.3;
 
@@ -69,16 +71,16 @@ final class DropWatch {
     /** Where the job keeps what a cancelled task left; null for nowhere. */
     private final Strays strays;
 
-    DropWatch(DropView drops, Collection<String> items) {
+    public DropWatch(DropView drops, Collection<String> items) {
         this(drops, items, null, null);
     }
 
-    DropWatch(DropView drops, Collection<String> items, Supplier<ReachWorld> world, DropWatch keep) {
+    public DropWatch(DropView drops, Collection<String> items, Supplier<ReachWorld> world, DropWatch keep) {
         this(drops, items, world, keep, null);
     }
 
     /** One that takes up what the job's cancelled tasks left near its body, and leaves what it follows there if it is cancelled. */
-    DropWatch(DropView drops, Collection<String> items, Supplier<ReachWorld> world, DropWatch keep, Strays strays) {
+    public DropWatch(DropView drops, Collection<String> items, Supplier<ReachWorld> world, DropWatch keep, Strays strays) {
         this.drops = drops;
         this.items = new HashSet<>(items);
         this.world = world;
@@ -87,18 +89,18 @@ final class DropWatch {
     }
 
     /** Something at this cell gave, or is about to give, its items. */
-    void at(Cell origin, long tick) {
+    public void at(Cell origin, long tick) {
         origins.put(origin, tick + APPEAR_TICKS);
     }
 
     /** A look with nobody known to be picking things up. */
-    void look(long tick) { look(tick, null); }
+    public void look(long tick) { look(tick, null); }
 
     /**
      * Follows what lies. One that is gone from where it was is looked for only as far as it can have gone since it was
      * last seen, and not at all where it was in {@code body}'s reach (null: not known): that body took it.
      */
-    void look(long tick, Pose body) {
+    public void look(long tick, Pose body) {
         if (strays != null && body != null) takeStrays(tick, body);
         origins.values().removeIf(until -> until < tick);
         var found = new TreeMap<String, Drop>();
@@ -128,7 +130,7 @@ final class DropWatch {
 
     /** What another task left of these items within the body's reach is followed from here on, as last seen. */
     private void takeStrays(long tick, Pose body) {
-        strays.take(items, cell -> MineBlocks.closeBy(cell, body), tick, new Strays.Taker() {
+        strays.take(items, cell -> closeBy(cell, body), tick, new Strays.Taker() {
             @Override public void drop(Drop drop, long seen) {
                 if (left.contains(drop.uuid())) return;
                 note(drop, tick);
@@ -143,7 +145,7 @@ final class DropWatch {
      * The task that followed this is cancelled: what it still waits for is of the job, for whoever works nearby next.
      * What sank is already with the body that keeps it.
      */
-    void leaveStrays() {
+    public void leaveStrays() {
         if (strays != null) handOver(strays, false);
     }
 
@@ -151,7 +153,7 @@ final class DropWatch {
      * The body that keeps what sank leaves the job: all it follows, sunk or not, is of the job from here on, for
      * whoever works near it next (its own watch then hands it on to the body that keeps it).
      */
-    void leaveAll(Strays to) {
+    public void leaveAll(Strays to) {
         handOver(to, true);
     }
 
@@ -175,12 +177,12 @@ final class DropWatch {
     }
 
     /** A watch of one cell's work that reads the same water and hands what sank on to this one, to be had when it floats up. */
-    DropWatch sharing(DropView other, Collection<String> otherItems, Strays strays) {
+    public DropWatch sharing(DropView other, Collection<String> otherItems, Strays strays) {
         return new DropWatch(other, otherItems, world, this, strays);
     }
 
     /** Followed from now on, as it lay under water when handed over. */
-    void follow(Drop drop, long tick) {
+    public void follow(Drop drop, long tick) {
         if (left.contains(drop.uuid())) return;
         items.add(drop.item());
         note(drop, tick);
@@ -206,38 +208,44 @@ final class DropWatch {
     }
 
     /** Not again: it cannot be had. */
-    void leave(String uuid) {
+    public void leave(String uuid) {
         left.add(uuid);
         lying.remove(uuid);
     }
 
     /** It lies about to be had: followed, and not sunk. */
-    boolean has(String uuid) { return lying.containsKey(uuid) && !sunk.contains(uuid); }
+    public boolean has(String uuid) { return lying.containsKey(uuid) && !sunk.contains(uuid); }
+
+    /** Something it was told of may yet give items: its {@link #APPEAR_TICKS} are not over at the last look. */
+    public boolean expecting() { return !origins.isEmpty(); }
 
     /** Nothing appeared, sunk or not. */
-    boolean isEmpty() { return lying.isEmpty(); }
+    public boolean isEmpty() { return lying.isEmpty(); }
 
     /** What lies about to be had; what sank is not, until it floats up. */
-    List<Drop> lying() { return lying.values().stream().map(l -> l.drop).filter(d -> !sunk.contains(d.uuid())).toList(); }
+    public List<Drop> lying() { return lying.values().stream().map(l -> l.drop).filter(d -> !sunk.contains(d.uuid())).toList(); }
 
-    boolean sunk(String uuid) { return sunk.contains(uuid); }
+    public boolean sunk(String uuid) { return sunk.contains(uuid); }
 
     /** How many items lie about to be had. */
-    int count() { return lying().stream().mapToInt(Drop::count).sum(); }
+    public int count() { return lying().stream().mapToInt(Drop::count).sum(); }
 
     /** It is where it will stay, or will never stay anywhere. */
-    boolean settled(Drop drop, long tick) {
+    public boolean settled(Drop drop, long tick) {
         Lying one = lying.get(drop.uuid());
         return drop.onGround() || one != null && (tick - one.since >= REST_TICKS || tick - one.first >= RESTLESS_TICKS);
     }
 
+    /** Worth the few steps whatever else there is. */
+    public static boolean closeBy(Cell cell, Pose body) { return body.distanceTo(cell) <= NEAR; }
+
     /** The body picks it up where it is, as soon as its pickup delay is over. */
-    static boolean inRange(Drop drop, Pose body) {
+    public static boolean inRange(Drop drop, Pose body) {
         return inRange(drop, body.x(), body.y(), body.z(), SIDE);
     }
 
     /** Every cell a body picks it up from, wherever in the cell it comes to stand. */
-    static Set<Cell> around(Drop drop) {
+    public static Set<Cell> around(Drop drop) {
         Cell own = drop.cell();
         var cells = new TreeSet<>(Set.of(own));
         for (int x = -1; x <= 1; x++) {
@@ -255,7 +263,7 @@ final class DropWatch {
      * Where a body may stand or swim to pick it up, at any height: the known places, never under water (no walk ends
      * under water). Where none is known, every cell it picks up from, and the walk says.
      */
-    Set<Cell> stands(Drop drop) {
+    public Set<Cell> stands(Drop drop) {
         Set<Cell> all = around(drop);
         if (world == null) return all;
         ReachWorld water = world.get();
@@ -265,7 +273,7 @@ final class DropWatch {
     }
 
     /** A place is known where a body could stand or swim to pick it up; with no world, that is not known to be wrong. */
-    boolean standable(Drop drop) {
+    public boolean standable(Drop drop) {
         if (world == null) return true;
         ReachWorld water = world.get();
         return around(drop).stream().anyMatch(c -> open(water, c));

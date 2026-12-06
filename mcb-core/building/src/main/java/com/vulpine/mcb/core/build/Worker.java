@@ -21,6 +21,7 @@ import com.vulpine.mcb.core.supply.Fetch;
 import com.vulpine.mcb.core.supply.Stow;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.Drop;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -81,6 +82,8 @@ final class Worker {
     private Map<String, Integer> restockHad = Map.of();
     private Restocked restocked;
     private Stow stow;
+    /** A walk to pick up fallen scaffolding. */
+    private PickUp pickUp;
     private WalkThenAct survey;
     private Feller fell;
     private Cell surveyedChest;
@@ -154,7 +157,8 @@ final class Worker {
 
     /** Something is in flight (an action or a fetch). */
     boolean busy() {
-        return restock != null || meals.active() || action != null || fetch != null || stow != null || survey != null || fell != null;
+        return restock != null || meals.active() || action != null || fetch != null || stow != null || survey != null || fell != null
+            || pickUp != null;
     }
 
     /** It is under way and may be putting up {@code state} beside it to get there: it set out with the item in hand. */
@@ -223,6 +227,18 @@ final class Worker {
             if (moved) stall.progress(tick, body.pose());
         }
         if (stopReason != null) return retire(tick);
+        if (pickUp != null) {
+            Task.Status s = pickUp.tick(tick);
+            if (s == Task.Status.RUNNING) {
+                renew(tick);
+                return WorkerStats.Use.WALK;
+            }
+            crew.fallen.ended(id, pickUp.drop(), pickUp.failedWalk());
+            if (s == Task.Status.DONE) stall.progress(tick, body.pose());
+            else stats.failure("pickup_" + pickUp.reason());
+            pickUp = null;
+            stats.state = "idle";
+        }
         if (fell != null) return felling(tick);
         if (action != null) {
             if (action.status() == Action.Status.RUNNING) {
@@ -260,6 +276,15 @@ final class Worker {
                 return retire(tick);
             }
             case FREE -> { }
+        }
+        if (!midCell) {
+            Drop fallen = crew.fallen.claim(id, body.pose(), tick);
+            if (fallen != null) {
+                pickUp = new PickUp(body, crew.fallen, fallen, crew.walkRules(tick));
+                stats.state = "picking_up";
+                pickUp.tick(tick);
+                return WorkerStats.Use.WALK;
+            }
         }
         return decide(tick, true);
     }
@@ -310,6 +335,9 @@ final class Worker {
         restock = null;
         if (fetch != null) fetch.cancel();
         if (stow != null) stow.cancel();
+        if (pickUp != null) pickUp.cancel();
+        pickUp = null;
+        crew.fallen.release(id);
         if (survey != null) survey.cancel();
         if (fell != null) fell.end();
         if (action != null && action.status() == Action.Status.RUNNING) body.cancel();

@@ -1,5 +1,7 @@
 package com.vulpine.mcb.core.gather;
 
+import com.vulpine.mcb.core.reach.drops.DropWatch;
+import com.vulpine.mcb.core.reach.drops.Strays;
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.WalkRules;

@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.build;
 
 import com.vulpine.mcb.core.body.Pose;
+import com.vulpine.mcb.core.reach.ReachWorld;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.Collection;
 import java.util.HashMap;
@@ -84,6 +85,9 @@ public interface WorkReach {
 
     /** Where a body with its feet in {@code from} could walk with scaffolding put up: for {@link Scaffolder}. */
     Ways ways(Cell from);
+
+    /** The world as reach reads it, for one question: it caches what it reads and must not outlive the tick. */
+    ReachWorld world();
 
     /** The walks of one decision. */
     interface Ways {

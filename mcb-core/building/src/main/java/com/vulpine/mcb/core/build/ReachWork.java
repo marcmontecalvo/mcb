@@ -71,6 +71,11 @@ public final class ReachWork implements WorkReach {
         return new ReachWorld(world, shapes, blocks);
     }
 
+    @Override
+    public ReachWorld world() {
+        return reachWorld();
+    }
+
     /**
      * A scaffold is a place of its item; a place carries its state. The state of a scaffold task is its
      * item id, which is a block id too (scaffolding, dirt).

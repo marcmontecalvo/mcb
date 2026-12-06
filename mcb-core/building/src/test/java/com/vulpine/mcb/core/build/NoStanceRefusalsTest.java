@@ -62,7 +62,7 @@ class NoStanceRefusalsTest {
 
     @Test
     void theSnapshotAndTheEventSayWhyNoStandReachesTheCell() {
-        BuildContext ctx = BuildContext.live(world, Facts.vanilla(), hub, rig.ledger, ShapeTable.vanilla(),
+        BuildContext ctx = BuildContext.live(world, BuildRig.NO_DROPS, Facts.vanilla(), hub, rig.ledger, ShapeTable.vanilla(),
             ReachFixtures.blocks(), BuildRig.DIMENSION, BuildRig.NOWHERE);
         ScriptedBody body = body();
         BuildJob job = start(ctx, body);
@@ -105,12 +105,13 @@ class NoStanceRefusalsTest {
             @Override public WorkReach with(java.util.Map<Cell, String> placed) {
                 return rig.reach.with(placed);
             }
+            @Override public com.vulpine.mcb.core.reach.ReachWorld world() { return rig.reach.world(); }
             @Override public Ways ways(Cell from) {
                 return rig.reach.ways(from);
             }
         };
         ScriptedBody body = body();
-        BuildJob job = start(new BuildContext(world, Facts.vanilla(), hub, rig.ledger, mute, c -> false, BuildRig.DIMENSION, BuildRig.NOWHERE), body);
+        BuildJob job = start(new BuildContext(world, BuildRig.NO_DROPS, Facts.vanilla(), hub, rig.ledger, mute, c -> false, BuildRig.DIMENSION, BuildRig.NOWHERE), body);
         run(body, 60);
         List<Map<String, Object>> aside = stanceless(job);
         assertFalse(aside.isEmpty(), String.valueOf(job.snapshot()));

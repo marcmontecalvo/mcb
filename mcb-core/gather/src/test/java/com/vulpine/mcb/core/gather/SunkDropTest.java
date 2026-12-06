@@ -1,5 +1,7 @@
 package com.vulpine.mcb.core.gather;
 
+import com.vulpine.mcb.core.reach.drops.DropWatch;
+import com.vulpine.mcb.core.reach.drops.Strays;
 import com.vulpine.mcb.core.reach.ReachFixtures;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.Drop;

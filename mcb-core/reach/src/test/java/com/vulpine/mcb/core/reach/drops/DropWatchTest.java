@@ -1,4 +1,4 @@
-package com.vulpine.mcb.core.gather;
+package com.vulpine.mcb.core.reach.drops;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -9,7 +9,6 @@ import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.Drop;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class DropWatchTest {
@@ -161,6 +160,18 @@ class DropWatchTest {
     }
 
     @Test
+    void whatWasToldOfIsExpectedUntilItsTimeToAppearIsOver() {
+        assertFalse(watch.expecting());
+        watch.at(new Cell(4, 64, 0), 0);
+        watch.look(0);
+        assertTrue(watch.expecting(), "nothing has appeared yet, but may");
+        watch.look(DropWatch.APPEAR_TICKS);
+        assertTrue(watch.expecting());
+        watch.look(DropWatch.APPEAR_TICKS + 1);
+        assertFalse(watch.expecting(), "nothing came of it");
+    }
+
+    @Test
     void oneThatCannotBeHadIsNotSeenAgain() {
         there.add(log("mine", 1, 4.5, 64, 0.5));
         watch.at(new Cell(4, 64, 0), 0);
@@ -168,17 +179,5 @@ class DropWatchTest {
         watch.leave("mine");
         watch.look(1);
         assertTrue(watch.isEmpty());
-    }
-
-    @Test
-    void whatIsRejectedStaysSoForAWhileAndOnlyThere() {
-        var rejected = new Rejected();
-        Cell tree = new Cell(9, 64, 9), here = new Cell(0, 64, 0);
-        rejected.add(tree, here, 10);
-        assertEquals(Set.of(tree), rejected.at(new Cell(2, 64, 0), 100));
-        assertEquals(Set.of(), rejected.at(here, 10 + Rejected.AGAIN_TICKS));
-        rejected.add(tree, here, 1000);
-        assertEquals(Set.of(), rejected.at(new Cell(6, 64, 0), 1001));
-        assertEquals(Set.of(), rejected.at(here, 1002));
     }
 }

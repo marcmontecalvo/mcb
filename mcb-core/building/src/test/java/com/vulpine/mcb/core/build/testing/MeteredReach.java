@@ -27,6 +27,11 @@ public final class MeteredReach implements WorkReach {
     }
 
     @Override
+    public com.vulpine.mcb.core.reach.ReachWorld world() {
+        return real.world();
+    }
+
+    @Override
     public String check(Cell feet, BuildTask task) {
         return real.check(feet, task);
     }

@@ -7,21 +7,23 @@ import com.vulpine.mcb.core.reach.BlockShapes;
 import com.vulpine.mcb.core.reach.BlockTable;
 import com.vulpine.mcb.core.supply.SupplyLedger;
 import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.DropView;
 import com.vulpine.mcb.core.world.WorldView;
 import java.util.Objects;
 import java.util.function.Predicate;
 
 /**
- * What a build job is given by its host: the live world and the id of its dimension, block facts, the hub (events,
+ * What a build job is given by its host: the live world, what lies on its ground, and the id of its dimension, block facts, the hub (events,
  * dropping a stalled worker, the claims of every job's bodies, what other jobs own), the job's supply ledger (the host
  * tells it where the chests are) and the reach port ({@link #live} wires the production one). The restock port is
  * where a builder goes for what no chest has; every host supplies one (a host with nowhere to go says so with an errand
  * that fails, it does not leave the port out).
  */
-public record BuildContext(WorldView world, BlockFacts facts, JobHub hub, SupplyLedger ledger, WorkReach reach,
+public record BuildContext(WorldView world, DropView drops, BlockFacts facts, JobHub hub, SupplyLedger ledger, WorkReach reach,
                            Predicate<Cell> occupied, String dimension, Restock restock) {
     public BuildContext {
         Objects.requireNonNull(world, "world");
+        Objects.requireNonNull(drops, "drops");
         Objects.requireNonNull(facts, "facts");
         Objects.requireNonNull(hub, "hub");
         Objects.requireNonNull(ledger, "ledger");
@@ -33,7 +35,7 @@ public record BuildContext(WorldView world, BlockFacts facts, JobHub hub, Supply
 
     /** The same context with {@code restock} as where a short builder goes for what no chest has. */
     public BuildContext withRestock(Restock restock) {
-        return new BuildContext(world, facts, hub, ledger, reach, occupied, dimension, restock);
+        return new BuildContext(world, drops, facts, hub, ledger, reach, occupied, dimension, restock);
     }
 
     /** The hub's table: a job with a table of its own would not see what other jobs' bodies hold. */
@@ -47,14 +49,14 @@ public record BuildContext(WorldView world, BlockFacts facts, JobHub hub, Supply
      * no table to default to, which is why a context is never built without a reach). Hosts call this;
      * only tests pass a {@code WorkReach} of their own.
      */
-    public static BuildContext live(WorldView world, BlockFacts facts, JobHub hub, SupplyLedger ledger,
+    public static BuildContext live(WorldView world, DropView drops, BlockFacts facts, JobHub hub, SupplyLedger ledger,
                                     BlockShapes shapes, BlockTable blocks, String dimension, Restock restock) {
-        return new BuildContext(world, facts, hub, ledger, new ReachWork(world, shapes, blocks), c -> false, dimension, restock);
+        return new BuildContext(world, drops, facts, hub, ledger, new ReachWork(world, shapes, blocks), c -> false, dimension, restock);
     }
 
-    public static BuildContext live(WorldView world, BlockFacts facts, JobHub hub, SupplyLedger ledger,
+    public static BuildContext live(WorldView world, DropView drops, BlockFacts facts, JobHub hub, SupplyLedger ledger,
                                     BlockShapes shapes, BlockTable blocks, Predicate<Cell> occupied, String dimension,
                                     Restock restock) {
-        return new BuildContext(world, facts, hub, ledger, new ReachWork(world, shapes, blocks), occupied, dimension, restock);
+        return new BuildContext(world, drops, facts, hub, ledger, new ReachWork(world, shapes, blocks), occupied, dimension, restock);
     }
 }

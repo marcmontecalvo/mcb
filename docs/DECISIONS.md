@@ -1118,6 +1118,17 @@ Built from the owner's Dec 2 rule (one work pool, bots share veins and trees, bu
 - **No retreat was added.** The audit listed the lean retreat as missing; both motors already step back toward the
   source centre before aiming a layer at or above the feet. A sim test now pins it.
 
+## Fallen scaffolding is followed and picked up; idle towers come down through cleanup (December 6, #37)
+
+- **Decision.** The build job tells `Fallen` of every cell where scaffolding gave; the shared `DropWatch` (moved to
+  `reach/drops`) follows each item from that cell. One body claims each drop at rest and walks onto it; the mod does
+  not collect for it. A drop is left after 2 failed walks (a walk cut short by another body or the clock does not
+  count). Cleanup holds while a drop lies or may still appear.
+- **No targeted reclaim.** The Python runner picked the nearest idle towers a short tower needed. Java does not: a
+  short tower defers, and once only deferred work is left the phase flow takes idle towers down and the new tower is
+  built from what is picked up. A player finishes what can be finished first; live plans' cells stay held
+  (`ScaffoldPlans.held`), so a bridge never loses its own root.
+
 ## Walk-dug ground is restored by the build job, from the walk's own record (December 6, #36)
 
 - **Decision.** The navigator reports what each walk broke (`Action.broken()`, first state seen per cell). The build
