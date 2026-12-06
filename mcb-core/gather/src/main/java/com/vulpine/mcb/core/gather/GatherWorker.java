@@ -30,7 +30,7 @@ import java.util.stream.Stream;
 /** One body's share of the job: what it does next, until its wants are had or cannot be. */
 final class GatherWorker {
     private static final String EAT = "eat", EXPLORE = "explore", COLLECT = "collect", PREFETCH = "chest_trip",
-        FURNACE_COOKING = "furnace_cooking", FLOATED = "collect_floated", FOOD_TRIP = "food_trip";
+        FURNACE_COOKING = "furnace_cooking", FLOATED = "collect_floated", STRAYS = "collect_strays", FOOD_TRIP = "food_trip";
     /** A drop that sank and floated up again is fetched from no further off. */
     private static final double FLOATED_WITHIN = 16;
 
@@ -71,6 +71,7 @@ final class GatherWorker {
         ops = new GatherOps(body, new StepBoard(job.context.hub().claims(), body.id()));
         ops.sunk = new DropWatch(job.context.drops(), List.of(), job::reach, null);
         ops.strays = job.strays;
+        ops.items = job.pack.items();
         search = new Search(body, job.searched, job.home(), job.request.exploreCap());
         hunger = new Hunger(body, job.pack.items());
         foodSources = List.of((b, tick) -> {
@@ -247,7 +248,7 @@ final class GatherWorker {
         plan = planFor(targets, held);
         // Work off the plan's steps, a station's niche or a table taken up, spares what the steps do.
         ops.spared = barred(plan);
-        if (floated(open, tick) || feed(held, blocks, tick) || begin(tick, deliveries.fetchHelp(plan.steps(), tick), blocks)) return true;
+        if (floated(open, tick) || strayed(open, tick) || feed(held, blocks, tick) || begin(tick, deliveries.fetchHelp(plan.steps(), tick), blocks)) return true;
         if (prefetch(targets, held, tick)) return true;
         if (begin(tick, chooser.choose(plan.steps(), open, tick), blocks)) return true;
         boolean full = blocks.stream().anyMatch(b -> b.why() == Why.FULL);
@@ -304,8 +305,7 @@ final class GatherWorker {
      */
     private boolean floated(Map<String, Integer> open, long tick) {
         var from = body().pose();
-        var wanted = StepRules.outputs(plan.steps());
-        job.wants.shortage(open, body().inventory().counts()).keySet().forEach(want -> wanted.addAll(job.planner.members(want)));
+        var wanted = stillShort(open);
         var drop = ops.sunk.lying().stream()
             .filter(d -> wanted.contains(d.item()) && ops.sunk.settled(d, tick) && from.distanceTo(d.cell()) <= FLOATED_WITHIN)
             .min(Comparator.comparingDouble((Drop d) -> from.distanceTo(d.cell())).thenComparing(Drop::uuid)).orElse(null);
@@ -314,6 +314,25 @@ final class GatherWorker {
         begin(tick, FLOATED, new CollectDrops(ops, ops.sunk, List.of(drop.item()), job.rules(), tick,
             d -> d.uuid().equals(drop.uuid())).spare(), null);
         return true;
+    }
+
+    /**
+     * Picks up what the job's work left lying near the body, of what is still short, once the body has room for it:
+     * a drop that fell while the body was full is fetched after room is made, as a player would.
+     */
+    private boolean strayed(Map<String, Integer> open, long tick) {
+        if (job.strays.isEmpty()) return false;
+        var collect = CollectDrops.strays(ops, job.context.drops(), job::reach, stillShort(open), job.rules(), tick);
+        if (collect == null) return false;
+        begin(tick, STRAYS, collect, null);
+        return true;
+    }
+
+    /** What is still short: wanted, or on the way to what is. */
+    private Set<String> stillShort(Map<String, Integer> open) {
+        var wanted = StepRules.outputs(plan.steps());
+        job.wants.shortage(open, body().inventory().counts()).keySet().forEach(want -> wanted.addAll(job.planner.members(want)));
+        return wanted;
     }
 
     private boolean feed(Inventory held, List<Block> blocks, long tick) {

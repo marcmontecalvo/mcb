@@ -474,6 +474,57 @@ class GatherScenariosTest {
         assertTrue(highest < 30, "climbed to y=" + highest);
     }
 
+    /** A body at the foot of the shaft it dug, iron beside it, its stone pickaxe three uses from breaking. */
+    private static SimBody inAShaft(Wilds wilds, Map<String, Integer> held) {
+        wilds.fill(0, 20, 0, 0, 63, 0, "minecraft:air");
+        wilds.fill(2, 20, -1, 3, 21, 1, IRON_ORE);
+        var items = new java.util.LinkedHashMap<>(held);
+        items.put(PICKAXE, 1);
+        SimBody body = wilds.sim.addBody("a", c(0, 20, 0), items);
+        for (int i = 0; i < 128; i++) body.items().wear(PICKAXE);
+        return body;
+    }
+
+    /** The highest the body stood while the job ran. */
+    private static int climb(Wilds wilds, int ticks) {
+        int highest = Integer.MIN_VALUE;
+        for (int i = 0; i < ticks && wilds.running(); i++) {
+            wilds.step();
+            highest = Math.max(highest, wilds.sim.bodies().getFirst().pose().cell().y());
+        }
+        return highest;
+    }
+
+    /**
+     * Its pickaxe breaks down the shaft and it holds a table and wood: as a player would, it makes a new one down
+     * there and mines on, without climbing out.
+     */
+    @Test
+    void aBodyInAShaftWithWoodMakesItsNewPickaxeDownThere() {
+        var wilds = new Wilds();
+        inAShaft(wilds, Map.of(TABLE, 1, LOG, 4));
+        wilds.start(Map.of("want", Map.of(RAW_IRON, 10), "starter_tools", false, "spare_pickaxes", 0, "carry_logs", 0));
+        int highest = climb(wilds, 30_000);
+        wilds.print("shaft, wood held").done();
+        assertTrue(wilds.held(RAW_IRON) >= 10, wilds::report);
+        assertTrue(highest < 40, "climbed to y=" + highest);
+    }
+
+    /**
+     * Its pickaxe breaks down the shaft and it holds no wood: it climbs out to the trees, makes a new one and comes
+     * back down for the rest, as a player would.
+     */
+    @Test
+    void aBodyInAShaftItDugClimbsOutWhenTheToolBreaks() {
+        var wilds = flatWithTrees();
+        inAShaft(wilds, Map.of(COBBLE, 40)); // what it dug on the way down
+        wilds.start(Map.of("want", Map.of(RAW_IRON, 10), "starter_tools", false, "spare_pickaxes", 0, "carry_logs", 0));
+        int highest = climb(wilds, 60_000);
+        wilds.print("shaft, no wood").done();
+        assertTrue(wilds.held(RAW_IRON) >= 10, wilds::report);
+        assertTrue(highest >= GROUND, "never climbed out: highest y=" + highest);
+    }
+
     @Test
     void whereThereIsNoIronTheSearchEnds() {
         var ticks = new long[4];

@@ -5,6 +5,7 @@ import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.body.WalkRules;
+import com.vulpine.mcb.core.item.ItemFacts;
 import com.vulpine.mcb.core.job.StallWatch;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.LinkedHashMap;
@@ -52,6 +53,8 @@ final class GatherOps {
     DropWatch sunk;
     /** Where the job keeps what a cancelled task of this body left lying; null where there is none. */
     Strays strays;
+    /** What the game says of items: how much of one a slot holds, for whether a drop has room. */
+    ItemFacts items = ItemFacts.vanilla();
     /** The worn tools the body's plan spares: they are not worn digging a spot for a station. */
     Set<String> spared = Set.of();
 

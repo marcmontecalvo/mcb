@@ -106,6 +106,28 @@ class ProgressTest {
         assertEquals(64, bot.count("minecraft:gravel"), "throwing four of it makes no room");
     }
 
+    /**
+     * The log is cut with a slot free, and the walk to where it fell fills that slot with what it dug: the body throws
+     * that away and then picks the log up, as a player does, instead of walking up to a drop it has no room for.
+     */
+    @Test
+    void aDropThereIsNoRoomForIsMadeRoomForNotWalkedTo() {
+        bot.maxSlots = 3;
+        bot.throwDrops = 3;
+        bot.give("minecraft:rotten_flesh", 64).give("minecraft:gravel", 64);
+        rig.put(3, 64, 0, LOG).start(Map.of("want", Map.of(LOG, 1)));
+        rig.until(() -> !rig.drops.isEmpty());
+        bot.give("minecraft:andesite", 64);
+        int full = bot.log.size();
+        assertEquals("done", rig.run(600).stop(), bot.log.toString());
+        assertEquals(1, bot.count(LOG));
+        var after = bot.log.subList(full, bot.log.size());
+        int thrown = after.indexOf(after.stream().filter(line -> line.startsWith("drop {minecraft:andesite=64}")).findFirst()
+            .orElseThrow(() -> new AssertionError(bot.log.toString())));
+        assertTrue(after.subList(0, thrown).stream().noneMatch(line -> line.startsWith("goTo")), bot.log.toString());
+        assertEquals(64, bot.count("minecraft:gravel"), "brought along");
+    }
+
     @Test
     void whatIsToBeKeptIsNotThrownAway() {
         dugItselfFull(Map.of("keep", List.of("andesite")));

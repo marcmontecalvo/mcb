@@ -93,11 +93,17 @@ final class MineBlocks extends WorkTask {
             if (result == null || settled(tick, result)) return;
         }
         boolean finishing = job.pool.finishing(ops.body.id());
-        if (last || outOfTool || !finishing && (gain + unseen >= targetCount || broken >= step.count())) {
+        boolean room = StepRules.room(step.outputs(), ops.body.inventory(), tools.items());
+        if (!room) {
+            // Room is made first (what came in unwanted is put away or thrown); what lies from its breaks is the job's
+            // meanwhile, picked up once there is room for it.
+            letGo(c -> false);
+            watch.leaveStrays();
+            fail("inventory_full");
+        } else if (last || outOfTool || !finishing && (gain + unseen >= targetCount || broken >= step.count())) {
             letGo(c -> false);
             if (!collecting(tick, held() < targetCount)) done();
-        } else if (!StepRules.room(step.outputs(), ops.body.inventory(), tools.items())) fail("inventory_full");
-        else choose(tick);
+        } else choose(tick);
     }
 
     @Override Optional<Cell> aim() { return Optional.ofNullable(aim); }

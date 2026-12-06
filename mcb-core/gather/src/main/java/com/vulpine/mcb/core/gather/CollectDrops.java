@@ -3,6 +3,7 @@ package com.vulpine.mcb.core.gather;
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.WalkRules;
+import com.vulpine.mcb.core.reach.ReachWorld;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.Drop;
 import com.vulpine.mcb.core.world.DropView;
@@ -14,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 /** Picks up what a watch follows, as far as each is worth the way. */
 final class CollectDrops extends WorkTask {
@@ -64,6 +66,25 @@ final class CollectDrops extends WorkTask {
         watch.at(origin, tick);
         var collect = new CollectDrops(ops, watch, items, rules, tick + (mayAppear ? DropWatch.APPEAR_TICKS : 0), drop -> true);
         collect.owns = true;
+        return collect;
+    }
+
+    /**
+     * Collects what the job's work left lying within the body's reach, of these items, as far as the body has room for
+     * it: a drop it had no room for when it fell, once room is made. Null when nothing of it lies here with room.
+     */
+    static CollectDrops strays(GatherOps ops, DropView drops, Supplier<ReachWorld> world, Collection<String> items, WalkRules rules,
+                               long tick) {
+        if (ops.strays == null || ops.strays.isEmpty() || items.isEmpty()) return null;
+        // What lies under water is handed to the body that keeps what sank, and fetched when it floats up.
+        var watch = new DropWatch(drops, items, world, ops.sunk, ops.strays);
+        watch.look(tick, ops.body.pose());
+        var collect = new CollectDrops(ops, watch, items, rules, tick, drop -> true);
+        collect.owns = true;
+        if (watch.lying().stream().noneMatch(collect::room)) {
+            watch.leaveStrays();
+            return null;
+        }
         return collect;
     }
 
@@ -137,7 +158,15 @@ final class CollectDrops extends WorkTask {
 
     private void choose(long tick) {
         var from = ops.body.pose();
-        var wanted = watch.lying().stream().filter(worth).toList();
+        var lying = watch.lying().stream().filter(worth).toList();
+        // A drop the body has no room for is not walked up to: it would lie at its feet. Room is made for it first
+        // (what came in unwanted is put away or thrown), and it is the job's to pick up from then on.
+        var wanted = lying.stream().filter(this::room).toList();
+        if (wanted.isEmpty() && !lying.isEmpty()) {
+            watch.leaveStrays();
+            done();
+            return;
+        }
         // A falling item has no cell yet: walking under it ends nowhere and would count as tried.
         // At any height: where a body could stand or swim to it is what counts, not how far above this one it lies.
         Drop drop = wanted.stream().filter(d -> DropWatch.inRange(d, from) || watch.settled(d, tick) && watch.standable(d))
@@ -163,6 +192,8 @@ final class CollectDrops extends WorkTask {
         var before = tried.get(drop.uuid());
         ops.walk(tick, Goal.standOn(before != null && cell.equals(before.last()) ? Set.of(cell) : watch.stands(drop)), cell, rules);
     }
+
+    private boolean room(Drop drop) { return StepRules.room(List.of(drop.item()), ops.body.inventory(), ops.items); }
 
     private int held() { return items.stream().distinct().mapToInt(ops.body.inventory()::count).sum(); }
 }
