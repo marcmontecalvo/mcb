@@ -282,6 +282,8 @@ public final class BuildJob implements Job {
         crew.board.prune(tick);
         crew.deferrals.prune(tick);
         crew.fallen.look(tick);
+        List<Cell> unseen = crew.unseen();
+        if (!unseen.isEmpty()) crew.board.recheck(unseen);
         if (!siteReady && !leaveSite(tick)) return;
         if (phase == null || phase != crew.phase()) enter(crew.phase());
         // a tick that set cells aside learned something: the plan behind them is new, so it is not idle

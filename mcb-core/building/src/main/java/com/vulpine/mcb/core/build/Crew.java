@@ -150,6 +150,16 @@ final class Crew {
         return phase == Phase.SITE && siteResult != null ? siteResult.trees() : List.of();
     }
 
+    /**
+     * The cells the job has not been able to read (unloaded), as of the last {@link #work}: template cells, and while
+     * the phase is SITE the site's ground. The server reports block changes, not chunk loads: these are read again.
+     */
+    List<Cell> unseen() {
+        List<Cell> out = new ArrayList<>(board.cells(Verdict.UNKNOWN));
+        if (phase == Phase.SITE && siteResult != null) out.addAll(siteResult.plan().unknown());
+        return out;
+    }
+
     boolean siteHasFills() {
         return phase == Phase.SITE && siteResult != null && !siteResult.plan().fills().isEmpty();
     }

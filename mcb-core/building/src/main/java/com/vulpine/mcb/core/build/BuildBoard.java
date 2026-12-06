@@ -11,6 +11,7 @@ import com.vulpine.mcb.core.world.WorldChanges;
 import com.vulpine.mcb.core.world.WorldView;
 import java.util.ArrayList;
 import java.util.BitSet;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.HashMap;
@@ -226,6 +227,29 @@ public final class BuildBoard implements WorldChanges {
     /** The cell holds a block a worker of this job placed (not one that stood there already, or that somebody else put). */
     boolean placedByJob(Cell c) {
         return laid.contains(c);
+    }
+
+    /**
+     * Reads again cells that were unknown: the server tells block changes, not chunks loading, so a cell that loaded
+     * since reads now without any change heard. A template cell takes its verdict; any cell that reads bumps the
+     * version, so the site and plan read the ground again. Scaffolds and foreign blocks are left as they are: a
+     * block found on loading was nobody's edit. True when any cell read.
+     */
+    public boolean recheck(Collection<Cell> unknown) {
+        boolean any = false;
+        for (Cell c : unknown) {
+            if (!watch.contains(c)) continue;
+            String state = world.state(c);
+            if (state == null) continue;
+            Integer i = index.get(c);
+            if (i != null) {
+                if (verdicts[i] != Verdict.UNKNOWN) continue;
+                set(i, States.classify(targets[i], state, false));
+            }
+            any = true;
+        }
+        if (any) version++;
+        return any;
     }
 
     private static boolean opened(String oldState) {

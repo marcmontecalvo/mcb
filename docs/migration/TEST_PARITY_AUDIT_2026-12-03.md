@@ -432,7 +432,7 @@ used in one more situation.
 | D9 | Blocks placed to get somewhere (pillars, bridges, footholds) | Take them down when finished near home or a build, and get the blocks back; a one-off dirt pillar far out in the wild can stay. **Closed for trees (#31, Dec 6):** `Fell` takes down its footholds near the tree | P2, 04, 15 |
 | D10 | Golden `seeded_13` encodes the `birch_planks` "no source" bug | **Closed (#27, Dec 6):** golden corrected by hand | P2, 03 |
 | D11 | A sheep blocks a one-wide gap | Push past it or shove it aside; hit it only if it won't move and isn't someone's | P2, 14a — **closed #48** |
-| D12 | Ground dug up around the build, idle towers, running out of footholds | Fill the holes, take down towers no longer used, carry a stack of dirt | P2, 10 |
+| D12 | Ground dug up around the build, idle towers, running out of footholds | Fill the holes, take down towers no longer used, carry a stack of dirt | P2, 10. **Done:** holes #36, towers #37, foothold stock #38 (Dec 6) |
 | D13 | Builder runs out of material | Go get it (chest, teammate or gathering), leave the house alone, come back and finish. A Java job owns the loop | P1-7, P1-4 |
 
 ## 6. P2 and P3 gaps by area

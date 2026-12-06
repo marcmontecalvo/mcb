@@ -1118,6 +1118,24 @@ Built from the owner's Dec 2 rule (one work pool, bots share veins and trees, bu
 - **No retreat was added.** The audit listed the lean retreat as missing; both motors already step back toward the
   source centre before aiming a layer at or above the feet. A sim test now pins it.
 
+## A build carries foothold stock and walks over to a site it cannot see; no step cap (December 6, #38)
+
+- **Footholds.** The crew holds a stack of foothold blocks, as a building player carries dirt to stand on.
+  - It takes `Supplies.FOOTHOLD_STOCK` (32) with its first chest load.
+  - It tops the stack up once it is below `FOOTHOLD_LOW` (8): on the next chest trip, or on a trip of its own.
+  - It takes dirt, then cobble, and never the build's own block while dirt is there.
+  - Scaffolding it holds counts as the stock.
+- **Survey.** The server reports block changes, not chunks loading.
+  - `BuildBoard.recheck` reads the job's unknown cells again each tick. It sets template verdicts and bumps the
+    version, and leaves scaffolds and foreign blocks alone: a block found on loading was nobody's edit.
+  - A worker with nothing else to do and more than 24 blocks from the nearest unseen cell walks toward it, 16 blocks
+    at a time (`Scout.survey`).
+  - Unseen cells within 24 blocks still end the job `site_unknown`: fail fast, with the reason.
+- **No step cap.** The Python `max_steps` is not ported.
+  - The stall rule, the 60-tick blocked rule and fail-fast after the 2nd identical failure already end a job that
+    makes no progress.
+  - A cap would only cut short a job that is still progressing.
+
 ## Fallen scaffolding is followed and picked up; idle towers come down through cleanup (December 6, #37)
 
 - **Decision.** The build job tells `Fallen` of every cell where scaffolding gave; the shared `DropWatch` (moved to

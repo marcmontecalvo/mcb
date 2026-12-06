@@ -211,6 +211,22 @@ P1-10 did not reproduce offline, so it needs live logs.
 - Building flowing fluids (#43, Dec 6): flowing water or lava in a schematic has no placing item and costs nothing. Tests: `build/rules/MaterialsTest`, golden `states.json`.
 - Gather at depth (#25, Dec 6): a body down a mine with no ore in view explores the search ring points at its own depth, not from the surface round home. Test: `gather/GatherScenariosTest#aBodyUndergroundLooksForIronAtItsOwnDepth`.
 
+## A build carries footholds and walks over to a site it cannot see (December 6, #38)
+
+- **Footholds.** A player who is building carries a stack of dirt or cobble to stand on.
+  - The crew takes 32 from the chests with its first load (`Supplies.FOOTHOLD_STOCK`).
+  - It tops the stack up once it is down to 8: on the next chest trip, or on a trip of its own when nothing else sends
+    it to the chests.
+  - It takes dirt before cobble, and never the build's own block while dirt is there. It takes none when it holds
+    scaffolding.
+  - Tests: `build/FootholdStockTest`.
+- **A site out of sight.** The server reports block changes, not chunks loading.
+  - The job now reads its unknown cells again each tick (`BuildBoard.recheck`).
+  - A body far from a site it cannot see walks toward the nearest unseen cell, 16 blocks at a time (`Scout.survey`),
+    until the cell loads.
+  - Only a cell that stays unseen with the body within 24 blocks ends the job `site_unknown`.
+  - Tests: `build/SiteSurveyTest`, `SiteJobTest#aSiteCellThatNeverLoadsEndsTheSiteUnknown`.
+
 ## Fallen scaffolding is picked up; an idle tower feeds the next (December 6, #37)
 
 - **What a player does.** Scaffolding whose foot is taken out falls as items. A player walks over and picks it up

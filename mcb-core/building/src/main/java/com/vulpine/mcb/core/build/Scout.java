@@ -45,6 +45,13 @@ final class Scout {
     static final String COVER = "cover";
     /** The smallest part of a layer a body walks for: fewer cells are not worth a walk of their own. */
     static final int MIN_PART = 4;
+    /**
+     * Blocks across the ground within which an unseen site cell is not walked toward: the server loads every chunk
+     * this near a player, so what stays unseen from here never loads (the job ends {@code site_unknown}).
+     */
+    static final int SURVEY_NEAR = 24;
+    /** How much closer each survey walk brings a body (a walk flood reaches about this far and more on open ground). */
+    static final int SURVEY_STEP = 16;
 
     /** What to do next. */
     sealed interface Move permits Walk, Edit, Load, Store, Survey, Idle, Planned {}
@@ -155,6 +162,8 @@ final class Scout {
         want = crew.supplies.load(body, assignment, true, tick);
         if (!want.isEmpty()) return new Load(loadZone, want);
         if (crew.supplies.lookAgain(self, assignment, tick)) return new Planned();
+        Walk over = survey(crew, self, feet, tick);
+        if (over != null) return over;
         String why = open.stream().anyMatch(t -> !t.cost().isEmpty() && crew.bodyIn(t.cell(), null)) ? "waiting_for_body"
             : !assignment.unpaid(self).isEmpty() ? "waiting_for_stock"
             : open.isEmpty() ? "nothing_ready" : "no_stand_or_items";
@@ -180,6 +189,31 @@ final class Scout {
         List<Cell> route = crew.phase() == Phase.SITE ? null
             : crew.reach().wayOut(feet, taken, c -> free.test(c) && egress.out(c)); // not into a place it could not leave
         if (route == null) route = crew.reach().wayOut(feet, taken, free);
+        if (route == null || route.size() < 2) return null;
+        Cell stand = route.getLast();
+        return new Walk(Zones.zoneOf(crew.board.template(), stand), new WorkReach.Spot(stand, route.size() - 1, List.of()), List.of());
+    }
+
+    /**
+     * Part of the site has not loaded and the body stands far from it: it walks toward the nearest cell it cannot see,
+     * as a player sent to build somewhere out of sight would, a stretch at a time ({@link #SURVEY_STEP}). Null when
+     * everything is seen, the body is already near ({@link #SURVEY_NEAR}: what is unseen from there stays unseen and
+     * the job ends {@code site_unknown}), or no walk brings it closer.
+     */
+    private static Walk survey(Crew crew, String self, Cell feet, long tick) {
+        Cell target = null;
+        double best = Double.MAX_VALUE;
+        for (Cell c : crew.unseen()) {
+            double d = flat(feet, c); // across the ground: an unseen cell can be any height
+            if (d < best) {
+                best = d;
+                target = c;
+            }
+        }
+        if (target == null || best <= SURVEY_NEAR) return null;
+        Cell goal = target;
+        double within = Math.max(SURVEY_NEAR, best - SURVEY_STEP);
+        List<Cell> route = crew.reach().wayOut(feet, crew.taken(self, tick), c -> flat(c, goal) <= within);
         if (route == null || route.size() < 2) return null;
         Cell stand = route.getLast();
         return new Walk(Zones.zoneOf(crew.board.template(), stand), new WorkReach.Spot(stand, route.size() - 1, List.of()), List.of());
