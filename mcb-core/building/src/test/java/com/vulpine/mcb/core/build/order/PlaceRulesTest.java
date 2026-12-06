@@ -300,6 +300,95 @@ class PlaceRulesTest {
     }
 
     @Test
+    void breaksGoBottomUpThenAlongXAndZ() {
+        cells.put(new Cell(2, 3, 0), "minecraft:air");
+        cells.put(new Cell(2, 1, 1), "minecraft:air");
+        cells.put(new Cell(1, 1, 0), "minecraft:air");
+        cells.put(new Cell(0, 2, 0), "minecraft:air");
+        cells.put(new Cell(0, 1, 0), "minecraft:air"); // a canopy leaf at the very bottom still goes last
+        for (Cell c : cells.keySet()) world.set(c, STONE);
+        world.set(new Cell(0, 1, 0), "minecraft:oak_leaves[distance=1,persistent=false,waterlogged=false]");
+        assertEquals(List.of(new Cell(1, 1, 0), new Cell(2, 1, 1), new Cell(0, 2, 0), new Cell(2, 3, 0), new Cell(0, 1, 0)),
+            plan().breaks().stream().map(BreakCell::cell).toList());
+    }
+
+    @Test
+    void sandIsNotPlacedOverAirButOnceItHasSupport() {
+        String sand = "minecraft:sand";
+        stock.put(sand, 8);
+        world.set(new Cell(1, 2, 0), STONE); // a side neighbour, so only the missing support gates it
+        cells.put(new Cell(0, 2, 0), sand);
+        PlaceCell c = at(plan(), new Cell(0, 2, 0));
+        assertEquals(GateReason.BELOW, c.gate());
+        assertEquals(PlaceStatus.GATED, c.status());
+        world.set(new Cell(0, 1, 0), STONE);
+        assertEquals(PlaceStatus.READY, at(plan(), new Cell(0, 2, 0)).status());
+    }
+
+    @Test
+    void gravelNextToAGapIsAlsoHeldUntilItsFloorIsThere() {
+        stock.put("minecraft:gravel", 8);
+        world.set(new Cell(1, 2, 0), STONE);
+        cells.put(new Cell(0, 2, 0), "minecraft:gravel");
+        assertEquals(GateReason.BELOW, at(plan(), new Cell(0, 2, 0)).gate());
+    }
+
+    @Test
+    void aHangingLanternIsPlacedFromTheBlockAbove() {
+        String hanging = "minecraft:lantern[hanging=true,waterlogged=false]";
+        cells.put(new Cell(0, 2, 0), hanging);
+        world.set(new Cell(1, 2, 0), STONE); // something beside it, but nothing above
+        PlaceCell c = at(plan(), new Cell(0, 2, 0));
+        assertEquals(GateReason.SUPPORT, c.gate());
+        world.set(new Cell(0, 3, 0), STONE); // the ceiling it hangs from; the cell below stays air
+        PlaceCell hung = at(plan(), new Cell(0, 2, 0));
+        assertNull(hung.gate());
+        assertEquals(PlaceStatus.READY, hung.status());
+        assertEquals("minecraft:lantern", hung.item().item());
+    }
+
+    @Test
+    void aStandingLanternStillNeedsTheBlockBelow() {
+        cells.put(new Cell(0, 2, 0), LANTERN);
+        world.set(new Cell(1, 2, 0), STONE);
+        assertEquals(GateReason.BELOW, at(plan(), new Cell(0, 2, 0)).gate());
+    }
+
+    @Test
+    void anUnloadedNeighbourGivesNoSupportAndNoGuess() {
+        cells.put(new Cell(0, 1, 0), PLANKS);
+        world.unload(new Cell(1, 1, 0));
+        PlaceCell c = at(plan(), new Cell(0, 1, 0));
+        assertEquals(GateReason.UNKNOWN, c.gate());
+        assertEquals(PlaceStatus.GATED, c.status());
+        assertFalse(c.open());
+    }
+
+    @Test
+    void anOpenDoorInTheTemplateIsPlacedClosed() {
+        cells.put(new Cell(0, 1, 0), DOOR_LO.replace("open=false", "open=true"));
+        cells.put(new Cell(0, 2, 0), DOOR_UP.replace("open=false", "open=true"));
+        PlaceCell door = at(plan(), new Cell(0, 1, 0));
+        assertTrue(door.state().contains("open=false"), door.state());
+        assertTrue(door.target().contains("open=true"));
+    }
+
+    @Test
+    void aHalfSlabIsCompletedNotBroken() {
+        String half = "minecraft:oak_slab[type=bottom,waterlogged=false]";
+        String full = "minecraft:oak_slab[type=double,waterlogged=false]";
+        stock.put("minecraft:oak_slab", 8);
+        cells.put(new Cell(0, 1, 0), full);
+        world.set(new Cell(0, 1, 0), half);
+        Plan p = plan();
+        assertTrue(p.breaks().isEmpty());
+        assertEquals(PlaceStatus.READY, at(p, new Cell(0, 1, 0)).status());
+        // a waterlogged half cannot be completed: it is cleared first
+        world.set(new Cell(0, 1, 0), "minecraft:oak_slab[type=bottom,waterlogged=true]");
+        assertEquals(List.of(new Cell(0, 1, 0)), plan().breaks().stream().map(BreakCell::cell).toList());
+    }
+
+    @Test
     void aMissingToolCountsInTheRemaining() {
         cells.put(new Cell(0, 1, 0), "minecraft:farmland[moisture=0]");
         stock.remove("minecraft:iron_hoe");
