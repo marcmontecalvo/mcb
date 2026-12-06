@@ -9,7 +9,6 @@ import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.List;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 /** A walk whose place moves (a player walked on): the same walk goes on to the new one. */
@@ -108,7 +107,6 @@ class NavigatorRedirectTest {
         assertTrue(near(84).contains(rig.pose().cell()), walk.detail());
     }
 
-    @Disabled("bug: a search finished for the old goal is followed (its route reaches the motor) for a tick before the redirect turns; Navigator.java:123 canTurn waits for planner == null")
     @Test
     void theOldGoalsFinishedSearchIsNotAdoptedByTheNewGoal() {
         NavRig rig = NavRig.walking().floor(0, 150, -3, 3, 64);

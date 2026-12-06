@@ -37,6 +37,12 @@ final class Planning {
         env.emit("plan_finished", "plan_id", w.planId, "status", r.status(), "expanded", r.expanded(), "length", r.route().size());
         RoutePlanner planner = w.planner;
         w.planner = null;
+        if (w.next != null) {
+            // The place moved on while this searched: its route is for somewhere nobody wants to go now.
+            w.turn(f.tick);
+            w.again = true;
+            return;
+        }
         w.lastPlan = r.status();
         w.boxedIn = false; // only the last plan counts: a body that got out of a pocket and then failed was not shut in
         switch (r.status()) {
