@@ -37,6 +37,8 @@ final class Walk {
     /** Cells to break or use. */
     private final Set<Cell> targets;
     final EdgeMemory edges = new EdgeMemory();
+    /** Cells that changed after the current plan began searching: its route may run over what it never saw. */
+    final Set<Cell> heard = new LinkedHashSet<>();
     final NavClock clock = new NavClock();
     Ends ends;
     Progress progress = new Progress();

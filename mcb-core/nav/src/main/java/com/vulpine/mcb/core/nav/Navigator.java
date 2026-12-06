@@ -168,9 +168,11 @@ public final class Navigator implements WorldChanges {
     @Override
     public void onChange(Cell c, String oldState, String newState) {
         if (walk == null || !walk.running() || doorSwing(oldState, newState)) return;
+        env.changes.add(c);
+        // An unload makes the cell unknown, which is no new block: why an edge failed or a stand dropped still holds.
+        if (newState == null) return;
         walk.edges.lift(c);
         walk.ends.lift(c);
-        env.changes.add(c);
     }
 
     /**

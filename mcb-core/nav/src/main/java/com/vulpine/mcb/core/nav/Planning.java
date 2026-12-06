@@ -29,6 +29,8 @@ final class Planning {
             probe(w);
             return;
         }
+        // Changes before the search began are in the map it reads; later ones may not be.
+        if (w.planner != null) w.heard.addAll(env.changes);
         if (w.planner == null && !begin(w, f)) return;
         RoutePlanner.Result r = w.planner.advance(w.built.nodeLimit(), env.ports.budget().sliceDeadlineNanos());
         if (r.status().equals("searching")) return;
@@ -67,6 +69,7 @@ final class Planning {
         w.input = in;
         w.built = built;
         w.planner = built.planner();
+        w.heard.clear();
         w.plans++;
         w.planId = env.id("plan");
         env.emit("plan_accepted", "plan_id", w.planId, "start", Orders.text(start), "goal", w.destination().centre().text(),
@@ -138,6 +141,16 @@ final class Planning {
             w.replan();
             return false;
         }
+        for (Cell c : w.heard) {
+            if (feed.ahead(c, at)) {
+                // A block changed beside this route while it was searched: plan again on the map as it is now.
+                env.emit("plan_stale", "plan_id", w.planId, "cell", c.text());
+                w.heard.clear();
+                w.replan();
+                return false;
+            }
+        }
+        w.heard.clear();
         w.ends.aimAt(stand, env, f.tick);
         w.feed = feed;
         w.favored = feed.nodes();

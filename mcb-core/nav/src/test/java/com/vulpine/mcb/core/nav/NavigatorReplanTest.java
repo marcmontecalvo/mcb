@@ -9,7 +9,6 @@ import com.vulpine.mcb.core.world.Entity;
 import com.vulpine.mcb.core.body.Inventory;
 import java.util.List;
 import java.util.Map;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -161,7 +160,6 @@ class NavigatorReplanTest {
         assertEquals(Action.Status.DONE, walk.status());
     }
 
-    @Disabled("bug: Navigator.onChange lifts excluded edges for an unload (newState null); Navigator.java:171")
     @Test
     void anUnloadedCellNextToAnExcludedEdgeDoesNotFreeIt() {
         NavRig rig = wide();
@@ -213,7 +211,6 @@ class NavigatorReplanTest {
         assertTrue(rig.now >= 1199 && rig.now <= 1260, "ended at tick " + rig.now);
     }
 
-    @Disabled("bug: changes seen while a plan searches are cleared each tick, so the finished plan is walked on the old map; Navigator.java:107")
     @Test
     void aBlockPlacedWhileThePlanWasSearchingIsNotWalkedIntoOnTheOldMap() {
         NavRig rig = NavRig.walking().floor(0, 200, -3, 3, 64);
