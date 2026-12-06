@@ -95,16 +95,16 @@ class NavigatorRedirectTest {
 
     @Test
     void aSearchUnderWayIsFinishedFirst() {
-        NavRig rig = NavRig.walking().floor(0, 90, -3, 3, 64);
-        rig.deadline = 0; // 63 nodes a tick
-        GoToAction walk = rig.goTo(near(80));
+        NavRig rig = NavRig.walking().floor(0, 150, -3, 3, 64);
+        rig.deadline = 0; // 63 nodes a tick: two ticks are not enough to reach 130
+        GoToAction walk = rig.goTo(near(130));
         rig.tick();
         assertEquals(0, rig.count("plan_finished"), "still searching");
-        rig.nav.redirect(near(84));
+        rig.nav.redirect(near(134));
         rig.tick();
         assertEquals(1, rig.count("plan_accepted"), "the search goes on");
-        rig.run(walk, 900);
-        assertTrue(near(84).contains(rig.pose().cell()), walk.detail());
+        rig.run(walk, 3000);
+        assertTrue(near(134).contains(rig.pose().cell()), walk.detail());
     }
 
     @Test
