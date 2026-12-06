@@ -54,6 +54,11 @@ public final class SiteRules {
         return state == null ? null : States.parse(state).name();
     }
 
+    /** A block placed here simply takes the cell: air, a fluid or a replaceable plant. Unknown (null) is not. */
+    public static boolean placeableInto(String ident) {
+        return ident != null && (States.AIR.contains(ident) || States.FLUIDS.contains(ident) || States.REPLACEABLE.contains(ident));
+    }
+
     /** True when any of the words occurs in the id (Python's {@code any(c in ident ...)}). */
     public static boolean mentions(String ident, List<String> words) {
         for (String w : words) if (ident.contains(w)) return true;

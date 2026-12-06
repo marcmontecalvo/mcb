@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.build;
 
 import static com.vulpine.mcb.core.build.site.SiteRules.POND_PLANTS;
 import static com.vulpine.mcb.core.build.site.SiteRules.ident;
+import static com.vulpine.mcb.core.build.site.SiteRules.placeableInto;
 
 import com.vulpine.mcb.core.build.order.Pool;
 import com.vulpine.mcb.core.build.rules.Template;
@@ -135,7 +136,12 @@ final class SiteTasks {
         return new Audit(stop, new LinkedHashMap<>(plan.blocked()), open, plan.unknown().size());
     }
 
-    /** Cuts, the pond plants and low leaves of the fill columns: what must go before a column is filled. */
+    /**
+     * Cuts, the low leaves of the fill columns and whatever sits in a fill cell that a placed block would not
+     * replace: what must go before a column is filled. A flower in a ground-level hole is a hole, but no block
+     * goes into its cell until it is picked (run 20261206T211308640465Z: an orange tulip left every stance
+     * "occupied" and the site blocked). Pond plants go too, replaceable or not: they hide the faces behind them.
+     */
     private void work(WorldView world, SitePlan plan, Clearing.Phases ph, List<Cell> out) {
         Set<Column> fillColumns = new HashSet<>();
         for (Cell f : plan.fills()) fillColumns.add(Column.of(f));
@@ -143,7 +149,10 @@ final class SiteTasks {
         for (Cell l : ph.leaves()) {
             if (l.y() <= site.groundY() + LOW_LEAVES && fillColumns.contains(Column.of(l))) out.add(l);
         }
-        for (Cell f : plan.fills()) if (POND_PLANTS.contains(ident(world.state(f)))) out.add(f);
+        for (Cell f : plan.fills()) {
+            String id = ident(world.state(f));
+            if (POND_PLANTS.contains(id) || !placeableInto(id)) out.add(f);
+        }
     }
 
     /**

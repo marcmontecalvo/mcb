@@ -183,6 +183,37 @@ class SiteTasksTest {
         assertTrue(cells(r, BuildTask.Kind.PLACE).isEmpty());
     }
 
+    /** Run 20261206T211308640465Z: an orange tulip in a ground-level hole was planned as fill and never broken. */
+    @Test
+    void aFlowerInAHoleIsPickedBeforeTheHoleIsFilled() {
+        SimWorld w = ground();
+        w.set(new Cell(-1, 64, 3), "minecraft:orange_tulip");
+        w.set(new Cell(2, 64, 3), "minecraft:air");
+        SiteTasks.Result r = eval(w, Map.of(DIRT, 5));
+        assertEquals(List.of(new Cell(-1, 64, 3)), cells(r, BuildTask.Kind.BREAK), "no block goes into a flower's cell");
+        assertTrue(cells(r, BuildTask.Kind.PLACE).isEmpty(), "fills wait until nothing is left to cut");
+        w.set(new Cell(-1, 64, 3), "minecraft:air");
+        assertEquals(List.of(new Cell(-1, 64, 3), new Cell(2, 64, 3)), cells(eval(w, Map.of(DIRT, 5)), BuildTask.Kind.PLACE));
+    }
+
+    @Test
+    void sugarCaneInAHoleIsCutBeforeTheFill() {
+        SimWorld w = ground();
+        w.set(new Cell(1, 64, 3), "minecraft:sugar_cane[age=0]");
+        assertEquals(List.of(new Cell(1, 64, 3)), cells(eval(w, Map.of(DIRT, 5)), BuildTask.Kind.BREAK));
+    }
+
+    @Test
+    void grassAFernAndWaterInAHoleAreFilledOverNotCut() {
+        SimWorld w = ground();
+        w.set(new Cell(1, 64, 3), "minecraft:short_grass");
+        w.set(new Cell(2, 64, 3), "minecraft:water[level=0]");
+        w.set(new Cell(3, 64, 3), "minecraft:fern");
+        SiteTasks.Result r = eval(w, Map.of(DIRT, 5));
+        assertTrue(cells(r, BuildTask.Kind.BREAK).isEmpty(), "a placed block replaces them, as for a player");
+        assertEquals(Set.of(new Cell(1, 64, 3), new Cell(2, 64, 3), new Cell(3, 64, 3)), Set.copyOf(cells(r, BuildTask.Kind.PLACE)));
+    }
+
     @Test
     void withoutFillStockOneMoundOfHillDirtIsCut() {
         SimWorld w = ground();

@@ -190,6 +190,18 @@ class SiteJobTest {
         assertTrue(r.indexOf(new Cell(1, 63, 3)) < r.indexOf(new Cell(1, 64, 3)), r.edits().toString());
     }
 
+    /** Run 20261206T211308640465Z: tulips in two margin holes left the site blocked with nothing placed. */
+    @Test
+    void aFlowerInAHoleIsPickedAndTheHoleFilled() {
+        SimWorld w = ground();
+        w.set(new Cell(-1, 64, 3), "minecraft:orange_tulip");
+        w.set(new Cell(-1, 64, 2), "minecraft:orange_tulip");
+        Run r = run(w, List.of(new Cell(-3, 65, 3)), 2000);
+        assertEquals(JobStatus.DONE, r.job().status(), String.valueOf(r.job().snapshot()));
+        assertEquals("minecraft:dirt", w.state(new Cell(-1, 64, 3)));
+        assertEquals("minecraft:dirt", w.state(new Cell(-1, 64, 2)));
+    }
+
     @Test
     void withNoDirtAMoundOutsideTheSiteIsCutAndUsedAsFill() {
         SimWorld w = ground();
