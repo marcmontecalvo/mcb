@@ -86,7 +86,8 @@ public final class GatherJob implements Job {
     /** The raw wants the team holds the count of: those at work on them wrap up. */
     private final Set<String> covered = new HashSet<>();
     private final Map<String, Boolean> raws = new HashMap<>();
-    private boolean stalled;
+    /** What took the last body out of the job ("died" or "stalled"), or null while none has been. */
+    private String lastStop;
     private long tick;
     /** The walk rules and the job's own cells (chest, table, furnaces) they were made with. */
     private WalkRules rules;
@@ -251,7 +252,7 @@ public final class GatherJob implements Job {
         if (status.terminal()) return;
         tick = now;
         if (workers.isEmpty()) {
-            end(JobStatus.FAILED, stalled ? "stalled" : "missing");
+            end(JobStatus.FAILED, lastStop != null ? lastStop : "missing");
             return;
         }
         furnaces.tick(now);
@@ -259,15 +260,15 @@ public final class GatherJob implements Job {
         for (GatherWorker worker : List.copyOf(workers.values())) {
             worker.tick(now);
             if (worker.ops.stalled != null || worker.body().vitals().health() <= 0) {
-                stalled = true;
                 String why = worker.body().vitals().health() <= 0 ? "died" : worker.ops.stalled;
-                worker.ops.wait = why.equals("died") ? why : "stalled";
+                lastStop = why.equals("died") ? why : "stalled";
+                worker.ops.wait = lastStop;
                 context.hub().emit(id, "job_worker_stalled", Map.of("body", worker.body().id(), "reason", why));
                 context.hub().leave(id, worker.body().id());
             }
         }
         if (workers.isEmpty()) {
-            end(JobStatus.FAILED, stalled ? "stalled" : "missing");
+            end(JobStatus.FAILED, lastStop != null ? lastStop : "missing");
             return;
         }
         if (!reassess) cover();

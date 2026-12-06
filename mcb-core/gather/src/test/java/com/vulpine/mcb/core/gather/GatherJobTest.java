@@ -545,6 +545,19 @@ class GatherJobTest {
         assertEquals("died", event.data().get("reason"));
         assertEquals("bot", event.data().get("body"));
         assertFalse(hub.running().contains("g"), "the only body is gone, so the job is over");
+        assertEquals("died", state().get("stop"), "the job ends naming the death, not a stall");
+    }
+
+    @Test
+    void theJobEndsWithWhatStoppedItsLastBody() {
+        var other = new ScriptedBody("bot2");
+        start(Map.of("want", Map.of(LOG, 1)), List.of(body, other));
+        hub.tick(1);
+        body.vitals(DEAD);
+        hub.tick(2);
+        other.vitals(DEAD);
+        hub.tick(3);
+        assertEquals("died", state().get("stop"), "both died, so the job died");
     }
 
     @Test

@@ -195,3 +195,4 @@ before a live run.
 P1-10 did not reproduce offline, so it needs live logs.
 
 - Break refused (#24, Dec 6): a gather break refused `out_of_reach`, `entity_in_way` or `no_line_of_sight` is tried once more at once from another side of the same block. A blocker the body names (`data.blocker`) is broken first when it is breakable, not kept and not claimed, then the block is broken from the same stance. A second refusal, or no other stance, gives the block up. Tests: `gather/MineBlocksRetryTest`, `OpOutcomeTest`.
+- Died stop (#94, Dec 6): a gather job whose last body died ends `died`, not `stalled`; the job ends with whatever took its last body out. Tests: `GatherJobTest`.
