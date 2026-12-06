@@ -52,6 +52,9 @@ class FakeBridge:
         # snapshots its job is read as, the last repeating
         self.body_id = "body-1"
         self.ops, self.refuse, self.jobs = [], {}, []
+        # the body's /crews: what each crew's bodies have seen; or an error
+        self.crews = None
+        self.crew_reads = 0
 
     def send(self, op, **fields):
         self.sent.append((op, fields))
@@ -86,6 +89,11 @@ class FakeBridge:
             if len(self.players) > 1:
                 return self.players.pop(0)
             return self.players[0] if self.players else {"players": []}
+        if path == "/crews" and self.crews is not None:
+            self.crew_reads += 1
+            if isinstance(self.crews, Exception):
+                raise self.crews
+            return self.crews
         if isinstance(self.http_state, Exception):
             raise self.http_state
         return self.http_state
@@ -891,6 +899,74 @@ def test_a_weapon_in_a_chest_at_the_base_is_fetched(guard):
     _seen_now(bridge, _mob(), tick=10)
     action = session.threat()
     assert (action.kind, action.where, action.item) == ("arm", (21, 64, 1), SWORD)
+
+
+def _crews(*crews):
+    """A /crews payload: per crew, its members and the containers it has seen."""
+
+    def box(cell, contents):
+        text = ",".join(map(str, cell))
+        return {"cell": text, "contents": contents, "seen_by": "b", "seen_tick": 5}
+
+    return {
+        "schema_version": 1,
+        "crews": [
+            {
+                "crew": name,
+                "dimension": "minecraft:overworld",
+                "members": dict.fromkeys(members, {}),
+                "containers": [box(cell, contents) for cell, contents in boxes],
+                "reservations": [],
+            }
+            for name, members, boxes in crews
+        ],
+    }
+
+
+def test_a_weapon_only_the_crew_has_seen_at_the_base_is_fetched(guard):
+    """A Java gather saw the chest: the defence knows of it without Python seeing it."""
+    session, bridge, places = guard()
+    places.add("base", (20, 64, 0))
+    bridge.crews = _crews(
+        ("crew-a", ["body-1"], [((21, 64, 1), {SWORD: 1})]),
+        # another crew's chest, though at the base, is not this bot's knowledge
+        ("crew-b", ["body-9"], [((20, 64, 2), {"minecraft:diamond_sword": 1})]),
+    )
+    _seen_now(bridge, _mob(), tick=10)
+    action = session.threat()
+    assert (action.kind, action.where, action.item) == ("arm", (21, 64, 1), SWORD)
+
+
+def test_the_crews_newer_look_at_a_chest_wins(guard):
+    """The body's container ops feed the crew stock: its record of a chest is the
+    fresher one, so a sword the crew has since seen taken is not fetched."""
+    session, bridge, places = guard()
+    places.add("base", (20, 64, 0))
+    session.gather_state.containers[(21, 64, 1)] = {SWORD: 1}
+    bridge.crews = _crews(
+        ("crew-a", ["body-1"], [((21, 64, 1), {"minecraft:dirt": 3})])
+    )
+    _seen_now(bridge, _mob(), tick=10)
+    assert session.threat().kind != "arm"
+
+
+def test_no_crew_knowledge_leaves_the_bots_own(guard):
+    session, bridge, places = guard()
+    places.add("base", (20, 64, 0))
+    session.gather_state.containers[(21, 64, 1)] = {SWORD: 1}
+    bridge.crews = RuntimeError("an older body: no /crews")
+    _seen_now(bridge, _mob(), tick=10)
+    action = session.threat()
+    assert (action.kind, action.where) == ("arm", (21, 64, 1))
+
+
+def test_crews_are_not_read_with_nothing_in_sight(guard):
+    session, bridge, places = guard()
+    places.add("base", (20, 64, 0))
+    bridge.crews = _crews()
+    _seen_now(bridge, tick=10)
+    assert session.threat().kind == "none"
+    assert bridge.crew_reads == 0
 
 
 def test_defend_fights_with_the_policys_floor_and_radius(guard):

@@ -889,15 +889,16 @@ class Session:
             return NO_THREAT
         inventory = _counts(body.get("inventory"))
         base = self._base()
+        entities = tuple(state.get("visible_entities") or ())
         situation = defense.Situation(
             health=float(body.get("health", 20.0)),
             position=tuple(position),
-            entities=tuple(state.get("visible_entities") or ()),
+            entities=entities,
             inventory=inventory,
             loyal=combat.loyal(body.get("inventory")),
             name=self.bot_name,
             base=base,
-            base_weapons=self._base_weapons(base),
+            base_weapons=self._base_weapons(base, entities),
             night=_night(body),
             can_heal=self._can_heal(body, inventory),
             out_of_reach=self._still_out_of_reach(),
@@ -925,12 +926,18 @@ class Session:
                 return tuple(place.position)
         return None
 
-    def _base_weapons(self, base) -> tuple:
-        """(container, weapon) for every weapon known to be in a chest at the base."""
+    def _base_weapons(self, base, entities=()) -> tuple:
+        """(container, weapon) for every weapon known to be in a chest at the base.
+        What the bot's crew has seen (GET /crews: Java gathers and every container
+        op feed it) is the fresher record of a chest; the bot's own fills the rest.
+        It is read only with something in sight, when a fight may call for it."""
         if base is None:
             return ()
+        known = dict(self.gather_state.containers)
+        if entities:
+            known.update(self._crew_containers())
         found = []
-        for pos, contents in self.gather_state.containers.items():
+        for pos, contents in known.items():
             if pos in self._spent_chests or math.dist(pos, base) > BASE_EXTENT:
                 continue
             found.extend(
@@ -939,6 +946,25 @@ class Session:
                 if contents.get(item, 0) > 0
             )
         return tuple(found)
+
+    def _crew_containers(self) -> dict:
+        """cell -> item counts of the containers this bot's crew has seen; none when
+        the body serves no /crews."""
+        try:
+            crews = self.bridge.http("/crews").get("crews") or ()
+        except Exception as exc:  # an older body or a dropped read: the bot's own
+            log.debug("no crew containers: %s", exc)
+            return {}
+        body_id = getattr(self.bridge, "body_id", None)
+        for crew in crews:
+            if body_id in (crew.get("members") or {}):
+                return {
+                    tuple(int(v) for v in box["cell"].split(",")): {
+                        item: int(n) for item, n in (box.get("contents") or {}).items()
+                    }
+                    for box in crew.get("containers") or ()
+                }
+        return {}
 
     def _burrow_plan(self, feet, inventory):
         if feet == self._burrow_failed:

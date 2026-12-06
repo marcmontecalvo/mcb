@@ -467,8 +467,10 @@ report.
     `seeded_13` golden was corrected by hand.
 - Food top-up is computed (`SupplyLedger.topups`) but never called from main; scaffold top-up is wired
   (`ScaffoldMoves.java:93`) but has no building-level test [08].
-- Chest knowledge from the Java gather (`ServerCrews`, `GET /crews`) never reaches the Python `_arm` weapon fetch [07]
-  → Python wrapper test now; the combat unit later.
+- ~~Chest knowledge from the Java gather (`ServerCrews`, `GET /crews`) never reaches the Python `_arm` weapon fetch [07]
+  → Python wrapper test now; the combat unit later.~~ **Closed (#30, Dec 6):** the defence reads its crew's
+  containers from `GET /crews` with something in sight; the crew's record of a chest wins over the bot's own.
+  Tests: `test_companion_session.py` (`*crew*`).
 - Trees [04]:
   - ~~a transient refusal (a mob, or a leaf break timing out) is not retried from the same stand~~
     (closed Dec 4: `Fell` retries an `entity_in_way` or `timeout` once from the same stand; `trees/FellTest`
@@ -660,7 +662,7 @@ Before deleting more Python, read the Java assertion rather than matching on the
 
 Three gaps sit where a Java job hands off to Python, or back. None has a test on either side:
 - the gather-then-build loop (P1-7);
-- `ServerCrews` chest memory not reaching Python arming (07);
+- ~~`ServerCrews` chest memory not reaching Python arming (07);~~ closed (#30);
 - live `LivePlayers` lookup (P1-10).
 
 ### 7.6 Holes on both sides
