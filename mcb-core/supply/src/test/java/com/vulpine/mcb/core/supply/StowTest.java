@@ -9,11 +9,17 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.body.Action;
+import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.item.ItemIds;
 import com.vulpine.mcb.core.job.Task.Status;
+import com.vulpine.mcb.core.world.BlockState;
+import com.vulpine.mcb.core.world.Cell;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class StowTest {
     private static final String PICKAXE = "minecraft:iron_pickaxe";
@@ -50,6 +56,58 @@ class StowTest {
         assertEquals(20, a.count(PLANKS));
         assertEquals(200, rig.ledger.container(NEAR).orElseThrow().contents().get(ANDESITE));
         assertTrue(rig.ledger.claims().keysOf("a", clock.tick()).isEmpty());
+    }
+
+    // ---- chest recovery, on a body that refuses as the live one does ----
+
+    private static final String TABLE = "minecraft:crafting_table";
+
+    /** A crafting table on the lid: the chest will not open until it is moved, as for a player. */
+    @Test
+    void aTableOnTheChestIsBrokenAndReplacedBeforeTheDepositIsRetried() {
+        Scripted bot = rig.scripted("b");
+        rig.known(NEAR);
+        Cell lid = NEAR.offset(0, 1, 0);
+        Cell elsewhere = new Cell(12, 64, 3);
+        rig.world.set(lid, TABLE);
+        rig.spotsAt(elsewhere);
+        bot.container = (call, op, chest, asked) -> {
+            if (!BlockState.isAir(rig.world.state(chest.offset(0, 1, 0)))) call.handle().fail("cannot_open", "lid");
+            else bot.moveAsked(call, op, chest, asked);
+        };
+        bot.give(ANDESITE, 64);
+        Stow s = rig.ledger.stow(bot.body);
+
+        assertEquals(Status.DONE, bot.ticker().run(s));
+
+        assertEquals(List.of("DEPOSIT@" + NEAR.text(), "DEPOSIT@" + NEAR.text()), bot.ops());
+        assertEquals(lid, bot.calls("breakBlock").getFirst().args().getFirst());
+        assertEquals(List.of(elsewhere, TABLE), bot.calls("placeBlock").getFirst().args());
+        assertEquals(TABLE, rig.world.state(elsewhere));
+        assertEquals(0, bot.count(TABLE), "the table was put down again, not kept");
+        assertEquals(map(ANDESITE, 64), s.stowed());
+        assertEquals(64, rig.count(NEAR, ANDESITE));
+    }
+
+    /** A stance the chest cannot be used from is left for another beside it; the same chest takes the load. */
+    @ParameterizedTest
+    @ValueSource(strings = {"no_line_of_sight", "out_of_reach"})
+    void aChestRefusedFromOneStanceIsUsedFromAnother(String reason) {
+        Scripted bot = rig.scripted("b");
+        rig.known(NEAR);
+        bot.standsAside = true;
+        bot.refusals.add(reason);
+        bot.give(ANDESITE, 64);
+        Stow s = rig.ledger.stow(bot.body);
+
+        assertEquals(Status.DONE, bot.ticker().run(s));
+
+        assertEquals(List.of("DEPOSIT@" + NEAR.text(), "DEPOSIT@" + NEAR.text()), bot.ops());
+        var walks = bot.calls("goTo");
+        assertEquals(2, walks.size());
+        assertEquals(Set.of(NEAR.offset(-1, 0, 0)), ((Goal.Reach) walks.get(1).args().getFirst()).avoid(),
+            "the stance that failed is not asked for again");
+        assertEquals(map(ANDESITE, 64), s.stowed());
     }
 
     @Test
