@@ -109,6 +109,41 @@ class SiteTasksTest {
     }
 
     @Test
+    void aLowLeafOverAFillColumnIsCutBeforeTheColumnIsFilled() {
+        SimWorld w = ground();
+        w.set(new Cell(3, 64, 3), "minecraft:air");
+        w.set(new Cell(3, 65, 3), LEAVES); // roofs the hole, within two cells of the ground
+        SiteTasks.Result r = eval(w, Map.of(DIRT, 5));
+        assertEquals(List.of(new Cell(3, 65, 3)), cells(r, BuildTask.Kind.BREAK));
+        assertTrue(cells(r, BuildTask.Kind.PLACE).isEmpty(), "the fill waits for the leaf");
+    }
+
+    @Test
+    void aHighLeafOverAFillColumnWaitsForTheFill() {
+        SimWorld w = ground();
+        w.set(new Cell(3, 64, 3), "minecraft:air");
+        w.set(new Cell(3, 64 + SiteTasks.LOW_LEAVES + 1, 3), LEAVES);
+        SiteTasks.Result r = eval(w, Map.of(DIRT, 5));
+        assertEquals(List.of(new Cell(3, 64, 3)), cells(r, BuildTask.Kind.PLACE));
+        assertTrue(cells(r, BuildTask.Kind.BREAK).isEmpty(), "leaves out of the hole's way go last");
+    }
+
+    @Test
+    void anUnknownCellGetsNoTaskAndIsReportedNotReady() {
+        SimWorld w = SimWorld.sparse();
+        for (int x = -1; x <= 3; x++) {
+            for (int z = -1; z <= 3; z++) {
+                for (int y = 55; y <= 65; y++) w.set(new Cell(x, y, z), y <= 64 ? STONE : "minecraft:air");
+            }
+        }
+        w.unload(new Cell(3, 65, 3));
+        SiteTasks.Result r = eval(w, Map.of(DIRT, 5));
+        assertTrue(r.pool().tasks().isEmpty(), "nothing to go to: the cell is not loaded");
+        assertEquals(1, r.audit().unknown());
+        assertFalse(r.audit().ready());
+    }
+
+    @Test
     void aHoleIsFilledLowestCellFirst() {
         SimWorld w = ground();
         w.set(new Cell(1, 64, 3), "minecraft:air");
