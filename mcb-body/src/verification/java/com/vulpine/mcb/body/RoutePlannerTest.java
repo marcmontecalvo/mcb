@@ -539,6 +539,7 @@ public final class RoutePlannerTest {
         historyChecks();
         editChainChecks();
         swimAndLadderChecks();
+        flowingPriceAndSwimCeilingChecks();
         System.out.println("RoutePlanner: " + checks + " planner checks passed");
     }
 
@@ -1143,6 +1144,37 @@ check(down.status().equals("reached") && down.steps().isEmpty()
         check(!stuck.status().equals("reached"), "a missing rung ends the climb: " + stuck.status());
         var reachable = on(gapped, rung, new RoutePlanner.Node(2, 2, 0)).withMoves(true, true).search(100_000);
         check(reachable.status().equals("reached"), "the rungs below the gap are still climbed: " + reachable.status());
+    }
+
+    // Issue #51: the exact flowing-water price, and what a lily pad or an ice ceiling does to a swim column.
+    private static void flowingPriceAndSwimCeilingChecks() {
+        var start = new RoutePlanner.Node(0, 1, 0);
+        var far = new RoutePlanner.Node(9, 1, 0);
+        double narrow = on(moat(2, false), start, far).withMoves(true, true).search(100_000).cost();
+        double wide = on(moat(5, false), start, far).withMoves(true, true).search(100_000).cost();
+        check(Math.abs((wide - narrow) / 3 + RoutePlanner.SPRINT - RoutePlanner.FLOWING * RoutePlanner.SWIM) < 1e-6,
+                "each block of flowing water replacing a sprinted block costs FLOWING times SWIM: " + (wide - narrow) / 3);
+        check(RoutePlanner.FLOWING > 1, "moving water is dearer than still water");
+
+        var ice = Map.<String, Object>of("block", "minecraft:ice", "collision_boxes", List.of(List.of(0, 0, 0, 1, 1, 1)),
+                "fluid", "minecraft:empty");
+        var lily = Map.<String, Object>of("block", "minecraft:lily_pad", "fluid", "minecraft:empty",
+                "collision_boxes", List.of(List.of(0, 0, 0, 1, .09375, 1)));
+        var cells = moat(3, true);
+        var openSurface = new RoutePlanner((x, y, z) -> cells.get(new Key(x, y, z)), start, far, 0, 3, true).withMoves(true, true);
+        check(openSurface.surfaceNode(new RoutePlanner.Node(4, 1, 0)), "open still water is a surface stance");
+        var roofed = moat(3, true);
+        for (int x = 3; x < 6; x++) for (int z = -2; z <= 14; z++) roofed.put(new Key(x, 2, z), ice);
+        var iced = new RoutePlanner((x, y, z) -> roofed.get(new Key(x, y, z)), start, far, 0, 3, true).withMoves(true, true);
+        check(!iced.surfaceNode(new RoutePlanner.Node(4, 1, 0)), "an ice ceiling over the water leaves no surface stance");
+        check(!on(roofed, start, far).withMoves(true, true).search(100_000).status().equals("reached"),
+                "no swim across a moat roofed with ice at head height");
+        var padded = moat(3, true);
+        padded.put(new Key(4, 1, 0), lily);
+        check(!new RoutePlanner((x, y, z) -> padded.get(new Key(x, y, z)), start, far, 0, 3, true).withMoves(true, true)
+                .surfaceNode(new RoutePlanner.Node(4, 1, 0)), "a lily pad in the stance cell is no swim stance");
+        var crossing = on(padded, start, far).withMoves(true, true).search(100_000);
+        check(crossing.status().equals("reached"), "a lily pad does not wall the moat: " + crossing.status());
     }
 
     // Break cost of stone: 8 ticks with an iron pickaxe + 2 extra + 6 aim.

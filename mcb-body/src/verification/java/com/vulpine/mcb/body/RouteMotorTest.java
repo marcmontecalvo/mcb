@@ -776,8 +776,69 @@ public final class RouteMotorTest {
         drop.tick(new RouteMotor.Pose(1.49,20,-6.75,0,0,2,true,20,false),g);
         check(drop.active(),"known 19-block drop into a lake starts (Baritone MovementFall into water)");
     }
+    // Issue #51: drops disallowed (max_drop 0), so a floor that vanishes under a level waypoint ends the route.
+    private static void zeroDropChecks() {
+        var noDrop = new RouteMotor.Policy(true,true,true,0);
+        var level = List.of(new RouteMotor.Point(0,1,0),new RouteMotor.Point(1,1,0),new RouteMotor.Point(2,1,0));
+        var intact = new RouteMotor("level",level,noDrop);
+        var go = intact.tick(pose(.5,1,.5,-90),geometry(floor()));
+        check(intact.active() && go.forward()>0 && !go.jump(),"zero-drop level route walks on solid floor");
+        var pit = floor(); hole(pit,1,0);
+        var near = new RouteMotor("near",level,noDrop);
+        near.tick(pose(.5,1,.5,-90),geometry(pit));
+        check(!near.active() && near.status().get("reason").equals("route_target_unknown_or_changed"),
+                "the pit opened under the next waypoint: stop, no step into it: "+near.status());
+        // The pit under the farther point only: the body walks to the near point and never aims past it.
+        var far = floor(); hole(far,2,0);
+        var farMotor = new RouteMotor("far",level,noDrop);
+        var toNear = farMotor.tick(new RouteMotor.Pose(.5,1,.5,.2,0,-90,true,20),geometry(far));
+        check(farMotor.active() && toNear.forward()>0 && Math.abs(toNear.yaw())<1e-9,"pit beyond the near waypoint: keeps heading to the near one");
+        farMotor.tick(pose(1.5,1,.5,-90),geometry(far));
+        check(!farMotor.active() && farMotor.status().get("reason").equals("route_target_unknown_or_changed"),
+                "on reaching the near waypoint the pit under the next one ends the route");
+        // A body already past the last safe column, hanging over the new pit, does not lose the route to a drop.
+        var floating = new RouteMotor("float",level,noDrop);
+        floating.tick(new RouteMotor.Pose(1.5,1,.5,0,0,-90,true,20),geometry(pit));
+        check(floating.status().get("next_index").equals(2),"standing on the waypoint column still counts as arrival");
+        // Zero-drop ascent: the rise is legal at max_drop 0 and holds its jump while the step block stays.
+        var rise = floor(); rise.put(new Key(1,1,0),stone());
+        var up = List.of(new RouteMotor.Point(0,1,0),new RouteMotor.Point(1,2,0));
+        var ascent = new RouteMotor("up",up,noDrop);
+        var hop = ascent.tick(pose(.5,1,.5,-90),geometry(rise));
+        check(ascent.active() && hop.jump() && hop.forward()>0,"zero-drop ascent still jumps onto the step");
+        var support = new RouteMotor("up2",up,noDrop);
+        var gone = floor();
+        support.tick(pose(.5,1,.5,-90),geometry(gone));
+        check(!support.active() && support.status().get("reason").equals("route_target_unknown_or_changed"),
+                "the step block removed: the ascent refuses instead of jumping into air");
+        var landed = new RouteMotor("up3",up,noDrop);
+        landed.tick(pose(1.5,2,.5,-90),geometry(rise));
+        check(landed.status().get("state").equals("done"),"zero-drop ascent completes on the step");
+        reject(() -> new RouteMotor("down",List.of(new RouteMotor.Point(1,2,0),new RouteMotor.Point(0,1,0)),noDrop),
+                "a one-block step down is a drop and not allowed at max_drop 0");
+    }
+    // Issue #51: look-ahead speed. Momentum carries through collinear points, never across a corner.
+    private static void cornerLookAheadChecks() {
+        var fast = new RouteMotor.Pose(.5,1,.5,.25,0,-90,true,20);
+        var straight = motor(List.of(new RouteMotor.Point(0,1,0),new RouteMotor.Point(1,1,0),new RouteMotor.Point(2,1,0),new RouteMotor.Point(3,1,0)));
+        var run = straight.tick(fast,geometry(floor()));
+        check(run.forward()==1 && run.sprint() && Math.abs(run.yaw())<1e-9,"collinear points: full sprint");
+        // A corner at the second point: look-ahead stops at the corner, so heading follows the first leg
+        // and the body is not aimed diagonally across it.
+        var cornerRoute = motor(List.of(new RouteMotor.Point(0,1,0),new RouteMotor.Point(1,1,0),new RouteMotor.Point(1,1,1),new RouteMotor.Point(1,1,2)));
+        var leg = cornerRoute.tick(fast,geometry(floor()));
+        check(cornerRoute.active() && Math.abs(leg.yaw())<1e-9 && leg.forward()==1,"corner ahead: still aimed down the first leg at full speed");
+        // Reaching the corner column with speed: the turn is taken at once, still at full forward.
+        var atCorner = cornerRoute.tick(new RouteMotor.Pose(1.5,1,.5,.25,0,-90,true,20),geometry(floor()));
+        check(cornerRoute.active() && Math.abs(atCorner.yaw()-90)<1e-6 && atCorner.forward()>0,"at the corner: steers onto the next leg");
+        // Walking the first leg of a corner with a wall on the far side of the turn brakes the sprint (post-corner sweep).
+        var blocked = floor(); wall(blocked,2,1); wall(blocked,0,1);
+        var guarded = motor(List.of(new RouteMotor.Point(0,1,0),new RouteMotor.Point(1,1,0),new RouteMotor.Point(1,1,1)));
+        var near = guarded.tick(new RouteMotor.Pose(1.0,1,.5,.25,0,-90,true,20),geometry(blocked));
+        check(guarded.active() && !near.sprint(),"corner between walls: no sprint into it");
+    }
     public static void main(String[] args) {
-        var point = new RouteMotor.Point(0, 1, 0);
+        var point =new RouteMotor.Point(0, 1, 0);
         var center = new RouteMotor("center", List.of(point, point), new RouteMotor.Policy(false, false, false, 1), true, .1);
         var centerInput = center.tick(pose(.95, 1, .5, 90), geometry(floor()));
         check(center.active() && centerInput.forward() > 0, "off-center pose receives a checked centering command");
@@ -922,7 +983,7 @@ public final class RouteMotorTest {
         activeNonSwimRouteWithHeadUnderWaterSurfacesBeforeProgress();
         surfaceChecks(); swimAndLandingChecks(); nativeSpeedChecks(); sprintAscentChecks(); climbChecks(); letGoChecks(); diagonalChecks(); resyncAndSwimChecks();
         shapeHeightChecks(); centerOnlyClimbableChecks(); climbStaysInColumnChecks(); descentStaysInColumnChecks(); wetClimbEdgeSwimsUpChecks();
-        scaffoldTopChecks();
+        scaffoldTopChecks(); zeroDropChecks(); cornerLookAheadChecks();
         System.out.println("RouteMotor: "+checks+" safety/state checks passed");
     }
 }
