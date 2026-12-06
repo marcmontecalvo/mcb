@@ -1046,3 +1046,8 @@ Built from the owner's Dec 2 rule (one work pool, bots share veins and trees, bu
   STAND_SEARCH. A drop with no stance below it is treated as still falling (a remembered unseen one is forgotten),
   never built up to: scaffold course 20261206T045758965375Z pillared 4 scaffolding to a stack last seen mid-fall over
   the pit. `walk_to` keeps the named height when no stance is known.
+- **No room, no walk to a drop (Dec 6).** A full body does not walk to what it dug: it would lie at its feet. Mining
+  hands what lies from its breaks to the job and ends `inventory_full`; the worker makes room first (unwanted gains
+  put away or thrown, the kit brought along kept), then picks up the strays of still-short items near it, as a player
+  would. Found in battery full_inventory run 20261206T151224494924Z, which chased cobble it had no room for for ~450
+  ticks.

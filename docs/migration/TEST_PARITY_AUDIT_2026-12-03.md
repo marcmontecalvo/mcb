@@ -450,7 +450,8 @@ report.
 - **Closed (#29, #94, Dec 6): tested; a sole body that died now ends `died`.** The "died" stop (`GatherJob.java:258-259`) has no test [01] → MISSING-TEST.
 - **Still open (#94 notes).** An unreachable patch is not shown to be skipped as a whole; the second-chest placement gap is unasserted [01].
 - A body down a shaft whose tool breaks: no test that it crafts and resumes or stops with a reason [02]
-  → `gather/GatherScenariosTest#aBodyInAShaftItDugClimbsOutWhenTheToolBreaks`.
+  → `gather/GatherScenariosTest#aBodyInAShaftItDugClimbsOutWhenTheToolBreaks`. **Closed (#26, Dec 6): a follower
+  re-plans when the body's tools change (`nav/Following`, `NavigatorAbilitiesTest`).**
 - ~~A lava wall is not asserted for `CutRule`; only water is [02]~~ Closed Dec 4:
   `route/CutRuleTest#aWallWithLavaBehindIsNotCut` (lava beside or above refuses the cut; lava below does not).
 - A non-moving goto failing, and a map upload not counting as a stall: both MISSING-TEST [02].
@@ -569,11 +570,13 @@ finished after a redirect was followed), fixed in `Planning.tick`.**
     1.0 and 2.5 rejected);
   - runway slow-down is still untested: `tick()` needs a real `ServerPlayer`.
 - Movement policy [14b]: a level waypoint over a pit that opens up with drops off; a zero-drop ascent keeping its
-  support.
-- Water [14b]: flowing water costing more than still; a lily pad or ice ceiling over a surface column.
-- Old facade [14b]: a blocked eye ray oscillating between aim and jump; look-ahead speed on corners.
+  support. **Closed (#51, Dec 6): `mcb-body/RouteMotorTest`, `RoutePlannerTest`.**
+- Water [14b]: flowing water costing more than still; a lily pad or ice ceiling over a surface column. **Closed (#51).**
+- Old facade [14b]: a blocked eye ray oscillating between aim and jump; look-ahead speed on corners. **Closed (#51)
+  except the aim/jump oscillation itself, which needs a real `ServerPlayer` (live only), like the runway slow-down.**
 - Pillar [15]: the jump window and changed preconditions are in code (`StepMotor.java:690-693,384,392-395`) but only
-  the happy path is tested.
+  the happy path is tested. **Closed (#52, Dec 6): `mcb-body/StepMotorTest` pins the failures. Live only: the
+  in-air timing of the jump window, `native_material_reserve` and `native_placement_anchor_changed`.**
 - Staircase stack [15]: per-layer confirmation, the sneak edge stance, the limits and the unknown base are untested.
   Retreat from a leaning body is MISSING-BEHAVIOR: the step gives up after 60 ticks instead of backing off.
 
