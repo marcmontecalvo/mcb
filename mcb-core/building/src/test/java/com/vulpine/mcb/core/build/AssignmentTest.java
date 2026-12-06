@@ -157,6 +157,43 @@ class AssignmentTest {
         assertEquals(new Due("b", Assignment.How.CARRIED), a.due(cell(0)));
     }
 
+    /** Structure is paid and fetched before the decor that cannot go in yet; the decor is left for a later load. */
+    @Test
+    void structureIsLoadedBeforeDecorAndDecorWaitsUnlessAhead() {
+        List<Want> wants = List.of(new Want(cell(0), Map.of(POT, 1), true), new Want(cell(1), Map.of(PLANK, 1)),
+            new Want(cell(2), Map.of(PLANK, 1)));
+        Assignment a = of(wants, purses("a", Map.of()), c -> "a", Map.of(PLANK, 2, POT, 1));
+        assertEquals(Map.of(PLANK, 2), a.load("a", false, i -> true), "decor is left for a later load");
+        assertEquals(Map.of(PLANK, 2, POT, 1), a.load("a", true, i -> true), "ahead: it goes along");
+    }
+
+    @Test
+    void whenTheLoadIsFullStructureWinsOverDecorEvenIfDecorComesFirst() {
+        List<Want> wants = List.of(new Want(cell(0), Map.of(PLANK, 1)), new Want(cell(1), Map.of(POT, 1), true),
+            new Want(cell(2), Map.of(PLANK, 1)));
+        Assignment a = of(wants, purses("a", Map.of()), c -> "a", Map.of(PLANK, 2, POT, 1));
+        assertEquals(Map.of(PLANK, 2), a.load("a", true, m -> m.size() <= 1), "the pot does not fit; the structure after it does");
+    }
+
+    @Test
+    void aBodyWithOnlyDecorLeftToFetchStaysHomeWhileItCarriesDecor() {
+        List<Want> wants = List.of(new Want(cell(0), Map.of(POT, 1), true), new Want(cell(1), Map.of(LILY, 1), true));
+        Assignment a = of(wants, purses("a", Map.of(POT, 1)), c -> "a", Map.of(LILY, 1));
+        assertTrue(a.carriesLater("a"));
+        assertTrue(a.load("a", true, i -> true).isEmpty(), "no trip for decor alone");
+    }
+
+    /** A house half built: the cells already standing are not wants, so only the rest is carried or fetched. */
+    @Test
+    void aHalfBuiltHouseAssignsOnlyTheMissingCells() {
+        List<Want> missing = new ArrayList<>(row(10, PLANK).subList(5, 10));
+        Assignment a = of(missing, purses("a", Map.of(PLANK, 2)), c -> "a", Map.of(PLANK, 64));
+        assertEquals(null, a.due(cell(0)), "a cell already built is nobody's");
+        assertEquals(new Due("a", Assignment.How.CARRIED), a.due(cell(5)));
+        assertEquals(new Due("a", Assignment.How.FETCH), a.due(cell(9)));
+        assertEquals(Map.of(PLANK, 5), a.load("a", true, i -> true), "the bill is the rest, not the whole house");
+    }
+
     @Test
     void aCellWhoseItemsAreNowhereStaysUnpaid() {
         Assignment a = of(row(1, PLANK), purses("a", Map.of()), c -> "a", Map.of());

@@ -111,6 +111,27 @@ class ScaffoldingTest {
         assertEquals(Map.of(SCAFFOLDING, 20), load.want());
     }
 
+    /** A lone builder tops its scaffolding up from the chests, past what the one plan needs: it is a trip it makes anyway. */
+    @Test
+    void aLoneBuilderTopsUpItsScaffoldingFromTheChests() {
+        SimWorld w = ground();
+        Cell chest = new Cell(-5, 65, 0);
+        w.putContainer(chest, "minecraft:chest", Map.of(STONE, 4, SCAFFOLDING, 200));
+        SimBuild b = new SimBuild(w, BuildRig.template(Map.of(new Cell(0, 65, 0), STONE)), BuildOptions.defaults(), List.of(chest));
+        b.add("b0", new Cell(-3, 65, 0), Map.of());
+        b.start();
+        b.run(3); // the chest has been opened
+        Crew crew = b.job.crew();
+        crew.scaffolding.add(ScaffoldPlans.Plan.reach("b0", new Cell(10, 70, 0), List.of(new Cell(9, 65, 0), new Cell(9, 66, 0))));
+        Scout.Load load = ScaffoldMoves.load(crew, "b0", new com.vulpine.mcb.core.body.Inventory(Map.of(), 36), b.job.now());
+        assertEquals(Map.of(SCAFFOLDING, com.vulpine.mcb.core.supply.SupplyRules.SCAFFOLD_CARRY), load.want(),
+            "the plan needs two; a full carry is fetched");
+        // holding half a carry already, it fetches only what the plan lacks
+        Scout.Load held = ScaffoldMoves.load(crew, "b0",
+            new com.vulpine.mcb.core.body.Inventory(Map.of(SCAFFOLDING, com.vulpine.mcb.core.supply.SupplyRules.SCAFFOLD_CARRY / 2), 36), b.job.now());
+        org.junit.jupiter.api.Assertions.assertNull(held, "it holds enough for the plan and is past the top-up threshold");
+    }
+
     /** A wall somebody else finished can hide what the tower was for: the one that stands is then not the last word. */
     @Test
     void aTowerThatServedNothingIsAskedAboutAgainWhenABlockNearItsTargetChanges() {

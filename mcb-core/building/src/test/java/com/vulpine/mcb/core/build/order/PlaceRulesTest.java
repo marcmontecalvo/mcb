@@ -259,6 +259,70 @@ class PlaceRulesTest {
         assertEquals(PlaceStatus.SEALED_BLOCKER, at(p, new Cell(0, 0, 0)).status());
     }
 
+    /** A house half built: what stands is not placed again, and the bill is only the rest. */
+    @Test
+    void aHalfBuiltHouseNeedsOnlyTheRest() {
+        for (int x = 0; x < 6; x++) cells.put(new Cell(x, 1, 0), x % 2 == 0 ? PLANKS : COBBLE);
+        for (int x = 0; x < 3; x++) world.set(new Cell(x, 1, 0), x % 2 == 0 ? PLANKS : COBBLE);
+        Plan p = plan();
+        assertEquals(List.of(new Cell(3, 1, 0), new Cell(4, 1, 0), new Cell(5, 1, 0)), p.places().stream().map(PlaceCell::cell).toList());
+        assertEquals(Map.of(COBBLE, 2, PLANKS, 1), p.remaining());
+        assertTrue(p.shortfall().isEmpty());
+        stock.put(PLANKS, 1);
+        stock.put(COBBLE, 2);
+        assertTrue(plan().shortfall().isEmpty(), "a carry of exactly the rest is enough");
+    }
+
+    /** The place order: lower layers first, ground-supported before the rest of a layer, then along x and z. */
+    @Test
+    void placesAreOrderedBottomUpGroundFirstThenAlongTheWall() {
+        cells.put(new Cell(4, 2, 0), PLANKS);
+        cells.put(new Cell(1, 2, 0), PLANKS);
+        cells.put(new Cell(4, 1, 0), PLANKS);
+        cells.put(new Cell(1, 1, 0), PLANKS);
+        world.set(new Cell(1, 1, 0), "minecraft:air");
+        assertEquals(List.of(new Cell(1, 1, 0), new Cell(4, 1, 0), new Cell(1, 2, 0), new Cell(4, 2, 0)),
+            plan().places().stream().map(PlaceCell::cell).toList());
+    }
+
+    /** A shell closed round an attic: the air inside is no cell to place, break or fill, and no scaffold goes in it. */
+    @Test
+    void sealedAtticAirIsNotAFill() {
+        for (int x = 0; x < 3; x++) {
+            for (int y = 1; y <= 3; y++) {
+                for (int z = 0; z < 3; z++) {
+                    Cell c = new Cell(x, y, z);
+                    boolean attic = x == 1 && y == 2 && z == 1;
+                    cells.put(c, attic ? "minecraft:air" : STONE);
+                    if (!attic) world.set(c, STONE);
+                }
+            }
+        }
+        Template t = Template.of("t", new Cell(0, 1, 0), new Cell(16, 4, 16), cells);
+        assertEquals(Set.of(new Cell(1, 2, 1)), com.vulpine.mcb.core.build.scaffold.SealedAir.of(t, Facts.vanilla()));
+        Plan p = plan();
+        assertTrue(p.places().isEmpty());
+        assertTrue(p.breaks().isEmpty());
+        assertNull(p.fallback());
+        assertTrue(p.remaining().isEmpty() && p.shortfall().isEmpty());
+        assertTrue(BuildOrder.pool(p).needs().isEmpty());
+        assertTrue(BuildOrder.pool(p).tasks().isEmpty());
+    }
+
+    /** Structure before decor: a lantern waits while a structure cell can still go in, then goes. */
+    @Test
+    void decorWaitsForTheStructure() {
+        cells.put(new Cell(0, 1, 0), PLANKS);
+        cells.put(new Cell(3, 1, 0), LANTERN);
+        Plan p = plan();
+        assertEquals(PlaceStatus.READY, at(p, new Cell(0, 1, 0)).status());
+        assertTrue(at(p, new Cell(3, 1, 0)).detail());
+        assertEquals(PlaceStatus.DETAIL_HELD, at(p, new Cell(3, 1, 0)).status());
+        world.set(new Cell(0, 1, 0), PLANKS);
+        Plan after = plan();
+        assertEquals(PlaceStatus.READY, at(after, new Cell(3, 1, 0)).status());
+    }
+
     @Test
     void aZoneWithoutReadyWorkOffersItsOwnFallback() {
         cells.put(new Cell(0, 1, 0), PLANKS);
