@@ -43,6 +43,8 @@ final class ActingBody implements Body {
     final List<String> log = new ArrayList<>();
     /** The tool each break was asked with, in order; null where the body was left to pick. */
     final List<String> brokeWith = new ArrayList<>();
+    /** Every fight it was ordered to. */
+    final List<FightOrder> fights = new ArrayList<>();
     final Set<Cell> unreachable = new HashSet<>();
     /** The first walk to this cell ends with this reason (another body in the way, ...); the next one goes through. */
     final Map<Cell, String> hindered = new HashMap<>();
@@ -330,6 +332,7 @@ final class ActingBody implements Body {
 
     @Override
     public Action fight(FightOrder order) {
+        fights.add(order);
         return start("fight " + order.entity(), after(10, () -> {
             var target = rig.living.stream().filter(e -> e.uuid().equals(order.entity())).findFirst().orElse(null);
             if (target == null || escapes.contains(order.entity())) {
