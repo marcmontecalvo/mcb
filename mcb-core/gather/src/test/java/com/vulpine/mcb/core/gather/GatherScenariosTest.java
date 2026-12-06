@@ -453,6 +453,27 @@ class GatherScenariosTest {
         assertTrue(wilds.held(RAW_IRON) >= 4, wilds::report);
     }
 
+    /**
+     * A body down a mine with no iron in view looks for it at the depth it is at, as a player down there would: the
+     * search does not send it back up to look from the surface round home, from where iron this deep is out of sight.
+     */
+    @Test
+    void aBodyUndergroundLooksForIronAtItsOwnDepth() {
+        var wilds = new Wilds();
+        wilds.fill(-1, 10, -1, 1, 12, 1, "minecraft:air");
+        wilds.fill(46, 9, -1, 47, 10, 0, IRON_ORE);
+        wilds.sim.addBody("a", c(0, 10, 0), new java.util.LinkedHashMap<>(Map.of(PICKAXE, 2)));
+        wilds.start(Map.of("want", Map.of(RAW_IRON, 4), "starter_tools", false, "home", List.of(0, GROUND, 0)));
+        int highest = 10;
+        for (int i = 0; i < 20_000 && wilds.running(); i++) {
+            wilds.step();
+            highest = Math.max(highest, wilds.sim.bodies().getFirst().pose().cell().y());
+        }
+        wilds.print("iron at depth").done();
+        assertTrue(wilds.held(RAW_IRON) >= 4, wilds::report);
+        assertTrue(highest < 30, "climbed to y=" + highest);
+    }
+
     @Test
     void whereThereIsNoIronTheSearchEnds() {
         var ticks = new long[4];

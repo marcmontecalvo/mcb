@@ -454,7 +454,7 @@ report.
 - ~~A lava wall is not asserted for `CutRule`; only water is [02]~~ Closed Dec 4:
   `route/CutRuleTest#aWallWithLavaBehindIsNotCut` (lava beside or above refuses the cut; lava below does not).
 - A non-moving goto failing, and a map upload not counting as a stall: both MISSING-TEST [02].
-- Resuming underground after a shaft dig restarts the surface rings [02] → MISSING-BEHAVIOR.
+- Resuming underground after a shaft dig restarts the surface rings [02] → MISSING-BEHAVIOR. **Closed (#25, Dec 6): exploring searches the ring points at the body's own depth.**
 - Planner [03]:
   - ~~the hunt weapon with the biggest single hit, and sparing a nearly worn axe~~ Closed Dec 4:
     `gather/ToolPolicyTest#theHuntTakesTheWeaponThatKillsInFewestStrikes`, `#aWeaponTheKillWouldBreakIsSpared`;
@@ -497,9 +497,9 @@ report.
 - **Closed (#41, Dec 6).** Windows [09]: the gap under a wall above, a detail a layer up, held panes or bars not causing a fetch, an
   unplaceable detail releasing the glass.
 - Rotated and mirrored house loop [09]: the sequence golden runs unrotated fixtures only.
-- Hand cases [09]: sand over air, hanging lanterns, bottom-up breaks, a half slab completed rather than broken, an
-  unknown neighbour as no support, a door placed closed.
-- Material special cases and flags [09] (`MaterialsTest` covers a subset).
+- **Closed (#43, Dec 6); flowing water or lava now has no placing item and costs nothing.** Hand cases [09]: sand over air, hanging lanterns, bottom-up breaks, a half slab completed rather than broken, an
+  unknown neighbour as no support, a door placed closed. The half-slab completion cost still counts a whole block (noted on #43).
+- **Closed (#43, Dec 6).** Material special cases and flags [09] (`MaterialsTest` covers a subset).
 - Python build behaviors with no Java counterpart [10] (D12):
   - restoring ground the walks broke;
   - reclaiming idle towers;
@@ -513,7 +513,8 @@ report.
   - **Closed (#40, Dec 6); no `order` option exists, `LocalOrder` and the `PlaceRules` sort are pinned instead.** "a half-built house needs only the rest", the order option and sealed attic air are unasserted;
   - structure-before-decor is done by the `later` flag (`Assignment.java:30-31,136-158`) with no test.
 - One worker's exception ends the whole build job (D2) [12].
-- Site [11]:
+- **Closed (#44, Dec 6), except the two MISSING-BEHAVIOR rows: `need_materials` ends `site_blocked`, and Java has no
+  approach-an-unknown-cell-once step.** Site [11]:
   - A stalled fill cell is set aside, but there is no job-level test
     (`building/SiteJobTest#aFillCellABodyStallsOnIsSetAsideAndTheRestIsFilled`).
   - Temporary blocks: Java uses scaffolding only (D5).
@@ -537,7 +538,8 @@ report.
   - swim costs and ladder gaps.
 - Write: new check groups in `mcb-body/RoutePlannerTest`.
 
-**Refusals, partial routes and replanning**
+**Refusals, partial routes and replanning** — **Closed (#46, Dec 6); the redirect case found a bug (a search that
+finished after a redirect was followed), fixed in `Planning.tick`.**
 - Refusal matrices for dig-down, descend, pillar and water landing are partial [13a].
 - A blocked edit step should recentre once, then fail. Nothing asserts that at tick level
   (`mcb-body/StepMotorTest#aBlockedEditStepRecentresOnceThenFailsWithAReason`) [13a].
@@ -547,11 +549,11 @@ report.
 - Edge failures are forgotten between walks (D3). A mob in the way is never cleared (D11) [14a].
 - Smaller [14a]:
   - **Closed (#49, Dec 6); the unload and mid-search change cases found bugs, tracked in #95.** an identical resubmitted route must not reset the no-gain clock;
-  - an unloaded cell must not lift an excluded edge;
+  - an unloaded cell must not lift an excluded edge (fixed, #95);
   - a debit adjusted for pickups;
-  - look-ahead replan of a piece planned on an old map.
+  - look-ahead replan of a piece planned on an old map (a change during a search now replans, #95).
 
-**Start, landing and stance cases**
+**Start, landing and stance cases** — **Closed (#50, Dec 6).**
 - Waiting for the landing before planning (`Planning.java:56-57`) is unasserted [13b]
   → `nav/NavigatorWalkTest#aBodyInTheAirPlansOnlyOnceItHasLanded`.
 - Start stance with the head under water on the bed, and a plain ledge edge [13b].

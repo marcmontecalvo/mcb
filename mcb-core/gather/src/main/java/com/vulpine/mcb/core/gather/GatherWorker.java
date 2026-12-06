@@ -370,7 +370,9 @@ final class GatherWorker {
         var keys = blocks.stream().filter(b -> b.why() == Why.MISSING).map(Block::key).toList();
         Cell point = search.next(keys).orElse(null);
         if (point == null) return false;
-        begin(tick, EXPLORE, new Explore(ops, point, Explore.surfaceNear(point, job.reach()), job.rules()), null);
+        // It looks at the depth it is at: a body down a mine looks on along the mine, not from the surface round home.
+        Cell level = new Cell(point.x(), body().pose().cell().y(), point.z());
+        begin(tick, EXPLORE, new Explore(ops, point, Explore.surfaceNear(level, job.reach()), job.rules()), null);
         return true;
     }
 
