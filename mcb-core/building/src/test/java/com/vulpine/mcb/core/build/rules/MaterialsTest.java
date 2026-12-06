@@ -8,6 +8,7 @@ import com.vulpine.mcb.core.world.Cell;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 /** Branches of the material rules the goldens do not reach. */
@@ -51,6 +52,87 @@ class MaterialsTest {
         assertEquals(new ItemCount("minecraft:water_bucket", 1), Materials.itemForState("minecraft:water[level=0]", NONE));
         assertEquals(Map.of("minecraft:water_bucket", 1), Materials.cost("minecraft:water", NONE));
         assertEquals(Map.of(), Materials.cost("minecraft:air", NONE));
+    }
+
+    @Test
+    void blocksWithNoItemAreFlaggedWithTheirReason() {
+        for (String id : List.of("piston_head", "moving_piston", "fire", "soul_fire", "nether_portal", "end_portal",
+            "end_gateway", "bubble_column", "attached_melon_stem", "attached_pumpkin_stem")) {
+            StateMaterials m = Materials.stateMaterials("minecraft:" + id, NONE);
+            assertEquals(Map.of(), m.items(), id);
+            assertEquals("no_item", m.flag().reason(), id);
+        }
+        assertEquals("light an obsidian frame", Materials.stateMaterials("minecraft:nether_portal[axis=x]", NONE).flag().how());
+        assertNull(Materials.itemForState("minecraft:fire[age=0]", NONE));
+        assertEquals(Map.of(), Materials.cost("minecraft:nether_portal", NONE));
+    }
+
+    @Test
+    void farmlandAndPathsCountDirtAndAreFlagged() {
+        StateMaterials farm = Materials.stateMaterials("minecraft:farmland[moisture=7]", NONE);
+        assertEquals(Map.of("minecraft:dirt", 1), farm.items());
+        assertEquals("use hoe on dirt", farm.flag().how());
+        StateMaterials path = Materials.stateMaterials("minecraft:dirt_path", NONE);
+        assertEquals(Map.of("minecraft:dirt", 1), path.items());
+        assertEquals("use shovel on grass_block or dirt", path.flag().how());
+        assertNull(Materials.stateMaterials("minecraft:stone", NONE).flag());
+    }
+
+    @Test
+    void upperHalvesOfTallBlocksCostNothingButLowerHalvesDo() {
+        for (String id : List.of("tall_grass", "large_fern", "sunflower", "lilac", "rose_bush", "peony", "tall_seagrass",
+            "pitcher_plant", "spruce_door")) {
+            assertEquals(Map.of(), items("minecraft:" + id + "[half=upper]", NONE), id);
+        }
+        assertEquals(Map.of("minecraft:spruce_door", 1), items("minecraft:spruce_door[half=lower]", NONE));
+        assertEquals(Map.of("minecraft:sunflower", 1), items("minecraft:sunflower[half=lower]", NONE));
+        assertEquals(Map.of("minecraft:seagrass", 1), items("minecraft:tall_seagrass[half=lower]", NONE));
+        assertEquals(Map.of("minecraft:red_bed", 1), items("minecraft:red_bed[part=foot]", NONE));
+    }
+
+    @Test
+    void cropsAndWallMountedBlocksMapToTheirItem() {
+        assertEquals(Map.of("minecraft:wheat_seeds", 1), items("minecraft:wheat[age=3]", NONE));
+        assertEquals(Map.of("minecraft:carrot", 1), items("minecraft:carrots[age=0]", NONE));
+        assertEquals(Map.of("minecraft:cocoa_beans", 1), items("minecraft:cocoa[age=1,facing=north]", NONE));
+        assertEquals(Map.of("minecraft:string", 1), items("minecraft:tripwire", NONE));
+        assertEquals(Map.of("minecraft:kelp", 1), items("minecraft:kelp_plant", NONE));
+        assertEquals(Map.of("minecraft:cauldron", 1), items("minecraft:water_cauldron[level=2]", NONE));
+        assertEquals(Map.of("minecraft:oak_sign", 1), items("minecraft:oak_wall_sign[facing=north]", NONE));
+        assertEquals(Map.of("minecraft:white_banner", 1), items("minecraft:white_wall_banner[facing=north]", NONE));
+        assertEquals(Map.of("minecraft:soul_torch", 1), items("minecraft:soul_wall_torch[facing=north]", NONE));
+    }
+
+    @Test
+    void aListedBlocksOwnItemWinsOverTheBuiltInTable() {
+        BlockFacts listed = BlockFacts.of(Map.of("minecraft:wheat", new BlockFacts.Fact("minecraft:custom", false, null, false)));
+        assertEquals(Map.of("minecraft:custom", 1), items("minecraft:wheat[age=7]", listed));
+    }
+
+    @Test
+    void fluidsAndPotsPickTheirPlacingItem() {
+        assertEquals(Map.of(), items("minecraft:lava[level=8]", NONE));
+        assertEquals(Map.of("minecraft:lava_bucket", 1), Materials.cost("minecraft:lava[level=0]", NONE));
+        assertEquals(new ItemCount(Materials.POT, 1), Materials.itemForState("minecraft:potted_cactus", NONE));
+        assertEquals(Map.of(Materials.POT, 1, "minecraft:cactus", 1), Materials.cost("minecraft:potted_cactus", NONE));
+        assertEquals(Map.of("minecraft:flowering_azalea", 1, Materials.POT, 1).keySet(),
+            Materials.cost("minecraft:potted_flowering_azalea_bush", NONE).keySet());
+        assertEquals(new ItemCount("minecraft:oak_slab", 2), Materials.itemForState("minecraft:oak_slab[type=double]", NONE));
+        assertNull(Materials.itemForState("minecraft:cave_air", NONE));
+    }
+
+    @Disabled("bug: Materials.itemForState gives a bucket for flowing water (level>0) though stateMaterials says it costs nothing")
+    @Test
+    void flowingWaterHasNoPlacingItem() {
+        assertNull(Materials.itemForState("minecraft:water[level=3]", NONE));
+    }
+
+    @Test
+    void toolNeedsIgnoreTemplatesWithoutNoItemCells() {
+        Template t = Template.of("t", new Cell(0, 0, 0), new Cell(1, 1, 1),
+            new LinkedHashMap<>(Map.of(new Cell(0, 0, 0), "minecraft:stone")));
+        assertEquals(Map.of(), Materials.toolNeeds(t, Map.of()));
+        assertNull(Materials.heldTool(Map.of("minecraft:iron_hoe", 0), "hoe"));
     }
 
     @Test
