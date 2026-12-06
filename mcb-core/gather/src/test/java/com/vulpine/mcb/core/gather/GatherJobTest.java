@@ -536,6 +536,30 @@ class GatherJobTest {
     }
 
     @Test
+    void aBodyThatDiesIsNamedDeadNotStalledAndLeavesTheJob() {
+        start(Map.of("want", Map.of(LOG, 1)));
+        hub.tick(1);
+        body.vitals(DEAD);
+        hub.tick(2);
+        var event = hub.events(0).stream().filter(e -> e.type().equals("job_worker_stalled")).findFirst().orElseThrow();
+        assertEquals("died", event.data().get("reason"));
+        assertEquals("bot", event.data().get("body"));
+        assertFalse(hub.running().contains("g"), "the only body is gone, so the job is over");
+    }
+
+    @Test
+    void aBodyThatDiesDoesNotEndTheJobWhileAnotherIsAtWork() {
+        var other = new ScriptedBody("bot2");
+        start(Map.of("want", Map.of(LOG, 1)), List.of(body, other));
+        hub.tick(1);
+        body.vitals(DEAD);
+        hub.tick(2);
+        assertEquals("RUNNING", hub.snapshot("g").orElseThrow().get("status"));
+        var event = hub.events(0).stream().filter(e -> e.type().equals("job_worker_stalled")).findFirst().orElseThrow();
+        assertEquals("died", event.data().get("reason"));
+    }
+
+    @Test
     void whileABodyIsLeftOnlyTheBodiesPresentCount() {
         var other = new ScriptedBody("bot2");
         body.inventory(new Inventory(Map.of(LOG, 2), 35));
