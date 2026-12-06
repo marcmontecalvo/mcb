@@ -31,10 +31,15 @@ final class OrderGoldens {
 
     /** The fixture schematic the golden names, placed at its origin (rotation 0, no mirror). */
     static Template template(JsonObject golden) {
+        return template(golden, 0, false);
+    }
+
+    /** The same fixture turned clockwise by {@code rotation} degrees and optionally mirrored, at the golden's origin. */
+    static Template template(JsonObject golden, int rotation, boolean mirror) {
         Path repo = Golden.dir().toAbsolutePath().getParent().getParent();
         try {
             byte[] bytes = Files.readAllBytes(repo.resolve("tests/fixtures/schematics").resolve(golden.get("fixture").getAsString()));
-            return Template.parse(bytes, GoldenWorlds.cell(golden.get("origin")));
+            return Template.parse(bytes, GoldenWorlds.cell(golden.get("origin")), rotation, mirror);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
