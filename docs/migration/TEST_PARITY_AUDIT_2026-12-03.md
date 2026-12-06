@@ -447,8 +447,8 @@ report.
   `#anEntityInTheWayRetriesTheSameBlockFromAnotherStance`, `#aSolidBlockerNamedByNoLineOfSightIsBrokenFirst`.
 - `Explore.surfaceNear` (±24 y scan) has no test; the explore ring and canopy skip are unproven [01] → MISSING-TEST.
 - Hunting: no bow-and-arrows test and no re-approach test; the health floor is only partly asserted [01].
-- The "died" stop (`GatherJob.java:258-259`) has no test [01] → MISSING-TEST.
-- An unreachable patch is not shown to be skipped as a whole; the second-chest placement gap is unasserted [01].
+- **Closed (#29, #94, Dec 6): tested; a sole body that died now ends `died`.** The "died" stop (`GatherJob.java:258-259`) has no test [01] → MISSING-TEST.
+- **Still open (#94 notes).** An unreachable patch is not shown to be skipped as a whole; the second-chest placement gap is unasserted [01].
 - A body down a shaft whose tool breaks: no test that it crafts and resumes or stops with a reason [02]
   → `gather/GatherScenariosTest#aBodyInAShaftItDugClimbsOutWhenTheToolBreaks`.
 - ~~A lava wall is not asserted for `CutRule`; only water is [02]~~ Closed Dec 4:
@@ -471,7 +471,7 @@ report.
     (closed Dec 4: `Fell` retries an `entity_in_way` or `timeout` once from the same stand; `trees/FellTest`
     `#aRefusalThatClearsIsTriedAgainFromTheSameStand`, `#aCoveringLeafThatTimesOutOnceIsCutOnTheSecondTryFromTheSameStand`,
     `#aTransientRefusalTwiceInARowFromOneStandIsRefused`);
-  - a through-a-log stand has no real-scene test → `trees/FellSightSimTest#aTreeWhoseOnlyStandIsThroughALogFailsWithoutBreakingItByWalking`;
+  - **Closed (#32, Dec 6).** a through-a-log stand has no real-scene test → `trees/FellSightSimTest#aTreeWhoseOnlyStandIsThroughALogFailsWithoutBreakingItByWalking`;
   - a foothold placed outside the trunk is never taken down (D9).
 
 ### 6.2 Body and walk policy (P2)
@@ -494,7 +494,7 @@ report.
 
 ### 6.3 Build and site (P2)
 
-- Windows [09]: the gap under a wall above, a detail a layer up, held panes or bars not causing a fetch, an
+- **Closed (#41, Dec 6).** Windows [09]: the gap under a wall above, a detail a layer up, held panes or bars not causing a fetch, an
   unplaceable detail releasing the glass.
 - Rotated and mirrored house loop [09]: the sequence golden runs unrotated fixtures only.
 - Hand cases [09]: sand over air, hanging lanterns, bottom-up breaks, a half slab completed rather than broken, an
@@ -510,7 +510,7 @@ report.
 - Dirt and spare-block pillar towers are left to the navigator, with no building test. No test that a door a cleanup
   walk opened gets closed [10].
 - Refill [08]:
-  - "a half-built house needs only the rest", the order option and sealed attic air are unasserted;
+  - **Closed (#40, Dec 6); no `order` option exists, `LocalOrder` and the `PlaceRules` sort are pinned instead.** "a half-built house needs only the rest", the order option and sealed attic air are unasserted;
   - structure-before-decor is done by the `later` flag (`Assignment.java:30-31,136-158`) with no test.
 - One worker's exception ends the whole build job (D2) [12].
 - Site [11]:
@@ -546,7 +546,7 @@ report.
 - No test that an incomplete search is retried when the terrain changes [13b].
 - Edge failures are forgotten between walks (D3). A mob in the way is never cleared (D11) [14a].
 - Smaller [14a]:
-  - an identical resubmitted route must not reset the no-gain clock;
+  - **Closed (#49, Dec 6); the unload and mid-search change cases found bugs, tracked in #95.** an identical resubmitted route must not reset the no-gain clock;
   - an unloaded cell must not lift an excluded edge;
   - a debit adjusted for pickups;
   - look-ahead replan of a piece planned on an old map.
