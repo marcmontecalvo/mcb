@@ -39,6 +39,7 @@ from mclab import build_checkpoint as ck
 from mclab import build_plan as bp
 from mclab import jobs_client, multi_build, multi_build_session, run_digest
 from mclab.build_debug import place_preview, preview_cells, write_walkthrough
+from mclab.build_supply import supply_contents, supply_tool_stacks
 from mclab.collision_geometry import standable
 from mclab.companion_body import (
     companion_world,
@@ -61,16 +62,6 @@ from mclab.run_launch import record_effective_run as record_run
 
 DEFAULT_BUILD = ROOT / "tests/fixtures/schematics/small-house.build.json"
 CLEAR = [10, 6, 10]
-# the blocks a coal form pays for: never given, always crafted
-COAL_CONSUMERS = ("minecraft:lantern", "minecraft:campfire")
-# each form covers the large house's coal bill (25) with a margin: a bin that runs
-# short would send the bot off smelting logs for charcoal instead of building
-COAL_FORMS = {
-    "item": {"minecraft:coal": 32},
-    "block": {"minecraft:coal_block": 4},  # unwrapped by a craft, not by mining
-    # one furnace queue, and the logs that fire it
-    "ore": {"minecraft:coal_ore": 32, "minecraft:birch_log": 48},
-}
 # containers west and north of the start (the house stands east and south of it);
 # a container's slots are what limits it, and the server splits any stack it writes
 # at the item's own limit, so a cap counts slots: bin 0 gives four to BIN_TOOLS
@@ -94,52 +85,6 @@ OFFSETS = [
     [-3, 0, -3],
 ]
 STATES = ["minecraft:chest", "minecraft:barrel"]
-SUPPLY_ROUNDS = 8
-SUPPLY_MARGIN = 4  # slack per raw item, so a batch margin never means a search
-SUPPLY_FOOD = {"minecraft:cooked_beef": 32}  # the body carries 16 and eats on the job
-WORLD_STEPS = ("Gather", "Hunt", "Shear")  # the plan steps that take from the world
-# ponytail: two spare shovels. One iron shovel (250 uses) wore out in site prep and the
-# rest was dug by hand at 2.3x the time (run 20261110T171038); the body picks the best
-# tool held, so a spare takes over with no new code.
-SUPPLY_TOOLS = ("pickaxe", "axe", "shovel", "shovel", "shovel", "hoe")
-
-
-def supply_tool_stacks() -> list[dict]:
-    """What a --supply bot is kitted with: iron tools, one stack each."""
-    return [{"item": f"minecraft:iron_{t}", "count": 1} for t in SUPPLY_TOOLS]
-
-
-def supply_contents(build: dict, knowledge, coal: str, gather_plan) -> dict[str, int]:
-    """What the bins must hold for the run to build without searching: the house's
-    blocks (except the coal consumers, crafted from the chosen `--coal` form) and,
-    on top of them, whatever the mod's planner would still take from the world to
-    craft those consumers - round after round, until it asks for nothing out there.
-    The house's blocks are kept out of the planner's stock, so no craft is counted
-    on to eat one. `gather_plan(want, stock)` is jobs_client.gather_plan."""
-    targets = materials_of(build, knowledge)
-    crafted = {i: n for i, n in targets.items() if i in COAL_CONSUMERS}
-    stock = Counter(COAL_FORMS[coal])
-    tools: Counter[str] = Counter()
-    for stack in supply_tool_stacks():  # the bot holds these already
-        tools[stack["item"]] += stack["count"]
-    wanted: Counter[str] = Counter()
-    for _ in range(SUPPLY_ROUNDS if crafted else 0):
-        done = gather_plan(crafted, dict(stock + tools))
-        if done["missing"]:
-            raise RuntimeError(f"supply cannot cover the build: {done['missing']}")
-        wanted = Counter()
-        for t in done["tasks"]:
-            if t["type"] in WORLD_STEPS:
-                wanted[t.get("item") or t["block"]] += t.get("item_count") or t["count"]
-        if not wanted:
-            break
-        stock.update({i: n + SUPPLY_MARGIN for i, n in wanted.items()})
-    if wanted:
-        raise RuntimeError(f"supply did not converge, still wanted: {sorted(wanted)}")
-    house = Counter({i: n for i, n in targets.items() if i not in COAL_CONSUMERS})
-    return dict(house + stock + Counter(SUPPLY_FOOD))
-
-
 def supply_bins(give: dict[str, int], knowledge) -> list[list[dict]]:
     """The stock packed into stack chunks per container, in placement order."""
     bins = pack_into(give, knowledge, CAPS)

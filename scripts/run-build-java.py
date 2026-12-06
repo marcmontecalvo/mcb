@@ -9,6 +9,7 @@ import json
 import os
 import sys
 import time
+from functools import partial
 from pathlib import Path
 
 from live_common import digest_on_exit, finish, kit, record_crash, results_folder
@@ -17,6 +18,7 @@ from mclab import build_checkpoint as ck
 from mclab import (
     build_lab,
     build_plan,
+    build_supply,
     jobs_client,
     multi_build,
     multi_build_session,
@@ -42,38 +44,18 @@ from mclab.run_launch import launch_record, record_outcome
 from mclab.run_launch import record_effective_run as record_run
 
 STAGE_LIBRARY = ROOT / "results" / "stages"
-COAL_CONSUMERS = ("minecraft:lantern", "minecraft:campfire")
 OFFSETS = [(-2 - x, 0, -z) for z in range(4) for x in range(2)]
+# what the build works with, not its materials: the body carries both scaffolding
+# stacks; a shulker box stacks to 1, so these take four slots of the first chest
 BIN_TOOLS = [{"item": "minecraft:scaffolding", "count": 64}] * 2 + [
     {"item": "minecraft:shulker_box", "count": 2}
 ]
+CARRIED_FOOD = {"item": "minecraft:cooked_beef", "count": 16}
 
 
-def supply_tool_stacks() -> list[dict]:
-    tools = ("pickaxe", "axe", "shovel", "shovel", "shovel", "hoe")
-    return [{"item": f"minecraft:iron_{tool}", "count": 1} for tool in tools] + [
-        {"item": "minecraft:cooked_beef", "count": 16}
-    ]
-
-
-def supply_contents(build: dict, knowledge, coal: str) -> dict[str, int]:
-    """Lab fixture with raw inputs for the lantern and campfire recipes."""
-    targets = materials_of(build, knowledge)
-    stock = {item: n for item, n in targets.items() if item not in COAL_CONSUMERS}
-    lanterns, campfires = (targets.get(item, 0) for item in COAL_CONSUMERS)
-    coal_count = (lanterns + 3) // 4 + campfires + 4
-    inputs = {
-        "minecraft:iron_ingot": (8 * lanterns + 8) // 9 + 1,
-        "minecraft:oak_log": 3 * campfires,
-        "minecraft:oak_planks": 4 + 2 * ((lanterns + 3 + 12 * campfires) // 16 + 1),
-        "minecraft:coal" if coal == "item" else "minecraft:coal_block": (
-            coal_count if coal == "item" else (coal_count + 8) // 9
-        ),
-    }
-    for item, n in inputs.items():
-        if n:
-            stock[item] = stock.get(item, 0) + n
-    return stock
+def tool_stacks() -> list[dict]:
+    """A stocked or --supply body's inventory: iron tools and some food."""
+    return build_supply.supply_tool_stacks() + [CARRIED_FOOD]
 
 
 def supply_bins(stock: dict[str, int], knowledge, *, reserved=4) -> list[list[dict]]:
@@ -94,12 +76,34 @@ def supply_bins(stock: dict[str, int], knowledge, *, reserved=4) -> list[list[di
 
 
 def kit_stock(bridge, args, build, knowledge):
-    stock = (
-        supply_contents(build, knowledge, args.coal)
-        if args.supply
-        else materials_of(build, knowledge)
-    )
-    tools = supply_tool_stacks()
+    """Kit the body and lay out the chests west and north of the start (the house
+    stands east and south of it). Returns the chest cells and the kitted tools.
+
+    --empty: empty hands, nothing cleared; one chest holds the scaffolding and the
+    shulker boxes and the job gathers every material. --supply: tools in hand and
+    the chests hold what the mod's planner says the build takes (the coal consumers
+    are crafted from the --coal form). Otherwise the bill of materials is stocked
+    and a box round the start is cleared."""
+    if args.empty:
+        kit(
+            bridge,
+            inventory=[],
+            place=[
+                {
+                    "offset": OFFSETS[0],
+                    "state": "minecraft:chest[facing=east]",
+                    "contents": BIN_TOOLS,
+                }
+            ],
+        )
+        chest = [v + d for v, d in zip(args.start, OFFSETS[0], strict=True)]
+        return [chest], []
+    if args.supply:
+        planner = partial(jobs_client.gather_plan, bridge)
+        stock = build_supply.supply_contents(build, knowledge, args.coal, planner)
+    else:
+        stock = materials_of(build, knowledge)
+    tools = tool_stacks()
     if args.scaffolding is not None:
         tools.append({"item": "minecraft:scaffolding", "count": args.scaffolding})
     special = BIN_TOOLS if args.scaffolding is None else []
@@ -169,16 +173,11 @@ def hold(bridge, folder, progress, stage):
 
 def read_resume(args, config, parser):
     run = config["run"]
-    if (
-        args.empty
-        or args.order != "zones"
-        or args.coal == "ore"
-        or args.until
-        and args.until not in ck.UNTIL_STAGE
-    ):
+    if args.order != "zones" or (args.until and args.until not in ck.UNTIL_STAGE):
+        # storeys tied zones in the Nov 22 A/B (DECISIONS.md) and was not ported
         parser.error(
-            "The Java build supports stocked builds, zone order, coal item/block, "
-            "and site/structure milestones"
+            "The Java build has no storey order or band_N milestones: "
+            "use zone order and --until site or structure"
         )
     args.start, args.seed, args.rotation = run["start"], run["seed"], run["rotation"]
     args.build = ROOT / run["build"]
@@ -379,7 +378,7 @@ def run(args, config, parser):
                     stack=lambda i: item_stack(knowledge.items, i),
                 )
                 chests = ck.chests_of(resumed)
-                tools = supply_tool_stacks()
+                tools = tool_stacks()
                 rows.append(
                     {
                         "case": "restored",
@@ -474,7 +473,16 @@ def main() -> int:
         action="store_true",
         help="use natural terrain and stock crafting ingredients",
     )
-    parser.add_argument("--coal", choices=("item", "block"))
+    parser.add_argument(
+        "--coal",
+        choices=tuple(build_supply.COAL_FORMS),
+        help="with --supply: the coal form the chests hold (ore is smelted first)",
+    )
+    parser.add_argument(
+        "--empty",
+        action="store_true",
+        help="start with empty hands and gather every material",
+    )
     parser.add_argument("--scaffolding", type=int)
     parser.add_argument("--preview", action="store_true")
     parser.add_argument("--preview-offset", nargs=3, type=int)

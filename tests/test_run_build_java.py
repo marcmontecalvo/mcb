@@ -2,6 +2,7 @@
 
 import hashlib
 import runpy
+from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -83,32 +84,140 @@ def test_legacy_band_stages_can_be_restored_but_new_runs_stop_at_native_mileston
             program[parse](bad)
 
 
-def test_a_legacy_option_the_java_job_lacks_is_refused_before_the_arena(
-    program, capsys
-):
+def _resume_args(**fields):
     import argparse
 
     run = {"start": START, "seed": SEED, "rotation": 0, "origin": [-21, 64, 58]}
     run["build"] = "tests/fixtures/schematics/house-large.build.json"
-    args = argparse.Namespace(empty=True, order="zones", coal="item", until=None)
+    base = dict(
+        empty=False,
+        order="zones",
+        coal="item",
+        until=None,
+        resume=None,
+        start_from=None,
+        stage=False,
+        bots=1,
+    )
+    return argparse.Namespace(**(base | fields)), {"run": run}
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [{"order": "storeys"}, {"until": "band_2"}],
+    ids=["storeys", "band_until"],
+)
+def test_the_storey_order_is_refused_before_the_arena(program, capsys, fields):
+    """Storeys tied zones in the Nov 22 A/B and was never ported (DECISIONS.md)."""
+    import argparse
+
+    args, config = _resume_args(**fields)
     with pytest.raises(SystemExit):
-        program["read_resume"](args, {"run": run}, argparse.ArgumentParser())
-    assert "stocked builds" in capsys.readouterr().err
+        program["read_resume"](args, config, argparse.ArgumentParser())
+    assert "storey" in capsys.readouterr().err
 
 
-def test_the_supply_fixture_holds_the_bill_but_the_raw_inputs_of_lanterns(program):
+@pytest.mark.parametrize(
+    "fields", [{"empty": True}, {"coal": "ore"}, {"until": "structure"}]
+)
+def test_empty_and_coal_ore_runs_are_accepted(program, fields):
+    import argparse
+
+    args, config = _resume_args(**fields)
+    origin, data = program["read_resume"](args, config, argparse.ArgumentParser())
+    assert origin == (-21, 64, 58) and data is None
+
+
+class FakeBridge:
+    def __init__(self):
+        self.kits: list[dict] = []
+
+
+def _kit_program(program, monkeypatch, planner=None):
+    bridge = FakeBridge()
+    monkeypatch.setitem(
+        program["kit_stock"].__globals__,
+        "kit",
+        lambda b, **fields: b.kits.append(fields),
+    )
+    if planner is not None:
+        monkeypatch.setitem(
+            program["kit_stock"].__globals__,
+            "jobs_client",
+            type("J", (), {"gather_plan": staticmethod(planner)}),
+        )
+    return bridge
+
+
+def test_an_empty_run_starts_with_nothing_but_the_builders_kit_chest(
+    program, monkeypatch
+):
+    """--empty (M5): empty hands, nothing cleared, the job gathers every material;
+    one chest beside the start holds the scaffolding and the shulker boxes."""
+    import argparse
+    import json
+
+    from mclab.companion_jobs import load_vanilla_pack
+
+    bridge = _kit_program(program, monkeypatch)
+    args = argparse.Namespace(
+        empty=True, supply=False, coal="item", scaffolding=None, start=START
+    )
+    build = json.loads(HOUSE.read_text(encoding="utf-8"))
+    chests, tools = program["kit_stock"](bridge, args, build, load_vanilla_pack())
+
+    (fields,) = bridge.kits
+    assert fields["inventory"] == [] and tools == []
+    assert "clear" not in fields
+    (chest,) = fields["place"]
+    assert chest["contents"] == program["BIN_TOOLS"]
+    assert chests == [[START[0] - 2, START[1], START[2]]]
+
+
+def test_a_supply_run_stocks_what_the_mods_planner_still_wants(program, monkeypatch):
+    """--supply sizes the chests with the mod's gather planner, so every coal form
+    (ore included) is stocked with what crafting the lanterns takes."""
+    import argparse
+    import json
+
+    from mclab.companion_jobs import load_vanilla_pack
+
+    asked = []
+
+    def planner(bridge, want, inventory):
+        asked.append(dict(inventory))
+        short = inventory.get("minecraft:iron_ingot", 0) < 3
+        task = {"type": "Gather", "item": "minecraft:iron_ingot", "item_count": 3}
+        return {"tasks": [task] if short else [], "missing": []}
+
+    bridge = _kit_program(program, monkeypatch, planner)
+    args = argparse.Namespace(
+        empty=False, supply=True, coal="ore", scaffolding=None, start=START
+    )
+    build = json.loads(HOUSE.read_text(encoding="utf-8"))
+    chests, tools = program["kit_stock"](bridge, args, build, load_vanilla_pack())
+
+    assert asked[0]["minecraft:coal_ore"] == 32
+    (fields,) = bridge.kits
+    stocked = Counter()
+    for chest in fields["place"]:
+        for row in chest["contents"]:
+            stocked[row["item"]] += row["count"]
+    assert stocked["minecraft:coal_ore"] == 32
+    assert stocked["minecraft:iron_ingot"] >= 3
+    assert "minecraft:lantern" not in stocked
+    assert len(chests) == len(fields["place"])
+    assert any(t["item"] == "minecraft:iron_pickaxe" for t in tools)
+
+
+def test_the_supply_bins_hold_the_stock_in_stack_chunks(program):
     import json
 
     from mclab.companion_jobs import load_vanilla_pack, materials_of
 
     build = json.loads(HOUSE.read_text(encoding="utf-8"))
     knowledge = load_vanilla_pack()
-    bill = materials_of(build, knowledge)
-    stock = program["supply_contents"](build, knowledge, "block")
-    assert "minecraft:lantern" not in stock and "minecraft:coal_block" in stock
-    for item, n in bill.items():
-        if item not in ("minecraft:lantern", "minecraft:campfire"):
-            assert stock[item] >= n, item
+    stock = materials_of(build, knowledge)
     bins = program["supply_bins"](stock, knowledge, reserved=4)
     assert len(bins[0]) <= 23 and all(len(b) <= 27 for b in bins)
     total: dict = {}
