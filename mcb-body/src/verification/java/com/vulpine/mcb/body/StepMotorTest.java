@@ -238,6 +238,89 @@ public final class StepMotorTest {
             throw new AssertionError("slow falling takes no damage"); checks++;
         if(StepMotor.dropHurts(column,new net.minecraft.core.BlockPos(0,2,0),new net.minecraft.core.BlockPos(0,1,0),new FallDamage.Body(1,0,3,1,0,0,false)))
             throw new AssertionError("the one block a cut drops never hurts"); checks++;
+        pillarChanges(pillar);
         System.out.println("StepMotor: "+checks+" admission checks passed");
+    }
+
+    // ---- a pillar whose world changed after admission ends needs_replan with the code's own reason ----
+    private static final java.util.List<java.util.List<Double>> CUBE=java.util.List.of(java.util.List.of(0.0,0.0,0.0,1.0,1.0,1.0));
+    private static java.util.Map<String,Object> cell(String block,String fluid,boolean solid) {
+        return java.util.Map.<String,Object>of("block",block,"fluid",fluid,"collision_boxes",solid?CUBE:java.util.List.of());
+    }
+    /** Stone at y<=0 and at the listed cells; water at the listed wet cells; air elsewhere. */
+    private static RouteGeometry.Reader world(java.util.Set<String> stone,java.util.Set<String> wet) {
+        return (x,y,z)->{
+            String key=x+","+y+","+z;
+            if(wet.contains(key)) return cell("minecraft:water","minecraft:water",false);
+            return y<=0 || stone.contains(key) ? cell("minecraft:stone","minecraft:empty",true) : cell("minecraft:air","minecraft:empty",false);
+        };
+    }
+    /** A ServerPlayer with no level: only its position and an empty inventory are real (tick reads nothing else before these exits). */
+    private static net.minecraft.server.level.ServerPlayer body(double x,double y,double z) {
+        try {
+            net.minecraft.SharedConstants.tryDetectVersion(); net.minecraft.server.Bootstrap.bootStrap();
+            var f=sun.misc.Unsafe.class.getDeclaredField("theUnsafe"); f.setAccessible(true);
+            var unsafe=(sun.misc.Unsafe)f.get(null);
+            var player=(net.minecraft.server.level.ServerPlayer)unsafe.allocateInstance(net.minecraft.server.level.ServerPlayer.class);
+            for(Class<?> c=player.getClass();c!=null;c=c.getSuperclass())
+                for(var field:c.getDeclaredFields()) {
+                    if(java.lang.reflect.Modifier.isStatic(field.getModifiers())) continue;
+                    if(field.getType()==net.minecraft.world.phys.Vec3.class && field.getName().equals("position")) {
+                        field.setAccessible(true); field.set(player,new net.minecraft.world.phys.Vec3(x,y,z));
+                    }
+                }
+            return player;
+        } catch(ReflectiveOperationException e) { throw new AssertionError(e); }
+    }
+    private static String after(JsonObject request,net.minecraft.server.level.ServerPlayer p,int tick,RouteGeometry.Reader reader) {
+        var motor=new StepMotor(request);
+        motor.tick(p,tick,reader);
+        if(motor.active()) return "";
+        if(!"needs_replan".equals(motor.status().get("state"))) throw new AssertionError("a stopped step needs a replan");
+        return (String)motor.status().get("reason");
+    }
+    /** As after(), for a body already in its jump. A step that carries on needs a live level, so only its stop is read. */
+    private static String afterLaunch(JsonObject request,net.minecraft.server.level.ServerPlayer p,RouteGeometry.Reader reader) {
+        try {
+            var motor=new StepMotor(request);
+            var launched=StepMotor.class.getDeclaredField("launched"); launched.setAccessible(true); launched.setBoolean(motor,true);
+            try { motor.tick(p,0,reader); } catch(NullPointerException noLevel) { return ""; }
+            return motor.active() ? "" : (String)motor.status().get("reason");
+        } catch(ReflectiveOperationException e) { throw new AssertionError(e); }
+    }
+    private static void expect(String want,String got) {
+        if(!want.equals(got)) throw new AssertionError("expected "+want+" but the pillar ended with '"+got+"'");
+        checks++;
+    }
+    private static void pillarChanges(JsonObject pillar) {
+        var none=java.util.Set.<String>of();
+        var solidExit=java.util.Set.of("1,1,0");
+        // Standing at the source column, body feet at y=1.
+        expect("native_step_displaced",after(pillar,body(2.5,1,.5),0,world(solidExit,none)));          // pushed off the column
+        expect("native_step_displaced",after(pillar,body(.5,2.5,.5),0,world(solidExit,none)));         // already above the jump height
+        expect("native_step_displaced",after(pillar,body(.5,.5,.5),0,world(solidExit,none)));          // dropped below the source
+        // The jump column is no longer clear overhead.
+        expect("native_pillar_headroom_changed",after(pillar,body(.5,1,.5),0,world(java.util.Set.of("1,1,0","0,3,0"),none)));
+        // The exit beside the top lost its floor, or is gone.
+        expect("native_pillar_exit_changed",after(pillar,body(.5,1,.5),0,world(none,none)));
+        var noExit=pillar.deepCopy(); noExit.getAsJsonObject("plan").add("exit",com.google.gson.JsonNull.INSTANCE);
+        // (admission refuses a pillar without an exit, so the stale-exit case is the exit cell changing)
+        reject(noExit);
+        // A tower going on up: its exit is straight above the target and only has to stay clear.
+        var climb=pillar.deepCopy(); climb.getAsJsonObject("plan").add("exit",JsonParser.parseString("[0,3,0]"));
+        // Before the jump the headroom check covers the whole tower height; once launched it covers only the body.
+        expect("native_pillar_headroom_changed",after(climb,body(.5,1,.5),0,world(java.util.Set.of("0,4,0"),none)));
+        expect("native_pillar_exit_changed",afterLaunch(climb,body(.5,1,.5),world(java.util.Set.of("0,4,0"),none)));
+        expect("",afterLaunch(climb,body(.5,1.5,.5),world(java.util.Set.of("0,5,0"),none)));  // still clear: carries on
+        // The step ran out its tick limit before the jump landed.
+        try {
+            var late=new StepMotor(pillar);
+            var started=StepMotor.class.getDeclaredField("started"); started.setAccessible(true); started.setInt(late,0);
+            late.tick(body(.5,1,.5),10_000,world(solidExit,none));
+            expect("native_step_deadline",(String)late.status().get("reason"));
+        } catch(ReflectiveOperationException e) { throw new AssertionError(e); }
+        // The cell to place into holds water now (not air, not a replaceable cover).
+        var wetCell=world(solidExit,java.util.Set.of("0,1,0"));
+        expect("native_placement_not_empty",after(pillar,body(.5,1,.5),0,wetCell));
     }
 }
