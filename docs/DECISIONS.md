@@ -1128,3 +1128,12 @@ Built from the owner's Dec 2 rule (one work pool, bots share veins and trees, bu
   Fill order: the block itself, its certain drop, then (natural ground only) the soil/stone filler. A hole nothing
   held can fill does not fail the job: it is named in `job_unrestored` and the job ends `done`, the same way a
   scaffold nobody can reach is left and named.
+
+## Footholds at a tree are taken down by the fell, from the walk's own record (December 6, #31)
+
+- **Decision.** The walk reports what it placed (`Action.placed()`); `Fell` takes down those near the tree (within 6
+  of its logs) after the last log, top first, one walk per block it cannot break from where it stands. No world
+  diffing: the walk that placed the block is the one source, as with `Action.broken()` for #36.
+- **Scope.** Only blocks near the tree. A bridge or pillar placed on the way there is left: it is a way, not a
+  foothold, as a player leaves a bridge they may cross again. A foothold the body cannot take down never fails the
+  fell; `Fell.leftStanding()` names it.

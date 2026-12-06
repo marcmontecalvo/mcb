@@ -10,9 +10,12 @@ import com.vulpine.mcb.core.job.Task;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;
+import com.vulpine.mcb.core.world.Box;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -26,6 +29,10 @@ import java.util.function.Function;
  * someone else breaks are simply gone. It ends DONE when no log of the tree stands, FAILED with the last refusal
  * when every log left was tried from here and from where the navigator could get to; a later attempt is a new task.
  *
+ * <p>Blocks its walks put down by the tree (footholds, a pillar beside it) come down again once the logs are gone,
+ * top first, as a player takes back the dirt they climbed on; one it cannot get at is left and named. What a walk put
+ * down farther out (a bridge on the way there) is a way, not a foothold, and stays.
+ *
  * <p>Cells in {@code rules.protectedCells()} are never broken and do not count as left. Drops are the caller's.
  */
 public final class Fell implements Task {
@@ -38,6 +45,8 @@ public final class Fell implements Task {
     /** The step along a line of sight, and the points of a log it aims at: the centre, each face, each corner. */
     private static final double STEP = 0.05;
     private static final double[][] AIMS = aims();
+    /** How far from the tree's logs a block a walk put down is one put down to fell it. */
+    private static final int AROUND = 6;
 
     private final Body body;
     private final WorldView world;
@@ -55,6 +64,10 @@ public final class Fell implements Task {
     private final Set<List<Cell>> retried = new HashSet<>();
     /** Walks made since the last break that worked: none is repeated until the world changed. */
     private final Set<Goal> walked = new HashSet<>();
+    /** Blocks this task's walks put down by the tree, in the order they went down. */
+    private final Set<Cell> placed = new LinkedHashSet<>();
+    /** Footholds walked up to in order to take them down: one walk each. */
+    private final Set<Cell> walkedTo = new HashSet<>();
     /** The goal of the walk running or last run. */
     private Goal walking;
     private Action running;
@@ -96,6 +109,14 @@ public final class Fell implements Task {
         return out.toArray(new double[0][]);
     }
 
+    /** Blocks its walks put down by the tree that are still standing and that it could not take down. */
+    public List<Cell> leftStanding() {
+        return placed.stream().filter(c -> {
+            String state = world.state(c);
+            return state != null && !BlockState.isAir(state) && !rules.protectedCells().contains(c);
+        }).sorted(Comparator.comparingInt(Cell::y).reversed()).toList();
+    }
+
     /** The logs still standing that may be broken, lowest first. */
     public List<Cell> left() {
         return tree.logsBottomUp(world).stream().filter(c -> !rules.protectedCells().contains(c)).toList();
@@ -130,7 +151,7 @@ public final class Fell implements Task {
             return status;
         }
         List<Cell> left = left();
-        if (left.isEmpty()) return end(Status.DONE, "");
+        if (left.isEmpty()) return takeDown();
         Goal walk = nextWalk(left);
         if (walk == null) return end(Status.FAILED, lastRefusal);
         walked.add(walk);
@@ -148,6 +169,16 @@ public final class Fell implements Task {
         Set<Cell> keep = new HashSet<>(rules.protectedCells());
         keep.addAll(left);
         return rules.withProtected(keep);
+    }
+
+    /** No log is left and nothing in reach is to come down: walk up to the next foothold, else the tree is done. */
+    private Status takeDown() {
+        Cell next = leftStanding().stream().filter(c -> !walkedTo.contains(c)).findFirst().orElse(null);
+        if (next == null) return end(Status.DONE, "");
+        walkedTo.add(next);
+        walking = Goal.reachToBreak(next);
+        act(StallWatch.WALK, next, body.goTo(walking, rules));
+        return status;
     }
 
     @Override
@@ -173,6 +204,10 @@ public final class Fell implements Task {
         boolean broke = op.equals("breakBlock");
         boolean ok = a.status() == Action.Status.DONE;
         ended = new Ended(op, target, ok, ok ? "" : a.reason());
+        if (!broke) {
+            Box near = Box.around(tree.allLogs()).grow(AROUND);
+            a.placed().stream().filter(near::contains).forEach(placed::add);
+        }
         if (ok) {
             if (!broke) return;
             refused.clear();
@@ -203,7 +238,7 @@ public final class Fell implements Task {
      */
     private Cell nextBreak() {
         List<Cell> left = left();
-        if (left.isEmpty()) return pillarUnderfoot();
+        if (left.isEmpty()) return downAgain();
         Pose pose = body.pose();
         Cell hidden = null;
         for (Cell log : left) {
@@ -280,6 +315,14 @@ public final class Fell implements Task {
         if (!tree.trunk().contains(under) || rules.protectedCells().contains(under) || triedHere(under)) return null;
         String state = world.state(under);
         return state == null || BlockState.isAir(state) ? null : under;
+    }
+
+    /** The pillar under the feet, else the highest foothold the body can break from here; null for none. */
+    private Cell downAgain() {
+        Cell pillar = pillarUnderfoot();
+        if (pillar != null) return pillar;
+        Pose pose = body.pose();
+        return leftStanding().stream().filter(c -> !triedHere(c) && sight.breaks(pose, c)).findFirst().orElse(null);
     }
 
     private Goal nextWalk(List<Cell> left) {

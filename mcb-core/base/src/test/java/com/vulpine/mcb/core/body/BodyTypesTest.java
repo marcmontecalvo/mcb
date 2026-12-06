@@ -201,6 +201,19 @@ class BodyTypesTest {
     }
 
     @Test
+    void aWalkReportsTheBlocksItPlacedInOrder() {
+        ActionHandle walk = new ActionHandle();
+        assertEquals(List.of(), walk.placed());
+        walk.placed(new Cell(1, 65, 0));
+        walk.placed(new Cell(1, 66, 0));
+        walk.placed(new Cell(1, 65, 0)); // a cell is put down once
+        walk.fail("stuck", "");
+        assertEquals(List.of(new Cell(1, 65, 0), new Cell(1, 66, 0)), walk.placed());
+        assertThrows(UnsupportedOperationException.class, () -> walk.placed().clear());
+        assertEquals(List.of(), ActionHandle.failed("busy", "").placed());
+    }
+
+    @Test
     void aFailureFromABodyWithNowhereToGoSaysSoAndOtherActionsDoNot() {
         ActionHandle shut = new ActionHandle();
         shut.failBoxedIn("unreachable", "nothing to stand on");

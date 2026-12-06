@@ -35,6 +35,9 @@ class FellTest {
     private final Set<String> blockedWalks = new java.util.HashSet<>();
     /** The first walk of a goal kind ends with this reason; the next of that kind goes through. */
     private final java.util.Map<String, String> hinderedWalks = new java.util.HashMap<>();
+    /** The first walk of a goal kind puts these blocks down, in order, and ends standing on the last. */
+    private final java.util.Map<String, List<Cell>> footholds = new java.util.HashMap<>();
+    private static final String DIRT = "minecraft:dirt";
 
     private void trunk(int height) {
         for (int i = 0; i < height; i++) world.set(BASE.offset(0, i, 0), LOG);
@@ -107,6 +110,16 @@ class FellTest {
                     call.handle().fail("unreachable", "");
                     continue;
                 }
+                List<Cell> put = footholds.remove(kind);
+                if (put != null) {
+                    for (Cell c : put) {
+                        world.set(c, DIRT);
+                        call.handle().placed(c);
+                    }
+                    body.pose(at(put.getLast().offset(0, 1, 0)));
+                    call.handle().done("");
+                    continue;
+                }
                 switch (goal) {
                     case Goal.StandOn on -> body.pose(at(on.cells().first()));
                     case Goal.Reach r -> body.pose(at(r.target().y() > BASE.y() + 5
@@ -168,6 +181,56 @@ class FellTest {
         assertTrue(did.contains("walk Reach"), did::toString);
         assertEquals(BASE.y(), body.pose().cell().y(), "it came back down");
         assertTrue(fell.left().isEmpty());
+    }
+
+    @Test
+    void aFootholdTheWalkPlacedOutsideTheTrunkIsTakenDownAfterTheFellTopFirst() {
+        trunk(4);
+        body.pose(at(new Cell(8, 65, 8)));
+        Cell low = new Cell(2, 65, 0), high = new Cell(2, 66, 0);
+        footholds.put("Reach", List.of(low, high));
+        assertEquals(Task.Status.DONE, play(fell(WalkRules.OPEN)));
+        assertEquals(List.of("walk Reach", "break 0,65,0", "break 0,66,0", "break 0,67,0", "break 0,68,0",
+            "break 2,66,0", "break 2,65,0"), did);
+        assertEquals(AIR, world.state(low));
+        assertEquals(AIR, world.state(high));
+        assertEquals(low, body.pose().cell(), "it came down with its pillar");
+    }
+
+    @Test
+    void aBlockAWalkPutDownFarFromTheTreeIsLeftWhereItIs() {
+        trunk(4);
+        body.pose(at(new Cell(8, 65, 8)));
+        Cell bridge = new Cell(9, 65, 9);
+        footholds.put("Reach", List.of(bridge));
+        assertEquals(Task.Status.DONE, play(fell(WalkRules.OPEN)));
+        assertEquals(DIRT, world.state(bridge), "a block on the way, not at the tree");
+        assertFalse(did.contains("break 9,65,9"), did::toString);
+    }
+
+    @Test
+    void aFootholdTheBodyCannotTakeDownIsLeftAndTheTreeIsStillFelled() {
+        trunk(4);
+        body.pose(at(new Cell(8, 65, 8)));
+        Cell stuck = new Cell(2, 65, 0);
+        footholds.put("Reach", List.of(stuck));
+        unbreakable.add(stuck);
+        Fell fell = fell(WalkRules.OPEN);
+        assertEquals(Task.Status.DONE, play(fell));
+        assertEquals(DIRT, world.state(stuck));
+        assertEquals("walk Reach", did.getLast(), "walked up to it once, then left it");
+        assertEquals(List.of(stuck), fell.leftStanding());
+    }
+
+    @Test
+    void aFootholdThatIsKeptIsNeverTakenDown() {
+        trunk(4);
+        body.pose(at(new Cell(8, 65, 8)));
+        Cell kept = new Cell(2, 65, 0);
+        footholds.put("Reach", List.of(kept));
+        assertEquals(Task.Status.DONE, play(fell(WalkRules.OPEN.withProtected(Set.of(kept)))));
+        assertEquals(DIRT, world.state(kept));
+        assertFalse(did.contains("break 2,65,0"), did::toString);
     }
 
     /** The navigator's pillar appears under a body that stands up in the trunk's column. */

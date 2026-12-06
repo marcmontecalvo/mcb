@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.body;
 
 import com.vulpine.mcb.core.world.Cell;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -65,6 +66,14 @@ public interface Action {
      */
     default Map<Cell, String> broken() {
         return Map.of();
+    }
+
+    /**
+     * For a walk that settled, arrived or not: the blocks it put down on its way (footholds, pillars, bridges), in
+     * order. Whoever sent the walk takes them down or keeps them. Empty for every other action.
+     */
+    default List<Cell> placed() {
+        return List.of();
     }
 
     /**

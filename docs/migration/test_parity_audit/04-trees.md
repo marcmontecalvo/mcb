@@ -39,6 +39,7 @@ Counts: COVERED 14, PARTIAL 6, MISSING-TEST 0, MISSING-BEHAVIOR 0, OBSOLETE 4, S
 - Java today: Fell.java:265-270 handles trunk cells only; no `.placed()` consumer in gather/trees (see Q2).
 - Status: MISSING-BEHAVIOR (latent; also absent in Python tree_removal). Should live in `gather/FellTree` (take down `NavOutcome.placed()` after the fell) or be adopted by a gather-level cleanup.
 - Proposed Java test: `gather/FellTreeTest#aFootholdTheWalkPlacedOutsideTheTrunkIsTakenDownAfterTheFell` - walk places a block beside the tree; after DONE it is gone and the world has no placed blocks left.
+- **Closed (#31, Dec 6).** Fixed in `trees/Fell` (shared by gather's FellTree and the build's Feller), not FellTree: walks report `Action.placed()`, and Fell takes down the blocks placed within 6 of the tree's logs after the last log, top first, walking once to each it cannot break from where it stands. Bridges farther out stay; protected cells are never broken; one it cannot take down is named by `Fell.leftStanding()` and the tree is still DONE. Tests: `trees/FellTest#aFootholdTheWalkPlacedOutsideTheTrunkIsTakenDownAfterTheFellTopFirst` and the three tests beside it.
 
 ### P3 Tool preference among axes
 - Verified: confirmed (BreakTask.java:114-127 picks by destroy speed; FellerToolTest asserts axe vs none).

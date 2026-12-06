@@ -429,7 +429,7 @@ used in one more situation.
 | D6 | Was the block really placed? | Look at it: the world check is the confirmation. No separate debit counter | P3, 15 |
 | D7 | Hostile mobs near the route | Route around them: pass threats to the planner, as a player keeps away from a creeper | P3, 15 |
 | D8 | "Go to the base", "the mine" | Remember named places and use them; that's the planned PlaceBook unit, not a drop | 13b |
-| D9 | Blocks placed to get somewhere (pillars, bridges, footholds) | Take them down when finished near home or a build, and get the blocks back; a one-off dirt pillar far out in the wild can stay | P2, 04, 15 |
+| D9 | Blocks placed to get somewhere (pillars, bridges, footholds) | Take them down when finished near home or a build, and get the blocks back; a one-off dirt pillar far out in the wild can stay. **Closed for trees (#31, Dec 6):** `Fell` takes down its footholds near the tree | P2, 04, 15 |
 | D10 | Golden `seeded_13` encodes the `birch_planks` "no source" bug | **Closed (#27, Dec 6):** golden corrected by hand | P2, 03 |
 | D11 | A sheep blocks a one-wide gap | Push past it or shove it aside; hit it only if it won't move and isn't someone's | P2, 14a — **closed #48** |
 | D12 | Ground dug up around the build, idle towers, running out of footholds | Fill the holes, take down towers no longer used, carry a stack of dirt | P2, 10 |
@@ -477,7 +477,7 @@ report.
     `#aRefusalThatClearsIsTriedAgainFromTheSameStand`, `#aCoveringLeafThatTimesOutOnceIsCutOnTheSecondTryFromTheSameStand`,
     `#aTransientRefusalTwiceInARowFromOneStandIsRefused`);
   - **Closed (#32, Dec 6).** a through-a-log stand has no real-scene test → `trees/FellSightSimTest#aTreeWhoseOnlyStandIsThroughALogFailsWithoutBreakingItByWalking`;
-  - a foothold placed outside the trunk is never taken down (D9).
+  - **Closed (#31, Dec 6).** a foothold placed outside the trunk is never taken down (D9) → `Fell` takes down the blocks its walks put down near the tree, top first; `trees/FellTest#aFootholdTheWalkPlacedOutsideTheTrunkIsTakenDownAfterTheFellTopFirst`.
 
 ### 6.2 Body and walk policy (P2)
 

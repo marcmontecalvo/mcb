@@ -2,8 +2,11 @@ package com.vulpine.mcb.core.body;
 
 import com.vulpine.mcb.core.world.Cell;
 import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 
 /** The one {@link Action} implementation bodies hand out: RUNNING until settled once. */
@@ -19,6 +22,7 @@ public final class ActionHandle implements Action {
     private Optional<FightReport> fight = Optional.empty();
     private Optional<Cell> blocker = Optional.empty();
     private final Map<Cell, String> broken = new TreeMap<>();
+    private final Set<Cell> placed = new LinkedHashSet<>();
 
     /** An action refused before it started (busy, bad request). */
     public static ActionHandle failed(String reason, String detail) {
@@ -81,6 +85,11 @@ public final class ActionHandle implements Action {
         broken.putIfAbsent(cell, was);
     }
 
+    /** The walk put a block down in this cell; a cell is listed once, where it was first put down. */
+    public void placed(Cell cell) {
+        placed.add(cell);
+    }
+
     private void settle(Status to, String reason, String detail) {
         if (status != Status.RUNNING) throw new IllegalStateException("action already " + status);
         this.status = to;
@@ -98,4 +107,5 @@ public final class ActionHandle implements Action {
     @Override public Optional<FightReport> fight() { return fight; }
     @Override public Optional<Cell> blocker() { return blocker; }
     @Override public Map<Cell, String> broken() { return Collections.unmodifiableMap(broken); }
+    @Override public List<Cell> placed() { return List.copyOf(placed); }
 }

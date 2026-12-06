@@ -116,8 +116,10 @@ class FellSightSimTest {
         assertEquals(List.of(), walkBroke, "a walk to reach a log never takes a log down on the way");
         assertEquals(List.of(), logsStanding(), "no log of the scene stands after Fell is done");
         // two refused probes and 249 ticks before the body's verdict was asked first; the top log is no longer in
-        // reach from here, and the task now breaks it itself (the walk used to take it down) after a walk round
-        assertTrue(ticks <= 275, "ticks " + ticks);
-        assertEquals(List.of("88,69,-47", "90,69,-46", "90,70,-46", "90,71,-46"), broken);
+        // reach from here, and the task now breaks it itself (the walk used to take it down) after a walk round; the
+        // two blocks that walk put down by the trunk to stand on come down again after the logs (#31)
+        assertTrue(ticks <= 410, "ticks " + ticks);
+        assertEquals(List.of("88,69,-47", "90,69,-46", "90,70,-46", "90,71,-46", "89,68,-46", "90,68,-46"), broken);
+        assertEquals(List.of(), fell.leftStanding(), "nothing the walks put down by the tree is left");
     }
 }

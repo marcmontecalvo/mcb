@@ -226,3 +226,18 @@ P1-10 did not reproduce offline, so it needs live logs.
 - **What cannot go back is named.** With nothing held that fits, the house is still done: the job ends `done`, emits
   `job_unrestored` with each hole and its reason (`not held: minecraft:stone`), and the snapshot carries
   `unrestored`.
+
+## Blocks a walk put down to fell a tree come down again (December 6, #31)
+
+- **What a player does.** A player who piles dirt beside a trunk to reach the top logs takes that dirt back once the
+  tree is down. Every walk now reports the blocks it put down (`Action.placed()`, from the navigator's
+  `NavOutcome.placed`, whether the walk arrived or not), and `Fell` (shared by gather and the build's tree clearing)
+  keeps those within 6 blocks of the tree's logs.
+- **How.** Once no log is left, `Fell` breaks the pillar under its feet, then each foothold highest first, walking
+  once to each it cannot break from where it stands. Protected cells are never broken. A block placed farther out (a
+  bridge on the way to the tree) is a way, not a foothold, and stays.
+- **What cannot come down is named.** A foothold the body cannot get at does not fail the fell: the tree is still
+  `done`, and `Fell.leftStanding()` names what stayed.
+- Tests: `trees/FellTest` (`*Foothold*`, `aBlockAWalkPutDownFarFromTheTreeIsLeftWhereItIs`),
+  `trees/FellSightSimTest#logsBehindLeavesAreNeverProbedTheLeafInTheWayIsCutFirst` (the sim walk's two footholds),
+  `nav/GoToActionTest`, `body/BodyTypesTest#aWalkReportsTheBlocksItPlacedInOrder`.
