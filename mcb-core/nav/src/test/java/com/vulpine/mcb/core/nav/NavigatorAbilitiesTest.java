@@ -66,6 +66,42 @@ class NavigatorAbilitiesTest {
         assertTrue(rules.protectedBlocks().isEmpty());
     }
 
+    /**
+     * The route was priced with a pickaxe that broke on the first wall: the rest of it is planned again with what the
+     * body holds now, not cut by hand at the pickaxe's price.
+     */
+    @Test
+    void aToolLostOnTheWayIsPlannedAroundFromThere() {
+        NavRig rig = NavRig.walking().floor(0, 12, 0, 0, 64);
+        rig.block(3, 64, 0, "minecraft:stone").block(3, 65, 0, "minecraft:stone");
+        rig.block(7, 64, 0, "minecraft:stone").block(7, 65, 0, "minecraft:stone");
+        rig.body.inventory(new Inventory(Map.of("minecraft:iron_pickaxe", 1), 20));
+        GoToAction walk = rig.goTo(NavRig.standOn(10, 64, 0));
+        for (int i = 0; i < 400 && rig.motor.steps.isEmpty(); i++) rig.tick();
+        assertEquals(1, rig.count("plan_accepted"));
+        rig.body.inventory(Inventory.empty(20)); // it broke on the first wall
+        rig.run(walk, 2000);
+        assertEquals(Action.Status.DONE, walk.status(), walk.detail());
+        assertEquals(1, rig.count("abilities_changed"), rig.events.toString());
+        assertEquals(2, rig.count("plan_accepted"), "the rest of the way is planned without the pickaxe");
+        assertTrue(rig.motor.steps.getLast().tools().isEmpty(), "steps: " + rig.motor.steps);
+    }
+
+    @Test
+    void aWalkWhoseToolsStayTheSameIsNotPlannedAgain() {
+        NavRig rig = NavRig.walking().floor(0, 12, 0, 0, 64);
+        rig.block(3, 64, 0, "minecraft:stone").block(3, 65, 0, "minecraft:stone");
+        rig.block(7, 64, 0, "minecraft:stone").block(7, 65, 0, "minecraft:stone");
+        rig.body.inventory(new Inventory(Map.of("minecraft:iron_pickaxe", 1), 20));
+        GoToAction walk = rig.goTo(NavRig.standOn(10, 64, 0));
+        for (int i = 0; i < 400 && rig.motor.steps.isEmpty(); i++) rig.tick();
+        rig.body.inventory(new Inventory(Map.of("minecraft:iron_pickaxe", 1, COBBLE, 30), 20)); // it picked up what it cut
+        rig.run(walk, 2000);
+        assertEquals(Action.Status.DONE, walk.status(), walk.detail());
+        assertEquals(0, rig.count("abilities_changed"));
+        assertEquals(1, rig.count("plan_accepted"));
+    }
+
     @Test
     void aWalkStartedInTheAirWaitsForTheLandingAndThenPlans() {
         NavRig rig = NavRig.walking().floor(0, 8, -1, 1, 64);

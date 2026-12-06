@@ -11,6 +11,8 @@ import com.vulpine.mcb.core.world.BlockState;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 
 /**
  * Walks the planned route through the motors: hands over one order at a time (a window of
@@ -58,6 +60,7 @@ final class Following {
     // What to hand the motor next.
 
     private void next(Walk w, Frame f) {
+        if (toolsChanged(w, f)) return;
         switch (w.feed.next(w.index)) {
             case RouteFeed.Walk walk -> {
                 RouteOrder order = Orders.route(env.id("route"), walk.points(), w.rules, f.body);
@@ -98,6 +101,23 @@ final class Following {
             }
             case RouteFeed.End end -> end(w, f);
         }
+    }
+
+    /**
+     * The route's cuts were priced with the tools the body held when it was planned. A tool that broke (or one picked
+     * up) on the way changes what the rest costs, so a player rethinks the way from here rather than hand-cutting
+     * stone at a pickaxe's price: the walk plans again with what the body holds now.
+     */
+    private boolean toolsChanged(Walk w, Frame f) {
+        Map<String, String> planned = w.input.abilities().tools(), now = f.abilities().tools();
+        if (planned.equals(now)) return false;
+        Set<String> lost = new TreeSet<>(planned.values()), gained = new TreeSet<>(now.values());
+        lost.removeAll(now.values());
+        gained.removeAll(planned.values());
+        env.emit("abilities_changed", "lost", String.join(",", lost), "gained", String.join(",", gained));
+        w.replans++;
+        w.replan();
+        return true;
     }
 
     /** Hands the motor one edit step. A refusal is handled like any other: what is there is looked at, the way is cut or avoided. */
