@@ -329,6 +329,22 @@ class NavigatorWalkTest {
         assertEquals(1, centrings(rig));
     }
 
+    /** A fractional y with nothing under it gives the planner a start it cannot stand on: plan from the ground only. */
+    @Test
+    void aBodyInAirPlansOnlyOnceItHasLanded() {
+        NavRig rig = NavRig.scripted().floor(0, 12, 0, 0, 64);
+        rig.body.at(0.5, 66.6, 0.5).onGround(false);
+        GoToAction walk = rig.goTo(NavRig.standOn(8, 64, 0));
+        for (int i = 0; i < 5; i++) rig.tick();
+        assertEquals(Action.Status.RUNNING, walk.status(), walk.detail());
+        assertEquals(0, rig.count("plan_accepted"), "no plan is built for a body in the air");
+        assertEquals(0, rig.motor.routes.size());
+        rig.body.at(0.5, 64, 0.5).onGround(true);
+        rig.tick();
+        assertEquals(1, rig.count("plan_accepted"), "it plans the tick it has landed");
+        assertEquals("0,64,0", rig.named("plan_accepted").get(0).fields().get("start"));
+    }
+
     @Test
     void aBodyThatNeverLandsAfterItsRouteEndsIsStuckNotWaitedOnForever() {
         GoToAction[] walk = new GoToAction[1];
