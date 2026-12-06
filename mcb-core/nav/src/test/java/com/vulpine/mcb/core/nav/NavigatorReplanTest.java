@@ -6,7 +6,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.Entity;
+import com.vulpine.mcb.core.body.Inventory;
 import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -156,6 +159,74 @@ class NavigatorReplanTest {
         assertEquals(0, excludedInPlan(rig, 2), "the change may be what made the edge fail: try it again");
         rig.run(walk, 600);
         assertEquals(Action.Status.DONE, walk.status());
+    }
+
+    @Disabled("bug: Navigator.onChange lifts excluded edges for an unload (newState null); Navigator.java:171")
+    @Test
+    void anUnloadedCellNextToAnExcludedEdgeDoesNotFreeIt() {
+        NavRig rig = wide();
+        rig.walking.failNextRouteAt(3, "route_no_progress");
+        GoToAction walk = rig.goTo(NavRig.standOn(20, 64, 0));
+        for (int i = 0; i < 60 && rig.count("plan_accepted") < 2; i++) rig.tick();
+        assertEquals(1, excludedInPlan(rig, 1));
+        // The chunk unloads: the cell reads unknown, which says nothing about why the edge failed.
+        rig.nav.onChange(new Cell(3, 66, 0), "minecraft:air", null);
+        rig.block(15, 64, 0, "minecraft:stone"); // another reason to replan
+        for (int i = 0; i < 60 && rig.count("plan_accepted") < 3; i++) rig.tick();
+        assertEquals(3, rig.count("plan_accepted"));
+        assertEquals(1, excludedInPlan(rig, 2), "an unloaded cell is not a changed block: the edge stays out");
+        rig.run(walk, 600);
+        assertEquals(Action.Status.DONE, walk.status());
+    }
+
+    @Test
+    void theSupplyOfEachPlanIsWhatTheBodyHoldsThen() {
+        NavRig rig = wide();
+        rig.body.inventory(new Inventory(Map.of("minecraft:cobblestone", 4), 20));
+        rig.walking.failNextRouteAt(3, "threat_reflex");
+        GoToAction walk = rig.goTo(NavRig.standOn(20, 64, 0));
+        for (int i = 0; i < 60 && rig.count("plan_accepted") < 1; i++) rig.tick();
+        assertEquals(4, rig.named("plan_accepted").get(0).fields().get("place_supply"));
+        // Five more blocks are picked up on the way before the motor fails the route.
+        rig.body.inventory(new Inventory(Map.of("minecraft:cobblestone", 9), 20));
+        rig.run(walk, 600);
+        assertEquals(Action.Status.DONE, walk.status());
+        assertEquals(2, rig.count("plan_accepted"));
+        assertEquals(9, rig.named("plan_accepted").get(1).fields().get("place_supply"), "the pickups count, nothing is debited twice");
+    }
+
+    @Test
+    void aRouteReplannedOverAndOverToTheSameWayDoesNotRestartTheNoGainClock() {
+        NavRig rig = NavRig.scripted().floor(0, 20, -1, 1, 64);
+        GoToAction walk = rig.goTo(NavRig.standOn(15, 64, 0));
+        rig.tick();
+        for (int i = 0; i < 1500 && walk.status() == Action.Status.RUNNING; i++) {
+            // The body wobbles inside its cell; the motor asks for a replan every 40 ticks and gets the same route back.
+            rig.body.at(i % 10 < 5 ? 0.3 : 0.9, 64, 0.5);
+            boolean replan = i % 40 == 39;
+            rig.report(MotorStatus.Kind.ROUTE, replan ? MotorStatus.State.NEEDS_REPLAN : MotorStatus.State.FOLLOWING,
+                replan ? "threat_reflex" : "", 1, List.of(), List.of());
+            rig.tick();
+        }
+        assertTrue(rig.count("plan_accepted") > 10, "replanned " + rig.count("plan_accepted") + " times");
+        assertEquals(GoToAction.NO_PROGRESS, walk.reason());
+        assertTrue(rig.now >= 1199 && rig.now <= 1260, "ended at tick " + rig.now);
+    }
+
+    @Disabled("bug: changes seen while a plan searches are cleared each tick, so the finished plan is walked on the old map; Navigator.java:107")
+    @Test
+    void aBlockPlacedWhileThePlanWasSearchingIsNotWalkedIntoOnTheOldMap() {
+        NavRig rig = NavRig.walking().floor(0, 200, -3, 3, 64);
+        rig.deadline = 0; // 63 expansions a tick: the search spans several ticks
+        GoToAction walk = rig.goTo(NavRig.standOn(190, 64, 0));
+        rig.tick();
+        assertEquals(0, rig.motor.routes.size(), "still searching");
+        rig.block(2, 64, 0, "minecraft:stone");
+        rig.block(2, 65, 0, "minecraft:stone");
+        rig.run(walk, 3000);
+        assertEquals(Action.Status.DONE, walk.status(), walk.detail());
+        assertTrue(rig.motor.routes.get(0).points().stream().noneMatch(p -> p.x() == 2 && p.z() == 0),
+            "the first piece handed to the motor was planned over the wall that was not there");
     }
 
     /** A one-block corridor with something at (5,64,0) the map reads as air: the motor fails every route over it. */
