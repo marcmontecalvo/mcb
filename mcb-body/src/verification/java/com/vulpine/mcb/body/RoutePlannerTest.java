@@ -534,6 +534,11 @@ public final class RoutePlannerTest {
 
         scaffoldChecks();
         courseChecks();
+        diagonalChecks();
+        costRuleChecks();
+        historyChecks();
+        editChainChecks();
+        swimAndLadderChecks();
         System.out.println("RoutePlanner: " + checks + " planner checks passed");
     }
 
@@ -936,6 +941,208 @@ check(down.status().equals("reached") && down.steps().isEmpty()
                 && slabDescend.steps().size() == 1 && slabDescend.steps().get(0).kind().equals("scaffold_drop"),
                 "floating-slab descend over ocean does not jump through shaft wall: "
                         + slabDescend.status() + " expanded=" + slabDescend.expanded());
+    }
+
+    private static RoutePlanner on(Map<Key, Map<String, Object>> cells, RoutePlanner.Node start, RoutePlanner.Node goal) {
+        return new RoutePlanner((x, y, z) -> cells.get(new Key(x, y, z)), start, goal, 0, 3, true);
+    }
+    private static boolean steps(RoutePlanner.Result r, RoutePlanner.Node a, RoutePlanner.Node b) {
+        for (int i = 1; i < r.route().size(); i++) if (r.route().get(i - 1).equals(a) && r.route().get(i).equals(b)) return true;
+        return false;
+    }
+
+    // Diagonal rules (RoutePlanner.java moves(), side()): taken over a dip or a deep hole, refused beside an unknown
+    // cell, a hazard below a side, or two blocked sides; the target is the same cell throughout.
+    private static void diagonalChecks() {
+        var origin = new RoutePlanner.Node(0, 1, 0);
+        var corner = new RoutePlanner.Node(1, 1, 1);
+        var open = on(floor(6), origin, corner).search(10_000);
+        check(open.status().equals("reached") && open.route().size() == 2
+                        && Math.abs(open.cost() - RoutePlanner.SQRT2 * RoutePlanner.SPRINT) < 1e-9,
+                "an open diagonal is one sprinted corner cut: " + open.route() + " " + open.cost());
+        // A dip: the floor beside the cut is missing one block down. Nobody falls, so the cut is still taken.
+        var dip = floor(6); dip.put(new Key(1, 0, 0), air());
+        var dipped = on(dip, origin, corner).search(10_000);
+        check(dipped.status().equals("reached") && dipped.route().size() == 2, "a diagonal passes a one-block dip: " + dipped.route());
+        // A deep hole beside the cut with nothing known at the bottom: the unknown below is not a hazard.
+        var deep = floor(6);
+        for (int y = -1; y <= 0; y++) deep.put(new Key(1, y, 0), air());
+        deep.remove(new Key(1, -2, 0));
+        var holed = on(deep, origin, corner).search(10_000);
+        check(holed.status().equals("reached") && holed.route().size() == 2, "a diagonal passes a deep hole: " + holed.route());
+        // Hazards under a side: the player walks round the long way instead.
+        for (var bad : List.of("minecraft:magma_block", "minecraft:cactus", "minecraft:fire", "minecraft:campfire")) {
+            var burn = floor(6);
+            burn.put(new Key(1, 0, 0), Map.of("block", bad, "fluid", "minecraft:empty", "collision_boxes", List.of(List.of(0, 0, 0, 1, 1, 1))));
+            var around = on(burn, origin, corner).search(10_000);
+            check(around.status().equals("reached") && !steps(around, origin, corner) && around.route().size() == 3
+                            && !around.route().contains(new RoutePlanner.Node(1, 1, 0)),
+                    "no diagonal over " + bad + ": " + around.route());
+        }
+        var lava = floor(6);
+        for (int y = -1; y <= 0; y++) lava.put(new Key(1, y, 0), air());
+        lava.put(new Key(1, -1, 0), Map.of("block", "minecraft:lava", "fluid", "minecraft:lava", "collision_boxes", List.of()));
+        var lavaHole = on(lava, origin, corner).search(10_000);
+        check(lavaHole.status().equals("reached") && !steps(lavaHole, origin, corner) && lavaHole.route().size() == 3,
+                "no diagonal over a hole with lava in its drop: " + lavaHole.route());
+        // An unknown side: unseen terrain is never cut across.
+        var unseen = floor(6);
+        for (int y = -1; y <= 6; y++) unseen.remove(new Key(1, y, 0));
+        var unseenRoute = on(unseen, origin, corner).search(10_000);
+        check(unseenRoute.status().equals("reached") && !steps(unseenRoute, origin, corner) && unseenRoute.route().size() == 3,
+                "no diagonal past an unknown side: " + unseenRoute.route());
+        // Both sides blocked: the corner is a wall to walk round.
+        var pinched = floor(6);
+        for (int y = 1; y <= 3; y++) { pinched.put(new Key(1, y, 0), stone()); pinched.put(new Key(0, y, 1), stone()); }
+        var pinchedRoute = on(pinched, origin, corner).search(10_000);
+        check(!steps(pinchedRoute, origin, corner), "no diagonal between two blocked sides: " + pinchedRoute.route());
+        // Switched off: the cardinal route.
+        var off = on(floor(6), origin, corner).withPolicy(true, true, true, false, true, 1).search(10_000);
+        check(off.status().equals("reached") && off.route().size() == 3, "diagonals can be turned off: " + off.route());
+    }
+
+    // The jump penalty and the octile estimate (Baritone GoalXZ x COST_HEURISTIC).
+    private static void costRuleChecks() {
+        var step = floor(6); step.put(new Key(1, 1, 0), stone());
+        var top = new RoutePlanner.Node(1, 2, 0);
+        var start = new RoutePlanner.Node(0, 1, 0);
+        var baritone = on(step, start, top).search(10_000);
+        check(baritone.status().equals("reached")
+                        && Math.abs(baritone.cost() - (Math.max(RoutePlanner.JUMP, RoutePlanner.WALK) + RoutePlanner.JUMP_PENALTY)) < 1e-9,
+                "a step up costs the jump plus the jump penalty: " + baritone.cost());
+        var plain = on(step, start, top).withPolicy(true, false, true, true, true, 1).search(10_000);
+        check(plain.status().equals("reached")
+                        && Math.abs(plain.cost() - Math.max(RoutePlanner.JUMP, RoutePlanner.WALK)) < 1e-9,
+                "without the Baritone search a step up carries no penalty: " + plain.cost());
+        // The estimate from a node: COST_HEURISTIC x (long leg + (sqrt2 - 1) x short leg), nothing for the flat goal's height.
+        var goal = new RoutePlanner.Node(5, 1, 3);
+        var planner = on(floor(8), start, goal);
+        double octile = RoutePlanner.COST_HEURISTIC * (5 + (RoutePlanner.SQRT2 - 1) * 3);
+        check(Math.abs(planner.remaining(start) - octile) < 1e-9, "octile estimate: " + planner.remaining(start) + " vs " + octile);
+        check(Math.abs(planner.remaining(new RoutePlanner.Node(3, 1, 0)) - RoutePlanner.COST_HEURISTIC * (3 + (RoutePlanner.SQRT2 - 1) * 2)) < 1e-9,
+                "octile estimate from another node");
+        check(planner.remaining(goal) == 0, "no estimate left at the goal");
+        var euclid = on(floor(8), start, goal).withPolicy(true, false, true, true, true, 1);
+        check(Math.abs(euclid.remaining(start) - RoutePlanner.SPRINT * Math.hypot(5, 3)) < 1e-9,
+                "without the Baritone search the estimate is the straight line at sprint pace: " + euclid.remaining(start));
+    }
+
+    // Previous-route favouring (withHistory, FAVOR) and the 0.9 cutoff of an unfinished long route.
+    private static void historyChecks() {
+        var start = new RoutePlanner.Node(0, 1, 0);
+        var goal = new RoutePlanner.Node(10, 1, 0);
+        var base = on(floor(12), start, goal).search(100_000);
+        var route = new java.util.HashSet<>(base.route());
+        var favoured = on(floor(12), start, goal).withHistory(route, Set.of()).search(100_000);
+        check(favoured.status().equals("reached") && favoured.route().equals(base.route())
+                        && Math.abs(favoured.cost() - base.cost() * RoutePlanner.FAVOR) < 1e-9,
+                "walking the previous route costs half: " + favoured.cost() + " vs " + base.cost());
+        var unfavoured = on(floor(12), start, goal).withHistory(Set.of(new RoutePlanner.Node(5, 1, 3)), Set.of()).search(100_000);
+        check(Math.abs(unfavoured.cost() - base.cost()) < 1e-9, "cells off the route are not discounted");
+        var legacy = on(floor(12), start, goal).withPolicy(true, false, true, true, true, 1)
+                .withHistory(route, Set.of()).search(100_000);
+        check(Math.abs(legacy.cost() - 10 * RoutePlanner.SPRINT) < 1e-9, "favouring belongs to the Baritone search: " + legacy.cost());
+        // A failed edge is never planned again; the walk goes round it.
+        var failed = on(floor(12), start, goal)
+                .withHistory(Set.of(), Set.of(List.of(new RoutePlanner.Node(4, 1, 0), new RoutePlanner.Node(5, 1, 0)))).search(100_000);
+        check(failed.status().equals("reached") && !steps(failed, new RoutePlanner.Node(4, 1, 0), new RoutePlanner.Node(5, 1, 0))
+                        && failed.cost() > base.cost(),
+                "a failed edge is walked round: " + failed.route());
+        // The cutoff: a long unfinished route drops its last tenth; a short one is kept whole.
+        var longWorld = floor(150);
+        var farGoal = new RoutePlanner.Node(149, 1, 0);
+        var tried = on(longWorld, start, farGoal);
+        var cut = tried.search(80);
+        var whole = tried.partial();
+        check(cut.status().equals("incomplete") && whole != null && whole.result().route().size() >= RoutePlanner.CUTOFF_MIN,
+                "a long unfinished search: " + cut.status());
+        int n = whole.result().route().size();
+        check(cut.route().size() == Math.max(2, (int) (n * RoutePlanner.CUTOFF_FACTOR)) && cut.route().size() < n,
+                "the last tenth of a long partial route is dropped: " + cut.route().size() + " of " + n);
+        check(cut.route().equals(whole.result().route().subList(0, cut.route().size())), "the cut route is the front of the whole");
+        var legacyCut = on(longWorld, start, farGoal).withPolicy(true, false, true, true, true, 1).search(80);
+        check(legacyCut.status().equals("incomplete") && legacyCut.route().size() >= RoutePlanner.CUTOFF_MIN
+                        && legacyCut.route().size() > cut.route().size() * 0.95 - 1,
+                "outside the Baritone search nothing is cut: " + legacyCut.route().size());
+        var shortCut = on(floor(150), start, farGoal).search(20);
+        check(shortCut.status().equals("incomplete") && shortCut.route().size() < RoutePlanner.CUTOFF_MIN,
+                "a short partial route is kept whole: " + shortCut.route().size());
+        check(RoutePlanner.CUTOFF_FACTOR == .9 && RoutePlanner.CUTOFF_MIN == 30, "cutoff constants");
+    }
+
+    // Edit-chain escalation: each edit already on the route makes the next dearer (EDIT_CHAIN x edits so far).
+    private static void editChainChecks() {
+        double[] cost = new double[5];
+        for (int thick = 1; thick <= 4; thick++) {
+            var cells = floor(12);
+            for (int x = 1; x <= thick; x++) for (int z = -2; z <= 12; z++) for (int y = 1; y <= 6; y++) cells.put(new Key(x, y, z), stone());
+            var res = withEdits(cells, new RoutePlanner.Node(thick + 1, 1, 0), false).search(200_000);
+            check(res.status().equals("reached") && res.steps().size() >= thick,
+                    "digs through a " + thick + " thick wall: " + res.status() + " " + res.steps().size());
+            cost[thick] = res.cost();
+        }
+        double first = cost[2] - cost[1], second = cost[3] - cost[2], third = cost[4] - cost[3];
+        check(second > first + 1e-6 && third > second + 1e-6,
+                "each further edit in a chain costs more than the last: " + first + ", " + second + ", " + third);
+        check(Math.abs((third - second) - (second - first)) < 1e-6 || third - second >= RoutePlanner.EDIT_CHAIN - 1e-6,
+                "the chain surcharge grows by EDIT_CHAIN: " + (second - first) + " " + (third - second));
+    }
+
+    private static Map<String, Object> flowing() {
+        return Map.of("block", "minecraft:water", "collision_boxes", List.of(), "fluid", "minecraft:flowing_water",
+                "properties", Map.of("level", "3"));
+    }
+    private static Map<Key, Map<String, Object>> moat(int width, boolean still) {
+        var cells = floor(14);
+        for (int x = 3; x < 3 + width; x++) for (int z = -2; z <= 14; z++) {
+            cells.put(new Key(x, 0, z), still ? water() : flowing());
+            cells.put(new Key(x, -1, z), still ? water() : flowing());
+            cells.put(new Key(x, -2, z), stone());
+        }
+        return cells;
+    }
+
+    // Swim prices (SWIM per block, FLOWING times that in moving water) and ladder prices, gaps included.
+    private static void swimAndLadderChecks() {
+        var start = new RoutePlanner.Node(0, 1, 0);
+        var far = new RoutePlanner.Node(9, 1, 0);
+        var narrowCells = moat(2, true); var wideCells = moat(5, true);
+        var narrowSwim = on(narrowCells, start, far).withMoves(true, true).search(100_000);
+        var wideSwim = on(wideCells, start, far).withMoves(true, true).search(100_000);
+        check(narrowSwim.status().equals("reached") && wideSwim.status().equals("reached"),
+                "swims the moats: " + wideSwim.status());
+        double perBlock = (wideSwim.cost() - narrowSwim.cost()) / 3;
+        check(Math.abs(perBlock + RoutePlanner.SPRINT - RoutePlanner.SWIM) < 1e-6,
+                "each block of still water replacing a sprinted block costs SWIM: " + perBlock + " vs " + RoutePlanner.SWIM);
+        var stillCells = moat(3, true); var movingCells = moat(3, false);
+        var still = on(stillCells, start, far).withMoves(true, true).search(100_000);
+        var moving = on(movingCells, start, far).withMoves(true, true).search(100_000);
+        check(still.status().equals("reached") && moving.status().equals("reached")
+                        && moving.cost() > still.cost() + 1,
+                "flowing water costs more than still water: " + moving.cost() + " vs " + still.cost());
+        check(!on(moat(5, true), start, far).search(100_000).status().equals("reached"), "no swimming without the move");
+
+        // Ladders: the price per rung, and a gap in the ladder ends the climb.
+        var ladder = Map.<String, Object>of("block", "minecraft:ladder", "fluid", "minecraft:empty",
+                "collision_boxes", List.of(List.of(.8125, 0, 0, 1, 1, 1)));
+        var wall = floor(8);
+        for (int z = -2; z <= 8; z++) for (int y = 1; y <= 3; y++) wall.put(new Key(3, y, z), stone());
+        for (int y = 1; y <= 4; y++) wall.put(new Key(2, y, 0), ladder);
+        var rung = new RoutePlanner.Node(2, 1, 0);
+        var up = on(wall, rung, new RoutePlanner.Node(2, 4, 0)).withMoves(true, true).search(100_000);
+        check(up.status().equals("reached") && Math.abs(up.cost() - 3 * RoutePlanner.LADDER_UP) < 1e-6,
+                "each rung up costs LADDER_UP: " + up.cost() + " vs " + 3 * RoutePlanner.LADDER_UP);
+        var down = on(wall, new RoutePlanner.Node(2, 4, 0), rung).withMoves(true, true).search(100_000);
+        check(down.status().equals("reached") && Math.abs(down.cost() - 3 * RoutePlanner.LADDER_DOWN) < 1e-6,
+                "each rung down costs LADDER_DOWN: " + down.cost() + " vs " + 3 * RoutePlanner.LADDER_DOWN);
+        check(RoutePlanner.LADDER_DOWN < RoutePlanner.LADDER_UP, "down a ladder is quicker than up");
+        var gapped = floor(8);
+        for (int z = -2; z <= 8; z++) for (int y = 1; y <= 3; y++) gapped.put(new Key(3, y, z), stone());
+        for (int y = 1; y <= 4; y++) if (y != 3) gapped.put(new Key(2, y, 0), ladder);
+        var stuck = on(gapped, rung, new RoutePlanner.Node(2, 4, 0)).withMoves(true, true).search(100_000);
+        check(!stuck.status().equals("reached"), "a missing rung ends the climb: " + stuck.status());
+        var reachable = on(gapped, rung, new RoutePlanner.Node(2, 2, 0)).withMoves(true, true).search(100_000);
+        check(reachable.status().equals("reached"), "the rungs below the gap are still climbed: " + reachable.status());
     }
 
     // Break cost of stone: 8 ticks with an iron pickaxe + 2 extra + 6 aim.
