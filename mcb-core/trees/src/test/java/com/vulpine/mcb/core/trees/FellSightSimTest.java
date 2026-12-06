@@ -82,6 +82,29 @@ class FellSightSimTest {
         throw new AssertionError("never ended: " + refusals + broken);
     }
 
+    /** The body is sealed in a bedrock tunnel whose only way on is through a log that is not the task's to break. */
+    @Test
+    void aTreeWhoseOnlyStandIsThroughALogFailsWithoutBreakingItByWalking() {
+        world.fill(new Box(new Cell(80, 67, -56), new Cell(100, 67, -36)), GRASS);
+        world.fill(new Box(new Cell(84, 67, -47), new Cell(89, 70, -45)), "minecraft:bedrock");
+        world.fill(new Box(new Cell(85, 68, -46), new Cell(89, 69, -46)), AIR);
+        Cell blocker = new Cell(87, 68, -46), blockerTop = new Cell(87, 69, -46);
+        world.set(blocker, LOG);
+        world.set(blockerTop, LOG);
+        for (int y = 69; y <= 71; y++) world.set(new Cell(90, y, -46), LOG);
+        SimBody body = sim.addBody("b", new Cell(85, 68, -46));
+        Tree tree = Trees.treeAt(world, new Cell(90, 69, -46), c -> false);
+        Fell fell = new Fell(body, world, tree, WalkRules.OPEN.withProtected(java.util.Set.of(blocker, blockerTop)),
+            (pose, cell) -> new ReachCheck(sim.reachWorld()).breakFrom(ReachCheck.eye(pose), cell).ok());
+        play(fell);
+        assertEquals(Task.Status.FAILED, status);
+        assertTrue(!fell.reason().isEmpty(), "the failure names a reason");
+        assertEquals(LOG, world.state(blocker), "the log in the way is still there");
+        assertEquals(LOG, world.state(blockerTop), "the log in the way is still there");
+        assertEquals(List.of(), walkBroke, "the walk never breaks a log to get to a stand");
+        assertEquals(List.of(), broken, "no log of the tree is cut from the sealed tunnel");
+    }
+
     @Test
     void logsBehindLeavesAreNeverProbedTheLeafInTheWayIsCutFirst() {
         Fell fell = scene(new Cell(86, 68, -49));
