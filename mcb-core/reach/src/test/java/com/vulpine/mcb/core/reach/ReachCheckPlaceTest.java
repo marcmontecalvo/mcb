@@ -45,6 +45,22 @@ class ReachCheckPlaceTest {
         assertEquals(click.hit(), verdict.hit());
     }
 
+    /** With no floor under the cell and nothing above it, any one wall beside it will do: it is clicked on its face to the cell. */
+    @Test
+    void aBlockCanBePlacedAgainstAnyWallBesideTheCell() {
+        Cell target = new Cell(5, 66, 5);
+        for (Face d : Face.values()) {
+            if (d.dy != 0) continue;
+            Cell wall = d.step(target);
+            // The body stands on the far side of the cell, so the ray to the wall's face crosses the empty cell.
+            Cell stand = new Cell(target.x() - 2 * d.dx, 66, target.z() - 2 * d.dz);
+            var verdict = place(flat().set(wall, "minecraft:stone"), ReachCheck.eyeAt(stand), target, "minecraft:stone");
+            assertTrue(verdict.ok(), d + ": " + verdict.reason());
+            assertEquals(wall, verdict.click().source(), d.toString());
+            assertEquals(d.opposite(), verdict.click().face(), d.toString());
+        }
+    }
+
     @Test
     void theFirstSourceInExecutorOrderWins() {
         // DOWN comes before NORTH: with a block beside it as well, the floor is still clicked

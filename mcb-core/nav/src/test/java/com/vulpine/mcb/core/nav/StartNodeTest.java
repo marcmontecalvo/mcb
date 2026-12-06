@@ -80,6 +80,23 @@ class StartNodeTest {
     }
 
     @Test
+    void withTheHeadUnderWaterOnTheBedTheStartIsTheFeetCellOnTheBed() {
+        // Two blocks of water over a stone bed: the feet stand on the bed, the head is under the surface.
+        for (int x = -3; x <= 5; x++) for (int z = -3; z <= 5; z++) {
+            world.set(new Cell(x, 64, z), "minecraft:water");
+            world.set(new Cell(x, 65, z), "minecraft:water");
+        }
+        assertEquals(new Node(1, 64, 1), start(1.5, 64, 1.5, FakeBody.WET));
+    }
+
+    @Test
+    void onAPlainLedgeEdgeTheStartIsTheLedgeColumnNotTheDropUnderTheCentre() {
+        // The centre is over the drop, the hitbox rests 0.2 on the ledge: the ledge column is the stance.
+        for (int z = -3; z <= 5; z++) for (int x = 2; x <= 5; x++) world.set(new Cell(x, 63, z), "minecraft:air");
+        assertEquals(new Node(1, 64, 1), start(2.1, 64, 1.5));
+    }
+
+    @Test
     void lilyPadHeightIsTheBodysOwnHeight() {
         world.set(new Cell(1, 63, 1), "minecraft:water").set(new Cell(1, 64, 1), "minecraft:lily_pad");
         assertEquals(new Node(1, 64.09375, 1), start(1.5, 64.09375, 1.5));
