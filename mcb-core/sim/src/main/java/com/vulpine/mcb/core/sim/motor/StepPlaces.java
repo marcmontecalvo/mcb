@@ -65,13 +65,15 @@ final class StepPlaces {
                 face = toward(dx, dz);
             } else {
                 face = order.rules().allowBridge() ? wall(s, cell) : null;
-                if (face == null) return Act.fail("native_placement_anchor_changed");
+                // Nothing to click: with the base unseen the cell cannot be judged at all, else the anchor went away.
+                if (face == null) return Act.fail(underFacts == null ? "native_edit_geometry_unknown" : "native_placement_anchor_changed");
                 expected = face.opposite().step(cell);
                 side = true;
             }
             aim = new Vec(expected.x() + .5 + face.dx * .499, (side ? expected : cell).y() + .5, expected.z() + .5 + face.dz * .499);
         }
-        boolean edge = !pillar && !side && cell.y() < source.y() && beside == 1;
+        // Below the feet the face to click, top or side, is only in sight from the edge: the body leans out to it.
+        boolean edge = !pillar && cell.y() < source.y() && beside == 1;
         double progress = s.progress(source, dx, dz);
         if (edge && progress < .6) {
             if (approach.stalled(progress, tick)) return Act.fail("native_placement_no_progress");

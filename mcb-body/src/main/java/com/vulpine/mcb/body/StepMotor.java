@@ -604,7 +604,9 @@ final class StepMotor {
                         && sturdy(read(reader,expected));
                 // Else any full cube beside the cell (a wall, a log): RoutePlanner.anchored, terrain_placement.
                 if(!fromSource && bridge) side=sideAnchor(reader,op.point);
-                if(!fromSource && side==null) return stopInput(tick,"native_placement_anchor_changed");
+                // Nothing to click: with the base unseen the cell cannot be judged at all, else the anchor went away.
+                if(!fromSource && side==null)
+                    return stopInput(tick,read(reader,op.point.below())==null?"native_edit_geometry_unknown":"native_placement_anchor_changed");
                 if(side!=null) {
                     int sx=op.point.getX()-side.getX(),sz=op.point.getZ()-side.getZ();
                     expected=side;
@@ -619,7 +621,8 @@ final class StepMotor {
             // vanilla edge clamp keeps the body on the block. 0.3 input on top cost
             // ~30 ticks per placement (Step C run 20261030T023556227338Z: median 39).
             // Sneaking on scaffolding drops the body through it: never sneak on a scaffolding floor.
-            boolean approach=!pillar && !redirect && side==null && op.point.getY()<source.getY() && hor==1;
+            // Below the feet the face to click, top or side, is only in sight from the edge: the body leans out to it.
+            boolean approach=!pillar && !redirect && op.point.getY()<source.getY() && hor==1;
             if(approach && progress<.6) {
                 // The sneak edge clamp pins the centre at the support's rim, so a
                 // stance whose neighbour is empty below can never cross progress .6:

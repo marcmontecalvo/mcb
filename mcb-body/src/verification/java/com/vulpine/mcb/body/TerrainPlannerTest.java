@@ -88,6 +88,9 @@ public final class TerrainPlannerTest {
         check(!budget.status().equals("reached"),"place budget prevents sixth placement");
         var protectedResult=run(cliff(4),n(0,4,4),policy(3,false,0,8,Set.of(n(0,1,2))),6,1000);
         check(!protectedResult.status().equals("reached"),"protected support is never placed");
+        check(!run(cliff(4),n(0,4,4),policy(2,false,0,8,Set.of()),6,1000).status().equals("reached"),"stack limit 2 cannot lay a three-high support");
+        var unseen=cliff(4); unseen.remove(new Key(0,-1,3));
+        check(!run(unseen,n(0,4,4),policy(3,false,0,8,Set.of()),6,1000).status().equals("reached"),"a support is never stacked on an unseen base");
         var partial=cliff(5); partial.keySet().removeIf(k->k.y()>4);
         check(run(partial,n(0,4,9),policy(3,false,0,8,Set.of()),6,2).status().equals("incomplete"),"unknown upper clearance blocks macro");
         var pillar=run(cliff(1),n(0,4,5),policy(1,true,0,8,Set.of()),3,2);

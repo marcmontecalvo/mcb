@@ -10,6 +10,7 @@ import com.vulpine.mcb.core.nav.Spot;
 import com.vulpine.mcb.core.nav.StepOrder;
 import com.vulpine.mcb.core.nav.StepRules;
 import com.vulpine.mcb.core.world.Cell;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -18,7 +19,7 @@ import org.junit.jupiter.api.Test;
 /** Terrain edits by hand: what is cut and placed, from where, and the code when the world does not allow it. */
 class StepDriverTest {
     private static final Spot HERE = new Spot(0, 64, 0), EAST = new Spot(1, 64, 0);
-    private static final String SCAFFOLD = "minecraft:scaffolding", COBBLE = "minecraft:cobblestone";
+    private static final String SCAFFOLD = "minecraft:scaffolding", COBBLE = "minecraft:cobblestone", AIR = "minecraft:air";
 
     private final MotorRig rig = new MotorRig().floor(-3, 3).settle();
 
@@ -142,6 +143,70 @@ class StepDriverTest {
         rig.give(COBBLE, 1);
         ready(run(MotorRig.step("step", HERE, new Spot(1, 65, 0), List.of(), List.of(new Cell(1, 64, 0)))));
         assertEquals(COBBLE, rig.state(1, 64, 0));
+    }
+
+    /** A two-deep hole east, its floor at y 61, and the stack that climbs out of it onto (1, 65, 0). */
+    private List<Cell> stack() {
+        rig.block(1, 62, 0, AIR).block(1, 63, 0, AIR);
+        return List.of(new Cell(1, 62, 0), new Cell(1, 63, 0), new Cell(1, 64, 0));
+    }
+
+    @Test
+    void aSupportStackIsLaidBottomUpEachLayerStandingBeforeTheNextIsAimed() {
+        List<Cell> stack = stack();
+        rig.give(COBBLE, 3);
+        assertEquals("", rig.motors.startStep(MotorRig.step("step", HERE, new Spot(1, 65, 0), List.of(), stack)));
+        List<Cell> laid = new ArrayList<>();
+        List<Boolean> sneaking = new ArrayList<>();
+        for (int i = 0; i < 600 && rig.motors.active(); i++) {
+            rig.tick();
+            for (Cell c : stack) {
+                if (laid.contains(c) || !rig.state(c.x(), c.y(), c.z()).equals(COBBLE)) continue;
+                assertEquals(stack.subList(0, laid.size()), laid, "a layer goes on only once the one under it stands");
+                laid.add(c);
+                sneaking.add(rig.held.sneak());
+            }
+            assertEquals(64, rig.player.y(), .01, "the body never slips into the hole");
+        }
+        MotorStatus status = rig.motors.status();
+        ready(status);
+        assertEquals(stack, laid);
+        assertEquals(stack, status.placed());
+        // The low layers are clicked on their top face from the rim, sneaking so the edge holds the body.
+        assertEquals(List.of(true, true), sneaking.subList(0, 2));
+        assertEquals(0, rig.items.getOrDefault(COBBLE, 0));
+    }
+
+    @Test
+    void aBodyLeaningOverTheTopLayerStepsBackAndThenPlacesIt() {
+        rig.give(COBBLE, 1);
+        rig.player.place(1.16, 64, .5);
+        ready(run(MotorRig.step("step", HERE, new Spot(1, 65, 0), List.of(), List.of(new Cell(1, 64, 0)))));
+        assertEquals(COBBLE, rig.state(1, 64, 0));
+        assertTrue(rig.player.x() < .7, "stepped back off the cell before placing it: " + rig.player.x());
+    }
+
+    @Test
+    void aStackOverTheLimitOrOnAnUnknownBaseIsRefused() {
+        List<Cell> stack = stack();
+        rig.give(COBBLE, 4).block(1, 61, 0, AIR);
+        List<Cell> four = List.of(new Cell(1, 61, 0), stack.get(0), stack.get(1), stack.get(2));
+        assertEquals("native_step_shape", rig.motors.startStep(MotorRig.step("step", HERE, new Spot(1, 65, 0), List.of(), four)));
+        // A wall beside the cell would hold the block whatever is under it, as it would for a player: take them away.
+        rig.block(1, 61, 0, "minecraft:stone").block(1, 62, 1, AIR).block(1, 62, -1, AIR).block(2, 62, 0, AIR)
+            .block(0, 62, 0, AIR);
+        rig.world.unload(new Cell(1, 61, 0));
+        failed("native_edit_geometry_unknown", run(MotorRig.step("step", HERE, new Spot(1, 65, 0), List.of(), stack)));
+        assertEquals(AIR, rig.state(1, 62, 0), "nothing is laid on a base it cannot see");
+    }
+
+    @Test
+    void onAnUnknownBaseTheBodyLeansOutToTheWallUnderItAndLaysTheStackOnThat() {
+        List<Cell> stack = stack();
+        rig.give(COBBLE, 3).block(1, 62, 1, AIR).block(1, 62, -1, AIR).block(2, 62, 0, AIR);
+        rig.world.unload(new Cell(1, 61, 0));
+        ready(run(MotorRig.step("step", HERE, new Spot(1, 65, 0), List.of(), stack)));
+        for (Cell c : stack) assertEquals(COBBLE, rig.state(c.x(), c.y(), c.z()), c::toString);
     }
 
     @Test

@@ -583,6 +583,9 @@ finished after a redirect was followed), fixed in `Planning.tick`.**
   in-air timing of the jump window, `native_material_reserve` and `native_placement_anchor_changed`.**
 - Staircase stack [15]: per-layer confirmation, the sneak edge stance, the limits and the unknown base are untested.
   Retreat from a leaning body is MISSING-BEHAVIOR: the step gives up after 60 ticks instead of backing off.
+  **Closed (#53, Dec 6): all covered by sim tests. The retreat already existed in both motors. Fixed: an unseen base
+  with nothing to click now ends `native_edit_geometry_unknown` instead of stalling, and a wall anchor below the feet is
+  clicked leaning out from the edge.**
 
 ### 6.5 P3, in short
 
@@ -626,7 +629,7 @@ Python's recovery lived inside runner steps that were never ported as behavior. 
 | Unreachable scaffold at cleanup | Two rounds, then skip | Ends `blocked` after idle ticks (P1-3) | Wrong end |
 | Geometry-unknown edge | Count, end `stuck` after 6 | Exclude and replan with no count (P1-11) | Bounded only by clocks |
 | Same edge across walks | Remembered, escalating | **Closed (#47):** priced, doubling per failure (D3) | Priced, not banned |
-| Staircase into a leaning body | Retreat, then place | Give up after 60 ticks | Gives up |
+| Staircase into a leaning body | Retreat, then place | **Closed (#53):** steps back, then places (it always did) | Same |
 
 When writing Java tests, test the refusal path, not only the happy path. Every Java unit with a `BLOCKED`, `REFUSED`,
 `reject` or `defer` should have a test that runs the refusal and asserts what happens next. What should happen next

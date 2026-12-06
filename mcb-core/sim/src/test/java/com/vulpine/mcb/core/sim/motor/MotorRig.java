@@ -44,6 +44,8 @@ final class MotorRig implements MotorBody, NavTerrain {
     private double pitch;
     int food = 20;
     FallDamage.Body fall = FallDamage.Body.HEALTHY;
+    /** What the motors held last tick. */
+    Controls held = Controls.STOP;
 
     MotorRig() {
         player = new PlayerPhysics(new PhysicsWorld(world, shapes(), blocks()), .5, 64, .5);
@@ -79,7 +81,7 @@ final class MotorRig implements MotorBody, NavTerrain {
     }
 
     void tick() {
-        Controls held = motors.tick(false);
+        held = motors.tick(false);
         pitch = Math.clamp(pitch + motors.tilt(), -90, 90);
         player.tick(held);
     }

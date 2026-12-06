@@ -1105,3 +1105,15 @@ Built from the owner's Dec 2 rule (one work pool, bots share veins and trees, bu
 - **No collateral.** Only blockers on the edge are candidates, never one merely beside it, and the hit is sprinted
   so a sword never sweeps the herd. It takes no motor slot (`MotorPort.strike`). A hit that could not land (out of
   reach, out of sight) leaves the walk hindered as before.
+
+## A block under the feet is placed from the edge, side anchor or top face (December 6, #53)
+
+- **What a player does.** To put a block below and beside where they stand, a player sneaks to the edge and looks
+  down. That is true whether the face clicked is the top of the block under the cell or the side of a wall next to
+  it. The motors only leaned out for a top face; for a wall anchor they clicked from the middle of the block, where
+  the face is hidden behind the block the body stands on, and the step stalled. Both now lean out for either.
+- **Unseen means unknown, not empty.** With the base of the cell unseen and no wall beside it, the motor has nothing
+  it can judge and ends `native_edit_geometry_unknown` at once, so the navigator treats it as unknown geometry. With
+  a wall beside the cell the block is placed against the wall, as a player would, whatever is under it.
+- **No retreat was added.** The audit listed the lean retreat as missing; both motors already step back toward the
+  source centre before aiming a layer at or above the feet. A sim test now pins it.
