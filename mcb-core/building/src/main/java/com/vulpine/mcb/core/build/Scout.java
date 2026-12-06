@@ -105,6 +105,8 @@ final class Scout {
         if (!look.marooned && !crew.supplies.waitsForChest(self, tick)) {
             Load stock = ScaffoldMoves.load(crew, self, inv, tick);
             if (stock != null && crew.supplies.canAsk(self, stock.want())) return stock;
+            Move footholds = crew.supplies.footholdTrip(body, feet, loadZone(crew, ranked, feet), false, tick);
+            if (footholds != null) return footholds;
         }
         Map<String, Integer> give = look.marooned ? Map.of() : crew.supplies.gift(body, assignment, false);
         if (!give.isEmpty()) return new Store(give);
@@ -117,9 +119,13 @@ final class Scout {
                 if (w != null) return w;
             }
         }
-        Zone loadZone = ranked.isEmpty() ? Zones.zoneOf(crew.board.template(), feet) : ranked.getFirst();
+        Zone loadZone = loadZone(crew, ranked, feet);
         Map<String, Integer> want = crew.supplies.load(body, assignment, false, tick);
         if (!want.isEmpty()) return new Load(loadZone, want);
+        if (!look.marooned) {
+            Move footholds = crew.supplies.footholdTrip(body, feet, loadZone, true, tick);
+            if (footholds != null) return footholds;
+        }
         if (crew.siteHasFills() && work.wants().isEmpty()) {
             Cell chest = crew.supplies.surveyChest(self, feet, tick);
             if (chest != null) return new Survey(chest);
@@ -153,6 +159,11 @@ final class Scout {
             : !assignment.unpaid(self).isEmpty() ? "waiting_for_stock"
             : open.isEmpty() ? "nothing_ready" : "no_stand_or_items";
         return new Idle(why);
+    }
+
+    /** The zone a trip to the chests is held for: the best ranked, else the one the body stands in. */
+    private static Zone loadZone(Crew crew, List<Zone> ranked, Cell feet) {
+        return ranked.isEmpty() ? Zones.zoneOf(crew.board.template(), feet) : ranked.getFirst();
     }
 
     /**

@@ -13,6 +13,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.LongFunction;
 
 /**
  * Drives one body through container trips until it carries its want (see API.md). The ledger
@@ -41,6 +42,8 @@ public final class Fetch implements Task {
     private final Map<String, Integer> want;
     private final Set<String> first = new LinkedHashSet<>();
     private final Set<String> keep = new LinkedHashSet<>();
+    private final Map<String, Integer> spare = new LinkedHashMap<>();
+    private LongFunction<Map<String, Integer>> spareSource = tick -> Map.of();
     /** Chests this fetch gave up on; the next fetch starts fresh (the world may have changed). */
     private final Set<Cell> skipped = new TreeSet<>();
     private final Set<Cell> noDeposit = new TreeSet<>();
@@ -95,6 +98,16 @@ public final class Fetch implements Task {
      */
     public Fetch foodAlong() {
         foodAlong = true;
+        return this;
+    }
+
+    /**
+     * Totals to carry on top of the job's share of its need (a build's footholds): taken like the want, but never
+     * capped by what the job still places, and never reported short. Asked at each step until it names some (a chest
+     * is read only once opened), then held to: the stock taken does not stop the trip halfway.
+     */
+    public Fetch spare(LongFunction<Map<String, Integer>> totals) {
+        spareSource = totals;
         return this;
     }
 
@@ -169,11 +182,13 @@ public final class Fetch implements Task {
 
     private boolean plan(long tick) {
         Map<String, Integer> target = ledger.share(body.id(), want, tick);
-        if (TripPlan.remaining(target, body.inventory()).isEmpty()) {
+        Map<String, Integer> carry = new LinkedHashMap<>(target);
+        if (spare.isEmpty()) spare.putAll(spareSource.apply(tick));
+        spare.forEach((item, n) -> carry.merge(item, n, Math::max));
+        if (TripPlan.remaining(carry, body.inventory()).isEmpty()) {
             finish(Status.DONE, "");
             return false;
         }
-        Map<String, Integer> carry = new LinkedHashMap<>(target);
         if (foodAlong) ledger.foodTopup(body).forEach((item, n) -> carry.merge(item, n, Math::max));
         TripPlan.Step step = ops >= MAX_OPS ? TripPlan.Step.END : TripPlan.next(carry, body.inventory(), body.pose(),
             ledger.containers().stream().filter(c -> !skipped.contains(c.cell())).toList(), noDeposit,

@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.build;
 
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.build.Assignment.Want;
+import com.vulpine.mcb.core.build.rules.Zone;
 import com.vulpine.mcb.core.build.site.Column;
 import com.vulpine.mcb.core.crew.CrewStock;
 import com.vulpine.mcb.core.supply.Items;
@@ -38,6 +39,15 @@ final class Supplies {
     static final long UNREACHABLE = 200;
     /** Slots a load leaves free for what breaking blocks drops. */
     private static final int SPARE_SLOTS = 2;
+    /**
+     * Spare blocks a body carries to stand on (a step up, a gap bridged, a way off a roof), beyond what the job places:
+     * half a stack, as a player keeps some dirt or cobble in the hotbar while building.
+     */
+    static final int FOOTHOLD_STOCK = 32;
+    /** Below this many spare footholds the body tops them up to {@link #FOOTHOLD_STOCK} at the chests. */
+    static final int FOOTHOLD_LOW = 8;
+    /** What serves as footholds, best first: dirt is worth least, then cobble, then netherrack. */
+    static final List<String> FOOTHOLD_ITEMS = List.of("minecraft:dirt", "minecraft:cobblestone", "minecraft:netherrack");
 
     private final Crew crew;
     private final Regions regions = new Regions();
@@ -134,20 +144,97 @@ final class Supplies {
     Map<String, Integer> load(Body body, Assignment a, boolean ahead, long tick) {
         String id = body.id();
         if (waitsForChest(id, tick)) return Map.of();
-        Map<String, Integer> essentials = new TreeMap<>();
-        body.inventory().counts().forEach((item, n) -> {
-            if (Items.essential(item, crew.ledger().facts())) essentials.put(item, n);
-        });
-        Map<String, Integer> want = a.load(id, ahead, items -> {
-            Map<String, Integer> all = new HashMap<>(essentials);
-            items.forEach((item, n) -> all.merge(item, n, Math::max));
-            return crew.ledger().facts().slots(all) <= SupplyRules.INVENTORY_SLOTS - SPARE_SLOTS;
-        });
+        Map<String, Integer> essentials = essentials(body);
+        Map<String, Integer> want = a.load(id, ahead, items -> fits(essentials, items));
         if (want.isEmpty()) want = crafted(id, a, ahead && !a.carriesLater(id), tick);
         if (want.isEmpty()) want = tool(body);
-        want = crew.ledger().share(id, want, tick);
+        want = new LinkedHashMap<>(crew.ledger().share(id, want, tick));
+        want.putAll(footholds(body, want, tick));
         boolean lacks = want.entrySet().stream().anyMatch(e -> !body.inventory().has(e.getKey(), e.getValue()));
         return lacks && canAsk(id, want) ? want : Map.of();
+    }
+
+    private Map<String, Integer> essentials(Body body) {
+        Map<String, Integer> out = new TreeMap<>();
+        body.inventory().counts().forEach((item, n) -> {
+            if (Items.essential(item, crew.ledger().facts())) out.put(item, n);
+        });
+        return out;
+    }
+
+    private boolean fits(Map<String, Integer> essentials, Map<String, Integer> items) {
+        Map<String, Integer> all = new HashMap<>(essentials);
+        items.forEach((item, n) -> all.merge(item, n, Math::max));
+        return crew.ledger().facts().slots(all) <= SupplyRules.INVENTORY_SLOTS - SPARE_SLOTS;
+    }
+
+    /**
+     * The footholds {@code body} should carry, as the total of one item to hold (what it is to carry for the job,
+     * {@code want}, plus the spare), or empty: it carries {@link #FOOTHOLD_LOW} or more spare already, scaffolding is
+     * its stock (it holds some, or the chests do), the chests hold nothing to stand on beyond what the job places, or
+     * the load would not fit. Spare is what it holds of a foothold item beyond the job's remaining need of it. Dirt is
+     * taken before the job's own blocks: a cobble house takes dirt along while there is any. Asked again at the chests
+     * (a chest is read only once opened), so the first trip of a build brings them along.
+     */
+    Map<String, Integer> footholds(Body body, Map<String, Integer> want, long tick) {
+        Integer low = lowOnFootholds(body);
+        if (low == null) return Map.of();
+        int spare = low;
+        var held = body.inventory();
+        Map<String, Integer> need = crew.ledger().need();
+        Map<String, Integer> stored = crew.ledger().stored();
+        String best = null;
+        int surplus = 0;
+        for (String item : FOOTHOLD_ITEMS) {
+            int carried = 0;
+            for (Body m : crew.members().values()) carried += m.inventory().count(item);
+            int left = stored.getOrDefault(item, 0) - Math.max(0, need.getOrDefault(item, 0) - carried);
+            if (left <= 0) continue;
+            if (best == null || need.containsKey(best) && !need.containsKey(item)) {
+                best = item;
+                surplus = left;
+            }
+        }
+        if (best == null) return Map.of();
+        // What the job has this body place of it; a want that already holds the spare counts only that part.
+        int part = need.containsKey(best) && want.containsKey(best)
+            ? crew.ledger().share(body.id(), Map.of(best, want.get(best)), tick).getOrDefault(best, 0) : 0;
+        int base = Math.max(held.count(best), part);
+        Map<String, Integer> out = Map.of(best, base + Math.min(FOOTHOLD_STOCK - spare, surplus));
+        Map<String, Integer> all = new HashMap<>(want);
+        all.putAll(out);
+        return fits(essentials(body), all) ? out : Map.of();
+    }
+
+    /**
+     * A body short of footholds goes for them before it works on, as a player tops up the dirt in hand, from the chests
+     * that hold some. With {@code look} (it has nothing else to fetch), else it looks into the nearest unopened chest:
+     * it may hold some. Null when it carries enough, scaffolding is its stock, or no chest has or may have any to spare.
+     */
+    Scout.Move footholdTrip(Body body, Cell feet, Zone zone, boolean look, long tick) {
+        if (lowOnFootholds(body) == null) return null;
+        Map<String, Integer> want = footholds(body, Map.of(), tick);
+        if (!want.isEmpty()) {
+            boolean lacks = want.entrySet().stream().anyMatch(e -> !body.inventory().has(e.getKey(), e.getValue()));
+            return lacks && canAsk(body.id(), want) ? new Scout.Load(zone, want) : null;
+        }
+        if (!look || waitsForChest(body.id(), tick)) return null;
+        // a chest it could not get to is no place to look for them: the job's own fetches judge those
+        List<Cell> unreachable = unreachableChests();
+        return crew.ledger().containers().stream().filter(c -> !c.known()).map(CrewStock.Container::cell)
+            .filter(c -> !unreachable.contains(c))
+            .filter(c -> !crew.claims().heldByOther(com.vulpine.mcb.core.job.ClaimKey.container(c), body.id(), tick))
+            .min(Comparator.comparingLong(feet::distanceSquared).thenComparing(c -> c)).map(Scout.Survey::new).orElse(null);
+    }
+
+    /** How many spare footholds {@code body} carries when that is under {@link #FOOTHOLD_LOW}; null when it has enough or scaffolding. */
+    private Integer lowOnFootholds(Body body) {
+        var held = body.inventory();
+        Map<String, Integer> need = crew.ledger().need();
+        if (held.count(ScaffoldPlans.ITEM) > 0 || crew.ledger().stored().getOrDefault(ScaffoldPlans.ITEM, 0) > 0) return null;
+        int spare = 0;
+        for (String item : FOOTHOLD_ITEMS) spare += Math.max(0, held.count(item) - need.getOrDefault(item, 0));
+        return spare >= FOOTHOLD_LOW ? null : spare;
     }
 
     /** The tool the site's breaks need and no body carries: one body goes for it, from the chests or the crafting table. */
