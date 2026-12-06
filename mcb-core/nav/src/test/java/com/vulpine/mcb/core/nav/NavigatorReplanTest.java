@@ -179,6 +179,29 @@ class NavigatorReplanTest {
         assertEquals(Action.Status.DONE, walk.status());
     }
 
+    /** A wall across a wide floor with its only gap far off: the search runs out of nodes long before it finds the way round. */
+    @Test
+    void anIncompleteSearchPlansAgainWhenTheTerrainChangedUnderItsRoute() {
+        NavRig rig = NavRig.walking().floor(0, 120, -130, 130, 64);
+        rig.world.fill(new com.vulpine.mcb.core.world.Box(new Cell(60, 64, -130), new Cell(60, 66, 129)), "minecraft:bedrock");
+        GoToAction walk = rig.goTo(NavRig.standOn(110, 64, 0));
+        while (rig.motor.routes.isEmpty() && rig.now < 400) rig.tick();
+        assertEquals("incomplete", rig.named("plan_finished").get(0).fields().get("status"));
+        assertEquals(1, rig.count("partial_route"));
+        assertEquals(1, rig.count("plan_accepted"));
+        RouteOrder first = rig.motor.routes.get(0);
+        Spot ahead = first.points().get(first.points().size() / 2);
+        rig.block((int) ahead.x(), 65, (int) ahead.z(), "minecraft:stone");
+        rig.tick();
+        assertEquals("world_changed", rig.motor.cancels.get(rig.motor.cancels.size() - 1));
+        assertEquals(2, rig.count("plan_accepted"), "the search that ran out is made again on the changed terrain");
+        for (int i = 0; i < 400 && rig.count("plan_finished") < 2; i++) rig.tick();
+        NavRig.Event again = rig.named("plan_finished").get(1);
+        assertEquals(rig.named("plan_accepted").get(1).fields().get("plan_id"), again.fields().get("plan_id"));
+        assertTrue((int) again.fields().get("expanded") > 0, "a whole new search, not the old result handed back");
+        assertEquals(Action.Status.RUNNING, walk.status(), "the walk went on with the new search, it did not end on the old one");
+    }
+
     @Test
     void theSupplyOfEachPlanIsWhatTheBodyHoldsThen() {
         NavRig rig = wide();
