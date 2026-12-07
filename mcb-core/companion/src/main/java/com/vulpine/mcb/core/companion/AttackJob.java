@@ -1,0 +1,652 @@
+package com.vulpine.mcb.core.companion;
+
+import com.vulpine.mcb.core.body.Action;
+import com.vulpine.mcb.core.body.Body;
+import com.vulpine.mcb.core.body.FightOrder;
+import com.vulpine.mcb.core.body.FightReport;
+import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.body.Inventory;
+import com.vulpine.mcb.core.body.Pose;
+import com.vulpine.mcb.core.body.WalkRules;
+import com.vulpine.mcb.core.combat.DefensePolicy;
+import com.vulpine.mcb.core.combat.Directive;
+import com.vulpine.mcb.core.combat.FoeWeights;
+import com.vulpine.mcb.core.combat.Marks;
+import com.vulpine.mcb.core.combat.MatchView;
+import com.vulpine.mcb.core.combat.Medic;
+import com.vulpine.mcb.core.combat.Point;
+import com.vulpine.mcb.core.combat.Profiles;
+import com.vulpine.mcb.core.combat.Pursuit;
+import com.vulpine.mcb.core.combat.Tactics;
+import com.vulpine.mcb.core.combat.TargetPicker;
+import com.vulpine.mcb.core.combat.TargetPicker.Found;
+import com.vulpine.mcb.core.combat.TargetPicker.Look;
+import com.vulpine.mcb.core.combat.TargetPicker.Person;
+import com.vulpine.mcb.core.combat.TargetPicker.Sighting;
+import com.vulpine.mcb.core.combat.TargetPicker.Target;
+import com.vulpine.mcb.core.combat.TargetPicker.Victim;
+import com.vulpine.mcb.core.combat.Tally;
+import com.vulpine.mcb.core.combat.TeamBook;
+import com.vulpine.mcb.core.combat.UsePicker.Foe;
+import com.vulpine.mcb.core.combat.Weapons;
+import com.vulpine.mcb.core.item.ItemFacts;
+import com.vulpine.mcb.core.job.Job;
+import com.vulpine.mcb.core.job.JobContext;
+import com.vulpine.mcb.core.job.JobFactory;
+import com.vulpine.mcb.core.job.JobPayload;
+import com.vulpine.mcb.core.job.JobRequest;
+import com.vulpine.mcb.core.job.JobStatus;
+import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.Entity;
+import com.vulpine.mcb.core.world.Players;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Supplier;
+
+/**
+ * Kind {@code attack}: {@code {target?: {mob: type} | {player: name} | {arena: name | true}, weapon?: item}}. With no
+ * target it is the nearest hostile. The one body fights its target, broken into short fights, looking again between them
+ * (who is nearest, whether the match goes on, what the team order says) and eating, drinking or splashing what the moment
+ * calls for ({@link Medic}). It ends DONE with how it went ({@code outcome}: killed, lost, invulnerable, low_health, or how
+ * a match ended) and the fights' tally; CANCELLED when the body's fight was cancelled; FAILED when it will not or
+ * cannot fight the target.
+ *
+ * <p>The body does one thing at a time: the job holds at most one action, and looks again only once it has settled.
+ * Time is the job's tick.
+ */
+public final class AttackJob implements Job {
+    public static final String KIND = "attack";
+
+    /** Where the job asks about arenas and the matches in them. */
+    public interface Arenas {
+        boolean known(String name);
+
+        /** The arena the body stands in; null: in none. */
+        String at(String bodyId);
+
+        /** The running match of the arena; null: it runs none. */
+        MatchView match(String name);
+    }
+
+    /** A fight longer than this at a target farther away is first walked toward. */
+    static final double CHASE_DISTANCE = 24;
+    static final int FIGHT_TICKS = 200;
+    static final int PLAYER_LOOK_TICKS = 60;
+    static final int TEAM_LOOK_TICKS = 60;
+    static final int FIGHT_RADIUS_MAX = 32;
+    static final int WALK_RADIUS = 6;
+    static final int RETRY_WALK_RADIUS = 2;
+    static final int WAIT_TICKS = 20;
+    /** An arena walk that has not arrived by now is cancelled (4 s). */
+    static final int ARENA_WALK_TICKS = 80;
+    static final int DEFEND_WAIT_TICKS = 10;
+    static final double REGROUP_RADIUS = 6;
+    static final double PROTECT_FOLLOW = 10;
+    static final double PROTECT_ENGAGE = 12;
+    static final int HOLD_LEASH = 12;
+    static final double HOLD_RETURN = 12;
+    static final double FLANK_MIN_DIST = 6;
+    static final double FLANK_OFFSET = 5.0;
+    /** How far the body sees entities (its sensor). */
+    static final double SENSE_RADIUS = 8;
+    /** A roster person this close to an entity of no body is that entity. */
+    static final double NAME_RADIUS = 1.5;
+    static final String STEP = "job_step";
+
+    private enum Pending { USE, WALK, FIGHT }
+
+    private final String id;
+    private final JobContext context;
+    private final WalkRules rules;
+    private final Players players;
+    private final TeamBook team;
+    private final Arenas arenas;
+    private final Supplier<List<Person>> roster;
+    private final ItemFacts facts;
+    private final Supplier<DefensePolicy> policy;
+
+    private final Target target;
+    private final boolean playerTarget;
+    private final String mobTarget;
+    private final String arenaAsked;
+    private final boolean arenaHere;
+    private final String weapon;
+
+    private Body body;
+    private String arena;
+    private String label;
+    private boolean started;
+    private Medic medic;
+    private final Pursuit pursuit = new Pursuit();
+    private final Tally tally;
+
+    private JobStatus status = JobStatus.RUNNING;
+    private String stage = "attacking", detail = "", reason = "", outcome = "";
+    private MatchView lastView;
+    private long tick;
+
+    private String chosen, flanked;
+    private Long pickedAt;
+
+    private Action pending;
+    private Pending kind;
+    private long pendingSince;
+    private boolean wallCancelled, waitAfter, waitingStage;
+    private boolean farWalk;
+    private long waitUntil;
+    /** What is left of the pause after a fight once the walk after it is over. */
+    private int owed;
+    private Plan fight;
+
+    /** What the fight in flight is, for what is done with its report. */
+    private record Plan(Victim found, String weapon, FightOrder order, double distance, int floor, int base, String style) {}
+
+    private AttackJob(JobRequest request, JobContext context, Players players, TeamBook team, Arenas arenas,
+            Supplier<List<Person>> roster, ItemFacts facts, Supplier<DefensePolicy> policy) {
+        this.id = request.id();
+        this.context = context;
+        this.rules = Walker.rules(id, context);
+        this.players = players;
+        this.team = team;
+        this.arenas = arenas;
+        this.roster = roster;
+        this.facts = facts;
+        this.policy = policy;
+        this.tally = new Tally(id);
+        Map<String, Object> payload = request.payload();
+        Object asked = payload.get("target");
+        Map<String, Object> to = asked == null ? Map.of() : JobPayload.object(asked, "target");
+        int named = (to.containsKey("mob") ? 1 : 0) + (to.containsKey("player") ? 1 : 0) + (to.containsKey("arena") ? 1 : 0);
+        if (named > 1 || !Set.of("mob", "player", "arena").containsAll(to.keySet())) throw JobPayload.bad("target");
+        String mob = to.containsKey("mob") ? JobPayload.text(to, "mob") : null;
+        String player = to.containsKey("player") ? JobPayload.text(to, "player") : null;
+        if ((mob != null && mob.isBlank()) || (player != null && player.isBlank())) throw JobPayload.bad("target");
+        boolean here = false;
+        String arenaName = null;
+        if (to.containsKey("arena")) {
+            Object a = to.get("arena");
+            if (Boolean.TRUE.equals(a)) here = true;
+            else if (a instanceof String s && !s.isBlank()) arenaName = s;
+            else throw JobPayload.bad("target");
+        }
+        this.mobTarget = mob;
+        this.playerTarget = player != null;
+        this.arenaAsked = arenaName;
+        this.arenaHere = here;
+        this.target = player != null ? new Target.Player(player) : mob != null ? new Target.Mob(mob) : new Target.NearestHostile();
+        this.weapon = payload.containsKey("weapon") ? JobPayload.text(payload, "weapon") : null;
+        if (weapon != null && weapon.isBlank()) throw JobPayload.bad("weapon");
+        this.label = player != null ? player : mob != null ? bare(mob) : arenaName != null ? arenaName : "hostile";
+    }
+
+    public static JobFactory factory(Players players, TeamBook team, Arenas arenas, Supplier<List<Person>> roster, ItemFacts facts,
+            Supplier<DefensePolicy> policy) {
+        return (request, context) -> new AttackJob(request, context, players, team, arenas, roster, facts, policy);
+    }
+
+    @Override public String id() { return id; }
+
+    @Override public String kind() { return KIND; }
+
+    @Override public JobStatus status() { return status; }
+
+    /**
+     * The one body fights; a second one is refused rather than ignored.
+     *
+     * @throws IllegalStateException the job already has its body
+     */
+    @Override
+    public void join(Body joined) {
+        if (body != null) throw new IllegalStateException("an attack has one body: " + body.id());
+        body = joined;
+    }
+
+    @Override
+    public void leave(String bodyId) {
+        if (body == null || !body.id().equals(bodyId)) return;
+        end(JobStatus.FAILED, "no_bodies", "the body left the attack on " + label, false);
+        body = null;
+    }
+
+    @Override
+    public void cancel(String why) {
+        end(JobStatus.CANCELLED, why, "stopped attacking " + label, true);
+    }
+
+    @Override
+    public Map<String, Object> snapshot() {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("stage", stage);
+        out.put("detail", detail);
+        out.put("reason", reason);
+        out.putAll(tally.result(outcome, label));
+        if (arena != null && lastView != null) {
+            out.put("waves_cleared", lastView.waveIndex());
+            out.put("waves", lastView.waves());
+        }
+        return out;
+    }
+
+    // --- the loop ---------------------------------------------------------------------
+
+    @Override
+    public void tick(long now) {
+        if (status.terminal()) return;
+        tick = now;
+        if (body == null) {
+            end(JobStatus.FAILED, "no_bodies", "nobody is left to attack " + label, false);
+            return;
+        }
+        if (!started) {
+            started = true;
+            if (!begin()) return;
+        }
+        if (pending != null) {
+            if (!pending.status().terminal()) {
+                if (kind == Pending.WALK && arena != null && !wallCancelled && tick - pendingSince >= ARENA_WALK_TICKS) {
+                    wallCancelled = true;
+                    body.cancel();
+                }
+                return;
+            }
+            settle();
+            return;
+        }
+        if (tick < waitUntil) return;
+        look();
+    }
+
+    /** Names the arena and the medic, once the body is here. */
+    private boolean begin() {
+        medic = new Medic(body, facts, new Marks());
+        if (arenaHere) {
+            arena = arenas.at(body.id());
+            if (arena == null) return fail("not_in_arena", "I am not in an arena");
+            label = arena;
+        } else if (arenaAsked != null) {
+            arena = arenaAsked;
+        }
+        if (arena != null && !arenas.known(arena)) return fail("unknown_arena", "unknown_arena: " + arena);
+        return true;
+    }
+
+    private boolean fail(String why, String text) {
+        end(JobStatus.FAILED, why, text, false);
+        return false;
+    }
+
+    /** One look: who to fight, what to use, where to go, then the fight itself. */
+    private void look() {
+        Pose pose = body.pose();
+        Point here = new Point(pose.x(), pose.y(), pose.z());
+        List<Entity> seen = sensed(pose);
+        List<Person> people = playerTarget ? roster.get() : null;
+        Look view = new Look(here, sightings(seen, people));
+        Directive directive = team.directive(body.id());
+        MatchView match = null;
+        TargetPicker.Pick pick;
+        if (arena != null) {
+            match = arenas.match(arena);
+            lastView = match;
+            Integer held = pickedAt == null ? null : (int) (tick - pickedAt);
+            Map<String, String> claims = directive.mode() == Directive.Mode.SPLIT ? team.claimsFor(body.id(), tick) : null;
+            pick = TargetPicker.hunt(match, view, chosen, body.id(), held, pursuit.blocked(tick), directive, claims, FoeWeights.NONE);
+            if (pick instanceof TargetPicker.NoMatch) {
+                fail("no_match", "arena " + arena + " runs no match");
+                return;
+            }
+            if (pick instanceof TargetPicker.Waiting) {
+                stage = "waiting";
+                detail = arena + ": the next wave";
+                Action recovered = medic.recover(tick);
+                if (recovered == null) {
+                    waitUntil = tick + WAIT_TICKS;
+                } else {
+                    hold(recovered, Pending.USE);
+                    waitingStage = true;
+                }
+                return;
+            }
+            if (pick instanceof TargetPicker.End over) {
+                over(over.outcome());
+                return;
+            }
+        } else {
+            pick = TargetPicker.find(target, view, people, body.id(), chosen);
+            if (pick instanceof TargetPicker.End over) {
+                over(over.outcome());
+                return;
+            }
+        }
+        Victim found = ((Found) pick).victim();
+        if (arena == null) label = found.label();
+        if (!playerTarget) {
+            if (!found.uuid().equals(chosen)) pickedAt = tick;
+            chosen = found.uuid();
+        }
+        if (found.uuid() != null) team.claim(body.id(), found.uuid(), found.label(), arena, tick);
+        List<Foe> foes = foes(seen, match, found);
+        Set<String> enemies = new java.util.HashSet<>();
+        for (Foe f : foes) if (TargetPicker.PLAYER.equals(f.type())) enemies.add(f.uuid());
+        Action used = medic.consume(foes, Medic.friends(seen, found.uuid(), enemies, body.id()), tick);
+        if (used != null) {
+            hold(used, Pending.USE);
+            return;
+        }
+        int base = arena != null ? 0 : (int) policy.get().floorHealth();
+        if (body.vitals().health() <= base) {
+            over(TargetPicker.LOW_HEALTH);
+            return;
+        }
+        Cell anchor = null;
+        Integer leash = null;
+        switch (directive.mode()) {
+            case REGROUP -> {
+                Point rally = allyOr(match, directive);
+                if (rally != null && here.dist(rally) > REGROUP_RADIUS) {
+                    approach(feet(rally), WALK_RADIUS, false);
+                    return;
+                }
+            }
+            case PROTECT -> {
+                Point ally = TargetPicker.allyPosition(match, directive.ally());
+                if (ally != null && here.dist(ally) > PROTECT_FOLLOW && found.at().dist(ally) > PROTECT_ENGAGE) {
+                    approach(feet(ally), WALK_RADIUS, false);
+                    return;
+                }
+            }
+            case HOLD -> {
+                Point ally = TargetPicker.allyPosition(match, directive.ally());
+                anchor = directive.position() != null ? directive.position() : ally != null ? feet(ally) : feet(here);
+                leash = HOLD_LEASH;
+                if (here.dist(new Point(anchor.x(), anchor.y(), anchor.z())) > HOLD_RETURN) {
+                    approach(anchor, WALK_RADIUS, false);
+                    return;
+                }
+            }
+            case FLANK -> {
+                if (!found.uuid().equals(flanked) && here.dist(found.at()) > FLANK_MIN_DIST) {
+                    Cell goal = TargetPicker.flankGoal(found.at(), here, TargetPicker.teammatePositions(match, body.id()), FLANK_OFFSET);
+                    if (goal != null) {
+                        flanked = found.uuid();
+                        approach(goal, WALK_RADIUS, false);
+                        return;
+                    }
+                }
+            }
+            default -> { }
+        }
+        int floor = medic.fightFloor(base);
+        Inventory inventory = body.inventory();
+        String named = weapon;
+        if (named == null && directive.weapon() != null && Weapons.ALL.containsKey(directive.weapon())
+                && Tactics.forcedTactic(directive.weapon(), found.type(), inventory, false).isPresent()) {
+            named = directive.weapon();
+        }
+        boolean kiting = directive.mode() == Directive.Mode.KITE && named == null;
+        if (TargetPicker.PLAYER.equals(found.type()) && found.uuid() != null && !kiting) {
+            kiting = kiting(found, here, inventory, named != null);
+        }
+        Tactics.Plan plan = plan(found, named, inventory, kiting);
+        if (plan == null) return;
+        double distance = here.dist(found.at());
+        stage = "attacking";
+        detail = String.format(Locale.ROOT, "%s, %.0f blocks away", arena != null ? found.label() : label, distance)
+            + (found.seen() ? "" : " (out of sight)");
+        if (distance > CHASE_DISTANCE || (arena == null && !found.seen())) {
+            approach(feet(found.at()), WALK_RADIUS, true);
+            return;
+        }
+        int maxTicks = TargetPicker.PLAYER.equals(found.type()) ? PLAYER_LOOK_TICKS : FIGHT_TICKS;
+        if (directive.mode() != Directive.Mode.AUTO) maxTicks = Math.min(maxTicks, TEAM_LOOK_TICKS);
+        int radius = arena != null ? FIGHT_RADIUS_MAX
+            : Math.min(FIGHT_RADIUS_MAX, Math.max((int) policy.get().threatRadius(), (int) Math.ceil(distance) + 2));
+        boolean allowPlayer = playerTarget || TargetPicker.PLAYER.equals(found.type());
+        FightOrder order = new FightOrder(found.uuid(), plan.weapon(), plan.tactic(), radius, floor, maxTicks, anchor,
+            leash == null ? FightOrder.DEFAULT_LEASH : leash, allowPlayer);
+        fight = new Plan(found, plan.weapon(), order, distance, floor, base, plan.tactic().style().name().toLowerCase(Locale.ROOT));
+        hold(body.fight(order), Pending.FIGHT);
+    }
+
+    /** The plan for the foe, or null with the job failed. */
+    private Tactics.Plan plan(Victim found, String named, Inventory inventory, boolean kiting) {
+        if (Profiles.neverEngaged(found.type())) {
+            fail("too_dangerous", "I won't fight a " + label + ": it is too dangerous");
+            return null;
+        }
+        if (named != null) {
+            var forced = Tactics.forcedTactic(named, found.type(), inventory, false);
+            if (forced.isEmpty()) {
+                String item = bare(named);
+                fail("no_weapon", inventory.count(named) > 0 ? "I have a " + item + " but no arrows for it"
+                    : "I am not holding a " + item);
+                return null;
+            }
+            return forced.get();
+        }
+        Tactics.Plan plan = Tactics.orderedTactic(found.type(), inventory, false, kiting);
+        if (plan.avoids()) {
+            fail("too_dangerous", "I won't fight a " + label + ": it is too dangerous");
+            return null;
+        }
+        return plan;
+    }
+
+    /** Whether a player who runs is shot instead of chased: the gap holds across the looks and a ranged weapon is held. */
+    private boolean kiting(Victim found, Point here, Inventory inventory, boolean named) {
+        pursuit.observe(found.uuid(), tick, here, found.at());
+        if (!pursuit.cannotClose(Pursuit.ownSpeed(body.vitals().effects()))) {
+            pursuit.clearBlock(found.uuid());
+            return false;
+        }
+        if (!named && Tactics.rangedTactic(found.type(), inventory, false).isEmpty()) {
+            pursuit.block(found.uuid(), tick);
+            return false;
+        }
+        return true;
+    }
+
+    // --- what the body is doing ----------------------------------------------------------
+
+    private void hold(Action action, Pending what) {
+        pending = action;
+        kind = what;
+        pendingSince = tick;
+        wallCancelled = false;
+    }
+
+    private void approach(Cell cell, int radius, boolean far) {
+        farWalk = far;
+        hold(body.goTo(Goal.near(cell, radius), rules), Pending.WALK);
+        if (!far) owed = 0;
+    }
+
+    /** The settled action's end: what it says about the next look. */
+    private void settle() {
+        Action done = pending;
+        Pending what = kind;
+        pending = null;
+        kind = null;
+        switch (what) {
+            case USE -> {
+                Map<String, Object> step = medic.settle(done, tick);
+                if (step != null) step(step);
+                if (waitingStage) {
+                    waitingStage = false;
+                    waitUntil = tick + WAIT_TICKS;
+                }
+            }
+            case WALK -> {
+                boolean arrived = done.status() == Action.Status.DONE;
+                if (!arrived && farWalk && !wallCancelled) waitUntil = tick + WAIT_TICKS;
+                if (owed > 0) waitUntil = Math.max(waitUntil, tick + owed);
+                owed = 0;
+            }
+            case FIGHT -> fought(done);
+        }
+    }
+
+    /** A fight is over: counted, said, and what it means for the job. */
+    private void fought(Action done) {
+        Plan was = fight;
+        fight = null;
+        FightReport report = done.fight().orElse(NOTHING);
+        boolean ok = done.status() == Action.Status.DONE;
+        String why = done.reason() == null ? "" : done.reason();
+        tally.add(report);
+        Map<String, Object> step = new LinkedHashMap<>();
+        step.put("action", "fight");
+        step.put("weapon", was.weapon());
+        step.put("target_type", was.found().type());
+        step.put("ok", ok);
+        step.put("reason", ok ? "" : why);
+        step.put("kills", report.kills());
+        step.put("hits", report.hits());
+        step.put("style", was.style());
+        step(step);
+        int spent;
+        boolean walk = false;
+        if (ok) {
+            if (report.killed() && arena == null) {
+                over(TargetPicker.KILLED);
+                return;
+            }
+            if (report.killed()) {
+                chosen = null;
+                return;
+            }
+            spent = report.ticks();
+        } else {
+            if (why.startsWith("cancelled")) {
+                end(JobStatus.CANCELLED, why, "the fight was cancelled", false);
+                return;
+            }
+            if (TargetPicker.LOW_HEALTH.equals(why)) {
+                if (was.floor() > was.base()) return;
+                over(TargetPicker.LOW_HEALTH);
+                return;
+            }
+            if (TargetPicker.INVULNERABLE.equals(why)) {
+                over(TargetPicker.INVULNERABLE);
+                return;
+            }
+            if (why.equals("not_allowed") || why.equals("bad_request")) {
+                fail("not_allowed", "I may not attack " + label);
+                return;
+            }
+            boolean timeout = why.equals("timeout");
+            spent = timeout ? report.ticks() : 0;
+            walk = why.equals("unreachable") || (timeout && stalled(report, was.distance()));
+        }
+        owed = Math.max(0, DEFEND_WAIT_TICKS - spent);
+        if (walk) {
+            int pause = owed;
+            approach(feet(was.found().at()), RETRY_WALK_RADIUS, false);
+            owed = pause;
+        } else if (owed > 0) {
+            waitUntil = tick + owed;
+            owed = 0;
+        }
+    }
+
+    private static final FightReport NOTHING = new FightReport(0, false, null, 0, 0, 0, 0, 0, FightReport.NONE, "");
+
+    /** The look closed no gap, hit nothing and shot nothing. */
+    private static boolean stalled(FightReport report, double distance) {
+        return report.closest() != FightReport.NONE && report.hits() == 0 && report.shots() == 0 && report.closest() > distance - 1.0;
+    }
+
+    private void over(String how) {
+        outcome = how;
+        stage = "done";
+        detail = how + ": " + label;
+        end(JobStatus.DONE, "", detail, false);
+    }
+
+    private void end(JobStatus to, String why, String text, boolean stopBody) {
+        if (status.terminal()) return;
+        status = to;
+        reason = why;
+        detail = text;
+        if (to != JobStatus.DONE) stage = "ended";
+        if (stopBody && body != null && pending != null && !pending.status().terminal()) body.cancel();
+        if (body != null) team.release(body.id());
+    }
+
+    private void step(Map<String, Object> step) {
+        context.hub().emit(id, STEP, Map.of("id", id, "step", step));
+    }
+
+    // --- what is seen --------------------------------------------------------------------
+
+    private List<Entity> sensed(Pose pose) {
+        List<Entity> out = new ArrayList<>();
+        for (Entity e : context.entities().near(pose.x(), pose.y(), pose.z(), SENSE_RADIUS)) {
+            if (!body.id().equals(e.bodyId())) out.add(e);
+        }
+        return out;
+    }
+
+    private List<Sighting> sightings(List<Entity> seen, List<Person> people) {
+        List<Sighting> out = new ArrayList<>();
+        for (Entity e : seen) out.add(new Sighting(e.uuid(), e.type(), nameOf(e, people), new Point(e.x(), e.y(), e.z())));
+        return out;
+    }
+
+    /** A player's name: a body's from the players, else the person of the roster standing where the entity does. */
+    private String nameOf(Entity e, List<Person> people) {
+        if (e.bodyId() != null) return players.body(e.bodyId()).map(Players.Player::name).orElse(null);
+        if (!e.player() || people == null) return null;
+        Point at = new Point(e.x(), e.y(), e.z());
+        Person best = null;
+        double gap = NAME_RADIUS;
+        for (Person p : people) {
+            double d = p.at().dist(at);
+            if (d <= gap) {
+                best = p;
+                gap = d;
+            }
+        }
+        return best == null ? null : best.name();
+    }
+
+    /** The foes the medic weighs: the match's, or the hostiles in sight and the player being fought. */
+    private List<Foe> foes(List<Entity> seen, MatchView match, Victim found) {
+        List<Foe> out = new ArrayList<>();
+        if (arena != null) {
+            for (TargetPicker.Row row : TargetPicker.foes(match, body.id())) {
+                Entity e = entity(seen, row.uuid());
+                out.add(e != null ? Foe.of(e) : new Foe(row.uuid(), row.type(), row.at(), 0, null));
+            }
+            return out;
+        }
+        for (Entity e : seen) {
+            if (Profiles.HOSTILE.contains(e.type()) || (playerTarget && e.uuid().equals(found.uuid()))) out.add(Foe.of(e));
+        }
+        return out;
+    }
+
+    private static Entity entity(List<Entity> seen, String uuid) {
+        for (Entity e : seen) if (e.uuid().equals(uuid)) return e;
+        return null;
+    }
+
+    private static Point allyOr(MatchView match, Directive directive) {
+        Point ally = TargetPicker.allyPosition(match, directive.ally());
+        if (ally != null) return ally;
+        Cell at = directive.position();
+        return at == null ? null : new Point(at.x(), at.y(), at.z());
+    }
+
+    private static Cell feet(Point p) {
+        return new Cell((int) Math.floor(p.x()), (int) Math.floor(p.y()), (int) Math.floor(p.z()));
+    }
+
+    private static String bare(String type) {
+        return type.startsWith("minecraft:") ? type.substring("minecraft:".length()) : type;
+    }
+}

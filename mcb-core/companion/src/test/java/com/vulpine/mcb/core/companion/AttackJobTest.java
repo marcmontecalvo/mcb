@@ -1,0 +1,830 @@
+package com.vulpine.mcb.core.companion;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.vulpine.mcb.core.body.ActionHandle;
+import com.vulpine.mcb.core.body.FightOrder;
+import com.vulpine.mcb.core.body.FightOrder.Style;
+import com.vulpine.mcb.core.body.FightReport;
+import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.body.Inventory;
+import com.vulpine.mcb.core.body.Pose;
+import com.vulpine.mcb.core.body.ScriptedBody;
+import com.vulpine.mcb.core.body.Vitals;
+import com.vulpine.mcb.core.combat.DefensePolicy;
+import com.vulpine.mcb.core.combat.Directive;
+import com.vulpine.mcb.core.combat.Directive.Mode;
+import com.vulpine.mcb.core.combat.MatchView;
+import com.vulpine.mcb.core.combat.Point;
+import com.vulpine.mcb.core.combat.TargetPicker.Person;
+import com.vulpine.mcb.core.combat.TeamBook;
+import com.vulpine.mcb.core.item.ItemFacts;
+import com.vulpine.mcb.core.job.JobEvent;
+import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.Entity;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+/** The attack job on a scripted body: what it looks at, what it asks the body to do, and how each fight ends it. */
+class AttackJobTest {
+    private static final String M = "minecraft:";
+    private static final String ZOMBIE = M + "zombie", RAVAGER = M + "ravager", PLAYER = M + "player", PILLAGER = M + "pillager";
+    private static final String SWORD = M + "iron_sword", BOW = M + "bow", ARROW = M + "arrow";
+
+    /** One fight the body is scripted to end: ok or not, with its report. */
+    private record Fight(boolean ok, String reason, FightReport report) {}
+
+    /** A match the arena lookup hands out. */
+    private static final class Match implements MatchView {
+        final String state;
+        final int index;
+        final List<Mob> mobs;
+
+        Match(String state, int index, Mob... mobs) {
+            this.state = state;
+            this.index = index;
+            this.mobs = List.of(mobs);
+        }
+
+        @Override public String mode() { return "waves"; }
+        @Override public String state() { return state; }
+        @Override public int waveIndex() { return index; }
+        @Override public int waves() { return 2; }
+        @Override public List<Mob> waveMobs() { return mobs; }
+        @Override public List<Participant> participants() { return List.of(); }
+        @Override public List<TeamMob> teamMobs() { return List.of(); }
+    }
+
+    /** A teams match: who is in it, nothing else. */
+    private static final class Contest implements MatchView {
+        final List<Participant> people;
+
+        Contest(Participant... people) {
+            this.people = List.of(people);
+        }
+
+        @Override public String mode() { return "teams"; }
+        @Override public String state() { return "running"; }
+        @Override public int waveIndex() { return 0; }
+        @Override public int waves() { return 0; }
+        @Override public List<Mob> waveMobs() { return List.of(); }
+        @Override public List<Participant> participants() { return people; }
+        @Override public List<TeamMob> teamMobs() { return List.of(); }
+    }
+
+    private Rig rig;
+    private ScriptedBody bot;
+    private long ms;
+    private TeamBook team;
+    private final List<Person> roster = new ArrayList<>();
+    private final Deque<MatchView> views = new ArrayDeque<>();
+    private final Deque<Fight> fights = new ArrayDeque<>();
+    private final Deque<Boolean> walks = new ArrayDeque<>();
+    private String arenaHere;
+    private boolean arenaKnown = true;
+    private DefensePolicy policy = DefensePolicy.DEFAULT;
+    private long cursor;
+
+    @BeforeEach
+    void setUp() {
+        rig = new Rig();
+        team = new TeamBook(() -> ms);
+        AttackJob.Arenas arenas = new AttackJob.Arenas() {
+            @Override public boolean known(String name) { return arenaKnown; }
+            @Override public String at(String bodyId) { return arenaHere; }
+            @Override public MatchView match(String name) {
+                return views.size() > 1 ? views.poll() : views.peek();
+            }
+        };
+        rig.hub.register(AttackJob.KIND, AttackJob.factory(rig, team, arenas, () -> new ArrayList<>(roster), ItemFacts.vanilla(),
+            () -> policy));
+        bot = rig.body("bot", 0.5);
+        bot.vitals(Vitals.FULL).inventory(held(SWORD));
+        bot.onCall(call -> {
+            ActionHandle h = call.handle();
+            switch (call.op()) {
+                case "fight" -> {
+                    Fight f = fights.poll();
+                    if (f == null) return;
+                    if (f.ok()) h.done("", f.report());
+                    else h.fail(f.reason(), "", f.report());
+                }
+                case "goTo" -> {
+                    Boolean ok = walks.poll();
+                    if (ok == null || ok) h.done("arrived");
+                    else h.fail("no_path", "no way");
+                }
+                case "eat", "drink", "throwPotion" -> h.done("");
+                default -> { }
+            }
+        });
+        cursor = rig.hub.cursor();
+    }
+
+    // --- helpers --------------------------------------------------------------------
+
+    private static Inventory held(String... items) {
+        Map<String, Integer> counts = new HashMap<>();
+        for (String i : items) counts.put(i, 1);
+        return new Inventory(counts, 20);
+    }
+
+    private static Inventory held(Map<String, Integer> counts) {
+        return new Inventory(counts, 20);
+    }
+
+    private static FightReport report(int kills, int hits, int crits, double damage, int ticks, double closest) {
+        return new FightReport(kills, kills > 0, null, hits, crits, damage, 0, ticks, closest, "");
+    }
+
+    private static Fight kill(int hits) {
+        return new Fight(true, "", report(1, hits, 0, hits * 4.5, 40, 1));
+    }
+
+    private static Fight kill() {
+        return kill(4);
+    }
+
+    private static Fight fail(String reason, int hits, int ticks) {
+        return new Fight(false, reason, new FightReport(0, false, null, hits, 0, hits * 4.5, 0, ticks, 1, reason));
+    }
+
+    private static Entity foe(String uuid, String type, double x) {
+        return new Entity(uuid, type, x, 64, 0.5, 0.6, 1.8, null, PLAYER.equals(type), PLAYER.equals(type));
+    }
+
+    private static Entity foe(String uuid, String type, double x, Entity.Velocity v) {
+        return new Entity(uuid, type, x, 64, 0.5, 0.6, 1.8, null, false, false, Set.of(), v);
+    }
+
+    private static Match.Mob mob(String uuid, String type, double x) {
+        return new MatchView.Mob(uuid, type, null, new Point(x, 64, 0.5), 20);
+    }
+
+    private static Person person(String name, double x) {
+        return new Person(name, Rig.OVERWORLD, "survival", false, new Point(x, 64, 0.5));
+    }
+
+    private static Map<String, Object> target(String key, Object value) {
+        return Map.of("target", Map.of(key, value));
+    }
+
+    private void seeAlex(double x) {
+        rig.seen.add(foe("u-Alex", PLAYER, x));
+        roster.add(person("Alex", x));
+    }
+
+    /** Runs the job until it ends (or fails the test), returning its final state. */
+    private Map<String, Object> run(Map<String, Object> payload) {
+        rig.start(AttackJob.KIND, payload);
+        for (int i = 0; i < 2000 && "RUNNING".equals(rig.status()); i++) rig.tick();
+        assertFalse("RUNNING".equals(rig.status()), "the job never ended: " + rig.state());
+        return rig.state();
+    }
+
+    private List<FightOrder> orders() {
+        return bot.calls().stream().filter(c -> c.op().equals("fight")).map(c -> (FightOrder) c.args().getFirst()).toList();
+    }
+
+    private List<Goal.Near> walked() {
+        return bot.calls().stream().filter(c -> c.op().equals("goTo")).map(c -> (Goal.Near) c.args().getFirst()).toList();
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<Map<String, Object>> steps() {
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (JobEvent e : rig.hub.events(cursor)) {
+            if (e.type().equals("job_step")) out.add((Map<String, Object>) e.data().get("step"));
+        }
+        return out;
+    }
+
+    private static void assertTally(Map<String, Object> state, String outcome, String target, int kills, int hits, int fights) {
+        assertEquals(outcome, state.get("outcome"));
+        assertEquals(target, state.get("target"));
+        assertEquals(kills, state.get("kills"));
+        assertEquals(hits, state.get("hits"));
+        assertEquals(fights, state.get("fights"));
+    }
+
+    // --- a player ---------------------------------------------------------------------
+
+    @Test
+    void attackingAPlayerFightsThemWithTheSwordAndSaysSoInItsResult() {
+        seeAlex(3.5);
+        fights.add(new Fight(true, "", report(1, 4, 2, 18.0, 50, 1)));
+
+        Map<String, Object> state = run(target("player", "Alex"));
+
+        assertEquals("DONE", rig.status());
+        assertEquals(Map.of("outcome", "killed", "target", "Alex", "kills", 1, "hits", 4, "damage", 18.0, "crits", 2, "fights", 1),
+            Map.of("outcome", state.get("outcome"), "target", state.get("target"), "kills", state.get("kills"),
+                "hits", state.get("hits"), "damage", state.get("damage"), "crits", state.get("crits"), "fights", state.get("fights")));
+        FightOrder order = orders().getFirst();
+        assertEquals("u-Alex", order.entity());
+        assertTrue(order.allowPlayer());
+        assertEquals(SWORD, order.weapon());
+        assertEquals(Style.MELEE, order.tactic().style());
+        assertEquals(policy.floorHealth(), order.floor());
+        assertEquals(60, order.maxTicks());
+        assertNull(order.anchor());
+        assertTrue(order.radius() >= 8);
+    }
+
+    @Test
+    void aMobTargetNeverAllowsAPlayerButANearestHostileOneFollowsTheSameMob() {
+        rig.seen.add(foe("z1", ZOMBIE, 3.5));
+        fights.add(kill());
+        run(target("mob", ZOMBIE));
+        assertFalse(orders().getFirst().allowPlayer());
+        assertEquals("z1", orders().getFirst().entity());
+        assertEquals(200, orders().getFirst().maxTicks());
+    }
+
+    @Test
+    void theNearestHostileIsFollowedUntilItDiesNotWhicheverIsNearestNow() {
+        rig.seen.add(foe("near", ZOMBIE, 3.5));
+        rig.seen.add(foe("far", ZOMBIE, 6.5));
+        fights.add(fail("timeout", 1, 200));
+        fights.add(kill());
+        // the other one now stands nearer: the job keeps to the first
+        bot.onCall(call -> {
+            if (call.op().equals("fight") && orders().size() == 1) rig.seen.add(foe("closer", ZOMBIE, 1.5));
+            ActionHandle h = call.handle();
+            Fight f = fights.poll();
+            if (f.ok()) h.done("", f.report());
+            else h.fail(f.reason(), "", f.report());
+        });
+        run(Map.of());
+        assertEquals(List.of("near", "near"), orders().stream().map(FightOrder::entity).toList());
+    }
+
+    @Test
+    void aPlayerOutOfSightIsWalkedToByTheRosterThenClosedInOn() {
+        roster.add(person("Alex", 40.5));
+        fights.add(kill());
+        // by the time the walk is over the player is in sight
+        bot.onCall(call -> {
+            ActionHandle h = call.handle();
+            if (call.op().equals("goTo")) {
+                rig.seen.add(foe("u-Alex", PLAYER, 3.5));
+                roster.clear();
+                roster.add(person("Alex", 3.5));
+                h.done("arrived");
+            } else {
+                h.done("", fights.poll().report());
+            }
+        });
+        run(target("player", "Alex"));
+        assertEquals(1, walked().size());
+        assertEquals(new Cell(40, 64, 0), walked().getFirst().centre());
+        assertEquals(6, walked().getFirst().radius());
+        assertEquals(1, orders().size());
+    }
+
+    @Test
+    void aPlayerWhoLoggedOutEndsTheJobLostAndACreativeOneInvulnerableWithoutAFight() {
+        seeAlex(3.5);
+        roster.clear();
+        Map<String, Object> state = run(target("player", "Alex"));
+        assertEquals("DONE", rig.status());
+        assertEquals("lost", state.get("outcome"));
+        assertTrue(orders().isEmpty());
+    }
+
+    @Test
+    void aCreativePlayerEndsTheJobInvulnerable() {
+        rig.seen.add(foe("u-Alex", PLAYER, 3.5));
+        roster.add(new Person("Alex", Rig.OVERWORLD, "creative", false, new Point(3.5, 64, 0.5)));
+        Map<String, Object> state = run(target("player", "Alex"));
+        assertEquals("invulnerable", state.get("outcome"));
+        assertTrue(orders().isEmpty());
+    }
+
+    @Test
+    void aBodyThatReportsInvulnerableEndsTheJobInvulnerableAfterCountingTheFight() {
+        seeAlex(3.5);
+        fights.add(fail("invulnerable", 1, 10));
+        assertTally(run(target("player", "Alex")), "invulnerable", "Alex", 0, 1, 1);
+    }
+
+    @Test
+    void aMobOutOfSightEndsLostWhetherNamedOrNot() {
+        assertEquals("lost", run(target("mob", ZOMBIE)).get("outcome"));
+        rig.job = "j2";
+        assertEquals("lost", run(Map.of()).get("outcome"));
+        assertTrue(orders().isEmpty());
+    }
+
+    // --- how a fight ends -------------------------------------------------------------
+
+    @Test
+    void aTargetThatLivesIsFoughtAgainAndTheTallyAddsUp() {
+        seeAlex(3.5);
+        fights.add(fail("timeout", 2, 60));
+        fights.add(new Fight(true, "", report(0, 3, 0, 9.0, 60, 1)));
+        fights.add(new Fight(true, "", report(1, 1, 0, 4.5, 20, 1)));
+        // a "done" fight with the target alive is just another look
+        Map<String, Object> state = run(target("player", "Alex"));
+        assertEquals(3, orders().size());
+        assertEquals("killed", state.get("outcome"));
+        assertEquals(6, state.get("hits"));
+        assertEquals(22.5, (double) state.get("damage"), 0.001);
+        assertEquals(3, state.get("fights"));
+    }
+
+    @Test
+    void fiveUnreachableFightsAreNotAGivingUpAndTheSixthKills() {
+        seeAlex(3.5);
+        for (int i = 0; i < 5; i++) fights.add(fail("unreachable", 0, 5));
+        fights.add(kill());
+        Map<String, Object> state = run(target("player", "Alex"));
+        assertEquals(6, state.get("fights"));
+        assertEquals("killed", state.get("outcome"));
+    }
+
+    @Test
+    void anUnreachableTargetIsWalkedRightUpToAtRadiusTwo() {
+        rig.seen.add(foe("z1", ZOMBIE, 3.6));
+        fights.add(fail("unreachable", 0, 5));
+        fights.add(kill());
+        run(target("mob", ZOMBIE));
+        assertEquals(1, walked().size());
+        assertEquals(2, walked().getFirst().radius());
+    }
+
+    @Test
+    void aFightThatBreaksOffAtTheFloorEndsLowHealthAndNoFightStartsAtIt() {
+        seeAlex(3.5);
+        bot.vitals(new Vitals(6, 20, 20, 0));
+        assertEquals("low_health", run(target("player", "Alex")).get("outcome"));
+        assertTrue(orders().isEmpty());
+    }
+
+    @Test
+    void aFightThatBreaksOffForHealthEndsLowHealthWithItsTally() {
+        seeAlex(3.5);
+        fights.add(fail("low_health", 3, 40));
+        assertTally(run(target("player", "Alex")), "low_health", "Alex", 0, 3, 1);
+    }
+
+    @Test
+    void aCancelledFightCancelsTheJob() {
+        seeAlex(3.5);
+        fights.add(fail("cancelled:player_stop", 0, 3));
+        run(target("player", "Alex"));
+        assertEquals("CANCELLED", rig.status());
+    }
+
+    @Test
+    void aBodyThatMayNotAttackFailsTheJobPlainly() {
+        seeAlex(3.5);
+        fights.add(new Fight(false, "not_allowed", new FightReport(0, false, null, 0, 0, 0, 0, 0, FightReport.NONE, "not_allowed")));
+        run(target("player", "Alex"));
+        assertEquals("FAILED", rig.status());
+        assertTrue(((String) rig.state().get("detail")).contains("may not attack Alex"));
+    }
+
+    @Test
+    void aFailedActionWithNoReportCountsAsAFightOfNothing() {
+        rig.seen.add(foe("z1", ZOMBIE, 3.5));
+        bot.onCall(call -> {
+            if (call.op().equals("fight") && orders().size() == 1) call.handle().fail("busy", "x");
+            else call.handle().done("", kill().report());
+        });
+        Map<String, Object> state = run(target("mob", ZOMBIE));
+        assertEquals(2, state.get("fights"));
+        assertEquals("killed", state.get("outcome"));
+    }
+
+    @Test
+    void aTimeoutThatRanItsTicksIsNotWaitedOutButAQuickOneIs() {
+        rig.seen.add(foe("z1", ZOMBIE, 3.5));
+        fights.add(fail("timeout", 1, 200));
+        fights.add(fail("timeout", 1, 2));
+        fights.add(kill());
+        rig.start(AttackJob.KIND, target("mob", ZOMBIE));
+        rig.ticks(3);
+        assertEquals(2, orders().size(), "no pause after a fight that ran its ticks");
+        int before = bot.calls().size();
+        rig.ticks(2);
+        assertEquals(before, bot.calls().size(), "a fight that ended in 2 ticks leaves the rest of 10 to wait");
+    }
+
+    @Test
+    void aStalledTimeoutWalksNearerButNotWhenTheTargetWasClosedOnOrHit() {
+        rig.seen.add(foe("z1", ZOMBIE, 3.5));
+        fights.add(new Fight(false, "timeout", new FightReport(0, false, null, 0, 0, 0, 0, 200, 11.6, "timeout")));
+        fights.add(new Fight(false, "timeout", new FightReport(0, false, null, 0, 0, 0, 0, 200, 1.5, "timeout")));
+        fights.add(new Fight(false, "timeout", new FightReport(0, false, null, 1, 0, 4.5, 0, 200, 11.6, "timeout")));
+        fights.add(new Fight(false, "timeout", new FightReport(0, false, null, 0, 0, 0, 1, 200, 11.6, "timeout")));
+        fights.add(kill());
+        run(target("mob", ZOMBIE));
+        assertEquals(5, orders().size());
+        assertEquals(1, walked().size(), "only the first, which never came near, walks");
+        assertEquals(2, walked().getFirst().radius());
+    }
+
+    // --- refusals ---------------------------------------------------------------------
+
+    @Test
+    void aNamedWeaponThatIsNotHeldFailsAndABowWithoutArrowsSaysSo() {
+        seeAlex(3.5);
+        run(Map.of("target", Map.of("player", "Alex"), "weapon", BOW));
+        assertEquals("FAILED", rig.status());
+        assertTrue(((String) rig.state().get("detail")).contains("not holding a bow"));
+
+        bot.vitals(Vitals.FULL).inventory(held(BOW, SWORD));
+        rig.job = "j2";
+        run(Map.of("target", Map.of("player", "Alex"), "weapon", BOW));
+        assertTrue(((String) rig.state().get("detail")).contains("no arrows"));
+        assertTrue(orders().isEmpty());
+    }
+
+    @Test
+    void aNamedBowSnipesWithTheSwordAsBackup() {
+        seeAlex(3.5);
+        bot.inventory(held(Map.of(BOW, 1, SWORD, 1, ARROW, 16)));
+        fights.add(kill());
+        run(Map.of("target", Map.of("player", "Alex"), "weapon", BOW));
+        FightOrder order = orders().getFirst();
+        assertEquals(BOW, order.weapon());
+        assertEquals(SWORD, order.tactic().melee());
+        assertEquals(Style.SNIPE, order.tactic().style());
+    }
+
+    @Test
+    void withNothingToFightWithItFightsBareHanded() {
+        rig.seen.add(foe("z1", ZOMBIE, 3.5));
+        bot.inventory(Inventory.empty(20));
+        fights.add(kill());
+        run(target("mob", ZOMBIE));
+        FightOrder order = orders().getFirst();
+        assertNull(order.weapon());
+        assertEquals(Style.MELEE, order.tactic().style());
+        assertFalse(order.tactic().crit());
+        assertFalse(order.tactic().sweep());
+    }
+
+    @Test
+    void aWardenIsNeverEngaged() {
+        rig.seen.add(foe("w1", M + "warden", 3.5));
+        run(target("mob", M + "warden"));
+        assertEquals("FAILED", rig.status());
+        assertEquals("I won't fight a warden: it is too dangerous", rig.state().get("detail"));
+        assertTrue(orders().isEmpty());
+    }
+
+    @Test
+    void aBadTargetIsABadRequest() {
+        var two = Map.<String, Object>of("target", Map.of("mob", ZOMBIE, "player", "Alex"));
+        assertThrows(IllegalArgumentException.class, () -> rig.hub.start(new com.vulpine.mcb.core.job.JobRequest("k", AttackJob.KIND, two), rig, List.of(bot)));
+        var blank = Map.<String, Object>of("target", Map.of("player", " "));
+        assertThrows(IllegalArgumentException.class, () -> rig.hub.start(new com.vulpine.mcb.core.job.JobRequest("k", AttackJob.KIND, blank), rig, List.of(bot)));
+    }
+
+    // --- progress ---------------------------------------------------------------------
+
+    @Test
+    void itSaysWhatItIsDoingWhileItFights() {
+        seeAlex(3.5);
+        rig.start(AttackJob.KIND, target("player", "Alex"));
+        rig.tick();
+        assertEquals("attacking", rig.state().get("stage"));
+        assertTrue(((String) rig.state().get("detail")).contains("Alex"));
+    }
+
+    @Test
+    void eachFightIsAStep() {
+        seeAlex(3.5);
+        fights.add(kill());
+        run(target("player", "Alex"));
+        Map<String, Object> step = steps().getFirst();
+        assertEquals("fight", step.get("action"));
+        assertEquals(SWORD, step.get("weapon"));
+        assertEquals(PLAYER, step.get("target_type"));
+        assertEquals(true, step.get("ok"));
+        assertEquals(1, step.get("kills"));
+        assertEquals(4, step.get("hits"));
+    }
+
+    // --- arenas -----------------------------------------------------------------------
+
+    @Test
+    void anArenaHuntFightsEveryWaveMobWhereverItIsAndEndsWithTheMatch() {
+        views.add(new Match("running", 0, mob("r1", RAVAGER, 3.5)));
+        views.add(new Match("running", 1));
+        views.add(new Match("won", 2));
+        rig.seen.add(foe("r1", RAVAGER, 3.5));
+        fights.add(kill());
+        Map<String, Object> state = run(target("arena", "vault"));
+        assertEquals("won", state.get("outcome"));
+        assertEquals("vault", state.get("target"));
+        assertEquals(2, state.get("waves_cleared"));
+        assertEquals(2, state.get("waves"));
+        assertEquals(1, state.get("kills"));
+        FightOrder order = orders().getFirst();
+        assertEquals("r1", order.entity());
+        assertFalse(order.allowPlayer());
+        assertEquals(0, order.floor());
+        assertEquals(32, order.radius());
+        assertFalse(order.tactic() == null || order.tactic().style() == null);
+    }
+
+    @Test
+    void aWaveMobTooFarToSeeIsWalkedTowardFirst() {
+        views.add(new Match("running", 0, mob("r1", RAVAGER, 40.5)));
+        views.add(new Match("running", 0, mob("r1", RAVAGER, 3.5)));
+        views.add(new Match("won", 2));
+        rig.seen.add(foe("r1", RAVAGER, 3.5));
+        // the first look sees nothing of it
+        List<Entity> there = new ArrayList<>(rig.seen);
+        rig.seen.clear();
+        bot.onCall(call -> {
+            if (call.op().equals("goTo")) rig.seen.addAll(there);
+            call.handle().done("", kill().report());
+        });
+        run(target("arena", "vault"));
+        assertEquals(new Cell(40, 64, 0), walked().getFirst().centre());
+    }
+
+    @Test
+    void aWaveMobInReachTheSensorMissesIsFoughtWithoutAWalk() {
+        bot.pose(new Pose(0.5, 64, 0.5, 0, 0, true));
+        views.add(new Match("running", 0, mob("p1", PILLAGER, 15.5)));
+        views.add(new Match("won", 2));
+        fights.add(kill(3));
+        run(target("arena", "vault"));
+        assertTrue(walked().isEmpty());
+        assertEquals("p1", orders().getFirst().entity());
+        assertEquals(32, orders().getFirst().radius());
+    }
+
+    @Test
+    void betweenWavesItWaitsAndEatsWhenHungry() {
+        bot.vitals(new Vitals(20, 20, 6, 0)).inventory(held(Map.of(SWORD, 1, M + "cooked_beef", 8)));
+        views.add(new Match("running", 0));
+        views.add(new Match("won", 2));
+        rig.start(AttackJob.KIND, target("arena", "vault"));
+        rig.tick();
+        assertEquals("waiting", rig.state().get("stage"));
+        assertEquals("vault: the next wave", rig.state().get("detail"));
+        assertEquals("eat", bot.calls().getFirst().op());
+        rig.ticks(40);
+        assertEquals("DONE", rig.status());
+    }
+
+    @Test
+    void anArenaNamedByTrueIsTheOneTheBotStandsIn() {
+        arenaHere = "duel";
+        views.add(new Match("won", 2));
+        assertEquals("duel", run(target("arena", true)).get("target"));
+    }
+
+    @Test
+    void anArenaHuntOutsideAnyArenaOrMatchFailsPlainly() {
+        run(target("arena", true));
+        assertEquals("FAILED", rig.status());
+        assertTrue(((String) rig.state().get("detail")).contains("not in an arena"));
+    }
+
+    @Test
+    void anArenaWithNoMatchFailsAndAnUnknownOneIsNamed() {
+        run(target("arena", "vault"));
+        assertEquals("FAILED", rig.status());
+        assertTrue(((String) rig.state().get("detail")).contains("runs no match"));
+
+        arenaKnown = false;
+        rig.job = "j2";
+        run(target("arena", "vault"));
+        assertEquals("unknown_arena", rig.state().get("reason"));
+    }
+
+    @Test
+    void aTeamMatchHuntsOnlyTheEnemyPlayers() {
+        views.add(new Contest(
+            new MatchView.Participant("u-Bob", "Bob", "red", true, new Point(3.5, 64, 0.5)),
+            new MatchView.Participant("u-Ann", "Ann", "blue", true, new Point(5.5, 64, 0.5)),
+            new MatchView.Participant("u-bot", "bot", "red", true, new Point(0.5, 64, 0.5))));
+        team.set(Map.of("red", List.of("Bob", "bot"), "blue", List.of("Ann")), "duel", "teams", "m1", List.of(), Map.of());
+        rig.seen.add(foe("u-Ann", PLAYER, 5.5));
+        rig.seen.add(foe("u-Bob", PLAYER, 3.5));
+        fights.add(kill());
+        bot.onCall(call -> {
+            call.handle().done("", kill().report());
+            views.clear();
+            views.add(new Match("won", 0));
+        });
+        run(target("arena", "duel"));
+        assertEquals("u-Ann", orders().getFirst().entity());
+        assertTrue(orders().getFirst().allowPlayer());
+    }
+
+    // --- looking again ------------------------------------------------------------------
+
+    @Test
+    void aTeamFightAgainstAPlayerLooksEveryHalfMinuteTick() {
+        seeAlex(3.5);
+        team.direct("bot", new Directive(Mode.KITE, null, null, null, null, null, "t", 0, Directive.NEVER));
+        fights.add(kill());
+        run(target("player", "Alex"));
+        assertEquals(60, orders().getFirst().maxTicks());
+    }
+
+    @Test
+    void aPlayerTheBotCannotCloseOnIsShotNotChased() {
+        seeAlex(6.5);
+        bot.inventory(held(Map.of(BOW, 1, SWORD, 1, ARROW, 16)));
+        // the player runs: the gap holds over two looks
+        List<Double> at = new ArrayList<>(List.of(6.5, 16.5, 26.5, 36.5));
+        bot.onCall(call -> {
+            ActionHandle h = call.handle();
+            double x = at.size() > 1 ? at.remove(0) : at.getFirst();
+            rig.seen.clear();
+            rig.seen.add(foe("u-Alex", PLAYER, x));
+            roster.clear();
+            roster.add(person("Alex", x));
+            bot.pose(new Pose(x - 6, 64, 0.5, 0, 0, true));
+            if (orders().size() >= 4) h.done("", kill().report());
+            else h.fail("busy", "", new FightReport(0, false, null, 0, 0, 0, 0, 5, 6, "busy"));
+        });
+        run(target("player", "Alex"));
+        List<Style> styles = orders().stream().map(o -> o.tactic().style()).toList();
+        assertEquals(Style.MELEE, styles.getFirst());
+        assertEquals(Style.SNIPE, styles.getLast());
+    }
+
+    @Test
+    void aNamedWeaponOverridesTheRunnerLogic() {
+        seeAlex(6.5);
+        bot.inventory(held(Map.of(BOW, 1, SWORD, 1, ARROW, 16)));
+        fights.add(fail("timeout", 0, 60));
+        fights.add(kill());
+        run(Map.of("target", Map.of("player", "Alex"), "weapon", SWORD));
+        assertEquals(List.of(Style.MELEE, Style.MELEE), orders().stream().map(o -> o.tactic().style()).toList());
+    }
+
+    // --- directives ---------------------------------------------------------------------
+
+    @Test
+    void focusThenKiteSwitchesTheWeaponAndTheClaimIsReleasedAtTheEnd() {
+        bot.inventory(held(Map.of(BOW, 1, SWORD, 1, ARROW, 16)));
+        views.add(new Contest(
+            new MatchView.Participant("u-Ann", "Ann", "blue", true, new Point(5.5, 64, 0.5)),
+            new MatchView.Participant("u-Bob", "Bob", "blue", true, new Point(3.5, 64, 0.5)),
+            new MatchView.Participant("u-bot", "bot", "red", true, new Point(0.5, 64, 0.5))));
+        team.set(Map.of("red", List.of("bot", "mate"), "blue", List.of("Ann", "Bob")), "duel", "teams", "m1", List.of(), Map.of());
+        rig.seen.add(foe("u-Ann", PLAYER, 5.5));
+        rig.seen.add(foe("u-Bob", PLAYER, 3.5));
+        team.direct("bot", new Directive(Mode.FOCUS, "u-Bob", null, null, null, null, "t", 0, Directive.NEVER));
+        bot.onCall(call -> {
+            ActionHandle h = call.handle();
+            if (orders().size() == 1) {
+                assertEquals(Set.of("bot"), team.claimsFor("mate", rig.now).keySet());
+                team.direct("bot", new Directive(Mode.KITE, null, null, null, null, null, "t", 0, Directive.NEVER));
+                h.fail("timeout", "", new FightReport(0, false, null, 0, 0, 0, 0, 60, 5, "timeout"));
+            } else {
+                views.clear();
+                views.add(new Match("won", 0));
+                h.done("", kill().report());
+            }
+        });
+        run(target("arena", "duel"));
+        assertEquals(List.of("u-Bob", "u-Bob"), orders().stream().map(FightOrder::entity).toList());
+        assertEquals(Style.MELEE, orders().get(0).tactic().style());
+        assertEquals(Style.SNIPE, orders().get(1).tactic().style());
+        assertTrue(team.claimsFor("mate", rig.now).isEmpty(), "the claim is let go with the job");
+    }
+
+    @Test
+    void regroupWalksTowardTheAllyAndStartsNoFight() {
+        views.add(new Contest(
+            new MatchView.Participant("u-Ann", "Ann", "blue", true, new Point(3.5, 64, 0.5)),
+            new MatchView.Participant("u-Bob", "Bob", "red", true, new Point(16.5, 64, 0.5)),
+            new MatchView.Participant("u-bot", "bot", "red", true, new Point(0.5, 64, 0.5))));
+        team.set(Map.of("red", List.of("bot", "Bob"), "blue", List.of("Ann")), "duel", "teams", "m1", List.of(), Map.of());
+        rig.seen.add(foe("u-Ann", PLAYER, 3.5));
+        team.direct("bot", new Directive(Mode.REGROUP, null, "Bob", null, null, null, "t", 0, Directive.NEVER));
+        rig.start(AttackJob.KIND, target("arena", "duel"));
+        rig.ticks(3);
+        assertEquals(new Cell(16, 64, 0), walked().getFirst().centre());
+        assertEquals(6, walked().getFirst().radius());
+        assertTrue(orders().isEmpty());
+    }
+
+    @Test
+    void holdPassesTheAnchorAndALeash() {
+        views.add(new Contest(new MatchView.Participant("u-Ann", "Ann", "blue", true, new Point(3.5, 64, 0.5)),
+            new MatchView.Participant("u-bot", "bot", "red", true, new Point(0.5, 64, 0.5))));
+        team.set(Map.of("red", List.of("bot"), "blue", List.of("Ann")), "duel", "teams", "m1", List.of(), Map.of());
+        rig.seen.add(foe("u-Ann", PLAYER, 3.5));
+        team.direct("bot", new Directive(Mode.HOLD, null, null, new Cell(2, 64, 0), null, null, "t", 0, Directive.NEVER));
+        bot.onCall(call -> {
+            views.clear();
+            views.add(new Match("won", 0));
+            call.handle().done("", kill().report());
+        });
+        run(target("arena", "duel"));
+        FightOrder order = orders().getFirst();
+        assertEquals(new Cell(2, 64, 0), order.anchor());
+        assertTrue(order.leash() > 0);
+    }
+
+    @Test
+    void aDirectiveWeaponIsUsedWhenHeldAndIgnoredWhenNot() {
+        seeAlex(3.5);
+        bot.inventory(held(Map.of(BOW, 1, SWORD, 1, ARROW, 16)));
+        team.direct("bot", new Directive(Mode.FOCUS, null, null, null, BOW, null, "t", 0, Directive.NEVER));
+        fights.add(kill());
+        run(target("player", "Alex"));
+        assertEquals(BOW, orders().getFirst().weapon());
+
+        team.direct("bot", new Directive(Mode.FOCUS, null, null, null, M + "netherite_sword", null, "t", 0, Directive.NEVER));
+        fights.add(kill());
+        rig.job = "j2";
+        run(target("player", "Alex"));
+        assertEquals(SWORD, orders().getLast().weapon());
+    }
+
+    // --- medicine -----------------------------------------------------------------------
+
+    @Test
+    void aHurtHunterSplashesHealingOnItselfThenFightsOn() {
+        Inventory.Stack heal = new Inventory.Stack(3, M + "splash_potion", 1, M + "strong_healing",
+            List.of(new Vitals.Effect(M + "instant_health", 1, 1)));
+        bot.vitals(new Vitals(8, 20, 20, 0)).inventory(new Inventory(Map.of(SWORD, 1, M + "splash_potion", 1), 20, Map.of(),
+            List.of(new Inventory.Stack(0, SWORD, 1), heal)));
+        views.add(new Match("running", 0, mob("v1", RAVAGER, 2.5)));
+        for (int i = 0; i < 4; i++) views.add(new Match("running", 0, mob("v1", RAVAGER, 2.5)));
+        views.add(new Match("won", 2));
+        rig.seen.add(foe("v1", RAVAGER, 2.5));
+        fights.add(kill());
+        bot.onCall(call -> {
+            call.handle().done("", kill().report());
+            if (call.op().equals("throwPotion")) bot.vitals(new Vitals(15, 20, 20, 0)).inventory(held(SWORD));
+        });
+        assertEquals("won", run(target("arena", "vault")).get("outcome"));
+        List<Map<String, Object>> done = steps();
+        assertEquals("throw", done.getFirst().get("action"));
+        assertEquals(true, done.getFirst().get("ok"));
+        assertEquals("fight", done.getLast().get("action"));
+    }
+
+    @Test
+    void aHuntHoldingAHealBreaksOffAtTheHealFloorAndAHuntWithoutOneFightsToTheDeath() {
+        Inventory.Stack heal = new Inventory.Stack(3, M + "splash_potion", 1, M + "strong_healing",
+            List.of(new Vitals.Effect(M + "instant_health", 1, 1)));
+        bot.inventory(new Inventory(Map.of(SWORD, 1, M + "splash_potion", 1), 20, Map.of(), List.of(new Inventory.Stack(0, SWORD, 1), heal)));
+        views.add(new Match("running", 0, mob("v1", RAVAGER, 2.5)));
+        views.add(new Match("won", 2));
+        rig.seen.add(foe("v1", RAVAGER, 2.5));
+        fights.add(kill());
+        run(target("arena", "vault"));
+        assertTrue(orders().getFirst().floor() > 0, "with a heal held the fight stops short of death");
+    }
+
+    @Test
+    void aHarmSplashIsThrownAtAGroupAtRange() {
+        Inventory.Stack harm = new Inventory.Stack(3, M + "splash_potion", 1, M + "strong_harming",
+            List.of(new Vitals.Effect(M + "instant_damage", 1, 1)));
+        bot.inventory(new Inventory(Map.of(SWORD, 1, M + "splash_potion", 1), 20, Map.of(), List.of(new Inventory.Stack(0, SWORD, 1), harm)));
+        views.add(new Match("running", 0, mob("a", PILLAGER, 6.5), mob("b", RAVAGER, 7.0)));
+        views.add(new Match("won", 2));
+        rig.seen.add(foe("a", PILLAGER, 6.5, new Entity.Velocity(0, 0, 0)));
+        rig.seen.add(foe("b", RAVAGER, 7.0, new Entity.Velocity(0, 0, 0)));
+        fights.add(kill());
+        run(target("arena", "vault"));
+        assertEquals("throwPotion", bot.calls().getFirst().op());
+    }
+
+    // --- joining and leaving ------------------------------------------------------------
+
+    @Test
+    void cancellingStopsTheBodyAndEndsTheJobCancelled() {
+        seeAlex(3.5);
+        rig.start(AttackJob.KIND, target("player", "Alex"));
+        rig.tick();
+        rig.hub.cancel("j", "stop");
+        assertEquals("CANCELLED", rig.status());
+        assertTrue(bot.last().status() != com.vulpine.mcb.core.body.Action.Status.RUNNING, "the fight is cancelled with the job");
+    }
+
+    @Test
+    void aJobWithoutABodyFails() {
+        rig.hub.start(new com.vulpine.mcb.core.job.JobRequest("j", AttackJob.KIND, target("mob", ZOMBIE)), rig, List.of());
+        rig.tick();
+        assertEquals("FAILED", rig.status());
+    }
+}

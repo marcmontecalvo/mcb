@@ -11,6 +11,7 @@ import com.vulpine.mcb.core.job.JobRequest;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.DropView;
+import com.vulpine.mcb.core.world.Entity;
 import com.vulpine.mcb.core.world.EntityView;
 import com.vulpine.mcb.core.world.MemoryWorld;
 import com.vulpine.mcb.core.world.Players;
@@ -18,6 +19,7 @@ import com.vulpine.mcb.core.world.WorldChanges;
 import com.vulpine.mcb.core.world.WorldFeed;
 import com.vulpine.mcb.core.world.WorldScan;
 import com.vulpine.mcb.core.world.WorldView;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -35,6 +37,10 @@ final class Rig implements WorldFeed, Players {
     final Map<String, ScriptedBody> bodies = new LinkedHashMap<>();
     /** Null: the body has no player. */
     final Map<String, String> dimensions = new LinkedHashMap<>();
+    /** What the bodies see: the entities within the asked radius of the asked point. */
+    final List<Entity> seen = new ArrayList<>();
+    /** The id of the job `start`, `status` and `state` speak of; set another to start a second job. */
+    String job = "j";
     long now;
 
     Rig() {
@@ -72,7 +78,7 @@ final class Rig implements WorldFeed, Players {
 
     /** Starts the job with every body added so far. */
     Rig start(String kind, Map<String, Object> payload) {
-        hub.start(new JobRequest("j", kind, payload), this, bodies.values());
+        hub.start(new JobRequest(job, kind, payload), this, bodies.values());
         return this;
     }
 
@@ -99,12 +105,12 @@ final class Rig implements WorldFeed, Players {
     }
 
     String status() {
-        return (String) hub.snapshot("j").orElseThrow().get("status");
+        return (String) hub.snapshot(job).orElseThrow().get("status");
     }
 
     @SuppressWarnings("unchecked")
     Map<String, Object> state() {
-        return (Map<String, Object>) hub.snapshot("j").orElseThrow().get("state");
+        return (Map<String, Object>) hub.snapshot(job).orElseThrow().get("state");
     }
 
     @SuppressWarnings("unchecked")
@@ -125,7 +131,11 @@ final class Rig implements WorldFeed, Players {
 
     @Override public String dimension() { return "minecraft:overworld"; }
     @Override public WorldView world() { return world; }
-    @Override public EntityView entities() { return (x, y, z, radius) -> List.of(); }
+    @Override public EntityView entities() {
+        return (x, y, z, radius) -> seen.stream()
+            .filter(e -> Math.sqrt(Math.pow(e.x() - x, 2) + Math.pow(e.y() - y, 2) + Math.pow(e.z() - z, 2)) <= radius)
+            .toList();
+    }
     @Override public DropView drops() { return (x, y, z, radius) -> List.of(); }
     @Override public WorldScan scan() { return query -> List.of(); }
     @Override public Watch watch(Box box, WorldChanges changes) { return () -> { }; }
