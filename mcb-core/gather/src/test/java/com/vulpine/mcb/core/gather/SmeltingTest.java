@@ -90,6 +90,32 @@ class SmeltingTest {
         assertEquals(1, bot.count(IRON));
     }
 
+    /**
+     * A batch that is done but cannot be fetched is no cooking wait: a declared wait stops the stall clock, and house-large
+     * run 20261207T002756705445Z waited "furnace_cooking" for half an hour between walks that all ended boxed_in.
+     */
+    @Test
+    void aFurnaceThatCannotBeReachedEndsTheJobWithTheReason() {
+        // A second smelt waits for the one furnace, so the job has a smelting step left while the batch cannot be fetched.
+        bot.give(FURNACE, 1).give(RAW, 1).give(COBBLE, 1).give(COAL, 2);
+        rig.start(Map.of("want", Map.of(IRON, 1, STONE, 1), "explore_cap", 0));
+        rig.until(() -> bot.asked("furnace LOAD") > 0);
+        rig.tick();
+        rig.tick();
+        Cell furnace = rig.furnaces.keySet().iterator().next();
+        long ready = readyTick();
+        bot.unreachable.add(furnace);
+        rig.run(4000);
+        assertEquals("stalled", rig.stop(), rig.hub.events(0).toString());
+        // While it cooks the wait is said once, with the furnace's own end, however often the body looks again.
+        var cooking = waits().stream().filter(w -> w.get("reason").equals("furnace_cooking")).toList();
+        assertEquals(1, cooking.size(), cooking.toString());
+        assertEquals(ready, ((Number) cooking.getFirst().get("end")).longValue());
+        var stalled = rig.hub.events(0).stream().filter(e -> e.type().equals("job_worker_stalled")).toList();
+        assertEquals(1, stalled.size());
+        assertTrue(String.valueOf(stalled.getFirst().data().get("reason")).contains("unreachable"), stalled.toString());
+    }
+
     @Test
     void aForeignFurnaceIsLeftAloneAndAnotherPlaced() {
         bot.give(FURNACE, 2).give(RAW, 1).give(COAL, 1);

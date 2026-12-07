@@ -114,9 +114,15 @@ final class FurnaceBook {
         return batches.values().stream().filter(b -> !b.busy && b.due() <= tick && (body == null || body.equals(b.keeper))).findFirst();
     }
 
-    /** When the next of these can be collected; empty when none of them cooks. */
-    static Optional<Batch> next(List<Batch> batches) {
-        return batches.stream().filter(b -> !b.busy && b.cooking()).min(Comparator.comparingLong(Batch::due));
+    /** The one of these still cooking that is done first; empty when none is. */
+    static Optional<Batch> cooking(List<Batch> batches, long tick) {
+        return batches.stream().filter(b -> !b.busy && b.cooking() && b.readyTick > tick).min(Comparator.comparingLong(b -> b.readyTick));
+    }
+
+    /** The one of these that is cooked but could not be emptied, to be tried again first; empty when none is. */
+    static Optional<Batch> unemptied(List<Batch> batches, long tick) {
+        return batches.stream().filter(b -> !b.busy && b.cooking() && b.readyTick <= tick && b.retryTick > tick)
+            .min(Comparator.comparingLong(b -> b.retryTick));
     }
 
     void left(String body) {

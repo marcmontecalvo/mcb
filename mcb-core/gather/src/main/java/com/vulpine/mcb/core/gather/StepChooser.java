@@ -169,9 +169,18 @@ final class StepChooser {
         if (ops.body.inventory().has(FURNACE, wants.getOrDefault(FURNACE, 0) + 1) && resting(place, placeKey, tick) == null) {
             return new Choice(GatherStation.shared(ops, job.supply, job.pack, FURNACE, Optional::empty, job.rules()), placeKey, place, blocks);
         }
-        var own = FurnaceBook.next(job.furnaces.batches());
-        blocks.add(new Block(step, key, Why.WAIT, own.isPresent() ? "furnace_cooking" : "furnace_claimed",
-            own.map(b -> Math.max(tick + 1, Math.min(b.due(), tick + RETRY_TICKS))).orElse(tick + RETRY_TICKS)));
+        var batches = job.furnaces.batches();
+        var cooking = FurnaceBook.cooking(batches, tick);
+        var unemptied = FurnaceBook.unemptied(batches, tick);
+        if (cooking.isPresent()) {
+            blocks.add(new Block(step, key, Why.WAIT, "furnace_cooking", Math.max(tick + 1, Math.min(cooking.get().readyTick, tick + RETRY_TICKS))));
+        } else if (unemptied.isPresent()) {
+            // Cooked, but the last try to fetch it failed: no wait that passes by itself, so the stall clock runs on
+            // (house-large run 20261207T002756705445Z waited "furnace_cooking" for half an hour between failed walks).
+            blocks.add(new Block(step, key, Why.FAILED, "furnace_not_emptied", unemptied.get().retryTick));
+        } else {
+            blocks.add(new Block(step, key, Why.WAIT, "furnace_claimed", tick + RETRY_TICKS));
+        }
         return null;
     }
 

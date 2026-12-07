@@ -424,8 +424,11 @@ final class GatherWorker {
             job.pool.idle(body().id());
             ops.waiting(tick, idleReason);
         } else if (idleDeclared) {
-            declare(furnaceOf.containsKey(shown) ? furnaceOf.get(shown)
-                : FurnaceBook.next(job.furnaces.batches()).map(b -> b.cell).orElse(null));
+            // A cooking wait ends when the furnace is done, though the body looks again sooner.
+            var cooking = FurnaceBook.cooking(job.furnaces.batches(), tick);
+            boolean cooks = idleReason.equals(FURNACE_COOKING);
+            if (furnaceOf.containsKey(shown)) declare(furnaceOf.get(shown), cooks ? shown.until() : idleUntil);
+            else declare(cooking.map(b -> b.cell).orElse(null), cooks ? cooking.map(b -> b.readyTick).orElse(idleUntil) : idleUntil);
             ops.waiting(tick, idleReason);
         } else {
             declaredWait = null;
@@ -437,16 +440,17 @@ final class GatherWorker {
 
     /**
      * Tells the job's event log of a declared wait once, when it starts or its reason or end changes: the log's
-     * standstill check excuses a wait only on this word. {@code furnace} is the cooking furnace's cell.
+     * standstill check excuses a wait only on this word. {@code furnace} is the cooking furnace's cell, {@code end}
+     * the tick the wait passes.
      */
-    private void declare(Cell furnace) {
-        String wait = idleReason + "@" + idleUntil;
+    private void declare(Cell furnace, long end) {
+        String wait = idleReason + "@" + end;
         if (wait.equals(declaredWait)) return;
         declaredWait = wait;
         var data = new LinkedHashMap<String, Object>();
         data.put("body", body().id());
         data.put("reason", idleReason);
-        data.put("end", idleUntil);
+        data.put("end", end);
         if (idleReason.equals(FURNACE_COOKING) && furnace != null) data.put("cell", furnace.text());
         job.context.hub().emit(job.id(), "job_wait", data);
     }

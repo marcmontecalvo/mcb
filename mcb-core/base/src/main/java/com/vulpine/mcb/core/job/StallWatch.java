@@ -102,6 +102,12 @@ public final class StallWatch {
      * stall, and does not count toward a streak, a trap or death.
      */
     public Verdict check(long tick, String op, Cell target, boolean ok, boolean hindered, long startTick, Pose start, Pose here) {
+        return check(tick, op, target, ok, hindered, null, startTick, start, here);
+    }
+
+    /** As above; {@code failure} is the failed op's own reason (null when it gave none), named in a stop. */
+    public Verdict check(long tick, String op, Cell target, boolean ok, boolean hindered, String failure, long startTick,
+            Pose start, Pose here) {
         long elapsed = tick - startTick;
         if (last == null) {
             // the clock starts when the first op did, not when it ended
@@ -151,13 +157,13 @@ public final class StallWatch {
         String reason = null;
         if (idle >= DEAD_TICKS && !feetMoved) { // a long walk is not standing still
             reason = "dead: " + idle / 20 + "s without movement or a successful edit at " + cell.text()
-                + " during " + op + " " + describe(target);
+                + " during " + describe(op, target, failure);
         } else if (spotStalls >= SPOT_STALLS) {
             reason = "trapped: " + spotStalls + " stalls in a row at " + cell.text()
-                + " with no movement and no successful edit (last: " + op + " " + describe(target) + ")";
+                + " with no movement and no successful edit (last: " + describe(op, target, failure) + ")";
         } else if (streak >= MAX_STALLS) {
             reason = "no progress for " + streak + " consecutive " + STALL_TICKS / 20 + "s windows at "
-                + cell.text() + " during " + op + " " + describe(target);
+                + cell.text() + " during " + describe(op, target, failure);
         }
         Kind kind = reason != null && !mayRecover ? Kind.STOP : Kind.STALL;
         return new Verdict(kind, idle, streak, mayRecover, reason);
@@ -199,7 +205,8 @@ public final class StallWatch {
         return Math.sqrt(dx * dx + dy * dy + dz * dz);
     }
 
-    private static String describe(Cell target) {
-        return Objects.toString(target == null ? null : target.text(), "-");
+    private static String describe(String op, Cell target, String failure) {
+        String what = op + " " + Objects.toString(target == null ? null : target.text(), "-");
+        return failure == null || failure.isEmpty() ? what : what + ": " + failure;
     }
 }

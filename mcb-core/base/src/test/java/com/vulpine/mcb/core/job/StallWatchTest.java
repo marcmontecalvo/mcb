@@ -178,6 +178,22 @@ class StallWatchTest {
         assertTrue(v.stopReason().startsWith("trapped: 4 stalls in a row"), v.stopReason());
     }
 
+    /** The stop says what the failing op said: "during goTo x" alone hid half an hour of boxed_in walks. */
+    @Test
+    void aStopNamesWhyTheLastOpFailed() {
+        StallWatch w = new StallWatch();
+        Cell furnace = new Cell(10, 64, 0);
+        Verdict v = null;
+        for (long t = 0; v == null || v.kind() != Kind.STOP; t += 101)
+            v = w.check(t + 101, StallWatch.WALK, furnace, false, false, "unreachable", t, AT, AT);
+        assertTrue(v.stopReason().endsWith("during goTo 10,64,0: unreachable"), v.stopReason());
+        StallWatch trapped = new StallWatch();
+        for (int i = 0; i < 4; i++)
+            v = trapped.check(i * 101L + 101, StallWatch.WALK, new Cell(10 + i, 64, 0), false, false, "boxed_in", i * 101L, AT, AT);
+        assertTrue(v.stopReason().endsWith("(last: goTo 13,64,0: boxed_in)"), v.stopReason());
+        assertTrue(new StallWatch().check(600, "eat", null, false, false, null, 0, AT, AT).stopReason().endsWith("during eat -"));
+    }
+
     @Test
     void refusedBreaksAtOneSpotAreNotATrap() {
         StallWatch w = new StallWatch();

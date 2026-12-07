@@ -121,7 +121,7 @@ final class GatherOps {
             failure(settled.reason());
             counted = settled.reason();
         }
-        verdict(watch.check(tick, op, target, ok, hindered, startTick, start, here));
+        verdict(watch.check(tick, op, target, ok, hindered, ok ? null : settled.reason(), startTick, start, here));
         return new Result(settled);
     }
 
