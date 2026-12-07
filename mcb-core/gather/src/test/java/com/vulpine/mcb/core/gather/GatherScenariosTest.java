@@ -474,6 +474,23 @@ class GatherScenariosTest {
         assertTrue(highest < 30, "climbed to y=" + highest);
     }
 
+    /**
+     * A body down a mine that wants logs looks for trees where trees grow: it climbs out and looks round home on the
+     * surface, as a player would and as Python's explore did (surface rings, climbing out first). Looking at its own
+     * depth is only for what lies underground.
+     */
+    @Test
+    void aBodyUndergroundLooksForTreesOnTheSurface() {
+        var wilds = new Wilds().tree(40, -2, 5).tree(42, 3, 5).tree(38, 6, 5);
+        wilds.fill(-1, 10, -1, 1, 12, 1, "minecraft:air");
+        wilds.sim.addBody("a", c(0, 10, 0), new java.util.LinkedHashMap<>(Map.of(PICKAXE, 1)));
+        wilds.start(Map.of("want", Map.of(LOG, 4), "starter_tools", false, "home", List.of(0, GROUND, 0)));
+        int highest = climb(wilds, 30_000);
+        wilds.print("logs from below").done();
+        assertTrue(wilds.held(LOG) >= 4, wilds::report);
+        assertTrue(highest >= GROUND, "never climbed out: highest y=" + highest);
+    }
+
     /** A body at the foot of the shaft it dug, iron beside it, its stone pickaxe three uses from breaking. */
     private static SimBody inAShaft(Wilds wilds, Map<String, Integer> held) {
         wilds.fill(0, 20, 0, 0, 63, 0, "minecraft:air");

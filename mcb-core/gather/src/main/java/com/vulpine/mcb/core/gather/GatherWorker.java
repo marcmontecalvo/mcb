@@ -35,6 +35,8 @@ final class GatherWorker {
         FURNACE_COOKING = "furnace_cooking", FLOATED = "collect_floated", STRAYS = "collect_strays", FOOD_TRIP = "food_trip";
     /** A drop that sank and floated up again is fetched from no further off. */
     private static final double FLOATED_WITHIN = 16;
+    /** A body this far under home is down a mine (Python's CLIMB_MIN). */
+    private static final int CLIMB_MIN = 4;
 
     final GatherOps ops;
     private final GatherJob job;
@@ -387,14 +389,33 @@ final class GatherWorker {
         return false;
     }
 
+    /**
+     * Looks where what is missing is found, as a player would. What lies underground is looked for at the depth the
+     * body is at: a body down a mine looks on along the mine, not from the surface round home. Trees, animals and
+     * surface blocks are looked for on the surface round home, a body down a mine climbing out to it (Python's
+     * explore walked surface rings and climbed out of a pit first). A body down a mine looks for what is down there
+     * before it climbs out for the rest, as a player finishes the mine before going up for wood.
+     */
     private boolean explore(List<Block> blocks, long tick) {
-        var keys = blocks.stream().filter(b -> b.why() == Why.MISSING).map(Block::key).toList();
-        Cell point = search.next(keys).orElse(null);
-        if (point == null) return false;
-        // It looks at the depth it is at: a body down a mine looks on along the mine, not from the surface round home.
-        Cell level = new Cell(point.x(), body().pose().cell().y(), point.z());
-        begin(tick, EXPLORE, new Explore(ops, point, Explore.surfaceNear(level, job.reach()), job.rules()), null);
-        return true;
+        var missing = new ArrayList<Block>();
+        for (Block block : blocks) if (block.why() == Why.MISSING) missing.add(block);
+        if (body().pose().cell().y() < job.home().y() - CLIMB_MIN) {
+            missing.sort(Comparator.comparing((Block b) -> !underground(b.step())));
+        }
+        for (Block block : missing) {
+            Cell point = search.next(List.of(block.key())).orElse(null);
+            if (point == null) continue;
+            Cell level = underground(block.step()) ? new Cell(point.x(), body().pose().cell().y(), point.z()) : point;
+            begin(tick, EXPLORE, new Explore(ops, point, Explore.surfaceNear(level, job.reach()), job.rules()), null);
+            return true;
+        }
+        return false;
+    }
+
+    /** Every block the step mines comes from underground. */
+    private boolean underground(GatherStep step) {
+        return step instanceof GatherStep.Gather mine && !mine.sources().isEmpty() && mine.sources().stream()
+            .allMatch(b -> job.pack.sources().get(b) != null && "underground".equals(job.pack.sources().get(b).where()));
     }
 
     /** Waits for whatever will pass by itself; false when nothing will. */

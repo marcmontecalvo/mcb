@@ -45,6 +45,14 @@ them (the golden JSON stays as frozen fixtures, `mcb-core/golden/README.md`). `b
 templates, the site box and block classes. The battery's `site-fill` is `run-build.py --until site`. Next in
 the port: #71, #60, #74, #73, #72, #75, #76, #77.
 
+**Fix parity with the old Python (Dec 7, #71 in progress).** Every Java fix since Nov 28 was compared with the
+Python it replaced, at Nov 3 (`1fcbf683`) and in the last tree before each file's deletion
+([migration/FIX_PARITY_MATRIX_2026-12-07.md](migration/FIX_PARITY_MATRIX_2026-12-07.md)). Ported: the scaffold
+top-up on every chest visit (A1, an even share per body), surface explore from underground (A3), and a fall the body
+survives as a way out (A7). Two dead ports were deleted (A4, A5). A Java fault is now checked against both Python
+trees before any new fix is designed (CLAUDE.md). Still open on #71: equal-work benches with asserted ratios, why
+details with three bodies is slower than with two, and a live `--bots 3` run.
+
 **Qualification update.** Before the shared-contract merge, the one-bot house passed site in
 548 s, structure in 1,096 / 1,041 / 1,086 s and details in 437 / 433 / 436 s. On
 `2b42fe4`, goto passed 23/23 and jobs passed 16/16. The full battery passed 13/18.

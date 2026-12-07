@@ -1245,3 +1245,17 @@ Each item below came from a live house-large run on `scripts/run-build-java.py`;
   the build's own towers in `site-fill` and `small-house` cover scaffolding.
 - **Not yet on the Java driver.** Multi-bot builds (`--bots` > 1) are accepted but have not run live; that is the next
   build check, not a reason to keep the Python runner.
+
+## A Java fault is checked against the old Python first (December 7, #71)
+
+- **Decision.** Before a Java fault is debugged or a fix designed, the same case is looked up in the old Python, at
+  Nov 3 (`1fcbf683`, before any Python was deleted) and in the last tree before the file's deletion (`9b37a088^`
+  build, gather, supply and companion jobs; `fb1f55fd^` goto, follow and defense; `18450385^` the nav engine). If
+  Python handled it, that is ported. The comparison is recorded in
+  [migration/FIX_PARITY_MATRIX_2026-12-07.md](migration/FIX_PARITY_MATRIX_2026-12-07.md).
+- **Why.** The scaffold top-up was re-invented as a trip of its own and broke three sims; Python had solved it by
+  riding the visits the body made anyway. A fix called from fewer places than Python called it is invisible to a
+  dead-code sweep; only a per-fix comparison finds it.
+- **Way out of a site.** Java keeps its whole-site walk check before a place (Python's one-step `has_exit` let a body
+  close the stairs behind it on a wall top, Nov 30), and counts a fall the body survives as a way out, as Python's
+  navigator did.

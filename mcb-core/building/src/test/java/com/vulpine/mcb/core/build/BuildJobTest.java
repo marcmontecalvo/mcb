@@ -150,6 +150,57 @@ class BuildJobTest {
         assertEquals(cell.text(), listed.getFirst().get("cell"));
     }
 
+    /**
+     * A cell whose place fails the same way every time is not tried forever, nor skipped for good (Python's
+     * MAX_CELL_STALLS): the job builds the rest, tries the cell from other stands, at most {@link Deferrals#TRIES} times
+     * from any one, and when nothing works it ends FAILED with the op, the cell and the failure.
+     */
+    @Test
+    void aCellThatAlwaysFailsEndsTheJobNamingIt() {
+        Cell bad = new Cell(2, 65, 0);
+        ScriptedBody a = body("a", new Cell(1, 65, 2), PLANKS, 8);
+        BuildJob job = start(row(4), a);
+        Map<Cell, Integer> triesFrom = new LinkedHashMap<>();
+        int seen = 0;
+        for (int i = 0; i < 20_000 && !job.status().terminal(); i++) {
+            step();
+            if (a.calls().isEmpty() || a.last().status() != com.vulpine.mcb.core.body.Action.Status.RUNNING) continue;
+            ScriptedBody.Call call = a.calls().getLast();
+            if (call.op().equals("placeBlock") && call.args().get(0).equals(bad)) {
+                if (a.calls().size() > seen) triesFrom.merge(a.pose().cell(), 1, Integer::sum);
+                seen = a.calls().size();
+                a.last().fail("out_of_reach", "");
+            } else {
+                Puppet.play(a, world);
+            }
+        }
+        assertEquals(JobStatus.FAILED, job.status(), String.valueOf(job.snapshot()));
+        for (int x : new int[] {0, 1, 3}) assertEquals(PLANKS, world.state(new Cell(x, 65, 0)));
+        assertEquals("stalled", job.snapshot().get("stop"));
+        assertTrue(String.valueOf(job.snapshot().get("stall_reason")).contains("placeBlock " + bad.text() + ": out_of_reach"),
+            String.valueOf(job.snapshot().get("stall_reason")));
+        assertTrue(triesFrom.size() > 1, "another stand is tried: " + triesFrom);
+        assertTrue(triesFrom.values().stream().allMatch(n -> n <= Deferrals.TRIES), "the same stand again and again: " + triesFrom);
+        assertTrue(tick < 3 * com.vulpine.mcb.core.job.StallWatch.DEAD_TICKS, "ended at tick " + tick);
+    }
+
+    @Test
+    void raiseLooksAgainOnlyAtCellsNoStanceReached() {
+        Deferrals d = new Deferrals();
+        Cell stanceless = new Cell(0, 70, 0);
+        Cell failed = new Cell(9, 65, 0);
+        assertFalse(d.raise(), "nothing set aside, nothing to raise");
+        d.noStance(stanceless, 0);
+        d.failed(failed, "out_of_reach", 0);
+        d.failed(failed, "out_of_reach", 1);
+        long generation = d.generation();
+        assertTrue(d.raise());
+        assertFalse(d.deferred(stanceless, 2));
+        assertTrue(d.deferred(failed, 2), "a failure waits out its backoff");
+        assertTrue(d.generation() > generation);
+        assertFalse(d.raise());
+    }
+
     @Test
     void deferralExpiresAndBacksOff() {
         Deferrals d = new Deferrals();

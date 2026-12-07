@@ -6,6 +6,7 @@ import com.vulpine.mcb.core.world.Cell;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * Keeps one worker from building itself in. A body that walked up the stairs onto a wall top saw a way
@@ -13,7 +14,9 @@ import java.util.Set;
  * stairs behind it: it ended on the wall, every chest out of reach, holding the stairs the house was
  * short of (house-large, two bodies). So before a place inside the site the worker asks for a walk out
  * of the site with that cell solid. The way found is kept: while nothing else changed and the cell is
- * not on it, the next place needs no new search.
+ * not on it, the next place needs no new search. A fall the body survives counts as a way out (Python's
+ * navigator took any drop the body's health allowed): on a roof whose only walk down was a scaffold column,
+ * the eave stair that caps the column was refused from every stand until the tick cap.
  */
 final class WayOut {
     private final Crew crew;
@@ -28,8 +31,8 @@ final class WayOut {
         this.room = Egress.room(crew);
     }
 
-    /** The body standing in {@code feet} can still walk out of the site once {@code t} is done. */
-    boolean keeps(Cell feet, BuildTask t) {
+    /** The body standing in {@code feet}, with this health, can still walk out of the site once {@code t} is done. */
+    boolean keeps(Cell feet, BuildTask t, double health) {
         if (t.kind() != BuildTask.Kind.PLACE && t.kind() != BuildTask.Kind.SCAFFOLD) return true;
         if (crew.phase() == Phase.SITE) return true; // Site fills already keep a local exit and work below the feet.
         Box site = room;
@@ -37,9 +40,14 @@ final class WayOut {
         Cell c = t.cell();
         if (holds(feet) && !across(way, c)) return true;
         with = placed(t);
-        way = crew.reach().wayOut(feet, with, cell -> !site.contains(cell));
+        Predicate<Cell> out = cell -> !site.contains(cell);
+        way = crew.reach().wayOut(feet, with, out);
         version = crew.board.version();
-        return way != null || marooned(feet); // a body with no way out has none to keep
+        if (way != null) return true;
+        // A fall it survives is a way down too, as it was to Python's navigator; a body shut in takes it first
+        // (ShutIn). Not kept: it holds for this health only.
+        if (crew.reach().dropOut(feet, with, out, health) != null) return true;
+        return marooned(feet); // a body with no way out has none to keep
     }
 
     /** The task's block, and the upper half that comes with a door's lower one. */

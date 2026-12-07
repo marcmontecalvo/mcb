@@ -161,7 +161,7 @@ class PlaceRulesTest {
         Plan p = plan();
         PlaceCell lantern = at(p, new Cell(0, 1, 0));
         assertEquals(PlaceStatus.DETAIL_HELD, lantern.status());
-        assertTrue(p.heldBack(lantern));
+        assertTrue(p.structureLeft() && lantern.detail());
         assertEquals(Set.of(new Zone(0, 0)), p.structureZones());
     }
 

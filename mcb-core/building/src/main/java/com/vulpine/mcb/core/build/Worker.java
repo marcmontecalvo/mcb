@@ -397,7 +397,7 @@ final class Worker {
     private BuildTask local(Crew.Work work, List<BuildTask> tasks, Cell feet, long tick) {
         Pose at = body.pose();
         BuildTask here = LocalOrder.best(crew, work, tasks, at, body.inventory(), last, lastItem, tick);
-        while (here != null && !wayOut.keeps(feet, here)) {
+        while (here != null && !wayOut.keeps(feet, here, body.vitals().health())) {
             crew.deferrals.avoid(here.cell(), feet, tick); // from here it would shut this body in
             here = LocalOrder.best(crew, work, tasks, at, body.inventory(), last, lastItem, tick);
         }

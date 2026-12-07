@@ -143,6 +143,10 @@ class ScaffoldingTest {
         assertEquals(java.util.List.of(), standing(w));
     }
 
+    /**
+     * Three bodies at the chests split the scaffolding there evenly: the first does not take it all. Each takes its
+     * share on its chest visit (Python's _scaffold_topup ran on every restock), so a tower load later asks for nothing.
+     */
     @Test
     void aBodyThatFetchesScaffoldingLeavesTheOthersTheirPart() {
         Map<Cell, String> cells = new LinkedHashMap<>();
@@ -151,35 +155,36 @@ class ScaffoldingTest {
         Cell chest = new Cell(-5, 65, 0);
         w.putContainer(chest, "minecraft:chest", Map.of(STONE, 4, SCAFFOLDING, 60));
         SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), java.util.List.of(chest));
-        for (int i = 0; i < 3; i++) b.add("b" + i, new Cell(-3, 65, i), Map.of());
+        var bodies = new java.util.ArrayList<com.vulpine.mcb.core.sim.SimBody>();
+        for (int i = 0; i < 3; i++) bodies.add(b.add("b" + i, new Cell(-3, 65, i), Map.of()));
         b.start();
-        b.run(3); // the chest has been opened
+        for (int t = 0; t < 400 && bodies.stream().anyMatch(x -> x.inventory().count(SCAFFOLDING) == 0); t++) b.run(1);
+        for (var body : bodies) assertEquals(20, body.inventory().count(SCAFFOLDING), body.id());
         Crew crew = b.job.crew();
         java.util.List<Cell> tower = java.util.List.of(new Cell(9, 65, 0), new Cell(9, 66, 0));
         crew.scaffolding.add(ScaffoldPlans.Plan.reach("b0", new Cell(10, 70, 0), tower));
-        Scout.Load load = ScaffoldMoves.load(crew, "b0", new com.vulpine.mcb.core.body.Inventory(Map.of(), 36), b.job.now());
-        assertEquals(Map.of(SCAFFOLDING, 20), load.want());
+        org.junit.jupiter.api.Assertions.assertNull(
+            ScaffoldMoves.load(crew, "b0", bodies.getFirst().inventory(), b.job.now()), "it holds its share already");
     }
 
-    /** A lone builder tops its scaffolding up from the chests, past what the one plan needs: it is a trip it makes anyway. */
+    /**
+     * A lone builder takes a full carry on its first chest visit, past what the build needs, as Python's restock did; a
+     * tower load later asks for nothing more.
+     */
     @Test
     void aLoneBuilderTopsUpItsScaffoldingFromTheChests() {
         SimWorld w = ground();
         Cell chest = new Cell(-5, 65, 0);
         w.putContainer(chest, "minecraft:chest", Map.of(STONE, 4, SCAFFOLDING, 200));
         SimBuild b = new SimBuild(w, BuildRig.template(Map.of(new Cell(0, 65, 0), STONE)), BuildOptions.defaults(), List.of(chest));
-        b.add("b0", new Cell(-3, 65, 0), Map.of());
+        var body = b.add("b0", new Cell(-3, 65, 0), Map.of());
         b.start();
-        b.run(3); // the chest has been opened
+        for (int t = 0; t < 400 && body.inventory().count(SCAFFOLDING) == 0; t++) b.run(1);
+        assertEquals(com.vulpine.mcb.core.supply.SupplyRules.SCAFFOLD_CARRY, body.inventory().count(SCAFFOLDING));
         Crew crew = b.job.crew();
         crew.scaffolding.add(ScaffoldPlans.Plan.reach("b0", new Cell(10, 70, 0), List.of(new Cell(9, 65, 0), new Cell(9, 66, 0))));
-        Scout.Load load = ScaffoldMoves.load(crew, "b0", new com.vulpine.mcb.core.body.Inventory(Map.of(), 36), b.job.now());
-        assertEquals(Map.of(SCAFFOLDING, com.vulpine.mcb.core.supply.SupplyRules.SCAFFOLD_CARRY), load.want(),
-            "the plan needs two; a full carry is fetched");
-        // holding half a carry already, it fetches only what the plan lacks
-        Scout.Load held = ScaffoldMoves.load(crew, "b0",
-            new com.vulpine.mcb.core.body.Inventory(Map.of(SCAFFOLDING, com.vulpine.mcb.core.supply.SupplyRules.SCAFFOLD_CARRY / 2), 36), b.job.now());
-        org.junit.jupiter.api.Assertions.assertNull(held, "it holds enough for the plan and is past the top-up threshold");
+        org.junit.jupiter.api.Assertions.assertNull(ScaffoldMoves.load(crew, "b0", body.inventory(), b.job.now()),
+            "it holds enough for the plan and is past the top-up threshold");
     }
 
     /** A wall somebody else finished can hide what the tower was for: the one that stands is then not the last word. */

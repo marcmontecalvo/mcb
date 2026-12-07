@@ -308,3 +308,23 @@ P1-10 did not reproduce offline, so it needs live logs.
 - Tests: `trees/FellTest` (`*Foothold*`, `aBlockAWalkPutDownFarFromTheTreeIsLeftWhereItIs`),
   `trees/FellSightSimTest#logsBehindLeavesAreNeverProbedTheLeafInTheWayIsCutFirst` (the sim walk's two footholds),
   `nav/GoToActionTest`, `body/BodyTypesTest#aWalkReportsTheBlocksItPlacedInOrder`.
+
+## Fixes brought level with the old Python (December 7, #71)
+
+Each Java fix since Nov 28 was compared with the Python it replaced
+([migration/FIX_PARITY_MATRIX_2026-12-07.md](migration/FIX_PARITY_MATRIX_2026-12-07.md)).
+
+- **Scaffolding rides every chest visit (A1).** `Supplies.footholds` and `ScaffoldMoves.load` top each body up to an
+  even share of the crew's scaffolding (`SupplyRules.scaffoldShare`, at most 128) once it holds under half, as
+  Python's `_scaffold_topup` rode the restock and the scaffolding stage. There is no trip for scaffolding alone. With
+  scaffolding in stock, no dirt is fetched for footholds. Tests: `FootholdStockTest`, `SupplyRulesTest`.
+- **Surface targets are looked for on the surface (A3).** A body underground looks at its own depth only for a step
+  whose every source is underground; trees and animals are looked for round home, and the walk climbs out. Tests:
+  `GatherScenariosTest.aBodyUndergroundLooksForTreesOnTheSurface`, `aBodyUndergroundLooksForIronAtItsOwnDepth`.
+- **A fall the body survives is a way out (A7).** `WayOut.keeps` refused every stand for an eave stair that capped
+  the scaffold column a body had climbed: the only walk down had drops of 3 at most. It now also takes the fall
+  `ShutIn` already uses (`dropOut`, at the body's health), as Python's navigator did. Test:
+  `WayOutTest.aFallTheBodySurvivesIsAWayOut`.
+- **Dead ports deleted (A4, A5).** `SupplyRules.keeping` and `Plan.heldBack` had no production caller.
+- **A cell that keeps failing ends the job naming it.** `BuildJobTest.aCellThatAlwaysFailsEndsTheJobNamingIt`. One
+  crafting table per crew: `SupplyCasesTest`.

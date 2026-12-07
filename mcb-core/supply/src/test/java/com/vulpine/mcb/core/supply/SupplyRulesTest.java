@@ -202,11 +202,21 @@ class SupplyRulesTest {
 
     @Test
     void scaffoldTopupBoundaries() {
-        // 64 held is exactly half: no ask. 63 asks for 65.
-        assertTrue(SupplyRules.scaffoldTopup(inv(30, SCAFFOLD, 64), map(SCAFFOLD, 500)).isEmpty());
-        assertEquals(map(SCAFFOLD, 65), SupplyRules.scaffoldTopup(inv(30, SCAFFOLD, 63), map(SCAFFOLD, 500)));
-        assertEquals(map(SCAFFOLD, 7), SupplyRules.scaffoldTopup(inv(30), map(SCAFFOLD, 7)));
-        assertTrue(SupplyRules.scaffoldTopup(inv(30), map()).isEmpty());
+        // A lone body's share is the full carry. 64 held is exactly half: no ask. 63 asks for 65.
+        int carry = SupplyRules.SCAFFOLD_CARRY;
+        assertTrue(SupplyRules.scaffoldTopup(inv(30, SCAFFOLD, 64), 500, carry).isEmpty());
+        assertEquals(map(SCAFFOLD, 65), SupplyRules.scaffoldTopup(inv(30, SCAFFOLD, 63), 500, carry));
+        assertEquals(map(SCAFFOLD, 7), SupplyRules.scaffoldTopup(inv(30), 7, carry));
+        assertTrue(SupplyRules.scaffoldTopup(inv(30), 0, carry).isEmpty());
+    }
+
+    @Test
+    void scaffoldTopupRefillsToTheBodysShare() {
+        // Three bodies, 126 in all: a share of 42. 20 held is under half and asks for 22; 21 is half and does not.
+        assertEquals(map(SCAFFOLD, 22), SupplyRules.scaffoldTopup(inv(30, SCAFFOLD, 20), 106, 42));
+        assertTrue(SupplyRules.scaffoldTopup(inv(30, SCAFFOLD, 21), 105, 42).isEmpty());
+        assertEquals(map(SCAFFOLD, 1), SupplyRules.scaffoldTopup(inv(30), 5, 1));
+        assertTrue(SupplyRules.scaffoldTopup(inv(30), 5, 0).isEmpty());
     }
 
     @Test
@@ -223,12 +233,5 @@ class SupplyRulesTest {
     void junkDirtNotStowedWhenNoExtra() {
         var out = SupplyRules.junk(map("minecraft:dirt", 8), map("minecraft:dirt", 8), FACTS, true);
         assertTrue(out.isEmpty());
-    }
-
-    @Test
-    void keepingIsWantedScaffoldShulkerAndFood() {
-        var keep = SupplyRules.keeping(List.of(PLANKS), FACTS);
-        assertTrue(keep.containsAll(List.of(PLANKS, SCAFFOLD, ItemIds.DIRT, ItemIds.SHULKER_BOX,"minecraft:bread", "minecraft:apple")));
-        assertTrue(!keep.contains(LANTERN));
     }
 }

@@ -29,7 +29,7 @@ class WayOutTest {
         WayOut way = new WayOut(rig.job(BuildRig.template(cells), BuildOptions.defaults()).crew());
         BuildTask task = new BuildTask(BuildTask.Kind.PLACE, new Cell(3, 65, 4), PLANKS, PLANKS, Map.of(PLANKS, 1), null, false, 0,
             true, false, false, false);
-        assertTrue(way.keeps(new Cell(3, 65, 3), task));
+        assertTrue(way.keeps(new Cell(3, 65, 3), task, 20));
     }
 
     /** A wooden door is opened on the way: the body inside hangs the last one itself. A wall there shuts it in. */
@@ -52,8 +52,33 @@ class WayOutTest {
         job.crew().phase(Phase.DETAILS);
         WayOut way = new WayOut(job.crew());
         Cell inside = new Cell(2, 65, 2);
-        assertTrue(way.keeps(inside, place(gap, cells.get(gap))));
-        assertFalse(way.keeps(inside, place(gap, PLANKS)));
+        assertTrue(way.keeps(inside, place(gap, cells.get(gap)), 20));
+        assertFalse(way.keeps(inside, place(gap, PLANKS), 20));
+    }
+
+    /**
+     * On a roof whose only walk down is a scaffold column, the block that caps the column still leaves the fall off the
+     * eaves, which a healthy body survives (Python's has_exit: the navigator took any drop the body's health allows; a
+     * body shut in takes that fall first, {@link ShutIn}). House-large, two bodies: every stand for the eave stair over
+     * the column was refused, 1066 times, until the tick cap.
+     */
+    @Test
+    void aFallTheBodySurvivesIsAWayOut() {
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        for (int x = 0; x <= 4; x++) for (int z = 0; z <= 4; z++) cells.put(new Cell(x, 74, z), PLANKS);
+        Cell cap = new Cell(5, 74, 2);
+        cells.put(cap, PLANKS);
+        SimWorld world = new SimWorld();
+        world.fill(Box.of(new Cell(-30, 64, -30), new Cell(34, 64, 34)), "minecraft:stone");
+        cells.forEach((c, s) -> { if (!c.equals(cap)) world.set(c, s); });
+        for (int y = 65; y <= 73; y++) world.set(new Cell(5, y, 2), ScaffoldPlans.ITEM);
+        BuildRig rig = new BuildRig(world, new Simulation(world).hub());
+        BuildJob job = rig.job(BuildRig.template(cells), BuildOptions.defaults());
+        job.crew().phase(Phase.STRUCTURE);
+        WayOut way = new WayOut(job.crew());
+        Cell roof = new Cell(2, 75, 2);
+        assertTrue(way.keeps(roof, place(cap, PLANKS), 20), "the fall off the eaves is a way down");
+        assertFalse(way.keeps(roof, place(cap, PLANKS), 7), "a fall that would leave less than the floor is none");
     }
 
     private static BuildTask place(Cell c, String state) {

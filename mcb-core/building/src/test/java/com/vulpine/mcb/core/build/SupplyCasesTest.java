@@ -119,7 +119,8 @@ class SupplyCasesTest {
             cells.put(new Cell(x, 65, 0), lantern);
             cells.put(new Cell(x + 14, 65, 0), lantern);
         }
-        SimBuild b = build(cells, Map.of("minecraft:iron_nugget", 64, "minecraft:torch", 8), Map.of());
+        // planks enough for a second table: still nobody makes one
+        SimBuild b = build(cells, Map.of("minecraft:iron_nugget", 64, "minecraft:torch", 8), Map.of(PLANKS, 8));
         world.set(TABLE, "minecraft:crafting_table");
         b.rig.ledger.noteStation(Recipe.Station.CRAFTING_TABLE, TABLE);
         b.add("a", new Cell(-6, 65, 4), Map.of());
@@ -128,6 +129,13 @@ class SupplyCasesTest {
         b.run(4000);
         assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
         assertTrue(stat(b, "a", "placed") > 0 && stat(b, "c", "placed") > 0, String.valueOf(b.job.snapshot().get("bodies")));
+        // they take turns at the one table: nobody makes or carries a second
+        int tables = 0;
+        for (int x = -14; x <= 60; x++) for (int y = 64; y <= 70; y++) for (int z = -14; z <= 18; z++) {
+            if (world.state(new Cell(x, y, z)).equals("minecraft:crafting_table")) tables++;
+        }
+        assertEquals(1, tables);
+        assertEquals(0, carried(b, "minecraft:crafting_table"));
     }
 
     @Test

@@ -9,6 +9,7 @@ import com.google.gson.JsonObject;
 import com.vulpine.mcb.core.Golden;
 import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.item.ItemFacts;
+import com.vulpine.mcb.core.item.ItemIds;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -174,7 +175,8 @@ class SupplyRulesGoldenTest {
             Map<String, Integer> stored = pairs(row.get("stored"));
             assertEquals(stored, stored(row));
             assertEquals(pairs(row.get("food_topup")), SupplyRules.foodTopup(held, stored, facts));
-            assertEquals(pairs(row.get("scaffold_topup")), SupplyRules.scaffoldTopup(held, stored));
+            assertEquals(pairs(row.get("scaffold_topup")), SupplyRules.scaffoldTopup(held,
+                stored.getOrDefault(ItemIds.SCAFFOLDING, 0), SupplyRules.SCAFFOLD_CARRY));
             int heldFood = held.counts().entrySet().stream().filter(e -> facts.isFood(e.getKey()))
                 .mapToInt(Map.Entry::getValue).sum();
             assertEquals(row.get("held_food").getAsInt(), heldFood);
@@ -189,9 +191,7 @@ class SupplyRulesGoldenTest {
             Map<String, Integer> actual = SupplyRules.junk(
                 pairs(row.get("inventory")), wanted, facts, row.get("stow_dirt").getAsBoolean());
             assertEquals(List.copyOf(pairs(row.get("junk")).entrySet()), List.copyOf(actual.entrySet()));
-            Set<String> keeping = new TreeSet<>();
-            row.getAsJsonArray("keeping").forEach(k -> keeping.add(k.getAsString()));
-            assertEquals(keeping, new TreeSet<>(SupplyRules.keeping(wanted.keySet(), facts)));
+            // Python's _keeping set is not ported: makeRoom keeps the wanted set and Items.essential, checked here.
             for (JsonElement e : row.getAsJsonArray("essential")) {
                 JsonArray pair = e.getAsJsonArray();
                 assertEquals(pair.get(1).getAsBoolean(), Items.essential(pair.get(0).getAsString(), facts), pair.get(0).getAsString());

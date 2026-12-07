@@ -88,10 +88,9 @@ final class ScaffoldMoves {
         Map<String, Integer> stored = ledger.stored();
         int total = need;
         if (item.equals(ScaffoldPlans.ITEM)) {
-            // The top-up is a lone builder's: with more bodies each leaves the others their part of what there is.
-            int part = Math.ceilDiv(held + stored.getOrDefault(item, 0), Math.max(1, crew.members().size()));
-            int topped = held + SupplyRules.scaffoldTopup(inv, stored).getOrDefault(item, 0);
-            total = Math.max(need, Math.min(topped, part));
+            // Topped up to this body's share, as on any chest visit, and never below what the tower needs.
+            int share = crew.supplies.scaffoldShare();
+            total = Math.max(need, held + SupplyRules.scaffoldTopup(inv, stored.getOrDefault(item, 0), share).getOrDefault(item, 0));
         }
         Map<String, Integer> want = ledger.share(self, Map.of(item, total), tick);
         int missing = want.getOrDefault(item, 0) - held;

@@ -23,6 +23,7 @@
 - **No blind live reruns:** diagnose from logs and change something before re-running.
 - **Realistic play:** the bots play like a player (animals, eating, chests; the operator may `/give` shulkers; spawn near resources). No artificial difficulty. For behavior questions, answer "what would a player do?" instead of asking.
 - **Java target:** bot logic moves to Java when touched; delete the Python copy, no fallbacks. Abilities are always on (never toggled per task or per test).
+- **Python first for Java faults:** before debugging or designing a fix for any Java issue, look up how the old Python handled the same case and port that. Check both `1fcbf683` (Nov 3, before any Python was deleted) and the last tree before the file's deletion (`9b37a088^` build/gather/supply/companion jobs, `fb1f55fd^` goto/follow/defense, `18450385^` nav engine): Python both grew and was cut after Nov 3. Debug from scratch only when neither has it. Record the comparison in `docs/migration/FIX_PARITY_MATRIX_2026-12-07.md`.
 
 ## Subagents
 

@@ -216,12 +216,22 @@ public final class SupplyRules {
         return Map.of(best, Math.min(short_, stored.get(best)));
     }
 
-    /** Port of _scaffold_topup: refill scaffolding to SCAFFOLD_CARRY once at half or less. */
-    public static Map<String, Integer> scaffoldTopup(Inventory held, Map<String, Integer> stored) {
+    /**
+     * Port of _scaffold_topup: the scaffolding to take from the chests, refilling to {@code share} once the body holds
+     * under half of it. Python ran one body, whose share was SCAFFOLD_CARRY; several bodies split what there is
+     * ({@link #scaffoldShare}), so the first at the chest does not take it all.
+     */
+    public static Map<String, Integer> scaffoldTopup(Inventory held, int inChests, int share) {
         int carried = held.count(ItemIds.SCAFFOLDING);
-        int inChests = stored.getOrDefault(ItemIds.SCAFFOLDING, 0);
-        if (carried >= SCAFFOLD_CARRY / 2 || inChests <= 0) return Map.of();
-        return Map.of(ItemIds.SCAFFOLDING, Math.min(SCAFFOLD_CARRY - carried, inChests));
+        if (share <= 0 || carried * 2 >= share || inChests <= 0) return Map.of();
+        int take = Math.min(share - carried, inChests);
+        return take > 0 ? Map.of(ItemIds.SCAFFOLDING, take) : Map.of();
+    }
+
+    /** One body's share of the crew's scaffolding (in the chests and carried): an even split, at most SCAFFOLD_CARRY. */
+    public static int scaffoldShare(int total, int bodies) {
+        if (bodies <= 0 || total <= 0) return 0;
+        return Math.min(SCAFFOLD_CARRY, (total + bodies - 1) / bodies);
     }
 
     /** Port of junk: what may be put away (not wanted, not essential; dirt only with stowDirt). */
@@ -235,14 +245,5 @@ public final class SupplyRules {
         int extra = inventory.getOrDefault(ItemIds.DIRT, 0) - wanted.getOrDefault(ItemIds.DIRT, 0);
         if (stowDirt && extra > 0) out.put(ItemIds.DIRT, extra);
         return out;
-    }
-
-    /** Port of _keeping: never deposited mid-job (wanted, scaffold items, shulker boxes, food). */
-    public static Set<String> keeping(Collection<String> wanted, ItemFacts facts) {
-        Set<String> keep = new HashSet<>(wanted);
-        keep.addAll(Items.SCAFFOLD_ITEMS);
-        keep.add(ItemIds.SHULKER_BOX);
-        keep.addAll(facts.foods());
-        return keep;
     }
 }

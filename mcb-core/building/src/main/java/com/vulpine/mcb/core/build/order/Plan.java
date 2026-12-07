@@ -59,11 +59,6 @@ public record Plan(long version, List<BreakCell> breaks, List<UseCell> uses, Lis
         return new LinkedHashMap<>(shortfall);
     }
 
-    /** Python's held_back: a detail waits while structure work is ready. */
-    public boolean heldBack(PlaceCell cell) {
-        return structureLeft && cell.detail();
-    }
-
     /** Nothing at all is left to break, use or place. */
     public boolean finished() {
         return breaks.isEmpty() && uses.isEmpty() && places.isEmpty();

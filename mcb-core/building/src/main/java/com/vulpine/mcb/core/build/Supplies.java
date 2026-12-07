@@ -170,13 +170,20 @@ final class Supplies {
 
     /**
      * The footholds {@code body} should carry, as the total of one item to hold (what it is to carry for the job,
-     * {@code want}, plus the spare), or empty: it carries {@link #FOOTHOLD_LOW} or more spare already, scaffolding is
-     * its stock (it holds some, or the chests do), the chests hold nothing to stand on beyond what the job places, or
+     * {@code want}, plus the spare), or empty. Scaffolding first: when it holds some or the chests do, that is the
+     * stock, topped up to its share once at half ({@link #scaffolding}). Else dirt or cobble, or empty: it carries
+     * {@link #FOOTHOLD_LOW} or more spare already, the chests hold nothing to stand on beyond what the job places, or
      * the load would not fit. Spare is what it holds of a foothold item beyond the job's remaining need of it. Dirt is
      * taken before the job's own blocks: a cobble house takes dirt along while there is any. Asked again at the chests
      * (a chest is read only once opened), so the first trip of a build brings them along.
      */
     Map<String, Integer> footholds(Body body, Map<String, Integer> want, long tick) {
+        if (scaffoldIsTheStock(body)) {
+            Map<String, Integer> out = scaffolding(body, want);
+            Map<String, Integer> all = new HashMap<>(want);
+            all.putAll(out);
+            return out.isEmpty() || !fits(essentials(body), all) ? Map.of() : out;
+        }
         Integer low = lowOnFootholds(body);
         if (low == null) return Map.of();
         int spare = low;
@@ -210,9 +217,11 @@ final class Supplies {
      * A body short of footholds goes for them before it works on, as a player tops up the dirt in hand, from the chests
      * that hold some. With {@code look} (it has nothing else to fetch), else it looks into the nearest unopened chest:
      * it may hold some. Null when it carries enough, scaffolding is its stock, or no chest has or may have any to spare.
+     * Scaffolding is topped up only on a visit the body makes anyway ({@link #footholds} on every load, and a tower's
+     * own load), never by a trip of its own: Python's _scaffold_topup rode the restock and the scaffolding stage.
      */
     Scout.Move footholdTrip(Body body, Cell feet, Zone zone, boolean look, long tick) {
-        if (lowOnFootholds(body) == null) return null;
+        if (scaffoldIsTheStock(body) || lowOnFootholds(body) == null) return null;
         Map<String, Integer> want = footholds(body, Map.of(), tick);
         if (!want.isEmpty()) {
             boolean lacks = want.entrySet().stream().anyMatch(e -> !body.inventory().has(e.getKey(), e.getValue()));
@@ -227,11 +236,38 @@ final class Supplies {
             .min(Comparator.comparingLong(feet::distanceSquared).thenComparing(c -> c)).map(Scout.Survey::new).orElse(null);
     }
 
-    /** How many spare footholds {@code body} carries when that is under {@link #FOOTHOLD_LOW}; null when it has enough or scaffolding. */
+    /** Scaffolding is the temporary block whenever there is any, held or in the chests: then no dirt or cobble is taken. */
+    private boolean scaffoldIsTheStock(Body body) {
+        return body.inventory().count(ScaffoldPlans.ITEM) > 0 || crew.ledger().stored().getOrDefault(ScaffoldPlans.ITEM, 0) > 0;
+    }
+
+    /**
+     * The scaffolding {@code body} should hold, as a total (at least what {@code want} already asks of it), or empty when
+     * it holds over half its share ({@link SupplyRules#scaffoldTopup}, Python's _scaffold_topup) or the chests have none.
+     */
+    private Map<String, Integer> scaffolding(Body body, Map<String, Integer> want) {
+        int stored = crew.ledger().stored().getOrDefault(ScaffoldPlans.ITEM, 0);
+        Map<String, Integer> take = SupplyRules.scaffoldTopup(body.inventory(), stored, scaffoldShare());
+        if (take.isEmpty()) return Map.of();
+        int hold = body.inventory().count(ScaffoldPlans.ITEM) + take.get(ScaffoldPlans.ITEM);
+        return Map.of(ScaffoldPlans.ITEM, Math.max(hold, want.getOrDefault(ScaffoldPlans.ITEM, 0)));
+    }
+
+    /** One staying body's share of the crew's scaffolding, in the chests and carried ({@link SupplyRules#scaffoldShare}). */
+    int scaffoldShare() {
+        int total = crew.ledger().stored().getOrDefault(ScaffoldPlans.ITEM, 0), bodies = 0;
+        for (var m : crew.members().entrySet()) {
+            if (leaving.contains(m.getKey())) continue;
+            bodies++;
+            total += m.getValue().inventory().count(ScaffoldPlans.ITEM);
+        }
+        return SupplyRules.scaffoldShare(total, bodies);
+    }
+
+    /** How many spare footholds {@code body} carries when that is under {@link #FOOTHOLD_LOW}; null when it has enough. */
     private Integer lowOnFootholds(Body body) {
         var held = body.inventory();
         Map<String, Integer> need = crew.ledger().need();
-        if (held.count(ScaffoldPlans.ITEM) > 0 || crew.ledger().stored().getOrDefault(ScaffoldPlans.ITEM, 0) > 0) return null;
         int spare = 0;
         for (String item : FOOTHOLD_ITEMS) spare += Math.max(0, held.count(item) - need.getOrDefault(item, 0));
         return spare >= FOOTHOLD_LOW ? null : spare;

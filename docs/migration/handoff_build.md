@@ -68,6 +68,10 @@ detailsWithoutPots, orderOnly) are minutes-long measurements that write CSV, not
 6. SimHuman scenarios: correct blocks ahead, wrong blocks, broken finished blocks, person in doorway, emptied chest.
 7. List the Python build modules now unused (the companion's `build` still uses them; do not delete).
 8. Docs: `docs/BODY_ACTION_OPS.md`, `docs/migration/build_design.md` (`API.md` is current as of `3aba69d`).
+9. Dec 7 (#71): bodies carry an even share of scaffolding from every chest visit, so walks put scaffold columns up (as
+   Python's did). That showed `WayOut.keeps` refusing an eave stair that capped such a column from every stand, until
+   the tick cap (structure bench, 2 bodies); a survivable fall now counts as a way out. Matrix:
+   `FIX_PARITY_MATRIX_2026-12-07.md` (A1, A7). Check the old Python first for any new Java fault (CLAUDE.md).
 The doorway deadlock and the body marooned on the roof are gone on the new simulator (`handoff_sim.md`).
 
 ## Design decisions and why

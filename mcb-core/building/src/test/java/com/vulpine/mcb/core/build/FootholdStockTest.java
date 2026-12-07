@@ -119,6 +119,41 @@ class FootholdStockTest {
         assertEquals(0, held(b, DIRT));
     }
 
+    /** Python's _scaffold_topup on every chest visit, not only for a planned tower: a body with none takes it along. */
+    @Test
+    void scaffoldingInTheChestsIsTakenAlongInsteadOfDirt() {
+        SimBuild b = build(wall(6, PLANKS), Map.of(PLANKS, 12, DIRT, 64, SCAFFOLDING, 64), Map.of());
+        assertEquals(64, held(b, SCAFFOLDING));
+        assertEquals(0, held(b, DIRT));
+    }
+
+    @Test
+    void aBodyHoldingOverHalfItsShareOfScaffoldingMakesNoTripForMore() {
+        SimBuild b = build(wall(6, PLANKS), Map.of(SCAFFOLDING, 64), Map.of(PLANKS, 12, SCAFFOLDING, 65));
+        assertEquals(65, held(b, SCAFFOLDING));
+        assertEquals(64, world.container(CHEST).orElseThrow().count(SCAFFOLDING));
+    }
+
+    /** Three bodies, one chest of scaffolding: each takes its share, so none is left with nothing to climb on. */
+    @Test
+    void bodiesSplitTheScaffoldingInTheChests() {
+        world.putContainer(CHEST, "minecraft:chest", Map.of(PLANKS, 40, SCAFFOLDING, 126));
+        SimBuild b = new SimBuild(world, BuildRig.template(wall(20, PLANKS)), BuildOptions.defaults(), List.of(CHEST));
+        List<SimBody> bodies = List.of(b.add("a", new Cell(-6, 65, 4), Map.of()), b.add("b", new Cell(-4, 65, -2), Map.of()),
+            b.add("c", new Cell(-2, 65, 4), Map.of()));
+        b.start();
+        b.run(3000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        for (SimBody s : bodies) assertEquals(42, s.inventory().count(SCAFFOLDING), s.id() + " " + b.job.snapshot().get("bodies"));
+    }
+
+    @Test
+    void theShareIsAnEvenSplitCappedAtTheCarry() {
+        assertEquals(42, com.vulpine.mcb.core.supply.SupplyRules.scaffoldShare(126, 3));
+        assertEquals(com.vulpine.mcb.core.supply.SupplyRules.SCAFFOLD_CARRY, com.vulpine.mcb.core.supply.SupplyRules.scaffoldShare(1000, 2));
+        assertEquals(0, com.vulpine.mcb.core.supply.SupplyRules.scaffoldShare(0, 3));
+    }
+
     @SuppressWarnings("unchecked")
     private static Object bodyStat(SimBuild b, String key) {
         return ((Map<String, Map<String, Object>>) b.job.snapshot().get("bodies")).get("a").get(key);

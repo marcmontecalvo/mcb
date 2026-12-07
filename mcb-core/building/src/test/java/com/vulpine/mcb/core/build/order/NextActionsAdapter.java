@@ -54,7 +54,7 @@ final class NextActionsAdapter {
         Integer lowest = plan.lowest();
         // ponytail: run 20261110T150634125260Z built walls without the staircase that was still in the chests
         boolean starved = fetchFirst && todo.stream().anyMatch(t -> !t.glazingHeld()
-            && (lowest == null || t.cell().y() < lowest) && !t.fluid() && !t.door() && !plan.heldBack(t)
+            && (lowest == null || t.cell().y() < lowest) && !t.fluid() && !t.door() && !(plan.structureLeft() && t.detail())
             && !t.deferred() && t.shortOfStock() && t.gate() == null);
 
         Zone active = null;
