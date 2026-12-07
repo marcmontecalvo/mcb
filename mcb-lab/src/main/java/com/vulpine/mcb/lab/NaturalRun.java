@@ -62,10 +62,9 @@ final class NaturalRun {
     private int kitBlocksPickedUp;
     private final Map<String,Integer> buildingPickups = new LinkedHashMap<>();
     // Viewing aids and the stall cutoff. Both are optional and default off.
-    private static final DustParticleOptions PATH_DUST = new DustParticleOptions(0xFF2020, 1.0f);
     private static final DustParticleOptions GOAL_DUST = new DustParticleOptions(0x20FF40, 2.0f);
     private static final DustParticleOptions TARGET_DUST = new DustParticleOptions(0xFFD020, 1.0f);
-    private static final int MARKER_INTERVAL_TICKS = 4, MAX_PATH_POINTS = 64;
+    private static final int MARKER_INTERVAL_TICKS = 4;
     private static final double STALL_MOVE_BLOCKS = 1.0, MARKER_GOAL_RADIUS = 0.6;
     // Markers may be switched on and off while the session runs (a long build: natural_markers).
     private boolean showMarkers;
@@ -73,7 +72,6 @@ final class NaturalRun {
     // The request's own kit (a scaffold challenge) in place of the fixed one; null: the fixed kit.
     private final List<ItemStack> kit;
     private final Double goalDy;
-    private List<Vec3> path = List.of();
     // Where the markers show the subject heading (a build's stance) and the block it works on;
     // null: the session's own goal, no block.
     private Vec3 markerGoal;
@@ -243,14 +241,6 @@ final class NaturalRun {
         if (showMarkers && server.getTickCount() % MARKER_INTERVAL_TICKS == 0) drawMarkers();
     }
 
-    /** Latest planned path from the controller; drawn only when markers are on. */
-    void showPath(JsonArray points) {
-        if (points.size() > MAX_PATH_POINTS) throw new IllegalArgumentException("natural_path_length");
-        var parsed = new ArrayList<Vec3>();
-        for (var value : points) parsed.add(near(cell(value.getAsJsonArray()), "natural_path_bounds"));
-        path = List.copyOf(parsed);
-    }
-
     /**
      * natural_markers: switch the markers on or off, and move them to the stance the subject heads for
      * ("goal") and the block it works on ("target"); an absent key keeps its value, a JSON null clears it.
@@ -267,7 +257,6 @@ final class NaturalRun {
                 markerTarget = BlockPos.containing(at.x, at.y, at.z);
             }
         }
-        if (!showMarkers) path = List.of();
     }
 
     boolean showingMarkers() { return showMarkers; }
@@ -278,18 +267,11 @@ final class NaturalRun {
     }
 
     /**
-     * Server particles every client sees: red dust along the path, a green ring and beam at the goal (or
+     * Server particles every client sees: a green ring and beam at the goal (or
      * the stance the subject heads for), a yellow outline round the block it works on.
      */
     private void drawMarkers() {
         var level = server.overworld();
-        for (int i = 1; i < path.size(); i++) {
-            var a = path.get(i - 1); var b = path.get(i);
-            for (int k = 0; k < 4; k++) {
-                var q = a.lerp(b, k / 4.0);
-                level.sendParticles(PATH_DUST, true, true, q.x, q.y + 0.15, q.z, 1, 0, 0, 0, 0);
-            }
-        }
         var ring = markerGoal == null ? goal : markerGoal;
         double r = markerGoal == null ? radius : MARKER_GOAL_RADIUS;
         for (int k = 0; k < 24; k++) {
@@ -384,23 +366,5 @@ final class NaturalRun {
         result.put("stall_ticks", stallTicks);
         if(hill!=null) result.put("development_hill",hill.audit());
         return Map.copyOf(result);
-    }
-
-    /** Surface heights (no leaves) and water flags on a grid; generates chunks as needed. */
-    static List<List<Object>> probe(MinecraftServer server, int cx, int cz, int radius, int stride) {
-        if (radius < 8 || radius > MAX_PROBE_RADIUS || stride < 2 || stride > 16)
-            throw new IllegalArgumentException("probe_bounds");
-        var level = server.overworld();
-        var rows = new ArrayList<List<Object>>();
-        for (int x = cx - radius; x <= cx + radius; x += stride) {
-            for (int z = cz - radius; z <= cz + radius; z += stride) {
-                level.getChunk(x >> 4, z >> 4);
-                int h = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
-                var ground = level.getBlockState(new BlockPos(x, h - 1, z));
-                rows.add(List.of(x, z, h, !ground.getFluidState().isEmpty(),
-                        net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(ground.getBlock()).getPath()));
-            }
-        }
-        return rows;
     }
 }

@@ -1259,3 +1259,12 @@ Each item below came from a live house-large run on `scripts/run-build-java.py`;
 - **Way out of a site.** Java keeps its whole-site walk check before a place (Python's one-step `has_exit` let a body
   close the stairs behind it on a wall top, Nov 30), and counts a fall the body survives as a way out, as Python's
   navigator did.
+
+## `goto` is the only walk op (December 7, #72)
+
+- **Decision.** The body ops the Python navigator sent (`follow_route`, `follow_step`, `follow_gap`, `plan_route`,
+  the planner uploads, `route_policy`) are deleted, not kept for tools: every walk is a `goto` on the Java navigator.
+- **Why.** Nothing sends them since the Python engine went (Nov 30), and a second way to drive the motors kept a second
+  set of permissions and a reflex no walk used.
+- **Left open.** A walk has no threat reflex of its own (the deleted one ran only on `follow_route`); threats on a
+  walk belong to the combat deciders' move to Java (#75).

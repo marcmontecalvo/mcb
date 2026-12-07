@@ -2,7 +2,7 @@
 """Live check: the kit op and every body action op inside a running natural_start session.
 
 Usage: uv run --locked python scripts/check-natural-ops.py [--start X Y Z]
-(idle lab; start = a feet cell on open ground). A follow_route first, so a finished route must not block the ops.
+(idle lab; start = a feet cell on open ground). A goto first, so a finished walk must not block the ops.
 """
 
 import argparse
@@ -58,7 +58,7 @@ def main() -> int:
 
             # a route first: a finished route must not leave ops blocked (route_active)
             moved = body.goto_stance(at(feet, 6, 0, 0), 2.0)
-            record("follow_route to a stance (finishes)", moved, body.position())
+            record("goto to a stance (finishes)", moved, body.position())
             body.observe()
             feet = feet_cell({"body": {"position": body.observe()["body"]["position"]}})
             cow = kit(

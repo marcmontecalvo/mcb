@@ -16,8 +16,8 @@ import java.util.Map;
 import java.util.TreeMap;
 
 /**
- * The navigator's orders in the motors' own input (the same JSON a follow_step / follow_gap request carries, so a
- * nav order and a bridge order go through one validation), and the motors' status maps read back as
+ * The navigator's orders in the motors' own input (the JSON the motors' constructors parse, so every order goes
+ * through one validation), and the motors' status maps read back as
  * {@link MotorStatus}. Pure translation: what to order is nav's decision.
  */
 final class MotorOrders {

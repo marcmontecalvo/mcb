@@ -1,6 +1,6 @@
 # Plan: delete Python navigation (worktree D:\mcb-wt\multi-build, scanned 2026-11-30)
 
-**Status: S1-S6 done (offline); S7 and the live checks are open. Section 7 records what was done.**
+**Status: S1-S7 done (S7 Dec 7, #72). Section 7 records what was done.**
 Sections 0-6 are the plan as scanned and describe the tree before the deletion.
 
 Tags: [V] read in code or measured by an AST scan; [I] inferred, check before relying on it.
@@ -288,7 +288,7 @@ Kept on purpose:
   `collision_geometry.standable` with its memo branches (D6).
 - The world memory (`spatial_memory`, `pathing_grid`, `grid_cache`, `observation_worker`, `terrain_transport`, `place_graph`).
   `ObservationWorker` has no caller in src; `multi_build.py` still patches `observation_worker.SUBMIT_WAIT`.
-- bridge.py `BODY_OPS` names: the Java ops still exist (S7).
+- bridge.py `BODY_OPS` names: gone with the Java ops (S7, Dec 7).
 
 Lost with the engine: the red planned-route marker (`natural_path`) is not drawn any more; the green stance and yellow block markers are.
 

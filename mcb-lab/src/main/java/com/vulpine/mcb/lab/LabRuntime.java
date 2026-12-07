@@ -35,9 +35,9 @@ public final class LabRuntime implements AutoCloseable {
     /** Consecutive ticks a joining subject must be present before the lab takes it over. */
     static final int SUBJECT_PRESENT_TICKS = 5;
     private static final Gson GSON = new Gson();
-    private static final Set<String> OPS = Set.of("natural_probe", "natural_start", "course_reset",
+    private static final Set<String> OPS = Set.of("natural_start", "course_reset",
             "reference_start", "fixture", "death_proof", "knockback_proof", "kit", "stop", "heartbeat",
-            "course_begin", "course_end", "course_test", "reference_stop", "natural_path", "natural_markers");
+            "course_begin", "course_end", "course_test", "reference_stop", "natural_markers");
     private static volatile LabRuntime active;
 
     private final MinecraftServer server;
@@ -238,13 +238,6 @@ public final class LabRuntime implements AutoCloseable {
         // The allowlist precedes identity: unknown operations are never interpreted.
         if (!OPS.contains(op)) throw new IllegalArgumentException("unknown_admin_operation");
         switch (op) {
-            case "natural_probe" -> {
-                if (busy()) throw new IllegalStateException("lab_busy");
-                var cells = NaturalRun.probe(server, request.get("center_x").getAsInt(), request.get("center_z").getAsInt(),
-                        request.get("radius").getAsInt(), request.get("stride").getAsInt());
-                emit("natural_probe", "fabric_start", Map.of("request_sequence", sequence, "cells", cells));
-                return;
-            }
             case "natural_start" -> { naturalStart(request, sequence); return; }
             case "course_reset" -> { courseReset(request, sequence); return; }
             case "reference_start" -> { referenceStart(request, sequence); return; }
@@ -264,12 +257,8 @@ public final class LabRuntime implements AutoCloseable {
         emit("received", "fabric_start", Map.of("op", op, "request_sequence", sequence));
         switch (op) {
             case "heartbeat" -> { }
-            case "natural_path" -> {
-                // A viewing aid: a path arriving after the episode ends is simply dropped.
-                if (natural != null && natural.running()) natural.showPath(request.getAsJsonArray("points"));
-            }
             case "natural_markers" -> {
-                // Viewing aid as natural_path: on/off and where they point, dropped once the episode ends.
+                // Viewing aid: on/off and where they point, dropped once the episode ends.
                 if (natural != null && natural.running()) natural.markers(request);
             }
             case "stop" -> {

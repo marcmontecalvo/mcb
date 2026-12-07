@@ -23,7 +23,7 @@ public final class BodyRuntimeTest {
         check(!BodyRuntime.snapshotReady(Map.of("state", "idle")), "bare idle map is not ready");
         var snap = BodyRuntime.statusSnapshot("launch-1", "run-1", "ep-1", "body-1", 91, "preparing",
                 Map.of("registered", false, "name", "Lab1"), 2, List.of(), Map.of("revision", "ep-1"),
-                Map.of("state", "idle"), Map.of("state", "idle"), Map.of("state", "idle"), Map.of("state", "idle"));
+                Map.of("state", "idle"), Map.of("state", "idle"), Map.of("state", "idle"));
         check(BodyRuntime.snapshotReady(snap), "spawn status snapshot is ready immediately");
         check("launch-1".equals(snap.get("launch_id")), "launch_id present");
         check(Integer.valueOf(91).equals(snap.get("tick")), "tick present");

@@ -76,11 +76,11 @@ def test_a_kit_for_a_named_player_needs_no_body(client, wire):
     assert wire[-1][1]["player"] == "LabBody"
 
 
-def test_native_route_operations_use_body_endpoint(client, wire):
-    client.send("follow_route", route_id="r", route=[[0, 1, 0], [1, 1, 0]])
+def test_body_operations_use_body_endpoint(client, wire):
+    client.send("break_block", cell=[0, 1, 0])
     client.send("cancel_route")
     assert [(path, payload["op"]) for path, payload in wire] == [
-        ("/admin", "follow_route"),
+        ("/admin", "break_block"),
         ("/admin", "cancel_route"),
     ]
 

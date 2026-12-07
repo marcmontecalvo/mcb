@@ -135,15 +135,14 @@ Notes on built behaviour (differences from the first contract text):
   only at full strength (above 0.9). Where a crit is possible they jump so that the cooldown is full as the
   fall starts, and strike on the way down (x1.5; `CombatLogic.melee`, facts in `COMBAT_MECHANICS_26.3.md`).
   Weapon choice: best sword, else axe, by durability.
-- A finished route no longer leaves the ops blocked: `route_active` means a route, step, gap or reflex
-  follower is running now, not that native mode was once entered. A threat reflex still cancels a running
-  break, attack or eat.
+- A finished walk does not leave the ops blocked: `route_active` means a goto's route, step or gap
+  follower is running now.
 - `container` deposits/withdraws by quick-move for whole stacks and by pick up, one-by-one place and put back
   for partial counts. Without `items`, `deposit` moves every inventory stack that is not damageable, food or a
   tool, and not in the first three inventory slots. Failures leave moved items moved.
   Shulker boxes keep their contents when broken (checked: the dropped item's `container` component lists them).
 - The ops work inside a running `natural_start` session (check-natural-ops.py), including after a
-  finished `follow_route`. Companion sessions (`subject` `carpet_body`) may use `tick_limit` up to
+  finished `goto`. Companion sessions (`subject` `carpet_body`) may use `tick_limit` up to
   1,200,000 and a goal of any distance; other subjects keep the old limits (24,000 ticks, 384 blocks).
 
 ### `attack_entity`
@@ -581,8 +580,7 @@ Replies (each with `request_sequence`):
 - `goto_done` `{reason:"", detail, outcome}` when it arrives.
 - `goto_failed` `{reason, detail, outcome?}`. Reasons from nav: `unreachable`, `no_spot`, `no_progress`,
   `stuck`, `cancelled`, `refused`. Refusals before any walk (no `outcome`): `bad_request`,
-  `body_not_ready`, `body_busy` (detail names what drives the body: `follow_route`, `follow_step`,
-  `follow_gap`, `threat_reflex`, `break_block`, an action op's name or `controls`).
+  `body_not_ready`, `body_busy` (detail names what drives the body: `break_block`, an action op's name or `controls`).
 - A stopped walk is `cancelled` and its detail starts with why: `cancel_route: ...`, `release: ...`,
   `replaced: ...` (a new goto), `body_not_ready: ...`, `retired: ...`, `player_stop: ...`.
 - `outcome`: `{end:[x,y,z], spot?:[x,y,z], targets:[[x,y,z]], ticks, plans, replans, last_plan,

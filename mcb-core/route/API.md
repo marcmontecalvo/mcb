@@ -79,5 +79,5 @@ same package, still sees all of it). Public for `nav` and `reach`; all `done`.
   `public static List<RouteMotor.Point> retreat(RouteMotor.Pose, List<Map<String,Object>> entities, RouteMotor.Geometry)`
   (entities: `type`, `position` [x,y,z]; empty = no retreat).
 
-Not public (no core caller): `TerrainPlanner`, `LiveTerrain`, `PlannerMap`, `PlanData`, `PlanSets`,
+Not public (no core caller): `TerrainPlanner`,
 `RouteMotor`'s constructor and tick, `RoutePlanner.search` / `withInteraction` / `withAvoidStances`.

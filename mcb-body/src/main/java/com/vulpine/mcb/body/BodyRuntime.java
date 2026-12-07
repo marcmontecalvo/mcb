@@ -2,7 +2,6 @@ package com.vulpine.mcb.body;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
-import com.google.gson.reflect.TypeToken;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.Vec3;
@@ -34,6 +33,8 @@ public final class BodyRuntime implements AutoCloseable {
      * 20261111T135214868983Z) cannot age a request against a world that did not change.
      */
     static final int STALE_QUEUED_TICKS = 40;
+    /** The wall-time slice one navigator planning step may spend on the server thread. */
+    static final long PLAN_SLICE_NANOS = 10_000_000L;
     private final MinecraftServer server;
     private final BodyHub hub;
     private volatile Map<String,Object> policySnapshot = Map.of();
@@ -48,7 +49,6 @@ public final class BodyRuntime implements AutoCloseable {
     private boolean stream;
     private boolean extendedObservation;
     private boolean courseLimits;
-    private boolean legacyMoving;
     private final String launchId;
     private final PriorityQueue<Scheduled> scheduled = new PriorityQueue<>(
             Comparator.comparingInt(Scheduled::tick));
@@ -71,9 +71,6 @@ public final class BodyRuntime implements AutoCloseable {
     private RouteMotor routeMotor;
     private StepMotor stepMotor;
     private GapMotor gapMotor;
-    private RouteMotor reflexMotor;
-    private int reflexSequence;
-    private boolean nativeMode;
     private BreakTask breakTask;
     private BodyEntity.Task actionTask;
     /** The running action task (fight) is holding movement controls that tickAction must release. */
@@ -139,18 +136,14 @@ public final class BodyRuntime implements AutoCloseable {
         return liveBody;
     }
 
-    // ---- nav walks (Walks): the navigator's orders run in the same motor slots as the bridge's follow ops
+    // ---- nav walks (Walks): the navigator's orders run in the same motor slots
 
-    /** The cells a nav order's motor reads (nav's own facts, so motor and planner agree); null for a bridge order. */
+    /** The cells a nav order's motor reads (nav's own facts, so motor and planner agree). */
     private java.util.function.Supplier<RouteGeometry.Reader> walkFacts;
     private Set<net.minecraft.core.BlockPos> walkShut = Set.of();
 
     /** What drives this body now, "" when nothing: a goto must not take a body another driver holds. */
     String driver() {
-        if (routeMotor != null && routeMotor.active() && walkFacts == null) return "follow_route";
-        if (stepMotor != null && stepMotor.active() && walkFacts == null) return "follow_step";
-        if (gapMotor != null && gapMotor.active() && walkFacts == null) return "follow_gap";
-        if (reflexMotor != null && reflexMotor.active()) return "threat_reflex";
         if (breakTask != null) return "break_block";
         if (actionTask != null) return actionTask.name();
         if (!scheduled.isEmpty()) return "controls";
@@ -188,9 +181,8 @@ public final class BodyRuntime implements AutoCloseable {
         expiryTick = -1;
     }
 
-    /** A motor slot's status (a stopped order stays readable), or null when the slots hold a bridge order. */
+    /** A motor slot's status (a stopped order stays readable), or null when the slot is empty. */
     Map<String, Object> walkStatus(com.vulpine.mcb.core.nav.MotorStatus.Kind kind) {
-        if (walkFacts == null) return null;
         return switch (kind) {
             case ROUTE -> routeMotor == null ? null : routeMotor.status();
             case STEP -> stepMotor == null ? null : stepMotor.status();
@@ -199,20 +191,9 @@ public final class BodyRuntime implements AutoCloseable {
         };
     }
 
-    /** A bridge follow op takes the slots: its motors read the awareness-limited sensor again. */
-    private void bridgeOrder() {
-        walkFacts = null;
-        walkShut = Set.of();
-    }
+    private RouteGeometry.Reader motorReader(ServerPlayer p) { return walkFacts.get(); }
 
-    private RouteGeometry.Reader motorReader(ServerPlayer p) {
-        return walkFacts != null ? walkFacts.get() : localReader(p);
-    }
-
-    private void openDoors(ServerPlayer p) {
-        if (walkFacts != null) BuildingMoves.openNear(p, walkShut);
-        else if (routePermissions.doors()) BuildingMoves.openNear(p);
-    }
+    private void openDoors(ServerPlayer p) { BuildingMoves.openNear(p, walkShut); }
 
     /** Runs a job's op as an admin request would; {@code handle} settles from the op's own reply event. */
     void jobOp(String op, JsonObject request, com.vulpine.mcb.core.body.ActionHandle handle) {
@@ -280,16 +261,6 @@ public final class BodyRuntime implements AutoCloseable {
         return (int)number;
     }
 
-    private static long exactLong(com.google.gson.JsonElement value, String field) {
-        if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber())
-            throw new IllegalArgumentException(field);
-        try {
-            return value.getAsBigDecimal().longValueExact();
-        } catch (ArithmeticException | NumberFormatException error) {
-            throw new IllegalArgumentException(field, error);
-        }
-    }
-
     static boolean strictBoolean(JsonObject value, String field) {
         var entry = value.get(field);
         if (entry == null || !entry.isJsonPrimitive() || !entry.getAsJsonPrimitive().isBoolean())
@@ -321,7 +292,6 @@ public final class BodyRuntime implements AutoCloseable {
         if (body != null && hub.jobs().jobOf(bodyId).isEmpty() && !hub.walks().driving(bodyId)
                 && watchdogDue(lastContactNanos, System.nanoTime())) {
             cancelRoute("watchdog");
-            legacyMoving = false;
             body.release();
             if (expiryTick >= 0) emit("released", "fabric_start", Map.of("reason", "watchdog"));
             expiryTick = -1;
@@ -333,7 +303,6 @@ public final class BodyRuntime implements AutoCloseable {
                 validateTiming(action.controls(), tick);
                 if (!readyState.equals("ready")) throw new IllegalStateException("body_not_ready");
                 body.controls(action.controls());
-                legacyMoving = action.controls().forward() != 0 || action.controls().strafe() != 0;
                 expiryTick = action.controls().expires_tick();
                 emit("applied", "fabric_start", Map.of("action_id", action.controls().action_id(),
                         "actual_apply_tick", tick, "request_sequence", action.request().get("sequence").getAsLong()));
@@ -346,306 +315,17 @@ public final class BodyRuntime implements AutoCloseable {
         // Otherwise expiry releases before Carpet, including after a rejected replacement.
         if (body != null && expiryTick >= 0 && tick >= expiryTick) {
             body.release();
-            legacyMoving = false;
             emit("released", "fabric_start", Map.of("reason", "expiry", "expires_tick", expiryTick));
             expiryTick = -1;
         }
         if (body != null && body.guardReach()) {
             emit("interaction_rejected", "fabric_start", Map.of("reason", "real_player_reach_guard"));
         }
-        if (body != null && body.player() != null && readyState.equals("ready") && !courseLimits
-                && extendedObservation && !nativeMode && legacyMoving && routePermissions.doors())
-            BuildingMoves.openNear(body.player());
         if (body != null && body.player() != null && body.player().isAlive()) BuildingMoves.closeBehind(body.player());
-        if (!tickReflex()) { tickRoute(); tickStep(); tickGap(); }
+        tickRoute(); tickStep(); tickGap();
         tickBreak();
         tickLeak();
         tickAction();
-        tickPlans();
-    }
-
-    // Compiled planner core (ROADMAP item 8, stage E): searches run on the server thread in a
-    // bounded slice per tick, reading the same awareness-limited cells as the motors.
-    static final long PLAN_SLICE_NANOS = 10_000_000L;
-    // Threat reflex setting from the cost profile (follow_route "flee"); default one block.
-    private RouteReflex.Flee flee = RouteReflex.Flee.DEFAULT;
-    private static final int MAX_PLANS = 4;
-    private RoutePermissions routePermissions = RoutePermissions.defaults();
-    private final Map<String,RoutePlanner> plans = new LinkedHashMap<>();
-    private final Map<String,TerrainPlanner> terrainPlans = new LinkedHashMap<>();
-    private PlannerMap plannerMap = new PlannerMap();
-    private PlanData planData = new PlanData();
-    private PlanSets planSets = new PlanSets();
-    private final Map<String,Integer> planLimits = new HashMap<>();
-    private final Map<String,Map<String,Object>> planResults = new LinkedHashMap<>();
-
-    private void startPlan(JsonObject request) {
-        String id = request.get("plan_id").getAsString();
-        if (!id.matches("[A-Za-z0-9_.:-]{1,64}")) throw new IllegalArgumentException("plan_id");
-        if (request.has("mode") && request.get("mode").getAsString().equals("terrain")) {
-            startTerrainPlan(id, request);
-            return;
-        }
-        if (request.has("mode")) throw new IllegalArgumentException("plan_mode");
-        var s = request.getAsJsonArray("start"); var g = request.getAsJsonArray("goal");
-        var start = node(s); var goal = node(g);
-        double radius = request.get("radius").getAsDouble(), penalty = request.get("unknown_penalty").getAsDouble();
-        int maxDrop = exactInt(request.get("max_drop"), "max_drop"), maxGap = exactInt(request.get("max_gap"), "max_gap");
-        int limit = exactInt(request.get("node_limit"), "node_limit");
-        if (!Double.isFinite(radius) || radius < 0 || maxDrop < 0 || maxDrop > RouteMotor.HURT_DROP_MAX || maxGap < 0 || maxGap > 2
-                || limit < 1 || limit > 100_000 || !(penalty == 0 || (penalty >= 1 && penalty <= 10)))
-            throw new IllegalArgumentException("plan_bounds");
-        // edits.protected_set / costly_set name uploaded sets (PlanSets); unknown ids are refused.
-        var requestedEdits = request.has("edits") ? planSets.resolve(request.getAsJsonObject("edits")) : null;
-        var planPermissions = RoutePermissions.edits(requestedEdits);
-        var selected = mapReader(request);
-        RouteGeometry.Reader reader = planPermissions.reader(selected);
-        var planner = new RoutePlanner(reader, start, goal, radius, maxDrop,
-                strictBoolean(request, "sprint"), penalty)
-                .withMoves(strictBoolean(request, "swim"), strictBoolean(request, "extra"))
-                .withPlannerSwim(!request.has("planner_swim") || strictBoolean(request, "planner_swim"))
-                .withClimb(request.has("allow_climb") && strictBoolean(request, "allow_climb"))
-                .withGaps(maxGap)
-                .withHistory(nodes(request, "favored"), edges(request))
-                .withAvoidStances(nodes(request, "avoid_stances"));
-        if (request.has("tick_costs")) {
-            double weight = request.get("heuristic_weight").getAsDouble();
-            if (!Double.isFinite(weight) || weight < 0 || weight > 10) throw new IllegalArgumentException("heuristic_weight");
-            planner.withPolicy(strictBoolean(request, "tick_costs"), strictBoolean(request, "baritone_search"),
-                    strictBoolean(request, "baritone_diagonals"), strictBoolean(request, "allow_diagonals"),
-                    strictBoolean(request, "allow_shapes"), weight);
-            double breakPenalty = request.get("break_penalty").getAsDouble();
-            double placePenalty = request.get("placement_penalty").getAsDouble();
-            double toolWearPenalty = request.get("tool_wear_penalty").getAsDouble();
-            if (!Double.isFinite(breakPenalty) || !Double.isFinite(placePenalty) || !Double.isFinite(toolWearPenalty)
-                    || breakPenalty < 0 || placePenalty < 0 || toolWearPenalty < 0)
-                throw new IllegalArgumentException("legacy_pricing");
-            planner.withLegacyPricing(breakPenalty, placePenalty, toolWearPenalty);
-        }
-        if (request.has("interact_reach")) {
-            double reach = request.get("interact_reach").getAsDouble();
-            if (!Double.isFinite(reach) || reach <= 0) throw new IllegalArgumentException("interact_reach");
-            planner.withInteraction(reach);
-        }
-        if (request.has("hazard_penalty")) {
-            double hazard = request.get("hazard_penalty").getAsDouble();
-            double coefficient = request.get("mob_coefficient").getAsDouble();
-            double mobRadius = request.get("mob_radius").getAsDouble();
-            if (!Double.isFinite(hazard) || hazard < 0 || !Double.isFinite(coefficient)
-                    || coefficient < .1 || coefficient > 10 || !Double.isFinite(mobRadius) || mobRadius < 1 || mobRadius > 32)
-                throw new IllegalArgumentException("survival_bounds");
-            var threats = new ArrayList<double[]>();
-            for (var e : request.getAsJsonArray("threats")) {
-                var a = e.getAsJsonArray();
-                if (a.size() != 3 || threats.size() >= 4096) throw new IllegalArgumentException("threats");
-                double[] p = {a.get(0).getAsDouble(), a.get(1).getAsDouble(), a.get(2).getAsDouble()};
-                for (double v : p) if (!Double.isFinite(v)) throw new IllegalArgumentException("threats");
-                threats.add(p);
-            }
-            planner.withSurvival(hazard, coefficient, mobRadius, threats);
-        }
-        if (requestedEdits != null) {
-            var edits = requestedEdits;
-            planner.withEdits(RoutePlanner.EditPolicy.fromJson(edits));
-            if (edits.has("falling_neighbours")) planner.withFallingNeighbours(strictBoolean(edits, "falling_neighbours"));
-        }
-        if (plans.size() + terrainPlans.size() >= MAX_PLANS) throw new IllegalStateException("planner_capacity");
-        plans.put(id, planner); planLimits.put(id, limit);
-        planResults.put(id, Map.of("plan_id", id, "state", "searching"));
-        while (planResults.size() > MAX_PLANS) planResults.remove(planResults.keySet().iterator().next());
-    }
-
-    /**
-     * A flagless plan reads the uploaded generation it names. A "terrain":"live" plan reads
-     * the live world within terrain_radius of where the body stands now, over the committed
-     * upload (Python sends none for these), so planner and motor agree on terrain there.
-     */
-    private RouteGeometry.Reader mapReader(JsonObject request) {
-        var radius = LiveTerrain.radius(request);
-        if (radius == null) {
-            if (!request.has("map_generation")) throw new IllegalArgumentException("map_generation");
-            return plannerMap.reader(exactLong(request.get("map_generation"), "map_generation"));
-        }
-        // ponytail: whole-section presets only; occluded presets would see through walls.
-        if (awareness.occluded()) throw new IllegalArgumentException("live_terrain_occluded");
-        var p = body.player(); var center = p.blockPosition(); var sensor = awarenessSensor;
-        int tick = server.getTickCount();
-        return LiveTerrain.reader((x, y, z) -> sensor.facts(p, new net.minecraft.core.BlockPos(x, y, z), tick),
-                center.getX(), center.getY(), center.getZ(), radius[0], radius[1],
-                plannerMap.reader(plannerMap.generation()));
-    }
-
-    private void startTerrainPlan(String id, JsonObject request) {
-        // Top-level protected and policy.protected_positions may name uploaded sets (PlanSets).
-        request = planSets.resolve(request);
-        request.add("policy", planSets.resolve(request.getAsJsonObject("policy")));
-        var selected = mapReader(request);
-        var start = node(request.get("start")); var goal = node(request.get("goal"));
-        double radius = request.get("radius").getAsDouble();
-        int maxDrop = exactInt(request.get("max_drop"), "max_drop"), horizon = exactInt(request.get("horizon"), "horizon");
-        int width = exactInt(request.get("beam_width"), "beam_width"), limit = exactInt(request.get("node_limit"), "node_limit");
-        if (!Double.isFinite(radius) || radius < 0 || maxDrop < 0 || maxDrop > RouteMotor.HURT_DROP_MAX || limit < 1 || limit > 100_000)
-            throw new IllegalArgumentException("terrain_bounds");
-        var p = request.getAsJsonObject("policy");
-        RouteGeometry.Reader reader = RoutePermissions.route(p).reader(selected);
-        int breaks = exactInt(p.get("break_budget"), "break_budget"), places = exactInt(p.get("place_budget"), "place_budget");
-        int reserve = exactInt(p.get("reserve_blocks"), "reserve_blocks"), stack = exactInt(p.get("max_support_stack"), "max_support_stack");
-        int pillar = exactInt(p.get("max_pillar_height"), "max_pillar_height");
-        double breakCost = p.get("break_penalty").getAsDouble(), placeCost = p.get("placement_penalty").getAsDouble();
-        double wear = p.get("tool_wear_penalty").getAsDouble();
-        if (breaks < 0 || breaks > 64 || places < 0 || places > 64 || reserve < 0 || reserve > 64
-                || stack < 1 || stack > 3 || pillar < 1 || pillar > 3 || !Double.isFinite(breakCost)
-                || !Double.isFinite(placeCost) || !Double.isFinite(wear) || breakCost < 0 || breakCost > 1000
-                || placeCost < 0 || placeCost > 1000 || wear < 0 || wear > 1000)
-            throw new IllegalArgumentException("terrain_policy_bounds");
-        var materials = new ArrayList<String>();
-        for (var e : p.getAsJsonArray("material_allowlist")) {
-            String material = e.getAsString();
-            // Any namespaced block item, in preference order (nav Abilities: the footholds carried).
-            if (material.indexOf(':') <= 0 || materials.size() >= 64)
-                throw new IllegalArgumentException("terrain_material");
-            materials.add(material);
-        }
-        var protectedBlocks = new HashSet<String>();
-        for (var e : p.getAsJsonArray("protected_blocks")) {
-            String block = e.getAsString();
-            if (!block.startsWith("minecraft:") || protectedBlocks.size() >= 4096) throw new IllegalArgumentException("protected_blocks");
-            protectedBlocks.add(block);
-        }
-        var policy = new TerrainPlanner.Policy(strictBoolean(p, "allow_break"), strictBoolean(p, "allow_place"),
-                breaks, places, reserve, materials, protectedBlocks, nodes(p, "protected_positions"), breakCost, placeCost, wear,
-                strictBoolean(p, "allow_bridge"), stack, strictBoolean(p, "allow_pillar"), pillar,
-                strictBoolean(p, "planner_tick_costs"), strictBoolean(p, "baritone_moves"),
-                strictBoolean(p, "allow_falling_neighbours"));
-        var inventory = new ArrayList<TerrainPlanner.Stock>();
-        for (var e : request.getAsJsonArray("inventory")) {
-            var row = e.getAsJsonObject();
-            int slot = exactInt(row.get("slot"), "terrain_inventory"), count = exactInt(row.get("count"), "terrain_inventory");
-            String item = row.get("item").getAsString();
-            if (slot < 0 || slot > 255 || count < 0 || count > 1_000_000 || inventory.size() >= 256 || !item.startsWith("minecraft:"))
-                throw new IllegalArgumentException("terrain_inventory");
-            inventory.add(new TerrainPlanner.Stock(slot, item, count));
-        }
-        var excluded = new HashSet<TerrainPlanner.Edge>();
-        for (var edge : edges(request)) excluded.add(new TerrainPlanner.Edge(edge.get(0), edge.get(1)));
-        if (plans.size() + terrainPlans.size() >= MAX_PLANS) throw new IllegalStateException("planner_capacity");
-        terrainPlans.put(id, new TerrainPlanner(reader, start, goal, radius, policy, inventory,
-                nodes(request, "protected"), excluded, maxDrop, horizon, width));
-        planLimits.put(id, limit);
-        planResults.put(id, Map.of("plan_id", id, "state", "searching"));
-        while (planResults.size() > MAX_PLANS) planResults.remove(planResults.keySet().iterator().next());
-    }
-
-    private void plannerMapFrame(JsonObject request) {
-        String kind = request.get("kind").getAsString();
-        switch (kind) {
-            case "begin" -> plannerMap.begin(exactLong(request.get("base"), "map_base"),
-                    exactLong(request.get("generation"), "map_generation"));
-            case "palette" -> {
-                List<Map<String, Object>> facts = GSON.fromJson(request.get("facts"),
-                        new TypeToken<List<Map<String, Object>>>() { }.getType());
-                plannerMap.palette(exactInt(request.get("first"), "map_palette_first"), facts);
-            }
-            case "section", "remove" -> {
-                var section = request.getAsJsonArray("section");
-                if (section == null || section.size() != 3) throw new IllegalArgumentException("map_section");
-                int x = exactInt(section.get(0), "map_section"), y = exactInt(section.get(1), "map_section"), z = exactInt(section.get(2), "map_section");
-                if (kind.equals("remove")) plannerMap.remove(x, y, z);
-                else plannerMap.section(x, y, z, request.get("states").getAsString());
-            }
-            case "commit" -> plannerMap.commit(exactLong(request.get("generation"), "map_generation"));
-            case "abort" -> plannerMap.abort();
-            case "status" -> { }
-            case "reset" -> {
-                if (!plans.isEmpty() || !terrainPlans.isEmpty()) throw new IllegalStateException("map_plans_active");
-                plannerMap = new PlannerMap();
-            }
-            case "batch" -> {
-                var frames = request.getAsJsonArray("frames");
-                if (frames == null || frames.isEmpty() || frames.size() > 256) throw new IllegalArgumentException("map_batch");
-                for (var item : frames) {
-                    var frame = item.getAsJsonObject();
-                    if (!Set.of("palette", "section", "remove").contains(frame.get("kind").getAsString()))
-                        throw new IllegalArgumentException("map_batch_kind");
-                    plannerMapFrame(frame);
-                }
-            }
-            default -> throw new IllegalArgumentException("map_frame_kind");
-        }
-    }
-
-    private static RoutePlanner.Node node(com.google.gson.JsonElement e) {
-        var a = e.getAsJsonArray();
-        if (a.size() != 3 || !a.get(1).isJsonPrimitive() || !a.get(1).getAsJsonPrimitive().isNumber())
-            throw new IllegalArgumentException("plan_node");
-        int x = exactInt(a.get(0), "plan_node"), z = exactInt(a.get(2), "plan_node");
-        double y = a.get(1).getAsDouble();
-        if (Math.abs((long)x) > 30_000_000 || Math.abs((long)z) > 30_000_000 || !Double.isFinite(y)
-                || y < -2048 || y > 2048) throw new IllegalArgumentException("plan_node");
-        return new RoutePlanner.Node(x, y, z);
-    }
-    static Set<RoutePlanner.Node> nodes(JsonObject request, String key) {
-        var out = new HashSet<RoutePlanner.Node>();
-        if (request.has(key)) for (var e : request.getAsJsonArray(key)) out.add(node(e));
-        if (out.size() > 4_000_000) throw new IllegalArgumentException("plan_history_bounds");
-        return out;
-    }
-    private static Set<List<RoutePlanner.Node>> edges(JsonObject request) {
-        var out = new HashSet<List<RoutePlanner.Node>>();
-        if (request.has("excluded")) for (var e : request.getAsJsonArray("excluded")) {
-            var pair = e.getAsJsonArray(); out.add(List.of(node(pair.get(0)), node(pair.get(1))));
-        }
-        if (out.size() > 4_000_000) throw new IllegalArgumentException("plan_history_bounds");
-        return out;
-    }
-
-    private void tickPlans() {
-        if ((plans.isEmpty() && terrainPlans.isEmpty()) || body == null || body.player() == null) return;
-        long deadline = System.nanoTime() + PLAN_SLICE_NANOS;
-        var done = new ArrayList<String>();
-        for (var entry : plans.entrySet()) {
-            if (System.nanoTime() > deadline) break;
-            var result = entry.getValue().advance(planLimits.get(entry.getKey()), deadline);
-            if (result.status().equals("searching")) continue;
-            var route = result.route().stream().map(n -> List.<Object>of(n.x(), n.y(), n.z())).toList();
-            var steps = result.steps().stream().map(e -> Map.<String,Object>of(
-                    "source", List.<Object>of(e.source().x(), e.source().y(), e.source().z()),
-                    "target", List.<Object>of(e.target().x(), e.target().y(), e.target().z()),
-                    "breaks", e.breaks().stream().map(p -> List.of(p[0], p[1], p[2])).toList(),
-                    "places", e.places().stream().map(p -> List.of(p[0], p[1], p[2])).toList(),
-                    "scaffold", e.scaffold().stream().map(p -> List.of(p[0], p[1], p[2])).toList(),
-                    "kind", e.kind())).toList();
-            var report = Map.<String,Object>of("plan_id", entry.getKey(), "state", "done", "status", result.status(),
-                    "route", route, "steps", steps, "expanded", result.expanded(), "tick", server.getTickCount());
-            planResults.put(entry.getKey(), report);
-            emit("plan_finished", "fabric_end", Map.of("plan_id", entry.getKey(), "status", result.status(),
-                    "expanded", result.expanded(), "length", route.size()));
-            done.add(entry.getKey());
-        }
-        done.forEach(id -> { plans.remove(id); planLimits.remove(id); });
-        done.clear();
-        for (var entry : terrainPlans.entrySet()) {
-            if (System.nanoTime() > deadline) break;
-            var result = entry.getValue().advance(planLimits.get(entry.getKey()), deadline);
-            if (result.status().equals("searching")) continue;
-            var route = result.route().stream().map(n -> List.<Object>of(n.x(), n.y(), n.z())).toList();
-            var steps = result.steps().stream().map(step -> {
-                var value = new HashMap<String, Object>();
-                value.put("source", List.of(step.source().x(), step.source().y(), step.source().z()));
-                value.put("target", List.of(step.target().x(), step.target().y(), step.target().z()));
-                value.put("breaks", step.breaks().stream().map(n -> List.of(n.x(), n.y(), n.z())).toList());
-                value.put("places", step.places().stream().map(n -> List.of(n.x(), n.y(), n.z())).toList());
-                value.put("kind", step.kind());
-                if (step.exit() != null) value.put("exit", List.of(step.exit().x(), step.exit().y(), step.exit().z()));
-                return value;
-            }).toList();
-            planResults.put(entry.getKey(), Map.of("plan_id", entry.getKey(), "state", "done", "status", result.status(),
-                    "route", route, "steps", steps, "expanded", result.expanded(), "reason", result.reason(), "tick", server.getTickCount()));
-            emit("plan_finished", "fabric_end", Map.of("plan_id", entry.getKey(), "status", result.status(),
-                    "expanded", result.expanded(), "length", route.size()));
-            done.add(entry.getKey());
-        }
-        done.forEach(id -> { terrainPlans.remove(id); planLimits.remove(id); });
     }
 
     private Map<String,Object> routeStatus() {
@@ -653,7 +333,6 @@ public final class BodyRuntime implements AutoCloseable {
     }
 
     private void cancelRoute(String reason) {
-        legacyMoving = false;
         if (routeMotor != null) routeMotor.release();
         if (actionTask != null) {
             var task = actionTask;
@@ -668,8 +347,6 @@ public final class BodyRuntime implements AutoCloseable {
                     "reason", "cancelled:" + reason));
             breakTask = null;
         }
-        if (!reason.equals("threat_reflex")) nativeMode=false;
-        if (!reason.equals("threat_reflex") && reflexMotor != null && reflexMotor.active()) reflexMotor.stop(reason);
         if (gapMotor != null && gapMotor.active()) {
             gapMotor.stop(reason); emit("gap_stopped","fabric_start",gapMotor.status());
         }
@@ -684,46 +361,12 @@ public final class BodyRuntime implements AutoCloseable {
     }
 
     private RouteGeometry.Reader localReader(ServerPlayer p) {
-        return localReader(p, routePermissions);
-    }
-    private RouteGeometry.Reader localReader(ServerPlayer p, RoutePermissions permissions) {
         return (x,y,z) -> {
             var pos = new net.minecraft.core.BlockPos(x,y,z);
             if (!p.level().isInsideBuildHeight(pos) || !AwarenessSensor.inRange(awareness,p.blockPosition(),pos)) return null;
             return BuildingMoves.view(PolicySensor.cell(p,server.getTickCount(),pos,awareness.occluded()),
-                    permissions.doors(), permissions.vines());
+                    false, true);
         };
-    }
-
-    private boolean tickReflex() {
-        if (body==null || body.player()==null || !body.player().isAlive() || !readyState.equals("ready")) return false;
-        if (!nativeMode && (reflexMotor==null || !reflexMotor.active())) return false;
-        boolean operating=nativeMode;
-        var p=body.player(); var velocity=p.getDeltaMovement();
-        var pose=new RouteMotor.Pose(p.getX(),p.getY(),p.getZ(),velocity.x,velocity.z,p.getYRot(),p.onGround(),p.getFoodData().getFoodLevel());
-        var geometry=new RouteGeometry(localReader(p));
-        if ((reflexMotor==null || !reflexMotor.active()) && operating && p.onGround()) {
-            var retreat=RouteReflex.retreat(pose,PolicySensor.entities(p,awareness),geometry,flee);
-            if(!retreat.isEmpty()) {
-                cancelRoute("threat_reflex"); scheduled.clear(); body.release(); expiryTick=-1;
-                // Multi-block flights sprint (a lit creeper is escaped beyond 7 blocks).
-                reflexMotor=new RouteMotor("retreat-"+(++reflexSequence),retreat,new RouteMotor.Policy(false,flee.steps()>1,true,0));
-                emit("reflex_started","fabric_start",reflexMotor.status());
-            }
-        }
-        if(reflexMotor==null || !reflexMotor.active()) return false;
-        try {
-            var input=reflexMotor.tick(pose,geometry,LiveSense.fallBody(p));
-            if(reflexMotor.active()) {
-                int tick=server.getTickCount();
-                body.controls(new Controls("native-reflex",tick,tick,tick+2,2,input.forward(),0,input.yaw(),0,false,false,false,false,false,false,false,0));
-                expiryTick=tick+2;
-            } else { body.release(); expiryTick=-1; emit("reflex_finished","fabric_start",reflexMotor.status()); }
-        } catch(RuntimeException error) {
-            reflexMotor.stop("reflex_error:"+error.getClass().getSimpleName()); body.release(); expiryTick=-1;
-            emit("reflex_finished","fabric_start",reflexMotor.status());
-        }
-        return true;
     }
 
     private void tickStep() {
@@ -866,8 +509,8 @@ public final class BodyRuntime implements AutoCloseable {
             throw new IllegalStateException("body_in_goto");
         if (!inbound.admin()) {
             if (!op.equals("controls")) throw new IllegalArgumentException("controls_endpoint_only");
-            if (nativeMode || (routeMotor != null && routeMotor.active()) || (stepMotor != null && stepMotor.active())
-                    || (gapMotor != null && gapMotor.active()) || (reflexMotor != null && reflexMotor.active())
+            if ((routeMotor != null && routeMotor.active()) || (stepMotor != null && stepMotor.active())
+                    || (gapMotor != null && gapMotor.active())
                     || breakTask != null || actionTask != null)
                 throw new IllegalArgumentException("route_active");
             var controls = GSON.fromJson(request.getAsJsonObject("controls"), Controls.class);
@@ -898,108 +541,6 @@ public final class BodyRuntime implements AutoCloseable {
             case "plug_keep" -> {
                 plugKeep = LeakPlug.keep(request);
                 emit("plug_keep_accepted", "fabric_start", Map.of("request_sequence", sequence, "kinds", plugKeep.size()));
-            }
-            case "route_policy" -> {
-                if (!readyState.equals("ready") || courseLimits || !extendedObservation || nativeMode)
-                    throw new IllegalStateException("route_policy_requires_development_body");
-                routePermissions = RoutePermissions.route(request);
-                emit("route_policy_accepted", "fabric_start", Map.of("request_sequence", sequence));
-            }
-            case "follow_route" -> {
-                if (!readyState.equals("ready") || courseLimits || !extendedObservation)
-                    throw new IllegalStateException("native_route_requires_development_body");
-                var candidate = RouteMotor.parse(request);
-                var permissions = RoutePermissions.route(request);
-                var nextFlee = flee;
-                if (request.has("flee")) {
-                    var f = request.getAsJsonObject("flee");
-                    nextFlee = new RouteReflex.Flee(f.get("trigger").getAsDouble(), f.get("creeper_trigger").getAsDouble(),
-                            f.get("steps").getAsInt());
-                }
-                cancelRoute("replaced"); bridgeOrder();
-                scheduled.clear(); body.release(); expiryTick = -1;
-                routePermissions = permissions; flee = nextFlee;
-                routeMotor = candidate;
-                nativeMode=true;
-                emit("route_accepted", "fabric_start", Map.of("request_sequence",sequence,"route",routeStatus()));
-            }
-            case "follow_step" -> {
-                if (!readyState.equals("ready") || courseLimits || !extendedObservation)
-                    throw new IllegalStateException("native_step_requires_development_body");
-                var candidate = new StepMotor(request);
-                var permissions = RoutePermissions.route(request.getAsJsonObject("terrain_policy"));
-                cancelRoute("replaced"); bridgeOrder();
-                scheduled.clear(); body.release(); expiryTick=-1;
-                routePermissions = permissions;
-                stepMotor=candidate;
-                nativeMode=true;
-                emit("step_accepted","fabric_start",Map.of("request_sequence",sequence,"step",stepMotor.status()));
-            }
-            case "follow_gap" -> {
-                if(!readyState.equals("ready") || courseLimits || !extendedObservation)
-                    throw new IllegalStateException("native_gap_requires_development_body");
-                var candidate=new GapMotor(request);
-                var permissions = RoutePermissions.route(request);
-                cancelRoute("replaced"); bridgeOrder(); scheduled.clear(); body.release(); expiryTick=-1;
-                routePermissions = permissions;
-                gapMotor=candidate;
-                nativeMode=true;
-                emit("gap_accepted","fabric_start",Map.of("request_sequence",sequence,"gap",gapMotor.status()));
-            }
-            case "plan_route" -> {
-                if (!readyState.equals("ready") || courseLimits || !extendedObservation)
-                    throw new IllegalStateException("native_plan_requires_development_body");
-                JsonObject planRequest = request;
-                if (request.has("plan_ref")) {
-                    planRequest = planData.take(request.get("plan_ref").getAsString());
-                    if (!request.get("plan_id").getAsString().equals(planRequest.get("plan_id").getAsString()))
-                        throw new IllegalArgumentException("plan_data_id");
-                }
-                startPlan(planRequest);
-                var radius = LiveTerrain.radius(planRequest);
-                emit("plan_accepted", "fabric_start", Map.of("request_sequence", sequence, "plan_id",
-                        request.get("plan_id").getAsString(), "terrain", radius == null ? "uploaded" : "live",
-                        "terrain_radius", radius == null ? List.of() : List.of(radius[0], radius[1])));
-            }
-            case "planner_request" -> {
-                if (!readyState.equals("ready") || courseLimits || !extendedObservation)
-                    throw new IllegalStateException("planner_request_requires_development_body");
-                String kind = request.get("kind").getAsString();
-                if (kind.equals("begin")) planData.begin(request.get("plan_id").getAsString(),
-                        exactInt(request.get("encoded_length"), "encoded_length"), exactInt(request.get("raw_length"), "raw_length"),
-                        request.get("sha256").getAsString());
-                else if (kind.equals("part")) planData.append(request.get("plan_id").getAsString(),
-                        exactInt(request.get("offset"), "offset"), request.get("data").getAsString());
-                else if (kind.equals("abort")) planData.abort();
-                else throw new IllegalArgumentException("plan_data_kind");
-                emit("planner_request_accepted", "fabric_start", Map.of("request_sequence", sequence));
-            }
-            case "planner_set" -> {
-                if (!readyState.equals("ready") || courseLimits || !extendedObservation)
-                    throw new IllegalStateException("planner_set_requires_development_body");
-                String kind = request.get("kind").getAsString();
-                if (kind.equals("begin")) planSets.begin(request.get("set_id").getAsString(),
-                        exactInt(request.get("encoded_length"), "encoded_length"), exactInt(request.get("raw_length"), "raw_length"),
-                        request.get("sha256").getAsString());
-                else if (kind.equals("part")) planSets.append(request.get("set_id").getAsString(),
-                        exactInt(request.get("offset"), "offset"), request.get("data").getAsString());
-                else if (kind.equals("commit")) planSets.commit(request.get("set_id").getAsString());
-                else if (kind.equals("abort")) planSets.abort();
-                else throw new IllegalArgumentException("plan_set_kind");
-                emit("planner_set_accepted", "fabric_start", Map.of("request_sequence", sequence));
-            }
-            case "planner_map" -> {
-                if (!readyState.equals("ready") || courseLimits || !extendedObservation)
-                    throw new IllegalStateException("planner_map_requires_development_body");
-                plannerMapFrame(request);
-                emit("planner_map_accepted", "fabric_start", Map.of("request_sequence", sequence,
-                        "generation", plannerMap.generation()));
-            }
-            case "cancel_plan" -> {
-                String id = request.get("plan_id").getAsString();
-                plans.remove(id); terrainPlans.remove(id); planLimits.remove(id);
-                planResults.remove(id);
-                emit("plan_cancelled", "fabric_start", Map.of("request_sequence", sequence, "plan_id", id));
             }
             case "dump_knowledge" -> dumpKnowledge(request, sequence);
             case "region_dump" -> regionDump(request, sequence);
@@ -1124,10 +665,10 @@ public final class BodyRuntime implements AutoCloseable {
         emit(name + "_failed", "fabric_start", data);
     }
 
-    /** nativeMode alone (a finished route) does not block body actions; only a running motor does. */
+    /** Only a running motor blocks body actions (a finished route does not). */
     private boolean routeActive() {
         return (routeMotor != null && routeMotor.active()) || (stepMotor != null && stepMotor.active())
-                || (gapMotor != null && gapMotor.active()) || (reflexMotor != null && reflexMotor.active());
+                || (gapMotor != null && gapMotor.active());
     }
 
     private void requireFree() {
@@ -1135,10 +676,10 @@ public final class BodyRuntime implements AutoCloseable {
         if (breakTask != null || actionTask != null) throw new BodyActions.Fail("busy");
     }
 
-    /** place_block may fire in motion during routeMotor (on_pass), never during edits, gaps, or flee. */
+    /** place_block may fire in motion during routeMotor (on_pass), never during edits or gaps. */
     private void requirePlaceFree() {
-        if ((stepMotor != null && stepMotor.active()) || (gapMotor != null && gapMotor.active())
-                || (reflexMotor != null && reflexMotor.active())) throw new BodyActions.Fail("route_active");
+        if ((stepMotor != null && stepMotor.active()) || (gapMotor != null && gapMotor.active()))
+            throw new BodyActions.Fail("route_active");
         if (breakTask != null || actionTask != null) throw new BodyActions.Fail("busy");
     }
 
@@ -1365,13 +906,7 @@ public final class BodyRuntime implements AutoCloseable {
         // A retired body of this name that never saw its entity cannot tell it from the new
         // one; the name is the new body's now.
         retired.removeIf(previous -> previous.name().equals(name) && !previous.bound());
-        plannerMap = new PlannerMap();
         leakWatch.clear();
-        planData = new PlanData();
-        planSets = new PlanSets();
-        routePermissions = RoutePermissions.defaults(); flee = RouteReflex.Flee.DEFAULT;
-        legacyMoving = false;
-        plans.clear(); terrainPlans.clear(); planLimits.clear(); planResults.clear();
         liveBody = null; jobOps.clear(); // a new identity is a new job body
         runId = text(request, "run_id"); episodeId = text(request, "episode_id"); bodyId = text(request, "body_id");
         lastRequestSequence = sequence; lastContactNanos = receivedNanos; actionIds.clear();
@@ -1395,7 +930,7 @@ public final class BodyRuntime implements AutoCloseable {
     private void retireBody() {
         if (body != null) hub.jobs().bodyGone(bodyId);
         hub.walks().forget(bodyId); // a new identity starts with no navigator, claims or op walk
-        cancelRoute("retired"); routeMotor = null; stepMotor = null; gapMotor = null; reflexMotor = null;
+        cancelRoute("retired"); routeMotor = null; stepMotor = null; gapMotor = null;
         scheduled.clear(); expiryTick = -1;
         if (body != null) { body.retire(); retired.add(body); body = null; }
     }
@@ -1457,8 +992,7 @@ public final class BodyRuntime implements AutoCloseable {
                 body == null ? Map.of() : body.observe(), received,
                 policySnapshot.getOrDefault("visible_entities", List.of()), awarenessState(), routeStatus(),
                 stepMotor == null ? Map.of("state", "idle") : stepMotor.status(),
-                gapMotor == null ? Map.of("state", "idle") : gapMotor.status(),
-                reflexMotor == null ? Map.of("state", "idle") : reflexMotor.status());
+                gapMotor == null ? Map.of("state", "idle") : gapMotor.status());
     }
 
     static boolean snapshotReady(Map<?, ?> map) {
@@ -1469,7 +1003,7 @@ public final class BodyRuntime implements AutoCloseable {
             String launchId, String runId, String episodeId, String bodyId, int tick, String state,
             Map<String, Object> body, long received, Object visibleEntities, Map<String, Object> awareness,
             Map<String, Object> routeFollower, Map<String, Object> stepFollower,
-            Map<String, Object> gapFollower, Map<String, Object> reflexFollower) {
+            Map<String, Object> gapFollower) {
         var status = new LinkedHashMap<String, Object>(Map.of("schema_version", 1, "launch_id", launchId,
                 "run_id", runId, "episode_id", episodeId, "body_id", bodyId,
                 "tick", tick, "state", state, "body", body, "requests_received", received));
@@ -1478,7 +1012,6 @@ public final class BodyRuntime implements AutoCloseable {
         status.put("route_follower", routeFollower);
         status.put("step_follower", stepFollower);
         status.put("gap_follower", gapFollower);
-        status.put("reflex_follower", reflexFollower);
         return Map.copyOf(status);
     }
 
@@ -1560,8 +1093,6 @@ public final class BodyRuntime implements AutoCloseable {
             routed.put("route_follower",routeStatus());
             routed.put("step_follower",stepMotor==null?Map.of("state","idle"):stepMotor.status());
             routed.put("gap_follower",gapMotor==null?Map.of("state","idle"):gapMotor.status());
-            routed.put("reflex_follower",reflexMotor==null?Map.of("state","idle"):reflexMotor.status());
-            routed.put("route_planner",List.copyOf(planResults.values()));
             observation=Map.copyOf(routed);
         }
         policySnapshot=observation;

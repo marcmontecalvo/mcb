@@ -337,3 +337,14 @@ Each Java fix since Nov 28 was compared with the Python it replaced
   station and dig fields had no reader) until the Java place book (#75).
 - **A cell that keeps failing ends the job naming it.** `BuildJobTest.aCellThatAlwaysFailsEndsTheJobNamingIt`. One
   crafting table per crew: `SupplyCasesTest`.
+
+## The Java ops only the old Python used are deleted (December 7, #72)
+
+- **Deleted (S7 of `migration/py_nav_delete_plan.md`).** Body ops `route_policy`, `follow_route`, `follow_step`,
+  `follow_gap`, `plan_route`, `cancel_plan`, `planner_request`, `planner_set` and `planner_map`, with the
+  `BodyRuntime` planner slots, the bridge-order motor path and the threat reflex that only ran on those routes;
+  `PlanSets`, `PlanData`, `PlannerMap`, `LiveTerrain`, `RoutePermissions` and their tests; lab ops `natural_path` and
+  `natural_probe`. `goto` is the one walk op; `cancel_route` stays. `RouteMotor`, `StepMotor`, `GapMotor`,
+  `RouteReflex` (fight and escape) and both planners stay.
+- **Same walks.** The motors now run only the navigator's orders; fight and escape read the cells as the old
+  defaults did (doors shut, vines climbable). Live: `mclab qual --fast` 16/16 on the installed mod.

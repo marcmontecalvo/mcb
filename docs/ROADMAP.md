@@ -43,7 +43,7 @@ runner, its job wrapper, site prep, scaffolding planner, order simulator, placem
 temporary-block list and the scaffold course are gone, with their tests and the golden generators that used
 them (the golden JSON stays as frozen fixtures, `mcb-core/golden/README.md`). `build_plan.py` keeps only
 templates, the site box and block classes. The battery's `site-fill` is `run-build.py --until site`. Next in
-the port: #71, #72, #75, #76, #77 (#60, #73, #74 done Dec 7).
+the port: #71, #75, #76, #77 (#60, #72, #73, #74 done Dec 7).
 
 **Fix parity with the old Python (Dec 7, #71 in progress).** Every Java fix since Nov 28 was compared with the
 Python it replaced, at Nov 3 (`1fcbf683`) and in the last tree before each file's deletion
@@ -82,7 +82,7 @@ and a 10 s search before `unreachable`.
 - Route field, heuristic and `provablyUnreachable` are not sliced by the plan deadline (0.3 s in one tick).
 - A starving gather body eats only what is in view; it never goes to look for food.
 
-**Migration sequence.** On main: step 2, step 5 (S3-S6; S7 pending), step 4's unit and job kind,
+**Migration sequence.** On main: step 2, step 5 (S3-S7), step 4's unit and job kind,
 step 6's unit and job kind, the navigation change for goals with many stands, and step 3's simulator
 rebuild with gather's whole-tree felling (offline only).
 Scaffold routes are on main (live: 14 of 16, [IMPLEMENTED.md](IMPLEMENTED.md)).
@@ -130,8 +130,9 @@ qualification round is owed for all of it. Where everything stands and what come
    one-bot time, under half at worst.
 5. Delete Python navigation: stages S3-S6 of
    [migration/py_nav_delete_plan.md](migration/py_nav_delete_plan.md) are done (the owner
-   confirmed D1-D5 on Nov 30). Left: S7, the Java body ops only Python used, after the open
-   branches merge.
+   confirmed D1-D5 on Nov 30). S7 done Dec 7 (#72): the Java body ops only Python used are
+   deleted (`follow_route`, `follow_step`, `follow_gap`, `plan_route`, `cancel_plan`, `planner_request`,
+   `planner_set`, `planner_map`, `route_policy`, lab `natural_path` and `natural_probe`). Step 5 is done.
 6. Gather unit ([migration/gather_port_spec.md](migration/gather_port_spec.md)): merged, proven
    on the simulator (scenarios G1-G10) and live ([handoff](migration/handoff_gather.md)). The lab
    gather runner and the `--supply` kit pricing use the mod. Done Dec 7 (#60, #73): the Python gather
