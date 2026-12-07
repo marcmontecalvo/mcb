@@ -224,7 +224,7 @@ P1-10 did not reproduce offline, so it needs live logs.
   The 24 lanterns are crafted by the build's restock errand from the chests' raw iron and coal.
 - **Known slow spot.** Short of lanterns, the body re-reads chests it knows lack them every `Supplies.LOOK_AGAIN`
   (200 ticks) and idles between, and the restock craft starts only once the whole job has been blocked 60 ticks:
-  about 85 s from shortfall to craft in run 20261207T122532593915Z. Tracked as its own issue.
+  about 85 s from shortfall to craft in run 20261207T122532593915Z. Tracked in #99.
 - **What the runs on the way changed** (each with its run id and tests in DECISIONS.md "House-large on the Java build
   driver"): doors to shut sit beside the places; the placer judges a block by the build's own table; broken build
   materials are picked up; a walking body fights a hostile that closes in; a build whose last body died fails naming
