@@ -66,6 +66,29 @@ class RouteMotorWaterLandingTest {
     }
 
     @Test
+    void offALilyPadOntoTheDeepWaterBesideItIsFollowed() {
+        // The pad at (0, 1, 0) on a pond three deep; the planner's step off it lands on the surface 3/32 lower.
+        var world = new TestWorld(-4, 8, -3, 45, -3, 3).fill(STONE, -4, 8, -3, -3, -3, 3).water(-4, 8, -2, 0, -3, 3).lilyPad(0, 1, 0);
+        double pad = 1 + 3 / 32.0;
+        var route = List.of(new RouteMotor.Point(0, pad, 0), new RouteMotor.Point(1, 1, 0));
+        var motor = new RouteMotor("off_pad", route, new RouteMotor.Policy(true, true, true, MAX_DROP, true, false));
+        var input = motor.tick(new RouteMotor.Pose(.5, pad, .5, 0, 0, -90, true, 20), new RouteGeometry(world), FallDamage.Body.HEALTHY);
+        assertEquals("following", motor.status().get("state"), String.valueOf(motor.status()));
+        assertTrue(input.forward() > 0, "steps off the pad: " + input);
+    }
+
+    @Test
+    void theRouteOffAPadOnADeepPondIsPlanned() {
+        var world = new TestWorld(-4, 8, -3, 45, -3, 3).fill(STONE, -4, 8, -3, -3, -3, 3).water(-4, 3, -2, 0, -3, 3)
+                .fill(STONE, 4, 8, -2, 0, -3, 3).lilyPad(0, 1, 0);
+        var planner = new RoutePlanner(world, new RoutePlanner.Node(0, 1 + 3 / 32.0, 0), new RoutePlanner.Node(6, 1, 0), 0,
+                RoutePlanner.LANDING_MAX, true).withMoves(true, true).withPolicy(true, true, true, true, true, 4);
+        var result = planner.search(10_000);
+        assertEquals("reached", result.status(), "expanded " + planner.expanded());
+        assertEquals(new RoutePlanner.Node(1, 1, 0), result.route().get(1), "off the pad onto the surface: " + result.route());
+    }
+
+    @Test
     void aDropWithinTheLimitNeedsNoWater() {
         var route = List.of(new RouteMotor.Point(0, 3, 0), new RouteMotor.Point(1, 1, 0));
         var motor = new RouteMotor("drop", route, new RouteMotor.Policy(true, true, true, MAX_DROP, true, false));

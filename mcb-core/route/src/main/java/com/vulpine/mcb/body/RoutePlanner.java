@@ -1565,7 +1565,9 @@ public final class RoutePlanner {
         boolean editReady = edits != null && edits.stepEdits && integral(y) && editStance(node);
         for (var d : DIRECTIONS) {
             if (swim) {
-                var target = new Node(x + d[0], y, z + d[1]);
+                // Beside a thin top (a lily pad, a carpet, a slab) the water's surface is the top's own cell, a drop of
+                // under a block: a body on a pad in a deep pond had no move off it (house-large run 20261207T002756705445Z).
+                var target = new Node(x + d[0], Math.floor(y), z + d[1]);
                 double cost = swimCost(node, target);
                 if (cost > 0) out.add(new Move(target, cost));
                 // No +1 exit from a surface stance (it is +2 for the body: cohort 19 R5).
