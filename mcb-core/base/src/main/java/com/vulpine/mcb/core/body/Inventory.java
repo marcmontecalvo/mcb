@@ -14,7 +14,22 @@ import java.util.TreeMap;
  * @param uses for items that wear (tools, weapons): the uses each piece has left, most first. A body
  *     that does not know the wear of what it carries leaves this empty
  */
-public record Inventory(Map<String, Integer> counts, int freeSlots, Map<String, List<Integer>> uses) {
+public record Inventory(Map<String, Integer> counts, int freeSlots, Map<String, List<Integer>> uses, List<Stack> stacks) {
+    /**
+     * One occupied slot: what a body reads to choose food and potions. {@code potion} (a registry id, null when it
+     * names none) and {@code effects} are set for a potion, a splash or lingering one and a tipped arrow.
+     */
+    public record Stack(int slot, String item, int count, String potion, List<Vitals.Effect> effects) {
+        public Stack {
+            effects = effects == null ? List.of() : List.copyOf(effects);
+        }
+
+        /** A stack that holds no potion. */
+        public Stack(int slot, String item, int count) {
+            this(slot, item, count, null, List.of());
+        }
+    }
+
     public Inventory {
         if (freeSlots < 0) throw new IllegalArgumentException("free slots < 0: " + freeSlots);
         SortedMap<String, Integer> sorted = new TreeMap<>();
@@ -33,6 +48,14 @@ public record Inventory(Map<String, Integer> counts, int freeSlots, Map<String, 
             wear.put(item, Collections.unmodifiableList(mostFirst));
         });
         uses = Collections.unmodifiableSortedMap(wear);
+        List<Stack> bySlot = new ArrayList<>(stacks);
+        bySlot.sort(Comparator.comparingInt(Stack::slot));
+        stacks = Collections.unmodifiableList(bySlot);
+    }
+
+    /** With no slots known. */
+    public Inventory(Map<String, Integer> counts, int freeSlots, Map<String, List<Integer>> uses) {
+        this(counts, freeSlots, uses, List.of());
     }
 
     /** With no wear known. */

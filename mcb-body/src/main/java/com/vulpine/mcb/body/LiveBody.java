@@ -18,6 +18,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerPlayer;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -65,7 +66,7 @@ final class LiveBody implements Body {
     static Vitals vitals(ServerPlayer p) {
         var food = p.getFoodData();
         return new Vitals(p.getHealth(), p.getMaxHealth(), food.getFoodLevel(), food.getSaturationLevel(),
-                effects(BodyPotion.activeEffects(p)));
+                effects(BodyPotion.activeEffects(p)), p.getAbsorptionAmount(), Math.max(0, p.getRemainingFireTicks()));
     }
 
     /** The wire's {@code {id, amplifier, duration}} rows (duration -1 for infinite) as effects. */
@@ -78,6 +79,13 @@ final class LiveBody implements Body {
         return out;
     }
 
+    /** An inventory row: a potion's id and effects come from {@link BodyPotion#describe}'s "potion" and "effects". */
+    @SuppressWarnings("unchecked")
+    static Inventory.Stack stack(int slot, String item, int count, Map<String, Object> row) {
+        var effects = row.get("effects") == null ? List.<Vitals.Effect>of() : effects((List<Map<String, Object>>) row.get("effects"));
+        return new Inventory.Stack(slot, item, count, (String) row.get("potion"), effects);
+    }
+
     @Override
     public Inventory inventory() {
         return inventory(runtime.player());
@@ -88,17 +96,21 @@ final class LiveBody implements Body {
         if (p == null) return Inventory.empty(0);
         var counts = new TreeMap<String, Integer>();
         var uses = new TreeMap<String, List<Integer>>();
+        var slots = new ArrayList<Inventory.Stack>();
         int free = 0;
         for (int i = 0; i < MAIN_SLOTS; i++) {
             var stack = p.getInventory().getItem(i);
             if (stack.isEmpty()) { free++; continue; }
             String item = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
             counts.merge(item, stack.getCount(), Integer::sum);
+            var row = new LinkedHashMap<String, Object>();
+            BodyPotion.describe(stack, row); // the same "potion" and "effects" the observation's inventory rows carry
+            slots.add(stack(i, item, stack.getCount(), row));
             if (stack.isDamageableItem()) {
                 uses.computeIfAbsent(item, k -> new ArrayList<>()).add(Math.max(1, stack.getMaxDamage() - stack.getDamageValue()));
             }
         }
-        return new Inventory(counts, free, uses);
+        return new Inventory(counts, free, uses, slots);
     }
 
     @Override

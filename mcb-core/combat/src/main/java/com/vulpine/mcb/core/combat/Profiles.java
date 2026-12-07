@@ -44,6 +44,22 @@ public final class Profiles {
     /** Hurt from range: walking calmly away from them only gets the bot shot in the back. */
     public static final Set<String> RANGED = names("skeleton stray bogged pillager illusioner witch blaze ghast breeze evoker");
 
+    /** Mobs that heal from harming and are hurt by healing. */
+    public static final Set<String> UNDEAD = names("zombie husk drowned zombie_villager skeleton stray wither_skeleton bogged "
+            + "phantom zombified_piglin zoglin wither skeleton_horse zombie_horse");
+    /** Immune to poison. */
+    public static final Set<String> ARTHROPODS = names("spider cave_spider");
+    /** Hit hard enough that one well inside a splash is worth a potion. */
+    public static final Set<String> BRUTES = names("vindicator ravager evoker piglin_brute wither_skeleton");
+    /** Mobs that close in to fight. */
+    public static final Set<String> MELEE = names("zombie husk drowned zombie_villager vindicator ravager piglin_brute "
+            + "wither_skeleton zombified_piglin spider cave_spider silverfish endermite hoglin zoglin vex slime magma_cube "
+            + "enderman piglin");
+    /** Mobs that hurt from range and keep their distance. */
+    public static final Set<String> ARCHERS = names("pillager skeleton stray bogged witch blaze ghast illusioner breeze");
+    /** Mobs a fire resistance potion is drunk against. */
+    public static final Set<String> FIRE_MOBS = names("blaze ghast magma_cube wither");
+
     private static final Map<String, Profile> PROFILES = profiles();
     private static final Map<String, Double> ANIMAL_HEALTH = pairs("""
             pig 10 cow 10 mooshroom 10 sheep 8 chicken 4 rabbit 3 goat 10 cod 3 salmon 3 tropical_fish 3 pufferfish 3

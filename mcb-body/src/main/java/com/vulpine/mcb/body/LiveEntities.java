@@ -37,10 +37,19 @@ final class LiveEntities {
             String bodyId = e instanceof ServerPlayer sp ? bodyIdOf.apply(sp) : null;
             out.add(new Entity(e.getUUID().toString(), BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).toString(),
                     e.getX(), e.getY(), e.getZ(), e.getBbWidth(), e.getBbHeight(), bodyId,
-                    e instanceof Player && bodyId == null, e.hasCustomName(), traits(e)));
+                    e instanceof Player && bodyId == null, e.hasCustomName(), traits(e), velocity(e)));
         }
         out.sort(Comparator.comparing(Entity::uuid));
         return out;
+    }
+
+    /** Blocks a second: the game's known movement is blocks a tick. */
+    private static Entity.Velocity velocity(LivingEntity e) {
+        return perSecond(e.getKnownMovement());
+    }
+
+    static Entity.Velocity perSecond(net.minecraft.world.phys.Vec3 perTick) {
+        return new Entity.Velocity(perTick.x * 20, perTick.y * 20, perTick.z * 20);
     }
 
     private static TreeSet<String> traits(LivingEntity e) {
