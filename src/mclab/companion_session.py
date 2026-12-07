@@ -19,33 +19,24 @@ the bridge have thread affinity). Docs: COMPANION_LLM_PLAN_2026-11-23.md, sectio
 
 from __future__ import annotations
 
-import functools
 import http.client
 import json
 import logging
 import math
 import os
 import time
-from dataclasses import replace
 from pathlib import Path
 
 from mclab import build_plan, companion_java, jobs_client, paths
 from mclab import companion_attack as commanded
-from mclab import companion_burrow as burrow
-from mclab import companion_combat as combat
-from mclab import companion_consumables as consumables
-from mclab import companion_defense as defense
 from mclab import companion_gear as gear
-from mclab.body_ops import BodyDied, Result
+from mclab.body_ops import BodyDied
 from mclab.companion_body import (
-    REGEN_FOOD,
     CompanionBody,
     await_sampled_stream,
     open_bridge,
     session_archive,
 )
-from mclab.companion_defense import DefensePolicy
-from mclab.companion_pursuit import Pursuit, own_speed
 
 log = logging.getLogger(__name__)
 
@@ -62,99 +53,8 @@ SAFE_HEALTH = 10.0  # a position is "good" only while the body is this healthy
 KEEP_EVENTS = 2000  # bridge.trim while idle
 BUILD_OFFSET = (3, 0, 2)  # default build origin from the feet (dashboard dx/dz)
 HALT_TIMEOUT_S = 5.0
-# defence (COMPANION_DEFENSE_PLAN_2026-11-23.md): one ``defend`` call is one step,
-# and the host's guard decides again after each
-FIGHT_TICKS = 200  # one fight step: the guard decides again at least this often
-PLAYER_LOOK_TICKS = 60  # ...a player foe's: it runs, so the attack job looks every 3 s
-# decide again at once
-FIGHT_ENDS = frozenset({"low_health", "avoid", "timeout", "unreachable"})
-OUT_OF_REACH_S = 30.0  # a mob no walk reached is fought only from range this long
-# A defence step's outcome (host event defense_step): the fight and escape ops' scalars.
-OUTCOME_FIELDS = (
-    "kills", "hits", "crits", "shots", "damage", "style", "ticks", "health", "end",
-    "jumps", "flees", "closest",
-    "distance", "nearest",
-    "lance", "charge_log",  # a spear charge's ticks per move and first hits (small)
-    "kill_types",  # kills by mob type: an evoker's vexes are not the evoker
-    "hurt_by", "killed_by",  # damage taken per source type; what landed the last
-    "raises", "block_ticks",  # the shield: times raised, ticks up
-)  # fmt: skip
-
-
-def _outcome(result: Result) -> dict:
-    """A body op's ok, reason and scalar result fields (never the inventory)."""
-    data = result.data or {}
-    return {
-        "ok": result.ok,
-        "reason": result.reason,
-        **{k: data[k] for k in OUTCOME_FIELDS if k in data},
-    }
-
-
-def _fight_step(weapon, target_type, result) -> dict:
-    """One fight op as a step (defense_step, an attack's job_step): which weapon met
-    which mob, and how it went."""
-    step = {"action": "fight", "weapon": weapon}
-    if target_type is not None:
-        step["target_type"] = target_type
-    if isinstance(result, Result):
-        step.update(_outcome(result))
-    return step
-
-
-STALL_CLOSED = 1.0  # a look that got this much nearer its target is still closing
-
-
-def _stalled(data: dict, distance: float) -> bool:
-    """Whether a fight that ran its ticks did nothing at all: no hit, no shot, and
-    never nearer the target than it began. The body steers locally and a bow needs
-    a line of sight, so only a walk through the navigator ends that."""
-    closest = data.get("closest")
-    return (
-        closest is not None
-        and not data.get("hits")
-        and not data.get("shots")
-        and closest > distance - STALL_CLOSED
-    )
-
-
-DEFEND_WAIT_TICKS = 10  # a step that could do nothing waits this long
-# a commanded attack (companion_attack.py): beyond this the bot walks to the target
-# first, and the fight op then starts with all of it in reach
-ATTACK_CHASE = 24.0
-ATTACK_WALK_RADIUS = 6  # a walk toward the target ends this close
-# ...and the walk after a fight that could not reach it ends in melee reach: from
-# inside ATTACK_WALK_RADIUS the wider walk is over before it starts
-RETRY_WALK_RADIUS = 2
-ATTACK_WAIT_TICKS = 20  # no walk got nearer: look again after this
-ARENA_WALK_S = 4.0  # a hunt's walk ends by then: the next look heals or fights back
-ARENA_WAIT_TICKS = 20  # between an arena's waves: look again after this
-# A bot under an order looks again this often (3 s) at most: an order is read between
-# fights, never mid-fight. Not shorter: every look ends the fight op, drops a drawn
-# bow and costs ticks.
-TEAM_LOOK_TICKS = 60
-REGROUP_RADIUS = 6.0  # regroup directive walks to rally point until this close
-PROTECT_FOLLOW = 10.0  # protect directive steps toward ally beyond this distance
-PROTECT_ENGAGE = 12.0  # protect directive engages foes within this distance of ally
-HOLD_LEASH = 12  # fight op leash around hold anchor
-HOLD_RETURN = 12.0  # hold directive walks back to anchor past this distance
-FLANK_MIN_DIST = 6.0  # flank directive takes one off-angle step when farther than this
-FLEE_DISTANCE = 12  # blocks: one flee step
-FLEE_RADIUS = 3.0
-FLEE_TURNS = (0, 45, -45, 90, -90)  # degrees off straight away, tried in order
-ESCAPE_SCAN = 24  # the escape steers around every hostile this close, new ones too
-ESCAPE_CLEAR = 16  # and ends once none is this close
-ESCAPE_TICKS = 200  # one step; the guard decides again after it
-REGROUP_NEAR = 3.0  # beside an ally
-BASE_NEAR = 2.0  # at the base place
-BASE_EXTENT = 16.0  # known containers this close to the base place are the base's
-STATION_REACH = 3.5  # how near a chest or station the body stands to use it
-BASE_PLACES = ("base", "home")  # a home recorded at the first spawn is no base
-HEAL_MARGIN = 4  # leave a burrow at the floor plus this much health
-USE_RETRY_S = 5.0  # a food or potion use the body refused is not tried again sooner
-BURROW_WAIT_TICKS = 20
-DUSK = 12000  # time_of_day from here to the end of the day: night, mobs about
-NO_THREAT = defense.Action("none", "no threat near")
+# the guard in the mod decides and carries out every defence; these are its settings
+DEFENSE_SETTINGS = ("floor_health", "threat_radius", "ally_radius", "base_radius")
 
 
 class JobCancelled(BaseException):
@@ -164,16 +64,6 @@ class JobCancelled(BaseException):
 
 class JobFailed(Exception):
     """A job ended without reaching its goal; the message is for a player or model."""
-
-
-class Defend(BaseException):
-    """Raised from ``Bridge.state()`` when a threat needs the bot now: the job unwinds
-    (like a stop), the host defends, then runs the job again. ``action`` is the
-    ``companion_defense.Action`` that was decided."""
-
-    def __init__(self, action):
-        super().__init__(action.reason)
-        self.action = action
 
 
 # --- files ----------------------------------------------------------------------------
@@ -334,13 +224,6 @@ def open_world_memory(bridge, folder: Path, awareness, memory_root=None):
     return SpatialMemory(archive, bridge.episode_id, policy=policy)
 
 
-@functools.cache
-def vanilla_knowledge():
-    from mclab.knowledge import load_vanilla_pack
-
-    return load_vanilla_pack()
-
-
 def template_path(name: str) -> Path:
     """``builds/<name>.build.json`` (or a test schematic), resolved as the dashboard
     resolves its build list."""
@@ -405,11 +288,18 @@ def _where(pos) -> str:
     return " ".join(str(int(math.floor(v))) for v in pos)
 
 
-def _night(body: dict) -> bool:
-    """Mobs about: from dusk to the end of the day. A body without a clock (an older
-    mcb-body) counts as day."""
-    time_of_day = body.get("time_of_day")
-    return time_of_day is not None and int(time_of_day) >= DUSK
+def _number(value) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _defense_settings(raw: dict | None) -> dict:
+    """The bot.json ``defense`` settings; a key the guard does not know fails here
+    (the mod checks the values)."""
+    raw = dict(raw or {})
+    unknown = sorted(set(raw) - set(DEFENSE_SETTINGS))
+    if unknown:
+        raise ValueError(f"unknown defense settings: {', '.join(unknown)}")
+    return raw
 
 
 def _counts(stacks) -> dict[str, int]:
@@ -435,10 +325,9 @@ class Session:
         make_body=CompanionBody,
         awareness=None,
         say_client=None,
-        knowledge=vanilla_knowledge,
         clock=time.monotonic,
         world_spawn=level_spawn,
-        defense: DefensePolicy | None = None,
+        defense: dict | None = None,
         defense_file: Path | None = None,
         memory_root: Path | None = None,
     ):
@@ -451,41 +340,29 @@ class Session:
         self._open_bridge, self._open_memory = open_bridge, open_memory
         self._make_body = make_body
         self._awareness, self._say_client = awareness, say_client
-        self._knowledge = knowledge
         self._world_spawn = world_spawn
         self.clock = clock
         self.poll_hook = None  # set by the host: runs first in every bridge poll
         self.bridge = self.memory = self.body = None
-        self._base_cell: tuple | None = None  # refresh_places: where the base is
         self.last_good: tuple[int, int, int] | None = None
         self._died_event = self._handled_death = None  # respawn: body_died seen
         self._saved_at = -math.inf
         self._saved: tuple[int, int, int] | None = None
         self._observed_at = -math.inf
         self._dressed_for: tuple | None = None  # the gear rows the last wear saw
-        self.hunting = False  # an arena hunt runs: the guard stands down
-        # defence: bot.json settings, then the ones changed in play (saved apart:
-        # _save rewrites the state file whole)
-        self._defense_base = defense or DefensePolicy()
+        # the guard's settings: bot.json, then the ones changed in play (saved apart:
+        # _save rewrites the state file whole). Sent to the mod at every spawn.
+        self._defense_base = _defense_settings(defense)
         self.defense_file = (
             Path(defense_file)
             if defense_file is not None
             else self.state_file.with_name("companion-defense.json")
         )
         self.defense_policy = self._load_defense()
-        self._threat: defense.Action | None = None
-        self._threat_tick = None
-        self._spent_chests: set = set()  # this defence: a chest that failed
-        self._burrow_failed = None  # this defence: feet where a burrow failed
-        self._out_of_reach: dict[str, float] = {}  # uuid -> clock() until
-        self._marks = consumables.Marks()  # potion effects thrown on mobs
-        self._use_failed: dict[tuple, float] = {}  # a refused use -> clock() until
-        # the host sets the running job's id: a job re-run after a defence keeps its
-        # tally
+        # the host sets the running job's id; a job's last sight of its player
+        # (job, player, position) is only used by that job
         self.current_job: str | None = None
-        # ...and where it saw the player it goes to: (job, player, position)
         self._last_seen: tuple[str | None, str | None, list] = (None, None, [])
-        self._tally: commanded.Tally | None = None
 
     # --- the team book (the body holds it; see docs/TEAM_COORDINATION.md) ----------
     def directive(self) -> commanded.Directive:
@@ -495,10 +372,6 @@ class Session:
     def give_directive(self, **order) -> dict:
         """Give this bot an order (``mode``, ``target``, ... ``ttl_s``); returns it."""
         return jobs_client.directive(self.bridge, **order)
-
-    def team_claims(self) -> dict[str, str]:
-        """What this bot's teammates are going for now: ``{teammate: target_uuid}``."""
-        return jobs_client.teams(self.bridge, bot=self.bot_name).get("claims") or {}
 
     # --- lifecycle ---------------------------------------------------------------
     def start(self) -> None:
@@ -579,7 +452,7 @@ class Session:
         body.observe()
         self._observed_at = self.clock()
         feet = tuple(body.position())
-        self.refresh_places()  # the body has filed its home by now
+        self._send_defense(**self.defense_policy)  # the guard in the mod: its settings
         self.last_good = feet
         self._save(feet, force=True)
 
@@ -789,193 +662,63 @@ class Session:
         place = jobs_client.place_set(
             self.bridge, name, None if pos is None else list(pos)
         )
-        self.refresh_places()
         return place
 
-    def refresh_places(self) -> None:
-        """Read where the base is from the body's places: the one the defence uses
-        every look, so it is read here (after a spawn, a respawn, a naming) and not
-        there."""
-        try:
-            places = {p["name"]: p for p in self.list_places()}
-        except jobs_client.JobError as error:
-            log.warning("could not read the places: %s", error)
-            return
-        self._base_cell = None
-        for name in BASE_PLACES:
-            place = places.get(name)
-            if place is not None and place["provenance"] != "spawn":
-                self._base_cell = tuple(place["position"])
-                return
-
-    # --- defence (the host's guard; COMPANION_DEFENSE_PLAN_2026-11-23.md) ----------
-    def _load_defense(self) -> DefensePolicy:
+    # --- defence (the guard in the mod decides and acts; here only its settings) ---
+    def _load_defense(self) -> dict:
+        """The bot.json settings, with the saved ones (the ``defense`` intent) on top.
+        What is saved but unknown or not a number is ignored."""
+        settings = dict(self._defense_base)
         saved = read_state(self.defense_file)
+        if not isinstance(saved, dict):
+            return settings
+        for key, value in saved.items():
+            if key in DEFENSE_SETTINGS and _number(value):
+                settings[key] = value
+            else:
+                log.warning(
+                    "ignoring saved defense setting %s=%r in %s",
+                    key,
+                    value,
+                    self.defense_file,
+                )
+        return settings
+
+    def _send_defense(self, **settings) -> dict:
         try:
-            return self._defense_base.changed(**saved) if saved else self._defense_base
-        except (TypeError, ValueError) as error:
-            log.warning(
-                "ignoring saved defense settings %s: %s", self.defense_file, error
-            )
-            return self._defense_base
+            return jobs_client.defense_set(self.bridge, **settings)
+        except jobs_client.JobError as error:
+            raise JobFailed(
+                f"the guard refused its settings: {error.detail or error.reason}"
+            ) from error
 
     def defense_settings(self, changes: dict) -> dict:
-        """The defence settings, after ``changes`` (validated ``defense`` intent
-        args) are applied and saved. Empty ``changes``: just the current ones."""
+        """The guard's settings, after ``changes`` (validated ``defense`` intent
+        args) are sent to the mod and, once it accepts them, saved. Empty
+        ``changes``: just the current ones, as the newest sample carries them."""
         if changes:
-            policy = self.defense_policy.changed(**changes)
+            guard = self._send_defense(**changes)
             saved = read_state(self.defense_file)
+            saved = saved if isinstance(saved, dict) else {}
             saved.update(changes)
             write_atomic(self.defense_file, saved)
-            self.defense_policy = policy
-            self._threat = None  # decide again with the new settings
-        policy = self.defense_policy
-        return {**policy.as_dict(), "floor_hearts": policy.floor_health / 2}
-
-    def threat(self) -> defense.Action:
-        """What to do about hostiles now, from the newest sample. Runs inside every
-        guarded ``bridge.state()`` poll, so it never polls itself; decided once per
-        server tick."""
-        if self.hunting:
-            return NO_THREAT  # an arena hunt already fights the nearest wave mob
-        samples = getattr(self.bridge, "samples", None) or ()
-        state = samples[-1] if samples else {}
-        tick = state.get("tick")
-        if self._threat is not None and tick is not None and tick == self._threat_tick:
-            return self._threat
-        action = self._decide(state)
-        self._threat, self._threat_tick = action, tick
-        if action.kind == "none":  # this defence is over: what failed may work next
-            self._spent_chests.clear()
-            self._burrow_failed = None
-        return action
-
-    def _decide(self, state: dict) -> defense.Action:
-        body = state.get("body") or {}
-        position = body.get("position")
-        if self.body is None or position is None:
-            return NO_THREAT
-        inventory = _counts(body.get("inventory"))
-        base = self._base()
-        entities = tuple(state.get("visible_entities") or ())
-        situation = defense.Situation(
-            health=float(body.get("health", 20.0)),
-            position=tuple(position),
-            entities=entities,
-            inventory=inventory,
-            loyal=combat.loyal(body.get("inventory")),
-            name=self.bot_name,
-            base=base,
-            base_weapons=self._base_weapons(base, entities),
-            night=_night(body),
-            can_heal=self._can_heal(body, inventory),
-            out_of_reach=self._still_out_of_reach(),
-        )
-        action = defense.decide(situation, self.defense_policy)
-        if action.kind == "burrow":
-            plan = self._burrow_plan(_cell(position), inventory)
-            if not isinstance(plan, burrow.Burrow):
-                situation = replace(situation, can_burrow=False)
-                action = defense.decide(situation, self.defense_policy)
-        return action
-
-    def _still_out_of_reach(self) -> frozenset[str]:
-        now = self.clock()
-        for uuid in [u for u, until in self._out_of_reach.items() if until <= now]:
-            del self._out_of_reach[uuid]
-        return frozenset(self._out_of_reach)
-
-    def _base(self) -> tuple | None:
-        """The place named base, else home unless it is only where the bot first
-        spawned (an open field is no shelter)."""
-        return self._base_cell
-
-    def _base_weapons(self, base, entities=()) -> tuple:
-        """(container, weapon) for every weapon known to be in a chest at the base.
-        What the bot's crew has seen (GET /crews: Java gathers and every container
-        op feed it) is the fresher record of a chest; the bot's own fills the rest.
-        It is read only with something in sight, when a fight may call for it."""
-        if base is None:
-            return ()
-        if not entities:
-            return ()
-        found = []
-        for pos, contents in self._crew_containers().items():
-            if pos in self._spent_chests or math.dist(pos, base) > BASE_EXTENT:
-                continue
-            found.extend(
-                (tuple(pos), item)
-                for item in defense.WEAPONS
-                if contents.get(item, 0) > 0
+        else:
+            guard = (self._latest().get("defense") or None) or self.bridge.state().get(
+                "defense"
             )
-        return tuple(found)
+        policy = dict((guard or {}).get("policy") or {})
+        if "floor_health" in policy:
+            policy["floor_hearts"] = policy["floor_health"] / 2
+        return policy
 
-    def _crew_containers(self) -> dict:
-        """cell -> item counts of the containers this bot's crew has seen; none when
-        the body serves no /crews."""
-        try:
-            crews = self.bridge.http("/crews").get("crews") or ()
-        except Exception as exc:  # an older body or a dropped read: the bot's own
-            log.debug("no crew containers: %s", exc)
-            return {}
-        body_id = getattr(self.bridge, "body_id", None)
-        for crew in crews:
-            if body_id in (crew.get("members") or {}):
-                return {
-                    tuple(int(v) for v in box["cell"].split(",")): {
-                        item: int(n) for item, n in (box.get("contents") or {}).items()
-                    }
-                    for box in crew.get("containers") or ()
-                }
-        return {}
+    def stop_defense(self) -> dict:
+        """End the guard's defence in progress; it decides again after."""
+        return jobs_client.defense_stop(self.bridge)
 
-    def _burrow_plan(self, feet, inventory):
-        if feet == self._burrow_failed:
-            return "a burrow here already failed"
-        return burrow.plan_burrow(self.memory.cells, feet, inventory, self.knowledge())
-
-    def _feet(self) -> tuple[int, int, int]:
-        """The feet cell from the newest sample (the body's own snapshot can be
-        seconds old when a job is cut short)."""
+    def _latest(self) -> dict:
+        """The newest sample the bridge holds, without a poll."""
         samples = getattr(self.bridge, "samples", None) or ()
-        if samples:
-            cell = _cell((samples[-1].get("body") or {}).get("position"))
-            if cell is not None:
-                return cell
-        return tuple(self.body.position())
-
-    def defend(self, action: defense.Action) -> dict:
-        """One step of ``action``; the host's guard decides again after it. Returns
-        the step's outcome: the action, and for a body op (fight, escape) its ok,
-        reason and scalar result fields (OUTCOME_FIELDS; never the inventory). Food
-        or a potion the moment calls for comes first (a heal before a fight, a
-        splash on a pack): that use is the step."""
-        self.knowledge()  # body.foods: eat_when_needed knows what is food
-        rows = getattr(self.body, "rows", None)
-        if rows is not None:
-            self._dress(rows())  # armor picked up mid-job goes on before the fight
-        state = self._latest()
-        foes = [consumables.Foe(t.uuid, t.type, t.position) for t in action.threats]
-        used = self._consume(state.get("body") or {}, foes, self._friends(state))
-        if used is not None and used["ok"]:
-            return used
-        step = {
-            "fight": self._fight,
-            "walk_away": self._walk_away,
-            "escape": self._escape,
-            "regroup": self._regroup,
-            "shelter": self._shelter,
-            "arm": self._arm,
-            "burrow": self._burrow,
-        }.get(action.kind)
-        result = step(action) if step is not None else None
-        if action.kind == "fight":  # which weapon met which mob (a raid's analysis)
-            types = (t.type for t in action.threats if t.uuid == action.target)
-            return _fight_step(action.item, next(types, None), result)
-        outcome = {"action": action.kind}
-        if isinstance(result, Result):
-            outcome.update(_outcome(result))
-        return outcome
+        return samples[-1] if samples else {}
 
     def trial(self, spec: dict) -> dict:
         """Set the scene for an operator's combat trial (the body's trial op). The
@@ -986,213 +729,6 @@ class Session:
         if not result.ok:
             raise ValueError(f"trial failed: {result.reason}")
         return {k: v for k, v in (result.data or {}).items() if k != "inventory"}
-
-    def _rest(self) -> None:
-        """Nothing to move for: eat if hungry or hurt, and let a few ticks pass."""
-        self._recover(self._latest().get("body") or {})
-        self.body.wait_ticks(DEFEND_WAIT_TICKS)
-
-    # --- food and potions (companion_consumables) ----------------------------------
-    def _latest(self) -> dict:
-        """The newest sample the bridge holds, without a poll (the guard runs inside
-        bridge.state())."""
-        samples = getattr(self.bridge, "samples", None) or ()
-        return samples[-1] if samples else {}
-
-    def _held(self, body: dict) -> tuple:
-        foods = getattr(self.body, "foods", None) or {}
-        return consumables.held(body.get("inventory"), foods)
-
-    def _friends(self, state: dict, foe: str | None = None, enemies=()) -> list:
-        """Where the players in sight stand (but ``foe`` and a team match's
-        ``enemies``, by uuid): no harmful splash breaks beside them."""
-        skip = {foe, *enemies}
-        return [
-            tuple(e["position"])
-            for e in state.get("visible_entities") or ()
-            if e.get("type") == PLAYER
-            and e.get("position")
-            and str(e.get("uuid")) not in skip
-            and e.get("name") != self.bot_name
-        ]
-
-    def _consume(self, body: dict, foes=(), friends=()) -> dict | None:
-        """Eat, drink or throw what the moment calls for (``consumables.decide``).
-        Returns the use as a step with the op's outcome, or None: nothing suits, or
-        the same use was refused a moment ago (USE_RETRY_S)."""
-        items = self._held(body)
-        if not items or body.get("position") is None:
-            return None
-        me = consumables.Body.from_observation(body)
-        now = self.clock()
-        use = consumables.decide(
-            me,
-            items,
-            consumables.ranged(foes, me.position),
-            self._marks.active(now),
-            friends,
-        )
-        return None if use is None else self._use(use, now)
-
-    def _use(self, use: consumables.Use, now: float) -> dict | None:
-        """Carry out ``use`` unless the same one was refused a moment ago
-        (USE_RETRY_S); the use as a step with the op's outcome, or None."""
-        key = (use.op, use.item, use.potion, use.at)
-        if self._use_failed.get(key, -math.inf) > now:
-            return None
-        result = self.body.consume(use)
-        if result.ok:
-            self._marks.record(use, self.clock())  # from its end: a drink takes 1.6 s
-            self._use_failed.pop(key, None)
-        else:
-            log.info("%s %s refused: %s", use.op, use.potion or use.item, result.reason)
-            self._use_failed[key] = now + USE_RETRY_S
-        return {**use.summary(), **_outcome(result)}
-
-    def _recover(self, body: dict, progress=None) -> None:
-        """No foe at hand: eat or heal as the moment calls for, else as hunger does."""
-        used = self._consume(body)
-        if used is None:
-            self.body.eat_when_needed()
-        elif progress is not None:
-            progress(step=used)
-
-    def _fight_floor(self, body: dict, floor: int) -> int:
-        """The fight breaks off at HEAL_AT while something held heals."""
-        me = consumables.Body.from_observation(body)
-        return consumables.fight_floor(me, self._held(body), floor)
-
-    def _fight(self, action: defense.Action) -> Result:
-        policy = self.defense_policy
-        floor = self._fight_floor(
-            self._latest().get("body") or {}, int(policy.floor_health)
-        )
-
-        def once(entity):
-            return self.body.fight(
-                entity=entity,
-                weapon=action.item,
-                radius=defense.fight_radius(action.threats, policy),
-                floor=floor,
-                max_ticks=FIGHT_TICKS,
-                anchor=action.anchor,
-                leash=int(action.leash) if action.leash is not None else None,
-                tactic=action.tactic.wire() if action.tactic is not None else None,
-            )
-
-        result = once(action.target)
-        if not result.ok and action.target is not None:
-            if result.reason in ("not_allowed", "not_found"):
-                result = once(None)  # the nearest the body will fight instead
-        if not result.ok and result.reason in FIGHT_ENDS:
-            if result.reason == "unreachable" and action.target is not None:
-                # the body found no walk to it (a ledge): from range only, a while
-                self._out_of_reach[action.target] = self.clock() + OUT_OF_REACH_S
-                self._threat = None  # decide again with it out of reach
-            return result
-        spent = int((result.data or {}).get("ticks", 0)) if result.ok else 0
-        if spent < DEFEND_WAIT_TICKS:  # nothing in reach yet: let the mob come
-            self.body.wait_ticks(DEFEND_WAIT_TICKS - spent)
-        return result
-
-    def _escape(self, action: defense.Action) -> Result:
-        """Sprint-jump away from every hostile around (the body steers each tick)."""
-        result = self.body.escape(
-            radius=ESCAPE_SCAN, clear=ESCAPE_CLEAR, max_ticks=ESCAPE_TICKS
-        )
-        if not result.ok and result.reason == "cornered":
-            self._walk_away(action)  # the route planner sees past the next cell
-        return result
-
-    def _walk_away(self, action: defense.Action) -> None:
-        """Walk FLEE_DISTANCE straight away from the threats, else off to a side."""
-        x, y, z = self._feet()
-        dx, dz = 1.0, 0.0
-        if action.threats:
-            n = len(action.threats)
-            cx = sum(t.position[0] for t in action.threats) / n
-            cz = sum(t.position[2] for t in action.threats) / n
-            if math.hypot(x + 0.5 - cx, z + 0.5 - cz) > 1e-6:
-                dx, dz = x + 0.5 - cx, z + 0.5 - cz
-        heading = math.atan2(dz, dx)
-        for turn in FLEE_TURNS:
-            angle = heading + math.radians(turn)
-            goal = (
-                x + round(FLEE_DISTANCE * math.cos(angle)),
-                y,
-                z + round(FLEE_DISTANCE * math.sin(angle)),
-            )
-            if self.body.walk_to(goal, FLEE_RADIUS):
-                return
-        self.body.wait_ticks(DEFEND_WAIT_TICKS)
-
-    def _regroup(self, action: defense.Action) -> None:
-        x, y, z = self._feet()
-        if math.dist((x + 0.5, y, z + 0.5), action.where) > REGROUP_NEAR:
-            if self.body.walk_to(_cell(action.where), REGROUP_NEAR):
-                return
-        self._rest()
-
-    def _shelter(self, action: defense.Action) -> None:
-        base = _cell(action.where)
-        if math.dist(self._feet(), base) > BASE_NEAR:
-            if self.body.walk_far(base, BASE_NEAR):
-                return
-        self._rest()
-
-    def _arm(self, action: defense.Action) -> None:
-        """Take the weapon from the base chest; what the chest holds is learned from
-        the result, so a stale record is not fetched from twice."""
-        chest, item = tuple(action.where), action.item
-        if not self.body.goto_stance(chest, STATION_REACH):
-            self._spent_chests.add(chest)
-            return
-        result = self.body.container(chest, "withdraw", [{"item": item, "count": 1}])
-        if not result.ok:
-            self._spent_chests.add(chest)
-
-    def _burrow(self, action: defense.Action) -> None:
-        """Dig in and seal, wait until healed (and armed or day), dig out. A stop or
-        a death still ends it: every wait is a bridge poll."""
-        feet = self._feet()
-        plan = self._burrow_plan(feet, self.body.inventory())
-        if not isinstance(plan, burrow.Burrow):
-            self._burrow_failed = feet
-            return
-        result = burrow.dig_in(self.body, plan)
-        if not result.ok:
-            log.info("burrow at %s failed: %s", feet, result.reason)
-            self._burrow_failed = feet
-            return
-        while True:
-            state = self.bridge.state()
-            if state.get("body_state", state.get("state")) in GONE_STATES:
-                raise BodyDied("died in the burrow")
-            if self._may_leave(state.get("body") or {}):
-                break
-            self._recover(state.get("body") or {})
-            self.body.wait_ticks(BURROW_WAIT_TICKS)
-        burrow.dig_out(self.body, plan)
-
-    def _may_leave(self, body: dict) -> bool:
-        """Healed (or unable to heal: hungry with no food), and armed or day."""
-        inventory = _counts(body.get("inventory"))
-        floor = self.defense_policy.floor_health
-        healed = float(body.get("health", 20.0)) >= min(20, floor + HEAL_MARGIN)
-        armed = defense.best_weapon(inventory) is not None
-        return (healed or not self._can_heal(body, inventory)) and (
-            armed or not _night(body)
-        )
-
-    def _can_heal(self, body: dict, inventory: dict) -> bool:
-        """Health comes back: the food bar is high enough to regenerate, or food, a
-        healing potion or a golden apple is held."""
-        foods = getattr(self.knowledge(), "foods", None) or {}
-        return (
-            int(body.get("food", 20)) >= REGEN_FOOD
-            or any(inventory.get(item, 0) > 0 for item in foods)
-            or consumables.can_heal(self._held(body))
-        )
 
     # --- jobs ------------------------------------------------------------------------
     def run(self, intent: str, args: dict, actor, progress) -> dict:
@@ -1206,11 +742,6 @@ class Session:
         if handler is None:
             raise JobFailed(f"{intent} is not a job")
         return handler(args, actor, progress)
-
-    def knowledge(self):
-        value = self._knowledge()
-        self.body.foods = dict(getattr(value, "foods", None) or {})  # eat_when_needed
-        return value
 
     # --- jobs in Java (companion_port_spec.md 2 and 3) -------------------------------
     def goto(self, args: dict, actor, progress) -> dict:
@@ -1313,371 +844,30 @@ class Session:
         return {"hint": list(feet_cell(position))} if asked else {}
 
     def attack(self, args: dict, actor, progress) -> dict:
-        """The owner's order: find the target, close in, fight it with the tactic
-        ``companion_combat`` picks (the named weapon decides it when one is named),
-        and look again after every fight. Ends on a kill, the health floor, losing
-        the target (logged out, another dimension, nothing of the type in sight) or a
-        target that cannot be hurt; a stop raises ``JobCancelled``. No failure counter
-        ends it early. Auto-defence never targets a player: only this job does, and
-        the fight op is told so (``allow_player``).
+        """The owner's order, run by the attack job in the mod: it finds the target,
+        closes in and fights it, and the guard stands down for an arena match. It ends
+        on a kill, the health floor, losing the target or a match's end; a stop
+        raises ``JobCancelled``. ``target``: ``{"mob": id}``, ``{"player": name}``,
+        ``{"arena": name | True}`` or ``{}`` (any hostile)."""
+        payload = {"target": args["target"]}
+        if args.get("weapon"):
+            payload["weapon"] = args["weapon"]
 
-        An ``arena`` target hunts every wave mob of that arena's match, wherever it
-        is (``arena_status``), and ends only with the match: won, lost or stopped. It
-        fights to the end (no floor: a match is lost only by dying, and an arena has
-        no shelter to fall back to) and stands the guard down while it runs, since
-        it already fights the nearest wave mob first."""
-        target, weapon = args["target"], args.get("weapon")
-        tally = self._tally = commanded.Tally.for_job(self._tally, self.current_job)
-        arena = self._arena_name(target["arena"]) if "arena" in target else None
-        label = (
-            arena
-            or target.get("player")
-            or (
-                target["mob"].removeprefix("minecraft:")
-                if "mob" in target
-                else "hostile"
-            )
-        )
-        self.hunting = arena is not None
-        self.knowledge()  # body.foods: what of the inventory is food
-        try:
-            return self._attack_loop(target, weapon, tally, arena, label, progress)
-        finally:
-            self.hunting = False
-            jobs_client.team_claim(self.bridge)
+        def telling(state):
+            told = {"stage": state.get("stage"), "detail": state.get("detail")}
+            if state.get("waves") is not None:
+                told["done"] = state.get("waves_cleared")
+                told["total"] = state.get("waves")
+            return told
 
-    def _arena_name(self, arena) -> str:
-        """The arena named, or for ``True`` the one whose bounds hold the bot."""
-        if arena is not True:
-            return arena
-        here = (self.bridge.state().get("body") or {}).get("position")
-        listing = self.body.arena_list()
-        name = commanded.arena_here(listing.data or {}, here) if here else None
-        if not listing.ok or name is None:
-            raise JobFailed("I am not in an arena")
-        return name
-
-    def _arena_status(self, arena: str) -> dict:
-        reply = self.body.arena_status(arena)
-        if not reply.ok:
-            raise JobFailed(f"arena {arena}: {reply.reason}")
-        return reply.data or {}
-
-    def _attack_foes(
-        self, state: dict, status: dict | None, target: dict, found
-    ) -> list:
-        """What a splash may be thrown at: every foe of an arena match (its wave mobs
-        and, team against team, the live enemies), else the hostiles in sight and
-        the player the owner named."""
-        if status is not None:
-            rows = commanded.foes(status.get("match") or {}, self.bot_name)
-        else:
-            rows = [
-                e
-                for e in state.get("visible_entities") or ()
-                if e.get("type") in defense.HOSTILE
-                or ("player" in target and str(e.get("uuid")) == found.uuid)
-            ]
-        foes = (consumables.read_foe(r) for r in rows)  # with velocity where known
-        return [f for f in foes if f is not None]
-
-    def _directive_move(
-        self,
-        directive: commanded.Directive,
-        match: dict | None,
-        here,
-        found,
-        arena: str | None,
-        flanked_uuid: str | None,
-    ) -> tuple[bool, str | None, tuple[int, int, int] | None, int | None]:
-        """Apply positioning for regroup / protect / hold / flank directives.
-
-        Returns ``(moved, new_flanked_uuid, fight_anchor, fight_leash)``.
-        """
-        mode = directive.mode
-        if mode == "regroup":
-            rally = commanded.ally_position(match, directive.ally) or (
-                tuple(float(v) for v in directive.position)
-                if directive.position is not None
-                else None
-            )
-            if rally is not None and math.dist(here, rally) > REGROUP_RADIUS:
-                self._approach(feet_cell(rally), arena, far=False)
-                return True, flanked_uuid, None, None
-            return False, flanked_uuid, None, None
-        if mode == "protect":
-            ally_pos = commanded.ally_position(match, directive.ally)
-            if (
-                ally_pos is not None
-                and math.dist(here, ally_pos) > PROTECT_FOLLOW
-                and math.dist(found.position, ally_pos) > PROTECT_ENGAGE
-            ):
-                self._approach(feet_cell(ally_pos), arena, far=False)
-                return True, flanked_uuid, None, None
-            return False, flanked_uuid, None, None
-        if mode == "hold":
-            anchor = directive.position
-            if anchor is None:
-                ally_pos = commanded.ally_position(match, directive.ally)
-                anchor = (
-                    feet_cell(ally_pos) if ally_pos is not None else feet_cell(here)
-                )
-            if math.dist(here, anchor) > HOLD_RETURN:
-                self._approach(anchor, arena, far=False)
-                return True, flanked_uuid, anchor, HOLD_LEASH
-            return False, flanked_uuid, anchor, HOLD_LEASH
-        if mode == "flank" and found.uuid != flanked_uuid:
-            if math.dist(here, found.position) > FLANK_MIN_DIST:
-                allies = commanded.teammate_positions(match, self.bot_name)
-                goal = commanded.flank_goal(found.position, tuple(here), allies)
-                if goal is not None:
-                    self._approach(goal, arena, far=False)
-                    return True, found.uuid, None, None
-        return False, flanked_uuid, None, None
-
-    def _attack_loop(self, target, weapon, tally, arena, label, progress) -> dict:
-        chosen = None
-        picked_at = None  # the game tick the foe in ``chosen`` was picked
-        flanked_uuid = None  # one flank step per target in flank mode
-        pursuit = Pursuit()  # the gap to a player foe across the looks
-        log.info("%s attacks in %s", self.bot_name, arena or "the open")
-        while True:
-            state = self.bridge.state()
-            body = state.get("body") or {}
-            here = body.get("position")
-            if here is None:
-                raise BodyDied("observation has no position: the body is dead")
-            tick = state.get("tick")
-            tick = tick if isinstance(tick, int) else None
-            directive = self.directive()
-            team_claims = self.team_claims() if directive.mode == "split" else None
-            status = None
-            match = None
-            if arena is not None:
-                status = self._arena_status(arena)
-                match = status.get("match") if isinstance(status, dict) else None
-                held = None if tick is None or picked_at is None else tick - picked_at
-                stuck = pursuit.blocked(tick) if tick is not None else frozenset()
-                found = commanded.hunt(
-                    status,
-                    state,
-                    chosen,
-                    self.bot_name,
-                    held=held,
-                    stuck=stuck,
-                    directive=directive,
-                    team_claims=team_claims,
-                )
-                if found == commanded.NO_MATCH:
-                    raise JobFailed(f"arena {arena} runs no match")
-                if found == commanded.WAITING:
-                    progress(stage="waiting", detail=f"{arena}: the next wave")
-                    self._recover(body, progress)
-                    self.body.wait_ticks(ARENA_WAIT_TICKS)
-                    continue
-                if isinstance(found, str):
-                    match = match or {}
-                    return {
-                        **self._attack_over(tally, found, arena),
-                        "waves_cleared": int(match.get("wave_index") or 0),
-                        "waves": match.get("waves"),
-                    }
-            else:
-                roster = self._roster() if "player" in target else None
-                found = commanded.find(target, state, roster, self.bot_name, chosen)
-                if isinstance(found, str):
-                    return self._attack_over(tally, found, label)
-                label = found.label
-            if "player" not in target:
-                if found.uuid != chosen:
-                    picked_at = tick
-                chosen = found.uuid  # this one, not whichever is nearest next look
-            jobs_client.team_claim(
-                self.bridge, found.uuid, found.label, arena
-            )  # the teammates' next look sees what this bot is going for
-            foes = self._attack_foes(state, status, target, found)
-            enemies = [f.uuid for f in foes if f.type == PLAYER]
-            used = self._consume(body, foes, self._friends(state, found.uuid, enemies))
-            if used is not None:
-                progress(step=used)
-                if used["ok"]:
-                    continue  # look again: the heal, the splash, the buff took
-            base = 0 if arena is not None else int(self.defense_policy.floor_health)
-            if float(body.get("health", 20.0)) <= base:
-                return self._attack_over(tally, commanded.LOW_HEALTH, label)
-            moved, flanked_uuid, fight_anchor, fight_leash = self._directive_move(
-                directive, match, here, found, arena, flanked_uuid
-            )
-            if moved:
-                continue
-            floor = self._fight_floor(body, base)  # breaks off to heal while it can
-            rows = body.get("inventory")
-            counts, loyal = _counts(rows), combat.loyal(rows)
-            effective_weapon = weapon
-            if (
-                effective_weapon is None
-                and directive.weapon
-                and directive.weapon in combat.WEAPONS
-                and combat.forced_tactic(directive.weapon, found.type, counts, loyal)
-                is not None
-            ):
-                effective_weapon = directive.weapon
-            kiting = directive.mode == "kite" and not effective_weapon
-            if found.type == PLAYER and tick is not None and not kiting:
-                kiting = self._kiting(
-                    pursuit,
-                    found,
-                    tick,
-                    body,
-                    counts,
-                    loyal,
-                    named=bool(effective_weapon),
-                )
-            plan = self._attack_tactic(
-                found.type, effective_weapon, counts, label, loyal, kiting=kiting
-            )
-            distance = math.dist(here, found.position)
-            progress(
-                stage="attacking",
-                detail=f"{found.label if arena else label}, {distance:.0f} blocks away"
-                + ("" if found.seen else " (out of sight)"),
-            )
-            # In an arena the status places every wave mob this look, and the fight op
-            # tracks it by uuid: the body's short entity sensor (8 blocks, in view) is
-            # no reason to walk at a pillager shooting from 15.
-            if distance > ATTACK_CHASE or (arena is None and not found.seen):
-                if not self._approach(feet_cell(found.position), arena, far=True):
-                    self.body.wait_ticks(ATTACK_WAIT_TICKS)
-                continue
-            max_ticks = PLAYER_LOOK_TICKS if found.type == PLAYER else FIGHT_TICKS
-            if directive.mode != "auto":
-                max_ticks = min(max_ticks, TEAM_LOOK_TICKS)
-            fight_kwargs = {
-                "entity": found.uuid,
-                "weapon": plan.weapon,
-                "radius": defense.FIGHT_RADIUS_MAX
-                if arena is not None
-                else min(
-                    defense.FIGHT_RADIUS_MAX,
-                    max(
-                        int(self.defense_policy.threat_radius),
-                        math.ceil(distance) + 2,
-                    ),
-                ),
-                "floor": floor,
-                "max_ticks": max_ticks,
-                "tactic": plan.wire(),
-                "allow_player": "player" in target or found.type == PLAYER,
-            }
-            if fight_anchor is not None:
-                fight_kwargs["anchor"] = fight_anchor
-            if fight_leash is not None:
-                fight_kwargs["leash"] = fight_leash
-            result = self.body.fight(**fight_kwargs)
-            data = result.data or {}
-            tally.add(data)
-            progress(step=_fight_step(plan.weapon, found.type, result))
-            if result.ok:
-                if data.get("killed") and arena is None:
-                    return self._attack_over(tally, commanded.KILLED, label)
-                if data.get("killed"):
-                    chosen = None  # the next wave mob: the nearest one
-                    continue
-                spent = int(data.get("ticks", 0))
-            else:
-                reason = result.reason or ""
-                if reason.startswith("cancelled"):
-                    raise JobCancelled  # /mcb stop cancelled the fight op itself
-                if reason == commanded.LOW_HEALTH and floor > base:
-                    continue  # broke off at the heal floor: the next look heals
-                if reason == commanded.LOW_HEALTH:
-                    return self._attack_over(tally, commanded.LOW_HEALTH, label)
-                if reason == commanded.INVULNERABLE:
-                    return self._attack_over(tally, commanded.INVULNERABLE, label)
-                if reason in ("not_allowed", "bad_request"):
-                    raise JobFailed(f"I may not attack {label}")
-                # a timeout is a fight that ran its ticks: the target has moved on a
-                # while, so no pause before the next look
-                spent = int(data.get("ticks", 0)) if reason == "timeout" else 0
-                # A walk that gets nearer, then try again. The body says "unreachable"
-                # only after more ticks than a short look runs, and a bow with no
-                # line of sight never says it, so a look that neither closed, hit
-                # nor shot is the same case (series 20261129T002049Z run 6: three
-                # bots 11.6 blocks apart for 150 s).
-                if reason == "unreachable" or (
-                    reason == "timeout" and _stalled(data, distance)
-                ):
-                    self._approach(
-                        feet_cell(found.position),
-                        arena,
-                        far=False,
-                        radius=RETRY_WALK_RADIUS,
-                    )
-            if spent < DEFEND_WAIT_TICKS:  # nothing came of it: let the target move
-                self.body.wait_ticks(DEFEND_WAIT_TICKS - spent)
-
-    def _approach(
-        self, goal, arena, *, far: bool, radius: int = ATTACK_WALK_RADIUS
-    ) -> bool:
-        """Walk toward the target. In an arena one walk of at most ARENA_WALK_S: the
-        whole match is in reach, and the look after it can heal or fight back (live
-        run 20261124T040230Z: a 29 s walk toward an unreachable vindicator ended in
-        death with five heals held). Outside, a far target is walked to in legs."""
-        if arena is not None:
-            with self.body.walk_wall(ARENA_WALK_S):
-                return self.body.walk_to(goal, radius)
-        if far:
-            return self.body.walk_far(goal, radius)
-        return self.body.walk_to(goal, radius)
-
-    def _attack_over(self, tally, outcome: str, label: str) -> dict:
-        self._tally = None
-        return tally.result(outcome, label)
-
-    def _roster(self) -> list | None:
-        """The body's online players, or None when it cannot say."""
-        try:
-            players = self.bridge.http("/players").get("players")
-        except Exception as error:  # noqa: BLE001 - an older mod, or the bridge down
-            log.warning("no player roster: %s", error)
-            return None
-        return players if isinstance(players, list) else None
-
-    def _kiting(self, pursuit, found, tick, body, counts, loyal, *, named) -> bool:
-        """Look at the player ``found``: whether it keeps out of melee (the gap held
-        across the looks, ``companion_pursuit``). With nothing to reach it from range
-        (and no weapon named: that is the owner's word) it is left alone for a
-        while, so the other enemy is fought instead."""
-        pursuit.observe(found.uuid, tick, body["position"], found.position)
-        if not pursuit.cannot_close(own_speed(body.get("effects"))):
-            pursuit.clear_block(found.uuid)
-            return False
-        if not named and combat.ranged_tactic(found.type, counts, loyal=loyal) is None:
-            pursuit.block(found.uuid, tick)
-            return False
-        return True
-
-    @staticmethod
-    def _attack_tactic(
-        kind, weapon, inventory, label, loyal=False, kiting=False
-    ) -> combat.Tactic:
-        """How to fight ``kind``: the named weapon when there is one (it must be
-        held), else what the held weapons suit, else the best melee weapon held, else
-        the fists (it is the owner's order: combat.ordered_tactic). A target the
-        profiles never engage is refused. ``loyal``: a carried trident has Loyalty,
-        so it may be thrown. ``kiting``: the target keeps out of melee, so what
-        reaches it from range comes first."""
-        if combat.never_engaged(kind):
-            raise JobFailed(f"I won't fight a {label}: it is too dangerous")
-        if weapon:
-            plan = combat.forced_tactic(weapon, kind, inventory, loyal)
-            if plan is None:
-                name = weapon.removeprefix("minecraft:")
-                if inventory.get(weapon, 0) > 0:
-                    raise JobFailed(f"I have a {name} but no arrows for it")
-                raise JobFailed(f"I am not holding a {name}")
-            return plan
-        return combat.ordered_tactic(kind, inventory, loyal=loyal, kiting=kiting)
+        state, why = self._java_job("attack", payload, progress, telling)
+        if why is not None:
+            raise JobFailed(state.get("detail") or why)
+        return {
+            key: value
+            for key, value in state.items()
+            if key not in ("stage", "detail", "reason")
+        }
 
     def gather(self, args: dict, actor, progress) -> dict:
         item, count = args["item"], args["count"]

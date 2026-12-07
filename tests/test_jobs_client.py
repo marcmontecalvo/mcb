@@ -447,6 +447,38 @@ def test_directive_refusal_raises(server):
     assert raised.value.reason == "bad_request" and raised.value.detail == "mode"
 
 
+def test_defense_set_sends_the_settings_and_returns_the_snapshot(server):
+    snapshot = {"policy": {"floor_health": 8.0}, "enabled": True}
+    server.replies["defense_set"] = lambda p: [
+        ("defense_set_done", {"defense": snapshot})
+    ]
+    assert (
+        jobs_client.defense_set(server.bridge, floor_health=8, enabled=True) == snapshot
+    )
+    (post,) = op_posts(server, "defense_set")
+    assert post["floor_health"] == 8 and post["enabled"] is True
+
+
+def test_defense_set_refusal_raises(server):
+    server.replies["defense_set"] = lambda p: [
+        ("defense_set_failed", {"reason": "bad_request", "detail": "floor_health"})
+    ]
+    with pytest.raises(JobError) as raised:
+        jobs_client.defense_set(server.bridge, floor_health=-1)
+    assert (
+        raised.value.reason == "bad_request" and raised.value.detail == "floor_health"
+    )
+
+
+def test_defense_stop_returns_the_snapshot(server):
+    snapshot = {"defending": False, "enabled": True}
+    server.replies["defense_stop"] = lambda p: [
+        ("defense_stop_done", {"defense": snapshot})
+    ]
+    assert jobs_client.defense_stop(server.bridge) == snapshot
+    assert len(op_posts(server, "defense_stop")) == 1
+
+
 def test_team_claim_sets_or_releases(server):
     server.replies["team_claim"] = lambda p: [("team_claim_done", {})]
     jobs_client.team_claim(server.bridge, "u-1", "zombie", "pit")

@@ -299,6 +299,19 @@ def directive(bridge: Bridge, *, timeout: float = OP_TIMEOUT_S, **order) -> dict
     return _call(bridge, "directive", timeout, **fields)[0]["directive"]
 
 
+def defense_set(bridge: Bridge, *, timeout: float = OP_TIMEOUT_S, **settings) -> dict:
+    """Change the guard's settings (``floor_health``, ``threat_radius``,
+    ``ally_radius``, ``base_radius``: numbers; ``enabled``: bool); only the ones given
+    change. Returns the guard's snapshot. A refusal raises ``JobError``."""
+    return _call(bridge, "defense_set", timeout, **settings)[0]["defense"]
+
+
+def defense_stop(bridge: Bridge, *, timeout: float = OP_TIMEOUT_S) -> dict:
+    """End what the guard is doing now (a fight, a retreat, a rest); returns its
+    snapshot."""
+    return _call(bridge, "defense_stop", timeout)[0]["defense"]
+
+
 def team_claim(
     bridge: Bridge,
     target_uuid: str | None = None,

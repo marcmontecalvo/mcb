@@ -42,7 +42,7 @@ from mclab.companion_intents import (
     validate,
 )
 from mclab.companion_protocol import EVENT_TYPES, TERMINAL_STATES, HostError
-from mclab.companion_session import Defend, JobCancelled, JobFailed
+from mclab.companion_session import JobCancelled, JobFailed
 from mclab.companion_status import STALL_SECONDS
 
 log = logging.getLogger(__name__)
@@ -56,7 +56,7 @@ PROGRESS_EVENT_S = 1.0  # job_progress events at most this often (a stage change
 STOP_WAIT_S = 2.0  # stop waits this long for the running job to unwind
 RETRY_S = (1.0, 30.0)  # session (re)start backoff, doubling
 QUIET_STAGES = {"waiting", "lost sight"}  # standing still is the job (follow)
-DEFENSE_REST_S = 10.0  # after a stop ends a fight the guard rests this long
+GUARD_EVENTS = ("defense", "defense_step", "defense_end")  # the mod's guard events
 BOT_NAME = re.compile(r"[A-Za-z0-9_]{3,16}")
 DEFAULT_BOT = {"name": "MCBot"}
 
@@ -105,12 +105,10 @@ class Host:
         self._stopping = threading.Event()
         self._ready = threading.Event()
         self._in_hook = False
-        # the guard: Defend may be raised only inside a job's or the idle poll's own
-        # bridge polls (never in a halt or cleanup), and not while defending
-        self._guarded = False
-        self._defending: str | None = None  # the reason, while a defence runs
-        self._defense_cancel = False  # a stop with no job ends the defence
-        self._rest_until = -math.inf  # monotonic: the guard rests after a stop
+        # the guard runs in the mod; its events are relayed from the bridge
+        self._defending: str | None = None  # the reason, while the guard defends
+        self._relay_bridge = None  # the bridge whose guard events are relayed
+        self._relay_seq = -1  # the newest guard event's sequence relayed
         # the last order the body confirmed, and the clock() it lapses at (None: never)
         self._tactic: tuple[dict, float | None] = (
             {"mode": "auto", "active": True},
@@ -312,11 +310,7 @@ class Host:
                 "job": copy.deepcopy(job),
                 "queue": [self._brief(self._jobs[i]) for i in self._queue],
                 "last_failure": self._last_failure,
-                "defense": {
-                    "active": self._defending,
-                    # seconds the guard still rests after a stop ended a fight
-                    "resting": round(max(0.0, self._rest_until - time.monotonic()), 1),
-                },
+                "defense": {"active": self._defending},
                 "tactic": self.tactic(),
             }
             value["explanation"] = self._explain(value, job)
@@ -420,15 +414,17 @@ class Host:
     def _stop(self) -> dict:
         with self._cond:
             running, cancelled = self._cancel_all_locked("stopped")
-            if self._defending is not None:
-                # "stop" in a fight means stand still: the guard rests a while.
-                # A stop of a job alone leaves the guard awake.
-                self._rest_until = time.monotonic() + DEFENSE_REST_S
-                if running is None:
-                    self._defense_cancel = True
+            defending = self._defending is not None
         self._wake.set()
         if running is not None:
             self.wait_job(running, STOP_WAIT_S)
+        if defending:
+            # "stop" in a fight means stand still: the mod's guard rests a while.
+            # A stop of a job alone sends nothing.
+            try:
+                self._on_worker(lambda s: s.stop_defense())
+            except Exception as error:  # noqa: BLE001 - the job's stop stands
+                log.warning("could not stop the guard: %s", error)
         return {"stopped": running, "cancelled": cancelled}
 
     def _cancel_all_locked(self, reason: str):
@@ -648,82 +644,51 @@ class Host:
                 )
                 if cancel:
                     self._cancel_raised = True  # cleanup polls after it must work
-                end_defense = self._defense_cancel and self._defending is not None
-                if end_defense:
-                    self._defense_cancel = False
             if cancel:
                 raise JobCancelled(self._cancel_id)
-            if end_defense:
-                raise JobCancelled("defense")
             self._service_mailbox()
             session = self._session
-            if session is not None and self._guarded:
-                self._guard(session)
+            if session is not None:
+                self._relay_guard(session)
             if session is not None and time.monotonic() - self._snap_at >= self.idle_s:
                 self._publish(session.snapshot())
         finally:
             self._in_hook = False
 
-    def _guard(self, session) -> None:
-        """Raise ``Defend`` when a threat needs the bot (inside a guarded poll)."""
-        if self._defending is not None or time.monotonic() < self._rest_until:
+    def _relay_guard(self, session) -> None:
+        """Re-emit the mod's guard events (``defense``, ``defense_step``,
+        ``defense_end``) as host events, tagged with the running job. The cursor is
+        the events' own ``sequence``: the bridge trims old events, so an index would
+        slip. A new bridge starts the cursor over."""
+        bridge = getattr(session, "bridge", None)
+        if bridge is None:
             return
-        action = session.threat()
-        if action.kind != "none":
-            self._guarded = False  # the job's cleanup polls must not raise it again
-            raise Defend(action)
+        if bridge is not self._relay_bridge:
+            self._relay_bridge, self._relay_seq = bridge, -1
+        fresh = [
+            event
+            for event in list(bridge.events)
+            if event.get("type") in GUARD_EVENTS
+            and event.get("sequence", -1) > self._relay_seq
+        ]
+        for event in sorted(fresh, key=lambda e: e["sequence"]):
+            self._relay_seq = event["sequence"]
+            self._relay_one(event["type"], dict(event.get("data") or {}))
 
-    def _guarded_call(self, fn, *args):
-        self._guarded = True
-        try:
-            return fn(*args)
-        finally:
-            self._guarded = False
-
-    def _defend(self, session, action, job_id: str | None = None) -> None:
-        """Carry out ``action`` and whatever the guard decides next, until nothing
-        threatens. A stop (JobCancelled) and a death (BodyDied) end it early and
-        reach the caller."""
-        try:
-            session.halt()  # the job's walk or dig stops first
-        except Exception as error:  # noqa: BLE001 - the defence goes on
-            log.warning("halt before defending failed: %s", error)
-        last = None
-        steps, end = 0, "error"
-        try:
-            while action.kind != "none":
-                with self._cond:
-                    self._defending = action.reason
-                    if action.kind != last:
-                        self._emit_locked(
-                            "defense",
-                            {"action": action.kind, "reason": action.reason,
-                             "job": job_id},
-                        )  # fmt: skip
-                if action.kind != last:
-                    last = action.kind
-                    self._announce(action.reason)
-                    if job_id is not None:
-                        self._progress(job_id, stage="defending", detail=action.reason)
-                outcome = session.defend(action)
-                steps += 1
-                self._emit("defense_step", {**(outcome or {"action": action.kind}),
-                                            "job": job_id})  # fmt: skip
-                action = session.threat()
-            end = "clear"
-        except JobCancelled:
-            end = "stopped"
-            raise
-        except BodyDied:
-            end = "died"
-            raise
-        finally:
-            with self._cond:
-                self._emit_locked(
-                    "defense_end", {"end": end, "steps": steps, "job": job_id}
-                )
+    def _relay_one(self, kind: str, data: dict) -> None:
+        with self._cond:
+            job_id = self._current
+            self._emit_locked(kind, {**data, "job": job_id})
+            if kind == "defense":
+                self._defending = data.get("reason") or "a threat"
+            elif kind == "defense_end":
                 self._defending = None
-                self._defense_cancel = False
+        if kind == "defense":
+            reason = data.get("reason")
+            if reason:
+                self._announce(reason)
+                if job_id is not None:
+                    self._progress(job_id, stage="defending", detail=reason)
 
     def _announce(self, reason: str) -> None:
         try:
@@ -776,6 +741,8 @@ class Host:
             return False
         with self._cond:
             self._session = session
+            self._defending = None  # a new body starts with no fight
+            self._relay_bridge, self._relay_seq = None, -1
         self._session_event("ready")
         self._publish(session.snapshot())
         return True
@@ -822,21 +789,14 @@ class Host:
             actor = Actor.from_dict(job["actor"])
         self._record_progress(copy.deepcopy(job))
         state, result, error, health = "succeeded", None, None, "ok"
-        session.current_job = job_id  # a re-run after a defence keeps the job's stats
+        session.current_job = job_id
         try:
-            while True:
-                try:
-                    result = self._guarded_call(
-                        session.run,
-                        intent,
-                        args,
-                        actor,
-                        lambda **kw: self._progress(job_id, **kw),
-                    )
-                    break
-                except Defend as threat:
-                    # then the job runs again: jobs re-plan from the world as it is
-                    self._defend(session, threat.action, job_id)
+            result = session.run(
+                intent,
+                args,
+                actor,
+                lambda **kw: self._progress(job_id, **kw),
+            )
         except JobCancelled:
             state, error = "cancelled", "stopped"
         except BodyDied:
@@ -882,12 +842,9 @@ class Host:
     def _idle_tick(self) -> None:
         session = self._session
         try:
-            try:
-                self._publish(self._guarded_call(session.idle))
-            except Defend as threat:
-                self._defend(session, threat.action)
+            self._publish(session.idle())
         except JobCancelled:
-            return  # a stop ended the defence
+            return  # a stop that landed in the idle poll
         except BodyDied as error:
             self._recover(session, str(error))
         except Exception as error:  # noqa: BLE001 - classified below
@@ -1002,14 +959,19 @@ def session_factory(
     ``slot`` is the bot's place in a fleet. The first one (``default``, or none) keeps
     the files a single bot always had; every other bot gets its own results folder,
     saved state, defence settings and world memory, so two bots never share a file."""
-    from mclab.companion_defense import DefensePolicy
-    from mclab.companion_session import Session, instance_runtime, level_spawn
+    from mclab.companion_session import (
+        Session,
+        _defense_settings,
+        instance_runtime,
+        level_spawn,
+    )
     from mclab.paths import ROOT
 
     results = results or ROOT / "results/companion-host"
     runtime = runtime or instance_runtime()
     world_spawn = world_spawn or level_spawn
-    defense = DefensePolicy.from_config(bot.get("defense"))  # a typo fails here
+    defense = bot.get("defense")
+    _defense_settings(defense)  # a typo fails here, not at the first spawn
     if slot in (None, "default"):
         files, memory_root = runtime, None
     else:

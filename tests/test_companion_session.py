@@ -8,8 +8,6 @@ import pytest
 
 from mclab import companion_session as cs
 from mclab.body_ops import BodyDied, Result
-from mclab.companion_combat import Tactic
-from mclab.companion_defense import Action, DefensePolicy, Threat
 from mclab.companion_intents import Actor
 
 # --- fakes ---------------------------------------------------------------------------
@@ -49,6 +47,14 @@ class FakeBridge:
         # snapshots its job is read as, the last repeating
         self.body_id = "body-1"
         self.ops, self.refuse, self.jobs = [], {}, []
+        # the guard in the mod: its settings, as defense_set and defense_stop serve them
+        self.refuse_detail = {}
+        self.guard = {
+            "defending": False,
+            "resting_ticks": 0,
+            "policy": {"floor_health": 6, "threat_radius": 12},
+            "enabled": True,
+        }
         # the body's /crews: what each crew's bodies have seen; or an error
         self.crews = None
         self.crew_reads = 0
@@ -72,10 +78,19 @@ class FakeBridge:
         reply = {"request_sequence": payload["sequence"]}
         if op in self.refuse:
             kind, reply["reason"] = f"{op}_failed", self.refuse[op]
+            reply["detail"] = self.refuse_detail.get(op, "")
         else:
             kind = f"{op}_done"
             if op in ("places", "place_set", "place_remove"):
                 reply.update(self.book.serve(op, payload))
+            if op == "defense_set":
+                for key, value in payload.items():
+                    if key == "enabled":
+                        self.guard["enabled"] = value
+                    elif key in cs.DEFENSE_SETTINGS:
+                        self.guard["policy"][key] = value
+            if op in ("defense_set", "defense_stop"):
+                reply["defense"] = json.loads(json.dumps(self.guard))
         self.events.append({"type": kind, "data": reply})
 
     def wait(self, predicate, timeout=None):
@@ -242,7 +257,6 @@ def make(tmp_path, monkeypatch):
         bridge=None,
         *,
         state=None,
-        knowledge=None,
         clock=None,
         spawn=(0, 80, 0),
         body=FakeBody,
@@ -263,14 +277,11 @@ def make(tmp_path, monkeypatch):
             make_body=body,
             awareness=FakeAwareness(),
             say_client=say,
-            knowledge=knowledge
-            or (lambda: SimpleNamespace(foods={"minecraft:bread": 5})),
             clock=clock or (lambda: 0.0),
             world_spawn=lambda: spawn,
             **extra,
         )
         places = bridge.book
-        places.changed = lambda: session.bridge is not None and session.refresh_places()
         return session, bridge, places, say, memory
 
     return build
@@ -369,14 +380,6 @@ def test_world_spawn_is_none_when_unknown(tmp_path):
     assert cs.world_spawn(_level(tmp_path, {"spawn": (nbt.COMPOUND, nether)})) is None
     (tmp_path / "world" / "level.dat").write_bytes(b"not nbt")
     assert cs.world_spawn(tmp_path / "world") is None
-
-
-def test_the_session_reads_its_places_after_the_spawn(make):
-    session, bridge, places, *_ = make()
-    places.add("home", (5, 5, 5), kind="home", provenance="named")
-    session.start()
-    assert [op["op"] for op in bridge.ops] == ["places"]
-    assert session._base() == (5, 5, 5)
 
 
 def test_a_failed_start_closes_what_it_opened(make, monkeypatch):
@@ -613,23 +616,6 @@ def test_places_list_and_remember(make):
     assert names == ["home", "mine"]
 
 
-def test_a_named_base_is_found_without_another_read_per_look(make):
-    session, bridge, places, *_ = _started(make)
-    assert session._base() is None
-    session.remember_place("base", (20, 64, 0))
-    reads = len(bridge.ops)
-    assert session._base() == (20, 64, 0) and session._base() == (20, 64, 0)
-    assert len(bridge.ops) == reads
-
-
-def test_a_home_only_where_it_first_spawned_is_no_base(make):
-    session, bridge, places, *_ = _started(make)
-    places.add("home", (0, 64, 0), kind="home", provenance="spawn")
-    assert session._base() is None
-    places.add("home", (3, 64, 0), kind="home", provenance="named")
-    assert session._base() == (3, 64, 0)
-
-
 # --- death ---------------------------------------------------------------------------
 
 
@@ -643,7 +629,8 @@ def test_respawn_remembers_death_from_the_body_died_event(make):
     bridge.sent.clear()
     info = session.respawn()
     assert info["death"] == [9, 64, 9]
-    assert [op["op"] for op in bridge.ops] == ["places"] * 2  # the Java body files it
+    # the guard's settings again; the Java body files the death place itself
+    assert [op["op"] for op in bridge.ops] == ["defense_set"] * 2
     assert session.body is not old
     op, fields = bridge.sent[0]
     # vanilla: a dead player comes back at the world spawn, not beside what killed
@@ -759,340 +746,20 @@ def test_say_client_posts_with_the_token(monkeypatch):
 
 ZOMBIE = "minecraft:zombie"
 SWORD = "minecraft:iron_sword"
-NIGHT, DAY = 18000, 1000
 
 
-def _mob(uuid="z1", pos=(4.5, 64.0, 0.5), kind=ZOMBIE):
-    return {"type": kind, "uuid": uuid, "position": list(pos)}
-
-
-def _sword():
-    return [{"slot": 0, "item": SWORD, "count": 1}]
-
-
-def _day_row(*entities, health=20.0, inv=(), tick=10, time=NIGHT, food=18):
-    row = _row(health=health, entities=entities, tick=tick, inv=inv)
-    row["body"].update(time_of_day=time, food=food)
-    return row
-
-
-def _seen_now(bridge, *entities, **kw):
-    """The sample the guard reads: the newest one the bridge holds."""
-    bridge.samples.append(_day_row(*entities, **kw))
-
-
-class Plan:
-    """A stand-in burrow plan (``companion_burrow.Burrow`` is patched to this)."""
-
-
-class DefenseBody(FakeBody):
+class TrialBody(FakeBody):
     def __init__(self, *a, **k):
         super().__init__(*a, **k)
-        self.fights, self.containers, self.escapes, self.trials = [], [], [], []
-        self.stance_ok = True
-        self.ate = 0
-        self.uses = []  # consume replies in turn, then ok
-
-    def consume(self, use):
-        self.log.append(("consume", use))
-        return self.uses.pop(0) if self.uses else Result(True, None, {})
-
-    def fight(self, **fields):
-        self.log.append(("fight", fields))
-        return self.fights.pop(0) if self.fights else Result(True, None, {"ticks": 200})
-
-    def escape(self, **fields):
-        self.log.append(("escape", fields))
-        return self.escapes.pop(0) if self.escapes else Result(True, None, {})
+        self.trials = []
 
     def trial(self, **fields):
         self.log.append(("trial", fields))
         return self.trials.pop(0)
 
-    def goto_stance(self, pos, reach, avoid=()):
-        self.log.append(("stance", tuple(pos), reach))
-        return self.stance_ok
-
-    def container(self, pos, action, items=None):
-        self.log.append(("container", tuple(pos), action, items))
-        return self.containers.pop(0)
-
-    def eat_when_needed(self):
-        self.ate += 1
-        return False
-
-
-@pytest.fixture
-def guard(make):
-    def build(**kw):
-        session, bridge, places, _, _ = make(body=DefenseBody, **kw)
-        session.start()
-        session.body.log.clear()
-        bridge.samples.clear()  # the start's place read is not a look at the world
-        return session, bridge, places
-
-    return build
-
 
 def _logged(body, kind):
     return [e for e in body.log if e[0] == kind]
-
-
-def test_no_hostile_means_no_threat(guard):
-    session, bridge, _ = guard()
-    _seen_now(bridge, _player("Marc", (3, 64, 0)))
-    assert session.threat().kind == "none"
-
-
-def test_no_threat_while_the_body_is_not_in_the_world(guard):
-    session, bridge, _ = guard()
-    row = _day_row(_mob())
-    row["body"]["position"] = None
-    bridge.samples.append(row)
-    assert session.threat().kind == "none"
-
-
-def test_threat_reads_the_newest_sample_and_never_polls(guard):
-    # the guard runs inside bridge.state(): a poll from threat() would recurse
-    session, bridge, _ = guard()
-    _seen_now(bridge, _mob(), inv=_sword())
-    count = len(bridge.samples)
-    action = session.threat()
-    assert (action.kind, action.target, action.item) == ("fight", "z1", SWORD)
-    assert len(bridge.samples) == count
-
-
-def test_a_loyal_trident_in_the_inventory_is_thrown_at_a_skeleton(guard):
-    session, bridge, _ = guard()
-    trident = {"slot": 1, "item": "minecraft:trident", "count": 1,
-               "enchantments": {"minecraft:loyalty": 3}}  # fmt: skip
-    skeleton = _mob("s1", kind="minecraft:skeleton")
-    _seen_now(bridge, skeleton, inv=[*_sword(), trident])
-    action = session.threat()
-    assert (action.kind, action.tactic.style) == ("fight", "throw")
-
-
-def test_threat_is_decided_once_per_tick(guard, monkeypatch):
-    session, bridge, _ = guard()
-    calls = []
-    real = cs.defense.decide
-    monkeypatch.setattr(
-        cs.defense, "decide", lambda s, p: calls.append(1) or real(s, p)
-    )
-    _seen_now(bridge, _mob(), inv=_sword(), tick=10)
-    session.threat()
-    session.threat()
-    _seen_now(bridge, _mob(), inv=_sword(), tick=11)
-    session.threat()
-    assert len(calls) == 2
-
-
-def test_the_spawn_home_is_no_base_but_a_named_home_or_base_is(guard, monkeypatch):
-    session, bridge, places = guard()
-    monkeypatch.setattr(cs.burrow, "plan_burrow", lambda *a: "open floor: a cave")
-    _seen_now(bridge, _mob(), health=4, tick=10)
-    assert session.threat().kind == "escape"  # home is only where it first spawned
-    places.add("home", (-20, 64, 0), kind="home", provenance="named")
-    _seen_now(bridge, _mob(), health=4, tick=11)
-    assert session.threat().where == (-20, 64, 0)
-    places.add("base", (20, 64, 0))
-    _seen_now(bridge, _mob(), health=4, tick=12)
-    action = session.threat()
-    assert (action.kind, action.where) == ("shelter", (20, 64, 0))
-
-
-def test_low_health_burrows_where_the_ground_allows(guard, monkeypatch):
-    session, bridge, _ = guard()
-    seen = []
-    monkeypatch.setattr(
-        cs.burrow,
-        "plan_burrow",
-        lambda cells, feet, inv, k: seen.append(feet) or Plan(),
-    )
-    monkeypatch.setattr(cs.burrow, "Burrow", Plan)
-    _seen_now(bridge, _mob(), health=4, tick=10)
-    assert session.threat().kind == "burrow"
-    assert seen == [(0, 64, 0)]
-
-
-def test_threat_knows_the_day_and_whether_the_bot_can_heal(guard, monkeypatch):
-    session, bridge, _ = guard()
-    monkeypatch.setattr(cs.burrow, "plan_burrow", lambda *a: Plan())
-    monkeypatch.setattr(cs.burrow, "Burrow", Plan)
-    _seen_now(bridge, _mob(pos=(9.5, 64.0, 0.5)), tick=10, time=DAY)
-    assert session.threat().kind == "walk_away"  # by day: walk away, no hole
-    _seen_now(bridge, _mob(), tick=11, time=DAY, health=4, food=10)
-    assert (
-        session.threat().kind == "escape"
-    )  # hungry with no food: a hole heals nothing
-    bread = [{"slot": 1, "item": "minecraft:bread", "count": 2}]
-    _seen_now(bridge, _mob(), tick=12, time=DAY, health=4, food=10, inv=bread)
-    assert session.threat().kind == "burrow"
-    row = _day_row(_mob(), tick=13, health=4, food=10)
-    del row["body"]["time_of_day"]  # an older body: no clock, taken as day
-    bridge.samples.append(row)
-    assert session.threat().kind == "escape"
-
-
-def _crews(*crews):
-    """A /crews payload: per crew, its members and the containers it has seen."""
-
-    def box(cell, contents):
-        text = ",".join(map(str, cell))
-        return {"cell": text, "contents": contents, "seen_by": "b", "seen_tick": 5}
-
-    return {
-        "schema_version": 1,
-        "crews": [
-            {
-                "crew": name,
-                "dimension": "minecraft:overworld",
-                "members": dict.fromkeys(members, {}),
-                "containers": [box(cell, contents) for cell, contents in boxes],
-                "reservations": [],
-            }
-            for name, members, boxes in crews
-        ],
-    }
-
-
-def test_a_weapon_the_crew_has_seen_at_the_base_is_fetched(guard):
-    """A Java gather or container op saw the chest: the defence knows of it."""
-    session, bridge, places = guard()
-    places.add("base", (20, 64, 0))
-    bridge.crews = _crews(
-        (
-            "crew-a",
-            ["body-1"],
-            [
-                ((21, 64, 1), {SWORD: 1}),
-                # a better sword, near the bot but not at the base: not the base's
-                ((-40, 64, 0), {"minecraft:diamond_sword": 1}),
-            ],
-        ),
-        # another crew's chest, though at the base, is not this bot's knowledge
-        ("crew-b", ["body-9"], [((20, 64, 2), {"minecraft:diamond_sword": 1})]),
-    )
-    _seen_now(bridge, _mob(), tick=10)
-    action = session.threat()
-    assert (action.kind, action.where, action.item) == ("arm", (21, 64, 1), SWORD)
-
-
-def test_no_crew_knowledge_means_no_chest_to_fetch_from(guard):
-    session, bridge, places = guard()
-    places.add("base", (20, 64, 0))
-    bridge.crews = RuntimeError("an older body: no /crews")
-    _seen_now(bridge, _mob(), tick=10)
-    assert session.threat().kind == "shelter"
-
-
-def test_crews_are_not_read_with_nothing_in_sight(guard):
-    session, bridge, places = guard()
-    places.add("base", (20, 64, 0))
-    bridge.crews = _crews()
-    _seen_now(bridge, tick=10)
-    assert session.threat().kind == "none"
-    assert bridge.crew_reads == 0
-
-
-def test_defend_fights_with_the_policys_floor_and_radius(guard):
-    session, _, _ = guard(defense=DefensePolicy(floor_health=8, threat_radius=10))
-    session.defend(
-        Action("fight", "fighting", target="z1", item=SWORD, anchor=(3.5, 64, 0.5),
-               leash=6.0)
-    )  # fmt: skip
-    ((_, fields),) = _logged(session.body, "fight")
-    assert {k: v for k, v in fields.items() if v is not None} == {
-        "entity": "z1",
-        "weapon": SWORD,
-        "radius": 10,
-        "floor": 8,
-        "max_ticks": cs.FIGHT_TICKS,
-        "anchor": (3.5, 64, 0.5),
-        "leash": 6,
-    }
-    assert not _logged(session.body, "wait")
-
-
-def test_defend_widens_the_fight_to_an_archer_past_the_radius(guard):
-    session, _, _ = guard(defense=DefensePolicy(threat_radius=10))
-    archer = Threat("s1", "minecraft:skeleton", (14.5, 64.0, 0.5), 14.4)
-    session.defend(
-        Action("fight", "fighting", target="s1", item=SWORD, threats=(archer,))
-    )
-    ((_, fields),) = _logged(session.body, "fight")
-    assert fields["radius"] == 15
-
-
-def test_defend_passes_the_tactic_to_the_body(guard):
-    session, _, _ = guard()
-    plan = Tactic("snipe", "minecraft:bow", keep=(8.0, 15.0), melee=SWORD)
-    session.defend(
-        Action("fight", "fighting", target="s1", item=plan.weapon, tactic=plan)
-    )
-    ((_, fields),) = _logged(session.body, "fight")
-    assert fields["tactic"] == plan.wire() and fields["weapon"] == "minecraft:bow"
-
-
-def test_a_fight_that_ends_at_once_waits_but_low_health_does_not(guard):
-    session, _, _ = guard()
-    body = session.body
-    body.fights = [
-        Result(True, None, {"ticks": 2}),
-        Result(False, "busy", {}),
-        Result(False, "low_health", {}),
-        Result(False, "avoid", {}),
-    ]
-    for _ in range(4):
-        session.defend(Action("fight", "fighting", target="z1", item=SWORD))
-    assert _logged(body, "wait") == [
-        ("wait", cs.DEFEND_WAIT_TICKS - 2),
-        ("wait", cs.DEFEND_WAIT_TICKS),
-    ]
-
-
-def test_a_mob_the_fight_could_not_reach_is_left_alone_for_a_while(guard):
-    session, bridge, _ = guard()
-    now = [100.0]
-    session.clock = lambda: now[0]
-    session.body.fights = [Result(False, "unreachable", {})]
-    session.defend(Action("fight", "fighting", target="z1", item=SWORD))
-    assert not _logged(session.body, "wait")  # decide again at once
-    _seen_now(bridge, _mob(), inv=_sword(), tick=11)
-    action = session.threat()
-    assert action.kind != "fight" and "out of reach" in action.reason
-    now[0] += cs.OUT_OF_REACH_S + 1  # it may have come down since
-    _seen_now(bridge, _mob(), inv=_sword(), tick=12)
-    assert session.threat().kind == "fight"
-
-
-def test_defend_reports_the_fight_outcome_without_the_inventory(guard):
-    session, _, _ = guard()
-    session.body.fights = [
-        Result(True, None, {"kills": 1, "hits": 3, "crits": 2, "shots": 0,
-                            "damage": 20.0, "style": "melee", "ticks": 80,
-                            "health": 18.0, "end": "clear", "flees": 1,
-                            "closest": 3.9, "inventory": [{"slot": 0}]})
-    ]  # fmt: skip
-    outcome = session.defend(Action("fight", "fighting", target="z1", item=SWORD))
-    assert outcome == {
-        "action": "fight", "weapon": SWORD, "ok": True, "reason": None, "kills": 1,
-        "hits": 3,
-        "crits": 2, "shots": 0, "damage": 20.0, "style": "melee", "ticks": 80,
-        "health": 18.0, "end": "clear", "flees": 1, "closest": 3.9,
-    }  # fmt: skip
-
-
-def test_defend_reports_a_spear_charges_evidence(guard):
-    session, _, _ = guard()
-    hit = {"tick": 31, "eye": 3.9, "dealt": 8.0, "speed": 5.6, "after": "charge"}
-    session.body.fights = [
-        Result(True, None, {"kills": 1, "style": "lance", "lance": {"charge": 9},
-                            "charge_log": [hit], "flee_log": [{"tick": 1}]})
-    ]  # fmt: skip
-    outcome = session.defend(Action("fight", "fighting", target="z1", item=SWORD))
-    assert (outcome["lance"], outcome["charge_log"]) == ({"charge": 9}, [hit])
-    assert "flee_log" not in outcome  # the step event stays small
 
 
 CHEST = {"slot": 4, "item": "minecraft:iron_chestplate", "count": 1}
@@ -1126,68 +793,10 @@ def test_idle_with_nothing_to_put_on_never_asks(make):
     assert ("wear",) not in session.body.log
 
 
-def test_defend_dresses_before_the_fight(guard):
-    session, _, _ = guard()
-    session.body.rows = lambda: [CHEST]
-    session.defend(Action("fight", "fighting", target="z1", item=SWORD))
-    kinds = [entry[0] for entry in session.body.log]
-    assert kinds.index("wear") < kinds.index("fight")
-
-
-def test_defend_reports_what_a_fight_step_fought_with_what_and_killed(guard):
-    # a raid trial reads which weapon met which mob, and an evoker's vexes are
-    # counted as vexes, not as the evoker
-    session, _, _ = guard()
-    session.body.fights = [
-        Result(True, None, {"kills": 2, "style": "melee",
-                            "kill_types": {"minecraft:vex": 2}})
-    ]  # fmt: skip
-    evoker = Threat("e1", "minecraft:evoker", (5.5, 64.0, 0.5), 5.0)
-    action = Action("fight", "fighting", target="e1", item=SWORD, threats=(evoker,))
-
-    outcome = session.defend(action)
-
-    assert outcome["kill_types"] == {"minecraft:vex": 2}
-    assert (outcome["target_type"], outcome["weapon"]) == ("minecraft:evoker", SWORD)
-    # a target the scan did not list (engaged by uuid alone) has no type to report
-    session.body.fights = [Result(True, None, {"kills": 0})]
-    bare = session.defend(Action("fight", "fighting", target="z9", item=SWORD))
-    assert "target_type" not in bare and bare["weapon"] == SWORD
-
-
-def test_defend_reports_the_damage_a_fight_took_and_what_killed_the_body(guard):
-    session, _, _ = guard()
-    hurt = {"minecraft:ravager": 24.0}
-    session.body.fights = [
-        Result(False, "died", {"hurt_by": hurt, "killed_by": "minecraft:ravager",
-                               "raises": 4, "block_ticks": 52})
-    ]  # fmt: skip
-    outcome = session.defend(Action("fight", "fighting", target="r1", item=SWORD))
-    assert outcome["reason"] == "died"
-    assert (outcome["raises"], outcome["block_ticks"]) == (4, 52)  # the shield's use
-    assert (outcome["hurt_by"], outcome["killed_by"]) == (hurt, "minecraft:ravager")
-
-
-def test_defend_reports_an_escape_and_a_step_with_no_body_op(guard):
-    session, _, _ = guard()
-    data = {"end": "clear", "jumps": 9, "distance": 21.5, "nearest": 17.0, "ticks": 90}
-    session.body.escapes = [Result(True, None, data), Result(False, "cornered", {})]
-    assert session.defend(Action("escape", "getting away")) == {
-        "action": "escape",
-        "ok": True,
-        "reason": None,
-        **data,
-    }
-    cornered = session.defend(Action("escape", "getting away"))
-    assert (cornered["ok"], cornered["reason"]) == (False, "cornered")
-    session.body.walk_ok = True
-    assert session.defend(Action("walk_away", "walking away")) == {
-        "action": "walk_away"
-    }
-
-
-def test_trial_sets_the_scene_through_the_body(guard):
-    session, _, _ = guard()
+def test_trial_sets_the_scene_through_the_body(make):
+    session, *_ = make(body=TrialBody)
+    session.start()
+    session.body.log.clear()
     body = session.body
     summoned = [{"type": ZOMBIE, "uuid": "u1"}]
     body.trials = [
@@ -1204,216 +813,104 @@ def test_trial_sets_the_scene_through_the_body(guard):
         session.trial(spec)
 
 
-def test_a_target_the_body_refuses_is_fought_as_the_nearest_instead(guard):
-    session, _, _ = guard()
-    body = session.body
-    body.fights = [Result(False, "not_allowed", {}), Result(True, None, {"ticks": 50})]
-    session.defend(Action("fight", "fighting", target="z1", item=SWORD))
-    fights = [fields for _, fields in _logged(body, "fight")]
-    assert fights[0]["entity"] == "z1" and fights[1]["entity"] is None
+def _defense_ops(bridge):
+    return [op for op in bridge.ops if op["op"] == "defense_set"]
 
 
-def test_walk_away_walks_from_the_threats_and_tries_other_headings(guard):
-    session, _, _ = guard()
-    body = session.body  # feet (0, 64, 0)
-    threat = Threat("z1", ZOMBIE, (5.5, 64.0, 0.5), 5.0)
-    session.defend(Action("walk_away", "walking away", threats=(threat,)))
-    ((_, goal, radius),) = _logged(body, "walk_to")
-    assert goal == (-cs.FLEE_DISTANCE, 64, 0) and radius == cs.FLEE_RADIUS
-    body.log.clear()
-    body.walk_ok = False
-    session.defend(Action("walk_away", "walking away", threats=(threat,)))
-    goals = [g for _, g, _ in _logged(body, "walk_to")]
-    assert len(goals) == len(cs.FLEE_TURNS) == len(set(goals))
-    assert _logged(body, "wait") == [("wait", cs.DEFEND_WAIT_TICKS)]
-    assert not _logged(body, "escape")
+def test_spawn_and_respawn_each_send_the_guards_settings(make):
+    session, bridge, *_ = make(defense={"floor_health": 8})
+    session.start()
+    (first,) = _defense_ops(bridge)
+    assert first["floor_health"] == 8
+    session.respawn()
+    assert len(_defense_ops(bridge)) == 2
 
 
-def test_escape_runs_the_bodys_sprinting_escape(guard):
-    session, _, _ = guard(defense=DefensePolicy(threat_radius=10))
-    threat = Threat("z1", ZOMBIE, (5.5, 64.0, 0.5), 5.0)
-    session.defend(Action("escape", "running", threats=(threat,)))
-    ((_, fields),) = _logged(session.body, "escape")
-    assert fields == {
-        "radius": cs.ESCAPE_SCAN,
-        "clear": cs.ESCAPE_CLEAR,
-        "max_ticks": cs.ESCAPE_TICKS,
-    }
-    assert not _logged(session.body, "walk_to")
-
-
-def test_a_cornered_escape_falls_back_to_a_planned_walk(guard):
-    # the per-tick escape only looks one cell ahead; the route planner sees further
-    session, _, _ = guard()
-    body = session.body
-    body.escapes = [Result(False, "cornered", {})]
-    threat = Threat("z1", ZOMBIE, (5.5, 64.0, 0.5), 5.0)
-    session.defend(Action("escape", "running", threats=(threat,)))
-    assert [g for _, g, _ in _logged(body, "walk_to")][0] == (
-        -cs.FLEE_DISTANCE,
-        64,
-        0,
-    )
-
-
-def test_regroup_walks_to_the_ally_then_stays_beside_them(guard):
-    session, _, _ = guard()
-    body = session.body
-    ally = Action("regroup", "staying with Marc", where=(10.5, 64.0, 0.5))
-    session.defend(ally)
-    assert _logged(body, "walk_to") == [("walk_to", (10, 64, 0), cs.REGROUP_NEAR)]
-    body.log.clear()
-    body.pos = (9, 64, 0)
-    session.defend(ally)
-    assert body.log == [("wait", cs.DEFEND_WAIT_TICKS)] and body.ate == 1
-
-
-def test_shelter_walks_home_then_waits_there(guard):
-    session, _, _ = guard()
-    body = session.body
-    home = Action("shelter", "going home", where=(30, 64, 0))
-    session.defend(home)
-    assert body.log == [("walk_far", (30, 64, 0), cs.BASE_NEAR)]
-    body.log.clear()
-    session.defend(home)  # the walk put it there
-    assert body.log == [("wait", cs.DEFEND_WAIT_TICKS)] and body.ate == 1
-
-
-def test_arm_takes_the_weapon_from_the_chest(guard):
-    session, _, _ = guard()
-    body = session.body
-    chest = (21, 64, 1)
-    left = [{"slot": 0, "item": "minecraft:bread", "count": 2}]
-    body.containers = [Result(True, None, {"contents": left})]
-    session.defend(Action("arm", "fetching", item=SWORD, where=chest))
-    assert _logged(body, "stance") == [("stance", chest, cs.STATION_REACH)]
-    assert _logged(body, "container") == [
-        ("container", chest, "withdraw", [{"item": SWORD, "count": 1}])
-    ]
-    assert chest not in session._spent_chests
-
-
-def test_a_chest_that_failed_is_left_until_the_threat_is_gone(guard):
-    session, bridge, places = guard()
-    body = session.body
-    places.add("base", (20, 64, 0))
-    chest = (21, 64, 1)
-    bridge.crews = _crews(("crew-a", ["body-1"], [(chest, {SWORD: 1})]))
-    body.containers = [Result(False, "cannot_open", {})]
-    _seen_now(bridge, _mob(), tick=10)
-    session.defend(session.threat())
-    _seen_now(bridge, _mob(), tick=11)
-    assert session.threat().kind == "shelter"
-    _seen_now(bridge, tick=12)  # gone: the next defence may try that chest again
-    assert session.threat().kind == "none"
-    _seen_now(bridge, _mob(), tick=13)
-    assert session.threat().kind == "arm"
-    body.containers = [Result(False, "not_a_container", {})]
-    session.defend(session.threat())
-    assert chest in session._spent_chests
-
-
-def test_arm_that_cannot_reach_the_chest_leaves_it(guard):
-    session, bridge, places = guard()
-    body = session.body
-    body.stance_ok = False
-    places.add("base", (20, 64, 0))
-    bridge.crews = _crews(("crew-a", ["body-1"], [((21, 64, 1), {SWORD: 1})]))
-    _seen_now(bridge, _mob(), tick=10)
-    session.defend(session.threat())
-    assert not _logged(body, "container")
-    _seen_now(bridge, _mob(), tick=11)
-    assert session.threat().kind == "shelter"
-
-
-@pytest.fixture
-def hole(monkeypatch):
-    steps = []
-    monkeypatch.setattr(cs.burrow, "plan_burrow", lambda cells, feet, inv, k: Plan())
-    monkeypatch.setattr(cs.burrow, "Burrow", Plan)
-    monkeypatch.setattr(
-        cs.burrow, "dig_in", lambda body, plan: steps.append("in") or Result(True)
-    )
-    monkeypatch.setattr(
-        cs.burrow, "dig_out", lambda body, plan: steps.append("out") or Result(True)
-    )
-    return steps
-
-
-def test_burrow_waits_sealed_until_healed_and_day(guard, hole):
-    session, bridge, _ = guard()
-    bridge.rows = [
-        _day_row(health=4),
-        _day_row(health=14),  # healed, but unarmed at night: stay
-        _day_row(health=14, time=DAY),
-    ]
-    session.defend(Action("burrow", "hiding"))
-    assert hole == ["in", "out"]
-    assert len(_logged(session.body, "wait")) == 2 and session.body.ate == 2
-
-
-def test_an_armed_bot_leaves_the_hole_once_healed_even_at_night(guard, hole):
-    session, bridge, _ = guard()
-    bridge.rows = [_day_row(health=14, inv=_sword())]
-    session.defend(Action("burrow", "hiding"))
-    assert hole == ["in", "out"] and not _logged(session.body, "wait")
-
-
-def test_a_bot_that_cannot_heal_leaves_at_day_anyway(guard, hole):
-    session, bridge, _ = guard()
-    bridge.rows = [_day_row(health=4, food=10, time=DAY)]  # hungry, no food held
-    session.defend(Action("burrow", "hiding"))
-    assert hole == ["in", "out"]
-
-
-def test_a_body_that_dies_in_the_hole_raises(guard, hole):
-    session, bridge, _ = guard()
-    bridge.rows = [_row(state="dead")]
-    with pytest.raises(BodyDied):
-        session.defend(Action("burrow", "hiding"))
-
-
-def test_a_burrow_that_failed_is_not_planned_at_that_spot_again(guard, monkeypatch):
-    session, bridge, _ = guard()
-    monkeypatch.setattr(cs.burrow, "plan_burrow", lambda cells, feet, inv, k: Plan())
-    monkeypatch.setattr(cs.burrow, "Burrow", Plan)
-    monkeypatch.setattr(
-        cs.burrow, "dig_in", lambda body, plan: Result(False, "did_not_drop")
-    )
-    session.defend(Action("burrow", "hiding"))
-    _seen_now(bridge, _mob(), health=4, tick=20)
-    assert session.threat().kind == "escape"
-    _seen_now(bridge, _mob(), health=4, tick=21)  # somewhere else may still do
-    bridge.samples[-1]["body"]["position"] = [5.5, 64.0, 5.5]
-    assert session.threat().kind == "burrow"
-
-
-def test_defense_settings_change_persist_and_reload(make, tmp_path):
+def test_the_saved_settings_go_over_botjson_and_bad_ones_are_ignored(
+    make, tmp_path, caplog
+):
     saved = tmp_path / "defense.json"
-    session, *_ = make(defense=DefensePolicy(threat_radius=16), defense_file=saved)
-    assert session.defense_settings({}) == {
-        "floor_health": 6,
-        "floor_hearts": 3.0,
-        "threat_radius": 16,
-        "ally_radius": 32,
-        "base_radius": 64,
-    }
-    assert session.defense_settings({"floor_health": 10})["floor_hearts"] == 5.0
-    assert session.defense_policy.floor_health == 10
-    again, *_ = make(defense=DefensePolicy(threat_radius=16), defense_file=saved)
-    assert again.defense_policy == DefensePolicy(floor_health=10, threat_radius=16)
+    saved.write_text(
+        json.dumps({"floor_health": 10, "hearts": 3, "ally_radius": "wide"})
+    )
+    session, bridge, *_ = make(
+        defense={"floor_health": 8, "threat_radius": 16}, defense_file=saved
+    )
+    assert session.defense_policy == {"floor_health": 10, "threat_radius": 16}
+    assert caplog.text.count("ignoring saved defense setting") == 2
+    session.start()
+    (sent,) = _defense_ops(bridge)
+    assert (sent["floor_health"], sent["threat_radius"]) == (10, 16)
+    assert "hearts" not in sent
 
 
-def test_defense_settings_default_file_and_bad_saved_settings(make):
+def test_a_garbage_settings_file_leaves_botjsons(make):
+    session, *_ = make(defense={"threat_radius": 16})
+    session.defense_file.parent.mkdir(parents=True, exist_ok=True)
+    for bad in ("{not json", "[1, 2]"):
+        session.defense_file.write_text(bad)
+        again, *_ = make(defense={"threat_radius": 16})
+        assert again.defense_policy == {"threat_radius": 16}
+
+
+def test_the_default_settings_file_sits_beside_the_state_file(make):
     session, *_ = make()
     assert session.defense_file == session.state_file.with_name(
         "companion-defense.json"
     )
-    for bad in ("{not json", '{"hearts": 3}', '{"floor_health": 99}'):
-        session.defense_file.parent.mkdir(parents=True, exist_ok=True)
-        session.defense_file.write_text(bad)
-        again, *_ = make()
-        assert again.defense_policy == DefensePolicy()
+
+
+def test_an_unknown_botjson_defense_setting_fails_at_construction(make):
+    with pytest.raises(ValueError, match="unknown defense settings: hearts"):
+        make(defense={"hearts": 3})
+
+
+def test_a_spawn_the_guard_refuses_fails_naming_why(make):
+    session, bridge, *_ = make()
+    bridge.refuse["defense_set"] = "bad_setting"
+    bridge.refuse_detail["defense_set"] = "floor_health must be 0..20"
+    with pytest.raises(cs.JobFailed, match="guard refused.*floor_health must be"):
+        session.start()
+
+
+def test_defense_settings_are_sent_then_saved_and_reload(make, tmp_path):
+    saved = tmp_path / "defense.json"
+    session, bridge, *_ = make(defense_file=saved)
+    session.start()
+    policy = session.defense_settings({"floor_health": 10})
+    assert policy["floor_health"] == 10 and policy["floor_hearts"] == 5.0
+    assert json.loads(saved.read_text()) == {"floor_health": 10}
+    assert _defense_ops(bridge)[-1]["floor_health"] == 10
+    again, *_ = make(defense_file=saved)
+    assert again.defense_policy == {"floor_health": 10}
+
+
+def test_a_refused_settings_change_is_not_saved(make, tmp_path):
+    saved = tmp_path / "defense.json"
+    session, bridge, *_ = make(defense_file=saved)
+    session.start()
+    bridge.refuse["defense_set"] = "bad_setting"
+    with pytest.raises(cs.JobFailed):
+        session.defense_settings({"floor_health": 99})
+    assert not saved.exists()
+
+
+def test_the_current_settings_come_from_the_newest_sample_else_the_state(make):
+    session, bridge, *_ = make()
+    session.start()
+    bridge.samples.append({"defense": {"policy": {"floor_health": 4}}})
+    assert session.defense_settings({}) == {"floor_health": 4, "floor_hearts": 2.0}
+    bridge.samples.clear()
+    bridge.default = {**_row(), "defense": {"policy": {"threat_radius": 9}}}
+    assert session.defense_settings({}) == {"threat_radius": 9}
+    assert len(bridge.samples) == 1  # one read, no poll loop
+
+
+def test_stop_defense_tells_the_mod_to_stand_down(make):
+    session, bridge, *_ = make()
+    session.start()
+    assert session.stop_defense()["defending"] is False
+    assert bridge.ops[-1]["op"] == "defense_stop"
 
 
 # --- one companion among several ------------------------------------------------------
@@ -1516,7 +1013,6 @@ def pair(tmp_path, monkeypatch):
             make_body=FakeBody,
             awareness=FakeAwareness(),
             say_client=parts.say,
-            knowledge=lambda: SimpleNamespace(foods={}),
             clock=lambda: 0.0,
             world_spawn=lambda: spawn,
         )

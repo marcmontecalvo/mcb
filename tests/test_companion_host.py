@@ -7,7 +7,6 @@ import pytest
 
 from mclab import companion_host, companion_intents
 from mclab.body_ops import BodyDied
-from mclab.companion_defense import Action, DefensePolicy
 from mclab.companion_host import Host
 from mclab.companion_intents import Actor
 from mclab.companion_protocol import TERMINAL_STATES
@@ -24,6 +23,18 @@ def block(session, args, actor, progress):
         session.poll()
         time.sleep(0.002)
     return {"blocked": True}
+
+
+class FakeBridge:
+    """Only the events a session's bridge keeps, each with its own sequence."""
+
+    def __init__(self):
+        self.events = []
+        self.sequence = 0
+
+    def trim(self, keep):
+        """The real bridge drops its oldest events."""
+        self.events = self.events[-keep:] if keep else []
 
 
 class FakeSession:
@@ -44,15 +55,11 @@ class FakeSession:
         self.behaviour = {}
         self.place_threads = []
         self.progress_records = []
-        self.threats = []  # actions threat() hands out, one per call
-        self.threat_gate = threading.Event()  # threats are seen only once it is set
-        self.threat_gate.set()
-        self.defended = []
-        self.defend_hook = None  # called inside defend (after a poll)
-        self.defense = DefensePolicy()
+        self.defense = {"floor_health": 6, "threat_radius": 12}
+        self.defense_stops = []
         self.trials = []
         self.trial_result = {"summoned": []}
-        self.bridge = object()  # the hub-wide ops take it; the fake hub ignores it
+        self.bridge = FakeBridge()  # the hub-wide ops take it; the fake hub ignores it
         self.orders = []
 
     def give_directive(self, **order):
@@ -73,18 +80,6 @@ class FakeSession:
     def start(self):
         self.started = True
 
-    def threat(self):
-        if self.threats and self.threat_gate.is_set():
-            return self.threats.pop(0)
-        return Action("none", "no threat near")
-
-    def defend(self, action):
-        self.defended.append(action.kind)
-        self.poll()
-        if self.defend_hook is not None:
-            self.defend_hook(self, action)
-        return {"action": action.kind, "ok": True, "kills": 1}
-
     def trial(self, spec):
         self.trials.append((spec, threading.current_thread().name))
         if isinstance(self.trial_result, Exception):
@@ -92,9 +87,19 @@ class FakeSession:
         return self.trial_result
 
     def defense_settings(self, changes):
-        if changes:
-            self.defense = self.defense.changed(**changes)
-        return self.defense.as_dict()
+        self.defense.update(changes)
+        return dict(self.defense)
+
+    def stop_defense(self):
+        self.defense_stops.append(threading.current_thread().name)
+        return {"defending": False}
+
+    def guard_event(self, kind, **data):
+        """The mod's guard event, as the bridge holds it after a state() drain."""
+        self.bridge.sequence += 1
+        self.bridge.events.append(
+            {"type": kind, "data": data, "sequence": self.bridge.sequence}
+        )
 
     def poll(self):
         if self.poll_hook is not None:
@@ -335,8 +340,6 @@ def test_a_cancel_never_reaches_the_next_job(host, made):
 
 # --- defence -------------------------------------------------------------------------
 
-FIGHT = Action("fight", "fighting the zombie", target="z1", item="minecraft:iron_sword")
-
 
 def _until(condition, timeout=5):
     deadline = time.monotonic() + timeout
@@ -345,70 +348,90 @@ def _until(condition, timeout=5):
     return condition()
 
 
-def test_a_threat_interrupts_the_job_which_then_carries_on(host, made):
+def _guard_events(host):
+    return [
+        e for e in host.events()["events"] if e["type"].startswith("defense")
+    ]  # fmt: skip
+
+
+def test_the_mods_guard_events_are_relayed_in_order_with_their_data(host, made):
     session = made[0]
-    runs = []
+    session.guard_event("defense", action="fight", reason="fighting the zombie")
+    session.guard_event("defense_step", action="fight", ok=True, kills=1)
+    session.guard_event("defense_end", end="clear", steps=1)
+    assert _until(lambda: len(_guard_events(host)) == 3)
+    events = _guard_events(host)
+    assert [e["type"] for e in events] == ["defense", "defense_step", "defense_end"]
+    assert events[0]["data"] == {
+        "action": "fight",
+        "reason": "fighting the zombie",
+        "job": None,
+    }
+    assert events[1]["data"] == {"action": "fight", "ok": True, "kills": 1, "job": None}
+    assert events[2]["data"] == {"end": "clear", "steps": 1, "job": None}
 
-    def walk(session, args, actor, progress):
-        runs.append(1)
-        if len(runs) == 1:
-            session.threats.append(FIGHT)
-            session.poll()  # the guard sees the zombie here
-            raise AssertionError("the guard did not interrupt the job")
-        return {"arrived": True}
 
-    session.behaviour["goto"] = walk
+def test_a_guard_event_is_relayed_once_and_survives_the_bridge_trimming(host, made):
+    session = made[0]
+    session.guard_event("defense", action="fight", reason="fighting the zombie")
+    assert _until(lambda: len(_guard_events(host)) == 1)
+    session.bridge.trim(0)  # the bridge dropped everything it held
+    session.guard_event("defense_step", action="fight", ok=True)
+    assert _until(lambda: len(_guard_events(host)) == 2)
+    time.sleep(0.1)
+    assert [e["type"] for e in _guard_events(host)] == ["defense", "defense_step"]
+
+
+def test_other_bridge_events_are_not_relayed(host, made):
+    session = made[0]
+    session.bridge.events.append({"type": "chat", "data": {}, "sequence": 1})
+    session.guard_event("defense_end", end="clear", steps=0)
+    assert _until(lambda: len(_guard_events(host)) == 1)
+    assert [e["type"] for e in host.events()["events"]].count("chat") == 0
+
+
+def test_a_defence_is_announced_and_shown_while_it_lasts(host, made):
+    session = made[0]
+    session.guard_event("defense", action="burrow", reason="hurt: hiding in a hole")
+    assert _until(lambda: host.status()["defense"]["active"] is not None)
+    status = host.status()
+    assert status["defense"]["active"] == "hurt: hiding in a hole"
+    assert "hiding in a hole" in status["explanation"].lower()
+    assert _until(lambda: len(session.said) == 1)
+    assert session.said[0][0] == "Hurt: hiding in a hole."
+    session.guard_event("defense_end", end="clear", steps=1)
+    assert _until(lambda: host.status()["defense"]["active"] is None)
+
+
+def test_a_defence_during_a_job_is_tagged_with_it_and_shown_as_its_stage(host, made):
+    session = made[0]
     job = submit(host)
-    done = host.wait_job(job["id"], 5)
-    assert done["state"] == "succeeded" and done["result"] == {"arrived": True}
-    assert session.defended == ["fight"]
-    assert len(runs) == 2  # the job ran again from the world as it is now
-    assert session.halts >= 1  # the job's motion stopped before the fight
-    stages = [e["data"]["progress"]["stage"] for e in host.events()["events"]
-              if e["type"] == "job_progress"]  # fmt: skip
-    assert "defending" in stages
+    assert session.blocking.wait(5)
+    session.guard_event("defense", action="fight", reason="fighting the zombie")
+    assert _until(lambda: len(_guard_events(host)) == 1)
+    assert _guard_events(host)[0]["data"]["job"] == job["id"]
+    current = host.call("job_status", {"job_id": job["id"]}, OPERATOR)["result"]["job"]
+    assert current["progress"]["stage"] == "defending"
+    assert current["progress"]["detail"] == "fighting the zombie"
+    session.gate.set()
+    assert host.wait_job(job["id"], 5)["state"] == "succeeded"
 
 
-def test_the_guard_keeps_going_until_nothing_threatens(host, made):
-    session = made[0]
-    burrow = Action("burrow", "hurt: hiding in a hole")
-    session.threats.extend([FIGHT, burrow])  # seen while idle, then after the fight
-    assert _until(lambda: session.defended == ["fight", "burrow"])
-    said = [text for text, _ in session.said]
-    assert _until(lambda: len(session.said) >= 2)
-    said = [text for text, _ in session.said]
-    assert "fighting the zombie" in said[0].lower()
-    assert "hiding in a hole" in said[1].lower()
-    kinds = [e["data"]["action"] for e in host.events()["events"]
-             if e["type"] == "defense"]  # fmt: skip
-    assert kinds == ["fight", "burrow"]
+def test_the_relay_starts_over_for_a_new_session(host, made):
+    first = made[0]
+    first.guard_event("defense_end", end="clear", steps=0)
+    assert _until(lambda: len(_guard_events(host)) == 1)
 
+    def lose(session, args, actor, progress):
+        session.health_value = "lost"
+        raise ConnectionError("server went away")
 
-def test_each_defence_step_is_reported_with_its_outcome(host, made):
-    session = made[0]
-    session.threats.extend([FIGHT, FIGHT])
-
-    def steps():
-        return [
-            e["data"] for e in host.events()["events"] if e["type"] == "defense_step"
-        ]
-
-    assert _until(lambda: len(steps()) == 2)
-    assert steps()[0] == {"action": "fight", "ok": True, "kills": 1, "job": None}
-
-
-def test_the_end_of_a_defence_is_reported_once_after_its_steps(host, made):
-    session = made[0]
-    session.threats.extend([FIGHT, FIGHT])
-
-    def kinds():
-        return [e["type"] for e in host.events()["events"]
-                if e["type"].startswith("defense")]  # fmt: skip
-
-    assert _until(lambda: "defense_end" in kinds())
-    assert kinds() == ["defense", "defense_step", "defense_step", "defense_end"]
-    end = next(e for e in host.events()["events"] if e["type"] == "defense_end")
-    assert end["data"] == {"end": "clear", "steps": 2, "job": None}
+    first.behaviour["goto"] = lose
+    host.wait_job(submit(host)["id"], 5)
+    assert _until(lambda: len(made) == 2)
+    assert host.wait_ready(5)
+    made[1].guard_event("defense_end", end="clear", steps=0)  # sequence 1 again
+    assert _until(lambda: len(_guard_events(host)) == 2)
 
 
 def test_a_trial_runs_on_the_worker_and_is_never_a_tool(host, made):
@@ -433,81 +456,33 @@ def test_a_failed_or_malformed_trial_says_why(host, made):
     assert host.trial(["clear"]) == {"ok": False, "error": "a trial is a JSON object"}
 
 
-def test_the_same_action_again_is_announced_once(host, made):
+def test_stop_during_a_defence_tells_the_mod_to_stand_down(host, made):
     session = made[0]
-    session.threats.extend([FIGHT, FIGHT, FIGHT])
-    assert _until(lambda: len(session.defended) == 3)
-    assert _until(lambda: not session.threats)
-    assert len(session.said) == 1
-
-
-def test_stop_ends_a_defence_and_the_guard_rests_a_while(host, made):
-    session = made[0]
-    entered = threading.Event()
-
-    def hold(session, action):
-        entered.set()
-        while True:  # a long fight: only a stop ends it
-            session.poll()
-            time.sleep(0.002)
-
-    session.defend_hook = hold
-    session.threats.append(FIGHT)
-    assert entered.wait(5)
+    session.guard_event("defense", action="fight", reason="fighting the zombie")
+    assert _until(lambda: host.status()["defense"]["active"] is not None)
     host.call("stop", {}, OPERATOR)
-    assert _until(lambda: host.status()["defense"]["active"] is None)
-    ends = [e["data"] for e in host.events()["events"] if e["type"] == "defense_end"]
-    assert ends == [{"end": "stopped", "steps": 0, "job": None}]
-    resting = host.status()["defense"]["resting"]
-    assert 0 < resting <= companion_host.DEFENSE_REST_S
-    session.defend_hook = None
-    session.threats.append(FIGHT)
-    time.sleep(0.1)
-    assert session.defended == ["fight"]  # resting after the stop
-    assert session.threats == [FIGHT]
+    assert session.defense_stops == ["companion-worker"]
 
 
-def test_a_stop_with_no_defence_under_way_leaves_the_guard_awake(host, made):
+def test_a_stop_with_no_defence_under_way_sends_nothing(host, made):
     session = made[0]
-    assert host.wait_ready(5)
-    host.call("stop", {}, OPERATOR)  # stops a job, or nothing: not a fight
-    assert host.status()["defense"] == {"active": None, "resting": 0.0}
-    session.threats.append(FIGHT)
-    assert _until(lambda: session.defended == ["fight"])
+    job = submit(host)
+    assert session.blocking.wait(5)
+    host.call("stop", {}, OPERATOR)  # stops the job, not a fight
+    assert host.wait_job(job["id"], 5)["state"] == "cancelled"
+    assert session.defense_stops == []
+    assert host.status()["defense"] == {"active": None}
 
 
-def test_status_shows_the_defence_under_way(host, made):
+def test_a_stop_of_a_job_during_a_defence_stops_both(host, made):
     session = made[0]
-    entered, release = threading.Event(), threading.Event()
-
-    def hold(session, action):
-        entered.set()
-        while not release.is_set():
-            session.poll()
-            time.sleep(0.002)
-
-    session.defend_hook = hold
-    session.threats.append(FIGHT)
-    assert entered.wait(5)
-    status = host.status()
-    assert status["defense"]["active"] == "fighting the zombie"
-    assert "fighting the zombie" in status["explanation"].lower()
-    release.set()
-    assert _until(lambda: host.status()["defense"]["active"] is None)
-
-
-def test_death_in_a_fight_respawns(host, made):
-    session = made[0]
-
-    def die(session, action):
-        session.dead = True
-        raise BodyDied("observation has no position: the body is dead")
-
-    session.defend_hook = die
-    session.threats.append(FIGHT)
-    assert _until(lambda: session.respawns == 1)
-    ends = [e["data"] for e in host.events()["events"] if e["type"] == "defense_end"]
-    assert ends == [{"end": "died", "steps": 0, "job": None}]
+    job = submit(host)
+    assert session.blocking.wait(5)
+    session.guard_event("defense", action="fight", reason="fighting the zombie")
+    assert _until(lambda: host.status()["defense"]["active"] is not None)
+    host.call("stop", {}, OPERATOR)
+    assert host.wait_job(job["id"], 5)["state"] == "cancelled"
+    assert session.defense_stops == ["companion-worker"]
 
 
 def test_the_defense_intent_reads_and_changes_the_settings(host, made):
@@ -516,7 +491,7 @@ def test_the_defense_intent_reads_and_changes_the_settings(host, made):
     reply = host.call("defense", {"floor_hearts": 5, "threat_radius": 16}, OPERATOR)
     assert reply["ok"], reply
     assert reply["result"]["defense"]["floor_health"] == 10
-    assert made[0].defense.threat_radius == 16
+    assert made[0].defense["threat_radius"] == 16
     bad = host.call("defense", {"floor_hearts": 50}, OPERATOR)
     assert bad["ok"] is False and "floor_hearts" in bad["error"]
 
@@ -1284,7 +1259,7 @@ def test_session_factory_applies_the_bots_defense_settings(tmp_path):
         runtime=tmp_path / "rt",
     )
     session = make()
-    assert session.defense_policy.floor_health == 8
+    assert session.defense_policy["floor_health"] == 8
     assert session.defense_file == tmp_path / "rt" / "companion-defense.json"
     # a typo in bot.json stops the host at start, not at the first zombie
     with pytest.raises(ValueError, match="unknown defense"):
