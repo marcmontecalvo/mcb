@@ -1,0 +1,346 @@
+package com.vulpine.mcb.core.companion;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.vulpine.mcb.core.body.Body;
+import com.vulpine.mcb.core.body.FightReport;
+import com.vulpine.mcb.core.body.Inventory;
+import com.vulpine.mcb.core.body.ScriptedBody;
+import com.vulpine.mcb.core.body.Vitals;
+import com.vulpine.mcb.core.combat.Burrow;
+import com.vulpine.mcb.core.combat.DefensePolicy;
+import com.vulpine.mcb.core.combat.Guard;
+import com.vulpine.mcb.core.combat.Point;
+import com.vulpine.mcb.core.combat.TargetPicker;
+import com.vulpine.mcb.core.item.ItemFacts;
+import com.vulpine.mcb.core.job.Job;
+import com.vulpine.mcb.core.job.JobStatus;
+import com.vulpine.mcb.core.world.Entity;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+/** The guard layer: who is defended, when, and what the job sees of it. */
+class GuardLayerTest {
+    private static final String M = "minecraft:";
+    private static final String SWORD = M + "iron_sword";
+
+    record Event(String body, String type, Map<String, Object> data) {
+    }
+
+    /** A job that fights for its bodies itself, as an arena attack does. */
+    static final class ArenaJob implements Job {
+        @Override public String id() { return "arena"; }
+        @Override public String kind() { return "attack"; }
+        @Override public void tick(long tick) { }
+        @Override public JobStatus status() { return JobStatus.RUNNING; }
+        @Override public Map<String, Object> snapshot() { return Map.of(); }
+        @Override public void join(Body body) { }
+        @Override public void leave(String bodyId) { }
+        @Override public void suspend(String bodyId, String reason) { }
+        @Override public void resume(String bodyId) { }
+        @Override public void cancel(String why) { }
+        @Override public boolean guarded(String bodyId) { return false; }
+    }
+
+    private final Rig rig = new Rig();
+    private final List<Event> events = new ArrayList<>();
+    private final List<Guard.Stocked> stocked = new ArrayList<>();
+    private int weaponReads;
+    private Point base;
+    private long night;
+    private ScriptedBody bot;
+    private GuardLayer layer;
+
+    @BeforeEach
+    void setUp() {
+        bot = rig.body("bot", 0.5).inventory(new Inventory(Map.of(SWORD, 1), 30));
+        killsWhatItFights();
+        layer = new GuardLayer(rig.hub, b -> rig, List::of, ItemFacts.vanilla(), Burrow.Knowledge.vanilla(),
+            new GuardLayer.Bases() {
+                @Override public Point base(String bodyId) { return base; }
+                @Override public List<Guard.Stocked> weapons(String bodyId, Point base) {
+                    weaponReads++;
+                    return stocked;
+                }
+            }, body -> night, (id, type, data) -> events.add(new Event(id, type, data)));
+    }
+
+    /** The body's fights end at once with a kill, and the zombie is gone. */
+    private void killsWhatItFights() {
+        bot.onCall(call -> {
+            if (!call.op().equals("fight")) return;
+            rig.seen.clear();
+            call.handle().done("", new FightReport(1, true, null, 3, 1, 12.0, 0, 80, 2.5, ""));
+        });
+    }
+
+    private void zombie(double x) {
+        rig.seen.add(new Entity("z1", M + "zombie", x, 64, 0.5, 0.6, 1.95, null, false, false));
+    }
+
+    private void walk() {
+        rig.start("goto", Map.of("target", Map.of("pos", List.of(50, 64, 0)), "radius", 2));
+    }
+
+    private void tick(int n) {
+        for (int i = 0; i < n; i++) {
+            layer.tick(rig.now + 1, rig.bodies.values());
+            rig.tick();
+        }
+    }
+
+    private List<String> types() {
+        return events.stream().map(Event::type).toList();
+    }
+
+    private Event last(String type) {
+        return events.stream().filter(e -> e.type().equals(type)).reduce((a, b) -> b).orElseThrow();
+    }
+
+    @Test
+    void aThreatTakesTheBodyFromItsJobAndGivesItBack() {
+        walk();
+        rig.ticks(2);
+        zombie(5.5);
+        tick(1);
+        assertTrue(rig.hub.suspended("bot"), "the job is told to let go");
+        assertEquals(List.of("defense"), types());
+        assertEquals("fight", last("defense").data().get("action"));
+        assertEquals("j", last("defense").data().get("job"));
+        tick(30);
+        assertEquals(List.of("defense", "defense_step", "defense_end"), types());
+        assertEquals("fight", last("defense_step").data().get("action"));
+        assertEquals("j", last("defense_step").data().get("job"));
+        assertEquals("clear", last("defense_end").data().get("end"));
+        assertEquals(1, last("defense_end").data().get("steps"));
+        assertEquals("j", last("defense_end").data().get("job"));
+        assertFalse(rig.hub.suspended("bot"), "the job has its body back");
+        assertEquals("RUNNING", rig.status());
+    }
+
+    @Test
+    void anIdleBodyIsGuardedWithNoJob() {
+        zombie(5.5);
+        tick(30);
+        assertEquals(List.of("defense", "defense_step", "defense_end"), types());
+        for (Event e : events) {
+            assertEquals("bot", e.body());
+            assertTrue(e.data().containsKey("job"));
+            assertNull(e.data().get("job"));
+        }
+    }
+
+    @Test
+    void aJobThatFightsItselfIsLeftAlone() {
+        rig.hub.start(new ArenaJob(), Rig.OVERWORLD, rig.bodies.values());
+        zombie(5.5);
+        tick(10);
+        assertEquals(List.of(), types());
+        assertFalse(rig.hub.suspended("bot"));
+        assertTrue(bot.calls().isEmpty());
+    }
+
+    @Test
+    void nothingToFearIsNoDefence() {
+        tick(10);
+        assertEquals(List.of(), types());
+        assertNull(layer.snapshot("bot").get("defending"));
+        assertEquals(0L, ((Number) layer.snapshot("bot").get("resting_ticks")).longValue());
+        assertEquals(DefensePolicy.DEFAULT.toMap(), layer.snapshot("bot").get("policy"));
+    }
+
+    @Test
+    void stopEndsTheDefenceAndRestsTwoHundredTicks() {
+        walk();
+        zombie(5.5);
+        bot.onCall(call -> { });
+        tick(1);
+        assertTrue(rig.hub.suspended("bot"));
+        long at = rig.now;
+        layer.stop("bot", at);
+        assertEquals("stopped", last("defense_end").data().get("end"));
+        assertEquals("j", last("defense_end").data().get("job"));
+        assertEquals(0, last("defense_end").data().get("steps"));
+        assertTrue(rig.hub.suspended("bot"), "stopped, not resumed");
+        assertEquals(200L, ((Number) layer.snapshot("bot").get("resting_ticks")).longValue());
+        int before = events.size();
+        tick(50);
+        assertEquals(before, events.size(), "the body rests, the threat is not met");
+        assertEquals(150L, ((Number) layer.snapshot("bot").get("resting_ticks")).longValue());
+        tick(200);
+        assertTrue(types().contains("defense"), "after the rest it defends again");
+    }
+
+    @Test
+    void stopWithNoDefenceIsNothing() {
+        layer.stop("bot", 5);
+        assertEquals(List.of(), types());
+        assertEquals(0L, ((Number) layer.snapshot("bot").get("resting_ticks")).longValue());
+        zombie(5.5);
+        tick(1);
+        assertEquals("defense", types().getFirst(), "no rest was set");
+    }
+
+    @Test
+    void aBodyThatDiesEndsItsDefenceWithoutResuming() {
+        walk();
+        zombie(5.5);
+        bot.onCall(call -> { });
+        tick(1);
+        bot.vitals(new Vitals(0, 20, 20, 0));
+        tick(1);
+        assertEquals("died", last("defense_end").data().get("end"));
+        assertEquals("j", last("defense_end").data().get("job"));
+        assertTrue(rig.hub.suspended("bot"), "a dead body is not given back");
+        int before = events.size();
+        tick(5);
+        assertEquals(before, events.size());
+    }
+
+    @Test
+    void aBodyThatIsGoneEndsItsDefenceAsADeath() {
+        walk();
+        zombie(5.5);
+        bot.onCall(call -> { });
+        tick(1);
+        assertTrue(rig.hub.suspended("bot"));
+        layer.tick(rig.now + 1, List.of());
+        assertEquals("died", last("defense_end").data().get("end"));
+        assertEquals("j", last("defense_end").data().get("job"));
+        assertTrue(rig.hub.suspended("bot"), "a gone body is not given back");
+        int before = events.size();
+        layer.tick(rig.now + 2, List.of());
+        assertEquals(before, events.size(), "ended once");
+    }
+
+    @Test
+    void aRespawnedBodyStartsAfreshWithANewDefender() {
+        zombie(5.5);
+        bot.onCall(call -> { });
+        tick(1);
+        assertEquals(List.of("defense"), types());
+        ScriptedBody again = new ScriptedBody("bot").pose(bot.pose()).inventory(bot.inventory());
+        again.onCall(call -> {
+            if (!call.op().equals("fight")) return;
+            rig.seen.clear();
+            call.handle().done("", new FightReport(1, true, null, 3, 1, 12.0, 0, 80, 2.5, ""));
+        });
+        layer.tick(rig.now + 1, List.of(again));
+        assertEquals("died", events.get(1).data().get("end"), "the old body's defence ended with it");
+        assertEquals("defense", events.get(2).type(), "the new body is defended at once");
+        for (int i = 2; i < 40 && !types().contains("defense_step"); i++) layer.tick(rig.now + i, List.of(again));
+        assertEquals("clear", last("defense_end").data().get("end"));
+        assertTrue(again.calls().stream().anyMatch(c -> c.op().equals("fight")), "the new body fights, not the old one");
+    }
+
+    @Test
+    void theBurrowIsPlannedOnlyWhenItIsTheChoice() {
+        int[] worldReads = {0};
+        layer = new GuardLayer(rig.hub, b -> countingWorld(worldReads), List::of, ItemFacts.vanilla(), Burrow.Knowledge.vanilla(),
+            new GuardLayer.Bases() {
+                @Override public Point base(String bodyId) { return null; }
+                @Override public List<Guard.Stocked> weapons(String bodyId, Point base) { return List.of(); }
+            }, body -> night, (id, type, data) -> events.add(new Event(id, type, data)));
+        zombie(5.5);
+        tick(1);
+        assertEquals("fight", last("defense").data().get("action"));
+        assertEquals(0, worldReads[0], "armed, the guard fights: no burrow is planned");
+    }
+
+    @Test
+    void aBurrowThatCannotBePlannedIsDecidedAgainWithoutIt() {
+        bot.inventory(Inventory.empty(36)); // nothing to seal a hole with
+        bot.onCall(call -> { });
+        night = 18000;
+        zombie(5.5);
+        tick(1);
+        String action = (String) last("defense").data().get("action");
+        assertFalse("burrow".equals(action), "an unplannable burrow is not chosen: " + action);
+    }
+
+    private com.vulpine.mcb.core.world.WorldFeed countingWorld(int[] reads) {
+        return new com.vulpine.mcb.core.world.WorldFeed() {
+            @Override public String dimension() { return rig.dimension(); }
+            @Override public com.vulpine.mcb.core.world.WorldView world() {
+                reads[0]++;
+                return rig.world();
+            }
+            @Override public com.vulpine.mcb.core.world.EntityView entities() { return rig.entities(); }
+            @Override public com.vulpine.mcb.core.world.DropView drops() { return rig.drops(); }
+            @Override public com.vulpine.mcb.core.world.WorldScan scan() { return rig.scan(); }
+            @Override public Watch watch(com.vulpine.mcb.core.world.Box box, com.vulpine.mcb.core.world.WorldChanges changes) {
+                return rig.watch(box, changes);
+            }
+        };
+    }
+
+    @Test
+    void defenseIsAnnouncedAgainOnlyWhenTheKindChanges() {
+        bot.onCall(call -> {
+            if (call.op().equals("fight")) call.handle().done("", new FightReport(0, false, null, 3, 1, 12.0, 0, 80, 2.5, ""));
+        });
+        zombie(5.5);
+        tick(3);
+        assertEquals(List.of("defense"), types().stream().filter(t -> t.equals("defense")).toList());
+        assertTrue(types().stream().filter(t -> t.equals("defense_step")).count() >= 2, "several fights, one announcement");
+        bot.vitals(new Vitals(2, 20, 20, 0));
+        tick(2);
+        List<Event> announced = events.stream().filter(e -> e.type().equals("defense")).toList();
+        assertEquals(2, announced.size());
+        assertFalse("fight".equals(announced.get(1).data().get("action")));
+    }
+
+    @Test
+    void aDisabledBodyIsLeftAlone() {
+        layer.enabled("bot", false);
+        zombie(5.5);
+        tick(10);
+        assertEquals(List.of(), types());
+        assertTrue(bot.calls().isEmpty());
+        layer.enabled("bot", true);
+        tick(1);
+        assertEquals(List.of("defense"), types());
+    }
+
+    @Test
+    void thePolicyIsPerBodyAndShownInTheSnapshot() {
+        assertEquals(DefensePolicy.DEFAULT, layer.policy("bot"));
+        DefensePolicy wary = DefensePolicy.DEFAULT.with(Map.of("threat_radius", 3));
+        layer.policy("bot", wary);
+        assertEquals(wary, layer.policy("bot"));
+        assertEquals(wary.toMap(), layer.snapshot("bot").get("policy"));
+        zombie(5.5);
+        tick(5);
+        assertEquals(List.of(), types(), "5.5 blocks off is beyond a threat radius of 3");
+    }
+
+    @Test
+    void theBaseWeaponsAreReadOnlyWhenSomethingIsInSight() {
+        base = new Point(0.5, 64, 0.5);
+        bot.inventory(Inventory.empty(36));
+        stocked.add(new Guard.Stocked(new Point(2.5, 64, 0.5), SWORD));
+        tick(3);
+        assertEquals(0, weaponReads, "nothing in sight");
+        zombie(10.5);
+        tick(1);
+        assertTrue(weaponReads > 0);
+        assertEquals("arm", last("defense").data().get("action"));
+    }
+
+    @Test
+    void weaponsFarFromTheBaseAreNotCounted() {
+        base = new Point(0.5, 64, 0.5);
+        bot.inventory(Inventory.empty(36));
+        stocked.add(new Guard.Stocked(new Point(40.5, 64, 0.5), SWORD));
+        zombie(10.5);
+        tick(1);
+        assertTrue(weaponReads > 0);
+        assertFalse("arm".equals(last("defense").data().get("action")));
+    }
+}

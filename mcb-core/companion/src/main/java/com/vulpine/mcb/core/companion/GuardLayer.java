@@ -1,0 +1,338 @@
+package com.vulpine.mcb.core.companion;
+
+import com.vulpine.mcb.core.body.Body;
+import com.vulpine.mcb.core.body.Inventory;
+import com.vulpine.mcb.core.body.Pose;
+import com.vulpine.mcb.core.combat.Burrow;
+import com.vulpine.mcb.core.combat.DefensePolicy;
+import com.vulpine.mcb.core.combat.Guard;
+import com.vulpine.mcb.core.combat.GuardAction;
+import com.vulpine.mcb.core.combat.GuardAction.Kind;
+import com.vulpine.mcb.core.combat.Point;
+import com.vulpine.mcb.core.combat.TargetPicker.Person;
+import com.vulpine.mcb.core.combat.TargetPicker.Sighting;
+import com.vulpine.mcb.core.item.ItemFacts;
+import com.vulpine.mcb.core.job.JobHub;
+import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.Entity;
+import com.vulpine.mcb.core.world.WorldFeed;
+import com.vulpine.mcb.core.world.WorldView;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.function.Supplier;
+
+/**
+ * The auto-defence loop, one for the server: each tick it looks at every body, and a body with something to fear is taken
+ * from its job (the job is suspended), defended step by step by a {@link Defender}, and given back when the way is clear.
+ * A body in a job that fights for itself (an arena attack) is left to it.
+ *
+ * <p>Gap: the loyal-trident flag is always false, as in {@link AttackJob}: the body's inventory carries no enchantments yet.
+ * The body's own name is not needed: its own entity is left out of the sightings by body id.
+ */
+public final class GuardLayer {
+    /** How long a stopped body rests from defending, in ticks. */
+    public static final long REST_TICKS = 200;
+    /** Weapons stocked further than this from the base are not counted on. */
+    public static final double BASE_EXTENT = 16;
+
+    /** Where a body's base is and what is stocked there. */
+    public interface Bases {
+        /** The base place, or null. */
+        Point base(String bodyId);
+
+        /** The weapons in the containers at the base; read only when something is in sight. */
+        List<Guard.Stocked> weapons(String bodyId, Point base);
+    }
+
+    /** The world's clock. */
+    @FunctionalInterface
+    public interface Sky {
+        long timeOfDay(Body body);
+    }
+
+    /** Where the defence's events go. */
+    @FunctionalInterface
+    public interface Events {
+        void emit(String bodyId, String type, Map<String, Object> data);
+    }
+
+    private static final class State {
+        /** The body this state defends; a new body for the id (a respawn) starts afresh. */
+        Body body;
+        /** Made the first tick the body is seen. */
+        Defender defender;
+        DefensePolicy policy = DefensePolicy.DEFAULT;
+        boolean enabled = true;
+        long restUntil;
+        boolean defending;
+        Kind kind;
+        String reason;
+        String job;
+        int steps;
+    }
+
+    private final JobHub hub;
+    private final Function<Body, WorldFeed> feeds;
+    private final Supplier<List<Person>> roster;
+    private final ItemFacts facts;
+    private final Burrow.Knowledge knowledge;
+    private final Bases bases;
+    private final Sky sky;
+    private final Events events;
+    private final Map<String, State> states = new HashMap<>();
+    private long now;
+
+    public GuardLayer(JobHub hub, Function<Body, WorldFeed> feeds, Supplier<List<Person>> roster, ItemFacts facts,
+                      Burrow.Knowledge knowledge, Bases bases, Sky sky, Events events) {
+        this.hub = Objects.requireNonNull(hub, "hub");
+        this.feeds = Objects.requireNonNull(feeds, "feeds");
+        this.roster = Objects.requireNonNull(roster, "roster");
+        this.facts = Objects.requireNonNull(facts, "facts");
+        this.knowledge = Objects.requireNonNull(knowledge, "knowledge");
+        this.bases = Objects.requireNonNull(bases, "bases");
+        this.sky = Objects.requireNonNull(sky, "sky");
+        this.events = Objects.requireNonNull(events, "events");
+    }
+
+    // --- settings ------------------------------------------------------------------------
+
+    public DefensePolicy policy(String bodyId) {
+        State s = states.get(bodyId);
+        return s == null ? DefensePolicy.DEFAULT : s.policy;
+    }
+
+    public void policy(String bodyId, DefensePolicy policy) {
+        stateOf(bodyId).policy = Objects.requireNonNull(policy, "policy");
+    }
+
+    public void enabled(String bodyId, boolean on) {
+        stateOf(bodyId).enabled = on;
+    }
+
+    /** {@code defending}: the reason of the step being defended, or null; {@code resting_ticks}; {@code policy}. */
+    public Map<String, Object> snapshot(String bodyId) {
+        State s = states.get(bodyId);
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("defending", s != null && s.defending ? s.reason : null);
+        out.put("resting_ticks", s == null ? 0L : Math.max(0L, s.restUntil - now));
+        out.put("policy", (s == null ? DefensePolicy.DEFAULT : s.policy).toMap());
+        return out;
+    }
+
+    /** The operator's stop: ends a defence in progress and lets the body rest. Nothing to stop is no rest. */
+    public void stop(String bodyId, long tick) {
+        State s = states.get(bodyId);
+        if (s == null || !s.defending) return;
+        s.defender.cancel();
+        end(bodyId, s, "stopped");
+        s.restUntil = tick + REST_TICKS;
+    }
+
+    // --- the loop ------------------------------------------------------------------------
+
+    /** One tick over the bodies. */
+    public void tick(long tick, Collection<? extends Body> bodies) {
+        now = tick;
+        Set<String> here = new HashSet<>();
+        for (Body body : bodies) {
+            here.add(body.id());
+            State s = stateFor(body);
+            if (s.defending) defend(body, s, tick);
+            else begin(body, s, tick);
+        }
+        for (Map.Entry<String, State> e : states.entrySet()) {
+            if (!here.contains(e.getKey())) gone(e.getKey(), e.getValue());
+        }
+    }
+
+    /** A body that is no longer here (died, retired): its defence ends as a death and its job is not given back. */
+    private void gone(String id, State s) {
+        if (s.defending) {
+            s.defender.cancel();
+            end(id, s, "died");
+        }
+        s.body = null;
+        s.defender = null;
+    }
+
+    private void defend(Body body, State s, long tick) {
+        String id = body.id();
+        if (body.vitals().health() <= 0) {
+            s.defender.cancel();
+            end(id, s, "died");
+            return;
+        }
+        Map<String, Object> outcome = s.defender.tick(tick);
+        if (outcome == null) return;
+        s.steps++;
+        Map<String, Object> step = new LinkedHashMap<>(outcome);
+        step.put("job", s.job);
+        events.emit(id, "defense_step", step);
+        GuardAction next = decide(body, s, tick);
+        if (next.kind() == Kind.NONE) {
+            s.defender.forgetDefence();
+            String job = s.job;
+            end(id, s, "clear");
+            if (job != null) hub.resume(id);
+            return;
+        }
+        if (next.kind() != s.kind) announce(id, s, next);
+        s.reason = next.reason();
+        s.kind = next.kind();
+        s.defender.start(next, tick);
+    }
+
+    private void begin(Body body, State s, long tick) {
+        String id = body.id();
+        if (!s.enabled || tick < s.restUntil) return;
+        Optional<String> job = hub.jobOf(id);
+        if (job.isPresent() && !hub.guarded(id)) return;
+        GuardAction next = decide(body, s, tick);
+        if (next.kind() == Kind.NONE) {
+            s.defender.forgetDefence();
+            return;
+        }
+        if (job.isPresent()) {
+            if (!hub.suspend(id, "defending")) return;
+        } else if (body.busy()) {
+            body.cancel();
+        }
+        s.job = job.orElse(null);
+        s.steps = 0;
+        s.defending = true;
+        announce(id, s, next);
+        s.reason = next.reason();
+        s.kind = next.kind();
+        s.defender.start(next, tick);
+    }
+
+    private void announce(String id, State s, GuardAction next) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("action", next.kind().name().toLowerCase());
+        data.put("reason", next.reason());
+        data.put("job", s.job);
+        events.emit(id, "defense", data);
+    }
+
+    private void end(String id, State s, String how) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("end", how);
+        data.put("steps", s.steps);
+        data.put("job", s.job);
+        events.emit(id, "defense_end", data);
+        s.defending = false;
+        s.kind = null;
+        s.reason = null;
+    }
+
+    // --- the decision --------------------------------------------------------------------
+
+    private GuardAction decide(Body body, State s, long tick) {
+        Pose pose = body.pose();
+        Point at = new Point(pose.x(), pose.y(), pose.z());
+        List<Entity> near = near(body, s);
+        List<Sighting> seen = sightings(near);
+        Inventory inventory = body.inventory();
+        Point base = bases.base(body.id());
+        List<Guard.Stocked> weapons = List.of();
+        if (base != null && !Guard.threats(seen, at, s.policy, inventory, false).isEmpty()) {
+            weapons = weaponsNear(body.id(), base, s);
+        }
+        boolean night = sky.timeOfDay(body) % 24000 >= 12000;
+        Guard.Situation situation = new Guard.Situation(body.vitals(), at, seen, inventory, null, base, weapons, true, night,
+            s.defender.canHeal(), s.defender.outOfReach(tick), false);
+        GuardAction action = Guard.decide(situation, s.policy);
+        // the burrow is planned only when it is the choice, as the Python guard did: a plan per tick is wasted work
+        if (action.kind() == Kind.BURROW && !s.defender.canBurrow()) {
+            situation = new Guard.Situation(situation.vitals(), at, seen, inventory, null, base, weapons, false, night,
+                situation.canHeal(), situation.outOfReach(), false);
+            action = Guard.decide(situation, s.policy);
+        }
+        return action;
+    }
+
+    private List<Guard.Stocked> weaponsNear(String id, Point base, State s) {
+        List<Guard.Stocked> out = new ArrayList<>();
+        for (Guard.Stocked w : bases.weapons(id, base)) {
+            Cell chest = new Cell((int) Math.floor(w.at().x()), (int) Math.floor(w.at().y()), (int) Math.floor(w.at().z()));
+            if (s.defender.spentChests().contains(chest) || w.at().dist(base) > BASE_EXTENT) continue;
+            out.add(w);
+        }
+        return out;
+    }
+
+    private static double sense(DefensePolicy policy) {
+        return Math.max(Math.max(policy.threatRadius(), policy.allyRadius()), Guard.ARCHER_RANGE);
+    }
+
+    private List<Entity> near(Body body, State s) {
+        Pose pose = body.pose();
+        List<Entity> out = new ArrayList<>();
+        for (Entity e : feeds.apply(body).entities().near(pose.x(), pose.y(), pose.z(), sense(s.policy))) {
+            if (!body.id().equals(e.bodyId())) out.add(e);
+        }
+        return out;
+    }
+
+    private List<Sighting> sightings(List<Entity> near) {
+        List<Person> people = roster.get();
+        List<Sighting> out = new ArrayList<>();
+        for (Entity e : near) {
+            Point at = new Point(e.x(), e.y(), e.z());
+            out.add(new Sighting(e.uuid(), e.type(), nameOf(e, at, people), at));
+        }
+        return out;
+    }
+
+    /** A player's name: the person of the roster standing where the entity does. */
+    private static String nameOf(Entity e, Point at, List<Person> people) {
+        if ((!e.player() && e.bodyId() == null) || people == null) return null;
+        Person best = null;
+        double gap = AttackJob.NAME_RADIUS;
+        for (Person p : people) {
+            double d = p.at().dist(at);
+            if (d <= gap) {
+                best = p;
+                gap = d;
+            }
+        }
+        return best == null ? null : best.name();
+    }
+
+    // --- per body ------------------------------------------------------------------------
+
+    private State stateOf(String bodyId) {
+        return states.computeIfAbsent(bodyId, id -> new State());
+    }
+
+    private State stateFor(Body body) {
+        State s = stateOf(body.id());
+        if (s.body != body) { // first seen, or respawned as a new body: the old one's defence died with it
+            if (s.defending) {
+                s.defender.cancel();
+                end(body.id(), s, "died");
+            }
+            s.body = body;
+            s.defender = null;
+        }
+        if (s.defender == null) {
+            Defender.Around around = new Defender.Around() {
+                @Override public DefensePolicy policy() { return s.policy; }
+                @Override public List<Entity> seen() { return near(body, s); }
+                @Override public WorldView world() { return feeds.apply(body).world(); }
+                @Override public boolean night() { return sky.timeOfDay(body) % 24000 >= 12000; }
+            };
+            s.defender = new Defender(body, facts, knowledge, around);
+        }
+        return s;
+    }
+}
