@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.gather;
 
 import com.vulpine.mcb.core.reach.drops.DropWatch;
 import com.vulpine.mcb.core.reach.drops.Strays;
+import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.body.Body.ContainerOp;
 import com.vulpine.mcb.core.body.FightReport;
@@ -54,7 +55,11 @@ class GatherJobTest {
 
     void start(Map<String, Object> payload, List<ScriptedBody> bodies) {
         hub.register(GatherJob.KIND, GatherJob.factory(GamePack.vanilla(), ReachFixtures::world));
-        hub.start(new JobRequest("g", "gather", payload), new WorldFeed() {
+        hub.start(new JobRequest("g", "gather", payload), feed(), bodies);
+    }
+
+    WorldFeed feed() {
+        return new WorldFeed() {
             @Override public String dimension() { return "minecraft:overworld"; }
             @Override public WorldView world() { return world; }
             @Override public EntityView entities() { return (x, y, z, radius) -> List.copyOf(living); }
@@ -65,7 +70,7 @@ class GatherJobTest {
                     new WorldScan.Found(cell, BlockState.name(world.state(cell))))
                     .filter(found -> query.blocks().contains(found.block())).limit(query.limit()).toList();
             }
-        }, bodies);
+        };
     }
 
     @Test
@@ -548,6 +553,56 @@ class GatherJobTest {
         assertEquals("bot", event.data().get("body"));
         assertFalse(hub.running().contains("g"), "the only body is gone, so the job is over");
         assertEquals("died", state().get("stop"), "the job ends naming the death, not a stall");
+    }
+
+    @Test
+    void aGatherRunOnAnotherJobsBodyLetsTheBodyGoItselfNotThroughTheHub() {
+        // Run 20261207T031405937820Z: a build's restock errand stalled and its gather, running under the build's id,
+        // took the builder out of the build through the hub, inside the build's own tick.
+        var host = new Host();
+        hub.register("host", (request, context) -> host.on(request, context));
+        hub.start(new JobRequest("house", "host", Map.of()), feed(), List.of(body));
+        hub.tick(1);
+        body.vitals(DEAD);
+        hub.tick(2);
+        assertEquals(List.of(), host.left, "the body is still the host's");
+        assertEquals(java.util.Optional.of("house"), hub.jobOf("bot"));
+        assertEquals("FAILED", host.errand.status().name());
+        assertEquals("died", host.errand.snapshot().get("stop"));
+        assertTrue(hub.events(0).stream().noneMatch(e -> e.type().equals("job_left")), hub.events(0).toString());
+    }
+
+    /** A job that sends its one body on a gather errand, as a build's restock does (mcb-body GatherErrand). */
+    private final class Host implements com.vulpine.mcb.core.job.Job {
+        final List<String> left = new ArrayList<>();
+        JobRequest request;
+        com.vulpine.mcb.core.job.JobContext context;
+        com.vulpine.mcb.core.job.Job errand;
+        Body member;
+
+        Host on(JobRequest request, com.vulpine.mcb.core.job.JobContext context) {
+            this.request = request;
+            this.context = context;
+            return this;
+        }
+
+        @Override public String id() { return request.id(); }
+        @Override public String kind() { return "host"; }
+        @Override public com.vulpine.mcb.core.job.JobStatus status() { return com.vulpine.mcb.core.job.JobStatus.RUNNING; }
+        @Override public Map<String, Object> snapshot() { return Map.of(); }
+        @Override public void join(Body body) { member = body; }
+        @Override public void leave(String bodyId) { left.add(bodyId); }
+        @Override public void cancel(String why) {}
+
+        @Override
+        public void tick(long tick) {
+            if (errand == null) {
+                errand = GatherJob.factory(GamePack.vanilla(), ReachFixtures::world)
+                    .create(new JobRequest(id(), GatherJob.KIND, Map.of("want", Map.of(LOG, 1))), context);
+                errand.join(member);
+            }
+            errand.tick(tick);
+        }
     }
 
     @Test

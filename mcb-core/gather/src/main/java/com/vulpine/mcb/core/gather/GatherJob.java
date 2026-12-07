@@ -266,7 +266,10 @@ public final class GatherJob implements Job {
                 lastStop = why.equals("died") ? why : "stalled";
                 worker.ops.wait = lastStop;
                 context.hub().emit(id, "job_worker_stalled", Map.of("body", worker.body().id(), "reason", why));
-                context.hub().leave(id, worker.body().id());
+                // Run on another job's body (a build's restock errand, under the build's id), the body is that job's:
+                // the hub would take it out of the build, so the gather lets it go itself (run 20261207T031405937820Z).
+                if (context.hub().runs(this)) context.hub().leave(id, worker.body().id());
+                else leave(worker.body().id());
             }
         }
         if (workers.isEmpty()) {

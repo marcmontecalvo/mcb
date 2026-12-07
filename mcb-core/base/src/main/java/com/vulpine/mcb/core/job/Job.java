@@ -8,7 +8,8 @@ import java.util.Set;
 /**
  * Work several bodies (and humans) do together, driven by {@link JobHub#tick}. Membership
  * goes through the hub: a job that drops a worker (stalled) calls {@link JobHub#leave}, which
- * then calls {@link #leave}.
+ * then calls {@link #leave}. A job another job runs on its own bodies (not started on the hub, {@link JobHub#runs}
+ * false) drops them itself: their membership is the other job's.
  */
 public interface Job {
     String id();

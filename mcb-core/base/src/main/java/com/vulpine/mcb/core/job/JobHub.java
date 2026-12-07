@@ -164,6 +164,15 @@ public final class JobHub {
         settle(entry);
     }
 
+    /**
+     * This very job is running here, not just one under its id: a job another job runs on its own bodies (a build's
+     * restock gather, under the build's id) is not, and its bodies' membership is that other job's, not the hub's.
+     */
+    public boolean runs(Job job) {
+        Entry entry = running.get(job.id());
+        return entry != null && entry.job == job;
+    }
+
     /** Takes the body out of the job; false when it was not in it. */
     public boolean leave(String jobId, String bodyId) {
         Entry entry = running.get(jobId);

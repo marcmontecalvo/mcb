@@ -58,6 +58,17 @@ class JobHubTest {
     }
 
     @Test
+    void runsIsTheJobItStartedNotAnotherUnderTheSameId() {
+        TestJob job = new TestJob("j1");
+        assertFalse(hub.runs(job));
+        hub.start(job, OVERWORLD, List.of(a));
+        assertTrue(hub.runs(job));
+        assertFalse(hub.runs(new TestJob("j1")), "an errand under the job's id is not the job");
+        hub.cancel("j1", "operator");
+        assertFalse(hub.runs(job));
+    }
+
+    @Test
     void startJoinsTheBodiesAndRecordsAnEvent() {
         TestJob job = new TestJob("j1");
         hub.start(job, OVERWORLD, List.of(a, b));
