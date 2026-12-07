@@ -395,14 +395,26 @@ place (the body's feet cell without `pos`; kind `place`, provenance `named`; a n
 `_done {place}`. `place_remove {name}` -> `_done {removed:bool}`. A bad name or `pos` -> `_failed` with
 `reason` and `detail`. A goto job's `{place:name}` target is looked up in the same book (`unknown_place`).
 
-### Teams and orders: `team_set`, `team_clear`, `team_note`, `directive`, `team_claim`, `GET /teams`
+### Teams and orders: `team_set`, `team_clear`, `team_note`, `directive`, `GET /teams`
 The hub-wide team book (`TeamBook` and `Directive` in `mcb-core/combat`, served by `TeamOps`); the team member key is the player name. Each op replies `<op>_done` (with `request_sequence`) or `<op>_failed` with `reason` and `detail`.
 - `team_set {teams:{name:[members]}, arena?, mode?, match_id?, solo?:[team], roles?:{member:role}}` replaces every team (and its plans, strategies, notes and claims) -> `_done {snapshot}`. A member on two teams, or a `solo` name that is no team -> `bad_request`.
 - `team_clear {match_id?}` -> `_done {cleared, snapshot}`; with a `match_id` that is not the current match nothing is cleared. Orders given to bodies are left alone (the fleet resets them with `directive {mode:"auto"}`).
 - `team_note {team, plan? | strategy?:{mode, focus?, leader?} | message?, by?, sender?, channel?}` -> `_done {strategy?}` (the kept strategy). Unknown team -> `not_found`; nothing to set, a bad strategy mode or a leader off the team -> `bad_request`.
-- `directive {mode?, target?, ally?, pos?, weapon?, reason?, ttl_s?, issued_by?}` is this body's tactical order (`focus protect regroup split kite hold flank auto`). With `mode` it gives the order (`auto` clears it), without it just reads. `_done {directive:{mode, active, ...fields, remaining_s}}`; `ttl_s` 0 never expires, past its expiry it reads `auto`. A body with no player yet -> `body_not_ready`.
-- `team_claim {target_uuid?, target_label?, arena?}` says what this body is going for; none releases it. Temporary: the Java attack job takes it over.
+- `directive {mode?, target?, ally?, pos?, weapon?, reason?, ttl_s?, issued_by?}` is this body's tactical order (`focus protect regroup split kite hold flank auto`). With `mode` it gives the order (`auto` clears it), without it just reads. `_done {directive:{mode, active, ...fields, remaining_s}}`; `ttl_s` 0 never expires, past its expiry it reads `auto`. An order whose `weapon` nothing can wield adds `weapon_dropped:true` (the attack job ignores that weapon). A body with no player yet -> `body_not_ready`.
+- Target claims are written by the Java `attack` job itself (there is no claim op).
 - `GET /teams` -> `{arena, mode, match_id, teams:{name: snapshot}}`; `?team=<name>` one snapshot (404 `unknown_team`); `?bot=<player>` that player's team snapshot plus `claims` of its teammates. A snapshot: `team, arena, mode, match_id, members, plan, plan_by, solo, roles, strategy, bot_states, recent_messages`.
+
+### The guard: `defense_set`, `defense_stop`
+The mod's `GuardLayer` (`mcb-core/companion`) defends every ready body each tick, before the jobs: it decides
+(fight, arm, regroup, shelter, burrow, walk away, escape) and carries the action out, borrowing the body from its job
+and handing it back. An arena `attack` job stands it down. Both ops are job-safe.
+- `defense_set {floor_health?, threat_radius?, ally_radius?, base_radius?, enabled?}` changes this body's settings
+  (bounds as `DefensePolicy.BOUNDS`) -> `_done {defense:{defending, resting_ticks, policy, enabled}}`; a non-number,
+  a value out of bounds or a non-boolean `enabled` -> `_failed {reason:"bad_request", detail}`.
+- `defense_stop {}` ends a defence in progress and rests the guard 200 ticks; nothing to stop is not an error.
+- Events (scoped to the body): `defense {action, reason, job}` when the action changes, `defense_step {action, ...outcome,
+  job}` after each step, `defense_end {end:clear|stopped|died, steps, job}`. `job` is the borrowed Java job's id.
+- `GET /state` carries the same `defense` map.
 
 ## Job ops (mcb-core jobs on live bodies)
 
@@ -512,6 +524,14 @@ the place, or of the player wherever they walk meanwhile. `follow`: `{player, di
 body keeps within `distance` of the player (each further body one block more) until the job is cancelled. `hint` (whole
 numbers) is where to look for a player out of sight. Snapshots, reasons and rules: `mcb-core/companion/API.md`. Live
 check (not run yet): `scripts/check-companion-jobs.py`.
+
+### Kind `attack`
+`{target?:{mob:id}|{player:name}|{arena:name|true}, weapon?:item}`; no target is the nearest hostile. One body fights
+with the per-mob tactic and weapon, heals and buffs mid-fight, and looks again after every fight. Outside an arena it
+ends at the body's defence floor (`low_health`), on a kill, or when the target is gone; an arena attack hunts every wave
+mob until the match ends and stands the guard down. Snapshot `stage, detail, reason` plus the tally (`outcome, target,
+kills, hits, damage, crits, fights`) and `waves_cleared, waves` in an arena; `job_step` events carry each fight. Rules
+and reasons: `mcb-core/companion/API.md`.
 
 ### Kind `gather`
 `{want:{item|"#tag":count}, home?:[x,y,z], explore_cap?:0..64, vision_radius?:1..64, deliver?:{container:[x,y,z]|null},

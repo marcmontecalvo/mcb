@@ -363,10 +363,33 @@ Each Java fix since Nov 28 was compared with the Python it replaced
 
 - **Team book.** `TeamBook` (`mcb-core/combat`, a new core unit) holds the teams (members, solo, roles), each team's
   plan, strategy, recent messages and target claims, and each bot's `Directive` (mode, target, ally, position,
-  weapon, expiry). In memory only, one per server. Ops `team_set`, `team_clear`, `team_note`, `directive`,
-  `team_claim` (`TeamOps`) and `GET /teams[?team=|?bot=]` (`docs/BODY_ACTION_OPS.md`). Python reads a snapshot
-  (`team_view.TeamsView`) and asks the body for the bot's directive on each attack look.
+  weapon, expiry). In memory only, one per server. Ops `team_set`, `team_clear`, `team_note`, `directive`
+  (`TeamOps`) and `GET /teams[?team=|?bot=]` (`docs/BODY_ACTION_OPS.md`). Python reads a snapshot
+  (`team_view.TeamsView`). The transitional `team_claim` op was removed in slice 3: the Java attack job writes its
+  target into the book itself.
 - **Deleted.** `companion_team.py` (the Python team board) and `companion_squad.py` (the squad reflexes and raid
   roles, which return in Java with the fight, slice 3), with their tests and `consumables.mate_heal`.
 - **Tests.** `DirectiveTest`, `TeamBookTest` (20 JUnit), `TeamOpsTest` (mod verification), `test_team_view`,
   `test_jobs_client` (team ops), and the fleet, host, coordinator and attack tests on a fake team book.
+
+## Combat, the attack job and the guard live in the mod (December 7, #75 slice 3; Java side)
+
+- **Combat core** (`mcb-core/combat`): `Weapons`, `Profiles`, `Tactics` (the weapon and per-mob tactic tables),
+  `UsePicker` and `Marks` (food and potions in a fight), `Pursuit` (a player foe that runs), `TargetPicker` (with the
+  squad directives: focus, split, protect, flank, hold, kite, regroup), `Tally`, `MatchView`. Ported from
+  `companion_combat`, `companion_consumables`, `companion_pursuit` and `companion_attack`.
+- **Attack job** (`AttackJob`, `mcb-core/companion`, kind `attack`): a mob type, a player, the nearest hostile or a
+  whole arena match; heals and buffs mid-fight (`Medic`), stops at the body's health floor outside an arena, claims
+  its target in the team book, emits Python's `job_step` fight steps. Registered in the mod with the live arenas.
+- **Guard** (`Guard`, `DefensePolicy`, `Burrow`, `Defender`, `GuardLayer`): each tick, before the jobs, the mod
+  decides for every ready body (fight, arm from a base chest, regroup, shelter, burrow, walk away, escape) and carries
+  it out; a running job lends its body and takes it back (`Job.suspend`), an arena attack stands the guard down.
+  Events `defense`, `defense_step`, `defense_end` keep the Python host's shapes. Ops `defense_set` and `defense_stop`;
+  `/state` carries `defense`. A `directive` naming a weapon nothing can wield answers `weapon_dropped`.
+- **Tests.** `WeaponsTest`, `TacticsTest`, `ProfilesTest`, `UsePickerTest`, `MarksTest`, `PursuitTest`,
+  `TargetPickerTest`, `TallyTest`, `AttackJobTest`, `AttackSimTest` (sim zombies that strike back), `GuardTest`,
+  `DefensePolicyTest`, `BurrowTest`, `DefenderTest`, `MedicTest`, `GuardLayerTest`, `TeamOpsTest`.
+- **Known gap.** A Loyalty trident is never treated as loyal (`Inventory.Stack` carries no enchantments), so it is not
+  thrown and recalled as Python did (`docs/migration/FIX_PARITY_MATRIX_2026-12-07.md`).
+- **Not done yet (3.5b/c):** the Python session and host still run their own attack loop and guard; they move onto
+  the Java job and guard and the Python combat modules are deleted next, then a live `qual --fast`.
