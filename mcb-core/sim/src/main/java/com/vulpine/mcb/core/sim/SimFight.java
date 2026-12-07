@@ -16,8 +16,9 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * The live fight op on one animal: it ends with the target dead or past the radius, the body too weak, the time up or
- * no way to it; until then it walks at the target and strikes whenever the blow is charged. Nothing here strikes back.
+ * The live fight op on one animal or mob: it ends with the target dead or past the radius, the body too weak, the time
+ * up or no way to it; until then it walks at the target and strikes whenever the blow is charged. A mob strikes back
+ * on its own tick ({@link SimMob}); nothing else does.
  */
 final class SimFight {
     private static final double STRONG = .9, ATTACK_EXHAUSTION = .1, CLOSING = 1;
@@ -28,9 +29,10 @@ final class SimFight {
 
     private final SimBody body;
     private final FightOrder order;
-    private final SimAnimal target;
+    private final SimCreature target;
     private String weapon;
-    private int ticks, charged;
+    private int ticks, charged, hits;
+    private double dealt, closest = FightReport.NONE;
     private boolean killed;
     private FightReport.At where;
     private Controls controls = Controls.STOP;
@@ -38,7 +40,7 @@ final class SimFight {
     private int pathTick, lostAt = -1;
     private double lostDistance;
 
-    SimFight(SimBody body, FightOrder order, SimAnimal target) {
+    SimFight(SimBody body, FightOrder order, SimCreature target) {
         this.body = body;
         this.order = order;
         this.target = target;
@@ -55,7 +57,10 @@ final class SimFight {
         body.hold(best);
     }
 
-    FightReport report() { return new FightReport(killed ? 1 : 0, killed, where); }
+    /** What the fight counted so far. Crits are not simulated, and no arrows fly. */
+    FightReport report() {
+        return new FightReport(killed ? 1 : 0, killed, where, hits, 0, Math.round(dealt * 10) / 10.0, 0, ticks, closest, "");
+    }
 
     /** What the body holds this tick. */
     Controls controls() { return controls; }
@@ -70,6 +75,7 @@ final class SimFight {
         if (target == null || target.health() <= 0) return "done";
         Pose pose = body.pose();
         double distance = new Vec(pose.x(), pose.y(), pose.z()).distance(target.at());
+        if (closest == FightReport.NONE || distance < closest) closest = distance;
         if (distance > order.radius()) return "done";
         hold();
         if (BodyOps.touches(body, target) != null) return approach(distance);
@@ -103,6 +109,8 @@ final class SimFight {
         charged = 0;
         body.exhaust(ATTACK_EXHAUSTION);
         for (int i = SimWeapons.wear(weapon); i > 0; i--) body.items().wear(weapon);
+        hits++;
+        dealt += damage;
         if (!target.hit(damage)) return;
         killed = true;
         where = new FightReport.At(target.at().x(), target.at().y(), target.at().z());

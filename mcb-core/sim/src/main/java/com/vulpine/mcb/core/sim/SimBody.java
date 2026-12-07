@@ -176,7 +176,7 @@ public final class SimBody implements Body {
 
     @Override public Action equip(String item) { return instant(() -> BodyOps.equip(this, item)); }
 
-    /** Chases and strikes one animal. Nothing here is hostile, so a fight with whatever comes ends at once. */
+    /** Chases and strikes one animal or hostile mob; a fight with no target ends at once. */
     @Override
     public Action fight(FightOrder order) {
         ActionHandle gate = gate();
@@ -184,7 +184,7 @@ public final class SimBody implements Body {
         if (order.tactic().style() == FightOrder.Style.SNIPE) return refuse(SimReasons.NOT_SIMULATED, "arrows");
         String no = BodyOps.mayFight(this, order.entity());
         if (no != null) return refuse(no, "cannot fight " + order.entity());
-        fight = new SimFight(this, order, order.entity() == null ? null : sim.animal(order.entity()));
+        fight = new SimFight(this, order, order.entity() == null ? null : sim.creature(order.entity()));
         return begin(Op.FIGHT);
     }
 
@@ -320,7 +320,11 @@ public final class SimBody implements Body {
         travel.drive(fight.controls());
         if (end == null) return;
         if (!end.equals("done")) {
-            finish(end, "fight");
+            ActionHandle h = handle;
+            op = null;
+            handle = null;
+            h.fail(end, "fight", fight.report());
+            sim.metrics().failed(id, end);
             return;
         }
         ActionHandle h = handle;

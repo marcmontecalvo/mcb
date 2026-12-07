@@ -45,6 +45,7 @@ public final class Simulation {
     private final Map<String, SimBody> bodies = new LinkedHashMap<>();
     private final List<SimHuman> humans = new ArrayList<>();
     private final Map<String, SimAnimal> animals = new LinkedHashMap<>();
+    private final Map<String, SimMob> mobs = new LinkedHashMap<>();
     private final Set<String> jobIds = new LinkedHashSet<>();
     private final Metrics metrics = new Metrics();
     private long tick;
@@ -176,7 +177,29 @@ public final class Simulation {
 
     SimAnimal animal(String id) { return animals.get(id); }
 
-    void remove(SimAnimal animal) { animals.remove(animal.id(), animal); }
+    /** A hostile mob; it hunts the nearest body within its follow range. */
+    public SimMob addMob(String id, String type, Cell feet, long seed) {
+        requireNewId(id);
+        var mob = new SimMob(id, type, feet, seed);
+        if (!rules.standable(world, feet) || occupant(feet).isPresent()) {
+            throw new IllegalArgumentException("no standing space: " + feet.text());
+        }
+        mobs.put(id, mob);
+        return mob;
+    }
+
+    public List<SimMob> mobs() { return List.copyOf(mobs.values()); }
+
+    /** The animal or mob of that id, or null. */
+    SimCreature creature(String id) {
+        SimAnimal animal = animals.get(id);
+        return animal != null ? animal : mobs.get(id);
+    }
+
+    void remove(SimCreature creature) {
+        animals.remove(creature.id(), creature);
+        mobs.remove(creature.id(), creature);
+    }
 
     /** Starts the job on the hub with every body. */
     public void start(Job job) {
@@ -193,6 +216,7 @@ public final class Simulation {
         for (SimBody b : bodies.values()) if (b.holds(c)) return Optional.of(b.id());
         for (SimHuman h : humans) if (h.here() && holds(h, c)) return Optional.of(h.id());
         for (SimAnimal a : animals.values()) if (a.feet().equals(c) || a.feet().offset(0, 1, 0).equals(c)) return Optional.of(a.id());
+        for (SimMob m : mobs.values()) if (m.feet().equals(c) || m.feet().offset(0, 1, 0).equals(c)) return Optional.of(m.id());
         return Optional.empty();
     }
 
@@ -209,6 +233,7 @@ public final class Simulation {
             out.add(player(human.id(), null, c.x() + .5, c.y(), c.z() + .5));
         }
         for (SimAnimal animal : animals.values()) out.add(animal.entity());
+        for (SimMob mob : mobs.values()) out.add(mob.entity());
         return out.stream()
             .filter(e -> squared(e.x() - x) + squared(e.y() - y) + squared(e.z() - z) <= radius * radius)
             .sorted(Comparator.comparing(Entity::uuid)).toList();
@@ -228,6 +253,7 @@ public final class Simulation {
         tick++;
         for (SimHuman h : humans) h.tick(tick, this);
         for (SimAnimal animal : animals()) animal.tick(this, tick);
+        for (SimMob mob : mobs()) mob.tick(this, tick);
         hub.tick(tick);
         for (SimBody b : bodies.values()) b.tick(tick);
         pushBodies();
@@ -270,7 +296,7 @@ public final class Simulation {
     }
 
     private void requireNewId(String id) {
-        boolean taken = bodies.containsKey(id) || animals.containsKey(id) || humans.stream().anyMatch(h -> h.id().equals(id));
+        boolean taken = bodies.containsKey(id) || animals.containsKey(id) || mobs.containsKey(id) || humans.stream().anyMatch(h -> h.id().equals(id));
         if (taken) throw new IllegalArgumentException("id already used: " + id);
     }
 

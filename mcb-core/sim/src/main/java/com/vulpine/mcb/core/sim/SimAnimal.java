@@ -20,7 +20,7 @@ import java.util.TreeSet;
  * A passive animal. It wanders from cell to cell over walkable ground (seeded), runs for a while when hit, falls when
  * its footing goes, dies of the pack's health and leaves the pack's drops.
  */
-public final class SimAnimal {
+public final class SimAnimal extends SimCreature {
     private static final Face[] DIRECTIONS = {Face.NORTH, Face.EAST, Face.SOUTH, Face.WEST};
     private static final int[] LEVELS = {0, 1, -1};
     private static final String SHEARS = "minecraft:shears", WOOL = "minecraft:white_wool";

@@ -44,6 +44,12 @@ final class BodyHealth {
         vitals = new Vitals(hp, vitals.maxHealth(), vitals.food(), vitals.saturation(), vitals.effects());
     }
 
+    /** A blow taken from a mob: health off at once, to nothing at the least. */
+    void hurt(double by) {
+        double hp = Math.max(0, vitals.health() - by);
+        vitals = new Vitals(hp, vitals.maxHealth(), vitals.food(), vitals.saturation(), vitals.effects());
+    }
+
     /** Puts an effect on, replacing one of the same id unless that is the stronger or longer one (as the game does). */
     void affect(Vitals.Effect effect) {
         var now = new ArrayList<Vitals.Effect>();

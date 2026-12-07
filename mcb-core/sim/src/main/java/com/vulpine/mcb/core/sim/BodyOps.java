@@ -375,9 +375,9 @@ final class BodyOps {
     private static final double ENTITY_REACH = 3;
     private static final String SHEARS = "minecraft:shears";
 
-    /** Why the body may not fight this, or null: only animals are fought here. */
+    /** Why the body may not fight this, or null: only animals and mobs are fought here. */
     static String mayFight(SimBody b, String id) {
-        if (id == null || b.sim().animal(id) != null) return null;
+        if (id == null || b.sim().creature(id) != null) return null;
         boolean player = b.sim().bodies().stream().anyMatch(o -> o.id().equals(id)) || b.sim().humans().stream().anyMatch(h -> h.id().equals(id));
         return player ? SimReasons.NOT_ALLOWED : SimReasons.NOT_FOUND;
     }
@@ -403,7 +403,7 @@ final class BodyOps {
     }
 
     /** Why the body cannot strike or use the animal from here, or null. */
-    static String touches(SimBody b, SimAnimal animal) {
+    static String touches(SimBody b, SimCreature animal) {
         Vec eye = ReachCheck.eye(b.pose());
         if (animal.box().distance(eye.x(), eye.y(), eye.z()) > ENTITY_REACH) return SimReasons.OUT_OF_REACH;
         return b.sim().reachWorld().look(eye, animal.eye(), false) == null ? null : SimReasons.NO_LINE_OF_SIGHT;
