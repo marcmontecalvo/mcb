@@ -88,6 +88,48 @@ class BuildOrderTest {
         assertEquals(List.of(Kind.BREAK, Kind.PLACE), kinds(pool()));
     }
 
+    /**
+     * A door to shut does not hold the places back: the crew's walks open doors on the way. Run 20261207T074435634117Z
+     * shut a door the next walk had opened, which hid the places and cancelled that walk, for two hours.
+     */
+    @Test
+    void aDoorToShutSitsBesideThePlaces() {
+        Cell door = new Cell(0, 1, 0);
+        cells.put(door, "minecraft:oak_door[facing=south,half=lower,hinge=right,open=false,powered=false]");
+        cells.put(door.offset(0, 1, 0), "minecraft:oak_door[facing=south,half=upper,hinge=right,open=false,powered=false]");
+        world.set(door, "minecraft:oak_door[facing=south,half=lower,hinge=right,open=true,powered=false]");
+        world.set(door.offset(0, 1, 0), "minecraft:oak_door[facing=south,half=upper,hinge=right,open=true,powered=false]");
+        cells.put(new Cell(3, 1, 0), PLANKS);
+        Pool p = pool();
+        assertEquals(List.of(Kind.USE, Kind.PLACE), kinds(p));
+        BuildTask shut = p.tasks().get(0);
+        assertEquals(door, shut.cell());
+        assertEquals(null, shut.item(), "an empty hand");
+        assertTrue(shut.cost().isEmpty());
+        assertTrue(shut.baseRank() > p.tasks().get(1).baseRank(), "ties go to the places");
+    }
+
+    @Test
+    void aDoorToShutWaitsForTheBreaks() {
+        Cell door = new Cell(0, 1, 0);
+        cells.put(door, "minecraft:oak_door[facing=south,half=lower,hinge=right,open=false,powered=false]");
+        world.set(door, "minecraft:oak_door[facing=south,half=lower,hinge=right,open=true,powered=false]");
+        cells.put(new Cell(5, 1, 0), "minecraft:air");
+        world.set(new Cell(5, 1, 0), STONE);
+        assertEquals(List.of(Kind.BREAK), kinds(pool()));
+    }
+
+    @Test
+    void aDoorToShutIsOfferedWhileTheCrewFetches() {
+        Cell door = new Cell(0, 1, 0);
+        cells.put(door, "minecraft:oak_door[facing=south,half=lower,hinge=right,open=false,powered=false]");
+        world.set(door, "minecraft:oak_door[facing=south,half=lower,hinge=right,open=true,powered=false]");
+        cells.put(new Cell(3, 1, 0), "minecraft:cobblestone");
+        Pool p = pool();
+        assertEquals(List.of(Kind.USE), kinds(p));
+        assertEquals(Map.of("minecraft:cobblestone", 1), p.needs());
+    }
+
     @Test
     void nothingReadyOffersTheScaffoldFallback() {
         cells.put(new Cell(0, 3, 0), PLANKS);

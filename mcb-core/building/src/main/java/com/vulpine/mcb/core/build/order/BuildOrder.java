@@ -11,9 +11,11 @@ import java.util.Map;
 
 /**
  * Turns a {@link Plan} into the pool of ready tasks the job's workers claim from (arch.md "BuildOrder").
- * The phase rules of next_actions stay job-wide: wrong blocks come out first, Uses (doors, pots, tools)
- * wait for the breaks and hold the places back while they are left, and a scaffold is offered only when
- * no cell can be placed. Which worker takes what (distance, zone affinity, items in hand) is not decided
+ * The phase rules of next_actions stay job-wide: wrong blocks come out first, Uses that something rests on
+ * (a hoe or shovel on dirt, a plant in its pot) wait for the breaks and hold the places back while they are
+ * left, a door, gate or trapdoor to open or shut is offered beside the places without holding them back
+ * (the crew's walks open and shut doors on the way: run 20261207T074435634117Z), and a scaffold is offered
+ * only when no cell can be placed. Which worker takes what (distance, zone affinity, items in hand) is not decided
  * here; tasks carry Python's order as {@code baseRank} so that every worker breaks ties the same way.
  */
 public final class BuildOrder {
@@ -26,10 +28,10 @@ public final class BuildOrder {
             BreakCell b = plan.breaks().get(r);
             tasks.add(new BuildTask(Kind.BREAK, b.cell(), null, null, Map.of(), null, false, r, false, false, false, false));
         }
-        boolean usePhase = plan.breaks().isEmpty() && !plan.uses().isEmpty();
-        if (usePhase) {
-            for (int r = 0; r < plan.uses().size(); r++) {
-                UseCell u = plan.uses().get(r);
+        List<UseCell> prep = plan.uses().stream().filter(u -> !u.toggle()).toList();
+        if (plan.breaks().isEmpty() && !prep.isEmpty()) {
+            for (int r = 0; r < prep.size(); r++) {
+                UseCell u = prep.get(r);
                 if (u.missingTool() != null) {
                     needs.put(u.missingTool(), 1);
                     continue;
@@ -38,6 +40,14 @@ public final class BuildOrder {
                 tasks.add(new BuildTask(Kind.USE, u.cell(), null, u.item(), cost, null, false, r, false, false, false, false));
             }
             return new Pool(plan.version(), tasks, needs, false);
+        }
+        if (plan.breaks().isEmpty()) {
+            // a door to shut sits beside the places: the crew's own walks open and shut doors on the way, and hiding
+            // the places behind it cancelled the walk that had opened it (run 20261207T074435634117Z)
+            int r = plan.places().size();
+            for (UseCell u : plan.uses()) {
+                tasks.add(new BuildTask(Kind.USE, u.cell(), null, null, Map.of(), null, false, r++, false, false, false, false));
+            }
         }
         boolean placing = false;
         for (int r = 0; r < plan.places().size(); r++) {
