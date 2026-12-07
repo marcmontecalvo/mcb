@@ -140,9 +140,10 @@ qualification round is owed for all of it. Where everything stands and what come
 7. Companion jobs in Java ([migration/companion_port_spec.md](migration/companion_port_spec.md)):
    goto, follow, a player lookup, the job queue and per-bot stop run in Java, offline tested
    ([handoff](migration/handoff_companion.md)). Python keeps the MCP/HTTP API, intents, chat and
-   a thin fleet view; the companion's gather and build run as the Java kinds. Left: the live
-   check (`scripts/check-companion-jobs.py`); the lab build runner on the Java kind (the gather
-   runner is), then the Python runners go; the Host worker's own queue goes when combat is Java (step 8).
+   a thin fleet view; the companion's gather and build run as the Java kinds. Done Dec 7 (#74): the
+   live check passed 22/22 (`scripts/check-companion-jobs.py`, run 20261207T161206530536Z); the lab
+   build runs on the Java kind (#57) and the Python build and gather runners are deleted (#57, #60).
+   Left: the Host worker's own queue goes when combat is Java (step 8, #75).
 8. Combat deciders in Java ([migration/combat_world_port_spec.md](migration/combat_world_port_spec.md)):
    guard, target choice, tactic, fight or flee, the attack job; squads after that. Named
    places as a small Java place book; drop the sqlite world memory.
