@@ -1,5 +1,6 @@
 package com.vulpine.mcb.body;
 
+import com.vulpine.mcb.core.build.rules.States;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -10,13 +11,17 @@ import java.util.TreeMap;
 final class PlacementLogic {
     private PlacementLogic() {}
 
-    /** Properties the game recomputes or the builder ignores (see docs/BODY_ACTION_OPS.md). */
-    static final Set<String> IGNORED = Set.of("shape", "north", "east", "south", "west", "up", "down",
-            "waterlogged", "powered", "power", "distance", "persistent", "open",
-            // books in a chiseled bookshelf: a fresh shelf is empty, so a template with books
-            // was refused state_unreachable forever (run 20261110T070938018238Z)
-            "slot_0_occupied", "slot_1_occupied", "slot_2_occupied", "slot_3_occupied",
-            "slot_4_occupied", "slot_5_occupied");
+    /**
+     * Properties one click cannot decide, on top of what the build itself ignores
+     * ({@link States#ignoredFor}): connections to neighbours and a door or gate's open flag,
+     * which the build sets with a later use. A candidate the build would judge wrong is never
+     * accepted here (run 20261207T064200753928Z: a straight rail placed across its target was
+     * broken as wrong twice and the job ran out of rails).
+     */
+    static final Set<String> CLICK_FREE = Set.of("north", "east", "south", "west", "up", "down", "open");
+
+    /** A rail's curves and slopes come from the rails beside it, not from the click. */
+    static final Set<String> STRAIGHT_RAIL = Set.of("north_south", "east_west");
 
     record ParsedState(String block, Map<String, String> properties) {}
 
@@ -48,8 +53,12 @@ final class PlacementLogic {
     /** Same block, and every non-ignored property named by the target agrees (unnamed ones are free). */
     static boolean matches(ParsedState target, ParsedState placed) {
         if (!target.block().equals(placed.block())) return false;
+        Set<String> buildIgnores = States.ignoredFor(render(target));
         for (var entry : target.properties().entrySet()) {
-            if (IGNORED.contains(entry.getKey())) continue;
+            String key = entry.getKey();
+            if (CLICK_FREE.contains(key) || buildIgnores.contains(key)) continue;
+            if (key.equals("shape") && target.block().endsWith("rail")
+                    && !STRAIGHT_RAIL.contains(entry.getValue())) continue;
             if (!entry.getValue().equals(placed.properties().get(entry.getKey()))) return false;
         }
         return true;

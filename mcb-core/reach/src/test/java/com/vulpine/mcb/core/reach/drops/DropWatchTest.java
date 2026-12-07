@@ -136,6 +136,17 @@ class DropWatchTest {
     }
 
     @Test
+    void anItemToldOfWithItsCellIsFollowedFromThereOn() {
+        there.add(new Drop("rail", "minecraft:detector_rail", 1, 4.5, 64.5, 0.5, false));
+        watch.at(new Cell(4, 64, 0), 0);
+        watch.look(1);
+        assertTrue(watch.lying().isEmpty(), "not one of the watched items");
+        watch.at(new Cell(4, 64, 0), 2, List.of("minecraft:detector_rail"));
+        watch.look(3);
+        assertEquals(List.of("rail"), watch.lying().stream().map(Drop::uuid).toList());
+    }
+
+    @Test
     void oneIsFollowedWhereverItGoes() {
         watch.at(new Cell(4, 64, 0), 0);
         for (int tick = 0; tick <= 60; tick++) {

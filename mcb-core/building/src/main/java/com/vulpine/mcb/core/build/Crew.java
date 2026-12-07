@@ -131,7 +131,11 @@ final class Crew {
         // the site is not a TaskSource: its tasks depend on the job's stock and deferrals, which a source is not given
         this.site = new SiteTasks(board.template(), options.margin(), reserved());
         this.restores = new Restores(board, Site.of(board.template(), options.margin()));
-        this.fallen = new Fallen(ctx.drops(), ctx.reach()::world);
+        Set<String> uses = new HashSet<>();
+        board.template().cells().values().stream().distinct()
+            .forEach(state -> uses.addAll(Materials.cost(state, board.facts()).keySet()));
+        this.fallen = new Fallen(ctx.drops(), ctx.reach()::world, gone -> Materials.cost(gone, board.facts()).keySet()
+            .stream().filter(uses::contains).toList());
     }
 
     /** The site audit as of the last {@link #work}; only meaningful while the phase is SITE. */

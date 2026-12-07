@@ -31,10 +31,13 @@ Request: `{"pos":[x,y,z], "state":"minecraft:oak_stairs[facing=north,half=bottom
 `item` defaults to the block's own item (`wall_torch` -> `torch`).
 
 The body stays where it is. It looks for a way to place `item` so that the
-placed state matches `state`, ignoring the properties the game recomputes or the
-builder ignores: stairs `shape`, connection booleans, `waterlogged`, `powered`,
-`power`, `open` (a door or trapdoor is never placed open), and leaves `distance`/`persistent`.
-Properties the target omits are free. For each solid neighbour face
+placed state matches `state` by the build's own table (`States.ignoredFor`: stairs
+`shape`, `waterlogged`, `powered`, `power`, leaves `distance`/`persistent`, farmland
+`moisture`, fence/wall/pane sides, bookshelf slots), plus what one click cannot decide:
+connection booleans, `open` (a door or trapdoor is never placed open), and a rail's
+curved or sloped `shape` (those come from the rails beside it). A straight rail's
+`shape` must match, so the yaw picks it (run 20261207T064200753928Z placed one across
+its target, and the build broke it as wrong). Properties the target omits are free. For each solid neighbour face
 of `pos` that is visible from the eye and within reach, and each hit point on it
 (face centre, then eight quarter points: up/down/left/right and corners; the
 grid picks slab/stair half and door hinge), and the body's yaw snapped to the

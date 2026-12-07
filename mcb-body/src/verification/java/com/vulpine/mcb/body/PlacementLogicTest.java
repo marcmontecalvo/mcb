@@ -20,6 +20,24 @@ public final class PlacementLogicTest {
                 "axis differs");
         check(PlacementLogic.matches(PlacementLogic.parse("minecraft:oak_door[open=true,half=lower]"),
                 PlacementLogic.parse("minecraft:oak_door[open=false,half=lower]")), "open ignored");
+        // The placer judges a candidate by the build's own table: a straight rail whose shape the
+        // build would break as wrong must not be accepted (run 20261207T064200753928Z placed a
+        // detector_rail north_south for an east_west target, broke it twice and ran out).
+        var eastWest = PlacementLogic.parse("minecraft:detector_rail[powered=false,shape=east_west]");
+        check(!PlacementLogic.matches(eastWest, PlacementLogic.parse("minecraft:detector_rail[powered=false,shape=north_south]")),
+                "a straight rail's shape must match");
+        check(PlacementLogic.matches(eastWest, PlacementLogic.parse("minecraft:detector_rail[powered=false,shape=east_west,waterlogged=false]")),
+                "the same straight rail matches");
+        // Curves and slopes come from the neighbouring rails, not from the click.
+        check(PlacementLogic.matches(PlacementLogic.parse("minecraft:rail[shape=north_east]"),
+                PlacementLogic.parse("minecraft:rail[shape=north_south]")), "a curved rail target takes a straight rail");
+        check(PlacementLogic.matches(PlacementLogic.parse("minecraft:powered_rail[powered=false,shape=ascending_east]"),
+                PlacementLogic.parse("minecraft:powered_rail[powered=false,shape=east_west]")), "a sloped rail target takes a flat rail");
+        // Connections follow the neighbours, as the build's table says.
+        check(PlacementLogic.matches(PlacementLogic.parse("minecraft:oak_fence[east=true,north=false,south=false,west=true]"),
+                PlacementLogic.parse("minecraft:oak_fence[east=false,north=false,south=false,west=false]")), "fence sides ignored");
+        check(PlacementLogic.matches(PlacementLogic.parse("minecraft:farmland[moisture=7]"),
+                PlacementLogic.parse("minecraft:farmland[moisture=0]")), "farmland moisture ignored as the build does");
         boolean threw = false;
         try { PlacementLogic.parse("minecraft:oak_stairs[facing]"); } catch (IllegalArgumentException e) { threw = true; }
         check(threw, "malformed rejected");

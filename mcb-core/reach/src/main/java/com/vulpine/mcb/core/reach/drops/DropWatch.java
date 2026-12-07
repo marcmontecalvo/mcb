@@ -93,6 +93,12 @@ public final class DropWatch {
         origins.put(origin, tick + APPEAR_TICKS);
     }
 
+    /** Something at this cell gave these items, which are followed from here on along with the rest. */
+    public void at(Cell origin, long tick, Collection<String> gives) {
+        items.addAll(gives);
+        at(origin, tick);
+    }
+
     /** A look with nobody known to be picking things up. */
     public void look(long tick) { look(tick, null); }
 

@@ -8,18 +8,22 @@ import com.vulpine.mcb.core.reach.drops.DropWatch;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.Drop;
 import com.vulpine.mcb.core.world.DropView;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
- * The scaffolding the crew's towers let fall: a tower whose foot is taken out comes down as items, and so does a block
- * broken out of reach. A player goes and picks it up before it despawns, and does not call the job done while it lies
- * about; so does the crew. Each item is followed from the cell it gave out of to wherever it comes to rest, and one body
- * goes for each.
+ * What the crew's work let fall that it wants back. The scaffolding of its towers: a tower whose foot is taken out comes
+ * down as items, and so does a block broken out of reach. And a block of the build's own materials broken out of a
+ * watched cell (one placed wrong, or in the way): run 20261207T064200753928Z left two such detector rails lying and failed
+ * the job for want of redstone to craft them again. A player goes and picks it up before it despawns, and does not call
+ * the job done while it lies about; so does the crew. Each item is followed from the cell it gave out of to wherever it
+ * comes to rest, and one body goes for each.
  */
 final class Fallen {
     static final String ITEM = ItemIds.SCAFFOLDING;
@@ -27,18 +31,30 @@ final class Fallen {
     static final int FAILED_WALKS = 2;
 
     private final DropWatch watch;
+    /** The items of a gone block the build uses, by its state; empty for one it does not. */
+    private final Function<String, Collection<String>> wanted;
     /** Who goes for which drop, by uuid. */
     private final Map<String, String> going = new HashMap<>();
     private final Map<String, Integer> failed = new HashMap<>();
     private long looked = Long.MIN_VALUE;
 
-    Fallen(DropView drops, Supplier<ReachWorld> world) {
+    Fallen(DropView drops, Supplier<ReachWorld> world, Function<String, Collection<String>> wanted) {
         this.watch = new DropWatch(drops, List.of(ITEM), world, null);
+        this.wanted = wanted;
     }
 
-    /** A block changed: scaffolding gone gives its item, wherever the item ends up. */
+    /**
+     * A block changed: scaffolding gone gives its item, and so does a block of the build's materials that was broken (not
+     * merely turned or opened), wherever the item ends up.
+     */
     void changed(Cell cell, String was, String now, long tick) {
-        if (States.isScaffolding(was) && !States.isScaffolding(now)) watch.at(cell, tick);
+        if (States.isScaffolding(was)) {
+            if (!States.isScaffolding(now)) watch.at(cell, tick);
+            return;
+        }
+        if (was == null || States.parse(was).name().equals(now == null ? null : States.parse(now).name())) return;
+        Collection<String> items = wanted.apply(was);
+        if (!items.isEmpty()) watch.at(cell, tick, items);
     }
 
     /** Follows what lies, once a tick: a drop that is gone was picked up, by whoever. */
