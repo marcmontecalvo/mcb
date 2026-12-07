@@ -5,6 +5,7 @@ import com.vulpine.mcb.body.RouteReflex;
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.FightOrder;
 import com.vulpine.mcb.core.body.FightReport;
+import com.vulpine.mcb.core.body.Hostiles;
 import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.world.Entity;
 import java.util.ArrayList;
@@ -44,7 +45,7 @@ final class Reflex {
         double nearestDistance = Double.POSITIVE_INFINITY;
         boolean backOff = false;
         for (Entity e : f.entities) {
-            if (!RouteReflex.HOSTILES.contains(e.type())) continue;
+            if (!Hostiles.isHostile(e.type())) continue;
             threats.add(Map.of("type", e.type(), "position", List.of(e.x(), e.y(), e.z())));
             double d = Math.sqrt(Math.pow(e.x() - f.pose.x(), 2) + Math.pow(e.y() - f.pose.y(), 2) + Math.pow(e.z() - f.pose.z(), 2));
             if (!RouteReflex.close(e.type(), d)) continue;

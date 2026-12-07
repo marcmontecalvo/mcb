@@ -1,6 +1,7 @@
 package com.vulpine.mcb.body;
 
 import com.google.gson.JsonObject;
+import com.vulpine.mcb.core.body.Hostiles;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
@@ -51,7 +52,7 @@ final class EscapeTask implements BodyEntity.Task {
         var box = player.getBoundingBox().inflate(params.radius(), FightLogic.MAX_DY, params.radius());
         for (Entity e : player.level().getEntities(player, box)) {
             if (!(e instanceof LivingEntity living) || !living.isAlive()) continue;
-            if (!RouteReflex.HOSTILES.contains(BodyEntity.typeId(e))) continue;
+            if (!Hostiles.isHostile(BodyEntity.typeId(e))) continue;
             double d = Math.sqrt(player.distanceToSqr(e));
             if (d > params.radius()) continue;
             mobs.add(new double[] {e.getX(), e.getZ()});

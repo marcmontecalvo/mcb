@@ -1,6 +1,7 @@
 package com.vulpine.mcb.body;
 
 import com.google.gson.JsonObject;
+import com.vulpine.mcb.core.body.Hostiles;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerPlayer;
@@ -461,7 +462,7 @@ final class BodyEntity {
             for (Entity e : player.level().getEntities(player, box)) {
                 if (!(e instanceof LivingEntity living) || !living.isAlive()) continue;
                 String type = typeId(e);
-                if (!RouteReflex.HOSTILES.contains(type) && !e.getUUID().equals(requested)) continue;
+                if (!Hostiles.isHostile(type) && !e.getUUID().equals(requested)) continue;
                 addMob(player, living, type, candidates, entities);
             }
             if (requested != null && !entities.containsKey(requested.toString())

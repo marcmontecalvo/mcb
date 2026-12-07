@@ -2,7 +2,7 @@ package com.vulpine.mcb.core.nav;
 
 import com.vulpine.mcb.body.RoutePlanner;
 import com.vulpine.mcb.body.RoutePlanner.Node;
-import com.vulpine.mcb.body.RouteReflex;
+import com.vulpine.mcb.core.body.Hostiles;
 import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.job.ClaimTable;
 import com.vulpine.mcb.core.world.Cell;
@@ -44,7 +44,7 @@ final class Crowd {
         List<Entity> bodies = new ArrayList<>();
         Set<Cell> occupied = new TreeSet<>();
         for (Entity e : entities) {
-            if (RouteReflex.HOSTILES.contains(e.type())) continue;
+            if (Hostiles.isHostile(e.type())) continue;
             bodies.add(e);
             cover(e, occupied);
         }

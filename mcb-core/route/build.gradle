@@ -1,6 +1,7 @@
 // Pure route planning and following, moved from mcb-body (package com.vulpine.mcb.body).
 // Gson is the server's copy at run time: see versions.gson in ../build.gradle.
 dependencies {
+    api project(':base')  // Hostiles: the one hostile list
     api "com.google.code.gson:gson:${rootProject.versions.gson}"
     testImplementation project(':sim')
 }

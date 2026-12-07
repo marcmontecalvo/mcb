@@ -1,0 +1,125 @@
+package com.vulpine.mcb.core.combat;
+
+import com.vulpine.mcb.core.body.Hostiles;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+/** Which fighting styles each mob gets, in preference order, and how much health it has. */
+public final class Profiles {
+    private static final String M = "minecraft:";
+
+    /** The mobs that attack on sight: the body's one list. */
+    public static final Set<String> HOSTILE = Hostiles.HOSTILE;
+    public static final double DEFAULT_ANIMAL_HEALTH = 10.0;
+    public static final double DEFAULT_MOB_HEALTH = 20.0;
+
+    /** One way of fighting a profile may name; {@link Tactics} turns the first one the kit allows into a tactic. */
+    public enum Step {
+        MELEE, SNIPE, THROW, CHARGE, HIT_AND_BACK, SHIELDED, HUNT
+    }
+
+    /**
+     * @param steps preference order; empty: never engaged
+     * @param noGaze never look at its eyes (enderman)
+     * @param first fought before nearer mobs (the evoker, before its vexes)
+     */
+    public record Profile(List<Step> steps, boolean noGaze, boolean first) {
+        public Profile {
+            steps = List.copyOf(steps);
+        }
+
+        Profile(Step... steps) {
+            this(List.of(steps), false, false);
+        }
+    }
+
+    /** Anything without a profile: an animal. */
+    public static final Profile HUNT = new Profile(Step.HUNT);
+
+    /** Hurt from range: walking calmly away from them only gets the bot shot in the back. */
+    public static final Set<String> RANGED = names("skeleton stray bogged pillager illusioner witch blaze ghast breeze evoker");
+
+    private static final Map<String, Profile> PROFILES = profiles();
+    private static final Map<String, Double> ANIMAL_HEALTH = pairs("""
+            pig 10 cow 10 mooshroom 10 sheep 8 chicken 4 rabbit 3 goat 10 cod 3 salmon 3 tropical_fish 3 pufferfish 3
+            squid 10 glow_squid 10 turtle 30 frog 10 armadillo 12 camel 32 sniffer 14""");
+    // a slime or magma cube is taken at its biggest common size; "player" is a commanded attack (no armour counted)
+    private static final Map<String, Double> MOB_HEALTH = pairs("""
+            zombie 20 husk 20 drowned 20 zombie_villager 20 spider 16 cave_spider 12 silverfish 8 endermite 8 slime 16
+            magma_cube 16 witch 26 vindicator 24 hoglin 40 zoglin 40 piglin_brute 50 wither_skeleton 20 breeze 30 vex 14
+            evoker 24 skeleton 20 stray 20 bogged 16 pillager 24 enderman 40 creeper 20 illusioner 32 ravager 100 player 20""");
+
+    private Profiles() {
+    }
+
+    private static Set<String> names(String list) {
+        return Arrays.stream(list.split("\\s+")).map(n -> M + n).collect(Collectors.toUnmodifiableSet());
+    }
+
+    private static Map<String, Double> pairs(String text) {
+        String[] words = text.trim().split("\\s+");
+        Map<String, Double> out = new HashMap<>();
+        for (int i = 0; i < words.length; i += 2) out.put(M + words[i], Double.parseDouble(words[i + 1]));
+        return Collections.unmodifiableMap(out);
+    }
+
+    private static Map<String, Profile> profiles() {
+        Map<String, Profile> out = new HashMap<>();
+        // A bow alone beats running from a mob best met in melee: shoot it as it comes. "player" is a commanded
+        // attack's target (the owner's order): a 20-health melee target, never an animal to hunt.
+        put(out, new Profile(Step.MELEE, Step.SNIPE), "zombie husk drowned zombie_villager spider cave_spider silverfish "
+                + "endermite slime magma_cube witch vindicator hoglin zoglin piglin_brute wither_skeleton player");
+        // the breeze deflects arrows; a vex is too small and quick to shoot
+        put(out, new Profile(Step.MELEE), "breeze vex");
+        // it flees a player inside 8 blocks: melee landed 0-1 hits in 10 trials while its vexes wore the bot down
+        // (20261124T014222Z), so the bow first (a Loyalty trident's throw stands in for the bow wherever there is none)
+        put(out, new Profile(List.of(Step.SNIPE, Step.THROW, Step.MELEE), false, true), "evoker");
+        put(out, new Profile(Step.SNIPE, Step.THROW, Step.MELEE), "skeleton stray bogged pillager illusioner");
+        // the owner's order: the bow, the spear's charge past its fuse or the trident's throw, then close in
+        put(out, new Profile(Step.SNIPE, Step.CHARGE, Step.THROW, Step.HIT_AND_BACK), "creeper");
+        // a ravager (100 health, a 12-point bite) is met only behind a shield (a blocked bite can stun it); else it
+        // is shot as it comes, never met
+        put(out, new Profile(Step.SHIELDED, Step.SNIPE, Step.THROW), "ravager");
+        put(out, new Profile(Step.SNIPE, Step.THROW), "phantom blaze ghast");
+        put(out, new Profile(List.of(Step.MELEE), true, false), "enderman");
+        put(out, new Profile(), "warden guardian elder_guardian ender_dragon wither");
+        return Collections.unmodifiableMap(out);
+    }
+
+    private static void put(Map<String, Profile> out, Profile profile, String names) {
+        for (String name : names.split("\\s+")) out.put(M + name, profile);
+    }
+
+    /** The profile of an entity type; an animal's {@link #HUNT} when it has none. */
+    public static Profile of(String type) {
+        return PROFILES.getOrDefault(type, HUNT);
+    }
+
+    /** Whether the type has a profile of its own. */
+    public static boolean has(String type) {
+        return PROFILES.containsKey(type);
+    }
+
+    public static boolean neverEngaged(String type) {
+        return of(type).steps().isEmpty();
+    }
+
+    public static boolean first(String type) {
+        return of(type).first();
+    }
+
+    /** Max health of a mob fought in melee; one not listed is taken as a zombie's. */
+    public static double health(String type) {
+        return MOB_HEALTH.getOrDefault(type, DEFAULT_MOB_HEALTH);
+    }
+
+    /** Max health of an animal hunted for drops; one not listed (or null) is taken as a pig's. */
+    public static double animalHealth(String type) {
+        return type == null ? DEFAULT_ANIMAL_HEALTH : ANIMAL_HEALTH.getOrDefault(type, DEFAULT_ANIMAL_HEALTH);
+    }
+}

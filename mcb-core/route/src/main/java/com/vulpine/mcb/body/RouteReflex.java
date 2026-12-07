@@ -1,22 +1,12 @@
 package com.vulpine.mcb.body;
 
+import com.vulpine.mcb.core.body.Hostiles;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /** Local retreat objective from admitted entity observations; never waits for Python. */
 public final class RouteReflex {
-    // Same set as mclab.profiles.HOSTILE (cohort night run: a zombie villager was missing).
-    public static final Set<String> HOSTILES = Set.of("minecraft:zombie", "minecraft:husk", "minecraft:drowned",
-            "minecraft:zombie_villager", "minecraft:skeleton", "minecraft:stray", "minecraft:bogged",
-            "minecraft:creeper", "minecraft:spider", "minecraft:cave_spider", "minecraft:witch",
-            "minecraft:slime", "minecraft:magma_cube", "minecraft:phantom", "minecraft:pillager",
-            "minecraft:vindicator", "minecraft:evoker", "minecraft:ravager", "minecraft:vex",
-            "minecraft:silverfish", "minecraft:endermite", "minecraft:blaze", "minecraft:ghast",
-            "minecraft:hoglin", "minecraft:zoglin", "minecraft:piglin_brute", "minecraft:wither_skeleton",
-            "minecraft:guardian", "minecraft:elder_guardian", "minecraft:breeze", "minecraft:warden");
-
     /**
      * When to flee and how far. trigger/creeperTrigger: distance that starts a retreat;
      * steps: blocks retreated per reflex (sprinting when more than one). DEFAULT is the
@@ -34,7 +24,7 @@ public final class RouteReflex {
 
     /** A hostile of this type this far from the body is close enough for the reflex to act on (DEFAULT triggers). */
     public static boolean close(String type, double distance) {
-        return HOSTILES.contains(type) && distance < trigger(type, Flee.DEFAULT);
+        return Hostiles.isHostile(type) && distance < trigger(type, Flee.DEFAULT);
     }
 
     private static double trigger(String type, Flee flee) {
@@ -51,7 +41,7 @@ public final class RouteReflex {
         if (!pose.grounded()) return List.of();
         var threats = new ArrayList<double[]>();
         for (var entity : entities) {
-            if (!HOSTILES.contains(entity.get("type")) || !(entity.get("position") instanceof List<?> point) || point.size() != 3) continue;
+            if (!Hostiles.isHostile(entity.get("type")) || !(entity.get("position") instanceof List<?> point) || point.size() != 3) continue;
             double x = ((Number) point.get(0)).doubleValue(), y = ((Number) point.get(1)).doubleValue(), z = ((Number) point.get(2)).doubleValue();
             double distance = Math.sqrt(Math.pow(x - pose.x(), 2) + Math.pow(y - pose.y(), 2) + Math.pow(z - pose.z(), 2));
             if (distance < trigger((String) entity.get("type"), flee)) threats.add(new double[]{x, z});

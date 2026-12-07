@@ -1,6 +1,7 @@
 package com.vulpine.mcb.body;
 
 import com.google.gson.JsonObject;
+import com.vulpine.mcb.core.body.Hostiles;
 import java.util.List;
 import java.util.Objects;
 
@@ -72,7 +73,7 @@ final class FightLogic {
 
     /** Types the fight engages on its own: the hostile set minus the two it must not trade blows with. */
     static boolean fightable(String type) {
-        return RouteReflex.HOSTILES.contains(type) && !avoidType(type);
+        return Hostiles.isHostile(type) && !avoidType(type);
     }
 
     static boolean avoidType(String type) {
