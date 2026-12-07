@@ -10,6 +10,7 @@ from mclab.paths import ROOT, write_json
 from mclab.recorder import exclusive_arena
 from mclab.run_launch import script_run
 
+SPAWN = (990, 80, 988)
 FLOOR = [(x, 79) for x in range(990, 994)]
 KIT_MAX_PLACE = 64  # LabKit.MAX_PLACE
 
@@ -40,7 +41,7 @@ def main():
                     return start_session(
                         bridge,
                         folder,
-                        (990, 80, 988),
+                        SPAWN,
                         world_memory=False,
                     )
 
@@ -53,18 +54,25 @@ def main():
                         for x, _ in FLOOR
                         for y in range(math.floor(body.position()[1]) - 1, 80)
                     ]
-                    feet = body.position()
+                    # Offsets from the spawn, with the body sent home first: the fallen
+                    # body stands in the column being filled (battery 20261207T063028Z:
+                    # offset_inside_body), and at the spawn it is above all of it.
                     place = [
                         {
                             "state": "minecraft:stone",
-                            "offset": [p[i] - feet[i] for i in range(3)],
+                            "offset": [p[i] - SPAWN[i] for i in range(3)],
                         }
                         for p in fill
                     ]
                     # A body that fell far needs more than one kit call's worth
                     # (battery 20261207T030320Z: too_many_blocks).
                     for start_at in range(0, len(place), KIT_MAX_PLACE):
-                        kit(bridge, place=place[start_at : start_at + KIT_MAX_PLACE])
+                        kit(
+                            bridge,
+                            at=list(SPAWN),
+                            home=True,
+                            place=place[start_at : start_at + KIT_MAX_PLACE],
+                        )
                     end_session(bridge, memory)
                     body, memory = start()  # spawn again on the restored floor
                     if missing_floor(body) or abs(body.position()[1] - 80) > 0.2:
