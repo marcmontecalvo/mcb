@@ -1,14 +1,14 @@
-"""Tree removal: find single-log-wide trees on a footprint and fell them (see
+"""Tree felling for gathering: find the tree a log belongs to and fell it whole (see
 TreeFeller for the method). Canopy leaves decay on their own."""
 
 from __future__ import annotations
 
 import math
 from collections import deque
-from collections.abc import Collection, Iterable
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 
-from mclab.build_runner import REACH, BuildBody, Result
+from mclab.body_ops import REACH, BodyOps, Result
 
 Pos = tuple[int, int, int]
 
@@ -45,18 +45,6 @@ LEAF_NAMES = frozenset(
     )
 )
 
-GROUND_BLOCKS = frozenset(
-    {
-        "minecraft:grass_block",
-        "minecraft:dirt",
-        "minecraft:coarse_dirt",
-        "minecraft:podzol",
-        "minecraft:rooted_dirt",
-        "minecraft:mud",
-        "minecraft:moss_block",
-    }
-)
-
 AXE_TIERS = (
     "minecraft:netherite_axe",
     "minecraft:diamond_axe",
@@ -66,11 +54,6 @@ AXE_TIERS = (
     "minecraft:wooden_axe",
 )
 
-TEMP_PILLAR_BLOCKS = (
-    "minecraft:scaffolding",
-    "minecraft:dirt",
-    "minecraft:cobblestone",
-)
 MAX_OCCLUDERS = 6  # occluders broken for one log before giving up on it
 APPROACH_REACH = 3.0  # close enough that the two bottom logs are in plain view
 COLUMN_RADIUS = 0.3
@@ -78,7 +61,6 @@ LOW = 4  # a log this far above the base is reached from a ground stance
 CLIMB_BELOW = 4  # feet this far under the lowest log left: it is in reach
 MAX_CLIMBS = 4
 LEAF_TRIES = 2  # failed breaks of one leaf from one stance before it is left
-TREE_PASSES = 2  # inside the trunk cell, so the log overhead is straight up
 SOFT_NAMES = frozenset(
     "minecraft:" + n
     for n in (
@@ -144,32 +126,12 @@ class Tree:
         return set(self.trunk) | set(self.branches)
 
 
-def find_trees(
-    world,
-    search_cells: Iterable[Pos],
-    margin: int = 3,
-    template=None,
-    leafless: bool = False,
-) -> list[Tree]:
-    """Identify single-log-wide trees whose logs or canopy meet search_cells (+margin).
-
-    With a template a log stand with no canopy is taken for a build and skipped;
-    ``leafless`` keeps it (site prep clears every non-template log anyway, and the
-    leaves of a half-felled tree are the first thing to go)."""
+def find_trees(world, search_cells: Iterable[Pos], margin: int = 3) -> list[Tree]:
+    """Single-log-wide trees whose logs or canopy meet search_cells (+margin). A log
+    stand with no canopy counts too: the leaves of a half-felled tree go first."""
     cells_list = list(search_cells)
     if not cells_list:
         return []
-
-    def is_template_block(p: Pos) -> bool:
-        if template is None:
-            return False
-        target = template.cells.get(p)
-        if target is None:
-            return False
-        curr = world(*p)
-        if curr is None:
-            return False
-        return curr == target or curr.split("[", 1)[0] == target.split("[", 1)[0]
 
     xs = [p[0] for p in cells_list]
     ys = [p[1] for p in cells_list]
@@ -182,14 +144,14 @@ def find_trees(
 
     # 1. Search for logs in search_cells and the expanded bounding box
     for p in cells_list:
-        if is_log(world(*p)) and not is_template_block(p):
+        if is_log(world(*p)):
             candidate_logs.add(p)
 
     for x in range(x_min, x_max + 1):
         for z in range(z_min, z_max + 1):
             for y in range(y_min, y_max + 1):
                 p = (x, y, z)
-                if is_log(world(*p)) and not is_template_block(p):
+                if is_log(world(*p)):
                     candidate_logs.add(p)
                 elif is_leaf(world(*p)):
                     # Look adjacent/downwards for connecting trunk logs within radius 3
@@ -197,7 +159,7 @@ def find_trees(
                         for dz in range(-3, 4):
                             for dy in range(-4, 2):
                                 lp = (x + dx, y + dy, z + dz)
-                                if is_log(world(*lp)) and not is_template_block(lp):
+                                if is_log(world(*lp)):
                                     candidate_logs.add(lp)
 
     seen_logs: set[Pos] = set()
@@ -210,13 +172,9 @@ def find_trees(
         # Trace down to ground to find the trunk base
         x, y, z = log
         curr_y = y
-        while is_log(world(x, curr_y - 1, z)) and not is_template_block(
-            (x, curr_y - 1, z)
-        ):
+        while is_log(world(x, curr_y - 1, z)):
             curr_y -= 1
         base = (x, curr_y, z)
-        if is_template_block(base):
-            continue
         below = world(x, curr_y - 1, z)
 
         # Tree base sits at lowest connected trunk log
@@ -224,7 +182,7 @@ def find_trees(
             # Trace trunk straight up from base
             trunk: list[Pos] = []
             ty = curr_y
-            while is_log(world(x, ty, z)) and not is_template_block((x, ty, z)):
+            while is_log(world(x, ty, z)):
                 p = (x, ty, z)
                 trunk.append(p)
                 seen_logs.add(p)
@@ -246,11 +204,7 @@ def find_trees(
                             if dx == 0 and dy == 0 and dz == 0:
                                 continue
                             npos = (cx + dx, cy + dy, cz + dz)
-                            if (
-                                npos not in tree_logs
-                                and is_log(world(*npos))
-                                and not is_template_block(npos)
-                            ):
+                            if npos not in tree_logs and is_log(world(*npos)):
                                 if abs(npos[0] - x) <= 5 and abs(npos[2] - z) <= 5:
                                     tree_logs.add(npos)
                                     seen_logs.add(npos)
@@ -282,9 +236,6 @@ def find_trees(
                                 if is_leaf(world(*leaf_pos)):
                                     canopy.add(leaf_pos)
 
-            if template is not None and not canopy and not leafless:
-                continue
-
             trees.append(Tree(base=base, trunk=trunk, branches=branches, leaves=canopy))
 
     return trees
@@ -299,11 +250,7 @@ HUGE_LOGS = 40
 def tree_at(world, log: Pos) -> Tree | None:
     """The tree ``log`` belongs to (logs and branches; canopy is not needed)."""
     return next(
-        (
-            t
-            for t in find_trees(world, [log], margin=0, leafless=True)
-            if log in t.all_logs
-        ),
+        (t for t in find_trees(world, [log], margin=0) if log in t.all_logs),
         None,
     )
 
@@ -317,10 +264,6 @@ def is_huge(tree: Tree) -> bool:
     )
 
 
-def _dist2(a: Pos, b: Pos) -> int:
-    return sum((p - q) ** 2 for p, q in zip(a, b, strict=True))
-
-
 class TreeFeller:
     """Fells one tree by the column method: from a stance beside the trunk break the
     logs bottom-up, then stand where the trunk was and break straight up.
@@ -330,9 +273,8 @@ class TreeFeller:
     stance chooser accepted unseen underground cells (the body dug down to one), and
     every refused break was no_line_of_sight behind vines or leaves it never cleared."""
 
-    def __init__(self, body: BuildBody, template=None):
+    def __init__(self, body: BodyOps):
         self.body = body
-        self.template = template
         # failed breaks per (leaf, stance). Keyed by stance and counted: a leaf
         # refused once, or from one spot, is tried again, not given up for the run.
         self._failed: dict[tuple[Pos, Pos], int] = {}
@@ -340,13 +282,6 @@ class TreeFeller:
     def _eye(self) -> tuple[float, float, float]:
         x, y, z = self.body.position()
         return (x + 0.5, y + 1.62, z + 0.5)
-
-    def _protected(self, pos: Pos) -> bool:
-        """A cell the template already holds as built."""
-        if self.template is None:
-            return False
-        want, have = self.template.cells.get(pos), self.body.world(*pos)
-        return bool(want and have and want.split("[", 1)[0] == have.split("[", 1)[0])
 
     def _try_break(self, pos: Pos) -> bool:
         """One break attempt per cell, and only for a cell within reach of the eye."""
@@ -381,7 +316,7 @@ class TreeFeller:
 
     def _clear_view(self, pos: Pos, refused: Result) -> bool:
         """Break what hides ``pos``. The body names the occluder; only soft blocks
-        (foliage, vines, plants, logs) that the template does not hold are broken."""
+        (foliage, vines, plants, logs) are broken."""
         data = refused.data or {}
         blocker = data.get("blocker")
         if blocker is None:
@@ -390,7 +325,7 @@ class TreeFeller:
         blocker = tuple(blocker)
         # the server names what it saw; the map may be stale
         state = data.get("blocker_state") or self.body.world(*blocker)
-        if not is_soft(state) or self._protected(blocker):
+        if not is_soft(state):
             return False
         return self.body.break_block(blocker).ok
 
@@ -399,8 +334,6 @@ class TreeFeller:
         actually broken."""
         if not is_log(self.body.world(*pos)):
             return True
-        if self._protected(pos):
-            return False
         for attempt in range(MAX_OCCLUDERS + 1):
             result = self.body.break_block(pos, tool)
             if result.ok:
@@ -440,11 +373,7 @@ class TreeFeller:
         # 3. Stand where the trunk was and break straight up: each break uncovers
         #    the next log, and reach covers the trunk to base+6.
         left = self._standing(tree)
-        if (
-            left
-            and left[0][1] >= tree.base[1] + 2
-            and self._into_column(tree)
-        ):
+        if left and left[0][1] >= tree.base[1] + 2 and self._into_column(tree):
             self._break_up(tree, axe)
             self._climb(tree, axe)
         # 4. Low leftovers (a branch, a base log the first stance hid): one stance
@@ -506,42 +435,3 @@ class TreeFeller:
                 break
             if not body.break_block(under).ok:
                 break
-
-
-def trees_in_the_way(
-    world, footprint: Collection[Pos], template=None, leafless: bool = False
-) -> dict[Pos, Tree]:
-    """Trees with any log or leaf in ``footprint`` or rooted in its columns, by base."""
-    columns = {(p[0], p[2]) for p in footprint}
-    cells = set(footprint)
-
-    def in_the_way(t: Tree) -> bool:
-        if (t.base[0], t.base[2]) in columns:
-            return True
-        return any(p in cells for p in t.all_logs | t.leaves)
-
-    found = find_trees(world, footprint, template=template, leafless=leafless)
-    return {t.base: t for t in found if in_the_way(t)}
-
-
-def clear_trees_in_footprint(
-    body: BuildBody,
-    footprint: Collection[Pos],
-    template=None,
-    leafless: bool = False,
-) -> int:
-    """Whole tree or nothing: a tree with any log or leaf in ``footprint`` (or
-    rooted in its columns) loses every log, wherever it is rooted; any other tree
-    is not touched. Nearest first; a tree left with logs gets one more attempt on
-    a second pass. Leaves decay on their own. Returns the number felled completely."""
-    feller = TreeFeller(body, template=template)
-    cleared = 0
-    for _ in range(TREE_PASSES):
-        trees = trees_in_the_way(body.world, footprint, template, leafless)
-        if not trees:
-            break
-        while trees:
-            base = min(trees, key=lambda b: (_dist2(b, body.position()), b))
-            if feller.fell(trees.pop(base)):
-                cleared += 1
-    return cleared

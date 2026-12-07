@@ -27,14 +27,13 @@ Damage is a cost, not a wall. Avoiding it is good, but not at any price:
   `HURT_TICKS_PER_POINT = 40` ticks per HP lost (a 6-block drop is about a 26-block
   walk), so stairs or a short way round still beat jumping off the roof. Checked by
   "takes the stairs over a drop that hurts" in `RoutePlannerTest`.
-- Food: the supply chest holds 32 cooked beef (`run-build.py SUPPLY_FOOD`). The body
-  takes `FOOD_KEEP = 16` before building and tops up on every chest trip
-  (`companion_jobs._food_topup`); food is never hunted mid-build.
-- `eat_when_needed()` eats the most filling held food when the bar is at or below 14,
-  or when hurt and below 18 (no regeneration). The build loop calls it between
-  actions (`build_runner._tend_hunger`); at a bar of 6 or less with no food it goes to
-  the chests once. With none stored it records `refill source=no_food_stored` and
-  builds on.
+- Food: a build body starts with 16 cooked beef (`run-build.py CARRIED_FOOD`). At the
+  chests anyway, a body short of `SupplyRules.FOOD_KEEP = 16` takes food along
+  (`Fetch`, `SupplyLedger.foodTopup`).
+- Eating is Java's (`mcb-core/base` `consume.Hunger`, `Consumables`): a body eats what
+  it carries at a food bar of `EAT_AT = 14` or less. At `STARVING = 10` with nothing to
+  eat it asks each food source in turn (a chest); the first miss lets the work go on,
+  the second ends the job with `no_food` as its reason.
 - Items are used from anywhere in the inventory: a step that needs an item outside the
   hotbar has the Java step motor move it into a hotbar slot first. Nothing is kept on
   the hotbar ahead of time.

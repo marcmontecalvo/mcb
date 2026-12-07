@@ -1,7 +1,4 @@
-"""Operator-only build comparison and failure walkthrough artifacts."""
-
-import json
-from pathlib import Path
+"""Operator-only build comparison: the reference copy placed beside an attempt."""
 
 from mclab.build_checkpoint import KIT_PLACE_MAX
 
@@ -32,48 +29,3 @@ def place_preview(cells, feet, kit):
     for i in range(0, len(places), KIT_PLACE_MAX):
         kit(place=places[i : i + KIT_PLACE_MAX])
     return len(places)
-
-
-def write_walkthrough(folder: Path, template, failures):
-    """Keep every failed attempt, with its actual stance and full diagnosis."""
-    rows, lines = (
-        [],
-        [
-            "# Build failure walkthrough",
-            "",
-            "Teleport commands are for the observing human (@s).",
-            "",
-        ],
-    )
-    for index, (pos, reason, stance, detail) in enumerate(failures, 1):
-        target = template.cells.get(tuple(pos))
-        command = f"/tp @s {stance[0] + 0.5} {stance[1]} {stance[2] + 0.5}"
-        rows.append(
-            dict(
-                index=index,
-                target=list(pos),
-                state=target,
-                reason=reason,
-                stance=list(stance),
-                teleport=command,
-                diagnosis=detail,
-            )
-        )
-        lines.extend(
-            [
-                f"## {index}. {list(pos)} — {target}",
-                "",
-                f"Reason: {reason}. Stance: {list(stance)}.",
-                "",
-                f"`{command}`",
-                "",
-                "```json",
-                json.dumps(detail, indent=2),
-                "```",
-                "",
-            ]
-        )
-    (folder / "walkthrough.json").write_text(
-        json.dumps(rows, indent=2), encoding="utf-8"
-    )
-    (folder / "walkthrough.md").write_text("\n".join(lines), encoding="utf-8")

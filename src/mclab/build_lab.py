@@ -53,7 +53,7 @@ def phases(restored: dict | None, until: str | None) -> tuple[str, ...]:
         if stage == "structure_done" or phase in ("details", "cleanup", "done"):
             start = 2
         elif (stage and ck.is_stage(stage)) or phase == "structure" or phase is None:
-            # Numbered checkpoints from the Python runner began after site prep.
+            # A version-1 checkpoint (no phase) was taken after site prep.
             start = 1
     end = PHASES.index(until) + 1 if until else len(PHASES)
     if start >= end:

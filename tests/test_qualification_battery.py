@@ -114,7 +114,7 @@ ALL = [
     "iron-mine",
     "iron-raw",
     "small-house",
-    "scaffold-course",
+    "scaffold-challenges",
     "animals",
 ]
 
@@ -123,7 +123,7 @@ def test_default_selection_is_every_check_in_order():
     assert qb.select_checks(ALL, None, False) == ALL
 
 
-def test_fast_drops_the_five_slow_checks():
+def test_fast_drops_the_slow_checks():
     assert qb.select_checks(ALL, None, True) == ["wading", "animals"]
 
 
@@ -142,6 +142,23 @@ def test_the_real_checks_contain_the_fast_exclusions_and_vine_escape():
     assert names[names.index("wading-trapped") + 1] == "vine-escape"
     assert checks["vine-escape"] == (["scripts/check-companion-vine-escape.py"], 300)
     assert "vine-escape" in qb.select_checks(names, None, True)
+
+
+def test_every_check_runs_a_script_that_exists():
+    for name, (cmd, _) in load_script().CHECKS.items():
+        assert (ROOT / cmd[0]).is_file(), name
+
+
+def test_site_fill_runs_the_java_build_to_its_site_over_the_pond():
+    """Small-house's site at this start and seed holds a natural pond (the Java
+    port's LiveSitePondTest is the same pond offline): the site phase fills it."""
+    cmd, _ = load_script().CHECKS["site-fill"]
+    assert cmd[0] == "scripts/run-build.py"
+    assert cmd[cmd.index("--until") + 1] == "site"
+    assert cmd[cmd.index("--seed") + 1] == "31415926"
+    i = cmd.index("--start")
+    assert cmd[i + 1 : i + 4] == ["-24", "64", "56"]
+    assert "--supply" in cmd
 
 
 def test_list_does_not_need_the_vine_escape_script(capsys, monkeypatch):

@@ -32,6 +32,7 @@ from collections import deque
 from datetime import UTC, datetime
 
 from mclab import companion_intents
+from mclab.body_ops import BodyDied
 from mclab.companion_intents import (
     INTENTS,
     JOB_INTENTS,
@@ -44,7 +45,6 @@ from mclab.companion_protocol import EVENT_TYPES, TERMINAL_STATES, HostError
 from mclab.companion_session import Defend, JobCancelled, JobFailed
 from mclab.companion_status import STALL_SECONDS
 from mclab.companion_team import DEFAULT_DIRECTIVE, TacticDirective
-from mclab.progress_watch import BodyDied
 
 log = logging.getLogger(__name__)
 

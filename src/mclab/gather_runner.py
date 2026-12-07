@@ -1,8 +1,8 @@
 # ruff: noqa: E501
 """Executor for the gathering planner's tasks (G0, F1): ``run_gather``.
 
-Same shape as ``build_runner``: a ``GatherBody`` protocol (the ``BuildBody`` ops plus the
-wave 3 ops), a fake in ``gather_fake.py``, the real adapter in ``companion_body.py``.
+A ``GatherBody`` protocol (the ``body_ops.BodyOps`` ops plus the gather ops), a fake in
+``gather_fake.py``, the real adapter in ``companion_body.py``.
 
 ``run_gather(plan_result, body, knowledge, targets=...)`` executes the tasks in order.
 After every task, and after any failure, it re-plans from the observed inventory with
@@ -37,14 +37,12 @@ from typing import Protocol
 from mclab import build_plan as bp
 from mclab import companion_combat as combat
 from mclab import gather_plan as gp
-from mclab.build_runner import REACH, STANCE_REASONS, BuildBody, Result
+from mclab.body_ops import REACH, STANCE_REASONS, BodyDied, BodyOps, Result
 from mclab.gather_dig import Digger
 from mclab.gather_kit import craft_local, craft_underground
 from mclab.gather_options import SENSE_DY, GatherOptions, pick_tool
 from mclab.gather_tasks import TIER_RANK, UNKNOWN_TIER_RANK
 from mclab.knowledge import Knowledge
-from mclab.progress_watch import BodyDied
-from mclab.site_prep import FLOWERS
 from mclab.tree_removal import TreeFeller, is_huge, is_leaf, is_log, tree_at
 
 Pos = tuple[int, int, int]
@@ -110,7 +108,7 @@ SPOT_TRIES = 4  # free spots tried for one station before its task fails
 STALL_S = 120.0  # no inventory change for this long ends the run ("stalled")
 
 
-class GatherBody(BuildBody, Protocol):
+class GatherBody(BodyOps, Protocol):
     def find_blocks(
         self,
         block: str,
@@ -657,7 +655,7 @@ class _Exec:
         has_face = getattr(self.body, "has_face", None)
         if has_face is not None:
             return has_face(x, y, z)
-        return bp.parse_state(state)[0] not in bp.REPLACEABLE | FLOWERS
+        return bp.parse_state(state)[0] not in bp.REPLACEABLE | bp.FLOWERS
 
     def station_pos(self, kind: str) -> Pos | None:
         known = self.state.stations.get(kind)

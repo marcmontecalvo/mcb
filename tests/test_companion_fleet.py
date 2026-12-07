@@ -7,11 +7,11 @@ import pytest
 from test_companion_host import FakeSession, block, wait_state
 
 from mclab import companion_intents
+from mclab.body_ops import BodyDied
 from mclab.companion_fleet import Fleet, Member
 from mclab.companion_host import Host, HostError
 from mclab.companion_intents import Actor
 from mclab.companion_names import bot_name_for
-from mclab.progress_watch import BodyDied
 
 OPERATOR = Actor("mcp")
 PLAYER = Actor("chat", name="Steve", uuid="u-1")

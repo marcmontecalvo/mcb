@@ -748,7 +748,7 @@ public final class RoutePlannerTest {
                 "standing on scaffolding never emits a non-pillar step-up onto scaffolding-over-scaffolding: " + noRedirect.status());
     }
 
-    // The live scaffolding course (scripts/check-companion-scaffold-course.py): a hole in flat ground, the air of it
+    // A scaffolding course: a hole in flat ground, the air of it
     // protected, scaffolding the only thing held. Ground top y=0, so a stance is y=1; the hole is x 3..hi.
     private static Map<Key, Map<String, Object>> hole(int hi, boolean ravine, int[] towers, int[] bridgeSpan) {
         var w = new HashMap<Key, Map<String, Object>>();

@@ -3,8 +3,8 @@
 import pytest
 
 from mclab import companion_burrow as cb
-from mclab.build_runner import Result
-from mclab.companion_jobs import load_vanilla_pack
+from mclab.body_ops import Result
+from mclab.knowledge import load_vanilla_pack
 
 M = "minecraft:"
 FEET = (0, 64, 0)

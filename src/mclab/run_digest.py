@@ -202,7 +202,6 @@ def _argv_identity(argv) -> dict:
     resume = after("--resume")
     start_from = after("--from")
     until = after("--until")
-    order = after("--order")
     bots = after("--bots")
     return {
         "build": build[0].replace("\\", "/") if build else DEFAULT_BUILD,
@@ -211,7 +210,6 @@ def _argv_identity(argv) -> dict:
         "resume": resume[0] if resume else None,
         "start_from": start_from[0] if start_from else None,
         "until": until[0] if until else None,
-        "order": order[0] if order else None,
         "bots": int(bots[0]) if bots else None,
         "mode": "supply"
         if "--supply" in argv
@@ -254,7 +252,6 @@ def identity(run: Path) -> dict:
             "resume": config.get("resume"),
             "start_from": config.get("start_from"),
             "until": config.get("until"),
-            "order": config.get("order"),
             "bots": config.get("bots"),
             "source": "run_config",
         }
@@ -284,7 +281,7 @@ def build_key(ident: dict, segment: bool = True) -> str | None:
     """What makes two runs attempts at "the same build": the job, the build file
     (or the gather target), the start cell and the world seed, then the segment of a
     stage lab (``+from=site_ready+until=structure``: not comparable with a whole
-    build), then a build order other than the default (``+order=storeys``: an A/B).
+    build), then the fleet size (``+bots=3``).
     ``segment=False``: the whole build's key, as the stage library files it. None
     when the run does not say (prune then leaves it alone)."""
     job, start = ident.get("job"), ident.get("start")
@@ -302,8 +299,6 @@ def build_key(ident: dict, segment: bool = True) -> str | None:
         for name, label in (("start_from", "from"), ("until", "until")):
             if ident.get(name):
                 key += f"+{label}={ident[name]}"
-        if ident.get("order") not in (None, "zones"):
-            key += f"+order={ident['order']}"
         key += multi_build.key_suffix(ident.get("bots"))
     return key
 

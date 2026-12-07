@@ -13,7 +13,7 @@ from test_companion_session import (  # noqa: F401 - fixtures
 )
 
 from mclab import companion_session as cs
-from mclab.build_runner import Result
+from mclab.body_ops import Result
 from mclab.companion_defense import Action
 from mclab.companion_intents import Actor
 from mclab.companion_session import PLAYER

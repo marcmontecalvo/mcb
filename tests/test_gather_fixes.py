@@ -1,12 +1,12 @@
 from types import SimpleNamespace
 
 from mclab import gather_runner as gr
-from mclab.build_runner import Result
-from mclab.companion_jobs import load_vanilla_pack
+from mclab.body_ops import Result
 from mclab.gather_dig import Digger
 from mclab.gather_fake import FakeGatherBody
 from mclab.gather_options import GatherOptions
 from mclab.gather_tasks import Gather
+from mclab.knowledge import load_vanilla_pack
 
 K = load_vanilla_pack()
 M = "minecraft:"

@@ -9,6 +9,7 @@ open decisions.
 | Topic | Decision | Authority |
 |---|---|---|
 | Navigation strategy | Deterministic Java route planning over admitted/remembered geometry; the motor refuses unknown cells. Models set goals and profiles, not per-tick movement. | [NAVIGATION_DIRECTION_2026-10-28.md](NAVIGATION_DIRECTION_2026-10-28.md), [DECISIONS.md](DECISIONS.md) |
+| Bot logic in Java (Dec 2026) | Bot logic moves to Java when it is touched and the Python copy is deleted, with no fallback or switch back. The lab builds only on the Java build job (`scripts/run-build.py`, #57). | [migration/README.md](migration/README.md), [DECISIONS.md](DECISIONS.md) "The Python build runner is deleted" |
 | Body and lab split | `mcb-body` owns sensing and control; `mcb-lab` owns evaluation and must score other named players without the MCB body. | [NAVIGATION_DIRECTION_2026-10-28.md](NAVIGATION_DIRECTION_2026-10-28.md) |
 | Baritone comparison | Baritone is a matched-awareness reference; its relevant movement/cost behavior may be reimplemented with attribution, but source is not copied. Pivot only if matched comparisons justify it. | [NAVIGATION_DIRECTION_2026-10-28.md](NAVIGATION_DIRECTION_2026-10-28.md), [BARITONE_WEIGHTS_AND_MOVES_2026-10-30.md](BARITONE_WEIGHTS_AND_MOVES_2026-10-30.md) |
 | Lab frontend stack | Keep Python as backend; use React, TypeScript, Vite, Tailwind, shared theme tokens, and `@homenet/ui`, served as static assets. | [LAB_COMPANION_PLAN_2026-11-15.md](LAB_COMPANION_PLAN_2026-11-15.md), [DECISIONS.md](DECISIONS.md) |

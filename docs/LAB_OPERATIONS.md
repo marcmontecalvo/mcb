@@ -90,9 +90,10 @@ the template's cells and the inventory but no chests, and it runs the build alon
 | Compare attempts | `uv run --locked mclab runs [KEY] [--last N] [--json]` | seconds |
 | Full data prune | `uv run --locked python -m mclab.prune [--apply]` | minutes (ledger VACUUM) |
 
-Battery checks: wading, wading-trapped, vine-escape, scaffold, scaffold-course, hill-default,
-hill-water, hill-ladder, animals, natural-ops, site-fill, iron-xray, iron-mine, iron-raw,
-small-house.
+Battery checks (`--list` prints each command): wading, wading-trapped, vine-escape, scaffold,
+scaffold-challenges, hill-default, hill-restricted, roof, hill-water, hill-ladder, animals,
+natural-ops, site-fill (`run-build.py --until site`), iron-xray, iron-mine, iron-raw,
+small-house and the gather-job-* cases.
 
 The reference large build is `tests/fixtures/schematics/house-large.build.json`, key
 `build:house-large@-24,64,56#31415926` (`--start -24 64 56 --seed 31415926 --supply`).
@@ -104,12 +105,12 @@ The reference large build is `tests/fixtures/schematics/house-large.build.json`,
 | Q0 | ruff + tests of the touched modules (plus `compileJava` / ui typecheck if touched) | every edit loop |
 | Q1 | full pytest, ruff, gradle build / ui test+build if touched | before any live run and before commit |
 | Q2 | battery subset from the path map | fast subset before runs > ~15 min; full before merge, overnight runs, after mod-install |
-| Q3 | iron-*, small-house, scaffold-course | the experiment itself, not a gate |
+| Q3 | iron-*, small-house, scaffold-challenges, long gather-job-* | the experiment itself, not a gate |
 | Q4 | `mclab body qualify`, `mclab course reset-check`, `execution-check`, `docs/gates.json` | scored/legacy admission after native changes |
 
 `mclab qual` runs every check back to back (restarting the server first) and ends with
 a table plus `QUAL: N PASS, M FAIL, K UNSURE`; exit 0 only if all PASS. `--fast` skips
-iron-xray, iron-mine, iron-raw, small-house and scaffold-course. Output goes to
+iron-*, small-house, scaffold-challenges and the long gather-job-* cases. Output goes to
 `results/battery/<UTC stamp>/` (`SUMMARY.md`, `summary.json` with verdict, seconds and
 kept/discarded per check). A clean pass (no standstill, no search-cap finding, under 75 %
 of its timeout) has its log and run folder deleted, except a run id cited in `docs/`;
@@ -122,7 +123,8 @@ Path map (touched path → Q2 fast subset):
   `body_walk.py`, `bridge.py` → hill-default, hill-water, hill-ladder, wading,
   wading-trapped, scaffold
 - `gather_*` → natural-ops, animals
-- `build_*`, `site_prep.py`, `scaffolding.py` → scaffold, site-fill
+- `build_*.py`, `multi_build*.py`, `scripts/run-build.py`, `mcb-core/building/**`,
+  `mcb-core/supply/**` → scaffold, site-fill
 - `dashboard*`, `ui/**` → Q1 only
 - `mcb-lab/**` → full Q2 (+ Q4 if evaluator or reset code changed)
 

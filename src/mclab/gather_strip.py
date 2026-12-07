@@ -17,7 +17,7 @@ import math
 from itertools import count
 
 from mclab import build_plan as bp
-from mclab.build_runner import REACH, Result
+from mclab.body_ops import REACH, Result
 from mclab.gather_dig import FACES, Digger
 from mclab.gather_options import SENSE_DY, pick_tool, wanted_ores
 from mclab.gather_runner import _cell, _sealed
@@ -32,7 +32,9 @@ DEPTH_SLACK = 8  # a descent that stopped this far above the target gives up
 VEIN_CAP = 24
 FILL = ("minecraft:cobblestone", "minecraft:dirt")  # floor patches, first held
 # these end the whole strip; any other leg or connector failure ends only that leg
-TERMINAL = frozenset({"done", "missing_tool", "stalled", "search_radius", "inventory_full"})
+TERMINAL = frozenset(
+    {"done", "missing_tool", "stalled", "search_radius", "inventory_full"}
+)
 REASON = {"done": "count_met", "ok": "leg_done", "search_radius": "radius"}
 
 
@@ -69,7 +71,9 @@ class Strip:
         top = surface_y(body, x, y, z)
         ty = self.ty
         if ty is None:
-            ty = best_y(ex.k, self.t.block, (y if top is None else top) - SURFACE_MARGIN)
+            ty = best_y(
+                ex.k, self.t.block, (y if top is None else top) - SURFACE_MARGIN
+            )
         if ty is None:
             ex.last_dig = "no_target_height"
             ex.note("strip_skipped", why=ex.last_dig, at=(x, y, z))
@@ -77,17 +81,29 @@ class Strip:
         ty = self.ty = max(ty, MIN_BUILD_Y + BEDROCK_MARGIN)
         # ore touching the staircase is mined on the way (run 20261116T135356630645Z
         # walked past four iron cells)
-        why = self.digger.descend(ty, after=lambda: self.mine() or ("done" if self.done() else None))
+        why = self.digger.descend(
+            ty, after=lambda: self.mine() or ("done" if self.done() else None)
+        )
         if why in TERMINAL:
             self.stop = why
-            data = {"broken": self.broken, "stop": why, "tunnelled": self.digger.tunnelled}
+            data = {
+                "broken": self.broken,
+                "stop": why,
+                "tunnelled": self.digger.tunnelled,
+            }
             return Result(self.broken > 0, why if why == "missing_tool" else None, data)
         if body.position()[1] > ty + DEPTH_SLACK:
             ex.last_dig = why or "short_descent"
-            ex.note("strip_skipped", why=ex.last_dig, target_y=ty, at=_cell(body.position()))
+            ex.note(
+                "strip_skipped", why=ex.last_dig, target_y=ty, at=_cell(body.position())
+            )
             return None
         self.stop = self.serpentine()
-        data = {"broken": self.broken, "stop": self.stop, "tunnelled": self.digger.tunnelled}
+        data = {
+            "broken": self.broken,
+            "stop": self.stop,
+            "tunnelled": self.digger.tunnelled,
+        }
         if self.stop == "missing_tool":
             return Result(False, "missing_tool", data)
         return Result(self.broken > 0, None, data)
@@ -99,12 +115,19 @@ class Strip:
         along, across = ((0, 1), (1, 0)) if on_x else ((1, 0), (0, 1))
         far = dx if on_x else dz
         if far:
-            step = (1 if far > 0 else -1) * across[0], (1 if far > 0 else -1) * across[1]
+            step = (
+                (1 if far > 0 else -1) * across[0],
+                (1 if far > 0 else -1) * across[1],
+            )
             why = self.tunnel(step, abs(far))
             if why in TERMINAL:
                 return why
-            if why != "ok":  # the way to the border is only a convenience: legs start here
-                self.ex.note("strip_approach_failed", why=why, at=_cell(self.body.position()))
+            if (
+                why != "ok"
+            ):  # the way to the border is only a convenience: legs start here
+                self.ex.note(
+                    "strip_approach_failed", why=why, at=_cell(self.body.position())
+                )
         sign, legs = 1, self.opts.strip_max_legs
         for i in count():
             if legs is not None and i >= legs:
@@ -125,9 +148,13 @@ class Strip:
 
     def leg(self, name, d, n: int) -> str:
         """One tunnel run, logged at start and end with why it ended."""
-        self.ex.note("strip_leg_start", leg=name, dir=d, n=n, at=_cell(self.body.position()))
+        self.ex.note(
+            "strip_leg_start", leg=name, dir=d, n=n, at=_cell(self.body.position())
+        )
         why = self.tunnel(d, n)
-        end = REASON.get(why) or ("hazard:" + why if why in ("lava", "unknown") else why)
+        end = REASON.get(why) or (
+            "hazard:" + why if why in ("lava", "unknown") else why
+        )
         self.ex.note("strip_leg_end", leg=name, why=end, at=_cell(self.body.position()))
         return why
 
@@ -140,13 +167,18 @@ class Strip:
             if self.ex.stalled():
                 return "stalled"
             why = self.digger.step(d, True)
-            if why == "no_floor" and self.bridge(d):  # a player fills the hole and goes on
+            if why == "no_floor" and self.bridge(
+                d
+            ):  # a player fills the hole and goes on
                 why = self.digger.step(d, True)
             if why:
                 return why
             x, _, z = _cell(self.body.position())
             r = self.opts.search_radius
-            if r is not None and max(abs(x - self.origin[0]), abs(z - self.origin[1])) > r:
+            if (
+                r is not None
+                and max(abs(x - self.origin[0]), abs(z - self.origin[1])) > r
+            ):
                 return "search_radius"
             if why := self.mine():
                 return why
@@ -166,15 +198,27 @@ class Strip:
         # From where the body stands when the cell is in reach: the goto_stance search
         # found none for a floor cell beside the body (run 20261116T135356630645Z).
         x, y, z = body.position()
-        if math.dist((x + 0.5, y + EYE, z + 0.5), (floor[0] + 0.5, floor[1] + 0.5, floor[2] + 0.5)) <= REACH:
-            return body.place_block(floor, item, item).ok  # no stance probes for a reachable cell
-        return self.ex.reach_and_do(floor, lambda: body.place_block(floor, item, item)).ok
+        if (
+            math.dist(
+                (x + 0.5, y + EYE, z + 0.5),
+                (floor[0] + 0.5, floor[1] + 0.5, floor[2] + 0.5),
+            )
+            <= REACH
+        ):
+            return body.place_block(
+                floor, item, item
+            ).ok  # no stance probes for a reachable cell
+        return self.ex.reach_and_do(
+            floor, lambda: body.place_block(floor, item, item)
+        ).ok
 
     def mine(self) -> str | None:
         """Mine the wanted ores touching the tunnel here, and their veins."""
         body, ex = self.body, self.ex
         x, y, z = here = _cell(body.position())
-        wanted = set(wanted_ores(self.t, body.inventory(), ex.k, self.opts, ex.plan_ores))
+        wanted = set(
+            wanted_ores(self.t, body.inventory(), ex.k, self.opts, ex.plan_ores)
+        )
 
         def ident(p):
             return bp.parse_state(body.world(*p) or "minecraft:air")[0]
@@ -196,7 +240,10 @@ class Strip:
             tool = pick_tool(ex.k, body.inventory(), block, self.opts.tool_choice)
             res = ex.reach_and_do(p, lambda p=p, tl=tool: body.break_block(p, tl))
             if not res.ok:
-                if res.reason in ("wrong_tool", "missing_tool") and block == self.t.block:
+                if (
+                    res.reason in ("wrong_tool", "missing_tool")
+                    and block == self.t.block
+                ):
                     return "missing_tool"
                 refused.append((p, kind))
                 continue
@@ -209,7 +256,10 @@ class Strip:
             refused.clear()
             self.broken += block == self.t.block
             ex.collect(None, p, self.done)
-            if any(e.get("item") and not body.can_hold(e["item"], ex.k.items) for e in body.entities()):
+            if any(
+                e.get("item") and not body.can_hold(e["item"], ex.k.items)
+                for e in body.entities()
+            ):
                 return "inventory_full"
             queue.extend(((p[0] + a, p[1] + b, p[2] + c), block) for a, b, c in FACES)
         if _cell(body.position()) != here:

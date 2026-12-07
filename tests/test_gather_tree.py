@@ -1,7 +1,7 @@
 from mclab import gather_runner as gr
-from mclab.companion_jobs import load_vanilla_pack
 from mclab.gather_fake import FakeGatherBody
 from mclab.gather_tasks import Gather
+from mclab.knowledge import load_vanilla_pack
 
 K = load_vanilla_pack()
 M = "minecraft:"

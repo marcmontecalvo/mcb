@@ -9,7 +9,8 @@ from pathlib import Path
 import pytest
 
 from mclab import build_supply as bs
-from mclab.companion_jobs import load_vanilla_pack, materials_of
+from mclab.knowledge import load_vanilla_pack
+from mclab.schematic import materials_of
 
 ROOT = Path(__file__).parents[1]
 HOUSE = ROOT / "tests/fixtures/schematics/house-large.build.json"

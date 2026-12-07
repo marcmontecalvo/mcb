@@ -1,4 +1,4 @@
-"""scripts/run-build-java.py: stage labs, its supply fixture and the pass rule."""
+"""scripts/run-build.py: stage labs, its supply fixture and the pass rule."""
 
 import hashlib
 import runpy
@@ -22,7 +22,7 @@ def program():
 
     sys.path.insert(0, str(ROOT / "scripts"))
     try:
-        return runpy.run_path(str(ROOT / "scripts/run-build-java.py"))
+        return runpy.run_path(str(ROOT / "scripts/run-build.py"))
     finally:
         sys.path.remove(str(ROOT / "scripts"))
 
@@ -67,16 +67,14 @@ def test_a_stage_lab_passes_at_its_own_milestone():
     assert not passed("site", {"status": "FAILED", "state": state})
 
 
-def test_legacy_band_stages_can_be_restored_but_new_runs_stop_at_native_milestones(
-    program,
-):
+def test_stages_and_until_milestones_are_the_native_ones(program):
     import argparse
 
-    assert program["stage_arg"]("band_2") == "band_2"
     assert program["stage_arg"]("site_ready") == "site_ready"
     assert program["until_arg"]("structure") == "structure"
     for bad, parse in (
         ("roof", "stage_arg"),
+        ("band_2", "stage_arg"),
         ("site_ready", "until_arg"),
         ("band_0", "until_arg"),
     ):
@@ -91,7 +89,6 @@ def _resume_args(**fields):
     run["build"] = "tests/fixtures/schematics/house-large.build.json"
     base = dict(
         empty=False,
-        order="zones",
         coal="item",
         until=None,
         resume=None,
@@ -100,21 +97,6 @@ def _resume_args(**fields):
         bots=1,
     )
     return argparse.Namespace(**(base | fields)), {"run": run}
-
-
-@pytest.mark.parametrize(
-    "fields",
-    [{"order": "storeys"}, {"until": "band_2"}],
-    ids=["storeys", "band_until"],
-)
-def test_the_storey_order_is_refused_before_the_arena(program, capsys, fields):
-    """Storeys tied zones in the Nov 22 A/B and was never ported (DECISIONS.md)."""
-    import argparse
-
-    args, config = _resume_args(**fields)
-    with pytest.raises(SystemExit):
-        program["read_resume"](args, config, argparse.ArgumentParser())
-    assert "storey" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize(
@@ -157,7 +139,7 @@ def test_an_empty_run_starts_with_nothing_but_the_builders_kit_chest(
     import argparse
     import json
 
-    from mclab.companion_jobs import load_vanilla_pack
+    from mclab.knowledge import load_vanilla_pack
 
     bridge = _kit_program(program, monkeypatch)
     args = argparse.Namespace(
@@ -191,12 +173,12 @@ def test_the_flat_world_clear_covers_the_site_and_the_chests(program):
     """Nothing restores the flat lab world between runs (run 20261206T232908463432Z
     started inside the last run's room, over its dug-out site), so a run there
     clears a box round the start that holds the site and every chest cell."""
-    from mclab import site_prep
+    from mclab import build_plan
 
     _, template = _shut_in_template()
     dx, dy, dz = program["arena_clear"](template, 0, FLAT_START)
 
-    site = site_prep.site_area(template, 0)
+    site = build_plan.site_area(template, 0)
     for x in (site.x0, site.x1):
         assert abs(x - FLAT_START[0]) <= dx
     for z in (site.z0, site.z1):
@@ -219,7 +201,7 @@ def test_a_site_past_the_lab_kits_reach_is_refused(program):
 def test_a_flat_world_run_clears_before_it_lays_the_chests(program, monkeypatch, mode):
     import argparse
 
-    from mclab.companion_jobs import load_vanilla_pack
+    from mclab.knowledge import load_vanilla_pack
 
     def planner(bridge, want, inventory):
         return {"tasks": [], "missing": []}
@@ -248,7 +230,7 @@ def test_a_natural_world_run_with_the_bill_is_not_flattened(program, monkeypatch
     import argparse
     import json
 
-    from mclab.companion_jobs import load_vanilla_pack
+    from mclab.knowledge import load_vanilla_pack
 
     bridge = _kit_program(program, monkeypatch)
     args = argparse.Namespace(
@@ -267,7 +249,7 @@ def test_a_supply_run_stocks_what_the_mods_planner_still_wants(program, monkeypa
     import argparse
     import json
 
-    from mclab.companion_jobs import load_vanilla_pack
+    from mclab.knowledge import load_vanilla_pack
 
     asked = []
 
@@ -300,7 +282,8 @@ def test_a_supply_run_stocks_what_the_mods_planner_still_wants(program, monkeypa
 def test_the_supply_bins_hold_the_stock_in_stack_chunks(program):
     import json
 
-    from mclab.companion_jobs import load_vanilla_pack, materials_of
+    from mclab.knowledge import load_vanilla_pack
+    from mclab.schematic import materials_of
 
     build = json.loads(HOUSE.read_text(encoding="utf-8"))
     knowledge = load_vanilla_pack()

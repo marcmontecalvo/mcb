@@ -3,8 +3,8 @@ a spruce-only biome an oak_log gather swept 7 minutes and found nothing)."""
 
 import pytest
 
-from mclab.companion_jobs import load_vanilla_pack
 from mclab.gather_plan import Gather, group_members, plan
+from mclab.knowledge import load_vanilla_pack
 
 LOGS = "#minecraft:logs"
 M = "minecraft:"

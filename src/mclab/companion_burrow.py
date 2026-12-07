@@ -11,7 +11,7 @@ getting out of the hole is then ordinary navigation.
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from mclab.build_runner import Result
+from mclab.body_ops import Result
 
 M = "minecraft:"
 DEPTH = 3
@@ -40,7 +40,6 @@ MATERIALS = {
     "diamond": (8.0, "diamond"),
     "netherite": (9.0, "netherite"),
 }
-TOOL_KINDS = ("pickaxe", "shovel", "axe", "hoe")
 
 
 @dataclass(frozen=True)

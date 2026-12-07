@@ -1,11 +1,11 @@
 import pytest
 
-from mclab.build_runner import Result
-from mclab.companion_jobs import load_vanilla_pack
+from mclab.body_ops import Result
 from mclab.gather_dig import Digger
 from mclab.gather_fake import FakeGatherBody
 from mclab.gather_plan import plan
 from mclab.gather_runner import GatherState, _Exec, run_gather
+from mclab.knowledge import load_vanilla_pack
 
 K = load_vanilla_pack()
 M = "minecraft:"

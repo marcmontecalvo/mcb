@@ -10,7 +10,6 @@ def test_resume_runs_the_remaining_phases():
     assert build_lab.phases({"stage": "site_ready"}, "structure") == ("structure",)
     assert build_lab.phases({"stage": "structure_done"}, None) == ("details",)
     assert build_lab.phases({"phase": "site"}, None) == ("site", "structure", "details")
-    assert build_lab.phases({"stage": "band_2"}, None) == ("structure", "details")
 
 
 def test_checkpoint_reads_the_server_and_preserves_each_bodys_load(monkeypatch):

@@ -1,13 +1,13 @@
 # ruff: noqa: E501
 """Real body adapter for the companion executors (gather and build), over ``Bridge``.
 
-``CompanionBody`` implements ``build_runner.BuildBody`` and ``gather_runner.GatherBody``.
+``CompanionBody`` implements ``body_ops.BodyOps`` and ``gather_runner.GatherBody``.
 Ops: docs/BODY_ACTION_OPS.md.
 
 Walking: every walk is one Java ``goto`` (``mclab.body_walk``): a goal and a policy go
 to the body's navigator, which plans, edits, opens doors and ends the walk on its own
 clocks. ``walk_wall`` is the only Python wall. ``goto_stance`` / ``walk_to`` /
-``pillar_to`` ... build the goal and policy from what the task owns.
+``walk_to_feet`` ... build the goal and policy from what the task owns.
 
 Assumptions (the coordinator verifies them live)
 1. A companion session is a ``natural_start`` episode (``start_session``): ``/policy``
@@ -20,7 +20,7 @@ Assumptions (the coordinator verifies them live)
 3. ``avoid`` cells are left out of a stance goal's cells (``body_walk.MAX_GOAL_CELLS``).
 4. A walk that the navigator ends returns False; the episode stays open. Every movement
    ability is always on; a task only says which cells are its own
-   (``protected_positions``) and when its doors stay shut (``doors_shut``).
+   (``protected_positions``).
 5. Op ``_failed`` events map to ``Result(False, reason, data)``; a ``rejected`` event maps
    to ``Result(False, "rejected:<reason>")``; a wall timeout to ``Result(False, "timeout")``.
    ``bridge.wait`` heartbeats while waiting.
@@ -37,19 +37,17 @@ from collections import ChainMap
 from collections.abc import Callable, Collection
 from contextlib import contextmanager
 
-from mclab import body_walk, jobs_client, place_sight
+from mclab import body_walk, jobs_client
 from mclab.awareness import Awareness
+from mclab.body_ops import BodyDied, Result
 from mclab.bridge import REJECTIONS
-from mclab.build_runner import Result
 from mclab.collision_geometry import standable
 from mclab.execution import RecordedBridge, new_identity, policy_state
 from mclab.gather_tasks import item_stack
-from mclab.interaction_goal import interacts, segment_hits_box
 from mclab.markers import Markers
 from mclab.memory_policy import MemoryPolicy
 from mclab.paths import ROOT, RUNTIME, SERVER, read_json
 from mclab.place_graph import PlaceGraph
-from mclab.progress_watch import BodyDied
 from mclab.schematic import format_state, parse_state
 from mclab.spatial_memory import (
     MapArchive,
@@ -57,8 +55,6 @@ from mclab.spatial_memory import (
     SpatialMemory,
     world_archive,
 )
-from mclab.temporary_blocks import SCAFFOLDING
-from mclab.temporary_blocks import order as temporary_order
 
 Pos = tuple[int, int, int]
 AIR_BLOCKS = {"minecraft:air", "minecraft:cave_air", "minecraft:void_air"}
@@ -83,9 +79,6 @@ OP_TIMEOUTS = {
     "fight": 2400 / 20 + 10.0,  # the longest fight the body accepts, and a margin
     "escape": 1200 / 20 + 10.0,  # the longest escape the body accepts, and a margin
 }
-# Ops after which the build's remaining needs may have changed: the plug's keep is
-# brought up to date before each (a step edit's plug uses the last one sent).
-PLUG_KEEP_OPS = frozenset({"break_block", "place_block", "use_block"})
 STAND_SEARCH = 6  # walk_to_drop: vertical search for a standable cell in the column
 FACES = ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))
 # The lab episode a companion job runs in: the mod's companion cap (NaturalRun,
@@ -104,21 +97,6 @@ BODY_HEIGHT = 1.8
 # goto_stance on a target that is neither placed into nor holds a block: stand within
 # this of it, at any height near it (a list of cells: a `near` goal is a ball)
 STAND_RADIUS = 2.5
-# blocks a walk opens on its way unless kept shut (no_opening_doors)
-OPENABLE = ("_door", "_fence_gate", "_trapdoor")
-
-
-# What a body without a build job puts down and takes back, best first (dirt first: a
-# bot holding only cobblestone must still pillar out of a hole, runs of 20261113).
-TEMPORARY_ITEMS = ("minecraft:dirt", "minecraft:cobblestone")
-# Extra price (ticks) to break one cell of the build on top of its block's break cost
-# (~16-18 ticks for 2-hardness blocks with iron, plus EDIT_STEP 15). The house is
-# broken only when it has to be: a walk is 3.6-4.6 ticks/block, so one wall cell
-# (~330 ticks all in, the re-place after included) equals a ~70-90 block detour and a
-# 2-high doorway cut twice that. Live run 20261117T130121185147Z at 24 (an ~11-block
-# detour): the body cut through the balcony wall, put it back and shut itself out on
-# the eaves rather than take the stairs and the scaffolding up.
-BUILD_BREAK_COST = 300.0
 
 
 def _clickable(cell) -> bool:
@@ -128,214 +106,33 @@ def _clickable(cell) -> bool:
     )
 
 
-EYE_HEIGHT = 1.62
-_HIT_SAMPLES = ((0, 0), (0.25, 0.25), (-0.25, 0.25), (0.25, -0.25), (-0.25, -0.25))
+_TAKES_BLOCK = AIR_BLOCKS | FLUID_BLOCKS | {"minecraft:light"}
+_REPLACEABLE_PLANTS = frozenset(
+    "minecraft:" + n
+    for n in ("short_grass", "grass", "tall_grass", "snow", "fern", "large_fern",
+              "dead_bush", "vine", "seagrass", "tall_seagrass")
+)  # fmt: skip
 
 
-def _reaches_scaffold_column(cells, node: Pos, target: Pos, reach: float) -> bool:
-    """True when every eye offset around ``node`` reaches a side face of a scaffolding
-    block below ``target`` (vanilla ScaffoldingBlockItem extends columns upward with no
-    vertical cap on a side click)."""
-    tx, ty, tz = target
-    if (node[0], node[2]) == (tx, tz):
-        return False
-    col: list[Pos] = []
-    cy = ty - 1
-    while (cells.get((tx, cy, tz)) or {}).get("block") == "minecraft:scaffolding":
-        col.append((tx, cy, tz))
-        cy -= 1
-    if not col:
-        return False
-    eyes = [
-        (node[0] + 0.5 + dx, node[1] + EYE_HEIGHT, node[2] + 0.5 + dz)
-        for dx, dz in ((0, 0), (0.2, 0.2), (-0.2, 0.2), (0.2, -0.2), (-0.2, -0.2))
-    ]
-    sides = ((1, 0, 0), (-1, 0, 0), (0, 0, 1), (0, 0, -1))
-    for eye in eyes:
-        hit = False
-        for c in col:
-            for d in sides:
-                if (node[0] - c[0]) * d[0] + (node[2] - c[2]) * d[2] <= 0:
-                    continue
-                axis = 0 if d[0] else 2
-                other = 2 if axis == 0 else 0
-                for u, v in _HIT_SAMPLES:
-                    point = [c[0] + 0.5, c[1] + 0.5, c[2] + 0.5]
-                    point[axis] += d[axis] * 0.5
-                    point[other] += u
-                    point[1] += v
-                    if math.dist(eye, point) <= reach and _ray_clear(
-                        cells, eye, point, c
-                    ):
-                        hit = True
-                        break
-                if hit:
-                    break
-            if hit:
-                break
-        if not hit:
-            return False
-    return True
-
-
-# ScaffoldingBlockItem walks at most this many cells sideways along a run.
-SCAFFOLD_SIDEWAYS = 7
-_TOP_SAMPLES = ((0, 0), (0.25, 0.25), (-0.25, 0.25), (0.25, -0.25), (-0.25, -0.25))
-
-
-def _reaches_scaffold_run(cells, eye, target: Pos, reach: float) -> bool:
-    """Does ``eye`` see the top face of a block of a horizontal scaffolding run
-    beside ``target``? Clicked not sneaking with the heading toward ``target``, that
-    top puts the new block past the run (vanilla ScaffoldingBlockItem; BodyBuild's
-    bridge sources): from on top of a tower, the side face toward the next cell is
-    under the body's feet, and the top face is how a player bridges."""
-    tx, ty, tz = target
-    for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-        for k in range(1, SCAFFOLD_SIDEWAYS + 1):
-            c = (tx + dx * k, ty, tz + dz * k)
-            if (cells.get(c) or {}).get("block") != "minecraft:scaffolding":
-                break
-            top = c[1] + 1
-            if eye[1] <= top:
-                continue
-            for u, v in _TOP_SAMPLES:
-                point = (c[0] + 0.5 + u, top, c[2] + 0.5 + v)
-                if math.dist(eye, point) <= reach and _ray_clear(cells, eye, point, c):
-                    return True
-    return False
-
-
-def _ray_clear(cells, eye, point, block: Pos) -> bool:
-    """Every cell the segment eye->point passes through, exactly (grid traversal, as the
-    game's clip does), is clear except ``block``. Sampling the segment let a diagonal
-    ray slip between two walls meeting at an edge."""
-    eye_cell = tuple(math.floor(v) for v in eye)
-    cell = list(eye_cell)
-    end = tuple(math.floor(v) for v in point)
-    d = [point[i] - eye[i] for i in range(3)]
-    step = [1 if v > 0 else -1 for v in d]
-    t_max, t_delta = [], []
-    for i in range(3):
-        if d[i] == 0:
-            t_max.append(math.inf)
-            t_delta.append(math.inf)
-            continue
-        edge = cell[i] + (1 if d[i] > 0 else 0)
-        t_max.append((edge - eye[i]) / d[i])
-        t_delta.append(abs(1 / d[i]))
-    for _ in range(64):
-        c = tuple(cell)
-        if c == end or c == block:
-            return True
-        if c == eye_cell:
-            ec = cells.get(c)
-            if (
-                ec is not None
-                and ec.get("block") == "minecraft:scaffolding"
-                and any(
-                    segment_hits_box(eye, point, c, box)
-                    for box in (ec.get("collision_boxes") or ())
-                )
-            ):
-                return False
-        elif _clickable(cells.get(c)):
-            return False
-        i = t_max.index(min(t_max))
-        if t_max[i] > 1:
-            return True
-        cell[i] += step[i]
-        t_max[i] += t_delta[i]
-    return True
-
-
-def _support_cells(required) -> set[Pos] | None:
-    """``required`` (one cell, several, or None for any) as a set of cells."""
-    if required is None:
-        return None
-    if (
-        isinstance(required, tuple)
-        and len(required) == 3
-        and isinstance(required[0], int)
-    ):
-        return {required}
-    return {tuple(p) for p in required}
-
-
-def _on_scaffold_column(cells, target: Pos) -> bool:
-    return (cells.get((target[0], target[1] - 1, target[2])) or {}).get(
-        "block"
-    ) == "minecraft:scaffolding"
-
-
-def places_from(
-    cells,
-    eye,
-    node: Pos,
-    target: Pos,
-    reach: float,
-    required=None,
-    *,
-    scaffold: bool = False,
-    state: str | None = None,
-) -> bool:
-    """Would place_block put a block into the empty ``target`` from ``eye`` (a body
-    standing in ``node``)? The server clicks any of 19 points of a support face in
-    reach that the eye sees (place_sight) and that gives ``state`` (place_state: a
-    slab's half, a log's axis). A ray to the target's centre is not that
-    test: the block placed a moment before beside it hides the centre while the floor
-    face past it shows, and the body walked after nearly every block of a wall (run
-    20261119T225430670386Z: 119 walks, 195 s, to cells it could place from where it
-    stood). Scaffolding on a column is the column's own rule: a side click anywhere
-    up it extends it (vanilla ScaffoldingBlockItem)."""
-    if scaffold and _on_scaffold_column(cells, target):
-        return interacts(cells, node, target, reach) or _reaches_scaffold_column(
-            cells, node, target, reach
-        )
-    if scaffold and _reaches_scaffold_run(cells, eye, target, reach):
+def _takes_block(cell) -> bool:
+    """Can place_block put a block into this cell (no "occupied")? Air, fluid, a
+    replaceable plant, or unknown (the server decides). A flower, torch or any
+    other block must be broken first."""
+    if not cell:
         return True
-    return place_sight.clickable_from(
-        cells, eye, target, reach, sources=_support_cells(required), state=state
+    if "replaceable" in cell:  # the sensor's BlockState.canBeReplaced
+        return bool(cell["replaceable"])
+    block = cell.get("block")
+    # deep snow has a collision box and is no longer replaceable
+    return block in _TAKES_BLOCK or (
+        block in _REPLACEABLE_PLANTS and not cell.get("collision_boxes")
     )
-
-
-# Build blocks the planner must never break: they do not drop themselves intact or hold
-# state (glass and ice shatter, leaves decay, the rest have block entities or attachments).
-_NO_BUILD_BREAK = (
-    "glass",
-    "_leaves",
-    "ice",
-    "chest",
-    "barrel",
-    "furnace",
-    "smoker",
-    "bed",
-    "door",
-    "sign",
-    "bookshelf",
-    "lantern",
-    "hopper",
-    "campfire",
-    "shulker",
-    "banner",
-    "head",
-)
 
 
 def _holds_block(cell) -> bool:
     """A known cell holding a block to break or use (not air, not a fluid)."""
     block = (cell or {}).get("block")
     return bool(block) and block not in AIR_BLOCKS and block not in FLUID_BLOCKS
-
-
-def _breakable_build_block(cell) -> bool:
-    """A full cube (one 0..1 box) whose block drops itself."""
-    block = cell.get("block") or ""
-    boxes = cell.get("collision_boxes") or []
-    return (
-        len(boxes) == 1
-        and tuple(boxes[0]) == (0, 0, 0, 1, 1, 1)
-        and not any(w in block for w in _NO_BUILD_BREAK)
-    )
 
 
 class CompanionBody:
@@ -345,31 +142,17 @@ class CompanionBody:
         memory: SpatialMemory,
     ):
         self.bridge, self.memory = bridge, memory
-        # what the task owns: cells no walk breaks or places in (protect) ...
+        # what the task owns: cells no walk breaks or places in (protect)
         self.protected_positions: tuple[Pos, ...] = ()
-        # ... and whether the build's doors stay as they are (no_opening_doors)
-        self.doors_shut = False
         # walks end on the navigator's own clocks; walk_wall sets a shorter wall
         self.walk_wall_s: float | None = None
         self.last_walk: body_walk.Walk | None = None
-        # building: arrive near the cell centre, clear of the target
+        # placing a free-standing block: arrive near the cell centre, clear of it
         self.precise_stance = False
-        self.stray_footholds: set[Pos] = set()  # blocks the planner placed to walk
-        self.stray_breaks: dict[
-            Pos, str
-        ] = {}  # blocks it broke to walk -> original state
-        self.edits_placed = self.edits_broken = (
-            0  # planner edits, every placement counted
-        )
-        self.build_cells: dict[
-            Pos, str
-        ] = {}  # the template's non-air cells (see protect)
-        # set per placement by build_runner: the one face the block hangs on
-        self.required_support: Pos | None = None
-        # set with it: the block state placed, whose half, axis or facing the click
-        # decides (place_state); None for any click
+        self.edits_placed = 0  # blocks the navigator placed on the way, all walks
+        # the block state placed, whose half, axis or facing the click decides;
+        # None for any click
         self.placing_state: str | None = None
-        self.placing_scaffold: bool = False
         # in-game route, stance and block markers (mclab.markers); None: off
         self.markers = None
         self._obs: dict = {}
@@ -393,7 +176,6 @@ class CompanionBody:
         """What the task owns right now, JSON-safe, for the run's records."""
         return {
             "protected_positions": [list(p) for p in self.protected_positions],
-            "doors_shut": self.doors_shut,
         }
 
     # --- observation -------------------------------------------------------
@@ -469,12 +251,6 @@ class CompanionBody:
         state = getattr(self.bridge, "state", None)
         return (state().get("body") or None) if state is not None else None
 
-    def episode_ended(self) -> bool:
-        """True once the lab episode under the body is over (its tick limit hit):
-        every plan after it is cancelled, so the body can only stand still."""
-        state = getattr(self.bridge, "state", None)
-        return state is not None and state().get("state") == "episode_terminal"
-
     def inventory(self) -> dict[str, int]:
         """Fresh from the body: an op result's inventory predates the pickup of its
         own drop, so a stale count made each replan ask for more stone (run
@@ -500,10 +276,6 @@ class CompanionBody:
         if body is None or body.get("health") is None:
             body = self.observe()["body"]
         return float(body.get("health", 20.0))
-
-    def held_food(self) -> int:
-        foods = getattr(self, "foods", None) or {}
-        return sum(n for i, n in self.inventory().items() if i in foods)
 
     def eat_when_needed(self) -> bool:
         """Eat the most filling held food when hungry (EAT_BELOW, as gathering
@@ -642,22 +414,9 @@ class CompanionBody:
         self.bridge.wait(lambda _state: find() is not None, timeout=timeout)
         return find()
 
-    def sync_plug_keep(self) -> None:
-        """Tell the body's water plug what the build still has to place, so it plugs
-        with spare blocks only (sent when it changed). Run 20261121T180806599463Z
-        plugged site-prep water with 21 of the house's cobblestone."""
-        if not getattr(self, "build_cells", None):
-            return
-        keep = self.still_needed()
-        if keep != getattr(self, "_plug_keep_sent", None):
-            self.bridge.send("plug_keep", items=keep)
-            self._plug_keep_sent = keep
-
     def op(
         self, name: str, /, **fields
     ) -> Result:  # positional-only: arena ops carry a ``name`` field
-        if name in PLUG_KEEP_OPS:
-            self.sync_plug_keep()
         payload = self.bridge.send(name, **fields)
         try:
             event = self._await(name, payload, OP_TIMEOUTS.get(name, OP_TIMEOUT_S))
@@ -905,39 +664,6 @@ class CompanionBody:
         return result
 
     # --- walking helpers ---------------------------------------------------
-    def temporary_items(
-        self, scaffolding: bool = True, prop: bool = False
-    ) -> list[str]:
-        """Held blocks the body may put down to climb or bridge and take back, best
-        first (mclab.temporary_blocks): scaffolding, dirt, cobblestone, then spare
-        plain blocks that drop themselves. Spare means beyond what the build still
-        has to place. Without a build job: ``TEMPORARY_ITEMS``. ``prop``: a
-        block to click against, taken back in the same placement, so scaffold_only
-        does not apply (scaffolding over a rail does not place: run
-        20261121T222050257793Z left two facing hoppers out)."""
-        allowed = getattr(self, "temporary_ok", None)
-        if allowed is None:
-            held = self.inventory()
-            return [i for i in TEMPORARY_ITEMS if held.get(i, 0) > 0]
-        if getattr(self, "scaffold_only", False) and not prop:
-            # A build that carries scaffolding climbs, bridges and steps on nothing
-            # else: a place scaffolding cannot make is a rule to fix, not a dirt step
-            # left behind (run 20261121T180806599463Z).
-            held = self.inventory().get(SCAFFOLDING, 0) > 0
-            return [SCAFFOLDING] if scaffolding and held else []
-        items = temporary_order(self.inventory(), self.still_needed(), allowed)
-        return items if scaffolding else [i for i in items if i != SCAFFOLDING]
-
-    def still_needed(self) -> dict[str, int]:
-        """Blocks the build has yet to place, by block id (for the plain cubes that
-        can be temporaries, block id and item id are the same)."""
-        need: dict[str, int] = {}
-        for p, state in (getattr(self, "build_cells", None) or {}).items():
-            block = parse_state(state)[0]
-            if parse_state(self.world(*p) or "minecraft:air")[0] != block:
-                need[block] = need.get(block, 0) + 1
-        return need
-
     def _stand_y(self, x: int, y: int, z: int) -> int | None:
         """The standing height in column (x, z) nearest ``y``, within STAND_SEARCH; None
         when the known map has none there (a deep pit, an unseen column)."""
@@ -1110,9 +836,7 @@ class CompanionBody:
         stance is a break's: while the flower counted as a cell to place into, it hid
         every face and site prep found no stance to break 16 tulips (run
         20261120T075123420431Z, stopped "blocked")."""
-        return self.precise_stance and place_sight.takes_block(
-            self._cells_now().get(target)
-        )
+        return self.precise_stance and _takes_block(self._cells_now().get(target))
 
     def _overlaps(self, target: Pos) -> bool:
         """Does the body's box (0.6 wide, 1.8 tall) intersect the cell `target`?"""
@@ -1123,41 +847,6 @@ class CompanionBody:
             tx - half < x < tx + 1 + half
             and tz - half < z < tz + 1 + half
             and ty - BODY_HEIGHT < y < ty + 1
-        )
-
-    def sees_placement(
-        self, target: Pos, eye=None, reach: float = place_sight.PLACE_REACH
-    ) -> bool:
-        """Would the server's place_block find a support face of ``target`` to click
-        from ``eye`` (default: the body's real eye, as the server uses)? See
-        place_sight; the server's answer stays final."""
-        if eye is None:
-            eye = place_sight.eye_of(self._obs["body"]["position"])
-        return place_sight.clickable_from(self._cells_now(), eye, target, reach)
-
-    def can_place_here(
-        self, target: Pos, reach: float, required=None, state: str | None = None
-    ) -> bool:
-        """Would place_block put ``state`` (None: any block) into ``target`` from where
-        the body stands, its real eye as the server uses (``places_from``)? Checked
-        before an optimistic direct action."""
-        if self._overlaps(target):
-            return False
-        return self._places_from_here(target, reach, required, state)
-
-    def _places_from_here(
-        self, target: Pos, reach: float, required, state: str | None = None
-    ) -> bool:
-        cells = self._cells_now()
-        return places_from(
-            cells,
-            place_sight.eye_of(self._obs["body"]["position"]),
-            self.position(),
-            target,
-            reach,
-            required,
-            scaffold=self.placing_scaffold,
-            state=state,
         )
 
     # --- walking: one Java goto per walk (mclab.body_walk) --------------------
@@ -1257,36 +946,6 @@ class CompanionBody:
             self._walk_policy(no_fall_damage=no_fall_damage),
         )
 
-    def pillar_to(
-        self, feet: Pos, item: str, n: int, release: Pos | None = None
-    ) -> bool:
-        """Stand at ``feet`` spending at most ``n`` of ``item``: the build's tower of
-        dirt, or, with ``release``, the template's own block put into that protected
-        cell under a body the house closed round (build_runner ``_climb_out``). The
-        rest of ``item`` is the walk's reserve, so the count is the cap."""
-        protected, costly = self._guarded()
-        if release is not None:
-            protected = [p for p in protected if p != tuple(release)]
-            costly = {p: v for p, v in costly.items() if p != tuple(release)}
-        held = self.inventory().get(item, 0)
-        policy = jobs_client.walk_policy(
-            protected=protected,
-            costly=costly,
-            keep_shut=self._keep_shut(),
-            reserve={item: max(0, held - n)},
-        )
-        return self._walk(jobs_client.stand_on(feet), policy)
-
-    @contextmanager
-    def no_opening_doors(self):
-        """Doors and gates of the build stay as they are (their states are final)."""
-        saved = self.doors_shut
-        self.doors_shut = True
-        try:
-            yield
-        finally:
-            self.doors_shut = saved
-
     @contextmanager
     def walk_wall(self, seconds: float):
         """Give up any walk after ``seconds``, policies untouched: a fight's walk
@@ -1299,7 +958,8 @@ class CompanionBody:
             self.walk_wall_s = saved
 
     def _walk(self, goal: dict, policy: dict | None = None) -> bool:
-        """One goto; what it did is kept for the build (stray footholds and breaks)."""
+        """One goto; its outcome goes to the walk log and its placements to
+        ``edits_placed``."""
         if policy is None:
             policy = self._walk_policy()
         # The bridge keeps every event and observation and each reply wait rescans
@@ -1314,12 +974,7 @@ class CompanionBody:
         walked = body_walk.walk(self.bridge, goal, policy, wall=self.walk_wall_s)
         self.last_walk = walked
         self.boxed_in = walked.boxed_in
-        placed, broken = walked.placed, walked.broken
-        self.edits_placed += len(placed)
-        self.edits_broken += len(broken)
-        self.stray_footholds |= set(placed)
-        for pos, state in broken.items():
-            self.stray_breaks.setdefault(pos, state)
+        self.edits_placed += len(walked.placed)
         self.observe()
         outcome = walked.outcome
         self.log.append(
@@ -1330,8 +985,8 @@ class CompanionBody:
                 "detail": walked.detail,
                 "ticks": outcome.get("ticks"),
                 "plans": outcome.get("plans"),
-                "placed": len(placed),
-                "broken": len(broken),
+                "placed": len(walked.placed),
+                "broken": len(walked.broken),
                 "policy_id": self.policy_id(),
             }
         )
@@ -1341,54 +996,19 @@ class CompanionBody:
         """The one restriction a walk carries: what the task owns. The navigator takes
         the rest (breaking, placing, pillars, drops by health) from the body and the
         world (docs/BODY_ACTION_OPS.md ``goto``)."""
-        protected, costly = self._guarded()
         return jobs_client.walk_policy(
-            protected=protected,
-            costly=costly,
-            keep_shut=self._keep_shut(),
-            reserve=self.still_needed(),
-            no_fall_damage=no_fall_damage,
+            protected=self._protected(), no_fall_damage=no_fall_damage
         )
 
-    def _guarded(self) -> tuple[list[Pos], dict[Pos, float]]:
-        """(protected, costly) cells for a walk. The template's air cells
-        (``build_air``) may take footholds: the build adopts those and takes them
-        back. Foliage in a protected cell is not the build's block, and site prep
-        cuts it anyway (a protected leaf canopy sealed a 2-block walk, run
-        20261117T035331768325Z); the build's own placed full cube that drops itself
-        is breakable at BUILD_BREAK_COST and put back by the build (the upper floor
-        of a closed house was unreachable without it, run 20261117T055944364786Z)."""
+    def _protected(self) -> list[Pos]:
+        """The task's cells a walk leaves alone. Foliage in one is not the task's
+        block (a protected leaf canopy sealed a 2-block walk, run
+        20261117T035331768325Z)."""
         cells = self._cells_now()
-        built = getattr(self, "build_cells", None) or {}
-        air = getattr(self, "build_air", None) or ()
-        protected: list[Pos] = []
-        costly: dict[Pos, float] = {}
-        for p in self.protected_positions:
-            p = tuple(p)
-            if p in air:
-                continue
-            cell = cells.get(p) or {}
-            block = cell.get("block") or ""
-            if "_leaves" in block:
-                continue
-            if (
-                p in built
-                and block == parse_state(built[p])[0]
-                and _breakable_build_block(cell)
-            ):
-                costly[p] = BUILD_BREAK_COST
-            else:
-                protected.append(p)
-        return protected, costly
-
-    def _keep_shut(self) -> list[Pos]:
-        """The build's doors and gates while their states are final (no_opening_doors)."""
-        if not self.doors_shut:
-            return []
         return [
-            p
-            for p, state in (getattr(self, "build_cells", None) or {}).items()
-            if parse_state(state)[0].endswith(OPENABLE)
+            tuple(p)
+            for p in self.protected_positions
+            if "_leaves" not in ((cells.get(tuple(p)) or {}).get("block") or "")
         ]
 
 

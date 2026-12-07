@@ -9,7 +9,7 @@ builds without searching for a block, so it measures the build, not the gatherin
 from collections import Counter
 from collections.abc import Callable
 
-from mclab.companion_jobs import materials_of
+from mclab.schematic import materials_of
 
 # the blocks a coal form pays for: never given, always crafted
 COAL_CONSUMERS = ("minecraft:lantern", "minecraft:campfire")

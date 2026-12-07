@@ -3,7 +3,8 @@
 The user's direction (2026-11-17): scaffolding is the default for every temporary block —
 towers, pillars, step-ups and bridges. It breaks instantly, the whole column drops when its
 base is broken, it is cheap, and a body passes through it. Solid temporaries (dirt,
-cobblestone, spare plain blocks; see `temporary_blocks.py`) are the fallback, never refused.
+cobblestone, spare plain blocks; `Abilities.foothold` in `mcb-core/nav`) are the fallback,
+never refused.
 
 ## Vanilla rules the code relies on
 
@@ -33,8 +34,10 @@ cobblestone, spare plain blocks; see `temporary_blocks.py`) are the fallback, ne
   extends horizontal bridges off scaffolding with aligned plain clicks (`redirectAim`), stacks
   pillars on scaffolding with sneaking clicks, and never sneaks while on scaffolding.
 - **Route motor:** holds sneak to go down inside a scaffolding column.
-- **Build runner:** towers are scaffolding first (`_tower`), and the standing towers are taken
-  down and re-used for the next one (`_reclaim`).
+- **Build job** (`mcb-core/building`, `scaffold.*`): towers and bridges are scaffolding first,
+  standing towers are taken down and re-used for the next one, and the details phase ends by
+  taking every scaffold down (`scaffold.Cleanup`). A checkpoint lists the scaffolds still
+  standing (`build_checkpoint.scaffolds_of`), so a resumed job takes them down too.
 
 ## Known gaps (watch for these live)
 
@@ -46,52 +49,14 @@ cobblestone, spare plain blocks; see `temporary_blocks.py`) are the fallback, ne
 - The planner does not yet choose a tower base to reach a set of cells, as a person does for a
   roof or a row of windows ("one tower, work all around it").
 
-## The live obstacle course
+## Live checks
 
-`scripts/check-companion-scaffold-course.py [--origin X Y Z]` (battery check `scaffold-course`).
-A hole 11 wide (x), 3 long (z), 4 deep is cut 3 cells east of a flat spawn spot (default
-990,80,988); its air cells are `protected_positions`, so the bot can neither pillar in it nor
-climb out. A stone stair on the hole's z+1 row lets it walk down to pick up drops. The bot holds
-64 scaffolding, 64 dirt, and three tools; dirt is one of the walk's own temporary items
-(`companion_body.TEMPORARY_ITEMS`), so it is permitted as solid fallback, while `foreign(placed)` still fails on any placed block that is not
-`minecraft:scaffolding`. Every placed cell's block id is read back; the course fails on any
-dirt or other non-scaffolding block (and leg 7 checks both scaffolding and dirt remain at 64).
-The towers stand on the rims 12 apart, so every span cell is within distance 6 of one tower.
-Each leg has its own pass/fail in `summary.json`; a failed leg skips the rest, but the take-down
-and restore still run.
-
-| Leg | Goal | Asserted |
-|---|---|---|
-| 0 walk through | level through 3 ground scaffolding cells between stone walls | no `CROUCHING` pose in any sampled state; at least 3 samples inside the cells |
-| 1 up | stance 5 above the ground at tower A | on ground there; all 5 tower cells scaffolding |
-| 2 out | stance 4 out over the hole at the top | standing on a scaffolding cell over the hole |
-| 3 up again | stance 2 higher at the bridge end | the 3 cells above the bridge are scaffolding (inherits distance) |
-| 4 second tower | top of tower B on the east rim | bot reached the ground (sneak-descended: a `CROUCHING` sample), all 5 B cells scaffolding |
-| 5 bridge across | stances over the hole from B until the span closes | all 11 span cells scaffolding; rim distance 12 |
-| 6 walk the bridge | B top to A top | the sampled y never drops below stance-1 (it did not go round on the ground) |
-| 7 take down | descend, `build_runner._clean_up` with an empty template, collect | no scaffolding left among the placed cells, inventory back to 64 exactly, at most 6 breaks (roots only, the rest falls with them) |
-
-Pose and height are sampled from `/state` (the body observation exposes `pose`), not per tick;
-the motor's own controls are not recorded. The inventory count has no tolerance: the bot can
-reach every drop, so a shortfall is a real failure. The pure parts (geometry, verdict, pose and
-height checks) are `src/mclab/scaffold_course.py`, tested in `tests/test_scaffold_course.py`;
-`RoutePlannerTest` mirrors legs 1-5 and the sneak-down move on synthetic maps. Not yet seen
-live as of this writing.
-
-### Pass bar: no delays, caps or loops
-
-After the legs the script closes the bridge and analyses `events.sqlite3`; `summary.json`
-holds the results.
-
-- **Search caps:** `mclab.search_caps.cap_hits`/`verdict`; any near hit fails the course.
-- **Standstills:** `scripts/analysis/idle_gaps.py --min-seconds 3`; an unexplained stand over
-  about 3 s fails the leg whose tick range it overlaps (a stall in no leg fails the course;
-  a recording that cannot prove it, exit 2, also fails).
-- **Timing:** each leg records `wall_s`, `ticks`, `plans` and `max_expanded`.
-- **Ground-layer loop:** each leg counts planner placements and breaks
-  (`CompanionBody.edits_placed`/`edits_broken`, every placement, including a cell placed again).
-  A leg fails if it places more than twice its minimum (0, 5, 4, 2, 5, 7, 0, 0 for legs 0-7)
-  or breaks anything before leg 7.
+- `scaffold` (`scripts/check-companion-scaffold.py`, Q2): one scaffolding climb through the
+  Java `goto`.
+- `scaffold-challenges` (below, Q3): climb, descent, reach-out, three bridges and a stairs
+  control, for the bot or a person.
+- The build's own towers, bridges and take-down run in `site-fill` and `small-house`
+  (`scripts/run-build.py`); the take-down rules are golden-tested in `mcb-core/building`.
 
 ## Scaffold challenges (bot or a person)
 

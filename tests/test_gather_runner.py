@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from mclab.build_runner import Result
+from mclab.body_ops import Result
 from mclab.gather_fake import FakeGatherBody
 from mclab.gather_plan import plan
 from mclab.gather_runner import run_gather
@@ -96,13 +96,7 @@ def test_a_wrong_stance_retries_another_stance():
 
     def flaky(pos, tool=None):
         calls.append(pos)
-        return (
-            original(pos, tool)
-            if len(calls) > 1
-            else __import__("mclab.build_runner", fromlist=["Result"]).Result(
-                False, "out_of_reach"
-            )
-        )
+        return original(pos, tool) if len(calls) > 1 else Result(False, "out_of_reach")
 
     body.break_block = flaky
     report = run({M + "oak_planks": 4}, body)
@@ -1197,7 +1191,7 @@ def test_a_gather_kept_near_a_place_ignores_sightings_outside_it(tmp_path):
 
 
 def test_a_body_that_dies_mid_run_ends_it_died_not_crashed():
-    from mclab.progress_watch import BodyDied
+    from mclab.body_ops import BodyDied
 
     body = FakeGatherBody(K, floor())
 

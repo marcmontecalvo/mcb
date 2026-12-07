@@ -386,7 +386,6 @@ def folder(job):
             "awareness": "awareness",
             "companion-wading": "wading",
             "companion-scaffold": "scaffolding",
-            "site-fill": "site-fill",
         }.get(run.get("check"), "companion")
     if job["kind"] == "setup":
         return "__setup_no_artifacts__"

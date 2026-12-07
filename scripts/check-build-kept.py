@@ -50,7 +50,7 @@ A_KIT = [
     {"item": "minecraft:oak_door", "count": 1},
     {"item": "minecraft:oak_trapdoor", "count": 1},
     {"item": "minecraft:scaffolding", "count": 32},
-    # site prep cuts what stands in the margin: a builder carries the lab's tools (run-build-java's kit)
+    # site prep cuts what stands in the margin: a builder carries the lab's tools (run-build.py's kit)
     {"item": "minecraft:stone_pickaxe", "count": 1},
     {"item": "minecraft:stone_axe", "count": 1},
     {"item": "minecraft:stone_shovel", "count": 1},

@@ -30,10 +30,8 @@ CHECKS = {
     "natural-reporting",
     "placement",
     "scaffold-challenges",
-    "site-fill",
 }
 CHECKS_WITH_FLAGS = {
-    "companion-scaffold-course",  # --origin
     "companion-wading",
     "gather-job",  # --only, --start, --seed, --timeout
     "goto",  # --only (the battery's hill-* checks)

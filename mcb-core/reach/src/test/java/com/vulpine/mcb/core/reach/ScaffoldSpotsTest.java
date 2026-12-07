@@ -63,7 +63,7 @@ class ScaffoldSpotsTest {
         var target = new Cell(0, 64, 3);
         var w = flat().set(target, STONE).unload(new Cell(0, 64, 1));
         var cells = spots(w).bridge(breakAt(target), FROM, Set.of());
-        assertTrue(cells.contains(new Cell(0, 65, 1)), "place_sight.takes_block(unknown) is true");
+        assertTrue(cells.contains(new Cell(0, 65, 1)), "an unknown cell takes a block (the server decides)");
         assertFalse(cells.contains(new Cell(0, 64, 1)), "an unknown node is not air");
     }
 

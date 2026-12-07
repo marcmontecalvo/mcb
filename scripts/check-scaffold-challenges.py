@@ -24,9 +24,7 @@ from datetime import UTC, datetime
 from live_common import kit
 
 from mclab import scaffold_challenges as sch
-from mclab import temporary_blocks
 from mclab.companion_body import end_session, open_bridge, start_session
-from mclab.companion_jobs import load_vanilla_pack
 from mclab.execution import new_identity
 from mclab.markers import run_switch
 from mclab.natural_world import wait_terminal
@@ -108,7 +106,6 @@ def run_bot(folder, c, origin, show_markers):
         body.wait_ticks(40)
         body.observe()
         built = tuple(c.at(origin, p) for p in c.built())
-        body.temporary_ok = temporary_blocks.eligible(load_vanilla_pack())
         # the course is not the bot's to edit (a changed cell fails it)
         body.protected_positions = tuple(sorted({*body.protected_positions, *built}))
         bridge.record("job_started", {"job": f"scaffold-challenge:{c.name}"})

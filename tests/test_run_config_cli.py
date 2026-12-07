@@ -12,7 +12,18 @@ def _write_checkpoint(tmp_path):
     from mclab.build_checkpoint import save
 
     build = tmp_path / "checkpoint-template.json"
-    build.write_text('{"cells":[]}', encoding="utf-8")
+    one_stone = {
+        "schema": 1,
+        "name": "one stone",
+        "source": "test",
+        "data_version": None,
+        "size": [1, 1, 1],
+        "palette": ["minecraft:air", "minecraft:stone"],
+        "blocks": "AQA=",
+        "materials": {"minecraft:stone": 1},
+        "flags": {},
+    }
+    build.write_text(json.dumps(one_stone), encoding="utf-8")
     checkpoint = tmp_path / "final.json"
     save(
         checkpoint,

@@ -501,7 +501,7 @@ public final class BodyRuntime implements AutoCloseable {
         var materials = new ArrayList<String>();
         for (var e : p.getAsJsonArray("material_allowlist")) {
             String material = e.getAsString();
-            // Any namespaced block item, in preference order (mclab.temporary_blocks).
+            // Any namespaced block item, in preference order (nav Abilities: the footholds carried).
             if (material.indexOf(':') <= 0 || materials.size() >= 64)
                 throw new IllegalArgumentException("terrain_material");
             materials.add(material);

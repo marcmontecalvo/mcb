@@ -1229,3 +1229,19 @@ Each item below came from a live house-large run on `scripts/run-build-java.py`;
   1227/1227, 0 wrong, 0 missing, 828 s, lanterns crafted by the restock errand from the chests' raw iron and coal.
   On the same mod, house-large from bare ground passed site, structure and details in 1,757 s (run
   20261207T122532593915Z) and shut-in passed all three phases in 11 s (run 20261207T122513899099Z), which closes #59.
+
+## The Python build runner is deleted, not kept as a fallback (December 7, #57)
+
+- **Decision.** Once the Java build job passed small-house, shut-in and house-large live (#59), the Python build path
+  was deleted whole: runner, job wrapper, site prep, scaffolding planner, order simulator, placement sight/state,
+  progress watch, temporary-block list and the scaffold course. `scripts/run-build.py` now names the Java driver. There
+  is no switch back (Java target, port on touch).
+- **Tests.** Tests of deleted Python were removed, not ported: the Java unit tests and the frozen goldens already pin
+  that logic. Python tests stay only for what Python still owns (templates, site box, checkpoints, the lab report, the
+  preview and the driver's arguments).
+- **Goldens.** The golden JSON stays as frozen fixtures; their generators went with the Python they ran. A change to a
+  golden is now a Java test change, reviewed as one.
+- **Retired check.** The scaffold course (`scaffold-course`) is gone: `scaffold` (Q2), `scaffold-challenges` (Q3) and
+  the build's own towers in `site-fill` and `small-house` cover scaffolding.
+- **Not yet on the Java driver.** Multi-bot builds (`--bots` > 1) are accepted but have not run live; that is the next
+  build check, not a reason to keep the Python runner.

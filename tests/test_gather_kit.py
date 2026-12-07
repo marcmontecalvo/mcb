@@ -3,13 +3,13 @@
 
 from collections import Counter
 
-from mclab.build_runner import Result
-from mclab.companion_jobs import load_vanilla_pack
+from mclab.body_ops import Result
 from mclab.gather_fake import FakeGatherBody
 from mclab.gather_options import GatherOptions
 from mclab.gather_plan import Craft, Gather, PlaceStation, Smelt, plan
 from mclab.gather_runner import GatherState, _Exec
 from mclab.gather_tasks import Gather as GatherTask
+from mclab.knowledge import load_vanilla_pack
 
 K = load_vanilla_pack()
 M = "minecraft:"
@@ -29,8 +29,13 @@ def test_plan_carries_spares_table_and_logs_before_ore():
     r = plan({M + "raw_iron": 3}, HELD, K, {}, kit=GatherOptions())
     c = crafts(r)
     assert c["stone_pickaxe"] == 2  # 1 held + 2 = 3 spares
-    assert sum(t.count for t in r.tasks if isinstance(t, Gather) and "log" in t.block) >= 16
-    ore = next(i for i, t in enumerate(r.tasks) if isinstance(t, Gather) and t.block == IRON)
+    assert (
+        sum(t.count for t in r.tasks if isinstance(t, Gather) and "log" in t.block)
+        >= 16
+    )
+    ore = next(
+        i for i, t in enumerate(r.tasks) if isinstance(t, Gather) and t.block == IRON
+    )
     assert all(i < ore for i, t in enumerate(r.tasks) if isinstance(t, Craft))
     assert not plan({M + "raw_iron": 3}, HELD, K, {}).tasks == r.tasks  # opt-in
 
@@ -60,7 +65,10 @@ class Brittle(FakeGatherBody):
 
 def pocket():
     w = {
-        (x, y, z): M + "stone" for x in range(-6, 12) for y in range(10, 30) for z in range(-6, 12)
+        (x, y, z): M + "stone"
+        for x in range(-6, 12)
+        for y in range(10, 30)
+        for z in range(-6, 12)
     }
     for x in range(-1, 3):
         for z in range(-1, 3):
@@ -100,12 +108,17 @@ def test_a_spare_is_crafted_locally_while_the_same_pickaxe_is_held():
 
 def strip_run(plan_ores):
     w = {
-        (x, y, z): M + "stone" for x in range(-4, 60) for y in range(8, 31) for z in range(-4, 40)
+        (x, y, z): M + "stone"
+        for x in range(-4, 60)
+        for y in range(8, 31)
+        for z in range(-4, 40)
     }
     w.update({(17, 16, 10): IRON, (15, 17, 12): COAL})
     pick = {M + "wooden_pickaxe": 1, M + "stone_pickaxe": 1}
     body = FakeGatherBody(K, w, pick, pos=(3, 31, 3))
-    o = GatherOptions(ore_vision=False, strip_leg=16, strip_max_legs=2, ore_collect="specific")
+    o = GatherOptions(
+        ore_vision=False, strip_leg=16, strip_max_legs=2, ore_collect="specific"
+    )
     ex = _Exec(body, K, GatherState(), 64, opts=o)
     ex.plan_ores = plan_ores
     ex.gather(GatherTask(IRON, 99, "pickaxe", "stone", M + "raw_iron", 99))
@@ -119,8 +132,14 @@ def test_coal_is_taken_along_the_strip_only_when_the_plan_needs_it():
 
 def test_kit_gathers_and_crafts_all_come_before_the_first_ore():
     r = plan({M + "raw_iron": 3}, {}, K, {}, kit=GatherOptions())
-    ore = next(i for i, t in enumerate(r.tasks) if isinstance(t, Gather) and t.block == IRON)
-    later = [t for t in r.tasks[ore:] if isinstance(t, Craft) or (isinstance(t, Gather) and t.block != IRON)]
+    ore = next(
+        i for i, t in enumerate(r.tasks) if isinstance(t, Gather) and t.block == IRON
+    )
+    later = [
+        t
+        for t in r.tasks[ore:]
+        if isinstance(t, Craft) or (isinstance(t, Gather) and t.block != IRON)
+    ]
     assert not later, later
 
 
@@ -138,7 +157,12 @@ class Wrong(FakeGatherBody):
 
 
 def test_wrong_tool_underground_crafts_a_pickaxe_and_retries_before_any_escape():
-    inv = {M + "stone_pickaxe": 1, M + "crafting_table": 1, M + "oak_log": 4, M + "cobblestone": 3}
+    inv = {
+        M + "stone_pickaxe": 1,
+        M + "crafting_table": 1,
+        M + "oak_log": 4,
+        M + "cobblestone": 3,
+    }
     body = Wrong(K, pocket(), inv, pos=(0, 20, 0))
     ex = _Exec(body, K, GatherState(), 64, opts=GatherOptions(ore_vision=True))
     res = ex.gather(GatherTask(IRON, 1, "pickaxe", "stone", M + "raw_iron", 1))

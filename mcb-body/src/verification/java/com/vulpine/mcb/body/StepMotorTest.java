@@ -31,7 +31,7 @@ public final class StepMotorTest {
         bad=request.deepCopy(); bad.getAsJsonObject("plan").add("breaks",JsonParser.parseString("[[0,0,0]]")); reject(bad);
         bad=request.deepCopy(); bad.getAsJsonObject("terrain_policy").add("protected_positions",JsonParser.parseString("[[1,1,0]]")); reject(bad);
         bad=request.deepCopy(); bad.getAsJsonObject("terrain_policy").add("material_allowlist",JsonParser.parseString("[\"tnt\"]")); reject(bad);
-        // Which blocks are temporaries is Python's choice (mclab.temporary_blocks); the motor needs an id.
+        // Which blocks are temporaries is the navigator.s choice (Abilities.foothold); the motor needs an id.
         var cutOnly=request.deepCopy(); cutOnly.getAsJsonObject("terrain_policy").add("material_allowlist",JsonParser.parseString("[]"));
         if(!new StepMotor(cutOnly).active()) throw new AssertionError("a cut needs no building block"); checks++;
         var planks=request.deepCopy(); planks.getAsJsonObject("terrain_policy").add("material_allowlist",JsonParser.parseString("[\"minecraft:oak_planks\"]"));

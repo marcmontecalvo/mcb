@@ -1,9 +1,7 @@
-import json
 from types import SimpleNamespace
 
-from mclab import companion_body, companion_jobs
+from mclab import companion_body
 from mclab.awareness import Awareness
-from mclab.gather_options import GatherOptions
 from mclab.memory_policy import MemoryPolicy
 
 
@@ -126,83 +124,3 @@ def test_start_session_passes_resolved_memory_policy_to_spatial_memory(
     assert memory.policy is policy
     assert observed["policy"] is policy
     assert observed["session"] == "episode-1"
-
-
-def test_build_job_propagates_gather_options_to_planning_and_execution(
-    tmp_path, monkeypatch
-):
-    build_path = tmp_path / "build.json"
-    build_path.write_text(
-        json.dumps({"materials": {"minecraft:stone": 2}}), encoding="utf-8"
-    )
-    options = GatherOptions(
-        tool_choice="best_available",
-        ore_collect="nearest",
-        ore_vision=False,
-        vision_radius=12,
-        search_radius=9,
-        strip_leg=30,
-        strip_turn=7,
-        strip_max_legs=3,
-        spare_pickaxes=1,
-        carry_logs=4,
-    )
-    planned, executed = [], []
-    monkeypatch.setattr(
-        companion_jobs.bp.Template,
-        "from_build",
-        # what is left to place: two stone, none of it in the world yet
-        lambda *args: SimpleNamespace(
-            cells={(0, 0, 0): "minecraft:stone", (1, 0, 0): "minecraft:stone"}
-        ),
-    )
-    monkeypatch.setattr(companion_jobs.bp, "tool_needs", lambda *args: {})
-    monkeypatch.setattr(
-        companion_jobs.gp,
-        "plan",
-        lambda *args, **kwargs: planned.append(kwargs["kit"])
-        or SimpleNamespace(tasks=()),
-    )
-    monkeypatch.setattr(
-        companion_jobs,
-        "run_gather",
-        lambda *args, **kwargs: executed.append(kwargs["opts"])
-        or SimpleNamespace(stop="done"),
-    )
-
-    def run_build(*args, **kwargs):
-        kwargs["on_need_materials"]({"minecraft:stone": 1})
-        return SimpleNamespace(stop="done")
-
-    monkeypatch.setattr(companion_jobs, "run_build", run_build)
-    report = companion_jobs.build_job(
-        build_path,
-        (0, 0, 0),
-        0,
-        _Body(),
-        SimpleNamespace(blocks={}),
-        site_margin=None,
-        gather_options=options,
-    )
-    assert report.stop == "built"
-    assert len(planned) >= 2  # initial plan and a refill plan
-    assert planned and all(value is options for value in planned)
-    assert executed and all(value is options for value in executed)
-
-
-def test_withdraw_and_stow_helpers_pass_gather_options(monkeypatch):
-    options = GatherOptions()
-    body = _Body({"minecraft:dandelion": 5})
-    state = companion_jobs.GatherState()
-    state.containers[(0, 0, 0)] = {"minecraft:stone": 4}
-    observed = []
-    monkeypatch.setattr(
-        companion_jobs,
-        "run_gather",
-        lambda *args, **kwargs: observed.append(kwargs["opts"])
-        or SimpleNamespace(stop="done"),
-    )
-    companion_jobs._take({"minecraft:stone": 2}, body, object(), state, options)
-    assert observed == [options]
-    companion_jobs._stow_junk({"minecraft:stone": 2}, body, object(), state, options)
-    assert observed == [options, options]

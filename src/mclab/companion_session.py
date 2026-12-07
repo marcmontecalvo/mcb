@@ -38,7 +38,7 @@ from mclab import companion_consumables as consumables
 from mclab import companion_defense as defense
 from mclab import companion_gear as gear
 from mclab import companion_squad as squad
-from mclab.build_runner import Result
+from mclab.body_ops import BodyDied, Result
 from mclab.companion_body import (
     REGEN_FOOD,
     CompanionBody,
@@ -50,7 +50,6 @@ from mclab.companion_defense import DefensePolicy
 from mclab.companion_pursuit import Pursuit, own_speed
 from mclab.companion_team import DEFAULT_DIRECTIVE, TacticDirective
 from mclab.gather_runner import STATION_REACH, flush_containers
-from mclab.progress_watch import BodyDied
 
 log = logging.getLogger(__name__)
 
@@ -358,7 +357,7 @@ def open_places(memory):
 
 @functools.cache
 def vanilla_knowledge():
-    from mclab.companion_jobs import load_vanilla_pack
+    from mclab.knowledge import load_vanilla_pack
 
     return load_vanilla_pack()
 
@@ -530,9 +529,6 @@ class Session:
             if not self._directive.active(current):
                 self._directive = DEFAULT_DIRECTIVE
             return self._directive
-
-    def clear_directive(self) -> None:
-        self.set_directive(DEFAULT_DIRECTIVE)
 
     # --- lifecycle ---------------------------------------------------------------
     def start(self) -> None:

@@ -1,4 +1,6 @@
-"""Shared helpers for the golden generators (throwaway; the outputs are what matters).
+"""Shared helpers for gen_gather.py, the one golden generator left (throwaway; the
+outputs are what matters). The other goldens are frozen fixtures: the Python code
+that produced them is gone and the Java under test is the reference now.
 
 Every generator imports this module first: it puts the repo's src/, tests/ and scripts/
 on sys.path, so the REAL Python functions are called, and gives one deterministic JSON
@@ -15,23 +17,16 @@ import random
 import sys
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parents[3]  # <repo>/mcb-core/golden/generators/common.py
+REPO = (
+    Path(__file__).resolve().parents[3]
+)  # <repo>/mcb-core/golden/generators/common.py
 OUT = REPO / "mcb-core" / "golden"
 for sub in ("src", "tests", "scripts"):
     p = str(REPO / sub)
     if p not in sys.path:
         sys.path.insert(0, p)
 
-FIXTURES = sorted((REPO / "tests/fixtures/schematics").glob("*.build.json"))
 GZIP_OVER = 1_000_000
-
-
-def fixture_name(path: Path) -> str:
-    return path.name.removesuffix(".build.json")
-
-
-def load_build(path: Path) -> dict:
-    return json.loads(path.read_text(encoding="utf-8"))
 
 
 def pos(p) -> list:
@@ -112,15 +107,6 @@ def world_cells(world: dict) -> list:
     return [[*pos(p), s] for p, s in sorted(world.items())]
 
 
-def at(world: dict):
-    """The world callable the planner takes: unknown (None) outside the dict."""
-    return lambda *p: world.get(p)
-
-
-def sha256(path: Path) -> str:
-    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
-
-
 def rng(*key) -> random.Random:
     """A Random seeded from a stable string (never from the clock or hash())."""
     digest = hashlib.sha256("|".join(map(str, key)).encode()).digest()
@@ -128,22 +114,9 @@ def rng(*key) -> random.Random:
 
 
 def blocks_pack():
-    from mclab.companion_jobs import load_vanilla_pack
+    from mclab.knowledge import load_vanilla_pack
 
     return load_vanilla_pack()
-
-
-FACT_KEYS = ("item", "gravity", "needs_support", "full_cube", "solid")
-
-
-def facts_for(blocks: dict, idents) -> dict:
-    """The block facts the planner reads, for the idents given (sorted)."""
-    out = {}
-    for ident in sorted(set(idents)):
-        f = blocks.get(ident)
-        if f is not None:
-            out[ident] = {k: f[k] for k in f if k in FACT_KEYS}
-    return out
 
 
 def ident(state: str) -> str:

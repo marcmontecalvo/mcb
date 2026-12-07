@@ -211,9 +211,24 @@ P1-10 did not reproduce offline, so it needs live logs.
 - Building flowing fluids (#43, Dec 6): flowing water or lava in a schematic has no placing item and costs nothing. Tests: `build/rules/MaterialsTest`, golden `states.json`.
 - Gather at depth (#25, Dec 6): a body down a mine with no ore in view explores the search ring points at its own depth, not from the surface round home. Test: `gather/GatherScenariosTest#aBodyUndergroundLooksForIronAtItsOwnDepth`.
 
+## The lab builds only on the Java build job (December 7, #57)
+
+- **Driver.** `scripts/run-build.py` is the Java build driver (it was `run-build-java.py`): it seeds the lab,
+  starts the Java build job (`mcb-core/building`) for one or more bodies, follows its phases, writes `build.json`
+  (`build_lab.report`) and the `site_ready` / `structure_done` / `final` checkpoints, and supports `--until site|structure`,
+  `--resume`, `--stage`, `--preview` and `--inspect`. The battery's `site-fill` check is `run-build.py --until site`.
+- **Deleted Python.** The build runner and its job wrapper (`build_runner.py`, `companion_jobs.py`), site prep, the
+  scaffolding planner, the order simulator, placement sight and state, the progress watch, the temporary-block list,
+  the scaffold course and its scripts (`check-companion-scaffold-course.py`, `check-site-fill.py`), their tests, and
+  the golden generators that ran them. The golden JSON stays as frozen fixtures for the Java tests
+  (`mcb-core/golden/README.md`). `build_plan.py` keeps templates, the site box and block classes; `body_ops.py` holds
+  the few body ops the companion still sends.
+- **Kept tests.** Template, site box, checkpoint, preview and run-build argument tests; the Java unit and golden tests
+  cover the deleted logic.
+
 ## House-large, small-house and shut-in pass on the Java build driver (December 7, #59)
 
-- **Result.** On one mod (Q2 11/11), `scripts/run-build-java.py` passed every build the driver was held to, live:
+- **Result.** On one mod (Q2 11/11), `scripts/run-build-java.py` (now `scripts/run-build.py`, #57) passed every build the driver was held to, live:
   - house-large from bare ground, `--supply --seed 31415926 --start -24 64 56`: site, structure and details in
     1,757 s (run 20261207T122532593915Z): site 503 s, structure 430 s, details 785 s; 1227/1227 details, 0 wrong,
     0 missing; 2 standstills (36 s in all, max 22 s).

@@ -51,7 +51,6 @@ class RunSettings:
     stage: bool = False
     start_from: str | None = None  # a library stage (build_checkpoint.is_stage)
     until: str | None = None  # end the build at a milestone (build_checkpoint.is_until)
-    order: str = "zones"  # the build order (build_plan.ORDERS)
     bots: int = 1  # bodies building the same house at once (multi_build)
     max_minutes: float | None = None  # with bots > 1: cancel every job after this
     scaffolding: int | None = None
@@ -117,14 +116,13 @@ _NO_POLICIES = tuple(t for t in TESTS if t not in _POLICIES)
 _ENUMS = {
     "operation": ["execute", "reset", "episodes"],
     "coal": ["item", "block", "ore"],
-    "order": ["zones", "storeys"],
     "tool_choice": ["lowest_sufficient", "best"],
     "ore_collect": ["greedy", "specific"],
     "preset": ["legacy", "visible", "chunk", "sections"],
     "entity_visibility": ["visible", "unoccluded"],
     "memory_mode": ["current", "session", "persistent"],
 }
-# Stage names (build_checkpoint): band_N stages make these open-ended.
+# Stage names (build_checkpoint).
 _PATTERNS = {
     "start_from": ck.STAGE_PATTERN,
     "until": ck.UNTIL_PATTERN,
@@ -329,7 +327,6 @@ def resolve_config(
         "stage",
         "start_from",
         "until",
-        "order",
         "bots",
         "max_minutes",
         "scaffolding",
@@ -420,11 +417,6 @@ def resolve_config(
             and run["until"]
             and ck.stage_rank(ck.until_stage(run["until"]))
             <= ck.stage_rank(run["start_from"])
-        )
-        or (
-            run["until"]
-            and ck.BAND.fullmatch(run["until"])
-            and run["order"] != "storeys"
         )
         or (run["coal"] != "item" and not run["supply"])
         or (run["preview_offset"] and not run["preview"])
@@ -597,7 +589,6 @@ def config_schema() -> dict:
         "stage",
         "start_from",
         "until",
-        "order",
         "bots",
         "max_minutes",
         "scaffolding",

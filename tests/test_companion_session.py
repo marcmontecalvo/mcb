@@ -7,13 +7,12 @@ from types import SimpleNamespace
 import pytest
 
 from mclab import companion_session as cs
-from mclab.build_runner import Result
+from mclab.body_ops import BodyDied, Result
 from mclab.companion_combat import Tactic
 from mclab.companion_defense import Action, DefensePolicy, Threat
 from mclab.companion_intents import Actor
 from mclab.gather_runner import GatherState
 from mclab.place_graph import Place
-from mclab.progress_watch import BodyDied
 
 # --- fakes ---------------------------------------------------------------------------
 

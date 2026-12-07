@@ -2,7 +2,7 @@ import json
 
 from test_spatial_memory import identity
 
-from mclab.build_runner import Result
+from mclab.body_ops import Result
 from mclab.companion_body import CompanionBody
 from mclab.place_graph import Connection, Place, PlaceGraph
 from mclab.spatial_memory import MapArchive

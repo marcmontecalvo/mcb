@@ -24,9 +24,8 @@ Python-navigation items below; where they disagree, this section wins.
 from the Python) holds `base`, `route`, `reach`, `nav`, `supply`, `sim`, `building` and `gather`;
 `mcb-body` bundles them and adds job ops, `region_dump` and the `goto` op. Companion walks run
 on the Java `goto`. The mod registers the `build` and `gather` job kinds. The gather job is proven live
-by `check-gather-job.py` (Dec 1, IMPLEMENTED "Java gather job") and `run-gather.py` drives it (Dec 2,
-not run live yet), but the Python runner still does the lab's builds, gathering their materials and
-walking on the Java `goto`. Live on the merged mod
+by `check-gather-job.py` (Dec 1, IMPLEMENTED "Java gather job") and `run-gather.py` drives it (Dec 2).
+Since Dec 7 the lab's builds run on the Java build job too (`scripts/run-build.py`, below). Live on the merged mod
 (Nov 30, after the descent/abilities change and the sign fix): `check-goto.py` 20/20,
 `check-jobs.py` 16/16, battery subset 8/8, one-bot house-large structure PASS in 1,096 s
 (baseline 1,154-1,343 s) and details PASS in 437 s (baseline 533-596 s), one run each. The
@@ -34,11 +33,17 @@ site phase passed in 513 s (baseline 538-570 s) on the mod before that change an
 been rerun since. Runs and the two check faults found on the way: IMPLEMENTED.md "Abilities
 on by default and health-priced descent".
 
-**Java build driver (Dec 7, #59, done).** `run-build-java.py` passes small-house (run 20261206T232610025123Z),
+**Java build driver (Dec 7, #59, done).** The Java driver passes small-house (run 20261206T232610025123Z),
 shut-in (run 20261207T122513899099Z) and house-large from bare ground through details (run 20261207T122532593915Z,
 1,757 s: site 503, structure 430, details 785; IMPLEMENTED.md). Next on it: more than one bot, and a body short of
-stock the chests lack goes to make it at once instead of re-reading the chests. Then the Python build runner
-(`run-build.py`, `companion_jobs.build_job`) is deleted (#57, #60, #71, #73, #74, #77).
+stock the chests lack goes to make it at once instead of re-reading the chests.
+
+**Python build runner deleted (Dec 7, #57, done).** The Java driver is now `scripts/run-build.py`; the Python
+runner, its job wrapper, site prep, scaffolding planner, order simulator, placement sight/state, progress watch,
+temporary-block list and the scaffold course are gone, with their tests and the golden generators that used
+them (the golden JSON stays as frozen fixtures, `mcb-core/golden/README.md`). `build_plan.py` keeps only
+templates, the site box and block classes. The battery's `site-fill` is `run-build.py --until site`. Next in
+the port: #71, #60, #74, #73, #72, #75, #76, #77.
 
 **Qualification update.** Before the shared-contract merge, the one-bot house passed site in
 548 s, structure in 1,096 / 1,041 / 1,086 s and details in 437 / 433 / 436 s. On
@@ -63,9 +68,9 @@ and a 10 s search before `unreachable`.
 **Open from the scaffold merge (`8a48c44`).**
 - `scaffold-challenges`: one `descend` search takes 8.5k nodes and the body stands 7.4 s. Find why the
   estimate is that loose on the way down.
-- `scaffold-course` leg 7: `companion_body.collect_drops` / `walk_to_drop` walks to scaffolding that has
-  already fallen. Port the take-down pickup to Java (`CollectDrops`, `DropWatch`) after the gather
-  merge and delete the Python copy; do not patch it.
+- `companion_body.collect_drops` / `walk_to_drop` walked to scaffolding that had already fallen (the
+  retired scaffold course's take-down leg). Port the pickup to Java (`CollectDrops`, `DropWatch`) and
+  delete the Python copy; do not patch it.
 - Route field, heuristic and `provablyUnreachable` are not sliced by the plan deadline (0.3 s in one tick).
 - A starving gather body eats only what is in view; it never goes to look for food.
 

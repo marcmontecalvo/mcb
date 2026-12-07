@@ -25,7 +25,6 @@ FAST_EXCLUDE = (
     "iron-mine",
     "iron-raw",
     "small-house",
-    "scaffold-course",
     "scaffold-challenges",
     "gather-job-iron_pickaxe",
     "gather-job-raw_iron",

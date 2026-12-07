@@ -3,7 +3,7 @@
 The live check for the build's break-out (docs/DECISIONS.md "A shut-in build bot
 breaks out through its own block (December 2)") runs::
 
-    uv run --locked python scripts/run-build-java.py --supply --margin 0 \
+    uv run --locked python scripts/run-build.py --supply --margin 0 \
         --start 0 -60 0 --dx -1 --dz -1 \
         --build tests/fixtures/schematics/shut-in.build.json
 

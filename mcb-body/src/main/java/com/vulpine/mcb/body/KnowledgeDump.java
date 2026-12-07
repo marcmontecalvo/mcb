@@ -223,7 +223,7 @@ final class KnowledgeDump {
             entry.add("mineable", GSON.toJsonTree(kinds.getOrDefault(block, List.of())));
             entry.addProperty("gravity", block instanceof FallingBlock);
             // The real collision shape, modded blocks included: a full cube is something to stand on
-            // and to put down as a temporary foothold (mclab.temporary_blocks).
+            // and to put down as a temporary foothold (nav Abilities.foothold).
             entry.addProperty("full_cube", Block.isShapeFullBlock(state.getCollisionShape(
                     net.minecraft.world.level.EmptyBlockGetter.INSTANCE, net.minecraft.core.BlockPos.ZERO)));
             String support = KnowledgeLogic.needsSupport(classChain(block));

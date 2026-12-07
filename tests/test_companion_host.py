@@ -6,13 +6,13 @@ import time
 import pytest
 
 from mclab import companion_host, companion_intents
+from mclab.body_ops import BodyDied
 from mclab.companion_defense import Action, DefensePolicy
 from mclab.companion_host import Host
 from mclab.companion_intents import Actor
 from mclab.companion_protocol import TERMINAL_STATES
 from mclab.companion_session import JobCancelled, JobFailed
 from mclab.companion_team import TacticDirective
-from mclab.progress_watch import BodyDied
 
 OPERATOR = Actor("mcp")
 PLAYER = Actor("chat", name="Steve", uuid="u-1", position=(4.5, 64.0, 2.5))

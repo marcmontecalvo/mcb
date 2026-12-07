@@ -11,9 +11,9 @@ from test_companion_session import (  # noqa: F401 - fixtures
 
 from mclab import companion_java
 from mclab import companion_session as cs
+from mclab.body_ops import BodyDied
 from mclab.companion_intents import Actor
 from mclab.jobs_client import JobError
-from mclab.progress_watch import BodyDied
 
 API = Actor("api")
 

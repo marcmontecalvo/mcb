@@ -46,6 +46,9 @@ ROOT = Path(__file__).resolve().parents[1]
 RESULTS = ROOT / "results"
 IRON = ["scripts/run-gather.py", "--start", "68", "71", "-64", "--iron"]
 IRON += ["--seed", "42424242"]
+# the small house on its natural seed: the site holds a pond the site job fills
+SMALL_HOUSE = ["scripts/run-build.py", "--start", "-24", "64", "56", "--supply"]
+SMALL_HOUSE += ["--seed", "31415926"]
 
 # name: (arguments after ``python``, timeout in seconds). The modes are fixed here
 # because a small house run without --supply is a different, unscaffolded job.
@@ -54,7 +57,6 @@ CHECKS: dict[str, tuple[list[str], int]] = {
     "wading-trapped": (["scripts/check-companion-wading.py", "--trapped"], 300),
     "vine-escape": (["scripts/check-companion-vine-escape.py"], 300),
     "scaffold": (["scripts/check-companion-scaffold.py"], 300),
-    "scaffold-course": (["scripts/check-companion-scaffold-course.py"], 900),
     "scaffold-challenges": (["scripts/check-scaffold-challenges.py"], 2400),
     "hill-default": (
         ["scripts/check-goto.py", "--only", "hill_walk", "hill_cut", "hill_place"],
@@ -82,26 +84,15 @@ CHECKS: dict[str, tuple[list[str], int]] = {
     "hill-ladder": (["scripts/check-goto.py", "--only", "hill_ladder"], 600),
     "animals": (["scripts/check-animals.py"], 600),
     "natural-ops": (["scripts/check-natural-ops.py"], 300),
-    "site-fill": (["scripts/check-site-fill.py"], 600),
+    # the mod's site job alone: clear, fill and level the site, then stop
+    "site-fill": ([*SMALL_HOUSE, "--until", "site"], 900),
     # Same seed and start: the full vision radius against a short one, which has to
     # go looking for ore. The limit is the two jobs' own plus five minutes.
     "iron-xray": (IRON, 1500),
     "iron-mine": ([*IRON, "--vision-radius", "8"], 1500),
     # Mining only: stone pickaxes, no smelting or iron tools.
     "iron-raw": ([a for a in IRON if a != "--iron"] + ["--raw-iron", "3"], 1500),
-    "small-house": (
-        [
-            "scripts/run-build.py",
-            "--start",
-            "-24",
-            "64",
-            "56",
-            "--supply",
-            "--seed",
-            "31415926",
-        ],
-        900,
-    ),
+    "small-house": (SMALL_HOUSE, 900),
 }
 # The Java gather job, a case per check (scripts/check-gather-job.py): the case's
 # own time limit plus five minutes for the fresh world copy and the restore.

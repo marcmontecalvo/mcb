@@ -9,8 +9,8 @@ from test_companion_java import _starts, ready  # noqa: F401 - fixture
 from test_companion_session import _progress, make  # noqa: F401 - fixture
 
 from mclab import companion_session as cs
+from mclab.body_ops import BodyDied
 from mclab.companion_intents import Actor
-from mclab.progress_watch import BodyDied
 
 API = Actor("api")
 LOG, PLANKS, LOGS = "minecraft:oak_log", "minecraft:oak_planks", "#minecraft:logs"

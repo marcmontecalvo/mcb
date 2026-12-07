@@ -305,6 +305,15 @@ def from_build_json(data: dict) -> Schematic:
     )
 
 
+def materials_of(build: dict, knowledge) -> dict[str, int]:
+    """A build file's own ``materials`` when it lists them, else the material list of
+    its blocks over ``knowledge.blocks``."""
+    if build.get("materials"):
+        return dict(build["materials"])
+    counts, _ = material_list(from_build_json(build), {"blocks": knowledge.blocks})
+    return dict(counts)
+
+
 def convert(path, output=None, knowledge=None) -> dict:
     """Convert a schematic file; write the build file when output is given."""
     blocks_json = None

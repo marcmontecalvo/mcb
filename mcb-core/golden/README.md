@@ -1,17 +1,22 @@
 # Golden files for the Java port of the house-building logic
 
-Each file records inputs together with the exact outputs of today's Python, produced by calling the real functions
-(nothing is re-implemented). Java JUnit tests load a file, feed the recorded inputs to the port and compare outputs.
+Each file records inputs together with the exact outputs the Python build logic gave, produced by calling the real
+functions (nothing was re-implemented). Java JUnit tests load a file, feed the recorded inputs to the port and compare
+outputs.
 
-Provenance: git commit `226be3fe554eb90d3be1c06a5dcecf7616a8d831` (worktree `D:\mcb-wt\multi-build`).
-**Dirty tree:** the tree was NOT clean when generated. Other sessions had uncommitted edits in `scripts/run-build.py`,
-`scripts/build-mod.ps1`, `src/mclab/{modbuild,paths,run_config,run_digest}.py`, some tests, docs, and untracked
-`src/mclab/multi_build*.py`. None of those touch the functions recorded here. Nothing under `src/`, `tests/`, `scripts/` was
-changed by the generators.
+**Status (Dec 2026): frozen fixtures.** The Python that produced these files (the build planner, site preparation,
+scaffolding rules, supply, stall watch, placement sight) has been deleted; the Java under `mcb-core/` is the build logic
+now. The files are pinned test data: never regenerate them. A Java behaviour change that should change a golden
+changes the Java test's expectation (or the file, by hand, with the reason in the commit). The "Python" column below
+names the deleted function a file was recorded from; it is a label for where the data came from, not code to look up.
 
-The generators are kept in `mcb-core/golden/generators/` (`gen_*.py` and `common.py`). They import the Python modules that the migration will later delete (`mclab.build_plan`, `mclab.site_prep`, `scripts/run-build.py` and others), so they will stop running once those are removed; the recorded files are then the only reference. Reruns were byte-identical (checked by sha256 of every file).
+The one generator still in the tree is `generators/gen_gather.py` (with `common.py`), which records the
+`gather/` files from Python gather code that is still live (section "gather" below). The rest (`gen_diff`, `gen_order`,
+`gen_reach`, `gen_scaffold`, `gen_site`, `gen_stall`, `gen_supply`, `gen_template_states`) went with the code they
+called; git history has them.
 
-`common.REPO` is the checkout the generator file sits in (until Dec 4 it named a fixed worktree, so a run from any other checkout imported that worktree's Python and wrote into its goldens). Since recording, the Python has drifted: on Dec 4 a rerun of `gen_stall`, `gen_site` and `gen_scaffold` gives different `stall/progress_watch.json`, `site/{fill_stock,site_area}.json`, `site/{plan_site,round_plan}.json.gz` and `scaffold/sealed_air.json`, and `gen_reach` no longer imports (`test_companion_body` is gone). The Java ports are pinned to the recorded files, so do not regenerate them to "refresh" them.
+Recorded at git commit `226be3fe554eb90d3be1c06a5dcecf7616a8d831` (the `reach/` and `gather/` files later; see their
+sections).
 
 ## Conventions
 
@@ -29,7 +34,7 @@ The generators are kept in `mcb-core/golden/generators/` (`gen_*.py` and `common
   - Cell lists `[[x,y,z,state|null], ...]`; cells not listed read as unknown (`null`).
   - Order oracle: `{"kind":"flat_ground","ground_y","ground","overrides"}` (dirt at and below `ground_y`, air above, overrides on top).
 - Block facts: the planner reads only `item`, `gravity`, `needs_support`, `full_cube`. `blocks/block_facts.json` holds them for the
-  whole vanilla pack (`knowledge/26.3-446ec6bbd497`, `companion_jobs.load_vanilla_pack().blocks`). Outputs were verified identical
+  whole vanilla pack (`knowledge/26.3-446ec6bbd497`, `knowledge.load_vanilla_pack().blocks`). Outputs were verified identical
   with the full pack and with these trimmed facts. The supply/refill tests use the tests' `mini` pack
   (`tests/fixtures/knowledge/mini`, every stack 64), described in those files.
 - Fixtures: `tests/fixtures/schematics/{floating-bridge,house-large,small-house}.build.json` (sha256 stored in each file).
@@ -69,11 +74,11 @@ Stall sequences: 12 come from `tests/test_progress_watch.py` and `tests/test_sit
 `check`, `progress`, `reset`, `advance`, `set_pos`, `set_ended`, `set_escape`. A sequence stops at its first StallError.
 Quirk to know: `reset()` before any `progress()`/`check()` leaves `_at` None and the next `check` raises `TypeError` (not recorded; seeded sequences start with `progress`).
 
-## Fakes
+## Fakes (at recording time)
 
-`tests/test_build_plan.py` (`BLOCKS`, `run`, `check_and_apply`), `tests/test_site_prep.py` (`FakeBody`, `LoggedBody`, `Clock`, `Pit`),
-`tests/test_companion_jobs.py` (`FakeGatherBody`, `_captured_refill`), `tests/test_progress_watch.py` (`Clock`, `Walker`).
-Stall uses a scripted body of the same shape (`position`, ops, optional `escape_hole`, optional `episode_ended`).
+The cases were driven through the Python tests' fakes of the day (a fake body with an op log and a clock, a pit for
+the stall cases, a spy on the gather planner for refill); those tests went with the code. Stall used a scripted body
+(`position`, ops, optional `escape_hole`, optional `episode_ended`).
 
 ## Not generated / caveats
 
@@ -82,7 +87,7 @@ Stall uses a scripted body of the same shape (`position`, ops, optional `escape_
   cells outside the stage list are unknown).
 - **`refill.json` records the Python gather planner calls through spies.** `run-build.py supply_contents` has no golden: it
   asks the mod (`gather_plan`).
-- `scaffold_course.py` and `scaffold_challenges.py` are lab geometry, not build rules, and are not covered.
+- `scaffold_challenges.py` is lab geometry, not build rules, and is not covered.
 - No live body, server or run was used.
 
 ## reach worlds cut from live runs
@@ -96,8 +101,8 @@ Made with throwaway scripts (scratchpad, not in the repo) from `results/companio
 
 ## reach (stance, reach and placement sight)
 
-Generator `generators/gen_reach.py`; seed prefix `reach-v1|<topic>|...` (each seeded case stores its `seed`).
-Every file has `function`, `shapes`, `worlds`, `cases` (the two table files have `rows` inside their one case). Reruns are byte-identical.
+Recorded by `gen_reach.py` (deleted with `place_sight`/`place_state`); seed prefix `reach-v1|<topic>|...` (each seeded case stores its `seed`).
+Every file has `function`, `shapes`, `worlds`, `cases` (the two table files have `rows` inside their one case).
 
 | File | Cases | Python |
 |---|---|---|

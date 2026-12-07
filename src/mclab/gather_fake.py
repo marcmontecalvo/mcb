@@ -1,9 +1,9 @@
-"""A dict-world body for tests and dry runs of the gather and build executors.
+"""A dict-world body for tests and dry runs of the gather executor.
 
-Implements ``gather_runner.GatherBody`` and ``build_runner.BuildBody``. Rules are
-simple on purpose: stances teleport, reach is checked only for entities, a break needs
-a tool whose tier gives drops in the knowledge pack, crafts and smelts apply recipes
-from the pack, and drops become item entities that ``walk_to`` picks up.
+Implements ``gather_runner.GatherBody`` (``body_ops.BodyOps`` plus the gather ops).
+Rules are simple on purpose: stances teleport, reach is checked only for entities, a
+break needs a tool whose tier gives drops in the knowledge pack, crafts and smelts
+apply recipes from the pack, and drops become item entities that ``walk_to`` picks up.
 """
 
 from __future__ import annotations
@@ -13,14 +13,13 @@ from collections.abc import Collection
 from itertools import count
 
 from mclab import build_plan as bp
-from mclab.build_runner import Result
+from mclab.body_ops import Result
 from mclab.collision_geometry import standable
 from mclab.gather_tasks import item_stack, slots_used
 from mclab.interaction_goal import interacts
 from mclab.knowledge import Knowledge
 
 Pos = tuple[int, int, int]
-TABLE_REACH = 4.5
 ENTITY_REACH = 3.0
 PICKUP = 1.5
 OFFSETS = [(1, 0, 0), (-1, 0, 0), (0, 0, 1), (0, 0, -1), (2, 0, 0), (0, 0, 2)]

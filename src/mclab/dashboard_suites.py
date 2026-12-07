@@ -122,10 +122,11 @@ PLAIN = {
         "Mine 3 raw iron",
         "Mines three raw iron with stone pickaxes. No smelting.",
     ),
-    "companion:site-fill": (
+    "battery:site-fill": (
         "Big jobs",
         "Fill in a pond",
-        "Fills a natural pond to make flat ground, then puts the lab back.",
+        "Runs the small house's site job alone: clears the site and fills its "
+        "natural pond to make flat ground.",
     ),
     "course:C1": (
         "Obstacle courses",

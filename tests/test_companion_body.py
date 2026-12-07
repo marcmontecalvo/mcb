@@ -98,10 +98,11 @@ def test_op_maps_done_failed_rejected_and_timeout():
     )
 
 
-def test_a_body_owns_nothing_and_may_open_doors_until_a_task_says_otherwise():
+def test_a_body_owns_nothing_until_a_task_says_otherwise():
     # Every movement ability is always on; a task only says what is its own.
     b, _, _ = body()
-    assert b.policy_snapshot() == {"protected_positions": [], "doors_shut": False}
+    assert b.policy_snapshot() == {"protected_positions": []}
+    assert b._walk_policy() == {}
 
 
 def test_walk_policies_are_deduplicated_when_what_the_task_owns_changes():
@@ -109,26 +110,10 @@ def test_walk_policies_are_deduplicated_when_what_the_task_owns_changes():
     assert b.policy_id() == b.policy_id() == 0
     b.protected_positions = ((1, 2, 3),)
     assert b.policy_id() == 1
-    assert b.policies[1] == {"protected_positions": [[1, 2, 3]], "doors_shut": False}
+    assert b.policies[1] == {"protected_positions": [[1, 2, 3]]}
     b.protected_positions = ()
     assert b.policy_id() == 0
-    with b.no_opening_doors():
-        assert b.policy_id() == 2
-    assert len(b.policies) == 3
-
-
-def test_without_a_build_job_dirt_and_cobblestone_are_the_temporary_blocks():
-    b, _, _ = body()
-    b._set_inventory(
-        [
-            {"slot": 0, "item": "minecraft:cobblestone", "count": 3},
-            {"slot": 1, "item": "minecraft:oak_planks", "count": 3},
-        ]
-    )
-    b.inventory = lambda: dict(b._inv)
-    assert b.temporary_items() == ["minecraft:cobblestone"]
-    b._inv["minecraft:dirt"] = 1
-    assert b.temporary_items() == ["minecraft:dirt", "minecraft:cobblestone"]
+    assert len(b.policies) == 2
 
 
 def test_world_is_delivered_cells_only_with_a_short_overlay():
@@ -481,7 +466,7 @@ def test_walk_to_exact_feet_does_not_snap_and_preserves_walk_constraints(monkeyp
     assert log.policy == {"protected": [[991, 79, 988]]}
 
 
-def test_a_walk_keeps_what_it_placed_and_broke_for_the_build(monkeypatch):
+def test_a_walk_counts_what_it_placed_and_logs_its_outcome(monkeypatch):
     outcome = {
         "placed": [[1, 0, 0], [2, 0, 0]],
         "broken": [[3, 0, 0, "minecraft:stone"], [4, 0, 0, "minecraft:dirt"]],
@@ -489,14 +474,8 @@ def test_a_walk_keeps_what_it_placed_and_broke_for_the_build(monkeypatch):
         "plans": 2,
     }
     b, log = walking(monkeypatch, body_walk.Walk(True, outcome=outcome))
-    b.stray_breaks[(4, 0, 0)] = "minecraft:grass_block"  # an earlier walk's state wins
     assert b.walk_to((5, 0, 0)) is True
-    assert b.stray_footholds == {(1, 0, 0), (2, 0, 0)} and b.edits_placed == 2
-    assert b.stray_breaks == {
-        (3, 0, 0): "minecraft:stone",
-        (4, 0, 0): "minecraft:grass_block",
-    }
-    assert b.edits_broken == 2
+    assert b.edits_placed == 2
     assert not b.boxed_in
     row = b.log[-1]
     assert row["ok"] is True and row["why"] == "arrived"
@@ -542,99 +521,15 @@ def test_no_walk_variant_narrows_the_policy_or_retries_with_a_longer_drop():
         assert not hasattr(cb.CompanionBody, gone), gone
 
 
-def test_a_builds_walk_reserves_what_the_build_still_has_to_place(monkeypatch):
+def test_protected_cells_holding_leaves_are_breakable(monkeypatch):
     b, log = walking(monkeypatch)
-    monkeypatch.setattr(b, "world", lambda *p: "minecraft:air")
-    b.build_cells = {
-        (0, 0, 0): "minecraft:oak_planks",
-        (1, 0, 0): "minecraft:oak_planks",
-        (2, 0, 0): "minecraft:cobblestone",
-    }
-    b.walk_to((3, 0, 3))
-    assert log.policy["reserve"] == {
-        "minecraft:oak_planks": 2,
-        "minecraft:cobblestone": 1,
-    }
-    assert not any(key in log.policy for key in REMOVED_KEYS)
-
-
-def test_the_houses_air_cells_take_footholds(monkeypatch):
-    b, _, _ = body()
-    house = ((0, 2, 0), (1, 2, 0))
-    monkeypatch.setattr(b, "_cells_now", lambda: {})
-    b.build_air = {(1, 2, 0)}
-    b.protected_positions = house
-    assert b._guarded() == ([(0, 2, 0)], {})
-
-
-def test_protected_cells_holding_leaves_are_breakable(
-    monkeypatch,
-):
-    b, _, _ = body()
     leaves = {"block": "minecraft:oak_leaves", "collision_boxes": [FULL]}
     planks = {"block": "minecraft:birch_planks", "collision_boxes": [FULL]}
     cells = {(0, 2, 0): leaves, (1, 2, 0): planks}
     monkeypatch.setattr(b, "_cells_now", lambda: cells)
-    house = ((0, 2, 0), (1, 2, 0), (2, 2, 0))
-    b.protected_positions = house
-    assert b._guarded()[0] == [(1, 2, 0), (2, 2, 0)]
-
-
-def test_placed_build_blocks_are_costly_not_protected_for_the_walk(monkeypatch):
-    b, log = walking(monkeypatch)
-    cube = lambda name: {"block": name, "collision_boxes": [FULL]}  # noqa: E731
-    cells = {
-        (0, 2, 0): cube("minecraft:oak_planks"),
-        (1, 2, 0): {
-            "block": "minecraft:glass_pane",
-            "collision_boxes": [[0.4, 0, 0, 0.6, 1, 1]],
-        },
-        (2, 2, 0): cube("minecraft:chest"),
-        (3, 2, 0): {"block": "minecraft:air", "collision_boxes": []},
-        (4, 2, 0): cube("minecraft:dirt"),  # not the template's block: stays protected
-    }
-    monkeypatch.setattr(b, "_cells_now", lambda: cells)
-    house = tuple(sorted(cells))
-    b.build_cells = {
-        (0, 2, 0): "minecraft:oak_planks",
-        (1, 2, 0): "minecraft:glass_pane[east=true]",
-        (2, 2, 0): "minecraft:chest[facing=north]",
-        (3, 2, 0): "minecraft:air",
-        (4, 2, 0): "minecraft:oak_planks",
-    }
-    b.protected_positions = house
-    protected, costly = b._guarded()
-    assert costly == {(0, 2, 0): 300.0} == {(0, 2, 0): cb.BUILD_BREAK_COST}
-    assert set(protected) == set(house) - {(0, 2, 0)}
-    # as the walk's policy
+    b.protected_positions = ((0, 2, 0), (1, 2, 0), (2, 2, 0))
     b.walk_to((9, 0, 0))
-    assert log.policy["costly"] == [[0, 2, 0, 300.0]]
-    assert [0, 2, 0] not in log.policy["protected"]
-    assert [4, 2, 0] in log.policy["protected"]
-
-
-def test_door_finalization_keeps_the_builds_doors_shut_and_restores_after_failure(
-    monkeypatch,
-):
-    b, log = walking(monkeypatch)
-    b.build_cells = {
-        (0, 0, 0): "minecraft:oak_door[half=lower]",
-        (1, 0, 0): "minecraft:oak_fence_gate[open=false]",
-        (2, 0, 0): "minecraft:oak_trapdoor",
-        (3, 0, 0): "minecraft:stone",
-    }
-    b.walk_to((3, 0, 3))
-    assert "keep_shut" not in log.policy  # a walk may open them until they are final
-    with pytest.raises(ValueError), b.no_opening_doors():
-        assert b.doors_shut is True
-        with b.no_opening_doors():  # nested: the inner one does not open them again
-            pass
-        b.walk_to((3, 0, 3))
-        assert log.policy["keep_shut"] == [[0, 0, 0], [1, 0, 0], [2, 0, 0]]
-        raise ValueError("fixture failure")
-    assert b.doors_shut is False
-    b.walk_to((3, 0, 3))
-    assert "keep_shut" not in log.policy
+    assert log.policy == {"protected": [[1, 2, 0], [2, 2, 0]]}
 
 
 def test_walk_wall_only_shortens_a_walk_and_restores_it_after(monkeypatch):
@@ -675,90 +570,7 @@ def test_the_wall_reaches_body_walk(monkeypatch):
     assert b.log[-1]["why"] == "wall"
 
 
-def test_pillar_to_spends_at_most_n_of_the_item_the_rest_is_reserved(monkeypatch):
-    b, log = walking(monkeypatch)
-    b._set_inventory([{"slot": 0, "item": "minecraft:dirt", "count": 10}])
-    own, other = (0, 5, 0), (1, 5, 0)
-    b.protected_positions = (own, other)
-    assert b.pillar_to((0, 6, 0), "minecraft:dirt", 4) is True
-    assert log.goal == jobs_client.stand_on((0, 6, 0))
-    assert log.policy["reserve"] == {"minecraft:dirt": 6}  # held 10, at most 4 may go
-    assert log.policy["protected"] == [[0, 5, 0], [1, 5, 0]]
-    assert not any(key in log.policy for key in REMOVED_KEYS)
-    assert b.protected_positions == (own, other)  # untouched
-    # held fewer than asked: nothing to keep back
-    b.pillar_to((0, 6, 0), "minecraft:dirt", 40)
-    assert "reserve" not in log.policy
-
-
-def test_pillar_to_a_released_cell_places_exactly_the_item_there(monkeypatch):
-    # The build's own block put under the body in its own template cell (build_runner
-    # _climb_out): the one cell is open to the pillar, the item is the template's
-    # block, never scaffolding or a temporary swapped in for it.
-    b, log = walking(monkeypatch)
-    b._set_inventory([{"slot": 0, "item": "minecraft:oak_planks", "count": 3}])
-    own, other = (0, 5, 0), (1, 5, 0)
-    b.protected_positions = (own, other)
-    b.temporary_ok = frozenset({"minecraft:dirt", "minecraft:scaffolding"})
-    assert b.pillar_to((0, 6, 0), "minecraft:oak_planks", 1, release=own)
-    assert log.policy["protected"] == [[1, 5, 0]]
-    assert log.policy["reserve"] == {"minecraft:oak_planks": 2}
-    assert own in b.protected_positions  # released for this one walk only
-
-
 # --- reading the map -------------------------------------------------------------
-
-
-def test_roof_support_top_is_not_visible_from_recorded_floor_height():
-    b, _, memory = body()
-    b._obs["body"]["position"] = [-19.5, 65.0, 59.31]
-    target, support = (-18, 67, 58), (-18, 66, 58)
-    memory.cells[support] = {"block": "minecraft:oak_planks", "collision_boxes": [FULL]}
-    assert not b.can_place_here(target, 4.5)
-
-
-def _wall_beside_target():
-    """A plank placed at (1, 0, 2); the next wall cell (1, 0, 3) shows the floor's top
-    face past it to a body at (0, 0, 0), but the ray to the cell's centre runs through
-    the plank (run 20261119T225430670386Z: 119 walks to cells the server accepted)."""
-    b, _, memory = body()
-    plank = {"block": "minecraft:oak_planks", "collision_boxes": [FULL]}
-    memory.cells[(1, 0, 2)] = plank
-    b.precise_stance = True
-    return b, (1, 0, 3)
-
-
-def test_a_cell_whose_centre_is_hidden_is_placed_from_a_visible_support_face():
-    b, target = _wall_beside_target()
-    assert not cb.interacts(b._cells_now(), (0, 0, 0), target, 4.5)  # the old test
-    assert b.can_place_here(target, 4.5)
-
-
-def test_placement_sight_keeps_the_required_support_face():
-    # a log along x hangs on its x neighbours only: the floor under it is no face
-    b, target = _wall_beside_target()
-    beside = {(0, 0, 3), (2, 0, 3)}
-    assert not b.can_place_here(target, 4.5, beside)
-
-
-def test_placement_needs_a_click_that_gives_the_requested_state():
-    """Sight alone sent the body where only the wrong half of a face showed: 20 of
-    28 wrong_state failures in run 20261120T083111010944Z were stairs and slabs."""
-    b, _, _ = body()
-    b.precise_stance = True
-    assert b.can_place_here(ON_FLOOR, 4.5, None, BOTTOM_SLAB)
-    assert not b.can_place_here(ON_FLOOR, 4.5, None, TOP_SLAB)
-
-
-def test_placement_sight_uses_the_real_eye_not_the_stance_centre():
-    b, _, memory = body()
-    target = (5, 1, 0)  # on a plank 4.6 from the cell centre's eye
-    plank = {"block": "minecraft:oak_planks", "collision_boxes": [FULL]}
-    memory.cells[(5, 0, 0)] = plank
-    b._obs["body"]["position"] = [0.5, 0.0, 0.5]
-    assert not b.can_place_here(target, 4.5)
-    b._obs["body"]["position"] = [0.99, 0.0, 0.5]  # same cell, its near edge
-    assert b.can_place_here(target, 4.5)
 
 
 def test_find_blocks_reads_a_pathing_grid_view_by_palette(tmp_path):
@@ -806,86 +618,6 @@ def test_a_bounded_scan_reads_only_the_sections_near_its_centres():
     b._scan = lambda block, within=None: read.append(within) or scan(block, within)
     b.find_blocks("minecraft:stone", within=[((0, 0, 0), 24.0)])
     assert read == [[((0, 0, 0), 24.0)]]
-
-
-def _eye(node):
-    return (node[0] + 0.5, node[1] + cb.EYE_HEIGHT, node[2] + 0.5)
-
-
-def _sees(cells, node, target, scaffold=False):
-    return cb.places_from(cells, _eye(node), node, target, 4.5, scaffold=scaffold)
-
-
-def test_a_stance_must_see_a_face_of_a_solid_neighbour():
-    solid = {"block": "minecraft:oak_planks", "collision_boxes": [[0, 0, 0, 1, 1, 1]]}
-    lattice = {"block": "minecraft:scaffolding", "collision_boxes": []}
-    target = (5, 69, 5)
-    cells = {(4, 69, 5): solid}  # the neighbour west of the target
-
-    assert _sees(cells, (6, 66, 5), target)  # east of it: sees its east face
-    assert not _sees(cells, (3, 66, 5), target)  # west of it: sees its back
-    assert not _sees({(5, 69, 4): lattice}, (5, 66, 3), target)
-    assert _sees({(5, 69, 4): lattice}, (5, 66, 6), target)  # scaffolding counts
-    # the top of a scaffolding column is reached from the ground beside it
-    assert _sees({(5, 68, 5): lattice}, (7, 66, 5), target, scaffold=True)
-    # only when placing scaffolding itself; a plank cannot extend scaffolding sideways
-    assert not _sees({(5, 68, 5): lattice}, (7, 66, 5), target)
-
-
-def test_a_face_hidden_behind_a_wall_does_not_make_a_stance():
-    solid = {"block": "minecraft:oak_planks", "collision_boxes": [[0, 0, 0, 1, 1, 1]]}
-    target = (0, 1, 0)  # inside corner: floor below, walls west... seen past a wall
-    cells = {(0, 0, 0): solid}  # the floor block under the target
-    far = (3, 1, 3)
-
-    assert _sees(cells, far, target)
-    cells[(1, 1, 1)] = cells[(1, 2, 1)] = cells[(2, 2, 2)] = cells[(1, 1, 0)] = solid
-    cells[(0, 1, 1)] = cells[(1, 2, 0)] = cells[(0, 2, 1)] = solid
-    assert not _sees(cells, far, target)
-
-
-LATTICE = {"block": "minecraft:scaffolding", "collision_boxes": []}
-
-
-def test_a_bridge_block_is_placed_from_on_top_of_the_tower_beside_it():
-    # On top of a tower the side face toward the next cell is under the feet; the
-    # top face, clicked not sneaking along the heading, extends the run sideways
-    # (vanilla ScaffoldingBlockItem; BodyBuild's bridge sources).
-    tower = {(0, y, 0): LATTICE for y in range(6)}
-    assert _sees(tower, (0, 6, 0), (1, 5, 0), scaffold=True)
-    assert not _sees(tower, (0, 6, 0), (1, 5, 0))  # a plank needs that side face
-    bridge = {**tower, (1, 5, 0): LATTICE}
-    assert _sees(bridge, (0, 6, 0), (2, 5, 0), scaffold=True)  # past the run
-    assert _sees(bridge, (1, 6, 0), (1, 5, 1), scaffold=True)  # an L turn
-    assert not _sees(tower, (0, 6, 0), (8, 5, 0), scaffold=True)  # out of reach
-
-
-def test_tall_scaffolding_column_is_placed_onto_from_the_ground():
-    b, _, _ = body()
-    scaff = {
-        "block": "minecraft:scaffolding",
-        "fluid": "minecraft:empty",
-        "collision_boxes": [[0, 0.875, 0, 1, 1, 1]],
-    }
-    air = {"block": "minecraft:air", "fluid": "minecraft:empty", "collision_boxes": []}
-    stone = {
-        "block": "minecraft:stone",
-        "fluid": "minecraft:empty",
-        "collision_boxes": [[0, 0, 0, 1, 1, 1]],
-    }
-    cells = {}
-    for x in range(-4, 5):
-        for z in range(-4, 5):
-            cells[(x, -1, z)] = stone
-            for y in range(0, 13):
-                cells[(x, y, z)] = air
-    for y in range(0, 10):
-        cells[(0, y, 0)] = scaff
-    b._cells_now = lambda: cells
-    b.precise_stance = True
-    b.placing_scaffold = True
-    b._obs["body"]["position"] = [2.5, 0.0, 0.5]
-    assert b.can_place_here((0, 10, 0), 4.5)
 
 
 def test_scaffold_top_supports_feet_but_the_column_is_not_a_stance():
@@ -1010,7 +742,7 @@ def test_free_slots_and_can_hold_come_from_the_per_slot_rows():
 
 
 def test_position_of_a_dead_body_raises_bodydied():
-    from mclab.progress_watch import BodyDied
+    from mclab.body_ops import BodyDied
 
     b, _, _ = body()
     b._obs = {"tick": 5, "body": {"food": 17}}  # a dead body reports no position
@@ -1100,59 +832,6 @@ def test_entities_read_state_not_policy(monkeypatch):
     assert b.entities() == [cow]
 
 
-def test_the_water_plug_is_told_what_the_build_still_needs(monkeypatch):
-    # Run 20261121T180806599463Z: the body's plug spent 21 of the house's cobblestone
-    # on site-prep water and the foundation ran short.
-    b, bridge, _ = body()
-    cobble = "minecraft:cobblestone"
-    built = set()
-    monkeypatch.setattr(
-        b, "world", lambda *p: cobble if p in built else "minecraft:air"
-    )
-    bridge.reply["break_block"] = ("done", {})
-    b.break_block((9, 0, 9))
-    assert [op for op, _ in bridge.sent] == ["break_block"]  # no build: no keep
-
-    b.build_cells = {(0, 0, 0): cobble, (1, 0, 0): cobble}
-    b.sync_plug_keep()
-    b.break_block((9, 0, 9))
-    keeps = [f for op, f in bridge.sent if op == "plug_keep"]
-    assert keeps == [{"items": {cobble: 2}}]  # sent once, unchanged since
-
-    built.add((0, 0, 0))
-    b.place_block((5, 0, 5), "minecraft:dirt", "minecraft:dirt")
-    keeps = [f for op, f in bridge.sent if op == "plug_keep"]
-    assert keeps[-1] == {"items": {cobble: 1}}
-    assert bridge.sent[-2][0] == "plug_keep" and bridge.sent[-1][0] == "place_block"
-
-
-def test_a_prop_may_be_a_solid_block_while_the_build_steps_on_scaffolding_only(
-    monkeypatch,
-):
-    # Run 20261121T222050257793Z: two hoppers facing each other each need a block
-    # to click against. Scaffolding with a rail under it does not place, and under
-    # scaffold_only the dirt held was no temporary, so both were skipped. A prop is
-    # put down and taken back in the same placement: nothing is left behind.
-    from mclab import temporary_blocks as tb
-    from mclab.companion_jobs import load_vanilla_pack
-
-    b, _, _ = body()
-    held = {"minecraft:scaffolding": 64, "minecraft:dirt": 2}
-    monkeypatch.setattr(b, "inventory", lambda: held)
-    monkeypatch.setattr(b, "world", lambda *p: "minecraft:air")
-    b.build_cells = {}
-    b.temporary_ok = tb.eligible(load_vanilla_pack())
-    b.scaffold_only = True
-    assert b.temporary_items(scaffolding=False) == []
-    assert b.temporary_items(scaffolding=False, prop=True) == ["minecraft:dirt"]
-
-
-def test_plug_keep_is_a_body_op():
-    from mclab.bridge import BODY_OPS
-
-    assert "plug_keep" in BODY_OPS
-
-
 def test_every_op_the_companion_sends_is_routed_to_the_body_mod():
     # An op missing from BODY_OPS goes to /lab/admin, which the play server (no
     # mcb-lab) refuses: the first armed fight on play would have raised.
@@ -1168,13 +847,11 @@ def test_every_op_the_companion_sends_is_routed_to_the_body_mod():
 
 
 def test_a_hurt_body_eats_its_most_filling_food(monkeypatch):
-    from mclab import build_runner as br
+    from mclab.body_ops import Result
 
     b, _, _ = body()
     eaten = []
-    monkeypatch.setattr(
-        b, "eat", lambda item=None: eaten.append(item) or br.Result(True)
-    )
+    monkeypatch.setattr(b, "eat", lambda item=None: eaten.append(item) or Result(True))
     monkeypatch.setattr(
         b, "inventory", lambda: {"minecraft:bread": 2, "minecraft:cooked_beef": 1}
     )
@@ -1474,23 +1151,24 @@ def test_collect_drops_stops_when_the_item_was_picked_up_meanwhile(monkeypatch):
     assert sum(waits) <= 5
 
 
-def test_placement_sight_uses_the_body_real_eye(monkeypatch):
-    # the server clicks from player.getEyePosition(): the body's real position, not
-    # its cell centre. Standing at the edge of its cell the body sees a face that the
-    # centre does not.
-    b, _, _ = body()
-    full = [[0, 0, 0, 1, 1, 1]]
-    cells = {(1, 0, 0): {"block": "minecraft:dirt", "collision_boxes": full}}
-    for y in range(1, 4):
-        for x in (0, 1, 2):
-            cells.setdefault((x, y, 0), {"block": "minecraft:air"})
-    monkeypatch.setattr(b, "_cells_now", lambda: cells)
-    target = (2, 0, 0)  # beside the dirt: its east face at x=2 is the only support
-    b._obs["body"]["position"] = [1.5, 1.0, 0.5]  # eye at x=1.5: behind that face
-    assert not b.sees_placement(target)
-    b._obs["body"]["position"] = [2.2, 1.0, 0.5]  # past the plane
-    assert b.sees_placement(target)
-    assert not b.sees_placement(target, eye=(1.5, 2.62, 0.5))
+@pytest.mark.parametrize(
+    ("cell", "takes"),
+    [
+        (None, True),  # unknown: the server decides
+        ({"block": "minecraft:air"}, True),
+        ({"block": "minecraft:water"}, True),
+        ({"block": "minecraft:light"}, True),
+        ({"block": "minecraft:short_grass", "collision_boxes": []}, True),
+        # deep snow has a collision box and is no longer replaceable
+        ({"block": "minecraft:snow", "collision_boxes": [[0, 0, 0, 1, 0.5, 1]]}, False),
+        ({"block": "minecraft:poppy"}, False),  # a flower is broken first
+        ({"block": "minecraft:stone"}, False),
+        ({"block": "minecraft:stone", "replaceable": True}, True),  # the sensor's say
+        ({"block": "minecraft:short_grass", "replaceable": False}, False),
+    ],
+)
+def test_a_cell_takes_a_block_when_place_block_would_not_find_it_occupied(cell, takes):
+    assert cb._takes_block(cell) is takes
 
 
 def test_markers_point_at_the_block_acted_on_and_the_stance_walked_to(monkeypatch):

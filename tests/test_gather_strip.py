@@ -1,12 +1,11 @@
 # ruff: noqa: E501
-from mclab.build_runner import Result
-from mclab.companion_jobs import load_vanilla_pack
+from mclab.body_ops import Result
 from mclab.gather_fake import FakeGatherBody
 from mclab.gather_options import GatherOptions
 from mclab.gather_runner import GatherState, _Exec
 from mclab.gather_strip import Strip, border_step
 from mclab.gather_tasks import Gather
-from mclab.knowledge import best_y
+from mclab.knowledge import best_y, load_vanilla_pack
 
 K = load_vanilla_pack()
 M = "minecraft:"
@@ -40,11 +39,24 @@ def opts(**kw):
 
 def test_target_height_and_border_helpers():
     assert best_y(K, IRON, TOP - 4) == 16
-    assert [border_step(v) for v in (0, 1, 8, 9, 15, 17, -1)] == [0, -1, -8, 7, 1, -1, 1]
+    assert [border_step(v) for v in (0, 1, 8, 9, 15, 17, -1)] == [
+        0,
+        -1,
+        -8,
+        7,
+        1,
+        -1,
+        1,
+    ]
 
 
 def test_strip_descends_tunnels_the_border_and_mines_iron_and_coal():
-    ores = {(17, 16, 10): IRON, (17, 17, 14): IRON, (15, 17, 12): COAL, (15, 16, 13): COAL}
+    ores = {
+        (17, 16, 10): IRON,
+        (17, 17, 14): IRON,
+        (15, 17, 12): COAL,
+        (15, 16, 13): COAL,
+    }
     ex, body, res = run(opts(), 99, ores)
     assert res.reason == "leg_limit" and body.inv[M + "raw_iron"] == 2  # legs run out
     assert body.inv.get(M + "coal", 0) >= 1  # greedy takes the coal too
@@ -96,7 +108,9 @@ def test_gravel_ceiling_is_mined_and_the_leg_continues():
 
 
 def test_blocked_connector_turns_the_other_way_and_legs_are_logged():
-    body = FakeGatherBody(K, world({(17, 17, 20): M + "lava"}), dict(PICK), pos=(3, TOP + 1, 3))
+    body = FakeGatherBody(
+        K, world({(17, 17, 20): M + "lava"}), dict(PICK), pos=(3, TOP + 1, 3)
+    )
     ex = _Exec(body, K, GatherState(), 64, opts=opts(strip_turn=3))
     task = Gather(IRON, 1, "pickaxe", "stone", M + "raw_iron", 1)
     res = ex.gather(task)
@@ -116,7 +130,9 @@ def test_no_planned_dig_after_the_strip():
 
 
 def deep(veins, can_dig):
-    body = FakeGatherBody(K, world(veins), dict(PICK), pos=(3, TOP + 1, 3), can_dig=can_dig)
+    body = FakeGatherBody(
+        K, world(veins), dict(PICK), pos=(3, TOP + 1, 3), can_dig=can_dig
+    )
     calls = []
     real = body.dig_to
 
@@ -151,7 +167,9 @@ def test_vision_off_short_descent_logs_retries_and_never_digs_to_buried_ore():
         def walk_to(self, pos, radius=1.5):  # the staircase never gets down
             return False if pos[1] < TOP else super().walk_to(pos, radius)
 
-    body = Short(K, world({(20, 16, 10): IRON}), dict(PICK), pos=(3, TOP + 1, 3), can_dig=True)
+    body = Short(
+        K, world({(20, 16, 10): IRON}), dict(PICK), pos=(3, TOP + 1, 3), can_dig=True
+    )
     ex = _Exec(body, K, GatherState(), 64, opts=opts())
     res = ex.gather(Gather(IRON, 1, "pickaxe", "stone", M + "raw_iron", 1))
     assert res.reason.startswith("descent_failed:") and not res.ok
@@ -200,7 +218,12 @@ def test_vein_cell_refused_before_its_neighbour_is_mined_is_retried():
     blocks the sight line), and the lower one is blocked by the upper. Once the floor
     iron is mined the body drops into the hole and sees the upper cell; the cell
     refused first must be tried again."""
-    w = {(x, y, z): M + "stone" for x in range(115, 130) for y in range(15, 24) for z in range(-70, -58)}
+    w = {
+        (x, y, z): M + "stone"
+        for x in range(115, 130)
+        for y in range(15, 24)
+        for z in range(-70, -58)
+    }
     w.update({(x, y, -64): AIR for x in range(115, 130) for y in (20, 21)})
     w.update({(x, y, -63): IRON for x in (122, 123) for y in (19, 20)})
     w[(122, 19, -64)] = IRON
@@ -217,7 +240,12 @@ def test_bridge_places_from_the_current_stance_when_no_other_stance_exists():
         def goto_stance(self, *a, **k):
             return False
 
-    body = NoStance(K, world({(16, 15, 6): AIR}), dict(PICK) | {M + "cobblestone": 4}, pos=(16, 16, 5))
+    body = NoStance(
+        K,
+        world({(16, 15, 6): AIR}),
+        dict(PICK) | {M + "cobblestone": 4},
+        pos=(16, 16, 5),
+    )
     ex = _Exec(body, K, GatherState(), 64, opts=opts())
     strip = Strip(ex, Gather(IRON, 1, "pickaxe", "stone", M + "raw_iron", 1), 1)
     assert strip.bridge((0, 1)) and body.world(16, 15, 6) == M + "cobblestone"
@@ -228,7 +256,11 @@ def test_failed_approach_to_the_chunk_border_still_runs_the_legs():
     ex = _Exec(body, K, GatherState(), 64, opts=opts())
     strip = Strip(ex, Gather(IRON, 99, "pickaxe", "stone", M + "raw_iron", 99), 99)
     real, calls = strip.tunnel, []
-    strip.tunnel = lambda d, n: "no_floor" if not calls.append(d) and len(calls) == 1 else real(d, n)
+    strip.tunnel = (
+        lambda d, n: "no_floor"
+        if not calls.append(d) and len(calls) == 1
+        else real(d, n)
+    )
     strip.digger.descend(16)
     assert strip.serpentine() == "legs_done"
     assert "strip_leg_start" in [r["gather"] for r in notes(body)]
@@ -238,7 +270,11 @@ def test_strip_that_dug_no_tunnel_reports_its_own_stop_reason(monkeypatch):
     from mclab.gather_dig import Digger
 
     step = Digger.step
-    monkeypatch.setattr(Digger, "step", lambda self, d, tunnel: "no_floor" if tunnel else step(self, d, tunnel))
+    monkeypatch.setattr(
+        Digger,
+        "step",
+        lambda self, d, tunnel: "no_floor" if tunnel else step(self, d, tunnel),
+    )
     ex, body, res = run(opts(), 99, {})
     assert res.reason == "no_floor"
 
@@ -266,7 +302,9 @@ def test_skipped_strip_underground_resumes_in_place_not_on_surface_rings():
     ex.gather(Gather(IRON, 99, "pickaxe", "stone", M + "raw_iron", 99))
     walks = [c[1][1] for c in body.log if isinstance(c, tuple) and c[0] == "walk"]
     first = next(i for i, y in enumerate(walks) if y < TOP)
-    assert max(walks[first:]) < TOP and "strip_leg_start" in [r["gather"] for r in notes(body)]
+    assert max(walks[first:]) < TOP and "strip_leg_start" in [
+        r["gather"] for r in notes(body)
+    ]
 
 
 class RadiusBody(FakeGatherBody):
@@ -307,7 +345,12 @@ def test_bridge_within_reach_does_not_probe_stances():
             Spy.calls += 1
             return super().goto_stance(*a, **k)
 
-    body = Spy(K, world({(16, 15, 6): AIR}), dict(PICK) | {M + "cobblestone": 4}, pos=(16, 16, 5))
+    body = Spy(
+        K,
+        world({(16, 15, 6): AIR}),
+        dict(PICK) | {M + "cobblestone": 4},
+        pos=(16, 16, 5),
+    )
     ex = _Exec(body, K, GatherState(), 64, opts=opts())
     strip = Strip(ex, Gather(IRON, 1, "pickaxe", "stone", M + "raw_iron", 1), 1)
     real, tries = body.place_block, []
