@@ -40,6 +40,8 @@ public final class BuildJob implements Job {
     static final String SHUT_IN = "shut_in";
     /** Why a worker dropped out, and the job's stop when the last one did: its own code threw. */
     static final String WORKER_ERROR = "worker_error";
+    /** The stop of a job whose last body died, and that body's state. */
+    static final String DIED = "died";
     /** The newest worker errors the report keeps. */
     static final int MAX_WORKER_ERRORS = 8;
     /** The standing scaffolds a snapshot lists and a resumed job takes over. */
@@ -59,6 +61,8 @@ public final class BuildJob implements Job {
     private String stop;
     private String stallReason;
     private boolean stalledOut;
+    /** Why the last body left ({@link #DIED} or "left"), once the crew is empty; the job ends on it. */
+    private String crewGone;
     /** What the last gather errand was for and how it failed, and how many times in a row it failed just so. */
     private Map<String, Integer> gatherWant = Map.of();
     private String gatherReason = "";
@@ -261,10 +265,12 @@ public final class BuildJob implements Job {
     public void leave(String bodyId) {
         Worker w = workers.remove(bodyId);
         if (w == null) return;
-        if (w.stopReason() == null) w.stop("left");
+        String why = w.body().vitals().health() <= 0 ? DIED : "left";
+        if (w.stopReason() == null) w.stop(why);
         longStops.addAll(w.longStops());
         crew.remove(bodyId);
         ctx.ledger().untrack(bodyId);
+        if (workers.isEmpty()) crewGone = why;
     }
 
     @Override
@@ -276,6 +282,12 @@ public final class BuildJob implements Job {
     public void tick(long tick) {
         if (status.terminal()) return;
         this.tick = tick;
+        // The server took the last body out (it died or went): nobody is left to build. The stall rule and a
+        // broken worker name their own end in progress() the tick they drop the last one.
+        if (workers.isEmpty() && crewGone != null && !stalledOut) {
+            end(JobStatus.FAILED, crewGone);
+            return;
+        }
         crew.newTick();
         crew.waits.lift();
         if (firstTick < 0) firstTick = tick;

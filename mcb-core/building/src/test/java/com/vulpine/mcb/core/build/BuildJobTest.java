@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.body.ScriptedBody;
+import com.vulpine.mcb.core.body.Vitals;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.build.testing.BuildRig;
 import com.vulpine.mcb.core.build.testing.Puppet;
@@ -194,6 +195,36 @@ class BuildJobTest {
         assertTrue((int) bodyStats(job, "b").get("placed") > 0);
         assertEquals("left", bodyStats(job, "a").get("state"));
         for (Cell c : row(10).keySet()) assertEquals(PLANKS, world.state(c));
+    }
+
+    /**
+     * The server takes a dead body out of its job. With nobody left the job fails naming it, as a gather does; it
+     * ran on with no crew for 100 minutes after a cave spider killed the only body (house-large run
+     * 20261207T040005699536Z).
+     */
+    @Test
+    void aJobWhoseLastBodyDiesFailsNamingTheDeath() {
+        ScriptedBody a = body("a", new Cell(0, 65, 2), PLANKS, 16);
+        BuildJob job = start(row(10), a);
+        run(job, 3, a);
+        a.vitals(new Vitals(0, 20, 20, 0));
+        assertTrue(hub.leave(BuildRig.JOB, "a"));
+        run(job, 3);
+        assertEquals(JobStatus.FAILED, job.status());
+        assertEquals("died", job.snapshot().get("stop"));
+        assertEquals("died", bodyStats(job, "a").get("state"));
+    }
+
+    /** A body taken off the job alive (disconnected, sent elsewhere) leaves nobody to build either. */
+    @Test
+    void aJobWhoseLastBodyLeavesFailsNamingIt() {
+        ScriptedBody a = body("a", new Cell(0, 65, 2), PLANKS, 16);
+        BuildJob job = start(row(10), a);
+        run(job, 3, a);
+        assertTrue(hub.leave(BuildRig.JOB, "a"));
+        run(job, 3);
+        assertEquals(JobStatus.FAILED, job.status());
+        assertEquals("left", job.snapshot().get("stop"));
     }
 
     @Test
