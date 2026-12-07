@@ -6,6 +6,7 @@ import sys
 import threading
 import time
 
+import fake_teams
 import pytest
 
 from mclab import companion_intents, mcb_mcp
@@ -824,6 +825,7 @@ def test_end_to_end_fleet_chat_and_per_bot_mcp_agents(monkeypatch):
     from mclab.companion_names import bot_name_for
 
     monkeypatch.setattr(companion_intents, "_allowlisted", lambda uuid, name="": True)
+    fake_teams.install(monkeypatch)  # the body's team book
 
     def make_member(bot_id):
         bot = {"id": bot_id, "name": bot_name_for(bot_id)}
@@ -942,6 +944,7 @@ def test_end_to_end_team_coordination_between_external_mcp_and_built_in_coordina
     from mclab.llm_chat import Reply
 
     monkeypatch.setattr(companion_intents, "_allowlisted", lambda u, n="": True)
+    fake_teams.install(monkeypatch)  # the body's team book
     sessions = {}
 
     def factory(bot_id):

@@ -12,7 +12,6 @@ from mclab.companion_host import Host
 from mclab.companion_intents import Actor
 from mclab.companion_protocol import TERMINAL_STATES
 from mclab.companion_session import JobCancelled, JobFailed
-from mclab.companion_team import TacticDirective
 
 OPERATOR = Actor("mcp")
 PLAYER = Actor("chat", name="Steve", uuid="u-1", position=(4.5, 64.0, 2.5))
@@ -53,6 +52,23 @@ class FakeSession:
         self.defense = DefensePolicy()
         self.trials = []
         self.trial_result = {"summoned": []}
+        self.bridge = object()  # the hub-wide ops take it; the fake hub ignores it
+        self.orders = []
+
+    def give_directive(self, **order):
+        """The body's directive op: it answers with the order it now holds."""
+        order = {k: v for k, v in order.items() if v is not None}
+        self.orders.append(dict(order))
+        if order.get("mode") in (None, "auto"):
+            return {"mode": "auto", "active": True}
+        ttl = order.get("ttl_s", 60)
+        pos = order.pop("pos", None)
+        return {
+            **order,
+            **({} if pos is None else {"position": list(pos)}),
+            "active": True,
+            "remaining_s": None if not ttl else float(ttl),
+        }
 
     def start(self):
         self.started = True
@@ -1752,41 +1768,35 @@ def test_subscribe_receives_events_and_isolates_failures(host):
     assert seen[0]["bot_name"] == "MCBot"
 
 
-def test_a_team_board_attached_while_the_session_starts_still_reaches_it():
-    """The fleet attaches its board right after it builds a member, while the
-    session is still joining the server: the board must not be lost to that race
-    (live, 2026-11-28: no bot was on the board until it died and came back)."""
-    starting, attached = threading.Event(), threading.Event()
+# --- tactical orders: the body's team book holds them, the host just relays ----------
 
-    class Slow(FakeSession):
-        team_board = None
 
-        def set_directive(self, directive):
-            self.directive = directive
+def test_a_tactic_order_goes_to_the_body_and_is_announced(host, made):
+    reply = host.call(
+        "tactic", {"mode": "focus", "target": "Bob", "ttl_s": 30}, OPERATOR
+    )
+    tactic = reply["result"]["tactic"]
+    assert tactic["mode"] == "focus" and tactic["target"] == "Bob"
+    (order,) = made[0].orders
+    assert order["mode"] == "focus" and order["target"] == "Bob"
+    assert order["ttl_s"] == 30 and order["issued_by"]
+    (event,) = [e for e in host.events(types=["tactic"])["events"]]
+    assert event["data"]["mode"] == "focus"
+    assert host.call("tactic", {}, OPERATOR)["result"]["tactic"]["target"] == "Bob"
 
-        def start(self):
-            starting.set()
-            assert attached.wait(5)  # the fleet attaches during the join
-            super().start()
 
-    made = []
-
-    def factory():
-        made.append(Slow())
-        return made[-1]
-
-    value = Host(factory, bot={"id": "mcbot2", "name": "MCBot2"}, idle_s=0.01)
+def test_a_tactic_order_lapses_to_auto_when_its_time_is_up(made):
+    clock = Clock()
+    value = Host(made_factory(made), bot={"name": "MCBot"}, idle_s=0.01, clock=clock)
     value.start()
     try:
-        assert starting.wait(5)
-        board = object()
-        value.attach_team(board)
-        value.set_directive(TacticDirective(mode="kite"))  # an order during the join
-        attached.set()
         assert value.wait_ready(5)
-        assert made[-1].team_board is board
-        assert made[-1].directive.mode == "kite"
-        assert made[-1].bot_id == "mcbot2"
+        value.give_tactic({"mode": "hold", "ttl_s": 20}, "Marc")
+        assert value.tactic()["mode"] == "hold"
+        clock.now += 21
+        assert value.tactic() == {"mode": "auto", "active": True}
+        value.give_tactic({"mode": "hold", "ttl_s": 0}, "Marc")  # 0: never lapses
+        clock.now += 10_000
+        assert value.tactic()["mode"] == "hold"
     finally:
-        attached.set()
-        value.shutdown()
+        value.shutdown(timeout=5)

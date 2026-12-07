@@ -1,7 +1,7 @@
 """Squad roles for an arena match and the kits that go with them.
 
-A role says what a bot is for in its squad (``companion_squad`` reads it from the
-team's board): the **vanguard** leads and holds the front against the brutes, the
+A role says what a bot is for in its squad (the body's team book holds it): the
+**vanguard** leads and holds the front against the brutes, the
 **striker** kills the casters and archers, the **medic** keeps the squad alive with
 splash potions and weakens the brutes from range. A preset in ``arenas/kits/``
 (or a file) holds one kit per role as the trial op's give entries

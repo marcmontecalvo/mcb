@@ -44,7 +44,6 @@ from mclab.companion_intents import (
 from mclab.companion_protocol import EVENT_TYPES, TERMINAL_STATES, HostError
 from mclab.companion_session import Defend, JobCancelled, JobFailed
 from mclab.companion_status import STALL_SECONDS
-from mclab.companion_team import DEFAULT_DIRECTIVE, TacticDirective
 
 log = logging.getLogger(__name__)
 
@@ -112,41 +111,40 @@ class Host:
         self._defending: str | None = None  # the reason, while a defence runs
         self._defense_cancel = False  # a stop with no job ends the defence
         self._rest_until = -math.inf  # monotonic: the guard rests after a stop
-        self._directive: TacticDirective = DEFAULT_DIRECTIVE
-        self._team_board = None
+        # the last order the body confirmed, and the clock() it lapses at (None: never)
+        self._tactic: tuple[dict, float | None] = (
+            {"mode": "auto", "active": True},
+            None,
+        )
         self._team_say_fn = None
         self._team_status_fn = None
         self._session = None
         self._thread: threading.Thread | None = None
 
-    def attach_team(self, board, *, team_say=None, team_status=None) -> None:
-        """Bind fleet team blackboard and team_say / team_status callbacks."""
+    def attach_team(self, *, team_say=None, team_status=None) -> None:
+        """Bind the fleet's team_say / team_status callbacks."""
         with self._cond:
-            self._team_board = board
             self._team_say_fn = team_say
             self._team_status_fn = team_status
-            session = self._session
-        if session is not None:
-            session.team_board = board
-            session.bot_id = self.bot.get("id")
 
-    def directive(self, now: float | None = None) -> TacticDirective:
-        current = self.clock() if now is None else now
+    def tactic(self) -> dict:
+        """The order this bot last got from the body, auto once it has lapsed."""
         with self._cond:
-            if not self._directive.active(current):
-                self._directive = DEFAULT_DIRECTIVE
-            return self._directive
+            snap, lapses = self._tactic
+            if lapses is not None and self.clock() >= lapses:
+                return {"mode": "auto", "active": True}
+            return dict(snap)
 
-    def set_directive(self, directive: TacticDirective | None) -> dict:
-        value = DEFAULT_DIRECTIVE if directive is None else directive
-        now = self.clock()
+    def give_tactic(self, args: dict, issued_by: str | None) -> dict:
+        """Give the order through the body (the team book holds it) and say so."""
+        snap = self._on_worker(lambda s: s.give_directive(**args, issued_by=issued_by))
+        remaining = snap.get("remaining_s")
         with self._cond:
-            self._directive = value
-            session = self._session
-            snap = value.to_dict(now)
-            self._emit_locked("tactic", snap)
-        if session is not None and hasattr(session, "set_directive"):
-            session.set_directive(value)
+            self._tactic = (
+                snap,
+                None if remaining is None else self.clock() + remaining,
+            )
+            self._emit_locked("tactic", dict(snap))
         return snap
 
     def say_raw(self, text: str, to: str | None = None) -> None:
@@ -319,7 +317,7 @@ class Host:
                     # seconds the guard still rests after a stop ended a fight
                     "resting": round(max(0.0, self._rest_until - time.monotonic()), 1),
                 },
-                "tactic": self.directive().to_dict(self.clock()),
+                "tactic": self.tactic(),
             }
             value["explanation"] = self._explain(value, job)
         return value
@@ -348,11 +346,8 @@ class Host:
             }
         if intent == "tactic":
             if not args:
-                return {"tactic": self.directive().to_dict(self.clock())}
-            directive = TacticDirective.from_args(
-                args, issued_by=actor.name or actor.source, now=self.clock()
-            )
-            return {"tactic": self.set_directive(directive)}
+                return {"tactic": self.tactic()}
+            return {"tactic": self.give_tactic(args, actor.name or actor.source)}
         if intent == "list_places":
             return {"places": self._on_worker(lambda s: s.list_places())}
         if intent == "remember_place":
@@ -460,6 +455,11 @@ class Host:
         if "error" in box:
             raise box["error"]
         return box["value"]
+
+    def on_bridge(self, fn):
+        """Run ``fn(bridge)`` on the worker thread: for the hub-wide ops (the team
+        book is the body's, whichever bot asks)."""
+        return self._on_worker(lambda session: fn(session.bridge))
 
     def _require_session(self):
         if self._session is None:
@@ -767,10 +767,6 @@ class Host:
         try:
             session = self._factory()
             session.poll_hook = self._on_poll
-            session.team_board = self._team_board
-            session.bot_id = self.bot.get("id")
-            if hasattr(session, "set_directive"):
-                session.set_directive(self.directive())
             session.start()
         except Exception as error:  # noqa: BLE001 - retried with backoff
             log.exception("companion session did not start")
@@ -779,14 +775,7 @@ class Host:
                 self._close(session, despawn=False)
             return False
         with self._cond:
-            # What came while it joined the server: the fleet attaches its board
-            # right after it builds a member, and an order may land before the first
-            # look. From here attach_team and set_directive reach the session itself.
             self._session = session
-            session.team_board = self._team_board
-            directive = self._directive
-        if hasattr(session, "set_directive"):
-            session.set_directive(directive)
         self._session_event("ready")
         self._publish(session.snapshot())
         return True

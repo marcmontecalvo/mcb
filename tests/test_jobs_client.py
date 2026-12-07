@@ -22,6 +22,8 @@ class FakeServer:
         self.snapshots: dict = {}
         self.index = {"running": [], "finished": []}
         self.tick = 0
+        self.team_reply: dict = {"teams": {}}
+        self.team_queries: list[str] = []
 
     def emit(self, kind, data):
         self.tick += 1
@@ -48,6 +50,13 @@ class FakeServer:
             after = int(query.split("=")[1])
             fresh = [e for e in self.events if e["sequence"] > after]
             return {"events": fresh, "latest_sequence": len(self.events), "gap": False}
+        if route == "/teams":
+            self.team_queries.append(query)
+            if query == "team=ghost":
+                raise urllib.error.HTTPError(
+                    path, 404, "Not Found", {}, io.BytesIO(b'{"error":"unknown_team"}')
+                )
+            return self.team_reply
         if route == "/jobs":
             if not query:
                 return self.index
@@ -369,6 +378,83 @@ def test_place_refusal_raises(server):
     with pytest.raises(JobError) as raised:
         jobs_client.place_set(server.bridge, "")
     assert raised.value.reason == "bad_request"
+
+
+def test_teams_reads_all_one_team_or_a_bots(server):
+    server.team_reply = {"teams": {"red": {"members": ["Alex"]}}}
+    assert jobs_client.teams(server.bridge)["teams"]["red"]["members"] == ["Alex"]
+    jobs_client.teams(server.bridge, team="red")
+    jobs_client.teams(server.bridge, bot="Al ex")
+    assert server.team_queries == ["", "team=red", "bot=Al%20ex"]
+
+
+def test_teams_unknown_team_raises(server):
+    with pytest.raises(JobError) as raised:
+        jobs_client.teams(server.bridge, team="ghost")
+    assert raised.value.reason == "unknown_team"
+
+
+def test_team_set_sends_only_what_it_was_given_and_returns_the_snapshot(server):
+    snap = {"arena": "pit", "teams": {"red": {}}}
+    server.replies["team_set"] = lambda p: [("team_set_done", {"snapshot": snap})]
+    assert jobs_client.team_set(server.bridge, {"red": ["Alex"]}, arena="pit") == snap
+    post = op_posts(server, "team_set")[0]
+    assert post["teams"] == {"red": ["Alex"]} and post["arena"] == "pit"
+    assert post["solo"] == [] and post["roles"] == {} and "mode" not in post
+    assert "match_id" not in post
+
+
+def test_team_clear_says_whether_it_cleared(server):
+    server.replies["team_clear"] = lambda p: [
+        ("team_clear_done", {"cleared": False, "snapshot": {"teams": {}}})
+    ]
+    assert jobs_client.team_clear(server.bridge, "m1") == {
+        "cleared": False,
+        "snapshot": {"teams": {}},
+    }
+    assert op_posts(server, "team_clear")[0]["match_id"] == "m1"
+
+
+def test_team_note_carries_only_the_set_fields(server):
+    kept = {"mode": "stack", "focus": None}
+    server.replies["team_note"] = lambda p: [
+        ("team_note_done", {"strategy": kept} if "strategy" in p else {})
+    ]
+    jobs_client.team_note(server.bridge, "red", plan="hold", by="c")
+    note = jobs_client.team_note(server.bridge, "red", strategy={"mode": "stack"})
+    assert note["strategy"] == kept
+    first, second = op_posts(server, "team_note")
+    assert first["plan"] == "hold" and first["by"] == "c" and "strategy" not in first
+    assert second["strategy"] == {"mode": "stack"} and "plan" not in second
+
+
+def test_directive_gives_or_reads_an_order(server):
+    order = {"mode": "focus", "active": True, "target": "creeper"}
+    server.replies["directive"] = lambda p: [("directive_done", {"directive": order})]
+    assert jobs_client.directive(server.bridge, mode="focus", target="creeper") == order
+    jobs_client.directive(server.bridge)
+    first, second = op_posts(server, "directive")
+    assert first["mode"] == "focus" and first["target"] == "creeper"
+    assert "mode" not in second and "ttl_s" not in second
+
+
+def test_directive_refusal_raises(server):
+    server.replies["directive"] = lambda p: [
+        ("directive_failed", {"reason": "bad_request", "detail": "mode"})
+    ]
+    with pytest.raises(JobError) as raised:
+        jobs_client.directive(server.bridge, mode="charge")
+    assert raised.value.reason == "bad_request" and raised.value.detail == "mode"
+
+
+def test_team_claim_sets_or_releases(server):
+    server.replies["team_claim"] = lambda p: [("team_claim_done", {})]
+    jobs_client.team_claim(server.bridge, "u-1", "zombie", "pit")
+    jobs_client.team_claim(server.bridge)
+    first, second = op_posts(server, "team_claim")
+    assert first["target_uuid"] == "u-1" and first["target_label"] == "zombie"
+    assert first["arena"] == "pit"
+    assert "target_uuid" not in second
 
 
 OUTCOME = {

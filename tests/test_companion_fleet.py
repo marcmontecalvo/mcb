@@ -3,6 +3,7 @@
 import threading
 import time
 
+import fake_teams
 import pytest
 from test_companion_host import FakeSession, block, wait_state
 
@@ -12,6 +13,7 @@ from mclab.companion_fleet import Fleet, Member
 from mclab.companion_host import Host, HostError
 from mclab.companion_intents import Actor
 from mclab.companion_names import bot_name_for
+from mclab.jobs_client import JobError
 
 OPERATOR = Actor("mcp")
 PLAYER = Actor("chat", name="Steve", uuid="u-1")
@@ -37,7 +39,13 @@ def sessions():
 
 
 @pytest.fixture
-def fleet(sessions, monkeypatch):
+def hub(monkeypatch):
+    """The body's team book, faked (the Java TeamBook has its own tests)."""
+    return fake_teams.install(monkeypatch)
+
+
+@pytest.fixture
+def fleet(sessions, hub, monkeypatch):
     monkeypatch.setattr(companion_intents, "_allowlisted", lambda uuid, name="": True)
     closed = []
     names = {}  # bot id -> a name it was renamed to, read each time it is built
@@ -659,8 +667,8 @@ def test_team_say_and_team_status_are_strictly_isolated_between_opposing_teams(
         mode="teams",
         match_id="m-1",
     )
-    fleet.team_board.set_plan("red", "Focus Bob first", by="coordinator")
-    fleet.team_board.set_plan("blue", "Split and kite", by="coordinator")
+    fleet.team_plan("red", "Focus Bob first", by="coordinator")
+    fleet.team_plan("blue", "Split and kite", by="coordinator")
 
     # MCBot (red) sends team_say -> whispers Ann (human), delivers team chat_in
     # to MCBot2 (bot teammate), NEVER leaks to MCBot3 or Bob (blue)!
@@ -825,16 +833,6 @@ def test_setting_teams_resets_directives_before_the_coordinator_hears(fleet):
     assert seen == ["auto"]
 
 
-def test_a_removed_bot_leaves_its_teams_blackboard_at_once(fleet):
-    fleet.add()
-    fleet.add()
-    fleet.set_teams({"red": ["MCBot", "MCBot2"]}, mode="teams")
-    fleet.team_board.update_bot_state("mcbot2", "MCBot2", target_uuid="u-bob")
-    assert fleet.team_board.claims_for("MCBot") == {"MCBot2": "u-bob"}
-    fleet.remove("mcbot2")
-    assert fleet.team_board.claims_for("MCBot") == {}
-
-
 def test_team_say_between_two_teams_without_a_mode_is_never_public(fleet, sessions):
     fleet.add()
     fleet.add()
@@ -964,24 +962,50 @@ def test_mirrored_speech_reaches_a_sibling_in_the_order_it_was_said(fleet):
     assert [e["data"]["text"] for e in heard] == [f"l{n}" for n in range(20)]
 
 
-def test_a_solo_team_plays_without_the_squad_rules(fleet):
+def test_a_solo_team_is_marked_solo_on_the_book(fleet):
     fleet.add()
     fleet.add()
     snap = fleet.set_teams(
         {"red": ["MCBot"], "blue": ["MCBot2"]}, mode="teams", solo=["blue"]
     )
-    assert fleet.team_board.squad_on("MCBot") is True
-    assert fleet.team_board.squad_on("MCBot2") is False
-    assert snap["teams"]["blue"]["squad"]["on"] is False
-    with pytest.raises(ValueError, match="not a team"):
+    assert snap["teams"]["blue"]["solo"] is True
+    assert snap["teams"]["red"]["solo"] is False
+    with pytest.raises(JobError) as refused:
         fleet.set_teams({"red": ["MCBot"]}, solo=["green"])
+    assert refused.value.reason == "bad_request"
 
 
-def test_set_teams_puts_the_squad_roles_on_the_board(fleet):
+def test_set_teams_puts_the_roles_on_the_book(fleet):
     fleet.add()
     fleet.add()
     snap = fleet.set_teams(
         {"coop": ["MCBot", "MCBot2"]}, mode="waves", roles={"MCBot2": "medic"}
     )
-    assert fleet.team_board.roles_for("MCBot") == {"mcbot2": "medic"}
     assert snap["teams"]["coop"]["roles"] == {"MCBot2": "medic"}
+
+
+def test_the_fleet_reads_and_writes_the_teams_through_the_body(fleet, hub):
+    fleet.add()
+    fleet.set_teams({"red": ["MCBot", "Ann"]}, mode="teams")
+    assert fleet.team_view().same_team("mcbot", "ANN")
+    assert fleet.team_snapshot("red")["members"] == ["MCBot", "Ann"]
+    assert fleet.team_snapshot("green") is None
+    fleet.team_plan("red", "hold", by="coordinator")
+    assert fleet.team_snapshot("red")["plan"] == "hold"
+    kept = fleet.team_strategy("red", {"mode": "spread"}, by="coordinator")
+    assert kept["strategy"]["mode"] == "spread"
+    fleet.team_record("red", "Ann", "on me")
+    fleet.team_record("nowhere", "Ann", "lost")  # refused: logged, not raised
+    assert [m["sender"] for m in fleet.team_snapshot("red")["recent_messages"]] == [
+        "Ann"
+    ]
+    assert "claims" not in fleet.team_status("default")
+    assert fleet.clear_teams(match_id="other")["teams"] != {}
+    assert fleet.clear_teams()["teams"] == {}
+    assert fleet.team_view().team_names() == []
+
+
+def test_the_teams_need_a_bot_to_ask_through(fleet):
+    with pytest.raises(HostError, match="No bot"):
+        fleet.set_teams({"red": ["Ann"]})
+    assert fleet.team_view().team_names() == []

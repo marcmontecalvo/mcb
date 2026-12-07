@@ -94,7 +94,11 @@ def test_ranged_sorts_foes_nearest_first_with_their_distance():
 def test_hurt_in_melee_splashes_healing_on_itself_it_cannot_stand_and_drink():
     use = decide(body(8), [HEAL, SPLASH_HEAL, GAPPLE], [foe("vindicator", 2)])
     assert (use.op, use.potion, use.at, use.reason) == (
-        "throw", M + "strong_healing", "self", "heal")
+        "throw",
+        M + "strong_healing",
+        "self",
+        "heal",
+    )
 
 
 def test_hurt_in_melee_without_a_splash_eats_a_golden_apple():
@@ -261,7 +265,10 @@ def test_melee_brutes_coming_get_weakness_unless_they_have_it():
     v = foe("vindicator", 5.5)
     use = decide(body(), [WEAK], [v])
     assert (use.potion, use.reason, use.effect) == (
-        M + "weakness", "weaken", M + "weakness")
+        M + "weakness",
+        "weaken",
+        M + "weakness",
+    )
     assert decide(body(), [WEAK], [v], {v.uuid: {M + "weakness"}}) is None
 
 
@@ -422,57 +429,6 @@ def test_a_use_goes_to_the_body_op_as_its_fields():
     at_mob = cons.Use("throw", splash, "harm", potion=M + "harming", at="u1")
     assert at_mob.fields()["at"] == {"entity": "u1"}
     assert cons.Use("drink", M + "potion", "heal", potion=M + "healing").fields() == {
-        "potion": M + "healing"}
+        "potion": M + "healing"
+    }
     assert cons.Use("eat", M + "bread", "feed").fields() == {"item": M + "bread"}
-
-
-# --- a heal for a teammate (the squad medic, companion_squad.Heal) ---------------
-
-SPLASH_REGEN = potion(20, "strong_regeneration", "regeneration", 1,
-                      item="splash_potion", duration=330)  # fmt: skip
-CHEST = (3.0, 65.0, 0.0)
-
-
-def mate(rows, kind="heal", marks=None, name="MCBot"):
-    return cons.mate_heal(items(*rows), kind, name, CHEST, marks or {})
-
-
-def test_a_teammate_gets_a_healing_splash_at_the_point_given():
-    use = mate([{**SPLASH_HEAL, "count": 3}])
-    assert use.op == "throw" and use.reason == "support"
-    assert use.potion == M + "strong_healing" and use.effect == M + "instant_health"
-    assert use.fields()["at"] == {"position": [3.0, 65.0, 0.0]}
-    assert use.targets == (cons.mate_mark("MCBot"),)
-    assert use.summary()["at"] == "MCBot"
-
-
-def test_the_last_healing_splash_is_kept_for_the_bot_itself():
-    assert mate([SPLASH_HEAL]) is None  # count 1: HEAL_RESERVE
-    assert mate([{**SPLASH_HEAL, "count": 2}]) is not None
-    assert mate([HEAL, {**SPLASH_HEAL, "count": 2}]).item == M + "splash_potion"
-
-
-def test_a_teammate_gets_regeneration_when_hurt_less():
-    use = mate([SPLASH_REGEN, {**SPLASH_HEAL, "count": 4}], kind="regen")
-    assert use.potion == M + "strong_regeneration" and use.duration == 330
-    assert mate([{**SPLASH_HEAL, "count": 4}], kind="regen") is None  # none held
-
-
-def test_a_teammate_healed_a_moment_ago_waits_for_it_to_show():
-    rows = [SPLASH_REGEN, {**SPLASH_HEAL, "count": 4}]
-    marks = cons.Marks()
-    use = mate(rows)
-    marks.record(use, 100.0)
-    seen = marks.active(100.0 + cons.SUPPORT_S - 0.1)
-    assert mate(rows, marks=seen) is None
-    assert mate(rows, marks=seen, name="MCBot2") is not None  # another teammate
-    assert mate(rows, marks=marks.active(100.0 + cons.SUPPORT_S + 0.1)) is not None
-
-
-def test_regeneration_already_working_on_a_teammate_is_not_thrown_again():
-    rows = [SPLASH_REGEN, {**SPLASH_HEAL, "count": 4}]
-    marks = cons.Marks()
-    marks.record(mate(rows, kind="regen"), 100.0)
-    later = marks.active(100.0 + cons.SUPPORT_S + 1.0)
-    assert mate(rows, kind="regen", marks=later) is None
-    assert mate(rows, kind="heal", marks=later) is not None  # a heal still goes

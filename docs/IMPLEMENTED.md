@@ -358,3 +358,15 @@ Each Java fix since Nov 28 was compared with the Python it replaced
   names. Tests: `PlaceBookTest`, `GotoJobTest` (place cases), `PlaceOpsTest`, `ServerPlacesTest`, `test_jobs_client`.
 - **Deleted.** `place_graph.py`, `companion_places.py`, the Python station records and their tests
   (`test_place_graph`, `test_waypoints`, `test_world_facts`).
+
+## Teams and directives live in the mod (December 7, #75 slice 2)
+
+- **Team book.** `TeamBook` (`mcb-core/combat`, a new core unit) holds the teams (members, solo, roles), each team's
+  plan, strategy, recent messages and target claims, and each bot's `Directive` (mode, target, ally, position,
+  weapon, expiry). In memory only, one per server. Ops `team_set`, `team_clear`, `team_note`, `directive`,
+  `team_claim` (`TeamOps`) and `GET /teams[?team=|?bot=]` (`docs/BODY_ACTION_OPS.md`). Python reads a snapshot
+  (`team_view.TeamsView`) and asks the body for the bot's directive on each attack look.
+- **Deleted.** `companion_team.py` (the Python team board) and `companion_squad.py` (the squad reflexes and raid
+  roles, which return in Java with the fight, slice 3), with their tests and `consumables.mate_heal`.
+- **Tests.** `DirectiveTest`, `TeamBookTest` (20 JUnit), `TeamOpsTest` (mod verification), `test_team_view`,
+  `test_jobs_client` (team ops), and the fleet, host, coordinator and attack tests on a fake team book.

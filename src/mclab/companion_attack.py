@@ -23,6 +23,33 @@ UNHURTABLE_MODES = frozenset({"creative", "spectator"})
 
 
 @dataclass(frozen=True)
+class Directive:
+    """The order the body holds for this bot (the ``directive`` op's reply): the mode
+    and what it names. The team book, its expiry and its rules live in Java."""
+
+    mode: str = "auto"
+    target: str | None = None
+    ally: str | None = None
+    position: tuple[int, int, int] | None = None
+    weapon: str | None = None
+
+    @classmethod
+    def from_wire(cls, data: dict | None) -> "Directive":
+        data = data or {}
+        position = data.get("position")
+        return cls(
+            mode=data.get("mode") or "auto",
+            target=data.get("target"),
+            ally=data.get("ally"),
+            position=tuple(int(v) for v in position) if position else None,
+            weapon=data.get("weapon"),
+        )
+
+
+AUTO = Directive()
+
+
+@dataclass(frozen=True)
 class Victim:
     uuid: str | None  # None: a player out of sight, known only from the roster
     type: str
@@ -184,7 +211,6 @@ def hunt(
     *,
     directive=None,
     team_claims=None,
-    weights=None,
 ):
     """The foe to fight now (a ``Victim``), WAITING, NO_MATCH, or how the match ended
     (won, lost, stopped). Every live wave mob counts, wherever it is in the arena
@@ -195,10 +221,9 @@ def hunt(
     fight op tracks a foe in reach by uuid either way. ``held``: ticks since
     ``chosen`` was picked (None: no record); ``stuck``: the foes the bot found no
     way to, for now (``companion_pursuit``): see ``_threat``.
-    ``directive``: optional active ``TacticDirective`` (focus, protect, split, hold,
+    ``directive``: optional active ``Directive`` (focus, protect, split, hold,
     flank, regroup, kite, auto). ``team_claims``: optional ``{teammate: target_uuid}``
-    for other bots on the same team. ``weights``: optional ``{foe uuid: weight}``
-    from the squad's rules (``companion_squad.plan``)."""
+    for other bots on the same team."""
     match = status.get("match")
     if not isinstance(match, dict) or match.get("mode") not in MODES:
         return NO_MATCH
@@ -219,7 +244,6 @@ def hunt(
         match=match,
         directive=directive,
         team_claims=team_claims,
-        weights=weights,
     )
     sighted = _nearest(
         state.get("visible_entities") or (),
@@ -255,8 +279,7 @@ PRESS_GAP = 4.5  # an enemy this near is in the body's face
 KEEP_FAR = 6.0  # the chosen one is farther than this: the one pressing in comes first
 MELEE_PRESS = 3.0  # a hand-to-hand mob this near is hitting the bot (FightLogic.PRESS)
 SWITCH_RATIO = 0.5  # as near as half the chosen one's distance is "much nearer"
-# A target an order calls weighs like a caster: its distance is divided by this. More
-# than the squad's own call (companion_squad.FOCUS_WEIGHT), so an order outweighs it.
+# A target an order calls weighs like a caster: its distance is divided by this.
 FOCUS_WEIGHT = 2.5
 SPLIT_CLAIM_PENALTY = 1.8  # per teammate already targeting a foe in split mode
 HOLD_ENGAGE_RADIUS = 16.0  # hold mode prefers enemies within this distance of anchor
@@ -349,14 +372,11 @@ def _threat(
     match: dict | None = None,
     directive=None,
     team_claims=None,
-    weights=None,
 ) -> Victim:
     """The foe to fight: the least distance / weight. A foe's weight is its THREAT,
     times FOCUS_WEIGHT where an order calls it (``directive``: focus, or flank with a
-    target), or the squad's own weight for it (``weights``: foe uuid -> weight, from
-    ``companion_squad``; under 1 a foe counts as farther), whichever is more.
-    Protect and hold measure from the ally or the anchor instead, split from the
-    ``team_claims``. Whatever steers the pick, an enemy player in the bot's face
+    target). Protect and hold measure from the ally or the anchor instead, split from
+    the ``team_claims``. Whatever steers the pick, an enemy player in the bot's face
     comes first (``_guard``)."""
     mode = getattr(directive, "mode", "auto") if directive is not None else "auto"
 
@@ -371,12 +391,7 @@ def _threat(
         called = _called(mobs, getattr(directive, "target", None)) - stuck
 
     def weight(row):
-        # the squad's weight scales the foe either way (under 1: far from the
-        # squad, or claimed); an order's call is at least FOCUS_WEIGHT whatever it
-        squad_weight = 1.0
-        if weights and uuid(row) not in stuck:
-            squad_weight = float(weights.get(uuid(row), 1.0))
-        boost = max(FOCUS_WEIGHT if uuid(row) in called else 0.0, squad_weight)
+        boost = FOCUS_WEIGHT if uuid(row) in called else 1.0
         return THREAT.get(row.get("type"), 1.0) * boost
 
     open_mobs = [m for m in mobs if uuid(m) not in stuck] or mobs

@@ -14,6 +14,7 @@ from test_companion_session import (  # noqa: F401 - fixtures
 
 from mclab import companion_session as cs
 from mclab.body_ops import Result
+from mclab.companion_attack import AUTO, Directive
 from mclab.companion_defense import Action
 from mclab.companion_intents import Actor
 from mclab.companion_session import PLAYER
@@ -60,9 +61,12 @@ def _online(bridge, *people):
 
 
 @pytest.fixture
-def fighter(guard):  # noqa: F811
+def fighter(guard, monkeypatch):  # noqa: F811
     session, bridge, _ = guard()
     session.reported = []
+    session.directive = lambda: AUTO  # the body's order and claims: none by default
+    session.team_claims = lambda: {}
+    monkeypatch.setattr(cs.jobs_client, "team_claim", lambda *args, **kw: None)
     return session, bridge
 
 
@@ -880,17 +884,33 @@ def test_a_named_weapon_is_still_the_owners_word_against_a_runner(fighter):
 
 
 # --- team tactical directives in Session._attack_loop --------------------------------
+# The order and the team's claims live in the body (the directive op and the team
+# book); the session just reads the order each look, so the tests hand it one.
 
 
-def test_focus_and_kite_directives_steer_live_arena_hunt_and_publish_claims(fighter):
-    from mclab.companion_team import TacticDirective, TeamBoard
+def _order_now(session, order):
+    session.directive = lambda: order
 
-    session, bridge = fighter
-    board = TeamBoard()
-    board.set_teams(
-        {"blue": ["MCBot", "MCBot2"], "red": ["Ann", "Bob"]}, arena="duel", mode="teams"
+
+def _claims(session, monkeypatch):
+    """Record what the loop tells the body it is going for (target, label, arena)."""
+    seen = []
+    monkeypatch.setattr(
+        cs.jobs_client,
+        "team_claim",
+        lambda bridge, uuid=None, label=None, arena=None, **_: seen.append(
+            (uuid, label, arena)
+        ),
     )
-    session.team_board = board
+    session.team_claims = lambda: {}
+    return seen
+
+
+def test_focus_and_kite_directives_steer_live_arena_hunt_and_publish_claims(
+    fighter, monkeypatch
+):
+    session, bridge = fighter
+    claims = _claims(session, monkeypatch)
 
     ann = _red("Ann", (8.5, 64.0, 0.5))
     bob = _red("Bob", (18.5, 64.0, 0.5))
@@ -898,23 +918,17 @@ def test_focus_and_kite_directives_steer_live_arena_hunt_and_publish_claims(figh
     for tick in (0, 60, 120):
         _look(bridge, inv=SHOOTER, tick=tick)
 
-    seen_claims = []
     orig_fight = session.body.fight
 
     def spy_fight(**kwargs):
-        seen_claims.append(dict(board.claims_for("MCBot2")))
         # Switch directive after first fight from focus Bob -> kite Ann
-        if len(seen_claims) == 1:
-            session.set_directive(
-                TacticDirective(mode="kite", reason="poke from range")
-            )
+        if len(_fights(session)) == 0:
+            _order_now(session, Directive(mode="kite"))
         return orig_fight(**kwargs)
 
     session.body.fight = spy_fight
     session.body.fights = [TIMEOUT, TIMEOUT]
-    session.set_directive(
-        TacticDirective(mode="focus", target="Bob", reason="finish Bob")
-    )
+    _order_now(session, Directive(mode="focus", target="Bob"))
 
     _attack(session, arena="duel")
 
@@ -922,20 +936,18 @@ def test_focus_and_kite_directives_steer_live_arena_hunt_and_publish_claims(figh
     assert [f["entity"] for f in fights] == ["u-Bob", "u-Ann"]
     assert fights[0]["tactic"]["style"] == "melee"
     assert fights[1]["tactic"]["style"] == "snipe"  # kite forced ranged style!
-    assert seen_claims[0] == {"MCBot": "u-Bob"}
-    assert board.claims_for("MCBot2") == {}  # cleared when hunt ended
+    assert claims[0][0] == "u-Bob"  # the first look published its target
+    assert claims[-1] == (None, None, None)  # released when the hunt ended
 
 
 def test_regroup_directive_walks_toward_ally_before_fighting(fighter):
-    from mclab.companion_team import TacticDirective
-
     session, bridge = fighter
     ally = ("Ally", "blue", (16.5, 64.0, 0.5))
     foe = _red("Ann", (8.5, 64.0, 0.5))
     _arena(session, _blue(ally, foe), _blue(state="won"))
     _look(bridge, inv=_sword(), tick=0)
     _look(bridge, inv=_sword(), tick=60)
-    session.set_directive(TacticDirective(mode="regroup", ally="Ally"))
+    _order_now(session, Directive(mode="regroup", ally="Ally"))
 
     _attack(session, arena="duel")
 
@@ -945,8 +957,6 @@ def test_regroup_directive_walks_toward_ally_before_fighting(fighter):
 
 
 def test_flank_directive_takes_one_flank_step_around_target(fighter):
-    from mclab.companion_team import TacticDirective
-
     session, bridge = fighter
     ally = ("Ally", "blue", (6.5, 64.0, 0.5))
     foe = _red("Ann", (12.5, 64.0, 0.5))
@@ -954,7 +964,7 @@ def test_flank_directive_takes_one_flank_step_around_target(fighter):
     for tick in (0, 60, 120):
         _look(bridge, inv=_sword(), tick=tick)
     session.body.fights = [KILL]
-    session.set_directive(TacticDirective(mode="flank", target="Ann"))
+    _order_now(session, Directive(mode="flank", target="Ann"))
 
     _attack(session, arena="duel")
 
@@ -964,15 +974,13 @@ def test_flank_directive_takes_one_flank_step_around_target(fighter):
 
 
 def test_hold_directive_passes_anchor_and_leash_to_fight(fighter):
-    from mclab.companion_team import TacticDirective
-
     session, bridge = fighter
     foe = _red("Ann", (6.5, 64.0, 0.5))
     _arena(session, _blue(foe), _blue(state="won"))
     _look(bridge, inv=_sword(), tick=0)
     _look(bridge, inv=_sword(), tick=60)
     session.body.fights = [KILL]
-    session.set_directive(TacticDirective(mode="hold", position=(2, 64, 0)))
+    _order_now(session, Directive(mode="hold", position=(2, 64, 0)))
 
     _attack(session, arena="duel")
 
@@ -982,8 +990,6 @@ def test_hold_directive_passes_anchor_and_leash_to_fight(fighter):
 
 
 def test_directive_weapon_override_uses_held_weapon_and_ignores_missing(fighter):
-    from mclab.companion_team import TacticDirective
-
     session, bridge = fighter
     foe = _red("Ann", (3.5, 64.0, 0.5))
     _arena(session, _blue(foe), _blue(foe), _blue(state="won"))
@@ -997,144 +1003,17 @@ def test_directive_weapon_override_uses_held_weapon_and_ignores_missing(fighter)
     def spy_fight(**kwargs):
         calls[0] += 1
         if calls[0] == 1:
-            session.set_directive(
-                TacticDirective(mode="auto", weapon="minecraft:netherite_sword")
-            )
+            _order_now(session, Directive(weapon="minecraft:netherite_sword"))
         return orig_fight(**kwargs)
 
     session.body.fight = spy_fight
-    session.set_directive(TacticDirective(mode="auto", weapon="minecraft:bow"))
+    _order_now(session, Directive(weapon="minecraft:bow"))
 
     _attack(session, arena="duel")
 
     fights = _fights(session)
     assert fights[0]["weapon"] == BOW and fights[0]["tactic"]["style"] == "snipe"
     assert fights[1]["weapon"] == SWORD  # fell back cleanly instead of failing the hunt
-
-
-# --- the squad's rules in the live hunt (companion_squad) ----------------------------
-
-
-def _squad_match(*enemies, state="running"):
-    """Blue's MCBot and MCBot2, side by side, against red: (name, position, health)."""
-    rows = [
-        {"uuid": "u-MCBot", "name": "MCBot", "team": "blue", "alive": True,
-         "position": [0.5, 64.0, 0.5], "health": 20.0},
-        {"uuid": "u-MCBot2", "name": "MCBot2", "team": "blue", "alive": True,
-         "position": [2.5, 64.0, 0.5], "health": 20.0},
-    ]  # fmt: skip
-    for name, at, health in enemies:
-        rows.append({"uuid": f"u-{name}", "name": name, "team": "red", "alive": True,
-                     "position": list(at), "health": health})  # fmt: skip
-    match = {"mode": "teams", "state": state, "participants": rows}
-    return Result(True, None, {"name": "duel", "match_state": state, "match": match})
-
-
-def _squad_board(**kwargs):
-    from mclab.companion_team import TeamBoard
-
-    board = TeamBoard()
-    board.set_teams(
-        {"blue": ["MCBot", "MCBot2"], "red": ["Ann", "Bob"]},
-        arena="duel",
-        mode="teams",
-        **kwargs,
-    )
-    return board
-
-
-ANN_NEAR = ("Ann", (-9.5, 64.0, 0.5), 20.0)  # the nearer one to MCBot
-BOB_HURT = ("Bob", (12.5, 64.0, 0.5), 8.0)  # the team's call: hurt, as near the team
-
-
-def _calls_at_each_fight(session) -> list:
-    """The team's call on the board (as MCBot2 reads it) when each fight began."""
-    calls, fight = [], session.body.fight
-
-    def spy(**kwargs):
-        board = session.team_board
-        calls.append(board.squad_focus("MCBot2") if board is not None else None)
-        return fight(**kwargs)
-
-    session.body.fight = spy
-    return calls
-
-
-def _one_squad_fight(session, bridge):
-    _arena(session, _squad_match(ANN_NEAR, BOB_HURT), _squad_match(state="won"))
-    _look(bridge, inv=_sword(), tick=0)
-    _look(bridge, inv=_sword(), tick=30)
-    session.body.fights = [TIMEOUT]
-    calls = _calls_at_each_fight(session)
-    _attack(session, arena="duel")
-    (fight,) = _fights(session)
-    return fight, calls[0]
-
-
-def test_a_squad_bot_goes_for_the_teams_call_and_shares_it(fighter):
-    session, bridge = fighter
-    session.team_board = board = _squad_board()
-
-    fight, call = _one_squad_fight(session, bridge)
-
-    assert fight["entity"] == "u-Bob"  # not Ann, the nearer one to this bot
-    assert fight["max_ticks"] == cs.TEAM_LOOK_TICKS <= cs.PLAYER_LOOK_TICKS
-    assert call == "u-Bob"  # the teammate reads the same call
-    assert board.squad_focus("MCBot2") is None  # the match over: no call left
-
-
-def test_a_squad_bot_keeps_the_call_its_teammate_made(fighter):
-    session, bridge = fighter
-    session.team_board = board = _squad_board()
-    board.set_squad_focus("MCBot2", "u-Ann")
-    even = ("Bob", (12.5, 64.0, 0.5), 20.0)  # no better than Ann: the call stays
-    _arena(session, _squad_match(ANN_NEAR, even), _squad_match(state="won"))
-    _look(bridge, inv=_sword(), tick=0)
-    _look(bridge, inv=_sword(), tick=30)
-    session.body.fights = [TIMEOUT]
-    calls = _calls_at_each_fight(session)
-
-    _attack(session, arena="duel")
-
-    assert _fights(session)[0]["entity"] == "u-Ann"
-    assert calls == ["u-Ann"]
-
-
-def test_a_solo_teams_bot_fights_on_its_own_as_before(fighter):
-    session, bridge = fighter
-    session.team_board = _squad_board(solo=["blue"])
-
-    fight, call = _one_squad_fight(session, bridge)
-
-    assert fight["entity"] == "u-Ann"  # the nearest
-    assert fight["max_ticks"] == cs.PLAYER_LOOK_TICKS
-    assert call is None
-
-
-def test_an_order_is_followed_without_the_squads_call(fighter):
-    from mclab.companion_team import TacticDirective
-
-    session, bridge = fighter
-    session.team_board = _squad_board()
-    session.set_directive(TacticDirective(mode="focus", target="Ann"))
-
-    fight, call = _one_squad_fight(session, bridge)
-
-    assert fight["entity"] == "u-Ann"
-    assert call is None  # the squad's rules made no call
-
-
-def test_a_fleet_bot_on_no_team_fights_a_mob_in_full_slices(fighter):
-    from mclab.companion_team import TeamBoard
-
-    session, bridge = fighter
-    session.team_board = TeamBoard()  # a fleet's board, no teams set
-    _look(bridge, _mob(), inv=_sword())
-    session.body.fights = [KILL]
-
-    _attack(session, mob=ZOMBIE)
-
-    assert _fights(session)[0]["max_ticks"] == cs.FIGHT_TICKS
 
 
 def _stalled_hunt(fighter, data):
@@ -1187,177 +1066,3 @@ def test_an_unreachable_target_a_few_blocks_off_is_walked_right_up_to(fighter):
 
     (walk,) = [e for e in session.body.log if e[0] == "walk_to"]
     assert walk[2] == cs.RETRY_WALK_RADIUS < 3.6
-
-
-# --- a raid squad in the live hunt (companion_squad roles and strategy) -------------
-
-VINDICATOR = "minecraft:vindicator"
-PILLAGER = "minecraft:pillager"
-RAID_ROLES = {"MCBot": "vanguard", "MCBot2": "striker", "MCBot3": "medic"}
-SPLASH_HEALS = {"slot": 5, "item": "minecraft:splash_potion", "count": 3,
-                "potion": "minecraft:strong_healing",
-                "effects": [{"id": "minecraft:instant_health", "amplifier": 1,
-                             "duration": 1}]}  # fmt: skip
-MEDIC_KIT = [{"slot": 0, "item": SWORD, "count": 1},
-             {"slot": 1, "item": BOW, "count": 1},
-             {"slot": 2, "item": ARROW, "count": 64}, SPLASH_HEALS]  # fmt: skip
-
-
-def _raid_match(*mobs, mates=None, state="running"):
-    """A waves match the squad fights side by side: ``mates`` name -> position (the
-    session's bot among them), a mob (uuid, position, type)."""
-    mates = mates or {"MCBot": (0.5, 64.0, 0.5), "MCBot2": (2.5, 64.0, 0.5),
-                      "MCBot3": (-2.5, 64.0, 0.5)}  # fmt: skip
-    people = [{"uuid": f"u-{n}", "name": n, "alive": True, "position": list(at)}
-              for n, at in mates.items()]  # fmt: skip
-    rows = [{"uuid": u, "type": k, "position": list(at), "health": 24.0}
-            for u, at, k in mobs]  # fmt: skip
-    match = {"mode": "waves", "state": state, "wave_index": 0, "waves": 6,
-             "next_wave_in_ticks": 0, "killed": 0, "participants": people,
-             "wave_mobs": rows}  # fmt: skip
-    return Result(True, None, {"name": "vault", "match_state": state, "match": match})
-
-
-def _raid_board(roles=RAID_ROLES):
-    from mclab.companion_team import TeamBoard
-
-    board = TeamBoard()
-    board.set_teams({"red": list(roles)}, arena="vault", mode="waves", roles=roles)
-    return board
-
-
-def _raid(session, bridge, *matches, looks, inv=MEDIC_KIT, fights=(TIMEOUT,)):
-    _arena(session, *matches, _raid_match(state="won"))
-    for at in looks:
-        _look(bridge, inv=list(inv), tick=0, position=list(at))
-    session.body.fights = list(fights)
-    return _attack(session, arena="vault")
-
-
-def test_the_medic_splashes_a_hurt_teammate_then_shoots_from_beside_the_leader(
-    fighter,
-):
-    session, bridge = fighter
-    session.bot_name = "MCBot3"
-    session.team_board = board = _raid_board()
-    board.update_bot_state("b1", "MCBot", health=7.0, position=(3.5, 64.0, 0.5))
-    mates = {"MCBot": (3.5, 64.0, 0.5), "MCBot2": (6.5, 64.0, 2.5),
-             "MCBot3": (0.5, 64.0, 0.5)}  # fmt: skip
-    raid = _raid_match(("v1", (12.5, 64.0, 0.5), VINDICATOR), mates=mates)
-    here = (0.5, 64.0, 0.5)
-
-    _raid(session, bridge, raid, raid, looks=(here, here, here))
-
-    (throw,) = [u for _, u in _logged(session.body, "consume")]
-    assert throw.reason == "support" and throw.at == "MCBot"
-    assert throw.fields()["at"] == {"position": [3.5, 65.0, 0.5]}  # chest high
-    assert any(s.get("step", {}).get("purpose") == "support" for s in session.reported)
-    (fight,) = _fights(session)  # the next look: the heal is given time to show
-    assert fight["weapon"] == BOW and fight["tactic"]["style"] == "snipe"
-    assert fight["anchor"] == (3, 64, 0) and fight["leash"] == 8
-
-
-def test_a_follower_far_from_its_leader_walks_back_before_it_fights(fighter):
-    session, bridge = fighter
-    session.team_board = _raid_board(
-        {"MCBot": "striker", "MCBot2": "vanguard", "MCBot3": "medic"}
-    )
-    mates = {"MCBot": (0.5, 64.0, 0.5), "MCBot2": (20.5, 64.0, 0.5),
-             "MCBot3": (21.5, 64.0, 0.5)}  # fmt: skip
-    far = _raid_match(("p1", (-4.5, 64.0, 0.5), PILLAGER), mates=mates)
-    near = _raid_match(
-        ("p1", (-4.5, 64.0, 0.5), PILLAGER), mates={**mates, "MCBot": (17.5, 64, 0.5)}
-    )
-
-    looks = ((0.5, 64, 0.5), (17.5, 64, 0.5), (0, 64, 0))
-    _raid(session, bridge, far, near, looks=looks, inv=_sword())
-
-    names = [e[0] for e in session.body.log]
-    assert names.index("walk_to") < names.index("fight")
-    walk = next(e for e in session.body.log if e[0] == "walk_to")
-    assert tuple(walk[1]) == (20, 64, 0)  # to the leader, not to the pillager
-    (fight,) = _fights(session)
-    assert fight["anchor"] == (20, 64, 0) and fight["leash"] == 10
-
-
-def test_the_teams_strategy_focus_turns_a_striker_to_the_mobs_it_names(fighter):
-    session, bridge = fighter
-    roles = {"MCBot": "striker", "MCBot2": "vanguard", "MCBot3": "medic"}
-    mobs = (("v1", (8.5, 64.0, 0.5), VINDICATOR), ("p1", (-13.5, 64.0, 0.5), PILLAGER))
-
-    session.team_board = _raid_board(roles)
-    _raid(session, bridge, _raid_match(*mobs), looks=((0.5, 64, 0.5),) * 2,
-          inv=_sword())  # fmt: skip
-    assert _fights(session)[0]["entity"] == "v1"  # the nearer, as a striker sees it
-
-    session.body.log.clear()
-    session.team_board = board = _raid_board(roles)
-    board.set_strategy("red", "stack", focus="pillager", by="captain")
-    _raid(session, bridge, _raid_match(*mobs), looks=((0.5, 64, 0.5),) * 2,
-          inv=_sword())  # fmt: skip
-    assert _fights(session)[0]["entity"] == "p1"
-
-
-def test_a_solo_raid_team_ignores_its_roles(fighter):
-    session, bridge = fighter
-    session.team_board = board = _raid_board()
-    board.set_teams({"red": list(RAID_ROLES)}, arena="vault", mode="waves",
-                    roles=RAID_ROLES, solo=["red"])  # fmt: skip
-    mates = {"MCBot": (0.5, 64.0, 0.5), "MCBot2": (30.5, 64.0, 0.5),
-             "MCBot3": (31.5, 64.0, 0.5)}  # fmt: skip
-    raid = _raid_match(("p1", (-6.5, 64.0, 0.5), PILLAGER), mates=mates)
-
-    _raid(session, bridge, raid, looks=((0.5, 64, 0.5),) * 2, inv=_sword())
-
-    assert "walk_to" not in [e[0] for e in session.body.log]
-    (fight,) = _fights(session)
-    assert "anchor" not in fight and fight["max_ticks"] == cs.FIGHT_TICKS
-
-
-def test_a_raid_squad_fights_in_full_slices_until_a_teammate_is_hurt(fighter):
-    session, bridge = fighter
-    session.team_board = board = _raid_board()
-    raid = _raid_match(("v1", (6.5, 64.0, 0.5), VINDICATOR))
-    here = (0.5, 64.0, 0.5)
-
-    _raid(session, bridge, raid, looks=(here, here), inv=_sword())
-    assert _fights(session)[0]["max_ticks"] == cs.FIGHT_TICKS  # as a solo bot
-
-    session.body.log.clear()
-    board.update_bot_state("b3", "MCBot3", health=9.0, position=(-2.5, 64.0, 0.5))
-    _raid(session, bridge, raid, looks=(here, here), inv=_sword())
-    assert _fights(session)[0]["max_ticks"] == cs.TEAM_LOOK_TICKS  # looks again soon
-
-
-def test_a_walk_back_that_got_no_nearer_is_not_tried_again(fighter):
-    session, bridge = fighter
-    session.team_board = _raid_board(
-        {"MCBot": "striker", "MCBot2": "vanguard", "MCBot3": "medic"}
-    )
-    mates = {"MCBot": (0.5, 64.0, 0.5), "MCBot2": (20.5, 64.0, 0.5),
-             "MCBot3": (21.5, 64.0, 0.5)}  # fmt: skip
-    raid = _raid_match(("p1", (-4.5, 64.0, 0.5), PILLAGER), mates=mates)
-    here = (0.5, 64.0, 0.5)  # the walk took the bot nowhere
-
-    _raid(session, bridge, raid, raid, looks=(here, here, here), inv=_sword())
-
-    names = [e[0] for e in session.body.log]
-    assert names.count("walk_to") == 1 and "fight" in names
-    (fight,) = _fights(session)
-    assert fight["entity"] == "p1" and "anchor" not in fight  # out of the leash
-
-
-def test_the_medic_heals_between_waves(fighter):
-    session, bridge = fighter
-    session.bot_name = "MCBot3"
-    session.team_board = board = _raid_board()
-    board.update_bot_state("b1", "MCBot", health=6.0, position=(3.5, 64.0, 0.5))
-    mates = {"MCBot": (3.5, 64.0, 0.5), "MCBot2": (6.5, 64.0, 2.5),
-             "MCBot3": (0.5, 64.0, 0.5)}  # fmt: skip
-    lull = _raid_match(mates=mates)  # no mob alive: the next wave is coming
-    here = (0.5, 64.0, 0.5)
-
-    _raid(session, bridge, lull, looks=(here, here))
-
-    (throw,) = [u for _, u in _logged(session.body, "consume")]
-    assert throw.reason == "support" and throw.at == "MCBot"

@@ -13,6 +13,7 @@ that walks.
 
 import math
 import urllib.error
+import urllib.parse
 
 from mclab.bridge import REJECTIONS, Bridge
 
@@ -209,6 +210,115 @@ def place_set(
 def place_remove(bridge: Bridge, name: str, *, timeout: float = OP_TIMEOUT_S) -> bool:
     """Forget the place ``name``; whether there was one."""
     return bool(_call(bridge, "place_remove", timeout, name=name)[0]["removed"])
+
+
+def teams(bridge: Bridge, *, team: str | None = None, bot: str | None = None) -> dict:
+    """``GET /teams``: every team (``{arena, mode, match_id, teams: {name: team}}``),
+    one team by ``team``, or the team ``bot`` is on (its ``claims`` are the
+    teammates' live targets, member to uuid; a bot on no team reads ``team: None``).
+    An unknown team raises ``JobError`` ``unknown_team``."""
+    query = (
+        f"?team={urllib.parse.quote(team, safe='')}"
+        if team is not None
+        else f"?bot={urllib.parse.quote(bot, safe='')}"
+        if bot is not None
+        else ""
+    )
+    try:
+        return bridge.http(f"/teams{query}")
+    except urllib.error.HTTPError as error:
+        if error.code == 404:
+            raise JobError("teams", "unknown_team", team or "") from error
+        raise
+
+
+def team_set(
+    bridge: Bridge,
+    teams: dict[str, list[str]],
+    *,
+    arena: str | None = None,
+    mode: str | None = None,
+    match_id: str | None = None,
+    solo: list[str] | tuple[str, ...] = (),
+    roles: dict[str, str] | None = None,
+    timeout: float = OP_TIMEOUT_S,
+) -> dict:
+    """Replace every team; ``solo`` names teams whose bots fight each on its own,
+    ``roles`` maps members to a role. Returns the snapshot of all teams."""
+    fields: dict = {"teams": teams, "solo": list(solo), "roles": roles or {}}
+    for key, value in (("arena", arena), ("mode", mode), ("match_id", match_id)):
+        if value is not None:
+            fields[key] = value
+    return _call(bridge, "team_set", timeout, **fields)[0]["snapshot"]
+
+
+def team_clear(
+    bridge: Bridge, match_id: str | None = None, *, timeout: float = OP_TIMEOUT_S
+) -> dict:
+    """Clear teams (with ``match_id``, only that match's): ``{cleared, snapshot}``"""
+    fields = {} if match_id is None else {"match_id": match_id}
+    data = _call(bridge, "team_clear", timeout, **fields)[0]
+    return {"cleared": bool(data["cleared"]), "snapshot": data["snapshot"]}
+
+
+def team_note(
+    bridge: Bridge,
+    team: str,
+    *,
+    plan: str | None = None,
+    strategy: dict | None = None,
+    message: str | None = None,
+    sender: str | None = None,
+    channel: str | None = None,
+    by: str | None = None,
+    timeout: float = OP_TIMEOUT_S,
+) -> dict:
+    """Write to ``team``'s blackboard: its ``plan`` text (blank clears), its
+    ``strategy`` (``{mode, focus?, leader?}``, returned as kept), or a chat
+    ``message`` from ``sender``. At least one is needed."""
+    fields: dict = {"team": team}
+    for key, value in (
+        ("plan", plan),
+        ("strategy", strategy),
+        ("message", message),
+        ("sender", sender),
+        ("channel", channel),
+        ("by", by),
+    ):
+        if value is not None:
+            fields[key] = value
+    return _call(bridge, "team_note", timeout, **fields)[0]
+
+
+def directive(bridge: Bridge, *, timeout: float = OP_TIMEOUT_S, **order) -> dict:
+    """The body's tactical order. With ``mode`` (and ``target``, ``ally``, ``pos``,
+    ``weapon``, ``reason``, ``ttl_s``, ``issued_by``) it gives one; with none it
+    reads. Either way: ``{mode, active, ...fields, remaining_s}``; past its expiry
+    the order reads ``auto``. ``mode`` auto clears it."""
+    fields = {key: value for key, value in order.items() if value is not None}
+    return _call(bridge, "directive", timeout, **fields)[0]["directive"]
+
+
+def team_claim(
+    bridge: Bridge,
+    target_uuid: str | None = None,
+    target_label: str | None = None,
+    arena: str | None = None,
+    *,
+    timeout: float = OP_TIMEOUT_S,
+) -> None:
+    """Say what this body is going for, for its teammates' next looks; no
+    ``target_uuid`` releases it. Temporary: the Java fight takes this over."""
+    fields = {
+        key: value
+        for key, value in (
+            ("target_uuid", target_uuid),
+            ("target_label", target_label),
+            ("arena", arena),
+        )
+        if value is not None
+    }
+    _call(bridge, "team_claim", timeout, **fields)
 
 
 def region_dump(

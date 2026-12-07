@@ -1280,3 +1280,17 @@ Each item below came from a live house-large run on `scripts/run-build-java.py`;
   body has looked into are known from its crew (every `container` op reports to it), so the base-weapon search reads
   the crews only.
 - **Why.** A place stored in the Python world memory was invisible to Java jobs, and two bots each had their own book.
+
+## Teams and directives are a Java team book (December 7, #75 slice 2)
+
+- **Decision.** The teams, their blackboards (plan, strategy, messages, claims) and each bot's directive live in the
+  mod (`TeamBook` in a new core unit `mcb-core/combat`), one book per server, in memory only. Python sets and reads it
+  over ops and `GET /teams`; the fleet keeps no team state of its own. Clearing the teams leaves directives alone (the
+  fleet resets them through the tactic op).
+- **Deleted, not ported yet.** The squad reflexes (`companion_squad.py`: the team's call, the peel, raid roles and the
+  medic's heals) go with the Python board and come back inside the Java fight (combat port plan, slice 3); until then
+  a team fights as solo bots, which the Nov 29 raid ladder measured as level with or better than the squad.
+- **Why.** The combat deciders move to Java next and read teams on every look; a Python-only board would have to be
+  pushed into the mod each tick. One book also means every bot reads the same teams.
+- **Plan.** The combat port is cut into slices, each on its own branch merged green to main
+  (`docs/migration/COMBAT_PORT_PLAN_2026-12-07.md`).

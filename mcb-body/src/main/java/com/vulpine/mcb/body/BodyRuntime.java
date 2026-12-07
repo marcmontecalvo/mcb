@@ -120,7 +120,8 @@ public final class BodyRuntime implements AutoCloseable {
 
     /** Ops a body in a job still takes from the bridge: they read, keep it alive, or stop it (cancel always works). */
     static final Set<String> JOB_SAFE_OPS = Set.of("heartbeat", "cancel_route", "release", "despawn", "trace",
-            "dump_knowledge", "region_dump", "gather_plan", "places", "place_set", "place_remove");
+            "dump_knowledge", "region_dump", "gather_plan", "places", "place_set", "place_remove",
+            "team_set", "team_clear", "team_note", "directive", "team_claim");
     /** Job-issued ops by their sequence: negative, so they never meet a client's (which are positive). */
     private final Map<Long, com.vulpine.mcb.core.body.ActionHandle> jobOps = new HashMap<>();
     private long jobSequence;
@@ -547,6 +548,7 @@ public final class BodyRuntime implements AutoCloseable {
             case "region_dump" -> regionDump(request, sequence);
             case "gather_plan" -> gatherPlan(request, sequence);
             case "places", "place_set", "place_remove" -> placeOp(op, request, sequence);
+            case "team_set", "team_clear", "team_note", "directive", "team_claim" -> teamOp(op, request, sequence);
             case "craft" -> bodyAction("craft", sequence, player -> BodyActions.craft(server, player, request));
             case "furnace" -> bodyAction("furnace", sequence, player -> BodyActions.furnace(server, player, request));
             case "equip" -> bodyAction("equip", sequence, player -> BodyActions.equip(player, request));
@@ -639,6 +641,12 @@ public final class BodyRuntime implements AutoCloseable {
         var player = body.player();
         if (player == null) throw new IllegalStateException("body_not_ready");
         PlaceOps.run(op, request, sequence, hub.places(), bodyId, LiveWorlds.name(player.level()), feet(player),
+                (type, data) -> emit(type, "fabric_start", data));
+    }
+
+    /** The hub's team book over the bridge ({@link TeamOps}); the bot is this body's player name, the tick the server's. */
+    private void teamOp(String op, JsonObject request, long sequence) {
+        TeamOps.run(op, request, sequence, hub.teams(), name(), server.getTickCount(),
                 (type, data) -> emit(type, "fabric_start", data));
     }
 

@@ -395,6 +395,15 @@ place (the body's feet cell without `pos`; kind `place`, provenance `named`; a n
 `_done {place}`. `place_remove {name}` -> `_done {removed:bool}`. A bad name or `pos` -> `_failed` with
 `reason` and `detail`. A goto job's `{place:name}` target is looked up in the same book (`unknown_place`).
 
+### Teams and orders: `team_set`, `team_clear`, `team_note`, `directive`, `team_claim`, `GET /teams`
+The hub-wide team book (`TeamBook` and `Directive` in `mcb-core/combat`, served by `TeamOps`); the team member key is the player name. Each op replies `<op>_done` (with `request_sequence`) or `<op>_failed` with `reason` and `detail`.
+- `team_set {teams:{name:[members]}, arena?, mode?, match_id?, solo?:[team], roles?:{member:role}}` replaces every team (and its plans, strategies, notes and claims) -> `_done {snapshot}`. A member on two teams, or a `solo` name that is no team -> `bad_request`.
+- `team_clear {match_id?}` -> `_done {cleared, snapshot}`; with a `match_id` that is not the current match nothing is cleared. Orders given to bodies are left alone (the fleet resets them with `directive {mode:"auto"}`).
+- `team_note {team, plan? | strategy?:{mode, focus?, leader?} | message?, by?, sender?, channel?}` -> `_done {strategy?}` (the kept strategy). Unknown team -> `not_found`; nothing to set, a bad strategy mode or a leader off the team -> `bad_request`.
+- `directive {mode?, target?, ally?, pos?, weapon?, reason?, ttl_s?, issued_by?}` is this body's tactical order (`focus protect regroup split kite hold flank auto`). With `mode` it gives the order (`auto` clears it), without it just reads. `_done {directive:{mode, active, ...fields, remaining_s}}`; `ttl_s` 0 never expires, past its expiry it reads `auto`. A body with no player yet -> `body_not_ready`.
+- `team_claim {target_uuid?, target_label?, arena?}` says what this body is going for; none releases it. Temporary: the Java attack job takes it over.
+- `GET /teams` -> `{arena, mode, match_id, teams:{name: snapshot}}`; `?team=<name>` one snapshot (404 `unknown_team`); `?bot=<player>` that player's team snapshot plus `claims` of its teammates. A snapshot: `team, arena, mode, match_id, members, plan, plan_by, solo, roles, strategy, bot_states, recent_messages`.
+
 ## Job ops (mcb-core jobs on live bodies)
 
 The server owns one mcb-core `JobHub` (`ServerJobs`, beside `BodyHub`). A job drives one or more bodies

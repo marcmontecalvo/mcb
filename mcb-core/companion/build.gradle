@@ -1,5 +1,6 @@
 // Companion jobs: walking to a place or a player, and following a player.
 dependencies {
     api project(':base')
+    api project(':combat')
     testImplementation project(':sim')
 }

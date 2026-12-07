@@ -486,9 +486,9 @@ def trio(bob, carl, chosen=None, *, held=None, stuck=frozenset(), **steer):
 
 
 def focus_on(target):
-    from mclab.companion_team import TacticDirective
+    from mclab.companion_attack import Directive
 
-    return TacticDirective(mode="focus", target=target)
+    return Directive(mode="focus", target=target)
 
 
 def test_a_called_target_is_taken_from_further_off_than_the_nearer_enemy():
@@ -532,44 +532,8 @@ def test_a_call_for_nobody_alive_changes_nothing():
     assert trio(4, 22, directive=focus_on("Nobody")) == "u-Bob"
 
 
-def test_squad_weights_steer_the_pick_as_a_call_does():
-    assert trio(8, 14, weights={"u-Carl": 2.0}) == "u-Carl"
-    assert trio(8, 14, "u-Bob", held=0, weights={"u-Carl": 2.0}) == "u-Carl"
-    assert trio(8, 20, weights={"u-Carl": 2.0}) == "u-Bob"  # 20 / 2 is not nearer
-    assert trio(3.5, 14, weights={"u-Carl": 2.0}) == "u-Bob"  # in the bot's face
-    assert trio(8, 14, weights={}) == trio(8, 14, weights=None) == "u-Bob"
-
-
-def test_a_squad_weight_under_one_pushes_a_foe_back():
-    # a foe far from the squad's leader (companion_squad.FAR_WEIGHT) or already
-    # claimed under spread counts as farther: 8 / 0.5 is farther than 14
-    assert trio(8, 14, weights={"u-Bob": 0.5}) == "u-Carl"
-    assert trio(8, 20, weights={"u-Bob": 0.5}) == "u-Bob"
-    assert trio(3.5, 14, weights={"u-Bob": 0.25}) == "u-Bob"  # in the bot's face
-
-
-def test_an_order_still_calls_a_foe_the_squad_weighs_down():
-    assert trio(10, 11, directive=focus_on("carl"), weights={"u-Carl": 0.5}) == "u-Carl"
-
-
-def test_squad_weights_stack_on_a_casters_threat():
-    witch = wave_mob("w1", (20.5, 64, 0.5), "minecraft:witch")
-    v1 = wave_mob("v1", (5.5, 64, 0.5), "minecraft:vindicator")
-    v2 = wave_mob("v2", (9.5, 64, 0.5), "minecraft:vindicator")
-    status = match(witch, v1, v2)
-    assert attack.hunt(status, state(), None).uuid == "v1"
-    # the peel: the vindicator on a hurt teammate, before the nearer one
-    assert attack.hunt(status, state(), "v1", weights={"v2": 3.0}).uuid == "v2"
-
-
-def test_an_order_names_the_stronger_weight_than_the_squads_call():
-    # the squad calls Bob, the order says Carl: an order outweighs the squad's rule
-    assert attack.FOCUS_WEIGHT > 2.0
-    assert trio(10, 11, directive=focus_on("carl"), weights={"u-Bob": 2.0}) == "u-Carl"
-
-
 def test_protect_directive_targets_foe_nearest_to_ally():
-    from mclab.companion_team import TacticDirective
+    from mclab.companion_attack import Directive
 
     me = fighter("MCBot", "red", (0.5, 64, 0.5))
     ann = fighter("Ann", "red", (20.5, 64, 0.5))
@@ -577,13 +541,13 @@ def test_protect_directive_targets_foe_nearest_to_ally():
     on_ann = fighter("Carl", "blue", (21.5, 64, 0.5))
     status = contest(me, ann, near_me, on_ann)
 
-    protect = TacticDirective(mode="protect", ally="Ann")
+    protect = Directive(mode="protect", ally="Ann")
     found = attack.hunt(status, state(), "u-Bob", "MCBot", directive=protect)
     assert found.uuid == "u-Carl"
 
 
 def test_no_order_turns_the_bots_back_on_an_enemy_in_its_face():
-    from mclab.companion_team import TacticDirective
+    from mclab.companion_attack import Directive
 
     me = fighter("MCBot", "red", (0.5, 64, 0.5))
     ann = fighter("Ann", "red", (20.5, 64, 0.5))
@@ -592,10 +556,10 @@ def test_no_order_turns_the_bots_back_on_an_enemy_in_its_face():
     status = contest(me, ann, pressing, on_ann)
 
     for order in (
-        TacticDirective(mode="protect", ally="Ann"),
-        TacticDirective(mode="hold", position=(24, 64, 0)),
-        TacticDirective(mode="flank", target="Carl"),
-        TacticDirective(mode="split"),
+        Directive(mode="protect", ally="Ann"),
+        Directive(mode="hold", position=(24, 64, 0)),
+        Directive(mode="flank", target="Carl"),
+        Directive(mode="split"),
     ):
         found = attack.hunt(
             status, state(), None, "MCBot", directive=order, team_claims={"X": "u-Bob"}
@@ -604,14 +568,14 @@ def test_no_order_turns_the_bots_back_on_an_enemy_in_its_face():
 
 
 def test_split_directive_spreads_bots_across_unclaimed_foes():
-    from mclab.companion_team import TacticDirective
+    from mclab.companion_attack import Directive
 
     me = fighter("MCBot", "red", (0.5, 64, 0.5))
     bob = fighter("Bob", "blue", (8.5, 64, 0.5))
     carl = fighter("Carl", "blue", (11.5, 64, 0.5))
     status = contest(me, bob, carl)
 
-    split = TacticDirective(mode="split")
+    split = Directive(mode="split")
     # Without claims, nearest (Bob) wins; when MCBot2 claims Bob, MCBot switches to Carl
     assert attack.hunt(status, state(), None, "MCBot", directive=split).uuid == "u-Bob"
     found = attack.hunt(
@@ -626,14 +590,14 @@ def test_split_directive_spreads_bots_across_unclaimed_foes():
 
 
 def test_hold_directive_prefers_foes_near_anchor():
-    from mclab.companion_team import TacticDirective
+    from mclab.companion_attack import Directive
 
     me = fighter("MCBot", "red", (0.5, 64, 0.5))
     near_me = fighter("Bob", "blue", (8.5, 64, 0.5))
     at_anchor = fighter("Carl", "blue", (25.5, 64, 0.5))
     status = contest(me, near_me, at_anchor)
 
-    hold = TacticDirective(mode="hold", position=(24, 64, 0))
+    hold = Directive(mode="hold", position=(24, 64, 0))
     found = attack.hunt(status, state(), None, "MCBot", directive=hold)
     assert found.uuid == "u-Carl"
 

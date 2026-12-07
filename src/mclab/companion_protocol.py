@@ -34,7 +34,7 @@ EVENT_TYPES = (
     "chat_in",  # data: {"actor": {...}, "text": ...}  a player's or bot's line seen
     "chat_out",  # data: {"text": ..., "to": name | None}  what the bot said
     "chat_mode",  # data: {"mode": "talker" | "external" | "off"}
-    "tactic",  # data: TacticDirective.to_dict()  live tactical directive changed
+    "tactic",  # data: the body's directive snapshot  live tactical directive changed
     "team_update",  # data: team roster / plan update
     "team_chat",  # data: {"team": ..., "sender": ..., "text": ...}  team-scoped chat
     "player_join",  # data: {"player": name}

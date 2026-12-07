@@ -24,11 +24,13 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
+from mclab import jobs_client
 from mclab.companion_host import DEFAULT_BOT, EVENT_LIMIT, MAX_WAIT_S, Host, HostError
 from mclab.companion_intents import Actor, authorized
 from mclab.companion_names import bot_id_for
 from mclab.companion_protocol import CHAT_MODES, EVENT_TYPES
-from mclab.companion_team import TeamBoard
+from mclab.jobs_client import JobError
+from mclab.team_view import TeamsView
 
 log = logging.getLogger(__name__)
 
@@ -110,8 +112,7 @@ class Fleet:
         self._event_cond = threading.Condition()
         self._events: deque[dict] = deque(maxlen=event_limit)
         self._seq = 0
-        # Team registry & isolated per-team blackboards + optional AI coordinator.
-        self.team_board = TeamBoard(clock=clock)
+        # The teams live in the body hub (its TeamBook); the fleet asks for them there.
         self._coordinator = None
         self._handoff_lock = threading.Lock()
         # Cross-host delivery (one bot's speech into its siblings) runs on one relay
@@ -188,7 +189,6 @@ class Fleet:
         self._detach_locked(member.id)
         if hasattr(member.host, "attach_team"):
             member.host.attach_team(
-                self.team_board,
                 team_say=lambda text, bid=member.id: self.team_say(bid, text),
                 team_status=lambda bid=member.id: self.team_status(bid),
             )
@@ -384,8 +384,6 @@ class Fleet:
             self._detach_locked(bot_id)
             member = self._members.pop(bot_id)
             self._sync_members_locked()
-        # Its target claim and combat state leave the team's blackboard at once.
-        self.team_board.clear_bot_state(member.name)
         member.close()
         return self._described(member)
 
@@ -599,8 +597,16 @@ class Fleet:
     ) -> dict:
         """``solo``: the teams that play as individuals (no squad rules, no
         coordinator): the control arm of an A/B. ``roles``: member -> squad role."""
-        snap = self.team_board.set_teams(
-            teams, arena=arena, mode=mode, match_id=match_id, solo=solo, roles=roles
+        snap = self._hub(
+            lambda bridge: jobs_client.team_set(
+                bridge,
+                teams,
+                arena=arena,
+                mode=mode,
+                match_id=match_id,
+                solo=solo,
+                roles=roles,
+            )
         )
         # A new match starts clean: no directive (ttl_s=0 never expires) carries over,
         # and the coordinator below sets fresh ones on top of the reset.
@@ -616,10 +622,10 @@ class Fleet:
         return snap
 
     def clear_teams(self, *, match_id: str | None = None) -> dict:
-        cleared = self.team_board.clear_teams(match_id=match_id)
-        if cleared:
+        done = self._hub(lambda bridge: jobs_client.team_clear(bridge, match_id))
+        snap = done["snapshot"]
+        if done["cleared"]:
             self._reset_directives()
-            snap = self.team_board.snapshot_all()
             self._emit_fleet("team_update", snap)
             if self._coordinator is not None and hasattr(
                 self._coordinator, "on_teams_cleared"
@@ -628,24 +634,83 @@ class Fleet:
                     self._coordinator.on_teams_cleared()
                 except Exception:  # noqa: BLE001
                     log.exception("coordinator on_teams_cleared failed")
-            return snap
-        return self.team_board.snapshot_all()
+        return snap
+
+    def _hub(self, fn):
+        """Run ``fn(bridge)`` against the body hub, which holds the teams whichever
+        bot asks: the first bot that can answer does. Raises ``HostError`` when none
+        can (no bot, or none with a session)."""
+        problem = "No bot is running; add one first"
+        for member in self._snapshot():
+            on_bridge = getattr(member.host, "on_bridge", None)
+            if on_bridge is None:
+                continue
+            try:
+                return on_bridge(fn)
+            except HostError as error:
+                problem = str(error)
+        raise HostError(problem)
 
     def _reset_directives(self) -> None:
         """Every bot back to the default (auto) directive."""
         for member in self._snapshot():
-            if hasattr(member.host, "set_directive"):
-                try:
-                    member.host.set_directive(None)
-                except Exception:  # noqa: BLE001
-                    log.exception("resetting directive for %s failed", member.id)
+            give = getattr(member.host, "give_tactic", None)
+            if give is None:
+                continue
+            try:
+                give({"mode": "auto"}, "fleet")
+            except Exception:  # noqa: BLE001
+                log.exception("resetting directive for %s failed", member.id)
 
     def teams(self) -> dict:
-        return self.team_board.snapshot_all()
+        return self._hub(lambda bridge: jobs_client.teams(bridge))
+
+    def team_view(self) -> TeamsView:
+        """Who is on which team right now; empty while the body cannot say."""
+        try:
+            return TeamsView(self.teams())
+        except (HostError, JobError):
+            log.warning("the teams could not be read; treating as none", exc_info=True)
+            return TeamsView()
+
+    def team_snapshot(self, team: str) -> dict | None:
+        """One team's snapshot, or None when there is no such team."""
+        try:
+            return self._hub(lambda bridge: jobs_client.teams(bridge, team=team))
+        except JobError as error:
+            if error.reason == "unknown_team":
+                return None
+            raise
 
     def team_status(self, bot: str | None = None) -> dict:
         member = self.member(bot)
-        return self.team_board.snapshot_for(member.name)
+        reply = self._hub(lambda bridge: jobs_client.teams(bridge, bot=member.name))
+        return {key: value for key, value in reply.items() if key != "claims"}
+
+    def team_plan(self, team: str, text: str, *, by: str | None = None) -> None:
+        self._hub(lambda bridge: jobs_client.team_note(bridge, team, plan=text, by=by))
+
+    def team_strategy(
+        self, team: str, strategy: dict, *, by: str | None = None
+    ) -> dict:
+        return self._hub(
+            lambda bridge: jobs_client.team_note(bridge, team, strategy=strategy, by=by)
+        )
+
+    def team_record(
+        self, team: str, sender: str, text: str, *, channel: str = "team"
+    ) -> None:
+        """Write a line to the team's blackboard; a refusal is logged, not raised."""
+        try:
+            self._hub(
+                lambda bridge: jobs_client.team_note(
+                    bridge, team, message=text, sender=sender, channel=channel
+                )
+            )
+        except (HostError, JobError):
+            log.warning(
+                "recording a %s line for %s failed", channel, team, exc_info=True
+            )
 
     def push_match_snapshot(self, arena: str, match: dict) -> dict:
         """Feed live match status from arena_hunt into the active coordinator."""
@@ -669,14 +734,15 @@ class Fleet:
         ``channel='team'`` chat_in to same-team bots, never leaks to enemy teams.
         In co-op or spectated all-bot matches (no opposing humans), speaks publicly."""
         speaker = self.member(bot_id)
-        team = self.team_board.team_of(speaker.name)
+        view = self.team_view()
+        team = view.team_of(speaker.name)
         if team is None:
             reply = speaker.host.call("say", {"text": text, "to": None}, Actor("api"))
             if not reply.get("ok"):
                 raise HostError(reply.get("error") or "say failed")
             return {"said": text, "team": None, "delivered_to": ["public"]}
 
-        self.team_board.record_message(team, speaker.name, text, channel="team")
+        self.team_record(team, speaker.name, text, channel="team")
         self._emit_fleet(
             "team_chat",
             {"team": team, "sender": speaker.name, "text": text},
@@ -699,7 +765,7 @@ class Fleet:
         for other in self._member_list:
             if other.id == speaker.id:
                 continue
-            if not self.team_board.same_team(speaker.name, other.name):
+            if not view.same_team(speaker.name, other.name):
                 continue
             try:
                 other.host.note(
@@ -726,17 +792,15 @@ class Fleet:
 
         human_teammates = [
             m
-            for m in self.team_board.teammates_of(speaker.name)
+            for m in view.teammates_of(speaker.name)
             if m.lower() not in bot_names_lower
         ]
         opposing_humans = [
-            m
-            for m in self.team_board.enemies_of(speaker.name)
-            if m.lower() not in bot_names_lower
+            m for m in view.enemies_of(speaker.name) if m.lower() not in bot_names_lower
         ]
         # Co-op only with a single team: two or more teams are opponents whatever the
         # mode says, so speaking publicly would hand the plan to the enemy.
-        is_coop = len(self.team_board.team_names()) <= 1
+        is_coop = len(view.team_names()) <= 1
         if is_coop:
             speaker.host.say_raw(text, None)
             delivered.append("public")
@@ -793,7 +857,8 @@ class Fleet:
         text = str(text)
         channel = channel or ("ask" if actor.source == "command" else "public")
         members = self._snapshot()
-        speaker_team = self.team_board.team_of(actor.name)
+        view = self.team_view()
+        speaker_team = view.team_of(actor.name)
         mentioned = [m.id for m in members if mentions(text, m.name)]
         named = list(mentioned)
         group_call = not named and len(members) > 1 and is_group_address(text)
@@ -802,14 +867,14 @@ class Fleet:
             named = [
                 m.id
                 for m in members
-                if speaker_team is None or self.team_board.same_team(actor.name, m.name)
+                if speaker_team is None or view.same_team(actor.name, m.name)
             ]
         named_set = set(named)
         # A teamed group call with no bot on the speaker's side engages nobody, not
         # the fleet's first bot (which may be an enemy).
         first = members[0].id if members and not group_call else None
         if speaker_team is not None:
-            self.team_board.record_message(
+            self.team_record(
                 speaker_team, actor.name or actor.source, text, channel=channel
             )
         self._emit_fleet(
@@ -859,7 +924,7 @@ class Fleet:
             if (
                 coordinator_handled
                 and speaker_team is not None
-                and self.team_board.same_team(actor.name, member.name)
+                and view.same_team(actor.name, member.name)
             ):
                 if talker is not None and hasattr(talker, "observe_room"):
                     try:

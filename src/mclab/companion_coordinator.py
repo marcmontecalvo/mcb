@@ -26,14 +26,16 @@ from pathlib import Path
 
 from mclab import companion_combat as combat
 from mclab import companion_intents
+from mclab.companion_host import HostError
 from mclab.companion_intents import SAY_MAX, Actor
+from mclab.jobs_client import JobError
 from mclab.llm_chat import ChatBackend, ChatError
 from mclab.paths import ROOT
 
 log = logging.getLogger(__name__)
 
 PROMPT_PATH = ROOT / "prompts/team-coordinator-v3.md"
-# The squad's rules (companion_squad) cover the seconds of a fight; the captain looks
+# The fight's own rules cover its seconds; the captain looks
 # again this often for what they cannot see, and at once on a word or a death.
 DEFAULT_INTERVAL_S = 15.0
 DEFAULT_MIN_TURN_GAP_S = 1.5
@@ -228,9 +230,17 @@ class TeamCoordinator:
 
     # -- fleet & match hooks --------------------------------------------------
 
+    def _team_snapshot(self, team: str) -> dict:
+        """The body's snapshot of ``team``; empty if none or it cannot say."""
+        try:
+            return self.fleet.team_snapshot(team) or {}
+        except (HostError, JobError):
+            log.warning("could not read team %s", team, exc_info=True)
+            return {}
+
     def _controlled_bots_for(self, team: str) -> dict[str, dict]:
         """lowercased bot name -> bot row for bots on ``team`` in ``talker`` mode."""
-        members = {m.lower() for m in self.fleet.team_board.members_of(team)}
+        members = {m.lower() for m in (self._team_snapshot(team).get("members") or ())}
         out: dict[str, dict] = {}
         for row in self.fleet.bots():
             name = str(row.get("name") or "")
@@ -248,8 +258,7 @@ class TeamCoordinator:
             self._latest_arena = arena
             self._latest_match = None
             for team_name, row in teams.items():
-                squad = row.get("squad") if isinstance(row, dict) else None
-                if isinstance(squad, dict) and squad.get("on") is False:
+                if isinstance(row, dict) and row.get("solo"):
                     continue  # a solo team: every bot for itself, nobody calls
                 # For arena matches, wait for the first live match snapshot so the
                 # opening plan sees real arena positions and enemies instead of stale
@@ -342,8 +351,8 @@ class TeamCoordinator:
                             break
                 brain.last_alive = current_alive
 
-                # A hurt teammate is no trigger: the squad's peel answers it on the
-                # bots' next look (companion_squad), a turn here a second later.
+                # A hurt teammate is no trigger: the fight answers it on the
+                # bots' next look, a turn here a second later.
 
                 # 3. Periodic reassessment
                 if (
@@ -433,9 +442,8 @@ class TeamCoordinator:
     def _build_brief(
         self, team: str, trigger: str, controlled: dict[str, dict]
     ) -> dict:
-        board = self.fleet.team_board
-        snap = board.snapshot_team(team) or {}
-        meta = board.metadata()
+        snap = self._team_snapshot(team)
+        meta = snap  # carries the match's arena and mode
         match = (
             copy.deepcopy(self._latest_match)
             if isinstance(self._latest_match, dict)
@@ -518,17 +526,6 @@ class TeamCoordinator:
             "enemies": enemies,
             "recent_team_chat": recent_chat,
         }
-        call = (snap.get("squad") or {}).get("focus")
-        called = next(
-            (
-                p.get("name")
-                for p in match_parts.values()
-                if call and str(p.get("uuid")) == call and p.get("alive")
-            ),
-            None,
-        )
-        if called:  # the enemy the squad's rules have the team on
-            brief["squad_call"] = called
         if match.get("waves"):
             brief["wave"] = {
                 "current": int(match.get("wave_index") or 0) + 1,
@@ -703,9 +700,9 @@ class TeamCoordinator:
         strategy = decision.get("plan") or decision.get("strategy")
         if isinstance(strategy, str) and strategy.strip():
             clean_strategy = " ".join(strategy.split())[:160]
-            self.fleet.team_board.set_plan(team, clean_strategy, by="coordinator")
+            self.fleet.team_plan(team, clean_strategy, by="coordinator")
             entry["strategy"] = clean_strategy
-        # prompt v3: the raid squad's strategy (companion_squad), an object
+        # prompt v3: the raid squad's strategy, an object
         if isinstance(decision.get("strategy"), dict):
             self._apply_strategy(team, decision["strategy"], entry)
 
@@ -825,8 +822,7 @@ class TeamCoordinator:
         if focus and not _MOB_ID_RE.fullmatch(focus):
             entry["skipped_strategy"] = f"focus {focus!r} is no mob type"
             return
-        board = self.fleet.team_board
-        current = (board.snapshot_team(team) or {}).get("strategy") or {}
+        current = self._team_snapshot(team).get("strategy") or {}
         same = (
             current.get("mode") == mode
             and current.get("focus") == focus
@@ -835,9 +831,15 @@ class TeamCoordinator:
         if same:
             return
         try:
-            kept = board.set_strategy(team, mode, focus=focus, leader=leader,
-                                      by="coordinator")  # fmt: skip
-        except (ValueError, LookupError) as error:
+            kept = (
+                self.fleet.team_strategy(
+                    team,
+                    {"mode": mode, "focus": focus, "leader": leader},
+                    by="coordinator",
+                ).get("strategy")
+                or {}
+            )
+        except (JobError, HostError) as error:
             entry["skipped_strategy"] = str(error)
             return
         entry["team_strategy"] = {k: kept[k] for k in ("mode", "focus", "leader")}

@@ -85,6 +85,8 @@ public final class BodyHub implements AutoCloseable {
     /** The named places, saved to mcb-places.json beside it whenever one changes. */
     private final PlaceBook places = new PlaceBook();
     private final java.nio.file.Path placesFile;
+    /** Who is on which team and each body's directive: in memory only, set by the arena and the fleet. */
+    private final com.vulpine.mcb.core.combat.TeamBook teams = new com.vulpine.mcb.core.combat.TeamBook(System::currentTimeMillis);
     private final com.vulpine.mcb.core.job.JobHub jobHub;
     /** Each body's navigator (mcb-core/nav/API.md): job walks and goto ops; ticked in {@link #preTick}. */
     private final Walks walks;
@@ -144,6 +146,8 @@ public final class BodyHub implements AutoCloseable {
     ServerJobs jobs() { return jobs; }
 
     ServerCrews crews() { return crews; }
+
+    com.vulpine.mcb.core.combat.TeamBook teams() { return teams; }
 
     /** The stock of the crew a starting job belongs to (jobs start only after the constructor). */
     private com.vulpine.mcb.core.crew.CrewStock crewStock(com.vulpine.mcb.core.job.JobRequest job,
@@ -228,6 +232,12 @@ public final class BodyHub implements AutoCloseable {
                     return;
                 }
                 if (path.equals("/crews")) { respondJson(exchange, 200, crews.json()); return; }
+                if (path.equals("/teams")) {
+                    var reply = teamsReply(query);
+                    if (reply == null) respond(exchange, 404, Map.of("error", "unknown_team", "launch_id", launchId));
+                    else respond(exchange, 200, reply);
+                    return;
+                }
                 if (path.equals("/jobs")) {
                     String id = query.get("id");
                     String json = id == null ? jobs.indexJson() : jobs.snapshotJson(id);
@@ -280,6 +290,25 @@ public final class BodyHub implements AutoCloseable {
         } catch (RuntimeException error) {
             respond(exchange, 400, Map.of("error", "invalid_request"));
         } finally { exchange.close(); }
+    }
+
+    /** {@code /teams}: every team, or with {@code team=} that one (null when unknown), or with {@code bot=} the team that bot is on. */
+    private Map<String, Object> teamsReply(Map<String, String> query) {
+        long tick = server.getTickCount();
+        Map<String, Object> out;
+        if (query.containsKey("team")) {
+            out = teams.snapshot(query.get("team"), tick);
+            if (out == null) return null;
+        } else if (query.containsKey("bot")) {
+            out = teams.snapshotFor(query.get("bot"), tick);
+            out.put("claims", teams.claimsFor(query.get("bot"), tick));
+        } else {
+            out = teams.snapshotAll(tick);
+        }
+        var reply = new java.util.LinkedHashMap<String, Object>(out);
+        reply.put("schema_version", 1);
+        reply.put("launch_id", launchId);
+        return reply;
     }
 
     /** The query's parameters, decoded; a repeated key keeps its last value. */

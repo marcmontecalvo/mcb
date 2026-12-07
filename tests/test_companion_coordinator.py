@@ -3,6 +3,7 @@
 import json
 import threading
 
+import fake_teams
 import pytest
 from test_companion_host import FakeSession
 
@@ -39,7 +40,13 @@ class FakeBackend:
 
 
 @pytest.fixture
-def env(monkeypatch, tmp_path):
+def hub(monkeypatch):
+    """The body's team book, faked (the Java TeamBook has its own tests)."""
+    return fake_teams.install(monkeypatch)
+
+
+@pytest.fixture
+def env(monkeypatch, tmp_path, hub):
     monkeypatch.setattr(companion_intents, "_allowlisted", lambda uuid, name="": True)
     sessions = {}
 
@@ -461,7 +468,7 @@ def test_match_snapshot_triggers_on_a_wave_and_never_on_low_health(env):
         assert triggers == ["match_start"]
 
         # Ann drops below 10 HP: the squad's peel answers that on the bots' next
-        # look (companion_squad), so it costs no coordinator turn
+        # look (the Java squad), so it costs no coordinator turn
         fleet.push_match_snapshot(
             "vault",
             {
@@ -824,7 +831,7 @@ def _pvp_snapshot():
     }
 
 
-def test_the_brief_names_the_squads_call_and_a_plan_reply_sets_the_board(env):
+def test_a_plan_reply_sets_the_teams_plan_on_the_book(env):
     fleet, _, tmp_path = env
     fleet.add()  # MCBot
     fleet.add()  # MCBot2
@@ -846,11 +853,9 @@ def test_the_brief_names_the_squads_call_and_a_plan_reply_sets_the_board(env):
             mode="teams",
             match_id="m-9",
         )
-        fleet.team_board.set_squad_focus("MCBot", "u-cal")
         fleet.push_match_snapshot("crossroads", _pvp_snapshot())
         assert coord.wait_idle(5.0)
-        assert briefs[0]["squad_call"] == "Cal"
-        assert fleet.team_board.snapshot_team("red")["plan"] == "Pick off Cal"
+        assert fleet.team_snapshot("red")["plan"] == "Pick off Cal"
     finally:
         coord.stop()
 
@@ -867,12 +872,11 @@ def test_a_quiet_reply_leaves_the_plan_and_the_orders_as_they_were(env):
     coord.start()
     try:
         fleet.set_teams({"red": ["MCBot", "MCBot2"]})
-        fleet.team_board.set_plan("red", "Hold the bridge", by="Ann")
+        fleet.team_plan("red", "Hold the bridge", by="Ann")
         assert coord.wait_idle(5.0)
         assert len(backend.calls) == 1
-        assert fleet.team_board.snapshot_team("red")["plan"] == "Hold the bridge"
+        assert fleet.team_snapshot("red")["plan"] == "Hold the bridge"
         assert fleet.status("default")["tactic"]["mode"] == "auto"
-        assert "squad_call" not in json.loads(backend.calls[0][-1]["content"])
     finally:
         coord.stop()
 
@@ -887,7 +891,7 @@ def test_the_captain_is_slower_than_a_fight_and_its_prompt_says_so():
     assert cc.DEFAULT_INTERVAL_S >= 15.0  # the squad rules cover the seconds between
 
 
-# --- captain v3: a raid squad's strategy (companion_squad) --------------------------
+# --- captain v3: a raid squad's strategy --------------------------
 
 
 def _raid_snapshot(*mobs, wave=2):
@@ -902,8 +906,12 @@ def _raid_snapshot(*mobs, wave=2):
             {"name": "MCBot3", "alive": True, "position": [18.5, 2, 31.5]},
         ],
         "wave_mobs": [
-            {"uuid": f"m{i}", "type": f"minecraft:{kind}", "health": 24.0,
-             "position": [20.5 + i, 2, 12.5]}
+            {
+                "uuid": f"m{i}",
+                "type": f"minecraft:{kind}",
+                "health": 24.0,
+                "position": [20.5 + i, 2, 12.5],
+            }
             for i, kind in enumerate(mobs)
         ],  # fmt: skip
     }
@@ -958,10 +966,9 @@ def test_the_captain_sees_the_squads_roles_and_sets_its_strategy(env):
         assert roles == {"MCBot": "vanguard", "MCBot2": "striker", "MCBot3": "medic"}
         assert brief["strategy"] == {"mode": "stack", "focus": None, "leader": None}
         assert brief["mobs"] == {"ravager": 1, "evoker": 1, "pillager": 1}
-        board = fleet.team_board
-        got = board.strategy_for("MCBot2")
-        assert (got["mode"], got["focus"], got["leader"], got["by"]) == (
-            "kite", "minecraft:evoker", "MCBot", "coordinator",
+        got = fleet.team_snapshot("red")["strategy"]
+        assert (got["mode"], got["focus"], got["leader"]) == (
+            "kite", "minecraft:evoker", "MCBot",
         )  # fmt: skip
         (turn,) = _turns(env[2])
         assert turn["team_strategy"] == {"mode": "kite", "focus": "minecraft:evoker",
@@ -979,24 +986,24 @@ def test_a_strategy_the_board_refuses_is_logged_and_changes_nothing(env):
         assert coord.wait_idle(5.0)
         fleet.push_match_snapshot("vault", _raid_snapshot("vindicator", wave=3))
         assert coord.wait_idle(5.0)
-        assert fleet.team_board.strategy_for("MCBot") is None
+        assert fleet.team_snapshot("red")["strategy"]["mode"] == "stack"
         errors = [t.get("skipped_strategy") for t in _turns(env[2])]
         assert len(errors) == 2 and all(errors)
     finally:
         coord.stop()
 
 
-def test_the_same_strategy_again_is_no_change(env):
+def test_the_same_strategy_again_is_no_change(env, hub):
     kite = {"orders": {}, "chat": [], "strategy": {"mode": "kite"}}
     fleet, backend, coord = _raid_captain(env, kite, kite)
     try:
         fleet.push_match_snapshot("vault", _raid_snapshot("ravager"))
         assert coord.wait_idle(5.0)
-        first = fleet.team_board.strategy_for("MCBot")["at"]
+        assert hub.strategy_writes == 1
         fleet.push_match_snapshot("vault", _raid_snapshot("ravager", wave=3))
         assert coord.wait_idle(5.0)
         assert len(backend.calls) == 2
-        assert fleet.team_board.strategy_for("MCBot")["at"] == first
+        assert hub.strategy_writes == 1
         assert [t.get("team_strategy") for t in _turns(env[2])][1] is None
     finally:
         coord.stop()
@@ -1010,7 +1017,7 @@ def test_a_v1_strategy_string_is_still_the_teams_plan(env):
         fleet.push_match_snapshot("vault", _raid_snapshot("pillager"))
         assert coord.wait_idle(5.0)
         assert fleet.team_status("default")["plan"] == "hold the gate"
-        assert fleet.team_board.strategy_for("MCBot") is None
+        assert fleet.team_snapshot("red")["strategy"]["mode"] == "stack"
     finally:
         coord.stop()
 

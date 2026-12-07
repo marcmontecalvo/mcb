@@ -10,7 +10,20 @@ import math
 import re
 from dataclasses import asdict, dataclass
 
-from mclab.companion_team import MAX_TTL_S, TACTIC_MODES
+# The team book's vocabulary (mcb-core/combat Directive, TeamBook): the body refuses
+# the rest.
+TACTIC_MODES = (
+    "auto",
+    "focus",
+    "protect",
+    "regroup",
+    "split",
+    "kite",
+    "hold",
+    "flank",
+)
+STRATEGY_MODES = ("stack", "spread", "kite")
+MAX_TTL_S = 300.0
 
 PLAYER = re.compile(r"[A-Za-z0-9_]{1,16}")
 TARGET_SPEC = re.compile(r"[A-Za-z0-9_:-]{1,64}")

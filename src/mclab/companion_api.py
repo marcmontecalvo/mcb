@@ -42,6 +42,7 @@ from pathlib import Path
 
 from mclab.companion_intents import Actor
 from mclab.companion_protocol import HostError
+from mclab.jobs_client import JobError
 
 log = logging.getLogger(__name__)
 MAX_BODY = 64 * 1024
@@ -151,6 +152,8 @@ class _Handler(BaseHTTPRequestHandler):
             handler()
         except HostError as error:  # a bot that is not here, on a read
             self._fail(404, str(error))
+        except JobError as error:  # the body refused a team op
+            self._fail(502, str(error))
         except Exception as error:  # the host must never take the API down
             # the caller gets the type only; the host log keeps the traceback
             log.exception("control API %s %s failed", self.command, self.path)
@@ -362,7 +365,7 @@ class _Handler(BaseHTTPRequestHandler):
                 teams, arena=arena, mode=mode, match_id=match_id, solo=solo, **extra
             )
             self._send(200, {"ok": True, "teams": snap})
-        except (HostError, ValueError, LookupError) as error:
+        except (HostError, JobError, ValueError, LookupError) as error:
             self._send(200, {"ok": False, "error": str(error).strip("'\"")})
 
     def _match_snapshot(self):
