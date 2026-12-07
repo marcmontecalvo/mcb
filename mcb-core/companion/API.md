@@ -62,3 +62,18 @@ that waits near its player is not on its way.
 
 ## Queue, replace, stop
 Not this unit: base `JobHub.replace`/`stop` and `JobQueue` serve every kind. Ops: `docs/BODY_ACTION_OPS.md`, "Job ops".
+
+## attack job and guard layer
+`AttackJob.factory(players, teams, arenas, roster, facts, policyFor)`: kind `attack`, payload
+`{target?: {mob: type} | {player: name} | {arena: name|true} | {}, weapon?: item}`. `policyFor` is a
+`Function<String, DefensePolicy>` asked per body id, so each body fights to its own floor health and threat radius.
+
+`GuardLayer` (one per host, ticked before the jobs) defends a body that is not in a fight of its own and lends it
+back to its job after. Events (`events.emit(bodyId, type, data)`):
+- `defense {action, reason, job}`: a step is begun (`job` is the job it borrowed the body from, or null).
+- `defense_step {...defender outcome, job}`: a step ended.
+- `defense_end {end: stopped|died|..., steps, job}`: the defence is over.
+
+Ops (mod, job-safe): `defense_set {floor_health?, threat_radius?, ally_radius?, base_radius?, enabled?}` replies
+`defense_set_done {defense: {defending, resting_ticks, policy, enabled}}` or `defense_set_failed {reason: bad_request,
+detail}` (nothing changes); `defense_stop {}` ends a defence and lets the body rest. The body's `defense` is also in /state.

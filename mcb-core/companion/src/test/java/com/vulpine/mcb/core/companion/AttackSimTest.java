@@ -36,7 +36,7 @@ class AttackSimTest {
             @Override public MatchView match(String name) { return null; }
         };
         sim.hub().register(AttackJob.KIND, AttackJob.factory(sim.players(), new TeamBook(System::currentTimeMillis), none,
-            List::of, ItemFacts.vanilla(), () -> DefensePolicy.DEFAULT));
+            List::of, ItemFacts.vanilla(), id -> DefensePolicy.DEFAULT));
         sim.hub().onError((job, where, error) -> { throw new AssertionError(where, error); });
     }
 

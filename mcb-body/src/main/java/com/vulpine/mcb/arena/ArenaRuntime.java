@@ -131,6 +131,15 @@ public final class ArenaRuntime {
         return match == null ? null : ArenaMatchView.of(match);
     }
 
+    /** Whether an arena of this name is registered. */
+    public boolean known(String arena) { return registry.get(arena) != null; }
+
+    /** The name of the arena the point is inside, or null when it is in none. Server thread only. */
+    public String arenaAt(String dimension, double x, double y, double z) {
+        var record = registry.atPoint(dimension, x, y, z);
+        return record == null ? null : record.name();
+    }
+
     private ServerLevel levelOf(String dimension) {
         var id = Identifier.tryParse(dimension);
         return id == null ? null : server.getLevel(ResourceKey.create(Registries.DIMENSION, id));

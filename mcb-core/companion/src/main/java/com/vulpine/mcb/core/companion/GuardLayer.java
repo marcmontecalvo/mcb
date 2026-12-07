@@ -114,6 +114,12 @@ public final class GuardLayer {
         stateOf(bodyId).policy = Objects.requireNonNull(policy, "policy");
     }
 
+    /** Whether the guard acts for the body; on until switched off. */
+    public boolean enabled(String bodyId) {
+        State s = states.get(bodyId);
+        return s == null || s.enabled;
+    }
+
     public void enabled(String bodyId, boolean on) {
         stateOf(bodyId).enabled = on;
     }

@@ -96,6 +96,7 @@ class AttackJobTest {
     private String arenaHere;
     private boolean arenaKnown = true;
     private DefensePolicy policy = DefensePolicy.DEFAULT;
+    private final Map<String, DefensePolicy> policies = new HashMap<>();
     private long cursor;
 
     @BeforeEach
@@ -110,7 +111,7 @@ class AttackJobTest {
             }
         };
         rig.hub.register(AttackJob.KIND, AttackJob.factory(rig, team, arenas, () -> new ArrayList<>(roster), ItemFacts.vanilla(),
-            () -> policy));
+            id -> policies.getOrDefault(id, policy)));
         bot = rig.body("bot", 0.5);
         bot.vitals(Vitals.FULL).inventory(held(SWORD));
         bot.onCall(call -> {
@@ -242,6 +243,23 @@ class AttackJobTest {
         assertEquals(60, order.maxTicks());
         assertNull(order.anchor());
         assertTrue(order.radius() >= 8);
+    }
+
+    @Test
+    void eachBodyFightsToItsOwnFloor() {
+        policies.put("scout", DefensePolicy.DEFAULT.with(Map.of("floor_health", 12)));
+        ScriptedBody scout = rig.body("scout", 0.5);
+        scout.vitals(Vitals.FULL).inventory(held(SWORD));
+        seeAlex(3.5);
+        rig.hub.start(new com.vulpine.mcb.core.job.JobRequest("j-bot", AttackJob.KIND, target("player", "Alex")), rig, List.of(bot));
+        rig.hub.start(new com.vulpine.mcb.core.job.JobRequest("j-scout", AttackJob.KIND, target("player", "Alex")), rig, List.of(scout));
+        rig.ticks(30);
+
+        FightOrder botOrder = orders().getFirst();
+        FightOrder scoutOrder = (FightOrder) scout.calls().stream().filter(c -> c.op().equals("fight")).findFirst().orElseThrow()
+            .args().getFirst();
+        assertEquals(DefensePolicy.DEFAULT.floorHealth(), botOrder.floor());
+        assertEquals(12, scoutOrder.floor());
     }
 
     @Test

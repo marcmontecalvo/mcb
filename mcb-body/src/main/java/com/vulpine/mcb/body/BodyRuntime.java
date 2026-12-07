@@ -121,7 +121,7 @@ public final class BodyRuntime implements AutoCloseable {
     /** Ops a body in a job still takes from the bridge: they read, keep it alive, or stop it (cancel always works). */
     static final Set<String> JOB_SAFE_OPS = Set.of("heartbeat", "cancel_route", "release", "despawn", "trace",
             "dump_knowledge", "region_dump", "gather_plan", "places", "place_set", "place_remove",
-            "team_set", "team_clear", "team_note", "directive", "team_claim");
+            "team_set", "team_clear", "team_note", "directive", "defense_set", "defense_stop");
     /** Job-issued ops by their sequence: negative, so they never meet a client's (which are positive). */
     private final Map<Long, com.vulpine.mcb.core.body.ActionHandle> jobOps = new HashMap<>();
     private long jobSequence;
@@ -548,7 +548,8 @@ public final class BodyRuntime implements AutoCloseable {
             case "region_dump" -> regionDump(request, sequence);
             case "gather_plan" -> gatherPlan(request, sequence);
             case "places", "place_set", "place_remove" -> placeOp(op, request, sequence);
-            case "team_set", "team_clear", "team_note", "directive", "team_claim" -> teamOp(op, request, sequence);
+            case "team_set", "team_clear", "team_note", "directive" -> teamOp(op, request, sequence);
+            case "defense_set", "defense_stop" -> defenseOp(op, request, sequence);
             case "craft" -> bodyAction("craft", sequence, player -> BodyActions.craft(server, player, request));
             case "furnace" -> bodyAction("furnace", sequence, player -> BodyActions.furnace(server, player, request));
             case "equip" -> bodyAction("equip", sequence, player -> BodyActions.equip(player, request));
@@ -648,6 +649,44 @@ public final class BodyRuntime implements AutoCloseable {
     private void teamOp(String op, JsonObject request, long sequence) {
         TeamOps.run(op, request, sequence, hub.teams(), name(), server.getTickCount(),
                 (type, data) -> emit(type, "fabric_start", data));
+    }
+
+    /**
+     * defense_set {floor_health?, threat_radius?, ally_radius?, base_radius?, enabled?} changes this body's guard settings;
+     * defense_stop {} ends a defence in progress. Both reply {@code <op>_done {defense, request_sequence}} or
+     * {@code <op>_failed {reason: bad_request, detail}}; a refused set changes nothing.
+     */
+    private void defenseOp(String op, JsonObject request, long sequence) {
+        var guard = hub.guard();
+        try {
+            if (op.equals("defense_stop")) {
+                guard.stop(bodyId, server.getTickCount());
+            } else {
+                var changes = new LinkedHashMap<String, Object>();
+                for (var key : List.of("floor_health", "threat_radius", "ally_radius", "base_radius")) {
+                    var value = request.get(key);
+                    if (value == null || value.isJsonNull()) continue;
+                    if (!value.isJsonPrimitive() || !value.getAsJsonPrimitive().isNumber()) {
+                        throw new IllegalArgumentException(key + " must be a number");
+                    }
+                    changes.put(key, value.getAsDouble());
+                }
+                var enabled = request.get("enabled");
+                if (enabled != null && !enabled.isJsonNull()
+                        && !(enabled.isJsonPrimitive() && enabled.getAsJsonPrimitive().isBoolean())) {
+                    throw new IllegalArgumentException("enabled must be true or false");
+                }
+                var next = guard.policy(bodyId).with(changes); // throws on a bad value before anything changes
+                guard.policy(bodyId, next);
+                if (enabled != null && !enabled.isJsonNull()) guard.enabled(bodyId, enabled.getAsBoolean());
+            }
+            var defense = new LinkedHashMap<>(guard.snapshot(bodyId));
+            defense.put("enabled", guard.enabled(bodyId));
+            emit(op + "_done", "fabric_start", Map.of("request_sequence", sequence, "defense", defense));
+        } catch (IllegalArgumentException error) {
+            emit(op + "_failed", "fabric_start", Map.of("request_sequence", sequence, "reason", "bad_request",
+                    "detail", String.valueOf(error.getMessage())));
+        }
     }
 
     private static com.vulpine.mcb.core.world.Cell feet(ServerPlayer player) {
@@ -1017,6 +1056,10 @@ public final class BodyRuntime implements AutoCloseable {
                 policySnapshot.getOrDefault("visible_entities", List.of()), awarenessState(), routeStatus(),
                 stepMotor == null ? Map.of("state", "idle") : stepMotor.status(),
                 gapMotor == null ? Map.of("state", "idle") : gapMotor.status());
+        var withDefense = new LinkedHashMap<>(snapshot);
+        withDefense.put("defense", hub.guard().snapshot(bodyId)); // the guard's state, beside the followers'
+        // not Map.copyOf: an idle guard reports "defending": null, which /state serves as JSON null
+        snapshot = java.util.Collections.unmodifiableMap(withDefense);
     }
 
     static boolean snapshotReady(Map<?, ?> map) {

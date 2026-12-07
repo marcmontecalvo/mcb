@@ -45,6 +45,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
@@ -107,7 +108,7 @@ public final class AttackJob implements Job {
     private final Arenas arenas;
     private final Supplier<List<Person>> roster;
     private final ItemFacts facts;
-    private final Supplier<DefensePolicy> policy;
+    private final Function<String, DefensePolicy> policy;
 
     private final Target target;
     private final boolean playerTarget;
@@ -148,7 +149,7 @@ public final class AttackJob implements Job {
     private record Plan(Victim found, String weapon, FightOrder order, double distance, int floor, int base, String style) {}
 
     private AttackJob(JobRequest request, JobContext context, Players players, TeamBook team, Arenas arenas,
-            Supplier<List<Person>> roster, ItemFacts facts, Supplier<DefensePolicy> policy) {
+            Supplier<List<Person>> roster, ItemFacts facts, Function<String, DefensePolicy> policy) {
         this.id = request.id();
         this.context = context;
         this.rules = Walker.rules(id, context);
@@ -186,7 +187,7 @@ public final class AttackJob implements Job {
     }
 
     public static JobFactory factory(Players players, TeamBook team, Arenas arenas, Supplier<List<Person>> roster, ItemFacts facts,
-            Supplier<DefensePolicy> policy) {
+            Function<String, DefensePolicy> policy) {
         return (request, context) -> new AttackJob(request, context, players, team, arenas, roster, facts, policy);
     }
 
@@ -374,7 +375,7 @@ public final class AttackJob implements Job {
             hold(used, Pending.USE);
             return;
         }
-        int base = arena != null ? 0 : (int) policy.get().floorHealth();
+        int base = arena != null ? 0 : (int) policy.apply(body.id()).floorHealth();
         if (body.vitals().health() <= base) {
             over(TargetPicker.LOW_HEALTH);
             return;
@@ -441,7 +442,7 @@ public final class AttackJob implements Job {
         int maxTicks = TargetPicker.PLAYER.equals(found.type()) ? PLAYER_LOOK_TICKS : FIGHT_TICKS;
         if (directive.mode() != Directive.Mode.AUTO) maxTicks = Math.min(maxTicks, TEAM_LOOK_TICKS);
         int radius = arena != null ? FIGHT_RADIUS_MAX
-            : Math.min(FIGHT_RADIUS_MAX, Math.max((int) policy.get().threatRadius(), (int) Math.ceil(distance) + 2));
+            : Math.min(FIGHT_RADIUS_MAX, Math.max((int) policy.apply(body.id()).threatRadius(), (int) Math.ceil(distance) + 2));
         boolean allowPlayer = playerTarget || TargetPicker.PLAYER.equals(found.type());
         FightOrder order = new FightOrder(found.uuid(), plan.weapon(), plan.tactic(), radius, floor, maxTicks, anchor,
             leash == null ? FightOrder.DEFAULT_LEASH : leash, allowPlayer);

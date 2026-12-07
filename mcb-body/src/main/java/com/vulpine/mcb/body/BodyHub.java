@@ -78,6 +78,10 @@ public final class BodyHub implements AutoCloseable {
     private final ServerJobs jobs;
     /** Which bodies share what they saw in containers; attached and published as the jobs tick. */
     private final ServerCrews crews;
+    /** The guard: each ready body defends itself before its job acts (mcb-core/companion/API.md). */
+    private final com.vulpine.mcb.core.companion.GuardLayer guard;
+    /** The held bodies the guard and the jobs read; built with the hub. */
+    private final JobBodies jobBodies;
     /** mcb-crews.json in the world's folder: loaded at start, written when the world saves and when the server stops. */
     private final java.nio.file.Path crewsFile;
     /** mcb-kept.json beside it: the finished builds whose cells stay owned; same loading and saving, and saved when it changes. */
@@ -109,7 +113,7 @@ public final class BodyHub implements AutoCloseable {
         jobHub.register(GotoJob.KIND, GotoJob.factory(players, places));
         jobHub.register(FollowJob.KIND, FollowJob.factory(players));
         var worlds = new LiveWorlds(server, this::bodyIdOf);
-        var jobBodies = new JobBodies();
+        var jobBodies = this.jobBodies = new JobBodies();
         this.crews = new ServerCrews(launchId, jobBodies, dimension -> worlds.feed(dimension).world());
         this.crewsFile = server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).resolve(ServerCrews.FILE);
         crews.load(crewsFile);
@@ -121,6 +125,10 @@ public final class BodyHub implements AutoCloseable {
         ServerPlaces.watch(places, placesFile);
         this.jobs = new ServerJobs(launchId, jobHub, jobBodies, worlds, crews,
                 (type, data) -> emitShared(type, "fabric_start", data));
+        this.guard = buildGuard(jobHub, worlds, jobBodies);
+        // After the guard: the attack job reads each body's policy from it.
+        jobHub.register(com.vulpine.mcb.core.companion.AttackJob.KIND, com.vulpine.mcb.core.companion.AttackJob.factory(
+                players, teams, new LiveArenas(), this::onlinePeople, com.vulpine.mcb.core.item.ItemFacts.vanilla(), guard::policy));
         this.blank = new BodyRuntime(server, this);
         int port = Integer.parseInt(System.getProperty("mclab.bridge_port", "8765"));
         String token = System.getProperty("mclab.bridge_token", "");
@@ -146,6 +154,89 @@ public final class BodyHub implements AutoCloseable {
     ServerJobs jobs() { return jobs; }
 
     ServerCrews crews() { return crews; }
+
+    com.vulpine.mcb.core.companion.GuardLayer guard() { return guard; }
+
+    /** Every player online as the combat code sees them; server thread. */
+    private List<com.vulpine.mcb.core.combat.TargetPicker.Person> onlinePeople() {
+        var out = new ArrayList<com.vulpine.mcb.core.combat.TargetPicker.Person>();
+        for (var player : server.getPlayerList().getPlayers()) {
+            out.add(new com.vulpine.mcb.core.combat.TargetPicker.Person(player.getName().getString(), LiveWorlds.name(player.level()),
+                    player.isSpectator() ? "spectator" : player.isCreative() ? "creative" : "survival", player.isInvulnerable(),
+                    new com.vulpine.mcb.core.combat.Point(player.getX(), player.getY(), player.getZ())));
+        }
+        return out;
+    }
+
+    /** The arena runtime as the attack job asks about it; none loaded: no arena is known and nobody is in one. */
+    private final class LiveArenas implements com.vulpine.mcb.core.companion.AttackJob.Arenas {
+        @Override public boolean known(String name) {
+            var arenas = com.vulpine.mcb.arena.ArenaRuntime.active();
+            return arenas != null && arenas.known(name);
+        }
+
+        @Override public String at(String bodyId) {
+            var arenas = com.vulpine.mcb.arena.ArenaRuntime.active();
+            var player = bodyPlayer(bodyId);
+            if (arenas == null || player == null) return null;
+            return arenas.arenaAt(LiveWorlds.name(player.level()), player.getX(), player.getY(), player.getZ());
+        }
+
+        @Override public com.vulpine.mcb.core.combat.MatchView match(String name) {
+            var arenas = com.vulpine.mcb.arena.ArenaRuntime.active();
+            return arenas == null ? null : arenas.matchView(name);
+        }
+    }
+
+    /** The guard layer over the live world: who is online, where each body's base is and what weapons lie there. */
+    private com.vulpine.mcb.core.companion.GuardLayer buildGuard(JobHub jobHub, LiveWorlds worlds, JobBodies jobBodies) {
+        return new com.vulpine.mcb.core.companion.GuardLayer(jobHub,
+                body -> worlds.feed(requireDimension(jobBodies, body.id())),
+                this::onlinePeople, com.vulpine.mcb.core.item.ItemFacts.vanilla(), com.vulpine.mcb.core.combat.Burrow.Knowledge.vanilla(),
+                new com.vulpine.mcb.core.companion.GuardLayer.Bases() {
+                    @Override public com.vulpine.mcb.core.combat.Point base(String bodyId) {
+                        String dimension = jobBodies.dimension(bodyId);
+                        if (dimension == null) return null;
+                        // The Python companion's base: the place named "base", else "home"; a spawn point is not a base.
+                        for (String name : List.of("base", "home")) {
+                            var place = places.find(bodyId, dimension, name);
+                            if (place == null || "spawn".equals(place.provenance())) continue;
+                            return new com.vulpine.mcb.core.combat.Point(place.cell().x() + 0.5, place.cell().y(), place.cell().z() + 0.5);
+                        }
+                        return null;
+                    }
+
+                    @Override public List<com.vulpine.mcb.core.combat.Guard.Stocked> weapons(String bodyId, com.vulpine.mcb.core.combat.Point base) {
+                        String dimension = jobBodies.dimension(bodyId);
+                        if (dimension == null) return List.of();
+                        var out = new ArrayList<com.vulpine.mcb.core.combat.Guard.Stocked>();
+                        for (var container : crews.stock(crews.crewOf(bodyId), dimension).containers()) {
+                            for (String weapon : com.vulpine.mcb.core.combat.Guard.WEAPONS) {
+                                if (container.contents().getOrDefault(weapon, 0) <= 0) continue;
+                                out.add(new com.vulpine.mcb.core.combat.Guard.Stocked(new com.vulpine.mcb.core.combat.Point(
+                                        container.cell().x() + 0.5, container.cell().y(), container.cell().z() + 0.5), weapon));
+                            }
+                        }
+                        return out;
+                    }
+                },
+                body -> {
+                    var player = bodyPlayer(body.id());
+                    if (player == null) throw new IllegalStateException("body_has_no_player: " + body.id());
+                    return player.level().getDefaultClockTime();
+                },
+                (bodyId, type, data) -> {
+                    var engine = bodies.get(bodyId);
+                    if (engine == null) throw new IllegalStateException("unknown_body: " + bodyId);
+                    emit(engine, type, "fabric_start", data);
+                });
+    }
+
+    private static String requireDimension(ServerJobs.Bodies jobBodies, String bodyId) {
+        String dimension = jobBodies.dimension(bodyId);
+        if (dimension == null) throw new IllegalStateException("body_has_no_player: " + bodyId);
+        return dimension;
+    }
 
     com.vulpine.mcb.core.combat.TeamBook teams() { return teams; }
 
@@ -407,6 +498,14 @@ public final class BodyHub implements AutoCloseable {
         // break, a walk) gets its first step from tickBreak / the motors in this same tick, and an op that settles
         // in a tail (a break that ends) is seen by the job at the next tick's job step.
         WorldWatch.flush();
+        // The guard runs before the jobs: a body it takes this tick is then not driven by its job this tick.
+        try {
+            var ready = new ArrayList<com.vulpine.mcb.core.body.Body>();
+            for (String id : jobBodies.ready()) ready.add(jobBodies.body(id));
+            guard.tick(tick, ready);
+        } catch (RuntimeException error) {
+            org.slf4j.LoggerFactory.getLogger("mcb-body").error("The guard failed at tick {}", tick, error);
+        }
         jobs.tick(tick);
         // Navigators after the jobs (a walk a job starts this tick plans now) and before the tails (the motor order
         // a navigator gives this tick takes its first step in this same tick), as nav/API.md asks: tick, then motors.

@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 
-/** team_set, team_clear, team_note, directive, team_claim: the team book over the bridge. */
+/** team_set, team_clear, team_note, directive: the team book over the bridge. */
 public final class TeamOpsTest {
     private static int checks;
     private static void check(boolean yes, String label) { checks++; if (!yes) throw new AssertionError(label); }
@@ -75,12 +75,8 @@ public final class TeamOpsTest {
         failed(run(book, "Alex", 0, "{\"op\":\"team_note\",\"team\":\"red\"}", 11), "bad_request", "nothing to note");
         failed(run(book, "Alex", 0, "{\"op\":\"team_note\",\"plan\":\"x\"}", 12), "bad_request", "no team named");
 
-        // team_claim: a claim is visible to teammates until it ages out; a null target releases it
-        run(book, "Alex", 100, "{\"op\":\"team_claim\",\"target_uuid\":\"u-1\",\"target_label\":\"zombie\",\"arena\":\"pit\"}", 13);
-        check(book.claimsFor("Bea", 100).equals(Map.of("Alex", "u-1")), "claim visible");
-        check(book.claimsFor("Bea", 100 + TeamBook.CLAIM_TTL_TICKS + 1).isEmpty(), "claim ages out");
-        run(book, "Alex", 100, "{\"op\":\"team_claim\"}", 14);
-        check(book.claimsFor("Bea", 100).isEmpty(), "released");
+        // team_claim is gone: the attack job owns what a body is going for
+        failed(run(book, "Alex", 100, "{\"op\":\"team_claim\"}", 13), "unknown_op", "team_claim removed");
 
         // directive: set, read, expire to auto, clear with auto
         var none = run(book, "Alex", 0, "{\"op\":\"directive\"}", 15);
@@ -116,7 +112,12 @@ public final class TeamOpsTest {
         check(cleared.data().get("cleared").equals(true) && !book.active(), "cleared");
         check(map(cleared.data().get("snapshot")).get("teams").equals(Map.of()), "empty snapshot");
 
-        failed(run(book, "Alex", 0, "{\"op\":\"team_claim\",\"target_uuid\":5}", 28), "bad_request", "uuid must be text");
+        // a directive naming a weapon the job cannot wield says it was dropped; a real weapon does not
+        var fresh = new TeamBook(CLOCK::get);
+        var dropped = run(fresh, "Alex", 100, "{\"op\":\"directive\",\"mode\":\"hold\",\"weapon\":\"minecraft:dirt\"}", 14);
+        check(Boolean.TRUE.equals(dropped.data().get("weapon_dropped")), "unwieldable weapon flagged: " + dropped);
+        var kept = run(fresh, "Alex", 100, "{\"op\":\"directive\",\"mode\":\"hold\",\"weapon\":\"minecraft:iron_sword\"}", 29);
+        check(!kept.data().containsKey("weapon_dropped"), "a sword is kept: " + kept);
 
         System.out.println("TeamOpsTest ok: " + checks + " checks");
     }

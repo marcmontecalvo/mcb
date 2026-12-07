@@ -23,15 +23,13 @@ import java.util.function.BiConsumer;
  * <li>{@code team_note {team, plan? | strategy? {mode, focus?, leader?} | message?, by?, sender?, channel?}};
  * <li>{@code directive {mode?, target?, ally?, pos?, weapon?, reason?, ttl_s?, issued_by?}} gives this body an order,
  *     or with no {@code mode} just reads it;
- * <li>{@code team_claim {target_uuid?, target_label?, arena?}} says what this body is going for (none: releases).
- *     Temporary: the attack job takes it over with the fight.
  * </ul>
  * Replies {@code <op>_done}, or {@code <op>_failed} ({@code reason} code, {@code detail}). One server tick.
  */
 final class TeamOps {
     private TeamOps() {}
 
-    static final List<String> OPS = List.of("team_set", "team_clear", "team_note", "directive", "team_claim");
+    static final List<String> OPS = List.of("team_set", "team_clear", "team_note", "directive");
 
     private static final Gson GSON = new Gson();
     private static final java.lang.reflect.Type OBJECT = new TypeToken<Map<String, Object>>() { }.getType();
@@ -55,10 +53,12 @@ final class TeamOps {
                         book.direct(bot, Directive.parse(args, text(args, "issued_by"), book.nowMs()));
                     }
                     reply.put("directive", book.directive(bot).toMap(book.nowMs()));
-                }
-                case "team_claim" -> {
-                    if (bot == null) throw new IllegalArgumentException("body_not_ready");
-                    book.claim(bot, text(args, "target_uuid"), text(args, "target_label"), text(args, "arena"), tick);
+                    // A weapon the attack job cannot wield is not honoured; say so rather than keep it quietly.
+                    String weapon = text(args, "weapon");
+                    if (args.get("mode") != null && weapon != null
+                            && com.vulpine.mcb.core.combat.Weapons.of(weapon).isEmpty()) {
+                        reply.put("weapon_dropped", true);
+                    }
                 }
                 default -> throw new IllegalArgumentException("unknown_op: " + op);
             }

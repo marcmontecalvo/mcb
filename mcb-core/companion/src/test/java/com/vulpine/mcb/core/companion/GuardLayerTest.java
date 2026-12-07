@@ -298,7 +298,9 @@ class GuardLayerTest {
 
     @Test
     void aDisabledBodyIsLeftAlone() {
+        assertTrue(layer.enabled("bot"));
         layer.enabled("bot", false);
+        assertFalse(layer.enabled("bot"));
         zombie(5.5);
         tick(10);
         assertEquals(List.of(), types());
