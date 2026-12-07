@@ -23,7 +23,7 @@ import java.util.TreeSet;
  * change it, the Navigator settles it.
  */
 final class Walk {
-    enum Phase { START, PLAN, FOLLOW, REFLEX, HEAL }
+    enum Phase { START, PLAN, FOLLOW, REFLEX, HEAL, FIGHT }
 
     /** What the motor was last given: nothing, a window of the route, a centring, a step, a gap or a retreat. */
     enum Kind { NONE, ROUTE, CENTRE, STEP, GAP, RETREAT }
@@ -109,6 +109,10 @@ final class Walk {
     double healNeeded;
     Action eating;
     long healEmitAt;
+
+    // Fighting back: the body's fight in progress, and how many fights in a row ran out of time.
+    Action fight;
+    int fightsTimedOut;
 
     // Counters and the last words, for the outcome.
     int plans, replans;

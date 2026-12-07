@@ -74,13 +74,13 @@ class NavigatorWorldTest {
     @Test
     void aHostileCloseByIsRetreatedFromThenTheWalkIsPlannedAgain() {
         NavRig rig = NavRig.walking().floor(-5, 45, -3, 3, 64);
-        rig.entities.add(new Entity("z1", "minecraft:zombie", 3.0, 64, 0.5, .6, 1.95, null, false, false));
+        rig.entities.add(new Entity("c1", "minecraft:creeper", 3.0, 64, 0.5, .6, 1.95, null, false, false));
         GoToAction walk = rig.goTo(NavRig.standOn(12, 64, 0));
         rig.tick();
         assertEquals(1, rig.motor.routes.size());
         RouteOrder retreat = rig.motor.routes.get(0);
         assertEquals(2, retreat.points().size());
-        assertTrue(retreat.points().get(1).x() < retreat.points().get(0).x(), "away from the zombie");
+        assertTrue(retreat.points().get(1).x() < retreat.points().get(0).x(), "away from the creeper");
         assertEquals(0, rig.count("plan_accepted"), "the retreat comes before any planning");
         rig.entities.clear();
         rig.run(walk, 600);
@@ -105,7 +105,7 @@ class NavigatorWorldTest {
     @Test
     void aRefusedRetreatIsAFaultNotSomethingToWalkPast() {
         NavRig rig = NavRig.scripted().floor(-5, 20, -3, 3, 64);
-        rig.entities.add(new Entity("z1", "minecraft:zombie", 3.0, 64, 0.5, .6, 1.95, null, false, false));
+        rig.entities.add(new Entity("c1", "minecraft:creeper", 3.0, 64, 0.5, .6, 1.95, null, false, false));
         rig.scripted.refusal = "route_point";
         GoToAction walk = rig.goTo(NavRig.standOn(12, 64, 0));
         rig.tick();

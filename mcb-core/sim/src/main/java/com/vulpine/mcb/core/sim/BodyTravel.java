@@ -1,9 +1,12 @@
 package com.vulpine.mcb.core.sim;
 
 import com.vulpine.mcb.core.body.Action;
+import com.vulpine.mcb.core.body.ActionHandle;
+import com.vulpine.mcb.core.body.FightOrder;
 import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.nav.Condition;
+import com.vulpine.mcb.core.nav.Defense;
 import com.vulpine.mcb.core.nav.Meals;
 import com.vulpine.mcb.core.nav.NavPorts;
 import com.vulpine.mcb.core.nav.Navigator;
@@ -18,7 +21,7 @@ import com.vulpine.mcb.core.sim.physics.PlayerPhysics;
 import com.vulpine.mcb.core.world.Cell;
 
 /** Binds the real navigator to one simulated player's senses, hands and motor controls. */
-final class BodyTravel implements MotorBody, BodySense, Meals {
+final class BodyTravel implements MotorBody, BodySense, Meals, Defense {
     private final SimBody body;
     private final PlayerPhysics physics;
     private final BodyHealth health;
@@ -36,7 +39,7 @@ final class BodyTravel implements MotorBody, BodySense, Meals {
         motors = new SimMotors(this, sim.terrain(), () -> navigator().rules().keepShut());
         navigator = new Navigator(body.id(), new NavPorts(motors, this, sim.terrain(),
             (x, y, z, radius) -> sim.entitiesNear(body.id(), x, y, z, radius),
-            PlanBudget.LIVE_NODES, sim.hub().claims(), sim.navEvents(body.id()), this));
+            PlanBudget.LIVE_NODES, sim.hub().claims(), sim.navEvents(body.id()), this, this));
     }
 
     Navigator navigator() { return navigator; }
@@ -47,6 +50,11 @@ final class BodyTravel implements MotorBody, BodySense, Meals {
     @Override public Inventory inventory() { return body.inventory(); }
     @Override public boolean hasFood() { return body.food(null) != null; }
     @Override public Action eat() { return body.startMeal(null); }
+
+    /** The sim spawns no hostile, so no walk here ever has one to fight. */
+    @Override public Action fight(FightOrder order) { return ActionHandle.failed(SimReasons.NOT_SIMULATED, "hostile mobs"); }
+
+    @Override public void stop(String reason) { }
 
     @Override
     public Pose pose() {

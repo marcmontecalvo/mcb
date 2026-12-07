@@ -32,6 +32,15 @@ public final class RouteReflex {
 
     private RouteReflex() { }
 
+    /** A hostile of this type this far from the body is close enough for the reflex to act on (DEFAULT triggers). */
+    public static boolean close(String type, double distance) {
+        return HOSTILES.contains(type) && distance < trigger(type, Flee.DEFAULT);
+    }
+
+    private static double trigger(String type, Flee flee) {
+        return "minecraft:creeper".equals(type) ? flee.creeperTrigger() : flee.trigger();
+    }
+
     /** entities: maps with {@code type} and {@code position} [x,y,z]; empty when no retreat is due or possible. */
     public static List<RouteMotor.Point> retreat(RouteMotor.Pose pose, List<Map<String, Object>> entities, RouteMotor.Geometry geometry) {
         return retreat(pose, entities, geometry, Flee.DEFAULT);
@@ -45,8 +54,7 @@ public final class RouteReflex {
             if (!HOSTILES.contains(entity.get("type")) || !(entity.get("position") instanceof List<?> point) || point.size() != 3) continue;
             double x = ((Number) point.get(0)).doubleValue(), y = ((Number) point.get(1)).doubleValue(), z = ((Number) point.get(2)).doubleValue();
             double distance = Math.sqrt(Math.pow(x - pose.x(), 2) + Math.pow(y - pose.y(), 2) + Math.pow(z - pose.z(), 2));
-            double trigger = "minecraft:creeper".equals(entity.get("type")) ? flee.creeperTrigger() : flee.trigger();
-            if (distance < trigger) threats.add(new double[]{x, z});
+            if (distance < trigger((String) entity.get("type"), flee)) threats.add(new double[]{x, z});
         }
         if (threats.isEmpty()) return List.of();
         var source = new RouteMotor.Point(Math.floor(pose.x()), Math.rint(pose.y() * 2) / 2, Math.floor(pose.z()));

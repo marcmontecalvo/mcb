@@ -2,32 +2,76 @@ package com.vulpine.mcb.core.nav;
 
 import com.vulpine.mcb.body.RouteMotor;
 import com.vulpine.mcb.body.RouteReflex;
+import com.vulpine.mcb.core.body.Action;
+import com.vulpine.mcb.core.body.FightOrder;
+import com.vulpine.mcb.core.body.FightReport;
 import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.world.Entity;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
- * Backing off from a hostile that is too close, through the same route motor as any walk (the
- * motor knows nothing about threats). The retreat pre-empts whatever the walk was doing; when
- * it ends the walk plans again from where the body stands.
+ * What a walking body does about a hostile that closes in, as a player would: a healthy body hits it back with its
+ * own fight action; a hurt one, or one facing what nobody trades blows with, backs off through the same route motor
+ * as any walk (the motor knows nothing about threats). Either pre-empts whatever the walk was doing; when it ends the
+ * walk plans again from where the body stands, and the next tick decides again.
  */
 final class Reflex {
+    /** Close hostiles the body backs away from rather than fights hand to hand. */
+    static final Set<String> BACK_OFF = Set.of("minecraft:creeper", "minecraft:warden", "minecraft:ravager",
+        "minecraft:guardian", "minecraft:elder_guardian");
+    /** How far round the body a fight looks for what to hit. */
+    static final int FIGHT_RADIUS = 6;
+    /** How a fight may end and leave the walk to go on: won, broken off near a creeper or warden, too hurt, out of time. */
+    private static final Set<String> FIGHT_ENDS = Set.of("avoid", "low_health", "timeout");
+    /** Fights in a row that run out of time before the walk gives up as under attack. */
+    static final int FIGHT_TIMEOUTS = 2;
+
     private final Env env;
 
     Reflex(Env env) {
         this.env = env;
     }
 
-    /** Starts a retreat when a hostile is within range of a standing body; true when one started or the walk ended on a refusal. */
+    /** Fights or backs off when a hostile is within range of a standing body; true when one started or the walk ended on a refusal. */
     boolean check(Walk w, Frame f) {
-        if (w.phase == Walk.Phase.REFLEX) return false;
+        if (w.phase == Walk.Phase.REFLEX || w.phase == Walk.Phase.FIGHT) return false;
         List<Map<String, Object>> threats = new ArrayList<>();
+        Entity nearest = null;
+        double nearestDistance = Double.POSITIVE_INFINITY;
+        boolean backOff = false;
         for (Entity e : f.entities) {
-            if (RouteReflex.HOSTILES.contains(e.type())) threats.add(Map.of("type", e.type(), "position", List.of(e.x(), e.y(), e.z())));
+            if (!RouteReflex.HOSTILES.contains(e.type())) continue;
+            threats.add(Map.of("type", e.type(), "position", List.of(e.x(), e.y(), e.z())));
+            double d = Math.sqrt(Math.pow(e.x() - f.pose.x(), 2) + Math.pow(e.y() - f.pose.y(), 2) + Math.pow(e.z() - f.pose.z(), 2));
+            if (!RouteReflex.close(e.type(), d)) continue;
+            backOff |= BACK_OFF.contains(e.type());
+            if (d < nearestDistance) {
+                nearest = e;
+                nearestDistance = d;
+            }
         }
-        if (threats.isEmpty()) return false;
+        if (nearest == null || !f.pose.onGround()) return false;
+        double health = f.body.vitals().health();
+        if (!backOff && health > FightOrder.DEFAULT_FLOOR) return fight(w, nearest, nearestDistance, health);
+        return retreat(w, f, threats);
+    }
+
+    private boolean fight(Walk w, Entity nearest, double distance, double health) {
+        if (w.kind != Walk.Kind.NONE) env.ports.motor().cancel("threat_reflex");
+        w.idle();
+        w.planner = null;
+        w.fight = env.ports.defense().fight(new FightOrder(null, null, FightOrder.Tactic.MELEE, FIGHT_RADIUS,
+            FightOrder.DEFAULT_FLOOR, FightOrder.DEFAULT_MAX_TICKS));
+        w.phase = Walk.Phase.FIGHT;
+        env.emit("reflex_fight", "type", nearest.type(), "distance", distance, "health", health);
+        return true;
+    }
+
+    private boolean retreat(Walk w, Frame f, List<Map<String, Object>> threats) {
         List<RouteMotor.Point> points = RouteReflex.retreat(motorPose(f), threats, f.geometry);
         if (points.isEmpty()) return false;
         if (w.kind != Walk.Kind.NONE) env.ports.motor().cancel("threat_reflex");
@@ -54,9 +98,40 @@ final class Reflex {
             return;
         }
         if (s.state() == MotorStatus.State.FOLLOWING) return;
-        env.emit("native_route_finished", "route_id", w.orderId, "state", s.state().name().toLowerCase(java.util.Locale.ROOT),
+        env.emit("native_route_finished", "route_id", w.orderId, "state", s.state().name().toLowerCase(Locale.ROOT),
             "reason", s.reason());
         w.replan();
+    }
+
+    /**
+     * The fight runs in the body; when it ends the walk plans again and the next tick looks again. A fight the body
+     * refused or lost for any other reason is a fault; fights that keep running out of time mean the body cannot get
+     * clear.
+     */
+    void fightTick(Walk w) {
+        Action a = w.fight;
+        if (a.status() == Action.Status.RUNNING) return;
+        w.fight = null;
+        int kills = a.fight().map(FightReport::kills).orElse(0);
+        env.emit("reflex_fight_finished", "status", a.status().name().toLowerCase(Locale.ROOT), "reason", a.reason(),
+            "kills", kills, "detail", a.detail());
+        if (a.status() == Action.Status.FAILED && !FIGHT_ENDS.contains(a.reason())) {
+            w.refused("fight_" + a.reason());
+            return;
+        }
+        w.fightsTimedOut = a.reason().equals("timeout") ? w.fightsTimedOut + 1 : 0;
+        if (w.fightsTimedOut >= FIGHT_TIMEOUTS) {
+            w.motorReason = FIGHT_TIMEOUTS + " fights in a row ended timeout";
+            w.fail(GoToAction.UNDER_ATTACK);
+            return;
+        }
+        w.replan();
+    }
+
+    /** Breaks off the walk's fight when the walk ends while it runs. */
+    void stop(Walk w, String reason) {
+        if (w.fight != null && w.fight.status() == Action.Status.RUNNING) env.ports.defense().stop(reason);
+        w.fight = null;
     }
 
     private static RouteMotor.Pose motorPose(Frame f) {

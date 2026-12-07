@@ -41,6 +41,11 @@ public final class GoToAction implements Action {
     public static final String OTHERS_CELLS = Action.OTHERS_CELLS;
     /** cancel(), or a newer goTo replaced this one. */
     public static final String CANCELLED = "cancelled";
+    /**
+     * Hostiles kept the body fighting where it stood: two fights in a row ran out of time. The detail names how the
+     * last one ended. Nothing against the goal; somebody has to clear the mobs or the walk goes another time.
+     */
+    public static final String UNDER_ATTACK = "under_attack";
     /** A motor refused an order the navigator built: a navigator / motor disagreement to fix. */
     public static final String REFUSED = "refused";
 

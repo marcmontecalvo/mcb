@@ -5,6 +5,7 @@ import com.vulpine.mcb.body.FallDamage;
 import com.vulpine.mcb.body.RouteGeometry;
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.ActionHandle;
+import com.vulpine.mcb.core.body.FightOrder;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.reach.ReachFixtures;
 import com.vulpine.mcb.core.body.Pose;
@@ -131,9 +132,29 @@ final class NavRig {
         }
     }
 
+    /** Fights the test settles by hand through {@link #fighting}; a set refusal fails every fight at once. */
+    static final class FakeDefense implements Defense {
+        final List<FightOrder> orders = new ArrayList<>();
+        final List<String> stops = new ArrayList<>();
+        String refusal = "";
+        ActionHandle fighting;
+
+        @Override public Action fight(FightOrder order) {
+            orders.add(order);
+            fighting = refusal.isEmpty() ? new ActionHandle() : ActionHandle.failed(refusal, "");
+            return fighting;
+        }
+
+        @Override public void stop(String reason) {
+            stops.add(reason);
+            if (fighting != null && fighting.status() == Action.Status.RUNNING) fighting.fail("cancelled", reason);
+        }
+    }
+
     final MemoryWorld world;
     final FakeBody body = new FakeBody(0.5, 64, 0.5);
     final FakeMeals meals = new FakeMeals();
+    final FakeDefense defense = new FakeDefense();
     /** Regeneration: +1 hit point every this many ticks while food >= 18; 0 = none. */
     int regenEvery;
     final WalkingMotor walking;
@@ -170,7 +191,7 @@ final class NavRig {
 
             @Override public BlockTable blocks() { return ReachFixtures.blocks(); }
         }, (x, y, z, r) -> entities.stream().filter(e -> Math.hypot(e.x() - x, e.z() - z) <= r).toList(),
-            () -> deadline, claims, (name, fields) -> events.add(new Event(name, fields)), meals);
+            () -> deadline, claims, (name, fields) -> events.add(new Event(name, fields)), meals, defense);
         nav = reachUnit ? new Navigator(id, ports) : new Navigator(id, ports, stances, keepShut -> {
             RouteGeometry.Reader all = TestFacts.of(this.world);
             return (x, y, z) -> x > loadedMaxX ? null : unseen.contains(new Cell(x, y, z)) ? TestFacts.facts("minecraft:air") : all.cell(x, y, z);

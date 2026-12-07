@@ -128,8 +128,8 @@ public final class Navigator implements WorldChanges {
         // Editing or gap-jumping in place, and waiting for a plan, are not "stuck". Waiting for a landing is:
         // a body that never comes down is a real stall.
         w.clock.pauseStuck((w.phase == Walk.Phase.PLAN && !w.airborne) || w.kind == Walk.Kind.STEP || w.kind == Walk.Kind.GAP);
-        // Waiting for health is nobody's stall: both clocks stand still until the wait ends.
-        if (w.phase == Walk.Phase.HEAL) w.clock.hold(f.tick);
+        // Waiting for health, and fighting off what attacks the body, are nobody's stall: both clocks stand still until it ends.
+        if (w.phase == Walk.Phase.HEAL || w.phase == Walk.Phase.FIGHT) w.clock.hold(f.tick);
         Cell focus = w.ends.focus();
         String why = w.clock.update(f.tick, f.pose, focus, focus == null ? 0 : f.pose.distanceTo(focus));
         if (!why.isEmpty()) {
@@ -144,6 +144,7 @@ public final class Navigator implements WorldChanges {
                 case FOLLOW -> following.tick(w, f);
                 case REFLEX -> reflex.tick(w);
                 case HEAL -> healing.tick(w, f);
+                case FIGHT -> reflex.fightTick(w);
                 case START -> throw new IllegalStateException("walk not started");
             }
             if (!w.again) return;
@@ -154,6 +155,7 @@ public final class Navigator implements WorldChanges {
     private void settle(Walk w, String reason, Pose end) {
         w.ending = reason;
         if (w.kind != Walk.Kind.NONE) env.ports.motor().cancel(reason.isEmpty() ? "arrived" : reason);
+        reflex.stop(w, reason.isEmpty() ? "arrived" : reason);
         if (!reason.isEmpty()) w.ends.release(env);
         NavOutcome outcome = w.outcome(end, now, reason.isEmpty() && w.ends.claims() ? env.stances.served(w.goal, end) : Set.of());
         w.action.settle(outcome);
