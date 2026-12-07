@@ -24,7 +24,6 @@ from mclab.companion_body import (
 from mclab.execution import new_identity
 from mclab.memory_policy import MemoryPolicy
 from mclab.multi_build import Bot, spawn_cells
-from mclab.place_graph import PlaceGraph
 from mclab.spatial_memory import SpatialMemory
 
 log = logging.getLogger(__name__)
@@ -68,9 +67,6 @@ def join_session(k: int, folder: Path, cell: tuple, *, policy: dict) -> Bot:
         body.observe()
         if not standable(memory.cells, body.position()):
             raise RuntimeError(f"bot {k} spawned at {cell}, not a standable feet cell")
-        places = PlaceGraph(memory.archive)
-        places.add("home", tuple(cell), kind="home", provenance="spawn")
-        body.places = places
     except BaseException:
         _release(bridge, memory, despawn=bridge.body_name is not None)
         raise

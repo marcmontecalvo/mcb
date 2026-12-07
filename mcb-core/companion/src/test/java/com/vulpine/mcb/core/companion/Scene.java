@@ -35,7 +35,7 @@ final class Scene {
 
     Scene(Cell steveAt) {
         steve = sim.addHuman(SimHuman.scripted("Steve", steveAt));
-        sim.hub().register(GotoJob.KIND, GotoJob.factory(sim.players()));
+        sim.hub().register(GotoJob.KIND, GotoJob.factory(sim.players(), new PlaceBook()));
         sim.hub().register(FollowJob.KIND, FollowJob.factory(sim.players()));
         sim.hub().onError((job, where, error) -> { throw new AssertionError(where, error); });
         sim.onNavigation((id, e) -> events.merge(e.name(), 1, Integer::sum));

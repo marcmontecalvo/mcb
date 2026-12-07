@@ -47,12 +47,6 @@ from mclab.companion_body import (
     session_archive,
 )
 from mclab.companion_defense import DefensePolicy
-from mclab.companion_places import (
-    STATION_REACH,
-    CompanionPlaces,
-    flush_containers,
-    hydrate_containers,
-)
 from mclab.companion_pursuit import Pursuit, own_speed
 from mclab.companion_team import DEFAULT_DIRECTIVE, TacticDirective
 
@@ -169,6 +163,7 @@ ESCAPE_TICKS = 200  # one step; the guard decides again after it
 REGROUP_NEAR = 3.0  # beside an ally
 BASE_NEAR = 2.0  # at the base place
 BASE_EXTENT = 16.0  # known containers this close to the base place are the base's
+STATION_REACH = 3.5  # how near a chest or station the body stands to use it
 BASE_PLACES = ("base", "home")  # a home recorded at the first spawn is no base
 HEAL_MARGIN = 4  # leave a burrow at the floor plus this much health
 USE_RETRY_S = 5.0  # a food or potion use the body refused is not tried again sooner
@@ -354,12 +349,6 @@ def open_world_memory(bridge, folder: Path, awareness, memory_root=None):
     return SpatialMemory(archive, bridge.episode_id, policy=policy)
 
 
-def open_places(memory):
-    from mclab.place_graph import PlaceGraph
-
-    return PlaceGraph(memory.archive)
-
-
 @functools.cache
 def vanilla_knowledge():
     from mclab.knowledge import load_vanilla_pack
@@ -456,10 +445,8 @@ class Session:
         *,
         folder: Path,
         state_file: Path,
-        companion_places=None,
         open_bridge=open_host_bridge,
         open_memory=open_world_memory,
-        make_places=open_places,
         make_body=CompanionBody,
         awareness=None,
         say_client=None,
@@ -476,17 +463,15 @@ class Session:
         # where this bot's world memory lives; None is the shared default (the
         # first bot's), so one bot's remembered cells are never another's
         self.memory_root = None if memory_root is None else Path(memory_root)
-        self.companion_places = (
-            companion_places if companion_places is not None else CompanionPlaces()
-        )
         self._open_bridge, self._open_memory = open_bridge, open_memory
-        self._make_places, self._make_body = make_places, make_body
+        self._make_body = make_body
         self._awareness, self._say_client = awareness, say_client
         self._knowledge = knowledge
         self._world_spawn = world_spawn
         self.clock = clock
         self.poll_hook = None  # set by the host: runs first in every bridge poll
-        self.bridge = self.memory = self.places = self.body = None
+        self.bridge = self.memory = self.body = None
+        self._base_cell: tuple | None = None  # refresh_places: where the base is
         self.last_good: tuple[int, int, int] | None = None
         self._died_event = self._handled_death = None  # respawn: body_died seen
         self._saved_at = -math.inf
@@ -552,7 +537,6 @@ class Session:
             self.memory = self._open_memory(
                 self.bridge, self.folder, self._awareness, **extra
             )
-            self.places = self._make_places(self.memory)
             position = self.spawn_position()
             self._spawn(position)
         except BaseException:
@@ -611,14 +595,11 @@ class Session:
         self.bridge.acknowledge(request, "spawn_requested", timeout=10)
         await_sampled_stream(self.bridge, timeout=SPAWN_TIMEOUT_S)
         body = self._make_body(self.bridge, self.memory)
-        body.places = self.places
         self.body = body
         body.observe()
         self._observed_at = self.clock()
         feet = tuple(body.position())
-        if self.places.named("home") is None:
-            self.places.add("home", feet, kind="home", provenance="spawn")
-        hydrate_containers(body, self.companion_places)
+        self.refresh_places()  # the body has filed its home by now
         self.last_good = feet
         self._save(feet, force=True)
 
@@ -628,9 +609,6 @@ class Session:
         player, not beside what killed it; one that left the world without dying
         comes back where it was. The one place to change how a companion returns."""
         death = self._new_death()
-        if death is not None:
-            self.places.remove("death")
-            self.places.add("death", death, kind="death", provenance="died")
         self.body = None
         if self._died_event is not None:
             self._spawn(self._world_spawn() or self.last_good or self.spawn_position())
@@ -823,21 +801,32 @@ class Session:
         self._say_client.say(text, to)
 
     # --- places (instant intents, on the worker thread) --------------------------
+    # The book is the Java body's (PlaceBook): it files home and death itself.
     def list_places(self) -> list[dict]:
-        return [
-            {"name": p.name, "kind": p.kind, "position": list(p.position)}
-            for p in self.places.listed()
-        ]
+        return jobs_client.places(self.bridge)
 
     def remember_place(self, name: str, pos=None) -> dict:
-        where = tuple(pos) if pos is not None else tuple(self.body.position())
-        self.places.remove(name)
-        place = self.places.add(name, where, kind="place", provenance="named")
-        return {
-            "name": place.name,
-            "kind": place.kind,
-            "position": list(place.position),
-        }
+        place = jobs_client.place_set(
+            self.bridge, name, None if pos is None else list(pos)
+        )
+        self.refresh_places()
+        return place
+
+    def refresh_places(self) -> None:
+        """Read where the base is from the body's places: the one the defence uses
+        every look, so it is read here (after a spawn, a respawn, a naming) and not
+        there."""
+        try:
+            places = {p["name"]: p for p in self.list_places()}
+        except jobs_client.JobError as error:
+            log.warning("could not read the places: %s", error)
+            return
+        self._base_cell = None
+        for name in BASE_PLACES:
+            place = places.get(name)
+            if place is not None and place["provenance"] != "spawn":
+                self._base_cell = tuple(place["position"])
+                return
 
     # --- defence (the host's guard; COMPANION_DEFENSE_PLAN_2026-11-23.md) ----------
     def _load_defense(self) -> DefensePolicy:
@@ -919,11 +908,7 @@ class Session:
     def _base(self) -> tuple | None:
         """The place named base, else home unless it is only where the bot first
         spawned (an open field is no shelter)."""
-        for name in BASE_PLACES:
-            place = self.places.named(name) if self.places is not None else None
-            if place is not None and place.provenance != "spawn":
-                return tuple(place.position)
-        return None
+        return self._base_cell
 
     def _base_weapons(self, base, entities=()) -> tuple:
         """(container, weapon) for every weapon known to be in a chest at the base.
@@ -932,11 +917,10 @@ class Session:
         It is read only with something in sight, when a fight may call for it."""
         if base is None:
             return ()
-        known = dict(self.companion_places.containers)
-        if entities:
-            known.update(self._crew_containers())
+        if not entities:
+            return ()
         found = []
-        for pos, contents in known.items():
+        for pos, contents in self._crew_containers().items():
             if pos in self._spent_chests or math.dist(pos, base) > BASE_EXTENT:
                 continue
             found.extend(
@@ -1206,15 +1190,8 @@ class Session:
             self._spent_chests.add(chest)
             return
         result = self.body.container(chest, "withdraw", [{"item": item, "count": 1}])
-        if result.ok:
-            self.companion_places.containers[chest] = _counts(
-                result.data.get("contents")
-            )
-        elif result.reason == "not_a_container":
-            self.companion_places.containers.pop(chest, None)
-        else:
+        if not result.ok:
             self._spent_chests.add(chest)
-        self._flush(flush_containers)
 
     def _burrow(self, action: defense.Action) -> None:
         """Dig in and seal, wait until healed (and armed or day), dig out. A stop or
@@ -1284,13 +1261,7 @@ class Session:
             to, label = {"player": player}, player
         elif "place" in target:
             label = target["place"]
-            place = self.places.named(label)
-            if place is None:
-                known = ", ".join(p.name for p in self.places.listed()) or "none"
-                raise JobFailed(
-                    f"I don't know a place called {label!r}; known: {known}"
-                )
-            to = {"pos": list(_cell(place.position))}
+            to = {"place": label}  # the job looks it up in the body's places
         else:
             to, label = {"pos": list(target["pos"])}, _where(target["pos"])
 
@@ -1363,6 +1334,8 @@ class Session:
             return state
         if why == "not_seen":
             raise JobFailed(f"I can't see {player}")
+        if why == "unknown_place":
+            raise JobFailed(state["detail"])
         here = _where(self.body.position())
         if why == "target_left_dimension":
             there = _short(state.get("target_dimension") or "another dimension")
@@ -1906,9 +1879,3 @@ class Session:
             f"The {name} build stopped: {why}"
             + (f" (short of {lacks})" if lacks else "")
         )
-
-    def _flush(self, flush) -> None:
-        try:
-            flush(self.body, self.companion_places)
-        except Exception as error:  # noqa: BLE001 - the job's own outcome wins
-            log.warning("could not save known containers: %s", error)

@@ -335,6 +335,42 @@ def test_gather_plan_refusal_raises(server):
     assert raised.value.reason == "bad_request" and raised.value.detail == "want"
 
 
+HOME = {"name": "home", "kind": "home", "position": [0, 64, 0], "provenance": "spawn"}
+
+
+def test_places_returns_the_bodys_places(server):
+    server.replies["places"] = lambda p: [("places_done", {"places": [HOME]})]
+    assert jobs_client.places(server.bridge) == [HOME]
+    assert op_posts(server, "places")
+
+
+def test_place_set_names_the_given_cell_or_leaves_it_to_the_body(server):
+    mine = {**HOME, "name": "mine", "kind": "place", "provenance": "named"}
+    server.replies["place_set"] = lambda p: [("place_set_done", {"place": mine})]
+    assert jobs_client.place_set(server.bridge, "mine", [1, 2, 3]) == mine
+    jobs_client.place_set(server.bridge, "mine")
+    first, second = op_posts(server, "place_set")
+    assert first["name"] == "mine" and first["pos"] == [1, 2, 3]
+    assert "pos" not in second
+
+
+def test_place_remove_says_whether_there_was_one(server):
+    server.replies["place_remove"] = lambda p: [
+        ("place_remove_done", {"removed": True})
+    ]
+    assert jobs_client.place_remove(server.bridge, "mine") is True
+    assert op_posts(server, "place_remove")[0]["name"] == "mine"
+
+
+def test_place_refusal_raises(server):
+    server.replies["place_set"] = lambda p: [
+        ("place_set_failed", {"reason": "bad_request", "detail": "name"})
+    ]
+    with pytest.raises(JobError) as raised:
+        jobs_client.place_set(server.bridge, "")
+    assert raised.value.reason == "bad_request"
+
+
 OUTCOME = {
     "end": [1, 64, 2],
     "spot": [1, 64, 2],

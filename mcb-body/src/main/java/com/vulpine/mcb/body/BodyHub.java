@@ -7,6 +7,7 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import com.vulpine.mcb.core.companion.FollowJob;
 import com.vulpine.mcb.core.companion.GotoJob;
+import com.vulpine.mcb.core.companion.PlaceBook;
 import com.vulpine.mcb.core.crew.CrewStocks;
 import com.vulpine.mcb.core.gather.GatherJob;
 import com.vulpine.mcb.core.item.GamePack;
@@ -81,6 +82,9 @@ public final class BodyHub implements AutoCloseable {
     private final java.nio.file.Path crewsFile;
     /** mcb-kept.json beside it: the finished builds whose cells stay owned; same loading and saving, and saved when it changes. */
     private final java.nio.file.Path keptFile;
+    /** The named places, saved to mcb-places.json beside it whenever one changes. */
+    private final PlaceBook places = new PlaceBook();
+    private final java.nio.file.Path placesFile;
     private final com.vulpine.mcb.core.job.JobHub jobHub;
     /** Each body's navigator (mcb-core/nav/API.md): job walks and goto ops; ticked in {@link #preTick}. */
     private final Walks walks;
@@ -100,7 +104,7 @@ public final class BodyHub implements AutoCloseable {
         jobHub.register(com.vulpine.mcb.core.build.BuildJob.KIND, new BuildJobs(() -> KnowledgeDump.blockTable(server), LiveShapes.INSTANCE, stocks, gather));
         jobHub.register(GatherJob.KIND, gather);
         var players = new LivePlayers(server, this::bodyPlayer);
-        jobHub.register(GotoJob.KIND, GotoJob.factory(players));
+        jobHub.register(GotoJob.KIND, GotoJob.factory(players, places));
         jobHub.register(FollowJob.KIND, FollowJob.factory(players));
         var worlds = new LiveWorlds(server, this::bodyIdOf);
         var jobBodies = new JobBodies();
@@ -110,6 +114,9 @@ public final class BodyHub implements AutoCloseable {
         this.keptFile = server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).resolve(ServerKept.FILE);
         ServerKept.load(jobHub, keptFile);
         ServerKept.watch(jobHub, keptFile);
+        this.placesFile = server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).resolve(ServerPlaces.FILE);
+        ServerPlaces.load(places, placesFile);
+        ServerPlaces.watch(places, placesFile);
         this.jobs = new ServerJobs(launchId, jobHub, jobBodies, worlds, crews,
                 (type, data) -> emitShared(type, "fabric_start", data));
         this.blank = new BodyRuntime(server, this);
@@ -145,7 +152,7 @@ public final class BodyHub implements AutoCloseable {
     }
 
     /** The world saved (Fabric AFTER_SAVE, server thread): the crews' memory is saved beside it. */
-    void saved() { crews.save(crewsFile); ServerKept.save(jobHub, keptFile); }
+    void saved() { crews.save(crewsFile); ServerKept.save(jobHub, keptFile); ServerPlaces.save(places, placesFile); }
 
     Walks walks() { return walks; }
 
@@ -529,6 +536,18 @@ public final class BodyHub implements AutoCloseable {
         return stop.reply();
     }
 
+    PlaceBook places() { return places; }
+
+    /** A companion's body became ready: where it stands is its home when it has none in this dimension yet. */
+    void appeared(BodyRuntime engine, String dimension, com.vulpine.mcb.core.world.Cell feet) {
+        if (bodies.companions().contains(engine.bodyId())) PlaceOps.recordHome(places, engine.bodyId(), dimension, feet);
+    }
+
+    /** A companion's body died here: that is where it died, until it dies again. */
+    void died(BodyRuntime engine, String dimension, com.vulpine.mcb.core.world.Cell where) {
+        if (bodies.companions().contains(engine.bodyId())) PlaceOps.recordDeath(places, engine.bodyId(), dimension, where);
+    }
+
     /** The companions with a body here, by the names players know them by. */
     private List<CompanionStop.Companion> companions() {
         return bodies.companions().stream()
@@ -614,6 +633,7 @@ public final class BodyHub implements AutoCloseable {
         jobs.close();
         crews.save(crewsFile);
         ServerKept.save(jobHub, keptFile);
+        ServerPlaces.save(places, placesFile);
         walks.close();
         WorldWatch.clear();
         bodies.all().forEach(BodyRuntime::close);

@@ -132,26 +132,21 @@ def test_a_job_that_broke_says_its_error(ready):
         session.run("goto", _goto({"pos": (10, 64, 10)}), API, _progress()[1])
 
 
-def test_goto_a_place_goes_to_its_position_under_its_name(ready):
-    session, bridge, places = ready(_job("DONE"), _job("FAILED", reason="stuck"))
-    places.add("camp", (7, 70, -9))
+def test_goto_a_place_sends_its_name_and_goes_under_it(ready):
+    session, bridge, _ = ready(_job("DONE"), _job("FAILED", reason="stuck"))
     result = session.run("goto", _goto({"place": "camp"}), API, _progress()[1])
     assert result["arrived"] == "camp"
-    assert _starts(bridge)[0]["target"] == {"pos": [7, 70, -9]}
+    assert _starts(bridge)[0]["target"] == {"place": "camp"}  # the job looks it up
     with pytest.raises(cs.JobFailed, match="could not get to camp; I stopped at"):
         session.run("goto", _goto({"place": "camp"}), API, _progress()[1])
 
 
-def test_goto_an_unknown_place_lists_the_known_ones(ready):
-    session, bridge, places = ready()
-    with pytest.raises(
-        cs.JobFailed, match="I don't know a place called 'shop'; known: home"
-    ):
+def test_goto_an_unknown_place_says_what_the_job_says(ready):
+    told = "I don't know a place called 'shop'; known: home"
+    session, *_ = ready(_job("FAILED", reason="unknown_place", detail=told))
+    with pytest.raises(cs.JobFailed) as raised:
         session.run("goto", _goto({"place": "shop"}), API, _progress()[1])
-    places.remove("home")
-    with pytest.raises(cs.JobFailed, match="known: none"):
-        session.run("goto", _goto({"place": "shop"}), API, _progress()[1])
-    assert _starts(bridge) == []
+    assert str(raised.value) == told
 
 
 def test_goto_a_player_is_found_by_the_job(ready):

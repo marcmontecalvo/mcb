@@ -1195,13 +1195,13 @@ def test_the_host_knows_its_own_jobs_and_names_its_bot_id(made):
         value.shutdown(timeout=5)
 
 
-def test_session_factory_makes_sessions_sharing_one_companion_places(tmp_path):
+def test_session_factory_makes_a_session_per_connect(tmp_path):
     make = companion_host.session_factory(
         {"name": "MCBot"}, results=tmp_path / "results", runtime=tmp_path / "rt"
     )
     first, second = make(), make()
     assert first.bot_name == "MCBot"
-    assert first.companion_places is second.companion_places
+    assert first is not second
     assert first.state_file == tmp_path / "rt" / "companion-state.json"
     assert first.folder.parent == tmp_path / "results"
 
@@ -1228,7 +1228,6 @@ def test_the_first_bot_keeps_the_legacy_files_and_the_others_get_their_own(tmp_p
     assert second.defense_file == runtime / "bots" / "mcbot2" / "companion-defense.json"
     assert second.memory_root == runtime / "bots" / "mcbot2" / "world-memory"
     assert second.folder.parent == results / "mcbot2"
-    assert second.companion_places is not first.companion_places
 
 
 def test_the_world_spawn_is_the_level_spawn_unless_the_instance_names_the_lobby():

@@ -64,7 +64,7 @@ class Body:
 
 @pytest.fixture
 def patched(monkeypatch):
-    made = SimpleNamespace(bridges=[], memories=[], memory_policies=[], places=[])
+    made = SimpleNamespace(bridges=[], memories=[], memory_policies=[])
 
     def open_bridge(folder, budget=100000):
         b = Bridge(folder)
@@ -78,19 +78,10 @@ def patched(monkeypatch):
             made.memories.append(self)
             made.memory_policies.append(k["policy"])
 
-    class Places:
-        def __init__(self, archive):
-            self.added = []
-            made.places.append(self)
-
-        def add(self, *a, **k):
-            self.added.append((a, k))
-
     monkeypatch.setattr(mbs, "open_bridge", open_bridge)
     monkeypatch.setattr(mbs, "new_identity", lambda bridge, prefix: None)
     monkeypatch.setattr(mbs, "session_archive", lambda *a, **k: "archive")
     monkeypatch.setattr(mbs, "SpatialMemory", Memory_)
-    monkeypatch.setattr(mbs, "PlaceGraph", Places)
     monkeypatch.setattr(mbs, "CompanionBody", Body)
     monkeypatch.setattr(mbs, "await_sampled_stream", lambda bridge, **k: {})
     monkeypatch.setattr(mbs, "standable", lambda cells, pos: True)
@@ -114,7 +105,6 @@ def test_a_joining_body_is_a_scoped_body_only_bridge_that_coexists(patched, tmp_
     assert fields["position"] == [-21.5, 64, 56.5]
     assert fields["terrain_encoding"] == "sections-v1"
     assert (bot.k, bot.name, bot.folder) == (2, "LabX", tmp_path / "bot-2")
-    assert patched.places[0].added[0][0][:2] == ("home", (-22, 64, 56))
 
 
 @pytest.mark.parametrize(

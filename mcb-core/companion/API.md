@@ -6,7 +6,7 @@ Two job kinds for bodies that go with people: `goto` and `follow`. Everything li
 
 ## Creating (host side)
 ```java
-hub.register(GotoJob.KIND, GotoJob.factory(players));
+hub.register(GotoJob.KIND, GotoJob.factory(players, places));
 hub.register(FollowJob.KIND, FollowJob.factory(players));
 ```
 `Players` (base, `world/Players`) is the host's port: `find(name)` is anyone online by name (case does not matter), and
@@ -16,7 +16,7 @@ player list, the simulator over its scripted people.
 ## Payloads
 | Kind | Payload |
 |---|---|
-| `goto` | `{target: {pos:[x,y,z]} or {player:name}, radius?: 0..32 (2), hint?: [x,y,z]}` |
+| `goto` | `{target: {pos:[x,y,z]} or {player:name} or {place:name}, radius?: 0..32 (2), hint?: [x,y,z]}` |
 | `follow` | `{player, distance?: 2..8 (4), hint?: [x,y,z]}` |
 
 `hint` (whole numbers) is where a player nobody has seen yet says they are. Bad payloads are refused as `bad_request`.
@@ -29,6 +29,10 @@ the goal: in the air the last supported place counts, and after a second there, 
 ## What they do
 - **goto** walks every body to within `radius`, and after a player who moves. DONE when all arrived. A body that has no
   way there makes the job FAILED with the navigator's reason once the others are done walking.
+- A `{place: name}` target is looked up in the `PlaceBook` (see `PlaceBook.find`) for the job's first body, in the job's
+  dimension, when the job first ticks: the body's own `home` or `death`, else the place every body shares. A name that is
+  not there makes the job FAILED with reason `unknown_place` and the detail
+  `I don't know a place called 'x'; known: a, b`.
 - **follow** keeps each body within `distance` of the player, every further body one block more, so two do not stand in
   each other's way. A body starts walking more than one block past its distance; the walk ends at the distance. A failed
   walk is tried again a second later, for as long as the job runs. Follow ends on cancel, or with a reason below.

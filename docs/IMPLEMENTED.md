@@ -348,3 +348,13 @@ Each Java fix since Nov 28 was compared with the Python it replaced
   `RouteReflex` (fight and escape) and both planners stay.
 - **Same walks.** The motors now run only the navigator's orders; fight and escape read the cells as the old
   defaults did (doors shut, vines climbable). Live: `mclab qual --fast` 16/16 on the installed mod.
+
+## Named places live in the mod (December 7, #75)
+
+- **Place book.** `PlaceBook` (`mcb-core/companion`) holds home and death per body and shared named places per
+  dimension; `ServerPlaces` saves it to `mcb-places.json` on every change and with the world. The mod files a
+  companion's home on its first ready spawn and its death spot on death. Ops `places`, `place_set`, `place_remove`
+  (`docs/BODY_ACTION_OPS.md`); `goto {place}` resolves the name in the job and fails `unknown_place` with the known
+  names. Tests: `PlaceBookTest`, `GotoJobTest` (place cases), `PlaceOpsTest`, `ServerPlacesTest`, `test_jobs_client`.
+- **Deleted.** `place_graph.py`, `companion_places.py`, the Python station records and their tests
+  (`test_place_graph`, `test_waypoints`, `test_world_facts`).

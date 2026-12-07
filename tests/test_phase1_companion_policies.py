@@ -104,13 +104,6 @@ def test_start_session_passes_resolved_memory_policy_to_spatial_memory(
     monkeypatch.setattr(companion_body, "new_identity", lambda *args: None)
     monkeypatch.setattr(companion_body, "session_archive", lambda *args: "archive")
     monkeypatch.setattr(companion_body, "SpatialMemory", Memory)
-    monkeypatch.setattr(
-        companion_body,
-        "PlaceGraph",
-        lambda archive: SimpleNamespace(
-            named=lambda _: object(), add=lambda *a, **k: None
-        ),
-    )
     monkeypatch.setattr(companion_body, "CompanionBody", Body)
     monkeypatch.setattr(companion_body, "standable", lambda *args: True)
 

@@ -120,24 +120,17 @@ def test_an_unreadable_seed_keeps_the_session_on_a_per_run_archive(
     assert not (tmp_path / "memory").exists()
 
 
-def test_a_gap_left_by_an_earlier_session_drops_its_terrain_but_keeps_places(
+def test_a_gap_left_by_an_earlier_session_drops_its_stored_terrain(
     tmp_path,
 ):
-    from mclab.place_graph import PlaceGraph
-
     world, store = level(tmp_path, 7), tmp_path / "memory"
     old = SpatialMemory(world_archive(world, Awareness(), store), "session-1")
     old.ingest(at(0, 0, 0, tick=5))
     old.close()
     archive = world_archive(world, Awareness(), store)
-    PlaceGraph(archive).add("home", (0, 64, 0))
-    PlaceGraph(archive).add("camp", (90, 64, 0))
     archive.mark_gap()  # writes were lost: what is stored may be stale
     reopened = world_archive(world, Awareness(), store)
     assert reopened.recall((0, 0, 0), 4, 4, limit=10) == []  # not stale terrain
-    graph = PlaceGraph(reopened)
-    assert graph.named("home").position == (0, 64, 0)
-    assert graph.route("home", "camp", verified_after_ns=0) == ()  # no raise
     # without a gap, opening keeps what was stored
     SpatialMemory(reopened, "session-2").close()
     kept = SpatialMemory(world_archive(world, Awareness(), store), "session-3")
@@ -192,13 +185,11 @@ def test_remembered_cells_are_never_fresh_motor_evidence_even_at_a_reused_tick(
         memory.close()
 
 
-def test_start_session_writes_home_before_the_first_terrain_write(
+def test_start_session_spawns_before_the_world_memory_db_is_created(
     tmp_path, monkeypatch
 ):
-    """The first observe queues a large terrain write that holds the db lock for
-    seconds; home written after it kept the bot still at spawn for 4.5 s
-    (run 20261112T033833606944Z)."""
-    from mclab.place_graph import PlaceGraph
+    """Creating the db costs about a second of disk syncs; done after the spawn the
+    bot stood through it (run 20261112T043759535110Z, 1.75 s)."""
 
     class Bridge:
         episode_id = "ep"
@@ -215,14 +206,14 @@ def test_start_session_writes_home_before_the_first_terrain_write(
         def http(self, path):
             return {"state": "running", "awareness": {"coverage": {"sample_tick": 0}}}
 
-    seen, spawned = [], []
+    spawned = []
 
     class Body:
         def __init__(self, bridge, memory, **kwargs):
             self.memory = memory
 
         def observe(self):
-            seen.append(PlaceGraph(self.memory.archive).named("home"))
+            pass
 
         def position(self):
             return (9, 9, 9)
@@ -236,12 +227,10 @@ def test_start_session_writes_home_before_the_first_terrain_write(
     )
     memory.close()
     assert spawned == [True]
-    assert seen[0].position == (1, 64, 2)
-    assert body.places.named("home").position == (1, 64, 2)
 
 
 def test_each_companion_keeps_its_own_world_memory(tmp_path, monkeypatch):
-    """Two bots on one server remember apart: a place or a map cell one learns is not
+    """Two bots on one server remember apart: a map cell one learns is not
     the other's; the first bot keeps the archive it always had."""
     monkeypatch.setattr(companion_body, "_level_dir", lambda: level(tmp_path, 7))
     monkeypatch.setattr(companion_body, "WORLD_MEMORY", tmp_path / "memory")

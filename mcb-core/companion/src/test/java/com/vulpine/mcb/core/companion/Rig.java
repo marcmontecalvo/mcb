@@ -29,6 +29,7 @@ final class Rig implements WorldFeed, Players {
     static final String OVERWORLD = "minecraft:overworld", NETHER = "minecraft:the_nether";
 
     final JobHub hub = new JobHub();
+    final PlaceBook places = new PlaceBook();
     final MemoryWorld world = new MemoryWorld();
     final Map<String, Player> online = new LinkedHashMap<>();
     final Map<String, ScriptedBody> bodies = new LinkedHashMap<>();
@@ -38,7 +39,7 @@ final class Rig implements WorldFeed, Players {
 
     Rig() {
         for (int x = -20; x <= 120; x++) for (int z = -5; z <= 5; z++) world.set(new Cell(x, 63, z), "minecraft:stone");
-        hub.register(GotoJob.KIND, GotoJob.factory(this));
+        hub.register(GotoJob.KIND, GotoJob.factory(this, places));
         hub.register(FollowJob.KIND, FollowJob.factory(this));
         hub.onError((job, where, error) -> { throw new AssertionError(where, error); });
     }

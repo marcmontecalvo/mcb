@@ -34,6 +34,42 @@ class GotoJobTest {
     }
 
     @Test
+    void aNamedPlaceIsLookedUpForTheFirstBodyWhenTheJobStarts() {
+        rig.places.set("bot", Rig.OVERWORLD, "farm", new Cell(30, 64, 0), "named");
+        rig.start("goto", Map.of("target", Map.of("place", "farm"), "radius", 2)).tick();
+        assertEquals(near(30), bot.calls().getFirst().args().getFirst());
+        assertEquals("to farm", rig.state().get("detail"));
+        assertEquals(List.of(30, 64, 0), rig.state().get("goal"));
+    }
+
+    @Test
+    void aBodysOwnHomeIsNotAnotherBodys() {
+        rig.places.set("other", Rig.OVERWORLD, "home", new Cell(30, 64, 0), "spawn");
+        rig.start("goto", Map.of("target", Map.of("place", "home"))).tick();
+        assertEquals("FAILED", rig.status());
+        assertEquals("unknown_place", rig.state().get("reason"));
+    }
+
+    @Test
+    void anUnknownPlaceFailsWithTheKnownNames() {
+        rig.places.set("bot", Rig.OVERWORLD, "farm", new Cell(30, 64, 0), "named");
+        rig.places.set("bot", Rig.OVERWORLD, "home", new Cell(1, 64, 0), "spawn");
+        rig.places.set("bot", Rig.NETHER, "gate", new Cell(2, 64, 0), "named");
+        rig.start("goto", Map.of("target", Map.of("place", "mine"))).tick();
+        assertEquals("FAILED", rig.status());
+        assertEquals("unknown_place", rig.state().get("reason"));
+        assertEquals("I don't know a place called 'mine'; known: farm, home", rig.state().get("detail"));
+        assertTrue(bot.calls().isEmpty());
+    }
+
+    @Test
+    void aTargetNeedsExactlyOneOfPosPlayerOrPlace() {
+        assertThrows(IllegalArgumentException.class, () -> rig.start("goto",
+            Map.of("target", Map.of("place", "farm", "pos", List.of(1, 64, 0)))));
+        assertThrows(IllegalArgumentException.class, () -> rig.start("goto", Map.of("target", Map.of("place", " "))));
+    }
+
+    @Test
     void walksToThePlaceAndIsDone() {
         rig.start("goto", to(30)).tick();
         assertEquals(near(30), bot.calls().getFirst().args().getFirst());

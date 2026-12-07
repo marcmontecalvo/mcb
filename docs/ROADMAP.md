@@ -136,8 +136,8 @@ qualification round is owed for all of it. Where everything stands and what come
 6. Gather unit ([migration/gather_port_spec.md](migration/gather_port_spec.md)): merged, proven
    on the simulator (scenarios G1-G10) and live ([handoff](migration/handoff_gather.md)). The lab
    gather runner and the `--supply` kit pricing use the mod. Done Dec 7 (#60, #73): the Python gather
-   (runner, planner, options) is deleted; the companion keeps its container memory in
-   `companion_places.py` until the place book (step 8).
+   (runner, planner, options) is deleted; the named places moved to the Java place
+   book (#75); the Python place graph and `companion_places.py` are deleted.
 7. Companion jobs in Java ([migration/companion_port_spec.md](migration/companion_port_spec.md)):
    goto, follow, a player lookup, the job queue and per-bot stop run in Java, offline tested
    ([handoff](migration/handoff_companion.md)). Python keeps the MCP/HTTP API, intents, chat and
@@ -146,8 +146,8 @@ qualification round is owed for all of it. Where everything stands and what come
    build runs on the Java kind (#57) and the Python build and gather runners are deleted (#57, #60).
    Left: the Host worker's own queue goes when combat is Java (step 8, #75).
 8. Combat deciders in Java ([migration/combat_world_port_spec.md](migration/combat_world_port_spec.md)):
-   guard, target choice, tactic, fight or flee, the attack job; squads after that. Named
-   places as a small Java place book; drop the sqlite world memory.
+   guard, target choice, tactic, fight or flee, the attack job; squads after that. Drop the
+   sqlite world memory (the named places are done: Java place book, #75).
 9. People building alongside bots: simulator scenarios with the scripted human, then manual
    testing in the lab world.
 10. Then delete the remaining Python build, supply, gather, companion-body and combat

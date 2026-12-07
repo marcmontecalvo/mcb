@@ -11,8 +11,6 @@ from mclab.body_ops import BodyDied, Result
 from mclab.companion_combat import Tactic
 from mclab.companion_defense import Action, DefensePolicy, Threat
 from mclab.companion_intents import Actor
-from mclab.companion_places import CompanionPlaces
-from mclab.place_graph import Place
 
 # --- fakes ---------------------------------------------------------------------------
 
@@ -54,6 +52,8 @@ class FakeBridge:
         # the body's /crews: what each crew's bodies have seen; or an error
         self.crews = None
         self.crew_reads = 0
+        # the world's place book, as the body's place ops serve it
+        self.book = FakePlaces()
 
     def send(self, op, **fields):
         self.sent.append((op, fields))
@@ -74,6 +74,8 @@ class FakeBridge:
             kind, reply["reason"] = f"{op}_failed", self.refuse[op]
         else:
             kind = f"{op}_done"
+            if op in ("places", "place_set", "place_remove"):
+                reply.update(self.book.serve(op, payload))
         self.events.append({"type": kind, "data": reply})
 
     def wait(self, predicate, timeout=None):
@@ -112,35 +114,64 @@ class FakeBridge:
 
 
 class FakePlaces:
+    """The place book behind the body's place ops. A test edits it directly (``add``)
+    as the Java side does by itself (home, death)."""
+
     def __init__(self):
         self.places = {}
-        self.saved = None
+        self.feet = (0, 64, 0)  # where the body stands: place_set's default cell
+        self.changed = None  # the test's hook: tell the session the book moved
 
-    def listed(self, kind=None):
-        return list(self.places.values())
+    def listed(self):
+        return [
+            {
+                "name": p.name,
+                "kind": p.kind,
+                "position": list(p.position),
+                "provenance": p.provenance,
+            }
+            for p in sorted(self.places.values(), key=lambda p: p.name)
+        ]
 
     def named(self, name):
         return self.places.get(name)
 
     def add(self, name, position, *, kind="place", provenance="named"):
-        place = Place(name, name, tuple(position), provenance, 1, kind=kind)
+        place = SimpleNamespace(
+            name=name, kind=kind, position=tuple(position), provenance=provenance
+        )
         self.places[name] = place
+        if self.changed is not None:
+            self.changed()
         return place
 
     def remove(self, name):
         self.places.pop(name, None)
 
-    def load_containers(self):
-        return {(1, 2, 3): {"minecraft:dirt": 4}}
+    def serve(self, op, payload):
+        if op == "places":
+            return {"places": self.listed()}
+        if op == "place_remove":
+            return {"removed": self.places.pop(payload["name"], None) is not None}
+        where = payload.get("pos") or self.feet
+        place = self.add_quietly(payload["name"], where)
+        return {"place": {**place, "position": list(place["position"])}}
 
-    def save_containers(self, containers):
-        self.saved = dict(containers)
+    def add_quietly(self, name, position):
+        self.places[name] = SimpleNamespace(
+            name=name, kind="place", position=tuple(position), provenance="named"
+        )
+        return {
+            "name": name,
+            "kind": "place",
+            "position": position,
+            "provenance": "named",
+        }
 
 
 class FakeBody:
     def __init__(self, bridge, memory):
         self.bridge, self.memory = bridge, memory
-        self.places = None
         self.pos = (0, 64, 0)
         self.inv = {}
         self.log = []
@@ -218,7 +249,7 @@ def make(tmp_path, monkeypatch):
         **extra,
     ):
         bridge = bridge or FakeBridge()
-        memory, places, say = FakeMemory(), FakePlaces(), FakeSay()
+        memory, say = FakeMemory(), FakeSay()
         state_file = tmp_path / "runtime" / "companion-state.json"
         if state is not None:
             state_file.parent.mkdir(parents=True, exist_ok=True)
@@ -227,10 +258,8 @@ def make(tmp_path, monkeypatch):
             "MCBot",
             folder=tmp_path / "run",
             state_file=state_file,
-            companion_places=CompanionPlaces(),
             open_bridge=lambda folder: bridge,
             open_memory=lambda b, folder, awareness: memory,
-            make_places=lambda m: places,
             make_body=body,
             awareness=FakeAwareness(),
             say_client=say,
@@ -240,6 +269,8 @@ def make(tmp_path, monkeypatch):
             world_spawn=lambda: spawn,
             **extra,
         )
+        places = bridge.book
+        places.changed = lambda: session.bridge is not None and session.refresh_places()
         return session, bridge, places, say, memory
 
     return build
@@ -258,8 +289,8 @@ def _ops(bridge):
 # --- spawn, state, close ---------------------------------------------------------
 
 
-def test_spawn_sends_the_kept_body_and_records_home(make):
-    session, bridge, places, _, _ = _started(make)
+def test_spawn_sends_the_kept_body(make):
+    session, bridge, _, _, _ = _started(make)
     op, fields = bridge.sent[0]
     assert op == "spawn"
     assert fields["name"] == "MCBot"
@@ -271,10 +302,6 @@ def test_spawn_sends_the_kept_body_and_records_home(make):
     assert fields["awareness"] == {"radius": 64}
     assert fields["position"] == [0.5, 80, 0.5]  # no saved state: the world spawn
     assert ("spawn", "spawn_requested") in bridge.acks
-    assert places.named("home").position == (0, 64, 0)
-    assert places.named("home").kind == "home"
-    assert session.companion_places.containers == {(1, 2, 3): {"minecraft:dirt": 4}}
-    assert session.body.places is places
     assert session.body.observed == 1
     saved = json.loads(session.state_file.read_text())
     assert saved["bot"] == "MCBot" and saved["position"] == [0, 64, 0]
@@ -344,11 +371,12 @@ def test_world_spawn_is_none_when_unknown(tmp_path):
     assert cs.world_spawn(tmp_path / "world") is None
 
 
-def test_home_is_kept_when_already_known(make):
+def test_the_session_reads_its_places_after_the_spawn(make):
     session, bridge, places, *_ = make()
-    places.add("home", (5, 5, 5), kind="home")
+    places.add("home", (5, 5, 5), kind="home", provenance="named")
     session.start()
-    assert places.named("home").position == (5, 5, 5)
+    assert [op["op"] for op in bridge.ops] == ["places"]
+    assert session._base() == (5, 5, 5)
 
 
 def test_a_failed_start_closes_what_it_opened(make, monkeypatch):
@@ -569,17 +597,37 @@ def test_say_uses_the_say_client(make):
 
 
 def test_places_list_and_remember(make):
-    session, _, places, *_ = _started(make)
-    session.body.pos = (7, 65, 8)
+    session, bridge, places, *_ = _started(make)
+    places.add("home", (0, 64, 0), kind="home", provenance="spawn")
+    places.feet = (7, 65, 8)
     assert session.remember_place("mine") == {
         "name": "mine",
         "kind": "place",
         "position": [7, 65, 8],
+        "provenance": "named",
     }
     session.remember_place("mine", (1, 2, 3))
     assert places.named("mine").position == (1, 2, 3)
+    assert [o for o in bridge.ops if o["op"] == "place_set"][-1]["pos"] == [1, 2, 3]
     names = [p["name"] for p in session.list_places()]
     assert names == ["home", "mine"]
+
+
+def test_a_named_base_is_found_without_another_read_per_look(make):
+    session, bridge, places, *_ = _started(make)
+    assert session._base() is None
+    session.remember_place("base", (20, 64, 0))
+    reads = len(bridge.ops)
+    assert session._base() == (20, 64, 0) and session._base() == (20, 64, 0)
+    assert len(bridge.ops) == reads
+
+
+def test_a_home_only_where_it_first_spawned_is_no_base(make):
+    session, bridge, places, *_ = _started(make)
+    places.add("home", (0, 64, 0), kind="home", provenance="spawn")
+    assert session._base() is None
+    places.add("home", (3, 64, 0), kind="home", provenance="named")
+    assert session._base() == (3, 64, 0)
 
 
 # --- death ---------------------------------------------------------------------------
@@ -588,7 +636,6 @@ def test_places_list_and_remember(make):
 def test_respawn_remembers_death_from_the_body_died_event(make):
     session, bridge, places, *_ = _started(make)
     session.last_good = (4, 64, 4)
-    places.add("death", (0, 0, 0), kind="death")
     bridge.events.append(
         {"type": "body_died", "data": {"name": "MCBot", "position": [9.3, 64, 9.8]}}
     )
@@ -596,8 +643,7 @@ def test_respawn_remembers_death_from_the_body_died_event(make):
     bridge.sent.clear()
     info = session.respawn()
     assert info["death"] == [9, 64, 9]
-    assert places.named("death").position == (9, 64, 9)
-    assert places.named("death").kind == "death"
+    assert [op["op"] for op in bridge.ops] == ["places"] * 2  # the Java body files it
     assert session.body is not old
     op, fields = bridge.sent[0]
     # vanilla: a dead player comes back at the world spawn, not beside what killed
@@ -613,7 +659,7 @@ def test_a_body_that_left_without_dying_comes_back_where_it_was(make):
     bridge.samples.append(_row(pos=(4.5, 64, 4.5)))
     bridge.sent.clear()
     info = session.respawn()
-    assert info["death"] is None and places.named("death") is None
+    assert info["death"] is None
     assert bridge.sent[0][1]["position"] == [4.5, 64, 4.5]
 
 
@@ -622,11 +668,9 @@ def test_a_handled_death_is_not_counted_again(make):
     session.last_good = (4, 64, 4)
     bridge.events.append({"type": "body_died", "data": {"position": [9, 64, 9]}})
     session.respawn()
-    places.remove("death")
     session.last_good = (4, 64, 4)  # the respawn set it to the new feet
     bridge.sent.clear()
     assert session.respawn()["death"] is None  # the old event is still in the log
-    assert places.named("death") is None
     assert bridge.sent[0][1]["position"] == [4.5, 64, 4.5]
 
 
@@ -784,6 +828,7 @@ def guard(make):
         session, bridge, places, _, _ = make(body=DefenseBody, **kw)
         session.start()
         session.body.log.clear()
+        bridge.samples.clear()  # the start's place read is not a look at the world
         return session, bridge, places
 
     return build
@@ -889,17 +934,6 @@ def test_threat_knows_the_day_and_whether_the_bot_can_heal(guard, monkeypatch):
     assert session.threat().kind == "escape"
 
 
-def test_a_weapon_in_a_chest_at_the_base_is_fetched(guard):
-    session, bridge, places = guard()
-    places.add("base", (20, 64, 0))
-    session.companion_places.containers[(21, 64, 1)] = {SWORD: 1}
-    # a better sword, near the bot but not at the base: not the base's
-    session.companion_places.containers[(-40, 64, 0)] = {"minecraft:diamond_sword": 1}
-    _seen_now(bridge, _mob(), tick=10)
-    action = session.threat()
-    assert (action.kind, action.where, action.item) == ("arm", (21, 64, 1), SWORD)
-
-
 def _crews(*crews):
     """A /crews payload: per crew, its members and the containers it has seen."""
 
@@ -922,12 +956,20 @@ def _crews(*crews):
     }
 
 
-def test_a_weapon_only_the_crew_has_seen_at_the_base_is_fetched(guard):
-    """A Java gather saw the chest: the defence knows of it without Python seeing it."""
+def test_a_weapon_the_crew_has_seen_at_the_base_is_fetched(guard):
+    """A Java gather or container op saw the chest: the defence knows of it."""
     session, bridge, places = guard()
     places.add("base", (20, 64, 0))
     bridge.crews = _crews(
-        ("crew-a", ["body-1"], [((21, 64, 1), {SWORD: 1})]),
+        (
+            "crew-a",
+            ["body-1"],
+            [
+                ((21, 64, 1), {SWORD: 1}),
+                # a better sword, near the bot but not at the base: not the base's
+                ((-40, 64, 0), {"minecraft:diamond_sword": 1}),
+            ],
+        ),
         # another crew's chest, though at the base, is not this bot's knowledge
         ("crew-b", ["body-9"], [((20, 64, 2), {"minecraft:diamond_sword": 1})]),
     )
@@ -936,27 +978,12 @@ def test_a_weapon_only_the_crew_has_seen_at_the_base_is_fetched(guard):
     assert (action.kind, action.where, action.item) == ("arm", (21, 64, 1), SWORD)
 
 
-def test_the_crews_newer_look_at_a_chest_wins(guard):
-    """The body's container ops feed the crew stock: its record of a chest is the
-    fresher one, so a sword the crew has since seen taken is not fetched."""
+def test_no_crew_knowledge_means_no_chest_to_fetch_from(guard):
     session, bridge, places = guard()
     places.add("base", (20, 64, 0))
-    session.companion_places.containers[(21, 64, 1)] = {SWORD: 1}
-    bridge.crews = _crews(
-        ("crew-a", ["body-1"], [((21, 64, 1), {"minecraft:dirt": 3})])
-    )
-    _seen_now(bridge, _mob(), tick=10)
-    assert session.threat().kind != "arm"
-
-
-def test_no_crew_knowledge_leaves_the_bots_own(guard):
-    session, bridge, places = guard()
-    places.add("base", (20, 64, 0))
-    session.companion_places.containers[(21, 64, 1)] = {SWORD: 1}
     bridge.crews = RuntimeError("an older body: no /crews")
     _seen_now(bridge, _mob(), tick=10)
-    action = session.threat()
-    assert (action.kind, action.where) == ("arm", (21, 64, 1))
+    assert session.threat().kind == "shelter"
 
 
 def test_crews_are_not_read_with_nothing_in_sight(guard):
@@ -1252,11 +1279,10 @@ def test_shelter_walks_home_then_waits_there(guard):
     assert body.log == [("wait", cs.DEFEND_WAIT_TICKS)] and body.ate == 1
 
 
-def test_arm_takes_the_weapon_and_learns_what_the_chest_holds(guard):
-    session, _, places = guard()
+def test_arm_takes_the_weapon_from_the_chest(guard):
+    session, _, _ = guard()
     body = session.body
     chest = (21, 64, 1)
-    session.companion_places.containers[chest] = {SWORD: 1}
     left = [{"slot": 0, "item": "minecraft:bread", "count": 2}]
     body.containers = [Result(True, None, {"contents": left})]
     session.defend(Action("arm", "fetching", item=SWORD, where=chest))
@@ -1264,21 +1290,7 @@ def test_arm_takes_the_weapon_and_learns_what_the_chest_holds(guard):
     assert _logged(body, "container") == [
         ("container", chest, "withdraw", [{"item": SWORD, "count": 1}])
     ]
-    assert session.companion_places.containers[chest] == {"minecraft:bread": 2}
-    assert places.saved[chest] == {"minecraft:bread": 2}
-
-
-def test_a_failed_container_flush_does_not_hide_what_the_chest_gave(guard):
-    session, _, places = guard()
-    chest = (21, 64, 1)
-    session.body.containers = [Result(True, None, {"contents": []})]
-
-    def broken(_):
-        raise OSError("db locked")
-
-    places.save_containers = broken
-    session.defend(Action("arm", "fetching", item=SWORD, where=chest))
-    assert session.companion_places.containers[chest] == {}
+    assert chest not in session._spent_chests
 
 
 def test_a_chest_that_failed_is_left_until_the_threat_is_gone(guard):
@@ -1286,7 +1298,7 @@ def test_a_chest_that_failed_is_left_until_the_threat_is_gone(guard):
     body = session.body
     places.add("base", (20, 64, 0))
     chest = (21, 64, 1)
-    session.companion_places.containers[chest] = {SWORD: 1}
+    bridge.crews = _crews(("crew-a", ["body-1"], [(chest, {SWORD: 1})]))
     body.containers = [Result(False, "cannot_open", {})]
     _seen_now(bridge, _mob(), tick=10)
     session.defend(session.threat())
@@ -1298,7 +1310,7 @@ def test_a_chest_that_failed_is_left_until_the_threat_is_gone(guard):
     assert session.threat().kind == "arm"
     body.containers = [Result(False, "not_a_container", {})]
     session.defend(session.threat())
-    assert chest not in session.companion_places.containers
+    assert chest in session._spent_chests
 
 
 def test_arm_that_cannot_reach_the_chest_leaves_it(guard):
@@ -1306,7 +1318,7 @@ def test_arm_that_cannot_reach_the_chest_leaves_it(guard):
     body = session.body
     body.stance_ok = False
     places.add("base", (20, 64, 0))
-    session.companion_places.containers[(21, 64, 1)] = {SWORD: 1}
+    bridge.crews = _crews(("crew-a", ["body-1"], [((21, 64, 1), {SWORD: 1})]))
     _seen_now(bridge, _mob(), tick=10)
     session.defend(session.threat())
     assert not _logged(body, "container")
@@ -1494,17 +1506,13 @@ def pair(tmp_path, monkeypatch):
     monkeypatch.setattr(cs, "await_sampled_stream", lambda bridge, timeout: {})
 
     def build(name, spawn):
-        parts = SimpleNamespace(
-            bridge=FakeBridge(), memory=FakeMemory(), places=FakePlaces(), say=FakeSay()
-        )
+        parts = SimpleNamespace(bridge=FakeBridge(), memory=FakeMemory(), say=FakeSay())
         parts.session = cs.Session(
             name,
             folder=tmp_path / name / "run",
             state_file=tmp_path / name / "companion-state.json",
-            companion_places=CompanionPlaces(),
             open_bridge=lambda folder: parts.bridge,
             open_memory=lambda b, folder, awareness: parts.memory,
-            make_places=lambda m: parts.places,
             make_body=FakeBody,
             awareness=FakeAwareness(),
             say_client=parts.say,
@@ -1534,6 +1542,8 @@ def test_two_sessions_spawn_their_own_names_where_they_belong(pair):
 def test_a_command_to_one_session_never_reaches_the_other(pair):
     first, second = pair
     second.bridge.sent.clear()
+    second.bridge.ops.clear()
+    first.bridge.ops.clear()  # the start's place read
     _, progress = _progress()
     first.bridge.jobs = [{"status": "DONE", "state": {}}]
     args = {"target": {"pos": (10, 64, 10)}, "radius": 2, "when": "now"}
@@ -1553,8 +1563,8 @@ def test_a_death_is_seen_by_the_body_it_happened_to(pair):
     first.session.last_good = (4, 64, 4)
     second.session.last_good = (44, 64, 44)
     first.session.respawn()
-    assert first.places.named("death").position == (9, 64, 9)
-    assert second.places.named("death") is None and second.session._died_event is None
+    assert first.session._died_event is not None
+    assert second.session._died_event is None
     # the other one, leaving without dying, comes back where it was
     second.bridge.sent.clear()
     second.session.respawn()
@@ -1571,8 +1581,6 @@ def test_both_dying_in_the_same_moment_each_come_back_once(pair):
         parts.bridge.sent.clear()
     first.session.respawn()
     second.session.respawn()
-    assert first.places.named("death").position == (1, 64, 1)
-    assert second.places.named("death").position == (50, 64, 50)
     # each is brought back at its own server's spawn, once
     assert [op for op, _ in first.bridge.sent] == ["spawn"]
     assert [op for op, _ in second.bridge.sent] == ["spawn"]
@@ -1580,7 +1588,6 @@ def test_both_dying_in_the_same_moment_each_come_back_once(pair):
     assert second.bridge.sent[0][1]["name"] == "MCBot2"
     # and a death already handled is not counted again by either
     first.session.respawn()
-    assert first.places.named("death") is not None
     assert first.session._died_event is None
 
 

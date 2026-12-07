@@ -184,6 +184,33 @@ def gather_plan(
     return {key: data[key] for key in ("tasks", "missing", "cost", "surplus")}
 
 
+def places(bridge: Bridge, *, timeout: float = OP_TIMEOUT_S) -> list[dict]:
+    """The body's named places in its dimension, by name: each ``{name, kind,
+    position, provenance}``. ``home`` and ``death`` are the body's own; the rest are
+    shared by every body of the world."""
+    return _call(bridge, "places", timeout)[0]["places"]
+
+
+def place_set(
+    bridge: Bridge,
+    name: str,
+    pos: list[int] | None = None,
+    *,
+    timeout: float = OP_TIMEOUT_S,
+) -> dict:
+    """Name ``pos`` (the body's feet cell when None), replacing a place of that name;
+    returns the stored place."""
+    fields: dict = {"name": name}
+    if pos is not None:
+        fields["pos"] = list(pos)
+    return _call(bridge, "place_set", timeout, **fields)[0]["place"]
+
+
+def place_remove(bridge: Bridge, name: str, *, timeout: float = OP_TIMEOUT_S) -> bool:
+    """Forget the place ``name``; whether there was one."""
+    return bool(_call(bridge, "place_remove", timeout, name=name)[0]["removed"])
+
+
 def region_dump(
     bridge: Bridge,
     box: list[list[int]],

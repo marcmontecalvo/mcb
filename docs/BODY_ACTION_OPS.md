@@ -387,6 +387,14 @@ this). Every `container` op, a job's or a direct one, writes what it saw to the 
 `inventory_full` or `missing_item` (what a partial move moved stays moved), and `not_a_container`
 forgets the cell.
 
+### Places: `places`, `place_set`, `place_remove`
+The body's place book (`PlaceBook` in `mcb-core/companion`, served by `PlaceOps`), per body and dimension.
+The body files its own `home` (provenance `spawn` at the first spawn) and `death` (provenance `died`).
+`places` -> `_done {places:[{name, kind, position:[x,y,z], provenance}]}`. `place_set {name, pos?}` stores a
+place (the body's feet cell without `pos`; kind `place`, provenance `named`; a new set replaces the name) ->
+`_done {place}`. `place_remove {name}` -> `_done {removed:bool}`. A bad name or `pos` -> `_failed` with
+`reason` and `detail`. A goto job's `{place:name}` target is looked up in the same book (`unknown_place`).
+
 ## Job ops (mcb-core jobs on live bodies)
 
 The server owns one mcb-core `JobHub` (`ServerJobs`, beside `BodyHub`). A job drives one or more bodies

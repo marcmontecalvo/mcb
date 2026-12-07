@@ -1008,21 +1008,18 @@ def world_spawn_for(settings: dict):
 def session_factory(
     bot: dict, *, results=None, runtime=None, world_spawn=None, slot=None
 ):
-    """New Session per (re)connect: its own results folder; one CompanionPlaces for the
-    host's life (the containers it learns).
+    """New Session per (re)connect: its own results folder.
 
     ``slot`` is the bot's place in a fleet. The first one (``default``, or none) keeps
     the files a single bot always had; every other bot gets its own results folder,
     saved state, defence settings and world memory, so two bots never share a file."""
     from mclab.companion_defense import DefensePolicy
-    from mclab.companion_places import CompanionPlaces
     from mclab.companion_session import Session, instance_runtime, level_spawn
     from mclab.paths import ROOT
 
     results = results or ROOT / "results/companion-host"
     runtime = runtime or instance_runtime()
     world_spawn = world_spawn or level_spawn
-    companion_places = CompanionPlaces()
     defense = DefensePolicy.from_config(bot.get("defense"))  # a typo fails here
     if slot in (None, "default"):
         files, memory_root = runtime, None
@@ -1036,7 +1033,6 @@ def session_factory(
             bot["name"],
             folder=results / stamp,
             state_file=files / "companion-state.json",
-            companion_places=companion_places,
             defense=defense,
             defense_file=files / "companion-defense.json",
             world_spawn=world_spawn,

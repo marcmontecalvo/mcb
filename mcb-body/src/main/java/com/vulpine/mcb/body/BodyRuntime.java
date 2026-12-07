@@ -120,7 +120,7 @@ public final class BodyRuntime implements AutoCloseable {
 
     /** Ops a body in a job still takes from the bridge: they read, keep it alive, or stop it (cancel always works). */
     static final Set<String> JOB_SAFE_OPS = Set.of("heartbeat", "cancel_route", "release", "despawn", "trace",
-            "dump_knowledge", "region_dump", "gather_plan");
+            "dump_knowledge", "region_dump", "gather_plan", "places", "place_set", "place_remove");
     /** Job-issued ops by their sequence: negative, so they never meet a client's (which are positive). */
     private final Map<Long, com.vulpine.mcb.core.body.ActionHandle> jobOps = new HashMap<>();
     private long jobSequence;
@@ -242,6 +242,7 @@ public final class BodyRuntime implements AutoCloseable {
         BodyHub.addSender(data, player);
         emit("body_died", "fabric_start", data);
         hub.jobs().bodyGone(bodyId);
+        hub.died(this, LiveWorlds.name(player.level()), feet(player));
         if (actionTask != null) actionTask.died(player, BodyEntity.hurtSource(player, source));
         actionDied(player);
     }
@@ -545,6 +546,7 @@ public final class BodyRuntime implements AutoCloseable {
             case "dump_knowledge" -> dumpKnowledge(request, sequence);
             case "region_dump" -> regionDump(request, sequence);
             case "gather_plan" -> gatherPlan(request, sequence);
+            case "places", "place_set", "place_remove" -> placeOp(op, request, sequence);
             case "craft" -> bodyAction("craft", sequence, player -> BodyActions.craft(server, player, request));
             case "furnace" -> bodyAction("furnace", sequence, player -> BodyActions.furnace(server, player, request));
             case "equip" -> bodyAction("equip", sequence, player -> BodyActions.equip(player, request));
@@ -630,6 +632,19 @@ public final class BodyRuntime implements AutoCloseable {
     /** The gather planner's answer ({@link GatherPlanOp}); needs no body. */
     private void gatherPlan(JsonObject request, long sequence) {
         GatherPlanOp.run(request, sequence, (type, data) -> emit(type, "fabric_start", data));
+    }
+
+    /** The body's place book over the bridge ({@link PlaceOps}): its places in the dimension it stands in. */
+    private void placeOp(String op, JsonObject request, long sequence) {
+        var player = body.player();
+        if (player == null) throw new IllegalStateException("body_not_ready");
+        PlaceOps.run(op, request, sequence, hub.places(), bodyId, LiveWorlds.name(player.level()), feet(player),
+                (type, data) -> emit(type, "fabric_start", data));
+    }
+
+    private static com.vulpine.mcb.core.world.Cell feet(ServerPlayer player) {
+        var at = player.blockPosition();
+        return new com.vulpine.mcb.core.world.Cell(at.getX(), at.getY(), at.getZ());
     }
 
     /** A box's blocks and containers in stage-file shape ({@link RegionDump}); needs no body. */
@@ -968,6 +983,7 @@ public final class BodyRuntime implements AutoCloseable {
             if (state.equals("ready")) everReady = true;
             if (!state.equals(readyState)) {
                 readyState = state;
+                if (state.equals("ready") && body.player() != null) hub.appeared(this, LiveWorlds.name(body.player().level()), feet(body.player()));
                 emit("body_state", "fabric_end", Map.of("state", state));
                 if (!state.equals("ready")) { scheduled.clear(); body.release(); expiryTick = -1; }
             }

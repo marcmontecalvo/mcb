@@ -47,7 +47,6 @@ from mclab.knowledge import item_stack
 from mclab.markers import Markers
 from mclab.memory_policy import MemoryPolicy
 from mclab.paths import ROOT, RUNTIME, SERVER, read_json
-from mclab.place_graph import PlaceGraph
 from mclab.schematic import format_state, parse_state
 from mclab.spatial_memory import (
     MapArchive,
@@ -69,7 +68,6 @@ REGEN_FOOD = 18  # health regenerates only at or above this food level
 WORLD_MEMORY = RUNTIME / "world-memory"
 _restored_world = False  # set inside companion_world(seed): a reset snapshot copy
 # Placed blocks worth a waypoint: the crafting table marks the gathering site.
-RECORDED_BLOCKS = ("crafting_table", "furnace", "chest", "barrel")
 OP_TIMEOUT_S = 20.0
 OP_TIMEOUTS = {
     "break_block": 45.0,
@@ -156,7 +154,6 @@ class CompanionBody:
         self._inv_at = -math.inf  # how fresh _inv is (_set_inventory)
         self._overlay: dict[Pos, tuple[str, int, list | None]] = {}
         self.log: list[dict] = []  # one row per op or goto, for the results folder
-        self.places: PlaceGraph | None = None  # named waypoints (start_session)
         self.policies: list[dict] = []
         self.boxed_in = False  # the last walk's last plan found no move at all
 
@@ -462,14 +459,7 @@ class CompanionBody:
                 result.data.get("_event_tick"),
                 result.data.get("collision_boxes"),
             )
-            kind = (placed or "").split("[")[0].removeprefix("minecraft:")
-            if kind in RECORDED_BLOCKS:
-                self._record(kind, pos)
         return result
-
-    def _record(self, kind: str, pos: Pos) -> None:
-        if self.places is not None:
-            self.places.remember(kind, pos)
 
     def use_block(self, pos: Pos, item: str | None = None) -> Result:
         extra = {"item": item} if item else {}
@@ -509,10 +499,7 @@ class CompanionBody:
         return self.op("craft", recipe=recipe, times=times, **extra)
 
     def furnace(self, pos: Pos, action: str, **fields) -> Result:
-        result = self.op("furnace", pos=list(pos), action=action, **fields)
-        if result.ok:
-            self._record("furnace", pos)
-        return result
+        return self.op("furnace", pos=list(pos), action=action, **fields)
 
     def equip(self, item: str, slot: int | None = None) -> Result:
         if slot is None:
@@ -653,10 +640,7 @@ class CompanionBody:
 
     def container(self, pos: Pos, action: str, items: list[dict] | None = None):
         extra = {"items": items} if items is not None else {}
-        result = self.op("container", pos=list(pos), action=action, **extra)
-        if result.ok:
-            self._record("container", pos)
-        return result
+        return self.op("container", pos=list(pos), action=action, **extra)
 
     # --- walking helpers ---------------------------------------------------
     def _stand_y(self, x: int, y: int, z: int) -> int | None:
@@ -1014,9 +998,6 @@ def start_session(
         bridge.episode_id,
         policy=memory_policy,
     )
-    places = PlaceGraph(memory.archive)
-    if places.named("home") is None:
-        places.add("home", tuple(start), kind="home", provenance="spawn")
     try:
         request = bridge.send(
             "natural_start",
@@ -1044,7 +1025,6 @@ def start_session(
         # search expanded nothing, and the bot cut logs whose drops it never reached
         end_session(bridge, memory)
         raise RuntimeError(f"start {list(start)} is not a standable feet cell")
-    body.places = places
     if markers is not None:
         body.markers = Markers(bridge, markers)
         body.markers.aim()  # shown from the start when switched on

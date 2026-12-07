@@ -1268,3 +1268,15 @@ Each item below came from a live house-large run on `scripts/run-build-java.py`;
   set of permissions and a reflex no walk used.
 - **Left open.** A walk has no threat reflex of its own (the deleted one ran only on `follow_route`); threats on a
   walk belong to the combat deciders' move to Java (#75).
+
+## Named places are a Java place book (December 7, #75)
+
+- **Decision.** Home, death and the places a player names live in the mod (`PlaceBook` in `mcb-core/companion`,
+  saved to `mcb-places.json` beside `mcb-kept.json`). `home` and `death` belong to one body; every other name is shared
+  by all bodies in that dimension. The mod files a companion's home where it first stands ready (only if it has none)
+  and its death spot when it dies. Ops `places`, `place_set` and `place_remove`; a `goto` can take `{place: name}` and
+  ends `unknown_place` (listing the known names) when there is none.
+- **Deleted.** `place_graph.py`, `companion_places.py` and the placed-station records (`RECORDED_BLOCKS`). Chests a
+  body has looked into are known from its crew (every `container` op reports to it), so the base-weapon search reads
+  the crews only.
+- **Why.** A place stored in the Python world memory was invisible to Java jobs, and two bots each had their own book.

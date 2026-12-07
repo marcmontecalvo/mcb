@@ -62,6 +62,9 @@ BODY_OPS = frozenset(
         "drink",
         "throw_potion",
         "container",
+        "places",
+        "place_set",
+        "place_remove",
         # the arena runtime's ops (com.vulpine.mcb.arena; docs/ARENA_RUNTIME.md)
         "arena_build",
         "arena_remove",
