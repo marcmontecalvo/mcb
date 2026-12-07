@@ -65,13 +65,22 @@ final class StageBench {
      */
     static Run run(String resource, int bodies, String until, long maxTicks, Map<String, Integer> extra,
                    java.util.function.Predicate<BuildJob> watch) {
+        return run(resource, bodies, until, maxTicks, extra, watch, false);
+    }
+
+    /**
+     * {@code asHeld}: the one body keeps the stage's whole inventory in hand, as the live body held it when the stage
+     * was saved (a run's final checkpoint), instead of finding its materials in the chests.
+     */
+    static Run run(String resource, int bodies, String until, long maxTicks, Map<String, Integer> extra,
+                   java.util.function.Predicate<BuildJob> watch, boolean asHeld) {
         Stage s = stage(resource);
         SimWorld world = s.world();
         yard(world);
         Map<String, Integer> kit = new TreeMap<>();
         Map<String, Integer> materials = new TreeMap<>();
         s.inventory().forEach((item, n) -> {
-            if (!SimItems.toolClass(item).equals("hand") || SimItems.isFood(item)) kit.put(item, n);
+            if (asHeld || !SimItems.toolClass(item).equals("hand") || SimItems.isFood(item)) kit.put(item, n);
             else materials.put(item, n);
         });
         extra.forEach((item, n) -> materials.merge(item, n, Integer::sum));

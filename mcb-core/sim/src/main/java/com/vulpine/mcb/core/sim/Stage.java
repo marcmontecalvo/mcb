@@ -109,6 +109,7 @@ public record Stage(
     }
 
     private static String text(JsonObject o, String key) {
-        return o.has(key) ? o.get(key).getAsString() : "";
+        // a run's final checkpoint has "stage": null (it stopped between stages)
+        return o.has(key) && !o.get(key).isJsonNull() ? o.get(key).getAsString() : "";
     }
 }

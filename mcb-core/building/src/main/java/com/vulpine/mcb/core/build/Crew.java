@@ -632,12 +632,23 @@ final class Crew {
         }
         // Nobody stands in a cell below the ground layer that the site still has to fill: a body at the bottom
         // of a two-deep hole cannot step out again. One step down is fine: that is the surface it made itself
-        // (Python's _may_fill_from: work from the lower layer you laid, never fill your own level).
+        // (Python's _may_fill_from: work from the lower layer you laid, never fill your own level). A cell of a
+        // pond is no such hole: a body in it swims up to the surface and out, so it may wade in (run
+        // 20261206T234246389807Z: a seagrass on the pond's floor, the last cut, was out of reach from its bank).
         if (phase == Phase.SITE && siteResult != null) {
             int ground = site.site().groundY();
-            for (Cell f : siteResult.plan().fills()) if (f.y() < ground) out.add(f);
+            for (Cell f : siteResult.plan().fills()) if (f.y() < ground && !swimsOut(f, ground)) out.add(f);
         }
         return out;
+    }
+
+    /** Water from {@code feet} up to the ground layer's underside: a body there rises to the surface and climbs out. */
+    private boolean swimsOut(Cell feet, int ground) {
+        for (int y = feet.y(); y < ground; y++) {
+            String state = board.world().state(new Cell(feet.x(), y, feet.z()));
+            if (!States.isWet(state) || States.parse(state).name().equals("minecraft:lava")) return false;
+        }
+        return true;
     }
 
     /** Some body of the job, other than the one standing at {@code except}, has its feet or head in the cell (a block cannot go there). */

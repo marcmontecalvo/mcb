@@ -202,6 +202,36 @@ class SiteJobTest {
         assertEquals("minecraft:dirt", w.state(new Cell(-1, 64, 2)));
     }
 
+    /**
+     * Run 20261206T234246389807Z: the last cut of the site was a seagrass on a pond's floor that only a body wading in
+     * the pond could reach, and the job kept every below-ground fill cell from being a stand (a body in a dry hole two
+     * deep cannot climb out). In water it swims out, so it wades in, pulls the plant and the pond is filled.
+     * The pond sits a step below a dug band, as the live site's west half did: water 3 deep in the middle (the
+     * seagrass on its floor, out of reach from the band), 1 deep round it.
+     */
+    @Test
+    void aPondPlantOnlyAWadingBodyReachesIsPulledAndThePondFilled() {
+        SimWorld w = ground();
+        for (int x = 1; x <= 9; x++) {
+            for (int z = 1; z <= 9; z++) {
+                w.set(new Cell(x, 64, z), "minecraft:air");
+                boolean pond = x >= 2 && x <= 8 && z >= 2 && z <= 8, deep = x >= 3 && x <= 7 && z >= 3 && z <= 7;
+                if (pond) w.set(new Cell(x, 63, z), "minecraft:water");
+                if (deep) for (int y = 61; y <= 62; y++) w.set(new Cell(x, y, z), "minecraft:water");
+            }
+        }
+        Cell plant = new Cell(5, 61, 5);
+        w.set(plant, "minecraft:seagrass");
+        Map<Cell, String> house = new LinkedHashMap<>();
+        for (int x = 0; x <= 10; x++) for (int z = 0; z <= 10; z++) house.put(new Cell(x, 65, z), "minecraft:oak_planks");
+        SimBuild b = new SimBuild(w, BuildRig.template(house), BuildOptions.defaults().withUntil(BuildOptions.UNTIL_SITE), List.of());
+        b.add("b0", new Cell(-2, 65, 5), Map.of("minecraft:iron_shovel", 1, "minecraft:dirt", 256));
+        b.start();
+        b.run(30_000);
+        assertEquals("until_site", b.job.snapshot().get("stop"), String.valueOf(b.job.snapshot()));
+        assertEquals("minecraft:dirt", w.state(plant));
+    }
+
     @Test
     void withNoDirtAMoundOutsideTheSiteIsCutAndUsedAsFill() {
         SimWorld w = ground();
