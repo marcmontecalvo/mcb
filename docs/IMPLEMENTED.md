@@ -211,11 +211,20 @@ P1-10 did not reproduce offline, so it needs live logs.
 - Building flowing fluids (#43, Dec 6): flowing water or lava in a schematic has no placing item and costs nothing. Tests: `build/rules/MaterialsTest`, golden `states.json`.
 - Gather at depth (#25, Dec 6): a body down a mine with no ore in view explores the search ring points at its own depth, not from the surface round home. Test: `gather/GatherScenariosTest#aBodyUndergroundLooksForIronAtItsOwnDepth`.
 
-## House-large details pass on the Java build driver (December 7, #59)
+## House-large, small-house and shut-in pass on the Java build driver (December 7, #59)
 
-- **Result.** `scripts/run-build-java.py --resume <structure_done>` placed all 1227 detail cells, 0 wrong, 0 missing,
-  in 828 s (run 20261207T120905061720Z). The 24 lanterns were crafted by the build's restock errand from the chests'
-  raw iron and coal. Q2 11/11 on that mod.
+- **Result.** On one mod (Q2 11/11), `scripts/run-build-java.py` passed every build the driver was held to, live:
+  - house-large from bare ground, `--supply --seed 31415926 --start -24 64 56`: site, structure and details in
+    1,757 s (run 20261207T122532593915Z): site 503 s, structure 430 s, details 785 s; 1227/1227 details, 0 wrong,
+    0 missing; 2 standstills (36 s in all, max 22 s).
+  - house-large details from `structure_done`: 1227/1227 in 828 s (run 20261207T120905061720Z).
+  - shut-in room, `--supply --margin 0 --start 0 -60 0 --dx -1 --dz -1`: all three phases in 11 s, no standstill
+    (run 20261207T122513899099Z). Its first attempt (Dec 3) stalled on 227 identical walks.
+  - small-house (run 20261206T232610025123Z, Dec 6).
+  The 24 lanterns are crafted by the build's restock errand from the chests' raw iron and coal.
+- **Known slow spot.** Short of lanterns, the body re-reads chests it knows lack them every `Supplies.LOOK_AGAIN`
+  (200 ticks) and idles between, and the restock craft starts only once the whole job has been blocked 60 ticks:
+  about 85 s from shortfall to craft in run 20261207T122532593915Z. Tracked as its own issue.
 - **What the runs on the way changed** (each with its run id and tests in DECISIONS.md "House-large on the Java build
   driver"): doors to shut sit beside the places; the placer judges a block by the build's own table; broken build
   materials are picked up; a walking body fights a hostile that closes in; a build whose last body died fails naming

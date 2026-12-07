@@ -1227,3 +1227,5 @@ Each item below came from a live house-large run on `scripts/run-build-java.py`;
   stop also names the failed op's reason (`...during goTo -5,69,67: unreachable`). Test: `VacateWalkTest`.
 - **Result.** House-large details from `structure_done` passed on the Java driver: run 20261207T120905061720Z,
   1227/1227, 0 wrong, 0 missing, 828 s, lanterns crafted by the restock errand from the chests' raw iron and coal.
+  On the same mod, house-large from bare ground passed site, structure and details in 1,757 s (run
+  20261207T122532593915Z) and shut-in passed all three phases in 11 s (run 20261207T122513899099Z), which closes #59.
