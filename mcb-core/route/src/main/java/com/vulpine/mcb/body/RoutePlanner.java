@@ -1558,7 +1558,9 @@ public final class RoutePlanner {
                 addEdit(planEdit(node, new Node(x + d[0], y + dy, z + d[1])), heightCost(dy), node, out);
             return out;
         }
-        if (climb && climbOnly(node)) { ladderMoves(node, out); return out; }
+        // A vine hanging to the water is no shaft: a body afloat in it swims off like a player, or climbs. With climb
+        // moves only, a swamp body under vines was boxed in after 5 nodes (house-large run 20261207T031405937820Z).
+        if (climb && climbOnly(node) && !(swim && surfaceNode(node))) { ladderMoves(node, out); return out; }
         boolean onWater = swim && (surfaceNode(node) || (plannerSwim && flowingSurface(node)));
         var below = at(x, y - 1, z);
         boolean gapRoom = maxGap > 0 && integral(y) && below != null && dry(below) && fullCube(below);
