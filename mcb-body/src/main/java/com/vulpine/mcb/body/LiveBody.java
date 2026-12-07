@@ -4,11 +4,13 @@ import com.google.gson.JsonObject;
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.ActionHandle;
 import com.vulpine.mcb.core.body.Body;
+import com.vulpine.mcb.core.body.EscapeOrder;
 import com.vulpine.mcb.core.body.FightOrder;
 import com.vulpine.mcb.core.body.FurnaceOrder;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.body.Pose;
+import com.vulpine.mcb.core.body.ThrowAt;
 import com.vulpine.mcb.core.body.Vitals;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.world.Cell;
@@ -62,7 +64,18 @@ final class LiveBody implements Body {
 
     static Vitals vitals(ServerPlayer p) {
         var food = p.getFoodData();
-        return new Vitals(p.getHealth(), p.getMaxHealth(), food.getFoodLevel(), food.getSaturationLevel());
+        return new Vitals(p.getHealth(), p.getMaxHealth(), food.getFoodLevel(), food.getSaturationLevel(),
+                effects(BodyPotion.activeEffects(p)));
+    }
+
+    /** The wire's {@code {id, amplifier, duration}} rows (duration -1 for infinite) as effects. */
+    static List<Vitals.Effect> effects(List<Map<String, Object>> rows) {
+        var out = new ArrayList<Vitals.Effect>();
+        for (var row : rows) {
+            if (row.get("id") == null) continue;
+            out.add(new Vitals.Effect((String) row.get("id"), ((Number) row.get("amplifier")).intValue(), ((Number) row.get("duration")).intValue()));
+        }
+        return out;
     }
 
     @Override
@@ -145,6 +158,26 @@ final class LiveBody implements Body {
     @Override
     public Action fight(FightOrder order) {
         return op("fight", OpRequest.fight(order));
+    }
+
+    @Override
+    public Action drink(String potion) {
+        return op("drink", OpRequest.drink(potion));
+    }
+
+    @Override
+    public Action throwPotion(String potion, String item, ThrowAt target) {
+        return op("throw_potion", OpRequest.throwPotion(potion, item, target));
+    }
+
+    @Override
+    public Action escape(EscapeOrder order) {
+        return op("escape", OpRequest.escape(order));
+    }
+
+    @Override
+    public Action wear() {
+        return op("wear", new JsonObject());
     }
 
     @Override

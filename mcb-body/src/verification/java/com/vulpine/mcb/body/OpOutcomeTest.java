@@ -90,6 +90,14 @@ public final class OpOutcomeTest {
         check(settle("break_done", Map.of()).fight().isEmpty(), "other replies have no fight");
         check(settle("fight_failed", Map.of("reason", "low_health", "kills", 1)).reason().equals("low_health"), "a lost fight names why");
 
+        // A fight's tally rides the reply, done or failed.
+        var tally = settle("fight_done", Map.of("kills", 1, "killed", true, "hits", 5, "crits", 2, "damage", 17.5, "shots", 3, "ticks", 120, "closest", 2.5)).fight().orElseThrow();
+        check(tally.hits() == 5 && tally.crits() == 2 && tally.damage() == 17.5 && tally.shots() == 3 && tally.ticks() == 120 && tally.closest() == 2.5, "a fight reply carries its tally: " + tally);
+        check(open.fight().orElseThrow().closest() == FightReport.NONE, "no closest reads none");
+        var lost = settle("fight_failed", Map.of("reason", "low_health:3", "kills", 1, "hits", 4, "ticks", 80));
+        check(lost.reason().equals("low_health") && lost.fight().orElseThrow().hits() == 4 && lost.fight().orElseThrow().reason().equals("low_health"), "a lost fight keeps its tally and reason: " + lost.fight());
+        check(settle("fight_failed", Map.of("reason", "no_target")).fight().isEmpty(), "a fight that never began has no report");
+
         System.out.println("OpOutcomeTest ok (" + checks + " checks)");
     }
 }

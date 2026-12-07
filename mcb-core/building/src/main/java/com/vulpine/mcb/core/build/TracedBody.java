@@ -2,11 +2,13 @@ package com.vulpine.mcb.core.build;
 
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Body;
+import com.vulpine.mcb.core.body.EscapeOrder;
 import com.vulpine.mcb.core.body.FightOrder;
 import com.vulpine.mcb.core.body.FurnaceOrder;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.body.Pose;
+import com.vulpine.mcb.core.body.ThrowAt;
 import com.vulpine.mcb.core.body.Vitals;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.world.Cell;
@@ -49,6 +51,10 @@ final class TracedBody implements Body {
     @Override public Action useEntity(String entity, String item) { return inner.useEntity(entity, item); }
     @Override public Action drop(Map<String, Integer> items, Cell toward) { return inner.drop(items, toward); }
     @Override public Action eat(String item) { return inner.eat(item); }
+    @Override public Action drink(String potion) { return inner.drink(potion); }
+    @Override public Action throwPotion(String potion, String item, ThrowAt target) { return inner.throwPotion(potion, item, target); }
+    @Override public Action escape(EscapeOrder order) { return inner.escape(order); }
+    @Override public Action wear() { return inner.wear(); }
     @Override public void cancel() { inner.cancel(); }
 
     @Override

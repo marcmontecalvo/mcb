@@ -367,6 +367,15 @@ final class ActingBody implements Body {
         }));
     }
 
+    @Override public Action drink(String potion) { return start("drink " + potion, () -> true); }
+
+    @Override
+    public Action throwPotion(String potion, String item, com.vulpine.mcb.core.body.ThrowAt target) { return start("throwPotion " + potion, () -> true); }
+
+    @Override public Action escape(com.vulpine.mcb.core.body.EscapeOrder order) { return start("escape", () -> true); }
+
+    @Override public Action wear() { return start("wear", () -> true); }
+
     @Override public void cancel() { if (busy()) running.fail("cancelled", ""); }
 
     private boolean far(Cell c) {

@@ -98,4 +98,8 @@ final class Seen implements Body {
     @Override public Action useEntity(String entity, String item) { return log("useEntity", inner.useEntity(entity, item), entity, item); }
     @Override public Action drop(Map<String, Integer> items, Cell toward) { return log("drop", inner.drop(items, toward), items, toward); }
     @Override public Action eat(String item) { return log("eat", inner.eat(item), item); }
+    @Override public Action drink(String potion) { return log("drink", inner.drink(potion), potion); }
+    @Override public Action throwPotion(String potion, String item, com.vulpine.mcb.core.body.ThrowAt target) { return log("throwPotion", inner.throwPotion(potion, item, target), potion); }
+    @Override public Action escape(com.vulpine.mcb.core.body.EscapeOrder order) { return log("escape", inner.escape(order), order); }
+    @Override public Action wear() { return log("wear", inner.wear()); }
 }

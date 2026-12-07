@@ -61,6 +61,12 @@ public final class ActionHandle implements Action {
         settle(Status.FAILED, reason, detail);
     }
 
+    /** A fight that ended early; what it counted up to then is still the action's fight(). */
+    public void fail(String reason, String detail, FightReport fight) {
+        fail(reason, detail);
+        this.fight = Optional.of(fight);
+    }
+
     /** A walk's failure from a body with nowhere to go ({@link Action#boxedIn()}). */
     public void failBoxedIn(String reason, String detail) {
         fail(reason, detail);

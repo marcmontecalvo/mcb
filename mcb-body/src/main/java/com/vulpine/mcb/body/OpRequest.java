@@ -3,8 +3,10 @@ package com.vulpine.mcb.body;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.vulpine.mcb.core.body.Body;
+import com.vulpine.mcb.core.body.EscapeOrder;
 import com.vulpine.mcb.core.body.FightOrder;
 import com.vulpine.mcb.core.body.FurnaceOrder;
+import com.vulpine.mcb.core.body.ThrowAt;
 import com.vulpine.mcb.core.item.ItemIds;
 import com.vulpine.mcb.core.world.Cell;
 
@@ -114,6 +116,49 @@ final class OpRequest {
         }
         with(tactic, "melee", order.tactic().melee()).addProperty("no_gaze", order.tactic().noGaze());
         request.add("tactic", tactic);
+        if (order.anchor() != null) {
+            request.add("anchor", cell(order.anchor()));
+            request.addProperty("leash", order.leash());
+        }
+        if (order.allowPlayer()) request.addProperty("allow_player", true);
+        return request;
+    }
+
+    static JsonObject drink(String potion) {
+        var request = new JsonObject();
+        request.addProperty("potion", potion);
+        return request;
+    }
+
+    static JsonObject throwPotion(String potion, String item, ThrowAt target) {
+        var request = new JsonObject();
+        request.addProperty("potion", potion);
+        request.addProperty("item", item);
+        switch (target.kind()) {
+            case SELF -> request.addProperty("at", "self");
+            case ENTITY -> {
+                var at = new JsonObject();
+                at.addProperty("entity", target.entity());
+                request.add("at", at);
+            }
+            case POINT -> {
+                var xyz = new JsonArray();
+                xyz.add(target.x());
+                xyz.add(target.y());
+                xyz.add(target.z());
+                var at = new JsonObject();
+                at.add("position", xyz);
+                request.add("at", at);
+            }
+        }
+        return request;
+    }
+
+    static JsonObject escape(EscapeOrder order) {
+        var request = new JsonObject();
+        request.addProperty("radius", order.radius());
+        request.addProperty("clear", order.clear());
+        request.addProperty("max_ticks", order.maxTicks());
         return request;
     }
 

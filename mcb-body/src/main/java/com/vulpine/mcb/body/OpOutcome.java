@@ -32,7 +32,10 @@ final class OpOutcome {
             if (data.containsKey("placed")) detail = (detail.isEmpty() ? "" : detail + " ") + "placed=" + data.get("placed");
             code = code.isEmpty() ? "failed" : code;
             var blocker = cell(data.get("blocker"));
-            if (blocker != null) handle.failBlocked(code, detail, blocker);
+            if (type.equals("fight_failed") && (data.containsKey("hits") || data.containsKey("kills") || data.containsKey("ticks"))) {
+                handle.fail(code, detail, fight(data, code));
+            }
+            else if (blocker != null) handle.failBlocked(code, detail, blocker);
             else handle.fail(code, detail);
             return;
         }
@@ -49,11 +52,20 @@ final class OpOutcome {
 
     /** The {@code fight} op's counters: {@code kills}, and for a fight with one target {@code killed} and {@code at}. */
     private static FightReport fight(Map<String, Object> data) {
+        return fight(data, "");
+    }
+
+    /** As above, with the {@code hits}, {@code crits}, {@code damage}, {@code shots}, {@code ticks} and {@code closest} it counted. */
+    private static FightReport fight(Map<String, Object> data, String reason) {
         FightReport.At where = null;
         if (data.get("at") instanceof List<?> at) {
             where = new FightReport.At(((Number) at.get(0)).doubleValue(), ((Number) at.get(1)).doubleValue(), ((Number) at.get(2)).doubleValue());
         }
-        return new FightReport(((Number) data.getOrDefault("kills", 0)).intValue(), Boolean.TRUE.equals(data.get("killed")), where);
+        return new FightReport(((Number) data.getOrDefault("kills", 0)).intValue(), Boolean.TRUE.equals(data.get("killed")), where,
+                ((Number) data.getOrDefault("hits", 0)).intValue(), ((Number) data.getOrDefault("crits", 0)).intValue(),
+                ((Number) data.getOrDefault("damage", 0)).doubleValue(), ((Number) data.getOrDefault("shots", 0)).intValue(),
+                ((Number) data.getOrDefault("ticks", 0)).intValue(), ((Number) data.getOrDefault("closest", FightReport.NONE)).doubleValue(),
+                reason);
     }
 
     /** The {@code furnace} op's state: {@code {input, fuel, output: {item, count}, lit, cook_progress}}. */

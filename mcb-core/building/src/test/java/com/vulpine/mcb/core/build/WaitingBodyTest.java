@@ -52,6 +52,10 @@ class WaitingBodyTest {
         @Override public Action furnace(Cell c, FurnaceOrder order) { return real.furnace(c, order); }
         @Override public Action equip(String item) { return real.equip(item); }
         @Override public Action eat(String item) { return real.eat(item); }
+        @Override public Action drink(String potion) { return real.drink(potion); }
+        @Override public Action throwPotion(String potion, String item, com.vulpine.mcb.core.body.ThrowAt target) { return real.throwPotion(potion, item, target); }
+        @Override public Action escape(com.vulpine.mcb.core.body.EscapeOrder order) { return real.escape(order); }
+        @Override public Action wear() { return real.wear(); }
         @Override public Action fight(FightOrder order) { return real.fight(order); }
         @Override public Action useEntity(String entity, String item) { return real.useEntity(entity, item); }
         @Override public Action drop(Map<String, Integer> items, Cell toward) { return real.drop(items, toward); }

@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.body;
 
+import com.vulpine.mcb.core.world.Cell;
 import java.util.Objects;
 
 /**
@@ -10,8 +11,14 @@ import java.util.Objects;
  * @param radius how far away a target may be
  * @param floor health at or below which the body breaks off
  * @param maxTicks when it gives up
+ * @param anchor where the body keeps to (a guard's post), or null to range freely
+ * @param leash how far from the anchor it may chase; ignored without an anchor
+ * @param allowPlayer a player may be the target
  */
-public record FightOrder(String entity, String weapon, Tactic tactic, int radius, int floor, int maxTicks) {
+public record FightOrder(String entity, String weapon, Tactic tactic, int radius, int floor, int maxTicks, Cell anchor, int leash,
+        boolean allowPlayer) {
+    public static final int DEFAULT_LEASH = 6;
+
     public static final int DEFAULT_RADIUS = 12;
     public static final int DEFAULT_FLOOR = 6;
     public static final int DEFAULT_MAX_TICKS = 600;
@@ -56,8 +63,13 @@ public record FightOrder(String entity, String weapon, Tactic tactic, int radius
         }
     }
 
+    public FightOrder(String entity, String weapon, Tactic tactic, int radius, int floor, int maxTicks) {
+        this(entity, weapon, tactic, radius, floor, maxTicks, null, DEFAULT_LEASH, false);
+    }
+
     public FightOrder {
         Objects.requireNonNull(tactic, "tactic");
+        if (leash <= 0) throw new IllegalArgumentException("a leash must be positive: " + leash);
         if (radius <= 0 || floor < 0 || maxTicks <= 0) {
             throw new IllegalArgumentException("a fight needs a radius, a floor and a time: " + radius + ", " + floor + ", " + maxTicks);
         }
@@ -69,10 +81,20 @@ public record FightOrder(String entity, String weapon, Tactic tactic, int radius
     }
 
     public FightOrder radius(int blocks) {
-        return new FightOrder(entity, weapon, tactic, blocks, floor, maxTicks);
+        return new FightOrder(entity, weapon, tactic, blocks, floor, maxTicks, anchor, leash, allowPlayer);
     }
 
     public FightOrder floor(int health) {
-        return new FightOrder(entity, weapon, tactic, radius, health, maxTicks);
+        return new FightOrder(entity, weapon, tactic, radius, health, maxTicks, anchor, leash, allowPlayer);
+    }
+
+    /** Keep to {@code post}, chasing no farther than {@code leash} blocks from it. */
+    public FightOrder guarding(Cell post, int leash) {
+        return new FightOrder(entity, weapon, tactic, radius, floor, maxTicks, Objects.requireNonNull(post, "post"), leash, allowPlayer);
+    }
+
+    /** A player may be the target. */
+    public FightOrder allowingPlayer() {
+        return new FightOrder(entity, weapon, tactic, radius, floor, maxTicks, anchor, leash, true);
     }
 }

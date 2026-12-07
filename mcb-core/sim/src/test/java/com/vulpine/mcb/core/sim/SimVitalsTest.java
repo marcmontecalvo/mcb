@@ -6,6 +6,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Vitals;
+import java.util.List;
+import java.util.Map;
+import com.vulpine.mcb.core.body.EscapeOrder;
+import com.vulpine.mcb.core.body.ThrowAt;
 import org.junit.jupiter.api.Test;
 
 /** Hunger, eating a chosen item and breaking with a chosen tool. */
@@ -80,5 +84,89 @@ class SimVitalsTest {
         SimBody b = sim.addBody("a", c(0, 1, 0), T.items("minecraft:diamond_pickaxe", 1));
         failed(b.breakBlock(c(2, 1, 0), "minecraft:iron_pickaxe"), "missing_item");
         failed(b.breakBlock(c(2, 1, 0), T.STONE), "missing_item");
+    }
+
+    @Test
+    void aDrunkPotionHealsAtOnceAndIsSpent() {
+        SimBody b = sim.addBody("a", c(0, 1, 0), T.items("minecraft:healing", 2, "minecraft:strong_healing", 1)).vitals(new Vitals(5, 20, 20, 5));
+        assertEquals(Action.Status.DONE, b.drink("minecraft:healing").status());
+        assertEquals(9, b.vitals().health());
+        b.drink("minecraft:strong_healing");
+        assertEquals(17, b.vitals().health());
+        assertEquals(1, b.items().count("minecraft:healing"));
+        b.drink("minecraft:healing");
+        assertEquals(20, b.vitals().health(), "never past full");
+        failed(b.drink("minecraft:healing"), "missing_item");
+        failed(b.drink("minecraft:nonsense"), "not_usable");
+    }
+
+    @Test
+    void aTimedEffectCountsDownAndGoes() {
+        SimBody b = sim.addBody("a", c(0, 1, 0), T.items("minecraft:swiftness", 1));
+        b.drink("minecraft:swiftness");
+        assertEquals(new Vitals.Effect("minecraft:speed", 0, 3600), b.vitals().effect("minecraft:speed"));
+        T.steps(sim, 10);
+        assertEquals(3590, b.vitals().effect("minecraft:speed").ticksLeft());
+        T.steps(sim, 3600);
+        assertEquals(null, b.vitals().effect("minecraft:speed"));
+    }
+
+    @Test
+    void regenerationHealsWhileItRunsAndMilkClearsEffects() {
+        SimBody b = sim.addBody("a", c(0, 1, 0), T.items("minecraft:strong_regeneration", 1, "minecraft:milk_bucket", 1)).vitals(new Vitals(10, 20, 3, 0));
+        b.drink("minecraft:strong_regeneration");
+        T.steps(sim, 100);
+        assertTrue(b.vitals().health() >= 13, "one half heart each 25 ticks: " + b.vitals().health());
+        assertEquals(1, b.vitals().effects().size());
+        b.drink("milk");
+        assertEquals(List.of(), b.vitals().effects());
+        assertEquals(1, b.items().count("minecraft:bucket"));
+        assertEquals(0, b.items().count("minecraft:milk_bucket"));
+    }
+
+    @Test
+    void aLongerOrStrongerEffectReplacesAndAWeakerOneDoesNot() {
+        SimBody b = sim.addBody("a", c(0, 1, 0), T.items("minecraft:regeneration", 1, "minecraft:strong_regeneration", 1, "minecraft:long_regeneration", 1));
+        b.drink("minecraft:strong_regeneration");
+        b.drink("minecraft:regeneration");
+        assertEquals(1, b.vitals().effect("minecraft:regeneration").amplifier());
+        assertEquals(450, b.vitals().effect("minecraft:regeneration").ticksLeft());
+        assertEquals(1, b.vitals().effects().size());
+    }
+
+    @Test
+    void aThrownPotionLandsOnTheBodyOnlyWhenAimedNearIt() {
+        SimBody b = sim.addBody("a", c(0, 1, 0), T.items("minecraft:healing", 3, "minecraft:slowness", 1)).vitals(new Vitals(4, 20, 20, 5));
+        assertEquals(Action.Status.DONE, b.throwPotion("minecraft:healing", ThrowAt.SELF).status());
+        assertEquals(8, b.vitals().health());
+        b.throwPotion("minecraft:healing", ThrowAt.point(2.5, 1, .5));
+        assertEquals(12, b.vitals().health());
+        b.throwPotion("minecraft:healing", ThrowAt.point(30, 1, 0));
+        assertEquals(12, b.vitals().health(), "far off");
+        assertEquals(0, b.items().count("minecraft:healing"));
+        failed(b.throwPotion("minecraft:healing", ThrowAt.SELF), "missing_item");
+        failed(b.throwPotion("minecraft:slowness", "minecraft:potion", ThrowAt.SELF), "not_usable");
+        b.throwPotion("minecraft:slowness", "minecraft:lingering_potion", ThrowAt.entity("u"));
+        assertEquals(null, b.vitals().effect("minecraft:slowness"));
+    }
+
+    @Test
+    void escapingFindsNothingToRunFrom() {
+        SimBody b = sim.addBody("a", c(0, 1, 0));
+        assertEquals(Action.Status.DONE, b.escape(EscapeOrder.DEFAULT).status());
+    }
+
+    @Test
+    void wearingPutsTheBestPieceOnEachPlaceAndAShieldInTheOffhand() {
+        SimBody b = sim.addBody("a", c(0, 1, 0), T.items("minecraft:leather_helmet", 1, "minecraft:iron_helmet", 1, "minecraft:diamond_boots", 1,
+            "minecraft:shield", 1, "minecraft:iron_sword", 1));
+        Action a = b.wear();
+        assertEquals(Action.Status.DONE, a.status());
+        assertEquals(Map.of("helmet", "minecraft:iron_helmet", "boots", "minecraft:diamond_boots"), b.worn());
+        assertEquals(1, b.items().count("minecraft:leather_helmet"));
+        assertEquals(0, b.items().count("minecraft:iron_helmet"));
+        assertEquals("minecraft:shield", b.items().offhand().item());
+        assertEquals(Action.Status.DONE, b.wear().status(), "nothing more to put on is no failure");
+        assertEquals(Map.of("helmet", "minecraft:iron_helmet", "boots", "minecraft:diamond_boots"), b.worn());
     }
 }

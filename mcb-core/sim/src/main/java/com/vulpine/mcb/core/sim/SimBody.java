@@ -3,10 +3,12 @@ package com.vulpine.mcb.core.sim;
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.ActionHandle;
 import com.vulpine.mcb.core.body.Body;
+import com.vulpine.mcb.core.body.EscapeOrder;
 import com.vulpine.mcb.core.body.FightOrder;
 import com.vulpine.mcb.core.body.FurnaceOrder;
 import com.vulpine.mcb.core.body.FurnaceState;
 import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.body.ThrowAt;
 import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.body.Vitals;
@@ -58,6 +60,7 @@ public final class SimBody implements Body {
     private final String id;
     private final SimInventory items;
     private final BodyHealth health = new BodyHealth();
+    private final Map<String, String> worn = new java.util.TreeMap<>();
     private final BodyTravel travel;
     private String held;
     private Op op;
@@ -184,6 +187,22 @@ public final class SimBody implements Body {
         fight = new SimFight(this, order, order.entity() == null ? null : sim.animal(order.entity()));
         return begin(Op.FIGHT);
     }
+
+    /** Drinks one potion held under that id, or milk. */
+    @Override public Action drink(String potion) { return instant(() -> BodyOps.drink(this, potion)); }
+
+    /** Throws one potion held under that id. */
+    @Override public Action throwPotion(String potion, String item, ThrowAt target) { return instant(() -> BodyOps.throwPotion(this, potion, item, target)); }
+
+    /** Nothing here is hostile, so the way is clear at once. */
+    @Override public Action escape(EscapeOrder order) { return instant(() -> BodyOps.escape(this)); }
+
+    @Override public Action wear() { return instant(() -> BodyOps.wear(this)); }
+
+    /** The armor on the body, by place ({@code helmet}, {@code chestplate}, {@code leggings}, {@code boots}). */
+    public Map<String, String> worn() { return worn; }
+
+    BodyHealth health() { return health; }
 
     /** Shears or milks an animal in reach; nothing else is done to one. */
     @Override public Action useEntity(String entity, String item) { return instant(() -> BodyOps.useEntity(this, entity, item)); }

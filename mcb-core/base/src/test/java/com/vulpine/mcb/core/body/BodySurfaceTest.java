@@ -133,4 +133,71 @@ class BodySurfaceTest {
         assertThrows(IllegalArgumentException.class, () -> new Vitals(20, 20, 21, 5));
         assertThrows(IllegalArgumentException.class, () -> new Vitals(20, 20, 20, -1));
     }
+
+    @Test
+    void aFightKeepsToAPostAndMayTakeAPlayer() {
+        FightOrder plain = FightOrder.target("u1", null, FightOrder.Tactic.MELEE);
+        assertEquals(null, plain.anchor());
+        assertEquals(FightOrder.DEFAULT_LEASH, plain.leash());
+        assertEquals(false, plain.allowPlayer());
+        FightOrder guard = plain.guarding(new Cell(1, 64, 2), 9).allowingPlayer().radius(20).floor(3);
+        assertEquals(new Cell(1, 64, 2), guard.anchor());
+        assertEquals(9, guard.leash());
+        assertEquals(true, guard.allowPlayer());
+        assertEquals(20, guard.radius());
+        assertEquals(3, guard.floor());
+        assertThrows(IllegalArgumentException.class, () -> plain.guarding(new Cell(0, 0, 0), 0));
+    }
+
+    @Test
+    void aFailedFightKeepsWhatItCounted() {
+        FightReport report = new FightReport(0, false, null, 3, 1, 9.5, 2, 140, 2.5, "low_health");
+        body.fight(FightOrder.target("u1", null, FightOrder.Tactic.MELEE));
+        body.last().fail("low_health", "", report);
+        assertEquals(Action.Status.FAILED, body.last().status());
+        assertEquals("low_health", body.last().reason());
+        assertEquals(Optional.of(report), body.last().fight());
+        assertEquals(FightReport.NONE, new FightReport(1, true, null).closest());
+        assertEquals("", new FightReport(1, true, null).reason());
+    }
+
+    @Test
+    void vitalsCarryEffects() {
+        Vitals v = new Vitals(20, 20, 20, 5, List.of(new Vitals.Effect("minecraft:regeneration", 1, 100), new Vitals.Effect("minecraft:night_vision", 0, -1)));
+        assertEquals(Vitals.FULL.health(), v.health());
+        assertEquals(1, v.effect("minecraft:regeneration").amplifier());
+        assertEquals(null, v.effect("minecraft:speed"));
+        assertTrue(v.effect("minecraft:night_vision").lasts(1_000_000));
+        assertTrue(v.effect("minecraft:regeneration").lasts(99));
+        assertEquals(false, v.effect("minecraft:regeneration").lasts(100));
+        assertEquals(List.of(), Vitals.FULL.effects());
+        assertEquals(List.of(), new Vitals(1, 20, 1, 0, null).effects());
+        assertEquals(v.effects(), Vitals.FULL.withEffects(v.effects()).effects());
+        assertThrows(IllegalArgumentException.class, () -> new Vitals.Effect("", 0, 1));
+    }
+
+    @Test
+    void theCombatSuppliesAreRecorded() {
+        body.drink("minecraft:healing");
+        body.throwPotion("minecraft:harming", ThrowAt.point(1, 2, 3));
+        body.throwPotion("minecraft:slowness", "minecraft:lingering_potion", ThrowAt.entity("u9"));
+        body.escape(EscapeOrder.DEFAULT);
+        body.wear();
+        var calls = body.calls();
+        int n = calls.size();
+        assertEquals("drink", calls.get(n - 5).op());
+        assertEquals(List.of("minecraft:harming", "minecraft:splash_potion", ThrowAt.point(1, 2, 3)), calls.get(n - 4).args());
+        assertEquals(List.of("minecraft:slowness", "minecraft:lingering_potion", ThrowAt.entity("u9")), calls.get(n - 3).args());
+        assertEquals(List.of(EscapeOrder.DEFAULT), calls.get(n - 2).args());
+        assertEquals("wear", calls.get(n - 1).op());
+    }
+
+    @Test
+    void throwTargetsAndEscapesNeedSense() {
+        assertEquals(ThrowAt.Kind.SELF, ThrowAt.SELF.kind());
+        assertThrows(IllegalArgumentException.class, () -> new ThrowAt(ThrowAt.Kind.ENTITY, null, 0, 0, 0));
+        assertThrows(IllegalArgumentException.class, () -> new ThrowAt(ThrowAt.Kind.POINT, "u", 0, 0, 0));
+        assertThrows(IllegalArgumentException.class, () -> new EscapeOrder(0, 16, 200));
+        assertThrows(IllegalArgumentException.class, () -> new EscapeOrder(24, 16, 0));
+    }
 }

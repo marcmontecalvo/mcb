@@ -3,8 +3,10 @@ package com.vulpine.mcb.body;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.vulpine.mcb.core.body.Body;
+import com.vulpine.mcb.core.body.EscapeOrder;
 import com.vulpine.mcb.core.body.FightOrder;
 import com.vulpine.mcb.core.body.FurnaceOrder;
+import com.vulpine.mcb.core.body.ThrowAt;
 import com.vulpine.mcb.core.world.Cell;
 
 import java.util.Map;
@@ -67,6 +69,23 @@ public final class OpRequestTest {
             checks++;
             CombatLogic.parseTactic(OpRequest.fight(FightOrder.target("u1", null, new FightOrder.Tactic(style, false, false, 0, 0, null, false))));
         }
+
+        // A guard keeps to a post and may take a player; the old orders send neither.
+        is(OpRequest.fight(FightOrder.target("u1", null, FightOrder.Tactic.hunt(false)).guarding(AT, 9).allowingPlayer()),
+                "{\"entity\":\"u1\",\"radius\":12,\"floor\":6,\"max_ticks\":600,\"anchor\":[1,64,-2],\"leash\":9,\"allow_player\":true,"
+                        + "\"tactic\":{\"style\":\"hunt\",\"crit\":false,\"sweep\":false,\"no_gaze\":false}}");
+
+        // Drink, throw, escape: what the Python bridge sent.
+        is(OpRequest.drink("minecraft:healing"), "{\"potion\":\"minecraft:healing\"}");
+        is(OpRequest.drink("milk"), "{\"potion\":\"milk\"}");
+        is(OpRequest.throwPotion("minecraft:harming", Body.SPLASH_POTION, ThrowAt.SELF),
+                "{\"potion\":\"minecraft:harming\",\"item\":\"minecraft:splash_potion\",\"at\":\"self\"}");
+        is(OpRequest.throwPotion("minecraft:harming", Body.SPLASH_POTION, ThrowAt.entity("u1")),
+                "{\"potion\":\"minecraft:harming\",\"item\":\"minecraft:splash_potion\",\"at\":{\"entity\":\"u1\"}}");
+        is(OpRequest.throwPotion("minecraft:healing", "minecraft:lingering_potion", ThrowAt.point(1, 64, -2)),
+                "{\"potion\":\"minecraft:healing\",\"item\":\"minecraft:lingering_potion\",\"at\":{\"position\":[1.0,64.0,-2.0]}}");
+        is(OpRequest.escape(EscapeOrder.DEFAULT), "{\"radius\":24,\"clear\":16,\"max_ticks\":200}");
+        is(OpRequest.escape(new EscapeOrder(10, 5, 50)), "{\"radius\":10,\"clear\":5,\"max_ticks\":50}");
 
         is(OpRequest.item("minecraft:torch"), "{\"item\":\"minecraft:torch\"}");
         is(OpRequest.item(null), "{}");

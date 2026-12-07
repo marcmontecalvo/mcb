@@ -85,6 +85,25 @@ public interface Body {
         return eat(null);
     }
 
+    /** Drinks the first potion held of this id (namespaced), or milk for {@code milk}; fails when it has none. */
+    Action drink(String potion);
+
+    /** The splash potion item {@link #throwPotion(String, String, ThrowAt)} throws unless told otherwise. */
+    String SPLASH_POTION = "minecraft:splash_potion";
+
+    /** Throws a splash or lingering potion ({@code item}) of this potion id at {@code target}; fails when it has none. */
+    Action throwPotion(String potion, String item, ThrowAt target);
+
+    default Action throwPotion(String potion, ThrowAt target) {
+        return throwPotion(potion, SPLASH_POTION, target);
+    }
+
+    /** Runs from every hostile in reach until none is near; fails {@code cornered} with nowhere to go. */
+    Action escape(EscapeOrder order);
+
+    /** Puts on the best armor it carries, into every free slot; done even when there was nothing to put on. */
+    Action wear();
+
     /** Stops the running action, which then reads FAILED with reason {@code cancelled}. */
     void cancel();
 }

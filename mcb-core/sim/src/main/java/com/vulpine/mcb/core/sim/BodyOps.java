@@ -4,6 +4,8 @@ import com.vulpine.mcb.core.body.ActionHandle;
 import com.vulpine.mcb.core.body.Body.ContainerOp;
 import com.vulpine.mcb.core.body.FurnaceOrder;
 import com.vulpine.mcb.core.body.FurnaceState;
+import com.vulpine.mcb.core.body.ThrowAt;
+import com.vulpine.mcb.core.body.Vitals;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.item.BlockFacts;
 import com.vulpine.mcb.core.item.ItemIds;
@@ -15,6 +17,7 @@ import com.vulpine.mcb.core.sim.physics.Aabb;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.Entity;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -254,6 +257,114 @@ final class BodyOps {
         if (b.items().count(item) < 1) return b.refuse(SimReasons.MISSING_ITEM, "no " + item + " to hold");
         b.hold(item);
         return b.completed("holding " + item);
+    }
+
+    /** What a potion does, by its id: an instant change in health, or an effect for so many ticks. */
+    private record Potion(String effect, int amplifier, int ticks, double heal) {
+        static Potion timed(String effect, int amplifier, int ticks) { return new Potion(effect, amplifier, ticks, 0); }
+        static Potion instant(double heal) { return new Potion(null, 0, 0, heal); }
+    }
+
+    private static final Map<String, Potion> POTIONS = Map.ofEntries(
+        Map.entry("minecraft:healing", Potion.instant(4)), Map.entry("minecraft:strong_healing", Potion.instant(8)),
+        Map.entry("minecraft:harming", Potion.instant(-6)), Map.entry("minecraft:strong_harming", Potion.instant(-12)),
+        Map.entry("minecraft:regeneration", Potion.timed("minecraft:regeneration", 0, 900)),
+        Map.entry("minecraft:long_regeneration", Potion.timed("minecraft:regeneration", 0, 1800)),
+        Map.entry("minecraft:strong_regeneration", Potion.timed("minecraft:regeneration", 1, 450)),
+        Map.entry("minecraft:swiftness", Potion.timed("minecraft:speed", 0, 3600)),
+        Map.entry("minecraft:strong_swiftness", Potion.timed("minecraft:speed", 1, 1800)),
+        Map.entry("minecraft:strength", Potion.timed("minecraft:strength", 0, 3600)),
+        Map.entry("minecraft:strong_strength", Potion.timed("minecraft:strength", 1, 1800)),
+        Map.entry("minecraft:fire_resistance", Potion.timed("minecraft:fire_resistance", 0, 3600)),
+        Map.entry("minecraft:water_breathing", Potion.timed("minecraft:water_breathing", 0, 3600)),
+        Map.entry("minecraft:night_vision", Potion.timed("minecraft:night_vision", 0, 3600)),
+        Map.entry("minecraft:leaping", Potion.timed("minecraft:jump_boost", 0, 3600)),
+        Map.entry("minecraft:slowness", Potion.timed("minecraft:slowness", 0, 1800)),
+        Map.entry("minecraft:weakness", Potion.timed("minecraft:weakness", 0, 1800)));
+    private static final String MILK = "minecraft:milk_bucket";
+    private static final double SPLASH_REACH = 4;
+
+    private static void apply(SimBody b, Potion potion) {
+        if (potion.effect() == null) b.health().heal(potion.heal());
+        else b.health().affect(new Vitals.Effect(potion.effect(), potion.amplifier(), potion.ticks()));
+    }
+
+    /** One potion of this id (namespaced; counted under that id) drunk, or milk, which clears every effect. */
+    static ActionHandle drink(SimBody b, String requested) {
+        boolean milk = requested.equals("milk") || ItemIds.namespaced(requested).equals(MILK);
+        String held = milk ? MILK : ItemIds.namespaced(requested);
+        Potion potion = milk ? null : POTIONS.get(held);
+        if (!milk && potion == null) return b.refuse(SimReasons.NOT_USABLE, held);
+        if (b.items().count(held) < 1) return b.refuse(SimReasons.MISSING_ITEM, "no " + held + " to drink");
+        b.items().remove(held, 1);
+        if (milk) {
+            b.items().add("minecraft:bucket", 1);
+            b.health().clearEffects();
+        } else {
+            apply(b, potion);
+        }
+        return b.completed("drank " + held);
+    }
+
+    /**
+     * One potion of this id thrown. It lands as a splash on whoever is within {@link #SPLASH_REACH} of the cloud; only
+     * the body can be there (nothing else carries effects in the sim), so it takes the effect when the target is its feet
+     * or a point near them.
+     */
+    static ActionHandle throwPotion(SimBody b, String requested, String item, ThrowAt target) {
+        String held = ItemIds.namespaced(requested);
+        Potion potion = POTIONS.get(held);
+        String kind = ItemIds.namespaced(item);
+        if (potion == null || !kind.equals("minecraft:splash_potion") && !kind.equals("minecraft:lingering_potion")) {
+            return b.refuse(SimReasons.NOT_USABLE, held + " as " + kind);
+        }
+        if (b.items().count(held) < 1) return b.refuse(SimReasons.MISSING_ITEM, "no " + held + " to throw");
+        b.items().remove(held, 1);
+        var feet = b.feet();
+        boolean near = switch (target.kind()) {
+            case SELF -> true;
+            case ENTITY -> false;
+            case POINT -> Math.sqrt(Math.pow(target.x() - (feet.x() + .5), 2) + Math.pow(target.y() - feet.y(), 2)
+                + Math.pow(target.z() - (feet.z() + .5), 2)) <= SPLASH_REACH;
+        };
+        if (near) apply(b, potion);
+        return b.completed("threw " + held);
+    }
+
+    /** No hostile is simulated, so there is nothing to run from. */
+    static ActionHandle escape(SimBody b) {
+        return b.completed("clear");
+    }
+
+    private static final List<String> TIERS = List.of("leather", "golden", "chainmail", "copper", "iron", "diamond", "netherite");
+    private static final List<String> PIECES = List.of("helmet", "chestplate", "leggings", "boots");
+
+    /** Puts the best carried piece in each free armor place, and a shield in an empty offhand; the rest stays carried. */
+    static ActionHandle wear(SimBody b) {
+        var put = new ArrayList<String>();
+        for (String piece : PIECES) {
+            if (b.worn().containsKey(piece)) continue;
+            String best = null;
+            int rank = -1;
+            for (String item : b.items().contents().keySet()) {
+                if (!item.startsWith("minecraft:") || !item.endsWith("_" + piece)) continue;
+                int tier = TIERS.indexOf(item.substring("minecraft:".length(), item.length() - piece.length() - 1));
+                if (tier > rank) {
+                    rank = tier;
+                    best = item;
+                }
+            }
+            if (best == null) continue;
+            b.items().remove(best, 1);
+            b.worn().put(piece, best);
+            put.add(best);
+        }
+        if (b.items().offhand() == null && b.items().count("minecraft:shield") > 0) {
+            b.items().remove("minecraft:shield", 1);
+            b.items().putOffhand("minecraft:shield", 1);
+            put.add("minecraft:shield");
+        }
+        return b.completed(put.isEmpty() ? "nothing to put on" : "put on " + String.join(", ", put));
     }
 
     private static String reach(SimBody b, Cell target, Goal.Purpose purpose) {

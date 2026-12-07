@@ -3,11 +3,13 @@ package com.vulpine.mcb.body;
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.ActionHandle;
 import com.vulpine.mcb.core.body.Body;
+import com.vulpine.mcb.core.body.EscapeOrder;
 import com.vulpine.mcb.core.body.FightOrder;
 import com.vulpine.mcb.core.body.FurnaceOrder;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.body.Pose;
+import com.vulpine.mcb.core.body.ThrowAt;
 import com.vulpine.mcb.core.body.Vitals;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.job.JobContext;
@@ -78,6 +80,10 @@ public final class ScriptJobTest {
         @Override public Action useEntity(String entity, String item) { return act("useEntity"); }
         @Override public Action drop(Map<String, Integer> items, Cell toward) { return act("drop"); }
         @Override public Action eat(String item) { return act("eat"); }
+        @Override public Action drink(String potion) { return act("drink"); }
+        @Override public Action throwPotion(String potion, String item, ThrowAt target) { return act("throwPotion"); }
+        @Override public Action escape(EscapeOrder order) { return act("escape"); }
+        @Override public Action wear() { return act("wear"); }
         @Override public void cancel() { cancels++; }
     }
 
