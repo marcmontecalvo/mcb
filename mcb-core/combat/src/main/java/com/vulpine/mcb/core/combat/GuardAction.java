@@ -1,0 +1,30 @@
+package com.vulpine.mcb.core.combat;
+
+import com.vulpine.mcb.core.body.FightOrder.Tactic;
+import java.util.List;
+
+/**
+ * What the guard decided to do about the hostiles near it.
+ *
+ * @param reason says what the bot reacts to and why
+ * @param target fight: the entity uuid first engaged
+ * @param item fight: the weapon; arm: the weapon to fetch
+ * @param where arm: the container; regroup: the ally; shelter: the base
+ * @param anchor fight: stay within {@code leash} of this (an ally)
+ * @param tactic fight: how
+ */
+public record GuardAction(Kind kind, String reason, String target, String item, Point where, Point anchor, Double leash,
+                          List<Guard.Threat> threats, Tactic tactic) {
+    public enum Kind {
+        NONE, FIGHT, ARM, REGROUP, SHELTER, BURROW, WALK_AWAY, ESCAPE
+    }
+
+    public GuardAction {
+        threats = threats == null ? List.of() : List.copyOf(threats);
+    }
+
+    /** An action that carries only what it saw. */
+    static GuardAction of(Kind kind, String reason, Point where, List<Guard.Threat> threats) {
+        return new GuardAction(kind, reason, null, null, where, null, null, threats, null);
+    }
+}

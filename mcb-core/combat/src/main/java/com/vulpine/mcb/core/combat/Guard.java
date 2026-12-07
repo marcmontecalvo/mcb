@@ -1,0 +1,220 @@
+package com.vulpine.mcb.core.combat;
+
+import static com.vulpine.mcb.core.combat.GuardAction.Kind;
+
+import com.vulpine.mcb.core.body.FightOrder.Style;
+import com.vulpine.mcb.core.body.FightOrder.Tactic;
+import com.vulpine.mcb.core.body.Inventory;
+import com.vulpine.mcb.core.body.Vitals;
+import com.vulpine.mcb.core.combat.TargetPicker.Sighting;
+import com.vulpine.mcb.core.combat.Tactics.Plan;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Auto-defence: what the bot does about hostile mobs near it (pure decisions). Fight when the held weapons suit the
+ * target (beside an ally when one is near), fetch a weapon from the base, stay with an ally, go home, burrow, or get
+ * away: a calm walk from a lone mob that is not pressing, a sprint otherwise. At or below the health floor never fight.
+ * Wardens and bosses in view always mean escape.
+ */
+public final class Guard {
+    private static final String M = "minecraft:";
+    /** The entity type of a player. */
+    public static final String PLAYER = TargetPicker.PLAYER;
+    /** Hostiles further above or below are in another cave or tunnel. */
+    public static final double THREAT_DY = 6.0;
+    /** A fight beside an ally stays this close to them. */
+    public static final double ALLY_LEASH = 6.0;
+    /** A mob closer than this is pressing: escape, don't stroll. */
+    public static final double ESCAPE_NEAR = 6.0;
+    public static final String CREEPER = M + "creeper";
+    /** A started swell runs down only past 7 blocks. */
+    public static final double CREEPER_SWELL = 7.0;
+    /** Melee weapons, best first, by damage per second with crits. */
+    public static final List<String> WEAPONS = Weapons.MELEE_RANKED;
+    /** Styles that reach a mob no walk gets to. */
+    public static final Set<Style> RANGED_STYLES = Set.of(Style.SNIPE, Style.THROW);
+    /** Bow-wielding mobs shoot from 15 blocks: a threat that far, whatever the threat radius. */
+    public static final Set<String> ARCHERS = Set.of(M + "skeleton", M + "stray", M + "bogged");
+    public static final double ARCHER_RANGE = 16.0;
+    /** The fight op's radius bound. */
+    public static final int FIGHT_RADIUS_MAX = 32;
+
+    private Guard() {
+    }
+
+    public record Threat(String uuid, String type, Point position, double distance) {
+    }
+
+    public record Ally(String name, Point position, double distance) {
+    }
+
+    /** A weapon at the base: the container it lies in and the item. */
+    public record Stocked(Point at, String item) {
+    }
+
+    /**
+     * Everything a decision reads.
+     *
+     * @param name the bot's own player name (not an ally)
+     * @param base the base place, or null
+     * @param baseWeapons the weapons at the base
+     * @param canBurrow the ground here can be dug and sealed
+     * @param night a hole is worth it only while waiting gets something: day (mobs burn) or health back
+     * @param canHeal fed enough to regenerate, or food held
+     * @param outOfReach uuids a hand-to-hand fight found no way to (a ledge): fought only from range
+     * @param loyal a carried trident has Loyalty: it is thrown, and comes back
+     */
+    public record Situation(Vitals vitals, Point position, List<Sighting> seen, Inventory inventory, String name, Point base,
+                            List<Stocked> baseWeapons, boolean canBurrow, boolean night, boolean canHeal, Set<String> outOfReach,
+                            boolean loyal) {
+    }
+
+    /**
+     * Hostiles within the threat radius and roughly level with us, nearest first. An archer is one within its bow's
+     * range; a mob the held weapons would shoot or throw at is one within the bow's stand-off band, which a sniper
+     * backs off to while the mob still comes.
+     */
+    public static List<Threat> threats(List<Sighting> seen, Point position, DefensePolicy policy, Inventory inventory, boolean loyal) {
+        List<Threat> out = new ArrayList<>();
+        Map<String, Boolean> shoots = new HashMap<>();
+        for (Sighting e : seen) {
+            if (e.at() == null || !Profiles.HOSTILE.contains(e.type())) continue;
+            if (Math.abs(e.at().y() - position.y()) > THREAT_DY) continue;
+            double d = e.at().dist(position);
+            double limit = policy.threatRadius();
+            if (ARCHERS.contains(e.type())) limit = Math.max(limit, ARCHER_RANGE);
+            if (d > limit && !inventory.counts().isEmpty()) {
+                boolean ranged = shoots.computeIfAbsent(e.type(), t -> {
+                    Tactic tactic = Tactics.tactic(t, inventory, loyal).tactic();
+                    return tactic != null && RANGED_STYLES.contains(tactic.style());
+                });
+                if (ranged) limit = Math.max(limit, Weapons.SNIPE_KEEP[1]);
+            }
+            if (d <= limit) out.add(new Threat(String.valueOf(e.uuid()), e.type(), e.at(), d));
+        }
+        out.sort(Comparator.comparingDouble(Threat::distance));
+        return out;
+    }
+
+    /** The radius a fight looks in: the threat radius, widened to the farthest threat seen, so a fight never ends done with an archer still shooting. */
+    public static int fightRadius(List<Threat> seen, DefensePolicy policy) {
+        double far = 0.0;
+        for (Threat t : seen) far = Math.max(far, t.distance());
+        return (int) Math.min(FIGHT_RADIUS_MAX, Math.ceil(Math.max(policy.threatRadius(), far)));
+    }
+
+    /** Other players (people and other bots) within the ally radius, nearest first. */
+    public static List<Ally> allies(List<Sighting> seen, String name, Point position, DefensePolicy policy) {
+        List<Ally> out = new ArrayList<>();
+        for (Sighting e : seen) {
+            if (!PLAYER.equals(e.type()) || e.at() == null || (e.name() == null ? name == null : e.name().equals(name))) continue;
+            double d = e.at().dist(position);
+            if (d <= policy.allyRadius()) out.add(new Ally(String.valueOf(e.name()), e.at(), d));
+        }
+        out.sort(Comparator.comparingDouble(Ally::distance));
+        return out;
+    }
+
+    /** The best melee weapon held, or null. */
+    public static String bestWeapon(Inventory inventory) {
+        for (String w : WEAPONS) if (inventory.count(w) > 0) return w;
+        return null;
+    }
+
+    /** True when a calm walk would not do: escape at a sprint instead. */
+    static boolean pressed(Situation s, List<Threat> seen) {
+        Threat nearest = seen.get(0);
+        return s.night() || seen.size() > 1 || nearest.distance() < ESCAPE_NEAR || Profiles.RANGED.contains(nearest.type())
+                || (nearest.type().equals(CREEPER) && nearest.distance() < CREEPER_SWELL);
+    }
+
+    public static GuardAction decide(Situation s, DefensePolicy policy) {
+        List<Threat> seen = threats(s.seen(), s.position(), policy, s.inventory(), s.loyal());
+        if (seen.isEmpty()) return GuardAction.of(Kind.NONE, "no threat near", null, List.of());
+        List<Ally> friends = allies(s.seen(), s.name(), s.position(), policy);
+        Ally ally = friends.isEmpty() ? null : friends.get(0);
+        Point base = s.base() != null && s.base().dist(s.position()) <= policy.baseRadius() ? s.base() : null;
+        boolean low = s.vitals().health() <= policy.floorHealth();
+        String near = a(seen.get(0)) + " near";  // every reason says what the bot reacts to
+
+        if (low) {
+            String hurt = "hurt, " + near;
+            if (ally != null) return GuardAction.of(Kind.REGROUP, hurt + ": staying with " + ally.name(), ally.position(), seen);
+            if (base != null) return GuardAction.of(Kind.SHELTER, hurt + ": going home", base, seen);
+            if (s.canBurrow() && (s.night() || s.canHeal())) return GuardAction.of(Kind.BURROW, hurt + ": hiding in a hole", null, seen);
+            return GuardAction.of(Kind.ESCAPE, hurt + " and nowhere to hide: running", null, seen);
+        }
+
+        for (Threat t : seen) {
+            if (Profiles.neverEngaged(t.type())) return GuardAction.of(Kind.ESCAPE, "getting away from " + a(t), null, seen);
+        }
+
+        Threat target = null;
+        Plan plan = null;
+        for (Threat t : seen) {
+            Plan p = Tactics.tactic(t.type(), s.inventory(), s.loyal());
+            if (p.avoids()) continue;
+            if (s.outOfReach().contains(t.uuid()) && !RANGED_STYLES.contains(p.tactic().style())) continue;
+            if (target == null || (!Profiles.first(target.type()) && Profiles.first(t.type()))) {
+                target = t;
+                plan = p;
+            }
+        }
+        if (target != null) {
+            return new GuardAction(Kind.FIGHT, "fighting the " + name(target.type()) + (ally != null ? " beside " + ally.name() : ""),
+                    target.uuid(), plan.weapon(), null, ally != null ? ally.position() : null, ally != null ? ALLY_LEASH : null, seen,
+                    plan.tactic());
+        }
+        if (base != null) {
+            Stocked pick = null;
+            double[] best = null;
+            for (Stocked c : s.baseWeapons()) {
+                if (c.at().dist(s.position()) > policy.baseRadius()) continue;
+                double[] r = rank(c, s.position());
+                if (best == null || r[0] < best[0] || (r[0] == best[0] && r[1] < best[1])) {
+                    pick = c;
+                    best = r;
+                }
+            }
+            if (pick != null) {
+                return new GuardAction(Kind.ARM, near + ": fetching the " + name(pick.item()) + " from the base", null, pick.item(),
+                        pick.at(), null, null, seen, null);
+            }
+        }
+        String unarmed = s.outOfReach().contains(seen.get(0).uuid())
+                ? near + " but out of reach"
+                : near + " and no weapon" + (bestWeapon(s.inventory()) != null ? " for it" : "");
+        if (ally != null) return GuardAction.of(Kind.REGROUP, unarmed + ": staying with " + ally.name(), ally.position(), seen);
+        if (base != null) return GuardAction.of(Kind.SHELTER, unarmed + ": going home", base, seen);
+        boolean pressed = pressed(s, seen);
+        if (!s.night()) {
+            if (pressed) return GuardAction.of(Kind.ESCAPE, unarmed + ": running", null, seen);
+            return GuardAction.of(Kind.WALK_AWAY, unarmed + ": walking away", null, seen);
+        }
+        if (s.canBurrow() && !(seen.get(0).type().equals(CREEPER) && pressed)) {
+            return GuardAction.of(Kind.BURROW, unarmed + ": hiding in a hole", null, seen);
+        }
+        return GuardAction.of(Kind.ESCAPE, unarmed + " and nowhere to hide: running", null, seen);
+    }
+
+    /** Best weapon first, then nearest; a stocked item that is no melee weapon is a fault. */
+    private static double[] rank(Stocked c, Point from) {
+        int i = WEAPONS.indexOf(c.item());
+        if (i < 0) throw new IllegalArgumentException("not a melee weapon: " + c.item());
+        return new double[] {i, c.at().dist(from)};
+    }
+
+    private static String name(String type) {
+        return type.startsWith(M) ? type.substring(M.length()).replace('_', ' ') : type.replace('_', ' ');
+    }
+
+    private static String a(Threat t) {
+        String n = name(t.type());
+        return ("aeiou".indexOf(n.charAt(0)) >= 0 ? "an " : "a ") + n;
+    }
+}

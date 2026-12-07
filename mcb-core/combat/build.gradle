@@ -1,5 +1,6 @@
 // Combat: the team book (teams, claims, roles, strategy) and the per-bot tactical directive.
 dependencies {
     api project(':base')
+    implementation project(':reach')
     testImplementation project(':sim')
 }

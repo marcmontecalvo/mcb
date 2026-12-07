@@ -1,0 +1,460 @@
+package com.vulpine.mcb.core.combat;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.vulpine.mcb.core.body.FightOrder.Style;
+import com.vulpine.mcb.core.body.Inventory;
+import com.vulpine.mcb.core.body.Vitals;
+import com.vulpine.mcb.core.combat.GuardAction.Kind;
+import com.vulpine.mcb.core.combat.Guard.Situation;
+import com.vulpine.mcb.core.combat.Guard.Stocked;
+import com.vulpine.mcb.core.combat.Guard.Threat;
+import com.vulpine.mcb.core.combat.TargetPicker.Sighting;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+/** Auto-defence decisions: what the guard does about hostile mobs near it. */
+class GuardTest {
+    private static final String M = "minecraft:";
+    private static final Point HERE = new Point(0.5, 64.0, 0.5);
+    private static final DefensePolicy POLICY = DefensePolicy.DEFAULT;
+    private static final Point BASE = new Point(20, 64, 0);
+
+    private static Sighting mob(String kind, double x, String uuid) {
+        return new Sighting(uuid == null ? kind + "-" + x : uuid, M + kind, null, new Point(x, 64.0, 0.5));
+    }
+
+    private static Sighting mob() {
+        return mob("zombie", 4.5, null);
+    }
+
+    private static Sighting mob(String kind) {
+        return mob(kind, 4.5, null);
+    }
+
+    private static Sighting mob(String kind, double x, double y, double z, String uuid) {
+        return new Sighting(uuid, M + kind, null, new Point(x, y, z));
+    }
+
+    private static Sighting mobAt(double x, String uuid) {
+        return mob("zombie", x, uuid);
+    }
+
+    private static Sighting player(String name, double x) {
+        return new Sighting(name, TargetPicker.PLAYER, name, new Point(x, 64.0, 0.5));
+    }
+
+    private static Sighting player() {
+        return player("Marc", 6.5);
+    }
+
+    private static Inventory kit(String... items) {
+        Map<String, Integer> counts = new HashMap<>();
+        for (String item : items) counts.put(M + item, 1);
+        return new Inventory(counts, 10);
+    }
+
+    private static Inventory bow(String... more) {
+        Map<String, Integer> counts = new HashMap<>();
+        counts.put(M + "bow", 1);
+        counts.put(M + "arrow", 16);
+        for (String item : more) counts.put(M + item, 1);
+        return new Inventory(counts, 10);
+    }
+
+    /** A situation with the test defaults: healthy, at night, a zombie 4 blocks off, nothing held. */
+    private static final class Sit {
+        double health = 20.0;
+        List<Sighting> seen = new ArrayList<>(List.of(mob()));
+        Inventory inventory = Inventory.empty(10);
+        Point base;
+        List<Stocked> weapons = List.of();
+        boolean canBurrow = true;
+        boolean night = true;
+        boolean canHeal = true;
+        Set<String> outOfReach = Set.of();
+        boolean loyal;
+
+        Sit health(double v) { health = v; return this; }
+        Sit seen(Sighting... v) { seen = List.of(v); return this; }
+        Sit inventory(Inventory v) { inventory = v; return this; }
+        Sit base(Point v) { base = v; return this; }
+        Sit weapons(Stocked... v) { weapons = List.of(v); return this; }
+        Sit canBurrow(boolean v) { canBurrow = v; return this; }
+        Sit night(boolean v) { night = v; return this; }
+        Sit canHeal(boolean v) { canHeal = v; return this; }
+        Sit outOfReach(String... v) { outOfReach = Set.of(v); return this; }
+        Sit loyal(boolean v) { loyal = v; return this; }
+
+        Situation build() {
+            return new Situation(new Vitals(health, 20, 20, 5), HERE, seen, inventory, "MCBot", base, weapons, canBurrow, night,
+                    canHeal, outOfReach, loyal);
+        }
+
+        GuardAction decide() {
+            return Guard.decide(build(), POLICY);
+        }
+
+        GuardAction decide(DefensePolicy policy) {
+            return Guard.decide(build(), policy);
+        }
+    }
+
+    private static Sit sit() {
+        return new Sit();
+    }
+
+    private static List<String> uuids(List<Threat> found) {
+        return found.stream().map(Threat::uuid).toList();
+    }
+
+    // --- what counts ----------------------------------------------------------------
+
+    @Test
+    void threatsAreHostilesNearAndLevelSortedByDistance() {
+        Sighting far = mobAt(30.5, "far");
+        Sighting below = mob("zombie", 2.5, 50.0, 0.5, "below");  // in a cave under us
+        Sighting cow = mob("cow", 1.5, 64.0, 0.5, "cow");
+        Sighting near = mob("skeleton", 2.5, "near");
+        List<Threat> found = Guard.threats(List.of(far, below, cow, mobAt(4.5, "z"), near), HERE, POLICY, Inventory.empty(10), false);
+        assertEquals(List.of("near", "z"), uuids(found));
+        assertEquals(2.0, found.get(0).distance(), 1e-9);
+    }
+
+    @Test
+    void anArcherIsAThreatAsFarAsItShoots() {
+        // live (group matrix 20261124T002512Z): a bow killed two of three skeletons and the guard called it
+        // clear with the third shooting from past 12 blocks
+        Sighting at14 = mob("skeleton", 14.5, "s");
+        Sighting stray = mob("stray", 0.5, 64.0, 16.0, "t");
+        Sighting zombie = mobAt(14.5, "z");
+        Sighting out = mob("skeleton", 17.5, "out");
+        List<Threat> found = Guard.threats(List.of(at14, stray, zombie, out), HERE, POLICY, Inventory.empty(10), false);
+        assertEquals(List.of("s", "t"), uuids(found));
+        assertTrue(Guard.ARCHER_RANGE >= 15);  // a skeleton's bow reaches 15 blocks
+    }
+
+    @Test
+    void aMobTheBotWouldShootIsAThreatAsFarAsItsBowKeeps() {
+        // live (group matrix 20261124T011202Z): a sniper backs off to 8-15 blocks, so after one kill the other
+        // zombies, still coming, stood past 12 and the guard called it clear
+        Sighting zombie = mobAt(14.5, "z");
+        Sighting far = mobAt(17.5, "far");
+        Inventory bow = bow();
+        assertEquals(List.of("z"), uuids(Guard.threats(List.of(zombie, far), HERE, POLICY, bow, false)));
+        assertEquals(Kind.FIGHT, sit().seen(zombie).inventory(bow).decide().kind());
+        // met in melee, it is not a threat until it is near
+        Inventory sword = bow("iron_sword");
+        assertEquals(List.of(), Guard.threats(List.of(zombie), HERE, POLICY, sword, false));
+        assertEquals(List.of(), Guard.threats(List.of(zombie), HERE, POLICY, Inventory.empty(10), false));  // nothing held: the radius
+    }
+
+    @Test
+    void aLoyalTridentIsThrownAndKeepsTheBowsBand() {
+        Sighting skeleton = mob("skeleton", 14.5, "s");
+        Inventory kit = kit("trident", "iron_sword");
+        GuardAction action = sit().seen(skeleton).inventory(kit).loyal(true).decide();
+        assertEquals(Kind.FIGHT, action.kind());
+        assertEquals(Style.THROW, action.tactic().style());
+        Sighting creeper = mob("creeper", 14.5, "c");
+        assertEquals(List.of("c"), uuids(Guard.threats(List.of(creeper), HERE, POLICY, kit, true)));
+        assertEquals(List.of(), Guard.threats(List.of(creeper), HERE, POLICY, kit, false));  // no Loyalty: swung, near
+    }
+
+    @Test
+    void theFightLooksAsFarAsTheFarthestThreatSeen() {
+        Threat near = new Threat("a", M + "zombie", new Point(4.5, 64.0, 0.5), 4.0);
+        Threat archer = new Threat("b", M + "skeleton", new Point(14.7, 64.0, 0.5), 14.2);
+        assertEquals(12, Guard.fightRadius(List.of(near), POLICY));
+        assertEquals(15, Guard.fightRadius(List.of(near, archer), POLICY));
+        assertEquals(12, Guard.fightRadius(List.of(), POLICY));
+        Threat distant = new Threat("c", M + "skeleton", new Point(60, 64.0, 0.5), 59.0);
+        assertEquals(Guard.FIGHT_RADIUS_MAX, Guard.fightRadius(List.of(distant), POLICY));
+    }
+
+    @Test
+    void alliesAreOtherPlayersNear() {
+        Sighting me = player("MCBot", 0.5);
+        Sighting far = player("Far", 80.5);
+        List<Guard.Ally> found = Guard.allies(List.of(me, far, player()), "MCBot", HERE, POLICY);
+        assertEquals(List.of("Marc"), found.stream().map(Guard.Ally::name).toList());
+        assertEquals(6.0, found.get(0).distance(), 1e-9);
+    }
+
+    @Test
+    void bestWeaponIsTheMostDamagePerSecond() {
+        assertNull(Guard.bestWeapon(Inventory.empty(10)));
+        assertNull(Guard.bestWeapon(new Inventory(Map.of(M + "stick", 3), 10)));
+        assertEquals(M + "stone_axe", Guard.bestWeapon(kit("stone_axe")));
+        // iron axe crit 13.5 per 22 ticks beats wooden sword crit 6 per 12.5
+        assertEquals(M + "iron_axe", Guard.bestWeapon(kit("iron_axe", "wooden_sword")));
+        assertEquals(M + "diamond_sword", Guard.bestWeapon(kit("stone_sword", "diamond_sword")));
+        assertNull(Guard.bestWeapon(bow()));  // not for melee
+    }
+
+    // --- decisions ------------------------------------------------------------------
+
+    @Test
+    void nothingToDoWithoutAThreat() {
+        assertEquals(Kind.NONE, sit().seen().decide().kind());
+        assertEquals("no threat near", sit().seen().decide().reason());
+    }
+
+    @Test
+    void armedAndHealthyFightsTheNearest() {
+        Sighting near = mobAt(2.5, "near");
+        GuardAction action = sit().seen(mob(), near).inventory(kit("stone_sword")).decide();
+        assertEquals(Kind.FIGHT, action.kind());
+        assertEquals("near", action.target());
+        assertEquals(M + "stone_sword", action.item());
+        assertNull(action.anchor());
+        assertEquals(Style.MELEE, action.tactic().style());
+        assertTrue(action.tactic().crit());
+    }
+
+    @Test
+    void theFightUsesTheTargetsTactic() {
+        GuardAction action = sit().seen(mob("skeleton", 4.5, "s")).inventory(bow("iron_sword")).decide();
+        assertEquals(Kind.FIGHT, action.kind());
+        assertEquals(M + "bow", action.item());
+        assertEquals(Style.SNIPE, action.tactic().style());
+    }
+
+    @Test
+    void anEvokerIsFoughtBeforeNearerMobs() {
+        Sighting evoker = mob("evoker", 9.5, "e");
+        assertEquals("e", sit().seen(mob(), evoker).inventory(kit("iron_sword")).decide().target());
+    }
+
+    @Test
+    void aMobItCannotFightWithWhatItHoldsCountsAsUnarmed() {
+        GuardAction action = sit().seen(mob("phantom", 4.5, "p")).inventory(kit("iron_sword")).decide();
+        assertEquals(Kind.BURROW, action.kind());  // at night, nothing to shoot it with
+        assertTrue(action.reason().contains("no weapon for it"), action.reason());
+    }
+
+    @Test
+    void aMobItsMeleeCouldNotReachIsNotFoughtHandToHandAgain() {
+        Sighting up = mob("skeleton", 4.5, "s1");  // on a ledge the fight found no way up to
+        Inventory sword = kit("iron_sword");
+        GuardAction action = sit().seen(up).inventory(sword).night(false).outOfReach("s1").decide();
+        assertEquals(Kind.ESCAPE, action.kind());  // by day, a skeleton shooting: get out of its sight
+        assertTrue(action.reason().contains("out of reach"), action.reason());
+        GuardAction shot = sit().seen(up).inventory(bow("iron_sword")).night(false).outOfReach("s1").decide();
+        assertEquals(Kind.FIGHT, shot.kind());
+        assertEquals(Style.SNIPE, shot.tactic().style());  // arrows reach it
+        Sighting other = mobAt(3.5, "z1");
+        GuardAction both = sit().seen(up, other).inventory(sword).outOfReach("s1").decide();
+        assertEquals(Kind.FIGHT, both.kind());
+        assertEquals("z1", both.target());  // the one it can reach
+    }
+
+    @Test
+    void anAxeIsAWeapon() {
+        assertEquals(Kind.FIGHT, sit().inventory(kit("wooden_axe")).decide().kind());
+    }
+
+    @Test
+    void withAnAllyTheFightStaysBesideThem() {
+        GuardAction action = sit().seen(mob(), player()).inventory(kit("iron_sword")).decide();
+        assertEquals(Kind.FIGHT, action.kind());
+        assertEquals(new Point(6.5, 64.0, 0.5), action.anchor());
+        assertEquals((Double) Guard.ALLY_LEASH, action.leash());
+        assertEquals("fighting the zombie beside Marc", action.reason());
+        assertNull(sit().inventory(kit("iron_sword")).decide().leash());
+        assertEquals("fighting the zombie", sit().inventory(kit("iron_sword")).decide().reason());
+    }
+
+    @Test
+    void unarmedFetchesAWeaponFromTheBase() {
+        GuardAction action = sit().base(BASE).weapons(new Stocked(new Point(21, 64, 0), M + "iron_axe")).decide();
+        assertEquals(Kind.ARM, action.kind());
+        assertEquals(new Point(21, 64, 0), action.where());
+        assertEquals(M + "iron_axe", action.item());
+        assertEquals("a zombie near: fetching the iron axe from the base", action.reason());
+    }
+
+    @Test
+    void theBestStockedWeaponIsFetchedThenTheNearest() {
+        GuardAction action = sit().base(BASE).weapons(
+                new Stocked(new Point(21, 64, 0), M + "wooden_sword"),
+                new Stocked(new Point(30, 64, 0), M + "diamond_sword"),
+                new Stocked(new Point(25, 64, 0), M + "diamond_sword")).decide();
+        assertEquals(M + "diamond_sword", action.item());
+        assertEquals(new Point(25, 64, 0), action.where());
+    }
+
+    @Test
+    void unarmedWithAnAllyRegroups() {
+        GuardAction action = sit().seen(mob(), player()).decide();
+        assertEquals(Kind.REGROUP, action.kind());
+        assertEquals(new Point(6.5, 64.0, 0.5), action.where());
+        assertEquals("a zombie near and no weapon: staying with Marc", action.reason());
+    }
+
+    @Test
+    void unarmedAloneGoesHomeElseBurrows() {
+        assertEquals(Kind.SHELTER, sit().base(BASE).decide().kind());
+        assertEquals(BASE, sit().base(BASE).decide().where());
+        assertEquals(Kind.BURROW, sit().decide().kind());
+    }
+
+    @Test
+    void aBaseTooFarAwayIsNotNearby() {
+        Point far = new Point(500, 64, 0);
+        assertEquals(Kind.BURROW, sit().base(far).decide().kind());
+        assertEquals(Kind.BURROW, sit().base(far).weapons(new Stocked(new Point(501, 64, 0), M + "iron_axe")).decide().kind());
+    }
+
+    @ParameterizedTest
+    @ValueSource(doubles = {6.0, 4.0})
+    void atTheFloorItNeverFights(double health) {
+        Inventory armed = kit("diamond_sword");
+        assertEquals(Kind.BURROW, sit().health(health).inventory(armed).decide().kind());
+        assertEquals(Kind.SHELTER, sit().health(health).inventory(armed).base(BASE).decide().kind());
+        assertEquals(Kind.REGROUP, sit().health(health).inventory(armed).seen(mob(), player()).decide().kind());
+        // the owner: "if there's another player or bot, stay with them during combat"
+        assertEquals(Kind.REGROUP, sit().health(health).inventory(armed).seen(mob(), player()).base(BASE).decide().kind());
+    }
+
+    @Test
+    void theFloorIsAdjustable() {
+        Inventory armed = kit("iron_sword");
+        DefensePolicy careful = POLICY.with(Map.of("floor_health", 14));
+        assertEquals(Kind.BURROW, sit().health(12.0).inventory(armed).decide(careful).kind());
+        assertEquals(Kind.FIGHT, sit().health(12.0).inventory(armed).decide().kind());
+    }
+
+    @Test
+    void lowWithNowhereToDigEscapes() {
+        GuardAction action = sit().health(4.0).canBurrow(false).decide();
+        assertEquals(Kind.ESCAPE, action.kind());
+        assertEquals("hurt, a zombie near and nowhere to hide: running", action.reason());
+    }
+
+    @Test
+    void byDayAnUnarmedBotWalksAwayInsteadOfDiggingIn() {
+        // by day a healthy bot may leave its hole at once, the mob is still there, and it would dig in three
+        // blocks deeper every round
+        GuardAction action = sit().seen(mobAt(8.5, null)).night(false).decide();
+        assertEquals(Kind.WALK_AWAY, action.kind());
+        assertEquals("a zombie near and no weapon: walking away", action.reason());
+    }
+
+    @Test
+    void byDayItEscapesInsteadOfWalkingWhenItIsPressed() {
+        Map<String, List<Sighting>> cases = Map.of(
+                "a mob within 6 blocks", List.of(mobAt(4.5, null)),
+                "two mobs", List.of(mobAt(8.5, null), mob("zombie", 0.5, 64.0, 9.5, "b")),
+                "an archer in view", List.of(mob("skeleton", 11.5, null)),
+                "a creeper inside its 7 blocks", List.of(mob("creeper", 6.8, null)));
+        cases.forEach((why, entities) ->
+                assertEquals(Kind.ESCAPE, sit().seen(entities.toArray(Sighting[]::new)).night(false).decide().kind(), why));
+        assertEquals(6.0, Guard.ESCAPE_NEAR);
+        assertEquals(7.0, Guard.CREEPER_SWELL);
+    }
+
+    @Test
+    void hurtByDayItHidesOnlyWhileItCanHeal() {
+        assertEquals(Kind.BURROW, sit().health(4.0).night(false).decide().kind());
+        assertEquals(Kind.ESCAPE, sit().health(4.0).night(false).canHeal(false).decide().kind());
+        // at night the hole waits for day, healing or not
+        assertEquals(Kind.BURROW, sit().health(4.0).canHeal(false).decide().kind());
+    }
+
+    @Test
+    void aCreeperIsHitAndLeftWithASword() {
+        GuardAction action = sit().seen(mob("creeper", 3.5, "c")).inventory(kit("netherite_sword")).decide();
+        assertEquals(Kind.FIGHT, action.kind());
+        assertEquals("c", action.target());
+        assertEquals(Style.HIT_AND_BACK, action.tactic().style());
+    }
+
+    @Test
+    void aCreeperIsChargedFromPastItsFuseWithASpear() {
+        GuardAction action = sit().seen(mob("creeper", 8.5, "c")).inventory(kit("iron_spear", "iron_sword")).decide();
+        assertEquals(Kind.FIGHT, action.kind());
+        assertEquals("c", action.target());
+        assertEquals(M + "iron_spear", action.item());
+        assertEquals(Style.LANCE, action.tactic().style());
+        assertNull(action.tactic().melee());
+    }
+
+    @Test
+    void anUnarmedBotEscapesACreeperRatherThanDiggingBesideIt() {
+        GuardAction action = sit().seen(mob("creeper", 3.5, "c")).decide();
+        assertEquals(Kind.ESCAPE, action.kind());
+        assertEquals(List.of("c"), uuids(action.threats()));
+    }
+
+    @Test
+    void aWardenOrBossInViewMeansEscapeWhateverItHolds() {
+        GuardAction action = sit().seen(mob(), mob("warden", 10.5, "w")).inventory(kit("netherite_sword")).decide();
+        assertEquals(Kind.ESCAPE, action.kind());
+        assertTrue(action.reason().contains("warden"), action.reason());
+        assertEquals("getting away from a warden", action.reason());
+    }
+
+    @Test
+    void theFightTakesTheNearestTargetItCanFight() {
+        Sighting phantom = mob("phantom", 2.5, "p");  // needs a bow
+        Sighting zombie = mobAt(5.5, "z");
+        GuardAction action = sit().seen(phantom, zombie).inventory(kit("iron_sword")).decide();
+        assertEquals(Kind.FIGHT, action.kind());
+        assertEquals("z", action.target());
+    }
+
+    @Test
+    void everyReasonNamesTheNearestMob() {
+        // live, Nov 23: "No weapon: walking away." left the owner asking from what
+        List<Sit> cases = List.of(
+                sit(),
+                sit().night(false),
+                sit().night(false).seen(mobAt(9.5, null)),
+                sit().health(4.0),
+                sit().health(4.0).canBurrow(false),
+                sit().canBurrow(false),
+                sit().base(BASE),
+                sit().health(4.0).base(BASE),
+                sit().seen(mob(), player()),
+                sit().health(4.0).seen(mob(), player()),
+                sit().base(BASE).weapons(new Stocked(new Point(21, 64, 0), M + "iron_axe")));
+        for (Sit s : cases) assertTrue(s.decide().reason().contains("a zombie"), s.decide().reason());
+        assertTrue(sit().seen(mob("evoker")).decide().reason().contains("an evoker"));
+    }
+
+    @Test
+    void everyActionSaysWhy() {
+        for (Sit s : List.of(sit(), sit().inventory(kit("iron_sword")), sit().base(BASE), sit().health(2.0).canBurrow(false))) {
+            assertFalse(s.decide().reason().isEmpty());
+        }
+    }
+
+    @Test
+    void autoDefenceNeverFightsAPlayer() {
+        // only an owner's attack command may hit a player: the guard sees hostile types only, whoever stands
+        // near and whatever the bot holds
+        Inventory sword = kit("iron_sword");
+        for (double health : new double[] {20.0, 3.0}) {
+            assertEquals(Kind.NONE, sit().seen(player("Marc", 2.5)).inventory(sword).health(health).decide().kind());
+        }
+        GuardAction fight = sit().seen(player(), mob()).inventory(sword).decide();
+        assertEquals(Kind.FIGHT, fight.kind());
+        assertEquals(mob().uuid(), fight.target());  // the zombie, not Marc
+    }
+
+    @Test
+    void theActionCarriesWhatItSaw() {
+        GuardAction action = sit().seen(mob(), mobAt(2.5, "near")).inventory(kit("iron_sword")).decide();
+        assertEquals(List.of("near", mob().uuid()), uuids(action.threats()));
+    }
+}
