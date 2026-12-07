@@ -252,4 +252,19 @@ class GotoJobTest {
         assertThrows(IllegalArgumentException.class,
             () -> rig.start("goto", Map.of("target", Map.of("pos", List.of(1, 2, 3)), "radius", 33)));
     }
+
+    @Test
+    void aSuspendedTravellerIsNotDrivenAndWalksAgainWhenResumed() {
+        rig.start("goto", to(30)).tick();
+        assertEquals(1, bot.calls().size());
+        assertTrue(rig.hub.suspend("bot", "defending"));
+        assertEquals("cancelled", bot.last().reason());
+        rig.ticks(5);
+        assertEquals(1, bot.calls().size(), "no walk while the guard has the body");
+        assertEquals("RUNNING", rig.status());
+        rig.hub.resume("bot");
+        rig.tick();
+        assertEquals(2, bot.calls().size(), "the walk is planned again");
+        assertEquals(near(30), bot.calls().getLast().args().getFirst());
+    }
 }

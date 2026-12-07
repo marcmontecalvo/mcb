@@ -39,6 +39,8 @@ public final class FollowJob implements Job {
         double gap;
         /** Nowhere to go any more on this body's account: at the last place seen, or unable to get there. */
         boolean rests;
+        /** The guard has the body: no walk is driven for it. */
+        boolean suspended;
 
         Follower(Body body, WalkRules rules) {
             walker = new Walker(body, rules);
@@ -92,6 +94,27 @@ public final class FollowJob implements Job {
         end(JobStatus.CANCELLED, why, "stopped following " + target.name());
     }
 
+    /** The walk is forgotten (the hub cancels it); the body keeps its place in the job. */
+    @Override
+    public void suspend(String bodyId, String reason) {
+        for (Follower f : followers) {
+            if (!f.walker.body().id().equals(bodyId)) continue;
+            f.suspended = true;
+            f.walker.forget();
+        }
+    }
+
+    /** The next tick looks for the player afresh, with no memory of the last walk's failure. */
+    @Override
+    public void resume(String bodyId) {
+        for (Follower f : followers) {
+            if (!f.walker.body().id().equals(bodyId)) continue;
+            f.suspended = false;
+            f.retryAt = 0;
+            f.reason = "";
+        }
+    }
+
     @Override
     public void tick(long tick) {
         if (status.terminal()) return;
@@ -100,8 +123,8 @@ public final class FollowJob implements Job {
             return;
         }
         target.look(tick, followers.stream().map(f -> f.walker.body()).toList());
-        List<Follower> alive = followers.stream().filter(f -> players.body(f.walker.body().id()).isPresent()).toList();
-        if (alive.isEmpty()) return; // dead: they leave the job, or stand up again
+        List<Follower> alive = followers.stream().filter(f -> !f.suspended && players.body(f.walker.body().id()).isPresent()).toList();
+        if (alive.isEmpty()) return; // dead: they leave the job, or stand up again; or all with the guard
         if (!target.known()) {
             end(JobStatus.FAILED, "not_seen", "I can't see " + target.name());
             return;

@@ -21,6 +21,8 @@ final class OwningJob implements Job {
     @Override public Map<String, Object> snapshot() { return Map.of(); }
     @Override public void join(Body body) {}
     @Override public void leave(String bodyId) {}
+    @Override public void suspend(String bodyId, String reason) {}
+    @Override public void resume(String bodyId) {}
     @Override public void cancel(String why) { status = JobStatus.CANCELLED; }
     @Override public boolean owns(Cell cell) { return cells.contains(cell); }
 }

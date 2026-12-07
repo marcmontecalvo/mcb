@@ -32,6 +32,19 @@ public interface Job {
     void cancel(String why);
 
     /**
+     * The guard takes this body for a while ({@link JobHub#suspend}). Forget the action it runs for the job (the hub
+     * cancels it on the body afterwards), drive it no more and give back any work only it held (a claim, a deposit, an
+     * assignment) as a worker that stalls does; keep its membership and every count the job keeps.
+     */
+    void suspend(String bodyId, String reason);
+
+    /** The body is back: the job's next tick looks afresh for it, from the world as it is (its old step is not resumed half-way). */
+    void resume(String bodyId);
+
+    /** False while the job fights for this body itself (an attack in an arena): the guard stands down. */
+    default boolean guarded(String bodyId) { return true; }
+
+    /**
      * Cells that are this job's to change while it runs: what it builds, keeps or has put up for a while. Other jobs
      * ask {@link JobHub#ownedByOther} before they take a block away.
      */

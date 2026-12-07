@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.companion;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -826,5 +827,42 @@ class AttackJobTest {
         rig.hub.start(new com.vulpine.mcb.core.job.JobRequest("j", AttackJob.KIND, target("mob", ZOMBIE)), rig, List.of());
         rig.tick();
         assertEquals("FAILED", rig.status());
+    }
+
+    @Test
+    void aGuardTakingTheBodyDropsTheFightAndTheJobFightsAgainWhenItIsGivenBack() {
+        rig.seen.add(foe("z1", ZOMBIE, 3.5));
+        rig.start(AttackJob.KIND, target("mob", ZOMBIE));
+        rig.tick();
+        assertEquals(1, orders().size(), "the fight is on");
+        assertTrue(rig.hub.suspend("bot", "defending"));
+        assertEquals("cancelled", bot.last().reason(), "the hub gave the fight up");
+        rig.ticks(5);
+        assertEquals(1, orders().size(), "nothing is started while the guard has the body");
+        assertEquals("RUNNING", rig.status(), "the guard's cancel does not end the job");
+        assertEquals("defending", rig.state().get("stage"));
+        fights.add(kill());
+        rig.hub.resume("bot");
+        rig.tick();
+        assertEquals(2, orders().size(), "it fights again");
+        assertNotEquals("defending", rig.state().get("stage"));
+        rig.ticks(3);
+        assertEquals("DONE", rig.status());
+        assertEquals(1, rig.state().get("kills"));
+    }
+
+    @Test
+    void anArenaHuntIsNotGuarded() {
+        views.add(new Match("running", 0));
+        rig.start(AttackJob.KIND, target("arena", "vault"));
+        rig.tick();
+        assertFalse(rig.hub.guarded("bot"));
+    }
+
+    @Test
+    void aHuntOutsideAnArenaIsGuarded() {
+        rig.seen.add(foe("z1", ZOMBIE, 3.5));
+        rig.start(AttackJob.KIND, target("mob", ZOMBIE));
+        assertTrue(rig.hub.guarded("bot"));
     }
 }

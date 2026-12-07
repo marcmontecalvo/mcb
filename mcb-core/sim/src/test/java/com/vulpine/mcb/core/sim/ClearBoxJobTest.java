@@ -187,4 +187,43 @@ class ClearBoxJobTest {
             List.of(new Box(c(3, 1, 3), c(4, 1, 3)), new Box(c(4, 1, 3), c(4, 1, 3))));
         assertEquals(2, job.snapshot().get("left"));
     }
+
+    @Test
+    void aSuspendedWorkerGivesItsCellBackAndTheOtherClearsTheBox() {
+        Box box = new Box(c(3, 1, 2), c(6, 1, 5));
+        Simulation sim = dirtSim(box);
+        sim.addBody("b1", c(1, 1, 2), TOOLS);
+        sim.addBody("b2", c(1, 1, 5), TOOLS);
+        ClearBoxJob job = new ClearBoxJob("clear", sim.world(), List.of(box));
+        sim.start(job);
+        sim.step();
+        assertEquals(1, job.claims().keysOf("b1", sim.tick()).size());
+        assertTrue(sim.hub().suspend("b1", "defending"));
+        assertEquals(List.of(), job.claims().keysOf("b1", sim.tick()), "its cell is free for the other");
+        assertFalse(sim.body("b1").busy());
+        long acted = sim.result().bodies().get("b1").actions();
+        assertTrue(sim.runJobs(3000).finished());
+        assertEquals(JobStatus.DONE, job.status());
+        assertEquals(16, job.snapshot().get("broken"));
+        assertEquals(List.of(), job.snapshot().get("given_up"), "giving the cell back is no failure");
+        assertEquals(acted, sim.result().bodies().get("b1").actions(), "a suspended body is not driven");
+        assertEquals(List.of("b1", "b2"), job.snapshot().get("workers"), "and it stays of the job");
+    }
+
+    @Test
+    void theJobWaitsForASuspendedBodyAndItWorksAgainWhenResumed() {
+        Box box = new Box(c(3, 1, 3), c(4, 1, 3));
+        Simulation sim = dirtSim(box);
+        sim.addBody("b1", c(1, 1, 3), TOOLS);
+        ClearBoxJob job = new ClearBoxJob("clear", sim.world(), List.of(box));
+        sim.start(job);
+        sim.step();
+        assertTrue(sim.hub().suspend("b1", "defending"));
+        T.steps(sim, 50);
+        assertEquals(JobStatus.RUNNING, job.status());
+        assertEquals(2, job.snapshot().get("left"));
+        sim.hub().resume("b1");
+        assertTrue(sim.runJobs(2000).finished());
+        assertEquals(JobStatus.DONE, job.status());
+    }
 }

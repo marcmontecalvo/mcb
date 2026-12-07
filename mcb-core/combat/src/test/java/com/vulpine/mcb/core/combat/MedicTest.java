@@ -70,6 +70,30 @@ class MedicTest {
     }
 
     @Test
+    void aUseGivenUpLeavesNoMarkNoRefusalAndNothingPending() {
+        holding(vitals(4, 10), HEALING);
+        Action started = medic.consume(List.of(), List.of(), 0);
+        medic.forget();
+        assertNull(medic.use());
+        assertThrows(IllegalArgumentException.class, () -> medic.settle(started, 1), "it is no longer the pending use");
+        assertTrue(marks.active(1).isEmpty(), "a use given up marks nothing");
+        // not refused: the same use is started again at once, with no earlier use to settle
+        ((ActionHandle) started).fail("cancelled", "the guard took the body");
+        assertNotNull(medic.consume(List.of(), List.of(), 1));
+        assertEquals(2, body.calls().size());
+    }
+
+    @Test
+    void aMealGivenUpIsForgottenToo() {
+        body.vitals(vitals(20, 12)).inventory(new Inventory(Map.of(M + "bread", 3, M + "cooked_beef", 2), 20));
+        Action meal = medic.recover(0);
+        assertNotNull(meal);
+        medic.forget();
+        assertThrows(IllegalArgumentException.class, () -> medic.settle(meal, 1));
+        assertNull(medic.use());
+    }
+
+    @Test
     void nothingHeldOrNothingSuitingStartsNothing() {
         holding(vitals(4, 10));
         assertNull(medic.consume(List.of(), List.of(), 0));

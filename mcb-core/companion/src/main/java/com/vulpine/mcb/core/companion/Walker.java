@@ -72,6 +72,14 @@ final class Walker {
         walk = null;
     }
 
+    /** Gives up the walk without touching the body (the one who took it cancels it): the next tick starts over. */
+    void forget() {
+        walk = null;
+        goal = null;
+        still = null;
+        idle = 0;
+    }
+
     /** Runs the still clock; only a body on its way somewhere can stall. */
     void clock(long tick) {
         Pose here = body.pose();

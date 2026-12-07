@@ -120,6 +120,8 @@ public final class AttackJob implements Job {
     private String arena;
     private String label;
     private boolean started;
+    /** The guard has the body: nothing is driven for it. */
+    private boolean suspended;
     private Medic medic;
     private final Pursuit pursuit = new Pursuit();
     private final Tally tally;
@@ -217,10 +219,44 @@ public final class AttackJob implements Job {
         end(JobStatus.CANCELLED, why, "stopped attacking " + label, true);
     }
 
+    /**
+     * The guard has the body: the action and the medic's use are forgotten (the hub cancels the body's action after this,
+     * and that cancel is no end of the job), the target is let go. The tally stays.
+     */
+    @Override
+    public void suspend(String bodyId, String why) {
+        if (body == null || !body.id().equals(bodyId) || suspended) return;
+        suspended = true;
+        pending = null;
+        kind = null;
+        fight = null;
+        wallCancelled = false;
+        waitingStage = false;
+        waitUntil = 0;
+        owed = 0;
+        chosen = null;
+        pickedAt = null;
+        if (medic != null) medic.forget();
+        team.release(body.id());
+    }
+
+    /** The next tick looks afresh: who to fight, what to use, where to go. */
+    @Override
+    public void resume(String bodyId) {
+        if (body == null || !body.id().equals(bodyId)) return;
+        suspended = false;
+    }
+
+    /** An attack in an arena fights for its body itself: the guard stands down. */
+    @Override
+    public boolean guarded(String bodyId) {
+        return !(arenaHere || arenaAsked != null || arena != null);
+    }
+
     @Override
     public Map<String, Object> snapshot() {
         Map<String, Object> out = new LinkedHashMap<>();
-        out.put("stage", stage);
+        out.put("stage", suspended && !status.terminal() ? "defending" : stage);
         out.put("detail", detail);
         out.put("reason", reason);
         out.putAll(tally.result(outcome, label));
@@ -241,6 +277,7 @@ public final class AttackJob implements Job {
             end(JobStatus.FAILED, "no_bodies", "nobody is left to attack " + label, false);
             return;
         }
+        if (suspended) return;
         if (!started) {
             started = true;
             if (!begin()) return;

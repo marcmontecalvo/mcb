@@ -592,6 +592,8 @@ class GatherJobTest {
         @Override public Map<String, Object> snapshot() { return Map.of(); }
         @Override public void join(Body body) { member = body; }
         @Override public void leave(String bodyId) { left.add(bodyId); }
+        @Override public void suspend(String bodyId, String reason) { }
+        @Override public void resume(String bodyId) { }
         @Override public void cancel(String why) {}
 
         @Override

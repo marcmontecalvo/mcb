@@ -178,11 +178,58 @@ public final class JobHub {
         Entry entry = running.get(jobId);
         Body body = entry == null ? null : entry.bodies.remove(bodyId);
         if (body == null) return false;
+        entry.suspended.remove(bodyId);
         free(bodyId);
         if (run(entry, "leave", () -> entry.job.leave(bodyId))) emit(jobId, "job_left", Map.of("body", bodyId));
         else halt(body); // it left a job that could not tidy up after it
         settle(entry);
         return true;
+    }
+
+    /**
+     * The guard takes the body from its job for a while: the job forgets what the body does and gives back the work only it
+     * held ({@link Job#suspend}), then the body's action is cancelled. The body stays a member. False when the body is in
+     * no job or already suspended.
+     */
+    public boolean suspend(String bodyId, String reason) {
+        Entry entry = entryOf(bodyId);
+        if (entry == null || entry.suspended.containsKey(bodyId)) return false;
+        entry.suspended.put(bodyId, reason);
+        if (!run(entry, "suspend", () -> entry.job.suspend(bodyId, reason))) return false;
+        halt(entry.bodies.get(bodyId));
+        emit(entry.job.id(), "job_suspended", Map.of("body", bodyId, "reason", reason));
+        settle(entry);
+        return true;
+    }
+
+    /** The body is back in its job's hands ({@link Job#resume}); false when it was not suspended. */
+    public boolean resume(String bodyId) {
+        Entry entry = entryOf(bodyId);
+        if (entry == null || entry.suspended.remove(bodyId) == null) return false;
+        if (!run(entry, "resume", () -> entry.job.resume(bodyId))) return false;
+        emit(entry.job.id(), "job_resumed", Map.of("body", bodyId));
+        settle(entry);
+        return true;
+    }
+
+    /** The guard has this body for now. */
+    public boolean suspended(String bodyId) {
+        Entry entry = entryOf(bodyId);
+        return entry != null && entry.suspended.containsKey(bodyId);
+    }
+
+    /** The guard may defend this body: true for a body in no job, else the job's say ({@link Job#guarded}). */
+    public boolean guarded(String bodyId) {
+        Entry entry = entryOf(bodyId);
+        if (entry == null) return true;
+        boolean[] guarded = {true};
+        run(entry, "guarded", () -> guarded[0] = entry.job.guarded(bodyId));
+        return guarded[0];
+    }
+
+    private Entry entryOf(String bodyId) {
+        String jobId = jobOfBody.get(bodyId);
+        return jobId == null ? null : running.get(jobId);
     }
 
     /**
@@ -517,6 +564,7 @@ public final class JobHub {
         entry.close();
         entry.bodies.keySet().forEach(this::free);
         entry.bodies.clear();
+        entry.suspended.clear();
         finish(jobId, status);
     }
 
@@ -554,16 +602,22 @@ public final class JobHub {
     private void record(Entry entry, JobStatus status, Map<String, Object> state) {
         String jobId = entry.job.id();
         if (entry.over && !finished.contains(jobId)) return; // forgotten already
-        record(jobId, entry.job.kind(), List.copyOf(entry.bodies.keySet()), status, state);
+        record(jobId, entry.job.kind(), List.copyOf(entry.bodies.keySet()), status, state, entry.suspended);
     }
 
     private void record(String jobId, String kind, List<String> bodies, JobStatus status, Map<String, Object> state) {
+        record(jobId, kind, bodies, status, state, Map.of());
+    }
+
+    private void record(String jobId, String kind, List<String> bodies, JobStatus status, Map<String, Object> state,
+                        Map<String, String> suspended) {
         Map<String, Object> snap = new LinkedHashMap<>();
         snap.put("id", jobId);
         snap.put("kind", kind);
         snap.put("status", status.name());
         snap.put("bodies", bodies);
         snap.put("tick", tick);
+        if (!suspended.isEmpty()) snap.put("suspended", Collections.unmodifiableMap(new LinkedHashMap<>(suspended)));
         snap.put("state", state);
         snapshots.put(jobId, Collections.unmodifiableMap(snap));
     }
@@ -571,6 +625,8 @@ public final class JobHub {
     /** One job, the bodies in it and the watches it opened; what its factory sees as its context. */
     private final class Entry implements JobContext {
         final Map<String, Body> bodies = new LinkedHashMap<>();
+        /** Bodies the guard has, with why. */
+        final Map<String, String> suspended = new LinkedHashMap<>();
         private final WorldFeed feed;
         private final List<WorldFeed.Watch> watches = new ArrayList<>();
         /** The one dimension the job works in; never null. */

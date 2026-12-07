@@ -95,6 +95,8 @@ final class T {
         @Override public Map<String, Object> snapshot() { return Map.of(); }
         @Override public void join(Body body) {}
         @Override public void leave(String bodyId) {}
+        @Override public void suspend(String bodyId, String reason) { }
+        @Override public void resume(String bodyId) { }
 
         @Override
         public void cancel(String why) {
@@ -121,6 +123,8 @@ final class T {
         @Override public Map<String, Object> snapshot() { return Map.of(); }
         @Override public void join(Body body) {}
         @Override public void leave(String bodyId) {}
+        @Override public void suspend(String bodyId, String reason) { }
+        @Override public void resume(String bodyId) { }
         @Override public void cancel(String why) { status = JobStatus.CANCELLED; }
     }
 }

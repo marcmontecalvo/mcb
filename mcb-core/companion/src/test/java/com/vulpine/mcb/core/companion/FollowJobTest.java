@@ -348,4 +348,18 @@ class FollowJobTest {
     void thePlayerIsNeeded() {
         assertThrows(IllegalArgumentException.class, () -> rig.start("follow", Map.of()));
     }
+
+    @Test
+    void aSuspendedFollowerIsNotDrivenAndFollowsAgainWhenResumed() {
+        rig.steve(20.5).start("follow", follow(3)).tick();
+        assertEquals(1, bot.calls().size());
+        assertTrue(rig.hub.suspend("bot", "defending"));
+        rig.ticks(5);
+        assertEquals(1, bot.calls().size(), "no walk while the guard has the body");
+        assertEquals("RUNNING", rig.status());
+        rig.hub.resume("bot");
+        rig.tick();
+        assertEquals(2, bot.calls().size(), "the walk is planned again");
+        assertEquals(near(20, 3), bot.calls().getLast().args().getFirst());
+    }
 }

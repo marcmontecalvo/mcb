@@ -32,6 +32,8 @@ import java.util.TreeMap;
 final class ScriptJob implements Job {
     static final String KIND = "script";
     private static final int MAX_STEPS = 256;
+    /** A run whose body the guard has: its steps are not driven. */
+    private static final String SUSPENDED = "SUSPENDED";
 
     record Step(String verb, Cell pos, String state) {}
 
@@ -39,6 +41,7 @@ final class ScriptJob implements Job {
     private static final class Run {
         final List<Step> steps;
         final List<Map<String, Object>> results = new ArrayList<>();
+        Body body;
         Sequence sequence;
         String status = "RUNNING";
         String reason = "";
@@ -114,10 +117,34 @@ final class ScriptJob implements Job {
     @Override
     public void join(Body body) {
         var run = new Run(scripts.getOrDefault(body.id(), List.of()));
-        var tasks = new ArrayList<Task>();
-        for (var step : run.steps) tasks.add(new Recorded(run, step, walkThenAct(body, step)));
-        run.sequence = new Sequence(tasks);
+        run.body = body;
+        sequence(run, 0);
         runs.put(body.id(), run);
+    }
+
+    /** The run's steps from the {@code from}th on, as one sequence. */
+    private static void sequence(Run run, int from) {
+        var tasks = new ArrayList<Task>();
+        for (var step : run.steps.subList(from, run.steps.size())) tasks.add(new Recorded(run, step, walkThenAct(run.body, step)));
+        run.sequence = new Sequence(tasks);
+    }
+
+    /** The step under way is given up (the hub cancels the body's action); the finished steps and their results stay. */
+    @Override
+    public void suspend(String bodyId, String reason) {
+        var run = runs.get(bodyId);
+        if (run == null || !run.status.equals("RUNNING")) return;
+        run.sequence.cancel();
+        run.status = SUSPENDED;
+    }
+
+    /** The script goes on from the step that was given up, as a joiner would run it. */
+    @Override
+    public void resume(String bodyId) {
+        var run = runs.get(bodyId);
+        if (run == null || !run.status.equals(SUSPENDED)) return;
+        sequence(run, Math.min(run.results.size(), run.steps.size()));
+        run.status = "RUNNING";
     }
 
     private static WalkThenAct walkThenAct(Body body, Step step) {
@@ -141,7 +168,7 @@ final class ScriptJob implements Job {
                 case FAILED -> { run.status = "FAILED"; run.reason = run.sequence.reason(); }
             }
         }
-        if (hold || runs.values().stream().anyMatch(r -> r.status.equals("RUNNING"))) return;
+        if (hold || runs.values().stream().anyMatch(r -> r.status.equals("RUNNING") || r.status.equals(SUSPENDED))) return;
         boolean failed = runs.values().stream().anyMatch(r -> r.status.equals("FAILED"));
         boolean finished = runs.values().stream().anyMatch(r -> r.status.equals("DONE"));
         status = !failed && finished ? JobStatus.DONE : JobStatus.FAILED;
@@ -151,7 +178,7 @@ final class ScriptJob implements Job {
     @Override
     public void leave(String bodyId) {
         var run = runs.get(bodyId);
-        if (run == null || !run.status.equals("RUNNING")) return;
+        if (run == null || !(run.status.equals("RUNNING") || run.status.equals(SUSPENDED))) return;
         run.sequence.cancel();
         run.status = "LEFT";
     }
@@ -159,7 +186,9 @@ final class ScriptJob implements Job {
     @Override
     public void cancel(String reason) {
         if (status.terminal()) return;
-        for (var run : runs.values()) if (run.status.equals("RUNNING")) { run.sequence.cancel(); run.status = "CANCELLED"; }
+        for (var run : runs.values()) {
+            if (run.status.equals("RUNNING") || run.status.equals(SUSPENDED)) { run.sequence.cancel(); run.status = "CANCELLED"; }
+        }
         status = JobStatus.CANCELLED;
         why = reason;
     }

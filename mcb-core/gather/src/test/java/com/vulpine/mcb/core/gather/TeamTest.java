@@ -30,6 +30,41 @@ class TeamTest {
         assertTrue(bot.count("minecraft:sand") > 0 && second.count("minecraft:sand") > 0);
     }
 
+    @Test
+    void aSuspendedBodyGivesItsWorkBackWhileTheOtherKeepsDiggingAndTheJobWaitsForNobody() {
+        field(10);
+        var second = rig.body("second", 0, 2);
+        rig.start(Map.of("want", Map.of(SAND, 150), "starter_tools", false));
+        rig.until(() -> bot.count(SAND) > 0 && second.count(SAND) > 0);
+        assertTrue(rig.hub.suspend("bot", "defending"));
+        assertTrue(rig.hub.claims().keysOf("bot", rig.now).isEmpty(), "its claims are free for the other");
+        int held = bot.count(SAND), asked = bot.log.size(), secondHeld = second.count(SAND);
+        rig.run(300);
+        assertEquals(asked, bot.log.size(), "nothing is asked of a body the guard has");
+        assertEquals(held, bot.count(SAND));
+        assertTrue(second.count(SAND) > secondHeld, "the other body goes on");
+        assertTrue(rig.running(), "the suspended body is still of the job");
+        assertTrue(rig.state().get("bodies").toString().contains("bot"), "and still named in it");
+
+        rig.hub.resume("bot");
+        rig.run(4000);
+        assertEquals("done", rig.stop());
+        assertTrue(bot.count(SAND) + second.count(SAND) >= 150);
+        assertTrue(bot.log.size() > asked, "the resumed body took work again");
+    }
+
+    @Test
+    void whenEveryBodyIsSuspendedTheJobWaitsAndResumesWhereItWas() {
+        field(10);
+        rig.start(Map.of("want", Map.of(SAND, 150), "starter_tools", false));
+        rig.until(() -> bot.count(SAND) > 0);
+        assertTrue(rig.hub.suspend("bot", "defending"));
+        rig.run(500);
+        assertTrue(rig.running(), "the job waits for its only body");
+        rig.hub.resume("bot");
+        assertEquals("done", rig.run(4000).stop());
+    }
+
     private void field(int rows) {
         for (int x = 3; x < 11; x++) for (int z = -rows; z < rows; z++) rig.put(x, 64, z, "minecraft:sand");
     }

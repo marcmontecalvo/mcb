@@ -585,4 +585,58 @@ class BuildJobTest {
         assertFalse(hub.ownedByOther("g", "minecraft:overworld", new Cell(5, 65, 5)));
         assertFalse(hub.ownedByOther(BuildRig.JOB, "minecraft:overworld", kept));
     }
+
+    @Test
+    void aSuspendedWorkerGivesItsCellBackAndTheOtherBuildsIt() {
+        ScriptedBody a = body("a", new Cell(0, 65, 2), PLANKS, 8);
+        ScriptedBody b = body("b", new Cell(5, 65, 2), PLANKS, 8);
+        BuildJob job = start(row(6), a, b);
+        step();
+        Cell held = (Cell) a.calls().getLast().args().get(0);
+        assertEquals("a", rig.claims.owner(ClaimKey.cell(held), tick).orElseThrow());
+        int aCalls = a.calls().size();
+        long aPlaced = placesAt(a, held);
+
+        assertTrue(hub.suspend("a", "defending"));
+        assertFalse(rig.claims.owner(ClaimKey.cell(held), tick).map("a"::equals).orElse(false), "its cell is free");
+        run(job, 60, b);
+        assertEquals(aCalls, a.calls().size(), "nothing is asked of a suspended body");
+        assertEquals(aPlaced, placesAt(a, held));
+        assertEquals(JobStatus.DONE, job.status(), "the other body built the whole row");
+        assertEquals(PLANKS, world.state(held));
+    }
+
+    @Test
+    void aResumedWorkerTakesCellsLikeAFreshJoiner() {
+        ScriptedBody a = body("a", new Cell(0, 65, 2), PLANKS, 8);
+        ScriptedBody b = body("b", new Cell(5, 65, 2), PLANKS, 8);
+        BuildJob job = start(row(6), a, b);
+        step();
+        assertTrue(hub.suspend("a", "defending"));
+        int aCalls = a.calls().size();
+        step();
+        assertTrue(hub.suspend("b", "defending"));
+        for (int i = 0; i < 5; i++) step();
+        assertEquals(JobStatus.RUNNING, job.status(), "the job waits while every body is with the guard");
+        hub.resume("a");
+        run(job, 60, a);
+        assertTrue(a.calls().size() > aCalls, "the resumed body works again");
+        hub.resume("b");
+        run(job, 60, a, b);
+        assertEquals(JobStatus.DONE, job.status());
+    }
+
+    /** The only body is killed while the guard has it: the job fails naming the death, as when a worker dies. */
+    @Test
+    void theLastBodyDyingWhileDefendingFailsNamingTheDeath() {
+        ScriptedBody a = body("a", new Cell(0, 65, 2), PLANKS, 16);
+        BuildJob job = start(row(10), a);
+        run(job, 3, a);
+        assertTrue(hub.suspend("a", "defending"));
+        a.vitals(new Vitals(0, 20, 20, 0));
+        assertTrue(hub.leave(BuildRig.JOB, "a"));
+        run(job, 3);
+        assertEquals(JobStatus.FAILED, job.status());
+        assertEquals("died", job.snapshot().get("stop"));
+    }
 }

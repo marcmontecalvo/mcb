@@ -132,6 +132,16 @@ public final class Medic {
         return out;
     }
 
+    /**
+     * A use given up (the body was taken for something else, and its action is cancelled by whoever took it): no mark, no
+     * refusal, nothing pending. Hunger's own retry pause for a meal stays.
+     */
+    public void forget() {
+        pending = null;
+        use = null;
+        meal = false;
+    }
+
     /** The health a fight breaks off at: {@link UsePicker#fightFloor} for what is held now. */
     public int fightFloor(int floor) {
         return UsePicker.fightFloor(Self.of(body.vitals(), body.pose()), Held.of(body.inventory(), facts), floor);

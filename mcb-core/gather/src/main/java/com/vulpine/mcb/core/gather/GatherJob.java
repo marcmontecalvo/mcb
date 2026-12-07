@@ -70,6 +70,9 @@ public final class GatherJob implements Job {
     private final Function<WorldView, ReachWorld> reach;
     private final Map<String, GatherWorker> workers = new LinkedHashMap<>();
     private final Map<String, Map<String, Object>> departed = new LinkedHashMap<>();
+    /** The bodies the guard has: still of the job, with no worker until they are handed back. */
+    private final Map<String, Parked> parked = new LinkedHashMap<>();
+    private record Parked(Body body, Map<String, Object> report) {}
     /** What each body that left held as it left (its inventory as reported); only the report of a job nobody is left in counts it. */
     private final Map<String, Map<String, Integer>> heldWhenLeft = new LinkedHashMap<>();
     private final Map<String, Integer> delivered = new TreeMap<>();
@@ -234,6 +237,14 @@ public final class GatherJob implements Job {
     }
 
     @Override public void leave(String bodyId) {
+        var away = parked.remove(bodyId);
+        if (away != null) {
+            departed.put(bodyId, away.report());
+            heldWhenLeft.put(bodyId, Map.copyOf(away.body().inventory().counts()));
+            supply.untrack(bodyId);
+            reassess = true;
+            return;
+        }
         var worker = workers.remove(bodyId);
         if (worker == null) return;
         worker.cancel();
@@ -250,9 +261,34 @@ public final class GatherJob implements Job {
         reassess = true;
     }
 
+    /**
+     * The guard has the body: what it was doing is given back as when a stalled body leaves (its piece of the work, its
+     * seat on a deposit, its quota, the furnace batches it kept), but it stays of the job. Its inventory still counts.
+     */
+    @Override public void suspend(String bodyId, String why) {
+        var worker = workers.remove(bodyId);
+        if (worker == null) return;
+        worker.cancel();
+        parked.put(bodyId, new Parked(worker.body(), worker.snapshot()));
+        furnaces.left(bodyId);
+        pool.left(bodyId);
+        help.left(bodyId);
+        searched.there(bodyId);
+        reassess = true;
+    }
+
+    /** The body takes work again like a fresh joiner: the share is divided anew over the bodies at work. */
+    @Override public void resume(String bodyId) {
+        var away = parked.remove(bodyId);
+        if (away == null) return;
+        workers.put(bodyId, new GatherWorker(this, away.body()));
+        reassess = true;
+    }
+
     @Override public void tick(long now) {
         if (status.terminal()) return;
         tick = now;
+        if (workers.isEmpty() && !parked.isEmpty()) return; // every body is with the guard: the job waits
         if (workers.isEmpty()) {
             end(JobStatus.FAILED, lastStop != null ? lastStop : "missing");
             return;
@@ -490,6 +526,7 @@ public final class GatherJob implements Job {
     private Map<String, Integer> carried() {
         var counts = new TreeMap<>(delivered);
         workers.values().forEach(worker -> worker.body().inventory().counts().forEach((i, n) -> counts.merge(i, n, Integer::sum)));
+        parked.values().forEach(away -> away.body().inventory().counts().forEach((i, n) -> counts.merge(i, n, Integer::sum)));
         return counts;
     }
 
@@ -498,7 +535,7 @@ public final class GatherJob implements Job {
      * when they left. Nothing that decides reads this; they count only the bodies present ({@link #carried}).
      */
     private Map<String, Integer> reported() {
-        if (!workers.isEmpty()) return carried();
+        if (!workers.isEmpty() || !parked.isEmpty()) return carried();
         var counts = new TreeMap<>(delivered);
         heldWhenLeft.values().forEach(held -> held.forEach((i, n) -> counts.merge(i, n, Integer::sum)));
         return counts;
@@ -541,6 +578,7 @@ public final class GatherJob implements Job {
 
     @Override public Map<String, Object> snapshot() {
         var bodies = new LinkedHashMap<>(departed);
+        parked.forEach((body, away) -> bodies.put(body, away.report()));
         workers.forEach((body, worker) -> bodies.put(body, worker.snapshot()));
         var result = new LinkedHashMap<String, Object>();
         result.put("phase", phase);

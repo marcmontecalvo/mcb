@@ -25,6 +25,8 @@ final class OwningJob implements Job {
     @Override public Map<String, Object> snapshot() { return Map.of(); }
     @Override public void join(Body body) { }
     @Override public void leave(String bodyId) { }
+    @Override public void suspend(String bodyId, String reason) { }
+    @Override public void resume(String bodyId) { }
     @Override public void cancel(String why) { status = JobStatus.CANCELLED; }
     /** The job ends DONE (the hub sees it on its next tick); what it owned then stays its own. */
     void finish() { status = JobStatus.DONE; }

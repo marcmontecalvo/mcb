@@ -226,6 +226,25 @@ public final class ScriptJobTest {
         running.cancel("x");
         check(r.cancels == 1 && body(running, "r").get("status").equals("CANCELLED"), "cancel cancels running bodies");
 
+        // A body lent to the guard: its step is given up, nothing drives it, the finished steps stay, the job waits.
+        var s = new FakeBody("s");
+        s.manual = true;
+        var lent = create(steps("s", List.of(step("break", 0, 0, 0), step("place", 1, 0, 0))), new FakeContext());
+        lent.join(s);
+        lent.tick(1);
+        check(s.calls.equals(List.of("goTo")), "the first walk is under way");
+        lent.suspend("s", "defending");
+        check(s.cancels == 1 && body(lent, "s").get("status").equals("SUSPENDED"), "suspending gives the step up");
+        lent.tick(2);
+        lent.tick(3);
+        check(s.calls.equals(List.of("goTo")) && lent.status() == JobStatus.RUNNING, "a suspended body is not driven and the job waits");
+        lent.resume("s");
+        lent.tick(4);
+        check(body(lent, "s").get("status").equals("RUNNING") && s.calls.equals(List.of("goTo", "goTo")), "resumed: the step is planned again: " + s.calls);
+        lent.suspend("s", "defending");
+        lent.cancel("stop");
+        check(body(lent, "s").get("status").equals("CANCELLED") && lent.status() == JobStatus.CANCELLED, "cancel reaches a suspended body");
+
         // Peek carries items.
         var p = new FakeBody("p");
         p.peekItems = Map.of("minecraft:stone", 3);

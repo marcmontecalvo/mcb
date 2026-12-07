@@ -39,6 +39,8 @@ public final class GatherErrandTest {
         }
         public void join(Body body) { joined.add(body); }
         public void leave(String bodyId) { }
+        @Override public void suspend(String bodyId, String reason) { }
+        @Override public void resume(String bodyId) { }
         public void cancel(String why) { cancelled = why; status = JobStatus.CANCELLED; }
     }
 

@@ -37,6 +37,8 @@ public final class GotoJob implements Job {
         double gap;
         /** The tick the body got beside the goal, -1 while it is not. */
         long reachedAt = -1;
+        /** The guard has the body: no walk is driven for it. */
+        boolean suspended;
 
         Traveller(Body body, WalkRules rules) {
             walker = new Walker(body, rules);
@@ -103,6 +105,26 @@ public final class GotoJob implements Job {
         end(JobStatus.CANCELLED, why, "stopped on the way to " + label());
     }
 
+    /** The walk is forgotten (the hub cancels it); the body keeps its place in the job and its status. */
+    @Override
+    public void suspend(String bodyId, String reason) {
+        for (Traveller t : travellers) {
+            if (!t.walker.body().id().equals(bodyId)) continue;
+            t.suspended = true;
+            t.walker.forget();
+        }
+    }
+
+    /** The next tick walks it to the goal afresh, wherever the guard left it. */
+    @Override
+    public void resume(String bodyId) {
+        for (Traveller t : travellers) {
+            if (!t.walker.body().id().equals(bodyId)) continue;
+            t.suspended = false;
+            t.reachedAt = -1;
+        }
+    }
+
     @Override
     public void tick(long tick) {
         if (status.terminal()) return;
@@ -127,7 +149,7 @@ public final class GotoJob implements Job {
         }
         detail = "to " + label();
         Goal.Near goal = Goal.near(goal(), radius);
-        for (Traveller t : travellers) step(t, goal, tick);
+        for (Traveller t : travellers) if (!t.suspended) step(t, goal, tick);
         if (travellers.stream().anyMatch(t -> t.status.equals("walking"))) return;
         Traveller failed = travellers.stream().filter(t -> t.status.equals("failed")).findFirst().orElse(null);
         if (failed != null) {

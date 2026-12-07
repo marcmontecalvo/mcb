@@ -40,6 +40,8 @@ public final class ClearBoxJob implements Job {
         final Body body;
         WalkThenAct task;
         Cell cell;
+        /** The guard has the body: no cell is taken for it. */
+        boolean suspended;
         final Map<Cell, Long> skipUntil = new TreeMap<>();
 
         Worker(Body body) {
@@ -74,6 +76,7 @@ public final class ClearBoxJob implements Job {
     public void tick(long tick) {
         if (status.terminal()) return;
         for (Worker w : workers.values()) {
+            if (w.suspended) continue;
             if (w.task != null) advance(w, tick);
             if (w.task == null) startNext(w, tick);
         }
@@ -105,6 +108,25 @@ public final class ClearBoxJob implements Job {
         if (w == null) return;
         if (w.task != null) w.task.cancel();
         claims.releaseAll(bodyId);
+    }
+
+    /** The cell the body was breaking is given back (claim released, no failure counted); it stays of the job. */
+    @Override
+    public void suspend(String bodyId, String why) {
+        Worker w = workers.get(bodyId);
+        if (w == null || w.suspended) return;
+        w.suspended = true;
+        if (w.task != null) w.task.cancel();
+        w.task = null;
+        w.cell = null;
+        claims.releaseAll(bodyId);
+    }
+
+    /** The next tick takes the nearest free cell, like a fresh joiner. */
+    @Override
+    public void resume(String bodyId) {
+        Worker w = workers.get(bodyId);
+        if (w != null) w.suspended = false;
     }
 
     @Override
