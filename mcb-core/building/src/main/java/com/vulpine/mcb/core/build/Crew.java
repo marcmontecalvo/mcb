@@ -66,6 +66,11 @@ final class Crew {
     final Deferrals deferrals = new Deferrals();
     /** The way each body that found its stand held by another means to walk: what stands on it makes room. */
     private final Map<String, Set<Cell>> wants = new HashMap<>();
+    /**
+     * For each body, the stands its walks for no cell (stepping off a cell, surveying) failed to reach, with the
+     * board version they failed at: no such walk asks for the stand again until a block changes.
+     */
+    private final Map<String, Map<Cell, Long>> deadEnds = new HashMap<>();
     final ScaffoldPlans scaffolding = new ScaffoldPlans();
     final Openings openings = new Openings(this);
     final BreakOuts breakOuts = new BreakOuts(this);
@@ -214,6 +219,7 @@ final class Crew {
     void remove(String id) {
         walking.remove(id);
         members.remove(id);
+        deadEnds.remove(id);
         scaffolding.drop(id);
         supplies.gone(id);
         breakOuts.gone(id);
@@ -601,6 +607,22 @@ final class Crew {
         out.add(deferrals.avoidChanges());
         out.add(wantedByOthers(self));
         return out;
+    }
+
+    /** {@code self} walked for no cell and did not reach {@code stand}: not asked for again until the world changes. */
+    void deadEnd(String self, Cell stand) {
+        Map<Cell, Long> mine = deadEnds.computeIfAbsent(self, k -> new HashMap<>());
+        long now = board.version();
+        mine.values().removeIf(v -> v != now);
+        mine.put(stand, now);
+    }
+
+    /** A walk of {@code self} for no cell failed to reach {@code stand} and no block has changed since. */
+    boolean atDeadEnd(String self, Cell stand) {
+        Map<Cell, Long> mine = deadEnds.get(self);
+        if (mine == null) return false;
+        Long at = mine.get(stand);
+        return at != null && at == board.version();
     }
 
     /** {@code self} has no way to its work to keep clear any more. */

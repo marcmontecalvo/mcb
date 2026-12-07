@@ -184,7 +184,7 @@ final class Scout {
         Predicate<Cell> inTheWay = c -> placementAt(crew, work, c) || placementAt(crew, work, c.offset(0, 1, 0))
             || crew.breakOuts.holds(c.offset(0, -1, 0)) || wanted.contains(c);
         if (!inTheWay.test(feet)) return null;
-        Predicate<Cell> free = inTheWay.negate();
+        Predicate<Cell> free = c -> !inTheWay.test(c) && !crew.atDeadEnd(self, c);
         Set<Cell> taken = crew.taken(self, tick);
         List<Cell> route = crew.phase() == Phase.SITE ? null
             : crew.reach().wayOut(feet, taken, c -> free.test(c) && egress.out(c)); // not into a place it could not leave
@@ -213,7 +213,8 @@ final class Scout {
         if (target == null || best <= SURVEY_NEAR) return null;
         Cell goal = target;
         double within = Math.max(SURVEY_NEAR, best - SURVEY_STEP);
-        List<Cell> route = crew.reach().wayOut(feet, crew.taken(self, tick), c -> flat(c, goal) <= within);
+        List<Cell> route = crew.reach().wayOut(feet, crew.taken(self, tick),
+            c -> flat(c, goal) <= within && !crew.atDeadEnd(self, c));
         if (route == null || route.size() < 2) return null;
         Cell stand = route.getLast();
         return new Walk(Zones.zoneOf(crew.board.template(), stand), new WorkReach.Spot(stand, route.size() - 1, List.of()), List.of());

@@ -373,13 +373,17 @@ public final class RoutePlanner {
 
     /**
      * Headroom for a stance at height h on the support in cell sy. Without a way to break it is the exact
-     * clearColumn test; with one, a cell above only needs to be empty or a breakable, unprotected full cube.
+     * clearColumn test; with one, a cell above only needs to be empty, clear of the body as clearColumn judges
+     * it (scaffolding, which collides only with a body above it; a wall-side trapdoor), or a breakable,
+     * unprotected full cube. House-large run 20261207T112155596344Z: a stand under a hanging scaffold read as
+     * no stance at all, and the walk there ended unreachable with nothing expanded, 153 times.
      */
     private boolean headroomOk(int x, int z, int sy, double h) {
         if (edits == null || edits.breakCosts.isEmpty()) return clearColumn(x, z, h, h + 1.8);
         for (int cy = (int) Math.floor(h + EPS); cy < Math.ceil(h + 1.8 - EPS); cy++) {
             var c = cell(x, cy, z);
             if (c == null || cy == sy || boxes(c).isEmpty()) continue;
+            if (clearColumn(x, z, Math.max(h, cy), Math.min(h + 1.8, cy + 1))) continue;
             if (!fullDry(c) || edits.keeps(x, cy, z) || !edits.breakCosts.containsKey(c.get("block")))
                 return false;
         }

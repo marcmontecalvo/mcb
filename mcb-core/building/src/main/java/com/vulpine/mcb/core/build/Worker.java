@@ -644,7 +644,7 @@ final class Worker {
         WorkerStats.Use use = fell.tick(tick);
         Fell.Ended e = fell.ended();
         if (e != null) {
-            judgeOp(tick, e.op(), e.target(), e.ok());
+            judgeOp(tick, e.op(), e.target(), e.ok(), null);
             startTick = tick;
             startPose = body.pose();
         }
@@ -744,6 +744,8 @@ final class Worker {
                     if (ABOUT_STAND.contains(a.reason()) && !shutOff(target)) {
                         // that stand did not work for these cells: try them from elsewhere for a while
                         for (BuildTask t : walk.covers()) crew.deferrals.avoid(t.cell(), target, tick);
+                        // a walk for no cell (stepping off, surveying) goes elsewhere until something changes
+                        if (walk.covers().isEmpty()) crew.deadEnd(id, target);
                     }
                     crew.claims().release(ClaimKey.stand(target), id);
                 }
@@ -761,7 +763,7 @@ final class Worker {
             ok = out.ok();
             task = null;
         }
-        judge(tick, target, ok);
+        judgeOp(tick, op, target, ok, a.status() == Action.Status.DONE ? null : a.reason());
     }
 
     /**
@@ -805,11 +807,12 @@ final class Worker {
     }
 
     private void judge(long tick, Cell target, boolean ok) {
-        judgeOp(tick, op, target, ok);
+        judgeOp(tick, op, target, ok, null);
     }
 
-    private void judgeOp(long tick, String name, Cell target, boolean ok) {
-        StallWatch.Verdict v = stall.check(tick, name, target, ok, startTick, startPose, body.pose());
+    /** {@code failure}: the failed op's own reason, named in a stop (null when it succeeded or gave none). */
+    private void judgeOp(long tick, String name, Cell target, boolean ok, String failure) {
+        StallWatch.Verdict v = stall.check(tick, name, target, ok, false, failure, startTick, startPose, body.pose());
         if (v.kind() == StallWatch.Kind.STALL || v.kind() == StallWatch.Kind.STOP) stats.stalled();
         // A worker has no recovery of its own: trying other cells and stands (the avoid pairs) is
         // what it already did before the watch ran out, so a stop reason ends it.
