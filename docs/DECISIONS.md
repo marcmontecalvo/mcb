@@ -1215,3 +1215,15 @@ Each item below came from a live house-large run on `scripts/run-build-java.py`;
   Giving up floating cells whose neighbours to build were all given up was tried and dropped: the given-up golden
   showed it also drops floating cobblestone a player would put in off a scaffold, and once the chimney was reached
   nothing was given up.
+- **A body walks under a hanging scaffold.** Run 20261207T112155596344Z stalled at 1199/1227: the body asked 153
+  times to step one block onto the birch floor under a scaffold (bottom=true) at head height, and each walk ended
+  `unreachable` with nothing expanded. With break abilities, `RoutePlanner.headroomOk` read the scaffold as a block
+  it could not break and so as no stance; it now passes any cell that `clearColumn` already judges clear of the body
+  (scaffolding collides only with what is above it). Test: `nav/HangingScaffoldStandTest` (that run's terrain through
+  the real `Navigator`).
+- **A failed step-off is not asked for again unchanged.** Stepping off a cell a block goes in (`Scout.vacate`) and
+  surveying are walks for no cell, so a failed one set nothing aside and the next decision chose the same stand. Such a
+  stand is now a dead end for that body until a block changes (`Crew.deadEnd`, keyed on the board version). A stall
+  stop also names the failed op's reason (`...during goTo -5,69,67: unreachable`). Test: `VacateWalkTest`.
+- **Result.** House-large details from `structure_done` passed on the Java driver: run 20261207T120905061720Z,
+  1227/1227, 0 wrong, 0 missing, 828 s, lanterns crafted by the restock errand from the chests' raw iron and coal.

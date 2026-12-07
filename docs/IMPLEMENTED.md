@@ -211,6 +211,19 @@ P1-10 did not reproduce offline, so it needs live logs.
 - Building flowing fluids (#43, Dec 6): flowing water or lava in a schematic has no placing item and costs nothing. Tests: `build/rules/MaterialsTest`, golden `states.json`.
 - Gather at depth (#25, Dec 6): a body down a mine with no ore in view explores the search ring points at its own depth, not from the surface round home. Test: `gather/GatherScenariosTest#aBodyUndergroundLooksForIronAtItsOwnDepth`.
 
+## House-large details pass on the Java build driver (December 7, #59)
+
+- **Result.** `scripts/run-build-java.py --resume <structure_done>` placed all 1227 detail cells, 0 wrong, 0 missing,
+  in 828 s (run 20261207T120905061720Z). The 24 lanterns were crafted by the build's restock errand from the chests'
+  raw iron and coal. Q2 11/11 on that mod.
+- **What the runs on the way changed** (each with its run id and tests in DECISIONS.md "House-large on the Java build
+  driver"): doors to shut sit beside the places; the placer judges a block by the build's own table; broken build
+  materials are picked up; a walking body fights a hostile that closes in; a build whose last body died fails naming
+  it; an unfetchable cooked batch fails `furnace_not_emptied`; a restock gather drops the build's bodies itself; lily
+  pad and vine swim starts; scaffolding reaches the chimney and the attic chain; a body walks under a hanging
+  scaffold; a failed step-off is not asked for again unchanged; a stall stop names the walk's failure.
+- **Not yet run on the Java driver:** house-large site and structure phases, and more than one bot.
+
 ## A build carries footholds and walks over to a site it cannot see (December 6, #38)
 
 - **Footholds.** A player who is building carries a stack of dirt or cobble to stand on.

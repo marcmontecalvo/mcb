@@ -34,6 +34,11 @@ site phase passed in 513 s (baseline 538-570 s) on the mod before that change an
 been rerun since. Runs and the two check faults found on the way: IMPLEMENTED.md "Abilities
 on by default and health-priced descent".
 
+**Java build driver (Dec 7, #59).** `run-build-java.py` passes small-house live (run 20261206T232610025123Z) and
+house-large details from `structure_done` (run 20261207T120905061720Z, 1227/1227, 828 s; IMPLEMENTED.md). Next on
+it: house-large site and structure phases on the Java driver, then more than one bot, before the Python build
+runner (`run-build.py`, `companion_jobs.build_job`) is deleted.
+
 **Qualification update.** Before the shared-contract merge, the one-bot house passed site in
 548 s, structure in 1,096 / 1,041 / 1,086 s and details in 437 / 433 / 436 s. On
 `2b42fe4`, goto passed 23/23 and jobs passed 16/16. The full battery passed 13/18.
