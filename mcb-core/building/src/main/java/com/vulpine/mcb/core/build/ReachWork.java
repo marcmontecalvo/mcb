@@ -144,6 +144,11 @@ public final class ReachWork implements WorkReach {
             public Set<Cell> into(BuildTask task) {
                 return walks.into(workOf(task).goal());
             }
+
+            @Override
+            public Set<Cell> before(Collection<Cell> stands) {
+                return walks.before(stands);
+            }
         };
     }
 

@@ -1166,3 +1166,52 @@ Built from the owner's Dec 2 rule (one work pool, bots share veins and trees, bu
 - **Scope.** Only blocks near the tree. A bridge or pillar placed on the way there is left: it is a way, not a
   foothold, as a player leaves a bridge they may cross again. A foothold the body cannot take down never fails the
   fell; `Fell.leftStanding()` names it.
+
+## House-large on the Java build driver: what the live runs changed (December 7, #59)
+
+Each item below came from a live house-large run on `scripts/run-build-java.py`; the run id is the evidence.
+
+- **A door to shut sits beside the places.** A door, gate or trapdoor whose only difference from the template is
+  its open flag (`UseCell.toggle()`) is offered in the pool beside the places once the breaks are done, ranked after
+  them. It does not hold the places back. Prep uses (a hoe or shovel on dirt, a plant for a pot) still do, because
+  what is placed rests on them. Run 20261207T074435634117Z shut the door, the next walk inside opened it, the places
+  left the pool, `Worker.walkPointless` cancelled the walk, and the crew shut the door again, for two hours at
+  1224/1227. Tests: `order/BuildOrderTest#aDoorToShutSitsBesideThePlaces`, `DoorShutLastTest`.
+- **The placer judges a block by the build's own table.** `PlacementLogic.matches` ignores what the build ignores
+  (`States.ignoredFor`) plus what one click cannot decide (connection sides, `open`, a rail's curved or sloped
+  shape). A straight rail's shape must match. Run 20261207T064200753928Z placed a detector rail across its target;
+  the build broke it as wrong twice and failed for want of redstone. Curved and sloped rails take their shape from
+  their neighbours, which is a known limit, not a fix.
+- **A broken block of the build's own materials is picked up.** `Fallen` follows its drop (`DropWatch.at` with the
+  items) as it does fallen scaffolding, and one body picks it up and uses it, as a player would.
+  Test: `BrokenMaterialsTest`.
+- **A walking body fights a hostile that closes in.** The walk reflex used to step back one block and replan; a
+  cave spider killed the body after nine replans without a swing (run 20261207T040005699536Z). A healthy body now
+  fights a melee hostile that comes close, with the body's own fight op (the nav `Defense` port). Creepers, wardens,
+  ravagers and guardians, or a body at the fight floor, still back off. Two fights in a row that time out end the
+  walk `under_attack`.
+- **A build whose last body died or left fails, naming it.** `leave()` records why the last body went (`died` at
+  zero health, `left` otherwise) and the next tick ends the job FAILED on it. Before, the stall rule was the only
+  way out, and the driver waited 100 minutes after the body died mid-restock.
+- **A cooked batch that cannot be fetched is a failure, not a cooking wait.** A batch on its retry tick was
+  labelled a declared `furnace_cooking` wait, which stops the stall clock, so run 20261207T002756705445Z waited half
+  an hour between collect walks that all ended `boxed_in`. It is now a FAILED `furnace_not_emptied` block. A cooking
+  wait is declared once, with the furnace's own end time.
+- **A gather run on another job's bodies drops them itself.** A build's restock errand runs a gather under the
+  build's id; when it stalled it left through the hub, which took the body out of the build mid-tick.
+  `JobHub.runs(job)` tells a hub-started job from one run on another job's bodies.
+- **Swim starts.** A body on a lily pad (feet at 63.09) swims to the surface cell at `floor(y)`, where water is
+  read. A body afloat under a hanging vine gets its swim moves as well as its climb moves (`SwampVineStartTest`
+  replays that run's terrain). Both had ended walks `boxed_in` for half an hour.
+- **Check fixtures.** The scaffold fixture restores a deep floor in kit-sized batches (LabKit's 64 placements per
+  call) and refills it with the body sent to the spawn, so the body is never inside a cell the kit refills.
+- **Scaffolding reaches the chimney and the attic chain.** Run 20261207T102309873028Z ended `blocked` at
+  1214/1227: no stand reached the hopper on the chimney's brick wall or the top chain of the attic lantern, and no
+  tower went up. Now a tower may stand 4 blocks out when nothing within 3 serves (`Towers.farTowerCells`: the
+  chimney's near columns are all roof), and a cell whose tower stands on a floor nobody walks onto (the annex roof
+  under the chain) gets a scaffolding column up onto that floor first, then the tower (`Scaffolder.wayUp`, from
+  `Walks.before`). The rest followed: the campfire on the hopper, its trapdoors, the lantern, and both doors last.
+  Tests: `LiveChimneyTest` (that run's stage, finished and cleaned up), `ScaffoldUpTest`, `scaffold/TowersTest`.
+  Giving up floating cells whose neighbours to build were all given up was tried and dropped: the given-up golden
+  showed it also drops floating cobblestone a player would put in off a scaffold, and once the chimney was reached
+  nothing was given up.

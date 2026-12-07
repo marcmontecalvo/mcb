@@ -23,6 +23,8 @@ public final class Towers {
     /** How much standing scaffolding a root's distance is worked out from. */
     private static final int DISTANCE_FLOOD = 512;
     private static final int RADIUS = 3;
+    /** Beyond {@link #RADIUS}: a body on a tower this far out still reaches a cell about level with its feet. */
+    private static final int FAR_RADIUS = 4;
 
     private Towers() {}
 
@@ -61,13 +63,30 @@ public final class Towers {
         return List.of();
     }
 
+    /**
+     * As {@link #towerCells} with {@code canReach}, among the columns just beyond its radius (within 4): where every
+     * nearer column stands under an overhang. The chimney on the large house's roof is reached from a column at the
+     * eave's edge, four out from it (run 20261207T102309873028Z): a player puts the tower where the sky is open.
+     * Empty when none reaches.
+     */
+    public static List<Cell> farTowerCells(Cell pos, WorldView world, BlockFacts facts, Set<Cell> reserved, boolean scaffolding,
+                                           TowerReach canReach) {
+        List<Cell> best = reaching(pos, new Column(world, facts, reserved, scaffolding, pos), canReach, RADIUS, FAR_RADIUS);
+        return best == null ? List.of() : best;
+    }
+
     /** The shortest sound tower among columns within reach, or null when none reaches. */
     private static List<Cell> reaching(Cell pos, Column column, TowerReach canReach) {
+        return reaching(pos, column, canReach, 0, RADIUS);
+    }
+
+    /** As above, among the columns more than {@code inner} and at most {@code outer} out. */
+    private static List<Cell> reaching(Cell pos, Column column, TowerReach canReach, int inner, int outer) {
         List<Cell> best = null;
         int[] bestRank = null;
         Comparator<int[]> byDistance = Comparator.<int[]>comparingInt(o -> o[0] * o[0] + o[1] * o[1])
             .thenComparingInt(o -> Math.abs(o[0]) + Math.abs(o[1])).thenComparingInt(o -> o[0]).thenComparingInt(o -> o[1]);
-        for (int[] d : offsets(byDistance)) {
+        for (int[] d : offsets(byDistance, inner, outer)) {
             int nx = pos.x() + d[0], nz = pos.z() + d[1], d2 = d[0] * d[0] + d[1] * d[1];
             for (int feetY = pos.y() - 4; feetY < pos.y() + 2; feetY++) {
                 Built built = column.build(nx, nz, feetY, feetY > pos.y());
@@ -93,10 +112,16 @@ public final class Towers {
 
     /** Column offsets within radius 3, not (0, 0), in the given order. */
     private static List<int[]> offsets(Comparator<int[]> order) {
+        return offsets(order, 0, RADIUS);
+    }
+
+    /** Column offsets more than {@code inner} and at most {@code outer} out, not (0, 0), in the given order. */
+    private static List<int[]> offsets(Comparator<int[]> order, int inner, int outer) {
         List<int[]> out = new ArrayList<>();
-        for (int dx = -RADIUS; dx <= RADIUS; dx++) {
-            for (int dz = -RADIUS; dz <= RADIUS; dz++) {
-                if ((dx != 0 || dz != 0) && dx * dx + dz * dz <= RADIUS * RADIUS) out.add(new int[] {dx, dz});
+        for (int dx = -outer; dx <= outer; dx++) {
+            for (int dz = -outer; dz <= outer; dz++) {
+                int d2 = dx * dx + dz * dz;
+                if (d2 > 0 && d2 > inner * inner && d2 <= outer * outer) out.add(new int[] {dx, dz});
             }
         }
         out.sort(order);

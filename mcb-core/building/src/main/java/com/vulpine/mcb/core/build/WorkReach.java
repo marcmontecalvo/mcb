@@ -99,6 +99,9 @@ public interface WorkReach {
          * empty when there is no such cell, or more ways in than the search takes in.
          */
         Set<Cell> into(BuildTask task);
+
+        /** The stands and every cell from which a body walks to one of them; empty when that is more than the search takes in. */
+        Set<Cell> before(Collection<Cell> stands);
     }
 
     /**

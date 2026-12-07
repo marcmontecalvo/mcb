@@ -4,6 +4,7 @@ import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.rules.Zones;
 import com.vulpine.mcb.core.build.scaffold.ScaffoldGame;
+import com.vulpine.mcb.core.build.scaffold.TowerReach;
 import com.vulpine.mcb.core.build.scaffold.Towers;
 import com.vulpine.mcb.core.crew.CrewStock;
 import com.vulpine.mcb.core.item.BlockFacts;
@@ -24,9 +25,12 @@ import java.util.function.Predicate;
 /**
  * Works out the scaffolding for a task no standing spot reaches (Python's {@code _tower}): a bridge off
  * the top of scaffolding that already stands when that is no longer than a new tower, else a tower in a
- * column beside the cell, whose top is checked with the same reach question the workers ask, else a column at
- * the edge of the floor the cell is worked from. All of it must be where a body can walk to: the shortest tower
- * for a chimney stands on the roof ridge, and nobody gets up there. The cells go to {@link ScaffoldPlans} claimed
+ * column within 3 blocks of the cell, whose top is checked with the same reach question the workers ask, else a
+ * column at the edge of the floor the cell is worked from, else a tower 4 blocks out (a chimney whose near columns
+ * are all roof), else a column up onto the floor a tower stands on and the tower above it (a chain over an annex
+ * roof: run 20261207T102309873028Z). All of it must be
+ * where a body can walk to: the shortest tower for a chimney stands on the roof ridge, and nobody gets up there
+ * without the column. The cells go to {@link ScaffoldPlans} claimed
  * by the planner. Only scaffolding is climbed: a column of dirt needs the navigator's pillar steps, which stay
  * inside the navigator.
  */
@@ -113,8 +117,10 @@ final class Scaffolder {
         // what hangs on scaffolding is no place to take scaffolding down from
         List<Cell> bridge = target.kind() == BuildTask.Kind.BREAK ? List.of() : bridge();
         if (bridge.size() == 1) return bridge;
-        List<Cell> tower = tower();
+        List<Cell> tower = Towers.towerCells(pos, world, facts, reserved, true, true, walked(), false);
         if (tower.isEmpty()) tower = wayIn();
+        if (tower.isEmpty()) tower = Towers.farTowerCells(pos, world, facts, reserved, true, walked());
+        if (tower.isEmpty()) tower = wayUp();
         return !bridge.isEmpty() && (tower.isEmpty() || bridge.size() <= tower.size()) ? bridge : tower;
     }
 
@@ -179,9 +185,29 @@ final class Scaffolder {
         return false;
     }
 
-    private List<Cell> tower() {
-        return Towers.towerCells(pos, world, facts, reserved, true, true,
-            (foot, cells) -> open(cells) && serves(foot) && ways.to(foot, cells) ? 2 : 0, false);
+    /** A tower a body walks to the top of that serves the task. */
+    private TowerReach walked() {
+        return (foot, cells) -> open(cells) && serves(foot) && ways.to(foot, cells) ? 2 : 0;
+    }
+
+    /** The shortest tower that serves the task: beside the cell, else just beyond. */
+    private List<Cell> tower(TowerReach reaches) {
+        List<Cell> near = Towers.towerCells(pos, world, facts, reserved, true, true, reaches, false);
+        return near.isEmpty() ? Towers.farTowerCells(pos, world, facts, reserved, true, reaches) : near;
+    }
+
+    /**
+     * Only a tower on a floor no walk leads to serves the task (a flat roof): the shortest column at that floor's
+     * edge, from the top of which a body steps onto it, and then the tower. Empty when either is missing.
+     */
+    private List<Cell> wayUp() {
+        List<Cell> tower = tower((foot, cells) -> open(cells) && serves(foot) ? 2 : 0);
+        if (tower.isEmpty()) return List.of();
+        List<Cell> column = wayOnto(ways.before(List.of(tower.getFirst())));
+        if (column.isEmpty() || column.stream().anyMatch(tower::contains)) return List.of();
+        List<Cell> out = new ArrayList<>(column);
+        out.addAll(tower);
+        return ways.to(tower.getLast().offset(0, 1, 0), out) ? out : List.of();
     }
 
     /** None of the cells is set aside: one nobody could put a scaffold in is no candidate until something changes. */
@@ -194,7 +220,11 @@ final class Scaffolder {
      * edge, from the top of which a body steps onto it.
      */
     private List<Cell> wayIn() {
-        Set<Cell> floor = ways.into(target);
+        return wayOnto(ways.into(target));
+    }
+
+    /** The shortest column at the edge of {@code floor} from the top of which a body steps onto it; empty if none. */
+    private List<Cell> wayOnto(Set<Cell> floor) {
         Set<Cell> tops = new TreeSet<>();
         for (Cell c : floor) {
             for (int[] d : SIDES) for (int dy = -1; dy <= ReachWork.MAX_DROP; dy++) tops.add(c.offset(d[0], dy, d[1]));
