@@ -125,6 +125,12 @@ public final class ArenaRuntime {
 
     public ArenaRegistry registry() { return registry; }
 
+    /** The match of this arena as a hunt reads it, or null when it runs none. Server thread only. */
+    public ArenaMatchView matchView(String arena) {
+        var match = matches.get(arena);
+        return match == null ? null : ArenaMatchView.of(match);
+    }
+
     private ServerLevel levelOf(String dimension) {
         var id = Identifier.tryParse(dimension);
         return id == null ? null : server.getLevel(ResourceKey.create(Registries.DIMENSION, id));
