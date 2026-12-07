@@ -43,7 +43,7 @@ from mclab.body_ops import BodyDied, Result
 from mclab.bridge import REJECTIONS
 from mclab.collision_geometry import standable
 from mclab.execution import RecordedBridge, new_identity, policy_state
-from mclab.gather_tasks import item_stack
+from mclab.knowledge import item_stack
 from mclab.markers import Markers
 from mclab.memory_policy import MemoryPolicy
 from mclab.paths import ROOT, RUNTIME, SERVER, read_json
@@ -62,7 +62,7 @@ FLUID_BLOCKS = {"minecraft:water", "minecraft:lava", "minecraft:bubble_column"}
 
 OVERLAY_TICKS = 200  # until the sensor has re-delivered the cell; 40 was too short (run 20261102T222239739886Z: "occupied")
 MAIN_SLOTS = 36  # inventory indices 0..35: hotbar and main
-EAT_BELOW = 14  # the food bar a body eats at (gather_runner.EAT_BELOW)
+EAT_BELOW = 14  # the food bar a body eats at (the Java gather job's eat threshold)
 REGEN_FOOD = 18  # health regenerates only at or above this food level
 
 # Per-world knowledge that outlives sessions (git-ignored runtime/).

@@ -1,9 +1,7 @@
 import json
-from dataclasses import asdict
 
 import pytest
 
-from mclab.gather_options import GatherOptions
 from mclab.memory_policy import MemoryPolicy
 from mclab.run_config import config_schema, policies, resolve_config
 
@@ -16,8 +14,7 @@ def test_defaults_are_effective_companion_policies_and_json_safe():
         3,
         16,
     )
-    # the build's gathering still runs the Python options, until the build unit
-    assert resolve_config("build")["run"]["gather"] == asdict(GatherOptions())
+    assert "gather" not in resolve_config("build")["run"]
     actual = policies(config)
     assert set(actual) == {"awareness", "memory_policy"}
     assert actual["memory_policy"] == MemoryPolicy()
@@ -79,7 +76,6 @@ def test_base_preset_overrides_precedence(tmp_path):
         {"run": {"unknown": 1}},
         {"run": {"seed": True}},
         {"run": {"start": [1, 2]}},
-        {"run": {"gather": {"tool_choice": "invalid"}}},
         {"planner": {"memory": {"active_map_budget_mb": 0}}},
         {"planner": {"memory": {"memory_mode": "forever"}}},
         {"schema_version": 3},
@@ -117,7 +113,7 @@ def test_caller_defaults_precede_preset_and_explicit_null(tmp_path):
         {"spare_pickaxes": 65},
         {"carry_logs": -1},
         {"carry_logs": 2305},
-        {"gather": {"vision_radius": 8}},  # the build's, not the gather job's
+        {"gather": {"vision_radius": 8}},  # the section is gone
     ],
 )
 def test_gather_job_settings_outside_what_the_job_takes_are_rejected(settings):
@@ -136,8 +132,7 @@ def test_the_gather_job_settings_belong_to_the_gather_runner(name):
 
 def test_schema_exposes_nested_fields_and_unsupported_memory():
     schema = config_schema()["properties"]
-    assert "tool_choice" in schema["run"]["properties"]["gather"]["properties"]
-    assert schema["run"]["properties"]["gather"]["supported_tests"] == ["build"]
+    assert "gather" not in schema["run"]["properties"]
     assert schema["run"]["properties"]["vision_radius"]["maximum"] == 64
     planner = schema["planner"]["properties"]
     assert "memory_mode" in planner["memory"]["properties"]

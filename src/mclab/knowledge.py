@@ -17,6 +17,12 @@ from mclab.paths import ROOT
 
 SCHEMA = 1
 KNOWLEDGE = ROOT / "knowledge"
+DEFAULT_STACK = 64
+
+
+def item_stack(items: Mapping[str, Mapping[str, Any]], item: str) -> int:
+    """How many of ``item`` fit in one inventory slot."""
+    return int(items.get(item, {}).get("stack", DEFAULT_STACK))
 
 
 class KnowledgePackError(ValueError):

@@ -11,7 +11,7 @@ from mclab.body_ops import BodyDied, Result
 from mclab.companion_combat import Tactic
 from mclab.companion_defense import Action, DefensePolicy, Threat
 from mclab.companion_intents import Actor
-from mclab.gather_runner import GatherState
+from mclab.companion_places import CompanionPlaces
 from mclab.place_graph import Place
 
 # --- fakes ---------------------------------------------------------------------------
@@ -227,7 +227,7 @@ def make(tmp_path, monkeypatch):
             "MCBot",
             folder=tmp_path / "run",
             state_file=state_file,
-            gather_state=GatherState(),
+            companion_places=CompanionPlaces(),
             open_bridge=lambda folder: bridge,
             open_memory=lambda b, folder, awareness: memory,
             make_places=lambda m: places,
@@ -273,7 +273,7 @@ def test_spawn_sends_the_kept_body_and_records_home(make):
     assert ("spawn", "spawn_requested") in bridge.acks
     assert places.named("home").position == (0, 64, 0)
     assert places.named("home").kind == "home"
-    assert session.gather_state.containers == {(1, 2, 3): {"minecraft:dirt": 4}}
+    assert session.companion_places.containers == {(1, 2, 3): {"minecraft:dirt": 4}}
     assert session.body.places is places
     assert session.body.observed == 1
     saved = json.loads(session.state_file.read_text())
@@ -892,9 +892,9 @@ def test_threat_knows_the_day_and_whether_the_bot_can_heal(guard, monkeypatch):
 def test_a_weapon_in_a_chest_at_the_base_is_fetched(guard):
     session, bridge, places = guard()
     places.add("base", (20, 64, 0))
-    session.gather_state.containers[(21, 64, 1)] = {SWORD: 1}
+    session.companion_places.containers[(21, 64, 1)] = {SWORD: 1}
     # a better sword, near the bot but not at the base: not the base's
-    session.gather_state.containers[(-40, 64, 0)] = {"minecraft:diamond_sword": 1}
+    session.companion_places.containers[(-40, 64, 0)] = {"minecraft:diamond_sword": 1}
     _seen_now(bridge, _mob(), tick=10)
     action = session.threat()
     assert (action.kind, action.where, action.item) == ("arm", (21, 64, 1), SWORD)
@@ -941,7 +941,7 @@ def test_the_crews_newer_look_at_a_chest_wins(guard):
     fresher one, so a sword the crew has since seen taken is not fetched."""
     session, bridge, places = guard()
     places.add("base", (20, 64, 0))
-    session.gather_state.containers[(21, 64, 1)] = {SWORD: 1}
+    session.companion_places.containers[(21, 64, 1)] = {SWORD: 1}
     bridge.crews = _crews(
         ("crew-a", ["body-1"], [((21, 64, 1), {"minecraft:dirt": 3})])
     )
@@ -952,7 +952,7 @@ def test_the_crews_newer_look_at_a_chest_wins(guard):
 def test_no_crew_knowledge_leaves_the_bots_own(guard):
     session, bridge, places = guard()
     places.add("base", (20, 64, 0))
-    session.gather_state.containers[(21, 64, 1)] = {SWORD: 1}
+    session.companion_places.containers[(21, 64, 1)] = {SWORD: 1}
     bridge.crews = RuntimeError("an older body: no /crews")
     _seen_now(bridge, _mob(), tick=10)
     action = session.threat()
@@ -1256,7 +1256,7 @@ def test_arm_takes_the_weapon_and_learns_what_the_chest_holds(guard):
     session, _, places = guard()
     body = session.body
     chest = (21, 64, 1)
-    session.gather_state.containers[chest] = {SWORD: 1}
+    session.companion_places.containers[chest] = {SWORD: 1}
     left = [{"slot": 0, "item": "minecraft:bread", "count": 2}]
     body.containers = [Result(True, None, {"contents": left})]
     session.defend(Action("arm", "fetching", item=SWORD, where=chest))
@@ -1264,7 +1264,7 @@ def test_arm_takes_the_weapon_and_learns_what_the_chest_holds(guard):
     assert _logged(body, "container") == [
         ("container", chest, "withdraw", [{"item": SWORD, "count": 1}])
     ]
-    assert session.gather_state.containers[chest] == {"minecraft:bread": 2}
+    assert session.companion_places.containers[chest] == {"minecraft:bread": 2}
     assert places.saved[chest] == {"minecraft:bread": 2}
 
 
@@ -1278,7 +1278,7 @@ def test_a_failed_container_flush_does_not_hide_what_the_chest_gave(guard):
 
     places.save_containers = broken
     session.defend(Action("arm", "fetching", item=SWORD, where=chest))
-    assert session.gather_state.containers[chest] == {}
+    assert session.companion_places.containers[chest] == {}
 
 
 def test_a_chest_that_failed_is_left_until_the_threat_is_gone(guard):
@@ -1286,7 +1286,7 @@ def test_a_chest_that_failed_is_left_until_the_threat_is_gone(guard):
     body = session.body
     places.add("base", (20, 64, 0))
     chest = (21, 64, 1)
-    session.gather_state.containers[chest] = {SWORD: 1}
+    session.companion_places.containers[chest] = {SWORD: 1}
     body.containers = [Result(False, "cannot_open", {})]
     _seen_now(bridge, _mob(), tick=10)
     session.defend(session.threat())
@@ -1298,7 +1298,7 @@ def test_a_chest_that_failed_is_left_until_the_threat_is_gone(guard):
     assert session.threat().kind == "arm"
     body.containers = [Result(False, "not_a_container", {})]
     session.defend(session.threat())
-    assert chest not in session.gather_state.containers
+    assert chest not in session.companion_places.containers
 
 
 def test_arm_that_cannot_reach_the_chest_leaves_it(guard):
@@ -1306,7 +1306,7 @@ def test_arm_that_cannot_reach_the_chest_leaves_it(guard):
     body = session.body
     body.stance_ok = False
     places.add("base", (20, 64, 0))
-    session.gather_state.containers[(21, 64, 1)] = {SWORD: 1}
+    session.companion_places.containers[(21, 64, 1)] = {SWORD: 1}
     _seen_now(bridge, _mob(), tick=10)
     session.defend(session.threat())
     assert not _logged(body, "container")
@@ -1501,7 +1501,7 @@ def pair(tmp_path, monkeypatch):
             name,
             folder=tmp_path / name / "run",
             state_file=tmp_path / name / "companion-state.json",
-            gather_state=GatherState(),
+            companion_places=CompanionPlaces(),
             open_bridge=lambda folder: parts.bridge,
             open_memory=lambda b, folder, awareness: parts.memory,
             make_places=lambda m: parts.places,

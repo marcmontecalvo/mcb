@@ -13,7 +13,6 @@ from typing import get_args, get_origin, get_type_hints
 from mclab import build_checkpoint as ck
 from mclab import multi_build, play_runs
 from mclab.awareness import Awareness
-from mclab.gather_options import GatherOptions
 from mclab.memory_policy import MemoryPolicy
 from mclab.paths import ROOT
 
@@ -60,8 +59,6 @@ class RunSettings:
     vision_radius: int = 32
     spare_pickaxes: int = 3
     carry_logs: int = 16
-    # the build's own gathering, until the build unit moves to the mod
-    gather: GatherOptions = None  # initialized in defaults
     course: str | None = None
     show_markers: bool = False
     count: int = 1
@@ -116,8 +113,6 @@ _NO_POLICIES = tuple(t for t in TESTS if t not in _POLICIES)
 _ENUMS = {
     "operation": ["execute", "reset", "episodes"],
     "coal": ["item", "block", "ore"],
-    "tool_choice": ["lowest_sufficient", "best"],
-    "ore_collect": ["greedy", "specific"],
     "preset": ["legacy", "visible", "chunk", "sections"],
     "entity_visibility": ["visible", "unoccluded"],
     "memory_mode": ["current", "session", "persistent"],
@@ -128,7 +123,6 @@ _PATTERNS = {
     "until": ck.UNTIL_PATTERN,
 }
 _METADATA = {
-    (GatherOptions, "vision_radius"): {"minimum": 1, "maximum": 64, "units": "blocks"},
     (RunSettings, "vision_radius"): {"minimum": 1, "maximum": 64, "units": "blocks"},
     (RunSettings, "spare_pickaxes"): {"minimum": 0, "maximum": 64},
     (RunSettings, "carry_logs"): {"minimum": 0, "maximum": 2304},
@@ -172,7 +166,6 @@ def _defaults(test: str) -> dict:
     if test == "build":
         # watched in game: the route, the stance it heads for and the block it works on
         run["show_markers"] = True
-    run["gather"] = asdict(GatherOptions())
     return _json(
         {
             "schema_version": SCHEMA_VERSION,
@@ -335,7 +328,7 @@ def resolve_config(
     )
     allowed = {
         "gather": {"start", "seed", *_GATHER_JOB},
-        "build": {"start", "seed", "gather", *build_fields},
+        "build": {"start", "seed", *build_fields},
         "courses": {"course", "seed", "operation", "count", "development"},
         "battery": {"checks", "output", "timeout", "no_restart"},
         "companion": {"check", "arguments"},
@@ -430,16 +423,6 @@ def resolve_config(
         inspect=run["inspect"],
     ):
         raise ValueError(fleet_error)
-    g = run["gather"]
-    if (
-        not 1 <= g["vision_radius"] <= 64
-        or any(g[k] < 0 for k in ("spare_pickaxes", "carry_logs"))
-        or any(
-            g[k] is not None and g[k] <= 0 for k in ("search_radius", "strip_max_legs")
-        )
-        or any(g[k] <= 0 for k in ("strip_leg", "strip_turn"))
-    ):
-        raise ValueError("Invalid gather settings")
     return _json(result)
 
 
@@ -570,7 +553,6 @@ def config_schema() -> dict:
     schema["properties"]["body"]["properties"]["awareness"]["properties"]["preset"][
         "enum_by_test"
     ] = {"gather": ["sections"], "build": ["sections"]}
-    run["gather"]["supported_tests"] = ["build"]
     for name in _GATHER_JOB:
         run[name]["supported_tests"] = ["gather"]
     for name in (

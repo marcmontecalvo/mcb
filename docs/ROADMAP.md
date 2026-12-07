@@ -43,7 +43,7 @@ runner, its job wrapper, site prep, scaffolding planner, order simulator, placem
 temporary-block list and the scaffold course are gone, with their tests and the golden generators that used
 them (the golden JSON stays as frozen fixtures, `mcb-core/golden/README.md`). `build_plan.py` keeps only
 templates, the site box and block classes. The battery's `site-fill` is `run-build.py --until site`. Next in
-the port: #71, #74, #73, #72, #75, #76, #77 (#60 done Dec 7).
+the port: #71, #72, #75, #76, #77 (#60, #73, #74 done Dec 7).
 
 **Fix parity with the old Python (Dec 7, #71 in progress).** Every Java fix since Nov 28 was compared with the
 Python it replaced, at Nov 3 (`1fcbf683`) and in the last tree before each file's deletion
@@ -134,9 +134,9 @@ qualification round is owed for all of it. Where everything stands and what come
    branches merge.
 6. Gather unit ([migration/gather_port_spec.md](migration/gather_port_spec.md)): merged, proven
    on the simulator (scenarios G1-G10) and live ([handoff](migration/handoff_gather.md)). The lab
-   gather runner and the `--supply` kit pricing use the mod (offline only; live checks owed). Left:
-   deleting the Python gather, which the Python build runner (step 4) and the companion's container
-   memory (step 8) still import.
+   gather runner and the `--supply` kit pricing use the mod. Done Dec 7 (#60, #73): the Python gather
+   (runner, planner, options) is deleted; the companion keeps its container memory in
+   `companion_places.py` until the place book (step 8).
 7. Companion jobs in Java ([migration/companion_port_spec.md](migration/companion_port_spec.md)):
    goto, follow, a player lookup, the job queue and per-bot stop run in Java, offline tested
    ([handoff](migration/handoff_companion.md)). Python keeps the MCP/HTTP API, intents, chat and

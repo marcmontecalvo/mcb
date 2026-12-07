@@ -329,7 +329,11 @@ Each Java fix since Nov 28 was compared with the Python it replaced
 - **The Python drop pickup and gather loop are deleted (#60, A8).** The Java `DropWatch` already follows each item
   to where it comes to rest, for the build (`Fallen`) and gather (`CollectDrops`). Deleted: `companion_body`
   `collect_drops` / `walk_to_drop`, the Python gather loop (`run_gather`, `_Exec`), `tree_removal.py`,
-  `gather_dig.py`, `gather_strip.py`, `gather_fake.py` and their tests; `gather_runner.py` keeps only the companion's
-  station and container memory.
+  `gather_dig.py`, `gather_strip.py`, `gather_fake.py` and their tests.
+- **The Python gather planner is deleted (#73).** Gather planning is the mod's `gather_plan` op. Deleted:
+  `gather_plan`, `gather_check`, `gather_graph`, `gather_kit`, `gather_stock`, `gather_storage`, `gather_options`,
+  `gather_tasks`, `gather_runner` and their tests, and the run config's unused `gather` section. `item_stack` moved to
+  `knowledge.py`; the companion's container memory is `companion_places.CompanionPlaces` (containers only; the
+  station and dig fields had no reader) until the Java place book (#75).
 - **A cell that keeps failing ends the job naming it.** `BuildJobTest.aCellThatAlwaysFailsEndsTheJobNamingIt`. One
   crafting table per crew: `SupplyCasesTest`.

@@ -35,8 +35,7 @@ from mclab.companion_body import (
     start_session,
 )
 from mclab.companion_progress import Progress
-from mclab.gather_tasks import item_stack
-from mclab.knowledge import load_vanilla_pack
+from mclab.knowledge import item_stack, load_vanilla_pack
 from mclab.markers import run_switch
 from mclab.paths import ROOT
 from mclab.recorder import exclusive_arena

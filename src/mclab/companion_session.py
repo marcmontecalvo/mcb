@@ -47,9 +47,14 @@ from mclab.companion_body import (
     session_archive,
 )
 from mclab.companion_defense import DefensePolicy
+from mclab.companion_places import (
+    STATION_REACH,
+    CompanionPlaces,
+    flush_containers,
+    hydrate_containers,
+)
 from mclab.companion_pursuit import Pursuit, own_speed
 from mclab.companion_team import DEFAULT_DIRECTIVE, TacticDirective
-from mclab.gather_runner import STATION_REACH, flush_containers
 
 log = logging.getLogger(__name__)
 
@@ -451,7 +456,7 @@ class Session:
         *,
         folder: Path,
         state_file: Path,
-        gather_state=None,
+        companion_places=None,
         open_bridge=open_host_bridge,
         open_memory=open_world_memory,
         make_places=open_places,
@@ -465,15 +470,15 @@ class Session:
         defense_file: Path | None = None,
         memory_root: Path | None = None,
     ):
-        from mclab.gather_runner import GatherState
-
         self.bot_name = bot_name
         self.folder = Path(folder)
         self.state_file = Path(state_file)
         # where this bot's world memory lives; None is the shared default (the
         # first bot's), so one bot's remembered cells are never another's
         self.memory_root = None if memory_root is None else Path(memory_root)
-        self.gather_state = gather_state if gather_state is not None else GatherState()
+        self.companion_places = (
+            companion_places if companion_places is not None else CompanionPlaces()
+        )
         self._open_bridge, self._open_memory = open_bridge, open_memory
         self._make_places, self._make_body = make_places, make_body
         self._awareness, self._say_client = awareness, say_client
@@ -613,9 +618,7 @@ class Session:
         feet = tuple(body.position())
         if self.places.named("home") is None:
             self.places.add("home", feet, kind="home", provenance="spawn")
-        from mclab.gather_runner import hydrate_containers
-
-        hydrate_containers(body, self.gather_state)
+        hydrate_containers(body, self.companion_places)
         self.last_good = feet
         self._save(feet, force=True)
 
@@ -929,7 +932,7 @@ class Session:
         It is read only with something in sight, when a fight may call for it."""
         if base is None:
             return ()
-        known = dict(self.gather_state.containers)
+        known = dict(self.companion_places.containers)
         if entities:
             known.update(self._crew_containers())
         found = []
@@ -1204,9 +1207,11 @@ class Session:
             return
         result = self.body.container(chest, "withdraw", [{"item": item, "count": 1}])
         if result.ok:
-            self.gather_state.containers[chest] = _counts(result.data.get("contents"))
+            self.companion_places.containers[chest] = _counts(
+                result.data.get("contents")
+            )
         elif result.reason == "not_a_container":
-            self.gather_state.containers.pop(chest, None)
+            self.companion_places.containers.pop(chest, None)
         else:
             self._spent_chests.add(chest)
         self._flush(flush_containers)
@@ -1904,6 +1909,6 @@ class Session:
 
     def _flush(self, flush) -> None:
         try:
-            flush(self.body, self.gather_state)
+            flush(self.body, self.companion_places)
         except Exception as error:  # noqa: BLE001 - the job's own outcome wins
             log.warning("could not save known containers: %s", error)

@@ -1,6 +1,6 @@
 # MCB — Architecture Contracts & Detailed Working Rules (On-Demand)
 
-Read this before modifying route/terrain planners, motors, companion runners, or opening large files (`companion_body.py`, `gather_runner.py`, `RoutePlanner.java`).
+Read this before modifying route/terrain planners, motors, companion runners, or opening large files (`companion_body.py`, `companion_session.py`, `RoutePlanner.java`).
 
 ## Architecture Contracts
 
@@ -14,10 +14,10 @@ Read this before modifying route/terrain planners, motors, companion runners, or
 - **The mod drives every tick (D10).** Python sends an objective (`goto`). The navigator plans it; `RouteMotor` follows the route (no planner, no edits), `StepMotor` executes one bounded planned edit, `BodyRuntime` is the bridge. Courses and scoring live in `mcb-lab`.
 - **Follower outcomes.** Inside the mod a route or gap ends `done`, an edit ends `edits_ready` (not a committed move: the navigator confirms the new geometry, then hands over the next step), and failure is `needs_replan`: the navigator plans again. Python sees only the end of the walk (`goto_done` / `goto_failed`).
 - **Unknown cells** are never treated as air or support by the motor or build planning; the planner may cross unknown space at a penalty (D3). The navigator reads the live world; Python uploads no map.
-- **Companion layers.** Build and gather are Java jobs in the mod's job hub (`mcb-core/building`, `mcb-core/gather`, `mcb-core/supply`). Python starts and watches them over the bridge (`jobs_client.py`, `job_driver.py`, `companion_java.py`); the lab drivers are `scripts/run-build.py` (phase by phase: site, structure, details; Java supply gathers and stocks the chests first) and `scripts/run-gather.py`. `build_plan.py` keeps only templates, the site box and the block classes the drivers, checkpoints and views read. `gather_plan` is a read-only bridge op. The Python gather executor is deleted (Dec 7, #60); `gather_runner.py` keeps only the companion's station and container memory (`GatherState`, `hydrate_containers`, `flush_containers`) until its port lands. Ops: `docs/BODY_ACTION_OPS.md`.
+- **Companion layers.** Build and gather are Java jobs in the mod's job hub (`mcb-core/building`, `mcb-core/gather`, `mcb-core/supply`). Python starts and watches them over the bridge (`jobs_client.py`, `job_driver.py`, `companion_java.py`); the lab drivers are `scripts/run-build.py` (phase by phase: site, structure, details; Java supply gathers and stocks the chests first) and `scripts/run-gather.py`. `build_plan.py` keeps only templates, the site box and the block classes the drivers, checkpoints and views read. `gather_plan` is a read-only bridge op. The Python gather executor and planner are deleted (Dec 7, #60, #73); the companion keeps only its memory of containers in Python (`companion_places.py`) until the place book (#75). Ops: `docs/BODY_ACTION_OPS.md`.
 - **Movement & placement choices are costs, not switches.** Prefer pricing an action over hard-disabling it. For vertical assist, scaffolding comes before generic blocks (dirt/cobble priced as last resort; `docs/SCAFFOLDING.md`).
 - **Stall rule.** Standing still ≥ 5 s is allowed only while breaking, placing, or crafting (Java `StallWatch` in `mcb-core/base`, battery idle analysis). A node-cap hit near the goal is a bug (`python -m mclab.search_caps RUN`).
-- **CodeGraph before full reads:** Before reading `companion_body.py` (97 KB), `gather_runner.py`, or `RoutePlanner.java` in full, run `codegraph explore "<symbol>"`.
+- **CodeGraph before full reads:** Before reading `companion_body.py`, `companion_session.py`, or `RoutePlanner.java` in full, run `codegraph explore "<symbol>"`.
 
 ## Detailed Lab & Replay Rules
 
