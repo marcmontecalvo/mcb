@@ -326,5 +326,10 @@ Each Java fix since Nov 28 was compared with the Python it replaced
   `ShutIn` already uses (`dropOut`, at the body's health), as Python's navigator did. Test:
   `WayOutTest.aFallTheBodySurvivesIsAWayOut`.
 - **Dead ports deleted (A4, A5).** `SupplyRules.keeping` and `Plan.heldBack` had no production caller.
+- **The Python drop pickup and gather loop are deleted (#60, A8).** The Java `DropWatch` already follows each item
+  to where it comes to rest, for the build (`Fallen`) and gather (`CollectDrops`). Deleted: `companion_body`
+  `collect_drops` / `walk_to_drop`, the Python gather loop (`run_gather`, `_Exec`), `tree_removal.py`,
+  `gather_dig.py`, `gather_strip.py`, `gather_fake.py` and their tests; `gather_runner.py` keeps only the companion's
+  station and container memory.
 - **A cell that keeps failing ends the job naming it.** `BuildJobTest.aCellThatAlwaysFailsEndsTheJobNamingIt`. One
   crafting table per crew: `SupplyCasesTest`.

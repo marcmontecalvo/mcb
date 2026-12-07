@@ -43,7 +43,7 @@ runner, its job wrapper, site prep, scaffolding planner, order simulator, placem
 temporary-block list and the scaffold course are gone, with their tests and the golden generators that used
 them (the golden JSON stays as frozen fixtures, `mcb-core/golden/README.md`). `build_plan.py` keeps only
 templates, the site box and block classes. The battery's `site-fill` is `run-build.py --until site`. Next in
-the port: #71, #60, #74, #73, #72, #75, #76, #77.
+the port: #71, #74, #73, #72, #75, #76, #77 (#60 done Dec 7).
 
 **Fix parity with the old Python (Dec 7, #71 in progress).** Every Java fix since Nov 28 was compared with the
 Python it replaced, at Nov 3 (`1fcbf683`) and in the last tree before each file's deletion
@@ -76,9 +76,9 @@ and a 10 s search before `unreachable`.
 **Open from the scaffold merge (`8a48c44`).**
 - `scaffold-challenges`: one `descend` search takes 8.5k nodes and the body stands 7.4 s. Find why the
   estimate is that loose on the way down.
-- `companion_body.collect_drops` / `walk_to_drop` walked to scaffolding that had already fallen (the
-  retired scaffold course's take-down leg). Port the pickup to Java (`CollectDrops`, `DropWatch`) and
-  delete the Python copy; do not patch it.
+- Done (Dec 7, #60): `companion_body.collect_drops` / `walk_to_drop` walked to scaffolding that had already
+  fallen. The Java `DropWatch` (build `Fallen`, gather `CollectDrops`) follows each item to where it rests; the
+  Python pickup and the dead Python gather loop are deleted (matrix A8).
 - Route field, heuristic and `provablyUnreachable` are not sliced by the plan deadline (0.3 s in one tick).
 - A starving gather body eats only what is in view; it never goes to look for food.
 

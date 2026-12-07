@@ -1,7 +1,7 @@
 # ruff: noqa: E501
 """Real body adapter for the companion executors (gather and build), over ``Bridge``.
 
-``CompanionBody`` implements ``body_ops.BodyOps`` and ``gather_runner.GatherBody``.
+``CompanionBody`` implements ``body_ops.BodyOps``.
 Ops: docs/BODY_ACTION_OPS.md.
 
 Walking: every walk is one Java ``goto`` (``mclab.body_walk``): a goal and a policy go
@@ -79,7 +79,7 @@ OP_TIMEOUTS = {
     "fight": 2400 / 20 + 10.0,  # the longest fight the body accepts, and a margin
     "escape": 1200 / 20 + 10.0,  # the longest escape the body accepts, and a margin
 }
-STAND_SEARCH = 6  # walk_to_drop: vertical search for a standable cell in the column
+STAND_SEARCH = 6  # _stand_y: vertical search for a standable cell in the column
 FACES = ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))
 # The lab episode a companion job runs in: the mod's companion cap (NaturalRun,
 # ~16.7 h). 100 000 ticks (83 min) ended run 20261117T200337044791Z mid-roof, and
@@ -87,11 +87,6 @@ FACES = ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))
 COMPANION_TICK_LIMIT = 1_200_000
 SETTLE_TICKS = 40  # settle(): longest wait for the map to show broken blocks
 SETTLE_STEP = 5
-DROP_RADIUS = 8.0  # collect_drops: items this close to the broken cells are picked up
-DROP_WAIT_TICKS = 40  # a tower of scaffolding drops a layer per few ticks
-DROP_POLL_TICKS = 5  # collect_drops: look again this often while items are falling
-MAX_PICKUPS = 16
-DROP_RISE = 4  # collect_drops: items resting up to this far above the feet (a step, a ledge) are walked to
 BODY_HALF_WIDTH = 0.3
 BODY_HEIGHT = 1.8
 # goto_stance on a target that is neither placed into nor holds a block: stand within
@@ -688,115 +683,6 @@ class CompanionBody:
             return y + dy
         return None
 
-    def _walk_beside_drop(self, pos: Pos, at) -> bool:
-        """An item resting over an empty cell lies on a neighbour's edge: stand beside it
-        at its height (pickup reaches a block past the body's box)."""
-        x, y, z = pos
-        here = self.position()
-        spots = []
-        for dx in (-1, 0, 1):
-            for dz in (-1, 0, 1):
-                if dx or dz:
-                    sy = self._stand_y(x + dx, y, z + dz)
-                    if (
-                        sy is not None
-                        and abs(sy - y) <= 1
-                        and sy - here[1] <= DROP_RISE
-                    ):
-                        spots.append((x + dx, sy, z + dz))
-
-        def gap(c):
-            return math.hypot(c[0] + 0.5 - at[0], c[2] + 0.5 - at[2])
-
-        for spot in sorted(spots, key=gap):
-            if self.walk_to(spot, 0.8):
-                return True
-        return False
-
-    def collect_drops(self, near: Collection[Pos], radius: float = DROP_RADIUS) -> None:
-        """Wait for what fell (a scaffolding tower drops block by block), then walk onto
-        the dropped items within ``radius`` of the cells ``near``."""
-        centres = [(x + 0.5, y + 0.5, z + 0.5) for x, y, z in near]
-        skipped: set = set()
-        # Items are remembered once seen, across calls: from the bottom of a pit a stack on its
-        # steps is out of sight (scaffold course 20261118T013316689139Z left 3 there), and from
-        # its steps the pit floor is (20261118T014026041814Z left 4). One no longer seen where
-        # the body stands was picked up or is gone.
-        known: dict = getattr(self, "_known_drops", None)
-        if known is None:
-            known = self._known_drops = {}
-
-        def sight() -> dict:
-            found = {
-                e["uuid"]: e
-                for e in self.entities()
-                if e.get("item")
-                and e.get("uuid")
-                and any(math.dist(e["position"], c) <= radius for c in centres)
-            }
-            known.update(found)
-            return found
-
-        # Wait only for items that are there: none in range, none to wait for; otherwise
-        # look every few ticks and go as soon as they rest (or were picked up). A blind
-        # 40-tick wait per break was 62 s of a house build (run 20261119T133618892664Z).
-        seen = sight()
-        waited = 0
-        while seen and waited < DROP_WAIT_TICKS:
-            before = {u: e["position"][1] for u, e in seen.items()}
-            self.wait_ticks(DROP_POLL_TICKS)
-            waited += DROP_POLL_TICKS
-            seen = sight()
-            if all(
-                abs(before.get(u, math.inf) - e["position"][1]) < 0.01
-                for u, e in seen.items()
-            ):
-                break  # every item in view rests (an empty view: all picked up)
-        if waited and (record := getattr(self.bridge, "record", None)) is not None:
-            # The wait leaves no event of its own; idle_gaps.py counts this note as work.
-            record("gather_note", {"gather": "drop_wait", "ticks": waited})
-        last_y: dict = {}
-        view = seen
-
-        def resting(e) -> bool:
-            before = last_y.get(e["uuid"])
-            return before is not None and abs(before - e["position"][1]) < 0.01
-
-        for _ in range(MAX_PICKUPS):
-            here = self.position()
-            for u, e in known.items():
-                last_y[u] = e["position"][1]
-            # the first look is the last one the wait took
-            seen, view = (view if view is not None else sight()), None
-            for uuid in [u for u, e in known.items() if u not in seen]:
-                if math.dist(known[uuid]["position"], here) <= 2.0:
-                    del known[uuid]
-            drops = [
-                e
-                for u, e in known.items()
-                if u not in skipped
-                and e["position"][1] - here[1] <= DROP_RISE
-                and any(math.dist(e["position"], c) <= radius for c in centres)
-            ]
-            if not drops:
-                return
-            e = min(drops, key=lambda e: math.dist(e["position"], here))
-            x, y, z = (math.floor(v) for v in e["position"])
-            reached = self.walk_to_drop((x, y, z), 0.8)
-            if reached is None and e["uuid"] in seen and resting(e):
-                # Not falling: it rests on the edge of a neighbour's block, over an empty cell
-                # (scaffold course 20261118T015734978753Z waited on one at a pit rim all leg).
-                reached = self._walk_beside_drop((x, y, z), e["position"])
-            if not reached and e["uuid"] not in seen:
-                # Remembered, not in view, and not walkable to as remembered: it merged into
-                # another stack or was last seen mid-fall. Waiting on it spent every pickup of
-                # each round (scaffold course 20261118T014508840305Z: 47 of 64 collected).
-                del known[e["uuid"]]
-            elif reached is None:  # still falling: look again shortly
-                self.wait_ticks(5)
-            elif not reached:
-                skipped.add(e["uuid"])
-
     def find_all(
         self, block: str, within: list[tuple[Pos, float]] | None = None
     ) -> list[Pos]:
@@ -901,39 +787,6 @@ class CompanionBody:
         """A walk of any length: the navigator plans to the edge of what it knows and
         on from there, so this is one walk."""
         return self.walk_to(goal, radius)
-
-    def drop_within_pickup_range(self, position: Collection[float]) -> bool:
-        """Give a nearby drop time to enter inventory before asking for a walk."""
-        x, y, z = self._obs["body"]["position"]
-        dx, dy, dz = position
-        return math.hypot(dx - x, dz - z) <= 0.8 and 0 <= dy - y <= BODY_HEIGHT
-
-    def walk_to_drop(self, pos: Pos, radius: float = 0.8) -> bool | None:
-        """Pickups must not turn a nearby falling item into a canopy-climbing goal.
-        None: the item is still above its ground (falling); try again after a wait."""
-        x, y, z = pos
-        standing_y = self._stand_y(x, y, z)
-        refused = None
-        # No stance within the search below or above the item: it hangs over a pit or
-        # was last seen mid-fall. A player waits for it to land; building up to it put
-        # 4 scaffolding into the air (scaffold course 20261206T045758965375Z, leg 7).
-        if standing_y is None or y - standing_y > 2:
-            refused = "falling"
-        elif standing_y - self.position()[1] > DROP_RISE or standing_y - y > 2:
-            refused = "out_of_reach"
-        if refused is not None:
-            if (record := getattr(self.bridge, "record", None)) is not None:
-                record(
-                    "gather_note",
-                    {
-                        "gather": "drop_" + refused,
-                        "item_cell": list(pos),
-                        "stand_y": standing_y,
-                        "feet": self.position()[1],
-                    },
-                )
-            return None if refused == "falling" else False
-        return self.walk_to((x, standing_y, z), radius)
 
     def dig_to(self, feet: Pos) -> bool:
         """Stand at ``feet``, digging there if need be (the walk's breaking is always on)."""

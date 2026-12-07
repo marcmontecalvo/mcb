@@ -1,6 +1,6 @@
 """The body ops the Python planners call, and what they return.
 
-A body (``companion_body.CompanionBody`` live, ``gather_fake.FakeGatherBody`` in tests)
+A body (``companion_body.CompanionBody``)
 posts each op to the Java body and waits for its ``<op>_done`` / ``<op>_failed`` event
 (docs/BODY_ACTION_OPS.md):
 
