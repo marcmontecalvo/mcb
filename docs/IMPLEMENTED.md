@@ -391,5 +391,9 @@ Each Java fix since Nov 28 was compared with the Python it replaced
   `DefensePolicyTest`, `BurrowTest`, `DefenderTest`, `MedicTest`, `GuardLayerTest`, `TeamOpsTest`.
 - **Known gap.** A Loyalty trident is never treated as loyal (`Inventory.Stack` carries no enchantments), so it is not
   thrown and recalled as Python did (`docs/migration/FIX_PARITY_MATRIX_2026-12-07.md`).
-- **Not done yet (3.5b/c):** the Python session and host still run their own attack loop and guard; they move onto
-  the Java job and guard and the Python combat modules are deleted next, then a live `qual --fast`.
+- **The companion on the Java side (3.5b):** the session sends the guard's settings (`defense_set`) at every spawn
+  and saves a `defense` change only once the mod accepts it; `attack` runs as the mod's job; the host relays the
+  mod's `defense*` events tagged with the running job, and a stop during a defence sends `defense_stop`. The Python
+  guard and attack loop in the session and host are deleted.
+- **Not done yet (3.5c):** the Python combat modules are still on disk (unused by the session and host) and go
+  next, then a live `qual --fast`.

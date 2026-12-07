@@ -149,9 +149,8 @@ qualification round is owed for all of it. Where everything stands and what come
    slices in [migration/COMBAT_PORT_PLAN_2026-12-07.md](migration/COMBAT_PORT_PLAN_2026-12-07.md)):
    done Dec 7: the named places (Java place book, slice 1) and the teams and directives (Java team
    book, slice 2). Slice 3 (branch `port/combat-core`, not merged yet): the combat core, the
-   attack job and the guard run in the mod (3.1–3.5a). Left on slice 3: the companion drives the
-   Java attack job and guard (3.5b), the Python combat modules are deleted (3.5c), a live
-   `qual --fast`, then merge. Then drop the sqlite world memory (4).
+   attack job and the guard run in the mod and the companion drives them (3.1–3.5b). Left on
+   slice 3: delete the Python combat modules (3.5c), a live `qual --fast`, then merge. Then drop the sqlite world memory (4).
 9. People building alongside bots: simulator scenarios with the scripted human, then manual
    testing in the lab world.
 10. Then delete the remaining Python build, supply, gather, companion-body and combat

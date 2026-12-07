@@ -10,10 +10,11 @@ Python first (DECISIONS Dec 7, #71): port what the Python did, from the code cit
   strike back); 3.4a e239bbe3 (guard decisions, burrow); 3.4b 297d47ea (a job lends its body to the guard);
   3.4c 467bd17f (GuardLayer, Defender); 3.5a e1c8b6a0 (BodyHub ticks the guard before jobs, `attack` kind
   registered, `defense_set`/`defense_stop` ops, `/state` carries `defense`, `team_claim` removed).
-- Left: 3.5b, the companion drives the Java attack job and guard (Session and host guard code deleted); 3.5c,
-  delete the Python combat modules, `jobs_client.team_claim`, the CompanionBody fight wrappers and `claims` on
-  `/teams?bot=`; a live `qual --fast`; merge. Until 3.5b lands, the mod's guard and the Python guard both act
-  on a body, so the branch must not merge before it.
+- 3.5b 6cb1ae1e: the companion drives the Java attack job and guard; the Session and host guard and attack code
+  is deleted.
+- Left: 3.5c, delete the Python combat modules, `jobs_client.team_claim`, the CompanionBody fight wrappers and
+  `claims` on `/teams?bot=`; the trial fields Java's `defense_step` lacks (HANDOFF_2026-12-07 section 3); a live
+  `qual --fast`; merge.
 - Known gap: a loyal trident is not thrown and recalled in Java yet (FIX_PARITY_MATRIX).
 
 ## 1. Slices (dependency order)
