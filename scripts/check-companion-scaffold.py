@@ -11,6 +11,7 @@ from mclab.recorder import exclusive_arena
 from mclab.run_launch import script_run
 
 FLOOR = [(x, 79) for x in range(990, 994)]
+KIT_MAX_PLACE = 64  # LabKit.MAX_PLACE
 
 
 def missing_floor(body):
@@ -53,16 +54,17 @@ def main():
                         for y in range(math.floor(body.position()[1]) - 1, 80)
                     ]
                     feet = body.position()
-                    kit(
-                        bridge,
-                        place=[
-                            {
-                                "state": "minecraft:stone",
-                                "offset": [p[i] - feet[i] for i in range(3)],
-                            }
-                            for p in fill
-                        ],
-                    )
+                    place = [
+                        {
+                            "state": "minecraft:stone",
+                            "offset": [p[i] - feet[i] for i in range(3)],
+                        }
+                        for p in fill
+                    ]
+                    # A body that fell far needs more than one kit call's worth
+                    # (battery 20261207T030320Z: too_many_blocks).
+                    for start_at in range(0, len(place), KIT_MAX_PLACE):
+                        kit(bridge, place=place[start_at : start_at + KIT_MAX_PLACE])
                     end_session(bridge, memory)
                     body, memory = start()  # spawn again on the restored floor
                     if missing_floor(body) or abs(body.position()[1] - 80) > 0.2:
