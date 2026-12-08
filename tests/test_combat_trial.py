@@ -979,11 +979,22 @@ def test_a_material_the_item_does_not_come_in_is_refused():
 
 
 def test_every_material_is_one_the_bot_fights_with():
-    from mclab import companion_combat as cc
+    import re
 
-    for tier in ct.WEAPON_TIERS:
-        for kind in ("sword", "axe", "spear"):
-            assert f"{M}{tier}_{kind}" in cc.WEAPONS
+    from mclab.paths import ROOT
+
+    weapons_java = (
+        ROOT / "mcb-core/combat/src/main/java/com/vulpine/mcb/core/combat/Weapons.java"
+    ).read_text(encoding="utf-8")
+    for kind in ("sword", "axe", "spear"):
+        match = re.search(
+            rf"Object\[\]\[\]\s+{kind}s\s*=\s*\{{(.*?)\}};",
+            weapons_java,
+            flags=re.DOTALL,
+        )
+        assert match, f"{kind}s table not found in Weapons.java"
+        tiers = set(re.findall(r'\{"([a-z]+)"', match.group(1)))
+        assert set(ct.WEAPON_TIERS) <= tiers
     assert ct.WEAPON_TIERS[ct.WEAPON_TIERS.index("iron")] == ct.DEFAULT_TIER
     assert set(ct.ARMOR_TIERS) >= {
         "leather",

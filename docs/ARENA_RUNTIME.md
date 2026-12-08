@@ -272,21 +272,21 @@ second (the bot leads a thrown splash with it).
 is the bot's hunt mode. Each look reads `arena_status` and takes the live wave mob with the least
 distance / `THREAT` weight (evoker 3, witch 2.5, others 1: casters first, since what they do goes
 on while they live), wherever it is in the bounds. The one already chosen is kept while it lives,
-unless a mob of greater weight comes out ahead (`companion_attack._threat`). Vault raid
+unless a mob of greater weight comes out ahead (`TargetPicker.THREAT`). Vault raid
 20261124T044539Z died three times in wave 4 sniping the nearest pillager while the witches'
 splashes and poison did 100 of the damage. If the body does not see it,
 the bot walks to it; otherwise one `fight` op runs against it with the usual tactic. Between waves
 the bot eats if it needs to and waits. The job ends only with the match (`won`, `lost`, `stopped`),
 with the job's kills, hits and damage plus `waves_cleared`. Inside a hunt there is no threat
-radius, and the guard stands down: the hunt is the defence. The fight has no health floor, because
+radius, and `GuardLayer` stands down: the hunt is the defence. The fight has no health floor, because
 the arena has no shelter and a match is lost only by dying. The bot must be a participant (the
 default is everyone inside when the match starts). A wave mob within 24 blocks is fought even when
 the body's short entity sensor (8 blocks) misses it: the status places it and the fight op tracks
-it by uuid. A mob the guard would avoid (a ravager with only a sword) is fought with the best melee
-weapon held (`combat.ordered_tactic`). Each fight lands as a host `job_step` event (weapon, target
-type, `hurt_by`, `killed_by`). Code: `companion_attack.hunt` / `arena_here`, `Session.attack`.
+it by uuid. A mob `Guard` would avoid (a ravager with only a sword) is fought with the best melee
+weapon held (`Tactics.orderedTactic`). Each fight lands as a `job_step` event (weapon, target
+type, `hurt_by`, `killed_by`). Code: `TargetPicker` (`mcb-core/combat`), `AttackJob` (`mcb-core/companion`), `GuardLayer`.
 
-Food and potions (`companion_consumables`): before every fight the hunt asks what the moment
+Food and potions (`UsePicker`, carried out by `Medic`): before every fight the hunt asks what the moment
 calls for, with every wave mob as a foe and the players in sight as friends no harmful splash may
 reach. A use is a step of its own (`action` eat / drink / throw, `purpose`, `potion` or `item`).
 While a heal is held (a healing or regeneration potion, a golden apple) the fight breaks off at
@@ -325,7 +325,7 @@ source, the food and potions used by purpose (`uses`) and the series summary.
 ### Team games: the bot against players
 
 `arena-hunt.py --mode teams|race --team red=MCBot,Ann --team blue=Bob` plays team matches. The
-bot's foes (`companion_attack.foes`) are the placed wave mobs and, in `teams` mode only, the live
+bot's foes (`TargetPicker.foes`) are the placed wave mobs and, in `teams` mode only, the live
 participants of every team but its own (names matched case-insensitively): it hunts the nearest
 weighted foe as above, fights a player with `allow_player`, and never splashes a harmful potion
 where a teammate would be caught (the enemies are not "friends"). In `race` it hunts only wave
@@ -346,17 +346,17 @@ backs off to a stand-off band for `snipe` / `throw`):
 
 - **It chased on foot.** `PROFILES["minecraft:player"]` was a static `("melee", "snipe")`, so the
   sword came first however far the player ran; every fight of the series was a swing (shots 0)
-  while the bow and a Loyalty trident sat in the kit. `companion_pursuit.Pursuit` now records
+  while the bow and a Loyalty trident sat in the kit. `Pursuit` now records
   the gap to a player foe at every look (looks are every `PLAYER_LOOK_TICKS`, 60 ticks, for a
-  player; a mob keeps `FIGHT_TICKS`) and says the foe `cannot_close` when the gap is over
+  player; a mob keeps `FIGHT_TICKS`) and says the foe cannot close when the gap is over
   4 blocks and shrinks by under 0.8 blocks a second across at least 1.5 s (a band: it is closed
-  on again from 1.6). A bot slower than the foe's measured pace (`own_speed`: speed +20%, slowness
+  on again from 1.6). A bot slower than the foe's measured pace (`Pursuit.ownSpeed`: speed +20%, slowness
   -15% a level, multiplied) knows it after 10 ticks, so a splash of slowness does not cost two
-  more fights. A kited bot fights with `combat.ranged_tactic` (bow with arrows, else a Loyalty
+  more fights. A kited bot fights with `Tactics.rangedTactic` (bow with arrows, else a Loyalty
   trident's throw), which the sword then backs up under 4 blocks. A named weapon stays the
   owner's word. A foe walking in, or standing still, is met in melee as before.
-- **It stuck to one foe while the other did the damage.** `_threat` kept the chosen player for
-  good. It now leaves a chosen player only for a clear reason (`companion_attack._commit`): the
+- **It stuck to one foe while the other did the damage.** Target selection kept the chosen player for
+  good. `TargetPicker` now leaves a chosen player only for a clear reason: the
   foe is gone; the bot found no way to it (`stuck`: kept out of melee and nothing held reaches
   it, left alone for `BLOCK_TICKS` = 10 s); the other enemy is within `PRESS_GAP` (4.5) while the
   chosen one is over `KEEP_FAR` (6) away; or, after `HOLD_TICKS` (2 s), the other is under half

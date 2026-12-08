@@ -214,9 +214,8 @@ def place_remove(bridge: Bridge, name: str, *, timeout: float = OP_TIMEOUT_S) ->
 
 def teams(bridge: Bridge, *, team: str | None = None, bot: str | None = None) -> dict:
     """``GET /teams``: every team (``{arena, mode, match_id, teams: {name: team}}``),
-    one team by ``team``, or the team ``bot`` is on (its ``claims`` are the
-    teammates' live targets, member to uuid; a bot on no team reads ``team: None``).
-    An unknown team raises ``JobError`` ``unknown_team``."""
+    one team by ``team``, or the team ``bot`` is on (a bot on no team reads
+    ``team: None``). An unknown team raises ``JobError`` ``unknown_team``."""
     query = (
         f"?team={urllib.parse.quote(team, safe='')}"
         if team is not None
@@ -310,28 +309,6 @@ def defense_stop(bridge: Bridge, *, timeout: float = OP_TIMEOUT_S) -> dict:
     """End what the guard is doing now (a fight, a retreat, a rest); returns its
     snapshot."""
     return _call(bridge, "defense_stop", timeout)[0]["defense"]
-
-
-def team_claim(
-    bridge: Bridge,
-    target_uuid: str | None = None,
-    target_label: str | None = None,
-    arena: str | None = None,
-    *,
-    timeout: float = OP_TIMEOUT_S,
-) -> None:
-    """Say what this body is going for, for its teammates' next looks; no
-    ``target_uuid`` releases it. Temporary: the Java fight takes this over."""
-    fields = {
-        key: value
-        for key, value in (
-            ("target_uuid", target_uuid),
-            ("target_label", target_label),
-            ("arena", arena),
-        )
-        if value is not None
-    }
-    _call(bridge, "team_claim", timeout, **fields)
 
 
 def region_dump(

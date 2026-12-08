@@ -1,6 +1,6 @@
 # companion API (`com.vulpine.mcb.core.companion`, project `:companion`)
 
-Two job kinds for bodies that go with people: `goto` and `follow`. Everything listed is implemented and tested
+Three job kinds for bodies (`goto`, `follow`, and `attack`) plus `GuardLayer` (idle/between-job auto-defence). Everything listed is implemented and tested
 (unit tests with scripted bodies and players, and simulator scenarios in `sim`). No live check has run yet:
 `scripts/check-companion-jobs.py`.
 

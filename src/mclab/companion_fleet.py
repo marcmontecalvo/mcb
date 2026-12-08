@@ -684,8 +684,7 @@ class Fleet:
 
     def team_status(self, bot: str | None = None) -> dict:
         member = self.member(bot)
-        reply = self._hub(lambda bridge: jobs_client.teams(bridge, bot=member.name))
-        return {key: value for key, value in reply.items() if key != "claims"}
+        return self._hub(lambda bridge: jobs_client.teams(bridge, bot=member.name))
 
     def team_plan(self, team: str, text: str, *, by: str | None = None) -> None:
         self._hub(lambda bridge: jobs_client.team_note(bridge, team, plan=text, by=by))

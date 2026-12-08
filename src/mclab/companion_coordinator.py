@@ -24,7 +24,6 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
-from mclab import companion_combat as combat
 from mclab import companion_intents
 from mclab.companion_host import HostError
 from mclab.companion_intents import SAY_MAX, Actor
@@ -721,13 +720,6 @@ class TeamCoordinator:
                 }
                 if not filtered or "mode" not in filtered:
                     continue
-                # Strip non-weapon items (e.g. golden_apple, shield) so the bot never
-                # tries to melee mobs with food or a shield.
-                if "weapon" in filtered:
-                    raw_w = str(filtered["weapon"]).strip().lower()
-                    norm_w = raw_w if ":" in raw_w else f"minecraft:{raw_w}"
-                    if norm_w not in combat.WEAPONS:
-                        filtered.pop("weapon", None)
                 # Coerce numeric float coordinates (e.g. 992.5 -> 993) and drop
                 # hallucinated off-arena coordinates (e.g. lobby 0,102,0).
                 if all(k in filtered for k in ("x", "y", "z")):
@@ -757,6 +749,9 @@ class TeamCoordinator:
                     continue
                 reply = self.fleet.call("tactic", filtered, Actor("api"), bot=row["id"])
                 if reply.get("ok"):
+                    tactic = (reply.get("result") or {}).get("tactic") or {}
+                    if "weapon" in filtered and "weapon" not in tactic:
+                        filtered.pop("weapon", None)
                     entry["orders"][row["name"]] = filtered
 
         chat_items = decision.get("chat")

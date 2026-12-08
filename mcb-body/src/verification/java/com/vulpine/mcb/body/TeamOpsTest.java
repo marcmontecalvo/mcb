@@ -116,8 +116,10 @@ public final class TeamOpsTest {
         var fresh = new TeamBook(CLOCK::get);
         var dropped = run(fresh, "Alex", 100, "{\"op\":\"directive\",\"mode\":\"hold\",\"weapon\":\"minecraft:dirt\"}", 14);
         check(Boolean.TRUE.equals(dropped.data().get("weapon_dropped")), "unwieldable weapon flagged: " + dropped);
+        check(!map(dropped.data().get("directive")).containsKey("weapon"), "unwieldable weapon stripped: " + dropped);
         var kept = run(fresh, "Alex", 100, "{\"op\":\"directive\",\"mode\":\"hold\",\"weapon\":\"minecraft:iron_sword\"}", 29);
         check(!kept.data().containsKey("weapon_dropped"), "a sword is kept: " + kept);
+        check("minecraft:iron_sword".equals(map(kept.data().get("directive")).get("weapon")), "a sword stays on the book: " + kept);
 
         System.out.println("TeamOpsTest ok: " + checks + " checks");
     }

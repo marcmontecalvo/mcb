@@ -178,7 +178,9 @@ A per-tick combat motor (`busy` while it or another task runs). `radius` 2..32, 
   `PiercingWeapon.attack` (the server's stab path) at full charge, 2..4.5 blocks from the eye. The band is
   judged where the gap will be `POKE_LEAD` (6) ticks on at its closing speed, so the body backs off before a
   target walking in is inside it; a back step that is blocked is stepped round (the flee below). Against a
-  creeper Python sends the band 3.6..4.4, which keeps the body's feet past the 3-block fuse; a creeper that
+  creeper, a `poke` band such as 3.6..4.4 keeps the body's feet past the 3-block fuse (`Tactics` picks `lance` for
+  creepers, and `CombatLogic.fightsCreepers` accepts `lance`, `hit_and_back`, or a `poke` whose near edge plus 0.3
+  is past 3); a creeper that
   is lit anyway (swell climbing, or a draining swell at least half on: `CombatLogic.lit`; a jab leaves a
   one-tick flicker that is not) is outrun as `hit_and_back` does, then the band is taken again
   (`CombatLogic.poke`).
@@ -193,8 +195,9 @@ A per-tick combat motor (`busy` while it or another task runs). `radius` 2..32, 
 - `throw` (trident): as `snipe` with the trident (`weapon`): a 10-tick draw, aimed for its 2.5 a tick
   (`CombatLogic.TRIDENT_DRAW`, `TRIDENT_SPEED`). While it is out (in flight, coming back), a target inside 4
   blocks meets the `melee` item and the band is kept otherwise. A trident without Loyalty
-  (`EnchantmentHelper.getTridentReturnToOwnerAcceleration` 0) is never thrown: it is swung. Python sends
-  `throw` only for a Loyalty trident (`observe()` rows carry `enchantments`).
+  (`EnchantmentHelper.getTridentReturnToOwnerAcceleration` 0) is never thrown: it is swung. `Tactics` sends
+  `throw` only for a Loyalty trident (`observe()` rows carry `enchantments`; note `#100` is open for wiring Loyalty
+  enchantments through `Inventory.Stack` in Java).
 
 A shield in the off hand (`BLOCKS_ATTACKS`, not on cooldown from an axe) is raised in `melee` and
 `hit_and_back` while some melee mob would reach the body before a late raise blocks (its box within 1.3 blocks
@@ -209,8 +212,8 @@ engaged first while it is alive and within `radius`; it must pass the `attack_en
 blocks off would otherwise back out of a radius of 12 and end `done` with its target alive.
 `weapon` defaults to the best sword/axe held and is re-picked mid-fight when it breaks.
 Each tick, in order: health <= `floor` ends `low_health`; more than `max_ticks` ticks ends `timeout`; a
-creeper (except under a tactic that fights creepers, above) or a warden within 3.5 blocks ends `avoid` (Python decides what to
-do); no target left ends `done`. Then the style above runs. Every step toward or away from the target is
+creeper (except under a tactic that fights creepers, above) or a warden within 3.5 blocks ends `avoid` (handled by Java
+`Guard` / `AttackJob`); no target left ends `done`. Then the style above runs. Every step toward or away from the target is
 one cell at a time (through the body controls, 2-tick expiry, released when the task ends) and only if
 that cell is standable and safe per `RouteGeometry` (drop up to 3, a one-block step up with a jump) and
 within `leash` of `anchor` (no leash without `anchor`). When the straight step toward the target is blocked

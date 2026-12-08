@@ -49,14 +49,20 @@ final class TeamOps {
                 case "team_note" -> note(book, args, reply);
                 case "directive" -> {
                     if (bot == null) throw new IllegalArgumentException("body_not_ready");
+                    String weapon = text(args, "weapon");
+                    boolean droppedWeapon = args.get("mode") != null && weapon != null
+                            && com.vulpine.mcb.core.combat.Weapons.of(weapon).isEmpty();
                     if (args.get("mode") != null) {
-                        book.direct(bot, Directive.parse(args, text(args, "issued_by"), book.nowMs()));
+                        Map<String, Object> parsedArgs = args;
+                        if (droppedWeapon) {
+                            parsedArgs = new LinkedHashMap<>(args);
+                            parsedArgs.remove("weapon");
+                        }
+                        book.direct(bot, Directive.parse(parsedArgs, text(args, "issued_by"), book.nowMs()));
                     }
                     reply.put("directive", book.directive(bot).toMap(book.nowMs()));
                     // A weapon the attack job cannot wield is not honoured; say so rather than keep it quietly.
-                    String weapon = text(args, "weapon");
-                    if (args.get("mode") != null && weapon != null
-                            && com.vulpine.mcb.core.combat.Weapons.of(weapon).isEmpty()) {
+                    if (droppedWeapon) {
                         reply.put("weapon_dropped", true);
                     }
                 }

@@ -14,6 +14,25 @@ from mclab.companion_session import JobCancelled, JobFailed
 
 OPERATOR = Actor("mcp")
 PLAYER = Actor("chat", name="Steve", uuid="u-1", position=(4.5, 64.0, 2.5))
+_VALID_WEAPONS = frozenset(
+    {
+        "minecraft:bow",
+        "minecraft:trident",
+        *(
+            f"minecraft:{tier}_{kind}"
+            for tier in (
+                "wooden",
+                "golden",
+                "stone",
+                "copper",
+                "iron",
+                "diamond",
+                "netherite",
+            )
+            for kind in ("sword", "axe", "spear")
+        ),
+    }
+)
 
 
 def block(session, args, actor, progress):
@@ -68,6 +87,11 @@ class FakeSession:
         self.orders.append(dict(order))
         if order.get("mode") in (None, "auto"):
             return {"mode": "auto", "active": True}
+        if "weapon" in order:
+            raw_w = str(order["weapon"]).strip().lower()
+            norm_w = raw_w if ":" in raw_w else f"minecraft:{raw_w}"
+            if norm_w not in _VALID_WEAPONS:
+                order.pop("weapon", None)
         ttl = order.get("ttl_s", 60)
         pos = order.pop("pos", None)
         return {

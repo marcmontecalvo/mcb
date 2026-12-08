@@ -2,8 +2,8 @@
 
 A ``Session`` spawns the bot by its stable name straight through mcb-body (no
 ``natural_start`` episode: no frozen clock, no kit, no cleared mobs), keeps world
-memory and places persistent, and runs the job intents: ``attack`` on
-``CompanionBody``, the others as Java jobs (``companion_java``). Every
+memory and places persistent, and runs all job intents as Java jobs
+(``companion_java``; ``attack`` no longer runs on ``CompanionBody``). Every
 method except ``say`` and ``snapshot`` runs on the host's worker thread (SQLite and
 the bridge have thread affinity). Docs: COMPANION_LLM_PLAN_2026-11-23.md, section 2.
 
@@ -25,10 +25,10 @@ import logging
 import math
 import os
 import time
+from dataclasses import dataclass
 from pathlib import Path
 
 from mclab import build_plan, companion_java, jobs_client, paths
-from mclab import companion_attack as commanded
 from mclab import companion_gear as gear
 from mclab.body_ops import BodyDied
 from mclab.companion_body import (
@@ -64,6 +64,33 @@ class JobCancelled(BaseException):
 
 class JobFailed(Exception):
     """A job ended without reaching its goal; the message is for a player or model."""
+
+
+@dataclass(frozen=True)
+class Directive:
+    """The order the body holds for this bot (the ``directive`` op's reply): the mode
+    and what it names. The team book, its expiry and its rules live in Java."""
+
+    mode: str = "auto"
+    target: str | None = None
+    ally: str | None = None
+    position: tuple[int, int, int] | None = None
+    weapon: str | None = None
+
+    @classmethod
+    def from_wire(cls, data: dict | None) -> Directive:
+        data = data or {}
+        position = data.get("position")
+        return cls(
+            mode=data.get("mode") or "auto",
+            target=data.get("target"),
+            ally=data.get("ally"),
+            position=tuple(int(v) for v in position) if position else None,
+            weapon=data.get("weapon"),
+        )
+
+
+AUTO = Directive()
 
 
 # --- files ----------------------------------------------------------------------------
@@ -365,9 +392,9 @@ class Session:
         self._last_seen: tuple[str | None, str | None, list] = (None, None, [])
 
     # --- the team book (the body holds it; see docs/TEAM_COORDINATION.md) ----------
-    def directive(self) -> commanded.Directive:
+    def directive(self) -> Directive:
         """The order the body holds for this bot (auto once it has expired)."""
-        return commanded.Directive.from_wire(jobs_client.directive(self.bridge))
+        return Directive.from_wire(jobs_client.directive(self.bridge))
 
     def give_directive(self, **order) -> dict:
         """Give this bot an order (``mode``, ``target``, ... ``ttl_s``); returns it."""

@@ -479,16 +479,6 @@ def test_defense_stop_returns_the_snapshot(server):
     assert len(op_posts(server, "defense_stop")) == 1
 
 
-def test_team_claim_sets_or_releases(server):
-    server.replies["team_claim"] = lambda p: [("team_claim_done", {})]
-    jobs_client.team_claim(server.bridge, "u-1", "zombie", "pit")
-    jobs_client.team_claim(server.bridge)
-    first, second = op_posts(server, "team_claim")
-    assert first["target_uuid"] == "u-1" and first["target_label"] == "zombie"
-    assert first["arena"] == "pit"
-    assert "target_uuid" not in second
-
-
 OUTCOME = {
     "end": [1, 64, 2],
     "spot": [1, 64, 2],

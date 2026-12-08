@@ -68,14 +68,14 @@ KIT_PARTS = {
 WEAPONS = (*KIT_PARTS, "fist")
 ARMOR = ("helmet", "chestplate", "leggings", "boots")
 # Materials, weakest first: the ones the bot's weapon table knows
-# (companion_combat.WEAPONS) and the armor sets the game has.
+# (mcb-core/combat Weapons) and the armor sets the game has.
 WEAPON_TIERS = ("wooden", "stone", "copper", "golden", "iron", "diamond", "netherite")
 ARMOR_TIERS = ("leather", "chainmail", "copper", "golden", "iron", "diamond",
                "netherite")  # fmt: skip
 DEFAULT_TIER = "iron"
 TIERED = ("sword", "axe", "spear")  # the parts made of the weapon material
 FOOD = ((M + "cooked_beef", 16), (M + "golden_apple", 2))
-# (item, potion, how many): what companion_consumables drinks, splashes on itself
+# (item, potion, how many): what mcb-core/combat UsePicker drinks, splashes on itself
 # and throws. A potion never stacks, so each is a give entry of its own.
 POTIONS = (
     ("potion", "strong_healing", 2),

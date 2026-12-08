@@ -842,36 +842,8 @@ def test_every_op_the_companion_sends_is_routed_to_the_body_mod():
 
     source = Path(cb.__file__).read_text(encoding="utf-8")
     sent = set(re.findall(r'self\.op\(\s*"(\w+)"', source))
-    assert {"fight", "escape", "attack_entity", "break_block"} <= sent
+    assert {"attack_entity", "break_block", "eat", "wear"} <= sent
     assert sent - BODY_OPS == set()
-
-
-def test_a_hurt_body_eats_its_most_filling_food(monkeypatch):
-    from mclab.body_ops import Result
-
-    b, _, _ = body()
-    eaten = []
-    monkeypatch.setattr(b, "eat", lambda item=None: eaten.append(item) or Result(True))
-    monkeypatch.setattr(
-        b, "inventory", lambda: {"minecraft:bread": 2, "minecraft:cooked_beef": 1}
-    )
-    b.foods = {
-        "minecraft:bread": {"nutrition": 5},
-        "minecraft:cooked_beef": {"nutrition": 8},
-    }
-    monkeypatch.setattr(b, "food", lambda: 17)
-    monkeypatch.setattr(b, "health", lambda: 20.0)
-    assert not b.eat_when_needed() and not eaten  # not hurt
-    monkeypatch.setattr(b, "health", lambda: 9.0)
-    assert b.eat_when_needed() and eaten == ["minecraft:cooked_beef"]
-    eaten.clear()
-    monkeypatch.setattr(b, "food", lambda: 18)
-    assert not b.eat_when_needed()  # hurt, but full enough to regenerate
-    monkeypatch.setattr(b, "health", lambda: 20.0)
-    monkeypatch.setattr(b, "food", lambda: 14)
-    assert b.eat_when_needed() and eaten == ["minecraft:cooked_beef"]  # hungry
-    monkeypatch.setattr(b, "food", lambda: 20)
-    assert not b.eat_when_needed()  # full: cannot eat
 
 
 # --- the stand height ---------------------------------------------------------------
@@ -936,54 +908,6 @@ def test_markers_point_at_the_block_acted_on_and_the_stance_walked_to(monkeypatc
 # --- ops --------------------------------------------------------------------------
 
 
-def test_fight_sends_only_the_given_fields_and_waits_long_enough():
-    b, bridge, _ = body()
-    bridge.reply["fight"] = (
-        "done",
-        {"kills": 1, "hits": 3, "ticks": 80, "end": "clear"},
-    )
-    result = b.fight(radius=12, floor=6, max_ticks=200, weapon="minecraft:iron_sword")
-    assert result.ok and result.data["kills"] == 1
-    assert bridge.sent[-1] == (
-        "fight",
-        {"radius": 12, "floor": 6, "max_ticks": 200, "weapon": "minecraft:iron_sword"},
-    )
-    b.fight(
-        entity="u-1",
-        radius=12,
-        floor=6,
-        max_ticks=200,
-        anchor=(1.5, 64.0, 2.5),
-        leash=6,
-    )
-    assert bridge.sent[-1][1]["anchor"] == [1.5, 64.0, 2.5]
-    assert bridge.sent[-1][1]["entity"] == "u-1" and bridge.sent[-1][1]["leash"] == 6
-    # the longest fight the body accepts (2400 ticks) must not time out the op
-    assert cb.OP_TIMEOUTS["fight"] >= 2400 / 20
-    b.fight(radius=12, floor=6, max_ticks=200, tactic={"style": "melee", "crit": True})
-    assert bridge.sent[-1][1]["tactic"] == {"style": "melee", "crit": True}
-
-
-def test_fight_lets_a_player_be_the_target_only_when_commanded():
-    b, bridge, _ = body()
-    bridge.reply["fight"] = ("done", {"kills": 0, "end": "clear"})
-    b.fight(entity="u-1", radius=12, floor=6, max_ticks=200)
-    assert "allow_player" not in bridge.sent[-1][1]
-    b.fight(entity="u-1", radius=12, floor=6, max_ticks=200, allow_player=False)
-    assert "allow_player" not in bridge.sent[-1][1]
-    b.fight(entity="u-1", radius=12, floor=6, max_ticks=200, allow_player=True)
-    assert bridge.sent[-1][1]["allow_player"] is True
-
-
-def test_escape_sends_its_fields_and_waits_long_enough():
-    b, bridge, _ = body()
-    bridge.reply["escape"] = ("done", {"end": "clear", "ticks": 60})
-    result = b.escape(radius=24, clear=16, max_ticks=200)
-    assert result.ok and result.data["end"] == "clear"
-    assert bridge.sent[-1] == ("escape", {"radius": 24, "clear": 16, "max_ticks": 200})
-    assert cb.OP_TIMEOUTS["escape"] >= 1200 / 20
-
-
 def test_wear_asks_the_body_to_dress_and_rows_keep_the_slots():
     b, bridge, _ = body()
     bridge.reply["wear"] = ("done", {"put_on": ["minecraft:iron_chestplate"],
@@ -995,31 +919,6 @@ def test_wear_asks_the_body_to_dress_and_rows_keep_the_slots():
     rows = [{"slot": 38, "item": "minecraft:iron_chestplate", "count": 1}]
     b._set_inventory(rows)
     assert b.rows() == rows and b.rows() is not b._rows
-
-
-def test_drink_and_throw_potion_send_their_fields():
-    b, bridge, _ = body()
-    bridge.reply["drink"] = ("done", {"potion": "minecraft:healing"})
-    assert b.drink("minecraft:healing").ok
-    assert bridge.sent[-1] == ("drink", {"potion": "minecraft:healing"})
-    bridge.reply["throw_potion"] = ("done", {"flight_ticks": 9})
-    at = {"entity": "u-1"}
-    assert b.throw_potion("minecraft:harming", at, item="minecraft:splash_potion").ok
-    assert bridge.sent[-1] == ("throw_potion", {"potion": "minecraft:harming",
-                                                "item": "minecraft:splash_potion",
-                                                "at": at})  # fmt: skip
-    assert cb.OP_TIMEOUTS["drink"] >= cb.OP_TIMEOUTS["eat"]
-    # a consumables choice goes to the op it names
-    from mclab.companion_consumables import Use
-
-    bridge.reply["eat"] = ("done", {})
-    b.consume(Use("eat", "minecraft:bread", "feed"))
-    assert bridge.sent[-1] == ("eat", {"item": "minecraft:bread"})
-    b.consume(Use("drink", "minecraft:potion", "heal", potion="minecraft:healing"))
-    assert bridge.sent[-1] == ("drink", {"potion": "minecraft:healing"})
-    b.consume(Use("throw", "minecraft:splash_potion", "heal",
-                  potion="minecraft:healing", at="self"))  # fmt: skip
-    assert bridge.sent[-1][1]["at"] == "self"
 
 
 def test_trial_sends_the_scene_as_given():

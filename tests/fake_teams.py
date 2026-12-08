@@ -26,7 +26,6 @@ class FakeTeams:
         self.plans: dict[str, tuple[str, str | None]] = {}
         self.strategies: dict[str, dict] = {}
         self.messages: dict[str, list[dict]] = {}
-        self.claims: dict[str, str] = {}  # member -> target uuid
         self.calls: list[tuple] = []
         self.strategy_writes = 0
 
@@ -76,10 +75,7 @@ class FakeTeams:
             return self.snapshot_of(team)
         if bot is not None:
             mine = self.team_of(bot)
-            reply = self.snapshot_of(mine) if mine else {"team": None}
-            mates = {m for m in self.members.get(mine, []) if m.lower() != bot.lower()}
-            reply["claims"] = {m: u for m, u in self.claims.items() if m in mates}
-            return reply
+            return self.snapshot_of(mine) if mine else {"team": None}
         return self.snapshot_all()
 
     def team_set(
@@ -108,7 +104,7 @@ class FakeTeams:
         self.members = {name: list(members) for name, members in teams.items()}
         self.arena, self.mode, self.match_id = arena, mode, match_id
         self.solo, self.roles = set(solo), dict(roles or {})
-        self.plans, self.strategies, self.messages, self.claims = {}, {}, {}, {}
+        self.plans, self.strategies, self.messages = {}, {}, {}
         return self.snapshot_all()
 
     def team_clear(self, bridge, match_id=None) -> dict:

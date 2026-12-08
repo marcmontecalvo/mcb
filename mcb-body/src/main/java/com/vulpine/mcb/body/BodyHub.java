@@ -392,7 +392,6 @@ public final class BodyHub implements AutoCloseable {
             if (out == null) return null;
         } else if (query.containsKey("bot")) {
             out = teams.snapshotFor(query.get("bot"), tick);
-            out.put("claims", teams.claimsFor(query.get("bot"), tick));
         } else {
             out = teams.snapshotAll(tick);
         }

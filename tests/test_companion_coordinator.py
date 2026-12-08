@@ -783,6 +783,10 @@ def test_coordinator_waits_for_arena_snapshot_coerces_floats_and_rejects_lobby_c
         assert fleet.status("mcbot2")["tactic"]["mode"] == "flank"
         assert "position" not in fleet.status("mcbot2")["tactic"]
         assert "weapon" not in fleet.status("mcbot2")["tactic"]
+        logs = list((tmp_path / "companion-coordinator").glob("*.jsonl"))
+        assert len(logs) == 1
+        entry = json.loads(logs[0].read_text(encoding="utf-8").splitlines()[0])
+        assert "weapon" not in entry["orders"]["MCBot2"]
     finally:
         coord.stop()
 

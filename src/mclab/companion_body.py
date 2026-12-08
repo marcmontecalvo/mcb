@@ -61,8 +61,6 @@ FLUID_BLOCKS = {"minecraft:water", "minecraft:lava", "minecraft:bubble_column"}
 
 OVERLAY_TICKS = 200  # until the sensor has re-delivered the cell; 40 was too short (run 20261102T222239739886Z: "occupied")
 MAIN_SLOTS = 36  # inventory indices 0..35: hotbar and main
-EAT_BELOW = 14  # the food bar a body eats at (the Java gather job's eat threshold)
-REGEN_FOOD = 18  # health regenerates only at or above this food level
 
 # Per-world knowledge that outlives sessions (git-ignored runtime/).
 WORLD_MEMORY = RUNTIME / "world-memory"
@@ -73,9 +71,6 @@ OP_TIMEOUTS = {
     "break_block": 45.0,
     "attack_entity": 30.0,
     "eat": 20.0,
-    "drink": 20.0,  # 1.6 s of drinking, as long as an eat may take
-    "fight": 2400 / 20 + 10.0,  # the longest fight the body accepts, and a margin
-    "escape": 1200 / 20 + 10.0,  # the longest escape the body accepts, and a margin
 }
 STAND_SEARCH = 6  # _stand_y: vertical search for a standable cell in the column
 FACES = ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))
@@ -268,21 +263,6 @@ class CompanionBody:
         if body is None or body.get("health") is None:
             body = self.observe()["body"]
         return float(body.get("health", 20.0))
-
-    def eat_when_needed(self) -> bool:
-        """Eat the most filling held food when hungry (EAT_BELOW, as gathering
-        does), or when hurt and the bar is too low to regenerate (REGEN_FOOD).
-        `foods` ({item: facts}) is set by the job from the knowledge pack; without
-        it the body does not know what is food."""
-        foods = getattr(self, "foods", None) or {}
-        food = self.food()
-        if food > EAT_BELOW and (food >= REGEN_FOOD or self.health() >= 20):
-            return False
-        held = [i for i, n in self.inventory().items() if n > 0 and i in foods]
-        if not held:
-            return False
-        best = max(held, key=lambda i: float(foods[i].get("nutrition", 0)))
-        return self.eat(best).ok
 
     def entities(self) -> list[dict]:
         """From the small /state (it carries visible_entities); /policy only when it does not."""
@@ -517,44 +497,6 @@ class CompanionBody:
         extra = {"weapon": weapon} if weapon else {}
         return self.op("attack_entity", entity=entity, **extra)
 
-    def fight(
-        self,
-        *,
-        radius: int,
-        floor: int,
-        max_ticks: int,
-        entity: str | None = None,
-        weapon: str | None = None,
-        anchor=None,
-        leash: int | None = None,
-        tactic: dict | None = None,
-        allow_player: bool = False,
-    ) -> Result:
-        """The body's fight motor (BODY_ACTION_OPS ``fight``): hostiles within
-        ``radius`` until none is left, health is at ``floor``, a creeper comes close
-        or ``max_ticks`` pass. ``anchor`` and ``leash`` keep it beside an ally;
-        ``tactic`` (``companion_combat.Tactic.wire``) says how to fight.
-        ``allow_player``: ``entity`` may be a player (an owner-commanded attack
-        only; the mod refuses a player target otherwise)."""
-        fields = {
-            "entity": entity,
-            "weapon": weapon,
-            "anchor": list(anchor) if anchor is not None else None,
-            "leash": leash,
-            "tactic": tactic,
-            "allow_player": True if allow_player else None,
-        }
-        extra = {k: v for k, v in fields.items() if v is not None}
-        return self.op(
-            "fight", radius=radius, floor=floor, max_ticks=max_ticks, **extra
-        )
-
-    def escape(self, *, radius: int, clear: int, max_ticks: int) -> Result:
-        """The body's escape motor (BODY_ACTION_OPS ``escape``): sprint-jump away
-        from every hostile within ``radius`` (new ones too) until none is within
-        ``clear``; fails ``cornered`` when no safe heading is left."""
-        return self.op("escape", radius=radius, clear=clear, max_ticks=max_ticks)
-
     def trial(self, **spec) -> Result:
         """Operator combat trials only (BODY_ACTION_OPS ``trial``): clear the area and
         the inventory, give, heal, set the time, summon. Never an intent or a tool."""
@@ -616,27 +558,6 @@ class CompanionBody:
 
     def eat(self, item: str | None = None) -> Result:
         return self.op("eat", **({"item": item} if item else {}))
-
-    def drink(self, potion: str) -> Result:
-        """Drink the first held potion of that id (BODY_ACTION_OPS ``drink``)."""
-        return self.op("drink", potion=potion)
-
-    def throw_potion(
-        self, potion: str, at, *, item: str = "minecraft:splash_potion"
-    ) -> Result:
-        """Throw a splash (or lingering) potion of that id (BODY_ACTION_OPS
-        ``throw_potion``); ``at``: "self" (at its feet), ``{"entity": uuid}`` or
-        ``{"position": [x, y, z]}``. The body aims the arc."""
-        return self.op("throw_potion", potion=potion, item=item, at=at)
-
-    def consume(self, use) -> Result:
-        """Carry out a ``companion_consumables.Use``."""
-        fields = use.fields()
-        if use.op == "eat":
-            return self.eat(fields["item"])
-        if use.op == "drink":
-            return self.drink(fields["potion"])
-        return self.throw_potion(fields["potion"], fields["at"], item=fields["item"])
 
     def container(self, pos: Pos, action: str, items: list[dict] | None = None):
         extra = {"items": items} if items is not None else {}

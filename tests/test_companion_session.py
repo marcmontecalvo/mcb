@@ -55,9 +55,6 @@ class FakeBridge:
             "policy": {"floor_health": 6, "threat_radius": 12},
             "enabled": True,
         }
-        # the body's /crews: what each crew's bodies have seen; or an error
-        self.crews = None
-        self.crew_reads = 0
         # the world's place book, as the body's place ops serve it
         self.book = FakePlaces()
 
@@ -105,11 +102,6 @@ class FakeBridge:
             if len(self.players) > 1:
                 return self.players.pop(0)
             return self.players[0] if self.players else {"players": []}
-        if path == "/crews" and self.crews is not None:
-            self.crew_reads += 1
-            if isinstance(self.crews, Exception):
-                raise self.crews
-            return self.crews
         if isinstance(self.http_state, Exception):
             raise self.http_state
         return self.http_state

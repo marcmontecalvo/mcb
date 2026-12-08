@@ -9,7 +9,6 @@ import re
 import pytest
 
 from mclab import arena_hunt as ah
-from mclab import companion_attack as attack
 from mclab.arena import client as arena
 from mclab.paths import ROOT
 
@@ -223,74 +222,6 @@ def test_parse_team_mobs_cli_helper():
     for bad in ("red", "red=", "=zombie", "Red!=zombie", "red=zombie*0", "red=sheep*2"):
         with pytest.raises(arena.ArenaError):
             arena.parse_team_mobs([bad])
-
-
-def test_foes_includes_enemy_allied_mobs_and_excludes_friendly_allied_mobs():
-    match = {
-        "mode": "teams",
-        "state": "running",
-        "wave_mobs": [
-            {
-                "uuid": "w-1",
-                "type": "minecraft:pillager",
-                "position": [20.5, 64.0, 0.5],
-                "health": 24.0,
-            }
-        ],
-        "participants": [
-            {
-                "uuid": "u-bot",
-                "name": "MCBot",
-                "team": "red",
-                "alive": True,
-                "position": [0.5, 64.0, 0.5],
-            },
-            {
-                "uuid": "u-enemy",
-                "name": "Bob",
-                "team": "blue",
-                "alive": True,
-                "position": [15.5, 64.0, 0.5],
-            },
-        ],
-        "team_mobs": [
-            {
-                "uuid": "m-ally",
-                "team": "red",
-                "type": "minecraft:skeleton",
-                "name": "Red Archer",
-                "position": [1.5, 64.0, 0.5],
-                "health": 20.0,
-            },
-            {
-                "uuid": "m-enemy-z",
-                "team": "blue",
-                "type": "minecraft:zombie",
-                "position": [8.5, 64.0, 0.5],
-                "health": 20.0,
-            },
-            {
-                "uuid": "m-enemy-w",
-                "team": "blue",
-                "type": "minecraft:witch",
-                "name": "Blue Hex",
-                "position": [12.5, 64.0, 0.5],
-                "health": 26.0,
-            },
-        ],
-    }
-    rows = attack.foes(match, "MCBot")
-    uuids = [r["uuid"] for r in rows]
-    assert "m-ally" not in uuids
-    assert uuids == ["w-1", "u-enemy", "m-enemy-z", "m-enemy-w"]
-    # Witch threat weighting applies to enemy allied witches too (12 / 2.5 = 4.8 < 8)
-    found = attack.hunt(
-        {"name": "crossroads", "match": match},
-        {"body": {"position": [0.5, 64.0, 0.5]}, "visible_entities": []},
-        None,
-        "MCBot",
-    )
-    assert found.uuid == "m-enemy-w" and found.name == "Blue Hex"
 
 
 class _MobOnlyArena:
@@ -586,35 +517,6 @@ def test_check_team_mobs_rejects_nested_kit_and_override_errors(team_mobs, team_
     with pytest.raises(arena.ArenaError) as err:
         arena.check_team_mobs(team_mobs, team_mob_kits)
     assert err.value.reason == "bad_request"
-
-
-def test_foes_ignores_team_mobs_outside_teams_mode_or_without_position_or_dead():
-    match = {
-        "mode": "race",
-        "state": "running",
-        "participants": [
-            {"uuid": "u-1", "name": "MCBot", "team": "red", "alive": True, "position": [0, 64, 0]},
-        ],
-        "wave_mobs": [
-            {"uuid": "w-1", "type": "minecraft:zombie", "position": [5, 64, 0], "health": 20.0},
-        ],
-        "team_mobs": [
-            {"uuid": "m-1", "team": "blue", "type": "minecraft:skeleton", "position": [2, 64, 0]},
-        ],
-    }
-    assert [r["uuid"] for r in attack.foes(match, "MCBot")] == ["w-1"]
-    teams_match = {
-        **match,
-        "mode": "teams",
-        "team_mobs": [
-            "not-a-dict",
-            {"uuid": "m-no-team", "type": "minecraft:zombie", "position": [2, 64, 0]},
-            {"uuid": "m-dead", "team": "blue", "type": "minecraft:zombie", "alive": False, "position": [2, 64, 0]},
-            {"uuid": "m-no-pos", "team": "blue", "type": "minecraft:zombie"},
-            {"uuid": "m-ok", "team": "blue", "type": "minecraft:skeleton", "position": [3, 64, 0]},
-        ],
-    }
-    assert [r["uuid"] for r in attack.foes(teams_match, "MCBot")] == ["w-1", "m-ok"]
 
 
 def test_hunt_and_run_series_reject_team_mobs_outside_teams_mode(tmp_path):
