@@ -372,7 +372,7 @@ Each Java fix since Nov 28 was compared with the Python it replaced
 - **Tests.** `DirectiveTest`, `TeamBookTest` (20 JUnit), `TeamOpsTest` (mod verification), `test_team_view`,
   `test_jobs_client` (team ops), and the fleet, host, coordinator and attack tests on a fake team book.
 
-## Combat, the attack job and the guard live in the mod (December 7, #75 slice 3; Java side)
+## Combat, the attack job and the guard live in the mod (December 8, #75 slice 3; merged to main)
 
 - **Combat core** (`mcb-core/combat`): `Weapons`, `Profiles`, `Tactics` (the weapon and per-mob tactic tables),
   `UsePicker` and `Marks` (food and potions in a fight), `Pursuit` (a player foe that runs), `TargetPicker` (with the
@@ -384,16 +384,26 @@ Each Java fix since Nov 28 was compared with the Python it replaced
 - **Guard** (`Guard`, `DefensePolicy`, `Burrow`, `Defender`, `GuardLayer`): each tick, before the jobs, the mod
   decides for every ready body (fight, arm from a base chest, regroup, shelter, burrow, walk away, escape) and carries
   it out; a running job lends its body and takes it back (`Job.suspend`), an arena attack stands the guard down.
-  Events `defense`, `defense_step`, `defense_end` keep the Python host's shapes. Ops `defense_set` and `defense_stop`;
-  `/state` carries `defense`. A `directive` naming a weapon nothing can wield answers `weapon_dropped`.
+  Events `defense`, `defense_step`, `defense_end` keep the Python host's shapes with full fight/escape telemetry
+  (`FightReport.Details`, `EscapeReport`, `OpOutcome`, death-step flush in `BodyRuntime`/`GuardLayer` before
+  `bodyGone`, `#101`). Ops `defense_set` and `defense_stop`; `/state` carries `defense`. A `directive` naming a
+  weapon nothing can wield strips `"weapon"` before `Directive.parse` and answers `weapon_dropped: true`.
 - **Tests.** `WeaponsTest`, `TacticsTest`, `ProfilesTest`, `UsePickerTest`, `MarksTest`, `PursuitTest`,
   `TargetPickerTest`, `TallyTest`, `AttackJobTest`, `AttackSimTest` (sim zombies that strike back), `GuardTest`,
-  `DefensePolicyTest`, `BurrowTest`, `DefenderTest`, `MedicTest`, `GuardLayerTest`, `TeamOpsTest`.
+  `DefensePolicyTest`, `BurrowTest`, `DefenderTest`, `MedicTest`, `GuardLayerTest`, `TeamOpsTest` (93 checks),
+  `BodySurfaceTest`, `OpOutcomeTest` (45 checks), and full `pytest` (2875 passed at `#101`).
 - **Known gap.** A Loyalty trident is never treated as loyal (`Inventory.Stack` carries no enchantments), so it is not
-  thrown and recalled as Python did (`docs/migration/FIX_PARITY_MATRIX_2026-12-07.md`).
-- **The companion on the Java side (3.5b):** the session sends the guard's settings (`defense_set`) at every spawn
-  and saves a `defense` change only once the mod accepts it; `attack` runs as the mod's job; the host relays the
-  mod's `defense*` events tagged with the running job, and a stop during a defence sends `defense_stop`. The Python
-  guard and attack loop in the session and host are deleted.
-- **Not done yet (3.5c):** the Python combat modules are still on disk (unused by the session and host) and go
-  next, then a live `qual --fast`.
+  thrown and recalled as Python did (`docs/migration/FIX_PARITY_MATRIX_2026-12-07.md`, `#100` — open outside merge
+  bar). `#101` (trial `defense_step` and `job_step` fields) is closed (`a28a74db`).
+- **The companion cut-over and Python deletion (3.5b + 3.5c, `6cb1ae1e`, `958c3f2c`, `a28a74db`):** the session sends
+  `defense_set` at every spawn and drives the mod's `attack` job and guard; `Host.status().defense` carries
+  `{"active": ..., "resting": ...}` and `_stop_guard` relays pending guard events immediately after `defense_stop`.
+  The Python guard/attack loops, Python combat modules (`companion_{combat,defense,attack,pursuit,consumables,burrow}.py`
+  and tests), `CompanionBody` combat wrappers and `eat_when_needed`, `jobs_client.team_claim`, `/teams?bot=` `claims`,
+  and `FakeBridge.crews` are deleted (`Directive` and `AUTO` moved to `companion_session.py`).
+- **Live verification (Dec 8, `mcb-body-0.1.0.jar` sha256 `29c0d1c685fdfe4210c5edf4f214cbe3368ea46898e2dadb83f59f13bf45aca7`):**
+  `mclab qual --fast` **16/16 PASS** (0 FAIL, 0 UNSURE, no standstills/search caps; `results/battery/20261208T145406Z`);
+  `scripts/check-companion-jobs.py` **22/22** (`results/companion/20261208T150902073619Z`);
+  `scripts/combat-trial.py --weapons sword+shield,spear,bow --mobs zombie,skeleton,creeper,evoker --repeat 1` on `play`
+  **12/12 killed** (100%, `results/companion/trials/20261208T151047Z.json`) with populated `kill_types`
+  (`evoker: 1, vex: 2`), `hurt_by`, `raises`/`block_ticks`, `flees`, `lance`, `charge_log`, `health`, and `picks`.

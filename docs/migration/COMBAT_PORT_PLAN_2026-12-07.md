@@ -5,16 +5,19 @@ the place book, landed as b34cb7be). Rules (DECISIONS Nov 29): Java does the wor
 its tests and deletes the Python copy in the same change, no fallbacks, no Python left calling a superseded path.
 Python first (DECISIONS Dec 7, #71): port what the Python did, from the code cited here.
 
-**Progress (Dec 7).** Slice 2 is on main. Slice 3 is on branch `port/combat-core` and not merged yet:
-- Done: body ops d53f667a; 3.2 e7e659ce, c5d27c8f; 3.3 8ab424d3, 44309b18, d225585e, b1be447f (sim zombies that
-  strike back); 3.4a e239bbe3 (guard decisions, burrow); 3.4b 297d47ea (a job lends its body to the guard);
-  3.4c 467bd17f (GuardLayer, Defender); 3.5a e1c8b6a0 (BodyHub ticks the guard before jobs, `attack` kind
-  registered, `defense_set`/`defense_stop` ops, `/state` carries `defense`, `team_claim` removed).
-- 3.5b 6cb1ae1e: the companion drives the Java attack job and guard; the Session and host guard and attack code
-  is deleted.
-- Left: 3.5c, delete the Python combat modules, `jobs_client.team_claim`, the CompanionBody fight wrappers and
-  `claims` on `/teams?bot=`; the trial fields Java's `defense_step` lacks (#101; HANDOFF_2026-12-07 section 3); a live
-  `qual --fast`; merge. Final state and lessons: [HANDOFF_2026-12-08.md](HANDOFF_2026-12-08.md).
+**Progress (Dec 8).** Slices 1–3 are completed and merged to `main` (`origin/port/combat-core` deleted):
+- Done: body ops `d53f667a`; 3.2 `e7e659ce`, `c5d27c8f`; 3.3 `8ab424d3`, `44309b18`, `d225585e`, `b1be447f` (sim
+  zombies that strike back); 3.4a `e239bbe3` (guard decisions, burrow); 3.4b `297d47ea` (a job lends its body to
+  the guard); 3.4c `467bd17f` (`GuardLayer`, `Defender`); 3.5a `e1c8b6a0` (`BodyHub` ticks the guard before jobs,
+  `attack` kind registered, `defense_set`/`defense_stop` ops, `/state` carries `defense`); 3.5b `6cb1ae1e` (the
+  companion drives the Java attack job and guard; Session and host guard and attack loops deleted); 3.5c
+  `958c3f2c` (deleted `companion_{combat,defense,attack,pursuit,consumables,burrow}.py` and tests,
+  `CompanionBody` fight wrappers and `eat_when_needed`, `jobs_client.team_claim`, `/teams?bot=` `claims`, stripped
+  unwieldable `weapon` before `Directive.parse` in `TeamOps`); `#101` `a28a74db` (full fight/escape telemetry on
+  `defense_step`/`job_step`, death flush in `BodyRuntime`/`GuardLayer`, `Host.status().defense.resting`, immediate
+  `_stop_guard` relay); live verified (`mclab qual --fast` 16/16 PASS, `check-companion-jobs.py` 22/22,
+  `combat-trial.py` 12/12 killed); merged to `main`.
+- Next in `#75`: slice 4 (drop sqlite world memory).
 - Known gap: a loyal trident is not thrown and recalled in Java yet (#100; FIX_PARITY_MATRIX).
 
 ## 1. Slices (dependency order)
