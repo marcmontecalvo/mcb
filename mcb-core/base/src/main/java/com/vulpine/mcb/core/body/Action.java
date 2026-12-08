@@ -107,6 +107,11 @@ public interface Action {
         return Optional.empty();
     }
 
+    /** For an escape that settled, how it ended; empty otherwise. */
+    default Optional<EscapeReport> escape() {
+        return Optional.empty();
+    }
+
     /**
      * For a break that FAILED {@code no_line_of_sight}: the block the eye's ray met before the target, when the
      * body named one; empty for every other action.

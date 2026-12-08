@@ -386,6 +386,7 @@ class Session:
             else self.state_file.with_name("companion-defense.json")
         )
         self.defense_policy = self._load_defense()
+        self.defense_resting: float = 0.0
         # the host sets the running job's id; a job's last sight of its player
         # (job, player, position) is only used by that job
         self.current_job: str | None = None
@@ -633,12 +634,18 @@ class Session:
         )
         self._saved, self._saved_at = tuple(cell), now
 
+    def _update_resting(self, defense: dict | None) -> float:
+        ticks = (defense or {}).get("resting_ticks") or 0
+        self.defense_resting = round(max(0.0, float(ticks)) / 20.0, 1)
+        return self.defense_resting
+
     def snapshot(self, state: dict | None = None) -> dict:
         """Plain data for ``status``: position, health, food, held items, players in
         sight. Without ``state``: the bridge's latest observation."""
         if state is None:
             samples = getattr(self.bridge, "samples", None) or ()
             state = samples[-1] if samples else {}
+        self._update_resting(state.get("defense"))
         body = state.get("body") or {}
         position = body.get("position")
         inventory = _counts(body.get("inventory"))
@@ -740,7 +747,9 @@ class Session:
 
     def stop_defense(self) -> dict:
         """End the guard's defence in progress; it decides again after."""
-        return jobs_client.defense_stop(self.bridge)
+        defense = jobs_client.defense_stop(self.bridge)
+        self._update_resting(defense)
+        return defense
 
     def _latest(self) -> dict:
         """The newest sample the bridge holds, without a poll."""

@@ -883,4 +883,71 @@ class AttackJobTest {
         rig.start(AttackJob.KIND, target("mob", ZOMBIE));
         assertTrue(rig.hub.guarded("bot"));
     }
+
+    @Test
+    void eachFightStepCarriesFullTelemetry() {
+        seeAlex(3.5);
+        Map<String, Object> chargeRow = new java.util.LinkedHashMap<>();
+        chargeRow.put("tick", 20);
+        chargeRow.put("eye", 3.2);
+        chargeRow.put("dealt", 8.0);
+        chargeRow.put("speed", 5.9);
+        chargeRow.put("after", null);
+        FightReport.Details details = new FightReport.Details(14.0, "clear", 2, 3, 45,
+                Map.of(PLAYER, 1),
+                Map.of(PLAYER, 6.0),
+                PLAYER,
+                Map.of("charge", 10, "melee", 8),
+                List.of(chargeRow));
+        fights.add(new Fight(true, "", new FightReport(1, true, null, 5, 2, 22.5, 1, 80, 1.4, "", details)));
+
+        run(target("player", "Alex"));
+        Map<String, Object> step = steps().getFirst();
+        assertEquals(Map.of(PLAYER, 6.0), step.get("hurt_by"));
+        assertEquals(PLAYER, step.get("killed_by"));
+        assertEquals(Map.of(PLAYER, 1), step.get("kill_types"));
+        assertEquals(14.0, step.get("health"));
+        assertEquals(2, step.get("crits"));
+        assertEquals(1, step.get("shots"));
+        assertEquals(22.5, step.get("damage"));
+        assertEquals(80, step.get("ticks"));
+        assertEquals(1.4, step.get("closest"));
+        assertEquals(2, step.get("flees"));
+        assertEquals(3, step.get("raises"));
+        assertEquals(45, step.get("block_ticks"));
+        assertEquals(Map.of("charge", 10, "melee", 8), step.get("lance"));
+        assertEquals(details.chargeLog(), step.get("charge_log"));
+        assertEquals("clear", step.get("end"));
+    }
+
+    @Test
+    void aBodyDyingWhileFightingEmitsTheFinalStepOnLeave() {
+        rig.seen.add(foe("z1", ZOMBIE, 3.5));
+        rig.start(AttackJob.KIND, target("mob", ZOMBIE));
+        rig.tick();
+        assertEquals(1, orders().size());
+        FightReport.Details diedDetails = new FightReport.Details(0.0, "", 1, 0, 0, Map.of(),
+                Map.of(M + "zombie", 20.0), M + "zombie", Map.of(), List.of());
+        bot.last().fail("died", "", new FightReport(0, false, null, 2, 1, 9.5, 0, 18, 1.2, "died", diedDetails));
+
+        assertTrue(rig.hub.leave(rig.job, "bot"));
+        assertEquals("FAILED", rig.status());
+        assertEquals("no_bodies", rig.state().get("reason"));
+        assertEquals(1, rig.state().get("fights"));
+        assertEquals(2, rig.state().get("hits"));
+        List<Map<String, Object>> emitted = steps();
+        assertEquals(1, emitted.size());
+        Map<String, Object> step = emitted.getFirst();
+        assertEquals("fight", step.get("action"));
+        assertEquals(false, step.get("ok"));
+        assertEquals("died", step.get("reason"));
+        assertEquals(M + "zombie", step.get("killed_by"));
+        assertEquals(Map.of(M + "zombie", 20.0), step.get("hurt_by"));
+        assertEquals(0.0, step.get("health"));
+        assertEquals(1, step.get("crits"));
+        assertEquals(9.5, step.get("damage"));
+        assertEquals(18, step.get("ticks"));
+        assertEquals(1.2, step.get("closest"));
+        assertEquals(1, step.get("flees"));
+    }
 }

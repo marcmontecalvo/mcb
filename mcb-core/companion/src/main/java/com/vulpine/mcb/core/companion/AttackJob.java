@@ -211,6 +211,14 @@ public final class AttackJob implements Job {
     @Override
     public void leave(String bodyId) {
         if (body == null || !body.id().equals(bodyId)) return;
+        if (pending != null && pending.status().terminal() && kind == Pending.FIGHT && fight != null) {
+            Action done = pending;
+            Plan was = fight;
+            pending = null;
+            kind = null;
+            fight = null;
+            recordFightStep(was, done);
+        }
         end(JobStatus.FAILED, "no_bodies", "the body left the attack on " + label, false);
         body = null;
     }
@@ -532,20 +540,9 @@ public final class AttackJob implements Job {
     private void fought(Action done) {
         Plan was = fight;
         fight = null;
-        FightReport report = done.fight().orElse(NOTHING);
+        FightReport report = recordFightStep(was, done);
         boolean ok = done.status() == Action.Status.DONE;
         String why = done.reason() == null ? "" : done.reason();
-        tally.add(report);
-        Map<String, Object> step = new LinkedHashMap<>();
-        step.put("action", "fight");
-        step.put("weapon", was.weapon());
-        step.put("target_type", was.found().type());
-        step.put("ok", ok);
-        step.put("reason", ok ? "" : why);
-        step.put("kills", report.kills());
-        step.put("hits", report.hits());
-        step.put("style", was.style());
-        step(step);
         int spent;
         boolean walk = false;
         if (ok) {
@@ -589,6 +586,23 @@ public final class AttackJob implements Job {
             waitUntil = tick + owed;
             owed = 0;
         }
+    }
+
+    private FightReport recordFightStep(Plan was, Action done) {
+        FightReport report = done.fight().orElse(NOTHING);
+        boolean ok = done.status() == Action.Status.DONE;
+        String why = done.reason() == null ? "" : done.reason();
+        tally.add(report);
+        Map<String, Object> step = new LinkedHashMap<>();
+        step.put("action", "fight");
+        step.put("weapon", was.weapon());
+        step.put("target_type", was.found().type());
+        step.put("ok", ok);
+        step.put("reason", ok ? "" : why);
+        step.put("style", was.style());
+        report.putStepFields(step);
+        step(step);
+        return report;
     }
 
     private static final FightReport NOTHING = new FightReport(0, false, null, 0, 0, 0, 0, 0, FightReport.NONE, "");

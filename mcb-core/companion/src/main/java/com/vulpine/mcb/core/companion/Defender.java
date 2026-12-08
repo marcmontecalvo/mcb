@@ -45,7 +45,7 @@ import java.util.Set;
  */
 public final class Defender {
     /** How a fight gives up on its own; the guard decides again after. */
-    public static final Set<String> FIGHT_ENDS = Set.of("low_health", "avoid", "timeout", "unreachable");
+    public static final Set<String> FIGHT_ENDS = Set.of("low_health", "avoid", "timeout", "unreachable", "died");
     public static final int FIGHT_TICKS = 200;
     /** A foe the body found no walk to is fought from range only for this long (30 s). */
     public static final long OUT_OF_REACH_TICKS = 600;
@@ -197,6 +197,36 @@ public final class Defender {
         return advance(now);
     }
 
+    /** Flushes a ready or newly settled step before death ends the defence, starting no follow-up work. */
+    Map<String, Object> flushSettled(long now) {
+        if (ready != null) {
+            Map<String, Object> out = ready;
+            ready = null;
+            return out;
+        }
+        if (pending == null || !pending.status().terminal()) return null;
+        return switch (stage) {
+            case FIGHT -> {
+                recordFight(pending);
+                yield finish();
+            }
+            case ESCAPE -> {
+                recordEscape(pending);
+                yield finish();
+            }
+            case USE -> {
+                if (pending.status() != Action.Status.DONE) yield null;
+                Map<String, Object> step = medic.settle(pending, now);
+                if (step == null) {
+                    step = outcome;
+                    step.put("ok", true);
+                }
+                yield finish(step);
+            }
+            default -> null;
+        };
+    }
+
     /** Stops whatever is pending: the body's action, the task, a use. The step has no outcome. */
     public void cancel() {
         if (pending != null && !pending.status().terminal()) body.cancel();
@@ -267,10 +297,8 @@ public final class Defender {
                 }
                 case ESCAPE -> {
                     if (!pending.status().terminal()) return null;
-                    boolean ok = pending.status() == Action.Status.DONE;
-                    String reason = ok ? "" : pending.reason();
-                    outcome.put("ok", ok);
-                    outcome.put("reason", reason);
+                    String reason = recordEscape(pending);
+                    boolean ok = Boolean.TRUE.equals(outcome.get("ok"));
                     pending = null;
                     if (ok || !"cornered".equals(reason)) return finish();
                     flee(now); // the route planner sees past what the escape scan could not
@@ -431,17 +459,7 @@ public final class Defender {
             pending = body.fight(order);
             return null;
         }
-        FightReport report = done.fight().orElse(NOTHING);
-        outcome.put("ok", ok);
-        outcome.put("reason", reason);
-        outcome.put("kills", report.kills());
-        outcome.put("hits", report.hits());
-        outcome.put("crits", report.crits());
-        outcome.put("shots", report.shots());
-        outcome.put("damage", report.damage());
-        outcome.put("style", order.tactic().style().name().toLowerCase());
-        outcome.put("ticks", report.ticks());
-        if (report.closest() != FightReport.NONE) outcome.put("closest", report.closest());
+        FightReport report = recordFight(done);
         pending = null;
         if (!ok && FIGHT_ENDS.contains(reason)) {
             // no walk to it (a ledge): from range only, for a while
@@ -454,6 +472,26 @@ public final class Defender {
             return null;
         }
         return finish();
+    }
+
+    private FightReport recordFight(Action done) {
+        boolean ok = done.status() == Action.Status.DONE;
+        String reason = ok || done.reason() == null ? "" : done.reason();
+        FightReport report = done.fight().orElse(NOTHING);
+        outcome.put("ok", ok);
+        outcome.put("reason", reason);
+        outcome.put("style", order.tactic().style().name().toLowerCase());
+        report.putStepFields(outcome);
+        return report;
+    }
+
+    private String recordEscape(Action done) {
+        boolean ok = done.status() == Action.Status.DONE;
+        String reason = ok || done.reason() == null ? "" : done.reason();
+        outcome.put("ok", ok);
+        outcome.put("reason", reason);
+        done.escape().ifPresent(e -> e.putStepFields(outcome));
+        return reason;
     }
 
     /** Walks FLEE_DISTANCE straight away from the threats' centre, else off to a side. */

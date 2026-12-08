@@ -1,5 +1,11 @@
 package com.vulpine.mcb.core.body;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
 /**
  * How a fight ended; a failed fight carries what it counted up to the failure and why it ended.
  *
@@ -13,21 +19,80 @@ package com.vulpine.mcb.core.body;
  * @param ticks how long the fight ran
  * @param closest the nearest a target came, in blocks; {@link #NONE} when none was seen
  * @param reason why a failed fight ended (a short code such as {@code low_health}); empty for one that finished
+ * @param details extra fight telemetry (health, end, flees, shield raises, typed kills, damage taken, lance log)
  */
 public record FightReport(int kills, boolean killed, At where, int hits, int crits, double damage, int shots, int ticks,
-        double closest, String reason) {
+        double closest, String reason, Details details) {
     /** {@code closest} of a fight that never saw a target. */
     public static final double NONE = -1;
 
     /** A point in the world. */
     public record At(double x, double y, double z) {}
 
+    /** Extended fight telemetry carried into defense and job steps. */
+    public record Details(Double health, String end, int flees, int raises, int blockTicks,
+            Map<String, Integer> killTypes, Map<String, Double> hurtBy, String killedBy,
+            Map<String, Integer> lance, List<Map<String, Object>> chargeLog) {
+        public static final Details NONE = new Details(null, "", 0, 0, 0, Map.of(), Map.of(), null, Map.of(), List.of());
+
+        public Details {
+            end = end == null ? "" : end;
+            killTypes = copyMap(killTypes);
+            hurtBy = copyMap(hurtBy);
+            lance = copyMap(lance);
+            if (chargeLog == null || chargeLog.isEmpty()) {
+                chargeLog = List.of();
+            } else {
+                List<Map<String, Object>> rows = new ArrayList<>(chargeLog.size());
+                for (Map<String, Object> entry : chargeLog) {
+                    rows.add(copyMap(entry));
+                }
+                chargeLog = Collections.unmodifiableList(rows);
+            }
+        }
+
+        private static <V> Map<String, V> copyMap(Map<String, V> in) {
+            if (in == null || in.isEmpty()) return Map.of();
+            return Collections.unmodifiableMap(new LinkedHashMap<>(in));
+        }
+    }
+
     public FightReport {
         reason = reason == null ? "" : reason;
+        details = details == null ? Details.NONE : details;
     }
 
     /** A report that counts only the kills. */
     public FightReport(int kills, boolean killed, At where) {
-        this(kills, killed, where, 0, 0, 0, 0, 0, NONE, "");
+        this(kills, killed, where, 0, 0, 0, 0, 0, NONE, "", Details.NONE);
+    }
+
+    /** A report with counters and failure reason, without extended details. */
+    public FightReport(int kills, boolean killed, At where, int hits, int crits, double damage, int shots, int ticks,
+            double closest, String reason) {
+        this(kills, killed, where, hits, crits, damage, shots, ticks, closest, reason, Details.NONE);
+    }
+
+    /** Writes this fight's step telemetry fields into {@code out}. */
+    public void putStepFields(Map<String, Object> out) {
+        out.put("kills", kills);
+        out.put("hits", hits);
+        out.put("crits", crits);
+        out.put("shots", shots);
+        out.put("damage", damage);
+        out.put("ticks", ticks);
+        out.put("flees", details.flees());
+        if (closest != NONE) out.put("closest", closest);
+        if (details.health() != null && Double.isFinite(details.health())) out.put("health", details.health());
+        if (!details.end().isEmpty()) out.put("end", details.end());
+        if (details.raises() > 0) {
+            out.put("raises", details.raises());
+            out.put("block_ticks", details.blockTicks());
+        }
+        if (!details.killTypes().isEmpty()) out.put("kill_types", details.killTypes());
+        if (!details.hurtBy().isEmpty()) out.put("hurt_by", details.hurtBy());
+        if (details.killedBy() != null && !details.killedBy().isEmpty()) out.put("killed_by", details.killedBy());
+        if (!details.lance().isEmpty()) out.put("lance", details.lance());
+        if (!details.chargeLog().isEmpty()) out.put("charge_log", details.chargeLog());
     }
 }

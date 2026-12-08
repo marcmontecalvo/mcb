@@ -151,4 +151,10 @@ final class EscapeTask implements BodyEntity.Task {
         out.put("health", player.getHealth());
         return out;
     }
+
+    @Override public Map<String, Object> failure(ServerPlayer player) {
+        var out = result(player);
+        out.remove("end");
+        return out;
+    }
 }

@@ -20,6 +20,7 @@ public final class ActionHandle implements Action {
     private Map<String, Integer> moved = Map.of();
     private Optional<FurnaceState> furnace = Optional.empty();
     private Optional<FightReport> fight = Optional.empty();
+    private Optional<EscapeReport> escape = Optional.empty();
     private Optional<Cell> blocker = Optional.empty();
     private final Map<Cell, String> broken = new TreeMap<>();
     private final Set<Cell> placed = new LinkedHashSet<>();
@@ -56,6 +57,11 @@ public final class ActionHandle implements Action {
         this.fight = Optional.of(fight);
     }
 
+    public void done(String detail, EscapeReport escape) {
+        settle(Status.DONE, "", detail);
+        this.escape = Optional.of(escape);
+    }
+
     public void fail(String reason, String detail) {
         if (reason.isEmpty()) throw new IllegalArgumentException("a failure needs a reason");
         settle(Status.FAILED, reason, detail);
@@ -65,6 +71,12 @@ public final class ActionHandle implements Action {
     public void fail(String reason, String detail, FightReport fight) {
         fail(reason, detail);
         this.fight = Optional.of(fight);
+    }
+
+    /** An escape that ended early; what it counted up to then is still the action's escape(). */
+    public void fail(String reason, String detail, EscapeReport escape) {
+        fail(reason, detail);
+        this.escape = Optional.of(escape);
     }
 
     /** A walk's failure from a body with nowhere to go ({@link Action#boxedIn()}). */
@@ -111,6 +123,7 @@ public final class ActionHandle implements Action {
     @Override public Map<String, Integer> moved() { return moved; }
     @Override public Optional<FurnaceState> furnace() { return furnace; }
     @Override public Optional<FightReport> fight() { return fight; }
+    @Override public Optional<EscapeReport> escape() { return escape; }
     @Override public Optional<Cell> blocker() { return blocker; }
     @Override public Map<Cell, String> broken() { return Collections.unmodifiableMap(broken); }
     @Override public List<Cell> placed() { return List.copyOf(placed); }

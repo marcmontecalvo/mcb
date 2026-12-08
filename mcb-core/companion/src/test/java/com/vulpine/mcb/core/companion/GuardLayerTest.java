@@ -345,4 +345,45 @@ class GuardLayerTest {
         assertTrue(weaponReads > 0);
         assertFalse("arm".equals(last("defense").data().get("action")));
     }
+
+    @Test
+    void aBodyDyingMidFightFlushesItsDeathStepWhenHealthReachesZero() {
+        zombie(5.5);
+        bot.onCall(call -> { });
+        tick(1);
+        FightReport.Details diedDetails = new FightReport.Details(0.0, "", 0, 0, 0, Map.of(),
+                Map.of(M + "zombie", 20.0), M + "zombie", Map.of(), List.of());
+        bot.last().fail("died", "", new FightReport(0, false, null, 2, 0, 9.0, 0, 14, 1.8, "died", diedDetails));
+        bot.vitals(new Vitals(0, 20, 20, 0));
+        tick(1);
+        assertEquals(List.of("defense", "defense_step", "defense_end"), types());
+        Map<String, Object> step = last("defense_step").data();
+        assertEquals(false, step.get("ok"));
+        assertEquals("died", step.get("reason"));
+        assertEquals(M + "zombie", step.get("killed_by"));
+        assertEquals(Map.of(M + "zombie", 20.0), step.get("hurt_by"));
+        assertEquals(0.0, step.get("health"));
+        assertEquals("died", last("defense_end").data().get("end"));
+        assertEquals(1, last("defense_end").data().get("steps"));
+    }
+
+    @Test
+    void aBodyDyingMidFightAndVanishingFlushesItsDeathStepBeforeEnding() {
+        zombie(5.5);
+        bot.onCall(call -> { });
+        tick(1);
+        FightReport.Details diedDetails = new FightReport.Details(0.0, "", 0, 0, 0, Map.of(),
+                Map.of(M + "creeper", 20.0), M + "creeper", Map.of(), List.of());
+        bot.last().fail("died", "", new FightReport(0, false, null, 1, 0, 4.5, 0, 7, 2.0, "died", diedDetails));
+        layer.tick(rig.now + 1, List.of());
+        assertEquals(List.of("defense", "defense_step", "defense_end"), types());
+        Map<String, Object> step = last("defense_step").data();
+        assertEquals(false, step.get("ok"));
+        assertEquals("died", step.get("reason"));
+        assertEquals(M + "creeper", step.get("killed_by"));
+        assertEquals(Map.of(M + "creeper", 20.0), step.get("hurt_by"));
+        assertEquals(0.0, step.get("health"));
+        assertEquals("died", last("defense_end").data().get("end"));
+        assertEquals(1, last("defense_end").data().get("steps"));
+    }
 }

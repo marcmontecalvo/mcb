@@ -1,10 +1,13 @@
 package com.vulpine.mcb.body;
 
 import com.vulpine.mcb.core.body.ActionHandle;
+import com.vulpine.mcb.core.body.EscapeReport;
 import com.vulpine.mcb.core.body.FightReport;
 import com.vulpine.mcb.core.body.FurnaceState;
 import com.vulpine.mcb.core.world.Cell;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -32,8 +35,10 @@ final class OpOutcome {
             if (data.containsKey("placed")) detail = (detail.isEmpty() ? "" : detail + " ") + "placed=" + data.get("placed");
             code = code.isEmpty() ? "failed" : code;
             var blocker = cell(data.get("blocker"));
-            if (type.equals("fight_failed") && (data.containsKey("hits") || data.containsKey("kills") || data.containsKey("ticks"))) {
+            if (type.equals("fight_failed") && hasFightTelemetry(data)) {
                 handle.fail(code, detail, fight(data, code));
+            } else if (type.equals("escape_failed") && (data.containsKey("ticks") || data.containsKey("jumps"))) {
+                handle.fail(code, detail, escape(data));
             }
             else if (blocker != null) handle.failBlocked(code, detail, blocker);
             else handle.fail(code, detail);
@@ -41,6 +46,7 @@ final class OpOutcome {
         }
         if (data.get("furnace") instanceof Map<?, ?> furnace) handle.done(detail(data), furnace(furnace));
         else if (type.equals("fight_done")) handle.done(detail(data), fight(data));
+        else if (type.equals("escape_done")) handle.done(detail(data), escape(data));
         else handle.done(detail(data), contents(data.get("contents")));
     }
 
@@ -50,22 +56,85 @@ final class OpOutcome {
         return new Cell(((Number) xyz.get(0)).intValue(), ((Number) xyz.get(1)).intValue(), ((Number) xyz.get(2)).intValue());
     }
 
+    private static boolean hasFightTelemetry(Map<String, Object> data) {
+        return data.containsKey("hits") || data.containsKey("kills") || data.containsKey("ticks")
+                || data.get("killed_by") != null || data.get("hurt_by") != null;
+    }
+
     /** The {@code fight} op's counters: {@code kills}, and for a fight with one target {@code killed} and {@code at}. */
     private static FightReport fight(Map<String, Object> data) {
         return fight(data, "");
     }
 
-    /** As above, with the {@code hits}, {@code crits}, {@code damage}, {@code shots}, {@code ticks} and {@code closest} it counted. */
+    /** As above, with the {@code hits}, {@code crits}, {@code damage}, {@code shots}, {@code ticks}, {@code closest} and {@link FightReport.Details} it counted. */
     private static FightReport fight(Map<String, Object> data, String reason) {
         FightReport.At where = null;
-        if (data.get("at") instanceof List<?> at) {
-            where = new FightReport.At(((Number) at.get(0)).doubleValue(), ((Number) at.get(1)).doubleValue(), ((Number) at.get(2)).doubleValue());
+        if (data.get("at") instanceof List<?> at && at.size() >= 3
+                && at.get(0) instanceof Number x && at.get(1) instanceof Number y && at.get(2) instanceof Number z) {
+            where = new FightReport.At(x.doubleValue(), y.doubleValue(), z.doubleValue());
         }
-        return new FightReport(((Number) data.getOrDefault("kills", 0)).intValue(), Boolean.TRUE.equals(data.get("killed")), where,
-                ((Number) data.getOrDefault("hits", 0)).intValue(), ((Number) data.getOrDefault("crits", 0)).intValue(),
-                ((Number) data.getOrDefault("damage", 0)).doubleValue(), ((Number) data.getOrDefault("shots", 0)).intValue(),
-                ((Number) data.getOrDefault("ticks", 0)).intValue(), ((Number) data.getOrDefault("closest", FightReport.NONE)).doubleValue(),
-                reason);
+        Double health = data.get("health") instanceof Number n && Double.isFinite(n.doubleValue()) ? n.doubleValue() : null;
+        String end = data.get("end") instanceof String s ? s : "";
+        int flees = num(data.get("flees"), 0).intValue();
+        int raises = num(data.get("raises"), 0).intValue();
+        int blockTicks = num(data.get("block_ticks"), 0).intValue();
+        Map<String, Integer> killTypes = intMap(data.get("kill_types"));
+        Map<String, Double> hurtBy = doubleMap(data.get("hurt_by"));
+        String killedBy = data.get("killed_by") instanceof String s ? s : null;
+        Map<String, Integer> lance = intMap(data.get("lance"));
+        List<Map<String, Object>> chargeLog = chargeLog(data.get("charge_log"));
+        var details = new FightReport.Details(health, end, flees, raises, blockTicks, killTypes, hurtBy, killedBy, lance, chargeLog);
+        return new FightReport(num(data.get("kills"), 0).intValue(), Boolean.TRUE.equals(data.get("killed")), where,
+                num(data.get("hits"), 0).intValue(), num(data.get("crits"), 0).intValue(),
+                num(data.get("damage"), 0).doubleValue(), num(data.get("shots"), 0).intValue(),
+                num(data.get("ticks"), 0).intValue(), num(data.get("closest"), FightReport.NONE).doubleValue(),
+                reason, details);
+    }
+
+    private static EscapeReport escape(Map<String, Object> data) {
+        String end = data.get("end") instanceof String s ? s : "";
+        int ticks = num(data.get("ticks"), 0).intValue();
+        int jumps = num(data.get("jumps"), 0).intValue();
+        double distance = num(data.get("distance"), 0.0).doubleValue();
+        Double nearest = data.get("nearest") instanceof Number n && Double.isFinite(n.doubleValue()) ? n.doubleValue() : null;
+        double health = data.get("health") instanceof Number n ? n.doubleValue() : Double.NaN;
+        return new EscapeReport(end, ticks, jumps, distance, nearest, health);
+    }
+
+    private static Number num(Object raw, Number fallback) {
+        return raw instanceof Number n ? n : fallback;
+    }
+
+    private static Map<String, Integer> intMap(Object raw) {
+        if (!(raw instanceof Map<?, ?> entries) || entries.isEmpty()) return Map.of();
+        var out = new LinkedHashMap<String, Integer>();
+        for (var e : entries.entrySet()) {
+            if (e.getKey() instanceof String k && e.getValue() instanceof Number v) out.put(k, v.intValue());
+        }
+        return out;
+    }
+
+    private static Map<String, Double> doubleMap(Object raw) {
+        if (!(raw instanceof Map<?, ?> entries) || entries.isEmpty()) return Map.of();
+        var out = new LinkedHashMap<String, Double>();
+        for (var e : entries.entrySet()) {
+            if (e.getKey() instanceof String k && e.getValue() instanceof Number v) out.put(k, v.doubleValue());
+        }
+        return out;
+    }
+
+    private static List<Map<String, Object>> chargeLog(Object raw) {
+        if (!(raw instanceof List<?> rows) || rows.isEmpty()) return List.of();
+        var out = new ArrayList<Map<String, Object>>(rows.size());
+        for (var row : rows) {
+            if (!(row instanceof Map<?, ?> entry)) continue;
+            var map = new LinkedHashMap<String, Object>();
+            for (var e : entry.entrySet()) {
+                if (e.getKey() instanceof String k) map.put(k, e.getValue());
+            }
+            out.add(map);
+        }
+        return out;
     }
 
     /** The {@code furnace} op's state: {@code {input, fuel, output: {item, count}, lit, cook_progress}}. */

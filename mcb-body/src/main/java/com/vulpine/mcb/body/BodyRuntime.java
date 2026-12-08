@@ -242,10 +242,10 @@ public final class BodyRuntime implements AutoCloseable {
         data.put("cause", player.getCombatTracker().getDeathMessage().getString());
         BodyHub.addSender(data, player);
         emit("body_died", "fabric_start", data);
-        hub.jobs().bodyGone(bodyId);
-        hub.died(this, LiveWorlds.name(player.level()), feet(player));
         if (actionTask != null) actionTask.died(player, BodyEntity.hurtSource(player, source));
         actionDied(player);
+        hub.jobs().bodyGone(bodyId);
+        hub.died(this, LiveWorlds.name(player.level()), feet(player));
     }
 
     static String text(JsonObject request, String key) {

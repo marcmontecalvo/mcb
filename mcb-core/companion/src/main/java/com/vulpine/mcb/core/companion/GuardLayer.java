@@ -163,6 +163,7 @@ public final class GuardLayer {
     /** A body that is no longer here (died, retired): its defence ends as a death and its job is not given back. */
     private void gone(String id, State s) {
         if (s.defending) {
+            flushBeforeDeath(id, s, now);
             s.defender.cancel();
             end(id, s, "died");
         }
@@ -173,16 +174,14 @@ public final class GuardLayer {
     private void defend(Body body, State s, long tick) {
         String id = body.id();
         if (body.vitals().health() <= 0) {
+            flushBeforeDeath(id, s, tick);
             s.defender.cancel();
             end(id, s, "died");
             return;
         }
         Map<String, Object> outcome = s.defender.tick(tick);
         if (outcome == null) return;
-        s.steps++;
-        Map<String, Object> step = new LinkedHashMap<>(outcome);
-        step.put("job", s.job);
-        events.emit(id, "defense_step", step);
+        emitStep(id, s, outcome);
         GuardAction next = decide(body, s, tick);
         if (next.kind() == Kind.NONE) {
             s.defender.forgetDefence();
@@ -227,6 +226,18 @@ public final class GuardLayer {
         data.put("reason", next.reason());
         data.put("job", s.job);
         events.emit(id, "defense", data);
+    }
+
+    private void flushBeforeDeath(String id, State s, long tick) {
+        Map<String, Object> outcome = s.defender.flushSettled(tick);
+        if (outcome != null) emitStep(id, s, outcome);
+    }
+
+    private void emitStep(String id, State s, Map<String, Object> outcome) {
+        s.steps++;
+        Map<String, Object> step = new LinkedHashMap<>(outcome);
+        step.put("job", s.job);
+        events.emit(id, "defense_step", step);
     }
 
     private void end(String id, State s, String how) {
@@ -324,6 +335,7 @@ public final class GuardLayer {
         State s = stateOf(body.id());
         if (s.body != body) { // first seen, or respawned as a new body: the old one's defence died with it
             if (s.defending) {
+                flushBeforeDeath(body.id(), s, now);
                 s.defender.cancel();
                 end(body.id(), s, "died");
             }

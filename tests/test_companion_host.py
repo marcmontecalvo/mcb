@@ -495,7 +495,7 @@ def test_a_stop_with_no_defence_under_way_sends_nothing(host, made):
     host.call("stop", {}, OPERATOR)  # stops the job, not a fight
     assert host.wait_job(job["id"], 5)["state"] == "cancelled"
     assert session.defense_stops == []
-    assert host.status()["defense"] == {"active": None}
+    assert host.status()["defense"] == {"active": None, "resting": 0.0}
 
 
 def test_a_stop_of_a_job_during_a_defence_stops_both(host, made):
@@ -507,6 +507,64 @@ def test_a_stop_of_a_job_during_a_defence_stops_both(host, made):
     host.call("stop", {}, OPERATOR)
     assert host.wait_job(job["id"], 5)["state"] == "cancelled"
     assert session.defense_stops == ["companion-worker"]
+
+
+def test_stop_during_a_defence_updates_resting_and_resets_on_new_session(host, made):
+    session = made[0]
+    session.stop_defense = lambda: {"defending": False, "resting_ticks": 100}
+    session.guard_event("defense", action="fight", reason="fighting the zombie")
+    assert _until(lambda: host.status()["defense"]["active"] is not None)
+    host.call("stop", {}, OPERATOR)
+    assert host.status()["defense"]["resting"] == 5.0
+
+
+def test_guard_events_drained_on_death_in_idle_and_job_are_relayed(host, made):
+    session = made[0]
+    orig_idle = session.idle
+
+    def die_idle():
+        session.idle = orig_idle
+        session.poll()
+        session.guard_event(
+            "defense_step",
+            action="fight",
+            ok=False,
+            reason="died",
+            killed_by="minecraft:zombie",
+            hurt_by={"minecraft:zombie": 20.0},
+            health=0.0,
+        )
+        session.guard_event("defense_end", end="died", steps=1)
+        raise BodyDied("body dead")
+
+    session.idle = die_idle
+    assert _until(lambda: session.respawns >= 1)
+    events = host.events()["events"]
+    kinds = [e["type"] for e in events]
+    assert "defense_step" in kinds and "defense_end" in kinds and "session" in kinds
+    step_idx = kinds.index("defense_step")
+    end_idx = kinds.index("defense_end")
+    died_idx = next(
+        i
+        for i, e in enumerate(events)
+        if e["type"] == "session" and e["data"].get("state") == "died"
+    )
+    assert step_idx < end_idx < died_idx
+    assert events[step_idx]["data"]["killed_by"] == "minecraft:zombie"
+
+    # Also verify events drained inside session.run before BodyDied keep the job tag
+    def die_in_job(sess, args, actor, progress):
+        sess.guard_event("defense_step", action="fight", ok=False, reason="died")
+        raise BodyDied("body dead in job")
+
+    session.behaviour["goto"] = die_in_job
+    before = host.events()["latest"]
+    job = submit(host)
+    done = host.wait_job(job["id"], 5)
+    assert done["state"] == "failed" and done["error"] == "died"
+    after = host.events(after=before)["events"]
+    relayed = [e for e in after if e["type"] == "defense_step"]
+    assert len(relayed) == 1 and relayed[0]["data"]["job"] == job["id"]
 
 
 def test_the_defense_intent_reads_and_changes_the_settings(host, made):

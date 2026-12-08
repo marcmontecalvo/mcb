@@ -1,11 +1,15 @@
 package com.vulpine.mcb.core.body;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.world.Cell;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -199,5 +203,103 @@ class BodySurfaceTest {
         assertThrows(IllegalArgumentException.class, () -> new ThrowAt(ThrowAt.Kind.POINT, "u", 0, 0, 0));
         assertThrows(IllegalArgumentException.class, () -> new EscapeOrder(0, 16, 200));
         assertThrows(IllegalArgumentException.class, () -> new EscapeOrder(24, 16, 0));
+    }
+
+    @Test
+    void fightDetailsNormalizeNullsPreserveChargeLogNullsAndPutStepFields() {
+        FightReport minimal = new FightReport(0, false, null);
+        assertEquals(FightReport.Details.NONE, minimal.details());
+        assertEquals("", minimal.details().end());
+        assertNull(minimal.details().health());
+        assertNull(minimal.details().killedBy());
+        Map<String, Object> minOut = new LinkedHashMap<>();
+        minimal.putStepFields(minOut);
+        assertEquals(Map.of("kills", 0, "hits", 0, "crits", 0, "shots", 0, "damage", 0.0, "ticks", 0, "flees", 0), minOut);
+
+        Map<String, Object> chargeEntry = new LinkedHashMap<>();
+        chargeEntry.put("tick", 12);
+        chargeEntry.put("eye", 3.4);
+        chargeEntry.put("dealt", 8.0);
+        chargeEntry.put("speed", 5.2);
+        chargeEntry.put("after", null);
+        List<Map<String, Object>> chargeLog = new ArrayList<>();
+        chargeLog.add(chargeEntry);
+        Map<String, Integer> killTypes = new LinkedHashMap<>(Map.of("minecraft:evoker", 1, "minecraft:vex", 2));
+        Map<String, Double> hurtBy = new LinkedHashMap<>(Map.of("minecraft:evoker_fangs", 12.0));
+        Map<String, Integer> lance = new LinkedHashMap<>(Map.of("charge", 9, "melee", 6));
+
+        FightReport.Details details = new FightReport.Details(14.5, "clear", 2, 3, 45, killTypes, hurtBy,
+            "minecraft:evoker_fangs", lance, chargeLog);
+        chargeEntry.put("tick", 99);
+        chargeLog.clear();
+        killTypes.clear();
+        assertEquals(12, details.chargeLog().getFirst().get("tick"));
+        assertTrue(details.chargeLog().getFirst().containsKey("after"));
+        assertNull(details.chargeLog().getFirst().get("after"));
+        assertEquals(Map.of("minecraft:evoker", 1, "minecraft:vex", 2), details.killTypes());
+        assertThrows(UnsupportedOperationException.class, () -> details.killTypes().put("x", 1));
+        assertThrows(UnsupportedOperationException.class, () -> details.chargeLog().getFirst().put("x", 1));
+
+        FightReport full = new FightReport(3, true, new FightReport.At(1, 64, 2), 6, 2, 24.5, 1, 95, 1.8, "", details);
+        Map<String, Object> out = new LinkedHashMap<>();
+        full.putStepFields(out);
+        assertEquals(3, out.get("kills"));
+        assertEquals(6, out.get("hits"));
+        assertEquals(2, out.get("crits"));
+        assertEquals(1, out.get("shots"));
+        assertEquals(24.5, out.get("damage"));
+        assertEquals(95, out.get("ticks"));
+        assertEquals(2, out.get("flees"));
+        assertEquals(1.8, out.get("closest"));
+        assertEquals(14.5, out.get("health"));
+        assertEquals("clear", out.get("end"));
+        assertEquals(3, out.get("raises"));
+        assertEquals(45, out.get("block_ticks"));
+        assertEquals(Map.of("minecraft:evoker", 1, "minecraft:vex", 2), out.get("kill_types"));
+        assertEquals(Map.of("minecraft:evoker_fangs", 12.0), out.get("hurt_by"));
+        assertEquals("minecraft:evoker_fangs", out.get("killed_by"));
+        assertEquals(Map.of("charge", 9, "melee", 6), out.get("lance"));
+        assertEquals(details.chargeLog(), out.get("charge_log"));
+
+        FightReport.Details nonFiniteHealth = new FightReport.Details(Double.NaN, null, 0, 0, 10, null, null, null, null, null);
+        assertEquals("", nonFiniteHealth.end());
+        Map<String, Object> nanOut = new LinkedHashMap<>();
+        new FightReport(0, false, null, 0, 0, 0, 0, 5, FightReport.NONE, "timeout", nonFiniteHealth).putStepFields(nanOut);
+        assertFalse(nanOut.containsKey("health"));
+        assertFalse(nanOut.containsKey("end"));
+        assertFalse(nanOut.containsKey("raises"));
+        assertFalse(nanOut.containsKey("block_ticks"));
+    }
+
+    @Test
+    void escapeReportAndActionHandleRecordEscapeTelemetry() {
+        EscapeReport full = new EscapeReport("clear", 28, 4, 14.5, 19.2, 11.0);
+        Map<String, Object> out = new LinkedHashMap<>();
+        full.putStepFields(out);
+        assertEquals(Map.of("ticks", 28, "jumps", 4, "distance", 14.5, "end", "clear", "nearest", 19.2, "health", 11.0), out);
+
+        EscapeReport cornered = new EscapeReport(null, 40, 2, 3.0, Double.POSITIVE_INFINITY, Double.NaN);
+        assertEquals("", cornered.end());
+        Map<String, Object> partial = new LinkedHashMap<>();
+        cornered.putStepFields(partial);
+        assertEquals(Map.of("ticks", 40, "jumps", 2, "distance", 3.0), partial);
+
+        EscapeReport nullNearest = new EscapeReport("timeout", 200, 9, 22.0, null, 16.0);
+        Map<String, Object> timeoutOut = new LinkedHashMap<>();
+        nullNearest.putStepFields(timeoutOut);
+        assertFalse(timeoutOut.containsKey("nearest"));
+        assertEquals("timeout", timeoutOut.get("end"));
+
+        ActionHandle done = new ActionHandle();
+        assertEquals(Optional.empty(), done.escape());
+        done.done("escaped", full);
+        assertEquals(Action.Status.DONE, done.status());
+        assertEquals(Optional.of(full), done.escape());
+
+        ActionHandle failed = new ActionHandle();
+        failed.fail("cornered", "", cornered);
+        assertEquals(Action.Status.FAILED, failed.status());
+        assertEquals("cornered", failed.reason());
+        assertEquals(Optional.of(cornered), failed.escape());
     }
 }

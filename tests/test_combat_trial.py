@@ -1061,3 +1061,291 @@ def test_a_trial_dresses_the_bot_in_its_gear():
         "sword+armor", "zombie", tier="diamond", armor="iron"
     )
     assert {"item": M + "diamond_sword", "count": 1} in client.trials[0]["give"]
+
+
+def test_real_host_relay_settle_and_defend_end_to_end(tmp_path, monkeypatch):
+    import threading
+    import time
+    from collections import Counter
+    from types import SimpleNamespace
+
+    from mclab import companion_session as cs
+    from mclab.companion_host import Host
+    from mclab.companion_intents import Actor
+
+    monkeypatch.setattr(cs, "await_sampled_stream", lambda bridge, timeout: {})
+    monkeypatch.setattr(cs, "KEEP_EVENTS", 2)
+
+    class Bridge:
+        def __init__(self):
+            self.body_id = "body-1"
+            self.cancel_check = None
+            self.events = []
+            self.samples = []
+            self._seq = 0
+            self._req_seq = 0
+            self._lock = threading.Lock()
+            self._pending = []
+            self.resting_ticks = 0
+            self.rest_until = 0.0
+            self.closed = False
+
+        def queue_guard(self, kind, **data):
+            with self._lock:
+                self._seq += 1
+                self._pending.append(
+                    {"type": kind, "data": data, "sequence": self._seq}
+                )
+
+        def send(self, op, **fields):
+            self._req_seq += 1
+            if op == "spawn":
+                self.events.append(
+                    {
+                        "type": "spawn_requested",
+                        "data": {"request_sequence": self._req_seq},
+                    }
+                )
+            elif op == "despawn":
+                self.events.append(
+                    {"type": "despawned", "data": {"request_sequence": self._req_seq}}
+                )
+            return {"op": op, "sequence": self._req_seq}
+
+        def acknowledge(self, request, kind, timeout=None):
+            return next(e for e in reversed(self.events) if e["type"] == kind)
+
+        def envelope(self, op, **fields):
+            self._req_seq += 1
+            return {"op": op, "sequence": self._req_seq, **fields}
+
+        def send_raw(self, payload, lab=None):
+            op = payload["op"]
+            reply = {"request_sequence": payload["sequence"]}
+            if op == "defense_stop":
+                self.resting_ticks = 6
+                self.rest_until = time.monotonic() + 0.15
+                self.queue_guard("defense_end", end="stopped", steps=0)
+            if op in ("defense_set", "defense_stop"):
+                reply["defense"] = {
+                    "defending": None,
+                    "resting_ticks": self.resting_ticks,
+                    "policy": {"floor_health": 6, "threat_radius": 12},
+                    "enabled": True,
+                }
+            self.events.append({"type": f"{op}_done", "data": reply})
+
+        def wait(self, predicate, timeout=None):
+            assert predicate(self.state())
+
+        def state(self):
+            if self.cancel_check is not None:
+                self.cancel_check()
+            with self._lock:
+                if self.resting_ticks > 0 and time.monotonic() >= self.rest_until:
+                    self.resting_ticks = 0
+                batch = self._pending[:2]
+                del self._pending[:2]
+                self.events.extend(batch)
+                resting = self.resting_ticks
+            row = {
+                "tick": 1,
+                "state": "running",
+                "body_state": "ready",
+                "body": {
+                    "position": [0.5, 64.0, 0.5],
+                    "health": 20.0,
+                    "food": 20,
+                    "inventory": [],
+                },
+                "visible_entities": [],
+                "defense": {"defending": None, "resting_ticks": resting},
+            }
+            self.samples.append(row)
+            return row
+
+        def trim(self, keep):
+            if len(self.events) > keep:
+                del self.events[:-keep]
+
+        def close(self):
+            self.closed = True
+
+    class Body:
+        def __init__(self, bridge, memory):
+            self._pos = (0, 64, 0)
+
+        def observe(self):
+            pass
+
+        def position(self):
+            return self._pos
+
+    class Memory:
+        def close(self):
+            pass
+
+    bridges = []
+
+    def make_session():
+        bridge = Bridge()
+        bridges.append(bridge)
+        return cs.Session(
+            "MCBot",
+            folder=tmp_path / "run",
+            state_file=tmp_path / "state.json",
+            open_bridge=lambda _folder: bridge,
+            open_memory=lambda _b, _f, _a: Memory(),
+            make_body=Body,
+            awareness=SimpleNamespace(payload=lambda: {"radius": 64}),
+            say_client=SimpleNamespace(say=lambda text, to=None: None),
+            world_spawn=lambda: (0, 64, 0),
+        )
+
+    class HostClient:
+        def __init__(self, host):
+            self.host = host
+
+        def call(self, intent, args=None, key=None, source="api"):
+            return self.host.call(intent, args or {}, Actor(source), key=key)
+
+        def events(self, after=0, wait=0.0):
+            return self.host.events(after=after, wait=wait)
+
+        def trial(self, spec):
+            return self.host.trial(spec)
+
+        def wait_job(self, job_id, wait=0.0):
+            return self.host.wait_job(job_id, wait)
+
+    host = Host(make_session, bot={"name": "MCBot"}, idle_s=0.01)
+    host.start()
+    try:
+        assert host.wait_ready(5)
+        bridge = bridges[0]
+        client = HostClient(host)
+
+        # 1. stop_defense sets resting_ticks -> status().defense.resting > 0;
+        # settle() waits until resting reaches 0
+        bridge.queue_guard("defense", action="fight", reason="fighting the zombie")
+        deadline = time.monotonic() + 2.0
+        while host.status()["defense"]["active"] is None:
+            assert time.monotonic() < deadline
+            time.sleep(0.005)
+        host.call("stop", {}, Actor("api"))
+        assert host.status()["defense"]["resting"] == pytest.approx(0.3)
+        settled, waited = ct.settle(client)
+        assert settled is True and waited >= 0.1
+        assert host.status()["defense"] == {"active": None, "resting": 0.0}
+
+        # 2. Full trial feed through Host relay with bridge.trim(2)
+        hit1 = {"tick": 12, "eye": 3.5, "dealt": 8.0, "speed": 5.5, "after": "charge"}
+        hit2 = {"tick": 48, "eye": 3.1, "dealt": 9.0, "speed": 6.0, "after": None}
+        after = client.events(0, wait=0)["latest"]
+        started = time.monotonic()
+
+        bridge.queue_guard("defense", action="fight", reason="fighting the evoker")
+        bridge.queue_guard(
+            "defense_step",
+            action="fight",
+            ok=True,
+            weapon=M + "iron_spear",
+            target_type=M + "evoker",
+            style="lance",
+            kills=2,
+            kill_types={M + "vex": 2},
+            hits=3,
+            crits=1,
+            shots=1,
+            damage=12.0,
+            ticks=30,
+            flees=1,
+            raises=2,
+            block_ticks=25,
+            health=15.0,
+            hurt_by={M + "vex": 5.0},
+            lance={"charge": 6},
+            charge_log=[hit1],
+        )
+
+        result_box = {}
+        done_ev = threading.Event()
+
+        def run_defend():
+            result_box["out"] = ct._defend(
+                client, after, started, 5.0, time.monotonic, Counter(["evoker"])
+            )
+            done_ev.set()
+
+        t = threading.Thread(target=run_defend)
+        t.start()
+
+        # Vexes alone must NOT finish the evoker trial
+        vex_deadline = time.monotonic() + 2.0
+        while not any(
+            e["type"] == "defense_step" for e in host.events(after=after)["events"]
+        ):
+            assert time.monotonic() < vex_deadline
+            time.sleep(0.005)
+        time.sleep(0.05)
+        assert not done_ev.is_set(), "evoker trial ended early on vex kills"
+
+        # Next sub-batches (triggering bridge.trim(2) across polls)
+        bridge.queue_guard("defense", action="escape", reason="low_health")
+        bridge.queue_guard(
+            "defense_step",
+            action="escape",
+            ok=True,
+            end="clear",
+            jumps=4,
+            ticks=20,
+            distance=10.5,
+            nearest=14.0,
+            health=15.0,
+        )
+        time.sleep(0.04)
+        bridge.queue_guard("defense", action="fight", reason="fighting the evoker")
+        bridge.queue_guard(
+            "defense_step",
+            action="fight",
+            ok=False,
+            reason="died",
+            weapon=M + "iron_sword",
+            target_type=M + "evoker",
+            style="melee",
+            kills=1,
+            kill_types={M + "evoker": 1},
+            hits=4,
+            crits=1,
+            shots=0,
+            damage=24.0,
+            ticks=40,
+            flees=1,
+            raises=1,
+            block_ticks=15,
+            health=0.0,
+            hurt_by={M + "evoker_fangs": 15.0},
+            killed_by=M + "evoker_fangs",
+            lance={"charge": 4, "melee": 8},
+            charge_log=[hit2],
+        )
+        bridge.queue_guard("defense_end", end="died", steps=3)
+
+        t.join(5.0)
+        assert done_ev.is_set()
+        out = result_box["out"]
+        assert out["killed"] is True and out["end"] == "killed"
+        assert out["steps"] == 3 and out["kills"] == 3
+        assert out["actions"] == ["fight", "escape", "fight"]
+        assert out["kill_types"] == {"evoker": 1, "vex": 2}
+        assert out["health"] == 0.0
+        assert out["jumps"] == 4
+        assert out["flees"] == 2
+        assert out["raises"] == 3
+        assert out["block_ticks"] == 40
+        assert out["hurt_by"] == {"evoker_fangs": 15.0, "vex": 5.0}
+        assert out["killed_by"] == "evoker_fangs"
+        assert out["lance"] == {"charge": 10, "melee": 8}
+        assert out["charge_log"] == [hit1, hit2]
+    finally:
+        host.shutdown(timeout=5)

@@ -107,6 +107,7 @@ class Host:
         self._in_hook = False
         # the guard runs in the mod; its events are relayed from the bridge
         self._defending: str | None = None  # the reason, while the guard defends
+        self._defense_resting: float = 0.0
         self._relay_bridge = None  # the bridge whose guard events are relayed
         self._relay_seq = -1  # the newest guard event's sequence relayed
         # the last order the body confirmed, and the clock() it lapses at (None: never)
@@ -310,7 +311,10 @@ class Host:
                 "job": copy.deepcopy(job),
                 "queue": [self._brief(self._jobs[i]) for i in self._queue],
                 "last_failure": self._last_failure,
-                "defense": {"active": self._defending},
+                "defense": {
+                    "active": self._defending,
+                    "resting": self._defense_resting,
+                },
                 "tactic": self.tactic(),
             }
             value["explanation"] = self._explain(value, job)
@@ -422,10 +426,20 @@ class Host:
             # "stop" in a fight means stand still: the mod's guard rests a while.
             # A stop of a job alone sends nothing.
             try:
-                self._on_worker(lambda s: s.stop_defense())
+                resting = self._on_worker(self._stop_guard)
+                with self._cond:
+                    self._defense_resting = resting
             except Exception as error:  # noqa: BLE001 - the job's stop stands
                 log.warning("could not stop the guard: %s", error)
         return {"stopped": running, "cancelled": cancelled}
+
+    def _stop_guard(self, session) -> float:
+        defense = session.stop_defense()
+        self._relay_guard(session)
+        if isinstance(defense, dict) and "resting_ticks" in defense:
+            ticks = defense["resting_ticks"] or 0
+            return round(max(0.0, float(ticks)) / 20.0, 1)
+        return float(getattr(session, "defense_resting", 0.0) or 0.0)
 
     def _cancel_all_locked(self, reason: str):
         cancelled = []
@@ -618,10 +632,17 @@ class Host:
         return f"Running {job['intent']}: {stage}{counts}{detail}."
 
     def _publish(self, snapshot: dict) -> None:
+        session = self._session
+        resting = (
+            float(getattr(session, "defense_resting", 0.0) or 0.0)
+            if session is not None
+            else 0.0
+        )
         with self._cond:
             if snapshot.get("position") != self._snapshot.get("position"):
                 self._moved_at = self.clock()
             self._snapshot = snapshot
+            self._defense_resting = resting
             self._snap_at = time.monotonic()
 
     def _session_event(self, state: str, detail: str | None = None) -> None:
@@ -742,6 +763,7 @@ class Host:
         with self._cond:
             self._session = session
             self._defending = None  # a new body starts with no fight
+            self._defense_resting = 0.0
             self._relay_bridge, self._relay_seq = None, -1
         self._session_event("ready")
         self._publish(session.snapshot())
@@ -791,12 +813,15 @@ class Host:
         state, result, error, health = "succeeded", None, None, "ok"
         session.current_job = job_id
         try:
-            result = session.run(
-                intent,
-                args,
-                actor,
-                lambda **kw: self._progress(job_id, **kw),
-            )
+            try:
+                result = session.run(
+                    intent,
+                    args,
+                    actor,
+                    lambda **kw: self._progress(job_id, **kw),
+                )
+            finally:
+                self._relay_guard(session)
         except JobCancelled:
             state, error = "cancelled", "stopped"
         except BodyDied:
@@ -843,6 +868,7 @@ class Host:
         session = self._session
         try:
             self._publish(session.idle())
+            self._relay_guard(session)
         except JobCancelled:
             return  # a stop that landed in the idle poll
         except BodyDied as error:
@@ -858,6 +884,7 @@ class Host:
 
     def _recover(self, session, detail) -> None:
         """Death: say where the things lie, spawn again, tell the players."""
+        self._relay_guard(session)
         self._session_event("died", detail)
         try:
             info = session.respawn()

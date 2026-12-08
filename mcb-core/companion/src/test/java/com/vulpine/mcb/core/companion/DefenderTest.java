@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.body.ActionHandle;
 import com.vulpine.mcb.core.body.Body;
+import com.vulpine.mcb.core.body.EscapeReport;
 import com.vulpine.mcb.core.body.FightOrder;
 import com.vulpine.mcb.core.body.FightReport;
 import com.vulpine.mcb.core.body.Goal;
@@ -381,5 +382,134 @@ class DefenderTest {
         assertTrue(defender.mayLeave());
         body.vitals(new Vitals(9, 20, 3, 0));
         assertTrue(defender.mayLeave(), "cannot heal, so waiting helps nothing");
+    }
+
+    @Test
+    void aFightEmitsFullStepTelemetry() {
+        Map<String, Object> chargeEntry = new java.util.LinkedHashMap<>();
+        chargeEntry.put("tick", 10);
+        chargeEntry.put("eye", 3.5);
+        chargeEntry.put("dealt", 7.0);
+        chargeEntry.put("speed", 5.8);
+        chargeEntry.put("after", null);
+        FightReport.Details details = new FightReport.Details(12.5, "clear", 2, 3, 40,
+                Map.of(M + "evoker", 1, M + "vex", 2),
+                Map.of(M + "evoker_fangs", 7.5),
+                M + "evoker_fangs",
+                Map.of("charge", 8, "melee", 5),
+                List.of(chargeEntry));
+        body.onCall(settle("fight", h -> h.done("", new FightReport(3, true, null, 5, 2, 22.0, 1, 90, 1.5, "", details))));
+
+        Map<String, Object> out = step(fight(), 5);
+        assertEquals(Map.of(M + "evoker", 1, M + "vex", 2), out.get("kill_types"));
+        assertEquals(12.5, out.get("health"));
+        assertEquals(2, out.get("flees"));
+        assertEquals(3, out.get("raises"));
+        assertEquals(40, out.get("block_ticks"));
+        assertEquals(Map.of(M + "evoker_fangs", 7.5), out.get("hurt_by"));
+        assertEquals(M + "evoker_fangs", out.get("killed_by"));
+        assertEquals(Map.of("charge", 8, "melee", 5), out.get("lance"));
+        assertEquals(details.chargeLog(), out.get("charge_log"));
+        assertEquals("clear", out.get("end"));
+    }
+
+    @Test
+    void anEscapeEmitsItsReportFieldsAndOmitsEndWhenCornered() {
+        body.onCall(settle("escape", h -> h.done("", new EscapeReport("clear", 25, 4, 15.0, 19.5, 13.0))));
+        Map<String, Object> done = step(action(Kind.ESCAPE, null, null), 5);
+        assertEquals(4, done.get("jumps"));
+        assertEquals(25, done.get("ticks"));
+        assertEquals(15.0, done.get("distance"));
+        assertEquals(19.5, done.get("nearest"));
+        assertEquals(13.0, done.get("health"));
+        assertEquals("clear", done.get("end"));
+
+        body.onCall(call -> {
+            if (call.op().equals("escape")) call.handle().fail("cornered", "", new EscapeReport("", 30, 2, 3.0, 2.2, 8.0));
+            if (call.op().equals("goTo")) call.handle().done("");
+        });
+        Map<String, Object> cornered = step(action(Kind.ESCAPE, null, null), 5);
+        assertEquals(false, cornered.get("ok"));
+        assertEquals("cornered", cornered.get("reason"));
+        assertEquals(2, cornered.get("jumps"));
+        assertEquals(30, cornered.get("ticks"));
+        assertEquals(3.0, cornered.get("distance"));
+        assertEquals(2.2, cornered.get("nearest"));
+        assertEquals(8.0, cornered.get("health"));
+        assertFalse(cornered.containsKey("end"));
+    }
+
+    @Test
+    void aFatalDiedFightEndsAtOnceWithoutTenTickWait() {
+        FightReport.Details details = new FightReport.Details(0.0, "", 0, 0, 0, Map.of(),
+                Map.of(M + "zombie", 20.0), M + "zombie", Map.of(), List.of());
+        body.onCall(settle("fight", h -> h.fail("died", "", new FightReport(0, false, null, 1, 0, 4.0, 0, 2, 1.5, "died", details))));
+        Map<String, Object> out = step(fight(), 1);
+        assertEquals(false, out.get("ok"));
+        assertEquals("died", out.get("reason"));
+        assertEquals(0.0, out.get("health"));
+        assertEquals(M + "zombie", out.get("killed_by"));
+        assertEquals(Map.of(M + "zombie", 20.0), out.get("hurt_by"));
+    }
+
+    @Test
+    void flushSettledReturnsSettledStepWithoutFollowUpWork() {
+        FightReport.Details diedDetails = new FightReport.Details(0.0, "", 1, 0, 0, Map.of(),
+                Map.of(M + "creeper", 20.0), M + "creeper", Map.of(), List.of());
+        defender.start(fight(), 0);
+        assertNull(defender.flushSettled(1), "running action flushes null");
+        body.last().fail("died", "", new FightReport(0, false, null, 1, 0, 4.0, 0, 2, 2.0, "died", diedDetails));
+        Map<String, Object> diedStep = defender.flushSettled(1);
+        assertEquals(false, diedStep.get("ok"));
+        assertEquals("died", diedStep.get("reason"));
+        assertEquals(0.0, diedStep.get("health"));
+        assertEquals(M + "creeper", diedStep.get("killed_by"));
+        assertEquals(Map.of(M + "creeper", 20.0), diedStep.get("hurt_by"));
+        assertFalse(defender.busy());
+        assertEquals(List.of("fight"), ops());
+
+        // not_found does not retry during flushSettled
+        rebuild();
+        defender.start(fight(), 10);
+        body.last().fail("not_found", "");
+        Map<String, Object> notFoundStep = defender.flushSettled(10);
+        assertEquals("not_found", notFoundStep.get("reason"));
+        assertEquals(List.of("fight", "fight"), ops(), "no retry started by flushSettled");
+
+        // cornered escape does not start flee walk during flushSettled
+        rebuild();
+        defender.start(action(Kind.ESCAPE, null, null), 20);
+        body.last().fail("cornered", "", new EscapeReport("", 12, 1, 1.5, 1.2, 0.0));
+        Map<String, Object> escapeStep = defender.flushSettled(20);
+        assertEquals("cornered", escapeStep.get("reason"));
+        assertEquals(1, escapeStep.get("jumps"));
+        assertFalse(escapeStep.containsKey("end"));
+        assertEquals(List.of("fight", "fight", "escape"), ops(), "no follow-up goTo started");
+
+        // USE ok==true returns step; ok==false returns null without calling act()
+        GuardAction useSafe = new GuardAction(Kind.WALK_AWAY, "why", null, null, null, null, null, List.of(), null);
+        body.vitals(new Vitals(4, 20, 10, 0)).inventory(new Inventory(Map.of(M + "bread", 3), 30, Map.of(),
+                List.of(new Inventory.Stack(0, M + "bread", 3))));
+        rebuild();
+        defender.start(useSafe, 30);
+        assertEquals("eat", body.calls().getLast().op());
+        body.last().done("");
+        Map<String, Object> eatDone = defender.flushSettled(30);
+        assertEquals(true, eatDone.get("ok"));
+        assertEquals("eat", eatDone.get("action"));
+
+        rebuild();
+        defender.start(useSafe, 40);
+        assertEquals("eat", body.calls().getLast().op());
+        body.last().fail("interrupted", "");
+        assertNull(defender.flushSettled(40));
+        assertEquals(List.of("fight", "fight", "escape", "eat", "eat"), ops(), "no follow-up walk started after failed eat");
+
+        // ready outcome already prepared at start() is returned and cleared by flushSettled
+        rebuild();
+        defender.start(action(Kind.BURROW, null, null), 50);
+        Map<String, Object> readyOut = defender.flushSettled(50);
+        assertEquals(Map.of("action", "burrow"), readyOut);
+        assertNull(defender.flushSettled(50));
     }
 }

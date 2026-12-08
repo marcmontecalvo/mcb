@@ -901,8 +901,22 @@ def test_the_current_settings_come_from_the_newest_sample_else_the_state(make):
 def test_stop_defense_tells_the_mod_to_stand_down(make):
     session, bridge, *_ = make()
     session.start()
+    bridge.guard["resting_ticks"] = 105
     assert session.stop_defense()["defending"] is False
     assert bridge.ops[-1]["op"] == "defense_stop"
+    assert session.defense_resting == 5.2
+
+    snap = session.snapshot({**_row(), "defense": {"resting_ticks": 40}})
+    assert session.defense_resting == 2.0
+    assert set(snap) == {
+        "tick",
+        "body_state",
+        "position",
+        "health",
+        "food",
+        "inventory",
+        "players",
+    }
 
 
 # --- one companion among several ------------------------------------------------------

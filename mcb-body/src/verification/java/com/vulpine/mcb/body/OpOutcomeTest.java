@@ -2,6 +2,7 @@ package com.vulpine.mcb.body;
 
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.ActionHandle;
+import com.vulpine.mcb.core.body.EscapeReport;
 import com.vulpine.mcb.core.body.FightReport;
 import com.vulpine.mcb.core.body.FurnaceState;
 import com.vulpine.mcb.core.world.Cell;
@@ -83,10 +84,11 @@ public final class OpOutcomeTest {
         check(refused.reason().equals("not_fuel") && refused.furnace().isEmpty(), "a refused furnace order has no state");
 
         // A fight's reply: who died and where.
+        var clearDetails = new FightReport.Details(null, "clear", 0, 0, 0, Map.of(), Map.of(), null, Map.of(), List.of());
         var fought = settle("fight_done", Map.of("kills", 2, "killed", true, "at", List.of(3.5, 64.0, -2.25), "end", "clear"));
-        check(fought.fight().orElseThrow().equals(new FightReport(2, true, new FightReport.At(3.5, 64.0, -2.25))), "a fight reply carries its report: " + fought.fight());
+        check(fought.fight().orElseThrow().equals(new FightReport(2, true, new FightReport.At(3.5, 64.0, -2.25), 0, 0, 0, 0, 0, FightReport.NONE, "", clearDetails)), "a fight reply carries its report: " + fought.fight());
         var open = settle("fight_done", Map.of("kills", 0, "end", "clear"));
-        check(open.fight().orElseThrow().equals(new FightReport(0, false, null)), "a fight with no one target");
+        check(open.fight().orElseThrow().equals(new FightReport(0, false, null, 0, 0, 0, 0, 0, FightReport.NONE, "", clearDetails)), "a fight with no one target");
         check(settle("break_done", Map.of()).fight().isEmpty(), "other replies have no fight");
         check(settle("fight_failed", Map.of("reason", "low_health", "kills", 1)).reason().equals("low_health"), "a lost fight names why");
 
@@ -97,6 +99,64 @@ public final class OpOutcomeTest {
         var lost = settle("fight_failed", Map.of("reason", "low_health:3", "kills", 1, "hits", 4, "ticks", 80));
         check(lost.reason().equals("low_health") && lost.fight().orElseThrow().hits() == 4 && lost.fight().orElseThrow().reason().equals("low_health"), "a lost fight keeps its tally and reason: " + lost.fight());
         check(settle("fight_failed", Map.of("reason", "no_target")).fight().isEmpty(), "a fight that never began has no report");
+
+        // Full fight telemetry and fatal died reports (even with only killed_by/hurt_by).
+        var chargeRow = new LinkedHashMap<String, Object>();
+        chargeRow.put("tick", 24);
+        chargeRow.put("eye", 3.6);
+        chargeRow.put("dealt", 9.0);
+        chargeRow.put("speed", 6.1);
+        chargeRow.put("after", null);
+        var fullFightData = new LinkedHashMap<String, Object>();
+        fullFightData.put("kills", 3);
+        fullFightData.put("killed", true);
+        fullFightData.put("hits", 7);
+        fullFightData.put("crits", 2);
+        fullFightData.put("damage", 29.5);
+        fullFightData.put("shots", 1);
+        fullFightData.put("ticks", 140);
+        fullFightData.put("closest", 1.9);
+        fullFightData.put("health", 13.5);
+        fullFightData.put("end", "clear");
+        fullFightData.put("flees", 2);
+        fullFightData.put("raises", 4);
+        fullFightData.put("block_ticks", 55);
+        fullFightData.put("kill_types", Map.of("minecraft:evoker", 1, "minecraft:vex", 2));
+        fullFightData.put("hurt_by", Map.of("minecraft:evoker_fangs", 6.5));
+        fullFightData.put("lance", Map.of("charge", 14, "melee", 9));
+        fullFightData.put("charge_log", List.of(chargeRow));
+        var fullFight = settle("fight_done", fullFightData).fight().orElseThrow();
+        check(Double.valueOf(13.5).equals(fullFight.details().health()) && fullFight.details().end().equals("clear"), "fight_done health and end");
+        check(fullFight.details().flees() == 2 && fullFight.details().raises() == 4 && fullFight.details().blockTicks() == 55, "fight_done flees/raises/block_ticks");
+        check(fullFight.details().killTypes().equals(Map.of("minecraft:evoker", 1, "minecraft:vex", 2)), "fight_done kill_types");
+        check(fullFight.details().hurtBy().equals(Map.of("minecraft:evoker_fangs", 6.5)), "fight_done hurt_by");
+        check(fullFight.details().lance().equals(Map.of("charge", 14, "melee", 9)), "fight_done lance");
+        check(fullFight.details().chargeLog().size() == 1 && fullFight.details().chargeLog().getFirst().containsKey("after")
+                && fullFight.details().chargeLog().getFirst().get("after") == null, "fight_done charge_log keeps null value");
+
+        var diedOnlyHurt = settle("fight_failed", Map.of("reason", "died", "killed_by", "minecraft:evoker_fangs",
+                "hurt_by", Map.of("minecraft:evoker_fangs", 14.0, "minecraft:vex", 6.0)));
+        var diedReport = diedOnlyHurt.fight().orElseThrow();
+        check(diedOnlyHurt.reason().equals("died") && "minecraft:evoker_fangs".equals(diedReport.details().killedBy()), "died settles fight report with killed_by");
+        check(diedReport.details().hurtBy().equals(Map.of("minecraft:evoker_fangs", 14.0, "minecraft:vex", 6.0)), "died settles hurt_by");
+
+        var failedFullData = new LinkedHashMap<>(fullFightData);
+        failedFullData.remove("end");
+        failedFullData.put("reason", "died");
+        failedFullData.put("killed_by", "minecraft:vex");
+        failedFullData.put("health", 0.0);
+        var failedFull = settle("fight_failed", failedFullData).fight().orElseThrow();
+        check(failedFull.details().end().isEmpty() && Double.valueOf(0.0).equals(failedFull.details().health()), "fight_failed omits end and keeps health=0");
+        check("minecraft:vex".equals(failedFull.details().killedBy()) && failedFull.details().raises() == 4 && failedFull.details().flees() == 2, "fight_failed keeps full details");
+
+        // Escape replies: done and cornered failure, plus refusal without counters.
+        var escaped = settle("escape_done", Map.of("end", "clear", "ticks", 35, "jumps", 5, "distance", 16.5, "nearest", 20.0, "health", 12.0));
+        check(escaped.status() == Action.Status.DONE && escaped.escape().orElseThrow().equals(new EscapeReport("clear", 35, 5, 16.5, 20.0, 12.0)), "escape_done report");
+
+        var cornered = settle("escape_failed", Map.of("reason", "cornered", "ticks", 40, "jumps", 2, "distance", 4.5, "nearest", 2.1, "health", 8.5));
+        check(cornered.status() == Action.Status.FAILED && cornered.reason().equals("cornered"), "cornered status/reason");
+        check(cornered.escape().orElseThrow().equals(new EscapeReport("", 40, 2, 4.5, 2.1, 8.5)), "escape_failed cornered report");
+        check(settle("escape_failed", Map.of("reason", "busy")).escape().isEmpty(), "escape_failed without ticks/jumps has no report");
 
         System.out.println("OpOutcomeTest ok (" + checks + " checks)");
     }
