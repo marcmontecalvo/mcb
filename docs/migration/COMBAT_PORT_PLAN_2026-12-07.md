@@ -13,9 +13,9 @@ Python first (DECISIONS Dec 7, #71): port what the Python did, from the code cit
 - 3.5b 6cb1ae1e: the companion drives the Java attack job and guard; the Session and host guard and attack code
   is deleted.
 - Left: 3.5c, delete the Python combat modules, `jobs_client.team_claim`, the CompanionBody fight wrappers and
-  `claims` on `/teams?bot=`; the trial fields Java's `defense_step` lacks (HANDOFF_2026-12-07 section 3); a live
-  `qual --fast`; merge.
-- Known gap: a loyal trident is not thrown and recalled in Java yet (FIX_PARITY_MATRIX).
+  `claims` on `/teams?bot=`; the trial fields Java's `defense_step` lacks (#101; HANDOFF_2026-12-07 section 3); a live
+  `qual --fast`; merge. Final state and lessons: [HANDOFF_2026-12-08.md](HANDOFF_2026-12-08.md).
+- Known gap: a loyal trident is not thrown and recalled in Java yet (#100; FIX_PARITY_MATRIX).
 
 ## 1. Slices (dependency order)
 

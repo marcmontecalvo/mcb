@@ -41,7 +41,7 @@
 | **Lab operations, UI & data retention** | [docs/LAB_OPERATIONS.md](docs/LAB_OPERATIONS.md), [docs/LAB_UI.md](docs/LAB_UI.md), [docs/DATA_RETENTION.md](docs/DATA_RETENTION.md) |
 | **Java migration specs** (binding `ARCHITECTURE.md`, port plans, Python deletion plan) | [docs/migration/README.md](docs/migration/README.md) |
 | **Java migration, body ops & scaffolding** | `docs/JAVA_MIGRATION_STATUS_2026-11-03.md`, `docs/BODY_ACTION_OPS.md`, `docs/SCAFFOLDING.md` |
-| **Where the migration resumes** | [docs/migration/HANDOFF_2026-12-07.md](docs/migration/HANDOFF_2026-12-07.md) |
+| **Where the migration resumes** | [docs/migration/HANDOFF_2026-12-08.md](docs/migration/HANDOFF_2026-12-08.md) |
 | **Python→Java test-parity audit** (P1 gaps in section 4) | [docs/migration/TEST_PARITY_AUDIT_2026-12-03.md](docs/migration/TEST_PARITY_AUDIT_2026-12-03.md) |
 | **Gather work pool** (shared deposits, re-offering) | [docs/GATHER_POOL_DESIGN_2026-12-02.md](docs/GATHER_POOL_DESIGN_2026-12-02.md) |
 | **Companion MCP server** (`mclab.mcb_mcp`) | `.mcp.json` (`mcb-fleet`, play instance; needs the companion host up via `mcplay server start`). Per-bot `--claim-chat` variant in `.mcp.json.example`; skill `mcb-companion` |
