@@ -1232,6 +1232,9 @@ def main(argv=None) -> int:
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
     )
+    from mclab import prune
+
+    prune.sweep_in_background()  # idle host sessions and old runs; not under pytest
     settings = paths.config()
     runtime = instance_runtime()
     fleet = Fleet(member_factory(settings, runtime, world_spawn_for(settings)))

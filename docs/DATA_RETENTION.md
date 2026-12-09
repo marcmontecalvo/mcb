@@ -12,6 +12,7 @@ docstring is the precise contract.
 | Build/gather runs (`results/companion/`) | Per build key: the newest ended run (`--keep N`) and every passing run | Superseded runs keep `digest.json`, `summary.json`, `walkthrough.md`, the final checkpoint and other small files. The digest is written from the log first; a run whose digest fails keeps everything | Runs that may still be going; runs whose id is cited in `docs/`, README or CLAUDE.md |
 | Build/gather runs without a build key | — | All heavy files deleted, no digest | Cited runs, active runs |
 | Other families (navigation, natural, hills, …) | The newest 3 runs, and anything younger than 24 h | Uncited runs lose every `events.*` and `*.sqlite3` file (plus WAL/SHM). Cited runs keep their event log (gzipped) and ledger; their map sqlite is deleted | Small result files |
+| Companion-host sessions (`results/companion-host/<run>`) and nested per-bot groups (`companion-host/mcbot2/<run>`, any family's `<sub>/<run>`, one level deep) | Nested groups follow their family's rule (newest 3 stay). Host sessions have **no** newest-3 protection, but a session with any file written in the last 24 h is skipped whole | Idle sessions lose every `events.*` and `*.sqlite3` file (plus WAL/SHM); cited sessions keep their event log | Small files (`progress.json`, ...) |
 | Episode ledgers (`results/episodes.sqlite3`, `results/navigation/<run>/episodes.sqlite3`) | Every run, episode and event row | Event payloads over 2 KB of runs older than 7 days become `{"type", "elided_bytes"}` stubs, then the file is vacuumed | — |
 
 **To keep a run's raw logs, cite its run id in a doc.**
@@ -35,6 +36,11 @@ run-gather, navigation and natural. `auto` does the following:
    its log) and every keyless run. The rest is reported as `deferred` and handled at the
    next session;
 3. trims and vacuums the episode ledgers (7-day cutoff).
+
+- A file a live process holds open (Windows `PermissionError`) is skipped with its
+  WAL/SHM and counted as `in_use`; `gigabytes` counts only what was freed.
+- The companion host runs one `prune.sweep()` in a daemon thread at start
+  (`prune.sweep_in_background`), logged as `prune: {...}`. It never runs under pytest.
 
 Opt-outs and manual control:
 

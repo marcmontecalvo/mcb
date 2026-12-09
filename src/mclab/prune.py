@@ -25,6 +25,15 @@ progress). Of the others, anywhere inside the run folder:
 Small result files (summary.json, ...) always stay. The stage library
 (``results/stages/``) is never touched.
 
+A subfolder of a family that itself holds run folders (``companion-host/mcbot2``) is a
+group pruned by the same rule, one level deep (not under SUPERSEDE or NEVER families).
+``SESSIONS`` (``companion-host``) are play logs, not experiments: no newest-N
+protection (``KEEP_LATEST``); a session folder loses its raw files (cited ones keep
+the event log) once no file inside was written within ``MIN_AGE_HOURS``. A file a live
+process holds open (``PermissionError``) is skipped with its sidecars and counted as
+``in_use``. The companion host runs one ``sweep`` in a daemon thread at start
+(``sweep_in_background``).
+
 Episode ledgers (``results/episodes.sqlite3`` and ``results/navigation/<run>/
 episodes.sqlite3``, ``trim_ledgers``) keep every run, episode and event row, but
 event payloads over ``recorder.LEDGER_PAYLOAD_MAX`` of runs older than
@@ -43,11 +52,13 @@ from __future__ import annotations
 
 import argparse
 import gzip
+import logging
 import os
 import re
 import shutil
 import sqlite3
 import sys
+import threading
 import time
 from collections import Counter, defaultdict
 from dataclasses import dataclass
@@ -56,6 +67,8 @@ from pathlib import Path
 
 from mclab import recorder, run_digest
 from mclab.paths import ROOT
+
+log = logging.getLogger(__name__)
 
 KEEP_LATEST = 3
 MIN_AGE_HOURS = 24
@@ -66,6 +79,7 @@ RUN_ID = re.compile(r"\d{8}T\d{12}Z")
 SIDECARS = ("-wal", "-shm", "-journal")
 LEDGER = ("docs", "README.md", "CLAUDE.md")
 SUPERSEDE = ("companion",)  # families kept per build key (plan_superseded)
+SESSIONS = ("companion-host",)  # play logs: no newest-N, only idle sessions
 NEVER = ("stages",)  # the stage library (build_checkpoint.stage_path): not runs
 
 
@@ -142,8 +156,43 @@ def _run_actions(run: Path, cited: bool, now: float) -> list[Action]:
     return actions
 
 
+def _idle(run: Path, now: float) -> bool:
+    """No file inside was written within MIN_AGE_HOURS (a session may be live)."""
+    for path in run.rglob("*"):
+        try:
+            if path.is_file() and now - path.stat().st_mtime < MIN_AGE_HOURS * 3600:
+                return False
+        except OSError:
+            continue  # gone meanwhile
+    return True
+
+
+def _plan_group(
+    group: Path, cited: set[str], now: float, session: bool, nested: bool = True
+) -> list[Action]:
+    """One family, or one nested group (companion-host/mcbot2): the newest KEEP_LATEST
+    runs stay; a session group has no such protection but skips non-idle sessions."""
+    children = sorted(p for p in group.iterdir() if p.is_dir())
+    runs = [p for p in children if RUN_ID.fullmatch(p.name)]
+    actions: list[Action] = []
+    if session:
+        for run in runs:
+            if _idle(run, now):
+                actions += _run_actions(run, run.name in cited, now)
+    else:
+        for run in runs[:-KEEP_LATEST]:
+            actions += _run_actions(run, run.name in cited, now)
+    if nested:  # one level deep
+        for sub in children:
+            if not RUN_ID.fullmatch(sub.name) and any(
+                p.is_dir() and RUN_ID.fullmatch(p.name) for p in sub.iterdir()
+            ):
+                actions += _plan_group(sub, cited, now, session, nested=False)
+    return actions
+
+
 def plan(root: Path = ROOT, now: float | None = None) -> list[Action]:
-    """The per-family rule, for every family except SUPERSEDE."""
+    """The per-family rule, for every family except SUPERSEDE and NEVER."""
     now = time.time() if now is None else now
     cited = cited_runs(root)
     actions: list[Action] = []
@@ -151,11 +200,7 @@ def plan(root: Path = ROOT, now: float | None = None) -> list[Action]:
     for family in sorted(p for p in results.iterdir() if p.is_dir()):
         if family.name in SUPERSEDE or family.name in NEVER:
             continue
-        runs = sorted(
-            p for p in family.iterdir() if p.is_dir() and RUN_ID.fullmatch(p.name)
-        )
-        for run in runs[:-KEEP_LATEST]:
-            actions += _run_actions(run, run.name in cited, now)
+        actions += _plan_group(family, cited, now, family.name in SESSIONS)
     return actions
 
 
@@ -434,33 +479,82 @@ def _compress(path: Path) -> None:
     target = path.with_name(path.name + ".gz")
     with path.open("rb") as source, gzip.open(target, "wb", compresslevel=3) as out:
         shutil.copyfileobj(source, out, 1 << 20)
-    path.unlink()  # only after the copy finished; a failure leaves the original
+    try:
+        path.unlink()  # only after the copy finished; a failure leaves the original
+    except OSError:
+        target.unlink(missing_ok=True)  # held open: no half-done pair
+        raise
 
 
-def apply(actions: list[Action]) -> int:
-    """Carry out the plan; returns bytes of the originals removed (gzip results are
-    smaller, so this is an upper bound on what was freed)."""
-    freed = 0
+def _apply_one(action: Action) -> None:
+    if action.kind == "gzip":
+        _compress(action.path)
+    else:
+        action.path.unlink()
+
+
+def _owner(path: Path) -> str:
+    """The main file a sidecar belongs to (the path itself for a main file)."""
+    for suffix in SIDECARS:
+        if path.name.endswith(suffix):
+            return str(path)[: -len(suffix)]
+    return str(path)
+
+
+def apply(actions: list[Action]) -> tuple[int, int]:
+    """Carry out the plan; returns (bytes of the originals removed, files in use).
+    Gzip results are smaller, so the first is an upper bound on what was freed. A file
+    a live process holds open (PermissionError on Windows) is skipped with its
+    sidecars and counted in the second."""
+    freed, in_use = 0, 0
+    held: set[str] = set()
     for action in actions:
-        if action.kind == "gzip":
-            _compress(action.path)
-        else:
-            action.path.unlink()
+        if _owner(action.path) in held:
+            in_use += 1
+            continue
+        try:
+            _apply_one(action)
+        except PermissionError:
+            held.add(str(action.path))
+            in_use += 1
+            continue
+        except FileNotFoundError:
+            continue
         freed += action.size
-    return freed
+    return freed, in_use
 
 
 def sweep(root: Path = ROOT, *, run: bool = True) -> dict:
     """The per-family rule (the arena-end hook); SUPERSEDE families untouched."""
     actions = plan(root)
-    freed = apply(actions) if run else sum(a.size for a in actions)
+    freed, in_use = apply(actions) if run else (sum(a.size for a in actions), 0)
     return {
         "applied": run,
         "files": len(actions),
         "gzip": sum(a.kind == "gzip" for a in actions),
         "delete": sum(a.kind == "delete" for a in actions),
+        "in_use": in_use,
         "gigabytes": round(freed / 1e9, 2),
     }
+
+
+def sweep_in_background(root: Path = ROOT) -> threading.Thread | None:
+    """Sweep once in a daemon thread (the companion host's start); None, and nothing
+    swept, under pytest or ``MCLAB_NO_PRUNE``. Never raises into the host."""
+    if os.environ.get("PYTEST_CURRENT_TEST") or os.environ.get("MCLAB_NO_PRUNE"):
+        return None
+
+    def work() -> None:
+        try:
+            started = time.perf_counter()
+            result = sweep(root)
+            log.info("prune: %s (%.2fs)", result, time.perf_counter() - started)
+        except Exception as error:  # noqa: BLE001 - housekeeping only
+            log.warning("prune skipped: %r", error)
+
+    thread = threading.Thread(target=work, name="prune-sweep", daemon=True)
+    thread.start()
+    return thread
 
 
 def _print_superseded(summary: dict, keep: int) -> None:

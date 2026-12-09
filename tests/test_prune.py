@@ -396,3 +396,150 @@ def test_main_dry_run_and_apply(tmp_path, capsys):
     assert prune.main(["--root", str(tmp_path), "--apply", "--ledger-days", "3"]) == 0
     assert "freed" in capsys.readouterr().out
     assert not (tmp_path / "results/companion" / stamp(1) / "events.jsonl").exists()
+
+
+# ---- companion-host sessions, nested groups, files in use ---------------------
+
+
+def make_at(root, rel, files, when=OLD):
+    folder = root / "results" / rel
+    folder.mkdir(parents=True)
+    for name in files:
+        (folder / name).write_bytes(b"{}" if name.endswith(".json") else BIG)
+        os.utime(folder / name, (when, when))
+    return folder
+
+
+def test_nested_per_bot_groups_are_pruned_by_the_family_rule(tmp_path):
+    ids = run_ids(5)
+    for run in ids:
+        make_at(tmp_path, f"navigation/bot2/{run}", ["events.jsonl"])
+
+    prune.sweep(tmp_path)
+
+    left = [
+        r
+        for r in ids
+        if (tmp_path / f"results/navigation/bot2/{r}/events.jsonl").exists()
+    ]
+    assert left == ids[2:]  # newest three stay, as in a family
+
+
+def test_nested_groups_do_not_descend_into_never_or_supersede_families(tmp_path):
+    for family in ("stages", "companion"):
+        for run in run_ids(5):
+            make_at(tmp_path, f"{family}/sub/{run}", ["events.jsonl"])
+
+    assert prune.plan(tmp_path) == []
+
+
+def test_idle_host_sessions_lose_raw_files_even_the_newest(tmp_path):
+    ids = run_ids(2)
+    for run in ids:
+        make_at(tmp_path, f"companion-host/{run}", ["events.sqlite3", "summary.json"])
+        make_at(tmp_path, f"companion-host/mcbot2/{run}", ["events.sqlite3"])
+
+    result = prune.sweep(tmp_path)
+
+    host = tmp_path / "results/companion-host"
+    for run in ids:
+        assert not (host / run / "events.sqlite3").exists()
+        assert (host / run / "summary.json").exists()
+        assert not (host / "mcbot2" / run / "events.sqlite3").exists()
+    assert result["delete"] == 4
+
+
+def test_a_host_session_with_a_recently_written_file_is_skipped_whole(tmp_path):
+    run = run_ids(1)[0]
+    folder = make_at(tmp_path, f"companion-host/{run}", ["events.sqlite3", "log.txt"])
+    now = time.time()
+    os.utime(folder / "log.txt", (now, now))  # something is still writing
+
+    assert prune.plan(tmp_path) == []
+
+
+def test_a_cited_host_session_keeps_its_event_log(tmp_path):
+    run = run_ids(1)[0]
+    make_at(tmp_path, f"companion-host/{run}", ["events.sqlite3", "map.sqlite3"])
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "N.md").write_text(run, encoding="utf-8")
+
+    prune.sweep(tmp_path)
+
+    folder = tmp_path / "results/companion-host" / run
+    assert (folder / "events.sqlite3").exists()
+    assert not (folder / "map.sqlite3").exists()
+
+
+def test_a_file_held_open_is_skipped_with_its_sidecars_and_reported(
+    tmp_path, monkeypatch
+):
+    ids = run_ids(5)
+    for run in ids:
+        make(tmp_path, "natural", run, ["events.jsonl"])
+    held = tmp_path / "results/natural" / ids[0] / "events.jsonl"
+    side = held.with_name("events.jsonl-wal")
+    side.write_bytes(BIG)
+    os.utime(side, (OLD, OLD))
+    real = type(held).unlink
+
+    def unlink(self, *args, **kwargs):
+        if self == held:
+            raise PermissionError("in use")
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(type(held), "unlink", unlink)
+
+    result = prune.sweep(tmp_path)
+
+    assert held.exists()
+    assert result["in_use"] >= 1
+    assert not (tmp_path / "results/natural" / ids[1] / "events.jsonl").exists()
+    assert result["gigabytes"] == round(len(BIG) / 1e9, 2)  # only what was freed
+
+
+def test_a_held_file_reports_its_sidecar_is_not_deleted_either(tmp_path, monkeypatch):
+    run = run_ids(1)[0]
+    folder = make_at(tmp_path, f"companion-host/{run}", ["events.sqlite3"])
+    side = folder / "events.sqlite3-wal"
+    side.write_bytes(BIG)
+    os.utime(side, (OLD, OLD))
+    held = folder / "events.sqlite3"
+    real = type(held).unlink
+
+    def unlink(self, *args, **kwargs):
+        if self == held:
+            raise PermissionError("in use")
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(type(held), "unlink", unlink)
+
+    result = prune.sweep(tmp_path)
+
+    assert side.exists() and held.exists()
+    assert result["in_use"] == 2
+
+
+def test_the_host_start_sweep_runs_in_a_thread_unless_opted_out(tmp_path, monkeypatch):
+    monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
+    monkeypatch.delenv("MCLAB_NO_PRUNE", raising=False)
+    seen = []
+    monkeypatch.setattr(prune, "sweep", lambda root: seen.append(root) or {"files": 0})
+
+    thread = prune.sweep_in_background(tmp_path)
+
+    assert thread is not None and thread.daemon
+    thread.join(5)
+    assert seen == [tmp_path]
+
+
+def test_the_host_start_sweep_is_skipped_by_opt_out_and_under_pytest(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(prune, "sweep", lambda root: pytest.fail("swept"))
+    monkeypatch.setenv("MCLAB_NO_PRUNE", "1")
+    monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
+    assert prune.sweep_in_background(tmp_path) is None
+    monkeypatch.delenv("MCLAB_NO_PRUNE")
+    monkeypatch.setenv("PYTEST_CURRENT_TEST", "x")
+    assert prune.sweep_in_background(tmp_path) is None
