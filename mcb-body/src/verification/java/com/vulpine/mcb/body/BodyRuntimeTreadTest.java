@@ -1,5 +1,6 @@
 package com.vulpine.mcb.body;
 
+import com.vulpine.mcb.core.body.Vitals;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -37,8 +38,21 @@ public final class BodyRuntimeTreadTest {
         check(RouteMotor.treadWay(null,shore,false,2.62,geometry)==null,"out of the water: released");
     }
 
+    private static void drowningDepthAndEffectChecks() {
+        var low = Breath.Body.FULL.withAir(80);
+        check(!RouteMotor.drowning(true, low, 12), "shallow dive (escape=12, reserve=35 < 80): keep working");
+        check(RouteMotor.drowning(true, low, 60), "deep dive (escape=60, reserve=35 >= 80): surface early");
+        var respiration = new Breath.Body(80, Breath.MAX_AIR, 3.0, false, 0);
+        check(!RouteMotor.drowning(true, respiration, 60), "Respiration III slows air drain enough to keep working");
+        var waterBreathing = Breath.Body.from(40, Breath.MAX_AIR, 0,
+                new Vitals(20, 20, 20, 5, List.of(new Vitals.Effect("minecraft:water_breathing", 0, 200))));
+        check(!RouteMotor.drowning(true, waterBreathing, 60), "Water Breathing suppresses drowning abort");
+        check(!RouteMotor.drowning(false, Breath.Body.FULL.withAir(0), 60), "head out of water never aborts for drowning");
+    }
+
     public static void main(String[] args) {
         treadWaterHoldsJumpUntilHeadIsOutThenReleases();
+        drowningDepthAndEffectChecks();
         System.out.println("BodyRuntimeTread: "+checks+" checks passed");
     }
 }

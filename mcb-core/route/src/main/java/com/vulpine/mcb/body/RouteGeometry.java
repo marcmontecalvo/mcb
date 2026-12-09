@@ -18,6 +18,8 @@ public final class RouteGeometry implements RouteMotor.Geometry {
     private static final Set<String> NO_FLUID = Set.of("minecraft:empty", "empty", "");
     private final Reader reader;
     private final Map<Key, Map<String, Object>> cache = new HashMap<>();
+    private final Map<Key, Double> escapeCache = new HashMap<>();
+    private final Map<Key, Integer> columnAirCache = new HashMap<>();
     public RouteGeometry(Reader reader) { this.reader = reader; }
     private Map<String, Object> cell(int x, int y, int z) {
         var key = new Key(x, y, z);
@@ -115,14 +117,38 @@ public final class RouteGeometry implements RouteMotor.Geometry {
         return cell != null && !HAZARDS.contains(cell.get("block")) && List.of().equals(cell.get("collision_boxes"));
     }
     /** Known, collision-free, non-hazard air: the head can breathe here. */
-    private boolean breathable(int x, int y, int z) {
+    public boolean breathable(int x, int y, int z) {
         var cell = cell(x, y, z);
         return collisionFree(cell) && NO_FLUID.contains(cell.getOrDefault("fluid", "minecraft:empty"));
+    }
+    /** True when the cell one block above {@code y} holds water (head is submerged for a standing body). */
+    public boolean eyeUnderwater(int x, int y, int z) {
+        return wet(x, y + 1, z);
     }
     /** Known, collision-free, non-hazard water or air. Unknown cells are never passable. */
     private boolean swimmable(int x, int y, int z) {
         var cell = cell(x, y, z);
         return breathable(x, y, z) || (collisionFree(cell) && waterFluid(cell.get("fluid")));
+    }
+    /** Feet in swimmable water with swimmable water or air above: valid 3D swimming stance. */
+    @Override public boolean submergedStance(RouteMotor.Point p) {
+        if (p.y() != Math.rint(p.y())) return false;
+        int x = (int) p.x(), y = (int) p.y(), z = (int) p.z();
+        return wet(x, y, z) && swimmable(x, y, z) && swimmable(x, y + 1, z);
+    }
+    /** Steps straight up from {@code y} to the first breathable cell over swimmable water, or -1 if blocked/unknown/past scan limit. */
+    private int openColumnToAir(int x, int y, int z) {
+        var key = new Key(x, y, z);
+        Integer cached = columnAirCache.get(key);
+        if (cached != null) return cached;
+        int found = -1;
+        for (int dy = 0; dy <= RoutePlanner.SURFACE_SCAN; dy++) {
+            int cy = y + dy;
+            if (breathable(x, cy, z)) { found = dy; break; }
+            if (!swimmable(x, cy, z)) break;
+        }
+        columnAirCache.put(key, found);
+        return found;
     }
     /** The cell above (x,y,z) is known water or air, so a body can rise into it. */
     boolean roomAbove(int x, int y, int z) { return swimmable(x, y + 1, z); }
@@ -139,15 +165,16 @@ public final class RouteGeometry implements RouteMotor.Geometry {
                 if (!swimmable(cx, y, cz)) return false;
         return true;
     }
-    static final int SURFACE_RADIUS = 8, SURFACE_NODES = 400;
+    static final int SURFACE_RADIUS = 16, SURFACE_NODES = 1200;
+    private static final int MAX_SURFACE_PATH_POINTS = 32;
     private static final int[][] SIX = {{0,1,0},{-1,0,0},{1,0,0},{0,0,-1},{0,0,1},{0,-1,0}};
     /** First cell on the shortest swimmable path from the head cell to a breathable cell,
-     *  or null when none lies within SURFACE_RADIUS (Manhattan) and SURFACE_NODES.
+     *  or null when none lies within SURFACE_RADIUS (Manhattan) and SURFACE_NODES (with vertical open-column shortcuts).
      *  Horizontal steps also need the cell below free, so the body fits. */
     @Override public int[] surfaceStep(double px, int hy, double pz) {
         int hx = (int) Math.floor(px), hz = (int) Math.floor(pz);
         // Rising needs the whole hitbox clear, not just the centre column (run 20261116T172715478561Z).
-        for (int y = hy + 1; y <= hy + SURFACE_RADIUS && fits(px, pz, y); y++)
+        for (int y = hy + 1; y <= hy + RoutePlanner.SURFACE_SCAN && fits(px, pz, y); y++)
             if (breathable(hx, y, hz)) return new int[]{hx, hy + 1, hz};  // open column: straight up
         var parent = new HashMap<Key, Key>();
         var start = new Key(hx, hy, hz);
@@ -162,7 +189,7 @@ public final class RouteGeometry implements RouteMotor.Geometry {
                         || (d[1] > 0 && at == start && !fits(px, pz, next.y()))
                         || (d[1] == 0 && !swimmable(next.x(), next.y() - 1, next.z()))) continue;
                 parent.put(next, at);
-                if (breathable(next.x(), next.y(), next.z())) {
+                if (breathable(next.x(), next.y(), next.z()) || openColumnToAir(next.x(), next.y(), next.z()) > 0) {
                     while (!parent.get(next).equals(start)) next = parent.get(next);
                     return new int[]{next.x(), next.y(), next.z()};
                 }
@@ -170,6 +197,158 @@ public final class RouteGeometry implements RouteMotor.Geometry {
             }
         }
         return null;
+    }
+
+    /**
+     * Conservative swim time (ticks) from a feet cell {@code (x, y, z)} until the head cell
+     * reaches breathable air, or {@link Double#POSITIVE_INFINITY} if no known escape exists.
+     */
+    public double airEscapeTicks(int x, int y, int z) {
+        int hy = y + 1;
+        if (breathable(x, hy, z)) return 0.0;
+        var key = new Key(x, hy, z);
+        Double cached = escapeCache.get(key);
+        if (cached != null) return cached;
+        double ticks = computeEscapeTicks(x, hy, z);
+        escapeCache.put(key, ticks);
+        return ticks;
+    }
+
+    private double computeEscapeTicks(int hx, int hy, int hz) {
+        if (!swimmable(hx, hy, hz)) return Double.POSITIVE_INFINITY;
+        int directUp = openColumnToAir(hx, hy, hz);
+        if (directUp == 1) return Breath.ASCENT_TICKS_PER_BLOCK;
+        double minExit = directUp > 0 ? directUp * Breath.ASCENT_TICKS_PER_BLOCK : Double.POSITIVE_INFINITY;
+        var queue = new java.util.PriorityQueue<double[]>((a, b) -> Double.compare(a[0], b[0]));
+        var best = new HashMap<Key, Double>();
+        var settled = new java.util.HashSet<Key>();
+        var start = new Key(hx, hy, hz);
+        best.put(start, 0.0);
+        queue.add(new double[]{0.0, hx, hy, hz});
+        while (!queue.isEmpty() && settled.size() <= SURFACE_NODES) {
+            var entry = queue.poll();
+            double cost = entry[0];
+            if (cost >= minExit) break;
+            int ax = (int) entry[1], ay = (int) entry[2], az = (int) entry[3];
+            var at = new Key(ax, ay, az);
+            if (!settled.add(at)) continue;
+            for (var d : SIX) {
+                int nx = ax + d[0], ny = ay + d[1], nz = az + d[2];
+                if (Math.abs(nx - hx) + Math.abs(ny - hy) + Math.abs(nz - hz) > SURFACE_RADIUS) continue;
+                if (!swimmable(nx, ny, nz)) continue;
+                if (d[1] == 0 && !swimmable(nx, ny - 1, nz)) continue;
+                double step = d[1] > 0 ? Breath.ASCENT_TICKS_PER_BLOCK
+                        : d[1] < 0 ? Breath.DESCENT_TICKS_PER_BLOCK : Breath.SWIM_TICKS_PER_BLOCK;
+                double nextCost = cost + step;
+                if (breathable(nx, ny, nz)) {
+                    minExit = Math.min(minExit, nextCost);
+                    continue;
+                }
+                if (nextCost + Breath.ASCENT_TICKS_PER_BLOCK >= minExit) continue;
+                var next = new Key(nx, ny, nz);
+                if (nextCost >= best.getOrDefault(next, Double.POSITIVE_INFINITY)) continue;
+                int up = openColumnToAir(nx, ny, nz);
+                if (up > 0) minExit = Math.min(minExit, nextCost + up * Breath.ASCENT_TICKS_PER_BLOCK);
+                best.put(next, nextCost);
+                queue.add(new double[]{nextCost, nx, ny, nz});
+            }
+        }
+        return minExit;
+    }
+
+    /**
+     * Shortest 3D feet-cell path (at most {@code 32} points for {@link RouteMotor}) from a submerged
+     * body at {@code (px, feetY, pz)} to the nearest cell with breathable air above it; empty if none is known.
+     */
+    public List<RouteMotor.Point> surfacePath(double px, int feetY, double pz) {
+        int fx = (int) Math.floor(px), fz = (int) Math.floor(pz);
+        var start = new Key(fx, feetY, fz);
+        if (breathable(fx, feetY + 1, fz)) return List.of();
+        if (!swimmable(fx, feetY, fz) || !swimmable(fx, feetY + 1, fz)) return List.of();
+        int directUp = openColumnToAir(fx, feetY + 1, fz);
+        if (directUp > 0 && fits(px, pz, feetY + 2)) {
+            return straightUpSurfacePath(fx, feetY, fz, directUp);
+        }
+        var parent = new HashMap<Key, Key>();
+        var queue = new java.util.ArrayDeque<Key>();
+        parent.put(start, start);
+        queue.add(start);
+        while (!queue.isEmpty() && parent.size() <= SURFACE_NODES) {
+            var at = queue.poll();
+            for (var d : SIX) {
+                int nx = at.x() + d[0], ny = at.y() + d[1], nz = at.z() + d[2];
+                var next = new Key(nx, ny, nz);
+                if (parent.containsKey(next) || Math.abs(nx - fx) + Math.abs(ny - feetY) + Math.abs(nz - fz) > SURFACE_RADIUS) {
+                    continue;
+                }
+                if (d[1] > 0 && at.equals(start) && !fits(px, pz, ny + 1)) continue;
+                var pt = new RouteMotor.Point(nx, ny, nz);
+                if (!(submergedStance(pt) || swimSurface(pt) || standable(pt))) continue;
+                parent.put(next, at);
+                if (breathable(nx, ny + 1, nz)) {
+                    return backtrackSurfacePath(parent, start, next, 0);
+                }
+                int up = openColumnToAir(nx, ny + 1, nz);
+                if (up > 0) return backtrackSurfacePath(parent, start, next, up);
+                queue.add(next);
+            }
+        }
+        return List.of();
+    }
+
+    private static List<RouteMotor.Point> straightUpSurfacePath(int x, int y, int z, int up) {
+        int limit = Math.min(up, MAX_SURFACE_PATH_POINTS - 1);
+        var out = new java.util.ArrayList<RouteMotor.Point>(limit + 1);
+        for (int dy = 0; dy <= limit; dy++) out.add(new RouteMotor.Point(x, y + dy, z));
+        return List.copyOf(out);
+    }
+
+    private static List<RouteMotor.Point> backtrackSurfacePath(Map<Key, Key> parent, Key start, Key hit, int extraUp) {
+        var path = new java.util.ArrayList<RouteMotor.Point>();
+        for (Key cur = hit; !cur.equals(start); cur = parent.get(cur)) {
+            path.add(new RouteMotor.Point(cur.x(), cur.y(), cur.z()));
+        }
+        path.add(new RouteMotor.Point(start.x(), start.y(), start.z()));
+        java.util.Collections.reverse(path);
+        for (int dy = 1; dy <= extraUp && path.size() < MAX_SURFACE_PATH_POINTS; dy++) {
+            path.add(new RouteMotor.Point(hit.x(), hit.y() + dy, hit.z()));
+        }
+        return path.size() > MAX_SURFACE_PATH_POINTS ? List.copyOf(path.subList(0, MAX_SURFACE_PATH_POINTS)) : List.copyOf(path);
+    }
+
+    /** Underwater swept collision check: every cell intersected by the 0.6x1.8 hitbox must be swimmable with non-intersecting boxes. */
+    @Override public boolean diveSafe(RouteMotor.Pose pose, RouteMotor.Point target, double originY, double distance) {
+        double yaw = Math.toRadians(pose.yaw());
+        double low = Math.min(originY, target.y()), high = Math.max(originY, target.y());
+        double bottom = Math.min(pose.y(), low);
+        double top = (pose.y() <= high + 0.35 ? high : Math.max(pose.y(), high)) + 1.8;
+        for (int sample = 0; sample <= 4; sample++) {
+            double x = pose.x() - Math.sin(yaw) * distance * sample / 4;
+            double z = pose.z() + Math.cos(yaw) * distance * sample / 4;
+            if (!swimmableBody(x, z, bottom, top)) return false;
+        }
+        return true;
+    }
+
+    private boolean swimmableBody(double x, double z, double bottom, double top) {
+        double radius = .3 - 1e-6;
+        int feet = (int) Math.floor(bottom + 1e-6);
+        for (int cx = (int) Math.floor(x - radius); cx <= Math.floor(x + radius); cx++)
+            for (int cz = (int) Math.floor(z - radius); cz <= Math.floor(z + radius); cz++)
+                for (int cy = feet; cy < Math.ceil(top - 1e-6); cy++) {
+                    var cell = cell(cx, cy, cz);
+                    if (cell == null || HAZARDS.contains(cell.get("block"))) return false;
+                    Object fluid = cell.getOrDefault("fluid", "minecraft:empty");
+                    if (!NO_FLUID.contains(fluid) && !waterFluid(fluid)) return false;
+                    if (scaffolding(cell)) continue;
+                    for (var entry : boxes(cell)) {
+                        var box = (List<?>) entry;
+                        if (cx + coordinate(box, 0) < x + radius && cx + coordinate(box, 3) > x - radius
+                                && cz + coordinate(box, 2) < z + radius && cz + coordinate(box, 5) > z - radius
+                                && cy + coordinate(box, 1) < top - 1e-6 && cy + coordinate(box, 4) > bottom + 1e-6) return false;
+                    }
+                }
+        return true;
     }
 
     private boolean wet(int x, int y, int z) {

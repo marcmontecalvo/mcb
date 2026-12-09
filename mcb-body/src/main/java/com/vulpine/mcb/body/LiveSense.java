@@ -1,6 +1,7 @@
 package com.vulpine.mcb.body;
 
 import com.vulpine.mcb.core.body.Inventory;
+import com.vulpine.mcb.body.Breath;
 import com.vulpine.mcb.body.FallDamage;
 import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.nav.BodySense;
@@ -45,7 +46,14 @@ final class LiveSense implements BodySense, EntityView {
         if (p == null) return Condition.STILL;
         var v = p.getDeltaMovement();
         return new Condition(v.x, v.z, p.isInWater(), p.isUnderWater(), p.getAirSupply(), p.getMaxAirSupply(),
-                LiveBody.vitals(p), fallBody(p));
+                LiveBody.vitals(p), fallBody(p), breathBody(p));
+    }
+
+    /** Underwater oxygen state read from live air, OXYGEN_BONUS attribute, and breathing effects. */
+    static Breath.Body breathBody(ServerPlayer p) {
+        var oxygenBonus = p.getAttribute(Attributes.OXYGEN_BONUS);
+        return Breath.Body.from(p.getAirSupply(), p.getMaxAirSupply(),
+                oxygenBonus != null ? oxygenBonus.getValue() : 0.0, LiveBody.vitals(p));
     }
 
     /**

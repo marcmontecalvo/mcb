@@ -16,6 +16,7 @@ public final class SimReasons {
     public static final String UNBREAKABLE = "unbreakable";
     public static final String WRONG_TOOL = "wrong_tool";
     public static final String TIMEOUT = "timeout";
+    public static final String DROWNING = "drowning";
     public static final String NOT_FOUND = "not_found";
     public static final String NOT_ALLOWED = "not_allowed";
     public static final String NO_EFFECT = "no_effect";

@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.nav;
 
+import com.vulpine.mcb.body.Breath;
 import com.vulpine.mcb.body.CutRule;
 import com.vulpine.mcb.body.FallDamage;
 import com.vulpine.mcb.body.RouteGeometry;
@@ -157,6 +158,10 @@ final class NavRig {
     final FakeDefense defense = new FakeDefense();
     /** Regeneration: +1 hit point every this many ticks while food >= 18; 0 = none. */
     int regenEvery;
+    /** When true, each tick derives water state from world and drains/refills air smoothly. */
+    boolean simulateBreath;
+    double oxygenBonus;
+    private double airDebt;
     final WalkingMotor walking;
     final ScriptedMotor scripted = new ScriptedMotor();
     final RecordingMotor motor;
@@ -241,7 +246,66 @@ final class NavRig {
         if (scriptedMotor) return;
         double before = body.pose().y();
         walking.tick();
+        if (simulateBreath) tickBreath();
         fall(before - body.pose().y());
+    }
+
+    void setAir(int air) {
+        airDebt = 0;
+        updateBreathCondition(body.condition().inWater(), body.condition().eyeInWater(), Math.clamp(air, 0, Breath.MAX_AIR));
+    }
+
+    void setEffects(List<Vitals.Effect> effects) {
+        Condition c = body.condition();
+        Vitals v = c.vitals().withEffects(effects);
+        body.condition(new Condition(c.vx(), c.vz(), c.inWater(), c.eyeInWater(), c.air(), c.maxAir(),
+            v, c.fall(), Breath.Body.from(c.air(), c.maxAir(), oxygenBonus, v)));
+    }
+
+    void setOxygenBonus(double bonus) {
+        this.oxygenBonus = Math.max(0, bonus);
+        Condition c = body.condition();
+        body.condition(new Condition(c.vx(), c.vz(), c.inWater(), c.eyeInWater(), c.air(), c.maxAir(),
+            c.vitals(), c.fall(), Breath.Body.from(c.air(), c.maxAir(), oxygenBonus, c.vitals())));
+    }
+
+    private void tickBreath() {
+        Pose p = body.pose();
+        Cell feet = Arrival.feet(p);
+        Cell head = new Cell(feet.x(), (int) Math.floor(p.y() + 1.62), feet.z());
+        boolean inWater = isWaterState(world.state(feet));
+        boolean eyeInWater = isWaterState(world.state(head));
+        body.onGround(!inWater);
+        Condition c = body.condition();
+        int air = c.air();
+        boolean refills = hasEffect(c.vitals(), "minecraft:water_breathing") || hasEffect(c.vitals(), "minecraft:conduit_power");
+        boolean holds = refills || hasEffect(c.vitals(), "minecraft:breath_of_the_nautilus");
+        if (!eyeInWater || refills) {
+            air = Math.min(c.maxAir(), air + Breath.REFILL_PER_TICK);
+            airDebt = 0;
+        } else if (!holds) {
+            airDebt += 1.0 / (1.0 + oxygenBonus);
+            while (airDebt >= 1.0 - 1e-9) {
+                airDebt -= 1.0;
+                air = Math.max(-20, air - 1);
+            }
+        }
+        updateBreathCondition(inWater, eyeInWater, air);
+    }
+
+    private void updateBreathCondition(boolean inWater, boolean eyeInWater, int air) {
+        Condition c = body.condition();
+        body.condition(new Condition(c.vx(), c.vz(), inWater, eyeInWater, air, c.maxAir(),
+            c.vitals(), c.fall(), Breath.Body.from(air, c.maxAir(), oxygenBonus, c.vitals())));
+    }
+
+    private static boolean isWaterState(String state) {
+        return state != null && (state.startsWith("minecraft:water") || state.contains("waterlogged=true"));
+    }
+
+    private static boolean hasEffect(Vitals v, String id) {
+        for (var e : v.effects()) if (id.equals(e.id())) return true;
+        return false;
     }
 
     /** A drop of the body's feet in one motor tick costs what vanilla charges for that fall onto a plain block. */

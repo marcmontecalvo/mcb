@@ -61,8 +61,8 @@ final class Env {
         return switch (goal) {
             case Goal.StandOn s -> Arrival.stands(s.cells()::contains, f.pose, f.body, f.geometry);
             case Goal.Near n -> Arrival.stands(n::contains, f.pose, f.body, f.geometry);
-            case Goal.Reach r -> goalHolds(r) || Arrival.reach(r, f.pose, stances);
-            case Goal.ReachAny any -> any.targets().stream().allMatch(t -> goalHolds(any.reach(t))) || Arrival.reach(any, f.pose, stances);
+            case Goal.Reach r -> goalHolds(r) || Arrival.reach(r, f.pose, f.body, stances);
+            case Goal.ReachAny any -> any.targets().stream().allMatch(t -> goalHolds(any.reach(t))) || Arrival.reach(any, f.pose, f.body, stances);
         };
     }
 

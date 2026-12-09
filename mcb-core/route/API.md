@@ -10,8 +10,10 @@ same package, still sees all of it). Public for `nav` and `reach`; all `done`.
 - `public RouteGeometry(Reader)`: caches every cell it reads; one per decision, never across ticks.
 - `public boolean clear(double x, double z, double bottom, double top)`: the 0.6-wide body column.
 - The `RouteMotor.Geometry` methods (public): `standable(Point)`, `safe`, `safeDiagonal`,
-  `cornerSprintOk`, `swimSurface`, `deepWater`, `waterLanding`, `climbable`, `scaffolding`,
-  `scaffoldTop`, `swimSafe`, `openAbove`, `surfaceStep`.
+  `cornerSprintOk`, `swimSurface`, `submergedStance`, `deepWater`, `waterLanding`, `climbable`,
+  `scaffolding`, `scaffoldTop`, `swimSafe`, `diveSafe`, `openAbove`, `surfaceStep`.
+- Swimming/diving queries (public): `eyeUnderwater(x, y, z)`, `airEscapeTicks(x, y, z)`,
+  `surfacePath(px, feetY, pz)` (`standable` itself stays dry/shallow-bottom only).
 
 - `public double fallDamage(Point source, Point target, FallDamage.Body body)` (also a `Geometry` default): hit
   points a fall costs in the target's column. Fall distance is capped by any fall-resetting cell (climbable, cobweb,
@@ -22,9 +24,21 @@ same package, still sees all of it). Public for `nav` and `reach`; all `done`.
 - `Body(health, absorption, safeFall, multiplier, protection, resistance, slowFalling)`, `Body.HEALTHY`,
   `damage(fall, landingBlock|null, body)`, `leaves(body, hp)` (keeps `HEALTH_FLOOR` = 6), `deepestDrop(body, harmless, cap)`.
 
+## Breath (done; vanilla oxygen budgeting)
+- `MAX_AIR=300`, `RESERVE_AIR=40`, `EMERGENCY_RESERVE=35`, `ACTION_AIR=20`, `REFILL_PER_TICK=4`,
+  `DESCENT_TICKS_PER_BLOCK=6.0`, `ASCENT_TICKS_PER_BLOCK=8.0`, `SWIM_TICKS_PER_BLOCK=10.5`.
+- `Body(air, maxAir, oxygenBonus, waterBreathing, waterBreathingTicks)`, `Body.FULL`,
+  `Body.from(air, maxAir, oxygenBonus, Vitals)`, `withAir(value)`, `atFullAir()`,
+  `breathesUnderwater()`, `airCost(submergedTicks)`.
+- `leaves(body, submergedTicks)`, `shortfall(body, submergedTicks)`, `possibleAtFull(body, submergedTicks)`,
+  `mustSurface(body, ascentTicks)`.
+
 ## RouteMotor (types only; the motor itself is built by mcb-body)
 - `public final class RouteMotor`; `public record Point(double x, double y, double z)`;
   `public record Pose(x, y, z, vx, vz, yaw, grounded, food, inWater)`; `public interface Geometry`.
+- Depth- and gear-aware `RouteMotor.drowning(boolean headUnder, Breath.Body breath, double ascentTicks)` delegates
+  to `Breath.mustSurface` (keeping `drowning(boolean headUnder, int air, int maxAir)` as a compatibility overload).
+  3D `dive` edges center over a shaft before sneaking down, trim vertically with a neutral mid-band, and omit sprint.
 - Motor `tick(pose, geometry, FallDamage.Body)` (package-private; the 2-arg form is a healthy body, for tests). A drop
   edge deeper than `policy.maxDrop` still needs a water landing (`route_drop_requires_water`); any other drop whose
   `geometry.fallDamage` would not `leaves` the body stops `route_drop_hurts`, only while grounded on the source.
@@ -50,6 +64,10 @@ same package, still sees all of it). Public for `nav` and `reach`; all `done`.
   route, and refused when the sum would leave under `HEALTH_FLOOR`; harmless offers no drop that hurts. Default: a
   healthy body, not harmless. `healthShortfall()`: fewest extra hit points that would let a refused drop through (0 if
   none). A final route whose falls add up too far (stale after a node reopened) is cut and returns "incomplete".
+- `withBreath(Breath.Body)`: budgets 3D underwater moves against oxygen supply, Respiration `OXYGEN_BONUS`, and
+  breathing effects (`water_breathing`, `conduit_power`, `breath_of_the_nautilus`) using a 2-slot Pareto frontier
+  per cell; `airShortfall()` reports extra air needed before a dive fits inside `RESERVE_AIR`, and `diveTooDeep()` flags
+  dives exceeding `maxAir`. `partial()` endpoints are restricted to breathable cells.
 - `withRegion(int height)`: the goal is any stance whose feet cell is within the radius of the goal cell (straight
   line) and at most `height` levels above or below it; the goal cell need not be a stance (nav's `Goal.Near`).
 - `withGoals(Map<Node, Double>)`: ends on the cheapest of many feet cells, each with extra ticks for ending there (the

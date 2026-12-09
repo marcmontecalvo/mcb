@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import com.vulpine.mcb.core.body.EscapeOrder;
 import com.vulpine.mcb.core.body.ThrowAt;
+import com.vulpine.mcb.core.world.Box;
 import org.junit.jupiter.api.Test;
 
 /** Hunger, eating a chosen item and breaking with a chosen tool. */
@@ -168,5 +169,70 @@ class SimVitalsTest {
         assertEquals("minecraft:shield", b.items().offhand().item());
         assertEquals(Action.Status.DONE, b.wear().status(), "nothing more to put on is no failure");
         assertEquals(Map.of("helmet", "minecraft:iron_helmet", "boots", "minecraft:diamond_boots"), b.worn());
+    }
+
+    private static void flood(SimWorld w) {
+        w.fill(new Box(c(-1, 1, -1), c(3, 6, 3)), T.STONE);
+        w.fill(new Box(c(0, 1, 0), c(2, 5, 2)), "minecraft:water");
+        w.fill(new Box(c(0, 6, 0), c(2, 6, 2)), T.AIR);
+    }
+
+    private static void floodRoofed(SimWorld w) {
+        w.fill(new Box(c(-1, 1, -1), c(3, 4, 3)), T.STONE);
+        w.fill(new Box(c(0, 1, 0), c(2, 2, 2)), "minecraft:water");
+    }
+
+    @Test
+    void waterBreathingAndConduitPowerRefillAirUnderwater() {
+        Simulation ws = T.flat();
+        SimBody wb = ws.addBody("a", c(1, 1, 1));
+        floodRoofed(ws.world());
+        wb.air(100).vitals(new Vitals(20, 20, 20, 5, List.of(new Vitals.Effect("minecraft:water_breathing", 0, 200))));
+        T.steps(ws, 10);
+        assertEquals(140, wb.air());
+        assertEquals(20.0, wb.vitals().health());
+
+        Simulation cs = T.flat();
+        SimBody cp = cs.addBody("a", c(1, 1, 1));
+        floodRoofed(cs.world());
+        cp.air(100).vitals(new Vitals(20, 20, 20, 5, List.of(new Vitals.Effect("minecraft:conduit_power", 0, 200))));
+        T.steps(cs, 60);
+        assertEquals(300, cp.air());
+        assertEquals(20.0, cp.vitals().health());
+    }
+
+    @Test
+    void breathOfTheNautilusPausesAirDrainWithoutRefillingUnderwater() {
+        Simulation sim = T.flat();
+        SimBody b = sim.addBody("a", c(1, 1, 1));
+        floodRoofed(sim.world());
+        b.air(120).vitals(new Vitals(20, 20, 20, 5, List.of(new Vitals.Effect("minecraft:breath_of_the_nautilus", 0, 200))));
+        T.steps(sim, 30);
+        assertEquals(120, b.air());
+        assertEquals(20.0, b.vitals().health());
+    }
+
+    @Test
+    void oxygenBonusSlowsUnderwaterAirDrain() {
+        Simulation sim = T.flat();
+        SimBody b = sim.addBody("a", c(1, 1, 1));
+        floodRoofed(sim.world());
+        b.air(40).oxygenBonus(3.0);
+        T.steps(sim, 40);
+        assertEquals(30, b.air());
+        assertEquals(20.0, b.vitals().health());
+    }
+
+    @Test
+    void breakingUnderwaterAbortsWithDrowningWhenAirReachesEmergencyReserve() {
+        Simulation sim = T.flat();
+        SimBody b = sim.addBody("a", c(1, 1, 1));
+        flood(sim.world());
+        sim.world().set(c(1, 1, 2), T.DIRT);
+        b.air(70);
+        Action brk = b.breakBlock(c(1, 1, 2));
+        T.run(sim, brk, 200);
+        failed(brk, SimReasons.DROWNING);
+        assertEquals(20.0, b.vitals().health());
     }
 }

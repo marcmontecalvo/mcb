@@ -15,10 +15,12 @@ import java.util.TreeSet;
 final class Planning {
     private final Env env;
     private final Healing healing;
+    private final Breathing breathing;
 
-    Planning(Env env, Healing healing) {
+    Planning(Env env, Healing healing, Breathing breathing) {
         this.env = env;
         this.healing = healing;
+        this.breathing = breathing;
     }
 
     void tick(Walk w, Frame f) {
@@ -165,8 +167,9 @@ final class Planning {
     /** The search is out of nodes, or of places to go: the second proves the goal unreachable, the first only that it is far. */
     private void deadEnd(Walk w, Frame f, RoutePlanner.Result r, RoutePlanner planner) {
         // Shut in: no footing to start from, or every move the body has was tried and none leads out of the ground round
-        // it. A drop refused for health alone is a way out that waits for the body to heal.
-        w.boxedIn = planner.startStranded() || planner.healthShortfall() == 0 && planner.enclosed();
+        // it. A drop refused for health or a dive refused for breath is a matter of recovery or water depth, not enclosure.
+        w.boxedIn = planner.startStranded() || (planner.healthShortfall() == 0 && planner.airShortfall() == 0
+            && !planner.diveTooDeep() && planner.enclosed());
         RoutePlanner.Partial partial = planner.partial();
         if (partial != null && w.progress.accepts(partial)) {
             env.emit("partial_route", "plan_id", w.planId, "from", partial.from(), "left", partial.left(),
@@ -177,6 +180,15 @@ final class Planning {
         if (planner.healthShortfall() > 0) {
             // A drop was refused for health alone: the way exists, so heal first (what the motor proved bad is not the cause).
             healing.begin(w, f, planner.healthShortfall());
+            return;
+        }
+        if (planner.airShortfall() > 0) {
+            breathing.begin(w, f, planner.airShortfall());
+            return;
+        }
+        if (planner.diveTooDeep()) {
+            w.motorReason = Breathing.TOO_DEEP;
+            w.fail(GoToAction.UNREACHABLE);
             return;
         }
         if (w.edges.any() && !w.cleared) {

@@ -748,6 +748,13 @@ public final class BodyHub implements AutoCloseable {
         for (var body : hub.bodies.all()) if (body.owns(player)) { body.trace(player, phase); return; }
     }
 
+    public static boolean owns(ServerPlayer player) {
+        var hub = active;
+        if (hub == null || player == null) return false;
+        for (var body : hub.bodies.all()) if (body.owns(player)) return true;
+        return false;
+    }
+
     /** Interaction packets and results for this mod's own bodies only. */
     public static void interaction(ServerPlayer player, String type, Supplier<Map<String, Object>> data) {
         var hub = active;

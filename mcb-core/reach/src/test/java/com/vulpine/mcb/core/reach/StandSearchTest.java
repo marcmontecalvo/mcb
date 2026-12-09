@@ -267,4 +267,59 @@ class StandSearchTest {
         var with = spots.stands(Goal.reachToUse(chest), Set.of(), cuts(w, Set.of(chest)), c -> true);
         assertEquals(without, with);
     }
+
+    @Test
+    void submergedChestAndLidBlockerOfferSwimmableStands() {
+        Cell chest = new Cell(0, 58, 0);
+        Cell lid = new Cell(0, 59, 0);
+        var w = new MemoryWorld()
+            .fill(new Box(new Cell(-8, 56, -8), new Cell(8, 56, 8)), STONE)
+            .fill(new Box(new Cell(-8, 57, -8), new Cell(8, 63, 8)), "minecraft:water")
+            .fill(new Box(new Cell(-8, 64, -8), new Cell(8, 68, 8)), AIR)
+            .set(chest, "minecraft:chest[facing=north,type=single,waterlogged=true]");
+        var useStands = plain(w, Goal.reachToUse(chest));
+        assertFalse(useStands.isEmpty(), "waterlogged underwater chest must offer swimmable stands");
+        assertTrue(useStands.containsKey(new Cell(1, 58, 0)), "adjacent deep cell should be offered");
+        for (var e : useStands.entrySet()) {
+            Stand s = e.getValue();
+            assertFalse(s.carved(), "natural water stands are not carved: " + e.getKey());
+            boolean headWet = "minecraft:water".equals(w.state(e.getKey().offset(0, 1, 0)));
+            assertEquals(headWet ? Stand.UNDERWATER : 0.0, s.cost(), "stand " + e.getKey());
+        }
+        // Submerged chest with solid dirt on top offers swimmable BREAK stands for the lid too.
+        w.set(lid, DIRT);
+        var breakLidStands = plain(w, Goal.reachToBreak(lid));
+        assertFalse(breakLidStands.isEmpty());
+        assertEquals(Stand.UNDERWATER, breakLidStands.get(new Cell(1, 59, 0)).cost());
+        assertFalse(breakLidStands.get(new Cell(1, 59, 0)).carved());
+    }
+
+    @Test
+    void dryTargetNearPondDoesNotAddSwimmableStandsAndBedrockSealedAndPlaceAreHandled() {
+        Cell dryChest = new Cell(0, 64, 0);
+        var nearPond = plain()
+            .fill(new Box(new Cell(2, 60, -2), new Cell(5, 63, 2)), "minecraft:water")
+            .set(dryChest, "minecraft:chest[facing=west,type=single,waterlogged=false]");
+        var dryStands = plain(nearPond, Goal.reachToUse(dryChest));
+        assertFalse(dryStands.isEmpty());
+        assertFalse(dryStands.containsKey(new Cell(2, 61, 0)), "dry target must not add deep pond stands");
+        assertTrue(dryStands.values().stream().noneMatch(s -> s.cost() == Stand.UNDERWATER));
+
+        // Bedrock-sealed underwater chest offers no stands.
+        Cell sealed = new Cell(0, 58, 0);
+        var sealedWorld = new MemoryWorld()
+            .fill(new Box(new Cell(-6, 56, -6), new Cell(6, 63, 6)), "minecraft:water")
+            .fill(new Box(new Cell(-6, 64, -6), new Cell(6, 68, 6)), AIR)
+            .set(sealed, "minecraft:chest[facing=north,type=single,waterlogged=false]")
+            .set(sealed.offset(1, 0, 0), "minecraft:bedrock")
+            .set(sealed.offset(-1, 0, 0), "minecraft:bedrock")
+            .set(sealed.offset(0, 1, 0), "minecraft:bedrock")
+            .set(sealed.offset(0, -1, 0), "minecraft:bedrock")
+            .set(sealed.offset(0, 0, 1), "minecraft:bedrock")
+            .set(sealed.offset(0, 0, -1), "minecraft:bedrock");
+        assertTrue(plain(sealedWorld, Goal.reachToUse(sealed)).isEmpty());
+
+        // PLACE does not use deep water stands.
+        assertTrue(plain(sealedWorld, Goal.reachToPlace(new Cell(3, 59, 0), STONE)).isEmpty());
+    }
 }

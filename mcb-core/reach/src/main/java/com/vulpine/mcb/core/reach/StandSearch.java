@@ -39,8 +39,9 @@ final class StandSearch {
     private final Set<Cell> occupied;
     private final ReachCheck check;
     private final SpotSearch search;
-    /** The cells looked at as they are, and those looked at as a walk could dig them out: what sees the world from there; null where nobody can stand. */
+    /** The cells looked at as they are, swimming in water, and dug out: what sees the world from there; null where nobody can use. */
     private final Map<Cell, SpotSearch> standing = new HashMap<>();
+    private final Map<Cell, SpotSearch> swimming = new HashMap<>();
     private final Map<Cell, SpotSearch> dug = new HashMap<>();
     private final SortedMap<Cell, TreeSet<Cell>> served = new TreeMap<>();
 
@@ -67,6 +68,7 @@ final class StandSearch {
             // A stand that does not touch the target opens none of the cells around it.
             boolean hidden = hidden(one.target());
             boolean found = !hidden && visit(one, false);
+            if (!hidden && (!found || wetTarget(one.target()))) found |= swim(one);
             if (cuts != null) {
                 found |= carve(one);
                 if (!found && !hidden) left.add(one);
@@ -79,8 +81,12 @@ final class StandSearch {
         }
         SortedMap<Cell, Stand> out = new TreeMap<>();
         served.forEach((stand, targets) -> {
-            boolean carved = standing.get(stand) == null;
-            out.put(stand, new Stand(targets, !carved && awkward(goal, stand) ? Stand.AWKWARD : 0, carved));
+            boolean dry = standing.get(stand) != null;
+            boolean wet = !dry && swimming.get(stand) != null;
+            boolean carved = !dry && !wet;
+            double cost = dry ? (awkward(goal, stand) ? Stand.AWKWARD : 0)
+                : wet ? (isWater(stand.offset(0, 1, 0)) ? Stand.UNDERWATER : 0) : 0;
+            out.put(stand, new Stand(targets, cost, carved));
         });
         return out;
     }
@@ -101,6 +107,31 @@ final class StandSearch {
         return found;
     }
 
+    /** Swimmable stands around an underwater or otherwise ungrounded BREAK/USE target. */
+    private boolean swim(Goal.Reach goal) {
+        boolean found = false;
+        for (Cell stand : search.around(goal)) {
+            if (standing(stand, goal.avoid()) != null) continue;
+            SpotSearch place = swimming(stand, goal.avoid());
+            if (place != null) found |= serves(stand, place, goal);
+        }
+        return found;
+    }
+
+    private boolean isWater(Cell c) {
+        String s = world.state(c);
+        if (s == null) return false;
+        var f = world.blocks().fluid(s);
+        return f == BlockTable.Fluid.WATER || f == BlockTable.Fluid.FLOWING_WATER;
+    }
+
+    private boolean wetTarget(Cell target) {
+        if (isWater(target)) return true;
+        for (Cell side : SIDES) {
+            if (isWater(target.offset(side.x(), side.y(), side.z()))) return true;
+        }
+        return false;
+    }
     /** The carved stands that touch the target: feet or head beside it, on it, or under it. */
     private boolean carve(Goal.Reach goal) {
         boolean found = false;
@@ -140,6 +171,13 @@ final class StandSearch {
         if (standing.containsKey(stand)) return standing.get(stand);
         SpotSearch place = open(stand, avoid) && world.standable(stand) ? search : null;
         standing.put(stand, place);
+        return place;
+    }
+
+    private SpotSearch swimming(Cell stand, Set<Cell> avoid) {
+        if (swimming.containsKey(stand)) return swimming.get(stand);
+        SpotSearch place = open(stand, avoid) && world.swimmable(stand) ? search : null;
+        swimming.put(stand, place);
         return place;
     }
 
@@ -186,7 +224,7 @@ final class StandSearch {
     private void pillar(Goal.Reach goal) {
         for (Cell stand : search.around(goal)) {
             if (!open(stand, goal.avoid())) continue;
-            if (standing(stand, goal.avoid()) != null || dug(stand, goal.avoid()) != null) continue;
+            if (standing(stand, goal.avoid()) != null || swimming(stand, goal.avoid()) != null || dug(stand, goal.avoid()) != null) continue;
             if (!hasPillarBase(stand)) continue;
             ReachWorld withFloor = world.with(Map.of(stand.offset(0, -1, 0), PILLAR_FLOOR));
             if (withFloor.standable(stand)

@@ -51,6 +51,6 @@ class RecordedClimbStandsTest {
         assertTrue(all.expanded() < apart, all.expanded() + " of " + apart);
         assertTrue(all.cost() <= cheapest * 1.05, all.cost() + " against " + cheapest);
         assertTrue(all.cost() <= 5416, "cost " + all.cost());
-        assertTrue(all.expanded() <= 4100, "expanded " + all.expanded());
+        assertTrue(all.expanded() <= 4800, "expanded " + all.expanded());
     }
 }

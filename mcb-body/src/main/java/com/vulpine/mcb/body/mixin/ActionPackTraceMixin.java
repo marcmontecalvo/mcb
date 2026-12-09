@@ -13,6 +13,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 @Mixin(targets = "carpet.helpers.EntityPlayerActionPack", remap = false)
 public abstract class ActionPackTraceMixin {
     @Shadow @Final private ServerPlayer player;
+    @Shadow private boolean sneaking;
 
     @Inject(method = "onUpdate", at = @At("HEAD"), remap = false)
     private void beforeUpdate(CallbackInfo ci) {
@@ -21,6 +22,10 @@ public abstract class ActionPackTraceMixin {
 
     @Inject(method = "onUpdate", at = @At("TAIL"), remap = false)
     private void afterUpdate(CallbackInfo ci) {
+        // Carpet sets sneak pose without applying LocalPlayer.goDownInWater(), so owned bots need the vanilla sink impulse.
+        if (sneaking && player.isInWater() && !player.getAbilities().flying && BodyHub.owns(player)) {
+            player.setDeltaMovement(player.getDeltaMovement().add(0.0, -0.03999999910593033, 0.0));
+        }
         BodyHub.trace(player, "carpet_action_tail");
     }
 }

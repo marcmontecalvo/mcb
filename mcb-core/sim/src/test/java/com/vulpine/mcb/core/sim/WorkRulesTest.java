@@ -67,9 +67,12 @@ class WorkRulesTest {
         SimBody wet = sim.addBody("wet", c(0, 1, 0));
         SimBody afloat = sim.addBody("afloat", c(10, 1, 0));
         sim.world().fill(new Box(c(-2, 1, -2), c(2, 2, 2)), "minecraft:water");
-        sim.world().fill(new Box(c(8, 1, -2), c(12, 8, 2)), "minecraft:water");
-        sim.world().set(c(1, 1, 8), LOG).set(c(1, 1, 0), LOG).set(c(11, 5, 0), LOG).set(c(10, 4, 0), LOG);
+        sim.world().fill(new Box(c(8, -26, -2), c(12, -26, 2)), "minecraft:stone");
+        sim.world().fill(new Box(c(8, -25, -2), c(12, 8, 2)), "minecraft:water");
+        sim.world().set(c(1, 1, 8), LOG).set(c(1, 1, 0), LOG).set(c(11, 5, 0), LOG);
         afloat.setFeet(c(10, 6, 0));
+        // Water Breathing lets afloat test the 20 s timeout cutoff without aborting early for air.
+        afloat.vitals(new Vitals(20, 20, 20, 5, List.of(new Vitals.Effect("minecraft:water_breathing", 0, 600))));
         Action one = dry.breakBlock(c(1, 1, 8));
         Action five = wet.breakBlock(c(1, 1, 0));
         Action never = afloat.breakBlock(c(11, 5, 0));

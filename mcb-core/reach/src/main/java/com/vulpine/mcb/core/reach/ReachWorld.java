@@ -35,6 +35,7 @@ public final class ReachWorld {
      */
     private final Map<String, Map<String, Object>> described;
     private final Map<Cell, Boolean> stands = new HashMap<>();
+    private final Map<Cell, Boolean> swims = new HashMap<>();
     private RouteGeometry geometry;
 
     public ReachWorld(WorldView view, BlockShapes shapes, BlockTable blocks) {
@@ -156,6 +157,20 @@ public final class ReachWorld {
 
     private boolean canStand(Cell feet) {
         return geometry().standable(new RouteMotor.Point(feet.x(), feet.y(), feet.z())) || towerTop(feet);
+    }
+
+    /** Feet may swim in {@code feet}: submerged in swimmable water or floating at the water surface. */
+    public boolean swimmable(Cell feet) {
+        if (plain != this && !virtual.containsKey(feet) && !virtual.containsKey(feet.offset(0, -1, 0))
+            && !virtual.containsKey(feet.offset(0, 1, 0)) && !virtual.containsKey(feet.offset(0, 2, 0))) {
+            return plain.swimmable(feet);
+        }
+        Boolean known = swims.get(feet);
+        if (known != null) return known;
+        var point = new RouteMotor.Point(feet.x(), feet.y(), feet.z());
+        boolean swim = geometry().submergedStance(point) || geometry().swimSurface(point);
+        swims.put(feet, swim);
+        return swim;
     }
 
     /** A body in the middle of {@code column}'s cell touches nothing from {@code bottom} to {@code top}. */

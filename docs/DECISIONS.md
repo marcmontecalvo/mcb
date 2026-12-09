@@ -1329,3 +1329,25 @@ Owner decisions on all open questions from [HANDOFF_2026-12-01.md](migration/HAN
   without marking `fruitless` when stopped short without gain.
 - **Defaults accepted (`P12`, `P14`/`P14b`, `P16`):** Cave air pockets stay open; whole-tree gathering accepts slight
   multi-body overshoot (~315–320 logs on a 300-log want); the unlocated `"84 probes"` reference (`P16`) is dropped.
+
+## Underwater swimming, diving, and chest looting (December 9)
+
+- **Keep `ReachWorld.standable` dry-only:** Submerged chests (shipwrecks, flooded ruins) are lootable without treating
+  mid-water as solid ground: `ReachWorld.swimmable` identifies swimmable 2-block water columns, `StandSearch` adds
+  `Stand.UNDERWATER` (`+15` cost, keeping dry/surface stands preferred) for wet `USE` and `BREAK` targets while keeping
+  `PLACE` and pillar stands grounded, and `WalkFlood.swimMoves` expands outward through water only from already-wet
+  cells so dry floods never wade into oceans.
+- **3D diving and vanilla oxygen budgeting (`Breath`):** `RouteGeometry` exposes `submergedStance`, `diveSafe`,
+  `airEscapeTicks`, and `surfacePath`; `RoutePlanner.withBreath(Breath.Body)` budgets underwater moves with a 2-slot
+  Pareto frontier per cell, conservative descent/ascent/swim rates, `OXYGEN_BONUS` Respiration scaling, and breathing
+  effect checks (`water_breathing`, `conduit_power`, `breath_of_the_nautilus`), exposing `airShortfall()`,
+  `diveTooDeep()`, and breathable-only `partial()` endpoints. `Navigator` (`Breathing` `BREATHE` phase) compares
+  `plannedAir` from `w.input` (avoiding false `too_deep_to_dive` when live surfacing refills air during a sliced search),
+  surfaces and refills before deep dives or on depth-aware `RouteMotor.drowning` aborts, and settles wet `BREAK`/`USE`
+  arrivals underwater.
+- **Submerged chests & Carpet sneak parity:** `ChestLids.blocker` ignores `blocks.liquid` (waterlogging never blocks a
+  lid), `ContainerRun` skips empty-hand `FootholdGrab` on `too_deep_to_dive` and retries one `"drowning"` `CLEAR_BREAK`
+  via `CLEAR_WALK`, and `ActionPackTraceMixin.afterUpdate` applies vanilla `LocalPlayer.goDownInWater()`
+  (`-0.03999999910593033` Y velocity) when a Carpet-controlled bot sneaks in water. `SimBody` mirrors vanilla `+4/tick`
+  air refill, `breath_of_the_nautilus` pause-without-refill, `oxygenBonus` drain scaling, and depth-aware drowning in
+  `tickBreak` and `treadWater`.

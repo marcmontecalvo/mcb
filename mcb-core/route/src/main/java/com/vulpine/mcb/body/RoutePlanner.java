@@ -41,6 +41,7 @@ public final class RoutePlanner {
     // DIG_RISE: an edit step breaking two stone blocks, then the ascend.
     static final double DIG_RISE = 51.63284688441047;
     static final double SWIM = 20 / 2.2, FLOWING = 1.5, LADDER_UP = 20 / 2.35, LADDER_DOWN = 20 / 3.0;
+    static final double SWIM_DOWN = 7.5, SWIM_UP = 9.0, UNDERWATER_SWIM = 11.0;
     /** The deepest drop any edge plans (a water landing, a let-go, a health-priced fall). */
     public static final int LANDING_MAX = 20;
     static final int SURFACE_SCAN = 40;
@@ -168,6 +169,20 @@ public final class RoutePlanner {
     private double shortfall;
     /** The fewest extra hit points that would have let a refused drop through; 0 when none was refused for health. */
     public double healthShortfall() { return shortfall; }
+    private Breath.Body breath = Breath.Body.FULL;
+    private int airShortfall;
+    private boolean diveTooDeep;
+    private RouteGeometry diveGeometry;
+    /** Air budget used to gate submerged dive edges (breathable air refills or escapes to air). */
+    public RoutePlanner withBreath(Breath.Body breath) { this.breath = breath == null ? Breath.Body.FULL : breath; return this; }
+    /** Minimum extra air points that would have let a refused dive through; 0 when none was refused for recoverable low air. */
+    public int airShortfall() { return airShortfall; }
+    /** True when a dive move was refused because the depth/route exceeded full-air capacity. */
+    public boolean diveTooDeep() { return diveTooDeep; }
+    private RouteGeometry diveGeometry() {
+        if (diveGeometry == null) diveGeometry = new RouteGeometry(this::baseCell);
+        return diveGeometry;
+    }
 
     RoutePlanner(RouteGeometry.Reader reader, Node start, Node goal, double radius, int maxDrop, boolean sprint) {
         this(reader, start, goal, radius, maxDrop, sprint, 0);
@@ -190,28 +205,33 @@ public final class RoutePlanner {
         }
     }
 
+    private record State(Node node, int epoch) { }
+
     // Resumable search state (advance() runs in slices on the server thread).
-    private final Map<Node, Double> costs = new HashMap<>();
-    private final Map<Node, Node> previous = new HashMap<>();
-    // Hit points of falls on the best path to each node, and of the edge that reached it (see result()).
-    private final Map<Node, Double> takenAlong = new HashMap<>(), edgeHp = new HashMap<>();
-    private final List<Node> nodes = new ArrayList<>();
-    // (f, then deeper g first, exit flag, node). Deeper-first ties: with a near-exact dig field every parallel
+    private final Map<State, Double> costs = new HashMap<>();
+    private final Map<State, State> previous = new HashMap<>();
+    // Hit points of falls and submerged ticks spent on the best path to each state (see result()).
+    private final Map<State, Double> takenAlong = new HashMap<>(), edgeHp = new HashMap<>(), airUsed = new HashMap<>();
+    private final List<State> states = new ArrayList<>();
+    // (f, then deeper g first, exit flag, state). Deeper-first ties: with a near-exact dig field every parallel
     // shaft has equal f, and shallow-first expanded them all (Python planner, whose order this copied, is gone).
     private final PriorityQueue<double[]> frontier = new PriorityQueue<>((a, b) -> {
         int c = Double.compare(a[0], b[0]);
         if (c == 0) c = Double.compare(b[1], a[1]);
         if (c == 0) c = Double.compare(a[3], b[3]);
         if (c != 0) return c;
-        Node p = nodes.get((int) a[2]), q = nodes.get((int) b[2]);
+        State ps = states.get((int) a[2]), qs = states.get((int) b[2]);
+        Node p = ps.node, q = qs.node;
         c = Integer.compare(p.x, q.x);
         if (c == 0) c = Double.compare(p.y, q.y);
-        return c != 0 ? c : Integer.compare(p.z, q.z);
+        if (c != 0) return c;
+        c = Integer.compare(p.z, q.z);
+        return c != 0 ? c : Integer.compare(ps.epoch, qs.epoch);
     });
-    private final Node[] coefBest = new Node[COEFFICIENTS.length];
+    private final State[] coefBest = new State[COEFFICIENTS.length];
     private final double[] coefValue = {Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY,
             Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY};
-    private Node best, exit;
+    private State best, exit;
     private double exitValue = Double.POSITIVE_INFINITY;
     private int expanded;
     private Result terminal;
@@ -249,17 +269,17 @@ public final class RoutePlanner {
      */
     public boolean enclosed(int blocks) {
         if (terminal == null || expanded == 0 || !terminal.status.equals("unreachable") || !frontier.isEmpty()) return false;
-        for (Node n : costs.keySet()) {
-            if (pastEnclosure(start.x, start.y, start.z, n.x, n.y, n.z, blocks)) return false;
+        for (State s : costs.keySet()) {
+            if (pastEnclosure(start.x, start.y, start.z, s.node.x, s.node.y, s.node.z, blocks)) return false;
         }
         return true;
     }
 
     /** The unweighted search estimate from node (parity tool and tests). */
-    double estimate(Node node) { return heuristic(node) / (heuristicWeight == 0 ? 1 : heuristicWeight); }
+    double estimate(Node node) { return estimate(node, 0, new State(node, 0)); }
 
     /** The dig field's part of it (tests). */
-    double digEstimate(Node node) { return field(node); }
+    double digEstimate(Node node) { return field(node, 0); }
 
     private boolean canRecoverStart() {
         return edits != null && edits.stepEdits && !edits.breakCosts.isEmpty()
@@ -439,79 +459,142 @@ public final class RoutePlanner {
                 return terminal = new Result("unreachable", List.of(), 0, 0, List.of());
             }
             if (goals != null && goals.isEmpty() || provablyUnreachable() || noGoalStance()) return terminal = new Result("unreachable", List.of(), 0, 0, List.of());
-            best = start;
-            costs.put(start, 0.0); nodes.add(start);
-            frontier.add(new double[]{heuristic(start), 0, 0, 0});
+            best = new State(start, 0);
+            costs.put(best, 0.0); airUsed.put(best, 0.0); states.add(best);
+            frontier.add(new double[]{heuristic(best), 0, 0, 0});
         }
         int slice = 0;
         while (!frontier.isEmpty() && expanded < nodeLimit) {
             if ((++slice & 63) == 0 && System.nanoTime() > deadlineNanos) return new Result("searching", List.of(), expanded, 0, List.of());
             var entry = frontier.poll();
             int index = (int) entry[2];
-            Node node = nodes.get(index);
+            State state = states.get(index);
+            Node node = state.node;
             double cost = entry[1];
-            if (cost != costs.get(node)) continue;
+            if (cost != costs.get(state)) continue;
             if (entry[3] == 1)  // the cheapest way on runs through unknown space
-                return terminal = trim(result("segment", node, cost));
-            if (entry[3] == 2) return terminal = reached(node, cost);
+                return terminal = result("segment", state, cost, true);
+            if (entry[3] == 2) return terminal = reached(state, cost);
             expanded++;
-            // Later edges from a node see the edits of the edge that reached it (or a dropped
+            // Later edges from a state see the edits of the edge that reached it (or a dropped
             // scaffolding column while descending straight through it).
             overlay = null;
-            if (edits != null) overlay = overlayFor(node);
+            if (edits != null) overlay = overlayFor(state);
             double estimate = closeness(node);
-            if (estimate < closeness(best)) best = node;
+            if (estimate < closeness(best.node)) best = state;
             for (int i = 0; baritoneSearch && i < COEFFICIENTS.length; i++) {
                 double value = estimate + cost / COEFFICIENTS[i];
-                if (value < coefValue[i]) { coefValue[i] = value; coefBest[i] = node; }
+                if (value < coefValue[i]) { coefValue[i] = value; coefBest[i] = state; }
             }
             var here = goalAt(node);
-            if (here == null ? goals == null && distance(node) == 0 : here.end() == 0) return terminal = reached(node, cost);
+            if (here == null ? goals == null && distance(node) == 0 : here.end() == 0) return terminal = reached(state, cost);
             // A dear end waits its turn: the way to a cheaper one may lead through it.
             if (here != null) frontier.add(new double[]{cost + here.end(), cost, index, 2});
             if (unknownPenalty > 0 && !node.equals(start) && frontierNode(node)) {
-                double total = cost + exitRemainder(node);
+                double total = cost + exitRemainder(state);
                 frontier.add(new double[]{total, cost, index, 1});
-                if (total < exitValue) { exitValue = total; exit = node; }
+                if (total < exitValue) { exitValue = total; exit = state; }
             }
-            for (var move : moves(node)) {
+            boolean nodeAir = breathableNode(node);
+            double nodeAirUsed = airUsed.getOrDefault(state, 0.0);
+            double nodeEscape = nodeAir ? 0.0 : Double.NaN;
+            for (var move : moves(state)) {
                 if (!excluded.isEmpty() && excluded.contains(List.of(node, move.target))) continue;
                 // Falls add up along the route: each edge alone may pass while the route needing both would not.
-                double taken = takenAlong.getOrDefault(node, 0.0) + move.hp;
+                double taken = takenAlong.getOrDefault(state, 0.0) + move.hp;
                 if (!FallDamage.leaves(fall, taken)) {
                     double needed = FallDamage.HEALTH_FLOOR + taken - fall.hitPoints();
                     shortfall = shortfall == 0 ? needed : Math.min(shortfall, needed);
                     continue;
                 }
+                boolean targetAir = breathableNode(move.target);
+                double nextAir;
+                if (targetAir) {
+                    nextAir = 0.0;
+                } else {
+                    double edgeAir = move.target.y < node.y
+                            ? (node.y - move.target.y) * Breath.DESCENT_TICKS_PER_BLOCK
+                            : move.target.y > node.y
+                            ? (move.target.y - node.y) * Breath.ASCENT_TICKS_PER_BLOCK
+                            : Math.hypot(move.target.x - node.x, move.target.z - node.z) * Breath.SWIM_TICKS_PER_BLOCK;
+                    nextAir = nodeAirUsed + edgeAir;
+                    double targetEscape = diveGeometry().airEscapeTicks(move.target.x, (int) Math.floor(move.target.y), move.target.z);
+                    boolean isGoal = isGoalTarget(move.target);
+                    if (Double.isNaN(nodeEscape)) {
+                        nodeEscape = diveGeometry().airEscapeTicks(node.x, (int) Math.floor(node.y), node.z);
+                    }
+                    boolean escaping = !isGoal && !nodeAir && targetEscape < nodeEscape - 1e-6;
+                    if (!escaping) {
+                        double neededTicks = nextAir + (isGoal ? Breath.ACTION_AIR : 0.0) + targetEscape;
+                        if (!Double.isFinite(neededTicks)) {
+                            diveTooDeep = true;
+                            continue;
+                        }
+                        if (!Breath.leaves(breath, neededTicks)) {
+                            if (Breath.possibleAtFull(breath, neededTicks)) {
+                                int sf = Breath.shortfall(breath, neededTicks);
+                                airShortfall = airShortfall == 0 ? sf : Math.min(airShortfall, sf);
+                            } else {
+                                diveTooDeep = true;
+                            }
+                            continue;
+                        }
+                    }
+                }
                 double total = cost + survival(move.target, move.cost) * (baritoneSearch && favored.contains(move.target) ? FAVOR : 1);
                 if (!edgeCosts.isEmpty()) total += edgeCosts.getOrDefault(List.of(node, move.target), 0.0);
-                if (total < costs.getOrDefault(move.target, Double.POSITIVE_INFINITY)) {
-                    costs.put(move.target, total); previous.put(move.target, node);
-                    takenAlong.put(move.target, taken); edgeHp.put(move.target, move.hp);
-                    if (edits != null) {
-                        int d = depth.getOrDefault(node, 0);
-                        if (move.edit == null) plans.remove(move.target); else { plans.put(move.target, move.edit); d++; }
-                        depth.put(move.target, d);
+                State nextState;
+                if (targetAir) {
+                    nextState = new State(move.target, 0);
+                    if (total >= costs.getOrDefault(nextState, Double.POSITIVE_INFINITY)) continue;
+                } else {
+                    var s0 = new State(move.target, 0);
+                    Double c0 = costs.get(s0);
+                    if (c0 == null) {
+                        nextState = s0;
+                    } else {
+                        double a0 = airUsed.getOrDefault(s0, 0.0);
+                        if (total < c0 - 1e-9 && nextAir <= a0 + 1e-9) {
+                            nextState = s0;
+                        } else if (nextAir < a0 - Breath.DESCENT_TICKS_PER_BLOCK) {
+                            var s1 = new State(move.target, 1);
+                            Double c1 = costs.get(s1);
+                            double a1 = c1 == null ? Double.POSITIVE_INFINITY : airUsed.getOrDefault(s1, 0.0);
+                            if (c1 == null || nextAir < a1 - 1e-6 || (Math.abs(nextAir - a1) <= 1e-6 && total < c1 - 1e-9)) {
+                                nextState = s1;
+                            } else {
+                                continue;
+                            }
+                        } else {
+                            continue;
+                        }
                     }
-                    nodes.add(move.target);
-                    frontier.add(new double[]{total + heuristic(move.target), total, nodes.size() - 1, 0});
                 }
+                costs.put(nextState, total); previous.put(nextState, state);
+                takenAlong.put(nextState, taken); edgeHp.put(nextState, move.hp); airUsed.put(nextState, nextAir);
+                if (edits != null) {
+                    int d = depth.getOrDefault(state, 0);
+                    if (move.edit == null) plans.remove(nextState); else { plans.put(nextState, move.edit); d++; }
+                    depth.put(nextState, d);
+                }
+                states.add(nextState);
+                frontier.add(new double[]{total + heuristic(nextState), total, states.size() - 1, 0});
             }
         }
-        Node end = exit;
+        State end = exit;
         if (end == null) {
             end = best;
-            for (var node : baritoneSearch ? coefBest : new Node[0])
-                if (node != null && node.distance(start) > MIN_DIST_PATH) { end = node; break; }
+            for (var s : baritoneSearch ? coefBest : new State[0])
+                if (s != null && s.node.distance(start) > MIN_DIST_PATH) { end = s; break; }
         }
         overlay = null;
-        return terminal = trim(result(frontier.isEmpty() ? "unreachable" : "incomplete", end, costs.get(end)));
+        return terminal = result(frontier.isEmpty() ? "unreachable" : "incomplete", end, costs.get(end), true);
     }
 
     private GoalSet.Goal goalAt(Node node) { return goals == null ? null : goals.at(node.x, feet(node.y), node.z); }
-    private Result reached(Node node, double cost) {
-        var here = goalAt(node);
-        return result("reached", node, here == null ? cost : cost + here.end());
+    private Result reached(State state, double cost) {
+        var here = goalAt(state.node);
+        return result("reached", state, here == null ? cost : cost + here.end(), false);
     }
 
     /** The least a partial route must bring, in ticks of the estimate, to be worth walking (Baritone's MIN_DIST_PATH). */
@@ -532,30 +615,42 @@ public final class RoutePlanner {
     public Partial partial() {
         if (terminal == null || !terminal.status.equals("incomplete")) return null;
         boolean line = digAware() && fieldFlat(start);
-        Node end = start;
-        double left = left(start, line), from = left;
-        for (var node : costs.keySet()) {
-            double there = left(node, line);
+        State end = new State(start, 0);
+        double left = left(end, line), from = left;
+        for (var s : costs.keySet()) {
+            if (!breathableNode(s.node)) continue;
+            double there = left(s, line);
             int c = Double.compare(there, left);
-            if (c == 0) c = Double.compare(costs.get(node), costs.get(end));
-            if (c == 0) c = Integer.compare(node.x, end.x);
-            if (c == 0) c = Double.compare(node.y, end.y);
-            if (c == 0) c = Integer.compare(node.z, end.z);
+            if (c == 0) c = Double.compare(costs.get(s), costs.get(end));
+            if (c == 0) c = Integer.compare(s.node.x, end.node.x);
+            if (c == 0) c = Double.compare(s.node.y, end.node.y);
+            if (c == 0) c = Integer.compare(s.node.z, end.node.z);
+            if (c == 0) c = Integer.compare(s.epoch, end.epoch);
             if (c >= 0) continue;
-            end = node;
+            end = s;
             left = there;
         }
-        var result = result("incomplete", end, costs.get(end));
+        var chain = chain(end);
+        double taken = 0;
+        for (int i = 1; i < chain.size(); i++) {
+            taken += edgeHp.getOrDefault(chain.get(i), 0.0);
+            if (FallDamage.leaves(fall, taken)) continue;
+            chain = new ArrayList<>(chain.subList(0, i));
+            break;
+        }
+        State cutEnd = chain.get(chain.size() - 1);
+        var result = buildResult("incomplete", chain, costs.get(cutEnd));
         // A route whose falls add up to too much ends before the place it was cut for.
         Node last = result.route.getLast();
-        return new Partial(result, from, left(last, line), toward(last), line);
+        return new Partial(result, from, left(cutEnd, line), toward(last), line);
     }
     private Node toward(Node node) {
         if (goals == null) return goal;
-        var near = goals.nearest(node, (h, rise) -> COST_HEURISTIC * h + vertical(node, rise, h, false, false));
+        var near = goals.nearest(node, (h, rise) -> COST_HEURISTIC * h + vertical(node, rise, h, false, false, 0));
         return new Node(near.x(), near.y(), near.z());
     }
-    private double left(Node node, boolean line) {
+    private double left(State s, boolean line) {
+        Node node = s.node;
         double h = remaining(node);
         if (line) return atGoal(node, h);
         if (digAware()) h = Math.max(h, field(node, 0));
@@ -568,32 +663,22 @@ public final class RoutePlanner {
         return here == null ? h : Math.min(h, here.end());
     }
 
-    /** Settings.pathCutoff*: drop the last 10% of long non-goal routes. */
-    private Result trim(Result r) {
-        int n = r.route.size();
-        if (!baritoneSearch || n < CUTOFF_MIN) return r;
-        var route = r.route.subList(0, Math.max(2, (int) (n * CUTOFF_FACTOR)));
-        var targets = new HashSet<>(route.subList(1, route.size()));
-        var steps = r.steps.stream().filter(e -> targets.contains(e.target)).toList();
-        return new Result(r.status, route, r.expanded, costs.get(route.get(route.size() - 1)), steps);
-    }
-
     // Partial-route estimate (remaining(node, 1)): walk rate when planning
     // through unknown space, else the Baritone heuristic.
     private double closeness(Node node) {
-        return ticks ? (unknownPenalty > 0 ? direct(node, WALK, false, false) : remaining(node)) : distance(node);
+        return ticks ? (unknownPenalty > 0 ? direct(node, WALK, false, false, 0) : remaining(node)) : distance(node);
     }
     /** Straight to the goal at this many ticks a block, up or down included; to the nearest of a set, its price included. */
-    private double direct(Node node, double rate, boolean exitEstimate, boolean buried) {
-        if (goals == null) return rate * horizontal(node) + vertical(node, exitEstimate, buried);
-        return goals.least(node, (h, rise) -> rate * h + vertical(node, rise, h, exitEstimate, buried));
+    private double direct(Node node, double rate, boolean exitEstimate, boolean buried, int edited) {
+        if (goals == null) return rate * horizontal(node) + vertical(node, exitEstimate, buried, edited);
+        return goals.least(node, (h, rise) -> rate * h + vertical(node, rise, h, exitEstimate, buried, edited));
     }
     private double horizontal(Node node) {
         double ax = Math.abs(node.x - goal.x), az = Math.abs(node.z - goal.z);
         double h = Math.max(0, (baritoneSearch ? Math.abs(ax - az) + Math.min(ax, az) * SQRT2 : Math.hypot(ax, az)) - radius);
         return reach == null ? h : Math.max(0, h + radius - reach);
     }
-    private double vertical(Node node, boolean exitEstimate, boolean buried) {
+    private double vertical(Node node, boolean exitEstimate, boolean buried, int edited) {
         double rise = goal.y - node.y;
         if (region()) {
             rise = goal.y - feet(node.y);
@@ -603,35 +688,36 @@ public final class RoutePlanner {
             rise -= 1.12;
             rise = Math.copySign(Math.max(0, Math.abs(rise) - reach), rise);
         }
-        return vertical(node, rise, horizontal(node), exitEstimate, buried);
+        return vertical(node, rise, horizontal(node), exitEstimate, buried, edited);
     }
-    private double vertical(Node node, double rise, double h, boolean exitEstimate, boolean buried) {
+    private double vertical(Node node, double rise, double h, boolean exitEstimate, boolean buried, int edited) {
         if (buried && rise > 0) return rise * DIG_RISE;
         double v = rise > 0 ? rise * JUMP : -rise * fallTicks(2) / 2;
         // The terrain field (digAware) prices digging down without solidBelow's column overshoot.
-        if (rise < 0 && edits != null && edits.stepEdits && !digAware()) v += solidBelow(node, (int) Math.ceil(-rise));
+        if (rise < 0 && edits != null && edits.stepEdits && !digAware()) v += solidBelow(node, (int) Math.ceil(-rise), edited);
         if (exitEstimate && rise > h) v += (rise - h) * WALK;
         return v;
     }
     /** Dig price (edit, break, chain) of n known breakable blocks straight below the node, else 0. Without it a buried
      *  goal is priced at the fall rate and the search floods the surface (run 20261112T033141102600Z).
      *  ponytail: column only; a cave beside it is reachable more cheaply, so the estimate may overshoot. */
-    private double solidBelow(Node node, int n) {
+    private double solidBelow(Node node, int n, int d) {
         double cheapest = edits.breakCosts.values().stream().mapToDouble(Double::doubleValue).min().orElse(0);
         int top = (int) Math.floor(node.y) - 1;
         for (int y = top; y > top - n; y--) {
             var c = cell(node.x, y, node.z);
             if (!fullDry(c) || !edits.breakCosts.containsKey(c.get("block"))) return 0;
         }
-        int d = depth.getOrDefault(node, 0);  // editCost adds EDIT_CHAIN per edit already on the route
         return n * (EDIT_STEP + cheapest) + EDIT_CHAIN * (n * d + n * (n - 1) / 2.0);
     }
     /** The unknown remainder from a frontier node, at the unknown penalty (D3). */
-    private double exitRemainder(Node node) {
-        double walk = ticks ? unknownPenalty * direct(node, WALK, true, buried(node)) : unknownPenalty * distance(node);
+    private double exitRemainder(State s) {
+        Node node = s.node;
+        int edited = depth.getOrDefault(s, 0);
+        double walk = ticks ? unknownPenalty * direct(node, WALK, true, buried(node), edited) : unknownPenalty * distance(node);
         // Under rock the unknown is dug, not walked: never cheaper than the relaxed dig estimate (run 20261113T174328610209Z).
         if (digAware() && coveredAbove(node.x, (int) Math.floor(node.y) + 1, node.z))
-            return Math.max(walk, field(node) + EDIT_STEP);
+            return Math.max(walk, field(node, edited) + EDIT_STEP);
         return walk;
     }
     /** Known solid non-foliage cover over the node with no known air above it, below goal height. */
@@ -668,26 +754,44 @@ public final class RoutePlanner {
         return false;
     }
 
-    private Result result(String status, Node end, double cost) {
-        var route = new ArrayList<Node>();
-        for (Node node = end; node != null; node = previous.get(node)) route.add(node);
-        Collections.reverse(route);
-        // takenAlong is stored per node when its best path is set; a node reopened by a cheaper arrival later leaves
+    private List<State> chain(State end) {
+        var list = new ArrayList<State>();
+        for (State s = end; s != null; s = previous.get(s)) list.add(s);
+        Collections.reverse(list);
+        return list;
+    }
+
+    private Result result(String status, State end, double cost, boolean applyTrim) {
+        var list = chain(end);
+        // takenAlong is stored per state when its best path is set; a state reopened by a cheaper arrival later leaves
         // its descendants with the old total. Re-add the falls along the route actually returned, and cut it before
         // the edge that would leave too little health: the navigator replans from there with the body's real health.
         double taken = 0;
-        for (int i = 1; i < route.size(); i++) {
-            taken += edgeHp.getOrDefault(route.get(i), 0.0);
+        for (int i = 1; i < list.size(); i++) {
+            taken += edgeHp.getOrDefault(list.get(i), 0.0);
             if (FallDamage.leaves(fall, taken)) continue;
-            route = new ArrayList<>(route.subList(0, i));
+            list = new ArrayList<>(list.subList(0, i));
             status = "incomplete";
-            cost = costs.get(route.get(i - 1));
+            cost = costs.get(list.get(i - 1));
             break;
         }
+        if (applyTrim && baritoneSearch && list.size() >= CUTOFF_MIN) {
+            list = new ArrayList<>(list.subList(0, Math.max(2, (int) (list.size() * CUTOFF_FACTOR))));
+            cost = costs.get(list.get(list.size() - 1));
+        }
+        return buildResult(status, list, cost);
+    }
+
+    private Result buildResult(String status, List<State> list, double cost) {
+        var route = new ArrayList<Node>(list.size());
         var steps = new ArrayList<Edit>();
-        for (int i = 1; i < route.size(); i++) {
-            var edit = plans.get(route.get(i));
-            if (edit != null && edit.source.equals(route.get(i - 1))) steps.add(edit);
+        for (int i = 0; i < list.size(); i++) {
+            var s = list.get(i);
+            route.add(s.node);
+            if (i > 0) {
+                var edit = plans.get(s);
+                if (edit != null && edit.source.equals(list.get(i - 1).node)) steps.add(edit);
+            }
         }
         return new Result(status, route, expanded, cost, steps);
     }
@@ -772,20 +876,24 @@ public final class RoutePlanner {
     // Baritone GoalXZ octile heuristic x COST_HEURISTIC plus GoalYLevel.
     double remaining(Node node) {
         if (!ticks) return distance(node);
-        return direct(node, baritoneSearch ? COST_HEURISTIC : SPRINT, false, false);
+        return direct(node, baritoneSearch ? COST_HEURISTIC : SPRINT, false, false, 0);
     }
-    private double heuristic(Node node) {
+    private double heuristic(State s) {
+        return (heuristicWeight == 0 ? 1 : heuristicWeight) * estimate(s.node, depth.getOrDefault(s, 0), s);
+    }
+    private double estimate(Node node, int edited, State s) {
         if (unknownPenalty > 0 && heuristicWeight == 0)
-            return ticks ? unknownPenalty * direct(node, WALK, false, false) : unknownPenalty * distance(node);
-        double h = remaining(node);
-        if (digAware()) h = Math.max(h, field(node));
-        if (riseFieldAware()) h = Math.max(h, riseFieldFor(node));
-        h = atGoal(node, h);
-        return (heuristicWeight == 0 ? 1 : heuristicWeight) * h;
+            return ticks ? unknownPenalty * direct(node, WALK, false, false, edited) : unknownPenalty * distance(node);
+        double h = ticks ? direct(node, baritoneSearch ? COST_HEURISTIC : SPRINT, false, false, edited) : distance(node);
+        if (digAware()) h = Math.max(h, field(node, edited));
+        if (riseFieldAware()) h = Math.max(h, riseFieldFor(s));
+        return atGoal(node, h);
     }
-    private double riseFieldFor(Node node) {
+    private double riseFieldFor(State s) {
+        Node node = s.node;
         double direct = riseField(node);
-        var drop = activeScaffoldDrop(node);
+        var dropState = activeScaffoldDropState(s);
+        var drop = dropState == null ? null : plans.get(dropState);
         if (drop != null) {
             int floorY = drop.places.get(SCAFFOLD_DROP_CRANE)[1];
             if (node.y >= floorY)
@@ -940,14 +1048,19 @@ public final class RoutePlanner {
         double walk = riseRate() * (Math.max(dx, dz) + (SQRT2 - 1) * Math.min(dx, dz));
         return Math.max(0, riseField(clamp) - walk);
     }
+    private boolean riseDive;
     private void riseFieldInit() {
+        riseDive = false;
         riseQueue = new PriorityQueue<>((a, b) -> Double.compare(a[0], b[0]));
         int sy = feet(start.y), gy = feet(goal.y), h = Math.max(band, 0);
         if (goals != null) {
             riseX0 = Math.min(start.x, goals.lowX()) - RISE_MARGIN_H; riseX1 = Math.max(start.x, goals.highX()) + RISE_MARGIN_H;
             riseZ0 = Math.min(start.z, goals.lowZ()) - RISE_MARGIN_H; riseZ1 = Math.max(start.z, goals.highZ()) + RISE_MARGIN_H;
             riseY0 = Math.min(sy, goals.lowY()) - RISE_MARGIN_V; riseY1 = Math.max(sy, goals.highY()) + RISE_MARGIN_V;
-            for (var g : goals.all()) if (risePassable(g.x(), g.y(), g.z())) riseRelax(g.x(), g.y(), g.z(), g.price(), 0);
+            for (var g : goals.all()) if (risePassable(g.x(), g.y(), g.z())) {
+                riseDive |= wet(g.x(), g.y() + 1, g.z());
+                riseRelax(g.x(), g.y(), g.z(), g.price(), 0);
+            }
             return;
         }
         riseX0 = Math.min(start.x, goal.x) - RISE_MARGIN_H; riseX1 = Math.max(start.x, goal.x) + RISE_MARGIN_H;
@@ -959,6 +1072,7 @@ public final class RoutePlanner {
             int x = goal.x + dx, y = gy + dy, z = goal.z + dz;
             if (x < riseX0 || x > riseX1 || z < riseZ0 || z > riseZ1) continue;
             if (!risePassable(x, y, z)) continue;
+            riseDive |= wet(x, y + 1, z);
             long k = key(x, y, z);
             riseTentative.put(k, 0.0);
             riseEditCount.put(k, 0);
@@ -1105,6 +1219,9 @@ public final class RoutePlanner {
                 var above = baseCell(x, y + 1, z);
                 if (digFeet == 0 && climb && (climbable(sCell) || climbable(above)))
                     riseRelax(x, y + 1, z, v + LADDER_DOWN, e);
+                else if (digFeet == 0 && swim && riseDive && wadeable(sCell) && above != null && !fullDry(above) && !lava(above)
+                        && !HAZARDS.contains(above.get("block")))
+                    riseRelax(x, y + 1, z, v + SWIM_DOWN, e);
                 else if (unknownPenalty > 0 && (sCell == null || above == null))
                     riseRelax(x, y + 1, z, v + unknownPenalty * fallTicks(2) / 2, e);
                 if (extra && canBreak && digFeet > 0)
@@ -1180,7 +1297,7 @@ public final class RoutePlanner {
         return edits != null && ticks && !edits.breakCosts.isEmpty();
     }
     /** Lower bound on the cost from the node to the goal through the relaxed graph (0 outside it). */
-    private double field(Node node) { return field(node, depth.getOrDefault(node, 0)); }
+    private double field(Node node) { return field(node, 0); }
     /** @param edited the edits already on the route to the node */
     private double field(Node node, int edited) {
         if (fieldQueue == null) fieldInit();
@@ -1247,14 +1364,19 @@ public final class RoutePlanner {
     private double extraCost(int x, int y, int z) {
         return edits.extraCosts.getOrDefault(key(x, y, z), 0.0);
     }
+    private boolean fieldDive;
     private void fieldInit() {
+        fieldDive = false;
         fieldQueue = new PriorityQueue<>((a, b) -> Double.compare(a[0], b[0]));
         int mh = FIELD_MARGIN_H, mv = FIELD_MARGIN_V;
         if (goals != null) {
             fieldX0 = Math.min(start.x, goals.lowX()) - mh; fieldX1 = Math.max(start.x, goals.highX()) + mh;
             fieldZ0 = Math.min(start.z, goals.lowZ()) - mh; fieldZ1 = Math.max(start.z, goals.highZ()) + mh;
             fieldY0 = Math.min((int) Math.floor(start.y), goals.lowY()) - mv; fieldY1 = Math.max((int) Math.floor(start.y), goals.highY()) + mv;
-            for (var g : goals.all()) fieldRelax(g.x(), g.y(), g.z(), g.price(), 0, 0);
+            for (var g : goals.all()) {
+                fieldDive |= wet(g.x(), g.y() + 1, g.z());
+                fieldRelax(g.x(), g.y(), g.z(), g.price(), 0, 0);
+            }
             return;
         }
         fieldX0 = Math.min(start.x, goal.x) - mh; fieldX1 = Math.max(start.x, goal.x) + mh;
@@ -1268,6 +1390,7 @@ public final class RoutePlanner {
             int x = goal.x + dx, y = gy + dy, z = goal.z + dz;
             if (x < fieldX0 || x > fieldX1 || z < fieldZ0 || z > fieldZ1 || y < fieldY0 || y > fieldY1) continue;
             if (reach != null && !losClearForField(x, y, z)) continue;
+            fieldDive |= wet(x, y + 1, z);
             fieldTentative.put(key(x, y, z), 0.0);
             fieldQueue.add(new double[]{0, x, y, z, 0});
         }
@@ -1315,6 +1438,7 @@ public final class RoutePlanner {
         boolean supported = naturalSupport(x, y, z), placed = !supported && !air;
         // Nobody dives: a cell under water is entered only from water, sideways or rising (swimOut).
         boolean deep = wet(x, y + 1, z);
+        boolean swimOnly = deep || (wet(x, y, z) && !naturalSupport(x, y, z));
         for (var d : FIELD_STEPS) {
             int cx = x + d[0], cy = y + d[1], cz = z + d[2];
             if (cx < fieldX0 || cx > fieldX1 || cz < fieldZ0 || cz > fieldZ1) continue;
@@ -1325,7 +1449,20 @@ public final class RoutePlanner {
             boolean dig = feet > 0 || head > 0;
             boolean diagonal = d[0] != 0 && d[2] != 0;
             if (diagonal && (dig || !fieldCorner(x, y, z, d))) continue;
-            if (deep && (d[1] == 1 || !wet(cx, cy, cz))) continue;
+            if (deep) {
+                if (!(swim && fieldDive)) {
+                    if (d[1] == 1 || !wet(cx, cy, cz)) continue;
+                } else {
+                    if (dig || diagonal || !wadeable(baseCell(x, y, z))) continue;
+                    if (d[1] == 1) {
+                        if (!fieldOpen(cx, cy, cz)) continue;
+                    } else if (d[1] == -1) {
+                        if (!wet(cx, cy, cz)) continue;
+                    } else {
+                        if (!wet(cx, cy, cz) && !(fieldOpen(cx, cy, cz) && naturalSupport(cx, cy, cz))) continue;
+                    }
+                }
+            }
             if (d[1] == 1 && fall >= Math.max(maxDrop, LANDING_MAX)) continue;
             boolean standing = dig || d[1] == 0;  // only a body standing at c makes the move; one in the air falls
             double place = 0;
@@ -1353,7 +1490,13 @@ public final class RoutePlanner {
             // EDIT_CHAIN: the j-th edit counted back from the goal pays j chains (k edits sum to k(k-1)/2 either way),
             // so the field prefers few edits as editCost does.
             double step = edit ? EDIT_STEP + feet + head + place + EDIT_CHAIN * chain : 0;
-            step += d[1] == -1 ? JUMP : d[1] == 1 ? (dig ? fallTicks(1) : fallTicks(2) / 2) : COST_HEURISTIC * (diagonal ? SQRT2 : 1);
+            if (swimOnly) {
+                step += d[1] == -1 ? SWIM_UP : d[1] == 1 ? SWIM_DOWN : UNDERWATER_SWIM;
+            } else if (!edit && d[1] == -1 && wet(x, cy, z) && boxes(baseCell(x, cy, z)).isEmpty()) {
+                step += SWIM_UP;
+            } else {
+                step += d[1] == -1 ? JUMP : d[1] == 1 ? (dig ? fallTicks(1) : fallTicks(2) / 2) : COST_HEURISTIC * (diagonal ? SQRT2 : 1);
+            }
             boolean enteredUnknown = (d[1] != -1 && baseCell(x, y, z) == null) || (d[1] != 1 && baseCell(x, y + 1, z) == null);
             if (!edit && unknownPenalty > 1 && enteredUnknown) step += (unknownPenalty - 1) * COST_HEURISTIC;
             fieldRelax(cx, cy, cz, e[0] + step, chain + (edit ? 1 : 0), standing ? 0 : fall + 1);
@@ -1366,6 +1509,7 @@ public final class RoutePlanner {
         }
         // Steps up: c beside and one below s. A dug one cuts what planEdit cuts: s's body and the cell over it, and
         // the cell the source's jump needs (the source's own head cell + 1 was s's when the stair goes on).
+        if (swimOnly) return;
         if (!supported && !canPlaceSupport(x, y, z)) return;
         double footing = supported ? 0 : stepUpFooting(x, y, z), over = enterCost(x, y + 2, z);
         for (var d : DIRECTIONS) {
@@ -1373,7 +1517,7 @@ public final class RoutePlanner {
             if (cx < fieldX0 || cx > fieldX1 || cz < fieldZ0 || cz > fieldZ1) continue;
             if (fieldDistance.containsKey(key(cx, y - 1, cz))) continue;
             double jump = enterCost(cx, y + 1, cz);
-            if (jump == INF || deep && !wet(cx, y - 1, cz)) continue;
+            if (jump == INF || wet(cx, y, cz) || (wet(cx, y - 1, cz) && !naturalSupport(cx, y - 1, cz))) continue;
             double place = Math.min(footing, supported ? 0 : fieldFootingPair(x, y, z, cx, cz));
             if (place == INF) continue;
             boolean dig = sFeet > 0 || sHead > 0 || jump > 0, edit = dig || place > 0;
@@ -1562,7 +1706,8 @@ public final class RoutePlanner {
     }
 
     // Fixed move order: equal-cost ties keep the first move found.
-    private List<Move> moves(Node node) {
+    private List<Move> moves(State state) {
+        Node node = state.node;
         var out = new ArrayList<Move>(8);
         int x = node.x, z = node.z; double y = node.y;
         if (submerged(node)) {
@@ -1572,13 +1717,17 @@ public final class RoutePlanner {
         }
         if (node.equals(start) && !stance(start) && !(climb && climbOnly(node))) {
             if (canRecoverStart()) for (var d : DIRECTIONS) for (int dy = 0; dy <= 1; dy++)
-                addEdit(planEdit(node, new Node(x + d[0], y + dy, z + d[1])), heightCost(dy), node, out);
+                addEdit(planEdit(node, new Node(x + d[0], y + dy, z + d[1])), heightCost(dy), state, out);
             return out;
         }
         // A vine hanging to the water is no shaft: a body afloat in it swims off like a player, or climbs. With climb
         // moves only, a swamp body under vines was boxed in after 5 nodes (house-large run 20261207T031405937820Z).
-        if (climb && climbOnly(node) && !(swim && surfaceNode(node))) { ladderMoves(node, out); return out; }
+        if (climb && climbOnly(node) && !(swim && surfaceNode(node))) { ladderMoves(state, out); return out; }
         boolean onWater = swim && (surfaceNode(node) || (plannerSwim && flowingSurface(node)));
+        if (onWater && surfaceNode(node)) {
+            var down = new Node(x, y - 1, z);
+            if (submergedStance(down)) out.add(new Move(down, ticks ? SWIM_DOWN : 1.5));
+        }
         var below = at(x, y - 1, z);
         boolean gapRoom = maxGap > 0 && integral(y) && below != null && dry(below) && fullCube(below);
         boolean editReady = edits != null && edits.stepEdits && integral(y) && editStance(node);
@@ -1589,6 +1738,12 @@ public final class RoutePlanner {
                 var target = new Node(x + d[0], Math.floor(y), z + d[1]);
                 double cost = swimCost(node, target);
                 if (cost > 0) out.add(new Move(target, cost));
+                if (!onWater && integral(y)) {
+                    var diveTarget = new Node(x + d[0], y, z + d[1]);
+                    if (cost == 0 && submergedStance(diveTarget) && !stance(diveTarget)) {
+                        out.add(new Move(diveTarget, (ticks ? UNDERWATER_SWIM : 1.8) * multiplier(at(diveTarget.x, diveTarget.y, diveTarget.z))));
+                    }
+                }
                 // No +1 exit from a surface stance (it is +2 for the body: cohort 19 R5).
                 if (onWater) continue;
             }
@@ -1609,7 +1764,7 @@ public final class RoutePlanner {
             }
             if (editReady) for (int dy = 0; dy <= 1; dy++) {
                 var target = new Node(x + d[0], y + dy, z + d[1]);
-                if (!reached.contains(target)) addEdit(planEdit(node, target), heightCost(dy), node, out);
+                if (!reached.contains(target)) addEdit(planEdit(node, target), heightCost(dy), state, out);
             }
         }
         if (diagonals) for (var d : DIAGONALS) {
@@ -1635,8 +1790,8 @@ public final class RoutePlanner {
             // Edging past one blocked side: walk pace, no sprint (MovementDiagonal).
             out.add(new Move(target, a == 0 || b == 0 ? WALK * SQRT2 * (SQRT2 - .001) : flat() * SQRT2));
         }
-        if (climb) ladderMoves(node, out);
-        if (extra) extraMoves(node, out);
+        if (climb) ladderMoves(state, out);
+        if (extra) extraMoves(state, out);
         return out;
     }
     private boolean stance(Node n) { return swim ? supported(n) : shapes ? standable(n) : blockStandable(n); }
@@ -1693,21 +1848,56 @@ public final class RoutePlanner {
     boolean supported(Node n) {
         return surfaceNode(n) || ((shapes ? standable(n) : blockStandable(n)) && safe(cell(n.x, (int) Math.ceil(n.y) - 1, n.z)));
     }
+    /** Passable cell with no solid collision or hazard (air or water), for underwater head clearance. */
+    private boolean diveCell(int x, int y, int z) {
+        var c = cell(x, y, z);
+        return c != null && boxes(c).isEmpty() && !HAZARDS.contains(c.get("block"))
+                && (dry(c) || waterFluid(c.get("fluid")));
+    }
+    /** Feet inside still or flowing water with clear/wet headroom for 3D underwater swimming. */
+    private boolean submergedStance(Node n) {
+        if (!integral(n.y)) return false;
+        int y = (int) n.y;
+        return wadeable(cell(n.x, y, n.z)) && diveCell(n.x, y + 1, n.z);
+    }
+    /** True when the body's head cell at this node is out of fluid (air, dry ground, or a dry cut target). */
+    private boolean breathableNode(Node n) {
+        var c = cell(n.x, (int) Math.floor(n.y) + 1, n.z);
+        return c == null || dry(c);
+    }
+    /** True when ending or reaching a goal at this node (eligible for ACTION_AIR reservation). */
+    private boolean isGoalTarget(Node n) {
+        return goalAt(n) != null || (goals == null && distance(n) == 0);
+    }
     /** Feet inside still or flowing water: no stance, but a body already there must swim out. */
     private boolean submerged(Node n) { return integral(n.y) && wadeable(at(n.x, n.y, n.z)); }
-    /** From a submerged cell: up, or sideways into more water, until the feet clear the surface. */
+    /** From a submerged cell: up, down (under swim), sideways through water, or into a dry standable pocket. */
     private void swimOut(Node node, List<Move> out) {
         double cost = ticks ? SWIM : 1.8;
         var up = at(node.x, node.y + 1, node.z);
         var upNode = new Node(node.x, node.y + 1, node.z);
         boolean toSurface = empty(up) && surfaceNode(upNode);
-        if (wadeable(up) || toSurface) {
+        if (toSurface) {
             out.add(new Move(upNode, cost));
+        } else if (swim ? submergedStance(upNode) : wadeable(up)) {
+            out.add(new Move(upNode, ticks ? SWIM_UP : 1.8));
         }
-        if (toSurface) return;
+        if (toSurface && !swim) return;
+        if (swim) {
+            var downNode = new Node(node.x, node.y - 1, node.z);
+            if (submergedStance(downNode)) out.add(new Move(downNode, ticks ? SWIM_DOWN : 1.5));
+        }
         for (var d : DIRECTIONS) {
             var target = new Node(node.x + d[0], node.y, node.z + d[1]);
-            if (submerged(target) && (!stance(node) || !stance(target))) out.add(new Move(target, cost));
+            if (swim) {
+                if (submergedStance(target) && (!stance(node) || !stance(target))) {
+                    out.add(new Move(target, (ticks ? UNDERWATER_SWIM : 1.8) * multiplier(at(target.x, target.y, target.z))));
+                } else if (standable(target)) {
+                    out.add(new Move(target, cost));
+                }
+            } else if (submerged(target) && (!stance(node) || !stance(target))) {
+                out.add(new Move(target, cost));
+            }
         }
     }
     private boolean swimSwept(Node source, Node target) {
@@ -1845,22 +2035,24 @@ public final class RoutePlanner {
     private boolean climbOnly(Node n) { return climbable(at(n.x, n.y, n.z)) && !blockStandable(n); }
     private boolean openOrClimb(Map<String, Object> c) { return empty(c) || climbable(c); }
 
-    private void extraMoves(Node node, List<Move> out) {
+    private void extraMoves(State state, List<Move> out) {
+        Node node = state.node;
         if (!integral(node.y) || !blockStandable(node)) return;
         if (edits != null) {
             var down = downward(node);  // MovementDownward: fall straight down, no walk-off
-            addEdit(down, down == null ? 0 : fallTicks(node.y - down.target.y), node, out);
-            addEdit(pillar(node), JUMP + JUMP_PENALTY, node, out);
+            addEdit(down, down == null ? 0 : fallTicks(node.y - down.target.y), state, out);
+            addEdit(pillar(node), JUMP + JUMP_PENALTY, state, out);
         }
         for (var d : DIRECTIONS) {
             if (edits != null) {
-                addEdit(descend(node, d), heightCost(-1), node, out);
-                addEdit(scaffoldDrop(node, d), flat() + (ticks ? LADDER_DOWN : 1.4), node, out);
+                addEdit(descend(node, d), heightCost(-1), state, out);
+                addEdit(scaffoldDrop(node, d), flat() + (ticks ? LADDER_DOWN : 1.4), state, out);
             }
             if (swim) landings(node, d, out);
         }
     }
-    private void ladderMoves(Node node, List<Move> out) {
+    private void ladderMoves(State state, List<Move> out) {
+        Node node = state.node;
         int x = node.x, z = node.z; double y = node.y;
         if (!integral(y)) return;
         if (climbable(at(x, y, z))) {
@@ -1879,7 +2071,7 @@ public final class RoutePlanner {
                 // place and step from it like any floor. Without this a body in a bridge cell beside the wall had
                 // only climb moves and searched 10000 nodes for a goal 1 block off (run 20261118T080749937951Z).
                 else if (edits != null && edits.stepEdits && scaffoldFloor(node))
-                    addEdit(planEdit(node, target), heightCost(dy), node, out);
+                    addEdit(planEdit(node, target), heightCost(dy), state, out);
             }
         }
         if (!blockStandable(node)) return;
@@ -2229,9 +2421,9 @@ public final class RoutePlanner {
 
     private EditPolicy edits;
     private Map<String, Object> placed;
-    private final Map<Node, Edit> plans = new HashMap<>();  // the edit edge that reached each node
-    private final Map<Node, Integer> depth = new HashMap<>();  // edit edges on the best path to each node
-    private Map<Long, Map<String, Object>> overlay;  // the expanding node's planned edits, or null
+    private final Map<State, Edit> plans = new HashMap<>();  // the edit edge that reached each state
+    private final Map<State, Integer> depth = new HashMap<>();  // edit edges on the best path to each state
+    private Map<Long, Map<String, Object>> overlay;  // the expanding state's planned edits, or null
 
     /** Turns on edit edges: dig/place steps (planner_edits) and, with extra moves, dig down, descend, pillar. */
     /** Accepted for old requests and ignored: sand or gravel beside a cut is no longer a refusal (owner ruling). */
@@ -2245,32 +2437,32 @@ public final class RoutePlanner {
         return this;
     }
 
-    /** The scaffold_drop edit whose dropped column contains node (at target or descending straight down it). */
-    private Edit activeScaffoldDrop(Node node) {
+    /** The state holding the scaffold_drop edit whose dropped column contains s (at target or descending straight down it). */
+    private State activeScaffoldDropState(State s) {
         if (edits == null) return null;
-        var edit = plans.get(node);
-        if (edit != null) return edit.kind.equals("scaffold_drop") ? edit : null;
-        for (Node cur = previous.get(node); cur != null && cur.x == node.x && cur.z == node.z; cur = previous.get(cur)) {
+        var edit = plans.get(s);
+        if (edit != null) return edit.kind.equals("scaffold_drop") ? s : null;
+        for (State cur = previous.get(s); cur != null && cur.node.x == s.node.x && cur.node.z == s.node.z; cur = previous.get(cur)) {
             var prior = plans.get(cur);
-            if (prior != null) return prior.kind.equals("scaffold_drop") ? prior : null;
+            if (prior != null) return prior.kind.equals("scaffold_drop") ? cur : null;
         }
         return null;
     }
 
-    /** Overlay for a node being expanded: its own edit, or a dropped scaffold column it is descending. */
-    private Map<Long, Map<String, Object>> overlayFor(Node node) {
-        var edit = plans.get(node);
-        if (edit != null) return overlayOf(edit);
-        var drop = activeScaffoldDrop(node);
-        if (drop != null) return overlayOf(drop);
-        if (depth.getOrDefault(node, 0) == 0) return null;
+    /** Overlay for a state being expanded: its own edit, or a dropped scaffold column it is descending. */
+    private Map<Long, Map<String, Object>> overlayFor(State s) {
+        var edit = plans.get(s);
+        if (edit != null) return overlayOf(s, edit);
+        var dropState = activeScaffoldDropState(s);
+        if (dropState != null) return overlayOf(dropState, plans.get(dropState));
+        if (depth.getOrDefault(s, 0) == 0) return null;
         var out = new HashMap<Long, Map<String, Object>>();
-        addEarlierCuts(node, out);
+        addEarlierCuts(s, out);
         return out;
     }
 
     /** Planned changes: broken cells (and the falling stack over them) become air, placed ones cubes. */
-    private Map<Long, Map<String, Object>> overlayOf(Edit edit) {
+    private Map<Long, Map<String, Object>> overlayOf(State owner, Edit edit) {
         if (edit == null) return null;
         var out = new HashMap<Long, Map<String, Object>>();
         for (var p : edit.breaks) {
@@ -2278,24 +2470,24 @@ public final class RoutePlanner {
             if (extra) for (var q : fallingStack(p)) out.put(key(q), AIR);
         }
         var scaffolds = new HashMap<Long, Integer>();
-        for (var s : edit.scaffold) scaffolds.put(key(s[0], s[1], s[2]), s[3]);
+        for (var sc : edit.scaffold) scaffolds.put(key(sc[0], sc[1], sc[2]), sc[3]);
         for (var p : edit.places) {
             var distance = scaffolds.get(key(p));
             out.put(key(p), distance == null ? placed : Map.of("block", "minecraft:scaffolding", "fluid", "minecraft:empty",
                     "collision_boxes", List.of(List.of(0, 0, 0, 1, 1, 1)), "scaffold_distance", distance));
         }
-        addEarlierCuts(edit.source, out);
+        addEarlierCuts(previous.get(owner), out);
         return out;
     }
 
     /**
-     * Every cell cut earlier on the best path to node stays open: with only the last edit seen, a cut cell reverted
+     * Every cell cut earlier on the best path to state stays open: with only the last edit seen, a cut cell reverted
      * to rock, so a shaft dug by downward edits was no deeper than 2 (run 20261112T033141102600Z) and a staircase
      * up out of a hole stood on a floor an earlier step had cut (a body buried under a 2-thick cap ended unreachable).
      * A player digging up stands on uncut blocks or pillars. The newest cut wins; placed cells are not carried.
      */
-    private void addEarlierCuts(Node from, Map<Long, Map<String, Object>> out) {
-        if (depth.getOrDefault(from, 0) == 0) return;
+    private void addEarlierCuts(State from, Map<Long, Map<String, Object>> out) {
+        if (from == null || depth.getOrDefault(from, 0) == 0) return;
         for (var cur = from; cur != null; cur = previous.get(cur)) {
             var e = plans.get(cur);
             if (e == null) continue;
@@ -2306,7 +2498,7 @@ public final class RoutePlanner {
         }
     }
 
-    private void addEdit(Edit edit, double base, Node from, List<Move> out) {
+    private void addEdit(Edit edit, double base, State from, List<Move> out) {
         if (edit == null) return;
         // A place that is not scaffolding needs a held block: SOLID_PLACE prices it, it does not conjure one
         // (scaffolding only, a scaffold challenge, was planned cobblestone 7 out of a tower: review of 5bb4812).
@@ -2324,7 +2516,7 @@ public final class RoutePlanner {
     private static int[] cellOf(Node n) { return new int[]{n.x, (int) n.y, n.z}; }
 
     /** Edit cost, summed in a fixed order so equal-cost ties are deterministic. */
-    private double editCost(Edit edit, double base, Node from) {
+    private double editCost(Edit edit, double base, State from) {
         if (!ticks) return (edit.target.y > edit.source.y ? 1.4 : 1)
                 + (breakPenalty + toolWearPenalty) * edit.breaks.size() + placePenalty * edit.places.size()
                 + edit.breaks.stream().mapToDouble(p -> extraCost(p[0], p[1], p[2])).sum();

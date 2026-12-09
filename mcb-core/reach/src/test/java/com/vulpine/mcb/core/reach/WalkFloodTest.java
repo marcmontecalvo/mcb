@@ -269,4 +269,52 @@ class WalkFloodTest {
         w.fill(new Box(new Cell(r + 1, 64, 0), new Cell(r + 1, 66, 0)), "minecraft:air");
         assertFalse(WalkFlood.enclosed(ReachFixtures.world(w), HERE, 3));
     }
+
+    private static MemoryWorld underwaterShipwreck(boolean doorway) {
+        var w = new MemoryWorld()
+            .fill(new Box(new Cell(-3, 50, -5), new Cell(10, 63, 5)), "minecraft:stone")
+            .fill(new Box(new Cell(0, 51, -3), new Cell(9, 63, 3)), "minecraft:water")
+            .fill(new Box(new Cell(-3, 64, -5), new Cell(10, 68, 5)), "minecraft:air");
+        for (int x = 4; x <= 8; x++) {
+            for (int z = -2; z <= 2; z++) {
+                w.set(new Cell(x, 51, z), "minecraft:oak_planks");
+                w.set(new Cell(x, 55, z), "minecraft:oak_planks");
+                if (x == 4 || x == 8 || z == -2 || z == 2) {
+                    for (int y = 52; y <= 54; y++) {
+                        boolean open = doorway && x == 4 && z == 0 && (y == 52 || y == 53);
+                        w.set(new Cell(x, y, z), open ? "minecraft:water" : "minecraft:oak_planks");
+                    }
+                }
+            }
+        }
+        return w;
+    }
+
+    @Test
+    void swimsOutOfARoofedShipwreckToDryShore() {
+        var w = underwaterShipwreck(true);
+        Cell inside = new Cell(6, 52, 0);
+        var wf = walk(w, inside, 3, WalkFlood.LIMIT);
+        assertTrue(wf.costs().containsKey(new Cell(-1, 64, 0)), "reaches dry shore: " + wf.costs().size());
+        assertFalse(WalkFlood.enclosed(ReachFixtures.world(w), inside, 3));
+    }
+
+    @Test
+    void enclosedRemainsTrueInsideASealedUnderwaterBox() {
+        var w = underwaterShipwreck(false);
+        assertTrue(WalkFlood.enclosed(ReachFixtures.world(w), new Cell(6, 52, 0), 3));
+    }
+
+    @Test
+    void dryWalkFloodDoesNotEnterAdjacentWaterPool() {
+        var w = new MemoryWorld()
+            .fill(new Box(new Cell(-4, 59, -4), new Cell(6, 63, 4)), "minecraft:stone")
+            .fill(new Box(new Cell(1, 60, -2), new Cell(4, 63, 2)), "minecraft:water")
+            .fill(new Box(new Cell(-4, 64, -4), new Cell(6, 68, 4)), "minecraft:air");
+        var costs = walk(w, new Cell(-1, 64, 0), 3, WalkFlood.LIMIT).costs();
+        assertTrue(costs.containsKey(new Cell(-2, 64, 0)));
+        assertFalse(costs.containsKey(new Cell(2, 62, 0)));
+        assertFalse(costs.containsKey(new Cell(2, 63, 0)));
+        assertFalse(costs.containsKey(new Cell(2, 64, 0)));
+    }
 }

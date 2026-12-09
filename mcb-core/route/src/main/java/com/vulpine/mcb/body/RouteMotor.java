@@ -59,6 +59,10 @@ public final class RouteMotor {
         /** The stance stands on a scaffolding top: only a body already above it rests there, so getting up is a jump. */
         default boolean scaffoldTop(Point point) { return false; }
         default boolean swimSafe(Pose pose, Point target, double originY, double distance, boolean jumping) { return false; }
+        /** Feet are inside non-hazard swimmable water with collision-free room at feet and head. */
+        default boolean submergedStance(Point point) { return false; }
+        /** Underwater swept hitbox check along the segment toward {@code target}. */
+        default boolean diveSafe(Pose pose, Point target, double originY, double distance) { return swimSafe(pose, target, originY, distance, true); }
         /** Known water or air from the head cell up to the target's cell: the body can rise to the stance here. */
         default boolean openAbove(Pose pose, Point target) { return true; }
         /** First cell of the nearest swimmable way from the head cell to air, or null. */
@@ -126,7 +130,7 @@ public final class RouteMotor {
             // planner's only way down and fail unreachable (route_edge_unfollowable); tick checks that the
             // source really is climbable and that the landing is within maxDrop or water.
             boolean letGo = dx + dz == 0 && policy.climb && dy < -1;
-            boolean vertical = letGo || (dx + dz == 0 && ((policy.climb && Math.abs(dy) == 1) || (policy.swim && dy == 1)));
+            boolean vertical = letGo || (dx + dz == 0 && ((policy.climb && Math.abs(dy) == 1) || (policy.swim && Math.abs(dy) == 1)));
             if (centerOnly && dx == 0 && dz == 0 && dy == 0) continue;
             if (dx > 1 || dz > 1 || (dx + dz == 0 && !vertical) || (dx + dz > 1 && !policy.diagonals)
                     || dy > 1 || ((!vertical || letGo) && -dy > (policy.swim ? MAX_WATER_DROP : policy.maxDrop))) throw new IllegalArgumentException("route_edge_permission");
@@ -215,6 +219,10 @@ public final class RouteMotor {
     }
     /** Head under water and under a third of the air left: nothing else (a dig, a use) may hold the body down. */
     public static boolean drowning(boolean headUnder, int air, int maxAir) { return headUnder && air * 3 < maxAir; }
+    /** Depth- and gear-aware drowning trigger: surfaces early enough to preserve emergency reserve. */
+    public static boolean drowning(boolean headUnder, Breath.Body breath, double ascentTicks) {
+        return headUnder && Breath.mustSurface(breath, ascentTicks);
+    }
     public record Surface(double forward, double yaw, boolean jump, boolean sneak) {
         static final Surface UP = new Surface(0, 0, true, false);
     }
@@ -251,7 +259,8 @@ public final class RouteMotor {
     public Input tick(Pose pose, Geometry geometry, FallDamage.Body body) {
         if (!active()) return Input.STOP;
         ticks++; stepTicks++;
-        if (centerOnly && (!pose.grounded || pose.inWater || Math.abs(pose.y - route.get(0).y) > .2)) {
+        boolean swimCenter = policy.swim && pose.inWater && (geometry.submergedStance(route.get(0)) || geometry.swimSurface(route.get(0)));
+        if (centerOnly && (swimCenter ? Math.abs(pose.y - route.get(0).y) > .45 : (!pose.grounded || pose.inWater || Math.abs(pose.y - route.get(0).y) > .2))) {
             stop("route_center_not_grounded"); return Input.STOP;
         }
         // Sunk in water under a surface-stance start (the planner lifts a wet start up its
@@ -273,7 +282,7 @@ public final class RouteMotor {
         // Run 20261029T125842184277Z R4: 12 of 47 step-downs backed up.
         for (int n = Math.min(index + 2, route.size() - 1); n > index; n--) {
             var later = route.get(n);
-            if ((pose.grounded || (pose.inWater && geometry.standable(later)))
+            if ((pose.grounded || (pose.inWater && (geometry.standable(later) || (policy.swim && geometry.submergedStance(later)))))
                     && Math.abs(pose.y - later.y) <= .2
                     && Math.floor(pose.x) == later.x && Math.floor(pose.z) == later.z) {
                 index = n; stepTicks = stalled = 0; best = Double.POSITIVE_INFINITY; break;
@@ -294,29 +303,31 @@ public final class RouteMotor {
         double distance = target.distance(pose);
         var source = route.get(index - 1);
         if (pose.grounded && !pose.inWater && pose.y < source.y - policy.maxDrop - .25) { stop("route_unexpected_fall"); return Input.STOP; }
-        if (!(geometry.standable(target) || (policy.swim && geometry.swimSurface(target))
+        if (!(geometry.standable(target) || (policy.swim && (geometry.swimSurface(target) || geometry.submergedStance(target)))
                 || (policy.climb && geometry.climbable(target)))) { stop("route_target_unknown_or_changed"); return Input.STOP; }
         boolean climbEdge = policy.climb && (geometry.climbable(target) || geometry.climbable(source));
-        boolean swimEdge = !climbEdge && policy.swim && (geometry.swimSurface(target) || geometry.swimSurface(source));
+        boolean diveEdge = !climbEdge && policy.swim && (geometry.submergedStance(target) || geometry.submergedStance(source));
+        boolean swimEdge = !climbEdge && !diveEdge && policy.swim && (geometry.swimSurface(target) || geometry.swimSurface(source));
         boolean letGo = target.x == source.x && target.z == source.z && source.y - target.y > 1;
         // Only a body hanging on a climbable may let go: anywhere else the column under it is a stance or a
         // floor it cannot sink through.
         if (letGo && !geometry.climbable(source)) { stop("route_drop_not_off_climbable"); return Input.STOP; }
         // Drops beyond maxDrop are legal only into known still water with a known floor; a let-go falls
         // freely from the bottom rung, so it is a drop like any walk-off.
-        if ((!climbEdge || letGo) && source.y - target.y > policy.maxDrop
+        if ((!climbEdge || letGo) && !diveEdge && source.y - target.y > policy.maxDrop
                 && !((swimEdge || (letGo && policy.swim)) && geometry.waterLanding(target))) {
             stop("route_drop_requires_water"); return Input.STOP;
         }
         // The planner priced this drop with the health it had then; the body's health now decides. Only before the
         // step-off: once airborne the fall is already happening and stopping cannot help.
-        if ((!climbEdge || letGo) && source.y - target.y > body.safeFall() && pose.grounded
+        if ((!climbEdge || letGo) && !diveEdge && source.y - target.y > body.safeFall() && pose.grounded
                 && Math.abs(pose.y - source.y) <= .25
                 && !FallDamage.leaves(body, geometry.fallDamage(source, target, body))) {
             stop("route_drop_hurts"); return Input.STOP;
         }
         if (recentring) return recentre(pose, geometry, source);
         if (climbEdge) return climb(pose, geometry, source, target, moved);
+        if (diveEdge) return dive(pose, geometry, source, target, moved);
         if (swimEdge) return swim(pose, geometry, source, target, flat);
         // Only brake onto a point the route turns, climbs or ends at. Carrying speed
         // straight through a step-down lands on the next (standable) point.
@@ -510,6 +521,8 @@ public final class RouteMotor {
         // Swimming bobs the feet up to a block under the surface stance.
         if (policy.swim && pose.inWater && pose.y >= target.y - (last ? .25 : 1.0) && pose.y <= target.y + .2
                 && (!last || target.distance(pose) <= (centerOnly ? arrivalRadius : .35)) && geometry.swimSurface(target)) return true;
+        if (policy.swim && pose.inWater && Math.abs(pose.y - target.y) <= (last ? .35 : .4)
+                && (!last || target.distance(pose) <= (centerOnly ? arrivalRadius : .35)) && geometry.submergedStance(target)) return true;
         double floor = geometry.scaffolding(target) ? 0 : .5;
         return policy.climb && pose.y >= target.y - floor && pose.y <= target.y + (target.y > source.y ? .9 : .3)
                 && (!last || target.distance(pose) <= (centerOnly ? arrivalRadius : .45)) && geometry.climbable(target);
@@ -527,6 +540,46 @@ public final class RouteMotor {
         return target.y == source.y + 1 && Math.abs(before.y - source.y) <= 1 && dx + dz != 0
                 && source.x - before.x == dx && source.z - before.z == dz
                 && after.x - target.x == dx && after.z - target.z == dz;
+    }
+
+    /** 3D underwater swimming: centers before diving down, holds depth without sneak drag, and disables sprint. */
+    private Input dive(Pose pose, Geometry geometry, Point source, Point target, double moved) {
+        var origPose = pose;
+        double turn = wrap(yawTo(pose, target) - pose.yaw);
+        boolean vertical = target.x == source.x && target.z == source.z && target.y != source.y;
+        if (moved < .01) stalled++; else stalled = 0;
+        if (stalled > SWIM_STALL_TICKS) { stop("route_no_progress"); return Input.STOP; }
+        if (vertical) {
+            double distance = target.distance(pose);
+            double keep = index == route.size() - 1 ? arrivalRadius : .22;
+            boolean off = distance > keep;
+            if (target.y < source.y) {
+                if (off) return new Input(Math.min(0.6, Math.max(0.2, distance / 0.3)), turn, false, false, false);
+                return new Input(0, 0, false, false, true);
+            }
+            return new Input(off ? Math.min(0.6, Math.max(0.2, distance / 0.3)) : 0, off ? turn : 0, true, false, false);
+        }
+        pose = new Pose(pose.x, pose.y, pose.z, pose.vx, pose.vz, pose.yaw + turn, pose.grounded, pose.food, pose.inWater);
+        double distance = target.distance(pose);
+        double travel = Math.min(distance + .03, Math.hypot(pose.vx, pose.vz) * 2 + WALK_BLOCKS_PER_TICK * 2);
+        if (!geometry.diveSafe(pose, target, source.y, travel)) {
+            if (recentredAt != index && source.distance(pose) > .2
+                    && (geometry.submergedStance(source) || geometry.swimSurface(source)
+                        || (pose.grounded && Math.abs(pose.y - source.y) <= .2))) {
+                recentredAt = index; recentring = true;
+                best = Double.POSITIVE_INFINITY; stalled = 0;
+                return recentre(origPose, geometry, source);
+            }
+            stop("route_swept_geometry_unknown_or_unsafe"); return Input.STOP;
+        }
+        boolean last = index == route.size() - 1;
+        double forward = last ? Math.min(1, Math.max(.2, distance / .3)) : 1;
+        if (geometry.standable(target) && !geometry.submergedStance(target)) {
+            return new Input(forward, turn, pose.inWater && pose.y < target.y + .05, false, false);
+        }
+        boolean jump = pose.y < target.y - .15;
+        boolean sneak = !jump && pose.y > target.y + .35;
+        return new Input(forward, turn, jump, false, sneak);
     }
 
     // Derived from Baritone MovementTraverse/Ascend water handling: hold jump to stay at
@@ -620,11 +673,21 @@ public final class RouteMotor {
         if (distance <= .2) { recentring = false; best = Double.POSITIVE_INFINITY; stalled = 0; return Input.STOP; }
         double yaw = wrap(yawTo(pose, source) - pose.yaw);
         pose = new Pose(pose.x, pose.y, pose.z, pose.vx, pose.vz, pose.yaw + yaw, pose.grounded, pose.food, pose.inWater);
-        boolean water = policy.swim && pose.inWater && geometry.swimSurface(source);
-        boolean safe = water ? geometry.swimSafe(pose, source, source.y, distance + .03, true)
+        boolean submerged = policy.swim && pose.inWater && geometry.submergedStance(source);
+        boolean water = policy.swim && pose.inWater && geometry.swimSurface(source) && !submerged;
+        boolean safe = submerged ? geometry.diveSafe(pose, source, source.y, distance + .03)
+                : water ? geometry.swimSafe(pose, source, source.y, distance + .03, true)
                 : geometry.safe(pose, source, source.y, distance + .03, false, policy.maxDrop);
         if (!safe) {
-            recentring = false; stop("route_swept_geometry_unknown_or_unsafe"); return Input.STOP;
+            recentredAt = index; recentring = false; stop("route_swept_geometry_unknown_or_unsafe"); return Input.STOP;
+        }
+        if (submerged) {
+            double gap = distance;
+            if (gap < best - .05) { best = gap; stalled = 0; } else stalled++;
+            if (stalled > SWIM_STALL_TICKS) { recentring = false; stop("route_no_progress"); return Input.STOP; }
+            boolean jump = pose.y < source.y - .15;
+            boolean sneak = !jump && pose.y > source.y + .35;
+            return new Input(Math.min(1, Math.max(.2, distance / .3)), yaw, jump, false, sneak);
         }
         if (water) {
             double gap = distance;

@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.sim;
 
+import com.vulpine.mcb.body.Breath;
 import com.vulpine.mcb.body.FallDamage;
 import com.vulpine.mcb.core.body.Vitals;
 import com.vulpine.mcb.core.nav.Condition;
@@ -9,14 +10,28 @@ import java.util.List;
 
 /** Player survival state, advanced once after movement. */
 final class BodyHealth {
-    private static final int MAX_AIR = 300;
+    private static final int MAX_AIR = Breath.MAX_AIR;
     private Vitals vitals = Vitals.FULL;
     private double exhaustion;
     private int air = MAX_AIR;
+    private double oxygenBonus;
+    private double airDebt;
     private int healTicks;
     private int regenTicks;
 
     Vitals vitals() { return vitals; }
+
+    int air() { return air; }
+
+    void setAir(int value) {
+        air = Math.clamp(value, 0, MAX_AIR);
+        airDebt = 0;
+    }
+
+    void setOxygenBonus(double bonus) {
+        oxygenBonus = Math.max(0.0, bonus);
+        airDebt = 0;
+    }
 
     void set(Vitals value) {
         vitals = value;
@@ -26,8 +41,9 @@ final class BodyHealth {
     }
 
     Condition condition(PlayerPhysics physics) {
+        Breath.Body breath = Breath.Body.from(air, MAX_AIR, oxygenBonus, vitals);
         return new Condition(physics.vx(), physics.vz(), physics.inWater(), physics.eyeInWater(), air, MAX_AIR,
-            vitals, FallDamage.Body.HEALTHY.withHealth(vitals.health()));
+            vitals, FallDamage.Body.HEALTHY.withHealth(vitals.health()), breath);
     }
 
     /** Work that costs food: a block broken, a blow struck. */
@@ -92,13 +108,21 @@ final class BodyHealth {
     void tick(PlayerPhysics player) {
         age();
         double damage = player.takeDamage();
-        if (player.eyeInWater()) {
-            if (--air == -20) {
-                air = 0;
-                damage += 2;
+        boolean refillEffect = vitals.effect("minecraft:water_breathing") != null
+            || vitals.effect("minecraft:conduit_power") != null;
+        boolean pauseEffect = vitals.effect("minecraft:breath_of_the_nautilus") != null;
+        if (!player.eyeInWater() || refillEffect) {
+            air = Math.min(air + Breath.REFILL_PER_TICK, MAX_AIR);
+            airDebt = 0;
+        } else if (!pauseEffect) {
+            airDebt += 1.0 / (1.0 + oxygenBonus);
+            while (airDebt >= 1.0 - 1e-9) {
+                airDebt -= 1.0;
+                if (--air == -20) {
+                    air = 0;
+                    damage += 2;
+                }
             }
-        } else {
-            air = Math.min(air + 4, MAX_AIR);
         }
         double hp = Math.max(0, vitals.health() - damage);
         double saturation = vitals.saturation();

@@ -35,7 +35,7 @@ public final class ChestLids {
         for (Cell c : candidates) {
             if (skip.contains(c)) continue;
             String state = world.state(c);
-            if (state == null || BlockState.isAir(state)) continue;
+            if (state == null || BlockState.isAir(state) || blocks.liquid(state)) continue;
             boolean own = others != null && others.test(c);
             if (!own && isProtected != null && isProtected.test(c)) continue;
             Blocker hit = new Blocker(c, state, own);

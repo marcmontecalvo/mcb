@@ -155,11 +155,16 @@ public final class SimMotors implements MotorPort {
 
     /** With nothing running, a body whose head is under water (or left afloat by its route) swims up. */
     private Controls treadWater(boolean handsBusy) {
-        var c = body.condition();
-        if (handsBusy && !RouteMotor.drowning(c.eyeInWater(), c.air(), c.maxAir())) return Controls.STOP;
         if (!body.physics().inWater()) return Controls.STOP;
+        var c = body.condition();
         var geometry = new RouteGeometry(NavFacts.reader(terrain, Set.of()));
         RouteMotor.Pose pose = pose();
+        if (handsBusy) {
+            double escape = c.eyeInWater()
+                ? geometry.airEscapeTicks((int) Math.floor(pose.x()), (int) Math.floor(pose.y()), (int) Math.floor(pose.z()))
+                : 0.0;
+            if (!RouteMotor.drowning(c.eyeInWater(), c.breath(), escape)) return Controls.STOP;
+        }
         if (!RouteMotor.afloat(route, pose, c.eyeInWater(), geometry)) return Controls.STOP;
         if (!c.eyeInWater()) return Controls.STOP.withJump(true);
         RouteMotor.Surface way = RouteMotor.surface(pose, pose.y() + PlayerPhysics.EYE, geometry);

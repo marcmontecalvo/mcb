@@ -29,6 +29,7 @@ public final class WalkFlood {
 
     static final int[][] STEPS = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
     static final int STEP_UP = 2, STEP_LEVEL = 1, CLIMB = 3, DESCEND = 2;
+    static final int SWIM_UP = 1, SWIM_SURFACE = 1, SWIM_EXIT = 2, SWIM_LEVEL = 3, SWIM_DOWN = 4;
 
     private final ReachWorld world;
     private final Cell from;
@@ -146,6 +147,30 @@ public final class WalkFlood {
             }
         }
         scaffoldMoves(at, top.cost());
+        swimMoves(at, top.cost());
+    }
+
+    /** Only already-wet cells swim outward; a dry flood never enters water or wastes budget in ponds. */
+    private void swimMoves(Cell at, int sofar) {
+        if (passable(world, at) || !world.swimmable(at)) return;
+        Cell up = at.offset(0, 1, 0), down = at.offset(0, -1, 0);
+        String state = world.state(at);
+        boolean onSurface = state != null && world.blocks().fluid(state) == BlockTable.Fluid.NONE;
+        if (world.swimmable(up) || passable(world, up)) relax(at, up, sofar + SWIM_UP);
+        int sideCost = onSurface ? SWIM_SURFACE : SWIM_LEVEL;
+        for (int[] step : STEPS) {
+            Cell side = at.offset(step[0], 0, step[1]);
+            if (world.swimmable(side)) {
+                relax(at, side, sofar + sideCost);
+            } else if (passable(world, side)) {
+                relax(at, side, sofar + SWIM_EXIT);
+            }
+            if (!onSurface && world.clear(at, at.y() + 1.0, at.y() + 2.0)) {
+                Cell bank = at.offset(step[0], 1, step[1]);
+                if (passable(world, bank)) relax(at, bank, sofar + SWIM_EXIT);
+            }
+        }
+        if (world.swimmable(down)) relax(at, down, sofar + SWIM_DOWN);
     }
 
     /** Up and down inside a scaffolding column; the cell over its top is a stance of its own. */

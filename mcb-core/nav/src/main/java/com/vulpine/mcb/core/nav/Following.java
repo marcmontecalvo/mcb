@@ -1,11 +1,13 @@
 package com.vulpine.mcb.core.nav;
 
+import com.vulpine.mcb.body.Breath;
 import com.vulpine.mcb.body.CutRule;
 import com.vulpine.mcb.body.HandOpened;
 import com.vulpine.mcb.body.RouteMotor;
 import com.vulpine.mcb.body.RoutePlanner;
 import com.vulpine.mcb.body.RoutePlanner.Node;
 import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Entity;
@@ -31,15 +33,18 @@ final class Following {
     /** An edit not made, or not made to its end: somebody owns its cells now. */
     static final String TAKEN = GoToAction.CELLS_TAKEN;
     private final Env env;
+    private final Breathing breathing;
     /** The step order the motor is working on and how many blocks it had edited when last read. */
     private String stepOrder = "";
     private int stepEdits;
 
-    Following(Env env) {
+    Following(Env env, Breathing breathing) {
         this.env = env;
+        this.breathing = breathing;
     }
 
     void tick(Walk w, Frame f) {
+        if (breathEmergency(w, f)) return;
         if (w.kind == Walk.Kind.NONE) {
             next(w, f);
             return;
@@ -63,6 +68,7 @@ final class Following {
 
     private void next(Walk w, Frame f) {
         if (toolsChanged(w, f)) return;
+        if (refillBeforeDive(w, f, w.index)) return;
         switch (w.feed.next(w.index)) {
             case RouteFeed.Walk walk -> {
                 RouteOrder order = Orders.route(env.id("route"), walk.points(), w.rules, f.body);
@@ -294,7 +300,9 @@ final class Following {
                 if (changedAhead(w, s)) {
                     env.ports.motor().cancel("world_changed");
                     w.replan();
-                } else if (env.settled(w.goal, f)) {
+                } else if (refillBeforeDive(w, f, Math.min(w.feed.nodes().size() - 1, w.from + Math.max(0, s.nextIndex() - 1)))) {
+                    return;
+                } else if (settledToStop(w, f)) {
                     // Close enough already: do not walk on to the end of the window.
                     env.ports.motor().cancel("arrived");
                     env.emit("native_route_finished", "route_id", s.id(), "state", "cancelled", "reason", "arrived");
@@ -372,6 +380,71 @@ final class Following {
         String result = env.ports.motor().strike(target.uuid());
         env.emit("nav_shove", "entity", target.uuid(), "type", target.type(), "result", result);
         return result.isEmpty();
+    }
+
+    private boolean breathEmergency(Walk w, Frame f) {
+        if (!f.body.eyeInWater()) return false;
+        Cell feet = Arrival.feet(f.pose);
+        double escape = f.geometry.airEscapeTicks(feet.x(), feet.y(), feet.z());
+        if (!Breath.mustSurface(f.body.breath(), escape) || headingToAir(w, f, feet, escape)) return false;
+        if (w.kind != Walk.Kind.NONE) env.ports.motor().cancel("low_air");
+        w.idle();
+        breathing.surface(w, f);
+        return true;
+    }
+
+    private boolean headingToAir(Walk w, Frame f, Cell feet, double curEscape) {
+        if (w.kind != Walk.Kind.ROUTE || w.feed == null) return false;
+        MotorStatus s = env.ports.motor().status();
+        if (!s.id().equals(w.orderId) || s.state() != MotorStatus.State.FOLLOWING) return false;
+        int nextIdx = Math.min(w.to, w.from + Math.max(1, s.nextIndex()));
+        Node next = w.feed.node(nextIdx);
+        int ny = (int) Math.floor(next.y());
+        if (f.geometry.breathable(next.x(), ny + 1, next.z())) return true;
+        double nextEscape = f.geometry.airEscapeTicks(next.x(), ny, next.z());
+        return nextEscape < curEscape - 1e-6;
+    }
+
+    /** If about to submerge from a breathable cell with less air than the dive ahead needs, top up first. */
+    private boolean refillBeforeDive(Walk w, Frame f, int curIdx) {
+        if (f.body.eyeInWater() || w.feed == null || curIdx + 1 >= w.feed.nodes().size()) return false;
+        Node next = w.feed.node(curIdx + 1);
+        if (!f.geometry.eyeUnderwater(next.x(), (int) Math.floor(next.y()), next.z())) return false;
+        double diveTicks = upcomingDiveTicks(w.feed, f, curIdx);
+        var breath = f.body.breath();
+        if (diveTicks <= 0 || Breath.leaves(breath, diveTicks) || !Breath.possibleAtFull(breath, diveTicks)) return false;
+        if (w.kind != Walk.Kind.NONE) env.ports.motor().cancel("refill_air");
+        w.idle();
+        breathing.begin(w, f, Breath.shortfall(breath, diveTicks));
+        return true;
+    }
+
+    private static double upcomingDiveTicks(RouteFeed feed, Frame f, int fromIdx) {
+        double ticks = 0;
+        List<Node> nodes = feed.nodes();
+        for (int i = fromIdx; i < nodes.size() - 1; i++) {
+            Node a = nodes.get(i), b = nodes.get(i + 1);
+            int by = (int) Math.floor(b.y());
+            boolean bWet = f.geometry.eyeUnderwater(b.x(), by, b.z());
+            ticks += b.y() < a.y() ? (a.y() - b.y()) * Breath.DESCENT_TICKS_PER_BLOCK
+                : b.y() > a.y() ? (b.y() - a.y()) * Breath.ASCENT_TICKS_PER_BLOCK
+                : Math.hypot(b.x() - a.x(), b.z() - a.z()) * Breath.SWIM_TICKS_PER_BLOCK;
+            if (!bWet) return ticks;
+        }
+        Node end = nodes.getLast();
+        double esc = f.geometry.airEscapeTicks(end.x(), (int) Math.floor(end.y()), end.z());
+        return Double.isFinite(esc) ? ticks + Breath.ACTION_AIR + esc : Double.POSITIVE_INFINITY;
+    }
+
+    /** Prevents 1-tick upward bobbing in water from carrying an early-arrived Reach pose back out of range. */
+    private boolean settledToStop(Walk w, Frame f) {
+        if (!env.settled(w.goal, f)) return false;
+        if (f.pose.onGround() || !f.body.inWater() || !(w.goal instanceof Goal.Reach || w.goal instanceof Goal.ReachAny)) {
+            return true;
+        }
+        if (env.stances.served(w.goal, f.pose).isEmpty()) return true;
+        Pose bobbed = new Pose(f.pose.x(), f.pose.y() + 0.25, f.pose.z(), f.pose.yaw(), f.pose.pitch(), false);
+        return !env.stances.served(w.goal, bobbed).isEmpty();
     }
 
     private static boolean inTheWay(String reason, Frame f, Node[] edge) {

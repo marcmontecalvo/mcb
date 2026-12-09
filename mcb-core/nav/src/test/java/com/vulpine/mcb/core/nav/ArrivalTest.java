@@ -131,6 +131,29 @@ class ArrivalTest {
         assertFalse(Arrival.reach(goal, pose(1.5, 64, 1.5, true), no));
     }
 
+    @Test
+    void underwaterReachAllowsBreakAndUseWithoutGroundButPlaceStillRequiresGround() {
+        Goal.Reach breakGoal = (Goal.Reach) Goal.reachToBreak(new Cell(3, 55, 1));
+        Goal.Reach useGoal = (Goal.Reach) Goal.reachToUse(new Cell(3, 55, 1));
+        Goal.Reach placeGoal = (Goal.Reach) Goal.reachToPlace(new Cell(3, 55, 1), "minecraft:stone");
+        Stances yes = new FixedStances(true);
+        Pose swimming = pose(1.5, 55, 1.5, false);
+        assertTrue(Arrival.reach(breakGoal, swimming, FakeBody.UNDER, yes));
+        assertTrue(Arrival.reach(useGoal, swimming, FakeBody.WET, yes));
+        assertFalse(Arrival.reach(placeGoal, swimming, FakeBody.UNDER, yes), "placing still needs ground footing");
+        assertFalse(Arrival.reach(breakGoal, swimming, Condition.STILL, yes), "floating in mid-air cannot arrive");
+    }
+
+    @Test
+    void submergedStandGoalArrivesWhileHeadUnderWaterWhenGoalCellIsSubmerged() {
+        for (int y = 54; y <= 63; y++) world.set(new Cell(1, y, 1), "minecraft:water");
+        world.set(new Cell(1, 64, 1), "minecraft:air").set(new Cell(1, 65, 1), "minecraft:air");
+        Goal.StandOn deep = goal(new Cell(1, 56, 1));
+        assertTrue(stands(deep, pose(1.5, 56.0, 1.5, false), FakeBody.UNDER));
+        assertTrue(stands(deep, pose(1.5, 56.3, 1.5, false), FakeBody.UNDER));
+        assertFalse(stands(deep, pose(1.5, 56.5, 1.5, false), FakeBody.UNDER));
+    }
+
     private record FixedStances(boolean reaches) implements Stances {
         @Override public SortedMap<Cell, Stand> stands(Goal goal, Set<Cell> occupied, CutRule cuts) {
             return new TreeMap<>();

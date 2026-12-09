@@ -91,6 +91,7 @@ final class PlanRequests {
             .withPolicy(true, true, true, true, true, edits ? 4 : 1)
             .withSurvival(0, 1, 8, List.of())
             .withFalls(in.body().fall(), in.rules().noFallDamage())
+            .withBreath(in.body().breath())
             .withHistory(Set.copyOf(in.favored()), in.excluded())
             .withStanceCosts(in.stanceCosts())
             .withEdgeCosts(in.edgeCosts());

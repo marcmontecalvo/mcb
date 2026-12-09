@@ -73,6 +73,7 @@ final class ContainerRun {
     private String lidItem;
     private int lidBefore;
     private boolean lidWasStation;
+    private int lidDrownRetries;
     private Cell spot;
     private final Set<Cell> taken = new TreeSet<>();
     private final Set<Cell> clearedLids = new TreeSet<>();
@@ -102,6 +103,7 @@ final class ContainerRun {
         resetGrab();
         othersCells = Set.of();
         refusal = null;
+        lidDrownRetries = 0;
         stopping = false;
         phase = Phase.WALK;
     }
@@ -293,6 +295,7 @@ final class ContainerRun {
         lid = blocker.cell();
         lidState = blocker.state();
         lidItem = BlockState.name(lidState);
+        lidDrownRetries = 0;
         // Breaking it makes the ledger forget the table; where it is put down is where the job's table now is.
         lidWasStation = ledger.station(Recipe.Station.CRAFTING_TABLE).filter(lid::equals).isPresent();
         taken.clear();
@@ -319,7 +322,7 @@ final class ContainerRun {
                     phase = Phase.ACT;
                 } else if (again) deferred = true;
                 else {
-                    Result grabStart = maybeGrabFootholds(reason);
+                    Result grabStart = maybeGrabFootholds(reason, done.detail());
                     if (grabStart == null) {
                         othersCells = done.othersCells();
                         return end(Kind.BLOCKED, refusal != null ? refusal : reason, false);
@@ -339,6 +342,9 @@ final class ContainerRun {
                     clearedLids.add(lid);
                     if (body.inventory().count(lidItem) > lidBefore) putDown();
                     else phase = Phase.WALK;
+                } else if (!stopping && reason.equals("drowning") && lidDrownRetries < 1) {
+                    lidDrownRetries++;
+                    phase = Phase.CLEAR_WALK;
                 } else if (again && !stopping) deferred = true;
                 else return stopping ? end(Kind.EMPTY, "wrapped_up", false) : end(Kind.BLOCKED, refusal, false);
             }
@@ -402,7 +408,8 @@ final class ContainerRun {
         return null;
     }
 
-    private Result maybeGrabFootholds(String reason) {
+    private Result maybeGrabFootholds(String reason, String detail) {
+        if (detail != null && detail.contains("too_deep_to_dive")) return null;
         boolean noWay = reason.equals("unreachable") || reason.equals("no_spot");
         if (!noWay || refusal != null || grabRounds >= MAX_GRAB_ROUNDS || grabbed >= MAX_GRABS) {
             return null;

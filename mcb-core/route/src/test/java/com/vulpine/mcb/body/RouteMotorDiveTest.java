@@ -1,0 +1,112 @@
+package com.vulpine.mcb.body;
+
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.vulpine.mcb.core.body.Vitals;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+/** 3D underwater route following: vertical dives/rises, depth-holding horizontal swim, and depth-aware drowning. */
+class RouteMotorDiveTest {
+    private static final RouteMotor.Policy SWIM_ONLY = new RouteMotor.Policy(true, true, true, 3, true, false);
+    private static final String STONE = "minecraft:stone";
+
+    private static TestWorld ocean() {
+        return new TestWorld(-4, 6, 48, 68, -4, 4)
+            .fill(STONE, -4, 6, 48, 49, -4, 4)
+            .water(-3, 5, 50, 63, -3, 3);
+    }
+
+    @Test
+    void constructorAcceptsVerticalDiveAndRiseUnderSwimWithoutClimbAndRejectsWithoutSwim() {
+        assertDoesNotThrow(() -> new RouteMotor("dive_down",
+            List.of(new RouteMotor.Point(0, 64, 0), new RouteMotor.Point(0, 63, 0), new RouteMotor.Point(0, 62, 0)),
+            SWIM_ONLY));
+        assertDoesNotThrow(() -> new RouteMotor("swim_up",
+            List.of(new RouteMotor.Point(0, 61, 0), new RouteMotor.Point(0, 62, 0), new RouteMotor.Point(0, 64 - 1, 0)),
+            SWIM_ONLY));
+        var noSwim = new RouteMotor.Policy(true, true, true, 3, false, false);
+        assertThrows(IllegalArgumentException.class, () -> new RouteMotor("no_swim_dive",
+            List.of(new RouteMotor.Point(0, 64, 0), new RouteMotor.Point(0, 63, 0)), noSwim));
+    }
+
+    @Test
+    void verticalDiveCentersHorizontallyThenSneaksDownWithoutJump() {
+        var g = new RouteGeometry(ocean());
+        var motor = new RouteMotor("down",
+            List.of(new RouteMotor.Point(0, 63, 0), new RouteMotor.Point(0, 62, 0), new RouteMotor.Point(0, 61, 0)),
+            SWIM_ONLY);
+        // Off-center by > 0.22: steers horizontally toward (0.5, 0.5) first.
+        var align = motor.tick(new RouteMotor.Pose(0.85, 62.9, 0.5, 0, 0, -90, false, 20, true), g, FallDamage.Body.HEALTHY);
+        assertTrue(motor.active(), String.valueOf(motor.status()));
+        assertTrue(align.forward() > 0, "centers horizontally before sinking: " + align);
+        assertFalse(align.jump());
+
+        // Centered in column: sneaks straight down with no jump.
+        var sink = motor.tick(new RouteMotor.Pose(0.5, 62.85, 0.5, 0, 0, 0, false, 20, true), g, FallDamage.Body.HEALTHY);
+        assertTrue(motor.active());
+        assertEquals(0.0, sink.forward(), 1e-9);
+        assertFalse(sink.jump());
+        assertTrue(sink.sneak(), "holds sneak to dive down: " + sink);
+    }
+
+    @Test
+    void verticalRiseHoldsJumpAndRisesIntoSurfaceStanceWithoutFalseStall() {
+        var g = new RouteGeometry(ocean());
+        var motor = new RouteMotor("up",
+            List.of(new RouteMotor.Point(0, 60, 0), new RouteMotor.Point(0, 61, 0),
+                new RouteMotor.Point(0, 62, 0), new RouteMotor.Point(0, 63, 0), new RouteMotor.Point(0, 64, 0)),
+            SWIM_ONLY);
+        // Climb vertically 0.14/tick for 50 ticks (stalled must not trigger on pure vertical progress!)
+        double y = 60.0;
+        for (int t = 0; t < 40 && motor.active(); t++) {
+            var in = motor.tick(new RouteMotor.Pose(0.5, y, 0.5, 0, 0, 0, false, 20, true), g, FallDamage.Body.HEALTHY);
+            if (motor.active()) {
+                assertTrue(in.jump(), "vertical rise holds jump at tick " + t + " y=" + y);
+                assertFalse(in.sneak());
+                y += 0.12;
+            }
+        }
+        assertEquals("done", motor.status().get("state"), String.valueOf(motor.status()));
+    }
+
+    @Test
+    void horizontalUnderwaterSwimAdjustsDepthCleanlyAndDisablesSprint() {
+        var g = new RouteGeometry(ocean());
+        var motor = new RouteMotor("horiz",
+            List.of(new RouteMotor.Point(0, 58, 0), new RouteMotor.Point(1, 58, 0), new RouteMotor.Point(2, 58, 0)),
+            SWIM_ONLY);
+
+        var level = motor.tick(new RouteMotor.Pose(0.5, 58.1, 0.5, 0, 0, -90, false, 20, true), g, FallDamage.Body.HEALTHY);
+        assertTrue(motor.active());
+        assertTrue(level.forward() > 0);
+        assertFalse(level.sprint(), "no underwater sprint to keep 1.62 upright hitbox");
+        assertFalse(level.jump());
+        assertFalse(level.sneak(), "within neutral depth band");
+
+        var tooLow = motor.tick(new RouteMotor.Pose(0.7, 57.7, 0.5, 0, 0, -90, false, 20, true), g, FallDamage.Body.HEALTHY);
+        assertTrue(tooLow.jump(), "rises when below target.y - 0.15");
+        assertFalse(tooLow.sneak());
+
+        var tooHigh = motor.tick(new RouteMotor.Pose(0.9, 58.5, 0.5, 0, 0, -90, false, 20, true), g, FallDamage.Body.HEALTHY);
+        assertFalse(tooHigh.jump());
+        assertTrue(tooHigh.sneak(), "sinks when above target.y + 0.35");
+    }
+
+    @Test
+    void breathAwareDrowningTriggersEarlierWhenDeepAndIgnoresWaterBreathing() {
+        // At 160 air: safe at shallow depth 2 (ascent=16 ticks -> limit=35+16=51), drowning at depth 16 (ascent=128 -> limit=35+128=163).
+        var midAir = Breath.Body.FULL.withAir(160);
+        assertFalse(RouteMotor.drowning(true, midAir, 16.0));
+        assertTrue(RouteMotor.drowning(true, midAir, 128.0));
+        assertFalse(RouteMotor.drowning(false, midAir, 128.0), "head out of water never drowns");
+
+        var wb = Breath.Body.from(40, 300, 0,
+            Vitals.FULL.withEffects(List.of(new Vitals.Effect("minecraft:water_breathing", 0, -1))));
+        assertFalse(RouteMotor.drowning(true, wb, 200.0), "water breathing suppresses drowning trigger");
+    }
+}

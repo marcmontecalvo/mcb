@@ -19,11 +19,13 @@ final class FakeBody implements BodySense {
         pose = new Pose(x, y, z, 0f, 0f, true);
     }
 
-    /** Another health and food, every other fact kept (the fall profile's health is the same number). */
+    /** Another health and food, every other fact kept (the fall and breath profiles carry matching values). */
     static Condition with(Condition c, double health, int food) {
         Vitals v = c.vitals();
+        Vitals next = new Vitals(health, v.maxHealth(), food, v.saturation(), v.effects());
         return new Condition(c.vx(), c.vz(), c.inWater(), c.eyeInWater(), c.air(), c.maxAir(),
-            new Vitals(health, v.maxHealth(), food, v.saturation()), c.fall().withHealth(health));
+            next, c.fall().withHealth(health),
+            com.vulpine.mcb.body.Breath.Body.from(c.air(), c.maxAir(), c.breath().oxygenBonus(), next));
     }
 
     @Override public Pose pose() { return pose; }

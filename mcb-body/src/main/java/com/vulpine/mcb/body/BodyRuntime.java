@@ -410,6 +410,12 @@ public final class BodyRuntime implements AutoCloseable {
     }
 
     private int treadExpiry = -1;
+    /** True when submerged air drops near or below the depth-aware ascent reserve. */
+    private boolean drowning(ServerPlayer player, RouteGeometry geometry) {
+        return player.isUnderWater() && RouteMotor.drowning(true, LiveSense.breathBody(player),
+                geometry.airEscapeTicks(player.getBlockX(), player.getBlockY(), player.getBlockZ()));
+    }
+
     /** With no motor or scheduled control: holds jump while the head is under water, or
      *  after a route ended on a water surface until it is cancelled or replaced. */
     private void treadWater() {
@@ -417,22 +423,23 @@ public final class BodyRuntime implements AutoCloseable {
         boolean hold = false;
         if (body != null && readyState.equals("ready") && body.player() != null && body.player().isAlive()
                 && scheduled.isEmpty() && (ours || expiryTick < 0)
-                && (stepMotor == null || !stepMotor.active()) && (gapMotor == null || !gapMotor.active())
-                // Do not pull the body off a block it is mining or using unless air runs low.
-                && ((breakTask == null && actionTask == null)
-                    || RouteMotor.drowning(body.player().isUnderWater(), body.player().getAirSupply(), body.player().getMaxAirSupply()))) {
+                && (stepMotor == null || !stepMotor.active()) && (gapMotor == null || !gapMotor.active())) {
             var p = body.player();
-            var pose = new RouteMotor.Pose(p.getX(),p.getY(),p.getZ(),0,0,p.getYRot(),p.onGround(),
-                    p.getFoodData().getFoodLevel(),p.isInWater());
-            var geometry = new RouteGeometry(localReader(p));
-            // ponytail: BFS of <=400 cells each tick, no cache; cache per head cell if it shows in profiles.
-            var way = RouteMotor.treadWay(routeMotor, pose, p.isUnderWater(), p.getEyeY(), geometry);
-            hold = way != null;
-            if (hold) {
-                int tick = server.getTickCount();
-                body.controls(new Controls("native-route",tick,tick,tick+2,2,way.forward(),0,way.yaw(),
-                        RouteMotor.levelPitch(p.getXRot()),way.jump(),way.sneak(),false,false,false,false,false,0));
-                expiryTick = treadExpiry = tick + 2;
+            boolean busy = breakTask != null || actionTask != null;
+            RouteGeometry geometry = p.isUnderWater() || !busy ? new RouteGeometry(localReader(p)) : null;
+            // Do not pull the body off a block it is mining or using unless air runs low for this depth.
+            if (!busy || drowning(p, geometry)) {
+                var pose = new RouteMotor.Pose(p.getX(), p.getY(), p.getZ(), 0, 0, p.getYRot(), p.onGround(),
+                        p.getFoodData().getFoodLevel(), p.isInWater());
+                // ponytail: BFS of <=400 cells each tick, no cache; cache per head cell if it shows in profiles.
+                var way = RouteMotor.treadWay(routeMotor, pose, p.isUnderWater(), p.getEyeY(), geometry);
+                hold = way != null;
+                if (hold) {
+                    int tick = server.getTickCount();
+                    body.controls(new Controls("native-route", tick, tick, tick + 2, 2, way.forward(), 0, way.yaw(),
+                            RouteMotor.levelPitch(p.getXRot()), way.jump(), way.sneak(), false, false, false, false, false, 0));
+                    expiryTick = treadExpiry = tick + 2;
+                }
             }
         }
         if (!hold && ours) { body.release(); expiryTick = -1; }
@@ -834,7 +841,7 @@ public final class BodyRuntime implements AutoCloseable {
         }
         // Its controls would override treadWater every tick (no jump): run 20261116T134201634342Z
         // stood in a flooded pit mining until it drowned. Give up the dig; treadWater surfaces.
-        String outcome = RouteMotor.drowning(player.isUnderWater(), player.getAirSupply(), player.getMaxAirSupply())
+        String outcome = player.isUnderWater() && drowning(player, new RouteGeometry(localReader(player)))
                 ? "drowning" : task.step(player);
         int tick = server.getTickCount();
         if (outcome == null) {

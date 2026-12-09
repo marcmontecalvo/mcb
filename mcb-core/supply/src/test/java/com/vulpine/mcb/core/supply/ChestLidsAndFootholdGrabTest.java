@@ -8,14 +8,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Inventory;
+import com.vulpine.mcb.core.body.ScriptedBody;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.job.Task.Status;
 import com.vulpine.mcb.core.sim.SimWorld;
 import com.vulpine.mcb.core.sim.SimWorld.DropMode;
+import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -173,5 +176,106 @@ class ChestLidsAndFootholdGrabTest {
         Peek p = rig.ledger.peek(b0, floating);
         assertEquals(Status.DONE, rig.ticker().run(4000, t -> {}, p)[0], p.reason());
         assertEquals(Map.of(PLANKS, 8), rig.ledger.container(floating).orElseThrow().contents());
+    }
+
+    @Test
+    void chestLidsIgnoresWaterAndLavaAboveChest() {
+        SimWorld w = new SimWorld();
+        Cell single = new Cell(2, 64, 0);
+        w.putContainer(single, "minecraft:chest[facing=north,type=single,waterlogged=true]", Map.of());
+        for (String liquid : Set.of("minecraft:water", "minecraft:water[level=0]", "minecraft:lava")) {
+            w.set(single.offset(0, 1, 0), liquid);
+            assertNull(ChestLids.blocker(w, single, c -> false, c -> false, Set.of()), liquid);
+        }
+
+        Cell left = new Cell(6, 64, 0), right = new Cell(7, 64, 0);
+        w.putContainer(left, "minecraft:chest[facing=north,type=left,waterlogged=true]", Map.of());
+        w.putContainer(right, "minecraft:chest[facing=north,type=right,waterlogged=true]", Map.of());
+        w.set(left.offset(0, 1, 0), "minecraft:water[level=0]");
+        w.set(right.offset(0, 1, 0), DIRT);
+        assertEquals(new ChestLids.Blocker(right.offset(0, 1, 0), DIRT, false),
+            ChestLids.blocker(w, left, c -> false, c -> false, Set.of()));
+    }
+
+    @Test
+    void containerRunSkipsFootholdGrabWhenWalkFailsTooDeepToDive() {
+        Rig rig = new Rig();
+        rig.world.fill(Box.of(new Cell(-4, 64, -1), new Cell(-1, 64, 2)), DIRT);
+        Cell chest = rig.unknown(new Cell(10, 40, 0), PLANKS, 8);
+        ScriptedBody bot = new ScriptedBody("s");
+        rig.ledger.track(bot);
+        bot.onCall(call -> {
+            if (call.op().equals("goTo")) call.handle().fail("unreachable", "end=0.50,62.50,0.50 motor=too_deep_to_dive");
+        });
+
+        Peek p = rig.ledger.peek(bot, chest);
+        Status status = Status.RUNNING;
+        for (int t = 1; t <= 20 && status == Status.RUNNING; t++) status = p.tick(t);
+
+        assertEquals(Status.FAILED, status);
+        assertEquals("unreachable", p.reason());
+        assertEquals(1, bot.calls().stream().filter(c -> c.op().equals("goTo")).count());
+        assertEquals(0, bot.calls().stream().filter(c -> c.op().equals("breakBlock")).count(),
+            "must not grab dirt when chest is too_deep_to_dive");
+    }
+
+    @Test
+    void containerRunRetriesClearBreakOnceOnDrowningThenFailsCleanlyOnSecondDrowning() {
+        Rig retryRig = new Rig();
+        Cell retryChest = retryRig.unknown(new Cell(10, 64, 0), PLANKS, 8);
+        retryRig.world.set(retryChest.offset(0, 1, 0), DIRT);
+        ScriptedBody retryBot = new ScriptedBody("s");
+        retryRig.ledger.track(retryBot);
+        AtomicInteger breaks = new AtomicInteger();
+        retryBot.onCall(call -> {
+            switch (call.op()) {
+                case "goTo" -> call.handle().done("arrived");
+                case "container" -> {
+                    if (!BlockState.isAir(retryRig.world.state(retryChest.offset(0, 1, 0)))) {
+                        call.handle().fail("cannot_open", "lid blocked");
+                    } else {
+                        call.handle().done("", retryRig.contents(retryChest));
+                    }
+                }
+                case "breakBlock" -> {
+                    if (breaks.incrementAndGet() == 1) {
+                        call.handle().fail("drowning", "low air while breaking");
+                    } else {
+                        retryRig.world.set((Cell) call.args().getFirst(), "minecraft:air");
+                        call.handle().done("");
+                    }
+                }
+                default -> call.handle().fail("unsupported", call.op());
+            }
+        });
+        Peek retryPeek = retryRig.ledger.peek(retryBot, retryChest);
+        Status s1 = Status.RUNNING;
+        for (int t = 1; t <= 40 && s1 == Status.RUNNING; t++) s1 = retryPeek.tick(t);
+        assertEquals(Status.DONE, s1, retryPeek.reason());
+        assertEquals(2, breaks.get());
+        assertEquals(Map.of(PLANKS, 8), retryRig.ledger.container(retryChest).orElseThrow().contents());
+
+        Rig failRig = new Rig();
+        Cell failChest = failRig.unknown(new Cell(10, 64, 0), PLANKS, 8);
+        failRig.world.set(failChest.offset(0, 1, 0), DIRT);
+        ScriptedBody failBot = new ScriptedBody("s");
+        failRig.ledger.track(failBot);
+        AtomicInteger failBreaks = new AtomicInteger();
+        failBot.onCall(call -> {
+            switch (call.op()) {
+                case "goTo" -> call.handle().done("arrived");
+                case "container" -> call.handle().fail("cannot_open", "lid blocked");
+                case "breakBlock" -> {
+                    failBreaks.incrementAndGet();
+                    call.handle().fail("drowning", "low air while breaking");
+                }
+                default -> call.handle().fail("unsupported", call.op());
+            }
+        });
+        Peek failPeek = failRig.ledger.peek(failBot, failChest);
+        Status s2 = Status.RUNNING;
+        for (int t = 1; t <= 40 && s2 == Status.RUNNING; t++) s2 = failPeek.tick(t);
+        assertEquals(Status.FAILED, s2);
+        assertEquals(2, failBreaks.get());
     }
 }

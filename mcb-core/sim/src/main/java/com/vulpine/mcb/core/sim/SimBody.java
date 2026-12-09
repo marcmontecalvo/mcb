@@ -1,5 +1,7 @@
 package com.vulpine.mcb.core.sim;
 
+import com.vulpine.mcb.body.RouteGeometry;
+import com.vulpine.mcb.body.RouteMotor;
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.ActionHandle;
 import com.vulpine.mcb.core.body.Body;
@@ -15,6 +17,7 @@ import com.vulpine.mcb.core.body.Vitals;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.item.ItemIds;
 import com.vulpine.mcb.core.nav.GoToAction;
+import com.vulpine.mcb.core.nav.NavFacts;
 import com.vulpine.mcb.core.reach.Vec;
 import com.vulpine.mcb.core.sim.physics.Aabb;
 import com.vulpine.mcb.core.world.BlockState;
@@ -24,6 +27,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Supplier;
 
 /**
@@ -120,6 +124,21 @@ public final class SimBody implements Body {
     /** Scenario setup: the body's starting health and hunger. */
     public SimBody vitals(Vitals v) {
         health.set(v);
+        return this;
+    }
+
+    /** Current remaining air supply in ticks (0..300). */
+    public int air() { return health.air(); }
+
+    /** Scenario setup: sets remaining air supply in ticks (0..300). */
+    public SimBody air(int value) {
+        health.setAir(value);
+        return this;
+    }
+
+    /** Scenario setup: sets the Respiration {@code minecraft:oxygen_bonus} attribute value. */
+    public SimBody oxygenBonus(double bonus) {
+        health.setOxygenBonus(bonus);
         return this;
     }
 
@@ -430,6 +449,15 @@ public final class SimBody implements Body {
         if (++digTicks > DIG_TIMEOUT) {
             finish(SimReasons.TIMEOUT, "digging " + now);
             return;
+        }
+        var cond = travel.condition();
+        if (cond.eyeInWater()) {
+            Cell f = feet();
+            double escape = new RouteGeometry(NavFacts.reader(sim.terrain(), Set.of())).airEscapeTicks(f.x(), f.y(), f.z());
+            if (RouteMotor.drowning(true, cond.breath(), escape)) {
+                finish(SimReasons.DROWNING, "low air while breaking " + now);
+                return;
+            }
         }
         if (!BodyOps.clearBlow(this, breakCell)) {
             if (++blockedTicks > ENTITY_WAIT) finish(SimReasons.ENTITY_IN_WAY, "something stands before " + breakCell.text());

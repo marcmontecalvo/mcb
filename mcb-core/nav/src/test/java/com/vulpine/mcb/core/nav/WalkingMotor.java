@@ -126,14 +126,23 @@ final class WalkingMotor implements MotorPort {
         Spot target = route.points().get(nextIndex);
         RouteGeometry g = new RouteGeometry(TestFacts.of(world));
         RouteMotor.Point point = new RouteMotor.Point(target.x(), target.y(), target.z());
-        if (!(g.standable(point) || g.climbable(point) || g.swimSurface(point))) {
+        if (!(g.standable(point) || g.climbable(point) || g.swimSurface(point) || g.submergedStance(point))) {
             finish(MotorStatus.State.NEEDS_REPLAN, "route_target_unknown_or_changed", List.of(), List.of());
             return;
         }
         Pose p = body.pose();
         double dx = target.x() + .5 - p.x(), dz = target.z() + .5 - p.z();
         double d = Math.hypot(dx, dz);
-        if (d <= SPEED) {
+        if (dx == 0 && dz == 0 && g.submergedStance(point)) {
+            double dy = target.y() - p.y();
+            double stepY = target.y() < p.y() ? 0.16 : 0.125;
+            if (Math.abs(dy) <= stepY) {
+                body.at(target.x() + .5, target.y(), target.z() + .5);
+                nextIndex++;
+            } else {
+                body.at(p.x(), p.y() + Math.signum(dy) * stepY, p.z());
+            }
+        } else if (d <= SPEED) {
             body.at(target.x() + .5, target.y(), target.z() + .5);
             nextIndex++;
         } else {

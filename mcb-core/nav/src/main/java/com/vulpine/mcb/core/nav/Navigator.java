@@ -23,6 +23,7 @@ public final class Navigator implements WorldChanges {
     private final Env env;
     private final Planning planning;
     private final Healing healing;
+    private final Breathing breathing;
     private final Following following;
     private final Reflex reflex;
     private Walk walk;
@@ -42,8 +43,9 @@ public final class Navigator implements WorldChanges {
         if (bodyId.isEmpty()) throw new IllegalArgumentException("navigator needs a body id");
         this.env = new Env(bodyId, Objects.requireNonNull(ports, "ports"), stances, sight);
         this.healing = new Healing(env);
-        this.planning = new Planning(env, healing);
-        this.following = new Following(env);
+        this.breathing = new Breathing(env);
+        this.planning = new Planning(env, healing, breathing);
+        this.following = new Following(env, breathing);
         this.reflex = new Reflex(env);
     }
 
@@ -128,8 +130,8 @@ public final class Navigator implements WorldChanges {
         // Editing or gap-jumping in place, and waiting for a plan, are not "stuck". Waiting for a landing is:
         // a body that never comes down is a real stall.
         w.clock.pauseStuck((w.phase == Walk.Phase.PLAN && !w.airborne) || w.kind == Walk.Kind.STEP || w.kind == Walk.Kind.GAP);
-        // Waiting for health, and fighting off what attacks the body, are nobody's stall: both clocks stand still until it ends.
-        if (w.phase == Walk.Phase.HEAL || w.phase == Walk.Phase.FIGHT) w.clock.hold(f.tick);
+        // Waiting for health, refilling/surfacing for breath, and fighting off attacks are nobody's stall.
+        if (w.phase == Walk.Phase.HEAL || w.phase == Walk.Phase.BREATHE || w.phase == Walk.Phase.FIGHT) w.clock.hold(f.tick);
         Cell focus = w.ends.focus();
         String why = w.clock.update(f.tick, f.pose, focus, focus == null ? 0 : f.pose.distanceTo(focus));
         if (!why.isEmpty()) {
@@ -144,6 +146,7 @@ public final class Navigator implements WorldChanges {
                 case FOLLOW -> following.tick(w, f);
                 case REFLEX -> reflex.tick(w);
                 case HEAL -> healing.tick(w, f);
+                case BREATHE -> breathing.tick(w, f);
                 case FIGHT -> reflex.fightTick(w);
                 case START -> throw new IllegalStateException("walk not started");
             }

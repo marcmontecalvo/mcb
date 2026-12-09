@@ -74,6 +74,58 @@ public final class RouteMotorTest {
         walk.stop("test");
         check(walk.airRecovery(sunk,true,.8,g)==null,"an inactive route leaves it to tread water");
     }
+    private static void diveProgressionAndNeutralDepthBandChecks() {
+        var tank = box();
+        for (int x = 0; x <= 2; x++) {
+            for (int y = 1; y <= 5; y++) tank.put(new Key(x, y, 0), water("0"));
+            tank.put(new Key(x, 6, 0), AIR);
+            tank.put(new Key(x, 7, 0), AIR);
+        }
+        var g = geometry(tank);
+        var dive = new RouteMotor("dive", List.of(
+                new RouteMotor.Point(0, 5, 0),
+                new RouteMotor.Point(0, 4, 0),
+                new RouteMotor.Point(0, 3, 0),
+                new RouteMotor.Point(0, 2, 0),
+                new RouteMotor.Point(1, 2, 0),
+                new RouteMotor.Point(2, 2, 0),
+                new RouteMotor.Point(2, 3, 0),
+                new RouteMotor.Point(2, 4, 0),
+                new RouteMotor.Point(2, 5, 0)), SWIM);
+        var centerFirst = dive.tick(new RouteMotor.Pose(0.15, 4.9, 0.5, 0, 0, -90, false, 20, true), g);
+        check(dive.active() && centerFirst.forward() > 0 && !centerFirst.sneak() && !centerFirst.jump() && !centerFirst.sprint(),
+                "off-center dive column centers horizontally before sneaking down");
+        var sinkDown = dive.tick(wet(0.5, 4.9, 0.5), g);
+        check(dive.active() && sinkDown.forward() == 0 && sinkDown.sneak() && !sinkDown.jump() && !sinkDown.sprint(),
+                "centered vertical dive holds sneak without forward push or sprint");
+        dive.tick(wet(0.5, 4.0, 0.5), g);
+        dive.tick(wet(0.5, 3.0, 0.5), g);
+        var atDepth = dive.tick(wet(0.5, 2.0, 0.5), g);
+        check(dive.active() && Integer.valueOf(4).equals(dive.status().get("next_index"))
+                && atDepth.forward() > 0 && !atDepth.jump() && !atDepth.sneak() && !atDepth.sprint(),
+                "arrives at dive depth and enters neutral horizontal swim without jump/sneak drag");
+        var tooHigh = dive.tick(wet(0.6, 2.5, 0.5), g);
+        check(tooHigh.forward() > 0 && tooHigh.sneak() && !tooHigh.jump() && !tooHigh.sprint(),
+                "above submerged waypoint band: holds sneak to trim depth");
+        var tooLow = dive.tick(wet(0.7, 1.7, 0.5), g);
+        check(tooLow.forward() > 0 && tooLow.jump() && !tooLow.sneak() && !tooLow.sprint(),
+                "below submerged waypoint band: holds jump to trim depth");
+        var neutral = dive.tick(wet(0.8, 2.1, 0.5), g);
+        check(neutral.forward() > 0 && !neutral.jump() && !neutral.sneak() && !neutral.sprint(),
+                "inside submerged neutral depth band: no jump or sneak input");
+        dive.tick(wet(1.5, 2.0, 0.5), g);
+        check(Integer.valueOf(5).equals(dive.status().get("next_index")),
+                "advances past intermediate submerged waypoint");
+        var rise = dive.tick(wet(2.5, 2.0, 0.5), g);
+        check(Integer.valueOf(6).equals(dive.status().get("next_index"))
+                && rise.jump() && !rise.sneak() && !rise.sprint(),
+                "arrives at ascent column and holds jump to surface");
+        dive.tick(wet(2.5, 3.0, 0.5), g);
+        dive.tick(wet(2.5, 4.0, 0.5), g);
+        dive.tick(wet(2.5, 5.0, 0.5), g);
+        check(!dive.active() && "done".equals(dive.status().get("state")),
+                "finishes dive route on surfacing to swim-surface stance");
+    }
     private static void surfaceChecks() {
         var diver=new RouteMotor.Pose(.5,1,.5,0,0,0,false,20,true);
         // Open column: water at (0,1..3,0), air at (0,4,0).
@@ -981,6 +1033,7 @@ public final class RouteMotorTest {
         check(!motor(List.of(new RouteMotor.Point(0,1,0),new RouteMotor.Point(1,1,0),new RouteMotor.Point(2,1,1)))
                 .tick(new RouteMotor.Pose(.9,1,.5,.2,0,-90,true,20),geometry(walledCorner)).sprint(),"no sprint when the post-corner sweep clips");
         activeNonSwimRouteWithHeadUnderWaterSurfacesBeforeProgress();
+        diveProgressionAndNeutralDepthBandChecks();
         surfaceChecks(); swimAndLandingChecks(); nativeSpeedChecks(); sprintAscentChecks(); climbChecks(); letGoChecks(); diagonalChecks(); resyncAndSwimChecks();
         shapeHeightChecks(); centerOnlyClimbableChecks(); climbStaysInColumnChecks(); descentStaysInColumnChecks(); wetClimbEdgeSwimsUpChecks();
         scaffoldTopChecks(); zeroDropChecks(); cornerLookAheadChecks();

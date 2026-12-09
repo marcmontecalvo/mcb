@@ -428,3 +428,23 @@ Each Java fix since Nov 28 was compared with the Python it replaced
   `FootholdGrab` harvesting nearby dirt/cobble when empty-handed hits `unreachable`/`no_spot`; `Peek` (`SupplyLedger.peek`)
   replacing raw `WalkThenAct` in `Worker.survey` (preserving `Action.OTHERS_CELLS` waits); and unconditional `job_shortfall`
   reporting alongside `job_chest_unreachable` (`StandSearchTest`, `ChestLidsAndFootholdGrabTest`, `ChestReachTest`, `OwnedWalksTest`).
+
+## Underwater swimming, diving, and submerged chest looting (December 9)
+
+- **3D diving & oxygen budgeting (`:route`):** `Breath`, `RouteGeometry` (`submergedStance`, `diveSafe`,
+  `airEscapeTicks`, `surfacePath`), depth-aware `RouteMotor.drowning` and 3D `dive` steering, and `RoutePlanner`
+  underwater move expansion, 2-slot Pareto frontier, `airShortfall()` / `diveTooDeep()`, and breathable-only
+  `partial()` (`DivePlanningTest`).
+- **Swimmable stands & wet escape (`:reach`):** `ReachWorld.swimmable`, `Stand.UNDERWATER` (+15 cost), `StandSearch`
+  submerged `USE`/`BREAK` stands, and `WalkFlood` wet-only `swimMoves` (`ReachWorldTest`, `StandSearchTest`,
+  `WalkFloodTest`).
+- **Pre-dive refill, mid-dive abort & underwater settlement (`:nav`):** `Condition` 9-arg `Breath.Body` overload,
+  `Breathing` (`BREATHE` phase, `plannedAir` check, surface refill, `too_deep_to_dive` / `no_air`), `Following` mid-dive
+  abort, `Planning`, and `Arrival` underwater settlement (`ArrivalTest`, `NavigatorDiveTest`).
+- **Sim & chest supply underwater (`:sim`, `:supply`, `:building`):** `SimBody` / `BodyHealth` vanilla air refill,
+  `breath_of_the_nautilus` pause, `oxygenBonus` scaling, and `SimMotors` / `SimReasons.DROWNING` (`SimVitalsTest`);
+  `ChestLids` ignoring liquid blocks and `ContainerRun` handling `too_deep_to_dive` and `drowning` retries
+  (`ChestLidsAndFootholdGrabTest`); end-to-end submerged/shipwreck/trench chest tests (`UnderwaterChestTest`).
+- **Live Fabric bridge parity (`mcb-body`):** `LiveSense.breathBody`, depth-aware `BodyRuntime` drowning checks,
+  `BodyHub.owns`, and Carpet `goDownInWater` downward impulse in `ActionPackTraceMixin` (`BodyRuntimeTreadTest`,
+  `RouteMotorTest`).

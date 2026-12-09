@@ -12,6 +12,8 @@ import java.util.TreeSet;
 public record Stand(SortedSet<Cell> targets, double cost, boolean carved) {
     /** Ticks for a stand that may not work when the body stands a little off: about what centring again costs. */
     public static final double AWKWARD = 20;
+    /** Extra ticks for a submerged stand whose head is underwater (dry shoreline/surface stands stay preferred). */
+    public static final double UNDERWATER = 15;
 
     public Stand {
         targets = Collections.unmodifiableSortedSet(new TreeSet<>(targets));

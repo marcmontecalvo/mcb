@@ -10,7 +10,7 @@ BreakTask.start). Status per item: `done` (all items implemented and tested).
 | `BlockShapes` (PORT) | `collision(state)`, `outline(state)` -> `List<Box3>`; `sturdy(state, Face, Support)` default from collision | done |
 | `ShapeTable implements BlockShapes` | `vanilla()`, `of(Map collision, Map outline)` (exact entries over vanilla) | done |
 | `BlockTable` | `fromPack(blocksJson, tagsJson, itemsJson)`, `fromPackDir(Path)`; per state: `known item gravity support replaceable fluid liquid fullCube hardness sweptOnPlace toolKinds harvestable(state, tool) breakTicks(state, tool, onGround, inWater) bestTool(state, Inventory) lowestTool(state, Inventory) foothold(item)` | done |
-| `ReachWorld` | `new ReachWorld(WorldView, BlockShapes, BlockTable)`, `with(Map<Cell,String> virtual)`, `state collision outline(c, holdingScaffold) routeFacts(c) standable(feet)` | done |
+| `ReachWorld` | `new ReachWorld(WorldView, BlockShapes, BlockTable)`, `with(Map<Cell,String> virtual)`, `state collision outline(c, holdingScaffold) routeFacts(c) standable(feet) swimmable(feet)` | done |
 | `Box3`, `Vec`, `Face` | value types (cell-local boxes, world points, six faces) | done |
 
 `BlockShapes` is the port mcb-body must implement: `getCollisionShape` / `getShape` on
@@ -45,7 +45,7 @@ cell holding a non-replaceable block is `occupied`: break it first (purpose BREA
 | | `flood(from, maxDrop)` -> the `WalkFlood` the ranking used (the route to a spot: `.route(spot.stand())`) | done |
 | `WalkFlood` | `from(world, from, maxDrop, limit)`, `LIMIT=2500`; `costs()` (cell order), `cost(cell)` (-1 = not reached), `route(cell)` (feet cells, start and end included; null = not reached), `limited()` (the limit stopped it: an unreached cell may still be walkable) | done |
 | | `stands(goal, occupied, cuts[, placeable])` -> `SortedMap<Cell, Stand>`: every stand of a `Goal.Reach` / `ReachAny` (offers pillar stands down to 32 blocks when `placeable` is non-null and no off-target stand exists); `served(Pose, goal)` -> the targets the body can work from where it is; `refusals(goal, occupied)` over all targets | done |
-| `Stand(targets, cost, carved)` | the targets a stand serves, the extra ticks a walk ending there costs (`AWKWARD` 20 for a place that works from the exact centre only), whether the walk must dig it out | done |
+| `Stand(targets, cost, carved)` | the targets a stand serves, the extra ticks a walk ending there costs (`AWKWARD` 20 for an exact-centre place, `UNDERWATER` 15 for a submerged stance), whether the walk must dig it out | done |
 
 **Carved stands** (BREAK and USE, only with a `CutRule` from route: the planner's own rule for
 digging, protection and flooding). The body's two cells are each open or cuttable, the floor is
@@ -62,8 +62,9 @@ down to `PILLAR_MAX_DROP` (32) consists of replaceable, `placeable` cells restin
 `drops.Strays` follows abandoned drops with `MAX_LIFETIME` (6000 ticks), expiring entries on pickup, loaded-chunk
 despawn, or `min(MAX_LIFETIME, world/item despawn timer)` (`Drop.ticksLeft()`, `DropView.despawnTicks()`).
 
-Never offered: unstandable cells (RouteGeometry.standable or a scaffolding tower top), the
-target and the cell under it, `goal.avoid()`, `occupied`. Ranking: walkable first, clean feet,
+**Swimmable stands and wet flood escapes:** `ReachWorld.standable` stays dry/bottom-only; `ReachWorld.swimmable` matches swimmable 2-block-tall water columns. For `BREAK` and `USE` targets inside or bordering water, `StandSearch` also offers submerged swimmable stands at extra cost `Stand.UNDERWATER` (`15`), keeping dry and shoreline stands preferred. `WalkFlood` allows outward swim moves (`swimMoves`) only from already-wet cells so dry flood checks never enter water while submerged bots can still escape flooded interiors.
+
+Never offered: unstandable non-swimmable cells (or unstandable cells for `PLACE` / pillar stands), the target and the cell under it, `goal.avoid()`, `occupied`. Ranking: walkable first, clean feet,
 `walk - 3*covers`, walk, distance, cell; claimed after unclaimed; for a place the first 8 are
 re-sorted sound-first. Arrival = the goal works from the real eye, the body is not in
 `goal.avoid()` and (place) does not crowd the target.

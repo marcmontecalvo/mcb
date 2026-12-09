@@ -19,6 +19,8 @@ final class Arrival {
     /** A floating body's feet bob this far under its surface stance (RouteMotor's last-point swim tolerance). */
     private static final double SURFACE_BOB = 0.25;
 
+    /** Vertical leeway around an underwater submerged stance (RouteMotor's dive completion band). */
+    private static final double SUBMERGED_Y_TOL = 0.4;
     /** Slower than this along the ground, a body is as good as at rest: it slides on by a centimetre or two. */
     private static final double REST_SPEED = 0.01;
 
@@ -39,16 +41,23 @@ final class Arrival {
     }
 
     /**
-     * On ground in a goal cell, or in water with the head out (the server often reads a body in water
-     * as not grounded; with its head under it is still swimming, not standing there): wading on the bed
-     * of a goal cell, or floating at a goal cell's surface stance, feet in it or bobbing just under it.
+     * On ground in a goal cell, or in water: wading on the bed or floating at the surface with the head out,
+     * or at a genuinely submerged goal stance underwater with head still wet.
      */
     static boolean stands(Predicate<Cell> goal, Pose pose, Condition body, RouteGeometry g) {
         Cell feet = feet(pose);
         boolean inGoal = goal.test(feet);
         if (pose.onGround()) return inGoal;
-        if (!body.inWater() || body.eyeInWater()) return false;
+        if (!body.inWater()) return false;
         RouteMotor.Point stance = new RouteMotor.Point(feet.x(), feet.y(), feet.z());
+        if (body.eyeInWater()) {
+            if (inGoal && pose.y() - feet.y() <= SUBMERGED_Y_TOL
+                && g.submergedStance(stance) && g.eyeUnderwater(feet.x(), feet.y(), feet.z())) return true;
+            Cell above = new Cell(feet.x(), feet.y() + 1, feet.z());
+            return goal.test(above) && above.y() - pose.y() <= SUBMERGED_Y_TOL
+                && g.submergedStance(new RouteMotor.Point(above.x(), above.y(), above.z()))
+                && g.eyeUnderwater(above.x(), above.y(), above.z());
+        }
         if (inGoal && (g.swimSurface(stance) || (g.standable(stance) && pose.y() - feet.y() <= WADING_SETTLE))) return true;
         Cell above = new Cell(feet.x(), feet.y() + 1, feet.z());
         return goal.test(above) && above.y() - pose.y() <= SURFACE_BOB
@@ -57,6 +66,13 @@ final class Arrival {
 
     /** From the real pose, not a planned stance: the reach unit checks eye position, line and the body's own box. */
     static boolean reach(Goal goal, Pose pose, Stances stances) {
-        return pose.onGround() && !stances.served(goal, pose).isEmpty();
+        return reach(goal, pose, Condition.STILL, stances);
+    }
+
+    /** Underwater BREAK/USE may settle while swimming; PLACE still requires ground footing. */
+    static boolean reach(Goal goal, Pose pose, Condition body, Stances stances) {
+        boolean place = goal instanceof Goal.Reach r && r.purpose() == Goal.Purpose.PLACE;
+        boolean footed = pose.onGround() || (!place && body.inWater());
+        return footed && !stances.served(goal, pose).isEmpty();
     }
 }

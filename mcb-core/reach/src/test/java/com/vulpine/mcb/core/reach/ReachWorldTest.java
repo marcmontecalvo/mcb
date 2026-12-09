@@ -176,4 +176,26 @@ class ReachWorldTest {
         var unknownAbove = ReachFixtures.world(flat().set(C, tower).unload(C.offset(0, 2, 0)));
         assertFalse(unknownAbove.standable(C.offset(0, 1, 0)));
     }
+
+    @Test
+    void swimmableIdentifiesDeepAndSurfaceWaterWhileKeepingStandableDry() {
+        var pool = flat()
+            .fill(new com.vulpine.mcb.core.world.Box(new Cell(-2, 58, -2), new Cell(2, 58, 2)), "minecraft:stone")
+            .fill(new com.vulpine.mcb.core.world.Box(new Cell(-2, 59, -2), new Cell(2, 63, 2)), "minecraft:water")
+            .fill(new com.vulpine.mcb.core.world.Box(new Cell(-2, 64, -2), new Cell(2, 67, 2)), "minecraft:air");
+        var world = ReachFixtures.world(pool);
+        Cell deepFeet = new Cell(0, 60, 0);
+        Cell surface = new Cell(0, 64, 0);
+        Cell belowAirHead = new Cell(0, 63, 0);
+        assertTrue(world.swimmable(deepFeet), "submerged feet + water head is swimmable");
+        assertFalse(world.standable(deepFeet), "deep water must remain non-standable for DropWatch");
+        assertTrue(world.swimmable(belowAirHead), "water feet with dry air head is swimmable");
+        assertTrue(world.swimmable(surface), "water surface stance is swimmable");
+        assertFalse(world.swimmable(new Cell(0, 65, 0)), "mid-air above water is not swimmable");
+        assertFalse(world.swimmable(new Cell(0, 58, 0)), "solid bed is not swimmable");
+        assertFalse(world.with(Map.of(deepFeet.offset(0, 1, 0), "minecraft:stone")).swimmable(deepFeet),
+            "virtual stone in head cell removes swimmable");
+        assertTrue(world.swimmable(deepFeet), "plain world remains swimmable");
+        assertFalse(world.with(Map.of(deepFeet, "minecraft:lava")).swimmable(deepFeet), "lava is never swimmable");
+    }
 }
