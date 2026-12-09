@@ -53,6 +53,7 @@ SAFE_HEALTH = 10.0  # a position is "good" only while the body is this healthy
 KEEP_EVENTS = 2000  # bridge.trim while idle
 BUILD_OFFSET = (3, 0, 2)  # default build origin from the feet (dashboard dx/dz)
 HALT_TIMEOUT_S = 5.0
+HOST_SAMPLE_EVERY_TICKS = 20  # 1 logged sample/s; at 20/s a 5.4-day host wrote 33 GB
 # the guard in the mod decides and carries out every defence; these are its settings
 DEFENSE_SETTINGS = ("floor_health", "threat_radius", "ally_radius", "base_radius")
 
@@ -228,6 +229,7 @@ def open_host_bridge(folder: Path):
     new_identity(bridge, "companion")
     bridge.policy_memory = None
     bridge.scoped = True
+    bridge.sample_every_ticks = HOST_SAMPLE_EVERY_TICKS
     return bridge
 
 
