@@ -443,9 +443,12 @@ class Bridge:
         are thinned to one per ``sample_every_ticks`` when that is set."""
         if self.sample_every_ticks is None or event.get("type") != "policy_sample":
             return True
-        tick = event["tick"]
+        tick = event.get("tick")
+        if not isinstance(tick, int):
+            return True
         last = self._last_sample_tick
-        if last is not None and tick - last < self.sample_every_ticks:
+        # a tick behind the last one is a server restart: record and start over
+        if last is not None and 0 <= tick - last < self.sample_every_ticks:
             return False
         self._last_sample_tick = tick
         return True

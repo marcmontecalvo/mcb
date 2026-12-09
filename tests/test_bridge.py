@@ -470,3 +470,20 @@ def test_policy_samples_are_thinned_but_other_events_and_memory_are_not(
     assert _recorded_ticks(recorded, "policy_sample") == [0, 20, 40]
     assert _recorded_ticks(recorded, "chat") == list(range(60))
     assert len(client.events) == 120
+
+
+def test_thinned_samples_start_over_when_the_server_tick_resets(client, monkeypatch):
+    recorded = _sample_bridge(client, monkeypatch, range(100, 160), every=20)
+    client.drain()
+    after = [{"tick": t, "type": "policy_sample"} for t in range(30)]  # restarted
+    monkeypatch.setattr(
+        client,
+        "http",
+        lambda path, payload=None: {
+            "gap": False,
+            "events": after,
+            "latest_sequence": 10,
+        },
+    )
+    client.drain()
+    assert _recorded_ticks(recorded, "policy_sample") == [100, 120, 140, 0, 20]
