@@ -107,3 +107,16 @@ Java refs are hunk starts in the fix commit; line numbers may have moved since.
 | 00995745 | A search finishing after the goal moved was followed | 1 | `Planning.java:40` drops it and searches again | none | `body_search.py:362` superseded plan raises | Same |
 | 1104c122 | Unload lifted failed edges; a route over a changed block walked stale | 1 | `Navigator.java:173` keeps edges; `Planning.java:150` replans on a heard change | Edges kept, never lifted | `native_driver.py:715` lifted on expiry or block change | Java better |
 | 41d82c58 | Pins: placement gates, break order, slab completion | — | `PlaceRulesTest`, `MaterialsTest` | `build_plan.py:395 _gate` same gates | Same gates; break tiebreak see A6 | n/a (pins match Python) |
+
+## Issue #92 (Dec 2 review follow-ups)
+
+| Item | Area | Java change | Python baseline | Verdict |
+|---|---|---|---|---|
+| P13 | Stray drop expiration | `Drop.ticksLeft` + `DropView.despawnTicks`; `Strays` expires on pickup, despawn, or `min(6000t, despawnTimer)` | Strays stayed until collected or manual clear (`companion_body`/`gather_runner`) | Java better (respects server/item despawn) |
+| P19 | Boxed-in enclosure radius | `RoutePlanner.ENCLOSED_BLOCKS` (9) shared by `Planning`, `WalkFlood`, `Egress.shut` | `build_plan.py` / `companion_body` separate constants | Same unified rule in Java |
+| P18 | Build tool conservation | `BlockTable.lowestTool` / `BARE_HAND` in `Tools.breakTool`, `Feller`, `ContainerRun`, `Delivery` | `ToolPolicy.lowest` in gather; build used best tool | Java better (consistent conservation) |
+| P21b | Idle wake on avoid expiry | `Deferrals.allAvoided` tracks hit `(cell, stand)` pairs per idle worker | Global tick/avoid dirty flag | Java better (no spurious crew-wide wakes) |
+| P24 | Split double-chest safety | `CrewStock.split` drops reservations; `ContainerRun.act` re-peeks when `!known()` | Single record reset without split-reservation scrub | Java better (prevents stale withdraw) |
+| P4/P4b | Reassign stops chest walks | `Fetch.walking`/`wrapUp`/`wrappedUp`, `ContainerRun.stopIfClean`, `ChestTrip` stops short without `fruitless` | `Delivery` re-sized on reassign; chest trip finished | Java better (clean mid-trip cancel) |
+| P20/P20b | Reach chests & report shortfall | `ChestLids` double-chest clear (`BodyOps`/`ContainerRun`/`Delivery`), `StandSearch` pillar stands (`PILLAR_MAX_DROP=32`), `FootholdGrab` on `unreachable`/`no_spot`, `Peek` survey with `OTHERS_CELLS`, always report `job_shortfall` alongside `job_chest_unreachable` | Survey gave up on lid/height/empty-hand blockers and withheld shortfall behind unread chests | Java better (actually moves to chests and clears blockers) |
+| P12, P14/P14b, P16 | Policy defaults & dropped ref | Keep cave air open (`P12`), keep whole-tree units (`P14`/`P14b`), drop missing "84 probes" note (`P16`) | Same (`P12`, `P14b`); stale probe note dropped | Settled |

@@ -80,6 +80,11 @@ public interface WorkReach {
     /** Breaking this block with the best of the carried items leaves its drop: the hand where it needs no tool. */
     boolean harvests(String state, Set<String> carried);
 
+    /** Lowest-tier carried tool that harvests {@code state}, or null when no carried tool matches or none is needed. */
+    default String lowestTool(String state, com.vulpine.mcb.core.body.Inventory inventory) {
+        return world().blocks().lowestTool(state, inventory);
+    }
+
     /** The same questions with these blocks in the world (air where one is taken out). */
     WorkReach with(Map<Cell, String> placed);
 

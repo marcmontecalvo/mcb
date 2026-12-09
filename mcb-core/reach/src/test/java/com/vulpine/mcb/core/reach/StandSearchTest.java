@@ -217,4 +217,54 @@ class StandSearchTest {
     void onlyReachGoalsHaveStands() {
         assertThrows(IllegalArgumentException.class, () -> plain(plain(), Goal.near(BURIED, 2)));
     }
+
+    @Test
+    void aFloatingTargetOffersPillarStandsWhenPlaceableOverGround() {
+        Cell chest = new Cell(0, 74, 0);
+        for (boolean blockedTop : new boolean[] {false, true}) {
+            var w = plain().set(chest, "minecraft:chest");
+            if (blockedTop) w.set(chest.offset(0, 1, 0), STONE);
+            var stands = new Spots(ReachFixtures.world(w))
+                .stands(Goal.reachToUse(chest), Set.of(), cuts(w, Set.of(chest)), c -> true);
+            assertFalse(stands.isEmpty(), "blockedTop=" + blockedTop);
+            // Must include side pillar stands (not just chest top), e.g., within reach below chest
+            assertTrue(stands.keySet().stream().anyMatch(s -> !s.equals(chest.offset(0, 1, 0)) && s.y() < 74),
+                "expected pillar stands for blockedTop=" + blockedTop + ", got " + stands.keySet());
+            var world = ReachFixtures.world(w);
+            for (var e : stands.entrySet()) {
+                Cell s = e.getKey();
+                if (s.equals(chest.offset(0, 1, 0))) continue;
+                assertTrue(e.getValue().carved(), "pillar stand marked carved: " + s);
+                assertEquals(0, e.getValue().cost());
+                var withFloor = world.with(Map.of(s.offset(0, -1, 0), STONE));
+                assertTrue(new Spots(withFloor).arrived(pose(s), Goal.reachToUse(chest), Set.of()).ok(),
+                    "pillar stand must reach target once floored: " + s);
+            }
+        }
+    }
+
+    @Test
+    void aFloatingTargetOverVoidOrProtectedColumnOffersNoPillarStands() {
+        Cell chest = new Cell(0, 74, 0);
+        // Over void (no floor anywhere below) with blocked top
+        var overVoid = new MemoryWorld().set(chest, "minecraft:chest").set(chest.offset(0, 1, 0), STONE);
+        var voidStands = new Spots(ReachFixtures.world(overVoid))
+            .stands(Goal.reachToUse(chest), Set.of(), cuts(overVoid, Set.of(chest)), c -> true);
+        assertTrue(voidStands.isEmpty(), "expected no stands over void: " + voidStands.keySet());
+        // Over ground, but column is not placeable
+        var w = plain().set(chest, "minecraft:chest").set(chest.offset(0, 1, 0), STONE);
+        var noPlaceStands = new Spots(ReachFixtures.world(w))
+            .stands(Goal.reachToUse(chest), Set.of(), cuts(w, Set.of(chest)), c -> false);
+        assertTrue(noPlaceStands.isEmpty(), "expected no stands when not placeable: " + noPlaceStands.keySet());
+    }
+
+    @Test
+    void aGroundedTargetDoesNotAddPillarStands() {
+        Cell chest = new Cell(0, 64, 0);
+        var w = plain().set(chest, "minecraft:chest");
+        var spots = new Spots(ReachFixtures.world(w));
+        var without = spots.stands(Goal.reachToUse(chest), Set.of(), cuts(w, Set.of(chest)), null);
+        var with = spots.stands(Goal.reachToUse(chest), Set.of(), cuts(w, Set.of(chest)), c -> true);
+        assertEquals(without, with);
+    }
 }

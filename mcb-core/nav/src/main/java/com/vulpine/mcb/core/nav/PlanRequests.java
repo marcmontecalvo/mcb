@@ -114,7 +114,7 @@ final class PlanRequests {
         return placeSupply(in.abilities());
     }
 
-    private static int placeSupply(Abilities a) {
+    static int placeSupply(Abilities a) {
         return Math.min(MAX_SUPPLY, a.solids() + a.scaffolding());
     }
 

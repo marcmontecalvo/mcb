@@ -181,8 +181,8 @@ supply; the folder is `building`, the package is `com.vulpine.mcb.core.build`); 
 Test one unit: `mcb-core/gradlew.bat -p mcb-core :<unit>:check` (JAVA_HOME and GRADLE_USER_HOME
 as in `scripts/build-mod.ps1`). Coverage gate: 80% lines per package, in `check`.
 
-`base` has: `world` (Cell, Box, BlockState, WorldView, WorldChanges, WorldFeed), `body` (Body, Action,
-ActionHandle, Goal with `Reach(target, purpose, state, avoid, distance)`, `Near(centre, radius,
+`base` has: `world` (Cell, Box, BlockState, Drop with `ticksLeft`, DropView with `despawnTicks`, WorldView, WorldChanges, WorldFeed), `body` (Body, Action,
+ActionHandle including `failOthers`, Goal with `Reach(target, purpose, state, avoid, distance)`, `Near(centre, radius,
 height)` and `StandOn`, WalkRules, Vitals, FurnaceOrder, FurnaceState, Pose, Inventory), `job` (Job,
 JobHub, JobFactory, JobRequest, JobContext, JobPayload, JobEvent, JobStatus, ClaimTable, ClaimKey,
 StallWatch, Task, WalkThenAct, Sequence), `item` (GamePack, ItemFacts, BlockFacts, Recipe,

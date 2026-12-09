@@ -91,9 +91,22 @@ class PartialRouteTest {
     void aSearchThatRanOutOfPlacesNearItsStartWasEnclosedThere() {
         var box = rock().fill(BEDROCK, -1, 1, 0, 3, -1, 1).clear(0, 0, 1, 2, 0, 0);
         var p = planner(box, new Node(0, 1, 0), new Node(50, 1, 0));
-        assertFalse(p.enclosed(9), "not searched yet");
+        assertFalse(p.enclosed(), "not searched yet");
         assertEquals("unreachable", p.search(10_000).status());
         assertTrue(p.enclosed(9));
+        assertTrue(p.enclosed());
+
+        // Reachable cells up to exact ENCLOSED_BLOCKS (9) stay enclosed; one cell past (10) does not.
+        int r = RoutePlanner.ENCLOSED_BLOCKS;
+        var atRadius = rock().fill(BEDROCK, -2, r + 2, -1, 4, -2, 2).clear(0, r, 1, 2, 0, 0);
+        var pAtRadius = planner(atRadius, new Node(0, 1, 0), new Node(50, 1, 0));
+        assertEquals("unreachable", pAtRadius.search(10_000).status());
+        assertTrue(pAtRadius.enclosed());
+
+        var pastRadius = rock().fill(BEDROCK, -2, r + 3, -1, 4, -2, 2).clear(0, r + 1, 1, 2, 0, 0);
+        var pPastRadius = planner(pastRadius, new Node(0, 1, 0), new Node(50, 1, 0));
+        assertEquals("unreachable", pPastRadius.search(10_000).status());
+        assertFalse(pPastRadius.enclosed());
     }
 
     @Test

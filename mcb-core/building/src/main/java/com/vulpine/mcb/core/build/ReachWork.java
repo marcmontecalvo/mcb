@@ -121,6 +121,11 @@ public final class ReachWork implements WorkReach {
     }
 
     @Override
+    public String lowestTool(String state, com.vulpine.mcb.core.body.Inventory inventory) {
+        return blocks.lowestTool(state, inventory);
+    }
+
+    @Override
     public WorkReach with(Map<Cell, String> placed) {
         Map<Cell, String> over = Map.copyOf(placed);
         return new ReachWork(c -> {

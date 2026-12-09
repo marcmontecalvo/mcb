@@ -39,14 +39,13 @@ final class Deferrals {
         }
     }
 
-    private record Pair(Cell cell, Cell stand) {}
+    record Pair(Cell cell, Cell stand) {}
 
     private final Map<Cell, Deferral> active = new TreeMap<>();
     private final Map<Cell, Integer> failures = new HashMap<>();
     private final Map<Cell, Integer> repeats = new HashMap<>();
     private final Map<Pair, Long> avoid = new HashMap<>();
     private long generation;
-    private long avoidChanges;
 
     /** Counts a failure on the cell; at {@link #TRIES} the cell is deferred (returns true). */
     boolean failed(Cell cell, String reason, long tick) {
@@ -142,17 +141,17 @@ final class Deferrals {
     }
 
     void avoid(Cell cell, Cell stand, long tick) {
-        if (avoid.put(new Pair(cell, stand), tick + AVOID_TICKS) == null) avoidChanges++;
+        avoid.put(new Pair(cell, stand), tick + AVOID_TICKS);
     }
 
     /** The stand is left alone for the cell until {@link #unhold}: it waits on another job, not on time. */
     void hold(Cell cell, Cell stand) {
-        if (avoid.put(new Pair(cell, stand), Long.MAX_VALUE) == null) avoidChanges++;
+        avoid.put(new Pair(cell, stand), Long.MAX_VALUE);
     }
 
     /** What {@link #hold} left alone is tried again. */
     void unhold(Cell cell, Cell stand) {
-        if (avoid.remove(new Pair(cell, stand)) != null) avoidChanges++;
+        avoid.remove(new Pair(cell, stand));
     }
 
     boolean avoided(Cell cell, Cell stand, long tick) {
@@ -160,23 +159,22 @@ final class Deferrals {
         return until != null && tick < until;
     }
 
+    /** True while every pairing in {@code pairs} is still avoided at {@code tick}; false as soon as one lapses or is unheld. */
+    boolean allAvoided(Set<Pair> pairs, long tick) {
+        for (Pair p : pairs) {
+            if (!avoided(p.cell(), p.stand(), tick)) return false;
+        }
+        return true;
+    }
+
     /** The pairings being left alone: a body that had only those to choose from looks again when one is over. */
     int avoiding() {
         return avoid.size();
     }
 
-    /**
-     * Moves each time a pairing starts to be left alone or stops being (it lapsed). A body that idles because of what
-     * is avoided is woken by this, not by how many pairings there are: one that lapses on the tick another is added
-     * leaves the count as it was.
-     */
-    long avoidChanges() {
-        return avoidChanges;
-    }
-
     /** Bounds memory: forgets pairings that expired. */
     void prune(long tick) {
-        if (avoid.values().removeIf(until -> tick >= until)) avoidChanges++;
+        avoid.values().removeIf(until -> tick >= until);
     }
 
     List<Map<String, Object>> snapshot(long tick) {

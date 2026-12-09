@@ -245,8 +245,8 @@ public final class CrewStock {
     /**
      * The double chest kept under the smaller of {@code a} and {@code b} no longer is one, both halves loaded: each
      * half still standing is a single chest of its own. What it holds is certain only when the double was known
-     * empty; otherwise it is unopened until seen again, as the record has no slots to say which half held what.
-     * Returns whether it was split.
+     * empty; otherwise it is unopened until seen again, and any reservations on either half are dropped so nobody
+     * relies on phantom stock before re-reading the surviving half. Returns whether it was split.
      */
     private boolean split(Cell a, Cell b) {
         if (world == null) return false;
@@ -256,7 +256,8 @@ public final class CrewStock {
         if (otherHalf(k).filter(m::equals).isPresent()) return false;
         halves.remove(k);
         halves.remove(m);
-        reserveAfterSplit(k, m);
+        unreserve(k);
+        unreserve(m);
         Container was = lose(k);
         singles.remove(k);
         if (was == null) return true;
@@ -269,19 +270,6 @@ public final class CrewStock {
             if (empty) singles.add(half);
         }
         return true;
-    }
-
-    /**
-     * What was reserved at the double chest kept under {@code k} (its other half {@code m}) follows the half that still
-     * stands: it goes to {@code m} when {@code k} is broken, stays under {@code k} when {@code m} is, and when both
-     * stand (each a chest of its own now) stays under {@code k}. With neither standing it is dropped.
-     */
-    private void reserveAfterSplit(Cell k, Cell m) {
-        boolean kStands = BoxSlots.of(world.state(k)) > 0;
-        boolean mStands = BoxSlots.of(world.state(m)) > 0;
-        if (!kStands && mStands) rehome(k, m);
-        else if (!kStands) unreserve(k);
-        if (!mStands) unreserve(m);
     }
 
     private static Container both(Cell k, Container kept, Container half) {
@@ -383,6 +371,7 @@ public final class CrewStock {
 
     /** What of {@code item} at {@code c} bodies other than {@code exceptBody} are walking for. */
     public int reservedAt(Cell c, String item, String exceptBody, long tick) {
+        if (world != null && !reservations.isEmpty()) container(c);
         Predicate<Cell> here = at(c);
         int n = 0;
         for (Reservation r : reservations) {
@@ -395,6 +384,13 @@ public final class CrewStock {
 
     /** What of {@code item} the bodies {@code by} accepts are walking for, wherever it is. */
     public int reserved(String item, Predicate<String> by, long tick) {
+        if (world != null && !reservations.isEmpty()) {
+            Set<Cell> live = new TreeSet<>();
+            for (Reservation r : reservations) {
+                if (tick < r.expires() && r.item().equals(item) && by.test(r.body())) live.add(r.cell());
+            }
+            for (Cell c : live) container(c);
+        }
         int n = 0;
         for (Reservation r : reservations) {
             if (tick < r.expires() && r.item().equals(item) && by.test(r.body())) n += r.count();

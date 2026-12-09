@@ -5,6 +5,7 @@ import com.vulpine.mcb.core.build.Assignment.Want;
 import com.vulpine.mcb.core.build.rules.Zone;
 import com.vulpine.mcb.core.build.site.Column;
 import com.vulpine.mcb.core.crew.CrewStock;
+import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.supply.Items;
 import com.vulpine.mcb.core.supply.SupplyLedger;
 import com.vulpine.mcb.core.supply.SupplyRules;
@@ -28,8 +29,14 @@ import java.util.TreeMap;
  * not by a clock.
  */
 final class Supplies {
+    /** Claim kind held while surveying an unread chest (distinct from container transfer locks). */
+    static final String SURVEY = "survey";
     /** A chest that lacked what a body waits for is looked into again after this long: a person may have filled it. */
     static final long LOOK_AGAIN = 200;
+
+    static ClaimKey surveyKey(Cell chest) {
+        return new ClaimKey(SURVEY, chest.text());
+    }
     /** A body at work hands part of its load to an idle one only when that gives it this many cells to do. */
     static final int GIVE_WORTH = 24;
     /**
@@ -225,14 +232,15 @@ final class Supplies {
         Map<String, Integer> want = footholds(body, Map.of(), tick);
         if (!want.isEmpty()) {
             boolean lacks = want.entrySet().stream().anyMatch(e -> !body.inventory().has(e.getKey(), e.getValue()));
-            return lacks && canAsk(body.id(), want) ? new Scout.Load(zone, want) : null;
+            return lacks && canAsk(body.id(), want) ? new Scout.Load(zone, want, true) : null;
         }
         if (!look || waitsForChest(body.id(), tick)) return null;
         // a chest it could not get to is no place to look for them: the job's own fetches judge those
         List<Cell> unreachable = unreachableChests();
         return crew.ledger().containers().stream().filter(c -> !c.known()).map(CrewStock.Container::cell)
             .filter(c -> !unreachable.contains(c))
-            .filter(c -> !crew.claims().heldByOther(com.vulpine.mcb.core.job.ClaimKey.container(c), body.id(), tick))
+            .filter(c -> !crew.claims().heldByOther(ClaimKey.container(c), body.id(), tick))
+            .filter(c -> !crew.claims().heldByOther(surveyKey(c), body.id(), tick))
             .min(Comparator.comparingLong(feet::distanceSquared).thenComparing(c -> c)).map(Scout.Survey::new).orElse(null);
     }
 
@@ -369,15 +377,6 @@ final class Supplies {
         return out;
     }
 
-    /** True when some chest the job could not use was never read: what it holds is unknown, not missing. */
-    boolean unreadChestUnreachable() {
-        for (Cell cell : unreachableChests()) {
-            var box = crew.ledger().container(cell);
-            if (box.isPresent() && !box.get().known()) return true;
-        }
-        return false;
-    }
-
     /** This body could not get to a chest, and nothing has changed in them since. */
     boolean waitsForChest(String id, long tick) {
         if (crew.waits.has(waitKey(id))) return true; // behind another job's cells: no timer, its end or change lifts it
@@ -393,9 +392,12 @@ final class Supplies {
 
     Cell surveyChest(String id, Cell feet, long tick) {
         if (waitsForChest(id, tick)) return null;
+        List<Cell> unreachable = unreachableChests();
         return crew.ledger().containers().stream().filter(c -> !c.known())
             .map(CrewStock.Container::cell)
-            .filter(c -> !crew.claims().heldByOther(com.vulpine.mcb.core.job.ClaimKey.container(c), id, tick))
+            .filter(c -> !unreachable.contains(c))
+            .filter(c -> !crew.claims().heldByOther(ClaimKey.container(c), id, tick))
+            .filter(c -> !crew.claims().heldByOther(surveyKey(c), id, tick))
             .min(Comparator.comparingLong(feet::distanceSquared).thenComparing(c -> c)).orElse(null);
     }
 

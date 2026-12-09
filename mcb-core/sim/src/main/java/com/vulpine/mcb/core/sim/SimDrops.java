@@ -7,6 +7,7 @@ import com.vulpine.mcb.core.sim.physics.PhysicsWorld;
 import com.vulpine.mcb.core.sim.physics.PlayerPhysics;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.Drop;
+import com.vulpine.mcb.core.world.DropView;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -20,7 +21,7 @@ import java.util.TreeMap;
  * fills), burn in lava and go after five minutes.
  */
 final class SimDrops {
-    private static final int PICKUP_DELAY = 10, DESPAWN = 6000, THROWN_DELAY = 40;
+    private static final int PICKUP_DELAY = 10, THROWN_DELAY = 40;
     /** A player's item pickup box: its own box this much wider and taller. */
     private static final double REACH = 1, REACH_UP = .5;
     private static final double SPREAD = .25;
@@ -32,7 +33,14 @@ final class SimDrops {
 
     private final Set<Stack> stacks = new LinkedHashSet<>();
     private final Random random = new Random(0);
+    private int despawnTicks = DropView.VANILLA_DESPAWN;
     private long nextId;
+
+    int despawnTicks() { return despawnTicks; }
+
+    void despawnTicks(int ticks) {
+        despawnTicks = ticks <= 0 || ticks == DropView.NEVER_DESPAWN ? DropView.NEVER_DESPAWN : ticks;
+    }
 
     private static final class Stack {
         final long id;
@@ -56,7 +64,10 @@ final class SimDrops {
             return other != this && other.item.equals(item) && count + other.count <= ItemFacts.vanilla().stackSize(item);
         }
 
-        Drop seen() { return new Drop("drop-" + id, item, count, body.x(), body.y(), body.z(), body.onGround()); }
+        Drop seen(int despawnTicks) {
+            int left = despawnTicks == DropView.NEVER_DESPAWN ? Drop.UNLIMITED_LIFETIME : Math.max(0, despawnTicks - age);
+            return new Drop("drop-" + id, item, count, body.x(), body.y(), body.z(), body.onGround(), left);
+        }
     }
 
     /** Pops loot out of a cell, split into stacks. */
@@ -90,7 +101,7 @@ final class SimDrops {
         stacks.add(thrown);
     }
 
-    List<Drop> seen() { return stacks.stream().map(Stack::seen).toList(); }
+    List<Drop> seen() { return stacks.stream().map(s -> s.seen(despawnTicks)).toList(); }
 
     void tick(Iterable<SimBody> bodies) {
         for (Stack s : List.copyOf(stacks)) {
@@ -98,7 +109,7 @@ final class SimDrops {
             Cell from = cell(s);
             s.delay = Math.max(0, s.delay - 1);
             s.body.tick(++s.age);
-            if (s.age >= DESPAWN || s.body.y() < VOID || burns(s)) {
+            if ((despawnTicks != DropView.NEVER_DESPAWN && s.age >= despawnTicks) || s.body.y() < VOID || burns(s)) {
                 stacks.remove(s);
                 continue;
             }

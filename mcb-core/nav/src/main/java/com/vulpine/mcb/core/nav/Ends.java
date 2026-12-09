@@ -13,6 +13,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
+import java.util.function.Predicate;
 
 /**
  * Where one walk may end: every stand of its goal with its price, worked out anew on the live world for each plan, the
@@ -88,7 +89,10 @@ final class Ends {
 
     private void reach(Env env, Walk w, WalkRules rules, Frame f, Map<Cell, Double> into) {
         var cuts = f.abilities().mayBreak() ? PlanRequests.cuts(env.live, rules, f.abilities(), w.kept()) : null;
-        env.stances.stands(goal, f.crowd().occupied(), cuts).forEach((c, stand) -> into.put(c, stand.cost()));
+        Predicate<Cell> placeable = PlanRequests.placeSupply(f.abilities()) > 0
+            ? c -> !rules.protectedCells().contains(c) && !w.kept().contains(c) && !rules.others().test(c)
+            : null;
+        env.stances.stands(goal, f.crowd().occupied(), cuts, placeable).forEach((c, stand) -> into.put(c, stand.cost()));
     }
 
     /** Extra ticks by stand; empty for a near goal. */

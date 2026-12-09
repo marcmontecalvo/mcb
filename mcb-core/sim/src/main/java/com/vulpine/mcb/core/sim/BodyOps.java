@@ -8,6 +8,7 @@ import com.vulpine.mcb.core.body.ThrowAt;
 import com.vulpine.mcb.core.body.Vitals;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.item.BlockFacts;
+import com.vulpine.mcb.core.item.BoxSlots;
 import com.vulpine.mcb.core.item.ItemIds;
 import com.vulpine.mcb.core.item.Recipe;
 import com.vulpine.mcb.core.item.RecipeTable;
@@ -138,9 +139,17 @@ final class BodyOps {
         if (why != null) return b.refuse(why, "cannot reach the container at " + c.text());
         SimInventory chest = found.get();
         String state = b.sim().world().state(c);
-        String above = b.sim().world().state(c.offset(0, 1, 0));
-        if (BlockState.name(state).endsWith("chest") && above != null && b.sim().terrain().blocks().fullCube(above)) {
-            return b.refuse("cannot_open", "the chest is blocked at " + c.text());
+        if (BlockState.name(state).endsWith("chest")) {
+            var blocks = b.sim().terrain().blocks();
+            String above = b.sim().world().state(c.offset(0, 1, 0));
+            boolean blocked = above != null && blocks.fullCube(above);
+            if (!blocked) {
+                blocked = BoxSlots.otherHalf(c, b.sim().world()::state)
+                    .map(other -> b.sim().world().state(other.offset(0, 1, 0)))
+                    .filter(blocks::fullCube)
+                    .isPresent();
+            }
+            if (blocked) return b.refuse("cannot_open", "the chest is blocked at " + c.text());
         }
         boolean deposit = op == ContainerOp.DEPOSIT;
         SimInventory source = deposit ? b.items() : chest, target = deposit ? chest : b.items();

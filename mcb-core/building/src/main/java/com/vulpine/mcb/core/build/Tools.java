@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.build;
 
+import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Inventory;
 import java.util.ArrayList;
 import java.util.List;
@@ -16,6 +17,17 @@ final class Tools {
     private static final String SHEARS = "minecraft:shears";
 
     private Tools() {}
+
+    /**
+     * The lowest-tier carried tool to break {@code state}, {@link Body#BARE_HAND} when hand-harvestable with no
+     * matching tool carried, or null when a missing required tool must be refused.
+     */
+    static String breakTool(WorkReach reach, String state, Inventory inventory) {
+        if (state == null) return null;
+        String tool = reach.lowestTool(state, inventory);
+        if (tool != null) return tool;
+        return reach.harvests(state, Set.of()) ? Body.BARE_HAND : null;
+    }
 
     /**
      * The tools that harvest the block in this state, the lowest tier first (the cheapest to get); empty when the bare

@@ -410,6 +410,12 @@ public final class SupplyLedger {
         return new Fetch(this, body, want);
     }
 
+    /** Walks {@code body} to {@code cell}, clears any lid blocker if needed, and reads its contents into this ledger. */
+    public Peek peek(Body body, Cell cell) {
+        if (!bodies.containsKey(body.id())) track(body);
+        return new Peek(this, body, cell);
+    }
+
     public Stow stow(Body body) {
         if (!bodies.containsKey(body.id())) track(body);
         return new Stow(this, body, null);

@@ -66,6 +66,8 @@ public final class Fetch implements Task {
     private boolean foodAlong;
     private int ops;
     private long now;
+    private boolean wrappingUp;
+    private boolean wrappedUp;
 
     Fetch(SupplyLedger ledger, Body body, Map<String, Integer> want) {
         this.ledger = ledger;
@@ -142,6 +144,26 @@ public final class Fetch implements Task {
         finish(Status.FAILED, "cancelled");
     }
 
+    /** True while walking toward a chest (including walking to break a lid block) so callers can stop cleanly. */
+    public boolean walking() {
+        return status == Status.RUNNING && phase == Phase.RUN && run.walking();
+    }
+
+    /** Stops cleanly at the first clean point (immediately if walking/planning; after finishing any put-down/transfer), releasing reservations with no shortfall. */
+    public void wrapUp() {
+        if (status != Status.RUNNING) return;
+        wrappingUp = true;
+        if (phase == Phase.PLAN || (phase == Phase.RUN && run.stopIfClean())) {
+            wrappedUp = true;
+            finish(Status.DONE, "");
+        }
+    }
+
+    /** True once {@link #wrapUp()} brought this fetch to a clean early stop. */
+    public boolean wrappedUp() {
+        return wrappedUp;
+    }
+
     /**
      * The chests this fetch could not use that hold, or may hold, what it lacked: it ended FAILED on them, or it
      * gained something from other chests and ended DONE short. Empty when it was cancelled or lacked nothing. Whether
@@ -181,6 +203,11 @@ public final class Fetch implements Task {
     }
 
     private boolean plan(long tick) {
+        if (wrappingUp) {
+            wrappedUp = true;
+            finish(Status.DONE, "");
+            return false;
+        }
         Map<String, Integer> target = ledger.share(body.id(), want, tick);
         Map<String, Integer> carry = new LinkedHashMap<>(target);
         if (spare.isEmpty()) spare.putAll(spareSource.apply(tick));
@@ -221,10 +248,8 @@ public final class Fetch implements Task {
             finish(Status.FAILED, why);
             return false;
         }
-        // A chest that could not be reached and was never read may hold all of it: unknown is not missing.
-        if (!unreadUnreachable()) {
-            ledger.reportShortfall(ledger.unobtainable(body.id(), missing, tick, canCraft()), tick);
-        }
+        // Even when an unread chest could not be reached, still report what is missing alongside naming it.
+        ledger.reportShortfall(ledger.unobtainable(body.id(), missing, tick, canCraft()), tick);
         finish(Status.DONE, "");
         return false;
     }
@@ -244,10 +269,6 @@ public final class Fetch implements Task {
             }
         }
         return why;
-    }
-
-    private boolean unreadUnreachable() {
-        return unreachable.stream().anyMatch(c -> ledger.container(c).map(box -> !box.known()).orElse(false));
     }
 
     private boolean canCraft() {

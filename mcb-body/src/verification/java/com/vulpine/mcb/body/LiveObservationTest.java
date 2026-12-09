@@ -2,6 +2,8 @@ package com.vulpine.mcb.body;
 
 import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.body.Vitals;
+import com.vulpine.mcb.core.world.Drop;
+import com.vulpine.mcb.core.world.DropView;
 import com.vulpine.mcb.core.world.Entity;
 
 import java.util.LinkedHashMap;
@@ -45,6 +47,14 @@ public final class LiveObservationTest {
         // a mob's movement: blocks a tick to blocks a second
         Entity.Velocity v = LiveEntities.perSecond(new net.minecraft.world.phys.Vec3(0.1, -0.05, 0.25));
         check(Math.abs(v.x() - 2.0) < 1e-9 && Math.abs(v.y() + 1.0) < 1e-9 && Math.abs(v.z() - 5.0) < 1e-9, "velocity per second");
+
+        // item remaining lifetime from MC ItemEntity.age and server despawn setting
+        check(LiveEntities.remainingTicks(0, DropView.VANILLA_DESPAWN) == 6000, "fresh vanilla drop");
+        check(LiveEntities.remainingTicks(4800, DropView.VANILLA_DESPAWN) == 1200, "pre-aged drop");
+        check(LiveEntities.remainingTicks(-6000, DropView.VANILLA_DESPAWN) == 12000, "extended lifetime drop");
+        check(LiveEntities.remainingTicks(Short.MIN_VALUE, DropView.VANILLA_DESPAWN) == Drop.UNLIMITED_LIFETIME, "infinite age drop");
+        check(LiveEntities.remainingTicks(100, DropView.NEVER_DESPAWN) == Drop.UNLIMITED_LIFETIME, "never-despawn server");
+        check(LiveEntities.remainingTicks(500, 1200) == 700, "custom 1-min server despawn");
 
         System.out.println("LiveObservationTest ok (" + checks + " checks)");
     }

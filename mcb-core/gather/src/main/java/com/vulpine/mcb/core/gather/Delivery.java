@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.gather;
 
 import com.vulpine.mcb.core.body.Action;
+import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Body.ContainerOp;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Inventory;
@@ -8,6 +9,7 @@ import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.item.BoxSlots;
 import com.vulpine.mcb.core.item.Recipe;
 import com.vulpine.mcb.core.job.ClaimKey;
+import com.vulpine.mcb.core.supply.ChestLids;
 import com.vulpine.mcb.core.supply.SupplyLedger;
 import com.vulpine.mcb.core.supply.SupplyRules;
 import com.vulpine.mcb.core.world.BlockState;
@@ -44,6 +46,7 @@ final class Delivery extends WorkTask {
     private String refusal;
     /** The block on the lid being cleared, what it is, how many of it were held before, and where it goes next. */
     private Cell lid;
+    private String lidState;
     private String lidItem;
     private int lidBefore;
     private boolean lidWasStation;
@@ -144,7 +147,7 @@ final class Delivery extends WorkTask {
             case CLEAR_WALK -> ops.walk(tick, Goal.reachToBreak(lid), lid, rules);
             case CLEAR_BREAK -> ops.start(tick, "delivery_clear", lid, () -> {
                 lidBefore = ops.body.inventory().count(lidItem);
-                return ops.body.breakBlock(lid);
+                return ops.body.breakBlock(lid, ChestLids.breakTool(lidState, ops.body.inventory()));
             });
             case PUT_WALK -> ops.walk(tick, Goal.reachToPlace(spot, lidItem), spot, rules);
             case PUT_PLACE -> ops.start(tick, "delivery_put", spot, () -> ops.body.placeBlock(spot, lidItem));
@@ -160,16 +163,27 @@ final class Delivery extends WorkTask {
         switch (reason) {
             case "cannot_open" -> {
                 refusal = reason;
-                Cell up = cell.offset(0, 1, 0);
-                String state = supply.world().state(up);
-                if (state == null || BlockState.isAir(state) || supply.isProtected(up)) return false;
-                lid = up;
-                lidItem = BlockState.name(state);
+                ChestLids.Blocker blocker = ChestLids.blocker(supply.world(), cell,
+                    c -> supply.isProtected(c) || rules.protectedCells().contains(c),
+                    rules.others(), Set.of());
+                if (blocker == null) return false;
+                if (blocker.othersOwned()) {
+                    defer(Action.OTHERS_CELLS);
+                    return true;
+                }
+                lid = blocker.cell();
+                lidState = blocker.state();
+                lidItem = BlockState.name(lidState);
                 // Breaking it makes the ledger forget the table; where it is put down is where the job's table now is.
                 lidWasStation = supply.station(Recipe.Station.CRAFTING_TABLE).filter(lid::equals).isPresent();
                 taken.clear();
                 taken.add(lid);
                 taken.add(cell);
+                taken.add(cell.offset(0, 1, 0));
+                BoxSlots.otherHalf(cell, supply.world()::state).ifPresent(other -> {
+                    taken.add(other);
+                    taken.add(other.offset(0, 1, 0));
+                });
                 phase = Phase.CLEAR_WALK;
                 return true;
             }
@@ -195,6 +209,7 @@ final class Delivery extends WorkTask {
         switch (phase) {
             case CLEAR_WALK -> {
                 if (result.ok()) phase = Phase.CLEAR_BREAK;
+                else if (reason.equals(Action.OTHERS_CELLS)) defer(Action.OTHERS_CELLS);
                 else fail(refusal);
             }
             case CLEAR_BREAK -> {

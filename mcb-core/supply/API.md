@@ -13,8 +13,8 @@ What a crew of bodies knows of its chests outlives any one job (docs/CREW_MEMORY
   half; either half's cell finds it. A cell whose live block is no longer a chest/barrel/shulker box is forgotten on read.
   A reservation follows its container's record: when chests join, it moves to the cell the record is kept at
   (`reservations(tick)` settles the cells it reports first). A reservation made at a half that later breaks is not moved.
-  When one half of a double is broken, the half still standing is a single chest of its own: known empty if the
-  double was known empty, otherwise unopened (a record holds totals, not slots).
+  When one half of a double is broken, stale reservations on both halves are dropped and the half still standing becomes an
+unopened single chest of its own (`known() == false` unless known empty), so a body re-peeks on arrival before withdrawing.
 - `Crews(dimension -> WorldView)`: `DEFAULT` = "all". `assign(body, crew)`, `crewOf`, `attach(body, dimension)`,
   `detach`, `dimensionOf`, `stockOf(body)`, `members(crew, dimension)`, `stock(crew, dimension)` (one object per
   pair, made on first use; one made without a world, for a dimension the server lacks, takes the world once the
@@ -54,7 +54,7 @@ every job of the crew; the ledger is the job's view of it.
   `Stations`): the spot one body is placing at, valid only while its `ClaimKey.station(spot)` claim is live.
 - `walkRules(Supplier<WalkRules>)`: the job's rules, read as each walk of a fetch, stow or crafting run starts
   (default `WalkRules.OPEN`), so supply walks keep what the job's own walks keep.
-- Tasks: `fetch(body, want)` -> `Fetch`; `stow(body)` -> `Stow`; `topups(body)` = food + scaffolding
+- Tasks: `fetch(body, want)` -> `Fetch`; `stow(body)` -> `Stow`; `peek(body, cell)` -> `Peek`; `topups(body)` = food + scaffolding
   top-up wants (merge into a fetch's want).
 - `snapshot(tick)`: JSON-shaped map `{containers:[{cell:"x,y,z", contents:{}, seen_tick}], stored:{},
   carried:{body:{}}, reservations:[{body, cell, item, count, expires}], need:{}, shortfall:{},
@@ -77,8 +77,7 @@ for this fetch. Ends DONE when the want is carried or nothing more can be had (r
 `result().shortBy()`; items no known chest holds and no recipe makes are `reportShortfall`ed, stock
 that is only reserved or room-limited is not); FAILED on `cancel`, or when every chest holding the
 missing items was skipped for walk/reach reasons and nothing was gained (reason = the first such
-failure). A backstop of 40 ops per fetch ends DONE short. The op mechanics (walk, claim, op, observe,
-peek on a stale chest) live in package-private `ContainerRun`, shared with Stow. `result()` -> `Fetch.Result(got, shortBy)`.
+failure). A backstop of 40 ops per fetch ends DONE short. Reassign callers can check `walking()` and call `wrapUp()` (`wrappedUp()`) to abort a clean chest walk immediately or finish any active transfer/put-down before settling without shortfall. The op mechanics (walk, claim, op, observe, peek on a stale chest, double-chest lid clearing via `ChestLids`, and natural foothold harvesting via `FootholdGrab` on `unreachable`/`no_spot`) live in package-private `ContainerRun`, shared with Stow and `Peek`. `Peek` (`cell()`, `unreachable()`, `othersCells()`, `reason()`) exposes single-chest observation with the same lid-clearing, pillar/foothold recovery, and `OTHERS_CELLS` wait distinction. `result()` -> `Fetch.Result(got, shortBy)`.
 
 Crafting (`Crafting`, run when the fetch would end short and a recipe can make a remaining item; at most
 3 runs, 2 failures per fetch). Pool = carried + available stock - `need()`; items the fetch wants are

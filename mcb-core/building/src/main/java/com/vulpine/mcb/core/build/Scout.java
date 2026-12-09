@@ -60,7 +60,9 @@ final class Scout {
 
     record Edit(BuildTask task) implements Move {}
 
-    record Load(Zone zone, Map<String, Integer> want) implements Move {}
+    record Load(Zone zone, Map<String, Integer> want, boolean spareOnly) implements Move {
+        Load(Zone zone, Map<String, Integer> want) { this(zone, want, false); }
+    }
 
     record Store(Map<String, Integer> give) implements Move {}
 
@@ -81,7 +83,8 @@ final class Scout {
      * @param offCentre the body stands off the middle of its cell, so its own cell is a stand to walk to
      */
     static Move next(Crew crew, Crew.Work work, List<BuildTask> open, Body body, Zone own,
-                     Assignment assignment, Function<List<BuildTask>, BuildTask> local, boolean offCentre, long tick) {
+                     Assignment assignment, Function<List<BuildTask>, BuildTask> local, boolean offCentre,
+                     Set<Deferrals.Pair> hitAvoids, long tick) {
         String self = body.id();
         Cell feet = body.pose().cell();
         Inventory inv = body.inventory();
@@ -107,7 +110,7 @@ final class Scout {
         int members = Math.max(1, crew.members().size());
         int part = Math.max(MIN_PART, (open.size() + members - 1) / members);
         int searches = 0;
-        Search look = new Search(crew, egress, self, feet, part, offCentre, tick);
+        Search look = new Search(crew, egress, self, feet, part, offCentre, hitAvoids, tick);
         if (look.marooned && ScaffoldMoves.leavePlan(work, look)) return new Planned();
         if (!look.marooned && !crew.supplies.waitsForChest(self, tick)) {
             Load stock = ScaffoldMoves.load(crew, self, inv, tick);
@@ -281,6 +284,7 @@ final class Scout {
         final Cell feet;
         final int part;
         final boolean offCentre;
+        final Set<Deferrals.Pair> hitAvoids;
         final long tick;
         final Egress egress;
         /** The body stands where it cannot walk out of: what it does not reach says nothing about the others. */
@@ -289,12 +293,14 @@ final class Scout {
         Walk trap;
         double trapScore;
 
-        Search(Crew crew, Egress egress, String self, Cell feet, int part, boolean offCentre, long tick) {
+        Search(Crew crew, Egress egress, String self, Cell feet, int part, boolean offCentre,
+               Set<Deferrals.Pair> hitAvoids, long tick) {
             this.crew = crew;
             this.self = self;
             this.feet = feet;
             this.part = part;
             this.offCentre = offCentre;
+            this.hitAvoids = hitAvoids == null ? new HashSet<>() : hitAvoids;
             this.tick = tick;
             this.egress = egress;
             marooned = egress.shut(feet);
@@ -381,6 +387,7 @@ final class Scout {
             List<BuildTask> usable = new ArrayList<>();
             for (BuildTask t : s.covers()) {
                 if (crew.deferrals.avoided(t.cell(), s.stand(), tick)) {
+                    look.hitAvoids.add(new Deferrals.Pair(t.cell(), s.stand()));
                     failed.add(s.stand());
                     continue;
                 }

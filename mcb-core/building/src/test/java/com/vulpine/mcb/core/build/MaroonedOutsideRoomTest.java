@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.vulpine.mcb.core.build.testing.BuildRig;
 import com.vulpine.mcb.core.build.testing.SimBuild;
 import com.vulpine.mcb.core.job.JobStatus;
+import com.vulpine.mcb.core.reach.WalkFlood;
 import com.vulpine.mcb.core.sim.SimWorld;
 import com.vulpine.mcb.core.sim.Simulation;
 import com.vulpine.mcb.core.world.Box;
@@ -133,5 +134,18 @@ class MaroonedOutsideRoomTest {
         Cell at = b.sim.bodies().getFirst().feet();
         boolean onThePitFloor = at.y() == 65 && Math.abs(at.x() - INSIDE.x()) <= 1 && Math.abs(at.z() - INSIDE.z()) <= 1;
         assertFalse(onThePitFloor, "the body is out of the pit: " + at);
+    }
+
+    @Test
+    void egressOutsideTheRoomMatchesWalkFloodAndPlannerEnclosureRadius() {
+        int r = WalkFlood.ENCLOSED_BLOCKS;
+        SimWorld w = new SimWorld();
+        w.fill(Box.of(new Cell(FAR.x() - r - 3, 64, FAR.z() - r - 3), new Cell(FAR.x() + r + 3, 64, FAR.z() + r + 3)), STONE);
+        w.fill(Box.of(new Cell(FAR.x() - r - 2, 65, FAR.z() - r - 2), new Cell(FAR.x() + r + 2, 67, FAR.z() + r + 2)), STONE);
+        w.fill(Box.of(FAR, FAR.offset(-r, 2, 0)), "minecraft:air");
+        assertTrue(new Egress(crew(w)).shut(FAR), "walk stays within ENCLOSED_BLOCKS (" + r + ")");
+
+        w.fill(Box.of(FAR.offset(-r - 1, 0, 0), FAR.offset(-r - 1, 2, 0)), "minecraft:air");
+        assertFalse(new Egress(crew(w)).shut(FAR), "one step past ENCLOSED_BLOCKS leaves the enclosure");
     }
 }

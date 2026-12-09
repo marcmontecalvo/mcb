@@ -212,6 +212,35 @@ class BlockTableTest {
     }
 
     @Test
+    void lowestToolConservesHigherTiersAndUsesMostWornFirst() {
+        assertEquals("minecraft:wooden_shovel",
+            T.lowestTool("minecraft:dirt", inv("minecraft:diamond_shovel", "minecraft:wooden_shovel")));
+        assertNull(T.lowestTool("minecraft:dirt", inv("minecraft:diamond_pickaxe")));
+        assertEquals("minecraft:wooden_pickaxe",
+            T.lowestTool("minecraft:stone", inv("minecraft:diamond_pickaxe", "minecraft:iron_pickaxe", "minecraft:wooden_pickaxe")));
+        // iron_ore skips wooden (cannot harvest) and saves diamond
+        assertEquals("minecraft:stone_pickaxe",
+            T.lowestTool("minecraft:iron_ore", inv("minecraft:wooden_pickaxe", "minecraft:stone_pickaxe", "minecraft:diamond_pickaxe")));
+        // obsidian requires diamond+
+        assertEquals("minecraft:diamond_pickaxe",
+            T.lowestTool("minecraft:obsidian", inv("minecraft:iron_pickaxe", "minecraft:diamond_pickaxe", "minecraft:netherite_pickaxe")));
+        // instant-break and unbreakable blocks need no tool
+        assertNull(T.lowestTool("minecraft:scaffolding", inv("minecraft:diamond_axe")));
+        assertNull(T.lowestTool("minecraft:short_grass", inv("minecraft:diamond_shovel")));
+        assertNull(T.lowestTool("minecraft:lily_pad", inv("minecraft:diamond_axe")));
+        assertNull(T.lowestTool("minecraft:bedrock", inv("minecraft:diamond_pickaxe")));
+        // same tier breaks ties by smallest remaining durability fraction, then item id
+        Inventory wornWooden = new Inventory(Map.of("minecraft:wooden_pickaxe", 1, "minecraft:golden_pickaxe", 1), 10,
+            Map.of("minecraft:wooden_pickaxe", List.of(10)));
+        assertEquals("minecraft:wooden_pickaxe", T.lowestTool("minecraft:stone", wornWooden));
+        Inventory wornCopperAndStone = new Inventory(Map.of("minecraft:stone_pickaxe", 1, "minecraft:copper_pickaxe", 1), 10,
+            Map.of("minecraft:stone_pickaxe", List.of(100), "minecraft:copper_pickaxe", List.of(50)));
+        assertEquals("minecraft:copper_pickaxe", T.lowestTool("minecraft:iron_ore", wornCopperAndStone));
+        Inventory equalWear = new Inventory(Map.of("minecraft:wooden_pickaxe", 1, "minecraft:golden_pickaxe", 1), 10);
+        assertEquals("minecraft:golden_pickaxe", T.lowestTool("minecraft:stone", equalWear));
+    }
+
+    @Test
     void equalToolsTieBreakByItemId() {
         var items = new JsonObject();
         var map = new JsonObject();
@@ -275,6 +304,26 @@ class BlockTableTest {
         assertEquals(List.of("minecraft:bubble_column[drag=true]",
                 "minecraft:fire[age=0,east=false,north=false,south=false,up=false,west=false]", "minecraft:seagrass",
                 "minecraft:snow[layers=2]", "minecraft:tall_seagrass[half=lower]"), replaceableMismatches);
+    }
+
+    @Test
+    void footholdAcceptsCheapFullCubesAndRejectsHazardsValuablesAndSoftBlocks() {
+        assertTrue(T.foothold("minecraft:dirt"));
+        assertTrue(T.foothold("minecraft:cobblestone"));
+        assertTrue(T.foothold("minecraft:stone"));
+        assertFalse(T.foothold("minecraft:chest"));
+        assertFalse(T.foothold("minecraft:furnace"));
+        assertFalse(T.foothold("minecraft:tnt"));
+        assertFalse(T.foothold("minecraft:diamond_block"));
+        assertFalse(T.foothold("minecraft:sand"));
+        assertFalse(T.foothold("minecraft:oak_slab"));
+        assertFalse(T.foothold("minecraft:scaffolding"));
+        assertFalse(T.foothold("minecraft:iron_ore"));
+        assertFalse(T.foothold("minecraft:raw_iron_block"));
+        assertFalse(T.foothold("minecraft:copper_block"));
+        assertFalse(T.foothold("minecraft:shulker_box"));
+        assertFalse(T.foothold("minecraft:apple"));
+        assertFalse(T.foothold(null));
     }
 
     private static Inventory inv(String... items) {

@@ -302,4 +302,17 @@ class BodySurfaceTest {
         assertEquals("cornered", failed.reason());
         assertEquals(Optional.of(cornered), failed.escape());
     }
+
+    @Test
+    void actionHandleRecordsOthersCellsWhenBlockedByOtherJobs() {
+        ActionHandle h = new ActionHandle();
+        assertEquals(Set.of(), h.othersCells());
+        Cell b = C.offset(1, 0, 0);
+        h.failOthers(Set.of(C, b), "held by peer");
+        assertEquals(Action.Status.FAILED, h.status());
+        assertEquals(Action.OTHERS_CELLS, h.reason());
+        assertEquals("held by peer", h.detail());
+        assertEquals(Set.of(C, b), h.othersCells());
+        assertThrows(UnsupportedOperationException.class, () -> h.othersCells().add(C.offset(2, 0, 0)));
+    }
 }

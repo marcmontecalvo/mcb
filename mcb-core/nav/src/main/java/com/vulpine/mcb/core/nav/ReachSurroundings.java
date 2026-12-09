@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.SortedMap;
 import java.util.SortedSet;
+import java.util.function.Predicate;
 
 /**
  * The live adapter over the reach unit. {@link #facts} starts a tick: it makes that tick's
@@ -38,6 +39,11 @@ final class ReachSurroundings implements Stances, Sight {
     @Override
     public SortedMap<Cell, Stand> stands(Goal goal, Set<Cell> occupied, CutRule cuts) {
         return spots().stands(goal, occupied, cuts);
+    }
+
+    @Override
+    public SortedMap<Cell, Stand> stands(Goal goal, Set<Cell> occupied, CutRule cuts, Predicate<Cell> placeable) {
+        return spots().stands(goal, occupied, cuts, placeable);
     }
 
     @Override

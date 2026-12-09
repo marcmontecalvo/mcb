@@ -407,3 +407,24 @@ Each Java fix since Nov 28 was compared with the Python it replaced
   `scripts/combat-trial.py --weapons sword+shield,spear,bow --mobs zombie,skeleton,creeper,evoker --repeat 1` on `play`
   **12/12 killed** (100%, `results/companion/trials/20261208T151047Z.json`) with populated `kill_types`
   (`evoker: 1, vex: 2`), `hurt_by`, `raises`/`block_ticks`, `flees`, `lance`, `charge_log`, `health`, and `picks`.
+
+## Dec 2 review follow-ups (#92)
+
+- **World-aware stray expiry (`P13`):** `Drop.ticksLeft` and `DropView.despawnTicks` feed `Strays` (`mcb-core/reach/drops`),
+  expiring entries on pickup, chunk despawn, or `min(MAX_LIFETIME (6000), despawnTimer)` across `SimDrops`, `LiveEntities`,
+  `LiveWorlds`, and `GatherJob` (`StraysTest`, `ItemEntityTest`, `CancelledCollectionTest`, `LiveObservationTest`).
+- **Unified enclosure check (`P19`):** `RoutePlanner.ENCLOSED_BLOCKS` (9) replaces duplicated constants across `Planning`,
+  `WalkFlood`, and `Egress.shut` (`PartialRouteTest`, `WalkFloodTest`, `MaroonedOutsideRoomTest`).
+- **Tool conservation in builds (`P18`):** `BlockTable.lowestTool` (`BlockTable.foothold` shared with `nav` `Abilities`)
+  drives `Tools.breakTool`, `Feller`, `ContainerRun`, and `Delivery` (`BlockTableTest`, `FellerToolTest`).
+- **Targeted idle wakes (`P21b`):** `Crew.around()` checks `Deferrals.allAvoided` on the exact `(cell, stand)` pairings hit by
+  an idle worker (`IdleAvoidExpiryTest`).
+- **Split double-chest invalidation (`P24`):** `CrewStock.split` drops stale reservations on both halves; `ContainerRun.act`
+  switches stale `WITHDRAW`s to `PEEK` (`CrewStockTest`, `ScriptedOutcomesTest`).
+- **Clean walk cancellation on gather reassign (`P4`/`P4b`):** `Fetch.walking`/`wrapUp`/`wrappedUp` and `ContainerRun.stopIfClean`
+  let `ChestTrip` abort clean chest walks without marking `fruitless` (`ReassignWalkTest`, `ScriptedOutcomesTest`).
+- **Chest reachability & unconditional shortfalls (`P20`/`P20b`):** Double-chest lid clearing across `BodyOps`, `ChestLids`,
+  `ContainerRun`, and `Delivery`; floating-chest pillar stands in `StandSearch` (`Spots.stands` 4-arg, `Ends.reach`);
+  `FootholdGrab` harvesting nearby dirt/cobble when empty-handed hits `unreachable`/`no_spot`; `Peek` (`SupplyLedger.peek`)
+  replacing raw `WalkThenAct` in `Worker.survey` (preserving `Action.OTHERS_CELLS` waits); and unconditional `job_shortfall`
+  reporting alongside `job_chest_unreachable` (`StandSearchTest`, `ChestLidsAndFootholdGrabTest`, `ChestReachTest`, `OwnedWalksTest`).

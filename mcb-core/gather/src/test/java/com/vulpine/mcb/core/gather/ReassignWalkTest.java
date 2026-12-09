@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.gather;
 
 import com.vulpine.mcb.core.body.WalkRules;
+import com.vulpine.mcb.core.crew.CrewStock;
 import com.vulpine.mcb.core.job.Job;
 import com.vulpine.mcb.core.job.JobRequest;
 import com.vulpine.mcb.core.reach.ReachFixtures;
@@ -28,7 +29,7 @@ class ReassignWalkTest {
     private GatherJob job;
 
     private GatherWorker start(Map<String, Object> payload) {
-        var made = GatherJob.factory(rig.pack, ReachFixtures::world);
+        var made = GatherJob.factory(rig.pack, ReachFixtures::world, rig.stocks);
         rig.hub.register(GatherJob.KIND, (request, context) -> {
             Job created = made.create(request, context);
             job = (GatherJob) created;
@@ -219,5 +220,40 @@ class ReassignWalkTest {
     @Test
     void aTripForTheHelpOfOthersDoesNotDependOnTheShare() {
         assertTrue(trip(Delivery.Why.FETCH_HELP, Map.of(COBBLE, 5)).serves(Set.of(LOG)));
+    }
+
+    private GatherWorker chestFetching(Map<String, Integer> want) {
+        CrewStock shared = new CrewStock(rig.world);
+        Cell store = new Cell(-30, 64, 0);
+        rig.chest(store.x(), store.y(), store.z(), Map.of("minecraft:oak_planks", 8, COBBLE, 8));
+        shared.observe(store, Map.of("minecraft:oak_planks", 8, COBBLE, 8), 0, "other");
+        rig.stocks = (req, ctx) -> shared;
+        var worker = start(Map.of("want", want, "starter_tools", false, "explore_cap", 0));
+        for (int i = 0; i < 400 && !(worker.task() instanceof ChestTrip && bot.busy()); i++) rig.tick();
+        assertTrue(worker.task() instanceof ChestTrip && bot.busy(), "no ChestTrip walk: " + worker.task());
+        return worker;
+    }
+
+    @Test
+    void aWalkingChestTripStopsCleanlyWhenTheShareIsEmptied() {
+        var worker = chestFetching(Map.of("minecraft:oak_planks", 4));
+        var trip = (ChestTrip) worker.task();
+        assertFalse(job.supply.reservations(rig.now).isEmpty());
+        worker.reassign(Map.of());
+        assertFalse(bot.busy(), "walking ChestTrip cancelled cleanly");
+        assertTrue(trip.stoppedShort());
+        assertTrue(job.supply.reservations(rig.now).isEmpty(), "reservations released");
+    }
+
+    @Test
+    void aWalkingChestTripStopsCleanlyWhenTheShareChangesAndDoesNotPoisonFruitless() {
+        var worker = chestFetching(Map.of("minecraft:oak_planks", 4));
+        var first = (ChestTrip) worker.task();
+        worker.reassign(Map.of(COBBLE, 4));
+        assertFalse(bot.busy(), "old walk cancelled cleanly");
+        assertTrue(first.stoppedShort());
+        assertTrue(job.supply.reservations(rig.now).isEmpty());
+        for (int i = 0; i < 600 && bot.count(COBBLE) < 4; i++) rig.tick();
+        assertEquals(4, bot.count(COBBLE), "fruitless was not poisoned: fetched new want");
     }
 }

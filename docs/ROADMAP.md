@@ -88,8 +88,8 @@ rebuild with gather's whole-tree felling (offline only).
 Scaffold routes are on main (live: 14 of 16, [IMPLEMENTED.md](IMPLEMENTED.md)).
 Also on main since Dec 1 evening, offline gates only: the build unit's finishes, step 7 (companion goto, follow, gather and
 build as Java jobs) and crew memory part 1; their live checks are owed. The December 2 FOUND.md pass (hindered walks,
-trees as one unit, drop range, strays, withheld shortfall, simulator inventory) is offline only too: handoff 5.3, with
-the owner's questions in 5.2. Also Dec 2, offline only: worn-tool replacement, gather callers on the mod (`gather_plan`),
+trees as one unit, drop range, strays, withheld shortfall, simulator inventory) is documented in handoff 5.3; its open
+questions in 5.2 and the #92 follow-ups are resolved (`P4`/`P4b`, `P12`–`P14b`, `P16` dropped, `P18`–`P24`). Also Dec 2, offline only: worn-tool replacement, gather callers on the mod (`gather_plan`),
 gather pool steps 1-4 (shared deposits, sides) step 5 (Dec 3: the work pool, stopping at the count) and step 6 (Dec 3: finishing started deposits, `finish_deposits`), step 7 (Dec 3: `CraftSplit`, crafted wants split in whole crafts), re-offering crafted work to a body that is done (Dec 3), the shut-in build bot's break-out, and the planner's held items; one live
 qualification round is owed for all of it. Where everything stands and what comes next:
 [migration/HANDOFF_2026-12-02.md](migration/HANDOFF_2026-12-02.md).

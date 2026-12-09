@@ -76,11 +76,11 @@ class OwnedWalksTest {
     }
 
     /**
-     * The chest was never read, so what it holds is unknown, not missing: the report names the chest that could not
-     * be reached and does not tell the player to bring the planks it holds.
+     * When a chest is genuinely unreachable, the report names both the unreachable chest and the shortfall of items
+     * still missing for the build (so a player can bring either or unblock the chest).
      */
     @Test
-    void aBlockedBuildNamesTheChestItCouldNotReachAndNotItsItemsAsShort() {
+    void aBlockedBuildNamesBothTheUnreachableChestAndItsShortfall() {
         SimWorld w = world("minecraft:bedrock"); // nobody can cut it
         SimBuild b = build(w);
         b.start();
@@ -88,20 +88,20 @@ class OwnedWalksTest {
         Map<String, Object> snap = b.job.snapshot();
         assertEquals("gather_failed", snap.get("stop"), String.valueOf(snap));
         assertEquals(List.of(CHEST.text()), snap.get("unreachable_chests"), String.valueOf(snap));
-        assertEquals(Map.of(), snap.get("shortfall"), "the chest's planks are not missing: " + snap);
+        assertEquals(Map.of(PLANKS, 4), snap.get("shortfall"), String.valueOf(snap));
         var told = b.sim.hub().events(0).stream().filter(e -> e.type().equals("job_shortfall")).toList();
-        assertEquals(List.of(), told, "no shortfall event for what the chest may hold");
+        assertEquals(1, told.size(), "shortfall event is still reported: " + b.sim.hub().events(0));
         var unreachable = b.sim.hub().events(0).stream().filter(e -> e.type().equals("job_chest_unreachable")).toList();
         assertEquals(1, unreachable.size(), String.valueOf(b.sim.hub().events(0)));
         assertEquals(List.of(CHEST.text()), unreachable.get(0).data().get("chests"));
     }
 
     /**
-     * A near chest holds only part of the planks; the rest may be in the chest behind the other job's cells. The fetch
-     * that brought the near planks ends short, and it must not tell the player to bring what the unread chest may hold.
+     * A near chest holds only part of the planks; the other chest is behind bedrock. Both the unreachable chest and
+     * the shortfall of the still-missing planks are reported.
      */
     @Test
-    void aFetchThatGainedSomeAndCouldNotReachTheOtherChestTellsNoShortfall() {
+    void aFetchThatGainedSomeAndCouldNotReachTheOtherChestReportsBoth() {
         SimWorld w = world("minecraft:bedrock");
         Cell near = new Cell(2, 65, -3);
         w.putContainer(near, "minecraft:chest", Map.of(PLANKS, 2));
@@ -114,9 +114,9 @@ class OwnedWalksTest {
         Map<String, Object> snap = b.job.snapshot();
         assertEquals("gather_failed", snap.get("stop"), String.valueOf(snap));
         assertEquals(List.of(CHEST.text()), snap.get("unreachable_chests"), String.valueOf(snap));
-        assertEquals(Map.of(), snap.get("shortfall"), String.valueOf(snap));
+        assertEquals(Map.of(PLANKS, 2), snap.get("shortfall"), String.valueOf(snap));
         var told = b.sim.hub().events(0).stream().filter(e -> e.type().equals("job_shortfall")).toList();
-        assertEquals(List.of(), told, "the unread chest's planks are unknown, not missing");
+        assertEquals(1, told.size(), String.valueOf(b.sim.hub().events(0)));
     }
 
     @Test

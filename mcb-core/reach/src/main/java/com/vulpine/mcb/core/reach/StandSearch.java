@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.reach;
 
 import com.vulpine.mcb.body.CutRule;
 import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.item.BoxSlots;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
@@ -12,6 +13,7 @@ import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Predicate;
 
 /**
  * Every stand of a goal, with the targets each serves. Besides the cells a body can stand in now it offers, for
@@ -26,11 +28,14 @@ import java.util.TreeSet;
  */
 final class StandSearch {
     private static final String AIR = "minecraft:air";
+    private static final String PILLAR_FLOOR = "minecraft:cobblestone";
+    private static final int PILLAR_MAX_DROP = 32;
     private static final Cell[] SIDES = {new Cell(1, 0, 0), new Cell(-1, 0, 0), new Cell(0, 1, 0), new Cell(0, -1, 0), new Cell(0, 0, 1), new Cell(0, 0, -1)};
 
     private final ReachWorld world;
     private final double reach;
     private final CutRule cuts;
+    private final Predicate<Cell> placeable;
     private final Set<Cell> occupied;
     private final ReachCheck check;
     private final SpotSearch search;
@@ -40,17 +45,19 @@ final class StandSearch {
     private final SortedMap<Cell, TreeSet<Cell>> served = new TreeMap<>();
 
     /** @param cuts what a walk may dig; null: only stands that are standable now */
-    StandSearch(ReachWorld world, double reach, Set<Cell> occupied, CutRule cuts) {
+    StandSearch(ReachWorld world, double reach, Set<Cell> occupied, CutRule cuts, Predicate<Cell> placeable) {
         this.world = world;
         this.reach = reach;
         this.occupied = occupied;
         this.cuts = cuts;
+        this.placeable = placeable;
         this.check = new ReachCheck(world, reach, true);
         this.search = new SpotSearch(world, check);
     }
 
     SortedMap<Cell, Stand> run(Goal goal) {
         List<Goal.Reach> left = new ArrayList<>();
+        List<Goal.Reach> ungrounded = new ArrayList<>();
         for (Goal.Reach one : Spots.parts(goal)) {
             if (one.purpose() == Goal.Purpose.PLACE) {
                 visit(one, false);
@@ -60,11 +67,16 @@ final class StandSearch {
             // A stand that does not touch the target opens none of the cells around it.
             boolean hidden = hidden(one.target());
             boolean found = !hidden && visit(one, false);
-            if (cuts == null) continue;
-            found |= carve(one);
-            if (!found && !hidden) left.add(one);
+            if (cuts != null) {
+                found |= carve(one);
+                if (!found && !hidden) left.add(one);
+            }
+            if (placeable != null && !hidden && !hasOffTargetStand(one.target())) ungrounded.add(one);
         }
         for (Goal.Reach one : left) visit(one, true);
+        for (Goal.Reach one : ungrounded) {
+            if (!hasOffTargetStand(one.target())) pillar(one);
+        }
         SortedMap<Cell, Stand> out = new TreeMap<>();
         served.forEach((stand, targets) -> {
             boolean carved = standing.get(stand) == null;
@@ -154,5 +166,46 @@ final class StandSearch {
 
     private boolean awkward(Goal goal, Cell stand) {
         return goal instanceof Goal.Reach r && r.purpose() == Goal.Purpose.PLACE && !Stands.sound(check, stand, r, Set.of());
+    }
+
+    private boolean hasOffTargetStand(Cell target) {
+        Cell other = BoxSlots.otherHalf(target, world::state).orElse(null);
+        for (var e : served.entrySet()) {
+            if (!e.getValue().contains(target)) continue;
+            Cell s = e.getKey();
+            if (!onTarget(s, target) && (other == null || !onTarget(s, other))) return true;
+        }
+        return false;
+    }
+
+    private static boolean onTarget(Cell stand, Cell target) {
+        return stand.equals(target) || stand.equals(target.offset(0, 1, 0));
+    }
+
+    /** Offers ungrounded stands whose column can be pillared from standable ground below. */
+    private void pillar(Goal.Reach goal) {
+        for (Cell stand : search.around(goal)) {
+            if (!open(stand, goal.avoid())) continue;
+            if (standing(stand, goal.avoid()) != null || dug(stand, goal.avoid()) != null) continue;
+            if (!hasPillarBase(stand)) continue;
+            ReachWorld withFloor = world.with(Map.of(stand.offset(0, -1, 0), PILLAR_FLOOR));
+            if (withFloor.standable(stand)
+                && new SpotSearch(withFloor, new ReachCheck(withFloor, reach, true)).refused(stand, goal, Set.of()) == null) {
+                served.computeIfAbsent(stand, __ -> new TreeSet<>()).add(goal.target());
+            }
+        }
+    }
+
+    private boolean hasPillarBase(Cell stand) {
+        Cell head = stand.offset(0, 1, 0);
+        if (world.state(stand) == null || world.state(head) == null) return false;
+        if (!world.collision(stand).isEmpty() || !world.collision(head).isEmpty()) return false;
+        for (int d = 1; d <= PILLAR_MAX_DROP; d++) {
+            Cell cur = stand.offset(0, -d, 0);
+            String state = world.state(cur);
+            if (state == null || !world.blocks().replaceable(state) || !placeable.test(cur)) return false;
+            if (world.standable(cur)) return true;
+        }
+        return false;
     }
 }

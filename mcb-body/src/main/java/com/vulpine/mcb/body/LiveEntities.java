@@ -1,6 +1,7 @@
 package com.vulpine.mcb.body;
 
 import com.vulpine.mcb.core.world.Drop;
+import com.vulpine.mcb.core.world.DropView;
 import com.vulpine.mcb.core.world.Entity;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
@@ -60,13 +61,28 @@ final class LiveEntities {
         return traits;
     }
 
+    /** Server-configured item entity despawn time in ticks (vanilla 26.3 hardcodes 6000). */
+    int despawnTicks() {
+        return DropView.VANILLA_DESPAWN;
+    }
+
+    /** Remaining ticks before an ItemEntity with {@code age} despawns, or {@link Drop#UNLIMITED_LIFETIME}. */
+    static int remainingTicks(int age, int despawnTicks) {
+        if (age == Short.MIN_VALUE || despawnTicks <= 0 || despawnTicks == DropView.NEVER_DESPAWN) {
+            return Drop.UNLIMITED_LIFETIME;
+        }
+        return Math.max(0, despawnTicks - age);
+    }
+
     /** Items lying within radius, sorted by uuid. */
     List<Drop> drops(double x, double y, double z, double radius) {
+        int despawn = despawnTicks();
         var out = new ArrayList<Drop>();
         for (var e : level.getEntitiesOfClass(ItemEntity.class, box(x, y, z, radius),
                 e -> e.isAlive() && !e.getItem().isEmpty() && e.distanceToSqr(x, y, z) <= radius * radius)) {
             out.add(new Drop(e.getUUID().toString(), BuiltInRegistries.ITEM.getKey(e.getItem().getItem()).toString(),
-                    e.getItem().getCount(), e.getX(), e.getY(), e.getZ(), e.onGround()));
+                    e.getItem().getCount(), e.getX(), e.getY(), e.getZ(), e.onGround(),
+                    remainingTicks(e.getAge(), despawn)));
         }
         out.sort(Comparator.comparing(Drop::uuid));
         return out;

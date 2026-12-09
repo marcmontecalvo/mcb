@@ -313,23 +313,35 @@ class CrewStockTest {
     }
 
     @Test
-    void aReservationMovesToTheSurvivingHalfWhenTheHalfItWasKeptUnderIsBroken() {
+    void breakingTheSmallerHalfDropsReservationsUntilTheSurvivingHalfIsReRead() {
         stock.observe(R, map(LOG, 4), 2, "bob");
         stock.reserve("cid", R, map(LOG, 3), 6);
         assertEquals(List.of(L), stock.reservations(6).stream().map(Reservation::cell).toList());
         breakHalf(world, L, R);
-        assertEquals(List.of(new Reservation("cid", R, LOG, 3, 6 + CrewStock.RESERVE_TTL)), stock.reservations(7));
-        assertEquals(3, stock.reservedAt(R, LOG, "ann", 7));
-        assertEquals(0, stock.reservedAt(L, LOG, "ann", 7), "nothing stands at the broken half");
+        assertEquals(List.of(), stock.reservations(7), "unknown standing half holds no reservation");
+        assertEquals(0, stock.reservedAt(R, LOG, "ann", 7));
+        assertEquals(0, stock.reservedAt(L, LOG, "ann", 7));
+        assertEquals(0, stock.reserved(LOG, "cid"::equals, 7));
+        Container half = stock.container(R).orElseThrow();
+        assertFalse(half.known());
+        stock.observe(R, map(LOG, 2), 9, "bob");
+        stock.reserve("cid", R, map(LOG, 2), 10);
+        assertEquals(2, stock.reservedAt(R, LOG, "ann", 10));
     }
 
     @Test
-    void aReservationStaysWhenTheHalfItIsKeptUnderSurvives() {
+    void breakingTheLargerHalfDropsReservationsEvenBeforeListingContainers() {
         stock.observe(L, map(LOG, 4), 2, "bob");
         stock.reserve("cid", R, map(LOG, 3), 6);
         breakHalf(world, R, L);
-        assertEquals(List.of(new Reservation("cid", L, LOG, 3, 6 + CrewStock.RESERVE_TTL)), stock.reservations(7));
-        assertEquals(3, stock.reservedAt(L, LOG, "ann", 7));
+        // Settled directly via reservedAt and reserved without first calling containers()/reservations()
+        assertEquals(0, stock.reservedAt(L, LOG, "ann", 7));
+        assertEquals(0, stock.reserved(LOG, "cid"::equals, 7));
+        assertEquals(List.of(), stock.reservations(7));
+        assertFalse(stock.container(L).orElseThrow().known());
+        stock.observe(L, map(LOG, 1), 8, "bob");
+        stock.reserve("cid", L, map(LOG, 1), 9);
+        assertEquals(1, stock.reservedAt(L, LOG, "ann", 9));
     }
 
     @Test

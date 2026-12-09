@@ -73,12 +73,11 @@ final class Egress {
     /**
      * Where a walk from {@code feet} has to get to for the body to have left: out of the room. Outside it every cell
      * is outside the room, so that question is always answered yes and a body in a pit there was never shut in; it
-     * has to leave the ground round it instead.
+     * has to leave the planner's enclosure radius around it instead.
      */
     Predicate<Cell> past(Cell feet) {
         if (room.contains(feet)) return c -> !room.contains(c);
-        Box round = round(feet);
-        return c -> !round.contains(c);
+        return c -> WalkFlood.pastEnclosure(feet, c);
     }
 
     /** Every cell the body walks to from {@code from}, itself among them; null when that is more than a walk looks at. */
@@ -113,7 +112,7 @@ final class Egress {
     }
 
     private static Box round(Cell feet) {
-        return new Box(feet, feet).grow(BuildJob.SCAFFOLD_ROOM + 1);
+        return WalkFlood.enclosure(feet);
     }
 
     private Set<Cell> walked(Cell from) {

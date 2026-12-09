@@ -18,7 +18,7 @@ final class ToolRules {
     /** What the block needs: {@code tier} is 0 when no tier tag applies. */
     record Profile(double hardness, boolean needsCorrectTool, int tier, List<String> kinds) {}
 
-    private record Tool(String kind, int tier, double speed) {}
+    private record Tool(String kind, int tier, double speed, int durability) {}
 
     private final Map<String, Tool> tools = new HashMap<>();
 
@@ -28,7 +28,9 @@ final class ToolRules {
             var entry = e.getValue().getAsJsonObject();
             if (!entry.has("tool") || entry.get("tool").isJsonNull()) continue;
             var tool = entry.getAsJsonObject("tool");
-            tools.put(e.getKey(), new Tool(tool.get("kind").getAsString(), rank(tool.get("tier").getAsString()), tool.get("speed").getAsDouble()));
+            int dur = entry.has("durability") && !entry.get("durability").isJsonNull() ? entry.get("durability").getAsInt() : 0;
+            tools.put(e.getKey(), new Tool(tool.get("kind").getAsString(), rank(tool.get("tier").getAsString()),
+                tool.get("speed").getAsDouble(), dur > 0 ? dur : 1000));
         }
     }
 
@@ -86,5 +88,35 @@ final class ToolRules {
             }
         }
         return best;
+    }
+
+    /**
+     * Lowest tier of the matching kind that harvests the block; most worn first within that tier (then item id).
+     * Null when unbreakable, instant-break without a required tool, or no carried tool matches.
+     */
+    String lowest(Profile block, Inventory inventory) {
+        if (block.hardness() < 0 || (block.hardness() == 0 && !block.needsCorrectTool())) return null;
+        if (block.kinds().isEmpty()) return block.needsCorrectTool() ? best(block, inventory) : null;
+        String chosen = null;
+        int chosenTier = Integer.MAX_VALUE;
+        double chosenRemaining = Double.MAX_VALUE;
+        // counts iterate sorted by item id, so strict comparison keeps item id asc as final tie-break
+        for (String item : inventory.counts().keySet()) {
+            Tool t = tools.get(item);
+            if (t == null || !block.kinds().contains(t.kind()) || !harvestable(block, item)) continue;
+            double rem = remaining(inventory, item, t.durability());
+            boolean better = t.tier() != chosenTier ? t.tier() < chosenTier : rem < chosenRemaining;
+            if (better) {
+                chosen = item;
+                chosenTier = t.tier();
+                chosenRemaining = rem;
+            }
+        }
+        return chosen;
+    }
+
+    private static double remaining(Inventory inventory, String item, int durability) {
+        var uses = inventory.uses(item);
+        return uses.isEmpty() ? 1.0 : Math.min(1.0, uses.getLast() / (double) durability);
     }
 }

@@ -253,4 +253,20 @@ class WalkFloodTest {
         assertEquals(WalkFlood.STEP_LEVEL, walk(w, HERE, 3, WalkFlood.LIMIT).cost(door));
         assertEquals(-1, walk(w, HERE, 3, WalkFlood.LIMIT).cost(door.offset(0, 1, 0)));
     }
+
+    @Test
+    void enclosedMatchesRoutePlannerBoundary() {
+        assertEquals(RoutePlanner.ENCLOSED_BLOCKS, WalkFlood.ENCLOSED_BLOCKS);
+        int r = WalkFlood.ENCLOSED_BLOCKS;
+        assertEquals(new Box(HERE.offset(-r, -r, -r), HERE.offset(r, r, r)), WalkFlood.enclosure(HERE));
+        assertFalse(WalkFlood.pastEnclosure(HERE, HERE.offset(r, 0, 0)));
+        assertTrue(WalkFlood.pastEnclosure(HERE, HERE.offset(r + 1, 0, 0)));
+
+        var w = new MemoryWorld().fill(new Box(new Cell(-r - 3, 63, -r - 3), new Cell(r + 3, 63, r + 3)), "minecraft:stone")
+            .fill(new Box(new Cell(-r - 2, 64, -r - 2), new Cell(r + 2, 67, r + 2)), "minecraft:stone")
+            .fill(new Box(new Cell(0, 64, 0), new Cell(r, 66, 0)), "minecraft:air");
+        assertTrue(WalkFlood.enclosed(ReachFixtures.world(w), HERE, 3));
+        w.fill(new Box(new Cell(r + 1, 64, 0), new Cell(r + 1, 66, 0)), "minecraft:air");
+        assertFalse(WalkFlood.enclosed(ReachFixtures.world(w), HERE, 3));
+    }
 }

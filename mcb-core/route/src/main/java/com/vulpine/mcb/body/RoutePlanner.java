@@ -229,6 +229,19 @@ public final class RoutePlanner {
     /** The search ended before it began because the start has no footing: a fact about the body, not about the goal. */
     public boolean startStranded() { return stranded; }
 
+    /** Default axis radius (blocks) inside which an exhausted search counts the body as enclosed. */
+    public static final int ENCLOSED_BLOCKS = 9;
+
+    /** True when {@code (x, y, z)} lies more than {@code blocks} away from {@code (sx, sy, sz)} on any axis. */
+    public static boolean pastEnclosure(int sx, double sy, int sz, int x, double y, int z, int blocks) {
+        return Math.abs(x - sx) > blocks || Math.abs(y - sy) > blocks || Math.abs(z - sz) > blocks;
+    }
+
+    /** As {@link #enclosed(int)} with the planner's standard {@link #ENCLOSED_BLOCKS} radius. */
+    public boolean enclosed() {
+        return enclosed(ENCLOSED_BLOCKS);
+    }
+
     /**
      * The search ran out of places to go and none of them is more than {@code blocks} from the start on any axis:
      * whatever the goal, the body's own moves lead nowhere out of the ground round it. False when the search did not
@@ -237,7 +250,7 @@ public final class RoutePlanner {
     public boolean enclosed(int blocks) {
         if (terminal == null || expanded == 0 || !terminal.status.equals("unreachable") || !frontier.isEmpty()) return false;
         for (Node n : costs.keySet()) {
-            if (Math.abs(n.x - start.x) > blocks || Math.abs(n.y - start.y) > blocks || Math.abs(n.z - start.z) > blocks) return false;
+            if (pastEnclosure(start.x, start.y, start.z, n.x, n.y, n.z, blocks)) return false;
         }
         return true;
     }

@@ -80,6 +80,11 @@ public final class MeteredReach implements WorkReach {
     }
 
     @Override
+    public String lowestTool(String state, com.vulpine.mcb.core.body.Inventory inventory) {
+        return real.lowestTool(state, inventory);
+    }
+
+    @Override
     public WorkReach with(Map<Cell, String> placed) {
         return real.with(placed);
     }

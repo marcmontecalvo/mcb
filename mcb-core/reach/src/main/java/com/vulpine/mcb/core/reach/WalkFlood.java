@@ -3,6 +3,7 @@ package com.vulpine.mcb.core.reach;
 import com.vulpine.mcb.body.FallDamage;
 import com.vulpine.mcb.body.RoutePlanner;
 import com.vulpine.mcb.core.world.BlockState;
+import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.Collections;
 import java.util.Comparator;
@@ -23,6 +24,8 @@ import java.util.function.Predicate;
 public final class WalkFlood {
     /** Cells settled at most: bounds the flood around one decision. */
     public static final int LIMIT = 2500;
+    /** Shared enclosure radius with the route planner: a pocket within this distance on every axis counts as shut in. */
+    public static final int ENCLOSED_BLOCKS = RoutePlanner.ENCLOSED_BLOCKS;
 
     static final int[][] STEPS = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
     static final int STEP_UP = 2, STEP_LEVEL = 1, CLIMB = 3, DESCEND = 2;
@@ -87,6 +90,21 @@ public final class WalkFlood {
     public static int survivableDrop(double health) {
         FallDamage.Body body = FallDamage.Body.HEALTHY.withHealth(health);
         return Math.max(SpotRequest.DEFAULT_DROP, FallDamage.deepestDrop(body, false, RoutePlanner.LANDING_MAX));
+    }
+
+    /** Box extending {@link #ENCLOSED_BLOCKS} around {@code from} on every axis. */
+    public static Box enclosure(Cell from) {
+        return new Box(from, from).grow(ENCLOSED_BLOCKS);
+    }
+
+    /** True when a walk from {@code from} reaching {@code cell} has stepped past the {@link #ENCLOSED_BLOCKS} radius. */
+    public static boolean pastEnclosure(Cell from, Cell cell) {
+        return RoutePlanner.pastEnclosure(from.x(), from.y(), from.z(), cell.x(), cell.y(), cell.z(), ENCLOSED_BLOCKS);
+    }
+
+    /** True when no edit-free walk from {@code from} leaves {@link #enclosure(Cell)} (matches {@link RoutePlanner#enclosed()}). */
+    public static boolean enclosed(ReachWorld world, Cell from, int maxDrop) {
+        return until(world, from, maxDrop, LIMIT, c -> pastEnclosure(from, c)).found() == null;
     }
 
     /** The cell the flood stopped at; null when none was accepted. */

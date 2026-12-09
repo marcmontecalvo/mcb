@@ -36,24 +36,6 @@ record Abilities(Map<String, Double> breakCosts, Map<String, Double> fallCosts, 
     /** Time for the gravity blocks above a cut to settle (Python planner_values.FALL_SETTLE_TICKS). */
     static final double FALL_SETTLE_TICKS = 17;
 
-    /**
-     * Blocks that are full cubes but must never become footholds: containers and stations hold
-     * the body's or a job's goods, TNT and magma hurt, spawners and command blocks are not
-     * for building, and ores and metal blocks are worth more than a step.
-     */
-    private static final Set<String> NOT_FOOTHOLDS = Set.of(
-        "minecraft:chest", "minecraft:trapped_chest", "minecraft:ender_chest", "minecraft:barrel",
-        "minecraft:crafting_table", "minecraft:furnace", "minecraft:blast_furnace", "minecraft:smoker",
-        "minecraft:smithing_table", "minecraft:cartography_table", "minecraft:fletching_table", "minecraft:loom",
-        "minecraft:tnt", "minecraft:magma_block", "minecraft:bookshelf", "minecraft:chiseled_bookshelf",
-        "minecraft:jukebox", "minecraft:note_block", "minecraft:dispenser", "minecraft:dropper",
-        "minecraft:observer", "minecraft:spawner", "minecraft:trial_spawner", "minecraft:vault",
-        "minecraft:command_block", "minecraft:chain_command_block", "minecraft:repeating_command_block",
-        "minecraft:lodestone", "minecraft:respawn_anchor", "minecraft:beacon", "minecraft:ancient_debris",
-        "minecraft:diamond_block", "minecraft:emerald_block", "minecraft:gold_block", "minecraft:iron_block",
-        "minecraft:netherite_block", "minecraft:lapis_block", "minecraft:redstone_block", "minecraft:coal_block",
-        "minecraft:amethyst_block");
-
     Abilities {
         breakCosts = Map.copyOf(breakCosts);
         fallCosts = Map.copyOf(fallCosts);
@@ -96,9 +78,7 @@ record Abilities(Map<String, Double> breakCosts, Map<String, Double> fallCosts, 
 
     /** A carried item that places as a full cube that stays put and is not worth more than a step. */
     static boolean foothold(BlockTable blocks, String item) {
-        if (!blocks.known(item) || !blocks.fullCube(item) || blocks.gravity(item)) return false;
-        if (NOT_FOOTHOLDS.contains(item)) return false;
-        return !(item.endsWith("shulker_box") || item.endsWith("_ore") || item.contains("raw_") || item.contains("copper"));
+        return blocks.foothold(item);
     }
 
     boolean mayBreak() {

@@ -7,6 +7,7 @@ import static com.vulpine.mcb.core.supply.Rig.NEAR;
 import static com.vulpine.mcb.core.supply.Rig.PLANKS;
 import static com.vulpine.mcb.core.supply.Rig.map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.body.Body.ContainerOp;
@@ -15,6 +16,7 @@ import com.vulpine.mcb.core.job.Task.Status;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -175,7 +177,7 @@ class ScriptedOutcomesTest {
     }
 
     @Test
-    void anUnreadChestItCouldNotReachAfterSomethingWasGainedIsNamedAndNothingIsReportedShort() {
+    void anUnreadChestItCouldNotReachAfterSomethingWasGainedReportsBothUnreachableAndShortfall() {
         rig.known(NEAR, PLANKS, 40);
         rig.unknown(FAR);
         bot.unreachable.add(FAR);
@@ -188,8 +190,8 @@ class ScriptedOutcomesTest {
         assertEquals(40, bot.count(PLANKS));
         assertEquals(map(PLANKS, 24), f.result().shortBy());
         assertEquals(Set.of(FAR), f.unreachable(), "the chest was never read");
-        assertTrue(rig.ledger.shortfall().isEmpty(), "what the unread chest holds is unknown, not missing");
-        assertTrue(told.isEmpty(), "nobody is told to bring it");
+        assertEquals(map(PLANKS, 24), rig.ledger.shortfall(), "missing planks are reported even with an unread unreachable chest");
+        assertEquals(1, told.size());
     }
 
     @Test
@@ -553,5 +555,214 @@ class ScriptedOutcomesTest {
         assertEquals(Status.DONE, clock.run(fetch(PLANKS, 64 * 20)));
 
         assertEquals(List.of(at(ContainerOp.DEPOSIT, NEAR), at(ContainerOp.WITHDRAW, MID)), bot.ops());
+    }
+
+    // ---- broken double chest mid-walk (P24) ----
+
+    @Test
+    void breakingTheSurvivingWalkTargetPartnerMidWalkCausesPeekFirstAndWithdrawsTrueContents() {
+        Cell left = new Cell(10, 64, 0), right = new Cell(11, 64, 0);
+        rig.world.set(left, "minecraft:chest[facing=north,type=left,waterlogged=false]");
+        rig.world.set(right, "minecraft:chest[facing=north,type=right,waterlogged=false]");
+        rig.ledger.addContainer(left);
+        rig.ledger.observe(left, map(PLANKS, 64), 0, "earlier");
+        bot.walkTicks = 10;
+        Map<String, Integer> liveRight = new java.util.HashMap<>(map(PLANKS, 10));
+        bot.container = (call, op, chest, asked) -> {
+            assertEquals(left, chest);
+            if (op == ContainerOp.PEEK) {
+                call.handle().done("", liveRight);
+            } else if (op == ContainerOp.WITHDRAW) {
+                int take = Math.min(asked.getOrDefault(PLANKS, 0), liveRight.getOrDefault(PLANKS, 0));
+                if (take < asked.getOrDefault(PLANKS, 0)) {
+                    call.handle().fail("missing_item", "");
+                } else {
+                    liveRight.computeIfPresent(PLANKS, (k, n) -> n > take ? n - take : null);
+                    bot.give(PLANKS, take);
+                    call.handle().done("", liveRight);
+                }
+            }
+        };
+        Fetch f = fetch(PLANKS, 32);
+        // Break the right half while bot walks to the kept key (left), leaving left as single with only 10 planks
+        Status[] end = clock.run(500, t -> {
+            if (t == 3) {
+                rig.world.set(right, "minecraft:air");
+                rig.world.set(left, "minecraft:chest[facing=north,type=single,waterlogged=false]");
+            }
+        }, f);
+        assertEquals(Status.DONE, end[0]);
+        assertEquals(10, bot.count(PLANKS));
+        assertEquals(List.of(at(ContainerOp.PEEK, left), at(ContainerOp.WITHDRAW, left)), bot.ops());
+        assertEquals(2, bot.calls("goTo").size(), "re-reads on arrival instead of bouncing EMPTY before PEEK");
+        assertTrue(rig.ledger.reservations(clock.tick()).isEmpty());
+    }
+
+    @Test
+    void breakingTheKeptSmallerHalfMidWalkSwitchesToStandingHalfReReadsAndLeaksNoReservation() {
+        Cell left = new Cell(10, 64, 0), right = new Cell(11, 64, 0);
+        rig.world.set(left, "minecraft:chest[facing=north,type=left,waterlogged=false]");
+        rig.world.set(right, "minecraft:chest[facing=north,type=right,waterlogged=false]");
+        rig.ledger.addContainer(left);
+        rig.ledger.observe(left, map(PLANKS, 64), 0, "earlier");
+        bot.walkTicks = 10;
+        Map<String, Integer> liveRight = new java.util.HashMap<>(map(PLANKS, 12));
+        bot.container = (call, op, chest, asked) -> {
+            if (chest.equals(left)) {
+                call.handle().fail("not_a_container", "");
+                return;
+            }
+            if (op == ContainerOp.PEEK) {
+                call.handle().done("", liveRight);
+            } else if (op == ContainerOp.WITHDRAW) {
+                int take = Math.min(asked.getOrDefault(PLANKS, 0), liveRight.getOrDefault(PLANKS, 0));
+                liveRight.computeIfPresent(PLANKS, (k, n) -> n > take ? n - take : null);
+                bot.give(PLANKS, take);
+                call.handle().done("", liveRight);
+            }
+        };
+        Fetch f = fetch(PLANKS, 32);
+        Status[] end = clock.run(500, t -> {
+            if (t == 3) {
+                rig.world.set(left, "minecraft:air");
+                rig.world.set(right, "minecraft:chest[facing=north,type=single,waterlogged=false]");
+            }
+        }, f);
+        assertEquals(Status.DONE, end[0]);
+        assertEquals(12, bot.count(PLANKS));
+        assertEquals(List.of(at(ContainerOp.PEEK, right), at(ContainerOp.WITHDRAW, right)), bot.ops());
+        assertTrue(rig.ledger.reservations(clock.tick()).isEmpty());
+    }
+
+    // ---- wrapUp (P4 / P4b) ----
+
+    @Test
+    void wrapUpWhileWalkingCancelsWalkReleasesReservationsAndReportsNoShortfall() {
+        rig.known(NEAR, PLANKS, 100);
+        bot.walkTicks = 20;
+        Fetch f = fetch(PLANKS, 64);
+        assertEquals(Status.RUNNING, f.tick(1));
+        assertTrue(f.walking());
+        assertEquals(1, rig.ledger.reservations(1).size());
+
+        f.wrapUp();
+
+        assertTrue(f.wrappedUp());
+        assertEquals(Status.DONE, f.tick(2));
+        assertFalse(bot.body.busy());
+        assertTrue(rig.ledger.reservations(2).isEmpty());
+        assertTrue(rig.ledger.shortfall().isEmpty());
+        assertTrue(f.result().got().isEmpty());
+    }
+
+    @Test
+    void wrapUpWhilePuttingLidDownFinishesPutDownThenStopsWithoutOpeningChest() {
+        rig.known(NEAR, PLANKS, 100);
+        Cell lid = NEAR.offset(0, 1, 0);
+        Cell elsewhere = new Cell(12, 64, 3);
+        rig.world.set(lid, TABLE);
+        rig.spotsAt(elsewhere);
+        lidBlocksTheChest();
+        bot.walkTicks = 3;
+        Fetch f = fetch(PLANKS, 64);
+        boolean[] wrapped = {false};
+        // Run until the bot has broken the lid and is walking to put it down (PUT_WALK)
+        for (int i = 0; i < 100 && !wrapped[0]; i++) {
+            clock.once(tick -> {
+                if (bot.count(TABLE) > 0 && bot.body.busy()) {
+                    f.wrapUp();
+                    assertFalse(f.wrappedUp(), "waits for lid put-down to finish before stopping");
+                    wrapped[0] = true;
+                }
+            }, f);
+        }
+        assertTrue(wrapped[0], "bot entered PUT_WALK with lid block in hand");
+        assertFalse(f.wrappedUp(), "still putting down lid block");
+        assertEquals(Status.DONE, clock.run(f));
+        assertTrue(f.wrappedUp());
+        assertEquals(TABLE, rig.world.state(elsewhere), "lid block was placed cleanly");
+        assertEquals(0, bot.count(PLANKS), "did not walk back to open chest");
+        assertEquals(List.of(at(ContainerOp.WITHDRAW, NEAR)), bot.ops());
+        assertTrue(rig.ledger.shortfall().isEmpty());
+    }
+
+    @Test
+    void wrapUpMidMultiChestTripKeepsItemsFromFirstChest() {
+        rig.known(NEAR, PLANKS, 20);
+        rig.known(FAR, PLANKS, 100);
+        bot.walkTicks = 10;
+        Fetch f = fetch(PLANKS, 64);
+        boolean[] wrapped = {false};
+        for (int i = 0; i < 200 && !wrapped[0]; i++) {
+            clock.once(tick -> {
+                if (bot.count(PLANKS) == 20 && f.walking()) {
+                    f.wrapUp();
+                    wrapped[0] = true;
+                }
+            }, f);
+        }
+        assertTrue(wrapped[0]);
+        assertTrue(f.wrappedUp());
+        assertEquals(Status.DONE, f.tick(clock.tick()));
+        assertEquals(map(PLANKS, 20), f.result().got());
+        assertTrue(rig.ledger.reservations(clock.tick()).isEmpty());
+        assertTrue(rig.ledger.shortfall().isEmpty());
+    }
+
+    // ---- peek (P20 / P20b) ----
+
+    @Test
+    void peekObservesUnreadChestAndClearsDoubleChestOtherHalfLidBlocker() {
+        Cell left = new Cell(10, 64, 0), right = new Cell(11, 64, 0);
+        rig.world.set(left, "minecraft:chest[facing=north,type=left,waterlogged=false]");
+        rig.world.set(right, "minecraft:chest[facing=north,type=right,waterlogged=false]");
+        rig.world.container(left).orElseThrow().add(PLANKS, 16);
+        Cell otherLid = right.offset(0, 1, 0);
+        rig.world.set(otherLid, "minecraft:dirt");
+        rig.ledger.addContainer(left);
+        bot.container = (call, op, chest, asked) -> {
+            if (!com.vulpine.mcb.core.world.BlockState.isAir(rig.world.state(otherLid))) {
+                call.handle().fail("cannot_open", "other half blocked");
+            } else {
+                bot.moveAsked(call, op, chest, asked);
+            }
+        };
+
+        Peek p = rig.ledger.peek(bot.body, left);
+        assertEquals(Status.DONE, clock.run(p));
+        assertFalse(p.unreachable());
+        assertTrue(p.othersCells().isEmpty());
+        assertEquals("minecraft:air", rig.world.state(otherLid));
+        var box = rig.ledger.container(left).orElseThrow();
+        assertTrue(box.known());
+        assertEquals(map(PLANKS, 16), box.contents());
+    }
+
+    @Test
+    void peekDistinguishesGoneOthersAndGenuineUnreachable() {
+        Cell ghost = new Cell(5, 64, 0);
+        rig.world.set(ghost, "minecraft:chest");
+        rig.ledger.addContainer(ghost);
+        bot.container = (call, op, chest, asked) -> call.handle().fail("not_a_container", "");
+        Peek gone = rig.ledger.peek(bot.body, ghost);
+        assertEquals(Status.FAILED, clock.run(gone));
+        assertEquals("not_a_container", gone.reason());
+        assertFalse(gone.unreachable());
+        assertTrue(rig.ledger.container(ghost).isEmpty());
+
+        Cell behind = new Cell(8, 64, 0);
+        rig.unknown(NEAR);
+        bot.behindOthers.put(NEAR, Set.of(behind));
+        Peek wait = rig.ledger.peek(bot.body, NEAR);
+        assertEquals(Status.FAILED, clock.run(wait));
+        assertFalse(wait.unreachable());
+        assertEquals(Set.of(behind), wait.othersCells());
+
+        rig.unknown(FAR);
+        bot.unreachable.add(FAR);
+        Peek noWay = rig.ledger.peek(bot.body, FAR);
+        assertEquals(Status.FAILED, clock.run(noWay));
+        assertEquals("unreachable", noWay.reason());
+        assertTrue(noWay.unreachable());
     }
 }

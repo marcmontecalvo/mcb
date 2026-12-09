@@ -1294,3 +1294,38 @@ Each item below came from a live house-large run on `scripts/run-build-java.py`;
   pushed into the mod each tick. One book also means every bot reads the same teams.
 - **Plan.** The combat port is cut into slices, each on its own branch merged green to main
   (`docs/migration/COMBAT_PORT_PLAN_2026-12-07.md`).
+
+## December 2 review follow-ups settled and implemented (#92)
+
+Owner decisions on all open questions from [HANDOFF_2026-12-01.md](migration/HANDOFF_2026-12-01.md) section 5.2:
+
+- **Stray drop lifetime reads the world (`P13`):** Strays are not kept indefinitely and do not hard-code 5 minutes. `Drop`
+  carries remaining `ticksLeft` (`UNKNOWN_LIFETIME` / `UNLIMITED_LIFETIME`) and `DropView.despawnTicks()` exposes the server
+  despawn setting (`VANILLA_DESPAWN = 6000`, `NEVER_DESPAWN`); `Strays` expires entries after pickup, despawn in loaded
+  chunks, or `min(MAX_LIFETIME (6000 ticks), world/item despawn timer)`.
+- **Build tool conservation (`P18`):** Builds conserve high-tier tools like `gather` (`BlockTable.lowestTool` picking the
+  lowest adequate tier, most worn first within a tier, or `Body.BARE_HAND` when no tool is needed and hand harvests) in
+  site/structure breaks (`Tools.breakTool`), `Feller`, `ContainerRun`, and `Delivery`.
+- **Chest reachability before reporting unreachable (`P20` / `P20b`):** Bots actively get to reachable chests rather than
+  giving up:
+  1. `BodyOps.container`, `ChestLids`, `ContainerRun`, and `Delivery` detect and clear lid blockers on *both* halves of a
+     double chest (preferring full cubes, waiting via `OTHERS_CELLS` on another job's blocker, never breaking protected cells).
+  2. `StandSearch` offers ungrounded pillar stands (`PILLAR_MAX_DROP = 32`, independent of `cuts == null`) when a floating
+     target has no off-target stand and the column is placeable (`Spots.stands` 4-arg, `Ends.reach`).
+  3. On `unreachable` or `no_spot`, `ContainerRun` invokes `FootholdGrab` (`GRAB_WALK`/`GRAB_BREAK`/`GRAB_PICKUP`/`GRAB_WAIT`
+     for entity pickup delay) to harvest safe nearby natural dirt/cobble/stone before pillaring or bridging.
+  4. `Worker.survey` uses `SupplyLedger.peek` / `Peek` instead of raw `WalkThenAct`, so lid clearing, foothold grabbing, stance
+     retries, `not_a_container` removal, and `Action.OTHERS_CELLS` waits all apply to unread chest surveys.
+  5. When a chest is genuinely unreachable (e.g. inside bedrock), both `job_chest_unreachable` **and** `job_shortfall` are
+     reported (`unreadUnreachable` / `unreadChestUnreachable` withhold guards removed).
+- **Targeted idle wakes (`P21b`):** `Crew.around()` replaces the job-global `avoidChanges` stamp with `Deferrals.allAvoided`,
+  waking idle bodies only when a `(cell, stand)` pair their own decision hit lapses or is unheld.
+- **Broken double chest invalidation (`P24`):** Splitting a double chest drops stale reservations at both halves (`CrewStock.split`),
+  and `ContainerRun.act` switches mid-walk `WITHDRAW` to `PEEK` whenever `known()` is false.
+- **Enclosure check parity (`P19`):** `Egress.shut` derives its radius from `RoutePlanner.ENCLOSED_BLOCKS` (`9`), matching
+  the pathfinder's enclosed check (`Planning`, `WalkFlood`).
+- **Clean walk stop on gather reassign (`P4` / `P4b`):** `Fetch` (`walking`, `wrapUp`, `wrappedUp`) and `ContainerRun`
+  (`walking`, `stopIfClean`) let `ChestTrip` abort clean chest walks immediately or settle after an active transfer/put-down
+  without marking `fruitless` when stopped short without gain.
+- **Defaults accepted (`P12`, `P14`/`P14b`, `P16`):** Cave air pockets stay open; whole-tree gathering accepts slight
+  multi-body overshoot (~315–320 logs on a 300-log want); the unlocated `"84 probes"` reference (`P16`) is dropped.

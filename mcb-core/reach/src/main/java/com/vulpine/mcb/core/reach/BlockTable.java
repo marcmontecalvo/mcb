@@ -44,6 +44,22 @@ public final class BlockTable {
     private static final Facts UNKNOWN = new Facts(null, false, false, null, new ToolRules.Profile(1.0, false, 0, List.of()));
     private static final Support NO_SUPPORT = new Support(SupportKind.NONE, null);
     private static final Set<String> WET_PLANTS = Set.of("minecraft:bubble_column", "minecraft:kelp", "minecraft:kelp_plant", "minecraft:seagrass", "minecraft:tall_seagrass");
+    /**
+     * Full cubes that must never be placed as footholds: containers and stations hold goods, TNT and magma hurt,
+     * spawners/command blocks are special, and ores/metal blocks are worth more than a step.
+     */
+    private static final Set<String> NOT_FOOTHOLDS = Set.of(
+        "minecraft:chest", "minecraft:trapped_chest", "minecraft:ender_chest", "minecraft:barrel",
+        "minecraft:crafting_table", "minecraft:furnace", "minecraft:blast_furnace", "minecraft:smoker",
+        "minecraft:smithing_table", "minecraft:cartography_table", "minecraft:fletching_table", "minecraft:loom",
+        "minecraft:tnt", "minecraft:magma_block", "minecraft:bookshelf", "minecraft:chiseled_bookshelf",
+        "minecraft:jukebox", "minecraft:note_block", "minecraft:dispenser", "minecraft:dropper",
+        "minecraft:observer", "minecraft:spawner", "minecraft:trial_spawner", "minecraft:vault",
+        "minecraft:command_block", "minecraft:chain_command_block", "minecraft:repeating_command_block",
+        "minecraft:lodestone", "minecraft:respawn_anchor", "minecraft:beacon", "minecraft:ancient_debris",
+        "minecraft:diamond_block", "minecraft:emerald_block", "minecraft:gold_block", "minecraft:iron_block",
+        "minecraft:netherite_block", "minecraft:lapis_block", "minecraft:redstone_block", "minecraft:coal_block",
+        "minecraft:amethyst_block");
 
     private final Map<String, Facts> blocks;
     private final Set<String> replaceableBlocks;
@@ -143,6 +159,16 @@ public final class BlockTable {
 
     /** BreakTask.bestTool: harvesting tools first, then the fastest; null = hand. */
     public String bestTool(String state, Inventory inventory) { return tools.best(entry(state).facts().profile(), inventory); }
+
+    /** Lowest-tier carried tool that harvests this block (most worn first within a tier); null when none matches or instant-break. */
+    public String lowestTool(String state, Inventory inventory) { return tools.lowest(entry(state).facts().profile(), inventory); }
+
+    /** A carried item that places as a full cube that stays put and is not worth more than a step. */
+    public boolean foothold(String item) {
+        if (item == null || !known(item) || !fullCube(item) || gravity(item)) return false;
+        if (NOT_FOOTHOLDS.contains(item)) return false;
+        return !(item.endsWith("shulker_box") || item.endsWith("_ore") || item.contains("raw_") || item.contains("copper"));
+    }
 
     private Entry entry(String state) {
         Entry cached = entries.get(state);

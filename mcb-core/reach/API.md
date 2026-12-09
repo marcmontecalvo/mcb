@@ -9,7 +9,7 @@ BreakTask.start). Status per item: `done` (all items implemented and tested).
 |---|---|---|
 | `BlockShapes` (PORT) | `collision(state)`, `outline(state)` -> `List<Box3>`; `sturdy(state, Face, Support)` default from collision | done |
 | `ShapeTable implements BlockShapes` | `vanilla()`, `of(Map collision, Map outline)` (exact entries over vanilla) | done |
-| `BlockTable` | `fromPack(blocksJson, tagsJson, itemsJson)`, `fromPackDir(Path)`; per state: `known item gravity support replaceable fluid liquid fullCube hardness sweptOnPlace toolKinds harvestable(state, tool) breakTicks(state, tool, onGround, inWater) bestTool(state, Inventory)` | done |
+| `BlockTable` | `fromPack(blocksJson, tagsJson, itemsJson)`, `fromPackDir(Path)`; per state: `known item gravity support replaceable fluid liquid fullCube hardness sweptOnPlace toolKinds harvestable(state, tool) breakTicks(state, tool, onGround, inWater) bestTool(state, Inventory) lowestTool(state, Inventory) foothold(item)` | done |
 | `ReachWorld` | `new ReachWorld(WorldView, BlockShapes, BlockTable)`, `with(Map<Cell,String> virtual)`, `state collision outline(c, holdingScaffold) routeFacts(c) standable(feet)` | done |
 | `Box3`, `Vec`, `Face` | value types (cell-local boxes, world points, six faces) | done |
 
@@ -44,7 +44,7 @@ cell holding a non-replaceable block is `occupied`: break it first (purpose BREA
 | `Spots` | `find(SpotRequest)` -> ranked `List<Spot>`; `arrived(Pose, Goal.Reach, supports)` -> `Verdict`; `refusals(SpotRequest)` -> reason -> count of candidate cells (why `find` is empty: log it with `no_spot`; `nothing_to_break` everywhere = target already gone) | done |
 | | `flood(from, maxDrop)` -> the `WalkFlood` the ranking used (the route to a spot: `.route(spot.stand())`) | done |
 | `WalkFlood` | `from(world, from, maxDrop, limit)`, `LIMIT=2500`; `costs()` (cell order), `cost(cell)` (-1 = not reached), `route(cell)` (feet cells, start and end included; null = not reached), `limited()` (the limit stopped it: an unreached cell may still be walkable) | done |
-| | `stands(goal, occupied, cuts)` -> `SortedMap<Cell, Stand>`: every stand of a `Goal.Reach` / `ReachAny`; `served(Pose, goal)` -> the targets the body can work from where it is; `refusals(goal, occupied)` over all targets | done |
+| | `stands(goal, occupied, cuts[, placeable])` -> `SortedMap<Cell, Stand>`: every stand of a `Goal.Reach` / `ReachAny` (offers pillar stands down to 32 blocks when `placeable` is non-null and no off-target stand exists); `served(Pose, goal)` -> the targets the body can work from where it is; `refusals(goal, occupied)` over all targets | done |
 | `Stand(targets, cost, carved)` | the targets a stand serves, the extra ticks a walk ending there costs (`AWKWARD` 20 for a place that works from the exact centre only), whether the walk must dig it out | done |
 
 **Carved stands** (BREAK and USE, only with a `CutRule` from route: the planner's own rule for
@@ -54,6 +54,13 @@ step into the stand makes every cut, the extra cost is 0 and arrival needs no ed
 Offered beside a target (it touches the feet or head cell); one that sees the target across open
 space only for a target with no other stand. Targets must be protected in the cut rule: a
 carved stand then never digs a target away. 64 targets: about 30 ms.
+
+**Pillar stands** (when `placeable` is provided and a target has no off-target stand — counting stands on top of a
+block or its double-chest partner as on-target): `StandSearch` offers ungrounded stands around the target whose column
+down to `PILLAR_MAX_DROP` (32) consists of replaceable, `placeable` cells resting on standable ground, independent of `cuts`.
+
+`drops.Strays` follows abandoned drops with `MAX_LIFETIME` (6000 ticks), expiring entries on pickup, loaded-chunk
+despawn, or `min(MAX_LIFETIME, world/item despawn timer)` (`Drop.ticksLeft()`, `DropView.despawnTicks()`).
 
 Never offered: unstandable cells (RouteGeometry.standable or a scaffolding tower top), the
 target and the cell under it, `goal.avoid()`, `occupied`. Ranking: walkable first, clean feet,

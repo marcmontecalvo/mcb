@@ -9,6 +9,7 @@ import com.vulpine.mcb.core.world.Cell;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * What a worker does from where it stands: every ready task it can do without moving, best first in
@@ -50,29 +51,47 @@ final class LocalOrder {
     /** The best task doable from {@code at} (where the body really is) now, or null. */
     static BuildTask best(Crew crew, Crew.Work work, List<BuildTask> open, Pose at, Inventory inv, Cell last,
                           String lastItem, long tick) {
+        return best(crew, work, open, at, inv, last, lastItem, tick, null);
+    }
+
+    static BuildTask best(Crew crew, Crew.Work work, List<BuildTask> open, Pose at, Inventory inv, Cell last,
+                          String lastItem, long tick, Set<Deferrals.Pair> hitAvoids) {
         BuildTask best = null;
         Comparator<BuildTask> order = order(work.cells(), last, lastItem);
         for (BuildTask t : open) {
             if (best != null && order.compare(t, best) >= 0) continue;
-            if (doable(crew, work, t, at, inv, tick)) best = t;
+            if (doable(crew, work, t, at, inv, tick, hitAvoids)) best = t;
         }
         return best;
     }
 
     /** Everything but reach first (cheap), then reach. */
     static boolean doable(Crew crew, Crew.Work work, BuildTask t, Pose at, Inventory inv, long tick) {
-        if (!fromHere(crew, work, t, at.cell(), inv, tick)) return false;
+        return doable(crew, work, t, at, inv, tick, null);
+    }
+
+    static boolean doable(Crew crew, Crew.Work work, BuildTask t, Pose at, Inventory inv, long tick,
+                          Set<Deferrals.Pair> hitAvoids) {
+        if (!fromHere(crew, work, t, at.cell(), inv, tick, hitAvoids)) return false;
         return crew.reach().check(at, t) == null;
     }
 
     /** The checks of {@link #doable} that need no reach question: items, bodies, traps, pairings, the layer rule. */
     static boolean fromHere(Crew crew, Crew.Work work, BuildTask t, Cell feet, Inventory inv, long tick) {
+        return fromHere(crew, work, t, feet, inv, tick, null);
+    }
+
+    static boolean fromHere(Crew crew, Crew.Work work, BuildTask t, Cell feet, Inventory inv, long tick,
+                            Set<Deferrals.Pair> hitAvoids) {
         Cell c = t.cell();
         double dx = c.x() - feet.x(), dy = c.y() + 0.5 - (feet.y() + 1.62), dz = c.z() - feet.z();
         // scaffolding is put on a column by a click anywhere on it: its cell may be far above the eye
         if (t.kind() != BuildTask.Kind.SCAFFOLD && dx * dx + dy * dy + dz * dz > NEAR2) return false;
         if (!affordable(t, inv)) return false;
-        if (crew.deferrals.avoided(c, feet, tick)) return false;
+        if (crew.deferrals.avoided(c, feet, tick)) {
+            if (hitAvoids != null) hitAvoids.add(new Deferrals.Pair(c, feet));
+            return false;
+        }
         return standOk(crew, work, t, feet, feet);
     }
 

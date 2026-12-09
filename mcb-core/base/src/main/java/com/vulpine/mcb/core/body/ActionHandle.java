@@ -24,6 +24,7 @@ public final class ActionHandle implements Action {
     private Optional<Cell> blocker = Optional.empty();
     private final Map<Cell, String> broken = new TreeMap<>();
     private final Set<Cell> placed = new LinkedHashSet<>();
+    private Set<Cell> othersCells = Set.of();
 
     /** An action refused before it started (busy, bad request). */
     public static ActionHandle failed(String reason, String detail) {
@@ -91,6 +92,12 @@ public final class ActionHandle implements Action {
         this.blocker = Optional.of(blocker);
     }
 
+    /** A walk that failed {@link Action#OTHERS_CELLS}, naming the cells owned by other jobs. */
+    public void failOthers(Set<Cell> cells, String detail) {
+        fail(OTHERS_CELLS, detail);
+        this.othersCells = Set.copyOf(cells);
+    }
+
     /** Settles a container operation. The counts moved are kept even when a later transfer fails. */
     public void transfer(String reason, String detail, Map<String, Integer> items, Map<String, Integer> moved) {
         if (reason == null) done(detail, items);
@@ -127,4 +134,5 @@ public final class ActionHandle implements Action {
     @Override public Optional<Cell> blocker() { return blocker; }
     @Override public Map<Cell, String> broken() { return Collections.unmodifiableMap(broken); }
     @Override public List<Cell> placed() { return List.copyOf(placed); }
+    @Override public Set<Cell> othersCells() { return othersCells; }
 }

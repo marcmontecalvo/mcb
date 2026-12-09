@@ -24,7 +24,8 @@ final class Feller {
         this.tree = tree;
         crew.claims().claim(tree.claim(), body.id(), tick);
         // not the cells of the walls: the tree stands where some of them go
-        fell = new Fell(body, crew.board.world(), tree, crew.walkRules(tick).withProtected(crew.felling.kept()), c -> null,
+        fell = new Fell(body, crew.board.world(), tree, crew.walkRules(tick).withProtected(crew.felling.kept()),
+            c -> Tools.breakTool(crew.reach(), crew.board.world().state(c), body.inventory()),
             (pose, cell) -> crew.reach().check(pose, breaking(cell)) == null);
     }
 

@@ -116,6 +116,12 @@ public final class SimWorld implements WorldView, WorldFeed {
         return Optional.ofNullable(loaded);
     }
 
+    /** Sets the item entity despawn time in ticks ({@link DropView#NEVER_DESPAWN} for never). */
+    public SimWorld despawnTicks(int ticks) {
+        drops.despawnTicks(ticks);
+        return this;
+    }
+
     /** Chooses where future drops go. The default preserves the build benches' direct pickup. */
     public SimWorld drops(DropMode mode) {
         dropMode = java.util.Objects.requireNonNull(mode);
@@ -261,9 +267,19 @@ public final class SimWorld implements WorldView, WorldFeed {
     /** What lies on the ground: nothing with {@link DropMode#DIRECT}, where what is broken goes to its breaker. */
     @Override
     public DropView drops() {
-        return (x, y, z, radius) -> drops.seen().stream()
-            .filter(d -> Math.pow(d.x() - x, 2) + Math.pow(d.y() - y, 2) + Math.pow(d.z() - z, 2) <= radius * radius)
-            .sorted(Comparator.comparing(Drop::uuid)).toList();
+        return new DropView() {
+            @Override
+            public List<Drop> near(double x, double y, double z, double radius) {
+                return drops.seen().stream()
+                    .filter(d -> Math.pow(d.x() - x, 2) + Math.pow(d.y() - y, 2) + Math.pow(d.z() - z, 2) <= radius * radius)
+                    .sorted(Comparator.comparing(Drop::uuid)).toList();
+            }
+
+            @Override
+            public int despawnTicks() {
+                return drops.despawnTicks();
+            }
+        };
     }
 
     @Override public WorldScan scan() { return scan; }

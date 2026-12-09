@@ -13,6 +13,7 @@ import java.util.SortedMap;
 import java.util.SortedSet;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Predicate;
 
 /** Standing spots for a {@link Goal.Reach}, and the arrival test. */
 public final class Spots {
@@ -77,7 +78,15 @@ public final class Spots {
      * @param cuts what a walk may dig: also offers the stands it could dig out (see {@link StandSearch}); null for none
      */
     public SortedMap<Cell, Stand> stands(Goal goal, Set<Cell> occupied, CutRule cuts) {
-        return new StandSearch(world, reach, occupied, cuts).run(goal);
+        return stands(goal, occupied, cuts, null);
+    }
+
+    /**
+     * Every stand of a reach goal, also offering ungrounded pillar stands when {@code placeable} is non-null and
+     * no grounded or carved off-target stand exists.
+     */
+    public SortedMap<Cell, Stand> stands(Goal goal, Set<Cell> occupied, CutRule cuts, Predicate<Cell> placeable) {
+        return new StandSearch(world, reach, occupied, cuts, placeable).run(goal);
     }
 
     /** {@link #refusals(SpotRequest)} of all the goal's targets together. */

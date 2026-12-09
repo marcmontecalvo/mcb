@@ -27,7 +27,7 @@ spot covering its part of the layer (`cover` claims, soft: a body already in rea
 else a fetch of its zone's load (capped at its part of the job's need), else a prefetch of what the job
 still needs and nobody carries (later phases' items), else it waits. A failed edit whose cell now
 matches counts as `already`; repeated failures defer the cell job-wide with doubling backoff (cleared
-by a change next to it); cells no stand reaches are deferred `no_stance`. Only when everything else is
+by a change next to it; `Deferrals.allAvoided` wakes only idle workers whose own hit `(cell, stand)` pair lapses); cells no stand reaches are deferred `no_stance`. Break ops conserve tools (`BlockTable.lowestTool` / bare hand via `Tools.breakTool`), and unread chests are surveyed via `SupplyLedger.peek` (clearing lid blockers, grabbing footholds if empty-handed, pillaring up to floating chests, and waiting on `Action.OTHERS_CELLS` without marking them unreachable). Only when everything else is
 done or `no_stance`, an idle body plans a bridge or tower (`Scaffolder`, `Towers`): `ScaffoldPlans`
 holds one plan per owner, its next unplaced cell is an ordinary SCAFFOLD task, items come from the
 inventory or the ledger (scaffolding first, then dirt). What it can put up, in order:
@@ -40,7 +40,7 @@ one neighbour out, the cell goes in, the neighbour goes back by the ordinary rul
 plain block of the template (no detail, door, glass, container, gravity block or protected cell, nothing hanging on it)
 that drops its own item by hand or has one to spare. An opening that turns out to lead nowhere is closed again and not
 repeated until a block near the cell changes.
-A body that is **shut in** (`Egress.trap`: no walk leads it out, a door being walked through, and there is ground out
+A body that is **shut in** (`Egress.trap`, sharing `RoutePlanner.ENCLOSED_BLOCKS` = 9: no walk leads it out, a door being walked through, and there is ground out
 there that it is kept from; on an island, or a floor that ends at the site, nobody is shut in) gets out (`ShutIn`): a
 fall it survives, then its own scaffold column (`Egress`), then whatever else its planner finds, and last `BreakOut`.
 The column goes up ahead of the work in there, unless a fall leads out; the fall, the planner's walk and the break-out
@@ -117,8 +117,7 @@ gone). `no_stance_refusals` adds them over the live `no_stance` cells. The reaso
 first set aside, and kept while it stays set aside.
 Events (`job_` prefix, in the hub list): `job_phase {phase}`, `job_milestone {name}`,
 `job_worker_stalled {body, reason}`, `job_shortfall {items}`, `job_foreign {cell, state}`,
-`job_chest_unreachable {chests}` (a blocked build could not reach these chests and has not read them since; while one
-of them was never read, no `job_shortfall` is told, since what it holds is unknown, not missing),
+`job_chest_unreachable {chests}` (a blocked build could not reach these chests and has not read them since; reported alongside `job_shortfall` for missing materials),
 `job_waiting {on, stamp, cells}` (once per new wait or changed stamp: the build waits on job `on` for those cells),
 `job_no_stance {cell, refusals}` (a cell is first set aside because no stand reaches it; `refusals` as above).
 

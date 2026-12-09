@@ -34,6 +34,8 @@ final class Scripted {
 
     final ScriptedBody body;
     final Set<Cell> unreachable = new TreeSet<>();
+    /** A walk to the chest fails {@link Action#OTHERS_CELLS} naming these owned cells. */
+    final Map<Cell, Set<Cell>> behindOthers = new TreeMap<>();
     /** A walk to the chest ends once with this reason (another body in the way, cells taken, ...); the next walk goes through. */
     final Map<Cell, String> hindered = new TreeMap<>();
     int walkTicks = 1;
@@ -83,10 +85,13 @@ final class Scripted {
             long since = madeAt.computeIfAbsent(c, k -> tick);
             switch (c.op()) {
                 case "goTo" -> {
-                    if (unreachable.contains(Rig.target((Goal) c.args().getFirst()))) {
+                    Cell target = Rig.target((Goal) c.args().getFirst());
+                    if (behindOthers.containsKey(target)) {
+                        c.handle().failOthers(behindOthers.get(target), "owned");
+                    } else if (unreachable.contains(target)) {
                         c.handle().fail("unreachable", "no path");
-                    } else if (hindered.containsKey(Rig.target((Goal) c.args().getFirst()))) {
-                        c.handle().fail(hindered.remove(Rig.target((Goal) c.args().getFirst())), "hindered");
+                    } else if (hindered.containsKey(target)) {
+                        c.handle().fail(hindered.remove(target), "hindered");
                     } else if (tick - since + 1 >= walkTicks) {
                         if (standsAside && c.args().getFirst() instanceof Goal.Reach r) stand(r);
                         c.handle().done("arrived");

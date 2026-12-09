@@ -13,9 +13,6 @@ import java.util.TreeSet;
  * a slice per tick, and turn its verdict into a route to follow, a replan, or the end of the walk.
  */
 final class Planning {
-    /** How far round its start (blocks on each axis) a search must have got for the body not to be shut in. */
-    private static final int OUT_BLOCKS = 9;
-
     private final Env env;
     private final Healing healing;
 
@@ -169,7 +166,7 @@ final class Planning {
     private void deadEnd(Walk w, Frame f, RoutePlanner.Result r, RoutePlanner planner) {
         // Shut in: no footing to start from, or every move the body has was tried and none leads out of the ground round
         // it. A drop refused for health alone is a way out that waits for the body to heal.
-        w.boxedIn = planner.startStranded() || planner.healthShortfall() == 0 && planner.enclosed(OUT_BLOCKS);
+        w.boxedIn = planner.startStranded() || planner.healthShortfall() == 0 && planner.enclosed();
         RoutePlanner.Partial partial = planner.partial();
         if (partial != null && w.progress.accepts(partial)) {
             env.emit("partial_route", "plan_id", w.planId, "from", partial.from(), "left", partial.left(),

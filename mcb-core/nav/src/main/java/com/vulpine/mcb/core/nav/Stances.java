@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.SortedMap;
 import java.util.SortedSet;
+import java.util.function.Predicate;
 
 /**
  * The navigator's one door to the reach unit (mcb-core/reach): where a body can stand to do a
@@ -17,6 +18,11 @@ import java.util.SortedSet;
 interface Stances {
     /** Every stand of the goal, with those a walk may dig out under {@code cuts} (null: none); occupied cells are never offered. */
     SortedMap<Cell, Stand> stands(Goal goal, Set<Cell> occupied, CutRule cuts);
+
+    /** Every stand of the goal, also offering ungrounded pillar stands when {@code placeable} is non-null. */
+    default SortedMap<Cell, Stand> stands(Goal goal, Set<Cell> occupied, CutRule cuts, Predicate<Cell> placeable) {
+        return stands(goal, occupied, cuts);
+    }
 
     /** Why no stand was offered: candidate cells counted by refusal reason (for the failure detail). */
     Map<String, Integer> refusals(Goal goal, Set<Cell> occupied);

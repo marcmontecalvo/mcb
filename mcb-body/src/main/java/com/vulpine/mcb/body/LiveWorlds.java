@@ -1,6 +1,7 @@
 package com.vulpine.mcb.body;
 
 import com.vulpine.mcb.core.world.Box;
+import com.vulpine.mcb.core.world.Drop;
 import com.vulpine.mcb.core.world.DropView;
 import com.vulpine.mcb.core.world.EntityView;
 import com.vulpine.mcb.core.world.SectionScan;
@@ -54,7 +55,17 @@ final class LiveWorlds implements ServerJobs.Worlds {
             @Override public String dimension() { return name; }
             @Override public WorldView world() { return view; }
             @Override public EntityView entities() { return (x, y, z, radius) -> living.near(x, y, z, radius, null); }
-            @Override public DropView drops() { return living::drops; }
+            @Override public DropView drops() {
+                return new DropView() {
+                    @Override public java.util.List<Drop> near(double x, double y, double z, double radius) {
+                        return living.drops(x, y, z, radius);
+                    }
+
+                    @Override public int despawnTicks() {
+                        return living.despawnTicks();
+                    }
+                };
+            }
             @Override public WorldScan scan() { return scan; }
 
             @Override

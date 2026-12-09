@@ -23,17 +23,17 @@ public final class DropWatch {
     /** It appears this near to where it comes from; what lies further off is of somebody else's work. */
     private static final double APPEARS_WITHIN = 2.5;
     /** Where one is looked for first: it rarely goes further between two looks. */
-    private static final int AROUND = 10;
+    static final int AROUND = 10;
     /** Loaded space from any point in it: a server loads at most 32 chunks out. */
-    private static final int LOADED = 1024;
+    static final int LOADED = 1024;
     /**
      * The most an item travels in a tick: its terminal fall, as gravity 0.04 and drag 0.98 settle at 0.04 * 0.98 / 0.02
      * = 1.96 blocks (EntityType.ITEM, ItemEntity.tick). Water carries it far slower, a throw or a dispenser starts it
      * slower, so no look can have missed more than this much per tick since it last saw the item.
      */
-    private static final double ITEM_SPEED = 1.96;
+    static final double ITEM_SPEED = 1.96;
     /** Two of them become one where they are this near. */
-    private static final double MERGES_WITHIN = 1.5;
+    static final double MERGES_WITHIN = 1.5;
     /** One that has not moved further than this for so long lies there, or floats there. */
     private static final double REST_BLOCKS = 0.25;
     private static final int REST_TICKS = 15;
@@ -164,20 +164,21 @@ public final class DropWatch {
     }
 
     private void handOver(Strays to, boolean sunkToo) {
+        int despawn = drops.despawnTicks();
         var lost = lying.values().stream().filter(l -> sunkToo || !sunk.contains(l.drop.uuid()))
-            .map(l -> new Strays.Lost(l.drop, l.seen)).toList();
+            .map(l -> new Strays.Lost(l.drop, l.seen, l.seen + Strays.expiryTicks(l.drop, despawn))).toList();
         var coming = origins.entrySet().stream().map(e -> new Strays.Origin(e.getKey(), e.getValue(), Set.copyOf(items))).toList();
         to.leave(new Strays.Left(lost, coming));
         lying.clear();
         origins.clear();
     }
 
-    private static List<Drop> withUuid(List<Drop> near, Drop was) {
+    static List<Drop> withUuid(List<Drop> near, Drop was) {
         return near.stream().filter(d -> d.uuid().equals(was.uuid())).toList();
     }
 
     /** What it became part of: stacks lying where it was. */
-    private static List<Drop> merged(List<Drop> near, Drop was) {
+    static List<Drop> merged(List<Drop> near, Drop was) {
         return near.stream().filter(d -> Math.sqrt(Math.pow(d.x() - was.x(), 2) + Math.pow(d.y() - was.y(), 2)
             + Math.pow(d.z() - was.z(), 2)) <= MERGES_WITHIN).toList();
     }

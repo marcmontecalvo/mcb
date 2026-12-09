@@ -6,6 +6,7 @@ import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.Drop;
+import com.vulpine.mcb.core.world.DropView;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -136,6 +137,28 @@ class ItemEntityTest {
         assertEquals(1, seen(sim).size());
         steps(sim, 1);
         assertTrue(seen(sim).isEmpty());
+    }
+
+    @Test
+    void respectsConfiguredShorterAndNeverDespawnTimers() {
+        var fast = flat();
+        fast.world().despawnTicks(1200);
+        assertEquals(1200, fast.world().drops().despawnTicks());
+        fast.world().drop(SPOT, Map.of(COBBLE, 1), null);
+        steps(fast, 100);
+        assertEquals(1100, seen(fast).getFirst().ticksLeft());
+        steps(fast, 1099);
+        assertEquals(1, seen(fast).size());
+        steps(fast, 1);
+        assertTrue(seen(fast).isEmpty());
+
+        var endless = flat();
+        endless.world().despawnTicks(DropView.NEVER_DESPAWN);
+        assertEquals(DropView.NEVER_DESPAWN, endless.world().drops().despawnTicks());
+        endless.world().drop(SPOT, Map.of(COBBLE, 1), null);
+        steps(endless, 6500);
+        assertEquals(1, seen(endless).size());
+        assertEquals(Drop.UNLIMITED_LIFETIME, seen(endless).getFirst().ticksLeft());
     }
 
     @Test

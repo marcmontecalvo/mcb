@@ -579,7 +579,7 @@ public final class BuildJob implements Job {
         if (!unreachable.isEmpty()) {
             ctx.hub().emit(id, "job_chest_unreachable", Map.of("chests", unreachable.stream().map(Cell::text).toList()));
         }
-        if (!crew.supplies.unreadChestUnreachable()) ctx.ledger().reportShortfall(plan.shortfall(), tick);
+        ctx.ledger().reportShortfall(plan.shortfall(), tick);
         end(JobStatus.FAILED, gatherFailed != null ? "gather_failed" : "blocked");
     }
 

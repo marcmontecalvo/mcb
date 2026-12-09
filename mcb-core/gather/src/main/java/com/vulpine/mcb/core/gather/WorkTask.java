@@ -22,12 +22,15 @@ abstract class WorkTask implements Task {
     @Override public final Status tick(long tick) {
         if (status != Status.RUNNING) return status;
         advance(tick);
-        if (wrapAfterWalk && status == Status.RUNNING && !ops.walking()) {
+        if (wrapAfterWalk && status == Status.RUNNING && !walking()) {
             wrapAfterWalk = false;
             wrapUp();
         }
         return status;
     }
+
+    /** Whether a walk under this task is currently in flight. */
+    boolean walking() { return ops.walking(); }
 
     /**
      * What it is for stands though its body's share was divided anew: the walk it is on goes on, and it wraps up where

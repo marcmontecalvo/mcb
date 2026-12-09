@@ -154,6 +154,23 @@ class FootholdStockTest {
         assertEquals(0, com.vulpine.mcb.core.supply.SupplyRules.scaffoldShare(0, 3));
     }
 
+    @Test
+    void aFootholdTopupEmptiedByATeammateNeverReportsAShortfall() {
+        Cell eastChest = new Cell(12, 65, -2);
+        world.putContainer(CHEST, "minecraft:chest", Map.of(COBBLE, 4));
+        world.putContainer(eastChest, "minecraft:chest", Map.of(COBBLE, 4));
+        SimBuild b = new SimBuild(world, BuildRig.template(wall(12, PLANKS)), BuildOptions.defaults(), List.of(CHEST, eastChest));
+        b.rig.ledger.observe(CHEST, Map.of(COBBLE, 4), 0, "earlier");
+        b.rig.ledger.observe(eastChest, Map.of(COBBLE, 4), 0, "earlier");
+        b.add("b", new Cell(-10, 65, 0), Map.of(PLANKS, 24));
+        b.add("a", new Cell(12, 65, -1), Map.of(PLANKS, 24));
+        b.start();
+        b.run(3000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        assertEquals(Map.of(), b.job.snapshot().get("shortfall"), String.valueOf(b.job.snapshot()));
+        assertTrue(b.sim.hub().events(0).stream().noneMatch(e -> e.type().equals("job_shortfall")));
+    }
+
     @SuppressWarnings("unchecked")
     private static Object bodyStat(SimBuild b, String key) {
         return ((Map<String, Map<String, Object>>) b.job.snapshot().get("bodies")).get("a").get(key);

@@ -45,6 +45,8 @@ public final class GatherJob implements Job {
     public static final String KIND = "gather";
     /** How far from home a crew's chest still counts as this job's store: further, a body goes and gets it itself. */
     static final int CHEST_RANGE = 64;
+    /** How often the job checks lying stray drops against the live world and despawn timer. */
+    private static final long STRAY_PRUNE_INTERVAL = 20;
     /** The declared wait of a body that finds nothing to take while another still holds a piece. */
     static final String SHARE_DONE = "share_done";
 
@@ -94,6 +96,7 @@ public final class GatherJob implements Job {
     /** What took the last body out of the job ("died" or "stalled"), or null while none has been. */
     private String lastStop;
     private long tick;
+    private long lastStrayPrune = -STRAY_PRUNE_INTERVAL;
     /** The walk rules and the job's own cells (chest, table, furnaces) they were made with. */
     private WalkRules rules;
     private Set<Cell> ruled;
@@ -288,6 +291,10 @@ public final class GatherJob implements Job {
     @Override public void tick(long now) {
         if (status.terminal()) return;
         tick = now;
+        if (!strays.isEmpty() && now - lastStrayPrune >= STRAY_PRUNE_INTERVAL) {
+            strays.prune(context.drops(), context.world(), now);
+            lastStrayPrune = now;
+        }
         if (workers.isEmpty() && !parked.isEmpty()) return; // every body is with the guard: the job waits
         if (workers.isEmpty()) {
             end(JobStatus.FAILED, lastStop != null ? lastStop : "missing");

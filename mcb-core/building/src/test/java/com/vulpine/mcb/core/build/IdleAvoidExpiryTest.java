@@ -96,6 +96,79 @@ class IdleAvoidExpiryTest {
         assertEquals(JobStatus.DONE, job.status(), String.valueOf(job.snapshot()));
     }
 
+    @Test
+    void anUnrelatedAvoidChangeDoesNotWakeAnIdleBody() {
+        avoidAll(100);
+        until(110);
+        assertEquals("idle", bodyState());
+        long floodsWhileIdle = rig.reach.floods();
+        Cell otherCell = new Cell(100, 65, 100);
+        Cell otherStand = new Cell(101, 65, 100);
+        job.crew().deferrals.avoid(otherCell, otherStand, 0);
+        step();
+        job.crew().deferrals.hold(new Cell(102, 65, 100), otherStand);
+        step();
+        job.crew().deferrals.unhold(new Cell(102, 65, 100), otherStand);
+        // Step past tick LAPSE (when the unrelated avoid expires at 400) while a's avoids still hold until 500.
+        until(LAPSE + 10);
+        assertEquals(floodsWhileIdle, rig.reach.floods(),
+            "unrelated avoid add/hold/unhold/expiry must not wake an idle body");
+        assertEquals(0, calls("placeBlock") + calls("goTo"));
+        until(100 + LAPSE + 5);
+        while (!job.status().terminal() && tick < 3 * LAPSE) step();
+        assertEquals(JobStatus.DONE, job.status(), String.valueOf(job.snapshot()));
+    }
+
+    @Test
+    void onlyTheBodyWhoseWorkTouchesTheLapsedAvoidWakes() {
+        MemoryWorld w = new MemoryWorld();
+        w.fill(Box.of(new Cell(-16, 64, -16), new Cell(48, 64, 16)), "minecraft:stone");
+        JobHub h = new JobHub();
+        BuildRig r = new BuildRig(w, h);
+        Cell cellA = new Cell(0, 65, 0), feetA = new Cell(-6, 65, 0);
+        Cell cellB = new Cell(30, 65, 0), feetB = new Cell(36, 65, 0);
+        String stone = "minecraft:cobblestone";
+        BuildJob j = r.job(BuildRig.template(Map.of(cellA, PLANKS, cellB, stone)), BuildOptions.defaults());
+        w.listen(j.changes());
+        ScriptedBody a = new ScriptedBody("a").pose(Puppet.at(feetA)).inventory(Puppet.items(PLANKS, 1));
+        ScriptedBody b = new ScriptedBody("b").pose(Puppet.at(feetB)).inventory(Puppet.items(stone, 1));
+        // Add b before a so on tick LAPSE b ticks before a takes any new claims.
+        h.start(j, "minecraft:overworld", List.of(b, a));
+        for (int x = -8; x <= 8; x++) {
+            for (int y = 64; y <= 67; y++) {
+                for (int z = -8; z <= 8; z++) {
+                    j.crew().deferrals.avoid(cellA, new Cell(x, y, z), 0);
+                    j.crew().deferrals.avoid(cellB, new Cell(30 + x, y, z), 100);
+                }
+            }
+        }
+        long t = 0;
+        while (t < LAPSE - 1) {
+            h.tick(++t);
+            Puppet.play(a, w);
+            Puppet.play(b, w);
+        }
+        assertEquals(0, a.calls().size(), "a idle before lapse: " + a.calls());
+        assertEquals(0, b.calls().size(), "b idle before lapse: " + b.calls());
+        long floodsBeforeLapse = r.reach.floods();
+        // On the exact tick a's avoids expire, only a wakes and searches (b stays asleep with no new flood for b).
+        h.tick(++t);
+        Puppet.play(a, w);
+        Puppet.play(b, w);
+        assertTrue(a.calls().stream().anyMatch(k -> k.op().equals("goTo")), "a woke on lapse: " + a.calls());
+        assertEquals(0, b.calls().size(), "b stayed asleep while its avoid still held: " + b.calls());
+        assertEquals(floodsBeforeLapse + 1, r.reach.floods(),
+            "only body a should search on tick " + t + " (b stayed asleep)");
+        while (!j.status().terminal() && t < 3 * LAPSE) {
+            h.tick(++t);
+            Puppet.play(a, w);
+            Puppet.play(b, w);
+        }
+        assertEquals(JobStatus.DONE, j.status(), String.valueOf(j.snapshot()));
+        assertEquals(PLANKS, w.state(cellA));
+        assertEquals(stone, w.state(cellB));
+    }
+
     private String bodyState() {
         Map<?, ?> bodies = (Map<?, ?>) job.snapshot().get("bodies");
         return String.valueOf(((Map<?, ?>) bodies.get("a")).get("state"));

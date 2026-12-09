@@ -140,7 +140,7 @@ final class GatherWorker {
         assign(share);
         lost.putAll(gone);
         if (!(task instanceof WorkTask work)) return;
-        if (ops.walking() && !share.isEmpty() && serves(work, sought(share))) work.wrapUpAfterWalk();
+        if (work.walking() && !share.isEmpty() && serves(work, sought(share))) work.wrapUpAfterWalk();
         else work.wrapUp();
     }
 
@@ -610,7 +610,7 @@ final class GatherWorker {
         if (completed instanceof FoodTrip && !done && !stopped) hunger.giveUp();
         if (completed instanceof ChestTrip trip) {
             gained = !trip.got().isEmpty();
-            fruitless = gained ? null : tried;
+            if (!stopped || gained) fruitless = gained ? null : tried;
         }
         if (completed instanceof CollectFurnace collected && done) job.collected(collected.batch(), body().id());
         if (completed instanceof GatherStation station && done) {

@@ -56,7 +56,7 @@ final class Crew {
     record Walking(Cell from, Cell stand, double cost) {}
 
     private static final List<String> CLAIMS =
-        List.of(ClaimKey.CELL, ClaimKey.STAND, ClaimKey.ZONE, ClaimKey.CONTAINER, Scout.COVER,
+        List.of(ClaimKey.CELL, ClaimKey.STAND, ClaimKey.ZONE, ClaimKey.CONTAINER, Supplies.SURVEY, Scout.COVER,
         ClaimKey.TREE);
 
     final String jobId;
@@ -593,9 +593,9 @@ final class Crew {
     }
 
     /**
-     * What an idle decision of {@code self} rests on besides its work, its assignment and where it stands: who
-     * holds what, where the others are, what is spoken for in the chests, and the stands and chests being left
-     * alone for a while. A body with nothing to do decides again when this changes, not every so often.
+     * What an idle decision of {@code self} rests on besides its work, its assignment, where it stands and the avoided
+     * (cell, stand) pairings it hit: who holds what, where the others are, and what is spoken for in the chests. A
+     * body with nothing to do decides again when this changes, not every so often.
      */
     List<Object> around(String self, long tick) {
         List<Object> out = new ArrayList<>();
@@ -604,7 +604,6 @@ final class Crew {
         out.add(ledger().reservations(tick).stream().map(r -> List.of(r.body(), r.cell(), r.item(), r.count())).toList());
         out.add(supplies.waitsForChest(self, tick));
         out.add(supplies.old(tick));
-        out.add(deferrals.avoidChanges());
         out.add(wantedByOthers(self));
         return out;
     }
