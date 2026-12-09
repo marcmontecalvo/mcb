@@ -277,3 +277,17 @@ def test_a_build_from_a_stage_is_its_own_build_key(tmp_path):
 
     assert run_digest.build_key(ident) == KEY + "+from=site_ready"
     assert run_digest.build_key(ident, segment=False) == KEY
+
+
+def test_progress_total_is_the_counted_total_not_the_sum_of_every_count():
+    counts = {"correct": 84, "wrong": 0, "missing": 0, "unknown": 0, "placed": 84}
+    progress = run_digest.progress_of(
+        "build", None, {"counts": {**counts, "total": 84}}, {}
+    )
+    assert progress["placed"] == 84 and progress["total"] == 84
+    assert progress["fraction"] == 1.0
+    # an older shape without "total" still sums its cells
+    older = run_digest.progress_of(
+        "build", None, {"counts": {"correct": 40, "wrong": 5, "missing": 5}}, {}
+    )
+    assert older["total"] == 50

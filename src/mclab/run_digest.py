@@ -385,7 +385,9 @@ def progress_of(job, summary, build, progress) -> dict:
     if counts:
         value.update(
             placed=counts.get("correct"),
-            total=sum(v for v in counts.values() if isinstance(v, int)),
+            total=counts["total"]
+            if isinstance(counts.get("total"), int)
+            else sum(v for v in counts.values() if isinstance(v, int)),
             wrong=counts.get("wrong"),
             missing=counts.get("missing"),
         )
