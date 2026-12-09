@@ -429,3 +429,44 @@ def test_close_releases_every_connection():
     bridge.stream, bridge.silence = part("stream"), part("silence")
     bridge.close()
     assert closed == ["silence", "body", "lab", "stream"]
+
+
+def _sample_bridge(client, monkeypatch, ticks, every=None):
+    events = [{"tick": t, "type": "policy_sample"} for t in ticks]
+    events += [{"tick": t, "type": "chat"} for t in ticks]
+    monkeypatch.setattr(
+        client,
+        "http",
+        lambda path, payload=None: {
+            "gap": False,
+            "events": events,
+            "latest_sequence": 9,
+        },
+    )
+    recorded = []
+    monkeypatch.setattr(
+        client, "record", lambda kind, body: recorded.append((kind, body))
+    )
+    client.lab = False
+    client.sample_every_ticks = every
+    return recorded
+
+
+def _recorded_ticks(recorded, kind):
+    return [b["tick"] for k, b in recorded if k == "server_event" and b["type"] == kind]
+
+
+def test_every_policy_sample_is_recorded_by_default(client, monkeypatch):
+    recorded = _sample_bridge(client, monkeypatch, range(60))
+    client.drain()
+    assert _recorded_ticks(recorded, "policy_sample") == list(range(60))
+
+
+def test_policy_samples_are_thinned_but_other_events_and_memory_are_not(
+    client, monkeypatch
+):
+    recorded = _sample_bridge(client, monkeypatch, range(60), every=20)
+    client.drain()
+    assert _recorded_ticks(recorded, "policy_sample") == [0, 20, 40]
+    assert _recorded_ticks(recorded, "chat") == list(range(60))
+    assert len(client.events) == 120

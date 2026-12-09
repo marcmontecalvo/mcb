@@ -133,6 +133,10 @@ class Bridge:
         # so it reads only what that body did and what concerns everyone (chat, the
         # arena). False: the one body every older client assumes; it reads everything.
         self.scoped = False
+        # None: every policy_sample is recorded. N: one per N ticks (events in memory
+        # are unaffected); a long-lived host would otherwise log 20 a second forever.
+        self.sample_every_ticks: int | None = None
+        self._last_sample_tick: int | None = None
         self.lab_watchdog = False
         self.sequence = 0
         self.submitted = 0
@@ -426,12 +430,25 @@ class Bridge:
             (e for batch in batches for e in batch["events"]), key=lambda e: e["tick"]
         )
         for event in merged:
-            self.record("server_event", self._as_ours(event))
+            if self._sample_wanted(event):
+                self.record("server_event", self._as_ours(event))
             self.events.append(event)
         self.cursor = body["latest_sequence"]
         if self.lab:
             self.lab_cursor = batches[1]["latest_sequence"]
         return merged
+
+    def _sample_wanted(self, event: dict) -> bool:
+        """Whether the log records this event: all of them, except that policy samples
+        are thinned to one per ``sample_every_ticks`` when that is set."""
+        if self.sample_every_ticks is None or event.get("type") != "policy_sample":
+            return True
+        tick = event["tick"]
+        last = self._last_sample_tick
+        if last is not None and tick - last < self.sample_every_ticks:
+            return False
+        self._last_sample_tick = tick
+        return True
 
     def _as_ours(self, event: dict) -> dict:
         """The event as this log records it.
