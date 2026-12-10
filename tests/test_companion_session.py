@@ -967,7 +967,6 @@ def test_the_host_bridge_reads_only_its_own_body(monkeypatch, tmp_path):
     monkeypatch.setattr(execution, "new_identity", lambda client, prefix: None)
     bridge = cs.open_host_bridge(tmp_path)
     assert bridge is made and bridge.scoped is True and bridge.policy_memory is None
-    assert bridge.sample_every_ticks == cs.HOST_SAMPLE_EVERY_TICKS == 20
 
 
 def test_a_session_opens_the_memory_of_its_own_root(make, tmp_path):

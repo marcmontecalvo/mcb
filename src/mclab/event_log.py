@@ -4,10 +4,18 @@ A run used to write ``events.jsonl``; a large run made gigabytes that tools had 
 scan line by line. The store keeps the same records (``records`` yields dicts equal
 to the old jsonl lines) with the payload zlib-compressed and a few indexed columns
 so tools can ask for just the types, kinds, plans or ticks they need.
+
+Repeats: a standing bot reports the same state every tick. For the event kinds in
+``MERGEABLE``, an event whose payload matches its stream's previous row (ignoring
+clocks and timings, ``VOLATILE``) does not add a row; it extends that row's
+``last_sequence``/``last_monotonic_ns``/``last_tick`` and ``repeats``. Every tick is
+still counted and the first and last time of each unchanged stretch are kept, so a
+moving bot keeps per-tick detail and an idle one costs one row.
 """
 
 import argparse
 import gzip
+import hashlib
 import json
 import re
 import sqlite3
@@ -21,7 +29,7 @@ from pathlib import Path
 
 STORE_NAME = "events.sqlite3"
 JSONL_NAME = "events.jsonl"
-USER_VERSION = 1
+USER_VERSION = 2
 FLUSH_SECONDS = 0.5
 FLUSH_ROWS = 256
 COMPRESSION_LEVEL = 3
@@ -39,13 +47,58 @@ CREATE TABLE IF NOT EXISTS events(
     body_id TEXT,
     schema_version INTEGER,
     size INTEGER,
-    payload BLOB
+    payload BLOB,
+    last_sequence INTEGER,
+    last_monotonic_ns INTEGER,
+    last_tick INTEGER,
+    repeats INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS events_type_kind ON events(type, kind);
 CREATE INDEX IF NOT EXISTS events_plan ON events(plan_id);
 CREATE INDEX IF NOT EXISTS events_tick ON events(tick);
+CREATE INDEX IF NOT EXISTS events_seen ON events(COALESCE(last_sequence, sequence));
 """
-INSERT = "INSERT OR REPLACE INTO events VALUES (?,?,?,?,?,?,?,?,?,?,?,?)"
+# The sequence of a row's latest report (written as the events_seen index has it).
+SEEN = "COALESCE(last_sequence, sequence)"
+INSERT = "INSERT OR REPLACE INTO events VALUES (" + ",".join("?" * 16) + ")"
+EXTEND = (
+    "UPDATE events SET last_sequence=?, last_monotonic_ns=?, last_tick=?, repeats=? "
+    "WHERE sequence=?"
+)
+_LAST_SEQUENCE, _LAST_NS, _LAST_TICK, _REPEATS = 12, 13, 14, 15
+
+# Periodic reports that repeat unchanged while nothing happens. Anything else (job
+# events, measurements such as resource samples or silence gaps) keeps one row each.
+MERGEABLE = {
+    ("server_event", "policy_sample"),
+    ("server_event", "received"),  # heartbeat receipts only (see _mergeable)
+    ("request", "heartbeat"),
+    ("observation", None),
+    ("policy_observation", None),
+    ("receipt", None),
+}
+# Clocks, counters and timings that change every report without the state changing.
+VOLATILE = frozenset(
+    {
+        "sequence",
+        "request_sequence",
+        "requests_received",
+        "tick",
+        "sample_tick",
+        "time_of_day",
+        "average_mspt",
+        "smoothed_mspt",
+        "sample_ms",
+        "encoding_ms",
+        "terrain_decode_ms",
+        "captured_monotonic_ns",
+        "queue_delay_ms",
+    }
+)
+# A report later than this after its stream's last one starts a new row, so a stall
+# (heartbeats or samples stopping) shows as a gap between rows instead of hiding
+# inside one. Heartbeats come every 0.25-0.5 s and samples every tick.
+QUIET_NS = 1_000_000_000
 
 
 def store_path(path) -> Path:
@@ -71,14 +124,14 @@ def _kind_of(payload) -> str:
     return ""
 
 
-def _row(record: dict, payload_json: str | None = None) -> tuple:
+def _row(record: dict, payload_json: str | None = None) -> list:
     payload = record.get("payload")
     if payload_json is None:
         payload_json = json.dumps(payload, allow_nan=False, separators=(",", ":"))
     raw = payload_json.encode()
     tick = _nested(payload, "tick")
     plan_id = _nested(payload, "plan_id")
-    return (
+    return [
         record.get("sequence"),
         record.get("monotonic_ns"),
         record.get("type"),
@@ -91,7 +144,52 @@ def _row(record: dict, payload_json: str | None = None) -> tuple:
         record.get("schema_version"),
         len(raw),
         zlib.compress(raw, COMPRESSION_LEVEL),
-    )
+        None,
+        None,
+        None,
+        1,
+    ]
+
+
+def _mergeable(record: dict, kind: str) -> bool:
+    type_ = record.get("type")
+    if (type_, kind) == ("server_event", "received"):
+        # other receipts open work that results pair by request_sequence
+        return _nested(record.get("payload"), "op") == "heartbeat"
+    return (type_, kind) in MERGEABLE or (type_, None) in MERGEABLE
+
+
+def _continues(first: list, ns) -> bool:
+    """A report at ``ns`` is close enough to ``first``'s latest to extend it."""
+    latest = first[_LAST_NS] if first[_LAST_NS] is not None else first[1]
+    if not isinstance(ns, int) or not isinstance(latest, int):
+        return True
+    return ns - latest <= QUIET_NS
+
+
+def _steady(value):
+    """``value`` without the VOLATILE keys, at any depth."""
+    if isinstance(value, dict):
+        return {k: _steady(v) for k, v in value.items() if k not in VOLATILE}
+    if isinstance(value, list):
+        return [_steady(v) for v in value]
+    return value
+
+
+def _fingerprint(payload) -> bytes:
+    text = json.dumps(_steady(payload), sort_keys=True, separators=(",", ":"))
+    return hashlib.blake2b(text.encode(), digest_size=16).digest()
+
+
+class _Stream:
+    """The newest row of one (type, kind, run, episode, body) stream."""
+
+    __slots__ = ("fingerprint", "row", "committed")
+
+    def __init__(self, fingerprint: bytes, row: list):
+        self.fingerprint = fingerprint
+        self.row = row
+        self.committed = False
 
 
 def _open(path: Path, *, readonly: bool = False) -> sqlite3.Connection:
@@ -104,7 +202,8 @@ def _open(path: Path, *, readonly: bool = False) -> sqlite3.Connection:
 class EventWriter:
     """Batching, thread-safe writer. ``add`` only queues; a timer thread commits.
 
-    A crash loses at most the rows not yet committed (about FLUSH_SECONDS).
+    A crash loses at most the rows not yet committed (about FLUSH_SECONDS). A
+    repeat of a stream's last state extends that row (see the module docstring).
     """
 
     def __init__(self, path):
@@ -119,7 +218,9 @@ class EventWriter:
         self._db.execute(f"PRAGMA user_version={USER_VERSION}")
         self._db.commit()
         self._lock = threading.Lock()
-        self._pending: list[tuple] = []
+        self._pending: list[list] = []
+        self._extended: dict[int, list] = {}  # committed rows that grew since
+        self._streams: dict[tuple, _Stream] = {}
         self._closed = False
         self._stop = threading.Event()
         self._timer = threading.Thread(target=self._tick, daemon=True)
@@ -128,9 +229,28 @@ class EventWriter:
     def add(self, record: dict, payload_json: str | None = None) -> None:
         """Queue a record; ``payload_json`` skips re-encoding when the caller has it."""
         row = _row(record, payload_json)
+        key = fingerprint = None
+        if isinstance(row[0], int) and _mergeable(record, row[3]):
+            key = (row[2], row[3], row[6], row[7], row[8])
+            fingerprint = _fingerprint(record.get("payload"))
         with self._lock:
             if self._closed:
                 raise ValueError("event store is closed")
+            stream = self._streams.get(key) if key is not None else None
+            if (
+                stream is not None
+                and stream.fingerprint == fingerprint
+                and _continues(stream.row, row[1])
+            ):
+                first = stream.row
+                first[_LAST_SEQUENCE], first[_LAST_NS] = row[0], row[1]
+                first[_LAST_TICK] = row[4]
+                first[_REPEATS] += 1
+                if stream.committed:
+                    self._extended[first[0]] = first
+                return
+            if key is not None:
+                self._streams[key] = _Stream(fingerprint, row)
             self._pending.append(row)
             full = len(self._pending) >= FLUSH_ROWS
         if full:
@@ -141,15 +261,27 @@ class EventWriter:
             self._commit()
 
     def _commit(self) -> None:
-        if self._closed or not self._pending:
+        if self._closed or not (self._pending or self._extended):
             return
         rows, self._pending = self._pending, []
+        extended, self._extended = self._extended, {}
         try:
             self._db.executemany(INSERT, rows)
+            self._db.executemany(
+                EXTEND,
+                [
+                    (r[_LAST_SEQUENCE], r[_LAST_NS], r[_LAST_TICK], r[_REPEATS], seq)
+                    for seq, r in extended.items()
+                ],
+            )
             self._db.commit()
         except Exception:
+            self._db.rollback()
             self._pending = rows + self._pending
+            self._extended = {**extended, **self._extended}
             raise
+        for stream in self._streams.values():
+            stream.committed = True
 
     def _tick(self) -> None:
         while not self._stop.wait(FLUSH_SECONDS):
@@ -217,8 +349,9 @@ def connect(source) -> sqlite3.Connection:
 
 
 def _record(row) -> dict:
-    seq, mono, type_, run_id, episode_id, body_id, version, payload = row
-    return {
+    seq, mono, type_, run_id, episode_id, body_id, version, payload = row[:8]
+    last_seq, last_ns, last_tick, repeats = row[8:]
+    record = {
         "schema_version": version,
         "run_id": run_id,
         "episode_id": episode_id,
@@ -228,6 +361,32 @@ def _record(row) -> dict:
         "type": type_,
         "payload": json.loads(zlib.decompress(payload)),
     }
+    if repeats and repeats > 1:
+        record.update(
+            repeats=repeats,
+            last_sequence=last_seq,
+            last_monotonic_ns=last_ns,
+            last_tick=last_tick,
+        )
+    return record
+
+
+def seen_ns(record: dict):
+    """monotonic_ns of a record's latest report (its own time unless merged)."""
+    return record.get("last_monotonic_ns") or record.get("monotonic_ns")
+
+
+def seen_tick(record: dict):
+    """Server tick of a record's latest report, when it has one."""
+    if record.get("last_tick") is not None:
+        return record["last_tick"]
+    return _nested(record.get("payload"), "tick")
+
+
+def _merges(connection: sqlite3.Connection) -> bool:
+    """True for stores with the repeat columns (user_version 2 and later)."""
+    columns = connection.execute("PRAGMA table_info(events)").fetchall()
+    return any(column[1] == "repeats" for column in columns)
 
 
 def _sql_records(
@@ -254,22 +413,31 @@ def _sql_records(
     if max_size is not None:
         where.append("size <= ?")
         args.append(max_size)
+    connection = _open(path, readonly=True)
+    merges = _merges(connection)
+    seen = SEEN if merges else "sequence"
     if since_seq is not None:
-        where.append("sequence >= ?")
+        # a merged row spans first..last: it counts if any of it reaches since_seq
+        where.append(f"{seen} >= ?")
         args.append(since_seq)
     if until_seq is not None:
         where.append("sequence <= ?")
         args.append(until_seq)
+    repeat_columns = (
+        "last_sequence, last_monotonic_ns, last_tick, repeats"
+        if merges
+        else "NULL, NULL, NULL, 1"
+    )
     sql = (
         "SELECT sequence, monotonic_ns, type, run_id, episode_id, body_id, "
-        "schema_version, payload FROM events"
+        f"schema_version, payload, {repeat_columns} FROM events"
     )
     if where:
         sql += " WHERE " + " AND ".join(where)
-    sql += " ORDER BY sequence " + ("DESC" if reverse else "ASC")
+    # forward: in order of first report; reverse (tail): newest report first
+    sql += f" ORDER BY {seen} DESC" if reverse else " ORDER BY sequence ASC"
     if limit is not None:
         sql += f" LIMIT {int(limit)}"
-    connection = _open(path, readonly=True)
     try:
         for row in connection.execute(sql, args):
             yield _record(row)
@@ -409,13 +577,17 @@ def convert(source, *, delete: bool = False) -> Path:
 
 
 def stats(source) -> list[tuple]:
-    """(type, kind, count, uncompressed payload bytes), biggest first."""
+    """(type, kind, events, stored uncompressed payload bytes), biggest first.
+
+    ``events`` counts repeats; the bytes are what the rows hold.
+    """
     path = resolve(source)
     if path.suffix == ".sqlite3":
         connection = _open(path, readonly=True)
         try:
+            count = "SUM(repeats)" if _merges(connection) else "COUNT(*)"
             return connection.execute(
-                "SELECT type, kind, COUNT(*), SUM(size) FROM events "
+                f"SELECT type, kind, {count}, SUM(size) FROM events "
                 "GROUP BY type, kind ORDER BY SUM(size) DESC"
             ).fetchall()
         finally:

@@ -159,6 +159,38 @@ def short(d: dict) -> str:
     return " ".join(f"{k}={json.dumps(d[k])[:60]}" for k in keys if k in d)[:150]
 
 
+def _append_sample(b, e, tick, pos, rf, sf, pref):
+    """Record a sample, expanding repeat-merged rows into checkpoints <= 0.5 s apart."""
+    w0 = e["monotonic_ns"] / 1e9
+    seen = event_log.seen_ns(e)
+    w1 = seen / 1e9 if isinstance(seen, int) else w0
+    last_tick = event_log.seen_tick(e)
+    repeats = e.get("repeats", 1)
+    b["samples"].append((tick, w0, pos, rf, sf, pref))
+    if w1 > w0 or (isinstance(last_tick, (int, float)) and last_tick > tick):
+        t1 = last_tick if isinstance(last_tick, (int, float)) else tick + (w1 - w0) * 20
+        steps = max(1, math.ceil((w1 - w0) / (SPARSE_WALL * 0.5))) if w1 > w0 else 1
+        for i in range(1, steps + 1):
+            if i == steps:
+                ti, wi = t1, w1
+            else:
+                frac = i / steps
+                ti = tick + (t1 - tick) * frac
+                wi = w0 + (w1 - w0) * frac
+            b["samples"].append((ti, wi, pos, rf, sf, pref))
+        b["last_tick"] = t1
+        if (
+            pref == 1
+            and repeats > 1
+            and type(tick) is int
+            and type(t1) is int
+            and t1 > tick
+        ):
+            b["still_spans"].append((tick, t1, repeats - 1))
+    else:
+        b["last_tick"] = tick
+
+
 def load(path: Path) -> dict:
     """-> {body_id: dict(samples, events, ready, end, craft, breaks, places, heals)}; wall in seconds."""
     bodies: dict = {}
@@ -186,6 +218,7 @@ def load(path: Path) -> dict:
             (*identity, generation),
             dict(
                 samples=[],
+                still_spans=[],
                 events=[],
                 ready=None,
                 course_started=False,
@@ -215,17 +248,15 @@ def load(path: Path) -> dict:
         if t == "observation":
             bd, tick = p.get("body") or {}, p.get("tick")
             if bd.get("position") and isinstance(tick, (int, float)):
-                b["samples"].append(
-                    (
-                        tick,
-                        w,
-                        tuple(bd["position"]),
-                        (p.get("route_follower") or {}).get("state"),
-                        (p.get("step_follower") or {}).get("state"),
-                        0,
-                    )
+                _append_sample(
+                    b,
+                    e,
+                    tick,
+                    tuple(bd["position"]),
+                    (p.get("route_follower") or {}).get("state"),
+                    (p.get("step_follower") or {}).get("state"),
+                    0,
                 )
-                b["last_tick"] = tick
             continue
         if t == "request":
             op = p.get("op")
@@ -264,15 +295,14 @@ def load(path: Path) -> dict:
         if k == "policy_sample":
             bd = d.get("body", {})
             if bd.get("position"):
-                b["samples"].append(
-                    (
-                        tick,
-                        w,
-                        tuple(bd["position"]),
-                        (d.get("route_follower") or {}).get("state"),
-                        (d.get("step_follower") or {}).get("state"),
-                        1,  # prefer the policy sample when both report a tick
-                    )
+                _append_sample(
+                    b,
+                    e,
+                    tick,
+                    tuple(bd["position"]),
+                    (d.get("route_follower") or {}).get("state"),
+                    (d.get("step_follower") or {}).get("state"),
+                    1,  # prefer the policy sample when both report a tick
                 )
             continue
         if k == "received":

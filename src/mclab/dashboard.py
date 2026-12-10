@@ -226,17 +226,18 @@ def live_events(directory):
         )
         # Older and split bridge observations use 'course' for evaluator state.
         course = course or payload.get("course", {})
+        now_ns = time.monotonic_ns()
+        seen = event_log.seen_ns(event)
         latest = {
             "phase": payload.get("state", "working"),
             "episode": event.get("episode_id"),
             "sample_age_s": max(
                 0,
-                (time.monotonic_ns() - event.get("monotonic_ns", time.monotonic_ns()))
-                / 1e9,
+                (now_ns - (seen if seen is not None else now_ns)) / 1e9,
             ),
         }
         if isinstance(course, dict) and course.get("status") == "running":
-            tick, deadline = payload.get("tick"), course.get("deadline_tick")
+            tick, deadline = event_log.seen_tick(event), course.get("deadline_tick")
             if type(tick) is int and type(deadline) is int:
                 latest["remaining_ticks"] = max(0, deadline - tick)
                 latest["game_seconds_left"] = latest["remaining_ticks"] / 20

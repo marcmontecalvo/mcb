@@ -32,14 +32,16 @@ def main() -> None:
     if not rows:
         print("no events")
         return
-    end = rows[-1]["monotonic_ns"] / 1e9
-    rows = [r for r in rows if end - r["monotonic_ns"] / 1e9 <= args.seconds]
+    end = max(event_log.seen_ns(r) for r in rows) / 1e9
+    rows = [r for r in rows if end - event_log.seen_ns(r) / 1e9 <= args.seconds]
     ops, results, reasons, plans = Counter(), Counter(), Counter(), Counter()
     targets, outside, pillars, blockers = Counter(), Counter(), [], Counter()
-    last_ok = first = rows[0]["monotonic_ns"] / 1e9
+    last_ok = first = max(
+        end - args.seconds, min(r["monotonic_ns"] for r in rows) / 1e9
+    )
     worst, moves = 0.0, []
     for r in rows:
-        at, p = r["monotonic_ns"] / 1e9, r.get("payload") or {}
+        at, p = event_log.seen_ns(r) / 1e9, r.get("payload") or {}
         if r.get("type") == "request":
             op = p.get("op")
             if op in NOISE:

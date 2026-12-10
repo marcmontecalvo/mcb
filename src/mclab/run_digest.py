@@ -478,10 +478,17 @@ def _motion(bodies: dict) -> dict | None:
     for body in bodies.values():
         by_tick = {s[0]: s[2] for s in body["samples"] if s[5] == 1}
         ticks = sorted(by_tick)
+        spans = sorted(body.get("still_spans") or ())
+        si = 0
         for a, b in zip(ticks, ticks[1:], strict=False):
-            if b - a == 1:
+            while si < len(spans) and spans[si][1] < b:
+                si += 1
+            in_span = si < len(spans) and spans[si][0] <= a and b <= spans[si][1]
+            if b - a == 1 and not in_span:
                 p, q = by_tick[a], by_tick[b]
                 counts[speed_class(math.hypot(q[0] - p[0], q[2] - p[2]))] += 1
+        for t0, t1, extra in spans:
+            counts["stopped"] += min(t1 - t0, extra)
     total = sum(counts.values())
     if not total:
         return None

@@ -949,3 +949,56 @@ def test_job_started_opens_the_window_after_the_harness_setup(tmp_path):
     moving = [sample(t, (t - 140) * 0.2) for t in range(140, 180)]
     r = run(tmp_path, [ev("course_started", 0), *still(0, 140), started, *moving])
     assert r == []
+
+
+def _write_sqlite(tmp_path, events):
+    from mclab.event_log import EventWriter
+
+    store = tmp_path / "events.sqlite3"
+    writer = EventWriter(store)
+    for seq, rec in enumerate(events, 1):
+        writer.add({"sequence": seq, "run_id": "r", "episode_id": "e", **rec})
+    writer.close()
+    return store
+
+
+def test_merged_policy_samples_still_detect_violation(tmp_path):
+    store = _write_sqlite(
+        tmp_path, [ev("course_started", 0)] + still(0, 200) + [ev("stopped", 199)]
+    )
+    res = ig.analyse(store, 5.0, 0.5)
+    meta = next(r for r in res if r["kind"] == "META")
+    wins = [r for r in res if r["kind"] != "META"]
+    assert meta["unknown"] == []
+    assert [w["kind"] for w in wins] == ["VIOLATION"]
+    assert wins[0]["unjustified_s"] >= 9.0
+
+
+def test_merged_observations_still_detect_violation(tmp_path):
+    store = _write_sqlite(
+        tmp_path,
+        [ev("course_started", 0)]
+        + [observation(t, 0.0) for t in range(120)]
+        + [ev("stopped", 119)],
+    )
+    res = ig.analyse(store, 5.0, 0.5)
+    meta = next(r for r in res if r["kind"] == "META")
+    wins = [r for r in res if r["kind"] != "META"]
+    assert meta["unknown"] == []
+    assert [w["kind"] for w in wins] == ["VIOLATION"]
+    assert wins[0]["wall_s"] >= 5.0
+
+
+def test_real_gap_between_merged_rows_stays_unknown(tmp_path):
+    events = (
+        [ev("course_started", 0)]
+        + still(0, 20)
+        + still(160, 180)
+        + [ev("stopped", 179)]
+    )
+    store = _write_sqlite(tmp_path, events)
+    res = ig.analyse(store, 5.0, 0.5)
+    meta = next(r for r in res if r["kind"] == "META")
+    assert len(meta["unknown"]) == 1
+    gap = meta["unknown"][0][1] - meta["unknown"][0][0]
+    assert 6.9 <= gap <= 7.2

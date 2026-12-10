@@ -927,6 +927,86 @@ def test_companion_events_stay_stable_among_many_policy_samples(tmp_path):
     assert rows[-1]["result"] == "failed" and rows[-1]["target"] == "[9, 9, 9]"
 
 
+def test_live_events_reads_latest_time_and_tick_from_merged_observation(tmp_path):
+    from mclab.event_log import EventWriter
+
+    run_dir = tmp_path / "run1"
+    writer = EventWriter(run_dir / "events.sqlite3")
+    now_ns = time.monotonic_ns()
+    start_ns = now_ns - 10_000_000_000  # 10 s ago
+    for i in range(200):
+        writer.add(
+            {
+                "schema_version": 1,
+                "run_id": "r1",
+                "episode_id": "e1",
+                "body_id": "b1",
+                "sequence": i + 1,
+                "monotonic_ns": start_ns + i * 50_000_000,
+                "type": "observation",
+                "payload": {
+                    "tick": 100 + i,
+                    "state": "working",
+                    "course": {"status": "running", "deadline_tick": 400},
+                },
+            }
+        )
+    writer.close()
+
+    latest = ui.live_events(tmp_path)
+    assert latest["sample_age_s"] < 2.0
+    assert latest["remaining_ticks"] == 101  # 400 - 299
+
+
+def test_companion_events_anchors_wall_time_to_latest_seen_report(tmp_path):
+    from mclab import event_log
+
+    store = tmp_path / "events.sqlite3"
+    writer = event_log.EventWriter(store)
+    t0 = 1_000_000_000_000
+    writer.add(
+        {
+            "schema_version": 1,
+            "run_id": "r1",
+            "episode_id": "e1",
+            "body_id": "b1",
+            "sequence": 1,
+            "monotonic_ns": t0,
+            "type": "server_event",
+            "payload": {
+                "type": "break_block_done",
+                "tick": 1,
+                "data": {"pos": [1, 2, 3]},
+            },
+        }
+    )
+    for i in range(200):
+        writer.add(
+            {
+                "schema_version": 1,
+                "run_id": "r1",
+                "episode_id": "e1",
+                "body_id": "b1",
+                "sequence": i + 2,
+                "monotonic_ns": t0 + 1_000_000_000 + i * 50_000_000,
+                "type": "server_event",
+                "payload": {
+                    "type": "policy_sample",
+                    "tick": 20 + i,
+                    "data": {"body": {"position": [0.0, 64.0, 0.0]}},
+                },
+            }
+        )
+    writer.close()
+
+    mtime = event_log.mtime(store)
+    rows = runs.companion_events(store, 10)
+    assert len(rows) == 1
+    assert rows[0]["op"] == "break_block"
+    # last_monotonic_ns of merged policy_sample is t0 + 10.95s
+    assert mtime - rows[0]["at"] == pytest.approx(10.95, abs=0.2)
+
+
 def test_api_where_answers_where_to_watch(workspace, monkeypatch):
     from mclab import play_runs
 

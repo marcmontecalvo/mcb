@@ -67,7 +67,7 @@ def scan(run: Path, min_seconds: float = 1.5, show=print) -> dict:
                     f"  GAP {w - prev[0]:.1f} s, starting {prev[0] - t0:.1f} s into the run,"
                     f" between requests {prev[1]} and {p['op']}"
                 )
-            prev = (w, p["op"])
+            prev = (event_log.seen_ns(e) / 1e9, p["op"])
     return {"silences": found, "gc_pauses": pauses, "watchdog": watched}
 
 

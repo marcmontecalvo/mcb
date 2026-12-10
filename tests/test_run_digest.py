@@ -291,3 +291,54 @@ def test_progress_total_is_the_counted_total_not_the_sum_of_every_count():
         "build", None, {"counts": {"correct": 40, "wrong": 5, "missing": 5}}, {}
     )
     assert older["total"] == 50
+
+
+def test_motion_counts_merged_stopped_spans_without_double_counting(tmp_path):
+    from run_fixtures import T0, server
+
+    idle = run_digest._analysis("idle_gaps")
+    records = []
+    for tick in range(10):  # 0..9: walking 0.2/tick
+        records.append(
+            server(
+                "policy_sample",
+                tick,
+                {"body": {"position": [(tick + 1) * 0.2, 64.0, 0.0]}},
+            )
+        )
+    for idx, tick in enumerate(range(10, 13)):  # 10..12: 3-tick standstill over 0.6 s
+        rec = server("policy_sample", tick, {"body": {"position": [2.0, 64.0, 0.0]}})
+        rec["monotonic_ns"] = int((T0 + 0.50 + idx * 0.30) * 1e9)
+        records.append(rec)
+    for tick in range(13, 33):  # 13..32: 20-tick standstill
+        rec = server("policy_sample", tick, {"body": {"position": [2.2, 64.0, 0.0]}})
+        rec["monotonic_ns"] = int((T0 + 1.15 + (tick - 13) * 0.05) * 1e9)
+        records.append(rec)
+    for tick in range(33, 43):  # 33..42: walking 0.2/tick
+        rec = server(
+            "policy_sample",
+            tick,
+            {"body": {"position": [2.2 + (tick - 32) * 0.2, 64.0, 0.0]}},
+        )
+        rec["monotonic_ns"] = int((T0 + 2.15 + (tick - 33) * 0.05) * 1e9)
+        records.append(rec)
+    for seq, rec in enumerate(records, 1):
+        rec["sequence"] = seq
+
+    jsonl = tmp_path / "events.jsonl"
+    jsonl.write_text("\n".join(json.dumps(r) for r in records), encoding="utf-8")
+    store = tmp_path / "events.sqlite3"
+    writer = event_log.EventWriter(store)
+    for rec in records:
+        writer.add(rec)
+    writer.close()
+
+    from_jsonl = run_digest._motion(idle.load(jsonl))
+    from_store = run_digest._motion(idle.load(store))
+    assert from_jsonl == {
+        "stopped": round(22 / 42, 3),
+        "slow": 0.0,
+        "walk": round(20 / 42, 3),
+        "sprint": 0.0,
+    }
+    assert from_store == from_jsonl

@@ -620,11 +620,11 @@ def companion_events(path, count):
         except (AttributeError, TypeError, KeyError):
             continue
         if row:
-            row["mono"] = event.get("monotonic_ns")
+            row["mono"] = event_log.seen_ns(event)
             rows.append(row)
     rows = rows[-count:]
     newest = event_log.tail(path, 1)
-    last = newest[0].get("monotonic_ns") if newest else None
+    last = event_log.seen_ns(newest[0]) if newest else None
     try:
         mtime = event_log.mtime(path)
     except OSError:
