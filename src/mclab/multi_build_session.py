@@ -129,6 +129,7 @@ def spawn_extras(
     except BaseException:
         close_extras(extras)
         raise
+    first.bridge.crew = [bot.bridge for bot in extras]
     return extras
 
 

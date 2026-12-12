@@ -279,3 +279,24 @@ def test_a_scoped_bridge_still_refuses_a_snapshot_that_is_not_ready(body_only):
     body_only._connection = Connection()
     with pytest.raises(bridge.urllib.error.URLError, match="not ready"):
         Bridge._raw(body_only, False, f"/state?body={body_only.body_id}", None)
+
+
+def test_state_reads_the_crews_events_too_until_a_mate_closes(make, monkeypatch):
+    lead, mate = make(BODY_ONLY), make(BODY_ONLY)
+    ready = {"state": "ready", "tick": 1, "body": {}}
+    batch = {"gap": False, "latest_sequence": 5, "events": []}
+    for client in (lead, mate):
+        fake_raw(
+            client,
+            monkeypatch,
+            {"/state": ready, "/events?after=0": batch, "/events?after=5": batch},
+        )
+    lead.crew.append(mate)
+
+    lead.state(heartbeat=False)
+    assert mate.cursor == 5
+
+    mate.close()
+    mate.cursor = 0
+    lead.state(heartbeat=False)
+    assert mate.cursor == 0 and lead.crew == []

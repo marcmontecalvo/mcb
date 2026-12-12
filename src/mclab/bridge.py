@@ -150,6 +150,11 @@ class Bridge:
         # Run first by every state() poll, so any blocking wait can be cancelled
         # (the companion host raises its JobCancelled from it).
         self.cancel_check: Callable[[], None] | None = None
+        # Bridges of further bodies this client drives (multi-bot builds): each
+        # state() poll reads theirs too. A body's event ring is small, so one read
+        # only now and then overflows and invalidates the attempt.
+        self.crew: list[Bridge] = []
+        self.closed = False
         output.parent.mkdir(parents=True, exist_ok=True)
         # The log is a SQLite store; callers still pass <run>/events.jsonl.
         self.stream = EventWriter(output)
@@ -455,6 +460,9 @@ class Bridge:
             self.send("heartbeat")
             self.last_heartbeat = time.monotonic()
         self.drain()
+        self.crew = [mate for mate in self.crew if not mate.closed]
+        for mate in self.crew:
+            mate.state(heartbeat=heartbeat)
         value = self.http("/state")
         if value["tick"] != self.last_tick:
             self.samples.append(value)
@@ -517,6 +525,7 @@ class Bridge:
         )
 
     def close(self):
+        self.closed = True
         self.silence.close()
         self._connection.close()
         if self._lab_connection is not None:

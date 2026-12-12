@@ -23,6 +23,7 @@ class Bridge:
         self.sent: list[tuple] = []
         self.closed = False
         self.fail_ack = fail_ack
+        self.crew: list = []
 
     def send(self, op, **fields):
         self.sent.append((op, fields))
@@ -233,3 +234,24 @@ def test_closing_despawns_each_body_and_survives_a_failure():
     assert a.bridge.closed and a.memory.closed  # the failed despawn did not stop it
     assert b.bridge.closed and b.memory.closed
     assert b.bridge.sent[0][0] == "despawn"
+
+
+def test_bot_ones_polls_keep_reading_the_extra_bodies(patched):
+    """Each body's events sit in a ring of their own: one read only at a checkpoint
+    overflows it, and the whole attempt is then invalid."""
+    first = Bot(1, Bridge(), None, None, Path("."), "LabOne")
+    joined = [Bot(k, Bridge(), None, Memory(), Path("."), f"Lab{k}") for k in (2, 3)]
+
+    mbs.spawn_extras(
+        first,
+        3,
+        folder=Path("."),
+        start=START,
+        reserved=set(),
+        is_standable=lambda cell: True,
+        tools=[],
+        give=lambda *a: None,
+        join=lambda k, folder, cell: joined[k - 2],
+    )
+
+    assert first.bridge.crew == [bot.bridge for bot in joined]
