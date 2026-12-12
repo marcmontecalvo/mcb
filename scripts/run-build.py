@@ -303,8 +303,14 @@ def drive(
     template,
     chests,
     resumed,
+    *,
+    setup_s: float | None = None,
+    runs: dict | None = None,
+    timings: dict | None = None,
 ):
-    runs, timings, rows = {}, {}, []
+    runs = {} if runs is None else runs
+    timings = {} if timings is None else timings
+    rows = []
     region = ck.site_box(template, args.margin)
     metadata = {
         "seed": args.seed,
@@ -346,7 +352,10 @@ def drive(
         timings[phase] = time.monotonic() - started
         runs[phase] = result
         state = result["state"]
-        ck.save(folder / "build.json", build_lab.report(runs, timings, sys.argv[1:]))
+        ck.save(
+            folder / "build.json",
+            build_lab.report(runs, timings, sys.argv[1:], setup_s=setup_s),
+        )
         passed = build_lab.passed(phase, result)
         rows.append(
             {
@@ -389,101 +398,137 @@ def run(args, config, parser):
     progress.write(stage="starting")
     knowledge = load_vanilla_pack()
     rows = []
-    with exclusive_arena(), companion_world(args.seed):
-        bridge = open_bridge(folder)
-        memory = None
-        extras = []
+    runs, timings = {}, {}
+    setup_s = None
+    setup_started = time.monotonic()
+    teardown_started = None
+    with exclusive_arena():
         try:
-            body, memory = start_session(
-                bridge,
-                folder,
-                args.start,
-                markers=run_switch(folder, on=args.show_markers),
-                **policies(config),
-            )
-            if resumed:
-                ck.restore(
-                    resumed,
-                    body.position(),
-                    lambda **f: kit(bridge, **f),
-                    stack=lambda i: item_stack(knowledge.items, i),
-                )
-                chests = ck.chests_of(resumed)
-                tools = tool_stacks()
-                rows.append(
-                    {
-                        "case": "restored",
-                        "pass": True,
-                        "detail": f"{len(resumed['cells'])} cells",
-                    }
-                )
-            else:
-                # a natural seed is a fresh snapshot copy; the flat world is not
-                chests, tools = kit_stock(
-                    bridge, args, schematic, knowledge, clear=ground
-                )
-            if args.stage:
-                save_preview(bridge, body, folder, template, args)
-                hold(bridge, folder, progress, "staged")
-                rows.append(
-                    {"case": "staged", "pass": True, "detail": "checkpoint restored"}
-                )
-            else:
-                body.observe()
-                extras = spawn_crew(
-                    bridge,
-                    body,
-                    memory,
-                    config,
-                    args,
-                    folder,
-                    template,
-                    chests,
-                    tools,
-                    resumed,
-                )
-                bodies = [body, *(extra.body for extra in extras)]
-                ids = [bridge.body_id, *(extra.bridge.body_id for extra in extras)]
-                bridges = [bridge, *(extra.bridge for extra in extras)]
-                # idle_gaps judges standstills between these two records: the
-                # kit and the crew's spawn before them are the lab's, not the job's
-                for each in bridges:
-                    each.record("job_started", {"job": "build"})
-                rows.extend(
-                    drive(
+            with companion_world(args.seed):
+                bridge = open_bridge(folder)
+                memory = None
+                extras = []
+                try:
+                    body, memory = start_session(
                         bridge,
-                        bodies,
-                        ids,
                         folder,
-                        progress,
-                        args,
-                        origin,
-                        schematic,
-                        template,
-                        chests,
-                        resumed,
+                        args.start,
+                        markers=run_switch(folder, on=args.show_markers),
+                        **policies(config),
                     )
-                )
-                for each in bridges:
-                    each.record("job_finished", {"job": "build"})
-                save_preview(bridge, body, folder, template, args)
-                if args.inspect:
-                    hold(bridge, folder, progress, "inspection")
-        except Exception as error:  # noqa: BLE001 - persist the driver error with the run
-            record_crash(folder, rows, error)
+                    if resumed:
+                        ck.restore(
+                            resumed,
+                            body.position(),
+                            lambda **f: kit(bridge, **f),
+                            stack=lambda i: item_stack(knowledge.items, i),
+                        )
+                        chests = ck.chests_of(resumed)
+                        tools = tool_stacks()
+                        rows.append(
+                            {
+                                "case": "restored",
+                                "pass": True,
+                                "detail": f"{len(resumed['cells'])} cells",
+                            }
+                        )
+                    else:
+                        # a natural seed is a fresh snapshot copy; the flat world is not
+                        chests, tools = kit_stock(
+                            bridge, args, schematic, knowledge, clear=ground
+                        )
+                    if args.stage:
+                        save_preview(bridge, body, folder, template, args)
+                        hold(bridge, folder, progress, "staged")
+                        rows.append(
+                            {
+                                "case": "staged",
+                                "pass": True,
+                                "detail": "checkpoint restored",
+                            }
+                        )
+                    else:
+                        body.observe()
+                        extras = spawn_crew(
+                            bridge,
+                            body,
+                            memory,
+                            config,
+                            args,
+                            folder,
+                            template,
+                            chests,
+                            tools,
+                            resumed,
+                        )
+                        bodies = [body, *(extra.body for extra in extras)]
+                        ids = [
+                            bridge.body_id,
+                            *(extra.bridge.body_id for extra in extras),
+                        ]
+                        bridges = [bridge, *(extra.bridge for extra in extras)]
+                        setup_s = time.monotonic() - setup_started
+                        # idle_gaps judges standstills between these two records:
+                        # the kit and the crew's spawn are the lab's, not the job's
+                        for each in bridges:
+                            each.record("job_started", {"job": "build"})
+                        rows.extend(
+                            drive(
+                                bridge,
+                                bodies,
+                                ids,
+                                folder,
+                                progress,
+                                args,
+                                origin,
+                                schematic,
+                                template,
+                                chests,
+                                resumed,
+                                setup_s=setup_s,
+                                runs=runs,
+                                timings=timings,
+                            )
+                        )
+                        for each in bridges:
+                            each.record("job_finished", {"job": "build"})
+                        save_preview(bridge, body, folder, template, args)
+                        if args.inspect:
+                            hold(bridge, folder, progress, "inspection")
+                except Exception as error:  # noqa: BLE001 - persist the driver error with the run
+                    record_crash(folder, rows, error)
+                finally:
+                    teardown_started = time.monotonic()
+                    try:
+                        try:
+                            # the arena is wiped after the run:
+                            # the house built here is not kept
+                            build_lab.release(bridge)
+                        finally:
+                            multi_build_session.close_extras(extras)
+                    finally:
+                        try:
+                            if memory is not None:
+                                end_session(bridge, memory)
+                        finally:
+                            bridge.close()
         finally:
-            try:
-                try:
-                    # the arena is wiped after the run: the house built here is not kept
-                    build_lab.release(bridge)
-                finally:
-                    multi_build_session.close_extras(extras)
-            finally:
-                try:
-                    if memory is not None:
-                        end_session(bridge, memory)
-                finally:
-                    bridge.close()
+            if runs:
+                teardown_s = (
+                    time.monotonic() - teardown_started
+                    if teardown_started is not None
+                    else None
+                )
+                ck.save(
+                    folder / "build.json",
+                    build_lab.report(
+                        runs,
+                        timings,
+                        sys.argv[1:],
+                        setup_s=setup_s,
+                        teardown_s=teardown_s,
+                    ),
+                )
     return finish(folder, rows, "run-build")
 
 

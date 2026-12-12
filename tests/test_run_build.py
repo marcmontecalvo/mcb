@@ -296,3 +296,198 @@ def test_the_supply_bins_hold_the_stock_in_stack_chunks(program):
     assert total == stock
     with pytest.raises(ValueError, match="more than"):
         program["supply_bins"]({"minecraft:stone": 64 * 27 * 20}, knowledge)
+
+
+def _run_timing_harness(
+    program, monkeypatch, tmp_path, *, inspect=False, crash_session=False
+):
+    import argparse
+    import json
+    from contextlib import contextmanager
+    from types import SimpleNamespace
+
+    from mclab import build_lab, jobs_client
+
+    run_dir = tmp_path / "run"
+    stage_dir = tmp_path / "stages"
+
+    class FakeClock:
+        def __init__(self):
+            self.now = 100.0
+
+        def advance(self, delta: float):
+            self.now += delta
+
+        def monotonic(self) -> float:
+            return self.now
+
+    clock = FakeClock()
+
+    @contextmanager
+    def fake_exclusive():
+        yield
+
+    @contextmanager
+    def fake_companion_world(_seed):
+        clock.advance(20.0)
+        try:
+            yield
+        finally:
+            clock.advance(17.5)
+
+    def fake_record_run(folder, *_a, **_kw):
+        (folder / "provenance.json").write_text(
+            '{"git": {"commit": "deadbeef"}}', encoding="utf-8"
+        )
+
+    def fake_watch(_bridge, _job_id, _progress, **_kw):
+        clock.advance(12.5)
+        return {
+            "status": "DONE",
+            "state": {
+                "stop": "until_site",
+                "elapsed_ticks": 100,
+                "done": 0,
+                "total": 9,
+                "milestones": {"site_ready": 100},
+                "counts": {"wrong": 0, "missing": 9, "unknown": 0},
+                "bodies": {"b0": {"placed": 0, "broken": 2, "failed": {}}},
+                "long_stops": [],
+            },
+        }
+
+    g = program["run"].__globals__
+    monkeypatch.setitem(
+        g, "time", SimpleNamespace(monotonic=clock.monotonic, sleep=lambda _: None)
+    )
+    monkeypatch.setitem(g, "STAGE_LIBRARY", stage_dir)
+    monkeypatch.setitem(g, "results_folder", lambda: run_dir)
+    monkeypatch.setitem(g, "record_run", fake_record_run)
+    monkeypatch.setitem(g, "invocation", lambda: [])
+    monkeypatch.setitem(g, "policies", lambda _cfg: {})
+    monkeypatch.setitem(
+        g, "Progress", lambda *_a, **_kw: SimpleNamespace(write=lambda **_kw2: None)
+    )
+    monkeypatch.setitem(g, "load_vanilla_pack", lambda: SimpleNamespace(items={}))
+    monkeypatch.setitem(g, "exclusive_arena", fake_exclusive)
+    monkeypatch.setitem(g, "companion_world", fake_companion_world)
+    monkeypatch.setitem(
+        g,
+        "open_bridge",
+        lambda _f: SimpleNamespace(
+            episode_id="ep",
+            body_id="b0",
+            record=lambda *_a, **_kw: None,
+            close=lambda: None,
+            state=lambda: {},
+        ),
+    )
+    if crash_session:
+        monkeypatch.setitem(
+            g,
+            "start_session",
+            lambda *_a, **_kw: (_ for _ in ()).throw(RuntimeError("boot failed")),
+        )
+    else:
+        monkeypatch.setitem(
+            g,
+            "start_session",
+            lambda *_a, **_kw: (
+                SimpleNamespace(
+                    observe=lambda: None,
+                    position=lambda: (0, -60, 0),
+                    inventory=dict,
+                ),
+                object(),
+            ),
+        )
+    monkeypatch.setitem(g, "kit_stock", lambda *_a, **_kw: ([[-2, -60, 0]], []))
+    monkeypatch.setitem(g, "end_session", lambda *_a, **_kw: None)
+    monkeypatch.setitem(g, "hold", lambda *_a, **_kw: clock.advance(300.0))
+    monkeypatch.setitem(
+        g,
+        "finish",
+        lambda _f, rows, _n: 0 if all(r["pass"] for r in rows) else 1,
+    )
+    monkeypatch.setattr(build_lab, "phases", lambda *_a, **_kw: ("site",))
+    monkeypatch.setattr(build_lab, "watch", fake_watch)
+    monkeypatch.setattr(
+        build_lab,
+        "checkpoint",
+        lambda *_a, **_kw: {"scaffolds": [], "crafting_table": None},
+    )
+    monkeypatch.setattr(build_lab, "release", lambda *_a, **_kw: [])
+    monkeypatch.setattr(jobs_client, "start_job", lambda *_a, **_kw: None)
+
+    args = argparse.Namespace(
+        start=[0, -60, 0],
+        seed=123,
+        build=SHUT_IN,
+        dx=-1,
+        dz=-1,
+        rotation=0,
+        margin=0,
+        resume=None,
+        start_from=None,
+        until="site",
+        stage=False,
+        inspect=inspect,
+        bots=1,
+        max_minutes=None,
+        supply=False,
+        coal="item",
+        empty=False,
+        scaffolding=None,
+        preview=False,
+        preview_offset=None,
+        show_markers=False,
+    )
+    config = {
+        "run": {
+            "test": "build",
+            "start": [0, -60, 0],
+            "seed": 123,
+            "rotation": 0,
+            "origin": [-1, -60, -1],
+            "build": "tests/fixtures/schematics/shut-in.build.json",
+        }
+    }
+    rc = program["run"](args, config, argparse.ArgumentParser())
+    build_path = run_dir / "build.json"
+    data = (
+        json.loads(build_path.read_text(encoding="utf-8"))
+        if build_path.exists()
+        else None
+    )
+    return rc, data
+
+
+def test_run_records_setup_and_teardown_arena_timings_in_build_json(
+    program, monkeypatch, tmp_path
+):
+    rc, build_json = _run_timing_harness(program, monkeypatch, tmp_path)
+    assert rc == 0
+    assert build_json["job_duration_s"] == 12.5
+    assert list(build_json["phases_s"].items()) == [
+        ("setup_arena", 20.0),
+        ("clearing_and_site_prep", 12.5),
+        ("teardown_arena", 17.5),
+    ]
+
+
+def test_inspect_hold_time_is_excluded_from_teardown_arena(
+    program, monkeypatch, tmp_path
+):
+    rc, build_json = _run_timing_harness(program, monkeypatch, tmp_path, inspect=True)
+    assert rc == 0
+    assert build_json["phases_s"]["teardown_arena"] == 17.5
+
+
+def test_teardown_skips_build_json_when_crash_happens_before_any_phase(
+    program, monkeypatch, tmp_path
+):
+    rc, build_json = _run_timing_harness(
+        program, monkeypatch, tmp_path, crash_session=True
+    )
+    assert rc == 1
+    assert build_json is None

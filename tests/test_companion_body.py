@@ -650,11 +650,39 @@ def test_companion_world_restores_the_lab_on_keyboard_interrupt(monkeypatch):
             order.append("restore")
 
     monkeypatch.setattr(natural_world, "natural_world", fake_world)
-    monkeypatch.setattr(natural_world, "restore", lambda seed: order.append("copy"))
+    monkeypatch.setattr(
+        natural_world, "restore", lambda seed, **_: order.append("copy")
+    )
     monkeypatch.setattr(natural_world, "start", lambda: order.append("start"))
     with pytest.raises(KeyboardInterrupt), cb.companion_world(1337):
         raise KeyboardInterrupt
     assert order == ["switch", "copy", "restore", "start"]
+
+
+def test_companion_world_restores_without_redundant_stop(monkeypatch):
+    from mclab import natural_world
+
+    calls = []
+    ctx = __import__("contextlib").contextmanager
+
+    @ctx
+    def fake_world(seed):
+        calls.append(("world", seed))
+        yield
+
+    monkeypatch.setattr(natural_world, "natural_world", fake_world)
+    monkeypatch.setattr(
+        natural_world, "restore", lambda seed, **kw: calls.append(("restore", seed, kw))
+    )
+    monkeypatch.setattr(natural_world, "start", lambda: calls.append(("start",)))
+    with cb.companion_world(1337):
+        calls.append(("body",))
+    assert calls == [
+        ("world", 1337),
+        ("restore", 1337, {"stopped": True}),
+        ("body",),
+        ("start",),
+    ]
 
 
 def test_find_blocks_skips_protected_ground():

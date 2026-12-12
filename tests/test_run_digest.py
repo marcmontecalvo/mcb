@@ -342,3 +342,16 @@ def test_motion_counts_merged_stopped_spans_without_double_counting(tmp_path):
         "sprint": 0.0,
     }
     assert from_store == from_jsonl
+
+
+def test_phases_cell_renders_setup_and_teardown_in_run_order():
+    rendered = run_history.phases_cell(
+        {
+            "setup_arena": 24.0,
+            "clearing_and_site_prep": 52.0,
+            "building_structure": 14.0,
+            "placing_details": 6.0,
+            "teardown_arena": 21.0,
+        }
+    )
+    assert rendered == "setup 0:24 site 0:52 struct 0:14 detail 0:06 teardown 0:21"

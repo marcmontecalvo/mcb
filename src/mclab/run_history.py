@@ -28,6 +28,7 @@ from mclab.paths import ROOT
 FAMILY = "results/companion"
 PHASE_NAMES = {
     "setup_arena": "setup",
+    "teardown_arena": "teardown",
     "chests_setup": "chests",
     "gathering": "gather",
     "clearing_and_site_prep": "site",

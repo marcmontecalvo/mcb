@@ -16,6 +16,7 @@ PROPERTIES = SERVER / "server.properties"
 BACKUP = RUNTIME / "lab-server.properties.bak"
 SNAPSHOTS = RUNTIME / "natural"
 POLL_SECONDS = 0.25
+WAIT_POLL_SECONDS = 0.5
 
 
 def level(seed: int) -> str:
@@ -36,7 +37,7 @@ def wait_state(wanted: set[str], timeout: float) -> None:
     while time.monotonic() < deadline:
         if server.status()["state"] in wanted:
             return
-        time.sleep(2)
+        time.sleep(WAIT_POLL_SECONDS)
     raise TimeoutError(f"Server did not reach {wanted}")
 
 
@@ -82,9 +83,10 @@ def natural_world(seed: int):
         BACKUP.unlink(missing_ok=True)
 
 
-def restore(seed: int) -> None:
+def restore(seed: int, *, stopped: bool = False) -> None:
     """Replace the played world with a fresh copy of its snapshot; server started."""
-    stop()
+    if not stopped:
+        stop()
     live = SERVER / level(seed)
     if live.exists():
         shutil.rmtree(live)

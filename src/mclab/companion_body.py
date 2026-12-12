@@ -806,7 +806,9 @@ def companion_world(seed: int | None):
     global _restored_world
     try:
         with natural_world.natural_world(seed):
-            natural_world.restore(seed)  # fresh snapshot copy, server started
+            natural_world.restore(
+                seed, stopped=True
+            )  # fresh snapshot copy, server started
             _restored_world = True
             yield
     finally:

@@ -147,6 +147,43 @@ def test_the_report_sums_each_bodys_phases_and_keeps_every_long_stop():
     assert out["phases_s"] == {"clearing_and_site_prep": 1.5, "placing_details": 2.5}
 
 
+def test_report_records_setup_and_teardown_without_inflating_job_duration():
+    def run(milestone, placed, stop):
+        return {
+            "status": "DONE",
+            "state": {
+                "stop": stop,
+                "elapsed_ticks": 10,
+                "done": placed,
+                "total": 9,
+                "milestones": {milestone: 10},
+                "counts": {"wrong": 0, "missing": 0, "unknown": 0},
+                "bodies": {"a": {"placed": placed, "failed": {}}},
+                "long_stops": [],
+            },
+        }
+
+    runs = {
+        "site": run("site_ready", 4, "until_site"),
+        "structure": run("structure_done", 9, "done"),
+    }
+    out = build_lab.report(
+        runs,
+        {"site": 1.5, "structure": 2.5},
+        ["--bots", "1"],
+        setup_s=12.346,
+        teardown_s=15.671,
+    )
+
+    assert out["job_duration_s"] == 4.0
+    assert list(out["phases_s"].items()) == [
+        ("setup_arena", 12.35),
+        ("clearing_and_site_prep", 1.5),
+        ("building_structure", 2.5),
+        ("teardown_arena", 15.67),
+    ]
+
+
 def test_release_lets_go_of_the_builds_the_run_finished(monkeypatch):
     released = []
 

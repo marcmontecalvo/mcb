@@ -145,7 +145,14 @@ def watch(bridge, job_id: str, progress, *, deadline=None) -> dict:
         time.sleep(0.25)
 
 
-def report(runs: dict, timings: dict, argv: list[str]) -> dict:
+def report(
+    runs: dict,
+    timings: dict,
+    argv: list[str],
+    *,
+    setup_s: float | None = None,
+    teardown_s: float | None = None,
+) -> dict:
     """Preserve the lab digest's summary fields alongside the job evidence."""
     last = next(reversed(runs.values()))
     state = last["state"]
@@ -170,13 +177,20 @@ def report(runs: dict, timings: dict, argv: list[str]) -> dict:
             for key in counters:
                 cumulative[key] += row.get(key, 0)
             failures.update(row.get("failed", {}))
+    phases_s = {}
+    if setup_s is not None:
+        phases_s["setup_arena"] = round(setup_s, 2)
+    for key, value in timings.items():
+        phases_s[TIMING_KEYS[key]] = round(value, 2)
+    if teardown_s is not None:
+        phases_s["teardown_arena"] = round(teardown_s, 2)
     return {
         "argv": argv,
         "driver": "java",
         "job_stop": state.get("stop"),
         "stop": state.get("stop"),
-        "phases_s": {TIMING_KEYS[key]: value for key, value in timings.items()},
-        "job_duration_s": sum(timings.values()),
+        "phases_s": phases_s,
+        "job_duration_s": round(sum(timings.values()), 2),
         "ticks": {
             key: value["state"].get("elapsed_ticks", 0) for key, value in runs.items()
         },

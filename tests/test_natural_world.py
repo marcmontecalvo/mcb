@@ -74,6 +74,18 @@ def test_restore_replaces_the_played_world_with_the_snapshot(lab, tmp_path):
     assert lab[2] == ["stop", "start"]
 
 
+def test_restore_with_stopped_true_skips_redundant_stop(lab, tmp_path):
+    level = natural_world.level(9)
+    saved, live = tmp_path / "natural" / level, tmp_path / "server" / level
+    saved.mkdir(parents=True)
+    (saved / "level.dat").write_text("fresh")
+    live.mkdir(parents=True)
+    (live / "level.dat").write_text("played")
+    natural_world.restore(9, stopped=True)
+    assert (live / "level.dat").read_text() == "fresh"
+    assert lab[2] == ["start"]
+
+
 def test_wait_state_returns_on_a_wanted_state_and_times_out(monkeypatch):
     states = iter(["starting", "running"])
     monkeypatch.setattr(natural_world.server, "status", lambda: {"state": next(states)})
@@ -81,6 +93,16 @@ def test_wait_state_returns_on_a_wanted_state_and_times_out(monkeypatch):
     natural_world.wait_state({"running"}, 5)
     with pytest.raises(TimeoutError):
         natural_world.wait_state({"running"}, 0)
+
+
+def test_wait_state_polls_at_wait_poll_seconds(monkeypatch):
+    assert natural_world.WAIT_POLL_SECONDS == 0.5
+    states = iter(["starting", "running"])
+    sleeps = []
+    monkeypatch.setattr(natural_world.server, "status", lambda: {"state": next(states)})
+    monkeypatch.setattr(natural_world.time, "sleep", sleeps.append)
+    natural_world.wait_state({"running"}, 5)
+    assert sleeps == [0.5]
 
 
 class _BodilessClient:
