@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * One body on a build job. Each tick with nothing in flight it starts the next action at once (the
@@ -226,16 +227,23 @@ final class Worker {
         }
         if (stopReason != null) return retire(tick);
         if (pickUp != null) {
-            Task.Status s = pickUp.tick(tick);
-            if (s == Task.Status.RUNNING) {
-                renew(tick);
-                return WorkerStats.Use.WALK;
+            if (pickUp.source() == crew.siteDrops && !crew.collectSiteDrops(tick)) {
+                pickUp.cancel();
+                crew.siteDrops.ended(id, pickUp.drop(), false);
+                pickUp = null;
+                stats.state = "idle";
+            } else {
+                Task.Status s = pickUp.tick(tick);
+                if (s == Task.Status.RUNNING) {
+                    renew(tick);
+                    return WorkerStats.Use.WALK;
+                }
+                pickUp.source().ended(id, pickUp.drop(), pickUp.failedWalk());
+                if (s == Task.Status.DONE) stall.progress(tick, body.pose());
+                else stats.failure("pickup_" + pickUp.reason());
+                pickUp = null;
+                stats.state = "idle";
             }
-            crew.fallen.ended(id, pickUp.drop(), pickUp.failedWalk());
-            if (s == Task.Status.DONE) stall.progress(tick, body.pose());
-            else stats.failure("pickup_" + pickUp.reason());
-            pickUp = null;
-            stats.state = "idle";
         }
         if (fell != null) return felling(tick);
         if (action != null) {
@@ -282,6 +290,21 @@ final class Worker {
                 stats.state = "picking_up";
                 pickUp.tick(tick);
                 return WorkerStats.Use.WALK;
+            }
+            if (crew.collectSiteDrops(tick)) {
+                Predicate<String> fits = item -> crew.hasRoom(body.inventory(), item);
+                Drop filler = crew.siteDrops.claim(id, body.pose(), tick, fits);
+                if (filler != null) {
+                    pickUp = new PickUp(body, crew.siteDrops, filler, crew.walkRules(tick));
+                    stats.state = "picking_up";
+                    pickUp.tick(tick);
+                    return WorkerStats.Use.WALK;
+                }
+                if (crew.siteDrops.waitingFor(tick, fits)) {
+                    stats.state = "idle";
+                    stats.task = "waiting_for_drops";
+                    return WorkerStats.Use.IDLE;
+                }
             }
         }
         return decide(tick, true);
@@ -336,6 +359,7 @@ final class Worker {
         if (pickUp != null) pickUp.cancel();
         pickUp = null;
         crew.fallen.release(id);
+        crew.siteDrops.release(id);
         if (survey != null) survey.cancel();
         if (fell != null) fell.end();
         if (action != null && action.status() == Action.Status.RUNNING) body.cancel();
@@ -543,6 +567,15 @@ final class Worker {
             // a block the hand does not break is for a body that carries the tool (or gets it); the rest never try it
             if (siting && t.kind() == BuildTask.Kind.BREAK && !crew.canBreak(body.inventory(), t.cell())) continue;
             out.add(t);
+        }
+        if (siting && crew.siteBorrowing()) {
+            if (crew.borrowing(id, body)) {
+                if (out.stream().anyMatch(t -> t.kind() == BuildTask.Kind.BREAK)) {
+                    out.removeIf(t -> t.kind() != BuildTask.Kind.BREAK);
+                }
+            } else if (out.stream().anyMatch(t -> t.kind() == BuildTask.Kind.PLACE && LocalOrder.affordable(t, body.inventory()))) {
+                out.removeIf(t -> t.kind() == BuildTask.Kind.BREAK);
+            }
         }
         return out;
     }

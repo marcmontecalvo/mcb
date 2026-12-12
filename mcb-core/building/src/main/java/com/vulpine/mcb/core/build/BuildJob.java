@@ -235,7 +235,12 @@ public final class BuildJob implements Job {
         crew.scaffolding.changed(c, oldState, newState);
         crew.openings.changed(c, oldState, newState);
         crew.breakOuts.changed(c, oldState, newState);
-        crew.fallen.changed(c, oldState, newState, tick);
+        if (crew.phase() == Phase.SITE) {
+            crew.siteDrops.changed(c, oldState, newState, tick);
+            if (States.isScaffolding(oldState) || board.index(c) >= 0) crew.fallen.changed(c, oldState, newState, tick);
+        } else {
+            crew.fallen.changed(c, oldState, newState, tick);
+        }
         if (board.verdict(c) == Verdict.OK) crew.deferrals.done(c);
         if (!wasForeign && board.foreign().containsKey(c)) {
             ctx.hub().emit(id, "job_foreign", Map.of("cell", c.text(), "state", newState));
@@ -327,6 +332,7 @@ public final class BuildJob implements Job {
         crew.board.prune(tick);
         crew.deferrals.prune(tick);
         crew.fallen.look(tick);
+        if (crew.phase() == Phase.SITE) crew.siteDrops.look(tick);
         List<Cell> unseen = crew.unseen();
         if (!unseen.isEmpty()) crew.board.recheck(unseen);
         if (!siteReady && !leaveSite(tick)) return;
@@ -501,6 +507,7 @@ public final class BuildJob implements Job {
         if (stalledOut && workers.isEmpty()) {
             end(JobStatus.FAILED, stalledEnd());
         } else if (idleTicks >= BLOCKED_TICKS && !crew.waits.any() && crew.deferrals.onlyNoStance(tick) && !crew.occupiedTarget(tick)
+            && !crew.waitingForSiteDrops(tick)
             && workers.values().stream().noneMatch(w -> w.backingOff(tick)) && !closeUp() && !raiseAgain() && !retryWaysOut()) {
             SiteTasks.Audit audit = crew.siteAudit(tick);
             end(JobStatus.FAILED, audit.ready() && anyShutIn() ? SHUT_IN

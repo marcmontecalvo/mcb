@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.build;
 
 import com.vulpine.mcb.core.body.Body;
+import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.build.order.PlaceCell;
 import com.vulpine.mcb.core.build.order.PlaceRules;
@@ -15,8 +16,13 @@ import com.vulpine.mcb.core.build.rules.Zone;
 import com.vulpine.mcb.core.build.rules.Zones;
 import com.vulpine.mcb.core.trees.Tree;
 import com.vulpine.mcb.core.build.site.Column;
+import com.vulpine.mcb.core.build.site.Fill;
 import com.vulpine.mcb.core.build.site.Site;
+import com.vulpine.mcb.core.build.site.SiteRules;
 import com.vulpine.mcb.core.crew.CrewStock;
+import com.vulpine.mcb.core.item.DropTable;
+import com.vulpine.mcb.core.item.GamePack;
+import com.vulpine.mcb.core.item.Loot;
 import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.job.ClaimTable;
 import com.vulpine.mcb.core.supply.SupplyLedger;
@@ -85,10 +91,13 @@ final class Crew {
     final Restores restores;
     /** Scaffolding a tower let fall, followed until it is picked up. */
     final Fallen fallen;
+    /** Filler items broken during SITE (hill dirt and site cuts), followed until picked up for holes. */
+    final Fallen siteDrops;
     private final SiteTasks site;
     private SiteTasks.Result siteResult;
     private String siteTool;
     private final Map<String, Body> members = new LinkedHashMap<>();
+    private final Set<String> borrowers = new HashSet<>();
     private Phase phase = Phase.SITE;
     private Work work;
     private long workVersion = -1;
@@ -99,6 +108,8 @@ final class Crew {
     private long workOpenings = -1;
     private long workBreakOuts = -1;
     private long workRestores = -1;
+    private Map<String, Integer> workLying = Map.of();
+    private boolean workAnyEmpty;
     /** Nothing is left to do (of the structure; at all) in the work as it is. */
     private List<Boolean> quiet = List.of(false, false);
     private Set<Cell> reserved;
@@ -141,6 +152,17 @@ final class Crew {
             .forEach(state -> uses.addAll(Materials.cost(state, board.facts()).keySet()));
         this.fallen = new Fallen(ctx.drops(), ctx.reach()::world, gone -> Materials.cost(gone, board.facts()).keySet()
             .stream().filter(uses::contains).toList());
+        DropTable drops = GamePack.vanilla().drops();
+        String top = drops.tier(drops.harvestTiers().size() - 1);
+        Set<String> fillers = Set.copyOf(SiteRules.FILLERS);
+        this.siteDrops = new Fallen(ctx.drops(), ctx.reach()::world, false, gone -> {
+            String block = States.parse(gone).name();
+            List<String> out = new ArrayList<>();
+            for (Loot l : drops.of(block, top)) {
+                if (fillers.contains(l.item()) && !out.contains(l.item())) out.add(l.item());
+            }
+            return out;
+        });
     }
 
     /** The site audit as of the last {@link #work}; only meaningful while the phase is SITE. */
@@ -219,6 +241,7 @@ final class Crew {
     void remove(String id) {
         walking.remove(id);
         members.remove(id);
+        borrowers.remove(id);
         deadEnds.remove(id);
         scaffolding.drop(id);
         supplies.gone(id);
@@ -323,8 +346,13 @@ final class Crew {
 
     /** The current ready work, recomputed only when an input changed. */
     Work work(long tick) {
-        if (phase == Phase.SITE) releaseVacated(tick);
+        if (phase == Phase.SITE) {
+            releaseVacated(tick);
+            siteDrops.look(tick);
+        }
         Map<String, Integer> stock = stock();
+        Map<String, Integer> lying = phase == Phase.SITE ? siteDrops.lyingCounts(tick) : Map.of();
+        boolean anyEmpty = phase == Phase.SITE && anyEmptyForFill(stock);
         List<Object> rest = List.of(board.version(), stock, quiet);
         scaffolding.settledAt(rest);
         openings.askedAt(rest);
@@ -338,7 +366,7 @@ final class Crew {
         if (work != null && workVersion == board.version() && workGeneration == deferrals.generation()
             && workPhase == phase && workStock.equals(stock) && workPlans == scaffolding.version()
             && workTrees == felling.version() && workOpenings == openings.version() && workBreakOuts == breakOuts.version()
-            && workRestores == restores.version()) {
+            && workRestores == restores.version() && workLying.equals(lying) && workAnyEmpty == anyEmpty) {
             return work;
         }
         // first: it drops the plans that are done, and the pool rests on what is left of them
@@ -349,9 +377,12 @@ final class Crew {
         if (phase == Phase.SITE) {
             Set<Cell> keep = new HashSet<>(options.keepCells());
             keep.addAll(board.scaffolds().keySet());
-            siteResult = withTools(site.evaluate(board.world(), deferred, keep, carried(), stock, felling::open, plan.version()), tick);
+            siteResult = withTools(site.evaluate(board.world(), deferred, keep, carried(), stock, lying,
+                Math.max(1, members.size()), anyEmpty, felling::open, plan.version()), tick);
             pool = siteResult.pool();
+            if (!siteResult.borrowing()) borrowers.clear();
         } else {
+            borrowers.clear();
             TaskSource source = sources.get(phase);
             pool = source == null ? new Pool(plan.version(), List.of(), new LinkedHashMap<>(), false)
                 : source.tasks(plan, board, c -> deferred.contains(c),
@@ -395,6 +426,8 @@ final class Crew {
         workOpenings = openings.version();
         workBreakOuts = breakOuts.version();
         workRestores = restores.version();
+        workLying = lying;
+        workAnyEmpty = anyEmpty;
         Map<String, Integer> need = siting ? siteResult.need() : plan.remaining();
         if (!restoreNeed.isEmpty()) {
             Map<String, Integer> all = new LinkedHashMap<>(need);
@@ -452,7 +485,56 @@ final class Crew {
         Pool pool = new Pool(r.pool().version(), kept, r.pool().needs(), r.pool().needScaffoldItem());
         SiteTasks.Audit audit = blocked == null ? r.audit()
             : new SiteTasks.Audit(SiteTasks.Stop.BLOCKED, blocked, r.audit().open(), r.audit().unknown());
-        return new SiteTasks.Result(pool, audit, need, r.plan(), r.trees());
+        boolean borrowing = r.borrowing() && kept.stream().anyMatch(t -> t.kind() == BuildTask.Kind.BREAK);
+        return new SiteTasks.Result(pool, audit, need, r.plan(), r.trees(), borrowing, r.collectDrops());
+    }
+
+    private boolean anyEmptyForFill(Map<String, Integer> stock) {
+        if (members.isEmpty()) return true;
+        Map<String, Integer> filler = Fill.stock(stock, board.template());
+        if (filler.isEmpty()) return true;
+        return members.values().stream().anyMatch(b -> !carriesFiller(b, filler));
+    }
+
+    private boolean carriesFiller(Body body, Map<String, Integer> filler) {
+        for (Map.Entry<String, Integer> e : filler.entrySet()) {
+            if (e.getValue() > 0 && body.inventory().count(e.getKey()) > 0) return true;
+        }
+        return false;
+    }
+
+    boolean carriesFiller(Body body) {
+        return carriesFiller(body, Fill.stock(stock(), board.template()));
+    }
+
+    boolean siteBorrowing() {
+        return phase == Phase.SITE && siteResult != null && siteResult.borrowing();
+    }
+
+    boolean borrowing(String id, Body body) {
+        if (!siteBorrowing()) return false;
+        if (!carriesFiller(body)) borrowers.add(id);
+        return borrowers.contains(id);
+    }
+
+    boolean collectSiteDrops(long tick) {
+        if (phase != Phase.SITE) return false;
+        work(tick);
+        return siteResult != null && siteResult.collectDrops();
+    }
+
+    boolean waitingForSiteDrops(long tick) {
+        return collectSiteDrops(tick) && siteDrops.waiting(tick);
+    }
+
+    boolean hasRoom(Inventory inv, String item) {
+        if (inv.freeSlots() > 0) return true;
+        int size = ledger().facts().stackSize(item);
+        if (!inv.stacks().isEmpty()) {
+            return inv.stacks().stream().anyMatch(s -> s.item().equals(item) && s.count() < size);
+        }
+        int held = inv.count(item);
+        return held > 0 && held % size != 0;
     }
 
     /** The lowest tool of these that a body of the crew can get (an unopened chest may hold it), or null. */

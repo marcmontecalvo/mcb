@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.build;
 
 import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.build.rules.States;
+import com.vulpine.mcb.core.build.site.SiteRules;
 import com.vulpine.mcb.core.item.ItemIds;
 import com.vulpine.mcb.core.reach.ReachWorld;
 import com.vulpine.mcb.core.reach.drops.DropWatch;
@@ -15,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /**
@@ -31,36 +33,52 @@ final class Fallen {
     static final int FAILED_WALKS = 2;
 
     private final DropWatch watch;
+    private final boolean scaffolding;
     /** The items of a gone block the build uses, by its state; empty for one it does not. */
     private final Function<String, Collection<String>> wanted;
     /** Who goes for which drop, by uuid. */
     private final Map<String, String> going = new HashMap<>();
     private final Map<String, Integer> failed = new HashMap<>();
     private long looked = Long.MIN_VALUE;
+    private boolean dirty;
 
     Fallen(DropView drops, Supplier<ReachWorld> world, Function<String, Collection<String>> wanted) {
-        this.watch = new DropWatch(drops, List.of(ITEM), world, null);
+        this(drops, world, true, wanted);
+    }
+
+    Fallen(DropView drops, Supplier<ReachWorld> world, boolean scaffolding,
+           Function<String, Collection<String>> wanted) {
+        this.scaffolding = scaffolding;
+        this.watch = new DropWatch(drops, scaffolding ? List.of(ITEM) : List.of(), world, null);
         this.wanted = wanted;
     }
 
     /**
-     * A block changed: scaffolding gone gives its item, and so does a block of the build's materials that was broken (not
-     * merely turned or opened), wherever the item ends up.
+     * A block changed: scaffolding gone gives its item (when {@code scaffolding} is true), and so does a watched block
+     * that was broken (not merely turned, opened, or unloaded), wherever the item ends up.
      */
     void changed(Cell cell, String was, String now, long tick) {
-        if (States.isScaffolding(was)) {
-            if (!States.isScaffolding(now)) watch.at(cell, tick);
+        if (scaffolding && States.isScaffolding(was)) {
+            if (!States.isScaffolding(now)) {
+                watch.at(cell, tick);
+                dirty = true;
+            }
             return;
         }
-        if (was == null || States.parse(was).name().equals(now == null ? null : States.parse(now).name())) return;
+        if (was == null || now == null || States.parse(was).name().equals(States.parse(now).name())) return;
+        if (!scaffolding && !SiteRules.placeableInto(States.parse(now).name())) return;
         Collection<String> items = wanted.apply(was);
-        if (!items.isEmpty()) watch.at(cell, tick, items);
+        if (!items.isEmpty()) {
+            watch.at(cell, tick, items);
+            dirty = true;
+        }
     }
 
-    /** Follows what lies, once a tick: a drop that is gone was picked up, by whoever. */
+    /** Follows what lies, once a tick (or again when a change marked it dirty): a drop that is gone was picked up, by whoever. */
     void look(long tick) {
-        if (tick == looked) return;
+        if (tick == looked && !dirty) return;
         looked = tick;
+        dirty = false;
         watch.look(tick);
         going.keySet().removeIf(uuid -> !watch.has(uuid));
     }
@@ -70,14 +88,40 @@ final class Fallen {
         return watch.expecting() || !watch.lying().isEmpty();
     }
 
+    /** Count of lying items by item id that are either still falling or standable to pick up. */
+    Map<String, Integer> lyingCounts(long tick) {
+        Map<String, Integer> counts = new HashMap<>();
+        for (Drop d : watch.lying()) {
+            if (!watch.settled(d, tick) || watch.standable(d)) {
+                counts.merge(d.item(), d.count(), Integer::sum);
+            }
+        }
+        return counts;
+    }
+
+    /** Any watched drop is still falling / settling before it can be picked up. */
+    boolean waiting(long tick) {
+        return waitingFor(tick, item -> true);
+    }
+
+    /** Any watched drop matching {@code canCarry} is still falling / settling before it can be picked up. */
+    boolean waitingFor(long tick, Predicate<String> canCarry) {
+        return watch.lying().stream().anyMatch(d -> !watch.settled(d, tick) && canCarry.test(d.item()));
+    }
+
     /**
      * The nearest drop for {@code worker} to go for from {@code from}, now claimed by it: one at rest with a place to
      * pick it up from that nobody else goes for. Null when there is none (yet).
      */
     Drop claim(String worker, Pose from, long tick) {
+        return claim(worker, from, tick, item -> true);
+    }
+
+    /** As {@link #claim(String, Pose, long)}, restricted to items accepted by {@code canCarry}. */
+    Drop claim(String worker, Pose from, long tick, Predicate<String> canCarry) {
         Drop drop = watch.lying().stream()
             .filter(d -> !going.containsKey(d.uuid()) || going.get(d.uuid()).equals(worker))
-            .filter(d -> watch.settled(d, tick) && watch.standable(d))
+            .filter(d -> canCarry.test(d.item()) && watch.settled(d, tick) && watch.standable(d))
             .min(Comparator.comparingDouble((Drop d) -> from.distanceTo(d.cell())).thenComparing(Drop::uuid))
             .orElse(null);
         if (drop != null) going.put(drop.uuid(), worker);

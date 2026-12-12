@@ -35,8 +35,13 @@ final class LocalOrder {
 
     /** The order of tasks doable from one stand, given the worker's last edit. */
     static Comparator<BuildTask> order(Map<Cell, PlaceCell> cells, Cell last, String lastItem) {
+        return order(cells, last, lastItem, false);
+    }
+
+    /** As {@link #order(Map, Cell, String)}, with top-down breaks when {@code topDownBreaks} is true. */
+    static Comparator<BuildTask> order(Map<Cell, PlaceCell> cells, Cell last, String lastItem, boolean topDownBreaks) {
         return Comparator.comparingInt(LocalOrder::kindRank)
-            .thenComparingInt(t -> t.cell().y())
+            .thenComparingInt(t -> topDownBreaks && t.kind() == BuildTask.Kind.BREAK ? -t.cell().y() : t.cell().y())
             .thenComparing(t -> !insideCorner(cells, t))
             .thenComparing(t -> lastItem == null || !lastItem.equals(t.item()))
             .thenComparingLong(t -> last == null ? 0 : last.distanceSquared(t.cell()))
@@ -57,7 +62,7 @@ final class LocalOrder {
     static BuildTask best(Crew crew, Crew.Work work, List<BuildTask> open, Pose at, Inventory inv, Cell last,
                           String lastItem, long tick, Set<Deferrals.Pair> hitAvoids) {
         BuildTask best = null;
-        Comparator<BuildTask> order = order(work.cells(), last, lastItem);
+        Comparator<BuildTask> order = order(work.cells(), last, lastItem, crew.phase() == Phase.SITE);
         for (BuildTask t : open) {
             if (best != null && order.compare(t, best) >= 0) continue;
             if (doable(crew, work, t, at, inv, tick, hitAvoids)) best = t;

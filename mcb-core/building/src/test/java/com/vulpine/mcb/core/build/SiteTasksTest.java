@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.vulpine.mcb.core.build.site.SiteRules;
 import com.vulpine.mcb.core.build.testing.BuildRig;
 import com.vulpine.mcb.core.sim.SimWorld;
 import com.vulpine.mcb.core.world.Box;
@@ -278,5 +279,107 @@ class SiteTasksTest {
         }
         w.unload(new Cell(3, 65, 3));
         assertEquals(SiteTasks.Stop.UNKNOWN, eval(w, Map.of()).audit().stop());
+    }
+
+    @Test
+    void lyingFillerDropsSuppressHillDiggingAndTriggerCollection() {
+        SimWorld w = ground();
+        w.set(new Cell(1, 64, 3), "minecraft:air");
+        w.set(new Cell(2, 64, 3), "minecraft:air");
+        w.set(new Cell(8, 65, 5), DIRT);
+        w.set(new Cell(9, 65, 5), DIRT);
+        SiteTasks.Result r = site().evaluate(w, Set.of(), Set.of(), Map.of(), Map.of(), Map.of(DIRT, 2), 1, true,
+            t -> false, 0);
+        assertTrue(cells(r, BuildTask.Kind.BREAK).isEmpty(), "2 lying dirt drops cover the 2 holes");
+        assertFalse(r.borrowing());
+        assertTrue(r.collectDrops());
+    }
+
+    @Test
+    void partialLyingFillerDropsReduceHillDigging() {
+        SimWorld w = ground();
+        w.set(new Cell(0, 64, 3), "minecraft:air");
+        w.set(new Cell(1, 64, 3), "minecraft:air");
+        w.set(new Cell(2, 64, 3), "minecraft:air");
+        w.set(new Cell(8, 65, 5), DIRT);
+        w.set(new Cell(9, 65, 5), DIRT);
+        w.set(new Cell(10, 65, 5), DIRT);
+        SiteTasks.Result r = site().evaluate(w, Set.of(), Set.of(), Map.of(), Map.of(), Map.of(DIRT, 2), 1, true,
+            t -> false, 0);
+        assertEquals(List.of(new Cell(8, 65, 5)), cells(r, BuildTask.Kind.BREAK));
+        assertTrue(r.borrowing());
+        assertFalse(r.collectDrops());
+    }
+
+    @Test
+    void largeFillCountBorrowsOneBatchThenDoesNotReBorrowWhilePlacing() {
+        SimWorld w = new SimWorld();
+        w.fill(Box.of(new Cell(-12, 50, -12), new Cell(25, 64, 25)), STONE);
+        Map<Cell, String> bigHouse = new LinkedHashMap<>();
+        for (int x = 0; x <= 8; x++) for (int z = 0; z <= 8; z++) bigHouse.put(new Cell(x, 65, z), "minecraft:oak_planks");
+        SiteTasks big = new SiteTasks(BuildRig.template(bigHouse), 1, Set.of());
+        List<Cell> holes = new ArrayList<>();
+        for (int x = 0; x <= 7 && holes.size() < 70; x++) {
+            for (int z = -1; z <= 8 && holes.size() < 70; z++) {
+                Cell h = new Cell(x, 64, z);
+                w.set(h, "minecraft:air");
+                holes.add(h);
+            }
+        }
+        for (int x = 11; x <= 15; x++) {
+            for (int z = 0; z <= 6; z++) {
+                w.set(new Cell(x, 65, z), DIRT);
+                w.set(new Cell(x, 66, z), DIRT);
+            }
+        }
+        SiteTasks.Result r1 = big.evaluate(w, Set.of(), Set.of(), Map.of(), Map.of(), Map.of(), 1, true, t -> false, 0);
+        assertTrue(r1.borrowing());
+        assertEquals(SiteRules.BORROW_MAX, cells(r1, BuildTask.Kind.BREAK).size());
+
+        SiteTasks.Result r2 = big.evaluate(w, Set.of(), Set.of(), Map.of(), Map.of(),
+            Map.of(DIRT, SiteRules.BORROW_MAX), 1, true, t -> false, 1);
+        assertFalse(r2.borrowing());
+        assertTrue(r2.collectDrops());
+        assertTrue(cells(r2, BuildTask.Kind.BREAK).isEmpty());
+
+        SiteTasks.Result r3 = big.evaluate(w, Set.of(), Set.of(), Map.of(DIRT, 10), Map.of(DIRT, 10),
+            Map.of(), 1, false, t -> false, 2);
+        assertFalse(r3.borrowing(), "holding filler never triggers a new borrow batch");
+        assertFalse(r3.collectDrops());
+        assertTrue(cells(r3, BuildTask.Kind.BREAK).isEmpty());
+
+        for (int i = 0; i < 64; i++) w.set(holes.get(i), DIRT);
+        SiteTasks.Result r4 = big.evaluate(w, Set.of(), Set.of(), Map.of(), Map.of(), Map.of(), 1, true, t -> false, 3);
+        assertTrue(r4.borrowing());
+        assertEquals(6, cells(r4, BuildTask.Kind.BREAK).size());
+    }
+
+    @Test
+    void deferredOrEmptyHillClearsBorrowing() {
+        SimWorld w = ground();
+        w.set(new Cell(1, 64, 3), "minecraft:air");
+        w.set(new Cell(2, 64, 3), "minecraft:air");
+        w.set(new Cell(8, 65, 5), DIRT);
+        SiteTasks.Result r = site().evaluate(w, Set.of(new Cell(8, 65, 5)), Set.of(), Map.of(), Map.of(), Map.of(),
+            1, true, t -> false, 0);
+        assertTrue(cells(r, BuildTask.Kind.BREAK).isEmpty());
+        assertFalse(r.borrowing());
+        assertFalse(r.collectDrops());
+    }
+
+    @Test
+    void houseCobblestoneDropsAloneDoNotCountAsSiteFiller() {
+        SimWorld w = ground();
+        w.set(new Cell(1, 64, 1), "minecraft:air");
+        w.set(new Cell(8, 65, 5), DIRT);
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        cells.put(new Cell(0, 65, 0), "minecraft:cobblestone");
+        cells.put(new Cell(1, 65, 0), "minecraft:cobblestone");
+        SiteTasks s = new SiteTasks(BuildRig.template(cells), 1, Set.of());
+        SiteTasks.Result r = s.evaluate(w, Set.of(), Set.of(), Map.of(), Map.of(),
+            Map.of("minecraft:cobblestone", 2), 1, true, t -> false, 0);
+        assertEquals(List.of(new Cell(8, 65, 5)), cells(r, BuildTask.Kind.BREAK));
+        assertTrue(r.borrowing());
+        assertFalse(r.collectDrops());
     }
 }

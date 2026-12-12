@@ -3,6 +3,7 @@ package com.vulpine.mcb.core.build;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.vulpine.mcb.core.build.site.SiteRules;
 import com.vulpine.mcb.core.build.testing.BuildRig;
 import com.vulpine.mcb.core.build.testing.SimBuild;
 import com.vulpine.mcb.core.job.ClaimKey;
@@ -10,10 +11,13 @@ import com.vulpine.mcb.core.job.JobStatus;
 import com.vulpine.mcb.core.sim.SimWorld;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.Drop;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 /** The site phase end to end in the simulator, on a 3x3 plank floor over stone ground (site x,z -1..3). */
@@ -430,5 +434,228 @@ class SiteJobTest {
         b.run(1);
         assertEquals(1L, b.job.milestones().get("site_ready"));
         assertEquals("structure", b.job.snapshot().get("phase"));
+    }
+
+    private static int lyingCount(SimWorld w, String item) {
+        return w.itemEntities().stream().filter(d -> d.item().equals(item)).mapToInt(Drop::count).sum();
+    }
+
+    @Test
+    void hillDirtInEntityDropModeIsPickedUpAndNotOverDug() {
+        SimWorld w = ground().drops(SimWorld.DropMode.ENTITIES);
+        List<Cell> holes = new ArrayList<>();
+        for (int x = -1; x <= 2; x++) {
+            for (int z = -1; z <= 2; z++) {
+                Cell hole = new Cell(x, 64, z);
+                w.set(hole, "minecraft:air");
+                holes.add(hole);
+            }
+        }
+        for (int x = 6; x <= 10; x++) {
+            for (int z = -1; z <= 3; z++) {
+                w.set(new Cell(x, 65, z), "minecraft:dirt");
+                w.set(new Cell(x, 66, z), "minecraft:dirt");
+                w.set(new Cell(x, 67, z), "minecraft:grass_block");
+            }
+        }
+        Map<Cell, String> house = new LinkedHashMap<>();
+        for (int x = 0; x <= 2; x++) for (int z = 0; z <= 2; z++) house.put(new Cell(x, 65, z), "minecraft:oak_planks");
+        house.put(new Cell(0, 66, 0), "minecraft:oak_planks");
+        int[] hillBreaks = {0};
+        w.listen((c, was, now) -> {
+            if (c.x() >= 6 && c.y() >= 65 && "minecraft:air".equals(now)) hillBreaks[0]++;
+        });
+        SimBuild b = new SimBuild(w, BuildRig.template(house), BuildOptions.defaults().withUntil(BuildOptions.UNTIL_SITE), List.of());
+        b.add("b0", new Cell(-3, 65, 1), Map.of("minecraft:iron_shovel", 1));
+        b.start();
+        b.run(15_000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        assertEquals("until_site", b.job.snapshot().get("stop"), String.valueOf(b.job.snapshot()));
+        for (Cell hole : holes) assertEquals("minecraft:dirt", w.state(hole), hole.text());
+        assertEquals(16, hillBreaks[0], "exact 1:1 hill dirt digging with zero over-digging");
+        assertEquals(0, lyingCount(w, "minecraft:dirt"), "no uncollected dirt drops left");
+    }
+
+    @Test
+    void siteCutDirtDropsInEntityDropModeAreCollectedInsteadOfDiggingHill() {
+        SimWorld w = ground().drops(SimWorld.DropMode.ENTITIES);
+        List<Cell> holes = new ArrayList<>();
+        for (int x = -1; x <= 0; x++) {
+            for (int z = -1; z <= 3; z++) {
+                Cell hole = new Cell(x, 64, z);
+                w.set(hole, "minecraft:air");
+                holes.add(hole);
+            }
+        }
+        for (int x = 2; x <= 3; x++) {
+            for (int z = 0; z <= 2; z++) {
+                w.set(new Cell(x, 65, z), "minecraft:dirt");
+                w.set(new Cell(x, 66, z), "minecraft:grass_block");
+            }
+        }
+        for (int x = 6; x <= 9; x++) {
+            for (int z = -1; z <= 3; z++) {
+                w.set(new Cell(x, 65, z), "minecraft:dirt");
+                w.set(new Cell(x, 66, z), "minecraft:grass_block");
+            }
+        }
+        Map<Cell, String> house = new LinkedHashMap<>();
+        for (int x = 0; x <= 2; x++) for (int z = 0; z <= 2; z++) house.put(new Cell(x, 65, z), "minecraft:oak_planks");
+        house.put(new Cell(0, 66, 0), "minecraft:oak_planks");
+        int[] hillBreaks = {0};
+        w.listen((c, was, now) -> {
+            if (c.x() >= 6 && c.y() >= 65 && "minecraft:air".equals(now)) hillBreaks[0]++;
+        });
+        SimBuild b = new SimBuild(w, BuildRig.template(house), BuildOptions.defaults().withUntil(BuildOptions.UNTIL_SITE), List.of());
+        b.add("b0", new Cell(-3, 65, 1), Map.of("minecraft:iron_shovel", 1));
+        b.start();
+        b.run(15_000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        assertEquals("until_site", b.job.snapshot().get("stop"), String.valueOf(b.job.snapshot()));
+        for (Cell hole : holes) assertEquals("minecraft:dirt", w.state(hole), hole.text());
+        assertEquals(0, hillBreaks[0], "site cut drops alone cover the 10 fills without touching the hill");
+    }
+
+    @Test
+    void largeFillCountInEntityDropModeBorrowsInStackSizedBatches() {
+        SimWorld w = new SimWorld().drops(SimWorld.DropMode.ENTITIES);
+        w.fill(Box.of(new Cell(-22, 50, -22), new Cell(30, 64, 30)), "minecraft:stone");
+        List<Cell> holes = new ArrayList<>();
+        for (int x = 0; x <= 7 && holes.size() < 75; x++) {
+            for (int z = -1; z <= 8 && holes.size() < 75; z++) {
+                Cell hole = new Cell(x, 64, z);
+                w.set(hole, "minecraft:air");
+                holes.add(hole);
+            }
+        }
+        for (int x = 12; x <= 18; x++) {
+            for (int z = -1; z <= 8; z++) {
+                w.set(new Cell(x, 65, z), "minecraft:dirt");
+                w.set(new Cell(x, 66, z), "minecraft:grass_block");
+            }
+        }
+        Map<Cell, String> house = new LinkedHashMap<>();
+        for (int x = 0; x <= 8; x++) for (int z = 0; z <= 8; z++) house.put(new Cell(x, 65, z), "minecraft:oak_planks");
+        int[] hillBreaks = {0};
+        w.listen((c, was, now) -> {
+            if (c.x() >= 12 && c.y() >= 65 && "minecraft:air".equals(now)) hillBreaks[0]++;
+        });
+        SimBuild b = new SimBuild(w, BuildRig.template(house), BuildOptions.defaults().withUntil(BuildOptions.UNTIL_SITE), List.of());
+        b.add("b0", new Cell(-3, 65, 4), Map.of("minecraft:iron_shovel", 1));
+        b.start();
+        int[] maxLying = {0};
+        b.run(job -> {
+            maxLying[0] = Math.max(maxLying[0], lyingCount(w, "minecraft:dirt"));
+            return false;
+        }, 40_000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        assertEquals("until_site", b.job.snapshot().get("stop"), String.valueOf(b.job.snapshot()));
+        for (Cell hole : holes) assertEquals("minecraft:dirt", w.state(hole), hole.text());
+        assertEquals(75, hillBreaks[0], "exact 1:1 hill dirt digging across batches");
+        assertTrue(maxLying[0] <= SiteRules.BORROW_MAX, "max lying dirt " + maxLying[0] + " <= " + SiteRules.BORROW_MAX);
+        assertEquals(0, lyingCount(w, "minecraft:dirt"), "no uncollected dirt drops left");
+    }
+
+    @Test
+    void multiBotHillDirtInEntityDropModeParallelizesWithoutOverDigging() {
+        SimWorld w = ground().drops(SimWorld.DropMode.ENTITIES);
+        List<Cell> holes = new ArrayList<>();
+        for (int x = -1; x <= 2; x++) {
+            for (int z = -1; z <= 3; z++) {
+                Cell hole = new Cell(x, 64, z);
+                w.set(hole, "minecraft:air");
+                holes.add(hole);
+            }
+        }
+        for (int x = 6; x <= 9; x++) {
+            for (int z = -1; z <= 3; z++) {
+                w.set(new Cell(x, 65, z), "minecraft:dirt");
+                w.set(new Cell(x, 66, z), "minecraft:dirt");
+                w.set(new Cell(x, 67, z), "minecraft:grass_block");
+            }
+        }
+        Map<Cell, String> house = new LinkedHashMap<>();
+        for (int x = 0; x <= 2; x++) for (int z = 0; z <= 2; z++) house.put(new Cell(x, 65, z), "minecraft:oak_planks");
+        house.put(new Cell(0, 66, 0), "minecraft:oak_planks");
+        int[] hillBreaks = {0};
+        w.listen((c, was, now) -> {
+            if (c.x() >= 6 && c.y() >= 65 && "minecraft:air".equals(now)) hillBreaks[0]++;
+        });
+        SimBuild b = new SimBuild(w, BuildRig.template(house), BuildOptions.defaults().withUntil(BuildOptions.UNTIL_SITE), List.of());
+        b.add("b0", new Cell(5, 65, -1), Map.of("minecraft:iron_shovel", 1));
+        b.add("b1", new Cell(5, 65, 3), Map.of("minecraft:iron_shovel", 1));
+        b.start();
+        b.run(20_000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        assertEquals("until_site", b.job.snapshot().get("stop"), String.valueOf(b.job.snapshot()));
+        for (Cell hole : holes) assertEquals("minecraft:dirt", w.state(hole), hole.text());
+        assertEquals(20, hillBreaks[0], "two bots still dig exact 1:1 hill dirt");
+        @SuppressWarnings("unchecked")
+        Map<String, Map<String, Object>> bodies = (Map<String, Map<String, Object>>) b.job.snapshot().get("bodies");
+        bodies.forEach((id, s) -> {
+            assertTrue((int) s.get("broken") > 0, id + " broke: " + s);
+            assertTrue((int) s.get("placed") > 0, id + " placed: " + s);
+        });
+        assertEquals(0, lyingCount(w, "minecraft:dirt"), "no uncollected dirt drops left");
+    }
+
+    @Test
+    void lostDirtDropInLavaTriggersExactReplacementDig() {
+        SimWorld w = ground().drops(SimWorld.DropMode.ENTITIES);
+        Cell holeA = new Cell(0, 64, 1), holeB = new Cell(1, 64, 1);
+        w.set(holeA, "minecraft:air");
+        w.set(holeB, "minecraft:air");
+        w.set(new Cell(5, 64, 1), "minecraft:lava");
+        w.set(new Cell(5, 65, 1), "minecraft:dirt");
+        w.set(new Cell(6, 65, 1), "minecraft:dirt");
+        w.set(new Cell(7, 65, 1), "minecraft:dirt");
+        Map<Cell, String> house = new LinkedHashMap<>();
+        for (int x = 0; x <= 2; x++) for (int z = 0; z <= 2; z++) house.put(new Cell(x, 65, z), "minecraft:oak_planks");
+        house.put(new Cell(0, 66, 0), "minecraft:oak_planks");
+        int[] hillBreaks = {0};
+        w.listen((c, was, now) -> {
+            if (c.x() >= 5 && c.y() >= 65 && "minecraft:air".equals(now)) hillBreaks[0]++;
+        });
+        SimBuild b = new SimBuild(w, BuildRig.template(house), BuildOptions.defaults().withUntil(BuildOptions.UNTIL_SITE), List.of());
+        b.add("b0", new Cell(-3, 65, 1), Map.of("minecraft:iron_shovel", 1));
+        b.start();
+        b.run(10_000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        assertEquals("until_site", b.job.snapshot().get("stop"), String.valueOf(b.job.snapshot()));
+        assertEquals("minecraft:dirt", w.state(holeA));
+        assertEquals("minecraft:dirt", w.state(holeB));
+        assertEquals(3, hillBreaks[0], "1 burned drop replaced by 1 extra dig");
+    }
+
+    @Test
+    void templateUsingDirtDoesNotChaseSurplusHillDirtInCleanup() {
+        SimWorld w = ground().drops(SimWorld.DropMode.ENTITIES);
+        Cell holeA = new Cell(-1, 64, 1), holeB = new Cell(-1, 64, 2);
+        w.set(holeA, "minecraft:air");
+        w.set(holeB, "minecraft:air");
+        for (int z = 0; z <= 3; z++) {
+            w.set(new Cell(5, 65, z), "minecraft:dirt");
+            w.set(new Cell(5, 66, z), "minecraft:dirt");
+            w.set(new Cell(5, 67, z), "minecraft:grass_block");
+        }
+        Map<Cell, String> house = new LinkedHashMap<>();
+        for (int x = 0; x <= 4; x++) for (int z = 0; z <= 4; z++) house.put(new Cell(x, 65, z), "minecraft:oak_planks");
+        Cell dirtCell = new Cell(0, 65, 0);
+        house.put(dirtCell, "minecraft:dirt");
+        house.put(new Cell(1, 66, 0), "minecraft:oak_planks");
+        house.put(new Cell(1, 67, 0), "minecraft:oak_planks");
+        Set<Cell> seen = new HashSet<>();
+        w.listen((c, was, now) -> seen.add(c));
+        SimBuild b = new SimBuild(w, BuildRig.template(house), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-3, 65, 1), Map.of("minecraft:oak_planks", 26, "minecraft:iron_shovel", 1));
+        b.start();
+        b.run(15_000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        assertEquals("done", b.job.snapshot().get("stop"), String.valueOf(b.job.snapshot()));
+        assertEquals("minecraft:dirt", w.state(holeA));
+        assertEquals("minecraft:dirt", w.state(holeB));
+        assertEquals("minecraft:dirt", w.state(dirtCell));
+        assertTrue(seen.contains(new Cell(5, 67, 0)), "mound was cleared");
+        assertTrue(lyingCount(w, "minecraft:dirt") > 0, "surplus site dirt drops left untouched by cleanup");
     }
 }

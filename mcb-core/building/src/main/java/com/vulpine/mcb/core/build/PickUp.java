@@ -35,6 +35,10 @@ final class PickUp implements Task {
         return drop;
     }
 
+    Fallen source() {
+        return fallen;
+    }
+
     @Override
     public Status tick(long tick) {
         if (status != Status.RUNNING) return status;

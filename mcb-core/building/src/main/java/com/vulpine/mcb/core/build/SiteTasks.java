@@ -13,6 +13,7 @@ import com.vulpine.mcb.core.build.site.Fill;
 import com.vulpine.mcb.core.build.site.RoundPlan;
 import com.vulpine.mcb.core.build.site.Site;
 import com.vulpine.mcb.core.build.site.SitePlan;
+import com.vulpine.mcb.core.build.site.SiteRules;
 import com.vulpine.mcb.core.trees.Tree;
 import com.vulpine.mcb.core.trees.Trees;
 import com.vulpine.mcb.core.world.BlockState;
@@ -64,9 +65,12 @@ final class SiteTasks {
 
     /**
      * {@code need}: the filler the pool's fills use, by item, for the ledger to bring from the chests;
-     * {@code trees}: the trees to fell that still stand, those nearest the site's middle first.
+     * {@code trees}: the trees to fell that still stand, those nearest the site's middle first;
+     * {@code borrowing}: the crew is currently cutting a bounded hill-dirt batch;
+     * {@code collectDrops}: usable filler drops are lying on the site and should be collected before digging more.
      */
-    record Result(Pool pool, Audit audit, Map<String, Integer> need, SitePlan plan, List<Tree> trees) {}
+    record Result(Pool pool, Audit audit, Map<String, Integer> need, SitePlan plan, List<Tree> trees,
+                  boolean borrowing, boolean collectDrops) {}
 
     private final Site site;
     private final Template template;
@@ -76,6 +80,8 @@ final class SiteTasks {
     private static final int ROOM = 3;
     /** The trees being felled, by base: half of one may no longer look like a tree. */
     private final Map<Cell, Tree> felling = new LinkedHashMap<>();
+    /** Hysteresis: keep cutting the current hill-dirt batch even if a body picks up a few drops mid-dig. */
+    private boolean borrowing;
 
     SiteTasks(Template template, int margin, Set<Cell> protectedCells) {
         this.template = template;
@@ -97,6 +103,18 @@ final class SiteTasks {
      */
     Result evaluate(WorldView world, Set<Cell> deferred, Set<Cell> keep, Map<String, Integer> carried,
                     Map<String, Integer> stock, Predicate<Tree> givenUp, long version) {
+        return evaluate(world, deferred, keep, carried, stock, Map.of(), 1,
+            Fill.stock(carried, template).isEmpty(), givenUp, version);
+    }
+
+    /**
+     * @param lying    collectible filler drops currently lying on the site, by item
+     * @param members  number of active bodies in the crew
+     * @param anyEmpty true when at least one member carries no usable filler (or there are no members)
+     */
+    Result evaluate(WorldView world, Set<Cell> deferred, Set<Cell> keep, Map<String, Integer> carried,
+                    Map<String, Integer> stock, Map<String, Integer> lying, int members, boolean anyEmpty,
+                    Predicate<Tree> givenUp, long version) {
         SitePlan plan = RoundPlan.of(site, template, world, protectedCells, null, deferred, keep);
         Map<String, Integer> filler = Fill.stock(stock, template);
         List<Cell> order = new ArrayList<>();
@@ -113,20 +131,26 @@ final class SiteTasks {
         for (Tree t : trees) logs.addAll(t.logsBottomUp(world));
         for (Cell c : ph.logs()) if (!logs.contains(c)) order.add(c); // a stump or a log the tree search did not group
         for (Tree t : trees) if (givenUp.test(t)) order.addAll(t.logsBottomUp(world));
+        boolean collectDrops = false;
         if (order.isEmpty()) {
             work(world, plan, ph, order);
             order.removeIf(c -> near(logs, c));
             if (order.isEmpty() && trees.isEmpty()) {
-                fills(world, plan, filler, carried, deferred, tasks, need);
+                collectDrops = fills(world, plan, filler, carried, stock, lying, members, anyEmpty, deferred, tasks, need);
                 if (tasks.isEmpty() && plan.fills().isEmpty()) order.addAll(ph.leaves()); // leaves last, once nothing fills
+            } else {
+                borrowing = false;
             }
+        } else {
+            borrowing = false;
         }
         if (!order.isEmpty()) order.addAll(occluders(world, deferred, order));
         int rank = 0;
         for (Cell c : order) tasks.add(breakTask(c, rank++));
         Audit audit = audit(plan);
         if (audit.ready() && !logs.isEmpty()) audit = new Audit(Stop.BLOCKED, audit.blocked(), logs.size(), 0);
-        return new Result(new Pool(version, tasks, new LinkedHashMap<>(), false), audit, need, plan, trees);
+        return new Result(new Pool(version, tasks, new LinkedHashMap<>(), false), audit, need, plan, trees,
+            borrowing, collectDrops);
     }
 
     /** Ready when nothing is left to break or fill, nothing is blocked or set aside, and every cell is loaded. */
@@ -201,17 +225,35 @@ final class SiteTasks {
         return false;
     }
 
-    private void fills(WorldView world, SitePlan plan, Map<String, Integer> filler, Map<String, Integer> carried,
-                       Set<Cell> deferred, List<BuildTask> tasks, Map<String, Integer> need) {
+    private boolean fills(WorldView world, SitePlan plan, Map<String, Integer> filler, Map<String, Integer> carried,
+                          Map<String, Integer> stock, Map<String, Integer> lying, int members, boolean anyEmpty,
+                          Set<Cell> deferred, List<BuildTask> tasks, Map<String, Integer> need) {
         List<Cell> todo = plan.fills();
-        if (todo.isEmpty()) return;
-        int have = filler.values().stream().mapToInt(Integer::intValue).sum();
-        if (have < todo.size()) {
-            int rank = 0;
-            for (Cell c : Fill.hillDirt(site, world, protectedCells, center, todo.size() - have)) {
-                if (!deferred.contains(c)) tasks.add(breakTask(c, rank++));
-            }
+        if (todo.isEmpty()) {
+            borrowing = false;
+            return false;
         }
+        int have = filler.values().stream().mapToInt(Integer::intValue).sum();
+        Map<String, Integer> totalStock = new LinkedHashMap<>(stock);
+        lying.forEach((item, n) -> totalStock.merge(item, n, Integer::sum));
+        int available = Fill.stock(totalStock, template).values().stream().mapToInt(Integer::intValue).sum();
+        int lyingFiller = Math.max(0, available - have);
+        int batchCap = Math.min(todo.size(), SiteRules.BORROW_MAX * Math.max(1, members));
+        int batchNeed = Math.max(0, batchCap - available);
+        if (batchNeed == 0) {
+            borrowing = false;
+        } else if (!borrowing && anyEmpty) {
+            borrowing = true;
+        }
+        if (borrowing) {
+            Set<Cell> skip = deferred.isEmpty() ? protectedCells : union(protectedCells, deferred);
+            int rank = 0;
+            for (Cell c : Fill.hillDirt(site, world, skip, center, batchNeed)) {
+                tasks.add(breakTask(c, rank++));
+            }
+            if (rank == 0) borrowing = false;
+        }
+        boolean collectDrops = !borrowing && have < todo.size() && lyingFiller > 0;
         Set<Column> columns = new HashSet<>();
         for (Cell c : todo) columns.add(Column.of(c));
         Map<Column, Integer> ring = Fill.rings(columns);
@@ -234,6 +276,13 @@ final class SiteTasks {
                 false, rank++, false, false, false, false));
             need.merge(item, 1, Integer::sum);
         }
+        return collectDrops;
+    }
+
+    private static Set<Cell> union(Set<Cell> a, Set<Cell> b) {
+        Set<Cell> out = new HashSet<>(a);
+        out.addAll(b);
+        return out;
     }
 
     /**
