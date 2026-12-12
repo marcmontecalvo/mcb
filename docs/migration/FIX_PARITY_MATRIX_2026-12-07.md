@@ -122,3 +122,9 @@ Java refs are hunk starts in the fix commit; line numbers may have moved since.
 | P20/P20b | Reach chests & report shortfall | `ChestLids` double-chest clear (`BodyOps`/`ContainerRun`/`Delivery`), `StandSearch` pillar stands (`PILLAR_MAX_DROP=32`), `FootholdGrab` on `unreachable`/`no_spot`, `Peek` survey with `OTHERS_CELLS`, always report `job_shortfall` alongside `job_chest_unreachable` | Survey gave up on lid/height/empty-hand blockers and withheld shortfall behind unread chests | Java better (actually moves to chests and clears blockers) |
 | P12, P14/P14b, P16 | Policy defaults & dropped ref | Keep cave air open (`P12`), keep whole-tree units (`P14`/`P14b`), drop missing "84 probes" note (`P16`) | Same (`P12`, `P14b`); stale probe note dropped | Settled |
 | Underwater diving & chests | `:route`, `:reach`, `:nav`, `:sim`, `:supply`, `:building`, `mcb-body` | 3D diving (`RoutePlanner`/`RouteMotor`), vanilla oxygen budgeting (`Breath`), `BREATHE` pre-dive refill & mid-dive abort, `WalkFlood` wet-only escape, `Stand.UNDERWATER` (+15), `ChestLids` ignoring liquid blocks, `ContainerRun` `too_deep_to_dive`/`drowning` handling, Carpet `goDownInWater` mixin parity | Legacy Python only supported surface swimming (`surface_node`, `water_edge`); no 3D diving, oxygen budgeting, or submerged chest looting | New Java capability beyond Python |
+
+## Dec 12: mining refused to start from a walk that ended afloat
+
+| Issue | Java fix | Python Nov 3 and last | Verdict |
+|---|---|---|---|
+| A walk ending in water "arrived" (`Arrival.reach` counts a floating body), but `MineBlocks` wanted `onGround`, so it issued the same walk every tick until the job was killed (large house, 1 bot, run `20261212T121628416506Z`) | `Body.footedToBreak()` (on ground or in water), used by `MineBlocks.inReach` and `keepServed` | The gather code asked for no footing at all: it broke from where it was and the body refused what it could not reach | Java-only bug, fixed |

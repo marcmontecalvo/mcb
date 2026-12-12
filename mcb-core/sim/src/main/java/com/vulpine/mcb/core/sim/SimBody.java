@@ -97,6 +97,8 @@ public final class SimBody implements Body {
     @Override
     public Pose pose() { return travel.pose(); }
 
+    @Override public boolean inWater() { return travel.physics().inWater(); }
+
     /** The cell the feet are currently in. */
     public Cell feet() { return pose().cell(); }
 

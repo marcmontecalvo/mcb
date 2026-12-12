@@ -105,6 +105,7 @@ final class ActingBody implements Body {
 
     @Override public String id() { return id; }
     @Override public Pose pose() { return new Pose(x, y, z, 0, 0, true); }
+    @Override public boolean inWater() { return false; }
     @Override public Vitals vitals() { return vitals; }
     @Override public boolean busy() { return running != null && running.status() == Action.Status.RUNNING; }
     @Override public Inventory inventory() { return new Inventory(items, Math.max(0, maxSlots - slots(items))); }

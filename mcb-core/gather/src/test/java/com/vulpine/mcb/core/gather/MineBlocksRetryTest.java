@@ -80,6 +80,37 @@ class MineBlocksRetryTest {
         assertEquals("done", rig.run(200).stop());
     }
 
+    /** A swimmer bobs: in water, and as often as not off the ground. */
+    private void afloatAt(double x, double z) {
+        body.pose(new Pose(x, 64, z, 0, 0, false));
+        body.inWater(true);
+    }
+
+    @Test
+    void aFloatingBodyBreaksWhatItReaches() {
+        rig.put(BLOCK.x(), BLOCK.y(), BLOCK.z(), SAND);
+        afloatAt(0.5, 0.5);
+        start();
+        rig.tick();
+        assertEquals(BLOCK, breaking());
+        assertEquals(0, count("goTo"));
+    }
+
+    /** The walk's arrival counts a floating body as there, so the break starts there: no walking again and again. */
+    @Test
+    void aWalkThatEndsAfloatBreaksFromThere() {
+        Cell far = new Cell(9, 64, 0);
+        rig.put(far.x(), far.y(), far.z(), SAND);
+        start();
+        rig.tick();
+        walk();
+        afloatAt(7.5, 0.5);
+        body.last().done("");
+        rig.run(3);
+        assertEquals(far, breaking());
+        assertEquals(1, count("goTo"));
+    }
+
     @Test
     void aBreakRefusedOutOfReachIsTriedAgainFromAnotherStance() {
         triedAgainFromAnotherStance("out_of_reach");

@@ -63,6 +63,7 @@ public final class ScriptJobTest {
 
         @Override public String id() { return id; }
         @Override public Pose pose() { return new Pose(0, 0, 0, 0, 0, true); }
+        @Override public boolean inWater() { return false; }
         @Override public Inventory inventory() { return new Inventory(new java.util.TreeMap<>(carried), 36 - carried.size(), Map.of()); }
 
         void give(String item, int n) { carried.merge(item, n, Integer::sum); }

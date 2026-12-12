@@ -305,7 +305,7 @@ final class MineBlocks extends WorkTask {
         Pose pose = ops.body.pose();
         var near = targets.around(pose.cell(), STAND_REACH, tick).stream()
             .filter(c -> !refused.containsKey(c) || !refused.get(c).from().contains(pose.cell())).toList();
-        if (!pose.onGround() || near.isEmpty()) return Optional.empty();
+        if (!ops.body.footedToBreak() || near.isEmpty()) return Optional.empty();
         return new Spots(job.reach()).served(pose, Goal.reachToBreakAny(Set.copyOf(near))).stream()
             .min(Comparator.comparingLong(pose.cell()::distanceSquared).thenComparing(c -> c));
     }
@@ -361,7 +361,7 @@ final class MineBlocks extends WorkTask {
     /** A walk's end: of its blocks the body keeps those it will break from where it stands. */
     private void keepServed() {
         Pose pose = ops.body.pose();
-        Set<Cell> served = pose.onGround() && !walked.isEmpty()
+        Set<Cell> served = ops.body.footedToBreak() && !walked.isEmpty()
             ? new Spots(job.reach()).served(pose, Goal.reachToBreakAny(Set.copyOf(walked))) : Set.of();
         letGo(served::contains);
     }

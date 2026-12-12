@@ -55,6 +55,12 @@ final class LiveBody implements Body {
         return lastPose;
     }
 
+    @Override
+    public boolean inWater() {
+        var p = runtime.player();
+        return p != null && p.isInWater();
+    }
+
     /** As {@link #pose}: a body whose player is gone keeps what it last had. */
     @Override
     public Vitals vitals() {

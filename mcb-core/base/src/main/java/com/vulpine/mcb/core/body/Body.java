@@ -17,6 +17,17 @@ public interface Body {
 
     Pose pose();
 
+    /** Its box is in water: swimming or wading, where {@link Pose#onGround} comes and goes as it bobs. */
+    boolean inWater();
+
+    /**
+     * Held well enough to break or use from where it is: on ground, or in water. The walk's arrival asks the same, so
+     * a walk that ends afloat is never one the work then refuses to start from. Placing still needs ground.
+     */
+    default boolean footedToBreak() {
+        return pose().onGround() || inWater();
+    }
+
     Inventory inventory();
 
     /** Health and hunger now. */

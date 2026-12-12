@@ -41,6 +41,7 @@ class WaitingBodyTest {
     private record Refusing(ScriptedBody real, List<String> done) implements Body {
         @Override public String id() { return real.id(); }
         @Override public Pose pose() { return real.pose(); }
+        @Override public boolean inWater() { return real.inWater(); }
         @Override public Inventory inventory() { return real.inventory(); }
         @Override public Vitals vitals() { return real.vitals(); }
         @Override public boolean busy() { return real.busy(); }
