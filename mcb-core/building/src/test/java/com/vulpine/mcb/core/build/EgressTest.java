@@ -9,10 +9,12 @@ import com.vulpine.mcb.core.build.testing.SimBuild;
 import com.vulpine.mcb.core.job.JobStatus;
 import com.vulpine.mcb.core.sim.SimWorld;
 import com.vulpine.mcb.core.sim.Simulation;
+import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -135,5 +137,39 @@ class EgressTest {
         assertFalse(plans.pending(target, java.util.Set.of("a", "b")));
         plans.settledAt(List.of(1L, 12));
         assertFalse(plans.settled(target, "a"), "scaffolding has come in");
+    }
+
+    /** Ground to y 64 with a one-wide shaft {@code deep} cells into it, away from the house. */
+    private static SimWorld shaft(Cell top, int deep) {
+        SimWorld w = new SimWorld();
+        w.fill(Box.of(new Cell(-20, 50, -20), new Cell(30, 64, 20)), STONE);
+        for (int down = 0; down < deep; down++) w.set(top.offset(0, -down, 0), "minecraft:air");
+        return w;
+    }
+
+    private static final Map<Cell, String> BLOCK = Map.of(new Cell(0, 65, 0), STONE, new Cell(2, 65, 2), STONE);
+    private static final Cell SHAFT_TOP = new Cell(6, 64, 1);
+
+    /** A mine shaft: the ground round it is far more than two above everything the body walks to down there. */
+    @Test
+    void theGroundOverADeepShaftIsAWayOutToLookFor() {
+        for (int deep : new int[] {4, 8}) {
+            Cell feet = SHAFT_TOP.offset(0, 1 - deep, 0);
+            Egress e = new Egress(crew(shaft(SHAFT_TOP, deep), BLOCK));
+            Set<Cell> pocket = e.trap(feet);
+            assertEquals(Set.of(feet), pocket, "shut in the shaft, " + deep + " deep");
+            Set<Cell> exits = e.exits(feet, pocket);
+            assertTrue(exits.stream().anyMatch(c -> c.y() == 65), deep + " deep: " + exits);
+        }
+    }
+
+    @Test
+    void aBodyAtTheBottomOfAShaftDigsOrPillarsOutAndFinishes() {
+        SimWorld w = shaft(SHAFT_TOP, 5);
+        SimBuild b = new SimBuild(w, BuildRig.template(BLOCK), BuildOptions.defaults(), List.of());
+        b.add("b0", SHAFT_TOP.offset(0, -4, 0), Map.of(STONE, 2, "minecraft:dirt", 22));
+        b.start();
+        b.run(3000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
     }
 }

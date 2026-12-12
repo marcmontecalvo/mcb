@@ -21,8 +21,11 @@ import java.util.function.Predicate;
  */
 final class Egress {
     private static final int[][] SIDES = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
-    /** How far round a pocket, over it and under it, a cell to walk away from is looked for. */
-    private static final int BESIDE = 3, ABOVE = 2, BELOW = 20;
+    /**
+     * How far round a pocket, and how far over or under it, a cell to walk away from is looked for. A mine shaft puts
+     * the ground well over the pocket: the planner digs or pillars up to it.
+     */
+    private static final int BESIDE = 3, HEIGHT = 20;
     /** The most such cells one walk is sent to. */
     private static final int EXITS = 32;
 
@@ -103,7 +106,7 @@ final class Egress {
             boolean side = x == ring.min().x() || x == ring.max().x();
             int step = side ? 1 : ring.max().z() - ring.min().z(); // between the two sides: only the ends
             for (int z = ring.min().z(); z <= ring.max().z(); z += step) {
-                for (int y = ring.min().y() - BELOW; y <= ring.max().y() + BELOW; y++) {
+                for (int y = ring.min().y() - HEIGHT; y <= ring.max().y() + HEIGHT; y++) {
                     if (standable(new Cell(x, y, z))) return true;
                 }
             }
@@ -142,7 +145,7 @@ final class Egress {
         List<Cell> stands = new ArrayList<>();
         for (int x = west - BESIDE; x <= east + BESIDE; x++) {
             for (int z = north - BESIDE; z <= south + BESIDE; z++) {
-                for (int y = low - BELOW; y <= high + ABOVE; y++) {
+                for (int y = low - HEIGHT; y <= high + HEIGHT; y++) {
                     Cell c = new Cell(x, y, z);
                     if (!pocket.contains(c) && standable(c)) stands.add(c);
                 }

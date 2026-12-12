@@ -128,3 +128,9 @@ Java refs are hunk starts in the fix commit; line numbers may have moved since.
 | Issue | Java fix | Python Nov 3 and last | Verdict |
 |---|---|---|---|
 | A walk ending in water "arrived" (`Arrival.reach` counts a floating body), but `MineBlocks` wanted `onGround`, so it issued the same walk every tick until the job was killed (large house, 1 bot, run `20261212T121628416506Z`) | `Body.footedToBreak()` (on ground or in water), used by `MineBlocks.inReach` and `keepServed` | The gather code asked for no footing at all: it broke from where it was and the body refused what it could not reach | Java-only bug, fixed |
+
+## Dec 12: a body down a mine shaft gave up without asking the planner
+
+| Issue | Java fix | Python Nov 3 and last | Verdict |
+|---|---|---|---|
+| `Egress.exits` looked for ground only 2 cells above the pocket, so a body 4 deep in its own shaft had no cell to walk to, `ShutIn` never asked the planner, and the build ended `job_shut_in` with 22 dirt and 128 scaffolding in hand (large house, 1 bot, run `20261212T151926677506Z`) | `Egress.HEIGHT` (20) bounds the search over and under the pocket alike; the planner digs or pillars up | `build_runner.py` `_stance`/`_climb_out` (`9b37a088^`): a boxed-in body walked to the stance and the navigator dug or pillared out, with no limit on how far above the exit was | Java-only bug: the 2-cell bound |
