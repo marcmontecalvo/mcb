@@ -181,6 +181,51 @@ class BatchTest {
         assertTrue(plan.get(0).spot().walk() == 0);
     }
 
+    /**
+     * A place right at the edge of the arm works from the stand's exact centre only: the motor stops up to 0.2 off it,
+     * so the body arrives and misses, again and again. A stand a step further that still works off its centre goes first,
+     * as {@link Spots#find} ranks them.
+     */
+    @Test
+    void aPlaceIsPlannedFromAStandThatStillWorksOffItsCentre() {
+        // a wall with a slit the centre eye sees through and the off-centre eyes do not (as SpotsTest builds it)
+        var place = Work.place(new Cell(0, 65, 4), STONE);
+        var w = flat().set(new Cell(0, 64, 4), STONE);
+        for (int x = -6; x <= 6; x++) for (int y = 64; y <= 66; y++) {
+            if (x == 0 && y == 65) continue;
+            w.set(new Cell(x, y, 2), STONE);
+        }
+        Cell edge = null;
+        for (Spot s : new Spots(ReachFixtures.world(w)).find(SpotRequest.of(place.goal(), new Cell(0, 64, 1)))) {
+            if (!s.sound() && !batch(w).from(s.stand(), List.of(place)).isEmpty()) {
+                edge = s.stand();
+                break;
+            }
+        }
+        assertTrue(edge != null, "some stand reaches the place from its centre only");
+        Cell from = edge;
+        var plan = batch(w).plan(from, List.of(place), Set.of(), Set.of(), 3, 1);
+        assertTrue(plan.get(0).spot().sound(), () -> "chose " + plan.get(0).spot());
+        assertFalse(plan.get(0).spot().stand().equals(from));
+    }
+
+    /** A break is no miss from a stand a little off: the stand that does it for the fewest steps is kept. */
+    @Test
+    void aBreakKeepsTheNearestStand() {
+        var w = flat();
+        var check = new ReachCheck(ReachFixtures.world(w), ReachCheck.REACH);
+        Work edge = null;
+        for (int x = 1; x <= 6 && edge == null; x++) {
+            var cell = new Cell(x, 63, 0);
+            var w0 = Work.breakAt(cell);
+            boolean centre = !batch(w).from(STAND, List.of(w0)).isEmpty();
+            if (centre && !Stands.sound(STAND, eye -> check.check(eye, w0.goal(), Set.of()).ok())) edge = w0;
+        }
+        if (edge == null) return; // every floor cell reached at all is reached soundly
+        var plan = batch(w).plan(STAND, List.of(edge), Set.of(), Set.of(), 3, 1);
+        assertEquals(STAND, plan.get(0).spot().stand());
+    }
+
     @Test
     void planSoundnessIsReportedForTheWholeSet() {
         var pending = List.of(Work.place(new Cell(0, 64, 3), STONE));

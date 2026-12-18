@@ -251,7 +251,8 @@ final class Walk {
      * orders over a spot nothing could clear or avoid is why when the walk was last turned back by that.
      */
     String deadEnd() {
-        if (hindrance.equals(GoToAction.CELLS_TAKEN) || hindrance.equals(GoToAction.REFUSED)) return hindrance;
+        if (hindrance.equals(GoToAction.CELLS_TAKEN) || hindrance.equals(GoToAction.REFUSED)
+            || hindrance.equals(GoToAction.BODY_IN_WAY)) return hindrance;
         return GoToAction.UNREACHABLE;
     }
 

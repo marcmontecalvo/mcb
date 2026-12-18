@@ -319,9 +319,20 @@ final class ActingBody implements Body {
 
     @Override
     public Action craft(String recipe, int times, Cell table) {
+        return craft(recipe, times, table, Map.of());
+    }
+
+    @Override
+    public Action craft(String recipe, int times, Cell table, Map<String, Integer> uses) {
         return start("craft " + recipe, after(craftTicks, () -> {
             var known = rig.pack.recipes().get(recipe);
-            var used = known.consume(items, times);
+            Map<String, Integer> have = items;
+            if (uses != null && !uses.isEmpty()) {
+                Map<String, Integer> allowed = new HashMap<>();
+                uses.forEach((item, n) -> allowed.put(item, Math.min(items.getOrDefault(item, 0), n)));
+                have = allowed;
+            }
+            var used = known.consume(have, times);
             if (used == null) {
                 running.fail("missing_item", "");
                 return;

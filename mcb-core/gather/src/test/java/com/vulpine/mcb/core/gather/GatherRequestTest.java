@@ -29,4 +29,24 @@ class GatherRequestTest {
         var error = assertThrows(IllegalArgumentException.class, () -> read(Map.of("finish_deposits", "no")));
         assertTrue(error.getMessage().contains("finish_deposits"), error.getMessage());
     }
+
+    @Test
+    void nothingIsReservedByDefault() {
+        assertEquals(Map.of(), read(Map.of()).reserve());
+    }
+
+    @Test
+    void reservedItemsAreNamespacedCounts() {
+        assertEquals(Map.of("minecraft:oak_planks", 20, "minecraft:cobblestone", 3),
+            read(Map.of("reserve", Map.of("oak_planks", 20, "minecraft:cobblestone", 3))).reserve());
+    }
+
+    @Test
+    void aReserveIsAMapOfCountsOfAtLeastOne() {
+        for (Object bad : new Object[] {5, Map.of("oak_planks", 0), Map.of("oak_planks", "many"), Map.of(" ", 1),
+                Map.of("oak_planks", 1, "minecraft:oak_planks", 2)}) {
+            var error = assertThrows(IllegalArgumentException.class, () -> read(Map.of("reserve", bad)), String.valueOf(bad));
+            assertTrue(error.getMessage().contains("reserve"), error.getMessage());
+        }
+    }
 }

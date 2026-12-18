@@ -43,6 +43,8 @@ final class Snapshot {
         m.put("waits", crew.waits.snapshot());
         m.put("held", job.held());
         crew.ledger().station(Recipe.Station.CRAFTING_TABLE).ifPresent(c -> m.put("crafting_table", List.of(c.x(), c.y(), c.z())));
+        // the crew's furnaces: a stage keeps them, so the job that resumes it smelts in them again
+        m.put("furnaces", crew.ledger().furnaces().cells().stream().map(c -> List.of(c.x(), c.y(), c.z())).toList());
         // what keeps the site from being ready and why: a job that ends site_blocked must say which cells
         Map<Cell, String> blocked = crew.siteBlocked();
         m.put("site_blocked", blocked.entrySet().stream().limit(CELL_SAMPLE)

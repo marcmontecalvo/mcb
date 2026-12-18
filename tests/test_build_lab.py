@@ -43,6 +43,33 @@ def test_checkpoint_reads_the_server_and_preserves_each_bodys_load(monkeypatch):
     assert result["scaffolds"] == [[-4, 72, -1]]
     assert result["inventory"] == {"minecraft:oak_planks": 9}
     assert result["crew_inventories"] == [{"minecraft:lantern": 2}]
+    assert result["furnaces"] == []
+
+
+def test_checkpoint_keeps_the_crews_furnaces_and_reads_their_cells(monkeypatch):
+    seen = []
+
+    def dump(client, box, *, containers):
+        seen.append(containers)
+        return {"cells": [], "containers": [], "unloaded": 0}
+
+    monkeypatch.setattr(build_lab.jobs_client, "region_dump", dump)
+    snapshot = {
+        "phase": "structure",
+        "crafting_table": [-6, 65, 0],
+        "furnaces": [[-10, 65, 0], [-12, 65, 0]],
+    }
+    result = build_lab.checkpoint(
+        object(),
+        [SimpleNamespace(inventory=dict)],
+        [[-8, 65, 0]],
+        [[0, 56, 0], [4, 76, 4]],
+        {},
+        snapshot,
+        stage="structure_done",
+    )
+    assert seen == [[[-8, 65, 0], [-6, 65, 0], [-10, 65, 0], [-12, 65, 0]]]
+    assert result["furnaces"] == [[-10, 65, 0], [-12, 65, 0]]
 
 
 def test_a_stage_with_a_cut_scaffold_list_is_not_saved(monkeypatch):

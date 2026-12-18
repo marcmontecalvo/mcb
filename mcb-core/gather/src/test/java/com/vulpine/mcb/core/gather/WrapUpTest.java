@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.gather;
 
+import com.vulpine.mcb.core.crew.CrewFurnaces.Batch;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.body.WalkRules;
@@ -221,7 +222,7 @@ class WrapUpTest {
         return planned(GatherStep.Smelt.class, IRON, Map.of(RAW, 1, COAL, 1, FURNACE, 1));
     }
 
-    private FurnaceBook.Batch cooked(FurnaceBook book, Cell at) {
+    private Batch cooked(FurnaceBook book, Cell at) {
         var batch = book.open(at, smelt(), "bot", 1);
         batch.count = 1;
         batch.readyTick = 0;

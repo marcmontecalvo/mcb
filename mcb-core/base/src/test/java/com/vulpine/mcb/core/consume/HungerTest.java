@@ -33,6 +33,13 @@ class HungerTest {
     }
 
     @Test
+    void aHurtBodyEatsUntilItIsFullEnoughToHeal() {
+        assertEquals(BREAD, new Hunger(body(1.67, 15, Map.of(BREAD, 1)), items).due(0));
+        assertNull(new Hunger(body(1.67, 18, Map.of(BREAD, 1)), items).due(0), "full enough to heal by itself");
+        assertNull(new Hunger(body(20, 15, Map.of(BREAD, 1)), items).due(0), "not hurt and not hungry");
+    }
+
+    @Test
     void aStarvingBodyWithNoFoodNeedsSomeUntilItGivesUp() {
         Hunger h = new Hunger(body(20, 6, Map.of()), items);
         assertTrue(h.needsFood());

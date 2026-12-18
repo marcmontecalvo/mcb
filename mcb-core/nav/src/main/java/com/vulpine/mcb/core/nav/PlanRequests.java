@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.SortedMap;
+import java.util.function.BooleanSupplier;
 
 /** Builds the RoutePlanner for one plan from the body's state and the caller's rules. */
 final class PlanRequests {
@@ -53,7 +54,7 @@ final class PlanRequests {
         }
     }
 
-    record Built(RoutePlanner planner, int nodeLimit, boolean edits, int placeSupply) { }
+    record Built(RoutePlanner planner, int nodeLimit, boolean edits, int placeSupply, BooleanSupplier touchedOthers) { }
 
     /** The plan and the orders it becomes must agree on sprinting, or the motor refuses the gaps. */
     static boolean sprint(Condition body) {
@@ -96,13 +97,14 @@ final class PlanRequests {
             .withStanceCosts(in.stanceCosts())
             .withEdgeCosts(in.edgeCosts());
         if (in.target().radius() > 0) planner.withRegion(in.target().height());
-        if (edits) planner.withEdits(editPolicy(in));
+        boolean[] touchedOthers = {false};
+        if (edits) planner.withEdits(editPolicy(in.rules(), in.abilities(), in.kept(), touchedOthers));
         if (!in.ends().isEmpty()) {
             Map<Node, Double> ends = new HashMap<>();
             in.ends().forEach((c, cost) -> ends.put(new Node(c.x(), c.y(), c.z()), cost));
             planner.withGoals(ends);
         }
-        return new Built(planner, nodeLimit(edits), edits, supply);
+        return new Built(planner, nodeLimit(edits), edits, supply, () -> touchedOthers[0]);
     }
 
     /** What the walk's own steps may dig, as the planner decides it: the reach unit asks it for stands to dig out. */
@@ -120,10 +122,14 @@ final class PlanRequests {
     }
 
     static RoutePlanner.EditPolicy editPolicy(PlanInput in) {
-        return editPolicy(in.rules(), in.abilities(), in.kept());
+        return editPolicy(in.rules(), in.abilities(), in.kept(), null);
     }
 
     private static RoutePlanner.EditPolicy editPolicy(WalkRules rules, Abilities a, Set<Cell> kept) {
+        return editPolicy(rules, a, kept, null);
+    }
+
+    private static RoutePlanner.EditPolicy editPolicy(WalkRules rules, Abilities a, Set<Cell> kept, boolean[] touchedOthers) {
         int supply = placeSupply(a);
         boolean place = supply > 0;
         List<String> materials = a.materials();
@@ -136,7 +142,11 @@ final class PlanRequests {
         return new RoutePlanner.EditPolicy(true, a.breakCosts(), a.fallCosts(), place, place, place, MAX_STACK,
             BREAK_BUDGET, PLACE_BUDGET, supply, protectedCells, Set.of(),
             materials.isEmpty() ? COBBLESTONE : materials.get(0), materials, costly, Math.min(MAX_SUPPLY, a.scaffolding()),
-            (x, y, z) -> rules.others().test(new Cell(x, y, z)));
+            (x, y, z) -> {
+                boolean hit = rules.others().test(new Cell(x, y, z));
+                if (hit && touchedOthers != null) touchedOthers[0] = true;
+                return hit;
+            });
     }
 
     private static long key(Cell c) {

@@ -12,7 +12,7 @@ import java.util.stream.Collectors;
 
 record GatherRequest(Map<String, Integer> wants, Cell home, int exploreCap, int visionRadius,
                      Set<String> keep, boolean deliver, Cell container, boolean starter, GatherPlanner.Kit kit,
-                     Set<Cell> protectedCells, boolean finishDeposits) {
+                     Set<Cell> protectedCells, boolean finishDeposits, Map<String, Integer> reserve) {
     /** As many as the largest template a build takes. */
     private static final int MAX_PROTECTED = 32_768;
 
@@ -29,6 +29,18 @@ record GatherRequest(Map<String, Integer> wants, Cell home, int exploreCap, int 
         return wants;
     }
 
+    /** {@code reserve}: item to a count of at least one, namespaced; may be empty. */
+    private static Map<String, Integer> reserve(Object raw) {
+        if (raw == null) return Map.of();
+        var reserve = new LinkedHashMap<String, Integer>();
+        JobPayload.object(raw, "reserve").forEach((item, count) -> {
+            if (item.isBlank()) throw JobPayload.bad("reserve");
+            int n = JobPayload.whole(count, "reserve." + item, 1, Integer.MAX_VALUE);
+            if (reserve.putIfAbsent(ItemIds.namespaced(item), n) != null) throw JobPayload.bad("duplicate reserve " + item);
+        });
+        return Collections.unmodifiableMap(reserve);
+    }
+
     static GatherRequest read(Map<String, Object> payload) {
         var wants = wants(payload.get("want"));
         Cell home = payload.get("home") == null ? null : JobPayload.cell(payload.get("home"), "home");
@@ -43,7 +55,8 @@ record GatherRequest(Map<String, Integer> wants, Cell home, int exploreCap, int 
         return new GatherRequest(Collections.unmodifiableMap(wants), home, bounded(payload, "explore_cap", 64, 0, 64),
             bounded(payload, "vision_radius", 32, 1, 64), keep, payload.get("deliver") != null, container, starter,
             new GatherPlanner.Kit(bounded(payload, "spare_pickaxes", 3, 0, 64), bounded(payload, "carry_logs", 16, 0, 2304)),
-            cells(payload, "protected_cells", MAX_PROTECTED), finish);
+            cells(payload, "protected_cells", MAX_PROTECTED), finish,
+            reserve(payload.get("reserve")));
     }
 
     private static Set<Cell> cells(Map<String, Object> payload, String field, int max) {

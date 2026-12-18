@@ -131,6 +131,12 @@ def chests_of(data: dict) -> list[list[int]]:
     return [list(c["pos"]) for c in data.get("containers") or ()]
 
 
+def furnaces_of(data: dict) -> list[list[int]]:
+    """The crew's furnaces when the stage was taken (none for a stage saved before
+    the list). Their contents are not kept: the job that resumes finds them empty."""
+    return [list(c) for c in data.get("furnaces") or ()]
+
+
 def scaffolds_of(data: dict) -> set[Pos]:
     """The build's own scaffolding standing when the stage was taken. A stage saved
     before the list: every scaffolding cell it holds (nothing else puts scaffolding

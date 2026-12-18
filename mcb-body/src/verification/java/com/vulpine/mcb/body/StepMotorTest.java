@@ -255,21 +255,39 @@ public final class StepMotorTest {
             return y<=0 || stone.contains(key) ? cell("minecraft:stone","minecraft:empty",true) : cell("minecraft:air","minecraft:empty",false);
         };
     }
-    /** A ServerPlayer with no level: only its position and an empty inventory are real (tick reads nothing else before these exits). */
+    /** A ServerPlayer with no level: only its position, onGround flag and an empty inventory are real (tick reads nothing else before these exits). */
     private static net.minecraft.server.level.ServerPlayer body(double x,double y,double z) {
+        return body(x,y,z,false);
+    }
+    private static net.minecraft.server.level.ServerPlayer body(double x,double y,double z,boolean onGround) {
         try {
             net.minecraft.SharedConstants.tryDetectVersion(); net.minecraft.server.Bootstrap.bootStrap();
             var f=sun.misc.Unsafe.class.getDeclaredField("theUnsafe"); f.setAccessible(true);
             var unsafe=(sun.misc.Unsafe)f.get(null);
             var player=(net.minecraft.server.level.ServerPlayer)unsafe.allocateInstance(net.minecraft.server.level.ServerPlayer.class);
+            boolean setPos=false,setGround=false;
             for(Class<?> c=player.getClass();c!=null;c=c.getSuperclass())
                 for(var field:c.getDeclaredFields()) {
                     if(java.lang.reflect.Modifier.isStatic(field.getModifiers())) continue;
                     if(field.getType()==net.minecraft.world.phys.Vec3.class && field.getName().equals("position")) {
-                        field.setAccessible(true); field.set(player,new net.minecraft.world.phys.Vec3(x,y,z));
+                        field.setAccessible(true); field.set(player,new net.minecraft.world.phys.Vec3(x,y,z)); setPos=true;
+                    } else if(field.getType()==boolean.class && field.getName().equals("onGround")) {
+                        field.setAccessible(true); field.setBoolean(player,onGround); setGround=true;
                     }
                 }
+            if(!setPos || !setGround) throw new AssertionError("missing Entity fields: pos="+setPos+" onGround="+setGround);
             return player;
+        } catch(ReflectiveOperationException e) { throw new AssertionError(e); }
+    }
+    private static String pillarLanding(JsonObject request,net.minecraft.server.level.ServerPlayer p,int tick,RouteGeometry.Reader reader) {
+        try {
+            var motor=new StepMotor(request);
+            for(var name:java.util.List.of("started","index")) {
+                var f=StepMotor.class.getDeclaredField(name); f.setAccessible(true); f.setInt(motor,name.equals("index")?1:0);
+            }
+            var launched=StepMotor.class.getDeclaredField("launched"); launched.setAccessible(true); launched.setBoolean(motor,true);
+            motor.tick(p,tick,reader);
+            return motor.active() ? "" : (String)motor.status().get("reason");
         } catch(ReflectiveOperationException e) { throw new AssertionError(e); }
     }
     private static String after(JsonObject request,net.minecraft.server.level.ServerPlayer p,int tick,RouteGeometry.Reader reader) {
@@ -322,5 +340,38 @@ public final class StepMotorTest {
         // The cell to place into holds water now (not air, not a replaceable cover).
         var wetCell=world(solidExit,java.util.Set.of("0,1,0"));
         expect("native_placement_not_empty",after(pillar,body(.5,1,.5),0,wetCell));
+        // Post-edit pillar landing: missing landing mid-jump or landed at wrong Y fails immediately; stalled landing trips deadTicks.
+        expect("native_pillar_landing_changed",pillarLanding(pillar,body(.5,2.25,.5,false),1,world(solidExit,none)));
+        var solidLanding=world(java.util.Set.of("1,1,0","0,1,0"),none);
+        RouteGeometry.Reader scaffoldLanding=(x,y,z)->"0,1,0".equals(x+","+y+","+z)
+                ? cell("minecraft:scaffolding","minecraft:empty",false)
+                : world(solidExit,none).cell(x,y,z);
+        expect("native_pillar_landing_changed",pillarLanding(pillar,body(.5,1.0,.5,true),1,scaffoldLanding));
+        try {
+            var stalled=new StepMotor(pillar);
+            for(var name:java.util.List.of("started","index")) {
+                var f=StepMotor.class.getDeclaredField(name); f.setAccessible(true); f.setInt(stalled,name.equals("index")?1:0);
+            }
+            var launched=StepMotor.class.getDeclaredField("launched"); launched.setAccessible(true); launched.setBoolean(stalled,true);
+            var suspended=body(.5,2.25,.5,false);
+            for(int t=0;t<=61 && stalled.active();t++) stalled.tick(suspended,t,solidLanding);
+            if(stalled.active()) throw new AssertionError("expected post-edit deadTicks watchdog to stop stalled pillar landing");
+            expect("native_step_no_progress",(String)stalled.status().get("reason"));
+
+            for(var reader:java.util.List.of(solidLanding,scaffoldLanding)) {
+                var ok=new StepMotor(pillar);
+                for(var name:java.util.List.of("started","index")) {
+                    var f=StepMotor.class.getDeclaredField(name); f.setAccessible(true); f.setInt(ok,name.equals("index")?1:0);
+                }
+                launched.setBoolean(ok,true);
+                ok.tick(body(.5,2.25,.5,false),1,reader);
+                if(!ok.active() || !"following".equals(ok.status().get("state")))
+                    throw new AssertionError("expected active following mid-jump, got "+ok.status());
+                ok.tick(body(.5,2.0,.5,true),2,reader);
+                if(ok.active() || !"edits_ready".equals(ok.status().get("state")))
+                    throw new AssertionError("expected edits_ready on landing, got "+ok.status());
+                checks++;
+            }
+        } catch(ReflectiveOperationException e) { throw new AssertionError(e); }
     }
 }

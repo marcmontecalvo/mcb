@@ -133,6 +133,9 @@ WORK_SIGNS = (
     "req:craft",
     "req:furnace",
 )
+PEER_SIGN_KINDS = tuple(
+    s.removeprefix("req:") if s.startswith("req:") else s + "%" for s in WORK_SIGNS
+)
 
 
 def short(d: dict) -> str:
@@ -189,6 +192,53 @@ def _append_sample(b, e, tick, pos, rf, sf, pref):
             b["still_spans"].append((tick, t1, repeats - 1))
     else:
         b["last_tick"] = tick
+
+
+def load_peer_signs(path: Path) -> dict[str, list[tuple[object, float, float]]]:
+    """(launch, tick, wall) of work signs in sibling bot dirs, keyed by body_id."""
+    resolved = event_log.resolve(path)
+    base = resolved.parent.resolve()
+    root = (
+        base.parent
+        if base.name.startswith("bot-") and event_log.locate(base.parent) is not None
+        else base
+    )
+    if not root.is_dir():
+        return {}
+    peers = [root] + sorted(
+        d for d in root.iterdir() if d.is_dir() and d.name.startswith("bot-")
+    )
+    peer_signs: dict[str, list[tuple[object, float, float]]] = {}
+    for d in peers:
+        if d.resolve() == base or event_log.locate(d) is None:
+            continue
+        last_tick: dict[tuple[object, object], float] = {}
+        for e in event_log.records(
+            d, types=["server_event", "request"], kind_like=PEER_SIGN_KINDS
+        ):
+            body_id = e.get("body_id")
+            if body_id is None:
+                continue
+            p = e.get("payload") or {}
+            launch = e.get("launch_id") or p.get("launch_id")
+            w = e["monotonic_ns"] / 1e9
+            t = e["type"]
+            if t == "server_event":
+                k = p.get("type") or ""
+                tick = p.get("tick")
+                if isinstance(tick, (int, float)):
+                    last_tick[(body_id, launch)] = tick
+                if k.startswith(WORK_SIGNS) and isinstance(tick, (int, float)):
+                    peer_signs.setdefault(body_id, []).append((launch, tick, w))
+            elif t == "request":
+                k = "req:" + (p.get("op") or "")
+                if k.startswith(WORK_SIGNS):
+                    tick = e.get("tick")
+                    if not isinstance(tick, (int, float)):
+                        tick = last_tick.get((body_id, launch))
+                    if isinstance(tick, (int, float)):
+                        peer_signs.setdefault(body_id, []).append((launch, tick, w))
+    return peer_signs
 
 
 def load(path: Path) -> dict:
@@ -447,6 +497,7 @@ def load(path: Path) -> dict:
     streams = {}
     for (*_, body_id, _generation), b in bodies.items():
         streams.setdefault(body_id, []).append(b)
+    peer_signs = load_peer_signs(path)
     for (*_, body_id, _generation), b in bodies.items():
 
         def ours(launch, b=b):
@@ -476,7 +527,12 @@ def load(path: Path) -> dict:
         )
         b["actions"] += furnace_waits(b, [x for x in own if x[3] is not None])
         b["actions"] += share_waits(
-            b, own, ended, others_done(body_id, ours, job_waits, joined, gone, streams)
+            b,
+            own,
+            ended,
+            others_done(
+                body_id, ours, job_waits, joined, gone, streams, ended, peer_signs
+            ),
         )
     return bodies
 
@@ -551,13 +607,16 @@ def furnace_waits(b, waits):
     return out
 
 
-def others_done(body_id, ours, job_waits, joined, gone, streams):
+def others_done(
+    body_id, ours, job_waits, joined, gone, streams, ended=(), peer_signs=None
+):
     """(bodies, their done spans) of the job's other bodies, for ``share_waits``.
 
     A body is done from each ``share_done`` it declares until its first later sign of work
-    (takeOver can hand a settled body more), and for good once the job loses it. Its spans
-    are merged (wall from, wall to) pairs; the job's ``share_done`` is re-declared on every
-    settle, so only a declaration with no later work counts as done for the rest of the run.
+    (takeOver can hand a settled body more) or an ending of that job, whichever comes first,
+    and for good once the job loses it. Its spans are merged (wall from, wall to) pairs; the
+    job's ``share_done`` is re-declared on every settle, so only a declaration with no later
+    work or job end counts as done for the rest of the run.
     """
     others = {body for launch, body in joined if body != body_id and ours(launch)}
     spans = []
@@ -569,9 +628,23 @@ def others_done(body_id, ours, job_waits, joined, gone, streams):
         )
         signs = work_signs(
             [s for s in streams.get(other, ()) if ours(s["launch"])], waits
-        )
+        ) + [
+            (tick, w)
+            for launch, tick, w in (peer_signs or {}).get(other, ())
+            if ours(launch)
+        ]
         done = [
-            (w, max(w, min((x for t, x in signs if t > tick), default=math.inf)))
+            (
+                w,
+                max(
+                    w,
+                    min(
+                        [x for t, x in signs if t > tick]
+                        + [x for t, x in ended if t >= tick],
+                        default=math.inf,
+                    ),
+                ),
+            )
             for tick, w, reason, end in waits
             if reason == SHARE_DONE and end is None
         ] + [

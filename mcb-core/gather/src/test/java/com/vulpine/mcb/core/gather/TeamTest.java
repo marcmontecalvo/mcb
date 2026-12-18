@@ -1,7 +1,10 @@
 package com.vulpine.mcb.core.gather;
 
+import com.vulpine.mcb.core.job.JobRequest;
+import com.vulpine.mcb.core.reach.ReachFixtures;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
@@ -213,16 +216,33 @@ class TeamTest {
     }
 
     @Test
-    void aHelpersStockIsFetchedAndOthersStockIsNot() {
+    void aHelpersStockIsFetchedAsHelpAndTheDeskKeepsCount() {
         var second = rig.body("second", 1, 1);
         bot.give(PICKAXE, 1).give(TABLE, 1);
         second.give(PICKAXE, 1);
         for (int x = 3; x < 9; x++) for (int z = -3; z < 4; z++) rig.put(x, 64, z, STONE);
-        rig.chest(NEAR.x(), NEAR.y(), NEAR.z(), Map.of(COBBLE, 640)).start(Map.of("want", Map.of(FURNACE, 1)));
+        rig.chest(NEAR.x(), NEAR.y(), NEAR.z(), Map.of("minecraft:dirt", 64));
+        var job = started(Map.of("want", Map.of(FURNACE, 1)));
         assertEquals("done", rig.run(3000).stop(), rig.missing().toString());
-        assertTrue(rig.chests.get(NEAR).get(COBBLE) >= 640, rig.chests.get(NEAR).toString());
         assertTrue(second.asked("container DEPOSIT") >= 1);
+        assertTrue(bot.asked("container WITHDRAW " + NEAR.text()) >= 1, bot.log.toString());
+        assertEquals(rig.chests.get(NEAR).getOrDefault(COBBLE, 0), job.help.credit(NEAR, COBBLE),
+            "what helpers brought is taken as help, so the desk counts what lies there: " + rig.chests.get(NEAR));
+        assertEquals(64, rig.chests.get(NEAR).get("minecraft:dirt"), "what the job has no use for stays");
         assertTrue(bot.asked("break") + second.asked("break") <= 12, "mined " + bot.asked("break") + "+" + second.asked("break"));
+    }
+
+    /** Starts the job on every body and hands it back. */
+    private GatherJob started(Map<String, Object> payload) {
+        var made = GatherJob.factory(rig.pack, ReachFixtures::world);
+        var job = new GatherJob[1];
+        rig.hub.register(GatherJob.KIND, (request, context) -> {
+            var created = made.create(request, context);
+            job[0] = (GatherJob) created;
+            return created;
+        });
+        rig.hub.start(new JobRequest("g", GatherJob.KIND, payload), rig, List.copyOf(rig.bodies.values()));
+        return job[0];
     }
 
     @Test

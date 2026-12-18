@@ -164,6 +164,11 @@ final class LiveBody implements Body {
     }
 
     @Override
+    public Action craft(String recipe, int times, Cell table, Map<String, Integer> uses) {
+        return op("craft", OpRequest.craft(recipe, times, table, uses));
+    }
+
+    @Override
     public Action furnace(Cell c, FurnaceOrder order) {
         return op("furnace", OpRequest.furnace(c, order));
     }

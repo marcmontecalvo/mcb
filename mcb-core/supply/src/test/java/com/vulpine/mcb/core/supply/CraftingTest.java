@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.supply;
 
+import static com.vulpine.mcb.core.supply.Rig.MID;
 import static com.vulpine.mcb.core.supply.Rig.NEAR;
 import static com.vulpine.mcb.core.supply.Rig.PLANKS;
 import static com.vulpine.mcb.core.supply.Rig.map;
@@ -19,6 +20,7 @@ import com.vulpine.mcb.core.job.Task.Status;
 import com.vulpine.mcb.core.sim.SimHuman;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -354,6 +356,119 @@ class CraftingTest {
         assertEquals(List.of(map(LANTERN, 1)), heard);
     }
 
+    // ---- the whole crew's stock, not one body's ----
+
+    private static final String COBBLE = "minecraft:cobblestone";
+    private static final String FURNACE = "minecraft:furnace";
+
+    @Test
+    void aBodysSpareIsWhatItCarriesBeyondWhatTheRestOfTheCrewDoesNotCover() {
+        Seen b = rig.body("b");
+        assertEquals(0, Crafting.spareCarried(rig.ledger, "a", TABLE), "carries none");
+
+        a.give(TABLE, 1);
+        assertEquals(1, Crafting.spareCarried(rig.ledger, "a", TABLE), "nothing is to be placed");
+
+        rig.ledger.setNeed(map(TABLE, 1));
+        assertEquals(0, Crafting.spareCarried(rig.ledger, "a", TABLE), "the only table is the job's");
+
+        b.give(TABLE, 1);
+        int aSpare = Crafting.spareCarried(rig.ledger, "a", TABLE);
+        int bSpare = Crafting.spareCarried(rig.ledger, "b", TABLE);
+        assertEquals(1, aSpare + bSpare, "two bodies together have only one table to spare");
+        assertEquals(0, aSpare);
+        assertEquals(1, bSpare);
+
+        rig.ledger.setNeed(map(TABLE, 2));
+        assertEquals(0, Crafting.spareCarried(rig.ledger, "a", TABLE), "each keeps its own for the need of two");
+        assertEquals(0, Crafting.spareCarried(rig.ledger, "b", TABLE));
+    }
+
+    @Test
+    void twoBodiesNeverBothCountTheSameSurplusAsSpare() {
+        Seen b = rig.body("b");
+        a.give(COBBLE, 16);
+        b.give(COBBLE, 16);
+        rig.ledger.setNeed(map(COBBLE, 16));
+
+        int total = Crafting.spareCarried(rig.ledger, "a", COBBLE) + Crafting.spareCarried(rig.ledger, "b", COBBLE);
+        assertEquals(16, total, "sum over all bodies equals the crew's real surplus");
+        assertEquals(16, Crafting.pool(rig.ledger, "a", Set.of(), false, Map.of(), 0).getOrDefault(COBBLE, 0)
+            + Crafting.pool(rig.ledger, "b", Set.of(), false, Map.of(), 0).getOrDefault(COBBLE, 0));
+    }
+
+    @Test
+    void stockInChestsCoversTheNeedBeforeABodysOwnDoes() {
+        rig.known(NEAR, TABLE, 1);
+        a.give(TABLE, 1);
+        rig.ledger.setNeed(map(TABLE, 1));
+
+        assertEquals(1, Crafting.spareCarried(rig.ledger, "a", TABLE));
+    }
+
+    @Test
+    void whatTheCrewMatesCarryCountsTowardTheNeedWhenPoolingForACraft() {
+        Seen b = rig.body("b");
+        a.give(COBBLE, 8);
+        b.give(COBBLE, 8);
+        rig.ledger.setNeed(map(COBBLE, 8));
+
+        assertEquals(8, Crafting.pool(rig.ledger, "a", Set.of(), false, Map.of(), 0).getOrDefault(COBBLE, 0)
+            + Crafting.pool(rig.ledger, "b", Set.of(), false, Map.of(), 0).getOrDefault(COBBLE, 0));
+    }
+
+    @Test
+    void chestStockIsStillKeptBackForTheNeedWhenItIsPartOfThePool() {
+        rig.known(NEAR, COBBLE, 8);
+        rig.ledger.setNeed(map(COBBLE, 8));
+
+        assertFalse(Crafting.pool(rig.ledger, "a", Set.of(), true, Map.of(), 0).containsKey(COBBLE));
+    }
+
+    @Test
+    void chestStockCoversTheNeedForTheBodyThatCarriesWhenTheChestIsNotPooled() {
+        a.give(COBBLE, 8);
+        rig.known(NEAR, COBBLE, 8);
+        rig.ledger.setNeed(map(COBBLE, 8));
+
+        assertEquals(8, Crafting.pool(rig.ledger, "a", Set.of(), false, Map.of(), 0).get(COBBLE));
+    }
+
+    /** A crewmate carries its own spare beyond the job's chest share, or chest spare beyond what chests need. */
+    @Test
+    void aFurnaceIsCraftedFromChestCobblestoneWhileACrewmateCarriesTheJobsShare() {
+        Seen b = rig.body("b");
+        b.give(COBBLE, 8);
+        Cell standing = new Cell(5, 64, 5);
+        rig.world.set(standing, TABLE);
+        rig.ledger.noteStation(Station.CRAFTING_TABLE, standing);
+        rig.known(NEAR, COBBLE, 16);
+        rig.ledger.setNeed(map(COBBLE, 8));
+        Fetch f = rig.ledger.fetch(a, map(FURNACE, 1));
+
+        assertEquals(Status.DONE, clock.run(f));
+
+        assertEquals(1, a.count(FURNACE));
+        assertEquals(8, b.count(COBBLE), "the crewmate's share is untouched");
+        assertEquals(8, rig.count(NEAR, COBBLE), "need stays covered in the chest");
+    }
+
+    @Test
+    void quantityHoldLeavesExactlyTheReservedAmountForSmelting() {
+        Cell standing = new Cell(5, 64, 5);
+        rig.world.set(standing, TABLE);
+        rig.ledger.noteStation(Station.CRAFTING_TABLE, standing);
+        rig.known(NEAR, COBBLE, 20);
+
+        assertEquals(null, Crafting.start(rig.ledger, a, map(FURNACE, 1), map(COBBLE, 14), Set.of(COBBLE, FURNACE), 0),
+            "only 6 left after holding 14: not enough for a furnace");
+
+        Crafting task = Crafting.start(rig.ledger, a, map(FURNACE, 1), map(COBBLE, 12), Set.of(COBBLE, FURNACE), 0);
+        assertEquals(Status.DONE, clock.run(task));
+        assertEquals(1, a.count(FURNACE));
+        assertEquals(12, rig.count(NEAR, COBBLE), "smelting input stays untouched in the chest");
+    }
+
     // ---- failures ----
 
     @Test
@@ -393,5 +508,99 @@ class CraftingTest {
         assertEquals(map(LANTERN, 1), f.result().shortBy());
         assertEquals(map(LANTERN, 1), rig.ledger.shortfall());
         assertTrue(a.calls("craft").isEmpty());
+    }
+
+    private static final List<String> EXTRA_DETAILS = List.of(
+        "minecraft:white_carpet", "minecraft:orange_carpet", "minecraft:magenta_carpet", "minecraft:light_blue_carpet",
+        "minecraft:yellow_carpet", "minecraft:lime_carpet", "minecraft:pink_carpet", "minecraft:gray_carpet",
+        "minecraft:light_gray_carpet", "minecraft:cyan_carpet", "minecraft:purple_carpet", "minecraft:blue_carpet",
+        "minecraft:brown_carpet", "minecraft:green_carpet", "minecraft:red_carpet", "minecraft:black_carpet",
+        "minecraft:oak_trapdoor", "minecraft:spruce_trapdoor", "minecraft:birch_trapdoor", "minecraft:jungle_trapdoor",
+        "minecraft:acacia_trapdoor", "minecraft:dark_oak_trapdoor", "minecraft:cherry_trapdoor"
+    );
+
+    @Test
+    void fullInventoryOfDetailsStillCraftsLanternsByStashingMinimalDetails() {
+        Cell standing = new Cell(5, 64, 5);
+        rig.world.set(standing, TABLE);
+        rig.ledger.noteStation(Station.CRAFTING_TABLE, standing);
+        rig.known(NEAR, INGOT, 18, COAL, 5, LOG, 1);
+        rig.known(MID);
+
+        a.give("minecraft:iron_pickaxe", 1).give("minecraft:iron_axe", 1)
+            .give("minecraft:iron_shovel", 1).give("minecraft:diamond_shovel", 1).give("minecraft:stone_shovel", 1)
+            .give("minecraft:iron_hoe", 1).give("minecraft:cooked_beef", 16)
+            .give("minecraft:scaffolding", 49).give("minecraft:dirt", 1)
+            .give(STICK, 4)
+            .give("minecraft:oak_sapling", 4).give("minecraft:flint", 1).give("minecraft:bone", 1);
+        Map<String, Integer> need = new LinkedHashMap<>();
+        for (String item : EXTRA_DETAILS) {
+            a.give(item, 1);
+            need.put(item, 1);
+        }
+        rig.ledger.setNeed(need);
+        assertEquals(0, a.inventory().freeSlots());
+
+        Fetch f = rig.ledger.fetch(a, map(LANTERN, 20));
+        assertEquals(Status.DONE, clock.run(f));
+        assertEquals(20, a.count(LANTERN));
+        assertTrue(a.calls("craft").stream().allMatch(c -> c.result().status() == Action.Status.DONE),
+            "expected zero failed crafts: " + a.calls("craft"));
+        long keptDetails = EXTRA_DETAILS.stream().filter(d -> a.count(d) > 0).count();
+        assertTrue(keptDetails >= 18, "only minimal details deposited, kept " + keptDetails);
+    }
+
+    @Test
+    void alreadyCarryingAllInputsWithZeroFreeSlotsStillMakesRoomToCraft() {
+        Cell standing = new Cell(5, 64, 5);
+        rig.world.set(standing, TABLE);
+        rig.ledger.noteStation(Station.CRAFTING_TABLE, standing);
+        rig.known(NEAR);
+
+        a.give("minecraft:iron_pickaxe", 1).give("minecraft:iron_axe", 1)
+            .give("minecraft:iron_shovel", 1).give("minecraft:iron_hoe", 1)
+            .give("minecraft:cooked_beef", 16).give("minecraft:scaffolding", 49)
+            .give(INGOT, 18).give(COAL, 5).give(LOG, 1).give(STICK, 4)
+            .give("minecraft:oak_sapling", 4).give("minecraft:flint", 1).give("minecraft:bone", 1);
+        Map<String, Integer> need = new LinkedHashMap<>();
+        for (String item : EXTRA_DETAILS) {
+            a.give(item, 1);
+            need.put(item, 1);
+        }
+        rig.ledger.setNeed(need);
+        assertEquals(0, a.inventory().freeSlots());
+
+        Fetch f = rig.ledger.fetch(a, map(LANTERN, 20));
+        assertEquals(Status.DONE, clock.run(f));
+        assertEquals(20, a.count(LANTERN));
+        assertTrue(a.calls("craft").stream().allMatch(c -> c.result().status() == Action.Status.DONE),
+            "expected zero failed crafts: " + a.calls("craft"));
+    }
+
+    @Test
+    void extraSlotsNeededCountsPeakIntermediateSlots() {
+        a.give(STICK, 4);
+        Map<String, Integer> incoming = map(INGOT, 18, COAL, 5, LOG, 1);
+        Map<String, Integer> pool = map(INGOT, 18, COAL, 5, LOG, 1, STICK, 4);
+        CraftPlan lanternPlan = rig.book.plan(map(LANTERN, 20), pool, Set.of(Station.INVENTORY, Station.CRAFTING_TABLE));
+        assertEquals(3, Crafting.extraSlotsNeeded(lanternPlan, a.inventory(), incoming, rig.facts));
+
+        CraftPlan planksPlan = rig.book.plan(map(PLANKS, 4), map(LOG, 1), Set.of(Station.INVENTORY));
+        assertEquals(0, Crafting.extraSlotsNeeded(planksPlan, a.inventory(), map(LOG, 1), rig.facts));
+    }
+
+    @Test
+    void craftingSticksNeverStealsNeededBirchPlanks() {
+        String birchPlanks = "minecraft:birch_planks";
+        a.give(birchPlanks, 5);
+        rig.known(NEAR, LOG, 1);
+        rig.ledger.setNeed(map(birchPlanks, 5));
+
+        Fetch f = rig.ledger.fetch(a, map(STICK, 4));
+        assertEquals(Status.DONE, clock.run(f));
+
+        assertEquals(4, a.count(STICK));
+        assertEquals(5, a.count(birchPlanks), "reserved birch_planks must stay untouched when oak_planks are crafted");
+        assertEquals(2, a.count(PLANKS));
     }
 }

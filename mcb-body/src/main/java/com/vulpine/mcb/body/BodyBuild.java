@@ -291,6 +291,7 @@ final class BodyBuild {
         var before = level.getBlockState(pos);
         if (before.isAir()) throw new BodyActions.Fail("nothing_to_use");
         if (request.has("item")) selectItem(player, request.get("item").getAsString());
+        else StrikeSlot.unholdScaffold(player);
         var hit = nearestHit(player, pos);
         Vec3 eye = player.getEyePosition(), at = hit.getLocation();
         float yaw0 = player.getYRot(), pitch0 = player.getXRot();

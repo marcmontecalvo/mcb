@@ -60,6 +60,9 @@ public final class GatherErrandTest {
         check(payload.get("keep").equals(List.of("minecraft:oak_door")), "keeps " + payload.get("keep"));
         check(payload.get("protected_cells").equals(List.of(List.of(1, 64, 2), List.of(3, 65, 4))), "protects " + payload.get("protected_cells"));
         check(!payload.containsKey("deliver"), "what it gets stays with the body");
+        check(Integer.valueOf(0).equals(payload.get("carry_logs")) && Integer.valueOf(0).equals(payload.get("spare_pickaxes")),
+            "the errand gets what the build lacks, no spare logs or pickaxes: " + payload);
+        check(Boolean.TRUE.equals(payload.get("starter_tools")), "but the tools to get it with: " + payload);
         task.tick(2);
         check(job.ticks.equals(List.of(1L, 2L)), "ticked with the build");
         check(made.size() == 1, "one job per errand");
@@ -79,6 +82,18 @@ public final class GatherErrandTest {
         cancelling.cancel();
         check(made.get(2).cancelled != null, "cancelling stops the gather");
         check(cancelling.tick(2) == Task.Status.FAILED && cancelling.reason().equals("cancelled"), "and the task reads cancelled");
+
+        check(!payload.containsKey("reserve"), "nothing reserved, nothing said: " + payload);
+        var reserving = restock.errand(null, Map.of("minecraft:glass", 3), Set.of(), Set.of(),
+            Map.of("minecraft:oak_log", 4, "minecraft:stick", 0));
+        reserving.tick(1);
+        var reserved = made.get(3).request.payload();
+        check(Map.of("minecraft:oak_log", 4).equals(reserved.get("reserve")), "leaves what the build still needs " + reserved);
+        reserving.cancel();
+        var none = restock.errand(null, Map.of("minecraft:glass", 3), Set.of(), Set.of(), Map.of("minecraft:stick", 0));
+        none.tick(1);
+        check(!made.get(4).request.payload().containsKey("reserve"), "a reserve of nothing is left out");
+        none.cancel();
 
         var refused = new GatherErrand((request, context) -> { throw new IllegalArgumentException("bad_request: want"); }, null, "house")
             .errand(null, Map.of("minecraft:glass", 3), Set.of(), Set.of());

@@ -81,6 +81,26 @@ public record SitePlan(List<Cell> breaks, List<Cell> fills, List<Cell> unknown, 
         return new SitePlan(breaks, fills, unknown, blocked, Set.of());
     }
 
+    /** True when {@code pos} is a site cell above ground (or a ground stump) that the site plan wants broken. */
+    public static boolean needsBreak(Site site, Template template, WorldView world, Set<Cell> protectedCells,
+                                     Set<Cell> keep, Cell pos) {
+        if (!site.contains(pos) || keep.contains(pos)) return false;
+        String ident = ident(world.state(pos));
+        if (ident == null) return false;
+        if (pos.y() == site.groundY()) {
+            return ident.contains("_log") && !template.cells().containsKey(pos);
+        }
+        if (pos.y() <= site.groundY() || pos.y() > site.topY()) return false;
+        String want = template.cells().get(pos);
+        String wanted = want == null || want.isEmpty() ? null : ident(want);
+        if (States.AIR.contains(ident) || ident.equals(wanted)) return false;
+        if (wanted != null && !States.AIR.contains(wanted)) {
+            return !(States.FLUIDS.contains(ident) || mentions(ident, CONTAINERS) || mentions(ident, UNBREAKABLE));
+        }
+        return !(protectedCells.contains(pos) || mentions(ident, CONTAINERS)
+            || mentions(ident, UNBREAKABLE) || States.FLUIDS.contains(ident));
+    }
+
     /** The ground cell and what is under it: a stump out, then the run of non-support cells down to real ground. */
     private static void fillColumn(Site site, Map<Cell, String> target, WorldView world, FaceTest face, Column col,
                                    List<Cell> breaks, List<Cell> fills, List<Cell> unknown, Map<Cell, String> blocked) {

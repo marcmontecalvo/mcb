@@ -42,6 +42,8 @@ final class Scout {
     static final double NOTHING_READY = 20.0;
     /** Spot searches per decision: each floods the walkable area. */
     static final int SEARCHES = 3;
+    /** A body this near the middle of its cell (blocks) is centred: its box is inside the cell it stands in. */
+    static final double CENTRED = 0.15;
     static final String COVER = "cover";
     /** The smallest part of a layer a body walks for: fewer cells are not worth a walk of their own. */
     static final int MIN_PART = 4;
@@ -71,8 +73,10 @@ final class Scout {
     /** A scaffold plan was just made: the pool has its cells now, decide again. */
     record Planned() implements Move {}
 
-    /** Nothing to do now; {@code why} is shown as the worker's task in the snapshot. */
-    record Idle(String why) implements Move {}
+    /** Nothing to do now; {@code why} is shown as the worker's task in the snapshot; {@code shareDone} when no own-share ready cell or avoid remains. */
+    record Idle(String why, boolean shareDone) implements Move {
+        Idle(String why) { this(why, false); }
+    }
 
     private Scout() {}
 
@@ -90,7 +94,7 @@ final class Scout {
         Inventory inv = body.inventory();
         Egress egress = new Egress(crew);
         crew.clearWants(self);
-        Walk clear = vacate(crew, work, egress, self, feet, tick);
+        Walk clear = vacate(crew, work, egress, body, tick);
         if (clear != null) return clear;
         Map<Zone, List<BuildTask>> ready = new HashMap<>();
         for (BuildTask t : open) {
@@ -110,7 +114,7 @@ final class Scout {
         int members = Math.max(1, crew.members().size());
         int part = Math.max(MIN_PART, (open.size() + members - 1) / members);
         int searches = 0;
-        Search look = new Search(crew, egress, self, feet, part, offCentre, hitAvoids, tick);
+        Search look = new Search(crew, egress, self, feet, part, offCentre, hitAvoids, tick, assignment);
         if (look.marooned && ScaffoldMoves.leavePlan(work, look)) return new Planned();
         if (!look.marooned && !crew.supplies.waitsForChest(self, tick)) {
             Load stock = ScaffoldMoves.load(crew, self, inv, tick);
@@ -156,7 +160,7 @@ final class Scout {
             Walk w = spot(work, trade, z, look);
             if (w != null) return w;
         }
-        Move entry = enter(look, inv);
+        Move entry = enter(work, look, inv);
         if (entry != null) return entry;
         Move tower = ScaffoldMoves.plan(look, inv);
         if (tower != null) return tower;
@@ -168,9 +172,16 @@ final class Scout {
         Walk over = survey(crew, self, feet, tick);
         if (over != null) return over;
         String why = open.stream().anyMatch(t -> !t.cost().isEmpty() && crew.bodyIn(t.cell(), null)) ? "waiting_for_body"
-            : !assignment.unpaid(self).isEmpty() ? "waiting_for_stock"
+            : assignment.unpaid(self).stream().anyMatch(w -> !w.later()) ? "waiting_for_stock"
             : open.isEmpty() ? "nothing_ready" : "no_stand_or_items";
-        return new Idle(why);
+        boolean shareDone = look.hitAvoids.isEmpty()
+            && ("nothing_ready".equals(why)
+                || ("no_stand_or_items".equals(why)
+                    && open.stream().noneMatch(t -> LocalOrder.layerOk(work, t) && !t.reachOnly()
+                        && crew.supplies.mine(assignment, t, self)
+                        && !crew.claims().heldByOther(Scout.cover(t.cell()), self, tick)
+                        && !look.peerReached.contains(t.cell()))));
+        return new Idle(why, shareDone);
     }
 
     /** The zone a trip to the chests is held for: the best ranked, else the one the body stands in. */
@@ -182,19 +193,41 @@ final class Scout {
      * The walk off a cell something is to be placed in, or off a block that is to come out for a shut-in body's way
      * ({@link BreakOuts}); null when the body is in neither.
      */
-    private static Walk vacate(Crew crew, Crew.Work work, Egress egress, String self, Cell feet, long tick) {
+    private static Walk vacate(Crew crew, Crew.Work work, Egress egress, Body body, long tick) {
+        String self = body.id();
+        Cell feet = body.pose().cell();
         Set<Cell> wanted = crew.wantedByOthers(self);
         Predicate<Cell> inTheWay = c -> placementAt(crew, work, c) || placementAt(crew, work, c.offset(0, 1, 0))
             || crew.breakOuts.holds(c.offset(0, -1, 0)) || wanted.contains(c);
-        if (!inTheWay.test(feet)) return null;
+        boolean feetInWay = inTheWay.test(feet);
+        // a body in a cell of its own can have its box over the edge of the one beside it: nobody can place there either
+        List<Cell> clipped = feetInWay ? List.of()
+            : Crew.bodyCells(body.pose()).stream().filter(c -> placementAt(crew, work, c)).toList();
+        if (!feetInWay && clipped.isEmpty()) return null;
         Predicate<Cell> free = c -> !inTheWay.test(c) && !crew.atDeadEnd(self, c);
         Set<Cell> taken = crew.taken(self, tick);
-        List<Cell> route = crew.phase() == Phase.SITE ? null
-            : crew.reach().wayOut(feet, taken, c -> free.test(c) && egress.out(c)); // not into a place it could not leave
-        if (route == null) route = crew.reach().wayOut(feet, taken, free);
-        if (route == null || route.size() < 2) return null;
+        // a stand beside a clipped cell is where a walk may end off its middle, over the edge again
+        Predicate<Cell> clear = c -> free.test(c) && clipped.stream().noneMatch(t -> Math.abs(c.x() - t.x()) <= 1
+            && Math.abs(c.z() - t.z()) <= 1 && (c.y() == t.y() || c.y() + 1 == t.y()));
+        List<Cell> route = null;
+        if (!clipped.isEmpty()) route = wayOut(crew, egress, feet, taken, clear);
+        if (route == null || route.size() < 2) route = wayOut(crew, egress, feet, taken, free);
+        if (route == null || route.size() < 2) {
+            // nowhere else to stand: the middle of its own cell is clear of the cell it clips
+            double dx = body.pose().x() - (feet.x() + 0.5), dz = body.pose().z() - (feet.z() + 0.5);
+            if (!clipped.isEmpty() && !crew.atDeadEnd(self, feet) && dx * dx + dz * dz > CENTRED * CENTRED) {
+                return new Walk(Zones.zoneOf(crew.board.template(), feet), new WorkReach.Spot(feet, 0, List.of()), List.of());
+            }
+            return null;
+        }
         Cell stand = route.getLast();
         return new Walk(Zones.zoneOf(crew.board.template(), stand), new WorkReach.Spot(stand, route.size() - 1, List.of()), List.of());
+    }
+
+    private static List<Cell> wayOut(Crew crew, Egress egress, Cell feet, Set<Cell> taken, Predicate<Cell> free) {
+        List<Cell> route = crew.phase() == Phase.SITE ? null
+            : crew.reach().wayOut(feet, taken, c -> free.test(c) && egress.out(c)); // not into a place it could not leave
+        return route != null ? route : crew.reach().wayOut(feet, taken, free);
     }
 
     /**
@@ -287,14 +320,22 @@ final class Scout {
         final Set<Deferrals.Pair> hitAvoids;
         final long tick;
         final Egress egress;
+        final Assignment assignment;
         /** The body stands where it cannot walk out of: what it does not reach says nothing about the others. */
         final boolean marooned;
+        /** Tasks reachable or covered by an on-site teammate from their current position: not deferred globally. */
+        final Set<Cell> peerReached = new HashSet<>();
         /** The best walk found to a stand it could not walk out of again. */
         Walk trap;
         double trapScore;
 
         Search(Crew crew, Egress egress, String self, Cell feet, int part, boolean offCentre,
                Set<Deferrals.Pair> hitAvoids, long tick) {
+            this(crew, egress, self, feet, part, offCentre, hitAvoids, tick, null);
+        }
+
+        Search(Crew crew, Egress egress, String self, Cell feet, int part, boolean offCentre,
+               Set<Deferrals.Pair> hitAvoids, long tick, Assignment assignment) {
             this.crew = crew;
             this.self = self;
             this.feet = feet;
@@ -303,6 +344,7 @@ final class Scout {
             this.hitAvoids = hitAvoids == null ? new HashSet<>() : hitAvoids;
             this.tick = tick;
             this.egress = egress;
+            this.assignment = assignment;
             marooned = egress.shut(feet);
         }
 
@@ -337,7 +379,8 @@ final class Scout {
         List<Ranked> ranked = ranked(work, found, z, look, reached, failed);
         // A search names one stand per cell: without the stands that did not work, it names others.
         while (ranked.isEmpty() && taken.addAll(failed)) {
-            ranked = ranked(work, crew.reach().spots(feet, tasks, taken), z, look, reached, failed);
+            found = crew.reach().spots(feet, tasks, taken);
+            ranked = ranked(work, found, z, look, reached, failed);
         }
         Walk best = null;
         for (Ranked r : ranked) {
@@ -354,23 +397,27 @@ final class Scout {
             List<BuildTask> missing = tasks.stream().filter(t -> !t.reachOnly() && !reached.contains(t.cell())).toList();
             if (!missing.isEmpty() && !crew.taken(self, tick).isEmpty()) {
                 // A stand occupied by a worker is a scheduling conflict, not a reason to defer the cell for everyone.
-                WorkReach.Spots clear = crew.reach().spots(feet, missing, Set.of());
+                WorkReach.Spots clear = crew.reach().spots(feet, missing, failed);
                 if (!clear.complete()) return best;
-                for (WorkReach.Spot stand : clear.spots()) for (BuildTask t : stand.covers()) reached.add(t.cell());
+                for (WorkReach.Spot stand : clear.spots()) {
+                    for (BuildTask t : stand.covers()) {
+                        if (crew.deferrals.stanceAt(t.cell(), stand.stand(), false, tick)) reached.add(t.cell());
+                    }
+                }
                 // who stands in the way is asked to step aside
                 clear.spots().stream().min(Comparator.comparingDouble(WorkReach.Spot::walk)).ifPresent(near -> {
                     List<Cell> way = crew.reach().wayOut(feet, Set.of(), c -> c.equals(near.stand()));
                     if (way != null) crew.want(self, new HashSet<>(way));
                 });
             }
-            unreached(crew, tasks, reached, feet, tick, self);
+            unreached(work, look, tasks, reached);
         }
         return best;
     }
 
     /**
-     * The walks to the stands found, best first. What a stand reaches goes into {@code reached}, and the stands that
-     * did not work for a cell lately into {@code failed}.
+     * The walks to the stands found, best first. What the stands found are still a way to ({@link Deferrals#stanceAt})
+     * goes into {@code reached}; the stands that did not work into {@code failed}.
      */
     private static List<Ranked> ranked(Crew.Work work, WorkReach.Spots found, Zone z, Search look, Set<Cell> reached, Set<Cell> failed) {
         Crew crew = look.crew;
@@ -379,8 +426,10 @@ final class Scout {
         long tick = look.tick;
         List<Ranked> ranked = new ArrayList<>();
         for (WorkReach.Spot s : found.spots()) {
-            for (BuildTask t : s.covers()) reached.add(t.cell());
-            if (s.stand().equals(feet) && !look.offCentre) { // nothing here was doable, or the worker would not ask
+            boolean own = s.stand().equals(feet) && !look.offCentre;
+            // before the claims: a teammate in the way does not make a cell unreachable
+            for (BuildTask t : s.covers()) if (crew.deferrals.stanceAt(t.cell(), s.stand(), own, tick)) reached.add(t.cell());
+            if (own) { // nothing here was doable, or the worker would not ask
                 failed.add(s.stand()); // so the search names the stands beside it, which may reach what this one did not
                 continue;
             }
@@ -393,7 +442,7 @@ final class Scout {
                 }
                 if (crew.claims().heldByOther(ClaimKey.cell(t.cell()), self, tick)) continue;
                 if (coverHeld(crew, t.cell(), self, s, tick)) continue;
-                if (!LocalOrder.standOk(crew, work, t, s.stand(), feet)) continue;
+                if (!LocalOrder.standOk(crew, work, t, s.stand(), self)) continue;
                 usable.add(t);
             }
             // the layer's nearest cells first, up to this body's part; above-layer cells ride along
@@ -423,7 +472,7 @@ final class Scout {
      * again. When no scaffolding would, or there is none to be had, the cells are set aside like any
      * other no stance reaches, and get a tower from outside.
      */
-    private static Move enter(Search look, Inventory inv) {
+    private static Move enter(Crew.Work work, Search look, Inventory inv) {
         if (look.trap == null) return null;
         Crew crew = look.crew;
         int need = look.egress.climb(look.trap.spot().stand()).size();
@@ -433,8 +482,9 @@ final class Scout {
             return crew.supplies.waitsForChest(look.self, look.tick) || !crew.supplies.canAsk(look.self, want) ? null
                 : new Load(look.trap.zone(), want);
         }
-        unreached(crew, look.trap.covers(), Set.of(), look.feet, look.tick, look.self);
-        return new Planned();
+        long before = crew.deferrals.generation();
+        unreached(work, look, look.trap.covers(), Set.of());
+        return crew.deferrals.generation() != before ? new Planned() : null;
     }
 
     /**
@@ -445,13 +495,75 @@ final class Scout {
      * the scaffold that cannot be placed. Towers come only when everything else is done
      * ({@link ScaffoldMoves#plan}).
      */
-    static void unreached(Crew crew, List<BuildTask> tasks, Set<Cell> reached, Cell feet, long tick, String self) {
+    static void unreached(Crew.Work work, Search look, List<BuildTask> tasks, Set<Cell> reached) {
+        Crew crew = look.crew;
+        List<BuildTask> missing = new ArrayList<>();
+        List<BuildTask> check = new ArrayList<>();
         for (BuildTask t : tasks) {
             if (t.reachOnly() || reached.contains(t.cell())) continue;
+            missing.add(t);
+            if (crew.claims().heldByOther(cover(t.cell()), look.self, look.tick)) {
+                look.peerReached.add(t.cell());
+            } else if (!look.peerReached.contains(t.cell())) {
+                check.add(t);
+            }
+        }
+        if (crew.members().size() > 1 && !check.isEmpty()) markPeerReached(work, look, check);
+        for (BuildTask t : missing) {
+            if (look.peerReached.contains(t.cell())) continue;
             ScaffoldPlans.Plan own = crew.scaffolding.failedAt(t.cell());
-            if (own != null) crew.deferrals.noStance(own.target(), tick);
-            if (own != null && own.kind() == ScaffoldPlans.Kind.PROP) crew.scaffolding.settle(own.target(), self);
-            if (own != null || !crew.scaffolding.served(t.cell())) setAside(crew, t, feet, tick, self);
+            if (own != null) crew.deferrals.noStance(own.target(), look.tick);
+            if (own != null && own.kind() == ScaffoldPlans.Kind.PROP) crew.scaffolding.settle(own.target(), look.self);
+            if (own != null || !crew.scaffolding.served(t.cell())) setAside(crew, t, look.feet, look.tick, look.self);
+        }
+    }
+
+    /**
+     * Marks any unreached task that an on-site teammate can stand and do cleanly, so a worker on another level
+     * never poisons the shared board with a global {@code no_stance} deferral or evicts that peer's standing tower.
+     */
+    private static void markPeerReached(Crew.Work work, Search look, List<BuildTask> tasks) {
+        Crew crew = look.crew;
+        for (Body other : crew.members().values()) {
+            if (other.id().equals(look.self) || !crew.supplies.onSite(other.id())) continue;
+            Cell otherFeet = other.pose().cell();
+            if (otherFeet.equals(look.feet)) continue;
+            boolean otherMarooned = look.egress.shut(otherFeet);
+            ScaffoldPlans.Plan climb = crew.scaffolding.of(other.id());
+            List<BuildTask> ask = new ArrayList<>();
+            for (BuildTask t : tasks) {
+                if (look.peerReached.contains(t.cell())) continue;
+                if (!LocalOrder.affordable(t, other.inventory())) continue;
+                if (look.assignment != null
+                    && !crew.supplies.mine(look.assignment, t, other.id())
+                    && !crew.supplies.canHelp(look.assignment, t, other.id())
+                    && !crew.supplies.canTrade(look.assignment, t, other)) continue;
+                if (otherMarooned && climb != null && !climb.cells().contains(t.cell())) continue;
+                if (crew.phase() == Phase.SITE && t.kind() == BuildTask.Kind.BREAK
+                    && !crew.canBreak(other.inventory(), t.cell())) continue;
+                if (t.kind() == BuildTask.Kind.USE && crew.doorwayBusy(t.cell(), other.id())) continue;
+                if (t.kind() == BuildTask.Kind.BREAK && crew.scaffoldBusy(t.cell(), other.id())) continue;
+                if (t.kind() == BuildTask.Kind.SCAFFOLD && crew.scaffolding.ownerOf(t.cell()) != null
+                    && !other.id().equals(crew.scaffolding.ownerOf(t.cell()))) continue;
+                if (LocalOrder.doable(crew, work, t, other.pose(), other.inventory(), look.tick)
+                    && new WayOut(crew).keeps(otherFeet, t, other.vitals().health())) {
+                    look.peerReached.add(t.cell());
+                    continue;
+                }
+                ask.add(t);
+            }
+            if (ask.isEmpty()) continue;
+            WorkReach.Spots peerSpots = crew.reach().spots(otherFeet, ask, crew.taken(other.id(), look.tick));
+            for (WorkReach.Spot s : peerSpots.spots()) {
+                if (s.stand().equals(otherFeet)) continue;
+                if (!otherMarooned && crew.phase() != Phase.SITE && !look.egress.out(s.stand())) continue;
+                for (BuildTask t : s.covers()) {
+                    if (LocalOrder.standOk(crew, work, t, s.stand(), other.id())
+                        && !crew.deferrals.avoided(t.cell(), s.stand(), look.tick)) {
+                        look.peerReached.add(t.cell());
+                    }
+                }
+            }
         }
     }
 

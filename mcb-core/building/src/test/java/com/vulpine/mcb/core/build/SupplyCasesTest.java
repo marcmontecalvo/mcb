@@ -7,6 +7,7 @@ import com.vulpine.mcb.core.body.Vitals;
 import com.vulpine.mcb.core.build.testing.BuildRig;
 import com.vulpine.mcb.core.build.testing.SimBuild;
 import com.vulpine.mcb.core.job.JobStatus;
+import com.vulpine.mcb.core.job.Task;
 import com.vulpine.mcb.core.item.Recipe;
 import com.vulpine.mcb.core.sim.SimBody;
 import com.vulpine.mcb.core.sim.SimHuman;
@@ -111,6 +112,64 @@ class SupplyCasesTest {
         assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
     }
 
+    /** A gather that goes on until {@code until} and finds nothing: a body of the crew is away all that while. */
+    private static Restock away(long until) {
+        return (body, items, protectedCells, keep) -> new Task() {
+            @Override public Status tick(long tick) { return tick < until ? Status.RUNNING : Status.FAILED; }
+            @Override public String reason() { return "no_source"; }
+            @Override public void cancel() { }
+        };
+    }
+
+    /** Planks short: two bodies, one of them away gathering, and the chests hold only a few. */
+    private SimBuild shortOfPlanks(Restock restock) {
+        world.putContainer(CHEST, "minecraft:chest", Map.of(PLANKS, 4));
+        world.putContainer(SECOND, "minecraft:chest", Map.of());
+        SimBuild b = new SimBuild(world, BuildRig.template(wall(8, PLANKS)), BuildOptions.defaults(), List.of(CHEST, SECOND), restock);
+        b.add("a", new Cell(-6, 65, 4), Map.of());
+        b.add("c", new Cell(-8, 65, 4), Map.of());
+        return b;
+    }
+
+    /** Times the job came to doubt what it knew of the chest (and sent a body to look into it again). */
+    private static int[] looks(SimBuild b, Cell chest) {
+        int[] looks = {0};
+        boolean[] known = {false};
+        b.run(j -> {
+            boolean now = b.rig.ledger.container(chest).map(c -> c.known()).orElse(false);
+            if (known[0] && !now) looks[0]++;
+            known[0] = now;
+            return false;
+        }, 4000);
+        return looks;
+    }
+
+    /**
+     * Chests that stay as they were are looked into less and less often, and all at once: the stagger of one chest
+     * after another every 200 ticks kept the crew walking to empty chests.
+     */
+    @Test
+    void chestsThatStayEmptyAreLookedIntoLessAndLessOftenAndTogether() {
+        SimBuild b = shortOfPlanks(away(10_000));
+        b.start();
+        int[] chest = looks(b, CHEST);
+        assertEquals(JobStatus.RUNNING, b.job.status(), String.valueOf(b.job.snapshot()));
+        // 200, 400, 800, 1600 ticks after each look: no more than five in 4000 ticks (one every 200 was over fifteen)
+        assertTrue(chest[0] >= 2 && chest[0] <= 5, "looks into the chest: " + chest[0]);
+    }
+
+    /** The backoff does not hide a refill: the body looks again within the doubled time and builds with it. */
+    @Test
+    void aRefillLongAfterTheChestsRanOutIsStillFound() {
+        SimBuild b = shortOfPlanks(away(20_000));
+        SimHuman late = SimHuman.scripted("late", new Cell(-4, 65, -3));
+        late.at(1500).put(CHEST, Map.of(PLANKS, 12));
+        b.sim.addHuman(late);
+        b.start();
+        b.run(6000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+    }
+
     @Test
     void twoBodiesNeedingTheOneCraftingTableBothFinish() {
         String lantern = "minecraft:lantern[hanging=false,waterlogged=false]";
@@ -184,6 +243,26 @@ class SupplyCasesTest {
         assertTrue(world.container(CHEST).orElseThrow().count(BREAD) < 12, "the bread came out of the chest");
     }
 
+    /**
+     * A builder hurt but not hungry (food 15, past the hungry line at 14) eats until it is full enough to heal, as a player
+     * does; one that waited to be hungry stayed at 4 health the whole build.
+     */
+    @Test
+    void aHurtBuilderEatsAndHeals() {
+        SimBuild b = build(wall(16, PLANKS), Map.of(PLANKS, 64), Map.of());
+        SimBody a = b.add("a", new Cell(-6, 65, 4), Map.of(BREAD, 8));
+        a.vitals(new Vitals(4, 20, 15, 0));
+        b.start();
+        double[] best = {a.vitals().health()};
+        b.run(j -> {
+            best[0] = Math.max(best[0], a.vitals().health());
+            return false;
+        }, 3000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        assertTrue(a.inventory().count(BREAD) < 8, "it ate");
+        assertTrue(best[0] > 4, "it healed: health peaked at " + best[0]);
+    }
+
     /** A fed builder carrying no food, at the chest for planks anyway, takes bread along (SupplyLedger.foodTopup). */
     @Test
     void aBuilderAtTheChestForMaterialsTakesFoodAlong() {
@@ -254,5 +333,99 @@ class SupplyCasesTest {
         assertEquals(2, carried(b, "minecraft:iron_pickaxe"));
         assertEquals(4, carried(b, "minecraft:bread"));
         assertTrue(((Map<?, ?>) b.job.snapshot().get("milestones")).containsKey("built"));
+    }
+
+    @Test
+    void futurePhaseUnpaidDetailsDoNotTriggerChestRePeeksDuringStructure() {
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        for (int x = 0; x < 35; x++) {
+            for (int y = 65; y <= 67; y++) cells.put(new Cell(x, y, 0), "minecraft:stone_bricks");
+        }
+        cells.put(new Cell(50, 65, 0), "minecraft:lantern[hanging=false,waterlogged=false]");
+        SimBuild b = build(cells, Map.of("minecraft:stone_bricks", 120), Map.of());
+        b.add("a", new Cell(-2, 65, 4), Map.of());
+        b.add("c", new Cell(50, 65, 4), Map.of());
+        b.start();
+        int[] looks = {0};
+        boolean[] known = {false};
+        b.run(j -> {
+            boolean now = b.rig.ledger.container(CHEST).map(c -> c.known()).orElse(false);
+            if (known[0] && !now) looks[0]++;
+            known[0] = now;
+            return b.job.board().progress().correct() >= 90;
+        }, 800);
+        assertEquals(0, looks[0], "future-phase details triggered chest re-peek doubts during STRUCTURE");
+    }
+
+    @Test
+    void aheadLoadLeavesSpareSlotsEvenWithCarriedNeedAndJunk() {
+        List<String> details = List.of(
+            "minecraft:white_carpet", "minecraft:orange_carpet", "minecraft:magenta_carpet", "minecraft:light_blue_carpet",
+            "minecraft:yellow_carpet", "minecraft:lime_carpet", "minecraft:pink_carpet", "minecraft:gray_carpet",
+            "minecraft:light_gray_carpet", "minecraft:cyan_carpet", "minecraft:purple_carpet", "minecraft:blue_carpet",
+            "minecraft:brown_carpet", "minecraft:green_carpet", "minecraft:red_carpet", "minecraft:black_carpet",
+            "minecraft:oak_trapdoor", "minecraft:spruce_trapdoor", "minecraft:birch_trapdoor", "minecraft:jungle_trapdoor",
+            "minecraft:acacia_trapdoor", "minecraft:dark_oak_trapdoor", "minecraft:cherry_trapdoor", "minecraft:mangrove_trapdoor",
+            "minecraft:barrel", "minecraft:bookshelf", "minecraft:chiseled_bookshelf", "minecraft:smoker", "minecraft:blast_furnace"
+        );
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        for (int x = 20; x < 60; x++) {
+            for (int y = 65; y <= 67; y++) cells.put(new Cell(x, y, 0), PLANKS);
+        }
+        cells.put(new Cell(59, 68, 0), "minecraft:stone_bricks");
+        for (int i = 0; i < details.size(); i++) cells.put(new Cell(-12 + (i % 13), 65 + (i / 13), 0), details.get(i));
+        Map<String, Integer> chest1 = new LinkedHashMap<>();
+        Map<String, Integer> chest2 = new LinkedHashMap<>();
+        for (int i = 0; i < 25; i++) chest1.put(details.get(i), 1);
+        for (int i = 25; i < details.size(); i++) chest2.put(details.get(i), 1);
+        SimBuild b = build(cells, chest1, chest2);
+        b.add("a", new Cell(40, 65, 4), Map.of(PLANKS, 120, "minecraft:stone_bricks", 1));
+        Map<String, Integer> cStart = new LinkedHashMap<>();
+        cStart.put("minecraft:iron_pickaxe", 1);
+        cStart.put("minecraft:iron_axe", 1);
+        cStart.put("minecraft:iron_shovel", 1);
+        cStart.put("minecraft:iron_hoe", 1);
+        cStart.put("minecraft:cooked_beef", 16);
+        cStart.put("minecraft:scaffolding", 32);
+        cStart.put("minecraft:stone_bricks", 1);
+        cStart.put("minecraft:flint", 1);
+        cStart.put("minecraft:bone", 1);
+        cStart.put("minecraft:string", 1);
+        SimBody c = b.add("c", new Cell(-2, 65, -4), cStart);
+        b.start();
+        b.run(j -> c.inventory().counts().size() >= 25 && !c.busy(), 300);
+        assertTrue(c.inventory().counts().size() >= 25, "c did not finish ahead load: " + c.inventory().counts());
+        assertTrue(c.inventory().freeSlots() >= Supplies.SPARE_SLOTS,
+            "expected at least " + Supplies.SPARE_SLOTS + " free slots after ahead load, got " + c.inventory().freeSlots()
+                + " counts=" + c.inventory().counts());
+    }
+
+    @Test
+    void giftTreatsLaterOnlyPeerAsBrokeAndExcludesLaterItems() {
+        String pot = "minecraft:flower_pot";
+        SimBuild b = build(wall(2, PLANKS), Map.of(), Map.of());
+        SimBody a = b.add("a", new Cell(0, 65, 0), Map.of(PLANKS, 30, pot, 30));
+        b.add("c", new Cell(2, 65, 0), Map.of(pot, 1));
+        b.start();
+
+        List<Assignment.Want> enoughStructure = new java.util.ArrayList<>();
+        enoughStructure.add(new Assignment.Want(new Cell(100, 65, 0), Map.of(pot, 1), true));
+        for (int i = 0; i < Supplies.GIVE_WORTH + 1; i++) {
+            enoughStructure.add(new Assignment.Want(new Cell(i, 65, 10), Map.of(PLANKS, 1)));
+            enoughStructure.add(new Assignment.Want(new Cell(i, 65, 11), Map.of(pot, 1), true));
+        }
+        Assignment withWork = Assignment.of(enoughStructure,
+            Map.of("a", Map.of(PLANKS, 30, pot, 30), "c", Map.of(pot, 1)), cell -> "c", Map.of(), false);
+        assertEquals(Map.of(PLANKS, Supplies.GIVE_WORTH + 1), b.job.crew().supplies.gift(a, withWork, false),
+            "peer carrying only later details should receive structure gift without later items");
+
+        List<Assignment.Want> mostlyLater = new java.util.ArrayList<>();
+        mostlyLater.add(new Assignment.Want(new Cell(100, 65, 0), Map.of(pot, 1), true));
+        for (int i = 0; i < 10; i++) mostlyLater.add(new Assignment.Want(new Cell(i, 65, 10), Map.of(PLANKS, 1)));
+        for (int i = 0; i < 20; i++) mostlyLater.add(new Assignment.Want(new Cell(i, 65, 11), Map.of(pot, 1), true));
+        Assignment tooFewNow = Assignment.of(mostlyLater,
+            Map.of("a", Map.of(PLANKS, 30, pot, 30), "c", Map.of(pot, 1)), cell -> "c", Map.of(), false);
+        assertEquals(Map.of(), b.job.crew().supplies.gift(a, tooFewNow, false),
+            "later=true helped cells must not count toward GIVE_WORTH threshold");
     }
 }

@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.MemoryWorld;
+import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
@@ -280,6 +281,23 @@ class ReachCheckPlaceTest {
         assertEquals("unplaceable", place(wall, AHEAD, "minecraft:wall_torch[facing=south]").reason());
         var slabBehind = flat().set(new Cell(0, 64, 3), SLAB_BOTTOM);
         assertEquals("unplaceable", place(slabBehind, AHEAD, "minecraft:wall_torch[facing=north]").reason(), "a slab's side is not a full face");
+    }
+
+    @Test
+    void aWallSignOrBannerFacesTheFaceItWasClickedOn() {
+        // facing=west: the holder is the bed to the east, and only its west face makes it. The floor and
+        // the bookshelf to the south are clickable too, but give another block.
+        var w = flat().set(AHEAD.offset(1, 0, 0), "minecraft:red_bed[facing=north,occupied=false,part=foot]")
+            .set(AHEAD.offset(0, 0, 1), "minecraft:bookshelf");
+        var east = ReachCheck.eyeAt(AHEAD.offset(3, 0, 0));
+        var west = ReachCheck.eyeAt(AHEAD.offset(-2, 0, 0));
+        for (String state : List.of("minecraft:oak_wall_sign[facing=west,waterlogged=false]", "minecraft:white_wall_banner[facing=west]")) {
+            assertEquals("state_unreachable", place(w, east, AHEAD, state).reason(), state);
+            var verdict = place(w, west, AHEAD, state);
+            assertTrue(verdict.ok(), state + " " + verdict.reason());
+            assertEquals(AHEAD.offset(1, 0, 0), verdict.click().source(), state);
+            assertEquals(Face.WEST, verdict.click().face(), state);
+        }
     }
 
     @Test

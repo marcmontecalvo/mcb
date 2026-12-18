@@ -42,6 +42,9 @@ public final class Fell implements Task {
     private static final double BESIDE = 3;
     /** A column log this far up is why the body steps into the column: the body stands in the two cells below. */
     private static final int BODY_HEIGHT = 2;
+    /** Blocks that are a fluid to a body: the fluids themselves and the plants that only grow in water. */
+    private static final Set<String> WET = Set.of("minecraft:water", "minecraft:lava", "minecraft:bubble_column",
+        "minecraft:kelp", "minecraft:kelp_plant", "minecraft:seagrass", "minecraft:tall_seagrass");
     /** The step along a line of sight, and the points of a log it aims at: the centre, each face, each corner. */
     private static final double STEP = 0.05;
     private static final double[][] AIMS = aims();
@@ -70,6 +73,8 @@ public final class Fell implements Task {
     private final Set<Cell> walkedTo = new HashSet<>();
     /** The goal of the walk running or last run. */
     private Goal walking;
+    /** The navigator could not get into the trunk's column: felling the logs does not open a way, so never again. */
+    private boolean baseTried;
     private Action running;
     private String op = "";
     private Cell target;
@@ -221,7 +226,10 @@ public final class Fell implements Task {
             return;
         }
         lastRefusal = a.reason();
-        if (!broke) return;
+        if (!broke) {
+            if (walking.equals(Goal.standOn(tree.base()))) baseTried = true;
+            return;
+        }
         Cell stand = body.pose().cell();
         // A refusal that may clear (a mob steps away, a timeout) is tried once more from the same stand; twice is refused.
         if (transientRefusal(a.reason()) && retried.add(List.of(target, stand))) return;
@@ -326,7 +334,8 @@ public final class Fell implements Task {
     }
 
     private Goal nextWalk(List<Cell> left) {
-        if (left.getFirst().y() >= tree.base().y() + BODY_HEIGHT && !body.pose().cell().equals(tree.base())) {
+        if (left.getFirst().y() >= tree.base().y() + BODY_HEIGHT && !body.pose().cell().equals(tree.base())
+            && !baseTried && baseDry()) {
             Goal column = Goal.standOn(tree.base());
             if (!walked.contains(column)) return column;
         }
@@ -337,5 +346,17 @@ public final class Fell implements Task {
             if (!walked.contains(beside)) return beside;
         }
         return null;
+    }
+
+    /** Whether the body can stand in the trunk's column: known, and no water where its feet and head go. */
+    private boolean baseDry() {
+        return dry(tree.base()) && dry(tree.base().offset(0, 1, 0));
+    }
+
+    private boolean dry(Cell c) {
+        String state = world.state(c);
+        if (state == null) return false;
+        BlockState parsed = BlockState.parse(state);
+        return !WET.contains(parsed.name()) && !"true".equals(parsed.property("waterlogged"));
     }
 }

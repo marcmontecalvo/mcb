@@ -1,13 +1,16 @@
 package com.vulpine.mcb.core.build;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.testing.BuildRig;
 import com.vulpine.mcb.core.build.testing.SimBuild;
+import com.vulpine.mcb.core.job.ClaimTable;
 import com.vulpine.mcb.core.job.JobStatus;
 import com.vulpine.mcb.core.sim.SimWorld;
+import com.vulpine.mcb.core.sim.Simulation;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
@@ -253,5 +256,155 @@ class ScaffoldingTest {
             + " at=" + w.state(x.feet()) + " standable=" + b.sim.rules().standable(w, x.feet()) + " op=" + x.currentOp()).toList().toString();
         assertEquals(JobStatus.DONE, b.job.status(), where + " " + b.job.snapshot());
         assertEquals(java.util.List.of(), standing(w));
+    }
+
+    @Test
+    void brokenAndReplacedScaffoldTargetIsUnsettledWhileNeighborScaffoldingChangesKeepOtherTargetsSettled() {
+        ScaffoldPlans plans = new ScaffoldPlans();
+        Cell target = new Cell(0, 70, 0);
+        Cell other = new Cell(0, 70, 1);
+        plans.finished(target);
+        plans.finished(other);
+        plans.changed(target, SCAFFOLDING, "minecraft:air");
+        plans.changed(target, "minecraft:air", SCAFFOLDING);
+        assertFalse(plans.settled(target, "a"), "breaking and replacing target scaffolding must unsettle it");
+        assertTrue(plans.settled(other, "a"), "neighbor scaffolding changes alone must keep other targets settled");
+    }
+
+    @Test
+    void brokenStandingDownScaffoldClearsStandingAndToweredUnlessAlreadyDroppedByHeld() {
+        SimWorld w = ground();
+        Cell target1 = new Cell(2, 68, 0);
+        List<Cell> tower1 = List.of(new Cell(1, 65, 0), new Cell(1, 66, 0));
+        Cell target2 = new Cell(6, 68, 0);
+        List<Cell> tower2 = List.of(new Cell(5, 65, 0), new Cell(5, 66, 0));
+        w.set(target1, SCAFFOLDING);
+        w.set(target2, SCAFFOLDING);
+        for (Cell c : tower1) w.set(c, SCAFFOLDING);
+        for (Cell c : tower2) w.set(c, SCAFFOLDING);
+        BuildJob job = new BuildRig(w, new Simulation(w).hub()).job(
+            BuildRig.template(new LinkedHashMap<>(Map.of(new Cell(0, 65, 0), STONE))), BuildOptions.defaults());
+        job.adoptScaffolds(List.of(target1, target2));
+        Crew crew = job.crew();
+        crew.add(BuildJobTest.body("b0", new Cell(-3, 65, 0), SCAFFOLDING, 32));
+        crew.scaffolding.add(ScaffoldPlans.Plan.down("b0", target1, tower1));
+        crew.scaffolding.add(ScaffoldPlans.Plan.down("b1", target2, tower2));
+        crew.add(BuildJobTest.body("b1", new Cell(-4, 65, 0), SCAFFOLDING, 32));
+        assertEquals(List.of(), crew.scaffolding.tasks(crew, 1));
+        assertTrue(crew.scaffolding.settled(target1, "b0"));
+        assertTrue(crew.scaffolding.settled(target2, "b1"));
+
+        // Case A: standing DOWN scaffold broken while still in standing -> clears standing & towered
+        w.set(tower1.getFirst(), "minecraft:air");
+        crew.scaffolding.changed(tower1.getFirst(), SCAFFOLDING, "minecraft:air");
+        assertFalse(crew.scaffolding.settled(target1, "b0"), "broken live standing plan target must unsettle");
+        assertFalse(crew.scaffolding.held(crew, 2).contains(tower1.getLast()), "standing plan should be dropped");
+
+        // Case B: already dropped as stanceless by held() before cleanup breaks it -> keeps target2 settled
+        crew.deferrals.noStance(target2, 3);
+        crew.scaffolding.held(crew, 3);
+        w.set(tower2.getFirst(), "minecraft:air");
+        crew.scaffolding.changed(tower2.getFirst(), SCAFFOLDING, "minecraft:air");
+        assertTrue(crew.scaffolding.settled(target2, "b1"), "stanceless tower dropped by held() must remain settled");
+    }
+
+    @Test
+    void abandonClearsToweredTargetsForCleanup() {
+        ScaffoldPlans plans = new ScaffoldPlans();
+        Cell target = new Cell(0, 70, 0);
+        plans.finished(target);
+        assertTrue(plans.settled(target, "a"));
+        plans.abandon(new ClaimTable());
+        assertFalse(plans.settled(target, "a"), "abandon must clear towered so cleanup can raise DOWN towers");
+    }
+
+    @Test
+    void scaffolderRaisesHighTowerAboveRimWhenLowerStancesCannotSeeTarget() {
+        SimWorld w = ground();
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                if (dx == 0 && dz == 0) continue;
+                for (int y = 65; y <= 68; y++) w.set(new Cell(dx, y, dz), STONE);
+            }
+        }
+        w.set(new Cell(0, 65, 0), STONE);
+        Cell target = new Cell(0, 66, 0);
+        w.set(target, SCAFFOLDING);
+        Map<Cell, String> template = new LinkedHashMap<>();
+        template.put(new Cell(0, 67, 0), STONE);
+        template.put(new Cell(0, 68, 0), STONE);
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) template.putIfAbsent(new Cell(dx, 69, dz), STONE);
+        }
+        BuildJob job = new BuildRig(w, new Simulation(w).hub()).job(BuildRig.template(template), BuildOptions.defaults());
+        job.adoptScaffolds(List.of(target));
+        Crew crew = job.crew();
+        crew.add(BuildJobTest.body("b0", new Cell(-3, 65, 0), SCAFFOLDING, 32));
+        crew.phase(Phase.CLEANUP);
+        crew.abandoned(true);
+        crew.deferrals.noStance(target, 1);
+        Scout.Search look = new Scout.Search(crew, new Egress(crew), "b0", new Cell(-3, 65, 0), 1, false, null, 1);
+        ScaffoldMoves.plan(look, com.vulpine.mcb.core.build.testing.Puppet.items(SCAFFOLDING, 32));
+        ScaffoldPlans.Plan planned = crew.scaffolding.of("b0");
+        assertTrue(planned != null && planned.target().equals(target), "expected tower for " + target + ", got " + planned);
+        assertEquals(target.y() + 2, planned.cells().getLast().y() + 1, "feetY should be target.y + 2: " + planned.cells());
+    }
+
+    @Test
+    void fallenTowerIsRetriedWithAlternativeTowerOnRaiseAgainWithoutRepeatingFailedTower() {
+        SimWorld w = ground();
+        for (int y = 65; y <= 69; y++) w.set(new Cell(0, y, 0), STONE);
+        Cell target = new Cell(0, 70, 0);
+        w.set(target, SCAFFOLDING);
+        Cell done = new Cell(-6, 65, 0);
+        w.set(done, STONE);
+
+        BuildJob job = new BuildRig(w, new Simulation(w).hub()).job(
+            BuildRig.template(new LinkedHashMap<>(Map.of(done, STONE))), BuildOptions.defaults());
+        job.adoptScaffolds(List.of(target));
+        Crew crew = job.crew();
+        crew.add(BuildJobTest.body("b0", new Cell(-3, 65, 0), SCAFFOLDING, 32));
+        crew.phase(Phase.CLEANUP);
+
+        BuildTask task = new BuildTask(BuildTask.Kind.BREAK, target, null, null, Map.of(), null, false, 0, false, false, false, false);
+        List<Cell> c1 = Scaffolder.cells(crew, task, crew.reach(), w, new Cell(-3, 65, 0), c -> true, 1);
+        assertFalse(c1.isEmpty(), "initial tower c1 should be planned");
+
+        for (Cell c : c1) w.set(c, SCAFFOLDING);
+        crew.scaffolding.add(ScaffoldPlans.Plan.down("b0", target, c1));
+        assertEquals(List.of(), crew.scaffolding.tasks(crew, 1));
+        assertTrue(crew.scaffolding.settled(target, "b0"));
+
+        // Mark stanceless so held() drops c1 from standing, then break c1 without cleanup clearing towered first.
+        crew.deferrals.noStance(target, 2);
+        crew.scaffolding.held(crew, 2);
+        for (Cell c : c1) {
+            w.set(c, BlockState.AIR);
+            crew.scaffolding.changed(c, SCAFFOLDING, BlockState.AIR);
+        }
+        // Existing Case B invariant must remain intact immediately after break.
+        assertTrue(crew.scaffolding.settled(target, "b0"));
+
+        // raiseAgain -> retryFallen un-marks target while keeping c1 in tried so an alternative tower c2 is selected.
+        assertTrue(crew.scaffolding.retryFallen(java.util.Set.of(target), w), "retryFallen should reopen target when c1 fell");
+        assertFalse(crew.scaffolding.settled(target, "b0"));
+        assertTrue(crew.scaffolding.tried(target, c1));
+
+        List<Cell> c2 = Scaffolder.cells(crew, task, crew.reach(), w, new Cell(-3, 65, 0), c -> true, 3);
+        assertFalse(c2.isEmpty(), "an alternative tower c2 should be found");
+        assertFalse(c2.equals(c1), "failed tower c1 must not be repeated: c1=" + c1 + " c2=" + c2);
+
+        // After MAX_TOWER_RETRIES (2) distinct towers fall, target must stay settled to prevent infinite thrashing.
+        for (Cell c : c2) w.set(c, SCAFFOLDING);
+        crew.scaffolding.add(ScaffoldPlans.Plan.down("b0", target, c2));
+        crew.scaffolding.tasks(crew, 4);
+        crew.deferrals.noStance(target, 5);
+        crew.scaffolding.held(crew, 5);
+        for (Cell c : c2) {
+            w.set(c, BlockState.AIR);
+            crew.scaffolding.changed(c, SCAFFOLDING, BlockState.AIR);
+        }
+        assertFalse(crew.scaffolding.retryFallen(java.util.Set.of(target), w), "must stop retrying after MAX_TOWER_RETRIES");
+        assertTrue(crew.scaffolding.settled(target, "b0"));
     }
 }

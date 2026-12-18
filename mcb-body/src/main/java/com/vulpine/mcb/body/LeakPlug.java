@@ -11,6 +11,7 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.FallingBlock;
+import net.minecraft.world.level.block.state.BlockState;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -34,7 +35,7 @@ final class LeakPlug {
     /** Never spent on a plug: gravity blocks fall out of the hole, and these are worth keeping. */
     private static final List<String> VALUABLE = List.of("_ore", "diamond_block", "iron_block", "gold_block",
             "emerald_block", "netherite_block", "lapis_block", "redstone_block", "coal_block", "copper_block",
-            "ancient_debris", "raw_", "concrete_powder");
+            "ancient_debris", "raw_", "concrete_powder", "_log", "_wood", "_stem", "_hyphae", "_planks");
     private static final List<String> GRAVITY = List.of("minecraft:sand", "minecraft:red_sand", "minecraft:gravel");
 
     private LeakPlug() {}
@@ -77,6 +78,14 @@ final class LeakPlug {
         var block = BuiltInRegistries.BLOCK.getValue(key);
         return !(block instanceof FallingBlock) && !(block instanceof EntityBlock)
                 && block.defaultBlockState().isCollisionShapeFullBlock(EmptyBlockGetter.INSTANCE, BlockPos.ZERO);
+    }
+
+    /**
+     * Whether a broken block's cell is watched for a leak. One that held fluid itself (a pond plant, a
+     * waterlogged block) leaves that fluid behind: nothing flowed in, and there is nothing to plug.
+     */
+    static boolean shouldWatch(BlockState original) {
+        return original.getFluidState().isEmpty();
     }
 
     static boolean fluidAt(ServerPlayer player, BlockPos pos) {

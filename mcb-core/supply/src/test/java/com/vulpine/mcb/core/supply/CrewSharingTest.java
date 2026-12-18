@@ -9,6 +9,8 @@ import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.body.ScriptedBody;
 import com.vulpine.mcb.core.crew.CrewStock;
 import com.vulpine.mcb.core.item.ItemFacts;
+import com.vulpine.mcb.core.item.Recipe.Station;
+import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.job.ClaimTable;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.MemoryWorld;
@@ -193,6 +195,80 @@ class CrewSharingTest {
         assertTrue(one.container(A).orElseThrow().known());
         one.doubt(new Cell(50, 64, 50));
         assertTrue(one.container(new Cell(50, 64, 50)).isEmpty());
+    }
+
+    @Test
+    void aTablePlacedByOneJobServesTheOtherWithinItsScope() {
+        Cell table = new Cell(3, 64, 3);
+        Cell farTable = new Cell(150, 64, 3);
+        world.set(table, "minecraft:crafting_table").set(farTable, "minecraft:crafting_table");
+        one.noteStation(Station.CRAFTING_TABLE, table);
+        assertEquals(Optional.of(table), two.station(Station.CRAFTING_TABLE));
+        assertEquals(Optional.of(table), stock.stations().placed(Station.CRAFTING_TABLE, c -> true));
+
+        two.scope(c -> c.x() > 100);
+        assertTrue(two.station(Station.CRAFTING_TABLE).isEmpty(), "out of the job's scope");
+        two.noteStation(Station.CRAFTING_TABLE, farTable);
+        assertEquals(Optional.of(farTable), two.station(Station.CRAFTING_TABLE));
+        assertEquals(Optional.of(table), one.station(Station.CRAFTING_TABLE), "the one noted first comes first");
+
+        world.set(table, "minecraft:air");
+        assertEquals(Optional.of(farTable), one.station(Station.CRAFTING_TABLE), "a broken table is forgotten crew-wide");
+        assertEquals(List.of(farTable), stock.stations().cells(c -> true));
+    }
+
+    @Test
+    void aTableBeingPlacedByAnotherJobsBodyIsWaitedForWhileItsClaimLives() {
+        ClaimTable shared = new ClaimTable();
+        SupplyLedger a = new SupplyLedger("a", shared, stock, FACTS, new RecipeBook(), (c, f, t) -> Optional.empty());
+        SupplyLedger b = new SupplyLedger("b", shared, stock, FACTS, new RecipeBook(), (c, f, t) -> Optional.empty());
+        Cell spot = new Cell(4, 64, 4);
+        shared.claim(ClaimKey.station(spot), "ann", 0, 20);
+        a.markPlacing(Station.CRAFTING_TABLE, spot);
+        assertEquals(Optional.of(spot), b.placing(Station.CRAFTING_TABLE, "bob", 1));
+        assertTrue(a.placing(Station.CRAFTING_TABLE, "ann", 1).isEmpty(), "not waiting on itself");
+        b.scope(c -> c.x() > 100);
+        assertTrue(b.placing(Station.CRAFTING_TABLE, "bob", 1).isEmpty(), "out of scope");
+        assertEquals(Optional.of(spot), a.placing(Station.CRAFTING_TABLE, "bob", 1));
+        assertTrue(a.placing(Station.CRAFTING_TABLE, "bob", 30).isEmpty(), "the claim lapsed");
+        assertTrue(a.placing(Station.CRAFTING_TABLE, "bob", 1).isEmpty(), "and the pending spot went with it");
+
+        shared.claim(ClaimKey.station(spot), "ann", 40, 20);
+        a.markPlacing(Station.CRAFTING_TABLE, spot);
+        b.clearPlacing(Station.CRAFTING_TABLE, spot);
+        assertTrue(a.placing(Station.CRAFTING_TABLE, "bob", 41).isEmpty());
+    }
+
+    @Test
+    void eachJobSeesTheCrewsFurnacesInItsScopeAndWorksOnlyItsOwnBatches() {
+        Cell near = new Cell(2, 64, 6);
+        Cell far = new Cell(150, 64, 6);
+        world.set(near, "minecraft:furnace").set(far, "minecraft:furnace");
+        ClaimTable shared = new ClaimTable();
+        SupplyLedger build = new SupplyLedger("b1", shared, stock, FACTS, new RecipeBook(), (c, f, t) -> Optional.empty());
+        SupplyLedger errand = new SupplyLedger("b1", shared, stock, FACTS, new RecipeBook(), (c, f, t) -> Optional.empty());
+        build.scope(c -> c.x() < 100);
+        Furnaces mine = build.furnaces();
+        assertSame(mine, build.furnaces());
+        assertEquals("b1", mine.owner());
+        Furnaces gather = errand.furnaces("gather:b1");
+        assertEquals("gather:b1", gather.owner());
+        mine.note(near);
+        gather.note(far);
+        assertEquals(List.of(near), mine.cells(), "the far one is out of the build's scope");
+        assertEquals(List.of(near, far), gather.cells());
+
+        var recipe = com.vulpine.mcb.core.item.RecipeTable.vanilla().get("minecraft:iron_ingot_from_smelting_raw_iron");
+        var batch = gather.open(near, recipe, "minecraft:coal", "ann", 0);
+        batch.count = 6;
+        assertEquals(Map.of("minecraft:iron_ingot", 6), mine.pendingOutput());
+        assertTrue(mine.free(near, 1).isEmpty(), "the errand's batch cooks there");
+        assertEquals(Optional.of(near), mine.any(1));
+        assertTrue(mine.batches().isEmpty());
+        assertEquals(List.of(batch), gather.batches());
+        gather.releaseAll();
+        assertTrue(stock.furnaces().batches(null, c -> true).isEmpty());
+        assertEquals(Optional.of(near), mine.free(near, 2));
     }
 
     @Test

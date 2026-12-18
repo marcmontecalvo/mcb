@@ -194,6 +194,7 @@ public final class SimBody implements Body {
     }
 
     @Override public Action craft(String recipe, int times, Cell table) { return instant(() -> BodyOps.craft(this, recipe, times, table)); }
+    @Override public Action craft(String recipe, int times, Cell table, Map<String, Integer> uses) { return instant(() -> BodyOps.craft(this, recipe, times, table, uses)); }
 
     @Override public Action equip(String item) { return instant(() -> BodyOps.equip(this, item)); }
 

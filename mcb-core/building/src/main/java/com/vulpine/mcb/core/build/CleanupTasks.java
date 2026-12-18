@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * Which scaffolds to break, and in what order, when the build is done (Python's {@code _clean_up}) and
@@ -30,9 +31,9 @@ final class CleanupTasks {
     /**
      * The strays rooted in template air (a room or balcony): taking them down before the glazing and
      * furniture go in keeps those stances free. A tower rooted outside the template stays up for the
-     * gable and roof details.
+     * gable and roof details. {@code towered}: a cell an active tower of the crew holds.
      */
-    List<Cell> indoorStrays(BuildBoard board) {
+    List<Cell> indoorStrays(BuildBoard board, Predicate<Cell> towered) {
         WorldView world = board.world();
         if (strays == null) {
             Set<Cell> indoor = new HashSet<>();
@@ -56,10 +57,12 @@ final class CleanupTasks {
                 for (Cell r : roots) inside &= indoor.contains(r);
                 if (inside) drop.addAll(part);
             }
-            strays = Cleanup.actions(board.template(), world, drop);
+            strays = new ArrayList<>(Cleanup.actions(board.template(), world, drop));
         }
+        // One down is no stray any more: a tower raised later in its cell is a detail's, not one to break again.
+        strays.removeIf(c -> !board.scaffolds().containsKey(c) || States.AIR.contains(States.parse(world.state(c)).name()));
         List<Cell> standing = new ArrayList<>();
-        for (Cell c : strays) if (board.scaffolds().containsKey(c) && !States.AIR.contains(States.parse(world.state(c)).name())) standing.add(c);
+        for (Cell c : strays) if (!towered.test(c)) standing.add(c); // a live tower's cell is left to the tower
         return standing;
     }
 

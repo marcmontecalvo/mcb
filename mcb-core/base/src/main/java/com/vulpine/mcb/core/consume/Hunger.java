@@ -48,10 +48,14 @@ public final class Hunger {
             .max(Comparator.comparingInt(items::nutrition)).orElse(null);
     }
 
-    /** The food to eat now, or null. */
+    /** The food to eat now, or null: a hungry body eats, and a hurt one eats until it is full enough to heal. */
     public String due(long tick) {
+        var vitals = body.vitals();
+        boolean hungry = vitals.food() <= EAT_AT;
+        boolean hurt = vitals.health() < vitals.maxHealth() - 1e-3 && vitals.food() < HEALS_AT;
+        if (!hungry && !hurt) return null;
         String food = held();
-        return body.vitals().food() <= EAT_AT && food != null && !tried(food, tick) ? food : null;
+        return food != null && !tried(food, tick) ? food : null;
     }
 
     /** A food that could not be eaten is tried again a little later, not every tick. */

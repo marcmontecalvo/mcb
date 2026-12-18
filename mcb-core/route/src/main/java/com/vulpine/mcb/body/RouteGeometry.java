@@ -380,17 +380,18 @@ public final class RouteGeometry implements RouteMotor.Geometry {
     }
 
     /** Blocks (besides water) that reset the fall distance while the body is inside them (vanilla checkFallDamage). */
-    private static final Set<String> FALL_RESET = Set.of("minecraft:ladder", "minecraft:vine", "minecraft:scaffolding",
+    private static final Set<String> FALL_RESET = Set.of("minecraft:ladder", "minecraft:vine",
             "minecraft:twisting_vines", "minecraft:twisting_vines_plant", "minecraft:weeping_vines",
             "minecraft:weeping_vines_plant", "minecraft:cave_vines", "minecraft:cave_vines_plant", "minecraft:cobweb",
             "minecraft:sweet_berry_bush", "minecraft:bubble_column");
 
     /**
      * Hit points the body loses falling from source to target. The fall distance is source.y - target.y, except that a
-     * cell in the target column that resets it (a climbable, cobweb, berry bush, bubble column, water) caps the fall
-     * at the distance from the target up to that cell's top: the reset may happen anywhere in the cell, so the top is
-     * the conservative end. Water in the cell the body lands on ends the fall too. The landing block is the one under
-     * the feet, cell floor(y - 0.2); an unknown cell prices as a plain block.
+     * cell in the target column that resets it (a ladder or vine, cobweb, berry bush, bubble column, water) caps the
+     * fall at the distance from the target up to that cell's top: the reset may happen anywhere in the cell, so the top
+     * is the conservative end. Water in the cell the body lands on ends the fall too. Scaffolding resets nothing: a
+     * body falling from above lands on its top. The landing block is the one under the feet, cell floor(y - 0.2); an
+     * unknown cell prices as a plain block.
      */
     @Override
     public double fallDamage(RouteMotor.Point source, RouteMotor.Point target, FallDamage.Body body) {

@@ -5,6 +5,7 @@ import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.build.rules.Materials;
+import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.rules.Verdict;
 import com.vulpine.mcb.core.build.rules.Zone;
 import com.vulpine.mcb.core.trees.Fell;
@@ -17,6 +18,7 @@ import com.vulpine.mcb.core.consume.FoodSource;
 import com.vulpine.mcb.core.consume.TeammateFood;
 import com.vulpine.mcb.core.job.Task;
 import com.vulpine.mcb.core.supply.Fetch;
+import com.vulpine.mcb.core.supply.FinishSmelt;
 import com.vulpine.mcb.core.supply.Peek;
 import com.vulpine.mcb.core.supply.Stow;
 import com.vulpine.mcb.core.world.BlockState;
@@ -51,6 +53,8 @@ final class Worker {
      * other failure (ended by another, refused by a motor, no ground to start from) says nothing of the stand.
      */
     private static final Set<String> ABOUT_STAND = Set.of("unreachable", "no_spot", "no_progress", "stuck");
+    /** A cell missed twice from arrived stands: the job sets the cell aside as a failure. */
+    static final String MISSED_STAND = "missed_stand";
 
     private final Crew crew;
     private final Body body;
@@ -83,6 +87,8 @@ final class Worker {
     private Map<String, Integer> restockWant = Map.of();
     private Map<String, Integer> restockHad = Map.of();
     private Restocked restocked;
+    /** A trip to the furnaces ({@link Smelting}): loading what the house will need, or collecting what cooked. */
+    private Task smelt;
     private Stow stow;
     /** A walk to pick up fallen scaffolding. */
     private PickUp pickUp;
@@ -94,13 +100,18 @@ final class Worker {
     private Cell last;
     private String lastItem;
     private String stopReason;
+    private long idleTicks;
     private Crew.Work idleWork;
     private Assignment idleAssignment;
     private Cell idleFeet;
+    /** The cells its box met when it went idle: nudged over the edge of a cell something goes in, it decides again. */
+    private List<Cell> idleBodyCells = List.of();
     /** What else the idle decision was made on: it is made again when this changes, and at no set time. */
     private List<Object> idleAround;
     /** The avoided (cell, stand) pairings this body's idle decision hit: it wakes when any one lapses or is unheld. */
     private Set<Deferrals.Pair> idleAvoids = Set.of();
+    /** True when the last idle decision saw no unclaimed own-share ready work, no stock/body wait, and no avoids. */
+    private boolean idleShareDone;
     /** What {@link #shutIn()} was last answered on, and the answer. */
     private List<Object> shutKey;
     private boolean shut;
@@ -143,8 +154,11 @@ final class Worker {
         restock = errand;
         restockWant = want;
         restockHad = body.inventory().counts();
+        setOutWith = restockHad;
+        crew.supplies.away(id, true);
         stats.state = "gathering";
         stats.task = "gather " + want.keySet();
+        reached = null;
         idleWork = null;
         idleAvoids = Set.of();
     }
@@ -160,10 +174,30 @@ final class Worker {
         return restock != null;
     }
 
+    /**
+     * Calls the body back from its gather errand when the build no longer lacks anything it went for ({@code wanted}):
+     * the chests were refilled or the cells were built meanwhile. Not a failure: nothing is told. True if it was out.
+     */
+    boolean recall(Map<String, Integer> wanted) {
+        if (restock == null || restockWant.keySet().stream().anyMatch(wanted::containsKey)) return false;
+        restock.cancel();
+        back();
+        return true;
+    }
+
+    /** Back from the gather errand: on the site again, looking for work afresh. */
+    private void back() {
+        restock = null;
+        crew.supplies.away(id, false);
+        stats.state = "idle";
+        idleWork = null;
+        idleAvoids = Set.of();
+    }
+
     /** Something is in flight (an action or a fetch). */
     boolean busy() {
         return restock != null || meals.active() || action != null || fetch != null || stow != null || survey != null || fell != null
-            || pickUp != null;
+            || pickUp != null || smelt != null;
     }
 
     /** It is under way and may be putting up {@code state} beside it to get there: it set out with the item in hand. */
@@ -188,8 +222,31 @@ final class Worker {
     WorkerStats.Use tick(long tick) {
         stats.phase(crew.phase());
         WorkerStats.Use use = step(tick);
+        crew.moving(id, walking());
+        crew.active(id, busy());
         stats.count(use);
+        if (use == WorkerStats.Use.IDLE) {
+            idleTicks++;
+        } else {
+            idleTicks = 0;
+            idleShareDone = false;
+        }
         return use;
+    }
+
+    /** How many ticks in a row this worker had nothing to do. */
+    long idleTicks() {
+        return idleTicks;
+    }
+
+    /** It has had nothing to do for {@code ticks} in a row, and is not just standing aside for another body. */
+    boolean idleFor(long ticks) {
+        return idleTicks >= ticks && !"waiting_for_body".equals(stats.task);
+    }
+
+    /** Idle for {@link BuildJob#WAIT_TICKS} with no unclaimed own-share work, stock wait, body wait, or avoid pending. */
+    boolean shareDone() {
+        return !busy() && stopReason == null && idleShareDone && idleFor(BuildJob.WAIT_TICKS);
     }
 
     private WorkerStats.Use step(long tick) {
@@ -203,11 +260,16 @@ final class Worker {
                 .anyMatch(i -> body.inventory().count(i) > restockHad.getOrDefault(i, 0));
             String why = r == Task.Status.DONE ? (gained ? "" : "nothing_gathered") : restock.reason();
             restocked = new Restocked(restockWant, r == Task.Status.DONE && gained, why);
-            restock = null;
+            back();
             if (gained) stall.progress(tick, body.pose());
-            stats.state = "idle";
-            idleWork = null;
-            idleAvoids = Set.of();
+        }
+        if (smelt != null) {
+            Task.Status s = smelt.tick(tick);
+            if (s == Task.Status.RUNNING) {
+                renew(tick);
+                return WorkerStats.Use.FETCH;
+            }
+            settleSmelt(s, tick);
         }
         if (survey != null) {
             Task.Status result = survey.tick(tick);
@@ -231,6 +293,8 @@ final class Worker {
                 pickUp.cancel();
                 crew.siteDrops.ended(id, pickUp.drop(), false);
                 pickUp = null;
+                idleWork = null;
+                idleAvoids = Set.of();
                 stats.state = "idle";
             } else {
                 Task.Status s = pickUp.tick(tick);
@@ -242,6 +306,8 @@ final class Worker {
                 if (s == Task.Status.DONE) stall.progress(tick, body.pose());
                 else stats.failure("pickup_" + pickUp.reason());
                 pickUp = null;
+                idleWork = null;
+                idleAvoids = Set.of();
                 stats.state = "idle";
             }
         }
@@ -260,6 +326,7 @@ final class Worker {
             if (stopReason != null) return retire(tick);
         }
         if (fetch != null) {
+            crew.work(tick);
             Task.Status s = fetch.tick(tick);
             if (s == Task.Status.RUNNING) {
                 renew(tick);
@@ -274,6 +341,7 @@ final class Worker {
             : meals.tick(tick, () -> crew.supplies.surveyChest(id, body.pose().cell(), tick) == null)) {
             case BUSY -> {
                 renew(tick);
+                reached = null;
                 stats.state = "eating";
                 return WorkerStats.Use.FETCH;
             }
@@ -285,29 +353,65 @@ final class Worker {
         }
         if (!midCell) {
             Drop fallen = crew.fallen.claim(id, body.pose(), tick);
-            if (fallen != null) {
-                pickUp = new PickUp(body, crew.fallen, fallen, crew.walkRules(tick));
-                stats.state = "picking_up";
-                pickUp.tick(tick);
-                return WorkerStats.Use.WALK;
-            }
+            if (fallen != null) return startPickUp(crew.fallen, fallen, tick);
             if (crew.collectSiteDrops(tick)) {
                 Predicate<String> fits = item -> crew.hasRoom(body.inventory(), item);
                 Drop filler = crew.siteDrops.claim(id, body.pose(), tick, fits);
-                if (filler != null) {
-                    pickUp = new PickUp(body, crew.siteDrops, filler, crew.walkRules(tick));
-                    stats.state = "picking_up";
-                    pickUp.tick(tick);
-                    return WorkerStats.Use.WALK;
-                }
+                if (filler != null) return startPickUp(crew.siteDrops, filler, tick);
                 if (crew.siteDrops.waitingFor(tick, fits)) {
+                    idleShareDone = false;
                     stats.state = "idle";
                     stats.task = "waiting_for_drops";
                     return WorkerStats.Use.IDLE;
                 }
             }
+            Optional<Task> furnace = crew.smelting.next(body, tick);
+            if (furnace.isPresent()) return smelt(furnace.get(), tick);
         }
+        crew.moving(id, walking());
+        crew.active(id, busy());
         return decide(tick, true);
+    }
+
+    /** Leaves any arrived spot and starts walking to pick up a watched drop. */
+    private WorkerStats.Use startPickUp(Fallen source, Drop drop, long tick) {
+        releaseSpot(tick);
+        reached = null;
+        idleWork = null;
+        idleAvoids = Set.of();
+        idleShareDone = false;
+        setOutWith = body.inventory().counts();
+        pickUp = new PickUp(body, source, drop, crew.walkRules(tick));
+        stats.state = "picking_up";
+        pickUp.tick(tick);
+        return WorkerStats.Use.WALK;
+    }
+
+    /** Between cells, as a player would: what cooked is collected, and what the house will need goes in to cook. */
+    private WorkerStats.Use smelt(Task trip, long tick) {
+        releaseSpot(tick);
+        reached = null;
+        smelt = trip;
+        stats.state = "smelting";
+        stats.task = trip instanceof FinishSmelt ? "collect_furnace" : "load_furnace";
+        idleWork = null;
+        idleAvoids = Set.of();
+        setOutWith = body.inventory().counts();
+        Task.Status s = trip.tick(tick);
+        if (s != Task.Status.RUNNING) settleSmelt(s, tick);
+        return WorkerStats.Use.FETCH;
+    }
+
+    private void settleSmelt(Task.Status s, long tick) {
+        Task trip = smelt;
+        smelt = null;
+        crew.smelting.ended(id, trip, s == Task.Status.DONE, tick);
+        if (s == Task.Status.DONE) stall.progress(tick, body.pose());
+        else stats.failure((trip instanceof FinishSmelt ? "collect_" : "smelt_") + trip.reason());
+        stats.state = "idle";
+        stats.task = null;
+        idleWork = null;
+        idleAvoids = Set.of();
     }
 
     /**
@@ -350,10 +454,16 @@ final class Worker {
 
     /** Stops whatever is in flight and lets go of every claim (leaving, cancelled, job over). */
     void stop(String state) {
+        crew.moving(id, false);
+        crew.active(id, false);
         crew.clearWants(id);
         meals.cancel();
         if (restock != null) restock.cancel();
         restock = null;
+        crew.supplies.away(id, false);
+        if (smelt != null) smelt.cancel();
+        smelt = null;
+        crew.smelting.gone(id);
         if (fetch != null) fetch.cancel();
         if (stow != null) stow.cancel();
         if (pickUp != null) pickUp.cancel();
@@ -370,11 +480,13 @@ final class Worker {
         fell = null;
         action = null;
         walk = null;
+        reached = null;
         leg = null;
         crew.walking(id, null);
         crew.claims().releaseAll(id);
         stats.state = state;
         stats.task = null;
+        idleShareDone = false;
     }
 
     /** {@code again}: a scaffold plan made during this decision gets one more look at the pool that now holds it. */
@@ -383,6 +495,7 @@ final class Worker {
         Assignment assignment = crew.supplies.assignment(work, tick);
         Cell feet = body.pose().cell();
         if (work == idleWork && assignment == idleAssignment && feet.equals(idleFeet) && !"waiting_for_body".equals(stats.task)
+            && Crew.bodyCells(body.pose()).equals(idleBodyCells)
             && crew.deferrals.allAvoided(idleAvoids, tick) && crew.around(id, tick).equals(idleAround)) {
             return WorkerStats.Use.IDLE;
         }
@@ -396,7 +509,8 @@ final class Worker {
         if (next.isPresent()) return fell(next.get(), tick);
         boolean marooned = wayOut.marooned(feet);
         if (!marooned) shutIn.free();
-        boolean more = work.pool().tasks().stream().anyMatch(t -> !wayDown(t));
+        boolean more = work.pool().tasks().stream()
+            .anyMatch(t -> !wayDown(t) && !crew.deferrals.deferred(t.cell(), tick) && !crew.guarded().contains(t.cell()));
         // a fall it survives comes before scaffolding; it is taken once nothing is left to do in here (ShutIn.stuck)
         if (marooned && again && !shutIn.falls() && ScaffoldMoves.climbOut(crew, id, feet, body.inventory(), tick)) {
             return decide(tick, false);
@@ -434,8 +548,9 @@ final class Worker {
         // Nothing left here for this body (done, out of items, or not reachable after all): the cells
         // its spot covered go back to the others now, not when the claims run out.
         releaseSpot(tick);
-        missed(open, tick, hitAvoids);
         long generation = crew.deferrals.generation();
+        missed(open, tick, hitAvoids);
+        open.removeIf(t -> crew.deferrals.deferred(t.cell(), tick));
         Scout.Move move = Scout.next(crew, work, open, body, zone, assignment,
             tasks -> local(work, tasks, feet, hitAvoids, tick), offCentre(), hitAvoids, tick);
         if (!(move instanceof Scout.Walk || move instanceof Scout.Edit || move instanceof Scout.Planned)) {
@@ -461,10 +576,12 @@ final class Worker {
                 return survey(s.chest(), tick);
             }
             case Scout.Planned p -> {
-                return again ? decide(tick, false) : WorkerStats.Use.IDLE;
+                if (again) return decide(tick, false);
+                idleShareDone = false;
+                return WorkerStats.Use.IDLE;
             }
             case Scout.Idle i -> {
-                return waiting(i.why(), assignment, feet, generation, hitAvoids, tick);
+                return waiting(i.why(), i.shareDone(), assignment, feet, generation, hitAvoids, tick);
             }
         }
     }
@@ -476,9 +593,13 @@ final class Worker {
             case ShutIn.Move m -> escape(m, tick);
             case ShutIn.Wait w -> {
                 releaseSpot(tick);
-                yield waiting(w.why(), assignment, feet, generation, hitAvoids, tick);
+                yield waiting(w.why(), false, assignment, feet, generation, hitAvoids, tick);
             }
-            case ShutIn.Again a -> again ? decide(tick, false) : WorkerStats.Use.IDLE;
+            case ShutIn.Again a -> {
+                if (again) yield decide(tick, false);
+                idleShareDone = false;
+                yield WorkerStats.Use.IDLE;
+            }
         };
     }
 
@@ -514,7 +635,7 @@ final class Worker {
         }
     }
 
-    private WorkerStats.Use waiting(String why, Assignment assignment, Cell feet, long generation,
+    private WorkerStats.Use waiting(String why, boolean shareDone, Assignment assignment, Cell feet, long generation,
                                     Set<Deferrals.Pair> hitAvoids, long tick) {
         // Cells it just set aside as no_stance open the layer above them in the new plan: look at
         // that next tick (a roof of unreachable layers took 20 ticks a layer, and the job read
@@ -522,8 +643,10 @@ final class Worker {
         idleWork = crew.deferrals.generation() == generation ? crew.work(tick) : null;
         idleAssignment = assignment;
         idleFeet = feet;
+        idleBodyCells = Crew.bodyCells(body.pose());
         idleAround = crew.around(id, tick);
         idleAvoids = idleWork == null ? Set.of() : Set.copyOf(hitAvoids);
+        idleShareDone = shareDone;
         stats.state = "idle";
         stats.task = why;
         return WorkerStats.Use.IDLE;
@@ -537,13 +660,21 @@ final class Worker {
     private void missed(List<BuildTask> open, long tick, Set<Deferrals.Pair> hitAvoids) {
         if (reached == null) return;
         Cell stand = reached.spot().stand();
-        for (BuildTask t : reached.covers()) {
+        List<BuildTask> covers = reached.covers();
+        reached = null;
+        if (arrived != null && movedFrom(arrived, body.pose())) return;
+        for (BuildTask t : covers) {
             if (open.contains(t) && crew.reach().check(body.pose(), t) != null) {
-                crew.deferrals.avoid(t.cell(), stand, tick);
+                crew.deferrals.missed(t.cell(), stand, tick);
                 hitAvoids.add(new Deferrals.Pair(t.cell(), stand));
+                crew.deferrals.failed(t.cell(), MISSED_STAND, tick);
             }
         }
-        reached = null;
+    }
+
+    /** The body has left where its last walk put it down (a detour, push or knockback), so that stand is not blamed. */
+    private static boolean movedFrom(Pose a, Pose b) {
+        return Math.abs(b.x() - a.x()) > 0.5 || Math.abs(b.y() - a.y()) > 0.5 || Math.abs(b.z() - a.z()) > 0.5;
     }
 
     /** The body is in its cell but not where a walk to it would end: what a stand reaches was judged from there. */
@@ -564,6 +695,10 @@ final class Worker {
         for (BuildTask t : work.pool().tasks()) {
             if (guarded.contains(t.cell()) || crew.deferrals.deferred(t.cell(), tick)) continue;
             if (claims.heldByOther(ClaimKey.cell(t.cell()), id, tick)) continue;
+            // a door a body is going through is not shut in its face
+            if (t.kind() == BuildTask.Kind.USE && crew.doorwayBusy(t.cell(), id)) continue;
+            // a scaffold a busy peer is on or climbing is not pulled down from under it
+            if (t.kind() == BuildTask.Kind.BREAK && crew.scaffoldBusy(t.cell(), id)) continue;
             // a block the hand does not break is for a body that carries the tool (or gets it); the rest never try it
             if (siting && t.kind() == BuildTask.Kind.BREAK && !crew.canBreak(body.inventory(), t.cell())) continue;
             out.add(t);
@@ -571,7 +706,7 @@ final class Worker {
         if (siting && crew.siteBorrowing()) {
             if (crew.borrowing(id, body)) {
                 if (out.stream().anyMatch(t -> t.kind() == BuildTask.Kind.BREAK)) {
-                    out.removeIf(t -> t.kind() != BuildTask.Kind.BREAK);
+                    out.removeIf(t -> t.kind() != BuildTask.Kind.BREAK && t.kind() != BuildTask.Kind.SCAFFOLD);
                 }
             } else if (out.stream().anyMatch(t -> t.kind() == BuildTask.Kind.PLACE && LocalOrder.affordable(t, body.inventory()))) {
                 out.removeIf(t -> t.kind() == BuildTask.Kind.BREAK);
@@ -585,7 +720,18 @@ final class Worker {
     }
 
     private WorkerStats.Use edit(BuildTask t, long tick) {
-        if (!crew.claims().claim(ClaimKey.cell(t.cell()), id, tick)) return WorkerStats.Use.IDLE;
+        if (!crew.claims().claim(ClaimKey.cell(t.cell()), id, tick)) {
+            idleShareDone = false;
+            return WorkerStats.Use.IDLE;
+        }
+        if (t.kind() == BuildTask.Kind.USE && alreadyDone(t.cell())) {
+            // a use toggles: on a door another body just shut (the board has yet to hear) it would open it again
+            crew.board.reread(t.cell());
+            crew.claims().release(ClaimKey.cell(t.cell()), id);
+            task = null;
+            idleShareDone = false;
+            return WorkerStats.Use.IDLE;
+        }
         task = t;
         begin(tick, t.kind().name().toLowerCase(java.util.Locale.ROOT) + " " + t.cell().text());
         switch (t.kind()) {
@@ -618,6 +764,12 @@ final class Worker {
         return WorkerStats.Use.ACT;
     }
 
+    /** The world, as it is now, already has what the template wants at the cell. */
+    private boolean alreadyDone(Cell c) {
+        int index = crew.board.index(c);
+        return index >= 0 && States.classify(crew.board.target(index), crew.board.world().state(c), false) == Verdict.OK;
+    }
+
     private void releaseSpot(long tick) {
         ClaimTable claims = crew.claims();
         for (ClaimKey k : claims.keysOf(id, tick)) if (!k.kind().equals(ClaimKey.ZONE)) claims.release(k, id);
@@ -625,7 +777,10 @@ final class Worker {
 
     private WorkerStats.Use walk(Scout.Walk w, long tick) {
         ClaimTable claims = crew.claims();
-        if (!claims.claim(ClaimKey.stand(w.spot().stand()), id, tick)) return WorkerStats.Use.IDLE;
+        if (!claims.claim(ClaimKey.stand(w.spot().stand()), id, tick)) {
+            idleShareDone = false;
+            return WorkerStats.Use.IDLE;
+        }
         holdZone(w.zone(), tick);
         for (BuildTask t : w.covers()) claims.claim(Scout.cover(t.cell()), id, tick);
         walk = w;
@@ -647,7 +802,7 @@ final class Worker {
         fetch = (l.spareOnly()
             ? crew.ledger().fetch(body, Map.of()).spare(now -> l.want())
             : crew.ledger().fetch(body, l.want()).spare(now -> crew.supplies.footholds(body, l.want(), now))
-        ).foodAlong();
+        ).foodAlong().freeSlots(Supplies.SPARE_SLOTS);
         stats.fetching();
         begin(tick, "fetch for zone " + l.zone().text());
         stats.state = "fetching";
@@ -657,6 +812,7 @@ final class Worker {
     }
 
     private WorkerStats.Use store(Map<String, Integer> give, long tick) {
+        reached = null;
         errand = give;
         stow = crew.ledger().stow(body, give);
         begin(tick, "stow");
@@ -665,7 +821,10 @@ final class Worker {
     }
 
     private WorkerStats.Use survey(Cell chest, long tick) {
-        if (!crew.claims().claim(Supplies.surveyKey(chest), id, tick)) return WorkerStats.Use.IDLE;
+        if (!crew.claims().claim(Supplies.surveyKey(chest), id, tick)) {
+            idleShareDone = false;
+            return WorkerStats.Use.IDLE;
+        }
         surveyedChest = chest;
         survey = crew.ledger().peek(body, chest);
         begin(tick, "survey " + chest.text());
@@ -677,6 +836,7 @@ final class Worker {
 
     private WorkerStats.Use fell(Tree t, long tick) {
         releaseSpot(tick);
+        reached = null;
         begin(tick, "fell " + t.base().text());
         stats.state = "felling";
         fell = new Feller(crew, body, stats, t, tick);
@@ -756,6 +916,7 @@ final class Worker {
         stats.task = what;
         idleWork = null;
         idleAvoids = Set.of();
+        idleShareDone = false;
     }
 
     private void renew(long tick) {

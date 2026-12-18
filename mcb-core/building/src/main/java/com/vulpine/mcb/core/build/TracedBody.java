@@ -47,6 +47,7 @@ final class TracedBody implements Body {
     @Override public Action container(Cell c, ContainerOp op, Map<String, Integer> items) { return inner.container(c, op, items); }
     @Override public Action furnace(Cell c, FurnaceOrder order) { return inner.furnace(c, order); }
     @Override public Action craft(String recipe, int times, Cell table) { return inner.craft(recipe, times, table); }
+    @Override public Action craft(String recipe, int times, Cell table, Map<String, Integer> uses) { return inner.craft(recipe, times, table, uses); }
     @Override public Action equip(String item) { return inner.equip(item); }
     @Override public Action fight(FightOrder order) { return inner.fight(order); }
     @Override public Action useEntity(String entity, String item) { return inner.useEntity(entity, item); }

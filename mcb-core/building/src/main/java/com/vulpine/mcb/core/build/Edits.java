@@ -25,6 +25,8 @@ final class Edits {
         crew.claims().release(Scout.cover(c), id);
         // A use is for its effect: one the body called done that left the cell as it was (the sim's
         // flower pot takes no plant) would otherwise be offered again every tick, forever.
+        // the board may not have heard of what the use did, or of what another body did to the door meanwhile
+        if (task.kind() == BuildTask.Kind.USE) crew.board.reread(c);
         int index = crew.board.index(c);
         boolean noEffect = ok && task.kind() == BuildTask.Kind.USE && index >= 0
             && States.classify(crew.board.target(index), crew.board.world().state(c), false) != Verdict.OK;

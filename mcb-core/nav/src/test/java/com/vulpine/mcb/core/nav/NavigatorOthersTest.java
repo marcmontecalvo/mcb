@@ -135,4 +135,17 @@ class NavigatorOthersTest {
         rig.run(walk, 900);
         assertEquals(Action.Status.DONE, walk.status(), walk.detail());
     }
+
+    @Test
+    void aDeadEndThatNeverTouchedAnotherJobsCellsSkipsPlanProbe() {
+        NavRig rig = NavRig.walking();
+        rig.floor(0, 3, 0, 0, 64);
+        rig.floor(12, 14, 0, 0, 64);
+        Set<Cell> theirs = Set.of(new Cell(50, 64, 0));
+        GoToAction walk = rig.goTo(NavRig.standOn(13, 64, 0), WalkRules.OPEN.withOthers(theirs::contains));
+        rig.run(walk, 900);
+        assertEquals(GoToAction.UNREACHABLE, walk.reason(), walk.detail());
+        assertTrue(walk.othersCells().isEmpty());
+        assertEquals(0, rig.count("plan_probe"), "dead end that never touched another job's cells must not run a duplicate probe search");
+    }
 }

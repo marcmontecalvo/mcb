@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.reach;
 
+import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
@@ -90,6 +91,7 @@ public final class Batch {
                 if (best == null || ORDER.compare(option, best) < 0) best = option;
             }
             if (best == null) break;
+            if (best.walk() >= 0 && places(best.works())) best = soundFirst(done, options, best);
             if (best.walk() < 0 && flood.limited()) {
                 WalkBack back = WalkBack.meet(done, flood, options.stream().map(Option::stand).toList(), maxDrop, WalkFlood.LIMIT);
                 unseen |= back.limited();
@@ -145,8 +147,35 @@ public final class Batch {
     }
 
     private Spot spot(ReachWorld base, Option o) {
-        boolean sound = Stands.sound(o.stand(), eye -> doable(base, eye, o.stand(), o.works()).size() == o.works().size());
-        return new Spot(o.stand(), o.walk(), sound, 0, o.claimed());
+        return new Spot(o.stand(), o.walk(), sound(base, o), 0, o.claimed());
+    }
+
+    /** Every work of the option is still done from where the motor may stop, off the stand's centre. */
+    private boolean sound(ReachWorld base, Option o) {
+        return Stands.sound(o.stand(), eye -> doable(base, eye, o.stand(), o.works()).size() == o.works().size());
+    }
+
+    private static boolean places(List<Work> works) {
+        for (Work w : works) if (w.purpose() == Goal.Purpose.PLACE) return true;
+        return false;
+    }
+
+    /**
+     * A place from a stand that only works from its very centre misses when the walk stops a little off it (a body on
+     * a roof missed from the same stand again and again): as {@link Spots} does for one cell, the first sound one of the
+     * {@link Spots#SOUND_RANKED} best of the same rank (walkable, as clean, as claimed) goes first. None sound: the best.
+     */
+    private Option soundFirst(ReachWorld base, List<Option> options, Option best) {
+        if (sound(base, best)) return best;
+        var ranked = new ArrayList<>(options);
+        ranked.sort(ORDER);
+        int looked = 0;
+        for (Option o : ranked) {
+            if (looked++ >= Spots.SOUND_RANKED) break;
+            if (o == best || o.walk() < 0 || o.clean() != best.clean() || o.claimed() != best.claimed()) continue;
+            if (sound(base, o)) return o;
+        }
+        return best;
     }
 
     /** A stand with the works it does and what ranks it: {@code value} counts a work twice, a rider once. */

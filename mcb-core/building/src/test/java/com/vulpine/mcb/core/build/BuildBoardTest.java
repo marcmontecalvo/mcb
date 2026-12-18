@@ -96,6 +96,26 @@ class BuildBoardTest {
     }
 
     @Test
+    void rereadTakesTheVerdictOfACellFromTheWorldWithoutAChangeHeard() {
+        BuildBoard deaf = new BuildBoard(board.template(), BlockFacts.empty(), world, BuildBoard.watchBox(board.template(), 1));
+        world.set(P, PLANKS).set(D, DOOR_OPEN); // nothing tells this board
+        assertEquals(Verdict.PLACE, deaf.verdict(P));
+        assertEquals(Verdict.USE, deaf.verdict(D));
+        long v = deaf.version();
+        assertTrue(deaf.reread(P));
+        assertTrue(deaf.reread(D));
+        assertEquals(Verdict.OK, deaf.verdict(P));
+        assertEquals(Verdict.OK, deaf.verdict(D));
+        assertTrue(deaf.version() > v);
+        assertEquals(Diff.progress(deaf.template(), world, false), deaf.progress());
+        long v2 = deaf.version();
+        assertFalse(deaf.reread(P), "nothing changed since");
+        assertFalse(deaf.reread(U), "a cell that is not loaded reads nothing");
+        assertFalse(deaf.reread(OUT), "not a template cell");
+        assertEquals(v2, deaf.version());
+    }
+
+    @Test
     void changesOutsideTheWatchBoxAreIgnored() {
         long v = board.version();
         world.set(new Cell(40, 1, 0), STONE);
@@ -196,5 +216,32 @@ class BuildBoardTest {
         board.prune(11 + BuildBoard.EXPECT_TICKS);
         world.set(OUT, "minecraft:dirt");
         assertEquals(Map.of(OUT, "minecraft:dirt"), board.foreign());
+    }
+
+    /** A slab a body propped with, doubled into the template's own block: the name is the same, the mark is not. */
+    @Test
+    void aPermanentBlockTheTemplateWantsIsNoScaffoldThoughItsNameIsTheScaffoldsName() {
+        String bottom = "minecraft:oak_slab[type=bottom,waterlogged=false]";
+        String full = "minecraft:oak_slab[type=double,waterlogged=false]";
+        Cell cell = new Cell(0, 1, 0);
+        MemoryWorld w = new MemoryWorld();
+        BuildBoard b = new BuildBoard(Template.of("t", cell, new Cell(1, 1, 1), new LinkedHashMap<>(Map.of(cell, full))),
+            BlockFacts.empty(), w, new Box(new Cell(-2, -1, -2), new Cell(2, 3, 2)));
+        w.listen(b);
+        b.expectScaffold(cell, bottom, "b0", 1);
+        w.set(cell, bottom);
+        assertTrue(b.scaffolds().containsKey(cell));
+        w.set(cell, full);
+        assertEquals(Verdict.OK, b.verdict(cell));
+        assertFalse(b.scaffolds().containsKey(cell), "it is the house's own block now");
+    }
+
+    /** If a scaffold expectation is registered on a template cell that ends up matching the template, it never enters scaffolds. */
+    @Test
+    void expectScaffoldDoesNotMarkTemplateCellWhenNewStateMatchesTemplate() {
+        board.expectScaffold(P, PLANKS, "b0", 1);
+        board.onChange(P, AIR, PLANKS);
+        assertEquals(Verdict.OK, board.verdict(P));
+        assertFalse(board.scaffolds().containsKey(P));
     }
 }

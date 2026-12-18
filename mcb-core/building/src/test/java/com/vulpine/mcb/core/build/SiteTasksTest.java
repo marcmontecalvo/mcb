@@ -367,6 +367,62 @@ class SiteTasksTest {
         assertFalse(r.collectDrops());
     }
 
+    static final String COBBLE = "minecraft:cobblestone";
+
+    private static SimWorld twoHoles() {
+        SimWorld w = ground();
+        w.set(new Cell(1, 64, 3), "minecraft:air");
+        w.set(new Cell(2, 64, 3), "minecraft:air");
+        return w;
+    }
+
+    @Test
+    void chestCobblestoneFillsThePondWhenNothingIsReservedForCrafting() {
+        SiteTasks.Result r = site().evaluate(twoHoles(), Set.of(), Set.of(), Map.of(), Map.of(COBBLE, 2), Map.of(), 1, false,
+            Map.of(), t -> false, 0);
+        assertEquals(2, cells(r, BuildTask.Kind.PLACE).size());
+        assertEquals(Map.of(COBBLE, 2), r.need());
+    }
+
+    @Test
+    void cobblestoneReservedForCraftingIsNotChestFiller() {
+        SiteTasks.Result r = site().evaluate(twoHoles(), Set.of(), Set.of(), Map.of(), Map.of(COBBLE, 2), Map.of(), 1, true,
+            Map.of(COBBLE, 2), t -> false, 0);
+        assertTrue(cells(r, BuildTask.Kind.PLACE).isEmpty(), "the furnaces' cobblestone stays in the chest");
+        assertTrue(r.need().isEmpty());
+    }
+
+    @Test
+    void onlyTheCobblestoneBeyondTheReserveCountsTowardTheFill() {
+        SimWorld w = twoHoles();
+        w.set(new Cell(8, 65, 5), DIRT);
+        w.set(new Cell(9, 65, 5), DIRT);
+        SiteTasks.Result free = site().evaluate(w, Set.of(), Set.of(), Map.of(), Map.of(COBBLE, 3), Map.of(), 1, true,
+            Map.of(), t -> false, 0);
+        assertFalse(free.borrowing(), "three cobblestones cover the two holes");
+        SiteTasks.Result kept = site().evaluate(w, Set.of(), Set.of(), Map.of(), Map.of(COBBLE, 3), Map.of(), 1, true,
+            Map.of(COBBLE, 2), t -> false, 0);
+        assertTrue(kept.borrowing(), "one is left once two are kept: the hill's dirt makes up the rest");
+        assertEquals(1, cells(kept, BuildTask.Kind.BREAK).size());
+    }
+
+    @Test
+    void reservedCobblestoneLyingOnTheSiteIsNotCollectedAsFiller() {
+        SimWorld w = twoHoles();
+        w.set(new Cell(8, 65, 5), DIRT);
+        SiteTasks.Result r = site().evaluate(w, Set.of(), Set.of(), Map.of(), Map.of(), Map.of(COBBLE, 2), 1, true,
+            Map.of(COBBLE, 2), t -> false, 0);
+        assertFalse(r.collectDrops(), "it is the furnaces', not the pond's");
+        assertTrue(r.borrowing(), "the pond falls back on the hill's dirt");
+    }
+
+    @Test
+    void cobblestoneInHandIsAlsoHeldBackWhenTheCrewNeedsItToCraft() {
+        SiteTasks.Result r = site().evaluate(twoHoles(), Set.of(), Set.of(), Map.of(COBBLE, 2), Map.of(COBBLE, 2), Map.of(), 1,
+            false, Map.of(COBBLE, 2), t -> false, 0);
+        assertTrue(cells(r, BuildTask.Kind.PLACE).isEmpty());
+    }
+
     @Test
     void houseCobblestoneDropsAloneDoNotCountAsSiteFiller() {
         SimWorld w = ground();

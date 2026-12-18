@@ -52,15 +52,21 @@ final class BreakTask {
         var state = level.getBlockState(pos);
         if (state.isAir()) throw new BodyActions.Fail("nothing_to_break");
         if (state.getDestroySpeed(level, pos) < 0) throw new BodyActions.Fail("unbreakable");
-        BodyBuild.nearestHit(player, pos); // out_of_reach / no_line_of_sight before touching the inventory
+        int prevSlot = player.getInventory().getSelectedSlot();
         String tool = toolFor(request, () -> bestTool(player, state));
         if (tool != null) BodyBuild.selectItem(player, tool);
-        else player.getInventory().setSelectedSlot(StrikeSlot.wearFreeSlot(player)); // no tool wears on a hand dig
-        var held = player.getItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND);
-        // drops_optional: an escape dig by hand (all tools broken) breaks stone for the way out, not the drop.
-        boolean dropsOptional = request.has("drops_optional") && request.get("drops_optional").getAsBoolean();
-        if (!dropsOptional && state.requiresCorrectToolForDrops() && !held.isCorrectToolForDrops(state))
-            throw new BodyActions.Fail("wrong_tool");
+        else player.getInventory().setSelectedSlot(StrikeSlot.wearFreeSlot(player)); // no tool wears on a hand dig, nor holds scaffolding
+        try {
+            BodyBuild.nearestHit(player, pos); // after equipping so held scaffolding does not turn lattices into full cubes
+            var held = player.getItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND);
+            // drops_optional: an escape dig by hand (all tools broken) breaks stone for the way out, not the drop.
+            boolean dropsOptional = request.has("drops_optional") && request.get("drops_optional").getAsBoolean();
+            if (!dropsOptional && state.requiresCorrectToolForDrops() && !held.isCorrectToolForDrops(state))
+                throw new BodyActions.Fail("wrong_tool");
+        } catch (RuntimeException e) {
+            player.getInventory().setSelectedSlot(prevSlot);
+            throw e;
+        }
         var task = new BreakTask(sequence, pos, state);
         task.aim(player);
         return task;

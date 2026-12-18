@@ -1,8 +1,10 @@
 package com.vulpine.mcb.core.build;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.build.testing.BuildRig;
 import com.vulpine.mcb.core.build.testing.SimBuild;
 import com.vulpine.mcb.core.job.JobStatus;
@@ -11,6 +13,7 @@ import com.vulpine.mcb.core.sim.SimWorld;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -64,18 +67,27 @@ class BuildHandoffTest {
         final List<Map<String, Integer>> asked = new ArrayList<>();
         final List<Set<Cell>> protectedSeen = new ArrayList<>();
         final List<Set<String>> keepSeen = new ArrayList<>();
+        final List<Map<String, Integer>> reserveSeen = new ArrayList<>();
         final SimBuild[] build = new SimBuild[1];
         int failures;
 
         Restock restock(String item, int brings) {
-            return (body, items, protectedCells, keep) -> {
-                asked.add(Map.copyOf(items));
-                protectedSeen.add(Set.copyOf(protectedCells));
-                keepSeen.add(Set.copyOf(keep));
-                boolean fail = failures > 0;
-                if (fail) failures--;
-                return new Errand(() -> build[0].sim.bodies().stream().filter(s -> s.id().equals(body.id())).findFirst()
-                    .orElseThrow().items().add(item, brings), fail ? "no_source" : null);
+            return new Restock() {
+                @Override public Task errand(Body body, Map<String, Integer> items, Set<Cell> protectedCells, Set<String> keep) {
+                    return errand(body, items, protectedCells, keep, Map.of());
+                }
+
+                @Override public Task errand(Body body, Map<String, Integer> items, Set<Cell> protectedCells,
+                                             Set<String> keep, Map<String, Integer> reserve) {
+                    asked.add(Map.copyOf(items));
+                    protectedSeen.add(Set.copyOf(protectedCells));
+                    keepSeen.add(Set.copyOf(keep));
+                    reserveSeen.add(Map.copyOf(reserve));
+                    boolean fail = failures > 0;
+                    if (fail) failures--;
+                    return new Errand(() -> build[0].sim.bodies().stream().filter(s -> s.id().equals(body.id())).findFirst()
+                        .orElseThrow().items().add(item, brings), fail ? "no_source" : null);
+                }
             };
         }
     }
@@ -100,6 +112,23 @@ class BuildHandoffTest {
         assertTrue(host.keepSeen.get(0).contains(PLANKS), "what the build still places is never given away");
     }
 
+    /** What the build still places and the errand was not sent for is reserved: the gather must not burn or craft it. */
+    @Test
+    void theErrandIsToldWhatTheBuildStillNeedsBesidesWhatItWasSentFor() {
+        Host host = new Host();
+        Map<Cell, String> cells = wall(8, PLANKS);
+        for (int x = 0; x < 8; x++) cells.put(new Cell(x, 67, 0), STONE);
+        SimBuild b = new SimBuild(world, BuildRig.template(cells), BuildOptions.defaults(), List.of(), host.restock(PLANKS, 10));
+        host.build[0] = b;
+        b.add("a", new Cell(-6, 65, 4), Map.of(PLANKS, 6, STONE, 8));
+        b.start().run(j -> !host.asked.isEmpty(), 6000);
+        assertFalse(host.asked.isEmpty(), String.valueOf(b.job.snapshot()));
+        Map<String, Integer> reserve = host.reserveSeen.get(0);
+        assertTrue(reserve.getOrDefault(STONE, 0) > 0, "the stone still to be placed: " + reserve);
+        assertTrue(Collections.disjoint(reserve.keySet(), host.asked.get(0).keySet()),
+            "what it was sent for is its to take: " + reserve + " vs " + host.asked.get(0));
+    }
+
     @Test
     void aBuilderOutOfStoneMidWallGetsStoneAndFinishes() {
         Host host = new Host();
@@ -109,6 +138,23 @@ class BuildHandoffTest {
         assertEquals(24, b.job.board().progress().correct());
         assertEquals(1, host.asked.size());
         assertTrue(host.asked.get(0).containsKey(STONE));
+    }
+
+    /**
+     * Stands that fail are avoided anew each time: that comes back with time, the planks do not. The errand waited for no
+     * avoid to be live, and a body going to and fro between stands it missed from kept one live for good (Fault #3).
+     */
+    @Test
+    void aBuilderShortOfMaterialGetsItWhileSomeStandIsStillBeingAvoided() {
+        Host host = new Host();
+        SimBuild b = build(host, wall(8, PLANKS), PLANKS, 10, 6);
+        Cell far = new Cell(40, 66, 0);
+        b.run(job -> {
+            job.crew().deferrals.avoid(far, far.offset(0, -1, 2), b.sim.tick());
+            return false;
+        }, 4000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        assertEquals(1, host.asked.size());
     }
 
     @Test

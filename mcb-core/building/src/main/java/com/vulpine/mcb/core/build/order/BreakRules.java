@@ -39,7 +39,7 @@ final class BreakRules {
         if (scaffoldInTemplate) {
             for (int i = bits.nextSetBit(0); i >= 0; i = bits.nextSetBit(i + 1)) {
                 Cell p = board.cell(i);
-                if (!scaffolds.contains(p) || deferred.contains(p)) continue;
+                if (!scaffolds.contains(p)) continue;
                 boolean roofed = !States.isScaffolding(world.state(p))
                     && States.isSolid(world.state(p.offset(0, 1, 0)), board.facts())
                     && board.verdict(p.offset(0, -1, 0)) == Verdict.PLACE;

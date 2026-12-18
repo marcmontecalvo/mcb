@@ -658,4 +658,69 @@ class SiteJobTest {
         assertTrue(seen.contains(new Cell(5, 67, 0)), "mound was cleared");
         assertTrue(lyingCount(w, "minecraft:dirt") > 0, "surplus site dirt drops left untouched by cleanup");
     }
+
+    @Test
+    void aHighFloatingLeafInSiteIsClearedWithScaffoldingAndCleanedUp() {
+        SimWorld w = ground().drops(SimWorld.DropMode.ENTITIES);
+        Cell leaf = new Cell(1, 72, 1);
+        w.set(leaf, LEAVES);
+        Cell chest = new Cell(-4, 65, -3);
+        w.putContainer(chest, "minecraft:barrel", Map.of("minecraft:scaffolding", 16));
+        Map<Cell, String> house = new LinkedHashMap<>();
+        for (int x = 0; x <= 2; x++) for (int z = 0; z <= 2; z++) house.put(new Cell(x, 65, z), "minecraft:oak_planks");
+        house.put(new Cell(0, 73, 0), "minecraft:oak_planks");
+        SimBuild b = new SimBuild(w, BuildRig.template(house), BuildOptions.defaults().withUntil(BuildOptions.UNTIL_SITE), List.of(chest));
+        b.add("b0", new Cell(-3, 65, 1), KIT);
+        b.add("b1", new Cell(5, 65, 1), KIT);
+        b.start();
+        b.run(6000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        assertEquals("until_site", b.job.snapshot().get("stop"), String.valueOf(b.job.snapshot()));
+        assertTrue(b.job.milestones().containsKey("site_ready"), String.valueOf(b.job.snapshot()));
+        assertEquals("minecraft:air", w.state(leaf));
+        assertTrue(b.job.board().scaffolds().isEmpty(), "site scaffolds cleaned up: " + b.job.board().scaffolds());
+        assertEquals(0, lyingCount(w, "minecraft:scaffolding"), "no scaffolding drops left lying");
+    }
+
+    @Test
+    void aHighFloatingLeafWithNoScaffoldingAnywhereEndsSiteBlocked() {
+        SimWorld w = ground();
+        Cell leaf = new Cell(1, 72, 1);
+        w.set(leaf, LEAVES);
+        Map<Cell, String> house = new LinkedHashMap<>();
+        for (int x = 0; x <= 2; x++) for (int z = 0; z <= 2; z++) house.put(new Cell(x, 65, z), "minecraft:oak_planks");
+        house.put(new Cell(0, 73, 0), "minecraft:oak_planks");
+        SimBuild b = new SimBuild(w, BuildRig.template(house), BuildOptions.defaults().withUntil(BuildOptions.UNTIL_SITE), List.of());
+        b.add("b0", new Cell(-3, 65, 1), KIT);
+        b.start();
+        b.run(1500);
+        assertEquals(JobStatus.FAILED, b.job.status(), String.valueOf(b.job.snapshot()));
+        assertEquals("site_blocked", b.job.snapshot().get("stop"), String.valueOf(b.job.snapshot()));
+        assertTrue(b.job.now() < 1500, "ended promptly: " + b.job.now());
+        assertEquals(LEAVES, w.state(leaf));
+        assertTrue(b.job.shortfall().containsKey("minecraft:scaffolding"), String.valueOf(b.job.snapshot()));
+    }
+
+    @Test
+    void teammateWaitingOnPeerScaffoldPlanReportsShareDone() {
+        SimWorld w = ground().drops(SimWorld.DropMode.ENTITIES);
+        Cell leaf = new Cell(1, 72, 1);
+        w.set(leaf, LEAVES);
+        Cell chest = new Cell(-10, 65, -3);
+        w.putContainer(chest, "minecraft:barrel", Map.of("minecraft:scaffolding", 16));
+        Map<Cell, String> house = new LinkedHashMap<>();
+        for (int x = 0; x <= 2; x++) for (int z = 0; z <= 2; z++) house.put(new Cell(x, 65, z), "minecraft:oak_planks");
+        house.put(new Cell(0, 73, 0), "minecraft:oak_planks");
+        SimBuild b = new SimBuild(w, BuildRig.template(house), BuildOptions.defaults().withUntil(BuildOptions.UNTIL_SITE), List.of(chest));
+        b.add("b0", new Cell(-3, 65, 1), KIT);
+        b.add("b1", new Cell(5, 65, 1), KIT);
+        b.start();
+        b.run(6000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        assertEquals("minecraft:air", w.state(leaf));
+        assertTrue(b.job.board().scaffolds().isEmpty(), "site scaffolds cleaned up: " + b.job.board().scaffolds());
+        boolean anyShareDone = b.sim.hub().events(0).stream().anyMatch(e ->
+            "job_wait".equals(e.type()) && BuildJob.SHARE_DONE.equals(e.data().get("reason")));
+        assertTrue(anyShareDone, "expected idle teammate share_done event: " + b.sim.hub().events(0));
+    }
 }

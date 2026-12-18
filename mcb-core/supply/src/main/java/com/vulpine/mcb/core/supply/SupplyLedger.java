@@ -30,8 +30,8 @@ import java.util.function.Supplier;
  * What one job knows of supply (see API.md). Containers and reservations live in the crew's
  * {@link CrewStock}, shared with every other job of the crew; this job reads the part of it in its
  * scope and may doubt a container on its own. What belongs to the job alone stays here: what its
- * bodies carry (read live, never stored), the remaining need, a once-only shortfall list and its
- * crafting stations. Ticks only.
+ * bodies carry (read live, never stored), the remaining need and a once-only shortfall list. The crew's
+ * crafting stations and furnaces are read through the job's scope. Ticks only.
  */
 public final class SupplyLedger {
     private final String jobId;
@@ -44,12 +44,14 @@ public final class SupplyLedger {
     private final Map<String, Body> bodies = new TreeMap<>();
     /** Containers the job was told of, by stock key: in scope whatever the scope says. */
     private final Set<Cell> told = new TreeSet<>();
+    /** Stations and furnaces the job placed or noted: in scope whatever the scope says. */
+    private final Set<Cell> sites = new TreeSet<>();
     /** Containers this job doubts, by stock key, with the record it doubted: a newer one ends the doubt. */
     private final Map<Cell, Container> doubts = new TreeMap<>();
     private final Map<String, Integer> need = new LinkedHashMap<>();
     private final Map<String, Integer> shortfall = new LinkedHashMap<>();
     private final List<Consumer<Map<String, Integer>>> listeners = new ArrayList<>();
-    private final Stations stations;
+    private final Furnaces furnaces;
     private long scopeChanges;
     private Predicate<Cell> scope = c -> true;
     private Predicate<Cell> protectedCells = c -> false;
@@ -69,7 +71,7 @@ public final class SupplyLedger {
         this.facts = facts;
         this.recipes = recipes;
         this.spots = spots;
-        this.stations = new Stations(stock.world(), claims);
+        this.furnaces = furnaces(jobId);
     }
 
     public StationSpots spots() { return spots; }
@@ -228,10 +230,16 @@ public final class SupplyLedger {
     // ---- need and shortfall ----
 
     public void setNeed(Map<String, Integer> remaining) {
+        boolean hadNeed = !need.isEmpty();
+        Set<String> prev = hadNeed ? new TreeSet<>(need.keySet()) : Set.of();
         need.clear();
         remaining.forEach((item, n) -> {
             if (n > 0) need.put(item, n);
         });
+        if (hadNeed && !shortfall.isEmpty()) {
+            if (need.isEmpty()) shortfall.clear();
+            else shortfall.keySet().removeIf(item -> prev.contains(item) && !need.containsKey(item));
+        }
     }
 
     public Map<String, Integer> need() {
@@ -367,26 +375,52 @@ public final class SupplyLedger {
         return protectedCells.test(c);
     }
 
+    /** A crew station of {@code kind} in the job's scope that still stands: one any job of the crew placed. */
     public Optional<Cell> station(Recipe.Station kind) {
-        return stations.placed(kind);
+        return stock.stations().placed(kind, this::siteInScope);
     }
 
     public void noteStation(Recipe.Station kind, Cell c) {
-        stations.note(kind, c);
+        ownSite(c);
+        stock.stations().note(kind, c);
     }
 
-    /** The spot another body is placing a {@code kind} at right now (its claim is live), if any. */
+    /** The spot in scope another body is placing a {@code kind} at right now (its claim is live), if any. */
     Optional<Cell> placing(Recipe.Station kind, String bodyId, long tick) {
-        return stations.placing(kind, bodyId, tick);
+        return stock.stations().placing(kind, bodyId, claims, this::siteInScope, tick);
     }
 
     /** The caller holds {@code ClaimKey.station(spot)} and is placing there. */
     void markPlacing(Recipe.Station kind, Cell spot) {
-        stations.markPlacing(kind, spot);
+        ownSite(spot);
+        stock.stations().markPlacing(kind, spot);
     }
 
     void clearPlacing(Recipe.Station kind, Cell spot) {
-        stations.clearPlacing(kind, spot);
+        stock.stations().clearPlacing(kind, spot);
+    }
+
+    /** The crew's furnaces as this job sees them: its scope, its claims, its batches. */
+    public Furnaces furnaces() {
+        return furnaces;
+    }
+
+    /**
+     * The crew's furnaces in this job's scope, its batches held under {@code owner}: a job running for another one
+     * (a gather errand of a build, under the build's id) keeps its batches apart from the enclosing job's.
+     */
+    public Furnaces furnaces(String owner) {
+        return new Furnaces(stock.furnaces(), owner, claims, this::siteInScope, this::ownSite);
+    }
+
+    /** A station or furnace cell is in scope when the scope says so or the job placed (or noted) it itself. */
+    private boolean siteInScope(Cell c) {
+        return sites.contains(c) || scope.test(c);
+    }
+
+    /** A station or furnace this job placed: in its scope whatever the scope says, like a container it was told of. */
+    void ownSite(Cell c) {
+        sites.add(c);
     }
 
     // ---- tasks ----

@@ -231,6 +231,32 @@ class FetchTest {
     }
 
     @Test
+    void freeSlotsDepositsJunkEvenWhenTheWithdrawFits() {
+        bot.give(ANDESITE, 64 * 34).give("minecraft:iron_pickaxe", 1);
+        rig.known(NEAR, PLANKS, 64);
+        rig.known(MID);
+        Fetch f = fetch(PLANKS, 64).freeSlots(2);
+
+        assertEquals(Status.DONE, clock.run(f));
+
+        assertEquals(64, bot.count(PLANKS));
+        assertTrue(bot.inventory().freeSlots() >= 2, "freeSlots=" + bot.inventory().freeSlots());
+        assertTrue(rig.count(NEAR, ANDESITE) + rig.count(MID, ANDESITE) > 0, "junk was deposited to leave spare slots");
+    }
+
+    @Test
+    void freeSlotsFinishesCleanlyWhenNoChestHasRoomForDeposits() {
+        bot.give("minecraft:dirt", 64 * 35);
+        rig.known(NEAR, PLANKS, 64);
+        Fetch f = fetch(PLANKS, 64).freeSlots(2);
+
+        assertEquals(Status.DONE, clock.run(f));
+
+        assertEquals(64, bot.count(PLANKS));
+        assertEquals(0, bot.inventory().freeSlots());
+    }
+
+    @Test
     void containerFullOnDepositPeeksTheChestAndDepositsWhatItCanTake() {
         bot.give(ANDESITE, 64 * 25);
         rig.known(NEAR, PLANKS, 768);

@@ -139,7 +139,7 @@ final class StepDriver {
     /** Neither moving nor working toward an edit for three seconds. */
     private boolean dead(PlayerPhysics p) {
         double moved = Math.sqrt(sq(p.x() - anchorX) + sq(p.y() - anchorY) + sq(p.z() - anchorZ));
-        if (issued || index >= ops.size() || !(moved < .05)) {
+        if (issued || !(moved < .05)) {
             deadTicks = 0;
             anchorX = p.x();
             anchorY = p.y();
@@ -172,7 +172,13 @@ final class StepDriver {
                 return p.onGround() && Math.hypot(x - p.x(), z - p.z()) >= .15 ? s.toward(x, z, .5, 30, false) : Controls.STOP;
             }
         }
-        if (pillar && !landed) return Controls.STOP;
+        if (pillar) {
+            if (!s.standable(target)) return fail("native_pillar_landing_changed");
+            if (!landed) {
+                if (p.onGround()) return fail("native_pillar_landing_changed");
+                return Controls.STOP;
+            }
+        }
         ready = true;
         return Controls.STOP;
     }

@@ -23,6 +23,7 @@ import com.vulpine.mcb.core.supply.StationSpots;
 import com.vulpine.mcb.core.supply.SupplyLedger;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.AABB;
 
 import java.nio.charset.StandardCharsets;
@@ -30,6 +31,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
@@ -46,18 +48,29 @@ final class BuildJobs implements JobFactory {
     private final BlockShapes shapes;
     private final CrewStocks stocks;
     private final JobFactory gather;
+    private final Function<ServerPlayer, String> bodyIdOf;
     private BlockTable blocks;
 
     /**
      * {@code shapes}: reach's block shapes, {@link LiveShapes} on a server. {@code stocks}: the crew stock a job
      * reads, its first body's crew's in its dimension. {@code gather}: the gather job's factory, which a builder short of
-     * a material runs on its own body ({@link GatherErrand}).
+     * a material runs on its own body ({@link GatherErrand}). {@code bodyIdOf}: which body a player is, null for a real
+     * player (a body leaving a cell is not held there by its own box).
      */
-    BuildJobs(Supplier<BlockTable> blockTable, BlockShapes shapes, CrewStocks stocks, JobFactory gather) {
+    BuildJobs(Supplier<BlockTable> blockTable, BlockShapes shapes, CrewStocks stocks, JobFactory gather,
+              Function<ServerPlayer, String> bodyIdOf) {
         this.blockTable = blockTable;
         this.shapes = shapes;
         this.stocks = stocks;
         this.gather = gather;
+        this.bodyIdOf = bodyIdOf;
+    }
+
+    /** Some player's box (a spectator's never) meets the cell, other than that of the body {@code except} (null: any). */
+    private boolean occupied(WorldView world, Cell c, String except) {
+        return world instanceof LiveWorld live && live.level().players().stream().anyMatch(p -> !p.isSpectator()
+            && (except == null || !except.equals(bodyIdOf.apply(p)))
+            && p.getBoundingBox().intersects(new AABB(c.x(), c.y(), c.z(), c.x() + 1, c.y() + 1, c.z() + 1)));
     }
 
     @Override
@@ -82,13 +95,17 @@ final class BuildJobs implements JobFactory {
         Set<Cell> chests = cells(payload, "supply_chests", MAX_CHESTS);
         Set<Cell> scaffolds = cells(payload, "scaffolds", BuildJob.MAX_SCAFFOLDS);
         Set<Cell> protectedCells = cells(payload, "protected_cells", MAX_PROTECTED);
+        // the crew's furnaces of an earlier phase (a stage's "furnaces"): smelted in again, kept standing
+        Set<Cell> furnaces = cells(payload, "furnaces", MAX_CHESTS);
         Cell table = payload.get("crafting_table") == null ? null : JobPayload.cell(payload.get("crafting_table"), "crafting_table");
-        // a chest or table the house must replace would be protected and wanted gone at once: the job could not end
+        // a chest, furnace or table the house must replace would be protected and wanted gone at once: the job could not end
         outside(template, chests, "supply_chests");
+        outside(template, furnaces, "furnaces");
         outside(template, protectedCells, "protected_cells");
         if (table != null) outside(template, Set.of(table), "crafting_table");
         inWorld(template, job.world());
         protectedCells.addAll(chests);
+        protectedCells.addAll(furnaces);
         if (table != null) protectedCells.add(table);
         BuildOptions options = new BuildOptions(margin, until, protectedCells, scaffolds);
 
@@ -97,12 +114,11 @@ final class BuildJobs implements JobFactory {
         var ledger = new SupplyLedger(request.id(), job.hub().claims(), stocks.of(request, job), pack.items(), RecipeBook.vanilla(),
             StationSpots.reach(() -> new ReachWorld(world, shapes, blocks)));
         chests.forEach(ledger::addContainer);
+        furnaces.forEach(ledger.furnaces()::note);
         if (table != null) ledger.noteStation(Recipe.Station.CRAFTING_TABLE, table);
         BuildJob build = BuildJob.create(request.id(), template, options,
-            BuildContext.live(world, job.drops(), pack.blocks(), job.hub(), ledger, shapes, blocks, c ->
-                world instanceof LiveWorld live && live.level().players().stream().anyMatch(p -> !p.isSpectator()
-                    && p.getBoundingBox().intersects(new AABB(c.x(), c.y(), c.z(), c.x() + 1, c.y() + 1, c.z() + 1))),
-                job.dimension(), new GatherErrand(gather, job, request.id())), first);
+            BuildContext.live(world, job.drops(), pack.blocks(), job.hub(), ledger, shapes, blocks,
+                (c, except) -> occupied(world, c, except), job.dimension(), new GatherErrand(gather, job, request.id())), first);
         build.adoptScaffolds(scaffolds);
         job.watch(build.watchBox(), build.changes());
         return build;

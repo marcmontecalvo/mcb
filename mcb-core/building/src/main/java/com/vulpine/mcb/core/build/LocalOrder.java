@@ -97,14 +97,15 @@ final class LocalOrder {
             if (hitAvoids != null) hitAvoids.add(new Deferrals.Pair(c, feet));
             return false;
         }
-        return standOk(crew, work, t, feet, feet);
+        // standing still here: its own box over the cell's edge is in the way as much as another's
+        return standOk(crew, work, t, feet, null);
     }
 
     /**
-     * The task may be done by a body standing in {@code stand} (reach aside). {@code mover} is where the
-     * asking body is now: it is leaving for {@code stand}, so it does not block a cell it stands in.
+     * The task may be done by a body standing in {@code stand} (reach aside). {@code mover} is the id of the asking body
+     * when it is leaving for {@code stand}: where it stands now does not block a cell once it has gone (null: it stays).
      */
-    static boolean standOk(Crew crew, Crew.Work work, BuildTask t, Cell stand, Cell mover) {
+    static boolean standOk(Crew crew, Crew.Work work, BuildTask t, Cell stand, String mover) {
         Cell c = t.cell();
         switch (t.kind()) {
             case PLACE, SCAFFOLD -> {

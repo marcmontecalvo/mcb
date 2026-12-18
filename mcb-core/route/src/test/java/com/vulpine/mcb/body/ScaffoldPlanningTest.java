@@ -78,4 +78,21 @@ class ScaffoldPlanningTest {
             assertTrue(to.x() != 1 || to.y() >= 3 || from.y() < 3, () -> "through the plate: " + result.route());
         }
     }
+
+    @Test
+    void emptyHandedBodyStandingOnTopOfScaffoldingColumnIsNotProvablyUnreachable() {
+        var world = new TestWorld(-4, 8, -2, 8, -4, 4).fill("minecraft:stone", 0, 4, 0, 0, 0, 0);
+        var noBoxScaffold = Map.<String, Object>of("block", "minecraft:scaffolding", "fluid", "minecraft:empty",
+                "collision_boxes", List.of(), "properties", Map.of("bottom", "false", "distance", "0"));
+        RouteGeometry.Reader cells = (x, y, z) -> x == 0 && z == 0 && (y == 1 || y == 2) ? noBoxScaffold : world.cell(x, y, z);
+        var start = new RoutePlanner.Node(0, 3, 0);
+        var goal = new RoutePlanner.Node(4, 1, 0);
+        var result = new RoutePlanner(cells, start, goal, 0, 3, true)
+                .withMoves(true, true)
+                .withClimb(true)
+                .withPolicy(true, true, true, true, true, 1)
+                .search(2_000);
+
+        assertEquals("reached", result.status(), () -> "expected reached from scaffold top: " + result);
+    }
 }

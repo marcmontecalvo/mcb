@@ -51,6 +51,20 @@ public interface WorkReach {
     }
 
     /**
+     * {@link #check(Cell, BuildTask)} holds and, for a block to be placed, still holds with the eye off the stand's
+     * centre on each side: a walk ends near the centre, not on it (Python's {@code tower_cells}).
+     */
+    default boolean sound(Cell feet, BuildTask task) {
+        if (check(feet, task) != null) return false;
+        if (task.kind() != BuildTask.Kind.PLACE && task.kind() != BuildTask.Kind.SCAFFOLD) return true;
+        double off = com.vulpine.mcb.core.reach.Spots.SOUND_OFFSET;
+        for (double[] d : new double[][] {{off, 0}, {-off, 0}, {0, off}, {0, -off}}) {
+            if (check(new Pose(feet.x() + 0.5 + d[0], feet.y(), feet.z() + 0.5 + d[1], 0, 0, true), task) != null) return false;
+        }
+        return true;
+    }
+
+    /**
      * Spots reachable on foot from {@code from} (the start itself included, walk 0), each with the tasks
      * it reaches, in no particular order. {@code taken} are cells nobody else may stand in now (other
      * bodies' feet and heads, standing cells others hold).

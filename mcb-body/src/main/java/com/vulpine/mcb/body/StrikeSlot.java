@@ -13,22 +13,24 @@ final class StrikeSlot {
     static final int SLOTS = 36;
     static final int HOTBAR = 9;
 
-    /** A slot as the rule sees it: empty, an item without durability, or a damageable item. */
-    enum Kind { EMPTY, PLAIN, DURABLE }
+    /** A slot as the rule sees it: empty, non-scaffolding plain item, scaffolding, or damageable tool. */
+    enum Kind { EMPTY, PLAIN, SCAFFOLD, DURABLE }
 
     private StrikeSlot() {}
 
     /**
-     * The inventory slot to strike with, in this order: the selected hotbar slot when it is not durable (no
-     * slot change); the first hotbar slot that is not durable; the first main-inventory slot (9..35) that is
-     * not durable, which the caller swaps up into the hotbar; else, everything durable, the selected slot,
-     * since the break must still happen.
+     * The inventory slot to strike with, in this order: the selected hotbar slot when empty or plain (no
+     * slot change); the first hotbar slot that is empty or plain; the first main-inventory slot (9..35)
+     * that is empty or plain (swapped into the hotbar); else held or first scaffolding (still wear-free
+     * when nothing else is); else, everything durable, the selected slot, since the break must still happen.
      */
     static int choose(Kind[] slots, int selected) {
         if (slots == null || slots.length != SLOTS) throw new IllegalArgumentException("expected " + SLOTS + " slots");
         if (selected < 0 || selected >= HOTBAR) throw new IllegalArgumentException("selected slot " + selected);
-        if (slots[selected] != Kind.DURABLE) return selected;
-        for (int i = 0; i < SLOTS; i++) if (slots[i] != Kind.DURABLE) return i; // hotbar first
+        if (slots[selected] == Kind.EMPTY || slots[selected] == Kind.PLAIN) return selected;
+        for (int i = 0; i < SLOTS; i++) if (slots[i] == Kind.EMPTY || slots[i] == Kind.PLAIN) return i; // hotbar first
+        if (slots[selected] == Kind.SCAFFOLD) return selected;
+        for (int i = 0; i < SLOTS; i++) if (slots[i] == Kind.SCAFFOLD) return i; // still wear-free when nothing else is
         return selected;
     }
 
@@ -46,8 +48,20 @@ final class StrikeSlot {
         return slot < HOTBAR ? slot : BodyActions.toHotbar(player, slot, selected);
     }
 
-    private static Kind kind(net.minecraft.world.item.ItemStack stack) {
-        if (stack.isEmpty()) return Kind.EMPTY;
-        return stack.isDamageableItem() ? Kind.DURABLE : Kind.PLAIN;
+    /** Switches off held scaffolding before a non-placement raycast so scaffolding lattices stay hollow as ReachCheck predicts. */
+    static void unholdScaffold(ServerPlayer player) {
+        if (player.getMainHandItem().is(net.minecraft.world.item.Items.SCAFFOLDING)) {
+            player.getInventory().setSelectedSlot(wearFreeSlot(player));
+        }
+    }
+
+    static Kind kind(net.minecraft.world.item.ItemStack stack) {
+        return stack.isEmpty() ? Kind.EMPTY : kind(stack.getItem(), stack.isDamageableItem());
+    }
+
+    static Kind kind(net.minecraft.world.item.Item item, boolean damageable) {
+        if (item == net.minecraft.world.item.Items.AIR) return Kind.EMPTY;
+        if (item == net.minecraft.world.item.Items.SCAFFOLDING) return Kind.SCAFFOLD;
+        return damageable ? Kind.DURABLE : Kind.PLAIN;
     }
 }

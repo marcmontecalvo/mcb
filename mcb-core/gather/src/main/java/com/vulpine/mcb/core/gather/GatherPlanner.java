@@ -31,9 +31,12 @@ public final class GatherPlanner {
     /**
      * @param unreplaceable tools no more of which can be had for now: one the body holds is worn out on the work, and no
      *     copy of it is planned while it lasts
+     * @param stored what the crew's chests can spare the body (item -> count): dearer than what it holds, as it is
+     *     walked to, and far cheaper than what is still to be got; ore whose product is stored takes no kit
      */
     public record Options(Set<Station> stations, Set<String> known, Map<String, Double> prefer,
-                          int foodPoints, boolean starterTools, Kit kit, Set<String> unreplaceable) {
+                          int foodPoints, boolean starterTools, Kit kit, Set<String> unreplaceable,
+                          Map<String, Integer> stored) {
         public static final Options DEFAULT = new Options(Set.of(), Set.of(), null, 0, false, null);
 
         public Options(Set<Station> stations, Set<String> known, Map<String, Double> prefer,
@@ -41,10 +44,17 @@ public final class GatherPlanner {
             this(stations, known, prefer, foodPoints, starterTools, kit, Set.of());
         }
 
+        public Options(Set<Station> stations, Set<String> known, Map<String, Double> prefer,
+                       int foodPoints, boolean starterTools, Kit kit, Set<String> unreplaceable) {
+            this(stations, known, prefer, foodPoints, starterTools, kit, unreplaceable, Map.of());
+        }
+
         public Options {
             stations = Set.copyOf(stations);
             known = Set.copyOf(known);
             unreplaceable = Set.copyOf(unreplaceable);
+            stored = Map.copyOf(stored);
+            if (stored.values().stream().anyMatch(n -> n < 0)) throw new IllegalArgumentException("negative stored count");
             prefer = prefer == null ? PREFER : Map.copyOf(prefer);
             if (prefer.values().stream().anyMatch(p -> !Double.isFinite(p) || p <= 0)) {
                 throw new IllegalArgumentException("preferences must be positive and finite");
@@ -91,7 +101,7 @@ public final class GatherPlanner {
         var model = new CostModel(pack, inventory, options, HeldStock.of(wants, quotas, inventory));
         Expanded expanded = bestExpansion(model, wants, groups, groups.keySet());
         if (options.kit() != null) {
-            var kit = kitTargets(expanded.steps(), inventory, options.kit(), model.toolPolicy);
+            var kit = kitTargets(wants, expanded.steps(), inventory, options.stored(), options.kit(), model.toolPolicy);
             if (!kit.isEmpty()) {
                 var flex = new LinkedHashSet<>(kit.keySet());
                 flex.removeAll(wants.keySet());
@@ -184,9 +194,16 @@ public final class GatherPlanner {
         return craft.ingredients().stream().anyMatch(in -> got.equals(in.get(0)));
     }
 
-    static Map<String, Integer> kitTargets(List<GatherStep> steps, Inventory inventory, Kit options, ToolPolicy policy) {
+    /**
+     * What a body sets out to mine ore with: a table, spare pickaxes and logs. Ore whose part of the plan the crew's
+     * chests cover (its own drop, or what it is made into, see {@link PlanStock#load}) is not mined, and takes none.
+     */
+    static Map<String, Integer> kitTargets(Map<String, Integer> wants, List<GatherStep> steps, Inventory inventory,
+                                           Map<String, Integer> stored, Kit options, ToolPolicy policy) {
+        Set<String> lacking = stored.isEmpty() ? null : lacking(wants, steps, inventory, stored);
         int rank = steps.stream().filter(GatherStep.Gather.class::isInstance).map(GatherStep.Gather.class::cast)
-            .filter(s -> s.block().endsWith("_ore")).mapToInt(s -> ToolPolicy.rank(s.minTier())).max().orElse(-1);
+            .filter(s -> s.block().endsWith("_ore") && (lacking == null || lacking.contains(s.item())))
+            .mapToInt(s -> ToolPolicy.rank(s.minTier())).max().orElse(-1);
         if (rank < 0) return Map.of();
         var targets = new LinkedHashMap<String, Integer>();
         targets.put(TABLE, 1);
@@ -205,6 +222,16 @@ public final class GatherPlanner {
             targets.put(preferred, Math.max(0, options.carryLogs() - other));
         }
         return targets;
+    }
+
+    /** The items the plan still has to get once the body takes what the chests spare it. */
+    private static Set<String> lacking(Map<String, Integer> wants, List<GatherStep> steps, Inventory inventory,
+                                       Map<String, Integer> stored) {
+        var have = new LinkedHashMap<>(inventory.counts());
+        PlanStock.load(wants, steps, inventory.counts(), stored).forEach((item, n) -> have.merge(item, n, Integer::sum));
+        var lacking = new HashSet<String>();
+        PlanStock.missing(wants, steps, have).forEach(tier -> lacking.addAll(tier.keySet()));
+        return lacking;
     }
 
     static int foodNeeded(double estimatedTicks, double currentFood) {

@@ -25,6 +25,11 @@ final class Deferrals {
     static final long MAX_BACKOFF = 3200;
     /** No stance reaches the cell: look again this soon, or as soon as something near it changes. */
     static final long NO_STANCE_TICKS = 400;
+    /**
+     * A stand that failed this often for a cell is no longer a way to it. One more than {@link #TRIES}: with the avoid
+     * doubling, a body whose every walk fails is named stalled before its cells are called stanceless.
+     */
+    static final int SPENT = TRIES + 1;
     /** A stance that failed for a cell (out of reach, someone in the way) is not tried again this soon. */
     static final long AVOID_TICKS = 400;
     /** A failure clears when a block this close changes (a neighbour placed gives a new click face). */
@@ -45,6 +50,10 @@ final class Deferrals {
     private final Map<Cell, Integer> failures = new HashMap<>();
     private final Map<Cell, Integer> repeats = new HashMap<>();
     private final Map<Pair, Long> avoid = new HashMap<>();
+    /** Failed avoids per pairing: kept when the avoid itself lapses, so a repeat waits longer. */
+    private final Map<Pair, Integer> avoidRepeats = new HashMap<>();
+    /** Stands a walk arrived at and missed the cell from: no way to the cell on first miss. */
+    private final Set<Pair> misses = new HashSet<>();
     private long generation;
 
     /** Counts a failure on the cell; at {@link #TRIES} the cell is deferred (returns true). */
@@ -77,6 +86,8 @@ final class Deferrals {
     void done(Cell cell) {
         failures.remove(cell);
         repeats.remove(cell);
+        avoidRepeats.keySet().removeIf(p -> p.cell().equals(cell));
+        misses.removeIf(p -> p.cell().equals(cell));
         if (active.remove(cell) != null) generation++;
     }
 
@@ -92,14 +103,16 @@ final class Deferrals {
         return any;
     }
 
-    /** A block changed: deferrals next to it may work now. */
+    /** A block changed: deferrals next to it may work now, and a stand next to it starts its count over. */
     void changed(Cell c) {
-        boolean dropped = active.values().removeIf(d -> {
-            int near = d.reason().equals(NO_STANCE) ? NEAR_STANCE : NEAR_FAILURE;
-            return Math.abs(d.cell().x() - c.x()) <= near && Math.abs(d.cell().y() - c.y()) <= near
-                && Math.abs(d.cell().z() - c.z()) <= near;
-        });
+        boolean dropped = active.values().removeIf(d -> near(d.cell(), c, d.reason().equals(NO_STANCE) ? NEAR_STANCE : NEAR_FAILURE));
         if (dropped) generation++;
+        avoidRepeats.keySet().removeIf(p -> near(p.cell(), c, NEAR_FAILURE) || near(p.stand(), c, NEAR_FAILURE));
+        misses.removeIf(p -> near(p.cell(), c, NEAR_FAILURE) || near(p.stand(), c, NEAR_FAILURE));
+    }
+
+    private static boolean near(Cell a, Cell b, int within) {
+        return Math.abs(a.x() - b.x()) <= within && Math.abs(a.y() - b.y()) <= within && Math.abs(a.z() - b.z()) <= within;
     }
 
     /** The deferred cells now (expired ones are dropped). */
@@ -126,11 +139,13 @@ final class Deferrals {
 
     /**
      * Nothing set aside comes back with time alone: every live deferral waits for the world (no stance)
-     * and no stand is being avoided, so idling longer changes nothing.
+     * and no stand is being avoided for a cell some stance reaches, so idling longer changes nothing.
      */
     boolean onlyNoStance(long tick) {
         for (Deferral d : active.values()) if (tick < d.until() && !d.reason().equals(NO_STANCE)) return false;
-        for (long until : avoid.values()) if (tick < until) return false;
+        for (Map.Entry<Pair, Long> e : avoid.entrySet()) {
+            if (tick < e.getValue() && !stanceless(e.getKey().cell(), tick)) return false;
+        }
         return true;
     }
 
@@ -140,8 +155,25 @@ final class Deferrals {
         return true;
     }
 
+    /**
+     * The stand failed for the cell: it is left alone {@link #AVOID_TICKS}, twice as long with each repeat up to
+     * {@link #MAX_BACKOFF}. A body on a roof that missed from the same spot came back to it every 400 ticks for ever.
+     */
     void avoid(Cell cell, Cell stand, long tick) {
-        avoid.put(new Pair(cell, stand), tick + AVOID_TICKS);
+        Pair pair = new Pair(cell, stand);
+        int r = avoidRepeats.merge(pair, 1, Integer::sum);
+        avoid.put(pair, tick + Math.min(MAX_BACKOFF, AVOID_TICKS << Math.min(r - 1, 4)));
+    }
+
+    /** The body reached {@code stand} and still missed {@code cell}: avoided like any failed stand and not counted as a way to it while avoided. */
+    void missed(Cell cell, Cell stand, long tick) {
+        misses.add(new Pair(cell, stand));
+        avoid(cell, stand, tick);
+    }
+
+    /** How often the stand has failed for the cell since the cell was done or something next to either changed. */
+    int avoidRepeats(Cell cell, Cell stand) {
+        return avoidRepeats.getOrDefault(new Pair(cell, stand), 0);
     }
 
     /** The stand is left alone for the cell until {@link #unhold}: it waits on another job, not on time. */
@@ -157,6 +189,17 @@ final class Deferrals {
     boolean avoided(Cell cell, Cell stand, long tick) {
         Long until = avoid.get(new Pair(cell, stand));
         return until != null && tick < until;
+    }
+
+    /**
+     * Whether a stand a search named is still a way to the cell. One being left alone is until it has failed
+     * {@link #SPENT} times: it comes back, unless a walk reached it and still missed. Else it is, unless it is
+     * the body's own cell ({@code own}), from which nothing was doable.
+     */
+    boolean stanceAt(Cell cell, Cell stand, boolean own, long tick) {
+        Pair pair = new Pair(cell, stand);
+        if (avoided(cell, stand, tick)) return !misses.contains(pair) && avoidRepeats(cell, stand) < SPENT;
+        return !own;
     }
 
     /** True while every pairing in {@code pairs} is still avoided at {@code tick}; false as soon as one lapses or is unheld. */

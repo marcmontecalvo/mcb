@@ -41,6 +41,12 @@ final class Scaffolder {
     private static final int AROUND = 4, BELOW = 6, ABOVE = 3;
     private static final double NEAR2 = (Zones.WORK_REACH + 1.5) * (Zones.WORK_REACH + 1.5);
     private static final int[][] SIDES = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+    /** {@link #score} of a stance that does the task from off its centre too ({@link TowerReach}). */
+    private static final int SOUND = 2;
+
+    private record Choice(List<Cell> cells, int score) {
+        static final Choice NONE = new Choice(List.of(), 0);
+    }
 
     private final Crew crew;
     private final BuildTask target;
@@ -60,7 +66,7 @@ final class Scaffolder {
         this.reach = reach;
         this.world = world;
         this.facts = crew.board.facts();
-        this.reserved = crew.reserved();
+        this.reserved = crew.phase() == Phase.SITE ? crew.guarded() : crew.reserved();
         this.ways = reach.ways(feet);
         this.also = also;
         this.tick = tick;
@@ -75,10 +81,14 @@ final class Scaffolder {
         if (!cells.isEmpty() && mine.test(cells.getFirst())) {
             boolean down = target.kind() == BuildTask.Kind.BREAK;
             if (obtainable(crew, inv, cells.size())) {
-                return register(crew, down ? ScaffoldPlans.Plan.down(self, target.cell(), cells) : ScaffoldPlans.Plan.reach(self, target.cell(), cells), tick);
+                ScaffoldPlans.Plan plan = !down ? ScaffoldPlans.Plan.reach(self, target.cell(), cells)
+                    : crew.board.scaffolds().containsKey(target.cell())
+                        ? ScaffoldPlans.Plan.down(self, target.cell(), cells)
+                        : ScaffoldPlans.Plan.clear(self, target.cell(), cells);
+                return register(crew, plan, tick);
             }
             lacks(crew, cells.size());
-            crew.openings.inReach(target.cell());
+            if (crew.phase() != Phase.SITE) crew.openings.inReach(target.cell());
         }
         crew.scaffolding.settle(target.cell(), self); // nothing to put up or nothing to put it up with: ask again only after a change
         return false;
@@ -113,15 +123,34 @@ final class Scaffolder {
         return true;
     }
 
+    private static Choice better(Choice a, Choice b) {
+        if (a.score() == 0) return b;
+        if (b.score() == 0) return a;
+        if (b.score() != a.score()) return b.score() > a.score() ? b : a;
+        return b.cells().size() < a.cells().size() ? b : a;
+    }
+
+    private Choice towerChoice(List<Cell> cells) {
+        return cells.isEmpty() ? Choice.NONE : new Choice(cells, score(cells.getLast().offset(0, 1, 0)));
+    }
+
     private List<Cell> cells() {
         // what hangs on scaffolding is no place to take scaffolding down from
-        List<Cell> bridge = target.kind() == BuildTask.Kind.BREAK ? List.of() : bridge();
-        if (bridge.size() == 1) return bridge;
-        List<Cell> tower = Towers.towerCells(pos, world, facts, reserved, true, true, walked(), false);
-        if (tower.isEmpty()) tower = wayIn();
-        if (tower.isEmpty()) tower = Towers.farTowerCells(pos, world, facts, reserved, true, walked());
-        if (tower.isEmpty()) tower = wayUp();
-        return !bridge.isEmpty() && (tower.isEmpty() || bridge.size() <= tower.size()) ? bridge : tower;
+        Choice bridge = target.kind() == BuildTask.Kind.BREAK && crew.board.scaffolds().containsKey(pos)
+            ? Choice.NONE : bridge();
+        if (bridge.score() == SOUND && bridge.cells().size() == 1) return bridge.cells();
+        Choice best = towerChoice(Towers.towerCells(pos, world, facts, reserved, true, true, walked(), false));
+        if (best.score() < SOUND) best = better(best, wayInChoice());
+        if (best.score() < SOUND) best = better(best, towerChoice(Towers.farTowerCells(pos, world, facts, reserved, true, walked())));
+        if (best.score() < SOUND) best = better(best, towerChoice(Towers.highTowerCells(pos, world, facts, reserved, true, walked())));
+        if (best.score() < SOUND) best = better(best, towerChoice(wayUp()));
+        return better(bridge, best).cells();
+    }
+
+    /** 0: the task is not done from here; 1: from the centre only; {@link #SOUND}: from where a walk really ends. */
+    private int score(Cell feet) {
+        if (!serves(feet)) return 0;
+        return reach.sound(feet, target) ? SOUND : 1;
     }
 
     /** Where a body could stand in the air to do the task: room for feet and head, in reach and sight. */
@@ -156,12 +185,15 @@ final class Scaffolder {
         return s != null && !States.isSolid(s, facts) && !States.FLUIDS.contains(States.parse(s).name());
     }
 
-    /** The shortest bridge to a stance in the air, off scaffolding that stands at the stance's floor level; empty if none. */
-    private List<Cell> bridge() {
+    /**
+     * The bridge to a stance in the air, off scaffolding that stands at the stance's floor level: to a sound stance
+     * before any other, then the shortest.
+     */
+    private Choice bridge() {
         Map<Integer, List<Cell>> byLevel = new HashMap<>();
         for (Cell s : crew.board.scaffolds().keySet()) byLevel.computeIfAbsent(s.y(), y -> new ArrayList<>()).add(s);
-        if (byLevel.isEmpty()) return List.of();
-        List<Cell> best = List.of();
+        if (byLevel.isEmpty()) return Choice.NONE;
+        Choice best = Choice.NONE;
         Set<Cell> closed = new HashSet<>(reserved);
         closed.addAll(crew.deferrals.active(tick)); // a scaffold nobody could put there: not again until something changes
         int tries = 0;
@@ -169,9 +201,12 @@ final class Scaffolder {
             Cell floor = node.offset(0, -1, 0);
             if (!standingNear(byLevel.get(floor.y()), floor) || tries++ >= MAX_BRIDGE_TRIES) continue;
             List<Cell> cells = Towers.bridgeCells(floor, world, facts, closed);
-            if (cells.isEmpty() || !best.isEmpty() && cells.size() >= best.size() || !ways.to(node, cells)) continue;
-            best = cells;
-            if (best.size() == 1) break;
+            if (cells.isEmpty()) continue;
+            int score = score(node);
+            boolean better = score > best.score() || score == best.score() && cells.size() < best.cells().size();
+            if (!better || crew.scaffolding.tried(pos, cells) || !ways.to(node, cells)) continue;
+            best = new Choice(cells, score);
+            if (score == SOUND && cells.size() == 1) break;
         }
         return best;
     }
@@ -187,13 +222,19 @@ final class Scaffolder {
 
     /** A tower a body walks to the top of that serves the task. */
     private TowerReach walked() {
-        return (foot, cells) -> open(cells) && serves(foot) && ways.to(foot, cells) ? 2 : 0;
+        return (foot, cells) -> {
+            int score = open(cells) ? score(foot) : 0;
+            return score > 0 && ways.to(foot, cells) ? score : 0;
+        };
     }
 
-    /** The shortest tower that serves the task: beside the cell, else just beyond. */
+    /** The shortest tower that serves the task: beside the cell, else just beyond; sound stands beat shorter unsound ones. */
     private List<Cell> tower(TowerReach reaches) {
-        List<Cell> near = Towers.towerCells(pos, world, facts, reserved, true, true, reaches, false);
-        return near.isEmpty() ? Towers.farTowerCells(pos, world, facts, reserved, true, reaches) : near;
+        Choice near = towerChoice(Towers.towerCells(pos, world, facts, reserved, true, true, reaches, false));
+        if (near.score() == SOUND) return near.cells();
+        Choice best = better(near, towerChoice(Towers.farTowerCells(pos, world, facts, reserved, true, reaches)));
+        if (best.score() == SOUND) return best.cells();
+        return better(best, towerChoice(Towers.highTowerCells(pos, world, facts, reserved, true, reaches))).cells();
     }
 
     /**
@@ -201,26 +242,44 @@ final class Scaffolder {
      * edge, from the top of which a body steps onto it, and then the tower. Empty when either is missing.
      */
     private List<Cell> wayUp() {
-        List<Cell> tower = tower((foot, cells) -> open(cells) && serves(foot) ? 2 : 0);
+        List<Cell> tower = tower((foot, cells) -> open(cells) ? score(foot) : 0);
         if (tower.isEmpty()) return List.of();
         List<Cell> column = wayOnto(ways.before(List.of(tower.getFirst())));
         if (column.isEmpty() || column.stream().anyMatch(tower::contains)) return List.of();
         List<Cell> out = new ArrayList<>(column);
         out.addAll(tower);
-        return ways.to(tower.getLast().offset(0, 1, 0), out) ? out : List.of();
+        return !crew.scaffolding.tried(pos, out) && ways.to(tower.getLast().offset(0, 1, 0), out) ? out : List.of();
     }
 
-    /** None of the cells is set aside: one nobody could put a scaffold in is no candidate until something changes. */
+    /** None of the cells is set aside or already tried for this target: one nobody could put up or that failed is skipped. */
     private boolean open(List<Cell> cells) {
-        return cells.stream().noneMatch(c -> crew.deferrals.deferred(c, tick));
+        return !crew.scaffolding.tried(pos, cells) && cells.stream().noneMatch(c -> crew.deferrals.deferred(c, tick));
     }
 
     /**
-     * There is a floor the cell can be worked from and no walk leads to it (a roof ridge): the shortest column at its
-     * edge, from the top of which a body steps onto it.
+     * A column onto a floor that walks to a stand for the target: to a floor patch reaching a sound stand first,
+     * else to one reaching an unsound stand (a disconnected sound patch never overrates an unsound column).
      */
-    private List<Cell> wayIn() {
-        return wayOnto(ways.into(target));
+    private Choice wayInChoice() {
+        Set<Cell> floor = ways.into(target);
+        if (floor.isEmpty()) return Choice.NONE;
+        List<Cell> soundStands = new ArrayList<>();
+        List<Cell> unsoundStands = new ArrayList<>();
+        for (Cell c : floor) {
+            int s = score(c);
+            if (s == SOUND) soundStands.add(c);
+            else if (s > 0) unsoundStands.add(c);
+        }
+        if (!soundStands.isEmpty()) {
+            List<Cell> col = wayOnto(ways.before(soundStands));
+            if (!col.isEmpty()) return new Choice(col, SOUND);
+        }
+        if (!unsoundStands.isEmpty()) {
+            Set<Cell> unsoundFloor = soundStands.isEmpty() ? floor : ways.before(unsoundStands);
+            List<Cell> col = wayOnto(unsoundFloor);
+            if (!col.isEmpty()) return new Choice(col, 1);
+        }
+        return Choice.NONE;
     }
 
     /** The shortest column at the edge of {@code floor} from the top of which a body steps onto it; empty if none. */

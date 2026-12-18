@@ -116,6 +116,15 @@ final class Rig {
         world.container(chest).orElseThrow().add(item, n);
     }
 
+    /** Furnaces standing in the world that the job knows of. */
+    Rig furnaces(Cell... cells) {
+        for (Cell c : cells) {
+            world.set(c, "minecraft:furnace");
+            ledger.furnaces().note(c);
+        }
+        return this;
+    }
+
     /** The chest is broken: the world reads air there. */
     void remove(Cell chest) {
         world.set(chest, "minecraft:air");

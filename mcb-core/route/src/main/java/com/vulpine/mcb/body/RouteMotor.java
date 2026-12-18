@@ -90,7 +90,7 @@ public final class RouteMotor {
     private final String id;
     private final List<Point> route;
     private final Policy policy;
-    private int index = 1, ticks, stepTicks, stalled, recentredAt = -1;
+    private int index = 1, ticks, stepTicks, stalled, recentredAt = -1, bentAt = -1;
     private boolean recentring;
     private Point bend;      // edging waypoint (centre = x+.5), null when not bending
     private int bendIndex = -1;
@@ -313,20 +313,21 @@ public final class RouteMotor {
         // floor it cannot sink through.
         if (letGo && !geometry.climbable(source)) { stop("route_drop_not_off_climbable"); return Input.STOP; }
         // Drops beyond maxDrop are legal only into known still water with a known floor; a let-go falls
-        // freely from the bottom rung, so it is a drop like any walk-off.
-        if ((!climbEdge || letGo) && !diveEdge && source.y - target.y > policy.maxDrop
+        // freely from the bottom rung, so it is a drop like any walk-off. So is a sideways step more than a
+        // block down into a climbable: only one block is climbed, the rest is fallen.
+        if ((!climbEdge || source.y - target.y > 1) && !diveEdge && source.y - target.y > policy.maxDrop
                 && !((swimEdge || (letGo && policy.swim)) && geometry.waterLanding(target))) {
             stop("route_drop_requires_water"); return Input.STOP;
         }
         // The planner priced this drop with the health it had then; the body's health now decides. Only before the
         // step-off: once airborne the fall is already happening and stopping cannot help.
-        if ((!climbEdge || letGo) && !diveEdge && source.y - target.y > body.safeFall() && pose.grounded
+        if ((!climbEdge || source.y - target.y > 1) && !diveEdge && source.y - target.y > body.safeFall() && pose.grounded
                 && Math.abs(pose.y - source.y) <= .25
                 && !FallDamage.leaves(body, geometry.fallDamage(source, target, body))) {
             stop("route_drop_hurts"); return Input.STOP;
         }
         if (recentring) return recentre(pose, geometry, source);
-        if (climbEdge) return climb(pose, geometry, source, target, moved);
+        if (climbEdge) return climb(pose, geometry, source, target);
         if (diveEdge) return dive(pose, geometry, source, target, moved);
         if (swimEdge) return swim(pose, geometry, source, target, flat);
         // Only brake onto a point the route turns, climbs or ends at. Carrying speed
@@ -339,10 +340,12 @@ public final class RouteMotor {
         boolean cut = target.y == source.y && Math.abs(target.x - source.x) == 1 && Math.abs(target.z - source.z) == 1;
         if (bend != null && bendIndex != index) bend = null;
         if (bend != null) {
-            // Leave the bend as soon as the straight sweep to the target clears the blocked column.
-            double reachNow = Math.min(target.distance(pose) + .03, Math.hypot(pose.vx, pose.vz) * 2 + WALK_BLOCKS_PER_TICK * 2);
+            // Leave the bend only when both the immediate lookahead and the full straight sweep clear the blocked column.
+            double fullDist = target.distance(pose);
+            double reachNow = Math.min(fullDist, Math.hypot(pose.vx, pose.vz) * 2 + WALK_BLOCKS_PER_TICK * 2);
             var facing = new Pose(pose.x, pose.y, pose.z, pose.vx, pose.vz, yawTo(pose, target), pose.grounded, pose.food, pose.inWater);
-            if (!fits(geometry, true, facing, target, source.y, reachNow, false)) {
+            if (!fits(geometry, true, facing, target, source.y, reachNow, false)
+                    || !fits(geometry, true, facing, target, source.y, fullDist, false)) {
                 if (bend.distance(pose) < .02) { bend = null; stop("route_swept_geometry_unknown_or_unsafe"); return Input.STOP; }
                 return followBend(pose, geometry, source, target);
             }
@@ -371,7 +374,7 @@ public final class RouteMotor {
         var origPose = pose;
         if (Math.abs(turn) > 8) {
             var turned = new Pose(pose.x, pose.y, pose.z, pose.vx, pose.vz, pose.yaw + yaw, pose.grounded, pose.food, pose.inWater);
-            double reach = Math.min(target.distance(pose) + .03, Math.hypot(pose.vx, pose.vz) * 2 + WALK_BLOCKS_PER_TICK * 2);
+            double reach = Math.min(target.distance(pose), Math.hypot(pose.vx, pose.vz) * 2 + WALK_BLOCKS_PER_TICK * 2);
             if (!fits(geometry, cut, turned, target, source.y, reach, false))
                 return new Input(0, yaw, false, false);
             pose = turned;
@@ -395,14 +398,14 @@ public final class RouteMotor {
         // (column entry) retargets, as Baritone's PathExecutor does.
         boolean brake = targetIndex == route.size() - 1 || (target.y < source.y && !throughPoint);
         double forward = brake ? Math.min(1, Math.max(.12, target.distance(pose) / .3)) : 1;
-        double travel = Math.min(target.distance(pose) + .03,
+        double travel = Math.min(target.distance(pose),
                 Math.hypot(pose.vx, pose.vz) * 2 + WALK_BLOCKS_PER_TICK * 2 * forward);
         // Jump headroom only for a real ascent (RoutePlanner.stepClear: rise > .6). A wading
         // hop onto a slab holds jump to beat buoyancy but needs only standing room there.
         boolean headroom = jumping && target.y > pose.y + .6;
         if (!fits(geometry, cut, pose, target, source.y, travel, headroom)) {
             // Baritone MovementDiagonal "edging": steer round a blocked side column.
-            if (cut && !jumping && startBend(pose, geometry, source, target)) return followBend(pose, geometry, source, target);
+            if (cut && !jumping && bentAt != index && startBend(pose, geometry, source, target)) return followBend(pose, geometry, source, target);
             // The planner's step is clear from the cell centre; an off-centre body can
             // clip a wall or overhang an edge on the direct line (run
             // 20261029T134955375284Z R4/R5 froze this way). Centre once, then retry.
@@ -474,7 +477,7 @@ public final class RouteMotor {
                     true, pose.food, false);
             if (geometry.safeDiagonal(toWaypoint, waypoint, source.y, first, false, policy.maxDrop)
                     && geometry.safeDiagonal(atWaypoint, target, source.y, target.distance(atWaypoint), false, policy.maxDrop)) {
-                bend = waypoint; bendIndex = index; best = Double.POSITIVE_INFINITY; stalled = 0; return true;
+                bend = waypoint; bendIndex = index; bentAt = index; best = Double.POSITIVE_INFINITY; stalled = 0; return true;
             }
         }
         return false;
@@ -486,7 +489,7 @@ public final class RouteMotor {
         // only .01, so a few degrees of leftover turn clipped it (cohort 25 R3 rep 2, tick 461).
         double yaw = wrap(yawTo(pose, bend) - pose.yaw);
         pose = new Pose(pose.x, pose.y, pose.z, pose.vx, pose.vz, pose.yaw + yaw, pose.grounded, pose.food, pose.inWater);
-        if (!geometry.safeDiagonal(pose, bend, source.y, distance + .03, false, policy.maxDrop)) {
+        if (!geometry.safeDiagonal(pose, bend, source.y, distance, false, policy.maxDrop)) {
             bend = null; stop("route_swept_geometry_unknown_or_unsafe"); return Input.STOP;
         }
         if (progressStalled(pose, distance, bend.y, false, geometry.standable(target))) return Input.STOP;
@@ -561,7 +564,7 @@ public final class RouteMotor {
         }
         pose = new Pose(pose.x, pose.y, pose.z, pose.vx, pose.vz, pose.yaw + turn, pose.grounded, pose.food, pose.inWater);
         double distance = target.distance(pose);
-        double travel = Math.min(distance + .03, Math.hypot(pose.vx, pose.vz) * 2 + WALK_BLOCKS_PER_TICK * 2);
+        double travel = Math.min(distance, Math.hypot(pose.vx, pose.vz) * 2 + WALK_BLOCKS_PER_TICK * 2);
         if (!geometry.diveSafe(pose, target, source.y, travel)) {
             if (recentredAt != index && source.distance(pose) > .2
                     && (geometry.submergedStance(source) || geometry.swimSurface(source)
@@ -611,7 +614,7 @@ public final class RouteMotor {
         boolean last = index == route.size() - 1;
         double forward = last && !exiting ? Math.min(1, Math.max(.12, distance / .3)) : 1;
         boolean jump = pose.inWater || (target.y > pose.y + .6 && pose.grounded && distance <= 1.2);
-        double travel = Math.min(distance + .03, Math.hypot(pose.vx, pose.vz) * 2 + WALK_BLOCKS_PER_TICK * 2 * forward);
+        double travel = Math.min(distance, Math.hypot(pose.vx, pose.vz) * 2 + WALK_BLOCKS_PER_TICK * 2 * forward);
         if (!geometry.swimSafe(pose, target, source.y, travel, jump)) {
             if (recentredAt != index && source.distance(pose) > .2
                     && ((pose.inWater && geometry.swimSurface(source))
@@ -633,7 +636,7 @@ public final class RouteMotor {
     // Derived from Baritone MovementPillar/MovementDescend ladder handling: jump climbs a
     // ladder or vine, releasing jump descends. Side entries and exits just walk, jumping
     // when they rise; the climbable cells themselves are checked by the geometry.
-    private Input climb(Pose pose, Geometry geometry, Point source, Point target, double moved) {
+    private Input climb(Pose pose, Geometry geometry, Point source, Point target) {
         boolean vertical = target.x == source.x && target.z == source.z;
         double turn = wrap(yawTo(pose, target) - pose.yaw);
         double yaw = Math.max(-45, Math.min(45, turn));
@@ -641,7 +644,8 @@ public final class RouteMotor {
                 // In water under the target's height, swim up as swim() does: a level edge from the swim stance into
                 // a vine column held no jump, and the body sank 2 blocks under the vine (run 20261119T212820324510Z).
                 || (pose.inWater && pose.y < target.y);
-        if (moved < .01) stalled++; else stalled = 0;
+        double gap = target.distance(pose) + Math.abs(pose.y - target.y);
+        if (gap < best - .05) { best = gap; stalled = 0; } else stalled++;
         if (stalled > 30) { stop("route_no_progress"); return Input.STOP; }
         // Scaffolding: a body above a cell that is not descending stands on its top plate, so going down inside a
         // column needs sneak held (Baritone has no scaffolding; vanilla ScaffoldingBlock.getCollisionShape).
@@ -675,9 +679,9 @@ public final class RouteMotor {
         pose = new Pose(pose.x, pose.y, pose.z, pose.vx, pose.vz, pose.yaw + yaw, pose.grounded, pose.food, pose.inWater);
         boolean submerged = policy.swim && pose.inWater && geometry.submergedStance(source);
         boolean water = policy.swim && pose.inWater && geometry.swimSurface(source) && !submerged;
-        boolean safe = submerged ? geometry.diveSafe(pose, source, source.y, distance + .03)
-                : water ? geometry.swimSafe(pose, source, source.y, distance + .03, true)
-                : geometry.safe(pose, source, source.y, distance + .03, false, policy.maxDrop);
+        boolean safe = submerged ? geometry.diveSafe(pose, source, source.y, distance)
+                : water ? geometry.swimSafe(pose, source, source.y, distance, true)
+                : geometry.safe(pose, source, source.y, distance, false, policy.maxDrop);
         if (!safe) {
             recentredAt = index; recentring = false; stop("route_swept_geometry_unknown_or_unsafe"); return Input.STOP;
         }

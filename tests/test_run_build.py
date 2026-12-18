@@ -49,6 +49,86 @@ def test_a_stage_of_an_edited_build_file_is_refused(program, tmp_path):
         program["stage_start"](HOUSE, START, SEED, "site_ready", tmp_path)
 
 
+@pytest.mark.parametrize(
+    "saved_furnaces, at_details",
+    [
+        (
+            {
+                "structure": [[-10, 65, 0], [-12, 65, 0]],
+                "details": [[-10, 65, 0]],
+            },
+            [[-10, 65, 0], [-12, 65, 0]],
+        ),
+        ({}, []),  # a checkpoint from before furnaces were saved
+    ],
+)
+def test_the_crews_furnaces_go_from_the_stage_to_each_phase_as_its_chests_do(
+    program, tmp_path, monkeypatch, saved_furnaces, at_details
+):
+    import argparse
+
+    from mclab import build_lab, jobs_client
+
+    started = []
+    monkeypatch.setattr(
+        build_lab, "phases", lambda *_a, **_kw: ("structure", "details")
+    )
+    monkeypatch.setattr(build_lab, "job_id", lambda _b, phase: phase)
+    monkeypatch.setattr(
+        build_lab,
+        "watch",
+        lambda _b, job_id, *_a, **_kw: {"status": "DONE", "state": {"job": job_id}},
+    )
+    monkeypatch.setattr(build_lab, "passed", lambda *_a: True)
+    monkeypatch.setattr(build_lab, "report", lambda *_a, **_kw: {})
+
+    def checkpoint(_bridge, _bodies, _chests, _box, _metadata, state, *, stage):
+        data = {"scaffolds": [], "crafting_table": None}
+        if state["job"] in saved_furnaces:
+            data["furnaces"] = saved_furnaces[state["job"]]
+        return data
+
+    monkeypatch.setattr(build_lab, "checkpoint", checkpoint)
+    monkeypatch.setattr(ck, "site_box", lambda *_a, **_kw: [[0, 0, 0], [1, 1, 1]])
+
+    def start_job(_bridge, _job_id, _kind, _bodies, *, phase, **payload):
+        started.append((phase, payload["furnaces"]))
+
+    monkeypatch.setattr(jobs_client, "start_job", start_job)
+    (tmp_path / "provenance.json").write_text("{}", encoding="utf-8")
+    args = argparse.Namespace(
+        build=HOUSE,
+        start=START,
+        seed=SEED,
+        rotation=0,
+        margin=0,
+        max_minutes=None,
+        until=None,
+        bots=2,
+        resume=None,
+    )
+    resumed = {"scaffolds": [], "furnaces": [[-14, 65, 0]]}
+
+    program["drive"](
+        object(),
+        [],
+        ["a", "b"],
+        tmp_path,
+        None,
+        args,
+        [0, 64, 0],
+        {},
+        None,
+        [],
+        resumed,
+    )
+
+    assert started == [
+        ("structure", [[-14, 65, 0]]),
+        ("details", at_details),
+    ]
+
+
 def test_whole_build_needs_a_terminal_empty_live_diff():
     state = {"stop": "done", "counts": dict(wrong=0, missing=0, unknown=0)}
     assert passed("details", {"status": "DONE", "state": state})
@@ -414,7 +494,7 @@ def _run_timing_harness(
     monkeypatch.setattr(
         build_lab,
         "checkpoint",
-        lambda *_a, **_kw: {"scaffolds": [], "crafting_table": None},
+        lambda *_a, **_kw: {"scaffolds": [], "crafting_table": None, "furnaces": []},
     )
     monkeypatch.setattr(build_lab, "release", lambda *_a, **_kw: [])
     monkeypatch.setattr(jobs_client, "start_job", lambda *_a, **_kw: None)

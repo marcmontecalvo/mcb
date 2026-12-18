@@ -50,7 +50,7 @@ final class TripPlan {
      * @param available   stock of an item at a cell as this body may take it (others' reservations out)
      */
     static Step next(Map<String, Integer> target, Inventory inv, Pose pose, List<Container> boxes, Set<Cell> noDeposit,
-                     Collection<String> first, Set<String> keep, ItemFacts facts,
+                     Collection<String> first, Set<String> keep, int freeSlots, ItemFacts facts,
                      ToIntFunction<Container> room, ToIntBiFunction<Cell, String> available) {
         Comparator<Container> nearest = Comparator
             .comparingDouble((Container c) -> pose.distanceTo(c.cell())).thenComparing(Container::cell);
@@ -74,15 +74,17 @@ final class TripPlan {
 
         Map<String, Integer> load = SupplyRules.load(target, inv, totals, first, facts);
         SupplyRules.Visit visit = null;
-        if (!load.isEmpty()) {
+        if (!load.isEmpty() || freeSlots > inv.freeSlots()) {
             // Held wanted items stay too: depositing one to fit another would be undone next trip.
             Set<String> kept = new HashSet<>(keep);
             kept.addAll(target.keySet());
-            Map<String, Integer> deposit = SupplyRules.makeRoom(load, kept, inv, target.keySet(), 0, facts);
+            Map<String, Integer> deposit = SupplyRules.makeRoom(load, kept, inv, target.keySet(), freeSlots, facts);
             Step put = deposit.isEmpty() ? null : depositStep(known, noDeposit, deposit, facts, room);
             if (put != null) return put;
-            List<SupplyRules.Visit> visits = SupplyRules.withdrawPlan(load, inv, stock, true);
-            if (!visits.isEmpty()) visit = visits.getFirst();
+            if (!load.isEmpty()) {
+                List<SupplyRules.Visit> visits = SupplyRules.withdrawPlan(load, inv, stock, true);
+                if (!visits.isEmpty()) visit = visits.getFirst();
+            }
         }
 
         // Peeking is the cheapest way to learn: when known stock falls short, or a chest nearer

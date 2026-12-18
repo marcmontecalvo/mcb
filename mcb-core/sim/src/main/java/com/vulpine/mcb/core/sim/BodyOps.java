@@ -224,6 +224,10 @@ final class BodyOps {
     }
 
     static ActionHandle craft(SimBody b, String requested, int times, Cell table) {
+        return craft(b, requested, times, table, Map.of());
+    }
+
+    static ActionHandle craft(SimBody b, String requested, int times, Cell table, Map<String, Integer> uses) {
         if (times < 1 || times > MAX_CRAFTS) return b.refuse(SimReasons.INVALID_TIMES, times + " x " + requested);
         Recipe recipe = RecipeTable.vanilla().get(ItemIds.namespaced(requested));
         if (recipe == null || !HAND_CRAFTED.contains(recipe.station())) {
@@ -236,21 +240,38 @@ final class BodyOps {
             }
             if (!within(b, table)) return b.refuse(SimReasons.OUT_OF_REACH, "cannot reach the table at " + table.text());
         }
+        Map<String, Integer> budget = null;
+        if (uses != null && !uses.isEmpty()) {
+            budget = new TreeMap<>();
+            for (var e : uses.entrySet()) {
+                if (e.getValue() > 0) budget.merge(ItemIds.namespaced(e.getKey()), e.getValue(), Integer::sum);
+            }
+        }
         int crafted = 0;
         String stop = null;
-        while (crafted < times && (stop = craftOnce(b.items(), recipe)) == null) crafted++;
+        while (crafted < times && (stop = craftOnce(b.items(), recipe, budget)) == null) crafted++;
         if (crafted == 0) return b.refuse(stop, "cannot make " + recipe.output());
         return b.completed("crafted_items=" + crafted * recipe.count() + (stop == null ? "" : " " + stop));
     }
 
     /** Takes the ingredients and shift-clicks what they make into the bag; why not, or null. */
-    private static String craftOnce(SimInventory items, Recipe recipe) {
-        Map<String, Integer> take = recipe.consume(items.contents(), 1);
+    private static String craftOnce(SimInventory items, Recipe recipe, Map<String, Integer> budget) {
+        Map<String, Integer> held = items.contents();
+        Map<String, Integer> have = held;
+        if (budget != null) {
+            Map<String, Integer> bounded = new TreeMap<>();
+            budget.forEach((item, left) -> {
+                if (left > 0) bounded.put(item, Math.min(left, held.getOrDefault(item, 0)));
+            });
+            have = bounded;
+        }
+        Map<String, Integer> take = recipe.consume(have, 1);
         if (take == null) return SimReasons.MISSING_INGREDIENTS;
         SimInventory trial = items.copy();
         take.forEach(trial::remove);
         if (trial.addShifted(recipe.output(), recipe.count()) < recipe.count()) return SimReasons.INVENTORY_FULL;
         take.forEach(items::remove);
+        if (budget != null) take.forEach((item, n) -> budget.merge(item, -n, Integer::sum));
         items.addShifted(recipe.output(), recipe.count());
         return null;
     }

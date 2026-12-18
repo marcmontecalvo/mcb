@@ -5,8 +5,8 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * What idle bodies gather for the others, and what of it lies in a chest. Only what a helper put there is
- * the job's to take out again: the rest of a chest found near home is somebody else's.
+ * What idle bodies gather for the others, and what of it lies in a chest. What a helper put there is fetched as help
+ * (and written off here); the rest of the chest is the crew's stock, taken from like any other chest's.
  */
 final class HelpDesk {
     private record Quota(String item, int count) {}

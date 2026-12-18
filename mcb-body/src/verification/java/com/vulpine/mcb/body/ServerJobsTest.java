@@ -293,7 +293,8 @@ public final class ServerJobsTest {
         var hub = hub();
         var held = new ServerJobs[1];
         hub.register("build", new BuildJobs(() -> com.vulpine.mcb.core.reach.BlockTable.fromPack("{\"blocks\":{}}", "{}", "{}"),
-                CUBES, (job, context) -> held[0].stock(job), (request, context) -> { throw new IllegalArgumentException("no gather in this test"); }));
+                CUBES, (job, context) -> held[0].stock(job), (request, context) -> { throw new IllegalArgumentException("no gather in this test"); },
+                p -> null));
         var s = server(hub);
         held[0] = s;
         var template = Map.<String, Object>of("schema", 1, "size", List.of(1, 1, 1), "palette", List.of("minecraft:air"), "blocks", "AAA=");
@@ -331,6 +332,8 @@ public final class ServerJobsTest {
         refused(s, template, "mirror", "mirror", "yes");
         refused(s, template, "supply_chests", "supply_chests", List.of(List.of(1, 2)));
         refused(s, template, "supply_chests: 5,65,5 is inside the template", "supply_chests", List.of(List.of(5, 65, 5)));
+        refused(s, template, "furnaces", "furnaces", List.of(List.of(1, 2)));
+        refused(s, template, "furnaces: 5,65,5 is inside the template", "furnaces", List.of(List.of(5, 65, 5)));
         refused(s, template, "protected_cells: 5,65,5 is inside the template", "protected_cells", List.of(List.of(5, 65, 5)));
         refused(s, template, "crafting_table: 5,65,5 is inside the template", "crafting_table", List.of(5, 65, 5));
         refused(s, template, "crafting_table", "crafting_table", "here");
@@ -372,7 +375,7 @@ public final class ServerJobsTest {
     private static void overTheWire(ServerJobs s) {
         Map<String, Object> request = GSON.fromJson("""
             {"op":"job_start","job_id":"wire","kind":"build","bodies":["a","b"],"phase":"structure","margin":1,"rotation":90,
-             "origin":[5,65,5],"supply_chests":[[9,65,9]],"scaffolds":[[3,65,3]],"crafting_table":[9,65,10],
+             "origin":[5,65,5],"supply_chests":[[9,65,9]],"scaffolds":[[3,65,3]],"crafting_table":[9,65,10],"furnaces":[[9,65,11]],
              "template":{"schema":1,"size":[2,1,1],"palette":["minecraft:air","minecraft:oak_stairs[facing=east,half=bottom,shape=straight,waterlogged=false]"],
                          "blocks":"AQAAAA==","materials":{"minecraft:oak_stairs":1}}}
             """, new com.google.gson.reflect.TypeToken<Map<String, Object>>() { }.getType());
@@ -383,6 +386,9 @@ public final class ServerJobsTest {
         var state = snapshot(s, "wire").getAsJsonObject("state");
         check(state.get("total").getAsInt() == 1 && state.getAsJsonObject("bodies").size() == 2, "the house and both bodies: " + state);
         check(state.getAsJsonArray("crafting_table").get(2).getAsInt() == 10, "the known table is the job's: " + state);
+        check(state.getAsJsonArray("furnaces").size() == 1
+            && state.getAsJsonArray("furnaces").get(0).getAsJsonArray().get(2).getAsInt() == 11,
+            "a stage's furnace is the crew's again: " + state);
         check(state.get("scaffolds_count").getAsInt() == 0, "a saved scaffold that is gone is not adopted");
         op(s, "job_cancel", "job_id", "wire");
         check(snapshot(s, "wire").get("status").getAsString().equals("CANCELLED") && s.jobOf("b").isEmpty(), "cancelled, bodies free");

@@ -78,6 +78,11 @@ public interface Body {
     /** {@code table} is the crafting station, or null for the 2x2 inventory grid. */
     Action craft(String recipe, int times, Cell table);
 
+    /** {@code uses} bounds how many of each item may be spent across the batch (empty: any matching). */
+    default Action craft(String recipe, int times, Cell table, Map<String, Integer> uses) {
+        return craft(recipe, times, table);
+    }
+
     Action equip(String item);
 
     /** Fights until the order's end; the settled action's fight() is how it went. */

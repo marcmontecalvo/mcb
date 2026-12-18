@@ -199,7 +199,7 @@ final class Planning {
             w.again = true;
             return;
         }
-        if (w.rules.hasOthers() && !w.probed && w.deadEnd().equals(GoToAction.UNREACHABLE)) {
+        if (w.rules.hasOthers() && w.built != null && w.built.touchedOthers().getAsBoolean() && !w.probed && w.deadEnd().equals(GoToAction.UNREACHABLE)) {
             PlanRequests.PlanInput in = w.input;
             startProbe(w, new PlanRequests.PlanInput(in.reader(), in.start(), in.target(), in.rules().withoutOthers(),
                 in.abilities(), in.body(), w.edges.excluded(), in.favored(), in.stanceCosts(), in.kept(), in.ends(),

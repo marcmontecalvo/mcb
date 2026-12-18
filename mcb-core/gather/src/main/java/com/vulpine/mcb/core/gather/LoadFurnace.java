@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.gather;
 
+import com.vulpine.mcb.core.crew.CrewFurnaces.Batch;
 import com.vulpine.mcb.core.body.FurnaceOrder;
 import com.vulpine.mcb.core.body.FurnaceState;
 import com.vulpine.mcb.core.body.Goal;
@@ -19,7 +20,7 @@ final class LoadFurnace extends WorkTask {
     private final int cookTicks;
     private final int fuelTicks;
     private final int batchSize;
-    private FurnaceBook.Batch batch;
+    private Batch batch;
     private int nextLoad;
     private Phase phase = Phase.START;
 

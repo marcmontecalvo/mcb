@@ -1,8 +1,12 @@
 package com.vulpine.mcb.core.nav;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.body.Action;
+import com.vulpine.mcb.core.body.WalkRules;
+import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.Entity;
 import java.util.List;
 import java.util.Set;
@@ -131,5 +135,82 @@ class NavigatorBlockerTest {
         stall(rig, walk, 400);
         assertEquals(GoToAction.BODY_IN_WAY, walk.reason());
         assertEquals("route_no_progress", walk.outcome().motorReason());
+    }
+
+    @Test
+    void aWalkBlockedByATeammateExcludesTheEdgeForThisWalkAndRoutesAround() {
+        NavRig rig = NavRig.scripted().floor(0, 10, 0, 1, 64);
+        GoToAction walk = rig.goTo(NavRig.standOn(8, 64, 0));
+        rig.tick();
+        rig.entities.add(new Entity("ours", "minecraft:player", 3.5, 64, 0.5, .6, 1.8, "bot2", true, false));
+        rig.report(MotorStatus.Kind.ROUTE, MotorStatus.State.NEEDS_REPLAN, "route_no_progress", 3, List.of(), List.of());
+        rig.tick();
+        assertEquals(List.of(), rig.scripted.strikes);
+        assertEquals(2, rig.count("plan_accepted"));
+        assertEquals(1, (int) rig.named("plan_accepted").get(1).fields().get("excluded"));
+        RouteOrder replanned = rig.motor.routes.getLast();
+        assertTrue(replanned.points().stream().anyMatch(p -> p.z() == 1), "routes around teammate via z=1: " + replanned.points());
+        assertFalse(replanned.points().contains(new Spot(3, 64, 0)), "avoids blocked cell: " + replanned.points());
+        rig.nav.cancel();
+        rig.tick();
+        rig.entities.clear();
+        rig.goTo(NavRig.standOn(8, 64, 0));
+        rig.tick();
+        assertEquals(0, (int) rig.named("plan_accepted").get(2).fields().get("excluded"), "did not pollute EdgeHistory");
+    }
+
+    private static NavRig sealedScaffoldShaft() {
+        NavRig rig = NavRig.scripted().floor(1, 5, -1, 1, 65);
+        rig.block(0, 63, 0, "minecraft:stone");
+        rig.block(0, 64, 0, "minecraft:scaffolding");
+        rig.block(0, 65, 0, "minecraft:scaffolding");
+        rig.block(0, 68, 0, "minecraft:bedrock");
+        for (int y = 66; y <= 67; y++) {
+            rig.block(-1, y, 0, "minecraft:bedrock");
+            rig.block(0, y, -1, "minecraft:bedrock");
+            rig.block(0, y, 1, "minecraft:bedrock");
+        }
+        rig.block(1, 67, 0, "minecraft:bedrock");
+        rig.body.at(0.7, 66.0, 0.7).onGround(true);
+        rig.entities.add(new Entity("ours", "minecraft:player", 0.3, 66.0, 0.3, .6, 1.8, "bot2", true, false));
+        return rig;
+    }
+
+    @Test
+    void aSealedScaffoldingShaftWedgedByATeammateBreaksTheScaffoldAfterClearingExclusions() {
+        NavRig rig = sealedScaffoldShaft();
+        GoToAction walk = rig.goTo(NavRig.standOn(4, 65, 0));
+        rig.tick();
+        assertEquals(1, rig.motor.routes.size());
+        rig.report(MotorStatus.Kind.ROUTE, MotorStatus.State.NEEDS_REPLAN, "route_no_progress", 1, List.of(), List.of());
+        for (int i = 0; i < 5 && rig.motor.routes.size() < 2; i++) rig.tick();
+        assertEquals(2, rig.motor.routes.size(), "cleared exclusions and replanned same shaft");
+        assertEquals(0, rig.motor.steps.size());
+        assertEquals(Action.Status.RUNNING, walk.status());
+
+        rig.report(MotorStatus.Kind.ROUTE, MotorStatus.State.NEEDS_REPLAN, "route_no_progress", 1, List.of(), List.of());
+        rig.tick();
+        assertEquals(1, rig.motor.steps.size(), "breaks scaffold downward after clearing exclusions");
+        StepOrder step = rig.motor.steps.getFirst();
+        assertEquals("downward", step.kind());
+        assertEquals(List.of(new Cell(0, 65, 0)), step.breaks());
+        assertEquals(1, rig.count("spot_cleared"));
+    }
+
+    @Test
+    void aProtectedScaffoldingBlockInASealedShaftIsNeverBrokenAndWalkEndsBodyInWay() {
+        NavRig rig = sealedScaffoldShaft();
+        WalkRules rules = WalkRules.OPEN.withProtected(Set.of(new Cell(0, 65, 0)));
+        GoToAction walk = rig.goTo(NavRig.standOn(4, 65, 0), rules);
+        rig.tick();
+        rig.report(MotorStatus.Kind.ROUTE, MotorStatus.State.NEEDS_REPLAN, "route_no_progress", 1, List.of(), List.of());
+        for (int i = 0; i < 5 && rig.motor.routes.size() < 2; i++) rig.tick();
+        assertEquals(2, rig.motor.routes.size());
+
+        rig.report(MotorStatus.Kind.ROUTE, MotorStatus.State.NEEDS_REPLAN, "route_no_progress", 1, List.of(), List.of());
+        for (int i = 0; i < 5 && walk.status() == Action.Status.RUNNING; i++) rig.tick();
+        assertEquals(List.of(), rig.motor.steps);
+        assertEquals(Action.Status.FAILED, walk.status());
+        assertEquals(GoToAction.BODY_IN_WAY, walk.reason());
     }
 }

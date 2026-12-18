@@ -36,6 +36,9 @@ public final class OpRequestTest {
 
         is(OpRequest.craft("minecraft:stick", 2, null), "{\"recipe\":\"minecraft:stick\",\"times\":2}");
         is(OpRequest.craft("minecraft:chest", 1, AT), "{\"recipe\":\"minecraft:chest\",\"times\":1,\"table\":[1,64,-2]}");
+        is(OpRequest.craft("minecraft:stick", 1, null, Map.of("oak_planks", 2)),
+                "{\"recipe\":\"minecraft:stick\",\"times\":1,\"uses\":[{\"item\":\"minecraft:oak_planks\",\"count\":2}]}");
+        is(OpRequest.craft("minecraft:stick", 1, null, Map.of()), "{\"recipe\":\"minecraft:stick\",\"times\":1}");
 
         is(OpRequest.furnace(AT, FurnaceOrder.peek()), "{\"pos\":[1,64,-2],\"action\":\"peek\"}");
         is(OpRequest.furnace(AT, FurnaceOrder.load("raw_iron", 8)),

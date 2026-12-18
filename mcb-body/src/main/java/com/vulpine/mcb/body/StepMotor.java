@@ -375,11 +375,11 @@ final class StepMotor {
         // 6-tick settle wait) fail the edge so the replanner bans it - below the
         // five-second rule without ever touching a step that is doing something.
         if(issued){ deadTicks=0; actAnchor=null; }
-        else if(index<operations.size()){
+        else {
             Vec3 nowPos=p.position();
             if(actAnchor==null || nowPos.distanceToSqr(actAnchor)>=0.05*0.05) { actAnchor=nowPos; deadTicks=0; }
             else if(++deadTicks>60) return stopInput(tick,"native_step_no_progress");
-        } else { deadTicks=0; actAnchor=null; }
+        }
         for(var cut:issuedBreaks) if(empty(read(reader,cut))) broken.add(cut);
         if(pillar && !geometry.clear(p.getX(),p.getZ(),p.getY(),p.getY()+1.8+(launched?0:1.3)))
             return stopInput(tick,"native_pillar_headroom_changed");
@@ -407,7 +407,14 @@ final class StepMotor {
                     return input(tick,Math.abs(turn)<30?.5:0,Math.max(-45,Math.min(45,turn)),0,false,false,false,false,0);
                 }
             }
-            if(pillar && (!p.onGround() || Math.abs(p.getY()-target.getY())>.1)) return input(tick,0,0,0,false,false,false,false,0);
+            if(pillar) {
+                if(!geometry.standable(new RouteMotor.Point(target.getX(),target.getY(),target.getZ())))
+                    return stopInput(tick,"native_pillar_landing_changed");
+                if(!p.onGround() || Math.abs(p.getY()-target.getY())>.1) {
+                    if(p.onGround()) return stopInput(tick,"native_pillar_landing_changed");
+                    return input(tick,0,0,0,false,false,false,false,0);
+                }
+            }
             state="edits_ready"; finishedTick=tick;
             return input(tick,0,0,0,false,false,false,false,0);
         }
@@ -446,14 +453,18 @@ final class StepMotor {
         boolean sourceOk=geometry.standable(new RouteMotor.Point(source.getX(),source.getY(),source.getZ()))
                 || scaffolding(read(reader,source))
                 || (!op.place && cube(read(reader,source.below())) && (op.point.equals(source) || op.point.equals(source.above())));
-        if(!pillar && (!p.onGround() || !sourceOk))
+        if(!pillar && !sourceOk) return stopInput(tick,"native_edit_stance_changed");
+        if(!pillar && !p.onGround()) {
+            if(downward && !issued && scaffolding(read(reader,source.below())))
+                return input(tick,0,0,0,false,false,false,false,0);
             return stopInput(tick,"native_edit_stance_changed");
+        }
         Vec3 aim; BlockPos expected=op.point; String face=null; int selected;
         boolean sneak=false, directReplace=false, stackOnScaffold=false;
         if(!op.place) {
             // Scaffolding senses as empty collision but is cut like any block of the list.
             if(!(cube(cell) || scaffolding(cell)) || !TOOLS.containsKey(cell.get("block"))) return stopInput(tick,"native_cut_not_permitted");
-            if(downward && !cube(read(reader,target.below()))) return stopInput(tick,"native_downward_landing_changed");
+            if(downward && !sturdy(read(reader,target.below()))) return stopInput(tick,"native_downward_landing_changed");
             // The planner priced this fall under the health it saw; a mob's hit since then may leave too little. The
             // edge is fine and the walk replans (waiting to heal when it must), so this is the route motor's refusal.
             if(downward && dropHurts(geometry,source,target,LiveSense.fallBody(p))) return stopInput(tick,"route_drop_hurts");

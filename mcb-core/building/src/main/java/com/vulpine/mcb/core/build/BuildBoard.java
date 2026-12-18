@@ -245,11 +245,28 @@ public final class BuildBoard implements WorldChanges {
             if (i != null) {
                 if (verdicts[i] != Verdict.UNKNOWN) continue;
                 set(i, States.classify(targets[i], state, false));
+                if (verdicts[i] == Verdict.OK) scaffolds.remove(c);
             }
             any = true;
         }
         if (any) version++;
         return any;
+    }
+
+    /**
+     * Reads one template cell again from the world, for a change that was not heard (or not yet): a use toggles a door,
+     * so a body must see what is there before it uses it, and after. True when the verdict changed.
+     */
+    public boolean reread(Cell c) {
+        Integer i = index.get(c);
+        if (i == null || !watch.contains(c)) return false;
+        String state = world.state(c);
+        if (state == null) return false;
+        Verdict now = States.classify(targets[i], state, false);
+        if (now == verdicts[i]) return false;
+        set(i, now);
+        version++;
+        return true;
     }
 
     private static boolean opened(String oldState) {
@@ -273,12 +290,16 @@ public final class BuildBoard implements WorldChanges {
             return;
         }
         ScaffoldMark mark = scaffolds.get(c);
-        if (own && e.scaffold()) {
+        if (i != null && verdicts[i] == Verdict.OK) {
+            scaffolds.remove(c); // what the template wants there: never a temporary block
+        } else if (own && e.scaffold()) {
             scaffolds.put(c, new ScaffoldMark(e.owner(), newState, e.tick()));
+        } else if (own) {
+            scaffolds.remove(c); // the job's own lasting block: no temporary block now
         } else if (mark != null && States.parse(mark.state()).name().equals(States.parse(newState).name())) {
             scaffolds.put(c, new ScaffoldMark(mark.owner(), newState, mark.tick())); // the server re-stated it
         } else {
-            String walker = own || (i != null && verdicts[i] == Verdict.OK) || !opened(oldState) ? null : walkers.apply(c, newState);
+            String walker = !opened(oldState) ? null : walkers.apply(c, newState);
             if (walker == null) scaffolds.remove(c);
             else scaffolds.put(c, new ScaffoldMark(walker, newState, 0));
         }

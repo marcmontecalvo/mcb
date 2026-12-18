@@ -413,6 +413,32 @@ class PlaceRulesTest {
         assertEquals(PlaceStatus.SEALED_BLOCKER, at(p, new Cell(0, 0, 0)).status());
     }
 
+    /**
+     * A scaffold set aside for now (no stand sees it) is still inside the shell the roof plank would close: the plank
+     * waits, or the body that builds the roof is shut in with it (house-large, the attic's dirt).
+     */
+    @Test
+    void aSetAsideScaffoldInSealedAirStillHoldsTheRoofBack() {
+        Cell scaffold = new Cell(1, 2, 1), roof = new Cell(1, 3, 1);
+        for (int x = 0; x < 3; x++) {
+            for (int y = 1; y <= 3; y++) {
+                for (int z = 0; z < 3; z++) {
+                    Cell c = new Cell(x, y, z);
+                    cells.put(c, c.equals(scaffold) ? "minecraft:air" : c.equals(roof) ? PLANKS : STONE);
+                    if (!c.equals(scaffold) && !c.equals(roof)) world.set(c, STONE);
+                }
+            }
+        }
+        world.set(scaffold, "minecraft:dirt");
+        Plan p = plan(Set.of(scaffold), Set.of(scaffold));
+        assertEquals(Set.of(roof, new Cell(0, 2, 1), new Cell(2, 2, 1), new Cell(1, 2, 0), new Cell(1, 2, 2), new Cell(1, 1, 1)),
+            p.sealedBlockers());
+        assertEquals(PlaceStatus.SEALED_BLOCKER, at(p, roof).status());
+        assertTrue(p.breaks().isEmpty(), "set aside: nobody breaks it now");
+        // as the same scaffold not set aside: the roof waits as well
+        assertEquals(PlaceStatus.SEALED_BLOCKER, at(plan(Set.of(), Set.of(scaffold)), roof).status());
+    }
+
     /** A house half built: what stands is not placed again, and the bill is only the rest. */
     @Test
     void aHalfBuiltHouseNeedsOnlyTheRest() {

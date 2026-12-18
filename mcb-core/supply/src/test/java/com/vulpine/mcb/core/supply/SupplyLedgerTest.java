@@ -432,6 +432,23 @@ class SupplyLedgerTest {
         assertThrows(NullPointerException.class, () -> ledger.onShortfall(null));
     }
 
+    @Test
+    void clearingNeedDropsResolvedItemsFromShortfallWhileKeepingUnbuiltIngredients() {
+        ledger.setNeed(map("minecraft:glass_pane", 2, "minecraft:lantern", 1));
+        ledger.reportShortfall(map("minecraft:glass_pane", 1, "minecraft:stick", 4), 1);
+        ledger.setNeed(map("minecraft:lantern", 1));
+        assertEquals(map("minecraft:stick", 4), ledger.shortfall());
+        ledger.setNeed(map());
+        assertTrue(ledger.shortfall().isEmpty(), String.valueOf(ledger.shortfall()));
+
+        // A ledger whose need was never set keeps shortfall entries even after setNeed(empty).
+        SupplyLedger standalone = new SupplyLedger("standalone", claims, world, ItemFacts.vanilla(), RecipeBook.vanilla(),
+            (c, f, t) -> Optional.empty());
+        standalone.reportShortfall(map(PLANKS, 3), 1);
+        standalone.setNeed(map());
+        assertEquals(map(PLANKS, 3), standalone.shortfall());
+    }
+
     // ---- stations ----
 
     @Test

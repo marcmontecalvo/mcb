@@ -7,6 +7,8 @@ import com.vulpine.mcb.core.build.site.Column;
 import com.vulpine.mcb.core.crew.CrewStock;
 import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.supply.Items;
+import com.vulpine.mcb.core.supply.RecipeBook;
+import com.vulpine.mcb.core.supply.SmeltPlan;
 import com.vulpine.mcb.core.supply.SupplyLedger;
 import com.vulpine.mcb.core.supply.SupplyRules;
 import com.vulpine.mcb.core.world.Cell;
@@ -33,6 +35,11 @@ final class Supplies {
     static final String SURVEY = "survey";
     /** A chest that lacked what a body waits for is looked into again after this long: a person may have filled it. */
     static final long LOOK_AGAIN = 200;
+    /**
+     * Chests that stayed as they were through a look are looked into twice as long after, up to this: a person may still
+     * fill them, but the crew stops walking to the same empty chests every {@link #LOOK_AGAIN} ticks.
+     */
+    static final long MAX_LOOK_AGAIN = 1600;
 
     static ClaimKey surveyKey(Cell chest) {
         return new ClaimKey(SURVEY, chest.text());
@@ -45,7 +52,7 @@ final class Supplies {
      */
     static final long UNREACHABLE = 200;
     /** Slots a load leaves free for what breaking blocks drops. */
-    private static final int SPARE_SLOTS = 2;
+    static final int SPARE_SLOTS = 2;
     /**
      * Spare blocks a body carries to stand on (a step up, a gap bridged, a way off a roof), beyond what the job places:
      * half a stack, as a player keeps some dirt or cobble in the hotbar while building.
@@ -62,6 +69,11 @@ final class Supplies {
     private final Map<String, Map<String, Integer>> underway = new HashMap<>();
     /** Bodies the stall rule stopped, putting their load away: they take nothing on any more. */
     private final Set<String> leaving = new HashSet<>();
+    /**
+     * Bodies out on a gather errand for what nobody has: off the site, they neither own ground nor pay for cells until
+     * they are back, so a refill of the chests meanwhile goes to whoever is still building.
+     */
+    private final Set<String> away = new HashSet<>();
     /** The load (or gift) that last achieved nothing, with the stores as they were then. */
     private final Map<String, List<Object>> futile = new HashMap<>();
     private final Map<String, NoWay> unreachable = new HashMap<>();
@@ -72,6 +84,10 @@ final class Supplies {
 
     private Assignment assignment;
     private List<Object> key;
+    /** How long after the chests were last read they are looked into again: doubles with each look that found nothing new. */
+    private long lookInterval = LOOK_AGAIN;
+    /** What the chests held when the interval was last set (with every chest read), or null. */
+    private Map<String, Integer> lookStored;
 
     Supplies(Crew crew) {
         this.crew = crew;
@@ -89,7 +105,7 @@ final class Supplies {
         Map<String, Cell> at = new LinkedHashMap<>();
         Map<String, Map<String, Integer>> purses = new LinkedHashMap<>();
         crew.members().forEach((id, b) -> {
-            if (leaving.contains(id)) return;
+            if (!onSite(id)) return;
             at.put(id, b.pose().cell());
             purses.put(id, b.inventory().counts());
         });
@@ -115,7 +131,10 @@ final class Supplies {
 
     /** The body is to do the task: its cell is paid by this body, or costs nothing and lies in its part. */
     boolean mine(Assignment a, BuildTask t, String id) {
-        if (t.kind() == BuildTask.Kind.SCAFFOLD) return true;
+        if (t.kind() == BuildTask.Kind.SCAFFOLD) {
+            String owner = crew.scaffolding.ownerOf(t.cell());
+            return owner == null || owner.equals(id);
+        }
         Assignment.Due d = a.due(t.cell());
         if (d != null && !t.cost().isEmpty()) return d.body().equals(id);
         String o = owner(t.cell());
@@ -138,7 +157,8 @@ final class Supplies {
             && a.canSpare(body.id(), task.cost(), body.inventory().counts());
     }
 
-    private boolean unopened() {
+    /** Some chest of the crew has not been read (or is doubted): what is in it may be hoped for. */
+    boolean unopened() {
         return !crew.ledger().containers().stream().allMatch(CrewStock.Container::known);
     }
 
@@ -151,8 +171,9 @@ final class Supplies {
     Map<String, Integer> load(Body body, Assignment a, boolean ahead, long tick) {
         String id = body.id();
         if (waitsForChest(id, tick)) return Map.of();
-        Map<String, Integer> essentials = essentials(body);
-        Map<String, Integer> want = a.load(id, ahead, items -> fits(essentials, items));
+        Map<String, Integer> carried = keptCarried(body);
+        int frag = fragmentation(body);
+        Map<String, Integer> want = a.load(id, ahead, items -> fits(carried, frag, items));
         if (want.isEmpty()) want = crafted(id, a, ahead && !a.carriesLater(id), tick);
         if (want.isEmpty()) want = tool(body);
         want = new LinkedHashMap<>(crew.ledger().share(id, want, tick));
@@ -161,18 +182,25 @@ final class Supplies {
         return lacks && canAsk(id, want) ? want : Map.of();
     }
 
-    private Map<String, Integer> essentials(Body body) {
+    private Map<String, Integer> keptCarried(Body body) {
+        var facts = crew.ledger().facts();
+        Map<String, Integer> need = crew.ledger().need();
         Map<String, Integer> out = new TreeMap<>();
         body.inventory().counts().forEach((item, n) -> {
-            if (Items.essential(item, crew.ledger().facts())) out.put(item, n);
+            if (Items.essential(item, facts) || need.containsKey(item)) out.put(item, n);
         });
         return out;
     }
 
-    private boolean fits(Map<String, Integer> essentials, Map<String, Integer> items) {
-        Map<String, Integer> all = new HashMap<>(essentials);
+    private int fragmentation(Body body) {
+        int occupied = SupplyRules.INVENTORY_SLOTS - body.inventory().freeSlots();
+        return Math.max(0, occupied - crew.ledger().facts().slots(body.inventory().counts()));
+    }
+
+    private boolean fits(Map<String, Integer> carried, int frag, Map<String, Integer> items) {
+        Map<String, Integer> all = new HashMap<>(carried);
         items.forEach((item, n) -> all.merge(item, n, Math::max));
-        return crew.ledger().facts().slots(all) <= SupplyRules.INVENTORY_SLOTS - SPARE_SLOTS;
+        return crew.ledger().facts().slots(all) + frag <= SupplyRules.INVENTORY_SLOTS - SPARE_SLOTS;
     }
 
     /**
@@ -189,9 +217,10 @@ final class Supplies {
             Map<String, Integer> out = scaffolding(body, want);
             Map<String, Integer> all = new HashMap<>(want);
             all.putAll(out);
-            return out.isEmpty() || !fits(essentials(body), all) ? Map.of() : out;
+            return out.isEmpty() || !fits(keptCarried(body), fragmentation(body), all) ? Map.of() : out;
         }
-        Integer low = lowOnFootholds(body);
+        Map<String, Integer> reserve = crew.craftingReserve();
+        Integer low = lowOnFootholds(body, reserve);
         if (low == null) return Map.of();
         int spare = low;
         var held = body.inventory();
@@ -202,9 +231,12 @@ final class Supplies {
         for (String item : FOOTHOLD_ITEMS) {
             int carried = 0;
             for (Body m : crew.members().values()) carried += m.inventory().count(item);
-            int left = stored.getOrDefault(item, 0) - Math.max(0, need.getOrDefault(item, 0) - carried);
+            int required = need.getOrDefault(item, 0) + reserve.getOrDefault(item, 0);
+            int left = stored.getOrDefault(item, 0) - Math.max(0, required - carried);
             if (left <= 0) continue;
-            if (best == null || need.containsKey(best) && !need.containsKey(item)) {
+            boolean bestNeeded = best != null && (need.containsKey(best) || reserve.containsKey(best));
+            boolean itemNeeded = need.containsKey(item) || reserve.containsKey(item);
+            if (best == null || bestNeeded && !itemNeeded) {
                 best = item;
                 surplus = left;
             }
@@ -217,7 +249,7 @@ final class Supplies {
         Map<String, Integer> out = Map.of(best, base + Math.min(FOOTHOLD_STOCK - spare, surplus));
         Map<String, Integer> all = new HashMap<>(want);
         all.putAll(out);
-        return fits(essentials(body), all) ? out : Map.of();
+        return fits(keptCarried(body), fragmentation(body), all) ? out : Map.of();
     }
 
     /**
@@ -228,7 +260,7 @@ final class Supplies {
      * own load), never by a trip of its own: Python's _scaffold_topup rode the restock and the scaffolding stage.
      */
     Scout.Move footholdTrip(Body body, Cell feet, Zone zone, boolean look, long tick) {
-        if (scaffoldIsTheStock(body) || lowOnFootholds(body) == null) return null;
+        if (scaffoldIsTheStock(body) || lowOnFootholds(body, crew.craftingReserve()) == null) return null;
         Map<String, Integer> want = footholds(body, Map.of(), tick);
         if (!want.isEmpty()) {
             boolean lacks = want.entrySet().stream().anyMatch(e -> !body.inventory().has(e.getKey(), e.getValue()));
@@ -265,7 +297,7 @@ final class Supplies {
     int scaffoldShare() {
         int total = crew.ledger().stored().getOrDefault(ScaffoldPlans.ITEM, 0), bodies = 0;
         for (var m : crew.members().entrySet()) {
-            if (leaving.contains(m.getKey())) continue;
+            if (!onSite(m.getKey())) continue;
             bodies++;
             total += m.getValue().inventory().count(ScaffoldPlans.ITEM);
         }
@@ -273,11 +305,14 @@ final class Supplies {
     }
 
     /** How many spare footholds {@code body} carries when that is under {@link #FOOTHOLD_LOW}; null when it has enough. */
-    private Integer lowOnFootholds(Body body) {
+    private Integer lowOnFootholds(Body body, Map<String, Integer> reserve) {
         var held = body.inventory();
         Map<String, Integer> need = crew.ledger().need();
         int spare = 0;
-        for (String item : FOOTHOLD_ITEMS) spare += Math.max(0, held.count(item) - need.getOrDefault(item, 0));
+        for (String item : FOOTHOLD_ITEMS) {
+            int kept = need.getOrDefault(item, 0) + reserve.getOrDefault(item, 0);
+            spare += Math.max(0, held.count(item) - kept);
+        }
         return spare >= FOOTHOLD_LOW ? null : spare;
     }
 
@@ -330,8 +365,12 @@ final class Supplies {
     /** The errand is over; {@code gained} false: {@code want} is not asked for again while the stores stay as they are. */
     void end(String id, Map<String, Integer> want, boolean gained) {
         underway.remove(id);
-        if (gained) futile.remove(id);
-        else futile.put(id, state(want));
+        if (gained) {
+            futile.remove(id);
+            lookInterval = LOOK_AGAIN;
+        } else {
+            futile.put(id, state(want));
+        }
     }
 
     /** The errand ended because no chest could be reached. */
@@ -384,10 +423,28 @@ final class Supplies {
         return no != null && tick < no.until() && no.stores().equals(state(Map.of()));
     }
 
-    /** The chests long enough unopened that a waiting body may look into them again. */
+    /**
+     * The chests a waiting body may look into again: every read one it can get to, once the last of them was read
+     * {@link #lookInterval} ago, and none before. Looked into together: one after another every 200 ticks kept the crew
+     * walking to empty chests.
+     */
     List<Cell> old(long tick) {
-        return crew.ledger().containers().stream().filter(c -> c.known() && tick - c.seenTick() >= LOOK_AGAIN)
-            .map(CrewStock.Container::cell).toList();
+        restartLooks();
+        List<Cell> unreachable = unreachableChests();
+        List<CrewStock.Container> read = crew.ledger().containers().stream()
+            .filter(c -> c.known() && !unreachable.contains(c.cell())).toList();
+        long last = read.stream().mapToLong(CrewStock.Container::seenTick).max().orElse(Long.MAX_VALUE);
+        if (read.isEmpty() || tick - last < lookInterval) return List.of();
+        return read.stream().map(CrewStock.Container::cell).toList();
+    }
+
+    /** The chests hold something else than at the last look (all of them read): the next look is as soon as ever. */
+    private void restartLooks() {
+        if (unopened()) return; // a chest being looked into again holds nothing known: no change to judge by
+        Map<String, Integer> stored = crew.ledger().stored();
+        if (stored.equals(lookStored)) return;
+        lookStored = stored;
+        lookInterval = LOOK_AGAIN;
     }
 
     Cell surveyChest(String id, Cell feet, long tick) {
@@ -416,8 +473,8 @@ final class Supplies {
         String id = body.id();
         Map<String, Integer> out = new TreeMap<>(idle ? a.gives(id) : Map.of());
         for (String other : crew.members().keySet()) {
-            if (other.equals(id) || leaving.contains(other) || !a.broke(other)) continue;
-            List<Want> cells = a.helping(id, other);
+            if (other.equals(id) || !onSite(other) || !a.broke(other)) continue;
+            List<Want> cells = a.helping(id, other).stream().filter(w -> !w.later()).toList();
             if (cells.size() < GIVE_WORTH) continue;
             for (Want w : cells) w.cost().forEach((item, n) -> out.merge(item, n, Integer::sum));
         }
@@ -451,8 +508,20 @@ final class Supplies {
         underway.remove(id);
     }
 
+    /** The body sets out on a gather errand ({@code true}) or is back from it ({@code false}). */
+    void away(String id, boolean out) {
+        if (out) away.add(id);
+        else away.remove(id);
+    }
+
+    /** It is on the site to build: neither leaving the job nor out on a gather errand. */
+    boolean onSite(String id) {
+        return !leaving.contains(id) && !away.contains(id);
+    }
+
     void gone(String id) {
         leaving.remove(id);
+        away.remove(id);
         underway.remove(id);
         futile.remove(id);
         unreachable.remove(id);
@@ -460,20 +529,40 @@ final class Supplies {
 
     /**
      * A body with nothing to do whose cells nobody can pay for looks into the chests again: what is in them
-     * is known only from the last time one was opened. True when some chest counts as unopened now.
+     * is known only from the last time one was opened. True when some chest counts as unopened now. Not while the
+     * crew's furnaces already cook what it waits for: that comes out of them, not the chests.
      */
     boolean lookAgain(String id, Assignment a, long tick) {
-        if (a.unpaid(id).isEmpty() || waitsForChest(id, tick)) return false;
+        List<Assignment.Want> unpaid = a.unpaid(id).stream().filter(w -> !w.later()).toList();
+        if (unpaid.isEmpty() || waitsForChest(id, tick) || cooked(unpaid)) return false;
+        List<Cell> old = old(tick);
+        if (old.isEmpty()) return false;
         SupplyLedger ledger = crew.ledger();
         Set<Cell> spoken = new HashSet<>();
         for (CrewStock.Reservation r : ledger.reservations(tick)) spoken.add(r.cell());
         boolean any = false;
-        for (Cell c : old(tick)) {
+        for (Cell c : old) {
             if (spoken.contains(c)) continue;
             // Doubted for this job only: the rest of the crew keeps what it knows.
             ledger.doubt(c);
             any = true;
         }
+        // the next look waits twice as long, unless this one finds something else in them
+        if (any) lookInterval = Math.min(MAX_LOOK_AGAIN, lookInterval * 2);
         return any;
+    }
+
+    /** What the furnaces still give covers every item of {@code unpaid}, or is what the item is made of. */
+    private boolean cooked(List<Assignment.Want> unpaid) {
+        Map<String, Integer> pending = crew.ledger().furnaces().pendingOutput();
+        if (pending.isEmpty()) return false;
+        Map<String, Integer> want = new HashMap<>();
+        for (Assignment.Want w : unpaid) w.cost().forEach((item, n) -> want.merge(item, n, Integer::sum));
+        RecipeBook recipes = crew.ledger().recipes();
+        for (var e : want.entrySet()) {
+            if (pending.getOrDefault(e.getKey(), 0) >= e.getValue()) continue;
+            if (pending.keySet().stream().noneMatch(p -> SmeltPlan.feeds(recipes, p, List.of(e.getKey())))) return false;
+        }
+        return true;
     }
 }

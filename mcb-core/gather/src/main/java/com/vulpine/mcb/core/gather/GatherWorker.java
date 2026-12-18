@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.gather;
 
+import com.vulpine.mcb.core.crew.CrewFurnaces.Batch;
 import com.vulpine.mcb.core.reach.drops.DropWatch;
 import com.vulpine.mcb.core.reach.drops.Strays;
 import com.vulpine.mcb.core.consume.FoodSource;
@@ -172,9 +173,10 @@ final class GatherWorker {
         settled = false;
     }
 
+    /** The plan for these wants, from what the body holds and what the crew's chests can spare it. */
     GatherPlanner.Plan planFor(Map<String, Integer> wants, Inventory held) {
         return job.planner.plan(wants, held, new GatherPlanner.Options(job.stations(body()), Set.of(), null, 0,
-            job.request.starter(), job.request.kit(), unreplaceable));
+            job.request.starter(), job.request.kit(), unreplaceable, spare(sources(), job.now())));
     }
 
     void tick(long tick) {
@@ -245,7 +247,7 @@ final class GatherWorker {
     }
 
     /** Starts the next useful thing for these wants, if there is one. */
-    private boolean work(Map<String, Integer> open, boolean chestWanted, List<FurnaceBook.Batch> kept, List<Block> blocks, long tick) {
+    private boolean work(Map<String, Integer> open, boolean chestWanted, List<Batch> kept, List<Block> blocks, long tick) {
         var held = projected(kept);
         var targets = job.wants.planned(open, held.counts());
         if (chestWanted) targets.merge(Deliveries.CHEST, 1, Integer::sum);
@@ -272,35 +274,59 @@ final class GatherWorker {
      * A trip that brought nothing is not tried again until the crew learns something new of those chests.
      */
     private boolean prefetch(Map<String, Integer> targets, Inventory held, long tick) {
-        var avoid = deliveryChests();
-        var sources = job.supply.containers().stream().filter(c -> c.known() && !avoid.contains(c.cell())).toList();
+        var sources = sources();
         if (sources.equals(fruitless)) return false;
-        var spare = new LinkedHashMap<String, Integer>();
-        for (var source : sources) {
-            for (String item : source.contents().keySet()) {
-                spare.merge(item, job.supply.available(source.cell(), item, body().id(), tick), Integer::sum);
-            }
-        }
-        var load = PlanStock.load(targets, plan.steps(), held.counts(), spare);
+        var load = PlanStock.load(targets, plan.steps(), held.counts(), spare(sources, tick));
         if (load.isEmpty()) return false;
         tried = sources;
         var hold = new LinkedHashMap<String, Integer>();
         load.forEach((item, n) -> hold.put(item, body().inventory().count(item) + n));
-        var fetch = job.supply.fetch(body(), hold).avoid(avoid).first(load.keySet())
+        var fetch = job.supply.fetch(body(), hold).avoid(deliveryChests()).first(load.keySet())
             .keep(PlanStock.items(targets, plan.steps()));
         begin(tick, PREFETCH, new ChestTrip(ops, fetch), null);
         return true;
     }
 
+    /** The crew's chests the body takes from: those it knows the contents of, and none the job delivers into. */
+    private List<Container> sources() {
+        var avoid = deliveryChests();
+        return job.supply.containers().stream().filter(c -> c.known() && !avoid.contains(c.cell())).toList();
+    }
+
     /**
-     * The chest the job puts things into (the one it was told of, or the one it chose near home for helpers and
-     * room): never a source, or a body would take back what was brought, or what others left there.
+     * What {@code sources} can spare the body (item -> count): less what the request reserves, which a build still has
+     * to place and which is neither fuel nor material for anything the job makes.
+     */
+    private Map<String, Integer> spare(List<Container> sources, long tick) {
+        var spare = new LinkedHashMap<String, Integer>();
+        for (var source : sources) {
+            for (String item : source.contents().keySet()) {
+                // What helpers brought is fetched as help (and written off the desk), not taken as stock.
+                int n = job.supply.available(source.cell(), item, body().id(), tick) - helped(source.cell(), item);
+                if (n > 0) spare.merge(item, n, Integer::sum);
+            }
+        }
+        job.request.reserve().forEach((item, held) -> spare.computeIfPresent(item, (k, n) -> n > held ? n - held : null));
+        return spare;
+    }
+
+    /**
+     * The chest a job that delivers puts things into (the one it was told of, or the one it chose near home): never a
+     * source, or a body would take back what was delivered. A job that delivers nothing takes from the crew's chest
+     * by home like any other (the one it chose for helpers and room is the crew's too).
      */
     private Set<Cell> deliveryChests() {
         var out = new HashSet<Cell>();
+        if (!job.request.deliver()) return out;
         if (job.chest.chosen() != null) out.add(job.supply.stock().key(job.chest.chosen()));
         if (job.request.container() != null) out.add(job.supply.stock().key(job.request.container()));
         return out;
+    }
+
+    /** What helpers brought into {@code chest} of {@code item} and the job has not fetched yet. */
+    private int helped(Cell chest, String item) {
+        Cell chosen = job.chest.chosen();
+        return chosen != null && job.supply.stock().key(chosen).equals(chest) ? Math.max(0, job.help.credit(chosen, item)) : 0;
     }
 
     /**
@@ -378,11 +404,11 @@ final class GatherWorker {
             || HuntAnimals.visible(body(), job.context, job.request.visionRadius()).stream().anyMatch(e -> HuntAnimals.game(e, hunt.entityType()));
     }
 
-    private boolean collect(List<FurnaceBook.Batch> kept, List<Block> blocks, long tick) {
+    private boolean collect(List<Batch> kept, List<Block> blocks, long tick) {
         var ready = job.furnaces.ready(body().id(), tick).orElse(null);
         if (ready == null) return false;
-        if (StepRules.room(List.of(ready.step.result()), body().inventory(), job.pack.items())) {
-            begin(tick, COLLECT, chooser.collect(ready), ready.step);
+        if (StepRules.room(List.of(ready.result), body().inventory(), job.pack.items())) {
+            begin(tick, COLLECT, chooser.collect(ready), job.furnaces.step(ready));
             return true;
         }
         blocks.add(new Block(null, COLLECT, Why.FULL, "inventory_full", tick));
@@ -419,15 +445,15 @@ final class GatherWorker {
     }
 
     /** Waits for whatever will pass by itself; false when nothing will. */
-    private boolean pause(List<FurnaceBook.Batch> kept, List<Block> blocks, long tick) {
+    private boolean pause(List<Batch> kept, List<Block> blocks, long tick) {
         var waits = new ArrayList<>(blocks.stream().filter(b -> b.why() == Why.WAIT || b.why() == Why.FAILED).toList());
         var furnaceOf = new IdentityHashMap<Block, Cell>();
         for (var batch : kept) {
             Block wait = null;
-            if (batch.busy) wait = new Block(batch.step, COLLECT, Why.WAIT, "furnace_collecting", tick + StepChooser.RETRY_TICKS);
+            if (batch.busy) wait = new Block(job.furnaces.step(batch), COLLECT, Why.WAIT, "furnace_collecting", tick + StepChooser.RETRY_TICKS);
             // Cooking is a wait with an end; a furnace that could not be emptied is a failure to try again.
-            else if (batch.readyTick > tick) wait = new Block(batch.step, COLLECT, Why.WAIT, "furnace_cooking", batch.due());
-            else if (batch.retryTick > tick) wait = new Block(batch.step, COLLECT, Why.FAILED, "furnace_not_emptied", batch.retryTick);
+            else if (batch.readyTick > tick) wait = new Block(job.furnaces.step(batch), COLLECT, Why.WAIT, "furnace_cooking", batch.due());
+            else if (batch.retryTick > tick) wait = new Block(job.furnaces.step(batch), COLLECT, Why.FAILED, "furnace_not_emptied", batch.retryTick);
             if (wait != null) {
                 waits.add(wait);
                 furnaceOf.put(wait, batch.cell);
@@ -549,11 +575,11 @@ final class GatherWorker {
     }
 
     /** What the body will hold once its batches are collected. */
-    private Inventory projected(List<FurnaceBook.Batch> kept) {
+    private Inventory projected(List<Batch> kept) {
         var inventory = body().inventory();
         if (kept.isEmpty()) return inventory;
         var counts = new LinkedHashMap<>(inventory.counts());
-        kept.forEach(batch -> counts.merge(batch.step.result(), batch.output(), Integer::sum));
+        kept.forEach(batch -> counts.merge(batch.result, batch.output(), Integer::sum));
         return new Inventory(counts, inventory.freeSlots(), inventory.uses());
     }
 

@@ -1,9 +1,11 @@
 package com.vulpine.mcb.body;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /** Pure decisions of the wave-3 ops (no Minecraft types), checked by ActionLogicTest. */
 final class ActionLogic {
@@ -127,5 +129,53 @@ final class ActionLogic {
             if (s.count() > 0 && s.item().equals(item) && (best < 0 || s.count() < slots.get(best).count())) best = i;
         }
         return best;
+    }
+
+    /**
+     * Picks one allowed and held item id per crafting-grid slot, or null when no valid assignment fits
+     * within both {@code remainingUses} and {@code held}. Slots with fewer valid options are assigned
+     * first so narrower ingredients keep what they need.
+     */
+    static List<String> chooseCraftItems(List<Set<String>> slotMatches, Map<String, Integer> remainingUses,
+                                         Map<String, Integer> held) {
+        if (slotMatches.isEmpty()) return List.of();
+        Map<String, Integer> avail = new HashMap<>();
+        remainingUses.forEach((item, n) -> {
+            int ok = Math.min(n, held.getOrDefault(item, 0));
+            if (ok > 0) avail.put(item, ok);
+        });
+        int n = slotMatches.size();
+        List<List<String>> options = new ArrayList<>(n);
+        for (Set<String> matches : slotMatches) {
+            List<String> list = new ArrayList<>();
+            for (String item : matches) if (avail.getOrDefault(item, 0) > 0) list.add(item);
+            if (list.isEmpty()) return null;
+            list.sort((a, b) -> {
+                int cmp = Integer.compare(avail.get(b), avail.get(a));
+                return cmp != 0 ? cmp : a.compareTo(b);
+            });
+            options.add(list);
+        }
+        List<Integer> order = new ArrayList<>(n);
+        for (int i = 0; i < n; i++) order.add(i);
+        order.sort((a, b) -> Integer.compare(options.get(a).size(), options.get(b).size()));
+        String[] chosen = new String[n];
+        return assignCraftSlot(order, 0, options, avail, chosen) ? List.of(chosen) : null;
+    }
+
+    private static boolean assignCraftSlot(List<Integer> order, int depth, List<List<String>> options,
+                                           Map<String, Integer> avail, String[] chosen) {
+        if (depth == order.size()) return true;
+        int slot = order.get(depth);
+        for (String item : options.get(slot)) {
+            int left = avail.getOrDefault(item, 0);
+            if (left <= 0) continue;
+            avail.put(item, left - 1);
+            chosen[slot] = item;
+            if (assignCraftSlot(order, depth + 1, options, avail, chosen)) return true;
+            avail.put(item, left);
+        }
+        chosen[slot] = null;
+        return false;
     }
 }

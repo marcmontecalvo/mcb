@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.build;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.build.Assignment.Due;
@@ -199,5 +200,25 @@ class AssignmentTest {
         Assignment a = of(row(1, PLANK), purses("a", Map.of()), c -> "a", Map.of());
         assertEquals(null, a.due(cell(0)));
         assertEquals(List.of(cell(0)), a.unpaid("a").stream().map(Want::cell).toList());
+    }
+
+    @Test
+    void brokeIgnoresLaterOnlyDetailsCarriedOrFetched() {
+        List<Want> onlyLater = List.of(
+            new Want(cell(0), Map.of(POT, 1), true),
+            new Want(cell(1), Map.of(LILY, 1), true)
+        );
+        Assignment laterOnly = of(onlyLater, purses("b", Map.of(POT, 1)), c -> "b", Map.of(LILY, 1));
+        assertTrue(laterOnly.broke("b"), "carrying or fetching only later=true wants leaves body broke now");
+
+        List<Want> withStructure = List.of(
+            new Want(cell(0), Map.of(POT, 1), true),
+            new Want(cell(2), Map.of(PLANK, 1))
+        );
+        Assignment carriesNow = of(withStructure, purses("b", Map.of(POT, 1, PLANK, 1)), c -> "b", Map.of());
+        assertFalse(carriesNow.broke("b"), "carrying any non-later want is not broke");
+
+        Assignment fetchesNow = of(withStructure, purses("b", Map.of(POT, 1)), c -> "b", Map.of(PLANK, 1));
+        assertFalse(fetchesNow.broke("b"), "fetching any non-later want is not broke");
     }
 }

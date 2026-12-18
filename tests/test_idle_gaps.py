@@ -1002,3 +1002,141 @@ def test_real_gap_between_merged_rows_stays_unknown(tmp_path):
     assert len(meta["unknown"]) == 1
     gap = meta["unknown"][0][1] - meta["unknown"][0][0]
     assert 6.9 <= gap <= 7.2
+
+
+def _ev_for(body, typ, tick, data=None, launch=None):
+    payload = {"type": typ, "tick": tick, "data": data or {}}
+    if launch is not None:
+        payload["launch_id"] = launch
+    rec = {
+        "body_id": body,
+        "monotonic_ns": int((T0 + tick / 20) * 1e9),
+        "type": "server_event",
+        "payload": payload,
+    }
+    if launch is not None:
+        rec["launch_id"] = launch
+    return rec
+
+
+def _sample_for(body, tick, x, launch=None):
+    return _ev_for(
+        body,
+        "policy_sample",
+        tick,
+        {"body": {"position": [x, 64.0, 0.0]}},
+        launch=launch,
+    )
+
+
+def _peer_join(who, target, tick, job="structure", launch="L1"):
+    return _ev_for(who, "job_joined", tick, {"body": target, "job_id": job}, launch)
+
+
+def _peer_share_done(who, target, tick, launch="L1"):
+    return _ev_for(
+        who, "job_wait", tick, {"body": target, "reason": "share_done"}, launch
+    )
+
+
+def _write_peer_jsonl(dir_path, events):
+    (dir_path / "events.jsonl").write_text(
+        "\n".join(json.dumps(e) for e in events), encoding="utf8"
+    )
+
+
+def test_other_bodys_share_done_in_earlier_job_ends_at_job_ended(tmp_path):
+    events = [
+        _ev_for("b", "course_started", 0, launch="L1"),
+        _ev_for("b2", "course_started", 0, launch="L1"),
+        _peer_join("b", "b", 0, "site"),
+        _peer_join("b", "b2", 0, "site"),
+        _peer_share_done("b", "b2", 20),
+        _ev_for("b", "job_ended", 100, {"job_id": "site"}, launch="L1"),
+        _peer_join("b", "b", 120),
+        _peer_join("b", "b2", 120),
+        _peer_share_done("b", "b", 120),
+    ]
+    events += [
+        _sample_for("b", t, t * 0.4 if t < 120 else 48.0, launch="L1")
+        for t in range(0, 301)
+    ]
+    events += [
+        _sample_for("b2", t, 0.0 if t < 120 else (t - 120) * 0.4, launch="L1")
+        for t in range(0, 301)
+    ]
+    events += [
+        _ev_for("b", "job_ended", 300, {"job_id": "structure"}, launch="L1"),
+        _ev_for("b", "stopped", 300, launch="L1"),
+        _ev_for("b2", "stopped", 300, launch="L1"),
+    ]
+    _write_peer_jsonl(tmp_path, events)
+    wins = [r for r in ig.analyse(tmp_path, 5.0, 0.5) if r["kind"] != "META"]
+    assert all(w["kind"] == "EXEMPT" for w in wins), wins
+    assert any(w["body"][2] == "b" for w in wins), wins
+
+
+def test_other_bodys_work_in_sibling_bot_dir_ends_its_share_done(tmp_path):
+    bot1 = [
+        _ev_for("b", "course_started", 0, launch="L1"),
+        _peer_join("b", "b", 0),
+        _peer_join("b", "b2", 0),
+        _peer_share_done("b", "b2", 20),
+        _peer_share_done("b", "b", 120),
+    ] + [
+        _sample_for("b", t, t * 0.4 if t < 120 else 48.0, launch="L1")
+        for t in range(0, 321)
+    ] + [
+        _ev_for("b", "job_ended", 320, {"job_id": "structure"}, launch="L1"),
+        _ev_for("b", "stopped", 320, launch="L1"),
+    ]
+    bot2 = [
+        _ev_for("b2", "course_started", 0, launch="L1"),
+        _peer_join("b2", "b", 0),
+        _peer_join("b2", "b2", 0),
+        _peer_share_done("b2", "b2", 20),
+        _ev_for("b2", "place_block_done", 100, {}, launch="L1"),
+    ] + [
+        _sample_for("b2", t, 0.0 if t < 100 else (t - 100) * 0.4, launch="L1")
+        for t in range(0, 321)
+    ] + [_ev_for("b2", "stopped", 320, launch="L1")]
+    _write_peer_jsonl(tmp_path, bot1)
+    (tmp_path / "bot-2").mkdir()
+    _write_peer_jsonl(tmp_path / "bot-2", bot2)
+
+    res = ig.analyse(tmp_path, 5.0, 0.5)
+    assert {r["body"][2] for r in res} == {"b"}, res
+    wins = [r for r in res if r["kind"] != "META"]
+    assert [w["kind"] for w in wins] == ["EXEMPT"], wins
+
+
+def test_mutual_share_done_across_bot_dirs_still_flags_violation(tmp_path):
+    bot1 = [
+        _ev_for("b", "course_started", 0, launch="L1"),
+        _peer_join("b", "b", 0),
+        _peer_join("b", "b2", 0),
+        _peer_share_done("b", "b2", 20),
+        _peer_share_done("b", "b", 120),
+    ] + [
+        _sample_for("b", t, t * 0.4 if t < 120 else 48.0, launch="L1")
+        for t in range(0, 321)
+    ] + [
+        _ev_for("b", "job_ended", 320, {"job_id": "structure"}, launch="L1"),
+        _ev_for("b", "stopped", 320, launch="L1"),
+    ]
+    bot2 = [
+        _ev_for("b2", "course_started", 0, launch="L1"),
+        _peer_join("b2", "b", 0),
+        _peer_join("b2", "b2", 0),
+        _peer_share_done("b2", "b2", 20),
+    ] + [_sample_for("b2", t, 0.0, launch="L1") for t in range(0, 321)] + [
+        _ev_for("b2", "stopped", 320, launch="L1")
+    ]
+    _write_peer_jsonl(tmp_path, bot1)
+    (tmp_path / "bot-2").mkdir()
+    _write_peer_jsonl(tmp_path / "bot-2", bot2)
+
+    res = ig.analyse(tmp_path, 5.0, 0.5)
+    assert {r["body"][2] for r in res} == {"b"}, res
+    wins = [r for r in res if r["kind"] != "META"]
+    assert [w["kind"] for w in wins] == ["VIOLATION"], wins

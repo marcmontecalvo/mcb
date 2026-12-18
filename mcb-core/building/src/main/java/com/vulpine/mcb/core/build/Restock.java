@@ -20,4 +20,15 @@ public interface Restock {
      * @param keep           the items the build still has to place: the gather never gives these away
      */
     Task errand(Body body, Map<String, Integer> items, Set<Cell> protectedCells, Set<String> keep);
+
+    /**
+     * The same errand, told how much of the crew's stock the build is still to place.
+     *
+     * @param reserve how many of each item in the crew's chests the gather must leave there, neither burnt nor crafted
+     *                with: what the build still needs, less what the errand was sent for
+     */
+    default Task errand(Body body, Map<String, Integer> items, Set<Cell> protectedCells, Set<String> keep,
+                        Map<String, Integer> reserve) {
+        return errand(body, items, protectedCells, keep);
+    }
 }

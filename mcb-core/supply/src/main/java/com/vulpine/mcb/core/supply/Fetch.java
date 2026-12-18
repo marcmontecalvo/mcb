@@ -63,7 +63,9 @@ public final class Fetch implements Task {
     private int crafts;
     private int craftFailures;
     private boolean craftOff;
+    private boolean uncapped;
     private boolean foodAlong;
+    private int freeSlots;
     private int ops;
     private long now;
     private boolean wrappingUp;
@@ -80,6 +82,20 @@ public final class Fetch implements Task {
     public Fetch withoutCrafting() {
         craftOff = true;
         return this;
+    }
+
+    /**
+     * Carries the want whole, not capped by the job's share of its need: Crafting's input trips, whose plan already
+     * judged what is spare (the share would hold back stock a crewmate's carried share has covered).
+     */
+    Fetch uncapped() {
+        uncapped = true;
+        return this;
+    }
+
+    /** What to carry: the want, or the job's share of it. */
+    private Map<String, Integer> target(long tick) {
+        return uncapped ? want : ledger.share(body.id(), want, tick);
     }
 
     /** Chests this fetch neither takes from nor puts into (a gather job's delivery chest is no source). */
@@ -116,6 +132,12 @@ public final class Fetch implements Task {
     /** Items never deposited to make room (on top of the want and the essentials). */
     public Fetch keep(Collection<String> items) {
         keep.addAll(items);
+        return this;
+    }
+
+    /** Empty slots to leave free after withdrawing (by depositing non-kept items when a chest has room). */
+    public Fetch freeSlots(int slots) {
+        this.freeSlots = Math.max(0, slots);
         return this;
     }
 
@@ -188,7 +210,7 @@ public final class Fetch implements Task {
     /** Final once the task ended; before that, progress so far. */
     public Result result() {
         if (ended != null) return ended;
-        return new Result(gained(), TripPlan.remaining(ledger.share(body.id(), want, now), body.inventory()));
+        return new Result(gained(), TripPlan.remaining(target(now), body.inventory()));
     }
 
     // ---- deciding ----
@@ -208,18 +230,19 @@ public final class Fetch implements Task {
             finish(Status.DONE, "");
             return false;
         }
-        Map<String, Integer> target = ledger.share(body.id(), want, tick);
+        Map<String, Integer> target = target(tick);
         Map<String, Integer> carry = new LinkedHashMap<>(target);
         if (spare.isEmpty()) spare.putAll(spareSource.apply(tick));
         spare.forEach((item, n) -> carry.merge(item, n, Math::max));
-        if (TripPlan.remaining(carry, body.inventory()).isEmpty()) {
+        boolean lacks = !TripPlan.remaining(carry, body.inventory()).isEmpty();
+        if (!lacks && body.inventory().freeSlots() >= freeSlots) {
             finish(Status.DONE, "");
             return false;
         }
-        if (foodAlong) ledger.foodTopup(body).forEach((item, n) -> carry.merge(item, n, Math::max));
+        if (foodAlong && lacks) ledger.foodTopup(body).forEach((item, n) -> carry.merge(item, n, Math::max));
         TripPlan.Step step = ops >= MAX_OPS ? TripPlan.Step.END : TripPlan.next(carry, body.inventory(), body.pose(),
             ledger.containers().stream().filter(c -> !skipped.contains(c.cell())).toList(), noDeposit,
-            first, keep, ledger.facts(), ledger::room, (cell, item) -> ledger.available(cell, item, body.id(), tick));
+            first, keep, freeSlots, ledger.facts(), ledger::room, (cell, item) -> ledger.available(cell, item, body.id(), tick));
         if (step.end()) return endShort(target, tick);
         ops++;
         cell = step.cell();
@@ -235,8 +258,8 @@ public final class Fetch implements Task {
      */
     private boolean endShort(Map<String, Integer> target, long tick) {
         Map<String, Integer> missing = TripPlan.remaining(target, body.inventory());
-        if (canCraft()) {
-            Crafting c = Crafting.start(ledger, body, missing, want.keySet(), keepForCrafting(), tick);
+        if (!missing.isEmpty() && canCraft()) {
+            Crafting c = Crafting.start(ledger, body, missing, want.keySet(), mustKeepForCrafting(), ledger.need().keySet(), tick);
             if (c != null) {
                 crafting = c;
                 phase = Phase.CRAFT;
@@ -249,7 +272,7 @@ public final class Fetch implements Task {
             return false;
         }
         // Even when an unread chest could not be reached, still report what is missing alongside naming it.
-        ledger.reportShortfall(ledger.unobtainable(body.id(), missing, tick, canCraft()), tick);
+        if (!missing.isEmpty()) ledger.reportShortfall(ledger.unobtainable(body.id(), missing, tick, canCraft()), tick);
         finish(Status.DONE, "");
         return false;
     }
@@ -275,11 +298,10 @@ public final class Fetch implements Task {
         return crafts < MAX_CRAFTS && craftFailures < MAX_CRAFT_FAILURES && !craftOff;
     }
 
-    /** What a crafting trip must not deposit: this fetch's want, its keeps and what the job places. */
-    private Set<String> keepForCrafting() {
+    /** What a crafting trip must never deposit: this fetch's own want and explicit keeps. */
+    private Set<String> mustKeepForCrafting() {
         Set<String> out = new LinkedHashSet<>(want.keySet());
         out.addAll(keep);
-        out.addAll(ledger.need().keySet());
         return out;
     }
 
@@ -328,7 +350,7 @@ public final class Fetch implements Task {
         ledger.releaseAll(body.id());
         Map<String, Integer> got = gained();
         // The share is final here: a later change of the need must not rewrite what this fetch lacked.
-        Map<String, Integer> shortBy = TripPlan.remaining(ledger.share(body.id(), want, now), body.inventory());
+        Map<String, Integer> shortBy = TripPlan.remaining(target(now), body.inventory());
         ended = new Result(got, shortBy);
         status = to;
         reason = why;

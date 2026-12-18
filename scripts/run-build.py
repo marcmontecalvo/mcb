@@ -333,6 +333,7 @@ def drive(
         "margin": args.margin,
         "supply_chests": chests,
         "scaffolds": sorted(ck.scaffolds_of(resumed)) if resumed else [],
+        "furnaces": ck.furnaces_of(resumed) if resumed else [],
     }
     if resumed and resumed.get("crafting_table"):
         payload["crafting_table"] = resumed["crafting_table"]
@@ -375,6 +376,7 @@ def drive(
         if not passed:
             break
         payload["scaffolds"] = data["scaffolds"]
+        payload["furnaces"] = data.get("furnaces", [])
         if data["crafting_table"]:
             payload["crafting_table"] = data["crafting_table"]
     return rows

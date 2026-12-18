@@ -53,7 +53,7 @@ final class StationPlacement implements Task {
                 status = Status.DONE;
             } else if (spot == null) {
                 if (!choose(tick)) return status;
-            } else if (!ledger.claims().claim(ClaimKey.station(spot), body.id(), tick, CLAIM_TTL)) {
+            } else if (!holdSpot(ledger, body, spot, tick)) {
                 spotFailed(); // the claim lapsed and someone else took the spot
             } else if (!proceed(tick)) {
                 return status;
@@ -80,20 +80,37 @@ final class StationPlacement implements Task {
         if (ledger.placing(KIND, body.id(), tick).isPresent()) return false; // another body is placing it
         if (Crafting.spareTable(ledger, body.id()) == 0) return fail(NO_TABLE);
         if (tries >= SPOT_TRIES) return fail(Crafting.NO_SPOT);
+        Optional<Cell> found = claimSpot(ledger, body, taken, tick);
+        if (found.isEmpty()) return fail(Crafting.NO_SPOT);
+        spot = found.get();
+        ledger.markPlacing(KIND, spot);
+        phase = Phase.WALK;
+        return true;
+    }
+
+    /**
+     * A spot from {@code ledger.spots()} by the job's chests, claimed ({@code ClaimKey.station}) for {@code body} while it
+     * walks there and places; the caller renews the claim each tick with {@link #holdSpot}. A protected or claimed
+     * spot is added to {@code taken} and another is asked for. Empty when none is left.
+     */
+    static Optional<Cell> claimSpot(SupplyLedger ledger, Body body, Set<Cell> taken, long tick) {
         for (int asks = 0; asks < MAX_ASKS; asks++) {
-            Optional<Cell> found = ledger.spots().near(center(), body.pose().cell(), taken);
-            if (found.isEmpty()) return fail(Crafting.NO_SPOT);
+            Optional<Cell> found = ledger.spots().near(center(ledger, body), body.pose().cell(), taken);
+            if (found.isEmpty()) return found;
             Cell c = found.get();
-            if (ledger.isProtected(c) || !ledger.claims().claim(ClaimKey.station(c), body.id(), tick, CLAIM_TTL)) {
-                taken.add(c);
-                continue;
-            }
-            spot = c;
-            ledger.markPlacing(KIND, c);
-            phase = Phase.WALK;
-            return true;
+            if (!ledger.isProtected(c) && holdSpot(ledger, body, c, tick)) return found;
+            taken.add(c);
         }
-        return fail(Crafting.NO_SPOT);
+        return Optional.empty();
+    }
+
+    /** Keeps {@code body}'s claim on the spot; false when it lapsed and someone else took it. */
+    static boolean holdSpot(SupplyLedger ledger, Body body, Cell spot, long tick) {
+        return ledger.claims().claim(ClaimKey.station(spot), body.id(), tick, CLAIM_TTL);
+    }
+
+    static void releaseSpot(SupplyLedger ledger, Body body, Cell spot) {
+        ledger.claims().release(ClaimKey.station(spot), body.id());
     }
 
     /** Walks, then places; false while an action runs. */
@@ -133,7 +150,7 @@ final class StationPlacement implements Task {
     private void release() {
         if (spot == null) return;
         ledger.clearPlacing(KIND, spot);
-        ledger.claims().release(ClaimKey.station(spot), body.id());
+        releaseSpot(ledger, body, spot);
         spot = null;
     }
 
@@ -144,7 +161,7 @@ final class StationPlacement implements Task {
     }
 
     /** The nearest known container (stations go by the supply chests), else where the body stands. */
-    private Cell center() {
+    private static Cell center(SupplyLedger ledger, Body body) {
         return ledger.containers().stream()
             .min(Comparator.comparingDouble((CrewStock.Container c) -> body.pose().distanceTo(c.cell()))
                 .thenComparing(CrewStock.Container::cell))

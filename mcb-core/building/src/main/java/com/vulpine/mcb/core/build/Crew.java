@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.build;
 
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Inventory;
+import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.build.order.PlaceCell;
 import com.vulpine.mcb.core.build.order.PlaceRules;
@@ -14,6 +15,7 @@ import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.rules.Verdict;
 import com.vulpine.mcb.core.build.rules.Zone;
 import com.vulpine.mcb.core.build.rules.Zones;
+import com.vulpine.mcb.core.build.scaffold.Cleanup;
 import com.vulpine.mcb.core.trees.Tree;
 import com.vulpine.mcb.core.build.site.Column;
 import com.vulpine.mcb.core.build.site.Fill;
@@ -25,8 +27,11 @@ import com.vulpine.mcb.core.item.GamePack;
 import com.vulpine.mcb.core.item.Loot;
 import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.job.ClaimTable;
+import com.vulpine.mcb.core.supply.SmeltPlan;
 import com.vulpine.mcb.core.supply.SupplyLedger;
+import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -82,6 +87,7 @@ final class Crew {
     final BreakOuts breakOuts = new BreakOuts(this);
     final Supplies supplies = new Supplies(this);
     final Waits waits = new Waits(this);
+    final Smelting smelting = new Smelting(this);
     private final PlaceRules rules;
     /** What another running job owns in this job's dimension: the same answer for every walk of the job. */
     private final Predicate<Cell> others;
@@ -98,18 +104,43 @@ final class Crew {
     private String siteTool;
     private final Map<String, Body> members = new LinkedHashMap<>();
     private final Set<String> borrowers = new HashSet<>();
+    /** Bodies under way (see {@link #moving(String, boolean)}). */
+    private final Set<String> moving = new HashSet<>();
+    /** Bodies currently executing work (walking, editing, picking up, fetching, eating). */
+    private final Set<String> active = new HashSet<>();
+    /** Temporary scaffolds placed by walking bodies (kept until that walk ends). */
+    private final Map<String, Set<Cell>> walkScaffolds = new HashMap<>();
+    private long walkScaffoldsVersion;
+    /** Temporary blocks placed during Phase.SITE (kept separate from adopted stage scaffolds). */
+    private final Set<Cell> siteScaffolds = new HashSet<>();
+    private boolean siteScaffolded;
+    private static final int[][] SIX = {{1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}, {0, 1, 0}, {0, -1, 0}};
+    /** How near (blocks, horizontally) a body under way holds a door shut for it. */
+    private static final double DOORWAY = 2.5;
     private Phase phase = Phase.SITE;
     private Work work;
     private long workVersion = -1;
     private long workGeneration = -1;
     private Phase workPhase;
+    private boolean abandoned;
+    private boolean workAbandoned;
     private long workPlans = -1;
+    private long workWalkScaffolds = -1;
     private long workTrees = -1;
     private long workOpenings = -1;
     private long workBreakOuts = -1;
     private long workRestores = -1;
     private Map<String, Integer> workLying = Map.of();
     private boolean workAnyEmpty;
+    private Map<String, Integer> workReserve = Map.of();
+    private long reserveVersion = -1;
+    private long reserveOpenings = -1;
+    private long reserveBreakOuts = -1;
+    private Map<String, Integer> reserveStock = Map.of();
+    private Map<String, Integer> reserveLying = Map.of();
+    private int reserveFurnaces = -1;
+    /** What the pond fill leaves alone for crafting and smelting, as of the last {@link #work}. */
+    private Map<String, Integer> siteReserve = Map.of();
     /** Nothing is left to do (of the structure; at all) in the work as it is. */
     private List<Boolean> quiet = List.of(false, false);
     private Set<Cell> reserved;
@@ -220,6 +251,16 @@ final class Crew {
         phase = p;
     }
 
+    /** The job gave the house up: it places and raises nothing more, its clean-up only takes its blocks down. */
+    void abandoned(boolean v) {
+        abandoned = v;
+        if (v) scaffolding.abandon(claims());
+    }
+
+    boolean abandoned() {
+        return abandoned;
+    }
+
     Phase phase() {
         return phase;
     }
@@ -238,13 +279,106 @@ final class Crew {
         else walking.put(id, w);
     }
 
+    /** Body {@code id} is (or is no longer) under way: on a walk it may take through a door. */
+    void moving(String id, boolean active) {
+        if (active) moving.add(id);
+        else {
+            moving.remove(id);
+            if (walkScaffolds.remove(id) != null) walkScaffoldsVersion++;
+        }
+    }
+
+    /** Body {@code id} has work in flight (walking, editing, picking up, fetching, eating): do not pull scaffolds out from under it. */
+    void active(String id, boolean busy) {
+        if (busy) active.add(id);
+        else active.remove(id);
+    }
+
+    /** {@code owner} placed a temporary scaffold while walking: keep its structure up until that walk stops. */
+    void walkScaffold(String owner, Cell c) {
+        if (walkScaffolds.computeIfAbsent(owner, k -> new HashSet<>()).add(c)) walkScaffoldsVersion++;
+    }
+
+    /** A door or fence gate a hand opens (no iron door), in the state text of a block. */
+    static boolean handDoor(String state) {
+        String name = BlockState.name(state);
+        return name != null && !name.equals("minecraft:iron_door") && (name.endsWith("_door") || name.endsWith("_fence_gate"));
+    }
+
+    /**
+     * The template keeps this door shut and another body is under way within {@value #DOORWAY} blocks of it (at about
+     * its height): it may be walking through, and a door shut now is shut in its face (a use toggles it, so the other
+     * body would then have to open it again).
+     */
+    boolean doorwayBusy(Cell c, String self) {
+        String state = board.template().cells().get(c);
+        if (state == null || !handDoor(state) || !"false".equals(BlockState.property(state, "open"))) return false;
+        for (String id : moving) {
+            Body b = members.get(id);
+            if (b == null || id.equals(self)) continue;
+            Pose p = b.pose();
+            double dx = p.x() - (c.x() + 0.5), dz = p.z() - (c.z() + 0.5);
+            if (dx * dx + dz * dz <= DOORWAY * DOORWAY && p.y() >= c.y() - 1 && p.y() <= c.y() + 2) return true;
+        }
+        return false;
+    }
+
+    /**
+     * Another body is active and standing on or climbing a scaffold connected to {@code c}: breaking {@code c}
+     * could collapse the support from under that teammate.
+     */
+    boolean scaffoldBusy(Cell c, String self) {
+        if (active.isEmpty() || !board.scaffolds().containsKey(c)) return false;
+        Set<Cell> roots = new HashSet<>();
+        for (String id : active) {
+            if (id.equals(self)) continue;
+            Body b = members.get(id);
+            if (b == null) continue;
+            for (Cell s : supportCells(b.pose())) {
+                if (!board.scaffolds().containsKey(s)) continue;
+                if (s.equals(c)) return true;
+                roots.add(s);
+            }
+        }
+        if (roots.isEmpty()) return false;
+        Set<Cell> seen = new HashSet<>(roots);
+        ArrayDeque<Cell> todo = new ArrayDeque<>(roots);
+        while (!todo.isEmpty()) {
+            Cell at = todo.poll();
+            for (int[] d : SIX) {
+                Cell next = at.offset(d[0], d[1], d[2]);
+                if (!board.scaffolds().containsKey(next) || !seen.add(next)) continue;
+                if (next.equals(c)) return true;
+                todo.add(next);
+            }
+        }
+        return false;
+    }
+
+    private static List<Cell> supportCells(Pose p) {
+        List<Cell> out = new ArrayList<>();
+        int feetY = (int) Math.floor(p.y());
+        for (int x = (int) Math.floor(p.x() - BODY_HALF); x <= (int) Math.floor(p.x() + BODY_HALF); x++) {
+            for (int z = (int) Math.floor(p.z() - BODY_HALF); z <= (int) Math.floor(p.z() + BODY_HALF); z++) {
+                out.add(new Cell(x, feetY, z));
+                out.add(new Cell(x, feetY - 1, z));
+                if (!p.onGround()) out.add(new Cell(x, feetY - 2, z));
+            }
+        }
+        return out;
+    }
+
     void remove(String id) {
+        moving.remove(id);
+        active.remove(id);
+        if (walkScaffolds.remove(id) != null) walkScaffoldsVersion++;
         walking.remove(id);
         members.remove(id);
         borrowers.remove(id);
         deadEnds.remove(id);
         scaffolding.drop(id);
         supplies.gone(id);
+        smelting.gone(id);
         breakOuts.gone(id);
     }
 
@@ -259,8 +393,8 @@ final class Crew {
     }
 
     /**
-     * Cells the job must not edit: its protected cells and every block of the crew's containers it reads,
-     * which come and go as the crew learns of them (a chest it fetches from is kept standing like a supply chest).
+     * Cells the job must not edit: its protected cells and every block of the crew's containers it reads and of its
+     * furnaces, which come and go as the crew learns of them (a chest it fetches from is kept standing like a supply chest).
      */
     Set<Cell> guarded() {
         refresh();
@@ -288,6 +422,8 @@ final class Crew {
         boxesStale = false;
         Set<Cell> boxes = ctx.ledger().containerCells();
         boxesVersion = ctx.ledger().containersVersion(); // after the read: settling it may drop a broken one
+        // the crew's furnaces are kept standing like its chests: what cooks in them is the build's
+        boxes.addAll(ctx.ledger().furnaces().cells());
         if (reserved != null && boxes.equals(guardedBoxes)) return;
         guardedBoxes = boxes;
         reservedVersion++;
@@ -352,6 +488,8 @@ final class Crew {
         }
         Map<String, Integer> stock = stock();
         Map<String, Integer> lying = phase == Phase.SITE ? siteDrops.lyingCounts(tick) : Map.of();
+        // the pond is filled from what the furnaces and the crafting of the house do not need
+        Map<String, Integer> reserve = phase == Phase.SITE ? siteReserve(stock, lying) : Map.of();
         boolean anyEmpty = phase == Phase.SITE && anyEmptyForFill(stock);
         List<Object> rest = List.of(board.version(), stock, quiet);
         scaffolding.settledAt(rest);
@@ -364,9 +502,10 @@ final class Crew {
         deferred.addAll(breakOuts.held());
         long generation = deferrals.generation();
         if (work != null && workVersion == board.version() && workGeneration == deferrals.generation()
-            && workPhase == phase && workStock.equals(stock) && workPlans == scaffolding.version()
-            && workTrees == felling.version() && workOpenings == openings.version() && workBreakOuts == breakOuts.version()
-            && workRestores == restores.version() && workLying.equals(lying) && workAnyEmpty == anyEmpty) {
+            && workPhase == phase && workAbandoned == abandoned && workStock.equals(stock) && workPlans == scaffolding.version()
+            && workWalkScaffolds == walkScaffoldsVersion && workTrees == felling.version()
+            && workOpenings == openings.version() && workBreakOuts == breakOuts.version()
+            && workRestores == restores.version() && workLying.equals(lying) && workAnyEmpty == anyEmpty && workReserve.equals(reserve)) {
             return work;
         }
         // first: it drops the plans that are done, and the pool rests on what is left of them
@@ -378,17 +517,31 @@ final class Crew {
             Set<Cell> keep = new HashSet<>(options.keepCells());
             keep.addAll(board.scaffolds().keySet());
             siteResult = withTools(site.evaluate(board.world(), deferred, keep, carried(), stock, lying,
-                Math.max(1, members.size()), anyEmpty, felling::open, plan.version()), tick);
+                Math.max(1, members.size()), anyEmpty, reserve, felling::open, plan.version()), tick);
             pool = siteResult.pool();
             if (!siteResult.borrowing()) borrowers.clear();
+            Set<Cell> cleanup = siteScaffolds();
+            if (!cleanup.isEmpty() && pool.tasks().isEmpty() && !towersPending(deferred, tick)) {
+                List<Cell> roots = Cleanup.actions(board.template(), board.world(), cleanup);
+                if (!roots.isEmpty()) {
+                    List<BuildTask> tasks = new ArrayList<>(roots.size());
+                    int rank = -roots.size();
+                    for (Cell c : roots) {
+                        tasks.add(new BuildTask(BuildTask.Kind.BREAK, c, null, null, Map.of(),
+                            Zones.zoneOf(board.template(), c), false, rank++, false, false, false, false));
+                    }
+                    pool = new Pool(pool.version(), tasks, pool.needs(), pool.needScaffoldItem());
+                }
+            }
         } else {
             borrowers.clear();
             TaskSource source = sources.get(phase);
-            pool = source == null ? new Pool(plan.version(), List.of(), new LinkedHashMap<>(), false)
+            pool = phase == Phase.CLEANUP && abandoned ? TaskSource.cleanupOnly(board, plan.version())
+                : source == null ? new Pool(plan.version(), List.of(), new LinkedHashMap<>(), false)
                 : source.tasks(plan, board, c -> deferred.contains(c),
-                    phase == Phase.STRUCTURE ? structureTowerToCome(tick) : towersPending(deferred, tick));
+                    phase == Phase.STRUCTURE ? structureTowerToCome(tick) : towersPending(deferred, tick), this::towered);
         }
-        Set<Cell> held = phase == Phase.SITE ? Set.of() : scaffolding.held(this, tick);
+        Set<Cell> held = heldScaffolds(tick);
         if (!held.isEmpty()) {
             List<BuildTask> left = new ArrayList<>(pool.tasks());
             left.removeIf(t -> t.kind() == BuildTask.Kind.BREAK && held.contains(t.cell()));
@@ -420,14 +573,17 @@ final class Crew {
         workVersion = board.version();
         workGeneration = generation;
         workPhase = phase;
+        workAbandoned = abandoned;
         workStock = stock;
         workPlans = scaffolding.version();
+        workWalkScaffolds = walkScaffoldsVersion;
         workTrees = felling.version();
         workOpenings = openings.version();
         workBreakOuts = breakOuts.version();
         workRestores = restores.version();
         workLying = lying;
         workAnyEmpty = anyEmpty;
+        workReserve = reserve;
         Map<String, Integer> need = siting ? siteResult.need() : plan.remaining();
         if (!restoreNeed.isEmpty()) {
             Map<String, Integer> all = new LinkedHashMap<>(need);
@@ -436,6 +592,74 @@ final class Crew {
         }
         ledger().setNeed(need);
         return work;
+    }
+
+    void siteScaffold(Cell c) {
+        siteScaffolds.add(c);
+        siteScaffolded = true;
+    }
+
+    void siteScaffoldGone(Cell c) {
+        siteScaffolds.remove(c);
+    }
+
+    /** Temporary blocks placed during SITE (excluding {@link BuildOptions#keepCells}) still standing. */
+    Set<Cell> siteScaffolds() {
+        if (siteScaffolds.isEmpty() || board.scaffolds().isEmpty()) return Set.of();
+        Set<Cell> out = new HashSet<>();
+        for (Cell c : siteScaffolds) {
+            if (board.scaffolds().containsKey(c) && !options.keepCells().contains(c)) out.add(c);
+        }
+        return out;
+    }
+
+    /** Site temporary blocks still stand, or fallen drops from site scaffolding still wait to be picked up. */
+    boolean siteCleanupLeft(long tick) {
+        return !siteScaffolds().isEmpty() || siteScaffolded && fallen.open(tick);
+    }
+
+    /** Held build scaffolds plus any temporary scaffold structures placed by currently walking workers. */
+    private Set<Cell> heldScaffolds(long tick) {
+        Set<Cell> out = scaffolding.held(this, tick);
+        if (walkScaffolds.isEmpty()) return out;
+        Set<Cell> all = new HashSet<>(out);
+        ArrayDeque<Cell> todo = new ArrayDeque<>();
+        for (Set<Cell> cells : walkScaffolds.values()) todo.addAll(cells);
+        while (!todo.isEmpty()) {
+            Cell c = todo.poll();
+            if (!board.scaffolds().containsKey(c) || !all.add(c)) continue;
+            for (int[] d : SIX) todo.add(c.offset(d[0], d[1], d[2]));
+        }
+        return all;
+    }
+
+    /** What the pond fill leaves alone for crafting and smelting, cached until board, stock, lying or furnaces change. */
+    private Map<String, Integer> siteReserve(Map<String, Integer> stock, Map<String, Integer> lying) {
+        int furnaces = ledger().furnaces().cells().size();
+        if (reserveVersion == board.version() && reserveOpenings == openings.version()
+            && reserveBreakOuts == breakOuts.version() && reserveFurnaces == furnaces
+            && reserveStock.equals(stock) && reserveLying.equals(lying)) {
+            return siteReserve;
+        }
+        Map<String, Integer> available = stock;
+        if (!lying.isEmpty()) {
+            Map<String, Integer> combined = new TreeMap<>(stock);
+            lying.forEach((item, n) -> combined.merge(item, n, Integer::sum));
+            available = combined;
+        }
+        siteReserve = SmeltPlan.craftingReserve(ledger(), whole().unbuilt(), available);
+        reserveVersion = board.version();
+        reserveOpenings = openings.version();
+        reserveBreakOuts = breakOuts.version();
+        reserveStock = stock;
+        reserveLying = lying;
+        reserveFurnaces = furnaces;
+        return siteReserve;
+    }
+
+    /** What the crew leaves alone for crafting and smelting (furnace cobblestone and smelted-item inputs). */
+    Map<String, Integer> craftingReserve() {
+        return phase == Phase.CLEANUP ? Map.of() : siteReserve(stock(), Map.of());
     }
 
     /**
@@ -491,7 +715,7 @@ final class Crew {
 
     private boolean anyEmptyForFill(Map<String, Integer> stock) {
         if (members.isEmpty()) return true;
-        Map<String, Integer> filler = Fill.stock(stock, board.template());
+        Map<String, Integer> filler = Fill.stock(SiteTasks.minus(stock, siteReserve), board.template());
         if (filler.isEmpty()) return true;
         return members.values().stream().anyMatch(b -> !carriesFiller(b, filler));
     }
@@ -504,7 +728,7 @@ final class Crew {
     }
 
     boolean carriesFiller(Body body) {
-        return carriesFiller(body, Fill.stock(stock(), board.template()));
+        return carriesFiller(body, Fill.stock(SiteTasks.minus(stock(), siteReserve), board.template()));
     }
 
     boolean siteBorrowing() {
@@ -562,7 +786,11 @@ final class Crew {
 
     /** A tower is up or still to go up: a plan stands, or a cell no stance reaches has not had its turn. */
     boolean towersPending(Set<Cell> deferred, long tick) {
-        if (phase == Phase.SITE) return false; // no tower is raised for the site: a cell no stance reaches ends it blocked
+        if (phase == Phase.SITE) {
+            if (scaffolding.building()) return true;
+            return stanceless(tick).stream().anyMatch(t -> !board.scaffolds().containsKey(t.cell())
+                && scaffolding.pending(t.cell(), members.keySet()));
+        }
         if (scaffolding.building() || openings.live() || breakOuts.live()) return true;
         // the tower a scaffold is taken down from holds nothing up
         for (Cell c : deferred) {
@@ -573,13 +801,18 @@ final class Crew {
 
     /** As {@link #towersPending}, of the cells a body would plan for now: what their layer waits for does not count. */
     boolean towerToCome(long tick) {
-        return scaffolding.any() || phase != Phase.SITE && stanceless(tick).stream().anyMatch(t -> scaffolding.pending(t.cell(), members.keySet()));
+        return scaffolding.any() || stanceless(tick).stream().anyMatch(t -> scaffolding.pending(t.cell(), members.keySet()));
     }
 
     /** As {@link #towerToCome}, for the cells of the structure alone. */
     boolean structureTowerToCome(long tick) {
         return scaffolding.building(this::structure) || openings.live(this::structure) || breakOuts.live(this::structure)
             || stanceless(tick).stream().anyMatch(t -> t.structure() && scaffolding.pending(t.cell(), members.keySet()));
+    }
+
+    /** An active tower of the crew holds the cell: its scaffold is the tower's, not one to take down. */
+    private boolean towered(Cell c) {
+        return scaffolding.ownerOf(c) != null;
     }
 
     private boolean structure(Cell c) {
@@ -592,12 +825,41 @@ final class Crew {
      * nothing set aside (a deferred cell is given up in the plan, so its task is not in {@link #work}).
      */
     List<BuildTask> stanceless(long tick) {
+        Set<Cell> active = deferrals.active(tick);
+        if (active.isEmpty()) return new ArrayList<>();
+        if (phase == Phase.SITE) return siteStanceless(active, tick);
         TaskSource source = sources.get(phase);
-        if (source == null || deferrals.active(tick).isEmpty()) return new ArrayList<>();
+        if (source == null) return new ArrayList<>();
         List<BuildTask> out = new ArrayList<>();
-        for (BuildTask t : source.tasks(whole(), board, c -> false, false).tasks()) {
+        for (BuildTask t : source.tasks(whole(), board, c -> false, false, this::towered).tasks()) {
             boolean placing = t.kind() == BuildTask.Kind.PLACE || t.kind() == BuildTask.Kind.USE; // a scaffold to put up is no reason for one
             if ((placing || board.scaffolds().containsKey(t.cell())) && !t.reachOnly() && deferrals.stanceless(t.cell(), tick)) out.add(t);
+        }
+        return out;
+    }
+
+    private List<BuildTask> siteStanceless(Set<Cell> active, long tick) {
+        List<Cell> candidates = new ArrayList<>();
+        for (Cell c : active) if (deferrals.stanceless(c, tick)) candidates.add(c);
+        if (candidates.isEmpty()) return new ArrayList<>();
+        Set<Cell> keep = new HashSet<>(options.keepCells());
+        keep.addAll(board.scaffolds().keySet());
+        List<BuildTask> out = new ArrayList<>();
+        for (BuildTask t : site.stancelessBreaks(board.world(), keep, candidates, felling::open)) {
+            List<String> tools = Tools.harvesting(reach(), board.world().state(t.cell()));
+            if (tools.isEmpty() || members.values().stream().anyMatch(b -> Tools.carries(b.inventory(), tools))) {
+                out.add(t);
+            }
+        }
+        Set<Cell> cleanup = siteScaffolds();
+        if (!cleanup.isEmpty()) {
+            int rank = 0;
+            for (Cell c : candidates) {
+                if (cleanup.contains(c)) {
+                    out.add(new BuildTask(BuildTask.Kind.BREAK, c, null, null, Map.of(),
+                        Zones.zoneOf(board.template(), c), false, rank++, false, false, false, false));
+                }
+            }
         }
         return out;
     }
@@ -687,6 +949,8 @@ final class Crew {
         out.add(supplies.waitsForChest(self, tick));
         out.add(supplies.old(tick));
         out.add(wantedByOthers(self));
+        out.add(Set.copyOf(moving)); // a door held shut for a body under way is let go when it stops
+        out.add(Set.copyOf(active));
         return out;
     }
 
@@ -758,13 +1022,42 @@ final class Crew {
         return true;
     }
 
-    /** Some body of the job, other than the one standing at {@code except}, has its feet or head in the cell (a block cannot go there). */
-    boolean bodyIn(Cell c, Cell except) {
-        for (Body b : members.values()) {
-            Cell feet = b.pose().cell();
-            if (feet.equals(except)) continue;
-            if (feet.equals(c) || feet.offset(0, 1, 0).equals(c)) return true;
+    /**
+     * A body's box is half this wide and this tall: a player's 0.6 by 1.8 and a margin, so that a box the game counts as
+     * over a cell's edge is never missed to rounding. Centred in its cell (feet at +0.5) it is strictly inside it.
+     */
+    static final double BODY_HALF = 0.305, BODY_HEIGHT = 1.805;
+
+    /** The body's box meets the cell's: a block placed there would be placed into the body. */
+    static boolean overlaps(Pose p, Cell c) {
+        return p.x() + BODY_HALF > c.x() && p.x() - BODY_HALF < c.x() + 1
+            && p.y() + BODY_HEIGHT > c.y() && p.y() < c.y() + 1
+            && p.z() + BODY_HALF > c.z() && p.z() - BODY_HALF < c.z() + 1;
+    }
+
+    /** Every cell the body's box meets (its feet's and head's, and those its box reaches over the edge of). */
+    static List<Cell> bodyCells(Pose p) {
+        List<Cell> out = new ArrayList<>();
+        for (int x = (int) Math.floor(p.x() - BODY_HALF); x <= (int) Math.floor(p.x() + BODY_HALF); x++) {
+            for (int y = (int) Math.floor(p.y()); y <= (int) Math.floor(p.y() + BODY_HEIGHT); y++) {
+                for (int z = (int) Math.floor(p.z() - BODY_HALF); z <= (int) Math.floor(p.z() + BODY_HALF); z++) {
+                    Cell c = new Cell(x, y, z);
+                    if (overlaps(p, c)) out.add(c);
+                }
+            }
         }
-        return (except == null || !except.equals(c) && !except.offset(0, 1, 0).equals(c)) && ctx.occupied().test(c);
+        return out;
+    }
+
+    /**
+     * Some body's box meets the cell (a block cannot go there): that of a body of the job, or of any other player.
+     * {@code exceptBodyId} is a body that does not count (it is leaving), null when every body does.
+     */
+    boolean bodyIn(Cell c, String exceptBodyId) {
+        for (Body b : members.values()) {
+            if (exceptBodyId != null && exceptBodyId.equals(b.id())) continue;
+            if (overlaps(b.pose(), c)) return true;
+        }
+        return ctx.occupied().test(c, exceptBodyId);
     }
 }

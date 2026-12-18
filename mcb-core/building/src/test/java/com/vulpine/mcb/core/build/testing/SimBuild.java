@@ -46,7 +46,7 @@ public final class SimBuild {
             throw error; // a job that broke is a failed test with a stack trace, not a run that ended "cancelled"
         });
         WorldView view = chunks < 0 ? world : c -> seen(c, chunks) ? world.state(c) : null;
-        this.rig = new BuildRig(view, sim.hub(), c -> sim.occupant(c).isPresent(), restock);
+        this.rig = new BuildRig(view, sim.hub(), (c, except) -> sim.occupant(c).filter(id -> !id.equals(except)).isPresent(), restock);
         this.job = rig.job(template, options);
         world.listen(job.changes());
         for (Cell c : chests) rig.ledger.addContainer(c);

@@ -58,4 +58,20 @@ class TowersTest {
     void nothingBeyondReachesIsEmpty() {
         assertTrue(Towers.farTowerCells(POS, flat(), FACTS, Set.of(), true, (foot, cells) -> 0).isEmpty());
     }
+
+    @Test
+    void reachesTargetWhenStandingTwoOrThreeBlocksAbove() {
+        MemoryWorld w = flat();
+        TowerReach two = (foot, cells) -> foot.y() == POS.y() + 2 ? 2 : 0;
+        assertTrue(Towers.towerCells(POS, w, FACTS, Set.of(), true, true, two, false).isEmpty(),
+            "towerCells must keep golden y+1 ceiling");
+        List<Cell> twoAbove = Towers.highTowerCells(POS, w, FACTS, Set.of(), true, two);
+        assertEquals(POS.y() + 1, twoAbove.getLast().y(), twoAbove.toString());
+
+        TowerReach three = (foot, cells) -> foot.y() == POS.y() + 3 ? 2 : 0;
+        assertTrue(Towers.towerCells(POS, w, FACTS, Set.of(), true, true, three, false).isEmpty(),
+            "towerCells must keep golden y+1 ceiling");
+        List<Cell> threeAbove = Towers.highTowerCells(POS, w, FACTS, Set.of(), true, three);
+        assertEquals(POS.y() + 2, threeAbove.getLast().y(), threeAbove.toString());
+    }
 }

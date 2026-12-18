@@ -70,6 +70,21 @@ public final class BreakTaskTest {
                 "minecraft:gold_block", "minecraft:raw_iron_block"), Map.of(), id -> true) == null, "valuables are kept");
         check("minecraft:sandstone".equals(LeakPlug.choose(held("minecraft:sand", "minecraft:sandstone"), Map.of(),
                 id -> true)), "sandstone is not a gravity block");
+        // Wood is what a build or a gather is made of: never spent on a plug.
+        check(LeakPlug.choose(held("minecraft:oak_log", "minecraft:stripped_oak_wood", "minecraft:oak_planks",
+                "minecraft:crimson_stem", "minecraft:warped_hyphae"), Map.of(), id -> true) == null, "wood is kept");
+        check("minecraft:stone".equals(LeakPlug.choose(held("minecraft:oak_log", "minecraft:stone"), Map.of(), solid)),
+                "stone plugs where the first block held is a log");
+        // A block that held water before it was broken (seagrass, a waterlogged stair) leaves its water behind:
+        // nothing flowed in, so there is no leak to plug or watch.
+        net.minecraft.SharedConstants.tryDetectVersion();
+        net.minecraft.server.Bootstrap.bootStrap();
+        check(!LeakPlug.shouldWatch(net.minecraft.world.level.block.Blocks.SEAGRASS.defaultBlockState()), "seagrass");
+        check(!LeakPlug.shouldWatch(net.minecraft.world.level.block.Blocks.KELP_PLANT.defaultBlockState()), "kelp");
+        check(!LeakPlug.shouldWatch(net.minecraft.world.level.block.Blocks.OAK_STAIRS.defaultBlockState().setValue(
+                net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED, true)), "waterlogged");
+        check(LeakPlug.shouldWatch(net.minecraft.world.level.block.Blocks.STONE.defaultBlockState()), "dry stone");
+        check(LeakPlug.shouldWatch(net.minecraft.world.level.block.Blocks.OAK_STAIRS.defaultBlockState()), "dry stair");
         // Run 20261121T180806599463Z plugged site-prep water with 21 of the house's cobblestone and ran short.
         var cobble = new java.util.LinkedHashMap<String, Integer>();
         cobble.put("minecraft:cobblestone", 39);

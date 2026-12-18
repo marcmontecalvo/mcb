@@ -4,6 +4,7 @@ import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.build.order.PlaceCell;
 import com.vulpine.mcb.core.build.order.Plan;
+import com.vulpine.mcb.core.build.order.UseCell;
 import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.rules.Template;
 import com.vulpine.mcb.core.build.rules.Verdict;
@@ -19,6 +20,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.HashSet;
 import java.util.Set;
 import java.util.TreeSet;
 
@@ -216,8 +218,11 @@ public final class BuildJob implements Job {
         for (Cell c : cells) {
             String state = ctx.world().state(c);
             if (state == null || States.AIR.contains(States.parse(state).name())) continue;
+            int i = crew.board.index(c);
+            if (i >= 0 && States.classify(crew.board.target(i), state, false) == Verdict.OK) continue;
             crew.board.expectScaffold(c, state, id, tick);
             changed(c, BlockState.AIR, state);
+            crew.siteScaffoldGone(c);
         }
     }
 
@@ -229,8 +234,12 @@ public final class BuildJob implements Job {
     private void changed(Cell c, String oldState, String newState) {
         BuildBoard board = crew.board;
         boolean wasForeign = board.foreign().containsKey(c);
+        boolean wasScaffold = board.scaffolds().containsKey(c);
         board.onChange(c, oldState, newState);
         if (!board.watch().contains(c)) return;
+        boolean isScaffold = board.scaffolds().containsKey(c);
+        if (!isScaffold) crew.siteScaffoldGone(c);
+        else if (!wasScaffold && crew.phase() == Phase.SITE && tick > 0) crew.siteScaffold(c);
         crew.deferrals.changed(c);
         crew.scaffolding.changed(c, oldState, newState);
         crew.openings.changed(c, oldState, newState);
@@ -248,7 +257,12 @@ public final class BuildJob implements Job {
     }
 
     private String walker(Cell c, String state) {
-        for (Map.Entry<String, Worker> w : workers.entrySet()) if (w.getValue().laying(c, state)) return w.getKey();
+        for (Map.Entry<String, Worker> w : workers.entrySet()) {
+            if (w.getValue().laying(c, state)) {
+                crew.walkScaffold(w.getKey(), c);
+                return w.getKey();
+            }
+        }
         return null;
     }
 
@@ -274,6 +288,7 @@ public final class BuildJob implements Job {
      */
     @Override
     public void suspend(String bodyId, String why) {
+        shareDone.remove(bodyId);
         Worker w = workers.remove(bodyId);
         if (w == null) return;
         w.stop("suspended");
@@ -294,6 +309,7 @@ public final class BuildJob implements Job {
 
     @Override
     public void leave(String bodyId) {
+        shareDone.remove(bodyId);
         Body away = parked.remove(bodyId);
         if (away != null) {
             ctx.ledger().untrack(bodyId);
@@ -306,6 +322,7 @@ public final class BuildJob implements Job {
         if (w.stopReason() == null) w.stop(why);
         longStops.addAll(w.longStops());
         crew.remove(bodyId);
+        ctx.ledger().furnaces().left(bodyId);
         ctx.ledger().untrack(bodyId);
         if (workers.isEmpty() && parked.isEmpty()) crewGone = why;
     }
@@ -328,7 +345,12 @@ public final class BuildJob implements Job {
         }
         crew.newTick();
         crew.waits.lift();
-        if (firstTick < 0) firstTick = tick;
+        if (firstTick < 0) {
+            firstTick = tick;
+            // what an earlier phase of the build left cooking is this job's to collect
+            ctx.ledger().furnaces().inherit(tick);
+        }
+        ctx.ledger().furnaces().tick(tick);
         crew.board.prune(tick);
         crew.deferrals.prune(tick);
         crew.fallen.look(tick);
@@ -371,8 +393,13 @@ public final class BuildJob implements Job {
         if (gatherFailures >= 2) {
             gatherFailed = r.reason();
             stallReason = "gather_failed: " + r.reason() + " " + r.want();
-            abandoned = true;
+            abandon();
         }
+    }
+
+    private void abandon() {
+        abandoned = true;
+        crew.abandoned(true);
     }
 
     /**
@@ -385,11 +412,20 @@ public final class BuildJob implements Job {
         if (want.isEmpty() || workers.values().stream().anyMatch(Worker::restocking)) return false;
         for (Worker w : workers.values()) {
             if (w.busy() || w.stopReason() != null) continue;
-            w.restock(ctx.restock().errand(w.body(), want, Set.copyOf(crew.reserved()), Set.copyOf(plan.unbuilt().keySet())), want);
+            w.restock(ctx.restock().errand(w.body(), want, Set.copyOf(crew.reserved()), Set.copyOf(plan.unbuilt().keySet()),
+                reserve(plan, want)), want);
             idleTicks = 0;
             return true;
         }
         return false;
+    }
+
+    /** What the build still places that the errand was not sent for: the gather leaves that in the chests. */
+    private Map<String, Integer> reserve(Plan plan, Map<String, Integer> want) {
+        Map<String, Integer> out = new LinkedHashMap<>(crew.ledger().need());
+        plan.unbuilt().forEach((item, n) -> out.merge(item, n, Math::max));
+        out.keySet().removeAll(want.keySet());
+        return out;
     }
 
     /** What the cells and the way to them lack and nobody has. */
@@ -444,7 +480,7 @@ public final class BuildJob implements Job {
      */
     private boolean leaveSite(long tick) {
         boolean untilSite = BuildOptions.UNTIL_SITE.equals(crew.options.until());
-        if (!crew.siteAudit(tick).ready() || untilSite && holdsTheEnd()) {
+        if (!crew.siteAudit(tick).ready() || crew.siteCleanupLeft(tick) || untilSite && holdsTheEnd()) {
             enter(Phase.SITE);
             return true;
         }
@@ -474,7 +510,13 @@ public final class BuildJob implements Job {
      */
     private boolean raiseAgain() {
         long version = crew.board.version();
-        if (version == raisedAt || !crew.deferrals.raise()) return false;
+        if (version == raisedAt) return false;
+        Set<Cell> stanceless = new HashSet<>();
+        for (Cell c : crew.deferrals.active(tick)) {
+            if (crew.deferrals.stanceless(c, tick)) stanceless.add(c);
+        }
+        if (!crew.deferrals.raise()) return false;
+        crew.scaffolding.retryFallen(stanceless, crew.board.world());
         raisedAt = version;
         idleTicks = 0;
         return true;
@@ -507,12 +549,22 @@ public final class BuildJob implements Job {
         if (stalledOut && workers.isEmpty()) {
             end(JobStatus.FAILED, stalledEnd());
         } else if (idleTicks >= BLOCKED_TICKS && !crew.waits.any() && crew.deferrals.onlyNoStance(tick) && !crew.occupiedTarget(tick)
-            && !crew.waitingForSiteDrops(tick)
+            && !crew.waitingForSiteDrops(tick) && !crew.fallen.waiting(tick) && !crew.towerToCome(tick)
             && workers.values().stream().noneMatch(w -> w.backingOff(tick)) && !closeUp() && !raiseAgain() && !retryWaysOut()) {
             SiteTasks.Audit audit = crew.siteAudit(tick);
+            if (audit.ready() && !anyShutIn()) {
+                if (!crew.siteScaffolds().isEmpty()) leaveLeftovers(tick);
+                siteReady = true;
+                milestones.put("site_ready", tick);
+                ctx.hub().emit(id, "job_milestone", Map.of("name", "site_ready", "tick", tick));
+                if (BuildOptions.UNTIL_SITE.equals(crew.options.until())) end(JobStatus.DONE, "until_site");
+                else crew.phase(Phase.STRUCTURE);
+                return;
+            }
             end(JobStatus.FAILED, audit.ready() && anyShutIn() ? SHUT_IN
                 : audit.stop() == SiteTasks.Stop.UNKNOWN ? "site_unknown" : "site_blocked");
         }
+        if (!status.terminal()) reportShareDone();
     }
 
     /** Phase, milestones and the end of the job, from the board as it stands after this tick's work. */
@@ -528,38 +580,48 @@ public final class BuildJob implements Job {
         // go up for one does. A job that ends with the structure has no details to go on with.
         boolean structureLeft = open && (untilStructure
             || StructureLeft.any(plan, crew.deferrals, tick) || crew.structureTowerToCome(tick));
-        // such a job stays in its structure while a body is still on its way out of it
-        boolean held = untilStructure && !open && holdsTheEnd();
+        // such a job stays in its structure while a body is still on its way out of it, or a batch it cooked is ready
+        // to collect (what still cooks is the next phase's to collect: handOver)
+        boolean held = untilStructure && !open && (holdsTheEnd() || crew.smelting.ready(tick));
         boolean unfinished = !plan.finished() || crew.board.count(Verdict.UNKNOWN) != 0 || crew.breakOuts.live();
         boolean towersUp = abandoned && !crew.board.scaffolds().isEmpty();
+        // Only doors a body walked through are open: in the clean-up they are the last thing to shut, not a reason to go back
+        // to the details (and shut a door in the face of a body on its way out, who then opens it again).
+        boolean doorsLeft = unfinished && phase == Phase.CLEANUP && crew.board.count(Verdict.UNKNOWN) == 0
+            && !crew.breakOuts.live() && onlyHandDoors(plan);
+        boolean keepCleaning = doorsLeft && cleanupLeft(tick);
         Phase now = towersUp ? Phase.CLEANUP
             : structureLeft || held ? Phase.STRUCTURE
-            : unfinished ? Phase.DETAILS
-            : !crew.board.scaffolds().isEmpty() || crew.restores.open() || crew.fallen.open()
-                || storeLeftovers(tick) || anyShutIn()
-                ? Phase.CLEANUP : Phase.DONE;
+            : unfinished && !keepCleaning ? Phase.DETAILS
+            : keepCleaning || cleanupLeft(tick) ? Phase.CLEANUP : Phase.DONE;
         enter(now);
         if (!open && !milestones.containsKey("structure_done")) {
             milestones.put("structure_done", tick);
             ctx.hub().emit(id, "job_milestone", Map.of("name", "structure_done", "tick", tick));
         }
+        Map<String, Integer> want = wanted(plan);
+        // a body out gathering what the house no longer lacks (the chests were refilled meanwhile) is called back
+        for (Worker w : workers.values()) w.recall(want);
+        // what the house still needs is cooking: the idle bodies wait for it, nobody goes to get it elsewhere
+        boolean cooking = crew.smelting.waitFor(want, waitingOnCook(), tick);
+        if (now != Phase.DONE && !(untilStructure && !open && !held)) reportShareDone();
         if (untilStructure && !open && !held) end(JobStatus.DONE, "until_structure");
         else if (now == Phase.DONE) end(JobStatus.DONE, "done");
         else if (stalledOut && workers.isEmpty()) end(JobStatus.FAILED, stalledEnd());
         else if (abandoned && !towersUp && !holdsTheEnd()) endBlocked(plan, tick); // the towers are down: now it ends
-        else if (idleTicks >= BLOCKED_TICKS && !crew.waits.any() && crew.deferrals.onlyNoStance(tick) && !crew.occupiedTarget(tick)
-            && !crew.towerToCome(tick)
-            && workers.values().stream().noneMatch(w -> w.backingOff(tick)) && !closeUp() && !raiseAgain() && !retryWaysOut()) {
+        else if (!cooking && stuck(tick) && crew.deferrals.onlyStanceless(tick) && !crew.deferrals.onlyNoStance(tick)) {
+            // only a stand being avoided for a while is left: that comes back with time, but what nobody has does not
+            if (!crew.supplies.unopened() && !want.isEmpty()) restock(plan);
+        } else if (!cooking && stuck(tick) && crew.deferrals.onlyNoStance(tick)
+            && !closeUp() && !raiseAgain() && !retryWaysOut()) {
             // all that is left is to get a body out, and nothing does
             if (anyShutIn() && (held || !unfinished && crew.board.scaffolds().isEmpty())) {
                 end(JobStatus.FAILED, SHUT_IN);
                 return;
             }
-            // The house is done and only temporary blocks nobody can get to, or holes nothing held can fill, are left
-            // (no stand, no tower, nothing to break them from or put in them): they stay, named, and the job is done
-            // rather than failed.
-            if (now == Phase.CLEANUP && !unfinished && !anyShutIn()
-                && (!crew.board.scaffolds().isEmpty() || crew.restores.open())) {
+            // The house is done and only temporary blocks nobody can get to, holes nothing held can fill,
+            // or cleanup that cannot progress remain: they stay, named, and the job is done rather than failed.
+            if (now == Phase.CLEANUP && !unfinished && !anyShutIn() && !abandoned) {
                 if (!crew.board.scaffolds().isEmpty()) leaveLeftovers(tick);
                 if (crew.restores.open()) leaveUnrestored(tick);
                 end(JobStatus.DONE, "done");
@@ -569,11 +631,56 @@ public final class BuildJob implements Job {
             if (restock(plan)) return;
             // the structure cannot go on: its towers come down before the job ends, not after
             if (!abandoned && !crew.board.scaffolds().isEmpty()) {
-                abandoned = true;
+                abandon();
                 idleTicks = 0;
                 return;
             }
             endBlocked(plan, tick);
+        }
+    }
+
+    /**
+     * Nobody has done anything for {@link #BLOCKED_TICKS} and nothing outside the deferrals will change that: no wait on
+     * another job, no body standing where a block goes, no tower still to go up, no chest being backed off from.
+     */
+    private boolean stuck(long tick) {
+        return idleTicks >= BLOCKED_TICKS && !crew.waits.any() && !crew.occupiedTarget(tick) && !crew.towerToCome(tick)
+            && !crew.fallen.waiting(tick) && workers.values().stream().noneMatch(w -> w.backingOff(tick));
+    }
+
+    static final String SHARE_DONE = "share_done";
+    private final Set<String> shareDone = new HashSet<>();
+
+    /** A body idle this long with the job still going waits for something, though another body is at work. */
+    static final long WAIT_TICKS = 20;
+
+    /**
+     * The bodies with nothing in flight that wait for the furnaces: every one while the whole job idles, and a body that
+     * has had nothing to do for {@link #WAIT_TICKS} while a teammate is still at work (or out gathering).
+     */
+    List<String> waitingOnCook() {
+        List<String> out = new ArrayList<>();
+        for (Worker w : workers.values()) {
+            if (w.busy() || w.stopReason() != null) continue;
+            if (idleTicks > 0 || !w.shareDone() && w.idleFor(WAIT_TICKS)) out.add(w.body().id());
+        }
+        return out;
+    }
+
+    /**
+     * Names, once a stretch of standing idle, a body that has nothing left to do while a teammate is still at work
+     * (independent of background smelting for future phases).
+     */
+    private void reportShareDone() {
+        if (idleTicks > 0) shareDone.clear();
+        if (workers.size() <= 1 || idleTicks > 0) return;
+        for (Map.Entry<String, Worker> e : workers.entrySet()) {
+            Worker w = e.getValue();
+            if (!w.shareDone()) {
+                shareDone.remove(e.getKey());
+            } else if (shareDone.add(e.getKey())) {
+                ctx.hub().emit(id, "job_wait", Map.of("body", e.getKey(), "reason", SHARE_DONE));
+            }
         }
     }
 
@@ -626,6 +733,22 @@ public final class BuildJob implements Job {
         return workers.values().stream().anyMatch(Worker::shutIn);
     }
 
+    /** Something of the clean-up is still to do: temporary blocks to take down, holes to restore, leftovers to store. */
+    private boolean cleanupLeft(long tick) {
+        return !crew.board.scaffolds().isEmpty() || crew.restores.open() || crew.fallen.open(tick)
+            || storeLeftovers(tick) || anyShutIn();
+    }
+
+    /** All that is left of the plan is to shut doors or gates by hand (a body that walked through opened them). */
+    boolean onlyHandDoors(Plan plan) {
+        if (!plan.places().isEmpty() || !plan.breaks().isEmpty() || plan.uses().isEmpty()) return false;
+        for (UseCell u : plan.uses()) {
+            int index = crew.board.index(u.cell());
+            if (index < 0 || !Crew.handDoor(crew.board.target(index))) return false;
+        }
+        return true;
+    }
+
     /** The job does not end well yet: blocks are out to let a body out, or a body is still shut in. */
     private boolean holdsTheEnd() {
         return crew.breakOuts.live() || anyShutIn();
@@ -647,6 +770,9 @@ public final class BuildJob implements Job {
             w.stop("done");
             longStops.addAll(w.longStops());
         }
+        // a job that ends with its structure leaves what it loaded cooking for the details; any other end lets it go
+        if ("until_structure".equals(why)) ctx.ledger().furnaces().handOver();
+        else ctx.ledger().furnaces().releaseAll();
         status = to;
         stop = why;
     }

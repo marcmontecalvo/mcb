@@ -10,6 +10,7 @@ import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.DropView;
 import com.vulpine.mcb.core.world.WorldView;
 import java.util.Objects;
+import java.util.function.BiPredicate;
 import java.util.function.Predicate;
 
 /**
@@ -18,9 +19,11 @@ import java.util.function.Predicate;
  * tells it where the chests are) and the reach port ({@link #live} wires the production one). The restock port is
  * where a builder goes for what no chest has; every host supplies one (a host with nowhere to go says so with an errand
  * that fails, it does not leave the port out).
+ * <p>{@code occupied} answers whether some player's box meets a cell: its second argument is the id of a body of the job
+ * whose box does not count (null: every box counts), so a body that is leaving a cell is not held there by its own.
  */
 public record BuildContext(WorldView world, DropView drops, BlockFacts facts, JobHub hub, SupplyLedger ledger, WorkReach reach,
-                           Predicate<Cell> occupied, String dimension, Restock restock) {
+                           BiPredicate<Cell, String> occupied, String dimension, Restock restock) {
     public BuildContext {
         Objects.requireNonNull(world, "world");
         Objects.requireNonNull(drops, "drops");
@@ -31,6 +34,17 @@ public record BuildContext(WorldView world, DropView drops, BlockFacts facts, Jo
         Objects.requireNonNull(occupied, "occupied");
         Objects.requireNonNull(dimension, "dimension");
         Objects.requireNonNull(restock, "restock");
+    }
+
+    /** A host that cannot tell whose box it is: every box counts whoever asks. */
+    public BuildContext(WorldView world, DropView drops, BlockFacts facts, JobHub hub, SupplyLedger ledger, WorkReach reach,
+                        Predicate<Cell> occupied, String dimension, Restock restock) {
+        this(world, drops, facts, hub, ledger, reach, anyone(occupied), dimension, restock);
+    }
+
+    private static BiPredicate<Cell, String> anyone(Predicate<Cell> occupied) {
+        Objects.requireNonNull(occupied, "occupied");
+        return (c, except) -> occupied.test(c);
     }
 
     /** The same context with {@code restock} as where a short builder goes for what no chest has. */
@@ -51,11 +65,19 @@ public record BuildContext(WorldView world, DropView drops, BlockFacts facts, Jo
      */
     public static BuildContext live(WorldView world, DropView drops, BlockFacts facts, JobHub hub, SupplyLedger ledger,
                                     BlockShapes shapes, BlockTable blocks, String dimension, Restock restock) {
-        return new BuildContext(world, drops, facts, hub, ledger, new ReachWork(world, shapes, blocks), c -> false, dimension, restock);
+        return live(world, drops, facts, hub, ledger, shapes, blocks, (c, except) -> false, dimension, restock);
     }
 
+    /** {@code occupied}: some box meets the cell, whoever's it is. */
     public static BuildContext live(WorldView world, DropView drops, BlockFacts facts, JobHub hub, SupplyLedger ledger,
                                     BlockShapes shapes, BlockTable blocks, Predicate<Cell> occupied, String dimension,
+                                    Restock restock) {
+        return live(world, drops, facts, hub, ledger, shapes, blocks, anyone(occupied), dimension, restock);
+    }
+
+    /** {@code occupied}: some box meets the cell, other than the box of the body whose id is the second argument (null: any). */
+    public static BuildContext live(WorldView world, DropView drops, BlockFacts facts, JobHub hub, SupplyLedger ledger,
+                                    BlockShapes shapes, BlockTable blocks, BiPredicate<Cell, String> occupied, String dimension,
                                     Restock restock) {
         return new BuildContext(world, drops, facts, hub, ledger, new ReachWork(world, shapes, blocks), occupied, dimension, restock);
     }

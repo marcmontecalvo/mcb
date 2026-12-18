@@ -50,8 +50,10 @@ final class ScaffoldMoves {
         Crew crew = look.crew;
         String self = look.self;
         long tick = look.tick;
-        if (crew.phase() == Phase.SITE || crew.scaffolding.of(self) != null) return null;
+        if (crew.scaffolding.of(self) != null) return null;
         List<BuildTask> lost = crew.stanceless(tick);
+        // a job that gave the house up raises only what takes its own temporary blocks down
+        if (crew.abandoned()) lost.removeIf(t -> t.kind() != BuildTask.Kind.BREAK);
         lost.sort(Comparator.comparingDouble((BuildTask t) -> Scout.flat(look.feet, t.cell())).thenComparing(BuildTask::cell));
         PropWork prop = new PropWork(crew);
         for (BuildTask t : lost) {
@@ -62,7 +64,7 @@ final class ScaffoldMoves {
             boolean made = prop.needed(t) ? prop.plan(self, t, inv, tick) : Scaffolder.plan(crew, self, look.feet, t, inv, mine, tick);
             if (made) return new Scout.Planned();
         }
-        if (look.marooned) return null;
+        if (look.marooned || crew.abandoned() || crew.phase() == Phase.SITE) return null; // an opening is a block put back: not for a house given up
         // what nothing can be put up for may be shut in by what is already built
         for (BuildTask t : lost) {
             if (!crew.scaffolding.served(t.cell()) && !prop.needed(t) && crew.openings.make(self, look.feet, t, inv, tick)) {

@@ -2,6 +2,7 @@ package com.vulpine.mcb.body;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 public final class ActionLogicTest {
     private static void check(boolean yes, String label) { if (!yes) throw new AssertionError(label); }
@@ -47,7 +48,36 @@ public final class ActionLogicTest {
         check("log".equals(ActionLogic.firstMissing(List.of(new ActionLogic.Stack("log", 75)), have)), "missing");
         dropTakesTheSmallestStacksFirst();
         spendingTakesTheSmallestStackFirst();
+        chooseCraftItemsChecks();
         System.out.println("ActionLogicTest ok");
+    }
+
+    private static void chooseCraftItemsChecks() {
+        var planks = Set.of("minecraft:oak_planks", "minecraft:birch_planks");
+        // Exact budget blocks birch even though birch is held
+        var chosen = ActionLogic.chooseCraftItems(
+                List.of(planks, planks),
+                Map.of("minecraft:oak_planks", 2),
+                Map.of("minecraft:birch_planks", 5, "minecraft:oak_planks", 4));
+        check(List.of("minecraft:oak_planks", "minecraft:oak_planks").equals(chosen), "uses oak budget only: " + chosen);
+
+        // Constrained slot must get its unique item before wide tag slot takes it
+        var constrained = ActionLogic.chooseCraftItems(
+                List.of(planks, Set.of("minecraft:oak_planks")),
+                Map.of("minecraft:oak_planks", 1, "minecraft:birch_planks", 1),
+                Map.of("minecraft:oak_planks", 1, "minecraft:birch_planks", 5));
+        check(List.of("minecraft:birch_planks", "minecraft:oak_planks").equals(constrained), "MRV assigns narrow slot first: " + constrained);
+
+        // Budget exhausted or inventory short returns null
+        check(ActionLogic.chooseCraftItems(
+                List.of(planks, planks),
+                Map.of("minecraft:oak_planks", 1),
+                Map.of("minecraft:oak_planks", 4, "minecraft:birch_planks", 4)) == null, "short budget returns null");
+        check(ActionLogic.chooseCraftItems(
+                List.of(planks, planks),
+                Map.of("minecraft:oak_planks", 2),
+                Map.of("minecraft:oak_planks", 1, "minecraft:birch_planks", 4)) == null, "short held returns null");
+        check(ActionLogic.chooseCraftItems(List.of(), Map.of("minecraft:oak_planks", 1), Map.of()).isEmpty(), "empty slots");
     }
 
     private static void spendingTakesTheSmallestStackFirst() {

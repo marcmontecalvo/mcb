@@ -8,6 +8,7 @@ import com.vulpine.mcb.body.RoutePlanner;
 import com.vulpine.mcb.body.RoutePlanner.Node;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Pose;
+import com.vulpine.mcb.core.item.ItemIds;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Entity;
@@ -202,6 +203,31 @@ final class Following {
     }
 
     /**
+     * Two bodies wedged in a 1x1 scaffolding shaft bounce back up whenever they sneak (vanilla climbable + wall
+     * collision). Once exclusions have been cleared (no alternate route out), break the scaffolding cell directly
+     * beneath to drop onto the standable support below it.
+     */
+    private boolean clearedScaffoldShaft(Walk w, Frame f, Node[] edge, int from) {
+        if (w.clearing || !f.abilities().mayBreak()) return false;
+        Node a = edge[0], b = edge[1];
+        if (a.x() != b.x() || a.z() != b.z() || a.y() != Math.rint(a.y()) || a.y() - b.y() != 1) return false;
+        if ((int) Math.floor(f.pose.x()) != a.x() || (int) Math.floor(f.pose.z()) != a.z()
+            || f.pose.y() < b.y() - 0.2 || f.pose.y() > a.y() + 0.2) return false;
+        Cell below = new Cell(b.x(), (int) b.y(), b.z());
+        String state = env.ports.terrain().world().state(below);
+        if (state == null || !BlockState.parse(state).name().equals(ItemIds.SCAFFOLDING)) return false;
+        if (!clearable(w, f, new Seen(below, state, from + 1))) return false;
+        if (!f.geometry.standable(new RouteMotor.Point(b.x(), b.y(), b.z()))) return false;
+        w.clearing = true;
+        w.idle();
+        RoutePlanner.Edit cut = new RoutePlanner.Edit(a, b,
+            List.of(new int[] {below.x(), below.y(), below.z()}), List.of(), "downward", List.of());
+        edit(w, f, cut, from);
+        if (w.kind == Walk.Kind.STEP) env.emit("spot_cleared", "cell", below.text(), "state", state);
+        return true;
+    }
+
+    /**
      * The first cell of the nodes ahead (feet, head, a hatch in the floor) that holds something the body cannot be
      * in or on: what the map said was open and is not. Null when there is nothing but air.
      */
@@ -356,13 +382,17 @@ final class Following {
         if (edge != null && blames(reason, f, edge)) {
             // The map said this edge was open and the motor found it was not: look at what is there, cut it if it can be cut.
             if (readsMap(reason) && cleared(w, f, reason, w.from + s.nextIndex() - 1, w.from + s.nextIndex())) return;
-            // Another body standing in the way says nothing against the edge: leave it out of this walk only.
-            if (inTheWay(reason, f, edge)) w.edges.excludeForNow(edge[0], edge[1]);
-            else w.edges.exclude(edge[0], edge[1]);
+            w.edges.exclude(edge[0], edge[1]);
         }
         if (inTheWay(reason, f, edge)) {
-            if (shoved(w, f, edge)) w.advanced(f.tick);
-            else w.hindered(GoToAction.BODY_IN_WAY);
+            if (shoved(w, f, edge)) {
+                w.advanced(f.tick);
+            } else {
+                if (w.cleared && clearedScaffoldShaft(w, f, edge, w.from + s.nextIndex() - 1)) return;
+                // Another body standing in the way says nothing against the edge: leave it out of this walk only.
+                w.edges.excludeForNow(edge[0], edge[1]);
+                w.hindered(GoToAction.BODY_IN_WAY);
+            }
         } else if (deadline(reason)) w.hindered(GoToAction.DEADLINE);
         w.replan();
     }

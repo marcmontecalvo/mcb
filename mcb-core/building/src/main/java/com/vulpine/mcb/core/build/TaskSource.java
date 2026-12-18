@@ -3,6 +3,7 @@ package com.vulpine.mcb.core.build;
 import com.vulpine.mcb.core.build.order.BuildOrder;
 import com.vulpine.mcb.core.build.order.Plan;
 import com.vulpine.mcb.core.build.order.Pool;
+import com.vulpine.mcb.core.build.scaffold.Cleanup;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -22,17 +23,24 @@ public interface TaskSource {
     /**
      * @param aside         cells the job has set aside for now (a task on one is not work it can do)
      * @param towersPending scaffolding is still to go up for a cell no stance reaches, so what stands stays
+     * @param towered       a cell an active tower of the crew holds (its scaffold is the tower's, no stray)
      */
-    Pool tasks(Plan plan, BuildBoard board, Predicate<Cell> aside, boolean towersPending);
+    Pool tasks(Plan plan, BuildBoard board, Predicate<Cell> aside, boolean towersPending, Predicate<Cell> towered);
 
     /** The sources this piece ships: structure and details from the build order, cleanup of scaffolds. */
     static Map<Phase, TaskSource> standard() {
         Map<Phase, TaskSource> out = new EnumMap<>(Phase.class);
         CleanupTasks cleanup = new CleanupTasks();
-        out.put(Phase.STRUCTURE, (plan, board, aside, towers) -> towers ? structure(BuildOrder.pool(plan)) : BuildOrder.pool(plan));
-        out.put(Phase.DETAILS, (plan, board, aside, towers) -> detailsThenCleanup(plan, board, aside, towers, cleanup));
-        out.put(Phase.CLEANUP, (plan, board, aside, towers) -> with(BuildOrder.pool(plan), cleanup.all(board)));
+        out.put(Phase.STRUCTURE, (plan, board, aside, towers, towered) -> towers ? structure(BuildOrder.pool(plan)) : BuildOrder.pool(plan));
+        out.put(Phase.DETAILS, (plan, board, aside, towers, towered) -> detailsThenCleanup(plan, board, aside, towers, towered, cleanup));
+        out.put(Phase.CLEANUP, (plan, board, aside, towers, towered) -> with(BuildOrder.pool(plan), cleanup.all(board)));
         return out;
+    }
+
+    /** A job that gave the house up: no cell of the template is work any more, only its temporary blocks. */
+    static Pool cleanupOnly(BuildBoard board, long version) {
+        return with(new Pool(version, List.of(), new LinkedHashMap<>(), false),
+            Cleanup.actions(board.template(), board.world(), board.scaffolds().keySet()));
     }
 
     private static boolean temporary(BuildTask t) {
@@ -55,10 +63,10 @@ public interface TaskSource {
      * raised for it) unless it is set aside.
      */
     private static Pool detailsThenCleanup(Plan plan, BuildBoard board, Predicate<Cell> aside, boolean towersPending,
-                                           CleanupTasks cleanup) {
+                                           Predicate<Cell> towered, CleanupTasks cleanup) {
         Pool pool = BuildOrder.pool(plan);
         if (board.scaffolds().isEmpty()) return pool;
-        List<Cell> breaks = new ArrayList<>(cleanup.indoorStrays(board));
+        List<Cell> breaks = new ArrayList<>(cleanup.indoorStrays(board, towered));
         if (towersPending) return with(pool, breaks); // a tower for the last cells needs the one standing
         for (BuildTask t : pool.tasks()) {
             boolean setAside = plan.givenUp().contains(t.cell()) || (t.kind() == BuildTask.Kind.SCAFFOLD && aside.test(t.cell()));

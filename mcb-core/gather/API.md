@@ -12,7 +12,7 @@ Depends on base (api), reach, supply and trees (implementation). Design and what
 | `GatherJob.KIND` (`"gather"`), `GatherJob.factory(GamePack, Function<WorldView, ReachWorld>)` | The job kind. Register the factory with `JobHub.register`; the mod does this in `BodyHub`. |
 | `GatherPlanner(GamePack).plan(wants, Inventory, Options) -> Plan(steps, missing, cost, surplus)` | Pure cost planner, port of `gather_plan.plan`, checked against `golden/gather/plan.json`. |
 | `GatherPlanner.members(want)` | The items a want stands for (`#tag` members, or the item itself). |
-| `GatherPlanner.Options(stations, known, prefer, foodPoints, starter, kit)`, `Options.DEFAULT`, `Kit(sparePickaxes, carryLogs)`, `Missing(item, reason)` | Planner inputs and outputs. |
+| `GatherPlanner.Options(stations, known, prefer, foodPoints, starter, kit[, unreplaceable[, stored]])`, `Options.DEFAULT`, `Kit(sparePickaxes, carryLogs)`, `Missing(item, reason)` | Planner inputs and outputs. `stored` is what the crew's chests can spare (item -> count, default none): priced between held and fresh stock, so stored fuel is burnt first, and ore whose product is stored takes no kit. |
 | `GatherStep` (sealed): `Gather`, `Hunt`, `Shear`, `Craft`, `Smelt`, `Transform`, `PlaceStation`, `Equip` | Plan steps. No container steps: delivery and storage go through supply. |
 
 Everything else is package-private.

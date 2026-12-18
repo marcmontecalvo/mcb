@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.gather;
 
+import com.vulpine.mcb.core.crew.CrewFurnaces.Batch;
 import com.vulpine.mcb.core.reach.drops.DropWatch;
 import com.vulpine.mcb.core.reach.drops.Strays;
 import com.vulpine.mcb.core.body.Body;
@@ -130,7 +131,7 @@ public final class GatherJob implements Job {
         supply.scope(this::nearHome);
         supply.walkRules(this::rules);
         supply.protect(this::kept);
-        furnaces = new FurnaceBook(id, context.hub().claims(), context.world(), pack);
+        furnaces = new FurnaceBook(supply.furnaces(FurnaceBook.owner(id)), pack);
         chest = new DeliveryChest(id, context, supply);
         if (request.container() != null) chest.set(request.container());
     }
@@ -449,7 +450,9 @@ public final class GatherJob implements Job {
     GatherWorker worker(String body) { return workers.get(body); }
 
     private void allocate() {
-        chest.current(home, tick);
+        // A chest is chosen up front for what is delivered and for helpers to fill; a body alone that delivers
+        // nothing looks for one only when it needs room, and meanwhile takes from the crew's chest by home.
+        if (request.deliver() || workers.size() > 1) chest.current(home, tick);
         help.clearQuotas();
         furnaces.adopt(workers.keySet().iterator().next());
         var allocation = allocation();
@@ -516,13 +519,13 @@ public final class GatherJob implements Job {
     /** What counts as a body's: what it carries and what cooks for it. */
     private Map<String, Integer> owned(Body body) {
         var counts = new TreeMap<>(body.inventory().counts());
-        furnaces.keptBy(body.id()).forEach(batch -> counts.merge(batch.step.result(), batch.output(), Integer::sum));
+        furnaces.keptBy(body.id()).forEach(batch -> counts.merge(batch.result, batch.output(), Integer::sum));
         workers.get(body.id()).making().forEach((item, count) -> counts.merge(item, count, Integer::sum));
         return counts;
     }
 
     /** Another body's batch came out in this one's inventory, so the shares no longer fit what is held. */
-    void collected(FurnaceBook.Batch batch, String by) {
+    void collected(Batch batch, String by) {
         if (!by.equals(batch.keeper)) reassess = true;
     }
 

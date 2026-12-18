@@ -18,7 +18,8 @@ import java.util.function.Predicate;
  * What one crew knows of the containers of one dimension, and what of them its bodies are walking for.
  * Every job of the crew reads and writes this one object, so what one bot sees in a chest every other bot
  * of the crew knows at once. Contents are learned only from container results. A double chest is one
- * container, kept under its smaller half. Ticks only.
+ * container, kept under its smaller half. The crew's crafting stations and furnaces are kept here too, for the
+ * same reason. Ticks only.
  */
 public final class CrewStock {
     /** A container the crew knows; {@code seenTick} is -1, contents empty and {@code seenBy} null until first seen. */
@@ -41,6 +42,8 @@ public final class CrewStock {
     /** Both ways, for each double chest kept: its smaller half to its larger, and back. Lets a broken half be found. */
     private final Map<Cell, Cell> halves = new TreeMap<>();
     private final List<Reservation> reservations = new ArrayList<>();
+    private final CrewStations stations = new CrewStations(this::world);
+    private final CrewFurnaces furnaces = new CrewFurnaces(this::world);
     /** Counts the times a container was added to the stock or removed from it, however it came about. */
     private long cells;
 
@@ -50,6 +53,12 @@ public final class CrewStock {
     }
 
     public WorldView world() { return world; }
+
+    /** The crew's crafting stations, placed and being placed. */
+    public CrewStations stations() { return stations; }
+
+    /** The crew's furnaces and what cooks in them. */
+    public CrewFurnaces furnaces() { return furnaces; }
 
     /** Changes whenever a container is added or removed (not when one is seen again): lets a reader keep what it derived. */
     public long cellsVersion() { return cells; }

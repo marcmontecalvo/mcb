@@ -155,6 +155,28 @@ class FailedWalkTest {
         assertEquals("done", job.snapshot().get("stop"), String.valueOf(job.snapshot()));
     }
 
+    /**
+     * Every walk ends where the cell is not reached from (a stand judged from its middle, a walk some centimetres off it):
+     * each stand is avoided for longer each time, and the second time the same stand misses it counts against the cell,
+     * so the cell is set aside as any cell that fails twice is, instead of the body going to and fro for good (Fault #3).
+     */
+    @Test
+    void aCellMissedFromTheSameStandsAgainIsSetAsideAsMissed() {
+        firstWalk();
+        for (int i = 0; i < 6000 && !deferred("missed_stand"); i++) {
+            if (body.last().status() == com.vulpine.mcb.core.body.Action.Status.RUNNING) {
+                if (body.calls().getLast().op().equals("goTo")) ((ActionHandle) body.last()).done("arrived");
+                else Puppet.play(body, world);
+            }
+            hub.tick(++tick);
+        }
+        assertTrue(deferred("missed_stand"), String.valueOf(job.snapshot()));
+    }
+
+    private boolean deferred(String reason) {
+        return String.valueOf(job.snapshot().get("deferred")).contains(reason);
+    }
+
     /** Where the newest walk was sent. */
     private Object goal() {
         return body.calls().getLast().args().get(0);

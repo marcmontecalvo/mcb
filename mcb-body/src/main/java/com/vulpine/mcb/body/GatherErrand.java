@@ -38,12 +38,26 @@ final class GatherErrand implements Restock {
 
     @Override
     public Task errand(Body body, Map<String, Integer> items, Set<Cell> protectedCells, Set<String> keep) {
+        return errand(body, items, protectedCells, keep, Map.of());
+    }
+
+    @Override
+    public Task errand(Body body, Map<String, Integer> items, Set<Cell> protectedCells, Set<String> keep,
+                       Map<String, Integer> reserve) {
         var payload = new LinkedHashMap<String, Object>();
         payload.put("want", new TreeMap<>(items));
         payload.put("keep", List.copyOf(new TreeSet<>(keep)));
         var cells = new ArrayList<Object>();
         for (Cell c : new TreeSet<>(protectedCells)) cells.add(List.of(c.x(), c.y(), c.z()));
         payload.put("protected_cells", cells);
+        // What the build still places stays in the chests: the gather takes, burns and crafts only what is beyond it.
+        var held = new TreeMap<String, Integer>();
+        reserve.forEach((item, n) -> { if (n > 0) held.put(item, n); });
+        if (!held.isEmpty()) payload.put("reserve", held);
+        // What the build lacks, not a gatherer's spares: the build's own logs and pickaxes come from its plan.
+        payload.put("starter_tools", true);
+        payload.put("carry_logs", 0);
+        payload.put("spare_pickaxes", 0);
         var request = new JobRequest(buildId, "gather", payload);
         return new Run(request, body);
     }

@@ -83,9 +83,13 @@ final class Fallen {
         going.keySet().removeIf(uuid -> !watch.has(uuid));
     }
 
-    /** Some lies about to be had, or may yet appear where scaffolding just gave. */
-    boolean open() {
-        return watch.expecting() || !watch.lying().isEmpty();
+    /** Some lies about to be had (still settling or standable to pick up), or may yet appear where a block just gave. */
+    boolean open(long tick) {
+        if (watch.expecting()) return true;
+        for (Drop d : watch.lying()) {
+            if (!watch.settled(d, tick) || watch.standable(d)) return true;
+        }
+        return false;
     }
 
     /** Count of lying items by item id that are either still falling or standable to pick up. */

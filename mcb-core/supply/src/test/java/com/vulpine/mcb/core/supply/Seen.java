@@ -93,6 +93,7 @@ final class Seen implements Body {
     }
 
     @Override public Action craft(String recipe, int times, Cell table) { return log("craft", inner.craft(recipe, times, table), recipe, times, table); }
+    @Override public Action craft(String recipe, int times, Cell table, Map<String, Integer> uses) { return log("craft", inner.craft(recipe, times, table, uses), recipe, times, table); }
     @Override public Action equip(String item) { return log("equip", inner.equip(item), item); }
     @Override public Action furnace(Cell c, FurnaceOrder order) { return log("furnace", inner.furnace(c, order), c, order); }
     @Override public Action fight(FightOrder order) { return log("fight", inner.fight(order), order); }

@@ -1351,3 +1351,66 @@ Owner decisions on all open questions from [HANDOFF_2026-12-01.md](migration/HAN
   (`-0.03999999910593033` Y velocity) when a Carpet-controlled bot sneaks in water. `SimBody` mirrors vanilla `+4/tick`
   air refill, `breath_of_the_nautilus` pause-without-refill, `oxygenBonus` drain scaling, and depth-aware drowning in
   `tickBreak` and `treadWater`.
+
+## Chests read together, missed stands set aside, furnaces worked between cells (December 15)
+
+From the nine faults of house-large run `20261212T161806024778Z` (FIX_PARITY_MATRIX, "Dec 15").
+
+- **Chests are re-read together, less and less often.** `Supplies.old` returns every readable chest at once,
+  once the newest read is `lookInterval` old. The interval starts at 200 ticks, doubles after each re-read that
+  finds nothing, and stops at `MAX_LOOK_AGAIN` (1,600). A fetch that gains something or any change in chest stock
+  sets it back to 200, so a player's late refill is still found. Nothing is re-read for items a furnace is already
+  cooking.
+- **A stand missed twice is a failure, not a longer wait.** A repeated `(cell, stand)` avoid doubles (400 to
+  3,200 ticks). At the 2nd repeat `Worker.missed` fails the cell `missed_stand` in `Deferrals`, which backs it off
+  the usual way. A change near the cell or the stand, or the cell being done, starts the count over. `Batch`
+  prefers a stand that still works off its centre for places.
+- **Restock does not wait for avoids to run out.** `BuildJob` restocks once every deferral left is stanceless
+  (`onlyStanceless`), even while an avoid is live. Abandoning cells and ending blocked still need `onlyNoStance`,
+  so a job never ends while an avoid could still clear.
+- **A body out gathering is away from the site.** While its gather errand runs, `Supplies` leaves it out of the
+  ground split and of who pays for which cell, so a chest refilled meanwhile goes to whoever is still building.
+  `Worker.recall` calls it back, without a `job_gather_failed`, as soon as the build no longer lacks anything it
+  went for. Python paused the whole build for a refill, so it had neither case.
+- **Smelting belongs to the crew, not one gather errand.** The build's `Smelting` component (on `Crew`, rather than
+  more methods on `Crew` itself) collects a ready batch between cells and loads a furnace ahead of need: always in
+  details, and in structure when there is no `until` or 100+ places remain. One body loads at a time per crew and a
+  failed load waits 200 ticks; `SmeltPlan` still splits a batch over several furnaces. Two identical failed
+  collects from one furnace mark it occupied (fail fast) instead of retrying it forever. While a furnace cooks what
+  the job still lacks, the job neither restocks nor ends blocked, and idle bodies report `job_wait
+  furnace_cooking` once per batch.
+- **Furnaces are guarded like chests and outlive the phase.** Crew furnace cells join `Crew.guarded()`. An
+  `until_structure` build hands its batches over (`Furnaces.handOver`) instead of releasing them, its snapshot
+  lists `furnaces`, the checkpoint keeps them, and the next phase's `build` payload notes them so `details`
+  inherits and collects what structure started.
+
+## Multi-bot build coordination, cleanup safety, and next-sprint execution model (December 15–17)
+
+From Fixes #10–#25 across live 2-bot and 3-bot `house-large` qualification ([IMPLEMENTED.md](IMPLEMENTED.md),
+[FIX_PARITY_MATRIX](migration/FIX_PARITY_MATRIX_2026-12-07.md)):
+
+- **Overlap checks use the body AABB, not only the feet cell.** A standing bot occupies `0.6 x 1.8` (+ `0.005` margin),
+  so `Crew.bodyIn` and `Scout.vacate` judge overlaps by box while excluding the moving worker's own ID.
+- **Crafting carries explicit per-ingredient budgets.** Vanilla recipe-book autofill spends arbitrary matching ingredients
+  (e.g., birch roof planks used for sticks); `Body.craft(recipe, times, table, uses)` binds exact `uses` budgets down to
+  `ActionLogic.chooseCraftItems` alongside peak free-slot reservation (`Supplies.SPARE_SLOTS = 2`,
+  `Crafting.extraSlotsNeeded`).
+- **Global `no_stance` yields to live peer cover/reach, and fallen towers retry with bounds.** Before setting a target
+  globally `no_stance`, `Scout.unreached` verifies no peer holds its cover/standing tower (`heldByOther`) or reaches it
+  within local/permission/walkability constraints (`markPeerReached`), preventing ground bots from evicting a rooftop
+  teammate's descent tower on tick order. Fallen `DOWN` towers retry up to `ScaffoldPlans.MAX_TOWER_RETRIES = 2` via
+  alternative tower placements instead of staying locked in `towered`.
+- **Cleanup never undercuts an active peer's walk or climb, nor stalls on unreachable strays.** `Crew.walkScaffolds`
+  and `Crew.scaffoldBusy` shield connected support scaffolding while a peer walks or climbs; `Fallen.open(tick)` lets
+  settled unstandable stray drops drop out of `cleanupLeft` so 100%-complete builds do not stall in `CLEANUP`; and
+  `BuildJob.reportShareDone` decouples future-phase `DETAILS` smelting (`waitingOnCook`) from `STRUCTURE` `share_done`.
+- **Raycasts unhold `minecraft:scaffolding` first.** Vanilla `ScaffoldingBlock.getShape` turns into a full solid cube
+  when the actor holds scaffolding; `StrikeSlot` prefers empty/plain slots for breaks/uses and `BreakTask.start` equips
+  before raycasting `nearestHit`.
+- **Next-sprint execution direction (grounded in 1/2/3-bot scaling data).** Moving from `1.87×` at 3 bots (`793.16 s`)
+  toward linear scaling requires replacing single-action stop-to-replan loops with **continuous compound plans**
+  (multi-drop `PickUp` sweeps, lookahead planning while walking, corridor-filtered `world_changed`, and live GPS-style
+  mid-run route/plan patching), fixing **water-edge `route_swept_geometry_unknown_or_unsafe` / `unreachable`**
+  transitions (`63 → 91 → 109` occurrences), and adding **direct peer handoff plus cost-and-capacity-gated courier
+  resupply** (respecting free slots beyond `SPARE_SLOTS = 2` or net-positive partial-load trade-offs) with proactive
+  chest junk stowing.

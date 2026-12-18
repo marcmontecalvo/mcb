@@ -448,3 +448,85 @@ Each Java fix since Nov 28 was compared with the Python it replaced
 - **Live Fabric bridge parity (`mcb-body`):** `LiveSense.breathBody`, depth-aware `BodyRuntime` drowning checks,
   `BodyHub.owns`, and Carpet `goDownInWater` downward impulse in `ActionPackTraceMixin` (`BodyRuntimeTreadTest`,
   `RouteMotorTest`).
+
+## The nine faults of house-large run `20261212T161806024778Z` (December 15)
+
+The one-bot run died at tick 45701 after 9.9 minutes of empty chest trips and 3:40 standing at a furnace. All nine
+faults are fixed, covered offline, and verified live on the 1/2/3-bot `house-large` qualification series below. The
+Python comparison for each is in [FIX_PARITY_MATRIX](migration/FIX_PARITY_MATRIX_2026-12-07.md).
+
+- **Eats when hurt (#1):** `Hunger.due` eats below full health while food < 18 (`HungerTest`, `SupplyCasesTest`
+  `aHurtBuilderEatsAndHeals`).
+- **No sideways drops onto scaffolding (#2):** scaffolding is priced as a landing, drops through its plate are
+  refused, and `RouteMotor` checks every drop over 1 block (`RouteGeometryTest`, `RoutePlannerTest`, `RouteMotorTest`).
+- **Chests and missed stands (#3):** chests are re-read together on an interval that doubles to 1,600 ticks
+  (`SupplyCasesTest` `chestsThatStayEmptyAreLookedIntoLessAndLessOftenAndTogether`,
+  `aRefillLongAfterTheChestsRanOutIsStillFound`: the other builder takes the cells of a body out gathering, which is
+  called back once the refill covers what it went for); repeated avoids double and the 2nd repeat fails the cell
+  `missed_stand` (`DeferralsTest`, `FailedWalkTest` `aCellMissedFromTheSameStandsAgainIsSetAsideAsMissed`);
+  `Batch` prefers sound place stands (`BatchTest`); restock runs while avoids are live (`BuildHandoffTest`
+  `aBuilderShortOfMaterialGetsItWhileSomeStandIsStillBeingAvoided`).
+- **Gather setup (#4):** delivery chest only when delivering, no mining kit for a build errand, crew-shared
+  stations, chest stock priced in the gather plan (`:gather`, `:supply` tests).
+- **Smelting while building (#5):** crew furnaces on `CrewStock`, `SmeltPlan`/`StartSmelt`/`FinishSmelt`, and the
+  build's `Smelting` component; furnaces are guarded, listed in the snapshot and checkpoint, and handed from
+  `until_structure` to `details` (`BuildSmeltingTest`: glass cooks while the wall goes up, a batch split over two
+  furnaces, three builders load once, the details phase collects what structure started; `ServerJobsTest`
+  `furnaces` payload; `test_build_lab.py`, `test_build_checkpoint.py`, `test_run_build.py`).
+- **Detail towers survive cleanup (#6):** `CleanupTasks.indoorStrays` prunes cleared strays and skips tower-owned
+  cells (`CleanupTasksTest`).
+- **Drowned tree bases (#7):** `Fell` tries a tree base once and only when it is dry (`FellTest`).
+- **Seagrass is not a leak (#8):** only blocks that were dry are plugged; logs and planks are never spent as plugs
+  (`LeakPlug`, `BodyRuntime`).
+- **Wall signs and banners (#9):** they face the clicked side (`ClickRules`, `ReachCheckPlaceTest`,
+  `GoldenRunSpotsTest`).
+
+## Multi-bot `house-large` qualification and standstill elimination (December 15–17)
+
+Live 2-bot and 3-bot `house-large` (`--supply --seed 31415926`) runs uncovered and drove fixes for 16 additional
+coordination, navigation, crafting, cleanup, and telemetry defects ([FIX_PARITY_MATRIX](migration/FIX_PARITY_MATRIX_2026-12-07.md)
+"Dec 15: the faults of the 2-bot `house-large` details run", #10 and #1–#25):
+
+- **Body AABB occupancy & vacate (#10):** `BuildContext.occupied` / `Crew.bodyIn` and `Scout.vacate` use the 0.6 x 1.8
+  body box (with 0.005 margin) instead of the feet cell alone; `Worker` wakes idle teammates when cells overlapped by a
+  body's box change (`VacateEdgeClipTest`).
+- **Crew furnace craft, reserve & cooking waits (Dec 15 #1–#4):** `Crafting.spareCarried` and uncapped non-share
+  crafting fetches craft/reuse crew furnaces (`StartSmelt`), `SmeltPlan.craftingReserve` keeps furnace cobblestone out
+  of `SITE` pond fill, `Smelting.cookingFor` / `Supplies.cooked` prevent premature restock while teammates smelt toward
+  needed lanterns, and `BreakRules` keeps deferred scaffolds in sealed-air checks (`PlaceRulesTest`).
+- **Door coordination, sound towers & abandoned cleanup (Dec 15 #5–#10):** live door rereads (`Worker.edit`),
+  `Crew.doorwayBusy`, `BuildJob.onlyHandDoors` (`DoorPingPongTest`), sound tower ranking & first-miss `no_stance`
+  (`WorkReachTest`, `SoundStandTest`), `ScaffoldPlans.abandon` (`AbandonedCleanupTest`), and `Scout.Idle.shareDone` /
+  `BuildJob.reportShareDone` (`idle_gaps.py` exempted `job_wait reason=share_done`).
+- **1x1 shaft anti-bounce & budget planning (#11–#13):** `RouteMotor.climb` gap progress toward target,
+  `RoutePlanner.potentialStances` scaffolding top stands, `Following.replanAfter` `clearedScaffoldShaft` (`deadEnd`
+  keeping `BODY_IN_WAY`), `StepMotor` downward settling; `!w.later()` `DETAILS` filtering on chest re-peeks and
+  `share_done`, free-slot/craft-slot budgeting (`Supplies.fits`, `Worker.load(..., SPARE_SLOTS)`, `TripPlan.next`),
+  and exact 4-arg `Body.craft(recipe, times, table, uses)` per-ingredient budgets (`ActionLogic.chooseCraftItems`).
+- **Towers, idle gap analysis & movement/raycast polish (#14–#20):** `Towers.highTowerCells` + `ScaffoldPlans.changed`
+  `towered` invalidation; `idle_gaps.py` peer `job_ended` & sibling `bot-*` work signs (`test_idle_gaps.py`);
+  `RouteMotor` trapdoor diagonal overshoot removal & single-`bend` per-step guard; `Worker.startPickUp` / detour
+  `reached` clearing & `movedFrom` guard; `StrikeSlot` unholding scaffolding before `BreakTask`/`BodyBuild.use`/
+  `BodyContainer.run` raycasts; and `Planning.deadEnd` `touchedOthers` skipping spurious 10,000-node probes.
+- **Landing watchdog, active-walk protection, overhead site towers & cleanup convergence (#21–#25):**
+  `StepMotor`/`StepDriver` post-edit `deadTicks` + `native_pillar_landing_changed`; `Crew.walkScaffolds`/`scaffoldBusy`
+  protecting teammate-used scaffolding; `SiteTasks.stancelessBreaks` + `ScaffoldPlans.Kind.CLEAR` overhead site
+  clearing + cleanup (`Phase.SITE`); decoupling `reportShareDone` from background `DETAILS` cooking; skipping settled
+  unstandable drops in `Fallen.open` & clearing resolved needs in `SupplyLedger.setNeed`; and Fix 25 (`Worker.decide`
+  `more` ignoring deferred/guarded cells, `ScaffoldPlans.changed` removing dead `ways`, `Scout.unreached` checking
+  `heldByOther(Scout.cover)` and peer `markPeerReached` before global `no_stance`, plus bounded `MAX_TOWER_RETRIES = 2`
+  via `ScaffoldPlans.retryFallen` / `BuildJob.raiseAgain`; `RoofCleanupTest`, `ScaffoldingTest`).
+- **Live verification on Fix 25 (`mcb-body-0.1.0.jar`, `source_hash: 7a46cf65d810bfef95b6758127dffb983fee440cb231aedd0e4babf082e3d940`):**
+  - `mclab qual --fast`: **16 PASS, 0 FAIL, 0 UNSURE** (`standstill: NONE`, `search cap: NONE`).
+  - `house-large` (`--supply --seed 31415926`, `idle_gaps.py` + `events.sqlite3` fault scan):
+    - **1-bot** (`20261215T162148945462Z`): **3/3 PASS**, `1227/1227`, `0` wrong/missing, `0` violations,
+      `job_s: 1484.16 s` (`site: 447.53 s / 8947t`, `structure: 516.00 s / 10315t`, `details: 520.62 s / 10407t`).
+    - **2-bot** (`20261217T234811387894Z`): **3/3 PASS**, `1227/1227`, `0` wrong/missing/scaffolds/leftover,
+      `final_diff: {breaks: 0, places: 0, unknown: 0}`, `"built"` at tick `19636`, `0` violations on both bots,
+      `0` fault signals (`search_cap`, `body_died`, `craft_failed`, `native_step_deadline`, `job_leftover`,
+      `job_worker_stalled`), `job_s: 983.50 s` (**1.51×** vs 1-bot; `site: 304.92 s / 6096t` [**1.47×**],
+      `structure: 312.53 s / 6247t` [**1.65×**], `details: 366.05 s / 7320t` [**1.42×**]).
+    - **3-bot** (`20261217T233231740225Z`): **3/3 PASS**, `1227/1227`, `0` wrong/missing/scaffolds/leftover,
+      `final_diff: {breaks: 0, places: 0, unknown: 0}`, `"built"` at tick `15638`, `0` violations on all 3 bots,
+      `0` fault signals on all 3 bots, `job_s: 793.16 s` (**1.87×** vs 1-bot; `site: 225.83 s / 4517t` [**1.98×**],
+      `structure: 275.48 s / 5462t` [**1.87×**], `details: 291.84 s / 5836t` [**1.78×**]).

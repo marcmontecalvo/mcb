@@ -103,6 +103,15 @@ def test_chests_of_lists_the_container_positions():
     assert ck.chests_of({}) == []
 
 
+def test_furnaces_of_lists_the_crews_furnaces_and_none_for_an_older_stage():
+    assert ck.furnaces_of({"furnaces": [[-10, 65, 0], [-12, 65, 0]]}) == [
+        [-10, 65, 0],
+        [-12, 65, 0],
+    ]
+    assert ck.furnaces_of({"furnaces": None}) == []
+    assert ck.furnaces_of({"version": 1}) == []
+
+
 def test_the_stage_library_path_is_a_safe_folder_per_build_key(tmp_path):
     path = ck.stage_path("build:house-large@-24,64,56#31415926", "site_ready", tmp_path)
     assert path == tmp_path / "build_house-large@-24,64,56#31415926/site_ready.json"

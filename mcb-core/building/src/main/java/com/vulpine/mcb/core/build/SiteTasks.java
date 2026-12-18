@@ -20,6 +20,7 @@ import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -115,8 +116,18 @@ final class SiteTasks {
     Result evaluate(WorldView world, Set<Cell> deferred, Set<Cell> keep, Map<String, Integer> carried,
                     Map<String, Integer> stock, Map<String, Integer> lying, int members, boolean anyEmpty,
                     Predicate<Tree> givenUp, long version) {
+        return evaluate(world, deferred, keep, carried, stock, lying, members, anyEmpty, Map.of(), givenUp, version);
+    }
+
+    /**
+     * @param craftingReserve what the crew must keep to craft and smelt what the house needs (cobblestone for its
+     *                        furnaces): withheld from the filler, whether in a chest, in hand or lying on the site
+     */
+    Result evaluate(WorldView world, Set<Cell> deferred, Set<Cell> keep, Map<String, Integer> carried,
+                    Map<String, Integer> stock, Map<String, Integer> lying, int members, boolean anyEmpty,
+                    Map<String, Integer> craftingReserve, Predicate<Tree> givenUp, long version) {
         SitePlan plan = RoundPlan.of(site, template, world, protectedCells, null, deferred, keep);
-        Map<String, Integer> filler = Fill.stock(stock, template);
+        Map<String, Integer> filler = Fill.stock(minus(stock, craftingReserve), template);
         List<Cell> order = new ArrayList<>();
         List<BuildTask> tasks = new ArrayList<>();
         Map<String, Integer> need = new LinkedHashMap<>();
@@ -136,7 +147,8 @@ final class SiteTasks {
             work(world, plan, ph, order);
             order.removeIf(c -> near(logs, c));
             if (order.isEmpty() && trees.isEmpty()) {
-                collectDrops = fills(world, plan, filler, carried, stock, lying, members, anyEmpty, deferred, tasks, need);
+                collectDrops = fills(world, plan, filler, carried, stock, lying, members, anyEmpty, craftingReserve, deferred,
+                    tasks, need);
                 if (tasks.isEmpty() && plan.fills().isEmpty()) order.addAll(ph.leaves()); // leaves last, once nothing fills
             } else {
                 borrowing = false;
@@ -227,7 +239,7 @@ final class SiteTasks {
 
     private boolean fills(WorldView world, SitePlan plan, Map<String, Integer> filler, Map<String, Integer> carried,
                           Map<String, Integer> stock, Map<String, Integer> lying, int members, boolean anyEmpty,
-                          Set<Cell> deferred, List<BuildTask> tasks, Map<String, Integer> need) {
+                          Map<String, Integer> reserve, Set<Cell> deferred, List<BuildTask> tasks, Map<String, Integer> need) {
         List<Cell> todo = plan.fills();
         if (todo.isEmpty()) {
             borrowing = false;
@@ -236,7 +248,7 @@ final class SiteTasks {
         int have = filler.values().stream().mapToInt(Integer::intValue).sum();
         Map<String, Integer> totalStock = new LinkedHashMap<>(stock);
         lying.forEach((item, n) -> totalStock.merge(item, n, Integer::sum));
-        int available = Fill.stock(totalStock, template).values().stream().mapToInt(Integer::intValue).sum();
+        int available = Fill.stock(minus(totalStock, reserve), template).values().stream().mapToInt(Integer::intValue).sum();
         int lyingFiller = Math.max(0, available - have);
         int batchCap = Math.min(todo.size(), SiteRules.BORROW_MAX * Math.max(1, members));
         int batchNeed = Math.max(0, batchCap - available);
@@ -279,6 +291,14 @@ final class SiteTasks {
         return collectDrops;
     }
 
+    /** {@code items} less {@code held} back, an item never below none. */
+    static Map<String, Integer> minus(Map<String, Integer> items, Map<String, Integer> held) {
+        if (held.isEmpty()) return items;
+        Map<String, Integer> out = new LinkedHashMap<>(items);
+        held.forEach((item, n) -> out.computeIfPresent(item, (k, have) -> Math.max(0, have - n)));
+        return out;
+    }
+
     private static Set<Cell> union(Set<Cell> a, Set<Cell> b) {
         Set<Cell> out = new HashSet<>(a);
         out.addAll(b);
@@ -315,5 +335,22 @@ final class SiteTasks {
     private BuildTask breakTask(Cell c, int rank) {
         return new BuildTask(BuildTask.Kind.BREAK, c, null, null, Map.of(), Zones.zoneOf(template, c), false, rank,
             false, false, false, false);
+    }
+
+    /** Site break cells (and logs of trees given up by felling) currently set aside as stanceless. */
+    List<BuildTask> stancelessBreaks(WorldView world, Set<Cell> keep, Collection<Cell> candidates,
+                                     Predicate<Tree> givenUp) {
+        Set<Cell> treeLogs = new HashSet<>();
+        for (Tree t : felling.values()) {
+            if (givenUp.test(t)) treeLogs.addAll(t.logsBottomUp(world));
+        }
+        List<BuildTask> out = new ArrayList<>();
+        int rank = 0;
+        for (Cell c : candidates) {
+            if (treeLogs.contains(c) || SitePlan.needsBreak(site, template, world, protectedCells, keep, c)) {
+                out.add(breakTask(c, rank++));
+            }
+        }
+        return out;
     }
 }

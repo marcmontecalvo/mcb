@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.gather;
 
+import com.vulpine.mcb.core.crew.CrewFurnaces.Batch;
 import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.item.Recipe;
@@ -79,7 +80,7 @@ class HinderedWalkTest {
         failed(new Explore(ops, FAR, FAR, WalkRules.OPEN), "stuck");
     }
 
-    private FurnaceBook.Batch batch(FurnaceBook book) {
+    private Batch batch(FurnaceBook book) {
         var step = planned(GatherStep.Smelt.class, IRON, Map.of(RAW, 1, COAL, 1, FURNACE, 1));
         var batch = book.open(FAR, step, "bot", 1);
         batch.count = 1;

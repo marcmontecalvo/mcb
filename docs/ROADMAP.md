@@ -33,10 +33,33 @@ site phase passed in 513 s (baseline 538-570 s) on the mod before that change an
 been rerun since. Runs and the two check faults found on the way: IMPLEMENTED.md "Abilities
 on by default and health-priced descent".
 
-**Java build driver (Dec 7, #59, done).** The Java driver passes small-house (run 20261206T232610025123Z),
-shut-in (run 20261207T122513899099Z) and house-large from bare ground through details (run 20261207T122532593915Z,
-1,757 s: site 503, structure 430, details 785; IMPLEMENTED.md). Next on it: more than one bot, and a body short of
-stock the chests lack goes to make it at once instead of re-reading the chests.
+**Java build driver (Dec 7 #59, Dec 17 multi-bot verified, done).** The Java driver passes small-house
+(run `20261206T232610025123Z`), shut-in (run `20261207T122513899099Z`), and full `house-large` from bare ground
+through details across 1, 2, and 3 bots on Fix 25 (`mcb-body-0.1.0.jar`, `source_hash:
+7a46cf65d810bfef95b6758127dffb983fee440cb231aedd0e4babf082e3d940`):
+- **Q2 fast qual:** `16 PASS, 0 FAIL, 0 UNSURE` (`standstill: NONE`, `search cap: NONE`).
+- **1-bot `house-large`** (`20261215T162148945462Z`): `1484.16 s` job (`site: 447.53 s`, `structure: 516.00 s`,
+  `details: 520.62 s`), `1227/1227`, `0` violations.
+- **2-bot `house-large`** (`20261217T234811387894Z`): `983.50 s` job (**1.51×** vs 1-bot; `site: 304.92 s`,
+  `structure: 312.53 s`, `details: 366.05 s`), `1227/1227`, `0` wrong/missing/leftover/scaffolds, `0` violations,
+  `0` faults.
+- **3-bot `house-large`** (`20261217T233231740225Z`): `793.16 s` job (**1.87×** vs 1-bot; `site: 225.83 s`,
+  `structure: 275.48 s`, `details: 291.84 s`), `1227/1227`, `0` wrong/missing/leftover/scaffolds, `0` violations,
+  `0` faults.
+
+**Next sprint: multi-bot throughput, continuous compound plans, and peer resupply.** While 3-bot `house-large` passes
+cleanly with `0` standstills, scaling sits at `1.87×` due to three measured bottlenecks across 1/2/3-bot telemetry:
+1. **Compound `PickUp` drop sweeps & GPS-rerouting compound plans:** Replace stop-to-replan single-target walks with
+   chained multi-drop sweeps and lookahead action staging, live mid-run plan/route patching when drops shift or peers
+   claim adjacent cells, corridor-scoped `world_changed` filtering (to cut `18 → 98 → 181` `world_changed` route stops
+   and `152 / 149 / 172` cancelled walks), and explicit walk-purpose tagging (`PickUp` vs chest fetch vs build) in logs.
+2. **Water-edge `route_swept_geometry_unknown_or_unsafe` / `unreachable` fixes:** Fix shoreline/seagrass swept-box
+   checks causing `63 → 91 → 109` (`route_swept_geometry_unknown_or_unsafe`) failures and replans.
+3. **Direct peer handoff, cost- & capacity-gated courier resupply, and proactive chest junk stowing:** Reduce
+   `8 → 13 → 16` chest fetches (`1,089 → 2,141 → 2,992` fetch ticks; mean ticks/fetch `136.1 → 164.7 → 187.0`) via
+   in-place teammate transfers when a peer holds spare needed blocks, courier pickups gated by both net travel savings
+   and available inventory capacity past `SPARE_SLOTS = 2` (or partial-load swaps that strictly reduce crew round-trips),
+   and stowing stray/junk blocks during chest visits.
 
 **Python build runner deleted (Dec 7, #57, done).** The Java driver is now `scripts/run-build.py`; the Python
 runner, its job wrapper, site prep, scaffolding planner, order simulator, placement sight/state, progress watch,
@@ -45,13 +68,13 @@ them (the golden JSON stays as frozen fixtures, `mcb-core/golden/README.md`). `b
 templates, the site box and block classes. The battery's `site-fill` is `run-build.py --until site`. Next in
 the port: #71, #75, #76, #77 (#60, #72, #73, #74 done Dec 7).
 
-**Fix parity with the old Python (Dec 7, #71 in progress).** Every Java fix since Nov 28 was compared with the
+**Fix parity with the old Python (Dec 7, #71 verified live Dec 17).** Every Java fix since Nov 28 was compared with the
 Python it replaced, at Nov 3 (`1fcbf683`) and in the last tree before each file's deletion
 ([migration/FIX_PARITY_MATRIX_2026-12-07.md](migration/FIX_PARITY_MATRIX_2026-12-07.md)). Ported: the scaffold
-top-up on every chest visit (A1, an even share per body), surface explore from underground (A3), and a fall the body
-survives as a way out (A7). Two dead ports were deleted (A4, A5). A Java fault is now checked against both Python
-trees before any new fix is designed (CLAUDE.md). Still open on #71: equal-work benches with asserted ratios, why
-details with three bodies is slower than with two, and a live `--bots 3` run.
+top-up on every chest visit (A1, an even share per body), surface explore from underground (A3), a fall the body
+survives as a way out (A7), and all 25 Dec 15–17 live multi-bot findings (`house-large` 1/2/3-bot live passes above).
+Two dead ports were deleted (A4, A5). Open offline benchmark question remaining: why the details unit bench with three
+bodies is slower than with two (live 3-bot details is now faster than 2-bot: `291.84 s` vs `366.05 s`).
 
 **Qualification update.** Before the shared-contract merge, the one-bot house passed site in
 548 s, structure in 1,096 / 1,041 / 1,086 s and details in 437 / 433 / 436 s. On

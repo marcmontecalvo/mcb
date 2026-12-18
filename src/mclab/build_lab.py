@@ -99,7 +99,8 @@ def checkpoint(bridge, bodies, chests, box, metadata, snapshot, *, stage=None):
         ],
     ]
     station = snapshot.get("crafting_table")
-    extra = [*chests, station] if station else chests
+    furnaces = snapshot.get("furnaces", [])
+    extra = [*chests, *([station] if station else []), *furnaces]
     dump = jobs_client.region_dump(bridge, expanded, containers=extra)
     if stage and dump["unloaded"]:
         raise RuntimeError(f"Cannot save {stage}: {dump['unloaded']} unloaded cells")
@@ -115,6 +116,7 @@ def checkpoint(bridge, bodies, chests, box, metadata, snapshot, *, stage=None):
         "containers": dump["containers"],
         "scaffolds": scaffolds,
         "crafting_table": station,
+        "furnaces": furnaces,
         "unloaded": dump["unloaded"],
     }
 

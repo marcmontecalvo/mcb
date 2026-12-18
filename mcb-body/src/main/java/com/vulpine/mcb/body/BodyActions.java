@@ -27,8 +27,12 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Legal player actions through menus: craft, furnace load/collect/peek, equip. Nothing here creates an
@@ -69,18 +73,30 @@ final class BodyActions {
             if (!(player.containerMenu instanceof CraftingMenu table)) throw new Fail("no_table");
             menu = table;
         }
+        Map<String, Integer> remainingUses = new LinkedHashMap<>(parseUses(request));
         int crafted = 0, items = 0;
         String stop = "times_done";
         try {
             var grid = (net.minecraft.world.inventory.AbstractCraftingMenu) menu;
+            List<RecipeSlot> recipeSlots = remainingUses.isEmpty() ? List.of() : recipeSlots(grid, recipe);
             for (int i = 0; i < times; i++) {
-                if (menu.handlePlacement(false, false, holder.get(), player.level(), player.getInventory())
-                        == RecipeBookMenu.PostPlaceAction.PLACE_GHOST_RECIPE) { stop = "missing_ingredients"; break; }
+                List<String> chosen = null;
+                if (!recipeSlots.isEmpty()) {
+                    if (!clearGrid(player, menu, grid)) { stop = "inventory_full"; break; }
+                    chosen = pickCraftItems(player, menu, recipeSlots, remainingUses);
+                    if (chosen == null) { stop = "missing_ingredients"; break; }
+                    placeChosen(player, menu, recipeSlots, chosen);
+                } else if (menu.handlePlacement(false, false, holder.get(), player.level(), player.getInventory())
+                        == RecipeBookMenu.PostPlaceAction.PLACE_GHOST_RECIPE) {
+                    stop = "missing_ingredients";
+                    break;
+                }
                 var result = grid.getResultSlot();
                 if (!result.hasItem()) { stop = "no_result"; break; }
                 int produced = result.getItem().getCount();
                 menu.clicked(result.index, 0, ContainerInput.QUICK_MOVE, player);
                 if (result.hasItem()) { stop = "inventory_full"; break; }
+                if (chosen != null) for (String item : chosen) remainingUses.merge(item, -1, Integer::sum);
                 crafted++;
                 items += produced;
             }
@@ -268,5 +284,98 @@ final class BodyActions {
 
     private static Map<String, Object> stack(ItemStack stack) {
         return stack.isEmpty() ? Map.of("item", "none", "count", 0) : Map.of("item", itemId(stack), "count", stack.getCount());
+    }
+
+    private record RecipeSlot(net.minecraft.world.inventory.Slot slot,
+                              net.minecraft.world.item.crafting.Ingredient ingredient) {}
+
+    private static Map<String, Integer> parseUses(JsonObject request) {
+        if (!request.has("uses")) return Map.of();
+        var uses = new LinkedHashMap<String, Integer>();
+        for (var el : request.getAsJsonArray("uses")) {
+            var row = el.getAsJsonObject();
+            var id = Identifier.tryParse(row.get("item").getAsString());
+            int count = row.get("count").getAsInt();
+            if (id == null || count < 0) throw new Fail("invalid_uses");
+            if (count > 0) uses.merge(id.toString(), count, Integer::sum);
+        }
+        return uses;
+    }
+
+    private static List<RecipeSlot> recipeSlots(net.minecraft.world.inventory.AbstractCraftingMenu grid,
+                                                CraftingRecipe recipe) {
+        var inputSlots = grid.getInputGridSlots();
+        int gridWidth = grid.getGridWidth();
+        var out = new ArrayList<RecipeSlot>();
+        if (recipe instanceof ShapedRecipe shaped) {
+            int w = shaped.getWidth(), h = shaped.getHeight();
+            var ingredients = shaped.getIngredients();
+            for (int r = 0; r < h; r++) {
+                for (int c = 0; c < w; c++) {
+                    var ing = ingredients.get(r * w + c);
+                    if (ing.isPresent()) out.add(new RecipeSlot(inputSlots.get(r * gridWidth + c), ing.get()));
+                }
+            }
+        } else if (recipe instanceof ShapelessRecipe && !recipe.placementInfo().isImpossibleToPlace()) {
+            var ingredients = recipe.placementInfo().ingredients();
+            for (int i = 0; i < ingredients.size(); i++) {
+                out.add(new RecipeSlot(inputSlots.get(i), ingredients.get(i)));
+            }
+        }
+        return out;
+    }
+
+    private static boolean clearGrid(ServerPlayer player, RecipeBookMenu menu,
+                                     net.minecraft.world.inventory.AbstractCraftingMenu grid) {
+        for (var slot : grid.getInputGridSlots()) {
+            if (!slot.hasItem()) continue;
+            menu.clicked(slot.index, 0, ContainerInput.QUICK_MOVE, player);
+            if (slot.hasItem()) return false;
+        }
+        return menu.getCarried().isEmpty();
+    }
+
+    private static List<String> pickCraftItems(ServerPlayer player, RecipeBookMenu menu,
+                                               List<RecipeSlot> recipeSlots, Map<String, Integer> remainingUses) {
+        var held = new LinkedHashMap<String, Integer>();
+        var matches = new ArrayList<Set<String>>(recipeSlots.size());
+        for (int i = 0; i < recipeSlots.size(); i++) matches.add(new LinkedHashSet<>());
+        for (var slot : menu.slots) {
+            if (slot.container != player.getInventory() || slot.getContainerSlot() < 0 || slot.getContainerSlot() >= 36) continue;
+            var stack = slot.getItem();
+            if (stack.isEmpty()) continue;
+            String id = itemId(stack);
+            held.merge(id, stack.getCount(), Integer::sum);
+            for (int i = 0; i < recipeSlots.size(); i++) {
+                if (recipeSlots.get(i).ingredient().test(stack)) matches.get(i).add(id);
+            }
+        }
+        return ActionLogic.chooseCraftItems(matches, remainingUses, held);
+    }
+
+    private static int smallestPlayerSlot(ServerPlayer player, RecipeBookMenu menu, String item) {
+        int best = -1, bestCount = Integer.MAX_VALUE;
+        for (var slot : menu.slots) {
+            if (slot.container != player.getInventory() || slot.getContainerSlot() < 0 || slot.getContainerSlot() >= 36) continue;
+            var stack = slot.getItem();
+            if (stack.isEmpty() || !itemId(stack).equals(item)) continue;
+            if (stack.getCount() < bestCount) {
+                bestCount = stack.getCount();
+                best = slot.index;
+            }
+        }
+        return best;
+    }
+
+    private static void placeChosen(ServerPlayer player, RecipeBookMenu menu,
+                                    List<RecipeSlot> recipeSlots, List<String> chosen) {
+        for (int i = 0; i < recipeSlots.size(); i++) {
+            int src = smallestPlayerSlot(player, menu, chosen.get(i));
+            if (src < 0) throw new Fail("missing_ingredients");
+            menu.clicked(src, 0, ContainerInput.PICKUP, player);
+            menu.clicked(recipeSlots.get(i).slot().index, 1, ContainerInput.PICKUP, player);
+            if (!menu.getCarried().isEmpty()) menu.clicked(src, 0, ContainerInput.PICKUP, player);
+            if (!menu.getCarried().isEmpty()) throw new Fail("could_not_return_stack");
+        }
     }
 }

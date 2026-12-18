@@ -632,6 +632,20 @@ class BodyOpsTest {
     }
 
     @Test
+    void craftHonorsExactUsesAndRefusesWrongVariant() {
+        Simulation sim = T.flat();
+        SimBody b = sim.addBody("a", c(0, 1, 0), T.items("minecraft:birch_planks", 5, "minecraft:oak_planks", 4));
+        done(b.craft("minecraft:stick", 1, null, Map.of("minecraft:oak_planks", 2)));
+        assertEquals(5, b.items().count("minecraft:birch_planks"));
+        assertEquals(2, b.items().count("minecraft:oak_planks"));
+        assertEquals(4, b.items().count("minecraft:stick"));
+
+        SimBody onlyBirch = sim.addBody("b", c(3, 1, 0), T.items("minecraft:birch_planks", 4));
+        failed(onlyBirch.craft("minecraft:stick", 1, null, Map.of("minecraft:oak_planks", 2)), "missing_ingredients");
+        assertEquals(4, onlyBirch.items().count("minecraft:birch_planks"));
+    }
+
+    @Test
     void equipAndEat() {
         Simulation sim = T.flat();
         SimBody b = sim.addBody("a", c(0, 1, 0), T.items("minecraft:cooked_beef", 2, "minecraft:apple", 1, STONE, 1))

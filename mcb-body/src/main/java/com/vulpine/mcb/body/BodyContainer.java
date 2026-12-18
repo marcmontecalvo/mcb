@@ -41,6 +41,7 @@ final class BodyContainer {
         }
         var requested = requested(request);
         BodyBuild.checkPermission(player, pos);
+        StrikeSlot.unholdScaffold(player);
         var hit = BodyBuild.nearestHit(player, pos); // out_of_reach / no_line_of_sight
         boolean sneaking = player.isShiftKeyDown();
         player.setShiftKeyDown(false);

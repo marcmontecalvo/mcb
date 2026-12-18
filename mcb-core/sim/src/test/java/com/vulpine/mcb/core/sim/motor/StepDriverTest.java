@@ -318,4 +318,29 @@ class StepDriverTest {
         assertEquals(SCAFFOLD, high.state(1, 63, 0).split("\\[")[0]);
         assertFalse(high.player.y() < 63.9, "sneaking would have dropped the body through its floor");
     }
+
+    @Test
+    void pillarFailsFastWhenPlacedBlockDisappearsMidJump() {
+        rig.give(SCAFFOLD, 1);
+        Spot to = new Spot(0, 65, 0);
+        assertEquals("", rig.motors.startStep(MotorRig.step("pillar", HERE, to, List.of(), List.of(HERE.cell()), List.of(HERE.cell()), to, MotorRig.RULES)));
+        for (int i = 0; i < 40 && rig.motors.status().placed().isEmpty(); i++) rig.tick();
+        assertEquals(List.of(HERE.cell()), rig.motors.status().placed());
+        rig.block(0, 64, 0, AIR);
+        rig.tick();
+        failed("native_pillar_landing_changed", rig.motors.status());
+    }
+
+    @Test
+    void postEditLandingWatchdogStopsStalledBody() {
+        rig.give(COBBLE, 1);
+        assertEquals("", rig.motors.startStep(MotorRig.step("pillar", HERE, new Spot(0, 65, 0), List.of(), List.of(HERE.cell()))));
+        for (int i = 0; i < 40 && rig.motors.status().placed().isEmpty(); i++) rig.tick();
+        assertEquals(List.of(HERE.cell()), rig.motors.status().placed());
+        for (int i = 0; i < 65 && rig.motors.active(); i++) {
+            rig.player.place(.5, 65.25, .5);
+            rig.tick();
+        }
+        failed("native_step_no_progress", rig.motors.status());
+    }
 }

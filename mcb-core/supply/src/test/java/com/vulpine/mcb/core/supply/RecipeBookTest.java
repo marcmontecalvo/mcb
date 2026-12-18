@@ -69,6 +69,37 @@ class RecipeBookTest {
     }
 
     @Test
+    void theKitSmeltsWhatBuildsPlaceAndCraftsTheFurnace() {
+        Map<String, String> smelted = Map.of("stone", "minecraft:stone", "glass", "minecraft:glass",
+            "brick", "minecraft:brick", "smooth_stone", "minecraft:smooth_stone",
+            "gold_ingot", "minecraft:gold_ingot_from_smelting_raw_gold",
+            "copper_ingot", "minecraft:copper_ingot_from_smelting_raw_copper", "charcoal", "minecraft:charcoal");
+        smelted.forEach((item, id) -> {
+            Recipe r = book.producing("minecraft:" + item).stream().filter(x -> x.id().equals(id)).findFirst().orElseThrow();
+            assertEquals(Station.FURNACE, r.station(), id);
+            assertTrue(r.cookTicks() > 0, id);
+            assertEquals(RecipeTable.vanilla().get(id).inputItems(), r.inputItems(), id);
+        });
+        Recipe furnace = book.producing("minecraft:furnace").getFirst();
+        assertEquals(Station.CRAFTING_TABLE, furnace.station());
+        assertTrue(furnace.inputs().getFirst().options().contains("minecraft:cobblestone"));
+        assertEquals(8, furnace.inputs().getFirst().count());
+    }
+
+    @Test
+    void aFurnaceIsCraftedFromCobblestoneAndSmeltingChainsThroughIt() {
+        CraftPlan furnace = book.plan(m("furnace", 1), m("cobblestone", 8), HANDS_AND_TABLE);
+        assertTrue(furnace.complete());
+        assertEquals(m("cobblestone", 8), furnace.inputs());
+        Set<Station> all = EnumSet.of(Station.INVENTORY, Station.CRAFTING_TABLE, Station.FURNACE);
+        assertEquals(m("smooth_stone", 2), book.plan(m("smooth_stone", 2), m("cobblestone", 2), HANDS_AND_TABLE).missing());
+        CraftPlan smooth = book.plan(m("smooth_stone", 2), m("cobblestone", 2), all);
+        assertTrue(smooth.complete());
+        assertEquals(List.of("minecraft:stone x2", "minecraft:smooth_stone x2"), ids(smooth));
+        assertEquals(List.of("minecraft:charcoal x3"), ids(book.plan(m("charcoal", 3), m("oak_log", 3), all)));
+    }
+
+    @Test
     void campfireTakesPlainLogsBeforeStrippedOnes() {
         CraftPlan p = book.plan(m("campfire", 1), m("stick", 3, "coal", 1, "oak_log", 1, "stripped_oak_log", 5),
             HANDS_AND_TABLE);

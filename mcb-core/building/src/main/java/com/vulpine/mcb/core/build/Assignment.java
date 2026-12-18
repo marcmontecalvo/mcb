@@ -120,9 +120,13 @@ final class Assignment {
         return cost.keySet().stream().allMatch(item -> held.getOrDefault(item, 0) >= whole.get(item));
     }
 
-    /** The body can pay for nothing: it carries nothing the cells cost and the chests have nothing for it. */
+    /**
+     * The body can pay for nothing doable now: every cell it carries for or fetches is a detail
+     * that waits until later (or it holds none at all).
+     */
     boolean broke(String id) {
-        return carried.getOrDefault(id, List.of()).isEmpty() && fetches(id).isEmpty();
+        return carried.getOrDefault(id, List.of()).stream().allMatch(Want::later)
+            && fetches(id).stream().allMatch(Want::later);
     }
 
     /** What {@code id} carries of cells that another body, carrying more of them, is to do. */

@@ -171,6 +171,52 @@ class FellTest {
         assertEquals("break 0,71,0", did.getLast());
     }
 
+    /** Water runs into the trunk's cells {@code from..1} above the base as they are broken. */
+    private void flood(int from, String water) {
+        world.listen((c, was, now) -> {
+            int up = c.y() - BASE.y();
+            if (now.equals(AIR) && c.x() == BASE.x() && c.z() == BASE.z() && up >= from && up <= 1) world.set(c, water);
+        });
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"minecraft:water[level=0]", "minecraft:kelp_plant",
+        "minecraft:oak_fence[waterlogged=true]"})
+    void theColumnOfASubmergedTreeIsNeverStoodIn(String water) {
+        trunk(7);
+        flood(0, water);
+        body.pose(at(BASE.offset(2, 0, 0)));
+        assertEquals(Task.Status.DONE, play(fell(WalkRules.OPEN)));
+        assertFalse(did.contains("walk StandOn"), did::toString);
+    }
+
+    @Test
+    void aColumnWithWaterAtHeadHeightIsNotStoodInEither() {
+        trunk(7);
+        flood(1, "minecraft:water[level=0]");
+        body.pose(at(BASE.offset(2, 0, 0)));
+        assertEquals(Task.Status.DONE, play(fell(WalkRules.OPEN)));
+        assertFalse(did.contains("walk StandOn"), did::toString);
+    }
+
+    @Test
+    void aColumnTheNavigatorCouldNotReachIsNotAskedForAgainAfterMoreLogsFall() {
+        trunk(12);
+        body.pose(at(BASE.offset(2, 0, 0)));
+        blockedWalks.add("StandOn");
+        assertEquals(Task.Status.DONE, play(fell(WalkRules.OPEN)));
+        assertEquals(1, java.util.Collections.frequency(did, "walk StandOn"), did::toString);
+    }
+
+    @Test
+    void aColumnWalkCutShortByAnotherBodyIsMadeAgain() {
+        trunk(7);
+        body.pose(at(BASE.offset(2, 0, 0)));
+        hinderedWalks.put("StandOn", "body_in_way");
+        assertEquals(Task.Status.DONE, play(fell(WalkRules.OPEN)));
+        assertEquals(2, java.util.Collections.frequency(did, "walk StandOn"), did::toString);
+    }
+
     @Test
     void aTallTreeIsClimbedByAReachWalkAndTheBodyComesDownByBreakingItsOwnPillar() {
         trunk(10);

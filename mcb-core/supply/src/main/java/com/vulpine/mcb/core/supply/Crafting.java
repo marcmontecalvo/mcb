@@ -3,14 +3,19 @@ package com.vulpine.mcb.core.supply;
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.crew.CrewStock;
+import com.vulpine.mcb.core.item.ItemFacts;
 import com.vulpine.mcb.core.item.ItemIds;
 import com.vulpine.mcb.core.item.Recipe.Station;
 import com.vulpine.mcb.core.job.Task;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -36,8 +41,9 @@ final class Crafting implements Task {
     private final SupplyLedger ledger;
     private final Body body;
     private final Map<String, Integer> remaining;
-    private final Set<String> held;
+    private final Map<String, Integer> hold;
     private final Set<String> keep;
+    private final Set<String> softKeep;
     private CraftPlan plan;
     private Status status = Status.RUNNING;
     private String reason = "";
@@ -48,14 +54,22 @@ final class Crafting implements Task {
     private int index;
     private boolean walked;
 
-    private Crafting(SupplyLedger ledger, Body body, Map<String, Integer> remaining, Set<String> held,
-                     Set<String> keep, CraftPlan plan) {
+    private Crafting(SupplyLedger ledger, Body body, Map<String, Integer> remaining, Map<String, Integer> hold,
+                     Set<String> keep, Set<String> softKeep, CraftPlan plan) {
         this.ledger = ledger;
         this.body = body;
         this.remaining = remaining;
-        this.held = held;
+        this.hold = hold;
         this.keep = keep;
+        this.softKeep = Set.copyOf(softKeep);
         this.plan = plan;
+    }
+
+    private static Map<String, Integer> holdAll(Collection<String> items) {
+        if (items.isEmpty()) return Map.of();
+        Map<String, Integer> out = new TreeMap<>();
+        for (String item : items) out.put(item, Integer.MAX_VALUE);
+        return out;
     }
 
     // ---- planning (also what cannotGet and unobtainable judge by) ----
@@ -71,35 +85,83 @@ final class Crafting implements Task {
     }
 
     /**
-     * Carried plus (when {@code stock}) takeable stock, without the {@code held} items, minus the need.
-     * {@code brought} is what the body fetched for a plan: that much of an item is usable even
-     * though the need covers it, since the plan itself judged it spare.
+     * What the crafting plan may spend: this body's own spare items plus (when {@code stock}) spare stock in reachable
+     * chests, less what {@code held} sets aside. The job's need is covered in a fixed order — chests first, then bodies
+     * by id — so two bodies planning at once never count the same surplus twice. {@code brought} is what the body just
+     * fetched for a plan: usable even when need covers it, up to what {@code held} does not claim.
      */
-    private static Map<String, Integer> pool(SupplyLedger ledger, String bodyId, Collection<String> held,
-                                             boolean stock, Map<String, Integer> brought, long tick) {
+    static Map<String, Integer> pool(SupplyLedger ledger, String bodyId, Collection<String> held,
+                                     boolean stock, Map<String, Integer> brought, long tick) {
+        return pool(ledger, bodyId, holdAll(held), stock, brought, tick);
+    }
+
+    /** Quantity-aware {@link #pool(SupplyLedger, String, Collection, boolean, Map, long)}: holds back counts per item. */
+    static Map<String, Integer> pool(SupplyLedger ledger, String bodyId, Map<String, Integer> hold,
+                                     boolean stock, Map<String, Integer> brought, long tick) {
         Map<String, Integer> carried = ledger.carried(bodyId).counts();
-        Map<String, Integer> pool = new TreeMap<>(carried);
+        Map<String, Integer> out = new TreeMap<>();
+        carried.forEach((item, n) -> {
+            int ownSpare = spareCarried(ledger, bodyId, item);
+            if (ownSpare > 0) out.put(item, ownSpare);
+        });
         if (stock) {
+            Map<String, Integer> stored = ledger.stored();
+            Map<String, Integer> avail = new TreeMap<>();
             for (CrewStock.Container c : ledger.containers()) {
                 for (String item : c.contents().keySet()) {
                     int n = ledger.available(c.cell(), item, bodyId, tick);
-                    if (n > 0) pool.merge(item, n, Integer::sum);
+                    if (n > 0) avail.merge(item, n, Integer::sum);
                 }
             }
+            avail.forEach((item, av) -> {
+                int keepInChests = Math.min(stored.getOrDefault(item, 0), ledger.need().getOrDefault(item, 0));
+                int chestSpare = av - keepInChests;
+                if (chestSpare > 0) out.merge(item, chestSpare, Integer::sum);
+            });
         }
-        held.forEach(pool::remove);
-        Map<String, Integer> out = spare(pool, ledger.need());
+        hold.forEach((item, n) -> {
+            int reduce = stock ? n : holdOnBody(ledger, hold, item);
+            if (reduce > 0) out.computeIfPresent(item, (k, have) -> have > reduce ? have - reduce : null);
+        });
         brought.forEach((item, n) -> {
-            int usable = Math.min(carried.getOrDefault(item, 0), n);
-            if (pool.containsKey(item) && usable > out.getOrDefault(item, 0)) out.put(item, usable);
+            int keep = stock ? hold.getOrDefault(item, 0) : holdOnBody(ledger, hold, item);
+            int free = Math.max(0, carried.getOrDefault(item, 0) - keep);
+            int usable = Math.min(free, n);
+            if (usable > out.getOrDefault(item, 0)) out.put(item, usable);
         });
         return out;
     }
 
+    /** Amount of a held reserve that the body itself must hold back because chests do not cover it above need. */
+    private static int holdOnBody(SupplyLedger ledger, Map<String, Integer> hold, String item) {
+        int want = hold.getOrDefault(item, 0);
+        if (want <= 0) return 0;
+        int chestSurplus = Math.max(0,
+            ledger.stored().getOrDefault(item, 0) - ledger.need().getOrDefault(item, 0));
+        return Math.max(0, want - chestSurplus);
+    }
+
+    /**
+     * What the body carries of {@code item} beyond what the job places: the need is covered first by what the
+     * chests hold and then by the bodies ordered before {@code bodyId}, so the crew's spare never sums past its surplus.
+     */
+    static int spareCarried(SupplyLedger ledger, String bodyId, String item) {
+        int own = ledger.carried(bodyId).count(item);
+        if (own == 0) return 0;
+        int need = ledger.need().getOrDefault(item, 0);
+        if (need == 0) return own;
+        int before = ledger.stored().getOrDefault(item, 0);
+        for (String other : ledger.bodies()) {
+            if (other.equals(bodyId)) break;
+            before += ledger.carried(other).count(item);
+        }
+        int keepOwn = Math.max(0, need - before);
+        return Math.max(0, own - keepOwn);
+    }
+
     /** Tables the body carries beyond what the job places: the one it may put down as the station. */
     static int spareTable(SupplyLedger ledger, String bodyId) {
-        return Math.max(0, ledger.carried(bodyId).count(ItemIds.CRAFTING_TABLE)
-            - ledger.need().getOrDefault(ItemIds.CRAFTING_TABLE, 0));
+        return spareCarried(ledger, bodyId, ItemIds.CRAFTING_TABLE);
     }
 
     /**
@@ -144,9 +206,30 @@ final class Crafting implements Task {
      */
     static Crafting start(SupplyLedger ledger, Body body, Map<String, Integer> remaining, Set<String> held,
                           Set<String> keep, long tick) {
-        Map<String, Integer> pool = pool(ledger, body.id(), held, true, Map.of(), tick);
+        return start(ledger, body, remaining, held, keep, Set.of(), tick);
+    }
+
+    static Crafting start(SupplyLedger ledger, Body body, Map<String, Integer> remaining, Set<String> held,
+                          Set<String> keep, Set<String> softKeep, long tick) {
+        return start(ledger, body, remaining, holdAll(held), keep, softKeep, tick);
+    }
+
+    /**
+     * Quantity-aware {@link #start(SupplyLedger, Body, Map, Set, Set, long)}: {@code hold} reserves that many of each
+     * named item from crafting inputs (for instance a batch's own smelting input or fuel).
+     */
+    static Crafting start(SupplyLedger ledger, Body body, Map<String, Integer> remaining, Map<String, Integer> hold,
+                          Set<String> keep, long tick) {
+        return start(ledger, body, remaining, hold, keep, Set.of(), tick);
+    }
+
+    private static Crafting start(SupplyLedger ledger, Body body, Map<String, Integer> remaining, Map<String, Integer> hold,
+                                  Set<String> keep, Set<String> softKeep, long tick) {
+        Map<String, Integer> holdMap = new TreeMap<>();
+        hold.forEach((item, n) -> { if (n > 0) holdMap.put(item, n); });
+        Map<String, Integer> pool = pool(ledger, body.id(), holdMap, true, Map.of(), tick);
         CraftPlan plan = plan(ledger, body.id(), remaining, pool, tick);
-        return worthRunning(plan, remaining) ? new Crafting(ledger, body, remaining, held, keep, plan) : null;
+        return worthRunning(plan, remaining) ? new Crafting(ledger, body, remaining, holdMap, keep, softKeep, plan) : null;
     }
 
     // ---- running ----
@@ -178,24 +261,84 @@ final class Crafting implements Task {
         end(Status.FAILED, "cancelled");
     }
 
-    /** Carries the plan's inputs, then plans again from what the body really carries. */
+    /** Carries the plan's inputs (and frees enough peak intermediate slots), then plans again from what the body really carries. */
     private boolean inputs(long tick) {
-        if (inputs == null) inputs = new Fetch(ledger, body, fromStock()).withoutCrafting().keep(keep);
+        if (inputs == null) {
+            Map<String, Integer> incoming = fromStock();
+            int extra = extraSlotsNeeded(plan, body.inventory(), incoming, ledger.facts());
+            inputs = new Fetch(ledger, body, incoming).withoutCrafting().uncapped()
+                .keep(keepForInputs(incoming, extra)).freeSlots(extra);
+        }
         if (inputs.tick(tick) == Status.RUNNING) return false;
         inputs = null;
         // Stock that did not come is out of the plan now: make what the body can with what it has.
-        plan = plan(ledger, body.id(), remaining, pool(ledger, body.id(), held, false, plan.inputs(), tick), tick);
+        plan = plan(ledger, body.id(), remaining, pool(ledger, body.id(), hold, false, plan.inputs(), tick), tick);
         if (!worthRunning(plan, remaining)) return end(Status.FAILED, NO_PLAN);
         phase = Phase.STEPS;
         return true;
     }
 
+    /** Additional inventory slots needed above the post-withdraw inventory at the peak intermediate step of {@code plan}. */
+    static int extraSlotsNeeded(CraftPlan plan, Inventory inv, Map<String, Integer> incoming, ItemFacts facts) {
+        Map<String, Integer> sim = new TreeMap<>(inv.counts());
+        incoming.forEach((item, n) -> { if (n > 0) sim.merge(item, n, Math::max); });
+        int base = facts.slots(sim);
+        int peak = base;
+        for (CraftPlan.Step step : plan.steps()) {
+            for (int i = 0; i < step.times(); i++) {
+                Map<String, Integer> taken = step.recipe().consume(sim, 1);
+                if (taken == null) break;
+                taken.forEach((item, n) -> sim.computeIfPresent(item, (k, have) -> have > n ? have - n : null));
+                sim.merge(step.recipe().output(), step.recipe().count(), Integer::sum);
+                peak = Math.max(peak, facts.slots(sim));
+            }
+        }
+        return Math.max(0, peak - base);
+    }
+
+    private Set<String> keepForInputs(Map<String, Integer> incoming, int extra) {
+        Set<String> hard = new LinkedHashSet<>(keep);
+        hard.addAll(hold.keySet());
+        hard.addAll(plan.inputs().keySet());
+        if (plan.stations().contains(Station.CRAFTING_TABLE) && ledger.station(Station.CRAFTING_TABLE).isEmpty()) {
+            hard.add(ItemIds.CRAFTING_TABLE);
+        }
+        Set<String> soft = new LinkedHashSet<>(softKeep);
+        soft.removeAll(hard);
+        ItemFacts facts = ledger.facts();
+        Map<String, Integer> invCounts = body.inventory().counts();
+        Map<String, Integer> locked = new TreeMap<>();
+        invCounts.forEach((item, n) -> {
+            if (n > 0 && (hard.contains(item) || soft.contains(item) || Items.essential(item, facts))) {
+                locked.put(item, n);
+            }
+        });
+        incoming.forEach((item, n) -> { if (n > 0) locked.merge(item, n, Math::max); });
+        int lost = Math.max(0, SupplyRules.INVENTORY_SLOTS - body.inventory().freeSlots() - facts.slots(invCounts));
+        int limit = SupplyRules.INVENTORY_SLOTS - extra;
+        if (facts.slots(locked) + lost > limit) {
+            List<String> shed = soft.stream().filter(locked::containsKey)
+                .sorted(Comparator.comparing((String i) -> !Items.isDetail(i))
+                    .thenComparingInt(i -> -facts.slots(Map.of(i, locked.get(i))))
+                    .thenComparing(Comparator.naturalOrder()))
+                .toList();
+            for (String item : shed) {
+                if (facts.slots(locked) + lost <= limit) break;
+                locked.remove(item);
+                soft.remove(item);
+            }
+        }
+        Set<String> out = new LinkedHashSet<>(hard);
+        out.addAll(soft);
+        return out;
+    }
+
     /** Carry totals for the inputs the body does not already carry spare: what it holds plus the rest. */
     private Map<String, Integer> fromStock() {
-        Map<String, Integer> have = spare(ledger.carried(body.id()).counts(), ledger.need());
         Map<String, Integer> out = new LinkedHashMap<>();
         plan.inputs().forEach((item, n) -> {
-            int extra = n - have.getOrDefault(item, 0);
+            int usable = Math.max(0, spareCarried(ledger, body.id(), item) - holdOnBody(ledger, hold, item));
+            int extra = n - usable;
             if (extra > 0) out.put(item, body.inventory().count(item) + extra);
         });
         return out;
@@ -217,7 +360,7 @@ final class Crafting implements Task {
             CraftPlan.Step step = plan.steps().get(index);
             String id = step.recipe().id();
             if (step.recipe().station() == Station.INVENTORY) {
-                action = body.craft(id, step.times(), null);
+                action = body.craft(id, step.times(), null, step.uses());
             } else {
                 Cell table = ledger.station(Station.CRAFTING_TABLE).orElse(null);
                 if (table == null) {
@@ -225,7 +368,7 @@ final class Crafting implements Task {
                     phase = Phase.STATION;
                     return true;
                 }
-                action = walked ? body.craft(id, step.times(), table)
+                action = walked ? body.craft(id, step.times(), table, step.uses())
                     : body.goTo(Goal.reachToUse(table), ledger.walkRules());
             }
         }

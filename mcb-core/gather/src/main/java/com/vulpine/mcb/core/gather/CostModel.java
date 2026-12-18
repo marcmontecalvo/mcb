@@ -20,6 +20,8 @@ import java.util.TreeSet;
 final class CostModel {
     static final double EPS = 1e-9;
     static final double HELD = 0.1;
+    /** One of what the crew's chests hold: dearer than what is held, for the walk to the chest. */
+    static final double STORED = 0.2;
     static final double INF = Double.POSITIVE_INFINITY;
     static final int PLACE_TICKS = 20;
     static final int CRAFT_TICKS = 10;
@@ -85,14 +87,14 @@ final class CostModel {
     private List<Fuel> fuels() {
         var allowed = new TreeSet<>(BOUGHT_FUEL);
         for (String tag : FUEL_TAGS) allowed.addAll(pack.tag(tag));
-        for (String item : HELD_FUEL) if (inventory.has(item, 1)) allowed.add(item);
+        for (String item : HELD_FUEL) if (inventory.has(item, 1) || stored(item) > 0) allowed.add(item);
         return allowed.stream().filter(i -> pack.items().durability(i) == 0)
             .map(i -> new Fuel(i, pack.items().fuelTicks(i))).filter(f -> f.ticks() > 0).toList();
     }
 
     private List<Fuel> expansionFuels() {
         var keep = new TreeSet<>(BOUGHT_FUEL);
-        for (Fuel fuel : fuels) if (free(fuel.item()) > 0) keep.add(fuel.item());
+        for (Fuel fuel : fuels) if (free(fuel.item()) > 0 || stored(fuel.item()) > 0) keep.add(fuel.item());
         for (String tag : FUEL_TAGS) {
             List<String> members = pack.tag(tag);
             fuels.stream().filter(fuel -> members.contains(fuel.item()))
@@ -105,6 +107,11 @@ final class CostModel {
     /** How many of the held {@code item} no want keeps. */
     int free(String item) {
         return inventory.count(item) - stock.kept().getOrDefault(item, 0);
+    }
+
+    /** How many of {@code item} the crew's chests can spare. */
+    int stored(String item) {
+        return options.stored().getOrDefault(item, 0);
     }
 
     /** Whether a craft of {@code recipe} can take a whole slot, or more, from what is free. */
@@ -133,8 +140,12 @@ final class CostModel {
 
     private Solution solve(boolean includeHeld) {
         Map<String, Double> cost = new HashMap<>();
-        if (includeHeld) inventory.counts().keySet().stream().filter(item -> free(item) > 0)
-            .forEach(item -> cost.put(item, HELD));
+        if (includeHeld) {
+            options.stored().forEach((item, count) -> {
+                if (count > 0) cost.put(item, STORED);
+            });
+            inventory.counts().keySet().stream().filter(item -> free(item) > 0).forEach(item -> cost.put(item, HELD));
+        }
         // Relax only improving prices. Recompute the winning acquisition even for held items,
         // since their stack can cover only part of the demand.
         boolean changed;

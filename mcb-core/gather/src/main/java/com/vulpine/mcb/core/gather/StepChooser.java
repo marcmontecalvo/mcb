@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.gather;
 
+import com.vulpine.mcb.core.crew.CrewFurnaces.Batch;
 import com.vulpine.mcb.core.consume.Hunger;
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.item.Recipe.Station;
@@ -184,8 +185,8 @@ final class StepChooser {
         return null;
     }
 
-    Task collect(FurnaceBook.Batch batch) {
-        return new CollectFurnace(ops, batch, job.furnaces, job.pack.recipes().get(batch.step.recipeId()).cookTicks(), job.rules());
+    Task collect(Batch batch) {
+        return new CollectFurnace(ops, batch, job.furnaces, job.pack.recipes().get(batch.recipeId).cookTicks(), job.rules());
     }
 
     /** What may be put away: nothing the job wants, works with or was told to keep, no tools and no food. */

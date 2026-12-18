@@ -431,6 +431,7 @@ public final class RoutePlanner {
             if (c == null) { found.add((double) cy); found.add(cy + 1.0); continue; }
             if (!dry(c)) return null;
             if (climbable(c)) found.add((double) cy);
+            if (scaffolding(c) && headroomOk(x, z, cy, cy + 1.0)) found.add(cy + 1.0);
             for (var box : boxes(c))
                 if (at(box, 0) < .8 - EPS && at(box, 3) > .2 + EPS && at(box, 2) < .8 - EPS && at(box, 5) > .2 + EPS
                         && headroomOk(x, z, cy, cy + at(box, 4)))
@@ -2026,10 +2027,15 @@ public final class RoutePlanner {
     private static boolean hanging(Map<String, Object> c) {
         return RouteGeometry.plated(c);
     }
-    /** A body that steps into the column at source's height and comes down to target passes a plate on the way. */
+    /**
+     * A body that steps into the column at source's height cannot come down to target: a plate on the way holds it, or
+     * it falls more than a block onto the top of scaffolding and lands there instead of inside.
+     */
     private boolean plateBetween(Node source, Node target) {
         for (int y = (int) Math.floor(target.y + EPS) + 1; y <= source.y + EPS; y++)
             if (hanging(cell(target.x, y, target.z))) return true;
+        for (int y = (int) Math.floor(target.y + EPS); y <= (int) Math.floor(source.y - EPS) - 1; y++)
+            if (scaffolding(cell(target.x, y, target.z))) return true;
         return false;
     }
     private boolean climbOnly(Node n) { return climbable(at(n.x, n.y, n.z)) && !blockStandable(n); }

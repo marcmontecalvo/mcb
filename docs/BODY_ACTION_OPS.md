@@ -16,7 +16,7 @@ under `interact_reach`; these ops never walk.
 | Op | Request fields | `_done` data |
 |---|---|---|
 | `dump_knowledge` | `dir` | `pack_id`, `path`, `counts` (event `knowledge_dumped` / `knowledge_failed`) |
-| `craft` | `recipe`, `times` (1–256), `table` `[x,y,z]` if not 2×2 | `recipe`, `crafted`, `crafted_items`, `stopped` |
+| `craft` | `recipe`, `times` (1–256), `table` `[x,y,z]` if not 2×2, `uses?` (`{item: maxCount}` ingredient budget) | `recipe`, `crafted`, `crafted_items`, `stopped` |
 | `furnace` | `pos`, `action` `load` (`input`, `count`, `fuel`, `fuel_count`), `collect` or `peek` (moves nothing) | `input_moved`/`fuel_moved` or `collected`/`collected_item`, `furnace{input,fuel,output,lit,cook_progress}` |
 | `equip` | `item` | `item`, `hotbar_slot` |
 
@@ -85,15 +85,14 @@ Drops stay where they fall; collecting them is the walker's job.
 needs a tool the inventory lacks, so it would drop nothing), `nothing_to_break` (air),
 `unbreakable`, `entity_in_way` (a mob or player stayed on every ray to the block for
 about 1 s; the attack is held so it is never struck: take another stance). With no suitable tool the body strikes with something that takes no wear
-(`StrikeSlot`): the selected slot when it is empty or holds an item without durability, else the first such
-hotbar slot, else one swapped up from the main inventory into the selected slot; only when all 36 slots hold
-damageable items does it strike with the selected one, and the break still happens.
+(`StrikeSlot`): the selected slot when it is empty or holds an unwearable plain item (`minecraft:scaffolding` yields to empty/plain slots and is unheld before `break_block`, `use_block`, and `container` raycasts because holding scaffolding expands `ScaffoldingBlock` collision to a full solid cube), else the first such hotbar slot, else one swapped up from the main inventory into the selected slot; only when all 36 slots hold
+damageable or yieldable items does it strike with the selected one, and the break still happens.
 
-A fluid that flows into a cell the body just broke (by `break_block` or a step edit) is
-plugged at once with a held block (`leak_plugged` event): cobblestone, then dirt, then
-another plain solid, never a gravity block or a valuable, and only beyond the counts last
-set by `plug_keep`. With no spare block the event has `ok: false`, `reason: no_block` and
-no `item` (event data never carries null values).
+A fluid that flows into a cell the body just broke (by `break_block` or a step edit) when that cell was dry
+before the break is plugged at once with a held block (`leak_plugged` event): cobblestone, then dirt, then
+another plain solid, never a gravity block or a valuable (`LeakPlug.VALUABLE`, excluding logs, wood, stems,
+hyphae, and planks), and only beyond the counts last set by `plug_keep`. With no spare block the event has
+`ok: false`, `reason: no_block` and no `item` (event data never carries null values).
 
 ### `plug_keep`
 Request: `{"items": {"minecraft:<block>": n, ...}}` (at most 512 kinds, 0 ≤ n ≤ 1,000,000).

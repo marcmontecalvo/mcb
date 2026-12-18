@@ -53,7 +53,7 @@ final class ClickRules {
     /**
      * {@link #gives} plus what the executor's four cardinal yaws and the item's own checks leave
      * out: a standing sign or banner takes only the rotations the cardinal yaws make, and blocks
-     * that face the clicked side (amethyst, end and lightning rods) do.
+     * that face the clicked side (amethyst, end and lightning rods, wall signs and banners) do.
      */
     static boolean makes(String state, Face face, double fracY) {
         if (!gives(state, face, fracY)) return false;
@@ -71,7 +71,8 @@ final class ClickRules {
     }
 
     private static boolean facesClickedSide(String name) {
-        return name.equals("end_rod") || name.equals("lightning_rod") || name.endsWith("amethyst_cluster") || name.endsWith("amethyst_bud");
+        return name.equals("end_rod") || name.equals("lightning_rod") || name.endsWith("amethyst_cluster") || name.endsWith("amethyst_bud")
+            || name.endsWith("_wall_sign") || name.endsWith("_wall_banner");
     }
 
     private static boolean isHalf(String value) {

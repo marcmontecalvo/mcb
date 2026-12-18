@@ -67,10 +67,15 @@ final class OpRequest {
     }
 
     static JsonObject craft(String recipe, int times, Cell table) {
+        return craft(recipe, times, table, Map.of());
+    }
+
+    static JsonObject craft(String recipe, int times, Cell table, Map<String, Integer> uses) {
         var request = new JsonObject();
         request.addProperty("recipe", recipe);
         request.addProperty("times", times);
         if (table != null) request.add("table", cell(table));
+        if (uses != null && !uses.isEmpty()) request.add("uses", rows(uses));
         return request;
     }
 

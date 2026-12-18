@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.gather;
 
+import com.vulpine.mcb.core.crew.CrewFurnaces.Batch;
 import com.vulpine.mcb.core.body.FurnaceOrder;
 import com.vulpine.mcb.core.body.FurnaceState;
 import com.vulpine.mcb.core.body.Goal;
@@ -9,14 +10,14 @@ import com.vulpine.mcb.core.body.WalkRules;
 final class CollectFurnace extends WorkTask {
     private enum Phase { START, WALK, TAKE }
 
-    private final FurnaceBook.Batch batch;
+    private final Batch batch;
     private final FurnaceBook book;
     private final int cookTicks;
     private final WalkRules rules;
     private int before;
     private Phase phase = Phase.START;
 
-    CollectFurnace(GatherOps ops, FurnaceBook.Batch batch, FurnaceBook book, int cookTicks, WalkRules rules) {
+    CollectFurnace(GatherOps ops, Batch batch, FurnaceBook book, int cookTicks, WalkRules rules) {
         super(ops);
         this.batch = batch;
         this.book = book;
@@ -24,7 +25,7 @@ final class CollectFurnace extends WorkTask {
         this.rules = rules;
     }
 
-    FurnaceBook.Batch batch() { return batch; }
+    Batch batch() { return batch; }
 
     @Override void advance(long tick) {
         if (phase == Phase.START) {
@@ -39,7 +40,7 @@ final class CollectFurnace extends WorkTask {
             retry(tick, result.reason());
         } else if (phase == Phase.WALK) {
             phase = Phase.TAKE;
-            before = ops.body.inventory().count(batch.step.result());
+            before = ops.body.inventory().count(batch.result);
             ops.start(tick, "furnace_take", batch.cell, () -> ops.body.furnace(batch.cell, FurnaceOrder.take()));
         } else {
             taken(tick, result.action().furnace().orElse(null));
@@ -51,7 +52,7 @@ final class CollectFurnace extends WorkTask {
             retry(tick, "missing_furnace_state");
             return;
         }
-        int got = ops.body.inventory().count(batch.step.result()) - before;
+        int got = ops.body.inventory().count(batch.result) - before;
         if (got > 0) ops.smelted += got;
         if (!state.output().empty()) {
             retry(tick, "furnace_output_not_collected");

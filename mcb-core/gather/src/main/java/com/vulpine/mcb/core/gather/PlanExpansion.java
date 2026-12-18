@@ -31,6 +31,8 @@ final class PlanExpansion {
     private final Map<String, Set<String>> dependencies = new LinkedHashMap<>();
     private final Set<Recipe.Station> stations = new HashSet<>();
     private final Set<String> expanded = new HashSet<>();
+    /** The fuel planned to be taken from the crew's chests so far. */
+    private final Map<String, Integer> burnt = new HashMap<>();
     /** The items something had to be got of, past what the body held of them. */
     final Set<String> demanded = new LinkedHashSet<>();
     final Map<String, Integer> surplus = new LinkedHashMap<>();
@@ -473,14 +475,24 @@ final class PlanExpansion {
             int held = Math.min(units, available(fuel.item()));
             // A fuel past its turn in the expansion can only be burnt from what is left of it.
             if (held < units && expanded.contains(fuel.item())) continue;
-            double candidate = held * CostModel.HELD;
-            if (held < units) candidate += (units - held) * CostModel.price(model.fresh.cost(), fuel.item());
+            int kept = Math.min(units - held, storedLeft(fuel.item()));
+            double candidate = held * CostModel.HELD + kept * CostModel.STORED;
+            if (held + kept < units) candidate += (units - held - kept) * CostModel.price(model.fresh.cost(), fuel.item());
             if (candidate < price) {
                 price = candidate;
                 best = fuel;
             }
         }
+        // What one smelt is to burn from the chests is not there for the next.
+        int units = Math.ceilDiv(ticks, best.ticks());
+        int fromChest = Math.min(units - Math.min(units, available(best.item())), storedLeft(best.item()));
+        if (fromChest > 0) burnt.merge(best.item(), fromChest, Integer::sum);
         return best;
+    }
+
+    /** What the crew's chests still spare of {@code item} once the fuel planned from them is taken. */
+    private int storedLeft(String item) {
+        return Math.max(0, model.stored(item) - burnt.getOrDefault(item, 0));
     }
 
     private void addNeed(String item, int count, Set<String> deps) {

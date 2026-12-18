@@ -171,13 +171,17 @@ public final class RecipeBook {
 
     /** What builds make from their kit, by the game's recipe id, in order of preference per output. */
     private static final List<String> KIT = List.of("minecraft:lantern", "minecraft:campfire", "minecraft:torch",
-        "minecraft:stick", "minecraft:crafting_table", "minecraft:iron_nugget", "minecraft:coal",
-        "minecraft:iron_ingot_from_smelting_raw_iron", "minecraft:coal_from_smelting_coal_ore");
+        "minecraft:stick", "minecraft:crafting_table", "minecraft:furnace", "minecraft:iron_nugget",
+        "minecraft:coal", "minecraft:iron_ingot_from_smelting_raw_iron", "minecraft:coal_from_smelting_coal_ore",
+        "minecraft:stone", "minecraft:smooth_stone", "minecraft:glass", "minecraft:brick",
+        "minecraft:gold_ingot_from_smelting_raw_gold", "minecraft:copper_ingot_from_smelting_raw_copper",
+        "minecraft:charcoal");
 
     /**
      * What builds craft from their kit today (gather_runner Craft tasks in --supply runs): lanterns and
-     * campfires from coal, with torches, sticks, the planks of every wood and a crafting table; and the
-     * two smelting recipes behind them for a caller with a furnace. Drawn from the shared
+     * campfires from coal, with torches, sticks, the planks of every wood, a crafting table and a furnace;
+     * and, for a caller with a furnace, the smelting behind them and behind the blocks builds place (stone,
+     * smooth stone, glass, bricks, gold and copper ingots, charcoal for fuel). Drawn from the shared
      * {@link RecipeTable}; only the order of an ingredient's options is this book's own.
      */
     public static RecipeBook vanilla() {

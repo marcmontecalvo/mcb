@@ -6,6 +6,7 @@ import com.vulpine.mcb.core.build.Restock;
 import com.vulpine.mcb.core.job.Task;
 import com.vulpine.mcb.core.build.BuildOptions;
 import com.vulpine.mcb.core.build.rules.Template;
+import com.vulpine.mcb.core.crew.CrewStock;
 import com.vulpine.mcb.core.item.ItemFacts;
 import com.vulpine.mcb.core.job.ClaimTable;
 import com.vulpine.mcb.core.job.JobHub;
@@ -18,6 +19,7 @@ import com.vulpine.mcb.core.world.WorldView;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.BiPredicate;
 import java.util.function.Predicate;
 
 /**
@@ -47,29 +49,61 @@ public final class BuildRig {
     public final SupplyLedger ledger;
     public final MeteredReach reach;
     public final BuildContext ctx;
+    /** The id its jobs run under and its ledger holds claims and batches as. */
+    public final String jobId;
+    private final BiPredicate<Cell, String> occupied;
+    private final Restock restock;
 
     public BuildRig(WorldView world, JobHub hub) {
-        this(world, hub, c -> false);
+        this(world, hub, (c, except) -> false);
     }
 
     /** {@code occupied}: some entity stands in the cell. */
     public BuildRig(WorldView world, JobHub hub, Predicate<Cell> occupied) {
+        this(world, hub, anyone(occupied));
+    }
+
+    /** {@code occupied}: some entity other than the body with the id given (null: any) stands in the cell. */
+    public BuildRig(WorldView world, JobHub hub, BiPredicate<Cell, String> occupied) {
         this(world, hub, occupied, NOWHERE);
     }
 
     /** {@code restock}: where a builder goes for what no chest has. */
     public BuildRig(WorldView world, JobHub hub, Predicate<Cell> occupied, Restock restock) {
+        this(world, hub, anyone(occupied), restock);
+    }
+
+    public BuildRig(WorldView world, JobHub hub, BiPredicate<Cell, String> occupied, Restock restock) {
+        this(world, hub, occupied, restock, JOB, new CrewStock(world));
+    }
+
+    private static BiPredicate<Cell, String> anyone(Predicate<Cell> occupied) {
+        return (c, except) -> occupied.test(c);
+    }
+
+    private BuildRig(WorldView world, JobHub hub, BiPredicate<Cell, String> occupied, Restock restock, String jobId, CrewStock stock) {
         this.world = world;
         this.hub = hub;
         this.claims = hub.claims();
+        this.jobId = jobId;
+        this.occupied = occupied;
+        this.restock = restock;
         // no crafting-station spot: the build tests carry what they place
-        this.ledger = new SupplyLedger(JOB, claims, world, ItemFacts.vanilla(), RecipeBook.vanilla(), (c, f, t) -> Optional.empty());
+        this.ledger = new SupplyLedger(jobId, claims, stock, ItemFacts.vanilla(), RecipeBook.vanilla(), (c, f, t) -> Optional.empty());
         this.reach = new MeteredReach(world);
         this.ctx = new BuildContext(world, world instanceof SimWorld sim ? sim.drops() : NO_DROPS, Facts.vanilla(), hub, ledger, reach, occupied, DIMENSION, restock);
     }
 
+    /**
+     * The crew's next job (a later phase, as the host runs them): the same world, hub and stock (its chests, furnaces and
+     * what they cook), a ledger of its own under {@code jobId}. Told of nothing yet: the host tells it of its chests.
+     */
+    public BuildRig then(String jobId) {
+        return new BuildRig(world, hub, occupied, restock, jobId, ledger.stock());
+    }
+
     public BuildJob job(Template template, BuildOptions options) {
-        return BuildJob.create(JOB, template, options, ctx);
+        return BuildJob.create(jobId, template, options, ctx);
     }
 
     /** A hand-made template over world cells (air entries are cells that must be cleared). */

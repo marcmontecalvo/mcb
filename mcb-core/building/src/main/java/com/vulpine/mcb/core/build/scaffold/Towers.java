@@ -75,20 +75,36 @@ public final class Towers {
         return best == null ? List.of() : best;
     }
 
+    /**
+     * As {@link #towerCells} with {@code canReach}, for stances 2–3 blocks above {@code pos}
+     * (e.g., reaching down past a gable or ledge when every lower stance is blocked).
+     */
+    public static List<Cell> highTowerCells(Cell pos, WorldView world, BlockFacts facts, Set<Cell> reserved,
+                                            boolean scaffolding, TowerReach canReach) {
+        List<Cell> best = reaching(pos, new Column(world, facts, reserved, scaffolding, pos), canReach,
+            0, FAR_RADIUS, pos.y() + 2, pos.y() + 3);
+        return best == null ? List.of() : best;
+    }
+
     /** The shortest sound tower among columns within reach, or null when none reaches. */
     private static List<Cell> reaching(Cell pos, Column column, TowerReach canReach) {
-        return reaching(pos, column, canReach, 0, RADIUS);
+        return reaching(pos, column, canReach, 0, RADIUS, pos.y() - 4, pos.y() + 1);
     }
 
     /** As above, among the columns more than {@code inner} and at most {@code outer} out. */
     private static List<Cell> reaching(Cell pos, Column column, TowerReach canReach, int inner, int outer) {
+        return reaching(pos, column, canReach, inner, outer, pos.y() - 4, pos.y() + 1);
+    }
+
+    private static List<Cell> reaching(Cell pos, Column column, TowerReach canReach, int inner, int outer,
+                                       int minFeetY, int maxFeetY) {
         List<Cell> best = null;
         int[] bestRank = null;
         Comparator<int[]> byDistance = Comparator.<int[]>comparingInt(o -> o[0] * o[0] + o[1] * o[1])
             .thenComparingInt(o -> Math.abs(o[0]) + Math.abs(o[1])).thenComparingInt(o -> o[0]).thenComparingInt(o -> o[1]);
         for (int[] d : offsets(byDistance, inner, outer)) {
             int nx = pos.x() + d[0], nz = pos.z() + d[1], d2 = d[0] * d[0] + d[1] * d[1];
-            for (int feetY = pos.y() - 4; feetY < pos.y() + 2; feetY++) {
+            for (int feetY = minFeetY; feetY <= maxFeetY; feetY++) {
                 Built built = column.build(nx, nz, feetY, feetY > pos.y());
                 if (built == null) continue;
                 int score = canReach.score(built.foot, built.cells);
