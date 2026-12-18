@@ -82,6 +82,19 @@ class ItemEntityTest {
         Drop d = seen(sim).getFirst();
         assertFalse(d.onGround());
         assertEquals(3.8, d.y(), .3);
+        assertTrue(d.inWater(), "it says it floats");
+        assertTrue(d.settled());
+    }
+
+    @Test
+    void onlyWhatIsInWaterSaysSo() {
+        var sim = flat();
+        sim.world().drop(SPOT, Map.of(COBBLE, 1), null);
+        assertFalse(seen(sim).getFirst().inWater(), "falling through the air");
+        assertFalse(seen(sim).getFirst().settled());
+        steps(sim, 40);
+        assertFalse(seen(sim).getFirst().inWater(), "resting on dry ground");
+        assertTrue(seen(sim).getFirst().settled());
     }
 
     @Test

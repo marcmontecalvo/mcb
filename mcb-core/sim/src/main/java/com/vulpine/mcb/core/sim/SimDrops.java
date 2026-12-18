@@ -66,7 +66,7 @@ final class SimDrops {
 
         Drop seen(int despawnTicks) {
             int left = despawnTicks == DropView.NEVER_DESPAWN ? Drop.UNLIMITED_LIFETIME : Math.max(0, despawnTicks - age);
-            return new Drop("drop-" + id, item, count, body.x(), body.y(), body.z(), body.onGround(), left);
+            return new Drop("drop-" + id, item, count, body.x(), body.y(), body.z(), body.onGround(), left, body.inWater());
         }
     }
 

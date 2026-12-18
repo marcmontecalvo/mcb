@@ -186,7 +186,8 @@ public final class TakeStop implements Task {
             return;
         }
         lostSince = -1;
-        List<Drop> settled = lying.stream().filter(Drop::onGround).toList();
+        // one still in the air lands somewhere else; one floating on water stays where it is, and the receiver wades to it
+        List<Drop> settled = lying.stream().filter(Drop::settled).toList();
         if (settled.isEmpty()) return;
         Drop mine = settled.stream().min(Comparator.comparingDouble(this::fromMe).thenComparing(Drop::uuid)).orElseThrow();
         approachStack(mine);

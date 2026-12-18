@@ -36,6 +36,9 @@ public final class ItemPhysics extends Mover {
 
     public boolean inLava() { return world().lavaOver(box()) > 0; }
 
+    /** It floats: the water over its box is deep enough to buoy it ({@code ItemEntity.isInWater}'s test in {@link #tick}). */
+    public boolean inWater() { return world().waterOver(box()) > FLUID_DEEP; }
+
     /** One tick; {@code age} in ticks (a resting item looks for its footing every fourth). */
     public void tick(long age) {
         if (world().waterOver(box()) > FLUID_DEEP) buoy(WATER_DRAG);

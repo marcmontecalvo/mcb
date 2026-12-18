@@ -40,6 +40,10 @@ class GiveTakeStopTest {
     /** Where the next throw lands. */
     private double landX = 5.5, landZ = 0.5;
     private Predicate<Cell> standable = c -> true;
+    /** Liquid cells; null where the site knows of none. */
+    private Predicate<Cell> liquid;
+    /** How the next throw lands: on the ground, floating on water, or still in the air. */
+    private boolean landsOnGround = true, landsInWater;
     private HandoffRendezvous rv;
     private GiveStop give;
     private TakeStop take;
@@ -47,7 +51,7 @@ class GiveTakeStopTest {
 
     private HandoffSite site() {
         return new HandoffSite(registry, (x, y, z, r) -> ground.stream()
-            .filter(d -> Math.hypot(Math.hypot(d.x() - x, d.y() - y), d.z() - z) <= r).toList(), standable, WalkRules.OPEN);
+            .filter(d -> Math.hypot(Math.hypot(d.x() - x, d.y() - y), d.z() - z) <= r).toList(), standable, liquid, WalkRules.OPEN);
     }
 
     private static Consumer<ScriptedBody.Call> walkScript(ScriptedBody b) {
@@ -69,7 +73,8 @@ class GiveTakeStopTest {
             @SuppressWarnings("unchecked") Map<String, Integer> given = (Map<String, Integer>) call.args().getFirst();
             thrownToward.add((Cell) call.args().get(1));
             giver.inventory(new Inventory(Map.of(BREAD, giver.inventory().count(BREAD) - given.get(BREAD)), 30));
-            ground.add(new Drop("d" + ++drops, BREAD, given.get(BREAD), landX, 64, landZ, true));
+            ground.add(new Drop("d" + ++drops, BREAD, given.get(BREAD), landX, landsInWater ? 64.7 : 64, landZ, landsOnGround,
+                Drop.UNKNOWN_LIFETIME, landsInWater));
             call.handle().done("threw");
         };
     }
@@ -527,6 +532,101 @@ class GiveTakeStopTest {
         var hidden = registry.hide(site().drops());
         assertEquals(List.of("old", "other"), hidden.near(5.5, 64, 0.5, 5).stream().map(Drop::uuid).sorted().toList());
         assertEquals(List.of("d1"), registry.lying(registry.live().getFirst(), site().drops()).stream().map(Drop::uuid).toList());
+    }
+
+    // ---- a stack that lands in water --------------------------------------------------------------------------
+
+    /** The giver's last throw, as the cell it was aimed at. */
+    private Cell aimed() {
+        return thrownToward.getLast();
+    }
+
+    @Test
+    void aStackFloatingOnWaterBeyondReachIsWadedForAndTheHandoffEndsDone() {
+        // house-large 20261218T231124: the stack flew past the receiver onto a pond and floated there, 1.46 blocks off
+        landX = 5.0;
+        landsOnGround = false;
+        landsInWater = true;
+        start();
+        run(4);
+        assertEquals(1, throwsOf(giver));
+        assertEquals(new Cell(5, 64, 0), rv.landed(), "the giver saw where it floats");
+        assertEquals(Goal.near(new Cell(5, 64, 0), 0, 1), receiver.calls().getLast().args().getFirst(),
+            "the receiver walks to the floating stack: it does not wait for it to land");
+        take(receiver);
+        runBoth(6);
+        assertEquals(Task.Status.DONE, take.tick(tick + 1));
+        assertEquals(Task.Status.DONE, give.tick(tick + 2));
+        assertEquals(4, receiver.inventory().count(BREAD));
+        assertEquals("", rv.reason());
+        assertEquals(List.of(), registry.live());
+    }
+
+    @Test
+    void aStackStillFallingIsWaitedForAndFetchedOnceItHasLanded() {
+        landX = 8.5;
+        landsOnGround = false;
+        start();
+        run(4);
+        assertEquals(1, throwsOf(giver));
+        long walks = receiver.calls().stream().filter(c -> c.op().equals("goTo")).count();
+        run(30);
+        assertEquals(walks, receiver.calls().stream().filter(c -> c.op().equals("goTo")).count(),
+            "it does not chase what is still in the air");
+        assertEquals(Task.Status.RUNNING, take.tick(tick + 1));
+        assertEquals(Task.Status.RUNNING, give.tick(tick + 1));
+        assertEquals(null, rv.landed(), "the giver does not call it landed either");
+        ground.clear();
+        ground.add(new Drop("d1", BREAD, 4, 8.5, 64, 0.5, true));
+        run(3);
+        assertEquals(Goal.near(new Cell(8, 64, 0), 0, 1), receiver.calls().getLast().args().getFirst());
+    }
+
+    @Test
+    void theGiverTossesAwayFromAPondWhenAnotherHeadingLandsOnDryGround() {
+        // the pond lies where a level throw at the receiver comes down: x 3 to 5, z -1 to 1
+        liquid = c -> c.x() >= 3 && Math.abs(c.z()) <= 1;
+        start();
+        run(3);
+        assertEquals(1, throwsOf(giver));
+        Cell at = aimed();
+        assertEquals(65, at.y(), "still thrown level, a block over its feet");
+        assertTrue(Math.abs(at.z()) >= 2, "aimed off the pond, beside the receiver: " + at);
+        assertTrue(Math.hypot(at.x() - 3, at.z()) <= 2.9, "and still near the receiver: " + at);
+    }
+
+    @Test
+    void theGiverKeepsTheDirectTossWhenNoHeadingLandsDry() {
+        liquid = c -> true;
+        start();
+        run(3);
+        assertEquals(new Cell(3, 65, 0), aimed(), "at the receiver, as before");
+    }
+
+    @Test
+    void theGiverKeepsTheDirectTossWhenItLandsDry() {
+        liquid = c -> false;
+        start();
+        run(3);
+        assertEquals(new Cell(3, 65, 0), aimed());
+    }
+
+    @Test
+    void aTossNeedsStandableGroundToLandOnNotJustNoWater() {
+        liquid = c -> false;
+        standable = c -> c.x() < 3 || c.z() >= 2; // a drop beyond x 3 on the receiver's row is into a chasm
+        start();
+        run(3);
+        assertEquals(65, aimed().y());
+        assertTrue(aimed().z() >= 2, "aimed to where there is ground: " + aimed());
+    }
+
+    @Test
+    void aSiteThatKnowsOfNoLiquidNeverAimsOff() {
+        liquid = null;
+        start();
+        run(3);
+        assertEquals(new Cell(3, 65, 0), aimed());
     }
 
     @Test

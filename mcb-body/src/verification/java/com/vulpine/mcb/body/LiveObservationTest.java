@@ -86,6 +86,13 @@ public final class LiveObservationTest {
         check(LiveEntities.remainingTicks(100, DropView.NEVER_DESPAWN) == Drop.UNLIMITED_LIFETIME, "never-despawn server");
         check(LiveEntities.remainingTicks(500, 1200) == 700, "custom 1-min server despawn");
 
+        // an item entity floating in water is seen floating: settled for the hand-off, though not on the ground
+        Drop pond = LiveEntities.seen("u", "minecraft:dirt", 1, -16.1, 62.7, 64.8, false, 10, DropView.VANILLA_DESPAWN, true);
+        check(pond.inWater() && !pond.onGround() && pond.settled(), "a floating item reads as in water");
+        check(pond.ticksLeft() == 5990, "and keeps its lifetime");
+        Drop falling = LiveEntities.seen("u", "minecraft:dirt", 1, 0, 70, 0, false, 0, DropView.VANILLA_DESPAWN, false);
+        check(!falling.inWater() && !falling.settled(), "a falling item is not settled");
+
         System.out.println("LiveObservationTest ok (" + checks + " checks)");
     }
 }

@@ -151,7 +151,7 @@ final class Worker implements Route {
             (b, t) -> crew.ledger().fetchFood(b),
             new TeammateFood(crew.ledger().facts(), () -> List.<Body>copyOf(crew.members().values()),
                 () -> new HandoffSite(crew.ctx.hub().handoffs(), crew.ctx.drops(), c -> crew.reach().world().standable(c),
-                    TeammateFood.WALK),
+                    c -> crew.reach().world().liquid(c), TeammateFood.WALK),
                 crew.ctx.hub().agendas())));
     }
 

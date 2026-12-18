@@ -244,7 +244,8 @@ final class Shares {
         Optional<BodyAgenda> mine = crew.ctx.hub().agendas().of(body.id());
         if (theirs.isEmpty() || mine.isEmpty()) return;
         Body giver = crew.members().get(plan.giver());
-        HandoffSite site = new HandoffSite(crew.ctx.hub().handoffs(), crew.ctx.drops(), c -> crew.reach().world().standable(c), WALK);
+        HandoffSite site = new HandoffSite(crew.ctx.hub().handoffs(), crew.ctx.drops(), c -> crew.reach().world().standable(c),
+            c -> crew.reach().world().liquid(c), WALK);
         // the carrier is busy placing and the body that asks has nothing to do: it walks over
         HandoffRendezvous rv = new HandoffRendezvous("share-" + body.id() + "-" + plan.giver() + "-" + tick + "-" + posted++,
             plan.giver(), body.id(), HandoffRendezvous.meetFor(KIND, false, true));

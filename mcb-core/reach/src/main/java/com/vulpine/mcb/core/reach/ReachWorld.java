@@ -153,6 +153,12 @@ public final class ReachWorld {
         };
     }
 
+    /** The cell holds water or lava, flowing or not, a water plant or a waterlogged block; an unknown cell does not. */
+    public boolean liquid(Cell c) {
+        String s = state(c);
+        return s != null && blocks.fluid(s) != BlockTable.Fluid.NONE;
+    }
+
     /** Feet may stand in {@code feet}: RouteGeometry.standable, or the top of a scaffolding tower. */
     public boolean standable(Cell feet) {
         // asked for the same few thousand cells by every flood and search of a decision; it reads the cell, the one under it and the one over it

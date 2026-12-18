@@ -97,12 +97,17 @@ final class LiveEntities {
         var out = new ArrayList<Drop>();
         for (var e : level.getEntitiesOfClass(ItemEntity.class, box(x, y, z, radius),
                 e -> e.isAlive() && !e.getItem().isEmpty() && e.distanceToSqr(x, y, z) <= radius * radius)) {
-            out.add(new Drop(e.getUUID().toString(), BuiltInRegistries.ITEM.getKey(e.getItem().getItem()).toString(),
-                    e.getItem().getCount(), e.getX(), e.getY(), e.getZ(), e.onGround(),
-                    remainingTicks(e.getAge(), despawn)));
+            out.add(seen(e.getUUID().toString(), BuiltInRegistries.ITEM.getKey(e.getItem().getItem()).toString(),
+                    e.getItem().getCount(), e.getX(), e.getY(), e.getZ(), e.onGround(), e.getAge(), despawn, e.isInWater()));
         }
         out.sort(Comparator.comparing(Drop::uuid));
         return out;
+    }
+
+    /** One item entity as the observation reports it: an item floating in water is not on the ground, and it says so. */
+    static Drop seen(String uuid, String item, int count, double x, double y, double z, boolean onGround, int age, int despawnTicks,
+                     boolean inWater) {
+        return new Drop(uuid, item, count, x, y, z, onGround, remainingTicks(age, despawnTicks), inWater);
     }
 
     private static AABB box(double x, double y, double z, double radius) {

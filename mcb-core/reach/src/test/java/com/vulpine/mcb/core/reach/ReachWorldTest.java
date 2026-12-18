@@ -32,6 +32,24 @@ class ReachWorldTest {
     }
 
     @Test
+    void liquidIsWaterOrLavaFlowingOrNotAndWaterloggedBlocksAndNotAnUnknownCell() {
+        var world = ReachFixtures.world(flat().unload(new Cell(3, 64, 0))
+            .set(new Cell(0, 64, 0), "minecraft:water[level=0]")
+            .set(new Cell(1, 64, 0), "minecraft:water[level=3]")
+            .set(new Cell(2, 64, 0), "minecraft:lava[level=0]")
+            .set(new Cell(0, 65, 0), "minecraft:seagrass")
+            .set(new Cell(1, 65, 0), "minecraft:oak_slab[type=bottom,waterlogged=true]"));
+        assertTrue(world.liquid(new Cell(0, 64, 0)));
+        assertTrue(world.liquid(new Cell(1, 64, 0)), "flowing");
+        assertTrue(world.liquid(new Cell(2, 64, 0)), "lava burns a stack as water floats it off");
+        assertTrue(world.liquid(new Cell(0, 65, 0)), "a water plant");
+        assertTrue(world.liquid(new Cell(1, 65, 0)), "waterlogged");
+        assertFalse(world.liquid(new Cell(0, 63, 0)), "stone");
+        assertFalse(world.liquid(new Cell(0, 66, 0)), "air");
+        assertFalse(world.liquid(new Cell(3, 64, 0)), "not loaded");
+    }
+
+    @Test
     void readsEachCellOncePerWorld() {
         var reads = new AtomicInteger();
         var world = new ReachWorld(c -> { reads.incrementAndGet(); return "minecraft:air"; }, ShapeTable.vanilla(), ReachFixtures.blocks());

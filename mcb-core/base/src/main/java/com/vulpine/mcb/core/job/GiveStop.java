@@ -246,7 +246,7 @@ public final class GiveStop implements Task {
         tossDoneAt = -1;
         thrownAt = tick;
         rv.advance(Side.GIVER, Leg.THROWN);
-        toss = giver.drop(give, new Cell(to.x(), giver.pose().cell().y() + 1, to.z()));
+        toss = giver.drop(give, site.aim(giver.pose(), to));
         enter(Phase.WATCH, tick);
         if (toss.status() == Action.Status.FAILED) fail(toss.reason());
     }
@@ -291,7 +291,7 @@ public final class GiveStop implements Task {
         }
         everSeen = true;
         lostSince = -1;
-        List<Drop> settled = lying.stream().filter(Drop::onGround).toList();
+        List<Drop> settled = lying.stream().filter(Drop::settled).toList();
         if (settled.isEmpty()) return;
         Cell at = rv.place(Side.RECEIVER);
         Drop mine = settled.stream().min(Comparator.comparingDouble((Drop d) -> at == null ? 0 : fromPlace(d, at))

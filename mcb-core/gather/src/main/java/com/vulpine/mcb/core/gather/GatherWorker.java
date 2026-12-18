@@ -93,7 +93,8 @@ final class GatherWorker implements Route {
             var fetch = job.supply.fetchFood(b);
             return fetch == null ? null : fetch.withoutCrafting();
         }, new TeammateFood(job.pack.items(), job::mates,
-            () -> new HandoffSite(job.context.hub().handoffs(), job.context.drops(), c -> job.reach().standable(c), TeammateFood.WALK),
+            () -> new HandoffSite(job.context.hub().handoffs(), job.context.drops(), c -> job.reach().standable(c),
+                c -> job.reach().liquid(c), TeammateFood.WALK),
             job.context.hub().agendas()));
         chooser = new StepChooser(job, ops, search, hunger);
         deliveries = new Deliveries(job, ops, chooser);

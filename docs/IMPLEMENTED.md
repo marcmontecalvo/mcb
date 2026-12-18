@@ -797,3 +797,15 @@ Bench ticks / cancelled walks: site_3 793/8 → 803/5, structure_3 4360/10 → 4
 - **Tests.** `WeaponsTest`, `TacticsTest`, `FallDamageTest`, `ArmorTest`, `ProfilesTest`, `GuardTest`, `TargetPickerTest`
   (hand-computed numbers). Parity matrix A11 (Python never computed any of this). **Not yet live:** `LiveEntities.armor`
   is compile-checked only; the sim's worn armor has no enchantments, so the sim fall estimate is unchanged.
+## A hand-off stack floating on water is fetched (December 18)
+
+- **What a player does.** A player handed something over onto a pond wades in and picks it up, and waits for what is
+  still in the air to land; and throws it onto ground the other can stand on, not into the water.
+- **What it does now.** `Drop` carries `inWater` (the live observation reads `ItemEntity.isInWater()`, the simulator
+  `ItemPhysics.inWater()`) and `Drop.settled()` is on the ground or floating. `TakeStop` and `GiveStop` use it: the
+  receiver walks to a floating stack, one still falling is waited for. `HandoffSite.aim` aims the giver's level throw at
+  the nearest cell around the receiver whose landing stretch (3 to 4.5 blocks ahead) is dry standable ground, when the
+  direct throw would land in water or lava (`ReachWorld.liquid`). Cause: house-large `20261218T231124247999Z`, a 1-dirt
+  share floated in the pond 1.46 blocks past the receiver for 15.6 s and ended `no_pickup`.
+- **Tests.** `GiveTakeStopTest` (floating beyond range -> DONE, falling -> waited for, toss off a pond / kept when dry),
+  `DropTest`, `ItemEntityTest`, `ReachWorldTest`, `LiveObservationTest`. Parity matrix #40. **Not yet live.**
