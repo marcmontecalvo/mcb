@@ -580,3 +580,15 @@ details. Now the flood walks partial-height floors (slab, path, carpet) with at 
 column placed finds a way out (`Egress.frees`). Tests: `WalkFloodTest` (off a ridge down the slabs beside it and back
 up, a rise of at most a block, no stance on a slab with no head room) and `EgressTest.aColumnIsOnlyOneTheBodyWalksOutFrom`.
 Parity matrix #28.
+
+## A body skips cells a standing teammate does before its walk arrives (December 18)
+
+In multi-bot builds a body walked to a stand whose cells a teammate standing right there took first, and
+`Worker.walkPointless` cancelled the walk under it (bench: site_3 8, structure_3 10 cancelled walks). When `Scout`
+ranks stands it now drops the cells a standing teammate will do before the walk arrives (`Scout.peersTake`): the
+teammate's own cells (its share or unpaid help) only when its other work there takes less time than this body's walk
+(places 1 tick, breaks their mining time plus 6; walk time is route cost / 0.21 blocks a tick), and cells it would
+trade for only when it has no work of its own left anywhere, since it walks to that first. The first attempt dropped
+every cell a standing teammate could reach and left dense walls to one body (structure_2 +17%, structure_3 +28%).
+Bench ticks / cancelled walks: site_3 793/8 → 803/5, structure_3 4360/10 → 4350/5, details_cleanup_3 3376/21 →
+2804/9, the rest level. Tests: `PeerInPlaceTest`. Parity matrix #30.

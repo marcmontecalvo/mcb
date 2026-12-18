@@ -1485,3 +1485,10 @@ From Fixes #10–#25 across live 2-bot and 3-bot `house-large` qualification ([I
   ring are unchanged; `/mcb status` still reads `route_progress` from the ring.
 - **Raised per job or per bot without a restart.** A job tool takes `log: "lab"` and the bot goes back to its level
   when the job ends; the `log_level` tool and body op change one bot. This is how a live fault gets full detail.
+## A walker leaves a standing teammate only the cells it does before the walk arrives (December 18)
+
+- **Why.** Walks cancelled because a teammate standing at the target took its cells first. Leaving that teammate
+  every cell it could reach was wrong: it does those cells only after its own nearer work, and trades for others'
+  cells only when it has none left, so a whole dense wall waited on one body.
+- **The rule is timed, not reach-based.** A cell is left to the standing teammate when its other work there ends
+  before the walker could arrive (`Scout.peersTake`); otherwise both share the wall.

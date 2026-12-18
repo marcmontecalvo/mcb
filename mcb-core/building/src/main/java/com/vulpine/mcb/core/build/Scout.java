@@ -505,7 +505,8 @@ final class Scout {
      */
     static Set<Cell> peersTake(Crew.Work work, Search look, WorkReach.Spot s, List<BuildTask> covers) {
         Set<Cell> taken = new HashSet<>();
-        if (covers.isEmpty() || look.crew.members().size() < 2) return taken;        Set<Cell> mine = new HashSet<>();
+        if (covers.isEmpty() || look.crew.members().size() < 2) return taken;
+        Set<Cell> mine = new HashSet<>();
         for (BuildTask t : covers) mine.add(t.cell());
         double arrival = s.walk() / WALK_BLOCKS_PER_TICK;
         for (Map.Entry<String, PeerWork> e : look.peerWork(work).entrySet()) {
