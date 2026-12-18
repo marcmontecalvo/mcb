@@ -425,8 +425,9 @@ waits for the stop model (7) because an airborne body must not be preempted.
 
 ## 7. Open questions for Marc
 
-1. Elytra flights: should a body fly to the job site on its own when it holds an elytra and rockets (the planner
-   picks it by cost, as above), or only when someone gives it the elytra for that trip? The design assumes the
-   first (abilities always on).
-2. The elytra dive smash and void pushes against **players** in PvP arenas: in scope for slice 9/10, or PvE only?
-3. Staging weather for trials (`/weather rain`, `/weather thunder`) as lab setup: acceptable, like spawning mobs?
+1. *Settled by the standing rules:* a body holding an elytra and rockets flies on its own when the planner prices it
+   cheaper than walking, as a player would (abilities always on).
+2. **Open:** the elytra dive smash and void pushes against **players** in PvP arenas: in scope for slice 9/10, or PvE
+   only?
+3. *Settled by the standing rules:* staging weather for trials (`/weather rain`, `/weather thunder`) is lab setup, like
+   spawning mobs or the operator's `/give`; play itself never changes the weather.
