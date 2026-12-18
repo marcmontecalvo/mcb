@@ -81,6 +81,15 @@ final class Fallen {
         }
     }
 
+    /**
+     * A stack a hand-off threw and nobody took lies about {@code origin}: its items are watched from here on, to be
+     * picked up like any other drop the build needs.
+     */
+    void lying(Cell origin, Collection<String> items, long tick) {
+        watch.at(origin, tick, items);
+        dirty = true;
+    }
+
     /** Follows what lies, once a tick (or again when a change marked it dirty): a drop that is gone was picked up, by whoever. */
     void look(long tick) {
         if (tick == looked && !dirty) return;

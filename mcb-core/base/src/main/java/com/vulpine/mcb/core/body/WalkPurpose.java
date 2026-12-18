@@ -29,6 +29,8 @@ public final class WalkPurpose {
     public static final String DEFEND = "defend";
     /** To a teammate to hand food. */
     public static final String FEED = "feed";
+    /** To a teammate, to be handed part of the building materials it carries. */
+    public static final String SHARE = "share";
     /** To where unwanted items are thrown away. */
     public static final String DISCARD = "discard";
     /** Out to look for what is not in sight yet. */

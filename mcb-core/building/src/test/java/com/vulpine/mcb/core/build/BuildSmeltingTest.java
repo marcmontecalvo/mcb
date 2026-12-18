@@ -265,13 +265,15 @@ class BuildSmeltingTest {
     void anIdleStructureTeammateReportsShareDoneEvenWhileDetailsIronCooks() {
         world.putContainer(CHEST, "minecraft:chest", Map.of(GLASS, WINDOWS));
         Map<Cell, String> template = new LinkedHashMap<>();
+        // The idle body stands 130 blocks away: its walk to the carrier is longer than the carrier's whole queue, so a
+        // share would not end the job sooner (see Shares) and it is done with the structure.
         for (int x = 0; x < 30; x++) template.put(new Cell(x, 65, 0), PLANKS);
         template.put(new Cell(0, 66, 0), "minecraft:lantern[hanging=false,waterlogged=false]");
         SimBuild b = new SimBuild(world, BuildRig.template(template), BuildOptions.defaults(), List.of(CHEST));
         b.rig.ledger.furnaces().note(F1);
         b.rig.ledger.stock().observe(CHEST, Map.of(GLASS, WINDOWS), 0, "a");
         b.add("a", new Cell(-6, 65, 4), Map.of(PLANKS, 30));
-        b.add("c", new Cell(-12, 65, 4), Map.of());
+        b.add("c", new Cell(125, 65, 4), Map.of());
         b.start();
         cookIron(b.rig.ledger.furnaces(), F1);
         b.run(60);

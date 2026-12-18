@@ -60,7 +60,7 @@ final class Scout {
     static final int SURVEY_STEP = 16;
 
     /** What to do next. */
-    sealed interface Move permits Walk, Edit, Load, Store, Survey, Idle, Planned {}
+    sealed interface Move permits Walk, Edit, Load, Store, Share, Survey, Idle, Planned {}
 
     record Walk(Zone zone, WorkReach.Spot spot, List<BuildTask> covers) implements Move {}
 
@@ -71,6 +71,9 @@ final class Scout {
     }
 
     record Store(Map<String, Integer> give) implements Move {}
+
+    /** Nothing to place, and a teammate carries more than it can place soon: ask it for part. */
+    record Share(Shares.Plan plan) implements Move {}
 
     record Survey(Cell chest) implements Move {}
 
@@ -126,8 +129,6 @@ final class Scout {
             Move footholds = crew.supplies.footholdTrip(body, feet, loadZone(crew, ranked, feet), false, tick);
             if (footholds != null) return footholds;
         }
-        Map<String, Integer> give = look.marooned ? Map.of() : crew.supplies.gift(body, assignment, false);
-        if (!give.isEmpty()) return new Store(give);
         for (Zone z : ranked) {
             List<BuildTask> mine = ready.getOrDefault(z, List.of()).stream()
                 .filter(t -> LocalOrder.affordable(t, inv) && crew.supplies.mine(assignment, t, self)).toList();
@@ -168,8 +169,10 @@ final class Scout {
         if (entry != null) return entry;
         Move tower = ScaffoldMoves.plan(look, inv);
         if (tower != null) return tower;
-        give = crew.supplies.gift(body, assignment, true);
+        Map<String, Integer> give = crew.supplies.gift(body, assignment);
         if (!give.isEmpty()) return new Store(give);
+        Shares.Plan share = crew.shares.ask(body, assignment, tick, items -> crew.supplies.canTake(body, items));
+        if (share != null) return new Share(share);
         want = crew.supplies.load(body, assignment, true, tick);
         if (!want.isEmpty()) return new Load(loadZone, want);
         if (crew.supplies.lookAgain(self, assignment, tick)) return new Planned();

@@ -121,12 +121,21 @@ final class Assignment {
     }
 
     /**
-     * The body can pay for nothing doable now: every cell it carries for or fetches is a detail
-     * that waits until later (or it holds none at all).
+     * The cells {@code id} is to do now, with what it carries or is to fetch: those that wait until later (a detail
+     * while structure is left) are not in it. How long the body has still to work, in cells.
      */
-    boolean broke(String id) {
-        return carried.getOrDefault(id, List.of()).stream().allMatch(Want::later)
-            && fetches(id).stream().allMatch(Want::later);
+    int queue(String id) {
+        return (int) carried.getOrDefault(id, List.of()).stream().filter(w -> !w.later()).count()
+            + (int) fetches(id).stream().filter(w -> !w.later()).count();
+    }
+
+    /**
+     * The cells {@code id} carries every item of and can place now, in build order: what it can hand to another body.
+     * (A cell it is to finish with what others hand over through a chest is not: part of it is not in its bag.)
+     */
+    List<Want> placeable(String id) {
+        return carried.getOrDefault(id, List.of()).stream()
+            .filter(w -> !w.later() && due.get(w.cell()).how() == How.CARRIED).toList();
     }
 
     /** What {@code id} carries of cells that another body, carrying more of them, is to do. */

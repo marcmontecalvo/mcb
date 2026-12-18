@@ -674,3 +674,33 @@ Bench ticks / cancelled walks: site_3 793/8 → 803/5, structure_3 4360/10 → 4
   within 8 columns of it stay its own and are left out of the cut: it finishes what is beside it, then goes on to its
   new part, as a player does. `SiteBenchTest` (3 bodies in under half the 1-body ticks, 816) passes at 786, bound unchanged.
 - **Tests.** `PondOrderTest`, `SiteWalkChurnTest`, `RegionsTest` (building). Parity matrix #34.
+## Idle bodies take a share of what a teammate carries (December 18)
+
+- **What a player does.** On a build where one player holds the stacks for the rest of the wall and the others stand
+  about, the idle ones ask for a stack and place it, as long as that finishes the wall sooner than the one with the
+  stacks working alone. They do not ask for two blocks, and nobody hands a stack back.
+- **What the code does.** `Shares` (`Scout.Share`, `Worker`): a body with nothing to place asks the body with the
+  longest queue for part of what it carries. The queue is levelled over the bodies that will share
+  (`level = (Q + Σ others) / (m + 1)`), the receiver takes the cells nearest to it, and the plan is taken only when
+  `m × (walk + HANDOFF_TICKS) + kept × pace` ends the job sooner than `Q × pace` by at least
+  `max(HANDOFF_TICKS, WORTH × Q × pace)` (100 ticks, 25 %; pace is each body's measured ticks a cell,
+  `WorkerStats.ticksPerCell`, 15 before it has measured). The hand-off is a `give` stop on the carrier's agenda and a
+  `take` stop on the receiver's (body agenda slice 1; event `job_share`). Cells on their way count for both bodies, so
+  the next body to ask takes its own share. A hand-off that fails twice for the same reason is not tried again between
+  the pair until the giver has placed more, and a stack that was thrown and not taken is put on the crew's drop watch
+  (`Fallen.lying`) so the build picks it up. The fixed `GIVE_WORTH` of 24 cells and the strict `Assignment.broke` rule
+  are gone; `Supplies.gift` is only the chest handover. This closed the 3-bot `house-large` tail of
+  `20261218T182437780023Z` (2,865 ticks, bot 1 placing 85 cells and walking 2,291 ticks while bots 2 and 3 stood in
+  `share_done`).
+- **Hand-off cost, measured** in the details phase: the giver's stop took 48-164 ticks, about 130 on average with the
+  receiver walking to meet.
+- **Bench** (`:building:bench`, `PhaseAccountTest`). Default world, which refuses throws (every hand-off fails
+  `not_simulated` and is given up after two): site 1633/990/803, structure 9754/5551/4350, details_cleanup_2/3 3661/2804
+  (all equal to base), details 6561/4142/4010 (base 6561/4486/4060), no_pots 6496/3991/3248. Entity-drop world
+  (`MCB_BENCH_DROPS=entities`, `StageBench.yard`), ticks base → new: details_3 3439 → 3203, no_pots_2 3761 → 3507,
+  details_2 3968 → 4005, site_4 613 → 640 (a 3-cell share); all others equal. The benches stock their
+  stages from chests, so they rarely show the live "one body carries it all" tail; that tail is `ShareTailTest`
+  (3 bodies, one carrying 49 cells: the crew ends in 1119 ticks against 1631 for the carrier alone).
+- **Tests.** `SharesTest` (the rule: thirds for two idle bodies, nearest cells, short queue kept, slow carriers shared
+  sooner, levelling, pending hand-offs, no ping-pong), `ShareTailTest`, `AssignmentTest`, `SupplyCasesTest`,
+  `BuildSmeltingTest`. Parity matrix #36 (Python shared stock through chests only; no body-to-body share).

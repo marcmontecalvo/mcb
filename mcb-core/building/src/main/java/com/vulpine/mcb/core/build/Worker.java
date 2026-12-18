@@ -139,6 +139,7 @@ final class Worker implements Route {
         this.body = body;
         this.id = body.id();
         this.stats = stats;
+        crew.shares.track(id, stats);
         this.wayOut = new WayOut(crew);
         this.shutIn = new ShutIn(crew, body);
         this.meals = new Consumables(body, crew.ledger().facts(), List.<FoodSource>of(
@@ -764,6 +765,10 @@ final class Worker implements Route {
             }
             case Scout.Store s -> {
                 return store(s.give(), tick);
+            }
+            case Scout.Share s -> {
+                crew.shares.start(body, s.plan(), tick);
+                return waiting("waiting_for_share", false, assignment, feet, generation, hitAvoids, tick);
             }
             case Scout.Survey s -> {
                 return survey(s.chest(), tick);

@@ -45,8 +45,6 @@ final class Supplies {
     static ClaimKey surveyKey(Cell chest) {
         return new ClaimKey(SURVEY, chest.text());
     }
-    /** A body at work hands part of its load to an idle one only when that gives it this many cells to do. */
-    static final int GIVE_WORTH = 24;
     /**
      * A chest could not be walked to: the body tries something else until the stores change (someone got to
      * one), or this long when they do not (what closed the way may be outside all the job is told about).
@@ -478,20 +476,19 @@ final class Supplies {
     // ---- handing over and putting away ----
 
     /**
-     * What {@code body} should leave in a chest for others: its part of cells that another body, holding
-     * more of them, is to do. With {@code idle} false only when that gives a body with nothing to do
-     * enough work to be worth this body's trip.
+     * What {@code body} should leave in a chest for others: its part of cells that another body, holding more of them,
+     * is to do (the bodies and chests hold their items between them). A body that has nothing to place takes a share of
+     * what a teammate carries by hand-off instead ({@link Shares}), for which it need not have the same items.
      */
-    Map<String, Integer> gift(Body body, Assignment a, boolean idle) {
-        String id = body.id();
-        Map<String, Integer> out = new TreeMap<>(idle ? a.gives(id) : Map.of());
-        for (String other : crew.members().keySet()) {
-            if (other.equals(id) || !onSite(other) || !a.broke(other)) continue;
-            List<Want> cells = a.helping(id, other).stream().filter(w -> !w.later()).toList();
-            if (cells.size() < GIVE_WORTH) continue;
-            for (Want w : cells) w.cost().forEach((item, n) -> out.merge(item, n, Integer::sum));
-        }
-        return storable(id, out);
+    Map<String, Integer> gift(Body body, Assignment a) {
+        return storable(body.id(), new TreeMap<>(a.gives(body.id())));
+    }
+
+    /** The body can carry {@code items} besides what it keeps for the job. */
+    boolean canTake(Body body, Map<String, Integer> items) {
+        Map<String, Integer> all = new HashMap<>(keptCarried(body));
+        items.forEach((item, n) -> all.merge(item, n, Integer::sum));
+        return fits(keptCarried(body), fragmentation(body), all);
     }
 
     /** What the body carries that the job has no use for; empty when there is nowhere to put it. */

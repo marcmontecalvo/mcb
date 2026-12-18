@@ -1,7 +1,6 @@
 package com.vulpine.mcb.core.build;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.build.Assignment.Due;
@@ -203,22 +202,25 @@ class AssignmentTest {
     }
 
     @Test
-    void brokeIgnoresLaterOnlyDetailsCarriedOrFetched() {
+    void theQueueCountsOnlyCellsThatCanGoInNow() {
         List<Want> onlyLater = List.of(
             new Want(cell(0), Map.of(POT, 1), true),
             new Want(cell(1), Map.of(LILY, 1), true)
         );
         Assignment laterOnly = of(onlyLater, purses("b", Map.of(POT, 1)), c -> "b", Map.of(LILY, 1));
-        assertTrue(laterOnly.broke("b"), "carrying or fetching only later=true wants leaves body broke now");
+        assertEquals(0, laterOnly.queue("b"), "carrying or fetching only later=true wants leaves nothing to place now");
+        assertEquals(List.of(), laterOnly.placeable("b"));
 
         List<Want> withStructure = List.of(
             new Want(cell(0), Map.of(POT, 1), true),
             new Want(cell(2), Map.of(PLANK, 1))
         );
         Assignment carriesNow = of(withStructure, purses("b", Map.of(POT, 1, PLANK, 1)), c -> "b", Map.of());
-        assertFalse(carriesNow.broke("b"), "carrying any non-later want is not broke");
+        assertEquals(1, carriesNow.queue("b"), "a carried cell that can go in is in the queue");
+        assertEquals(List.of(cell(2)), carriesNow.placeable("b").stream().map(Want::cell).toList());
 
         Assignment fetchesNow = of(withStructure, purses("b", Map.of(POT, 1)), c -> "b", Map.of(PLANK, 1));
-        assertFalse(fetchesNow.broke("b"), "fetching any non-later want is not broke");
+        assertEquals(1, fetchesNow.queue("b"), "a fetched cell that can go in is in the queue");
+        assertEquals(List.of(), fetchesNow.placeable("b"), "what is still in the chests is not the body's to hand over");
     }
 }

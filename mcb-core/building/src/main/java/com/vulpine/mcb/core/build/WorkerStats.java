@@ -48,6 +48,18 @@ final class WorkerStats {
         }
     }
 
+    /** Placements in a phase before its pace is believed. */
+    static final int PACE_AFTER = 4;
+
+    /**
+     * What the body takes to place a cell in this phase, walking and acting together: the measure of how long its queue
+     * is in ticks. {@code fallback} before it has placed enough in the phase to tell.
+     */
+    double ticksPerCell(double fallback) {
+        if (current == null || current.placed < PACE_AFTER) return fallback;
+        return (double) (current.walked + current.acted) / current.placed;
+    }
+
     void placed() { placed++; current.placed++; }
 
     void broken() { broken++; current.broken++; }

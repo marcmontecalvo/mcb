@@ -214,6 +214,7 @@ class SupplyCasesTest {
 
     @Test
     void anIdleBodyGetsWorkWhenTheBusyOneHoldsTheWholeNeed() {
+        world.drops(com.vulpine.mcb.core.sim.SimWorld.DropMode.ENTITIES); // a share is thrown to the idle body
         Map<Cell, String> cells = wall(50, PLANKS);
         SimBuild b = build(cells, Map.of(), Map.of());
         b.add("a", new Cell(-6, 65, 4), Map.of(PLANKS, 100));
@@ -359,6 +360,7 @@ class SupplyCasesTest {
 
     @Test
     void aheadLoadLeavesSpareSlotsEvenWithCarriedNeedAndJunk() {
+        world.drops(com.vulpine.mcb.core.sim.SimWorld.DropMode.ENTITIES); // c takes a share of a's stack, then loads ahead
         List<String> details = List.of(
             "minecraft:white_carpet", "minecraft:orange_carpet", "minecraft:magenta_carpet", "minecraft:light_blue_carpet",
             "minecraft:yellow_carpet", "minecraft:lime_carpet", "minecraft:pink_carpet", "minecraft:gray_carpet",
@@ -393,39 +395,10 @@ class SupplyCasesTest {
         cStart.put("minecraft:string", 1);
         SimBody c = b.add("c", new Cell(-2, 65, -4), cStart);
         b.start();
-        b.run(j -> c.inventory().counts().size() >= 25 && !c.busy(), 300);
+        b.run(j -> c.inventory().counts().size() >= 25 && !c.busy(), 1500);
         assertTrue(c.inventory().counts().size() >= 25, "c did not finish ahead load: " + c.inventory().counts());
         assertTrue(c.inventory().freeSlots() >= Supplies.SPARE_SLOTS,
             "expected at least " + Supplies.SPARE_SLOTS + " free slots after ahead load, got " + c.inventory().freeSlots()
                 + " counts=" + c.inventory().counts());
-    }
-
-    @Test
-    void giftTreatsLaterOnlyPeerAsBrokeAndExcludesLaterItems() {
-        String pot = "minecraft:flower_pot";
-        SimBuild b = build(wall(2, PLANKS), Map.of(), Map.of());
-        SimBody a = b.add("a", new Cell(0, 65, 0), Map.of(PLANKS, 30, pot, 30));
-        b.add("c", new Cell(2, 65, 0), Map.of(pot, 1));
-        b.start();
-
-        List<Assignment.Want> enoughStructure = new java.util.ArrayList<>();
-        enoughStructure.add(new Assignment.Want(new Cell(100, 65, 0), Map.of(pot, 1), true));
-        for (int i = 0; i < Supplies.GIVE_WORTH + 1; i++) {
-            enoughStructure.add(new Assignment.Want(new Cell(i, 65, 10), Map.of(PLANKS, 1)));
-            enoughStructure.add(new Assignment.Want(new Cell(i, 65, 11), Map.of(pot, 1), true));
-        }
-        Assignment withWork = Assignment.of(enoughStructure,
-            Map.of("a", Map.of(PLANKS, 30, pot, 30), "c", Map.of(pot, 1)), cell -> "c", Map.of(), false);
-        assertEquals(Map.of(PLANKS, Supplies.GIVE_WORTH + 1), b.job.crew().supplies.gift(a, withWork, false),
-            "peer carrying only later details should receive structure gift without later items");
-
-        List<Assignment.Want> mostlyLater = new java.util.ArrayList<>();
-        mostlyLater.add(new Assignment.Want(new Cell(100, 65, 0), Map.of(pot, 1), true));
-        for (int i = 0; i < 10; i++) mostlyLater.add(new Assignment.Want(new Cell(i, 65, 10), Map.of(PLANKS, 1)));
-        for (int i = 0; i < 20; i++) mostlyLater.add(new Assignment.Want(new Cell(i, 65, 11), Map.of(pot, 1), true));
-        Assignment tooFewNow = Assignment.of(mostlyLater,
-            Map.of("a", Map.of(PLANKS, 30, pot, 30), "c", Map.of(pot, 1)), cell -> "c", Map.of(), false);
-        assertEquals(Map.of(), b.job.crew().supplies.gift(a, tooFewNow, false),
-            "later=true helped cells must not count toward GIVE_WORTH threshold");
     }
 }

@@ -117,6 +117,9 @@ final class StageBench {
      * every cell, and each plan was one step toward the edge.
      */
     static void yard(SimWorld world) {
+        // MCB_BENCH_DROPS=entities: thrown items lie in the world, as in the game, so a body can hand its cells' items to a
+        // teammate (Shares). The default world refuses a throw, which is the baseline the tables were taken in.
+        if ("entities".equalsIgnoreCase(System.getenv("MCB_BENCH_DROPS"))) world.drops(SimWorld.DropMode.ENTITIES);
         world.rest(c -> c.y() < 63 ? "minecraft:dirt" : c.y() == 63 ? "minecraft:grass_block[snowy=false]" : BlockState.AIR);
     }
 

@@ -86,6 +86,8 @@ final class Crew {
     final Openings openings = new Openings(this);
     final BreakOuts breakOuts = new BreakOuts(this);
     final Supplies supplies = new Supplies(this);
+    /** Part of a carrier's stack handed to a body with nothing to place. */
+    final Shares shares = new Shares(this);
     final Waits waits = new Waits(this);
     final Smelting smelting = new Smelting(this);
     private final PlaceRules rules;
