@@ -32,7 +32,7 @@ Two levels, one name each, in `mclab.log_level` (Python) and
 |---|---|---|
 | `policy_sample` (Java emits, Python writes) | every tick | **not built, not emitted** |
 | `observation` | every new tick | at most one per `OBSERVATION_EVERY_S` (10 s) per bot |
-| progress detail events: `route_progress`, `step_progress`, `dig_packet`, `native_step_confirmed`, `job_foreign` | written | not written |
+| progress detail events: `route_progress`, `step_progress`, `dig_packet`, `native_step_confirmed`, `job_foreign`, `job_idle` | written | not written |
 | job lifecycle, `*_done`, `*_failed`, `rejected`, `walk_finished`, plan and route results, chat, `body_died`, `defense*`, `event_gap`, errors, `python_silence`, requests, receipts, `region_dump_*` | written | written |
 
 **Filtering at the source.** Java's `BodyRuntime` skips building and emitting the

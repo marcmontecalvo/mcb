@@ -121,6 +121,10 @@ final class Worker implements Route {
     private boolean idleShareDone;
     /** The last decision found nothing to do and waits: drops anywhere on the site are worth the walk. */
     private boolean outOfWork;
+    /** The last decision found the body shut in (the walk out of the site is closed): told with the idle reason. */
+    private boolean shutInNow;
+    /** Says why the body waits, once per change ({@code job_idle}). */
+    private final IdleNote idleNote;
     /** What {@link #shutIn()} was last answered on, and the answer. */
     private List<Object> shutKey;
     private boolean shut;
@@ -138,6 +142,7 @@ final class Worker implements Route {
         this.crew = crew;
         this.body = body;
         this.id = body.id();
+        this.idleNote = new IdleNote(id);
         this.stats = stats;
         crew.shares.track(id, stats);
         this.wayOut = new WayOut(crew);
@@ -248,6 +253,7 @@ final class Worker implements Route {
         } else {
             idleTicks = 0;
             idleShareDone = false;
+            idleNote.working();
         }
         return use;
     }
@@ -699,6 +705,7 @@ final class Worker implements Route {
         Optional<Tree> next = crew.felling.take(crew.trees(), id, feet, tick);
         if (next.isPresent()) return fell(next.get(), tick);
         boolean marooned = wayOut.marooned(feet);
+        shutInNow = marooned;
         if (!marooned) shutIn.free();
         boolean more = work.pool().tasks().stream()
             .anyMatch(t -> !wayDown(t) && !crew.deferrals.deferred(t.cell(), tick) && !crew.guarded().contains(t.cell()));
@@ -848,7 +855,15 @@ final class Worker implements Route {
         outOfWork = true;
         stats.state = "idle";
         stats.task = why;
+        tellIdle(why, tick);
         return WorkerStats.Use.IDLE;
+    }
+
+    /** Lab-level log line: why the body waits, with the cells left and set aside (see {@link IdleNote}). */
+    private void tellIdle(String why, long tick) {
+        Crew.Work work = crew.work(tick);
+        Map<String, Object> told = idleNote.changed(why, work.plan().places().size(), crew.deferrals.active(tick).size(), shutInNow);
+        if (told != null) crew.ctx.hub().emit(crew.jobId, "job_idle", told);
     }
 
     /**

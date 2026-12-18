@@ -29,6 +29,7 @@ DETAIL_EVENTS = frozenset(
         "dig_packet",
         "native_step_confirmed",
         "job_foreign",
+        "job_idle",
     }
 )
 

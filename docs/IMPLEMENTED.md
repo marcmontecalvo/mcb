@@ -704,3 +704,16 @@ Bench ticks / cancelled walks: site_3 793/8 → 803/5, structure_3 4360/10 → 4
 - **Tests.** `SharesTest` (the rule: thirds for two idle bodies, nearest cells, short queue kept, slow carriers shared
   sooner, levelling, pending hand-offs, no ping-pong), `ShareTailTest`, `AssignmentTest`, `SupplyCasesTest`,
   `BuildSmeltingTest`. Parity matrix #36 (Python shared stock through chests only; no body-to-body share).
+
+## Why a body waits is in the log (December 18)
+
+- **What was missing.** A build body's idle reason (`no_stand_or_items`, `waiting_for_stock`, `nothing_ready`,
+  `shut_in`, ...) lived only in its stats. In 2-bot `house-large` `20261218T185506533489Z` bot 1 sat 150 ticks with the
+  last three cells set aside as `no_stance` and the log could not say why it did not leave or what it waited on.
+- **What the code does.** `Worker.waiting` emits `job_idle` (`body`, `why`, `cells` left in the plan, `deferred` cells,
+  `marooned`) through `IdleNote`: once per change of any of those, and again after the body worked. It is a `live`-level
+  detail event (`mclab.log_level.DETAIL_EVENTS`, `docs/LOGGING_LEVELS.md`): raise a bot with the `log_level` tool or
+  `log: "lab"` on the job to see it.
+- **Not done.** Why that body idled at tick 14558 and escaped only when its deferral expired at 14708 is not proven; the
+  sim does not reproduce it. The next live run's `job_idle` lines say whether it was `marooned` and what it waited on.
+- **Tests.** `IdleNoteTest`, `JobIdleEventTest`. Parity matrix #37.
