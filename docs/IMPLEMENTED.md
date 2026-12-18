@@ -779,3 +779,21 @@ Bench ticks / cancelled walks: site_3 793/8 → 803/5, structure_3 4360/10 → 4
 - **Tests.** `FightLogicTest` (each of the five never picked once the target is dead), `OpRequestTest` (the order carries
   the set for a guard's, a hunt's and a player attack's order), `ProfilesTest`. Parity matrix #39 (Python had the same
   set in `companion_combat.py`; the gap was the op's own list, which Python never had to match).
+
+## Combat damage: enchantments, armor and Breach, fall protection (December 18)
+
+- **What a player does.** A player picks the sword that really hurts the thing in front of them: a Sharpness V sword over a
+  plain axe, a Smite axe against zombies, the axe's heavier swing against a bare target but the sword against one in
+  diamond. A player in Feather Falling boots knows a drop that would break their legs is a scratch.
+- **What the code does.** `Weapons.hit(weapon, enchantments, Foe)` returns the damage of a swing: Sharpness (0.5 x level +
+  0.5), Smite (2.5 x level vs the undead tag), Bane of Arthropods (2.5 x level vs the arthropod tag), then the armor and
+  toughness reduction of `CombatRules`, Breach (mace only, subtracted from the blocked fraction, 0.15 per level), then
+  Protection EPF (cap 20, 4% each). Density is only a hook (`densityBonus`). `Entity.armor` (points, toughness, EPF) is new
+  in the observation (`LiveEntities` reads it from the game) and reaches `Tactics` through `Sighting`/`Victim`/`Threat`
+  as a `Foe`; `Tactics` ranks weapons, counts hits and `killTicks` through it, and uses the best-enchanted stack of each item.
+  `FallDamage.protection(worn)` and `Body.withArmor` turn the body's own worn armor (Feather Falling 3 per level on falls,
+  Protection 1 per level, EPF cap 20) into the fall estimate. `Profiles.UNDEAD` now equals the vanilla `#undead` tag and
+  `SENSITIVE_TO_BANE` is `#arthropod`.
+- **Tests.** `WeaponsTest`, `TacticsTest`, `FallDamageTest`, `ArmorTest`, `ProfilesTest`, `GuardTest`, `TargetPickerTest`
+  (hand-computed numbers). Parity matrix A11 (Python never computed any of this). **Not yet live:** `LiveEntities.armor`
+  is compile-checked only; the sim's worn armor has no enchantments, so the sim fall estimate is unchanged.

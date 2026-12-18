@@ -8,6 +8,7 @@ import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.body.Vitals;
 import com.vulpine.mcb.core.combat.TargetPicker.Sighting;
 import com.vulpine.mcb.core.combat.Tactics.Plan;
+import com.vulpine.mcb.core.world.Armor;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -47,7 +48,21 @@ public final class Guard {
     private Guard() {
     }
 
-    public record Threat(String uuid, String type, Point position, double distance) {
+    /** A hostile in range; {@code armor} is what it wears, {@link Armor#NONE} when not read. */
+    public record Threat(String uuid, String type, Point position, double distance, Armor armor) {
+        public Threat {
+            armor = armor == null ? Armor.NONE : armor;
+        }
+
+        /** A threat whose armor is not known. */
+        public Threat(String uuid, String type, Point position, double distance) {
+            this(uuid, type, position, distance, Armor.NONE);
+        }
+
+        /** What a weapon is chosen against. */
+        public Foe foe() {
+            return new Foe(type, armor);
+        }
     }
 
     public record Ally(String name, Point position, double distance) {
@@ -81,7 +96,7 @@ public final class Guard {
      */
     public static List<Threat> threats(List<Sighting> seen, Point position, DefensePolicy policy, Inventory inventory, boolean loyal) {
         List<Threat> out = new ArrayList<>();
-        Map<String, Boolean> shoots = new HashMap<>();
+        Map<Foe, Boolean> shoots = new HashMap<>();
         for (Sighting e : seen) {
             if (e.at() == null || !Profiles.HOSTILE.contains(e.type())) continue;
             if (Math.abs(e.at().y() - position.y()) > THREAT_DY) continue;
@@ -89,13 +104,13 @@ public final class Guard {
             double limit = policy.threatRadius();
             if (ARCHERS.contains(e.type())) limit = Math.max(limit, ARCHER_RANGE);
             if (d > limit && !inventory.counts().isEmpty()) {
-                boolean ranged = shoots.computeIfAbsent(e.type(), t -> {
-                    Tactic tactic = Tactics.tactic(t, inventory, loyal).tactic();
+                boolean ranged = shoots.computeIfAbsent(e.foe(), f -> {
+                    Tactic tactic = Tactics.tactic(f, inventory, loyal).tactic();
                     return tactic != null && RANGED_STYLES.contains(tactic.style());
                 });
                 if (ranged) limit = Math.max(limit, Weapons.SNIPE_KEEP[1]);
             }
-            if (d <= limit) out.add(new Threat(String.valueOf(e.uuid()), e.type(), e.at(), d));
+            if (d <= limit) out.add(new Threat(String.valueOf(e.uuid()), e.type(), e.at(), d, e.armor()));
         }
         out.sort(Comparator.comparingDouble(Threat::distance));
         return out;
@@ -157,7 +172,7 @@ public final class Guard {
         Threat target = null;
         Plan plan = null;
         for (Threat t : seen) {
-            Plan p = Tactics.tactic(t.type(), s.inventory(), s.loyal());
+            Plan p = Tactics.tactic(t.foe(), s.inventory(), s.loyal());
             if (p.avoids()) continue;
             if (s.outOfReach().contains(t.uuid()) && !RANGED_STYLES.contains(p.tactic().style())) continue;
             if (target == null || (!Profiles.first(target.type()) && Profiles.first(t.type()))) {

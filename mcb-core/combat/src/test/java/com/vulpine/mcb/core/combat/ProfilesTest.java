@@ -50,6 +50,22 @@ class ProfilesTest {
     }
 
     @Test
+    void theUndeadAreTheGamesUndeadTag() {
+        // data/minecraft/tags/entity_type/undead.json of 26.3: #skeletons + #zombies + wither + phantom (the Smite targets)
+        assertEquals(java.util.Set.of("skeleton", "stray", "wither_skeleton", "skeleton_horse", "bogged", "parched",
+                "zombie_horse", "camel_husk", "zombie", "zombie_villager", "zombified_piglin", "zoglin", "drowned", "husk",
+                "zombie_nautilus", "wither", "phantom").stream().map(n -> M + n).collect(java.util.stream.Collectors.toSet()),
+                Profiles.UNDEAD);
+    }
+
+    @Test
+    void theBaneTargetsAreTheGamesArthropodTag() {
+        // #arthropod: bee, endermite, silverfish, spider, cave_spider (not the poison-immune pair alone)
+        assertEquals(java.util.Set.of(M + "bee", M + "endermite", M + "silverfish", M + "spider", M + "cave_spider"), Profiles.SENSITIVE_TO_BANE);
+        assertTrue(Profiles.SENSITIVE_TO_BANE.containsAll(Profiles.ARTHROPODS));
+    }
+
+    @Test
     void anEvokerIsFoughtBeforeItsVexes() {
         assertTrue(Profiles.first(M + "evoker"));
         assertFalse(Profiles.first(M + "skeleton"));

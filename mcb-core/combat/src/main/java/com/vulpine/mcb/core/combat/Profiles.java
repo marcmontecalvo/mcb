@@ -45,11 +45,16 @@ public final class Profiles {
     /** Hurt from range: walking calmly away from them only gets the bot shot in the back. */
     public static final Set<String> RANGED = names("skeleton stray bogged pillager illusioner witch blaze ghast breeze evoker");
 
-    /** Mobs that heal from harming and are hurt by healing. */
+    /**
+     * The game's {@code #undead} entity type tag (#skeletons + #zombies + wither + phantom): they heal from harming, are
+     * hurt by healing, and take Smite.
+     */
     public static final Set<String> UNDEAD = names("zombie husk drowned zombie_villager skeleton stray wither_skeleton bogged "
-            + "phantom zombified_piglin zoglin wither skeleton_horse zombie_horse");
+            + "parched phantom zombified_piglin zoglin wither skeleton_horse zombie_horse camel_husk zombie_nautilus");
     /** Immune to poison. */
     public static final Set<String> ARTHROPODS = names("spider cave_spider");
+    /** The game's {@code #arthropod} tag (#sensitive_to_bane_of_arthropods): the targets of Bane of Arthropods. */
+    public static final Set<String> SENSITIVE_TO_BANE = names("spider cave_spider silverfish endermite bee");
     /** Hit hard enough that one well inside a splash is worth a potion. */
     public static final Set<String> BRUTES = names("vindicator ravager evoker piglin_brute wither_skeleton");
     /** Mobs that close in to fight. */

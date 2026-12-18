@@ -12,9 +12,10 @@ import java.util.TreeSet;
  * @param traits what else the game says of it that decides whether it may be hunted or sheared:
  *     {@link #BABY}, {@link #TAMED}, {@link #SHEARABLE}
  * @param velocity how it moves, or null when the body does not know
+ * @param armor what it wears; {@link Armor#NONE} when the body does not know
  */
 public record Entity(String uuid, String type, double x, double y, double z, double width, double height,
-                     String bodyId, boolean player, boolean named, Set<String> traits, Velocity velocity) {
+                     String bodyId, boolean player, boolean named, Set<String> traits, Velocity velocity, Armor armor) {
     /** Where it is heading, in blocks a second. */
     public record Velocity(double x, double y, double z) {
     }
@@ -29,6 +30,13 @@ public record Entity(String uuid, String type, double x, double y, double z, dou
     public Entity {
         SortedSet<String> sorted = new TreeSet<>(traits);
         traits = Collections.unmodifiableSortedSet(sorted);
+        armor = armor == null ? Armor.NONE : armor;
+    }
+
+    /** With a velocity and no known armor. */
+    public Entity(String uuid, String type, double x, double y, double z, double width, double height,
+                  String bodyId, boolean player, boolean named, Set<String> traits, Velocity velocity) {
+        this(uuid, type, x, y, z, width, height, bodyId, player, named, traits, velocity, Armor.NONE);
     }
 
     /** With traits and no known velocity. */

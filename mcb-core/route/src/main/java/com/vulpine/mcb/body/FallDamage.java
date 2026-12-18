@@ -1,5 +1,8 @@
 package com.vulpine.mcb.body;
 
+import java.util.Collection;
+import java.util.Map;
+
 /**
  * Health a fall costs a player body, exactly as Minecraft 26.3 computes it (read from the server jar's bytecode:
  * LivingEntity.calculateFallDamage, Block.fallOn and its overrides, CombatRules.getDamageAfterMagicAbsorb, the
@@ -22,6 +25,8 @@ public final class FallDamage {
     /** calculateFallDamage adds this before flooring: float drift in the summed fall must not hide a whole block. */
     private static final double DRIFT = 1e-6;
     private static final double MAX_PROTECTION = 20, PROTECTION_POINT = 1 / 25.0, RESISTANCE_LEVEL = .2;
+    private static final String PROTECTION = "minecraft:protection", FEATHER_FALLING = "minecraft:feather_falling";
+    private static final int PROTECTION_PER_LEVEL = 1, FEATHER_FALLING_PER_LEVEL = 3;
 
     private FallDamage() { }
 
@@ -42,6 +47,27 @@ public final class FallDamage {
         public Body withHealth(double h) {
             return new Body(h, absorption, safeFall, multiplier, protection, resistance, slowFalling);
         }
+
+        /** The same body in the armor whose pieces are enchanted with {@code worn} (see {@link FallDamage#protection}). */
+        public Body withArmor(Collection<Map<String, Integer>> worn) {
+            return new Body(health, absorption, safeFall, multiplier, FallDamage.protection(worn), resistance, slowFalling);
+        }
+    }
+
+    /**
+     * The enchantment points against a fall that worn armor gives: per piece Protection 1 a level and Feather Falling 3 a
+     * level (enchantment/protection.json and feather_falling.json, damage_protection add, linear; summed over the pieces
+     * by EnchantmentHelper.getDamageProtection). {@link #damage} caps the sum at 20 points.
+     *
+     * @param worn each worn piece's enchantments, registry id to level
+     */
+    public static int protection(Collection<Map<String, Integer>> worn) {
+        int points = 0;
+        for (Map<String, Integer> piece : worn) {
+            points += Math.max(0, piece.getOrDefault(PROTECTION, 0)) * PROTECTION_PER_LEVEL;
+            points += Math.max(0, piece.getOrDefault(FEATHER_FALLING, 0)) * FEATHER_FALLING_PER_LEVEL;
+        }
+        return points;
     }
 
     /** Hit points lost by falling {@code fall} blocks onto {@code landing} (a block id; null = a plain block). */

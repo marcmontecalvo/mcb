@@ -18,6 +18,7 @@ import com.vulpine.mcb.core.combat.TargetPicker.Row;
 import com.vulpine.mcb.core.combat.TargetPicker.Sighting;
 import com.vulpine.mcb.core.combat.TargetPicker.Target;
 import com.vulpine.mcb.core.combat.TargetPicker.Victim;
+import com.vulpine.mcb.core.world.Armor;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
 import java.util.List;
@@ -84,6 +85,20 @@ class TargetPickerTest {
         Pick found = find(new Target.Player("flamingchicken"), look(seen), roster(person("FlamingChicken")), null);
         assertEquals(new Victim("u-1", PLAYER, at(5.5), "FlamingChicken", true), victim(found));
         assertTrue(victim(found).seen());
+    }
+
+    @Test
+    void aSightingCarriesItsArmorIntoTheVictim() {
+        Armor iron = new Armor(15, 0, 4);
+        Sighting armored = new Sighting("u-2", ZOMBIE, null, at(3.5), iron);
+        Victim found = victim(find(new Target.Mob(ZOMBIE), look(armored), roster(), null));
+        assertEquals(iron, found.armor());
+        assertEquals(new Foe(ZOMBIE, iron), found.foe());
+        // without it, the unarmored foe
+        assertEquals(Armor.NONE, new Sighting("u-3", ZOMBIE, null, at(3.5)).armor());
+        assertEquals(Foe.of(ZOMBIE), new Sighting("u-3", ZOMBIE, null, at(3.5)).foe());
+        assertEquals(Armor.NONE, new Victim("u", ZOMBIE, HOME, null, true).armor());
+        assertEquals(Armor.NONE, new Sighting("u-3", ZOMBIE, null, at(3.5), null).armor());
     }
 
     @Test

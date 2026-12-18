@@ -25,7 +25,8 @@ import java.util.Set;
 
 /**
  * Combat technique: which tactic and weapon for which target (pure). This picks the tactic; the mod's fight op carries
- * it out tick by tick (crit timing, cooldowns, aim). Weapon numbers are in {@link Weapons}.
+ * it out tick by tick (crit timing, cooldowns, aim). Weapon numbers are in {@link Weapons}: a weapon is ranked by what
+ * its hit does to this target, with its enchantments and against the target's armor.
  */
 public final class Tactics {
     private static final String M = "minecraft:";
@@ -50,10 +51,64 @@ public final class Tactics {
         }
     }
 
+    /**
+     * What is held, read against one target: how many of each, the wear of each, and the enchantments of the better-
+     * enchanted stack of each weapon (the one worth wielding against this foe). Every hit a choice weighs comes from here.
+     */
+    private record Kit(Map<String, Integer> counts, Map<String, List<Integer>> wear, Map<String, Map<String, Integer>> enchants,
+                       Foe foe) {
+        static Kit of(Inventory inventory, Foe foe) {
+            Map<String, Map<String, Integer>> best = new HashMap<>();
+            for (Inventory.Stack s : inventory.stacks()) {
+                Weapon w = Weapons.ALL.get(s.item());
+                if (w == null || s.enchantments().isEmpty()) continue;
+                Map<String, Integer> have = best.get(s.item());
+                if (have == null || Weapons.hit(w, s.enchantments(), foe) > Weapons.hit(w, have, foe)) best.put(s.item(), s.enchantments());
+            }
+            return new Kit(inventory.counts(), inventory.uses(), best, foe);
+        }
+
+        Kit without(String item) {
+            Map<String, Integer> others = new HashMap<>(counts);
+            others.remove(item);
+            return new Kit(others, wear, enchants, foe);
+        }
+
+        Map<String, Integer> on(Weapon w) {
+            return enchants.getOrDefault(w.item(), Map.of());
+        }
+
+        double hit(Weapon w) {
+            return Weapons.hit(w, on(w), foe);
+        }
+
+        int hits(Weapon w, double health) {
+            return Weapons.hitsToKill(w, on(w), foe, health);
+        }
+
+        int plainHits(Weapon w, double health) {
+            return Weapons.plainHitsToKill(w, on(w), foe, health);
+        }
+
+        /** Ticks from the first full-strength hit to the kill: the first lands on arrival, then each waits a cycle. */
+        double killTicks(Weapon w, double health) {
+            return (hits(w, health) - 1) * w.cycle();
+        }
+
+        double dps(Weapon w) {
+            return hit(w) / w.cycle();
+        }
+    }
+
     /** The first style in the target's profile that the held weapons allow; worn pieces come from the inventory. */
     public static Plan tactic(String target, Inventory inventory, boolean loyal) {
-        Profile profile = Profiles.of(target);
-        Plan chosen = firstStep(profile.steps(), target, inventory, loyal);
+        return tactic(Foe.of(target), inventory, loyal);
+    }
+
+    /** As {@link #tactic(String, Inventory, boolean)}, weighing each weapon against the foe's armor too. */
+    public static Plan tactic(Foe foe, Inventory inventory, boolean loyal) {
+        Profile profile = Profiles.of(foe.type());
+        Plan chosen = firstStep(profile.steps(), Kit.of(inventory, foe), loyal);
         if (chosen == null) return AVOID;
         if (!profile.noGaze()) return chosen;
         Tactic t = chosen.tactic();
@@ -78,8 +133,13 @@ public final class Tactics {
 
     /** The tactic for a target that keeps out of melee, or empty when nothing held can reach it (no bow with arrows, no Loyalty trident). */
     public static Optional<Plan> rangedTactic(String target, Inventory inventory, boolean loyal) {
-        if (Profiles.neverEngaged(target)) return Optional.empty();
-        return Optional.ofNullable(firstStep(RANGED_STEPS, target, inventory, loyal));
+        return rangedTactic(Foe.of(target), inventory, loyal);
+    }
+
+    /** As {@link #rangedTactic(String, Inventory, boolean)}, for a foe whose armor is known. */
+    public static Optional<Plan> rangedTactic(Foe foe, Inventory inventory, boolean loyal) {
+        if (Profiles.neverEngaged(foe.type())) return Optional.empty();
+        return Optional.ofNullable(firstStep(RANGED_STEPS, Kit.of(inventory, foe), loyal));
     }
 
     /**
@@ -89,13 +149,18 @@ public final class Tactics {
      * @param kiting the bot cannot close on the target, so what reaches it from range is used when held
      */
     public static Plan orderedTactic(String target, Inventory inventory, boolean loyal, boolean kiting) {
+        return orderedTactic(Foe.of(target), inventory, loyal, kiting);
+    }
+
+    /** As {@link #orderedTactic(String, Inventory, boolean, boolean)}, for a foe whose armor is known. */
+    public static Plan orderedTactic(Foe foe, Inventory inventory, boolean loyal, boolean kiting) {
         if (kiting) {
-            Optional<Plan> ranged = rangedTactic(target, inventory, loyal);
+            Optional<Plan> ranged = rangedTactic(foe, inventory, loyal);
             if (ranged.isPresent()) return ranged.get();
         }
-        Plan plan = tactic(target, inventory, loyal);
+        Plan plan = tactic(foe, inventory, loyal);
         if (!plan.avoids()) return plan;
-        Plan melee = step(Step.MELEE, inventory.counts(), inventory.uses(), target);
+        Plan melee = step(Step.MELEE, Kit.of(inventory, foe));
         return melee != null ? melee : fists();
     }
 
@@ -105,14 +170,19 @@ public final class Tactics {
      * thrown, a sword, axe or other trident swings for crits, and any other item is a plain hit.
      */
     public static Optional<Plan> forcedTactic(String weapon, String target, Inventory inventory, boolean loyal) {
-        Map<String, Integer> held = inventory.counts();
-        if (held.getOrDefault(weapon, 0) <= 0) return Optional.empty();
-        if (weapon.equals(TRIDENT) && loyal) return Optional.ofNullable(throwPlan(held, target));
+        return forcedTactic(weapon, Foe.of(target), inventory, loyal);
+    }
+
+    /** As {@link #forcedTactic(String, String, Inventory, boolean)}, for a foe whose armor is known. */
+    public static Optional<Plan> forcedTactic(String weapon, Foe foe, Inventory inventory, boolean loyal) {
+        Kit kit = Kit.of(inventory, foe);
+        if (kit.counts().getOrDefault(weapon, 0) <= 0) return Optional.empty();
+        if (weapon.equals(TRIDENT) && loyal) return Optional.ofNullable(throwPlan(kit));
         Weapon w = Weapons.ALL.get(weapon);
         if (w == null) return Optional.of(new Plan(weapon, tac(Style.MELEE, false, false)));
         if (w.kind() == Kind.BOW) {
-            if (!hasArrows(held)) return Optional.empty();
-            return Optional.of(snipePlan(w, held, target));
+            if (!hasArrows(kit.counts())) return Optional.empty();
+            return Optional.of(snipePlan(w, kit));
         }
         if (w.kind() == Kind.SPEAR) return Optional.of(new Plan(w.item(), Tactic.LANCE));
         return Optional.of(new Plan(w.item(), tac(Style.MELEE, true, true)));
@@ -124,12 +194,17 @@ public final class Tactics {
      * break. A piece's wear is known per piece; for one not known, any survives.
      */
     public static Optional<Weapon> huntWeapon(String target, Inventory inventory) {
-        return Optional.ofNullable(huntWeapon(target, inventory.counts(), inventory.uses()));
+        return Optional.ofNullable(huntWeapon(target, Kit.of(inventory, Foe.of(target))));
+    }
+
+    /** Ticks from a weapon's first full-strength hit to the kill, bare of enchantments and armor. */
+    static double killTicks(Weapon w, double health) {
+        return killTicks(w, Map.of(), Foe.of(null), health);
     }
 
     /** Ticks from a weapon's first full-strength hit to the kill: the first lands on arrival, then each further hit waits a cycle. */
-    static double killTicks(Weapon w, double health) {
-        return (w.hitsToKill(health) - 1) * w.cycle();
+    static double killTicks(Weapon w, Map<String, Integer> enchantments, Foe foe, double health) {
+        return (Weapons.hitsToKill(w, enchantments, foe, health) - 1) * w.cycle();
     }
 
     /**
@@ -138,9 +213,15 @@ public final class Tactics {
      * cycle: m cycles. Measured: an iron spear before an iron sword took a zombie 3.5 s against 2.7.
      */
     static boolean chargeFirst(Weapon spear, Weapon swing, double health) {
-        int alone = swing.hitsToKill(health) - 1;
-        double rest = health - spear.hit();
-        int after = rest <= 0 ? 0 : swing.hitsToKill(rest);
+        return chargeFirst(spear, Map.of(), swing, Map.of(), Foe.of(null), health);
+    }
+
+    /** As {@link #chargeFirst(Weapon, Weapon, double)}, with each weapon's enchantments against this foe. */
+    static boolean chargeFirst(Weapon spear, Map<String, Integer> spearEnchants, Weapon swing, Map<String, Integer> swingEnchants,
+            Foe foe, double health) {
+        int alone = Weapons.hitsToKill(swing, swingEnchants, foe, health) - 1;
+        double rest = health - Weapons.hit(spear, spearEnchants, foe);
+        int after = rest <= 0 ? 0 : Weapons.hitsToKill(swing, swingEnchants, foe, rest);
         return after < alone;
     }
 
@@ -150,10 +231,9 @@ public final class Tactics {
         return new Tactic(style, crit, sweep, 0, 0, null, false);
     }
 
-    private static Plan firstStep(List<Step> steps, String target, Inventory inventory, boolean loyal) {
-        Map<String, Integer> held = inventory.counts();
+    private static Plan firstStep(List<Step> steps, Kit kit, boolean loyal) {
         for (Step step : steps) {
-            Plan chosen = step == Step.THROW ? (loyal ? throwPlan(held, target) : null) : step(step, held, inventory.uses(), target);
+            Plan chosen = step == Step.THROW ? (loyal ? throwPlan(kit) : null) : step(step, kit);
             if (chosen != null) return chosen;
         }
         return null;
@@ -164,46 +244,46 @@ public final class Tactics {
         return false;
     }
 
-    private static List<Weapon> held(Map<String, Integer> held, Set<Kind> kinds) {
+    private static List<Weapon> held(Kit kit, Set<Kind> kinds) {
         List<Weapon> out = new ArrayList<>();
-        for (Map.Entry<String, Integer> e : held.entrySet()) {
+        for (Map.Entry<String, Integer> e : kit.counts().entrySet()) {
             Weapon w = Weapons.ALL.get(e.getKey());
             if (e.getValue() > 0 && w != null && kinds.contains(w.kind())) out.add(w);
         }
         return out;
     }
 
-    private static Weapon best(Map<String, Integer> held, Kind kind) {
-        return held(held, Set.of(kind)).stream()
-                .max(Comparator.comparingDouble(Weapon::dps).thenComparing(Weapon::item)).orElse(null);
+    private static Weapon best(Kit kit, Kind kind) {
+        return held(kit, Set.of(kind)).stream()
+                .max(Comparator.comparingDouble(kit::dps).thenComparing(Weapon::item)).orElse(null);
     }
 
     /** The held weapon that kills {@code health} soonest; a tie goes to the higher damage per second. */
-    private static Weapon quickest(Map<String, Integer> held, Set<Kind> kinds, double health) {
-        return held(held, kinds).stream().min(Comparator.comparingDouble((Weapon w) -> killTicks(w, health))
-                .thenComparingDouble(w -> -w.dps()).thenComparing(Weapon::item)).orElse(null);
+    private static Weapon quickest(Kit kit, Set<Kind> kinds, double health) {
+        return held(kit, kinds).stream().min(Comparator.comparingDouble((Weapon w) -> kit.killTicks(w, health))
+                .thenComparingDouble(w -> -kit.dps(w)).thenComparing(Weapon::item)).orElse(null);
     }
 
     /** The held swing weapon that kills {@code health} in the fewest plain (uncritted) hits; a tie goes to the shorter cooldown. */
-    private static Weapon fewestHits(Map<String, Integer> held, Set<Kind> kinds, double health) {
-        return held(held, kinds).stream().min(Comparator.comparingInt((Weapon w) -> (int) Math.ceil(health / w.damage() - 1e-9))
+    private static Weapon fewestHits(Kit kit, Set<Kind> kinds, double health) {
+        return held(kit, kinds).stream().min(Comparator.comparingInt((Weapon w) -> kit.plainHits(w, health))
                 .thenComparingDouble(Weapon::cooldown).thenComparing(Weapon::item)).orElse(null);
     }
 
-    private static Weapon huntWeapon(String target, Map<String, Integer> held, Map<String, List<Integer>> wear) {
-        if (hasArrows(held)) {
-            Weapon bow = best(held, Kind.BOW);
+    private static Weapon huntWeapon(String target, Kit kit) {
+        if (hasArrows(kit.counts())) {
+            Weapon bow = best(kit, Kind.BOW);
             if (bow != null) return bow;
         }
         double health = Profiles.animalHealth(target);
         Weapon best = null;
         double[] key = null;
-        for (Weapon w : held(held, MELEE_KINDS)) {
-            int hits = w.hitsToKill(health);
+        for (Weapon w : held(kit, MELEE_KINDS)) {
+            int hits = kit.hits(w, health);
             int spend = hits * w.wear();
-            List<Integer> left = wear.get(w.item());
+            List<Integer> left = kit.wear().get(w.item());
             if (left != null && !left.isEmpty() && Collections.max(left) < spend) continue;  // this kill would break every piece of it
-            double[] k = {(double) (-(hits - 1)) * w.cycle(), -spend, w.hit()};
+            double[] k = {(double) (-(hits - 1)) * w.cycle(), -spend, kit.hit(w)};
             // the item id settles an exact tie
             if (key == null || compare(k, w.item(), key, best.item()) > 0) {
                 best = w;
@@ -225,57 +305,56 @@ public final class Tactics {
         return new Tactic(Style.SNIPE, false, true, SNIPE_KEEP[0], SNIPE_KEEP[1], backup == null ? null : backup.item(), false);
     }
 
-    private static Plan snipePlan(Weapon bow, Map<String, Integer> held, String target) {
-        Weapon backup = quickest(held, SWING_KINDS, Profiles.health(target));
-        if (backup == null) backup = best(held, Kind.SPEAR);
+    private static Plan snipePlan(Weapon bow, Kit kit) {
+        Weapon backup = quickest(kit, SWING_KINDS, Profiles.health(kit.foe().type()));
+        if (backup == null) backup = best(kit, Kind.SPEAR);
         return new Plan(bow.item(), snipe(bow, backup));
     }
 
     /** A Loyalty trident thrown from the bow's band; while it is out, the quickest other swing weapon meets one that closes in. */
-    private static Plan throwPlan(Map<String, Integer> held, String target) {
-        if (held.getOrDefault(TRIDENT, 0) <= 0) return null;
-        Map<String, Integer> others = new HashMap<>(held);
-        others.remove(TRIDENT);
-        Weapon backup = quickest(others, SWING_KINDS, Profiles.health(target));
+    private static Plan throwPlan(Kit kit) {
+        if (kit.counts().getOrDefault(TRIDENT, 0) <= 0) return null;
+        Weapon backup = quickest(kit.without(TRIDENT), SWING_KINDS, Profiles.health(kit.foe().type()));
         return new Plan(TRIDENT, new Tactic(Style.THROW, false, true, SNIPE_KEEP[0], SNIPE_KEEP[1], backup == null ? null : backup.item(), false));
     }
 
-    private static Plan step(Step step, Map<String, Integer> held, Map<String, List<Integer>> wear, String target) {
+    private static Plan step(Step step, Kit kit) {
+        String target = kit.foe().type();
         switch (step) {
             case SNIPE -> {
-                Weapon bow = best(held, Kind.BOW);
-                if (bow == null || !hasArrows(held)) return null;
-                return snipePlan(bow, held, target);
+                Weapon bow = best(kit, Kind.BOW);
+                if (bow == null || !hasArrows(kit.counts())) return null;
+                return snipePlan(bow, kit);
             }
             case MELEE -> {
                 // The spear's charge opens from range and the best swing weapon takes over up close, when that kills
                 // sooner than the swing weapon alone.
-                Weapon spear = best(held, Kind.SPEAR);
+                Weapon spear = best(kit, Kind.SPEAR);
                 double health = Profiles.health(target);
-                Weapon swing = quickest(held, SWING_KINDS, health);
+                Weapon swing = quickest(kit, SWING_KINDS, health);
                 if (swing == null) return spear == null ? null : new Plan(spear.item(), Tactic.LANCE);
-                if (spear != null && chargeFirst(spear, swing, health)) {
+                if (spear != null && chargeFirst(spear, kit.on(spear), swing, kit.on(swing), kit.foe(), health)) {
                     return new Plan(spear.item(), new Tactic(Style.LANCE, true, true, 0, 0, swing.item(), false));
                 }
                 return new Plan(swing.item(), tac(Style.MELEE, true, true));
             }
             case SHIELDED -> {
                 // melee behind the off-hand shield: each strike drops it, so the swing weapon with the fewest hits
-                if (held.getOrDefault(SHIELD, 0) <= 0) return null;
-                Weapon w = fewestHits(held, SWING_KINDS, Profiles.health(target));
+                if (kit.counts().getOrDefault(SHIELD, 0) <= 0) return null;
+                Weapon w = fewestHits(kit, SWING_KINDS, Profiles.health(target));
                 return w == null ? null : new Plan(w.item(), tac(Style.MELEE, true, true));
             }
             case CHARGE -> {
                 // a creeper: never handed to a swing weapon, outrun after each hit
-                Weapon spear = best(held, Kind.SPEAR);
+                Weapon spear = best(kit, Kind.SPEAR);
                 return spear == null ? null : new Plan(spear.item(), Tactic.LANCE);
             }
             case HIT_AND_BACK -> {
-                Weapon w = fewestHits(held, SWING_KINDS, Profiles.health(target));
+                Weapon w = fewestHits(kit, SWING_KINDS, Profiles.health(target));
                 return w == null ? null : new Plan(w.item(), tac(Style.HIT_AND_BACK, false, true));
             }
             case HUNT -> {
-                Weapon w = huntWeapon(target, held, wear);
+                Weapon w = huntWeapon(target, kit);
                 if (w != null && w.kind() == Kind.BOW) {
                     return new Plan(w.item(), new Tactic(Style.SNIPE, false, true, Weapons.HUNT_KEEP[0], Weapons.HUNT_KEEP[1], null, false));
                 }

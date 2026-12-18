@@ -12,6 +12,7 @@ import com.vulpine.mcb.core.body.FightOrder.Tactic;
 import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.body.Inventory.Stack;
 import com.vulpine.mcb.core.combat.Tactics.Plan;
+import com.vulpine.mcb.core.world.Armor;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -181,6 +182,117 @@ class TacticsTest {
         assertEquals(M + "iron_sword", tactic("vex", inv("iron_axe", "iron_sword")).weapon());
         // a tie goes to the higher damage per second (the next mob comes sooner)
         assertEquals(M + "iron_sword", tactic("silverfish", inv("iron_axe", "iron_sword")).weapon());
+    }
+
+    private static final Map<String, Integer> SHARP_V = Map.of(M + "sharpness", 5);
+
+    private static Foe armoredZombie(double points, double toughness) {
+        return new Foe(M + "zombie", new Armor(points, toughness, 0));
+    }
+
+    @Test
+    void aSharpnessFiveSwordOutranksAPlainAxe() {
+        // a zombie (20): the plain axe's two crits (13.5) beat the plain sword's three (9)...
+        Inventory plain = bag(stack(0, "iron_sword", Map.of()), stack(1, "iron_axe", Map.of()));
+        assertEquals(M + "iron_axe", tactic("zombie", plain).weapon());
+        // ...but with Sharpness V the sword's crit is 12: two hits, one 12.5-tick cycle against the axe's 22.2
+        Inventory sharp = bag(stack(0, "iron_sword", SHARP_V), stack(1, "iron_axe", Map.of()));
+        Plan t = tactic("zombie", sharp);
+        assertEquals(M + "iron_sword", t.weapon());
+        assertEquals(Style.MELEE, style(t));
+        assertTrue(t.tactic().crit());
+    }
+
+    @Test
+    void smiteTakesAZombieInOneHitAndDoesNothingToACreeper() {
+        Inventory kit = bag(stack(0, "iron_sword", Map.of(M + "smite", 5)), stack(1, "iron_axe", Map.of()));
+        assertEquals(M + "iron_sword", tactic("zombie", kit).weapon());  // 9 + 12.5 = 21.5 >= 20
+        assertEquals(M + "iron_axe", tactic("husk", bag(stack(0, "iron_sword", Map.of()), stack(1, "iron_axe", Map.of()))).weapon());
+        // not undead: Smite adds nothing, so a creeper (hit and back, fewest plain hits) still takes the axe
+        assertEquals(M + "iron_axe", tactic("creeper", kit).weapon());
+    }
+
+    @Test
+    void baneOfArthropodsKillsASpiderInOneHitButDoesNothingToAZombie() {
+        Weapons.Weapon sword = Weapons.of(M + "iron_sword").orElseThrow();
+        Map<String, Integer> bane = Map.of(M + "bane_of_arthropods", 5);
+        assertEquals(0.0, Tactics.killTicks(sword, bane, Foe.of(M + "spider"), 16), 1e-9);  // 9 + 12.5 >= 16
+        assertEquals(12.5, Tactics.killTicks(sword, Map.of(), Foe.of(M + "spider"), 16), 1e-9);  // two crits
+        assertEquals(25.0, Tactics.killTicks(sword, bane, Foe.of(M + "zombie"), 20), 1e-9);
+    }
+
+    @Test
+    void anArmoredTargetFlipsAPlainAxeToAPlainSword() {
+        Inventory kit = inv("iron_sword", "iron_axe");
+        // unarmored zombie: the axe (two hits of 13.5)
+        assertEquals(M + "iron_axe", Tactics.tactic(Foe.of(M + "zombie"), kit, false).weapon());
+        // armor 15: the sword's 9 -> 5.22 (four hits, 37.5 ticks) beats the axe's 13.5 -> 9.045 (three hits, 44.4 ticks)
+        assertEquals(M + "iron_sword", Tactics.tactic(armoredZombie(15, 0), kit, false).weapon());
+        // the guard's default: no armor known
+        assertEquals(M + "iron_axe", tactic("zombie", kit).weapon());
+    }
+
+    @Test
+    void killTicksCountTheEnchantedArmoredHits() {
+        Weapons.Weapon sword = Weapons.of(M + "iron_sword").orElseThrow();
+        Weapons.Weapon axe = Weapons.of(M + "iron_axe").orElseThrow();
+        Foe zombie = Foe.of(M + "zombie");
+        assertEquals(25.0, Tactics.killTicks(sword, Map.of(), zombie, 20), 1e-9);
+        assertEquals(12.5, Tactics.killTicks(sword, SHARP_V, zombie, 20), 1e-9);
+        assertEquals(37.5, Tactics.killTicks(sword, Map.of(), armoredZombie(15, 0), 20), 1e-9);  // four hits of 5.22
+        assertEquals(2 * 20 / 0.9, Tactics.killTicks(axe, Map.of(), armoredZombie(15, 0), 20), 1e-9);  // three hits of 9.045
+    }
+
+    @Test
+    void aChargeBeforeTheSwingNeedsTheSwingToBeTheSlowerKill() {
+        Weapons.Weapon spear = Weapons.of(M + "netherite_spear").orElseThrow();  // a 7 charge
+        Weapons.Weapon wooden = Weapons.of(M + "wooden_sword").orElseThrow();  // 6 a crit
+        Foe none = Foe.of(M + "zombie");
+        assertTrue(Tactics.chargeFirst(spear, Map.of(), wooden, Map.of(), none, 19.0));
+        // Sharpness V on the wooden sword makes it 9: two hits either way, the charge saves nothing
+        assertFalse(Tactics.chargeFirst(spear, Map.of(), wooden, SHARP_V, none, 19.0));
+    }
+
+    @Test
+    void hitAndBackTakesTheEnchantedSwordWithTheFewestPlainHits() {
+        // a creeper (20): the plain sword needs four hits of 6, the axe three; Sharpness V makes the sword's 9 a tie on
+        // three and the shorter cooldown wins
+        assertEquals(M + "iron_axe", tactic("creeper", bag(stack(0, "iron_sword", Map.of()), stack(1, "iron_axe", Map.of()))).weapon());
+        Plan sharp = tactic("creeper", bag(stack(0, "iron_sword", SHARP_V), stack(1, "iron_axe", Map.of())));
+        assertEquals(Style.HIT_AND_BACK, style(sharp));
+        assertEquals(M + "iron_sword", sharp.weapon());
+    }
+
+    @Test
+    void aSnipersHandOffIsTheEnchantedSwordWhenItKillsQuickest() {
+        Inventory kit = new Inventory(Map.of(M + "bow", 1, M + "arrow", 8, M + "iron_sword", 1, M + "iron_axe", 1), 10, Map.of(),
+                List.of(stack(0, "bow", Map.of()), stack(1, "iron_sword", SHARP_V), stack(2, "iron_axe", Map.of())));
+        assertEquals(M + "iron_sword", tactic("pillager", kit).tactic().melee());  // 12.5 ticks against the axe's 22.2
+    }
+
+    @Test
+    void ofTwoStacksOfOneItemTheBetterEnchantedOneCounts() {
+        Inventory two = bag(stack(0, "iron_sword", Map.of()), stack(1, "iron_sword", SHARP_V), stack(2, "iron_axe", Map.of()));
+        assertEquals(M + "iron_sword", tactic("zombie", two).weapon());
+    }
+
+    @Test
+    void anOrderedFightAndARangedTacticSeeTheTargetsArmorToo() {
+        Inventory kit = inv(64, "iron_sword", "iron_axe", "bow");
+        assertEquals(M + "iron_sword", Tactics.orderedTactic(armoredZombie(15, 0), inv("iron_sword", "iron_axe"), false, false).weapon());
+        // the bow's hand-off is the sword here as well: a skeleton (20) with armor 15 falls sooner to four sword hits
+        Plan ranged = Tactics.rangedTactic(new Foe(M + "skeleton", new Armor(15, 0, 0)), kit, false).orElseThrow();
+        assertEquals(Style.SNIPE, style(ranged));
+        assertEquals(M + "iron_sword", ranged.tactic().melee());
+    }
+
+    @Test
+    void theStringOverloadsAreTheUnarmoredFoe() {
+        Inventory kit = inv("iron_sword", "iron_axe");
+        assertEquals(Tactics.tactic(Foe.of(M + "zombie"), kit, false), Tactics.tactic(M + "zombie", kit, false));
+        assertEquals(Tactics.orderedTactic(Foe.of(M + "warden"), kit, false, false), Tactics.orderedTactic(M + "warden", kit, false, false));
+        assertEquals(Tactics.rangedTactic(Foe.of(M + "skeleton"), inv(8, "bow"), false), Tactics.rangedTactic(M + "skeleton", inv(8, "bow"), false));
+        assertEquals(Tactics.forcedTactic(M + "iron_axe", Foe.of(M + "zombie"), kit, false), Tactics.forcedTactic(M + "iron_axe", M + "zombie", kit, false));
     }
 
     @Test

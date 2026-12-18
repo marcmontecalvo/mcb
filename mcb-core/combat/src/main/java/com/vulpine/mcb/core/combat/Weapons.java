@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.combat;
 
+import com.vulpine.mcb.core.world.Armor;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -92,6 +93,98 @@ public final class Weapons {
 
     public static Optional<Weapon> of(String item) {
         return Optional.ofNullable(ALL.get(item));
+    }
+
+    // --- enchantments and armor (26.3: enchantment/*.json, CombatRules, LivingEntity.actuallyHurt) ---------------------
+
+    public static final String SHARPNESS = M + "sharpness";
+    public static final String SMITE = M + "smite";
+    public static final String BANE_OF_ARTHROPODS = M + "bane_of_arthropods";
+    public static final String BREACH = M + "breach";
+    public static final String MACE = M + "mace";
+    /** Armor points the game counts at most (CombatRules clamps the blocked share to 20 of 25). */
+    private static final double ARMOR_CAP = 20, ARMOR_SHARE = 25;
+    /** Each Breach level takes this much off the blocked fraction (enchantment/breach.json armor_effectiveness). */
+    private static final double BREACH_PER_LEVEL = 0.15;
+    /** Smite and Bane of Arthropods: 2.5 a level; Density: half a point a level per fallen block. */
+    private static final double SMITE_PER_LEVEL = 2.5, DENSITY_PER_BLOCK_LEVEL = 0.5;
+
+    /**
+     * The damage of the weapon's best technique (a crit, or a spear's charge) against {@code foe}: the base hit plus what
+     * the weapon's enchantments add, then the foe's armor and its enchantment protection. Enchantments count on a melee
+     * weapon only; Breach on a mace only.
+     */
+    public static double hit(Weapon w, Map<String, Integer> enchantments, Foe foe) {
+        return landed(w, w.hit(), enchantments, foe);
+    }
+
+    /** As {@link #hit}, for a plain (uncritted) blow: the hit-and-back and shielded fights. */
+    public static double plainHit(Weapon w, Map<String, Integer> enchantments, Foe foe) {
+        return landed(w, w.damage(), enchantments, foe);
+    }
+
+    /** Hits {@link #hit} needs to bring down {@code health}. */
+    public static int hitsToKill(Weapon w, Map<String, Integer> enchantments, Foe foe, double health) {
+        return hitsFor(hit(w, enchantments, foe), health);
+    }
+
+    /** Hits {@link #plainHit} needs to bring down {@code health}. */
+    public static int plainHitsToKill(Weapon w, Map<String, Integer> enchantments, Foe foe, double health) {
+        return hitsFor(plainHit(w, enchantments, foe), health);
+    }
+
+    private static int hitsFor(double perHit, double health) {
+        if (perHit <= 0) return Integer.MAX_VALUE;
+        return Math.max(1, (int) Math.ceil(health / perHit - 1e-9));
+    }
+
+    private static double landed(Weapon w, double base, Map<String, Integer> enchantments, Foe foe) {
+        boolean melee = MELEE_KINDS.contains(w.kind());
+        double raw = base + (melee ? enchantBonus(enchantments, foe.type()) : 0);
+        int breach = MACE.equals(w.item()) ? level(enchantments, BREACH) : 0;
+        double afterArmor = reduceByArmor(raw, foe.armor(), breach);
+        double points = Math.min(ARMOR_CAP, Math.max(0, foe.armor().protection()));
+        return afterArmor * (1 - points / ARMOR_SHARE);
+    }
+
+    private static int level(Map<String, Integer> enchantments, String id) {
+        return enchantments.getOrDefault(id, 0);
+    }
+
+    /**
+     * What Sharpness, Smite and Bane of Arthropods add to a blow on a target of {@code type}: Sharpness 0.5 a level + 0.5,
+     * Smite 2.5 a level on the undead, Bane of Arthropods 2.5 a level on the arthropods.
+     */
+    public static double enchantBonus(Map<String, Integer> enchantments, String type) {
+        double bonus = 0;
+        int sharp = level(enchantments, SHARPNESS);
+        if (sharp > 0) bonus += 0.5 * sharp + 0.5;
+        int smite = level(enchantments, SMITE);
+        if (smite > 0 && type != null && Profiles.UNDEAD.contains(type)) bonus += SMITE_PER_LEVEL * smite;
+        int bane = level(enchantments, BANE_OF_ARTHROPODS);
+        if (bane > 0 && type != null && Profiles.SENSITIVE_TO_BANE.contains(type)) bonus += SMITE_PER_LEVEL * bane;
+        return bonus;
+    }
+
+    /**
+     * What is left of {@code damage} after armor, CombatRules.getDamageAfterAbsorb: the share blocked is
+     * clamp(armor - damage / (2 + toughness / 4), armor / 5, 20) / 25, and each Breach level takes 0.15 off that share
+     * (clamped to 0..1) before it is applied. Enchantment protection is a separate step.
+     */
+    public static double reduceByArmor(double damage, Armor armor, int breach) {
+        double points = armor.points();
+        double g = Math.min(Math.max(points - damage / (2 + armor.toughness() / 4), points / 5), ARMOR_CAP);
+        double blocked = Math.min(1, Math.max(0, g / ARMOR_SHARE - BREACH_PER_LEVEL * Math.max(0, breach)));
+        return damage * (1 - blocked);
+    }
+
+    /**
+     * What Density adds to a mace smash: half a point a level for each block fallen (enchantment/density.json
+     * smash_damage_per_fallen_block). The smash itself is not modelled here yet.
+     */
+    public static double densityBonus(int level, double fallBlocks) {
+        if (level <= 0 || fallBlocks <= 0) return 0;
+        return DENSITY_PER_BLOCK_LEVEL * level * fallBlocks;
     }
 
     private static Map<String, Weapon> table() {

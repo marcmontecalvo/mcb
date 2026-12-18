@@ -1,0 +1,41 @@
+package com.vulpine.mcb.core.world;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+
+/** What a living thing wears, as the body reads it: armor points, toughness and the enchantment protection against a blow. */
+class ArmorTest {
+    @Test
+    void noArmorIsNone() {
+        assertTrue(Armor.NONE.none());
+        assertEquals(new Armor(0, 0, 0), Armor.NONE);
+        assertFalse(new Armor(2, 0, 0).none());
+        assertFalse(new Armor(0, 2, 0).none());
+        assertFalse(new Armor(0, 0, 1).none());
+    }
+
+    @Test
+    void aNegativeValueIsReadAsNone() {
+        // an attribute can dip below zero with a modifier; it never helps the target
+        assertEquals(new Armor(0, 0, 0), new Armor(-3, -1, -2));
+        assertThrows(IllegalArgumentException.class, () -> new Armor(Double.NaN, 0, 0));
+    }
+
+    @Test
+    void anEntityWithoutArmorWearsNone() {
+        Entity e = new Entity("u", "minecraft:zombie", 0, 0, 0, 0.6, 1.95, null, false, false);
+        assertSame(Armor.NONE, e.armor());
+        assertEquals(Armor.NONE, new Entity("u", "minecraft:zombie", 0, 0, 0, 0.6, 1.95, null, false, false, Set.of()).armor());
+        assertEquals(Armor.NONE, new Entity("u", "minecraft:zombie", 0, 0, 0, 0.6, 1.95, null, false, false, Set.of(), null).armor());
+        Armor iron = new Armor(15, 0, 4);
+        Entity armored = new Entity("u", "minecraft:zombie", 0, 0, 0, 0.6, 1.95, null, false, false, Set.of(), null, iron);
+        assertEquals(iron, armored.armor());
+        assertEquals(Armor.NONE, new Entity("u", "minecraft:zombie", 0, 0, 0, 0.6, 1.95, null, false, false, Set.of(), null, null).armor());
+    }
+}

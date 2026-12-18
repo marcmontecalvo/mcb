@@ -46,6 +46,56 @@ class FallDamageTest {
         assertEquals(5, FallDamage.damage(3, "minecraft:pointed_dripstone", FULL));
     }
 
+    private static final String M = "minecraft:";
+
+    private static java.util.Map<String, Integer> piece(String enchantment, int level) {
+        return java.util.Map.of(M + enchantment, level);
+    }
+
+    @Test
+    void featherFallingIsThreePointsALevelAndProtectionOneOnTheWornArmor() {
+        // feather_falling.json / protection.json: damage_protection add linear, 3.0 and 1.0 a level; summed over the pieces
+        assertEquals(0, FallDamage.protection(java.util.List.of()));
+        assertEquals(12, FallDamage.protection(java.util.List.of(piece("feather_falling", 4))));
+        assertEquals(4, FallDamage.protection(java.util.List.of(piece("protection", 4))));
+        assertEquals(12 + 4 + 4, FallDamage.protection(java.util.List.of(piece("feather_falling", 4), piece("protection", 4),
+                piece("protection", 4), java.util.Map.of())));
+        // an enchantment that is not for falls adds nothing
+        assertEquals(0, FallDamage.protection(java.util.List.of(piece("blast_protection", 4), piece("thorns", 3), piece("fire_protection", 4))));
+        assertEquals(3, FallDamage.protection(java.util.List.of(java.util.Map.of(M + "feather_falling", 1, M + "unbreaking", 3))));
+    }
+
+    @Test
+    void featherFallingFourWithProtectionCutsAFallByTheirSummedPoints() {
+        // boots Feather Falling IV (12) + Protection IV helmet and leggings (8) = 20 points: 7 x (1 - 20/25) = 1.4
+        var worn = java.util.List.of(piece("feather_falling", 4), piece("protection", 4), piece("protection", 4));
+        FallDamage.Body body = FULL.withArmor(worn);
+        assertEquals(20, body.protection());
+        assertEquals(7 * 0.2, FallDamage.damage(10, STONE, body), 1e-9);
+        // Feather Falling IV alone: 12 points -> 7 x 0.52
+        assertEquals(7 * 0.52, FallDamage.damage(10, STONE, FULL.withArmor(java.util.List.of(piece("feather_falling", 4)))), 1e-9);
+        // a full Protection IV set and the boots' Feather Falling IV is 28: capped at 20 -> the same 1.4
+        var all = java.util.List.of(piece("feather_falling", 4), piece("protection", 4), piece("protection", 4),
+                piece("protection", 4));
+        assertEquals(7 * 0.2, FallDamage.damage(10, STONE, FULL.withArmor(all)), 1e-9);
+        assertEquals(0, FallDamage.damage(3, STONE, FULL.withArmor(all)));
+    }
+
+    @Test
+    void withArmorKeepsTheRestOfTheBodyAndReplacesTheProtection() {
+        var base = new FallDamage.Body(14, 2, 5, 1.5, 9, 1, false);
+        var worn = base.withArmor(java.util.List.of(piece("feather_falling", 2)));
+        assertEquals(new FallDamage.Body(14, 2, 5, 1.5, 6, 1, false), worn);
+    }
+
+    @Test
+    void aWornPairOfBootsLetsADeeperDropBeTaken() {
+        // a 14-block drop is 11 raw: bare, 11 of 20 hp leaves 9 (above the floor of 6); with FF IV + Prot x3 (capped) it is 2.2
+        var kit = FULL.withArmor(java.util.List.of(piece("feather_falling", 4), piece("protection", 4), piece("protection", 4)));
+        assertTrue(FallDamage.damage(14, STONE, kit) < FallDamage.damage(14, STONE, FULL));
+        assertTrue(FallDamage.deepestDrop(kit, false, 40) > FallDamage.deepestDrop(FULL, false, 40));
+    }
+
     @Test
     void bodyModifiers() {
         var boost = new FallDamage.Body(20, 0, 5, 1, 0, 0, false);             // jump boost II

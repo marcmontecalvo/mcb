@@ -1,12 +1,16 @@
 package com.vulpine.mcb.body;
 
+import com.vulpine.mcb.core.world.Armor;
 import com.vulpine.mcb.core.world.Drop;
 import com.vulpine.mcb.core.world.DropView;
 import com.vulpine.mcb.core.world.Entity;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.entity.Shearable;
 import net.minecraft.world.entity.TamableAnimal;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -38,10 +42,23 @@ final class LiveEntities {
             String bodyId = e instanceof ServerPlayer sp ? bodyIdOf.apply(sp) : null;
             out.add(new Entity(e.getUUID().toString(), BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).toString(),
                     e.getX(), e.getY(), e.getZ(), e.getBbWidth(), e.getBbHeight(), bodyId,
-                    e instanceof Player && bodyId == null, e.hasCustomName(), traits(e), velocity(e)));
+                    e instanceof Player && bodyId == null, e.hasCustomName(), traits(e), velocity(e), armor(e, self)));
         }
         out.sort(Comparator.comparing(Entity::uuid));
         return out;
+    }
+
+    /**
+     * What {@code e} wears against a blow from {@code attacker}: its armor points and toughness, and the enchantment
+     * protection the game counts for that attack (the same call LivingEntity.actuallyHurt makes).
+     */
+    private Armor armor(LivingEntity e, LivingEntity attacker) {
+        var sources = level.damageSources();
+        DamageSource blow = attacker instanceof Player p ? sources.playerAttack(p)
+                : attacker != null ? sources.mobAttack(attacker) : sources.generic();
+        double toughness = e.getAttributes().hasAttribute(Attributes.ARMOR_TOUGHNESS)
+                ? e.getAttributeValue(Attributes.ARMOR_TOUGHNESS) : 0;
+        return new Armor(e.getArmorValue(), toughness, EnchantmentHelper.getDamageProtection(level, e, blow));
     }
 
     /** Blocks a second: the game's known movement is blocks a tick. */

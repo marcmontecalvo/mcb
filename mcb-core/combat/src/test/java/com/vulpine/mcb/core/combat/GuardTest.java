@@ -13,6 +13,7 @@ import com.vulpine.mcb.core.combat.Guard.Situation;
 import com.vulpine.mcb.core.combat.Guard.Stocked;
 import com.vulpine.mcb.core.combat.Guard.Threat;
 import com.vulpine.mcb.core.combat.TargetPicker.Sighting;
+import com.vulpine.mcb.core.world.Armor;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -115,6 +116,20 @@ class GuardTest {
 
     private static List<String> uuids(List<Threat> found) {
         return found.stream().map(Threat::uuid).toList();
+    }
+
+    @Test
+    void theGuardWeaponIsChosenAgainstTheThreatsArmor() {
+        Inventory swords = kit("iron_sword", "iron_axe");
+        Sighting bare = mob("zombie", 4.5, "bare");
+        Sighting armored = new Sighting("armored", M + "zombie", null, new Point(4.5, 64.0, 0.5), new Armor(15, 0, 0));
+        // unarmored: the axe's two crits; armor 15: the sword's four hits come sooner
+        assertEquals(M + "iron_axe", sit().seen(bare).inventory(swords).decide().item());
+        assertEquals(M + "iron_sword", sit().seen(armored).inventory(swords).decide().item());
+        List<Threat> found = Guard.threats(List.of(armored), HERE, POLICY, swords, false);
+        assertEquals(new Armor(15, 0, 0), found.get(0).armor());
+        assertEquals(new Foe(M + "zombie", new Armor(15, 0, 0)), found.get(0).foe());
+        assertEquals(Armor.NONE, new Threat("a", M + "zombie", HERE, 1.0).armor());
     }
 
     // --- what counts ----------------------------------------------------------------

@@ -432,7 +432,7 @@ public final class AttackJob implements Job {
         boolean loyal = Tactics.loyal(inventory);
         String named = weapon;
         if (named == null && directive.weapon() != null && Weapons.ALL.containsKey(directive.weapon())
-                && Tactics.forcedTactic(directive.weapon(), found.type(), inventory, loyal).isPresent()) {
+                && Tactics.forcedTactic(directive.weapon(), found.foe(), inventory, loyal).isPresent()) {
             named = directive.weapon();
         }
         boolean kiting = directive.mode() == Directive.Mode.KITE && named == null;
@@ -468,7 +468,7 @@ public final class AttackJob implements Job {
         }
         boolean loyal = Tactics.loyal(inventory);
         if (named != null) {
-            var forced = Tactics.forcedTactic(named, found.type(), inventory, loyal);
+            var forced = Tactics.forcedTactic(named, found.foe(), inventory, loyal);
             if (forced.isEmpty()) {
                 String item = bare(named);
                 fail("no_weapon", inventory.count(named) > 0 ? "I have a " + item + " but no arrows for it"
@@ -477,7 +477,7 @@ public final class AttackJob implements Job {
             }
             return forced.get();
         }
-        Tactics.Plan plan = Tactics.orderedTactic(found.type(), inventory, loyal, kiting);
+        Tactics.Plan plan = Tactics.orderedTactic(found.foe(), inventory, loyal, kiting);
         if (plan.avoids()) {
             fail("too_dangerous", "I won't fight a " + label + ": it is too dangerous");
             return null;
@@ -492,7 +492,7 @@ public final class AttackJob implements Job {
             pursuit.clearBlock(found.uuid());
             return false;
         }
-        if (!named && Tactics.rangedTactic(found.type(), inventory, Tactics.loyal(inventory)).isEmpty()) {
+        if (!named && Tactics.rangedTactic(found.foe(), inventory, Tactics.loyal(inventory)).isEmpty()) {
             pursuit.block(found.uuid(), tick);
             return false;
         }
@@ -648,7 +648,7 @@ public final class AttackJob implements Job {
 
     private List<Sighting> sightings(List<Entity> seen, List<Person> people) {
         List<Sighting> out = new ArrayList<>();
-        for (Entity e : seen) out.add(new Sighting(e.uuid(), e.type(), nameOf(e, people), new Point(e.x(), e.y(), e.z())));
+        for (Entity e : seen) out.add(new Sighting(e.uuid(), e.type(), nameOf(e, people), new Point(e.x(), e.y(), e.z()), e.armor()));
         return out;
     }
 

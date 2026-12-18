@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.combat;
 
 import com.vulpine.mcb.core.body.Hostiles;
 import com.vulpine.mcb.core.combat.Directive.Mode;
+import com.vulpine.mcb.core.world.Armor;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -99,8 +100,23 @@ public final class TargetPicker {
      * @param uuid null for a player out of sight, known only from the roster
      * @param at where it is
      * @param inSight false for a wave mob the body does not see
+     * @param armor what it wears, as last seen; {@link Armor#NONE} when not known (out of sight, or from the roster)
      */
-    public record Victim(String uuid, String type, Point at, String name, boolean inSight) {
+    public record Victim(String uuid, String type, Point at, String name, boolean inSight, Armor armor) {
+        public Victim {
+            armor = armor == null ? Armor.NONE : armor;
+        }
+
+        /** A victim whose armor is not known. */
+        public Victim(String uuid, String type, Point at, String name, boolean inSight) {
+            this(uuid, type, at, name, inSight, Armor.NONE);
+        }
+
+        /** What a weapon is chosen against. */
+        public Foe foe() {
+            return new Foe(type, armor);
+        }
+
         public boolean seen() {
             return uuid != null && inSight;
         }
@@ -111,8 +127,22 @@ public final class TargetPicker {
         }
     }
 
-    /** An entity the body sees now; name is set for players and named mobs. */
-    public record Sighting(String uuid, String type, String name, Point at) {}
+    /** An entity the body sees now; name is set for players and named mobs; armor is what it wears ({@link Armor#NONE} when not read). */
+    public record Sighting(String uuid, String type, String name, Point at, Armor armor) {
+        public Sighting {
+            armor = armor == null ? Armor.NONE : armor;
+        }
+
+        /** A sighting whose armor is not known. */
+        public Sighting(String uuid, String type, String name, Point at) {
+            this(uuid, type, name, at, Armor.NONE);
+        }
+
+        /** What a weapon is chosen against. */
+        public Foe foe() {
+            return new Foe(type, armor);
+        }
+    }
 
     /** What the body sees: where it stands (null when not known: every distance is then 0) and what is in sight. */
     public record Look(Point here, List<Sighting> visible) {}
@@ -147,7 +177,7 @@ public final class TargetPicker {
     }
 
     private static Victim victim(Sighting s) {
-        return new Victim(s.uuid(), s.type(), s.at(), s.name(), true);
+        return new Victim(s.uuid(), s.type(), s.at(), s.name(), true, s.armor());
     }
 
     private static Sighting nearest(Look look, java.util.function.Predicate<Sighting> wanted) {

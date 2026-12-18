@@ -6,7 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.combat.Weapons.Kind;
 import com.vulpine.mcb.core.combat.Weapons.Weapon;
+import com.vulpine.mcb.core.world.Armor;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /** Weapon numbers (COMBAT_MECHANICS_26.3.md) and the per-weapon arithmetic. */
@@ -90,6 +92,160 @@ class WeaponsTest {
         assertEquals(2, weapon("iron_axe").hitsToKill(20));
         assertEquals(1, weapon("iron_axe").hitsToKill(13.5));  // exact: no float spill into a second hit
         assertEquals(1, weapon("iron_axe").hitsToKill(0));
+    }
+
+    // --- enchantments and armor (26.3: enchantment/*.json, CombatRules.getDamageAfterAbsorb) ------------------------
+
+    private static final Foe ZOMBIE = Foe.of(M + "zombie");
+    private static final Foe CREEPER = Foe.of(M + "creeper");
+
+    private static Map<String, Integer> enchanted(String id, int level) {
+        return Map.of(M + id, level);
+    }
+
+    private static Foe armored(double points, double toughness, double protection) {
+        return new Foe(M + "player", new Armor(points, toughness, protection));
+    }
+
+    @Test
+    void noEnchantmentAndNoArmorIsTheBareHit() {
+        assertEquals(9.0, Weapons.hit(weapon("iron_sword"), Map.of(), ZOMBIE), 1e-9);
+        assertEquals(weapon("iron_axe").hit(), Weapons.hit(weapon("iron_axe"), Map.of(), CREEPER), 1e-9);
+        assertEquals(6.0, Weapons.hit(weapon("iron_spear"), Map.of(), ZOMBIE), 1e-9);  // a charge
+    }
+
+    @Test
+    void sharpnessAddsHalfALevelPlusHalfAfterTheCrit() {
+        // sharpness.json: add linear base 1.0, +0.5 a level above the first; the crit multiplies the base only
+        assertEquals(9 + 1.0, Weapons.hit(weapon("iron_sword"), enchanted("sharpness", 1), ZOMBIE), 1e-9);
+        assertEquals(9 + 2.0, Weapons.hit(weapon("iron_sword"), enchanted("sharpness", 3), ZOMBIE), 1e-9);
+        assertEquals(9 + 3.0, Weapons.hit(weapon("iron_sword"), enchanted("sharpness", 5), ZOMBIE), 1e-9);
+        assertEquals(13.5 + 3.0, Weapons.hit(weapon("iron_axe"), enchanted("sharpness", 5), CREEPER), 1e-9);
+        assertEquals(6 + 3.0, Weapons.hit(weapon("iron_spear"), enchanted("sharpness", 5), ZOMBIE), 1e-9);  // stabAttack too
+    }
+
+    @Test
+    void smiteIsTwoAndAHalfALevelAgainstTheUndeadOnly() {
+        assertEquals(9 + 12.5, Weapons.hit(weapon("iron_sword"), enchanted("smite", 5), ZOMBIE), 1e-9);
+        assertEquals(9 + 2.5, Weapons.hit(weapon("iron_sword"), enchanted("smite", 1), Foe.of(M + "skeleton")), 1e-9);
+        for (String undead : List.of("wither", "phantom", "zombified_piglin", "zoglin", "skeleton_horse", "bogged", "parched",
+                "camel_husk", "zombie_nautilus", "wither_skeleton", "drowned", "husk", "stray", "zombie_villager", "zombie_horse")) {
+            assertEquals(9 + 5.0, Weapons.hit(weapon("iron_sword"), enchanted("smite", 2), Foe.of(M + undead)), 1e-9, undead);
+        }
+        assertEquals(9.0, Weapons.hit(weapon("iron_sword"), enchanted("smite", 5), CREEPER), 1e-9);
+        assertEquals(9.0, Weapons.hit(weapon("iron_sword"), enchanted("smite", 5), Foe.of(M + "spider")), 1e-9);
+    }
+
+    @Test
+    void baneOfArthropodsIsTwoAndAHalfALevelAgainstTheArthropodsOnly() {
+        for (String bug : List.of("spider", "cave_spider", "silverfish", "endermite", "bee")) {
+            assertEquals(9 + 7.5, Weapons.hit(weapon("iron_sword"), enchanted("bane_of_arthropods", 3), Foe.of(M + bug)), 1e-9, bug);
+        }
+        assertEquals(9.0, Weapons.hit(weapon("iron_sword"), enchanted("bane_of_arthropods", 5), ZOMBIE), 1e-9);
+    }
+
+    @Test
+    void theDamageEnchantmentsOnlyCountOnAMeleeWeapon() {
+        // a bow's arrow does not take Sharpness: the 6 of a full draw
+        assertEquals(6.0, Weapons.hit(weapon("bow"), enchanted("sharpness", 5), ZOMBIE), 1e-9);
+    }
+
+    @Test
+    void armorTakesFourPercentAPointAndMoreWhenTheBlowIsSmall() {
+        // armor 10, toughness 0, damage 9: g = clamp(10 - 9/2, 10/5, 20) = 5.5 -> 9 x (1 - 5.5/25) = 7.02
+        assertEquals(7.02, Weapons.hit(weapon("iron_sword"), Map.of(), armored(10, 0, 0)), 1e-9);
+        // a diamond set (20 armor, 8 toughness): g = 20 - 9/4 = 17.75 -> 9 x 0.29 = 2.61
+        assertEquals(2.61, Weapons.hit(weapon("iron_sword"), Map.of(), armored(20, 8, 0)), 1e-9);
+        // a small blow: 2 on armor 20, toughness 0: g = 20 - 2/2 = 19 -> 2 x 0.24
+        assertEquals(0.48, Weapons.reduceByArmor(2, new Armor(20, 0, 0), 0), 1e-9);
+    }
+
+    @Test
+    void armorNeverBlocksMoreThanEightyPercentOrLessThanAFifth() {
+        // a huge blow: g floors at armor / 5 = 2 -> 8% off
+        assertEquals(92.0, Weapons.reduceByArmor(100, new Armor(10, 0, 0), 0), 1e-9);
+        // armor past 20 counts as 20: 80% off however much
+        assertEquals(2.0, Weapons.reduceByArmor(10, new Armor(30, 0, 0), 0), 1e-9);
+    }
+
+    @Test
+    void sharpnessIsAddedBeforeArmorSoItIsReducedToo() {
+        // 12 (sharp V crit) on armor 10: g = clamp(10 - 12/2 = 4, 2, 20) = 4 -> 12 x 0.84 = 10.08
+        assertEquals(10.08, Weapons.hit(weapon("iron_sword"), enchanted("sharpness", 5), armored(10, 0, 0)), 1e-9);
+    }
+
+    @Test
+    void breachTakesFifteenPointsOfTheBlockedShareAPerLevel() {
+        // CombatRules: modifyArmorEffectiveness adds -0.15 a level to the armor fraction g/25, clamped to 0..1
+        Armor diamond = new Armor(20, 8, 0);  // fraction 17.75/25 = 0.71 on a 9 blow
+        assertEquals(9 * (1 - 0.56), Weapons.reduceByArmor(9, diamond, 1), 1e-9);
+        assertEquals(9 * (1 - 0.41), Weapons.reduceByArmor(9, diamond, 2), 1e-9);
+        assertEquals(9.0, Weapons.reduceByArmor(9, new Armor(10, 0, 0), 4), 1e-9);  // 0.22 - 0.6 -> clamped to nothing
+    }
+
+    @Test
+    void breachCountsOnAMaceOnly() {
+        // the mace (slice 2 gives it its own numbers): a 9 blow on a diamond set, Breach II
+        Weapon mace = new Weapon(M + "mace", Kind.SWORD, 6, 12.5);
+        assertEquals(9 * (1 - 0.41), Weapons.hit(mace, enchanted("breach", 2), armored(20, 8, 0)), 1e-9);
+        assertEquals(9 * (1 - 0.71), Weapons.hit(mace, Map.of(), armored(20, 8, 0)), 1e-9);
+        // a sword carrying it (a /give) is not a mace: the armor blocks as before
+        assertEquals(9 * (1 - 0.71), Weapons.hit(weapon("iron_sword"), enchanted("breach", 2), armored(20, 8, 0)), 1e-9);
+    }
+
+    @Test
+    void breachDoesNothingToAnUnarmoredTarget() {
+        Weapon mace = new Weapon(M + "mace", Kind.SWORD, 6, 12.5);
+        assertEquals(9.0, Weapons.hit(mace, enchanted("breach", 4), ZOMBIE), 1e-9);
+    }
+
+    @Test
+    void aPlainHitIsTheUncrittedBlowWithTheSameEnchantsAndArmor() {
+        // 6 + Sharpness V 3 = 9 on a zombie; on armor 10: g = clamp(10 - 4.5, 2, 20) = 5.5 -> x 0.78
+        assertEquals(9.0, Weapons.plainHit(weapon("iron_sword"), enchanted("sharpness", 5), ZOMBIE), 1e-9);
+        assertEquals(9 * 0.78, Weapons.plainHit(weapon("iron_sword"), enchanted("sharpness", 5), armored(10, 0, 0)), 1e-9);
+        assertEquals(3, Weapons.plainHitsToKill(weapon("iron_sword"), enchanted("sharpness", 5), ZOMBIE, 20));
+        assertEquals(4, Weapons.plainHitsToKill(weapon("iron_sword"), Map.of(), ZOMBIE, 20));
+    }
+
+    @Test
+    void aHitThatDoesNothingNeverKills() {
+        Weapon nothing = new Weapon(M + "stick", Kind.SWORD, 0, 12.5);
+        assertEquals(Integer.MAX_VALUE, Weapons.hitsToKill(nothing, Map.of(), ZOMBIE, 20));
+    }
+
+    @Test
+    void enchantmentProtectionComesOffAfterTheArmorCappedAtTwentyPoints() {
+        // armor 10 -> 7.02; four Protection IV pieces = 16 points: x (1 - 16/25) = 2.5272
+        assertEquals(7.02 * 0.36, Weapons.hit(weapon("iron_sword"), Map.of(), armored(10, 0, 16)), 1e-9);
+        assertEquals(9 * 0.2, Weapons.hit(weapon("iron_sword"), Map.of(), armored(0, 0, 40)), 1e-9);  // 20 at most
+    }
+
+    @Test
+    void hitsToKillCountsTheEnchantedArmoredHit() {
+        // plain: 9 a hit, 3 hits for a zombie's 20; Sharpness V: 12, two
+        assertEquals(3, Weapons.hitsToKill(weapon("iron_sword"), Map.of(), ZOMBIE, 20));
+        assertEquals(2, Weapons.hitsToKill(weapon("iron_sword"), enchanted("sharpness", 5), ZOMBIE, 20));
+        // armor 15: g = clamp(15 - 4.5, 3, 20) = 10.5 -> 9 x 0.58 = 5.22: four hits
+        assertEquals(4, Weapons.hitsToKill(weapon("iron_sword"), Map.of(), armored(15, 0, 0), 20));
+        assertEquals(1, Weapons.hitsToKill(weapon("iron_sword"), Map.of(), ZOMBIE, 0));
+    }
+
+    @Test
+    void densityIsHalfAPointPerFallenBlockPerLevel() {
+        // density.json: add linear base 0.5, +0.5 a level above the first, per fallen block (the smash itself is slice 2)
+        assertEquals(0.0, Weapons.densityBonus(0, 10), 1e-9);
+        assertEquals(5.0, Weapons.densityBonus(1, 10), 1e-9);
+        assertEquals(25.0, Weapons.densityBonus(5, 10), 1e-9);
+        assertEquals(0.0, Weapons.densityBonus(5, 0), 1e-9);
+    }
+
+    @Test
+    void noArmorIsNoReduction() {
+        assertEquals(9.0, Weapons.reduceByArmor(9, Armor.NONE, 0), 1e-9);
+        assertTrue(Armor.NONE.none());
+        assertFalse(new Armor(1, 0, 0).none());
+        assertFalse(new Armor(0, 0, 2).none());
     }
 
     @Test
