@@ -112,7 +112,8 @@ final class MotorOrders {
         var placed = new ArrayList<Cell>();
         if (status.get("placed_positions") instanceof List<?> list)
             for (Object p : list) if (p instanceof Map<?, ?> m) placed.add(cell(m.get("position")));
-        return new MotorStatus(kind, id, state, reason, next, placed, broken);
+        String detail = String.valueOf(status.getOrDefault("detail", ""));
+        return new MotorStatus(kind, id, state, reason, next, placed, broken, detail);
     }
 
     private static Cell cell(Object raw) {

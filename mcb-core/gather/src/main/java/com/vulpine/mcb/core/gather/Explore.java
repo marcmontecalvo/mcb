@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.gather;
 
 import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.body.WalkPurpose;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.reach.ReachWorld;
 import com.vulpine.mcb.core.world.Cell;
@@ -38,7 +39,7 @@ final class Explore extends WorkTask {
     }
 
     @Override void advance(long tick) {
-        if (!ops.active()) ops.walk(tick, Goal.near(destination, 4, 4), destination, rules);
+        if (!ops.active()) ops.walk(tick, Goal.near(destination, 4, 4), destination, rules.withPurpose(WalkPurpose.EXPLORE));
         else {
             var result = ops.poll(tick);
             if (result == null) return;

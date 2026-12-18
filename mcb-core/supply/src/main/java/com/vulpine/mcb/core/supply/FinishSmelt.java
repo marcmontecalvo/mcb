@@ -5,6 +5,7 @@ import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.FurnaceOrder;
 import com.vulpine.mcb.core.body.FurnaceState;
 import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.body.WalkPurpose;
 import com.vulpine.mcb.core.crew.CrewFurnaces;
 import com.vulpine.mcb.core.crew.CrewFurnaces.Batch;
 import com.vulpine.mcb.core.item.Recipe;
@@ -88,7 +89,7 @@ public final class FinishSmelt implements Task {
         batch.busy = true;
         if (action == null) {
             carried = body.inventory().count(batch.result);
-            action = phase == Phase.WALK ? body.goTo(Goal.reachToUse(batch.cell), ledger.walkRules())
+            action = phase == Phase.WALK ? body.goTo(Goal.reachToUse(batch.cell), ledger.walkRules().withPurpose(WalkPurpose.SMELT))
                 : body.furnace(batch.cell, FurnaceOrder.take());
         }
         if (action.status() == Action.Status.RUNNING) return false;

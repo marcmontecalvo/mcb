@@ -6,6 +6,7 @@ import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Pose;
+import com.vulpine.mcb.core.body.WalkPurpose;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.reach.Spots;
@@ -331,7 +332,7 @@ final class MineBlocks extends WorkTask {
             claim(List.of(cell), tick);
             retrying = cell;
             phase = Phase.WALK;
-            ops.walk(tick, Goal.reachToBreak(cell, Set.copyOf(first.getValue().from())), cell, rules);
+            ops.walk(tick, Goal.reachToBreak(cell, Set.copyOf(first.getValue().from())), cell, rules.withPurpose(WalkPurpose.GATHER));
             return true;
         }
         return false;
@@ -346,7 +347,7 @@ final class MineBlocks extends WorkTask {
         goingTo(chosen.getFirst(), tick);
         claim(targets.claims(), tick);
         phase = Phase.WALK;
-        ops.walk(tick, Goal.reachToBreakAny(Set.copyOf(chosen)), chosen.getFirst(), rules);
+        ops.walk(tick, Goal.reachToBreakAny(Set.copyOf(chosen)), chosen.getFirst(), rules.withPurpose(WalkPurpose.GATHER));
     }
 
     /**

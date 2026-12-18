@@ -8,6 +8,7 @@ import com.vulpine.mcb.core.body.FightReport;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.body.Pose;
+import com.vulpine.mcb.core.body.WalkPurpose;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.combat.Burrow;
 import com.vulpine.mcb.core.combat.DefensePolicy;
@@ -54,6 +55,8 @@ public final class Defender {
     public static final int FLEE_DISTANCE = 12;
     public static final double FLEE_RADIUS = 3.0;
     public static final int[] FLEE_TURNS = {0, 45, -45, 90, -90};
+    /** Every walk of a defence, tagged so: away from the threat, to the group or to the gear chest. */
+    private static final WalkRules WALK = WalkRules.OPEN.withPurpose(WalkPurpose.DEFEND);
     public static final double REGROUP_NEAR = 3.0;
     public static final double BASE_NEAR = 2.0;
     public static final double STATION_REACH = 3.5;
@@ -523,7 +526,7 @@ public final class Defender {
             double angle = fleeHeading + Math.toRadians(FLEE_TURNS[turn]);
             Cell goal = new Cell(fleeFrom.x() + (int) Math.rint(FLEE_DISTANCE * Math.cos(angle)), fleeFrom.y(),
                     fleeFrom.z() + (int) Math.rint(FLEE_DISTANCE * Math.sin(angle)));
-            pending = body.goTo(Goal.near(goal, FLEE_RADIUS), WalkRules.OPEN);
+            pending = body.goTo(Goal.near(goal, FLEE_RADIUS), WALK);
             stage = Stage.FLEE;
             if (pending.status() != Action.Status.FAILED) return;
             turn++;
@@ -555,7 +558,7 @@ public final class Defender {
 
     /** Starts a walk; one the body refuses at once is a rest instead. */
     private void walk(Goal goal, long now) {
-        pending = body.goTo(goal, WalkRules.OPEN);
+        pending = body.goTo(goal, WALK);
         stage = Stage.WALK;
         if (pending.status() == Action.Status.FAILED) {
             pending = null;
@@ -576,7 +579,7 @@ public final class Defender {
 
     private void arm() {
         chest = cell(action.where());
-        pending = body.goTo(Goal.reachToUse(chest).within(STATION_REACH), WalkRules.OPEN);
+        pending = body.goTo(Goal.reachToUse(chest).within(STATION_REACH), WALK);
         stage = Stage.ARM_WALK;
     }
 

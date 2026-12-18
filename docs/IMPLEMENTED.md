@@ -542,3 +542,16 @@ is kept (`route_change kept=true why=holds`) unless the change freed a given-up 
 that is an edit or lies past an edit still to make (`edit`), breaks a plain step (`edge`), touches no edge (`node`), or
 the walk has no plan input (`unplanned`). `EdgeMemory.lift` and `Ends.lift` now report whether they freed anything.
 Tests: `RouteEdgeHoldsTest`, `RouteFeedTest`, `NavigatorReplanTest`, `NavigatorEditTest`.
+
+## Walks say why they were made, and a swept stop says where it failed (December 17)
+
+Next-sprint items 1 (walk-purpose telemetry) and 2 (water-edge swept stops, diagnosis first). Every walk is made under
+`WalkRules` that carry a `purpose` (`WalkPurpose`: `build`, `escape`, `pickup`, `chest`, `craft`, `smelt`, `station`,
+`fell`, `gather`, `attack`, `defend`, `feed`, `discard`, `explore`, `goto`, `follow`), and the navigator adds it to
+every event of that walk, so a run's walk time can be split by why the bot walked. When the route motor refuses a
+step on its swept-box check (`route_swept_geometry_unknown_or_unsafe`) it records which check refused it (`site`:
+`walk`, `bend_hold`, `bend_leg`, `dive`, `swim`, `recentre`), the step's ends, and the body's position, velocity,
+ground and water state; `native_route_finished` logs it as `detail`. Any other stop, and every new order, carries
+none. The mod (`MotorOrders`) and the simulator (`SimMotors`) pass it through `MotorStatus.detail`. Tests:
+`RouteMotorStopDetailTest`, `NavigatorReplanTest`, `SimMotorsTest`, `MotorOrdersTest`, `WalkRulesTest`,
+`NavigatorWalkTest`, `BuildJobTest`, `FellTest`.

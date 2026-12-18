@@ -3,6 +3,8 @@ package com.vulpine.mcb.core.consume;
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.body.WalkPurpose;
+import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.item.ItemFacts;
 import com.vulpine.mcb.core.job.Task;
 import com.vulpine.mcb.core.world.Cell;
@@ -17,6 +19,8 @@ public final class TeammateFood implements FoodSource {
     private static final long WAIT_TICKS = 100;
     /** How long a tossed item flies before it is worth walking to. */
     private static final long TOSS_TICKS = 20;
+    /** The walks up to the mate and to what they tossed. */
+    private static final WalkRules WALK = WalkRules.OPEN.withPurpose(WalkPurpose.FEED);
 
     private final ItemFacts items;
     private final Supplier<Collection<Body>> peers;
@@ -71,7 +75,7 @@ public final class TeammateFood implements FoodSource {
                 if (walk == null) {
                     if (hungry.busy()) return status;
                     Cell at = mate.pose().cell();
-                    walk = hungry.goTo(new Goal.Near(at, NEAR, 2));
+                    walk = hungry.goTo(new Goal.Near(at, NEAR, 2), WALK);
                 }
                 if (walk.status() == Action.Status.RUNNING) return status;
                 if (walk.status() == Action.Status.FAILED) {
@@ -93,7 +97,7 @@ public final class TeammateFood implements FoodSource {
             // What was tossed lies between the two or just past: a body steps up to its mate to take it, as a player does.
             if (!stepped && tick >= waitEnds - WAIT_TICKS + TOSS_TICKS && !hungry.busy()) {
                 stepped = true;
-                hungry.goTo(new Goal.Near(mate.pose().cell(), 1, 2));
+                hungry.goTo(new Goal.Near(mate.pose().cell(), 1, 2), WALK);
             }
             if (tick >= waitEnds) end(Status.FAILED, "no_pickup");
             return status;

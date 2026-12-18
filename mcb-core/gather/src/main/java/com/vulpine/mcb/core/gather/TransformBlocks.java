@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.gather;
 
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.body.WalkPurpose;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.job.JobContext;
@@ -116,7 +117,7 @@ final class TransformBlocks extends WorkTask {
         if (cell == null) fail("no_free_spot");
         else {
             phase = Phase.WALK;
-            ops.walk(tick, Goal.reachToPlace(cell, step.input()), cell, rules);
+            ops.walk(tick, Goal.reachToPlace(cell, step.input()), cell, rules.withPurpose(WalkPurpose.GATHER));
         }
     }
 }

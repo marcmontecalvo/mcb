@@ -10,6 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.ScriptedBody;
 import com.vulpine.mcb.core.body.Vitals;
+import com.vulpine.mcb.core.body.WalkPurpose;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.build.rules.Verdict;
 import com.vulpine.mcb.core.build.testing.BuildRig;
@@ -440,7 +441,7 @@ class BuildJobTest {
         step();
         List<WalkRules> walks = walksOf(a);
         assertEquals(1, walks.size(), "the row is out of reach: the first thing it does is walk");
-        assertEquals(job.walkRules(), walks.get(0));
+        assertEquals(job.walkRules().withPurpose(WalkPurpose.BUILD), walks.get(0));
         assertTrue(walks.get(0).protectedCells().contains(kept));
         assertTrue(walks.get(0).reserved().getOrDefault(PLANKS, 0) >= 1, walks.toString());
     }
@@ -454,7 +455,8 @@ class BuildJobTest {
         assertSame(first, job.walkRules());
         step();
         assertSame(first, job.walkRules(), "a tick with no edit and no new chest leaves the rules as they were");
-        assertSame(first, walksOf(a).get(0), "the walk was made under the very object the job hands out");
+        assertEquals(first.withPurpose(WalkPurpose.BUILD), walksOf(a).get(0),
+                "the walk was made under the rules the job hands out, tagged as a build walk");
     }
 
     @Test
@@ -882,6 +884,7 @@ class BuildJobTest {
             step();
             assertEquals("goTo", a.calls().getLast().op());
             Cell stand = ((Goal.StandOn) a.calls().getLast().args().get(0)).cells().getFirst();
+            assertEquals("build", ((WalkRules) a.calls().getLast().args().get(1)).purpose());
             Cell far = new Cell(9, 65, 0);
             world.set(far, "minecraft:scaffolding[bottom=false,distance=0,waterlogged=false]");
             a.pose(Puppet.at(stand));
@@ -892,6 +895,7 @@ class BuildJobTest {
             assertEquals("goTo", a.calls().getLast().op());
             assertTrue(hub.claims().owner(ClaimKey.stand(stand), tick).isEmpty(), "pickup detour must release stand claim");
             assertTrue(hub.claims().owner(Scout.cover(target), tick).isEmpty(), "pickup detour must release cover claim");
+            assertEquals("pickup", ((WalkRules) a.calls().getLast().args().get(1)).purpose());
             a.pose(Puppet.at(far));
             drops.clear();
             a.last().done("arrived");

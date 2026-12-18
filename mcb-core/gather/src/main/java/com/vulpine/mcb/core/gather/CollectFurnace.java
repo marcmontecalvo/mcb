@@ -4,6 +4,7 @@ import com.vulpine.mcb.core.crew.CrewFurnaces.Batch;
 import com.vulpine.mcb.core.body.FurnaceOrder;
 import com.vulpine.mcb.core.body.FurnaceState;
 import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.body.WalkPurpose;
 import com.vulpine.mcb.core.body.WalkRules;
 
 /** Takes a cooked batch. Whatever goes wrong on the way, the job keeps the record until the furnace is seen empty. */
@@ -31,7 +32,7 @@ final class CollectFurnace extends WorkTask {
         if (phase == Phase.START) {
             batch.busy = true;
             phase = Phase.WALK;
-            ops.walk(tick, Goal.reachToUse(batch.cell), batch.cell, rules);
+            ops.walk(tick, Goal.reachToUse(batch.cell), batch.cell, rules.withPurpose(WalkPurpose.SMELT));
             return;
         }
         var result = ops.poll(tick);

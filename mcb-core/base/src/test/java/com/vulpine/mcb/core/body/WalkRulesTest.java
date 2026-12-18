@@ -47,6 +47,23 @@ class WalkRulesTest {
     }
 
     @Test
+    void thePurposeIsUntaggedByDefaultAndKeptByEveryWither() {
+        assertEquals("", WalkRules.OPEN.purpose());
+        assertEquals("", new WalkRules(Set.of(A), Map.of(), Set.of(), Map.of(), false).purpose());
+        Set<Cell> theirs = Set.of(A);
+        WalkRules r = WalkRules.OPEN.withPurpose("chest").withProtected(Set.of(A)).withCostly(Map.of(B, 40.0))
+            .withKeepShut(Set.of(B)).withReserved(Map.of("minecraft:dirt", 8)).withNoFallDamage()
+            .withOthers(theirs::contains);
+        assertEquals("chest", r.purpose());
+        assertEquals("chest", r.withoutOthers().purpose());
+        WalkRules tagged = WalkRules.OPEN.withProtected(Set.of(A)).withNoFallDamage().withPurpose("pickup");
+        assertEquals("pickup", tagged.purpose());
+        assertEquals(Set.of(A), tagged.protectedCells());
+        assertTrue(tagged.noFallDamage());
+        assertThrows(NullPointerException.class, () -> WalkRules.OPEN.withPurpose(null));
+    }
+
+    @Test
     void rulesAreCopiedSoACallersLaterEditChangesNothing() {
         Set<Cell> cells = new HashSet<>(Set.of(A));
         Map<Cell, Double> costly = new HashMap<>(Map.of(A, 1.0));

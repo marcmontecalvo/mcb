@@ -4,6 +4,7 @@ import com.vulpine.mcb.core.reach.drops.DropWatch;
 import com.vulpine.mcb.core.reach.drops.Strays;
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.body.WalkPurpose;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.reach.ReachWorld;
 import com.vulpine.mcb.core.world.Cell;
@@ -192,7 +193,7 @@ final class CollectDrops extends WorkTask {
         }
         Cell cell = drop.cell();
         var before = tried.get(drop.uuid());
-        ops.walk(tick, Goal.standOn(before != null && cell.equals(before.last()) ? Set.of(cell) : watch.stands(drop)), cell, rules);
+        ops.walk(tick, Goal.standOn(before != null && cell.equals(before.last()) ? Set.of(cell) : watch.stands(drop)), cell, rules.withPurpose(WalkPurpose.PICKUP));
     }
 
     private boolean room(Drop drop) { return StepRules.room(List.of(drop.item()), ops.body.inventory(), ops.items); }

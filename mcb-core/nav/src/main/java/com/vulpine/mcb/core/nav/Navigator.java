@@ -71,6 +71,7 @@ public final class Navigator implements WorldChanges {
         Walk next = new Walk(goal, rules, env.history);
         cancel();
         walk = next;
+        env.purpose = rules.purpose();
         return walk.action;
     }
 
@@ -165,6 +166,7 @@ public final class Navigator implements WorldChanges {
         w.action.settle(outcome);
         // Not "goto_done": that is the body op's reply, and one walk may serve a job rather than the op.
         env.emit("walk_finished", "ok", outcome.arrived(), "why", reason.isEmpty() ? "arrived" : reason, "detail", outcome.text());
+        env.purpose = "";
     }
 
     /**

@@ -526,8 +526,7 @@ final class Following {
     }
 
     private void routeFinished(MotorStatus s) {
-        env.emit("native_route_finished", "route_id", s.id(), "state", s.state().name().toLowerCase(java.util.Locale.ROOT),
-            "reason", s.reason());
+        env.routeFinished(s.id(), s);
     }
 
     private void centre(Walk w, Frame f, MotorStatus s) {

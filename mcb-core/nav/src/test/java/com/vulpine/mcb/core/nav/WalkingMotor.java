@@ -25,7 +25,7 @@ final class WalkingMotor implements MotorPort {
     private GapOrder gap;
     private int stepTicks, gapTicks, nextIndex;
     private int failIndex = -1;
-    private String failReason = "";
+    private String failReason = "", failDetail = "";
     private Cell refuseColumn;
     private String refuseCode = "";
     private int refusals;
@@ -38,8 +38,14 @@ final class WalkingMotor implements MotorPort {
 
     /** The next route ends NEEDS_REPLAN with this reason as soon as the motor heads for point index. */
     WalkingMotor failNextRouteAt(int index, String reason) {
+        return failNextRouteAt(index, reason, "");
+    }
+
+    /** As above, with the detail a real motor gives a swept stop: where it gave up and the body's pose. */
+    WalkingMotor failNextRouteAt(int index, String reason, String detail) {
         failIndex = index;
         failReason = reason;
+        failDetail = detail;
         return this;
     }
 
@@ -118,9 +124,12 @@ final class WalkingMotor implements MotorPort {
             return;
         }
         if (failIndex >= 0 && nextIndex >= failIndex) {
-            String reason = failReason;
+            String reason = failReason, detail = failDetail;
             failIndex = -1;
-            finish(MotorStatus.State.NEEDS_REPLAN, reason, List.of(), List.of());
+            failDetail = "";
+            status = new MotorStatus(status.kind(), status.id(), MotorStatus.State.NEEDS_REPLAN, reason, nextIndex,
+                List.of(), List.of(), detail);
+            clear();
             return;
         }
         Spot target = route.points().get(nextIndex);

@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.gather;
 
 import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.body.WalkPurpose;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.reach.ReachWorld;
 import com.vulpine.mcb.core.world.Cell;
@@ -67,7 +68,7 @@ final class ThrowAway extends WorkTask {
             done();
         } else if (start != null && !back && dug(start).contains(here)) {
             back = true;
-            ops.walk(tick, new Goal.StandOn(new TreeSet<>(List.of(start))), start, rules);
+            ops.walk(tick, new Goal.StandOn(new TreeSet<>(List.of(start))), start, rules.withPurpose(WalkPurpose.DISCARD));
         } else if (run(here, way) >= ROOM) {
             thrown = true;
             Cell toward = here.offset(way.x() * ROOM, 1, way.z() * ROOM);
@@ -78,7 +79,7 @@ final class ThrowAway extends WorkTask {
             start = here;
             var stands = roomy(here);
             stands.addAll(dug(here));
-            ops.walk(tick, new Goal.StandOn(stands), here, rules);
+            ops.walk(tick, new Goal.StandOn(stands), here, rules.withPurpose(WalkPurpose.DISCARD));
         }
     }
 

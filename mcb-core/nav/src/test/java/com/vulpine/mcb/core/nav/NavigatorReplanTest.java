@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.nav;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.body.Action;
@@ -40,6 +41,20 @@ class NavigatorReplanTest {
         NavRig.Event failed = rig.named("native_route_finished").get(0);
         assertEquals("needs_replan", failed.fields().get("state"));
         assertEquals(reason, failed.fields().get("reason"));
+    }
+
+    @Test
+    void theMotorsDetailOfAFailedRouteIsLoggedWithItAndAnUndetailedEndCarriesNone() {
+        NavRig rig = wide();
+        String detail = "site=swim step=3 from=2,64,0 to=3,64,0 at=2.50,64.00,0.50 v=0.00,0.00 grounded=false wet=true";
+        rig.walking.failNextRouteAt(3, "route_swept_geometry_unknown_or_unsafe", detail);
+        GoToAction walk = rig.goTo(NavRig.standOn(14, 64, 0));
+        rig.run(walk, 600);
+        assertEquals(Action.Status.DONE, walk.status());
+        List<NavRig.Event> ends = rig.named("native_route_finished");
+        assertEquals(detail, ends.get(0).fields().get("detail"));
+        assertTrue(ends.size() >= 2, ends.toString());
+        assertFalse(ends.get(ends.size() - 1).fields().containsKey("detail"), "the replanned route ended with nothing to tell");
     }
 
     @ParameterizedTest

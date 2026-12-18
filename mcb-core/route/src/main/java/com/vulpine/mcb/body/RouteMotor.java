@@ -1,8 +1,10 @@
 package com.vulpine.mcb.body;
 
 import com.google.gson.JsonObject;
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -98,6 +100,8 @@ public final class RouteMotor {
     /** Closest approach (horizontal + vertical) to the current target; see the walk stall rule. */
     private double best = Double.POSITIVE_INFINITY;
     private String state = "following", reason = "";
+    /** Where a swept stop gave up (see {@link #unswept}); empty for every other end. For the log only. */
+    private String detail = "";
     private final boolean centerOnly;
     private final double arrivalRadius;
 
@@ -187,7 +191,27 @@ public final class RouteMotor {
 
     String id() { return id; }
     public boolean active() { return state.equals("following"); }
-    public void stop(String why) { state = "needs_replan"; reason = why; }
+    public void stop(String why) { state = "needs_replan"; reason = why; detail = ""; }
+
+    /**
+     * The swept body does not fit: stop with route_swept_geometry_unknown_or_unsafe and say where. site names the
+     * check that refused (walk, bend_hold, bend_leg, dive, swim, recentre); the step is the route edge being followed
+     * and pose is the body then. One reason with no place left a pond's 109 stops in one 3-bot run unexplained
+     * (house-large run 20261217T233231740225Z): wading, a dry shore and a dive all read the same.
+     */
+    private Input unswept(String site, Pose pose) {
+        stop("route_swept_geometry_unknown_or_unsafe");
+        var from = route.get(index - 1); var to = route.get(index);
+        detail = String.format(Locale.ROOT, "site=%s step=%d from=%s to=%s at=%.2f,%.2f,%.2f v=%.2f,%.2f grounded=%b wet=%b",
+                site, index, point(from), point(to), pose.x, pose.y, pose.z, pose.vx, pose.vz, pose.grounded, pose.inWater);
+        return Input.STOP;
+    }
+
+    private static String point(Point p) { return number(p.x) + "," + number(p.y) + "," + number(p.z); }
+
+    private static String number(double v) {
+        return v == Math.rint(v) ? Long.toString((long) v) : BigDecimal.valueOf(v).stripTrailingZeros().toPlainString();
+    }
     // A route that ends on a water surface used to drop all input, so the body sank to
     // the bed under its goal before Python read the arrival and then idled there (wading
     // r6 20261112T042556175575Z). The runtime holds jump while this is true.
@@ -248,7 +272,7 @@ public final class RouteMotor {
     }
     public Map<String, Object> status() {
         return Map.of("route_id", id, "state", state, "reason", reason, "next_index", index,
-                "length", route.size(), "motor_ticks", ticks);
+                "length", route.size(), "motor_ticks", ticks, "detail", detail);
     }
 
     /** Test convenience: a full-health body with no effects. The server always passes the body's real state. */
@@ -346,7 +370,7 @@ public final class RouteMotor {
             var facing = new Pose(pose.x, pose.y, pose.z, pose.vx, pose.vz, yawTo(pose, target), pose.grounded, pose.food, pose.inWater);
             if (!fits(geometry, true, facing, target, source.y, reachNow, false)
                     || !fits(geometry, true, facing, target, source.y, fullDist, false)) {
-                if (bend.distance(pose) < .02) { bend = null; stop("route_swept_geometry_unknown_or_unsafe"); return Input.STOP; }
+                if (bend.distance(pose) < .02) { bend = null; return unswept("bend_hold", pose); }
                 return followBend(pose, geometry, source, target);
             }
             bend = null;
@@ -418,7 +442,7 @@ public final class RouteMotor {
             // Airborne (a hop overshot its landing, cohort 21 R4): input barely steers in
             // the air, so coast and let the grounded recentre retry; stepTicks bounds it.
             if (!pose.grounded) return new Input(0, 0, false, false);
-            stop("route_swept_geometry_unknown_or_unsafe"); return Input.STOP;
+            return unswept("walk", origPose);
         }
         // Keep sprinting into a point the route runs straight through (including a
         // step-down) and while airborne; Carpet cancels sprint at once on false.
@@ -490,7 +514,7 @@ public final class RouteMotor {
         double yaw = wrap(yawTo(pose, bend) - pose.yaw);
         pose = new Pose(pose.x, pose.y, pose.z, pose.vx, pose.vz, pose.yaw + yaw, pose.grounded, pose.food, pose.inWater);
         if (!geometry.safeDiagonal(pose, bend, source.y, distance, false, policy.maxDrop)) {
-            bend = null; stop("route_swept_geometry_unknown_or_unsafe"); return Input.STOP;
+            bend = null; return unswept("bend_leg", pose);
         }
         if (progressStalled(pose, distance, bend.y, false, geometry.standable(target))) return Input.STOP;
         // Walk pace only: no sprint round a bend.
@@ -573,7 +597,7 @@ public final class RouteMotor {
                 best = Double.POSITIVE_INFINITY; stalled = 0;
                 return recentre(origPose, geometry, source);
             }
-            stop("route_swept_geometry_unknown_or_unsafe"); return Input.STOP;
+            return unswept("dive", origPose);
         }
         boolean last = index == route.size() - 1;
         double forward = last ? Math.min(1, Math.max(.2, distance / .3)) : 1;
@@ -623,7 +647,7 @@ public final class RouteMotor {
                 best = Double.POSITIVE_INFINITY; stalled = 0;
                 return recentre(origPose, geometry, source);
             }
-            stop("route_swept_geometry_unknown_or_unsafe"); return Input.STOP;
+            return unswept("swim", origPose);
         }
         // Count airborne ticks too: a failed exit hop leaves the water each bob, which
         // used to reset the count forever (cohort 19 R5 rep 2 bobbed 3,900 ticks).
@@ -683,7 +707,7 @@ public final class RouteMotor {
                 : water ? geometry.swimSafe(pose, source, source.y, distance, true)
                 : geometry.safe(pose, source, source.y, distance, false, policy.maxDrop);
         if (!safe) {
-            recentredAt = index; recentring = false; stop("route_swept_geometry_unknown_or_unsafe"); return Input.STOP;
+            recentredAt = index; recentring = false; return unswept("recentre", pose);
         }
         if (submerged) {
             double gap = distance;

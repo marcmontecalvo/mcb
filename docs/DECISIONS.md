@@ -1426,3 +1426,13 @@ From Fixes #10–#25 across live 2-bot and 3-bot `house-large` qualification ([I
   (a block broken or placed first), so live geometry can't confirm them; a change near one replans.
 - **A change that frees a given-up edge or stand still replans**, since the new route may be shorter.
 - Every check is logged as `route_change` (`kept`, `why`, `cells`, `from`) so live runs show how many stops were saved.
+
+## Walk purpose and swept-stop detail are log fields, not inputs (December 17)
+
+- **Purpose rides on the walk's rules.** The caller that decides to walk knows why, so `WalkRules.withPurpose` tags the
+  rules it already hands the navigator; no op needs a new argument and the navigator needs no knowledge of jobs. The
+  tag changes no planning or motor decision.
+- **The swept stop logs its pose before anyone guesses at a fix.** All 109 3-bot swept stops were on one pond, across
+  four different situations (wading, dry shore, dive, lily pad). Rather than widen the swept box by guesswork, the motor
+  now names the refusing check and the body's state (`MotorStatus.detail`, log only, never read by a decision), so the
+  fix targets the check that actually fires.

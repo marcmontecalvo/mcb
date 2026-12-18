@@ -4,6 +4,7 @@ import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Pose;
+import com.vulpine.mcb.core.body.WalkPurpose;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.job.StallWatch;
 import com.vulpine.mcb.core.job.Task;
@@ -94,7 +95,7 @@ public final class Fell implements Task {
         this.body = Objects.requireNonNull(body, "body");
         this.world = Objects.requireNonNull(world, "world");
         this.tree = Objects.requireNonNull(tree, "tree");
-        this.rules = Objects.requireNonNull(rules, "rules");
+        this.rules = Objects.requireNonNull(rules, "rules").withPurpose(WalkPurpose.FELL);
         this.tool = Objects.requireNonNull(tool, "tool");
         this.sight = Objects.requireNonNull(sight, "sight");
     }

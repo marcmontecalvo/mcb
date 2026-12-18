@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.gather;
 
 import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.body.WalkPurpose;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.item.GamePack;
 import com.vulpine.mcb.core.item.Recipe;
@@ -124,7 +125,7 @@ final class CraftItems extends WorkTask {
             fail("station_missing");
         } else {
             phase = Phase.WALK;
-            ops.walk(tick, Goal.reachToUse(table).within(3.5), table, rules);
+            ops.walk(tick, Goal.reachToUse(table).within(3.5), table, rules.withPurpose(WalkPurpose.CRAFT));
         }
     }
 

@@ -6,6 +6,7 @@ import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.FightOrder;
 import com.vulpine.mcb.core.body.FightReport;
 import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.body.WalkPurpose;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.job.JobContext;
@@ -119,7 +120,7 @@ final class HuntAnimals extends WorkTask {
             interact(tick);
         } else {
             phase = Phase.WALK;
-            ops.walk(tick, Goal.near(entity.cell(), range), entity.cell(), rules);
+            ops.walk(tick, Goal.near(entity.cell(), range), entity.cell(), rules.withPurpose(WalkPurpose.GATHER));
         }
     }
 

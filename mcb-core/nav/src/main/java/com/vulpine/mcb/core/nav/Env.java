@@ -7,6 +7,7 @@ import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -31,6 +32,8 @@ final class Env {
     final List<Cell> changes = new ArrayList<>();
     /** The edges this body failed on, across its walks: priced on every plan, forgiven when walked or changed. */
     final EdgeHistory history = new EdgeHistory();
+    /** The running walk's purpose, from its rules; empty while idle or untagged. */
+    String purpose = "";
     private int counter;
 
     Env(String bodyId, NavPorts ports, Stances stances, Sight sight) {
@@ -49,11 +52,22 @@ final class Env {
         return body + suffix;
     }
 
-    /** Fields are name, value pairs; the order is kept so logs read the same every run. */
+    /**
+     * Fields are name, value pairs; the order is kept so logs read the same every run. While a walk with a
+     * purpose runs, every event ends with it, so a log can tell a pickup's replans from a chest fetch's.
+     */
     void emit(String name, Object... pairs) {
         Map<String, Object> fields = new LinkedHashMap<>();
         for (int i = 0; i < pairs.length; i += 2) fields.put((String) pairs[i], pairs[i + 1]);
+        if (!purpose.isEmpty()) fields.put("purpose", purpose);
         ports.events().event(name, fields);
+    }
+
+    /** A route order {@code id} ended as status says; the motor's detail goes with it when it gave one. */
+    void routeFinished(String id, MotorStatus s) {
+        String state = s.state().name().toLowerCase(Locale.ROOT);
+        if (s.detail().isEmpty()) emit("native_route_finished", "route_id", id, "state", state, "reason", s.reason());
+        else emit("native_route_finished", "route_id", id, "state", state, "reason", s.reason(), "detail", s.detail());
     }
 
     /** Has the body arrived? Decided here, from the real pose, never by a motor's DONE. */

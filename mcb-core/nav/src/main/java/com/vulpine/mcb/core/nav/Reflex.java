@@ -99,8 +99,7 @@ final class Reflex {
             return;
         }
         if (s.state() == MotorStatus.State.FOLLOWING) return;
-        env.emit("native_route_finished", "route_id", w.orderId, "state", s.state().name().toLowerCase(Locale.ROOT),
-            "reason", s.reason());
+        env.routeFinished(w.orderId, s);
         w.replan();
     }
 

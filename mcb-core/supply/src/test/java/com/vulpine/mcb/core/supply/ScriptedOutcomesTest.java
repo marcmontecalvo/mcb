@@ -109,7 +109,7 @@ class ScriptedOutcomesTest {
         bot.give(ANDESITE, 10);
         assertEquals(Status.DONE, clock.run(rig.ledger.stow(bot.body)));
 
-        assertEquals(List.of(first, later), bot.calls("goTo").stream().map(c -> c.args().get(1)).toList());
+        assertEquals(List.of(first.withPurpose("chest"), later.withPurpose("chest")), bot.calls("goTo").stream().map(c -> c.args().get(1)).toList());
     }
 
     @Test
@@ -118,7 +118,7 @@ class ScriptedOutcomesTest {
 
         assertEquals(Status.DONE, clock.run(fetch(PLANKS, 64)));
 
-        assertEquals(WalkRules.OPEN, bot.calls("goTo").getFirst().args().get(1));
+        assertEquals(WalkRules.OPEN.withPurpose("chest"), bot.calls("goTo").getFirst().args().get(1));
     }
 
     @Test

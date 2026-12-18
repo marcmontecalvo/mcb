@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.body.ScriptedBody;
+import com.vulpine.mcb.core.body.WalkPurpose;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.job.Task;
 import com.vulpine.mcb.core.world.Box;
@@ -361,8 +362,10 @@ class FellTest {
         body.pose(at(new Cell(9, 65, 9)));
         Fell fell = fell(rules);
         fell.tick(1);
-        // the caller's rules, with the log still standing protected as well: a walk never breaks a log of the tree
-        assertEquals(rules.withProtected(Set.of(BASE)), body.calls().getLast().args().get(1));
+        // the caller's rules, with the log still standing protected as well: a walk never breaks a log of the tree;
+        // tagged as a felling walk
+        assertEquals(rules.withProtected(Set.of(BASE)).withPurpose(WalkPurpose.FELL),
+                body.calls().getLast().args().get(1));
         assertEquals(Goal.reachToBreak(BASE), body.calls().getLast().args().get(0));
     }
 

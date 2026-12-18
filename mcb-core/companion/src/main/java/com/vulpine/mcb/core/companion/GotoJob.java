@@ -3,6 +3,7 @@ package com.vulpine.mcb.core.companion;
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.body.WalkPurpose;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.job.Job;
 import com.vulpine.mcb.core.job.JobContext;
@@ -61,7 +62,7 @@ public final class GotoJob implements Job {
 
     private GotoJob(JobRequest request, JobContext context, Players players, PlaceBook places) {
         this.id = request.id();
-        this.rules = Walker.rules(id, context);
+        this.rules = Walker.rules(id, context).withPurpose(WalkPurpose.GOTO);
         var payload = request.payload();
         var to = JobPayload.object(payload.get("target"), "target");
         if ((to.containsKey("pos") ? 1 : 0) + (to.containsKey("player") ? 1 : 0) + (to.containsKey("place") ? 1 : 0) != 1) {

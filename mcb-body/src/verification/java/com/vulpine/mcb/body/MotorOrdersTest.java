@@ -93,6 +93,10 @@ public final class MotorOrdersTest {
         var stopped = MotorOrders.status(MotorStatus.Kind.ROUTE, Map.of("route_id", "r", "state", "needs_replan",
                 "reason", "route_no_progress", "next_index", 2));
         check(stopped.state() == MotorStatus.State.NEEDS_REPLAN && stopped.reason().equals("route_no_progress"), "needs replan with reason");
+        check(stopped.detail().isEmpty() && route.detail().isEmpty(), "no detail given, none read");
+        var swept = MotorOrders.status(MotorStatus.Kind.ROUTE, Map.of("route_id", "r", "state", "needs_replan",
+                "reason", "route_swept_geometry_unknown_or_unsafe", "next_index", 2, "detail", "site=swim step=2"));
+        check(swept.detail().equals("site=swim step=2"), "a swept stop's detail is read");
         var step = MotorOrders.status(MotorStatus.Kind.STEP, Map.of("step_id", "s", "state", "edits_ready", "reason", "",
                 "broken_positions", List.of(List.of(1, 64, 0)),
                 "placed_positions", List.of(Map.of("position", List.of(2, 64, 0), "item", "minecraft:cobblestone"))));

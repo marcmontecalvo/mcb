@@ -4,6 +4,7 @@ import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Inventory;
+import com.vulpine.mcb.core.body.WalkPurpose;
 import com.vulpine.mcb.core.crew.CrewStock;
 import com.vulpine.mcb.core.item.ItemFacts;
 import com.vulpine.mcb.core.item.ItemIds;
@@ -369,7 +370,7 @@ final class Crafting implements Task {
                     return true;
                 }
                 action = walked ? body.craft(id, step.times(), table, step.uses())
-                    : body.goTo(Goal.reachToUse(table), ledger.walkRules());
+                    : body.goTo(Goal.reachToUse(table), ledger.walkRules().withPurpose(WalkPurpose.CRAFT));
             }
         }
         if (action.status() == Action.Status.RUNNING) return false;

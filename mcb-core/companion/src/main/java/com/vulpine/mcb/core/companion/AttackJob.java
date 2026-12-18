@@ -7,6 +7,7 @@ import com.vulpine.mcb.core.body.FightReport;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.body.Pose;
+import com.vulpine.mcb.core.body.WalkPurpose;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.combat.DefensePolicy;
 import com.vulpine.mcb.core.combat.Directive;
@@ -152,7 +153,7 @@ public final class AttackJob implements Job {
             Supplier<List<Person>> roster, ItemFacts facts, Function<String, DefensePolicy> policy) {
         this.id = request.id();
         this.context = context;
-        this.rules = Walker.rules(id, context);
+        this.rules = Walker.rules(id, context).withPurpose(WalkPurpose.ATTACK);
         this.players = players;
         this.team = team;
         this.arenas = arenas;

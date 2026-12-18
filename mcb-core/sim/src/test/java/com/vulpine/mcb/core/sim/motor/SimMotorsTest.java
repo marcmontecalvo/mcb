@@ -53,6 +53,23 @@ class SimMotorsTest {
     }
 
     @Test
+    void aSweptStopCarriesTheMotorsDetailUntilTheNextOrder() {
+        rig.floor(-2, 8).settle();
+        // A diagonal between two walls: no body fits through the corner, so the sweep refuses it.
+        for (int y = 64; y <= 65; y++) rig.block(1, y, 0, "minecraft:stone").block(0, y, 1, "minecraft:stone");
+        rig.motors.startRoute(MotorRig.route(at(0), new Spot(1, 64, 1)));
+        assertEquals("", rig.motors.status().detail());
+        MotorStatus stopped = rig.run(20);
+        assertEquals("route_swept_geometry_unknown_or_unsafe", stopped.reason(), String.valueOf(stopped));
+        assertTrue(stopped.detail().startsWith("site=") && stopped.detail().contains("from=0,64,0 to=1,64,1"),
+            stopped.detail());
+        rig.motors.cancel("changed_mind");
+        assertEquals(stopped.detail(), rig.motors.status().detail(), "a cancel after the stop keeps the stop and its detail");
+        assertEquals("", rig.motors.startRoute(MotorRig.route(at(0), at(-1))));
+        assertEquals("", rig.motors.status().detail(), "a new order starts without one");
+    }
+
+    @Test
     void refusesAMalformedRoute() {
         assertFalse(rig.motors.startRoute(MotorRig.route(at(0), at(4))).isEmpty());
         assertEquals(MotorStatus.IDLE, rig.motors.status());

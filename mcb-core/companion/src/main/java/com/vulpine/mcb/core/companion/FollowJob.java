@@ -3,6 +3,7 @@ package com.vulpine.mcb.core.companion;
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.body.WalkPurpose;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.job.Job;
 import com.vulpine.mcb.core.job.JobContext;
@@ -59,7 +60,7 @@ public final class FollowJob implements Job {
 
     private FollowJob(JobRequest request, JobContext context, Players players) {
         this.id = request.id();
-        this.rules = Walker.rules(id, context);
+        this.rules = Walker.rules(id, context).withPurpose(WalkPurpose.FOLLOW);
         this.players = players;
         this.target = Target.read(request.payload(), JobPayload.text(request.payload(), "player"), players, context.world());
         Object asked = request.payload().get("distance");

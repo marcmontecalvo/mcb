@@ -4,6 +4,7 @@ import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Pose;
+import com.vulpine.mcb.core.body.WalkPurpose;
 import com.vulpine.mcb.core.build.rules.Materials;
 import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.rules.Verdict;
@@ -614,7 +615,7 @@ final class Worker {
         op = StallWatch.WALK;
         begin(tick, m.what());
         stats.state = "walking";
-        action = body.goTo(m.goal(), m.rules());
+        action = body.goTo(m.goal(), m.rules().withPurpose(WalkPurpose.ESCAPE));
         if (action.status().terminal()) settle(tick);
         return WorkerStats.Use.WALK;
     }
@@ -790,7 +791,7 @@ final class Worker {
         op = StallWatch.WALK;
         begin(tick, "walk " + w.spot().stand().text() + " for " + w.covers().size());
         stats.state = "walking";
-        action = body.goTo(Goal.standOn(w.spot().stand()), crew.walkRules(tick));
+        action = body.goTo(Goal.standOn(w.spot().stand()), crew.walkRules(tick).withPurpose(WalkPurpose.BUILD));
         if (action.status().terminal()) settle(tick);
         return WorkerStats.Use.WALK;
     }

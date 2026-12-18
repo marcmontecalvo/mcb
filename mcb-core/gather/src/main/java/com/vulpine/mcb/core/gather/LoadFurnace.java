@@ -4,6 +4,7 @@ import com.vulpine.mcb.core.crew.CrewFurnaces.Batch;
 import com.vulpine.mcb.core.body.FurnaceOrder;
 import com.vulpine.mcb.core.body.FurnaceState;
 import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.body.WalkPurpose;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.item.GamePack;
 import com.vulpine.mcb.core.world.Cell;
@@ -41,7 +42,7 @@ final class LoadFurnace extends WorkTask {
         if (phase == Phase.START) {
             batch = book.open(furnace, step, ops.body.id(), tick);
             phase = Phase.WALK;
-            ops.walk(tick, Goal.reachToUse(furnace), furnace, rules);
+            ops.walk(tick, Goal.reachToUse(furnace), furnace, rules.withPurpose(WalkPurpose.SMELT));
             return;
         }
         var result = ops.poll(tick);

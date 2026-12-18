@@ -4,6 +4,8 @@ import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Body.ContainerOp;
 import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.body.WalkPurpose;
+import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.item.BoxSlots;
 import com.vulpine.mcb.core.item.Recipe;
 import com.vulpine.mcb.core.job.ClaimKey;
@@ -188,22 +190,27 @@ final class ContainerRun {
     /** The action the current step is: a walk or the work done where it ends. */
     private Action begin() {
         return switch (phase) {
-            case WALK -> body.goTo(Goal.reachToUse(cell, avoid), ledger.walkRules());
-            case CLEAR_WALK -> body.goTo(Goal.reachToBreak(lid), ledger.walkRules());
+            case WALK -> body.goTo(Goal.reachToUse(cell, avoid), walkRules());
+            case CLEAR_WALK -> body.goTo(Goal.reachToBreak(lid), walkRules());
             case CLEAR_BREAK -> {
                 lidBefore = body.inventory().count(lidItem);
                 yield body.breakBlock(lid, ChestLids.breakTool(lidState, body.inventory()));
             }
-            case PUT_WALK -> body.goTo(Goal.reachToPlace(spot, lidItem), ledger.walkRules());
+            case PUT_WALK -> body.goTo(Goal.reachToPlace(spot, lidItem), walkRules());
             case PUT_PLACE -> body.placeBlock(spot, lidItem);
-            case GRAB_WALK -> body.goTo(Goal.reachToBreak(grab.cell()), ledger.walkRules());
+            case GRAB_WALK -> body.goTo(Goal.reachToBreak(grab.cell()), walkRules());
             case GRAB_BREAK -> {
                 grabBefore = FootholdGrab.spendable(body.inventory(), ledger.walkRules().reserved());
                 yield body.breakBlock(grab.cell(), grab.tool());
             }
-            case GRAB_PICKUP -> body.goTo(Goal.near(FootholdGrab.landing(ledger.world(), grab.cell()), 0), ledger.walkRules());
+            case GRAB_PICKUP -> body.goTo(Goal.near(FootholdGrab.landing(ledger.world(), grab.cell()), 0), walkRules());
             default -> throw new IllegalStateException("unexpected phase " + phase);
         };
+    }
+
+    /** The job's rules at this moment, the walk tagged as a chest trip. */
+    private WalkRules walkRules() {
+        return ledger.walkRules().withPurpose(WalkPurpose.CHEST);
     }
 
     /** On arrival: claim the chest for the op, size the op to what is still there, start it. */

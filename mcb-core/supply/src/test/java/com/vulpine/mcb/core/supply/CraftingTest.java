@@ -79,7 +79,8 @@ class CraftingTest {
         assertEquals(Status.DONE, clock.run(rig.ledger.fetch(a, map(LANTERN, 1))));
 
         assertEquals(1, a.count(LANTERN));
-        assertEquals(Set.of(rules), Set.copyOf(a.calls("goTo").stream().map(c -> c.args().get(1)).toList()));
+        assertEquals(Set.of(rules.withPurpose("chest"), rules.withPurpose("station"), rules.withPurpose("craft")),
+            Set.copyOf(a.calls("goTo").stream().map(c -> c.args().get(1)).toList()), "the job's rules, each walk tagged with what it is for");
         assertTrue(a.calls("goTo").size() >= 3, "to the chest, to the spot, to the table");
     }
 

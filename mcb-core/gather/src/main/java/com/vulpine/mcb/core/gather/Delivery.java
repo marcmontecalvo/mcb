@@ -5,6 +5,7 @@ import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Body.ContainerOp;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Inventory;
+import com.vulpine.mcb.core.body.WalkPurpose;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.item.BoxSlots;
 import com.vulpine.mcb.core.item.Recipe;
@@ -144,14 +145,14 @@ final class Delivery extends WorkTask {
 
     private void startStep(long tick) {
         switch (phase) {
-            case CLEAR_WALK -> ops.walk(tick, Goal.reachToBreak(lid), lid, rules);
+            case CLEAR_WALK -> ops.walk(tick, Goal.reachToBreak(lid), lid, rules.withPurpose(WalkPurpose.CHEST));
             case CLEAR_BREAK -> ops.start(tick, "delivery_clear", lid, () -> {
                 lidBefore = ops.body.inventory().count(lidItem);
                 return ops.body.breakBlock(lid, ChestLids.breakTool(lidState, ops.body.inventory()));
             });
-            case PUT_WALK -> ops.walk(tick, Goal.reachToPlace(spot, lidItem), spot, rules);
+            case PUT_WALK -> ops.walk(tick, Goal.reachToPlace(spot, lidItem), spot, rules.withPurpose(WalkPurpose.CHEST));
             case PUT_PLACE -> ops.start(tick, "delivery_put", spot, () -> ops.body.placeBlock(spot, lidItem));
-            default -> ops.walk(tick, Goal.reachToUse(cell, avoid), cell, rules);
+            default -> ops.walk(tick, Goal.reachToUse(cell, avoid), cell, rules.withPurpose(WalkPurpose.CHEST));
         }
     }
 

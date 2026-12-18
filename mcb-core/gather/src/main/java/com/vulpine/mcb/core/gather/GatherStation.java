@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.gather;
 
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.body.WalkPurpose;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.item.GamePack;
 import com.vulpine.mcb.core.job.ClaimKey;
@@ -117,7 +118,7 @@ final class GatherStation extends WorkTask {
         placed = claimSpot(ops, supply, tried, tick).orElse(null);
         // In a shaft or a tunnel the wall is nearer than any open place on another level.
         if ((placed == null || placed.y() != ops.body.pose().cell().y()) && dig(tick, ops.spared)) return;
-        if (placed != null) ops.walk(tick, Goal.reachToPlace(placed, item), placed, rules);
+        if (placed != null) ops.walk(tick, Goal.reachToPlace(placed, item), placed, rules.withPurpose(WalkPurpose.STATION));
         // With no open place and no wall that spares them, a spared tool is worn: the station cannot be done without.
         else if (!dig(tick, Set.of())) fail("no_free_spot");
     }

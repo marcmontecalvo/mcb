@@ -629,6 +629,34 @@ class NavigatorWalkTest {
     }
 
     @Test
+    void everyEventOfAWalkCarriesItsPurpose() {
+        NavRig rig = flat();
+        GoToAction walk = rig.goTo(NavRig.standOn(10, 64, 0), WalkRules.OPEN.withPurpose("pickup"));
+        rig.run(walk, 400);
+        assertEquals(Action.Status.DONE, walk.status(), walk.detail());
+        assertEquals("pickup", rig.named("plan_accepted").get(0).fields().get("purpose"));
+        assertEquals("pickup", rig.named("plan_finished").get(0).fields().get("purpose"));
+        assertEquals("pickup", rig.named("walk_finished").get(0).fields().get("purpose"));
+    }
+
+    @Test
+    void aCancelledWalkEndsUnderItsOwnPurposeAndAnUntaggedOneHasNone() {
+        NavRig rig = flat();
+        GoToAction chest = rig.goTo(NavRig.standOn(30, 64, 0), WalkRules.OPEN.withPurpose("chest"));
+        for (int i = 0; i < 5; i++) rig.tick();
+        GoToAction build = rig.goTo(NavRig.standOn(10, 64, 0), WalkRules.OPEN.withPurpose("build"));
+        assertEquals(Action.Status.FAILED, chest.status());
+        assertEquals("chest", rig.named("walk_finished").get(0).fields().get("purpose"));
+        rig.run(build, 400);
+        assertEquals("build", rig.named("walk_finished").get(1).fields().get("purpose"));
+        GoToAction plain = rig.goTo(NavRig.standOn(2, 64, 0));
+        rig.run(plain, 400);
+        assertEquals(Action.Status.DONE, plain.status(), plain.detail());
+        assertFalse(rig.named("walk_finished").get(2).fields().containsKey("purpose"));
+        assertFalse(rig.named("plan_accepted").getLast().fields().containsKey("purpose"));
+    }
+
+    @Test
     void theNextWalkStartsWithItsOwnRulesNotTheLastOnes() {
         NavRig rig = NavRig.walking().floor(0, 10, 0, 0, 64);
         Set<Cell> wall = Set.of(new Cell(5, 64, 0), new Cell(5, 65, 0));

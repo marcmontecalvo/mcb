@@ -115,7 +115,7 @@ public final class SimMotors implements MotorPort {
             case ROUTE -> {
                 var raw = route.status();
                 yield new MotorStatus(kind, id, state(String.valueOf(raw.get("state"))), String.valueOf(raw.get("reason")),
-                    (Integer) raw.get("next_index"), List.of(), List.of());
+                    (Integer) raw.get("next_index"), List.of(), List.of(), String.valueOf(raw.getOrDefault("detail", "")));
             }
             case STEP -> new MotorStatus(kind, id, step.active() ? MotorStatus.State.FOLLOWING : step.ready() ? MotorStatus.State.EDITS_READY
                 : MotorStatus.State.NEEDS_REPLAN, step.failure(), 0, step.placed(), step.broken());

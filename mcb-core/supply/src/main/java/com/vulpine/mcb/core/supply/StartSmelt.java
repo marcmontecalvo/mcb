@@ -5,6 +5,7 @@ import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.FurnaceOrder;
 import com.vulpine.mcb.core.body.FurnaceState;
 import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.body.WalkPurpose;
 import com.vulpine.mcb.core.crew.CrewFurnaces.Batch;
 import com.vulpine.mcb.core.item.ItemFacts;
 import com.vulpine.mcb.core.item.Recipe.Station;
@@ -99,10 +100,10 @@ public final class StartSmelt implements Task {
             case CRAFT -> craft(tick);
             case FETCH -> fetch(tick);
             case CHOOSE -> choose(tick);
-            case TO_SPOT -> act(() -> body.goTo(Goal.reachToPlace(spot, SmeltPlan.FURNACE), ledger.walkRules()),
+            case TO_SPOT -> act(() -> body.goTo(Goal.reachToPlace(spot, SmeltPlan.FURNACE), ledger.walkRules().withPurpose(WalkPurpose.SMELT)),
                 this::spotFailed, () -> phase = Phase.PLACE);
             case PLACE -> act(() -> body.placeBlock(spot, SmeltPlan.FURNACE), this::spotFailed, () -> placed(tick));
-            case TO_FURNACE -> act(() -> body.goTo(Goal.reachToUse(batch.cell), ledger.walkRules()),
+            case TO_FURNACE -> act(() -> body.goTo(Goal.reachToUse(batch.cell), ledger.walkRules().withPurpose(WalkPurpose.SMELT)),
                 () -> lost(lastReason), () -> phase = Phase.PEEK);
             case PEEK -> act(() -> body.furnace(batch.cell, FurnaceOrder.peek()), () -> lost(lastReason),
                 () -> peeked(tick));

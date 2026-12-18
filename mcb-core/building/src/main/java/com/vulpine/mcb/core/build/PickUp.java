@@ -3,6 +3,7 @@ package com.vulpine.mcb.core.build;
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.body.WalkPurpose;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.job.Task;
 import com.vulpine.mcb.core.world.Drop;
@@ -28,7 +29,7 @@ final class PickUp implements Task {
         this.body = body;
         this.fallen = fallen;
         this.drop = drop;
-        this.rules = rules;
+        this.rules = rules.withPurpose(WalkPurpose.PICKUP);
     }
 
     Drop drop() {

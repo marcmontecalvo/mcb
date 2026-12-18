@@ -55,8 +55,13 @@ cleanly with `0` standstills, scaling sits at `1.87×` due to three measured bot
    and `152 / 149 / 172` cancelled walks), and explicit walk-purpose tagging (`PickUp` vs chest fetch vs build) in logs.
    *Corridor-scoped `world_changed` done Dec 17:* a change near the route replans only when a step it touches no longer
    holds (`RoutePlanner.holds`, `route_change` events; parity matrix #26). Live stop counts still to measure.
+   *Walk-purpose tags done Dec 17:* every walk event carries `purpose` (`pickup`, `chest`, `build`, `escape`, ...;
+   `WalkPurpose`), so live runs split walk time by why the bot walked.
 2. **Water-edge `route_swept_geometry_unknown_or_unsafe` / `unreachable` fixes:** Fix shoreline/seagrass swept-box
    checks causing `63 → 91 → 109` (`route_swept_geometry_unknown_or_unsafe`) failures and replans.
+   All 109 3-bot stops were on one shallow pond: 60 wading, 38 on the dry shore (20 facing water), 10 diving, 1 on a
+   lily pad, 30 of them rapid repeats. *Dec 17:* a swept stop now logs which check refused it, the step and the body's
+   pose (`native_route_finished` `detail`), so the next live run names the root cause.
 3. **Direct peer handoff, cost- & capacity-gated courier resupply, and proactive chest junk stowing:** Reduce
    `8 → 13 → 16` chest fetches (`1,089 → 2,141 → 2,992` fetch ticks; mean ticks/fetch `136.1 → 164.7 → 187.0`) via
    in-place teammate transfers when a peer holds spare needed blocks, courier pickups gated by both net travel savings
