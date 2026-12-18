@@ -1,0 +1,79 @@
+package com.vulpine.mcb.core.build;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+
+import com.vulpine.mcb.core.body.Pose;
+import com.vulpine.mcb.core.build.testing.Puppet;
+import com.vulpine.mcb.core.world.BlockState;
+import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.Drop;
+import com.vulpine.mcb.core.world.DropView;
+import java.util.ArrayList;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+/** Which drop of the crew's a body goes for: between two cells only what lies on its way or is about to despawn. */
+class FallenTest {
+    static final String SCAFFOLD = "minecraft:scaffolding[bottom=false,distance=0,waterlogged=false]";
+    static final Pose AT = Puppet.at(new Cell(0, 65, 0));
+
+    final List<Drop> there = new ArrayList<>();
+    final Fallen fallen = new Fallen((x, y, z, r) -> there.stream()
+        .filter(d -> Math.hypot(Math.hypot(d.x() - x, d.y() - y), d.z() - z) <= r).toList(), null, state -> List.of());
+
+    /** A scaffold at {@code cell} came down at {@code tick} and gave {@code drop}, which lies at rest. */
+    void fell(Cell cell, Drop drop, long tick) {
+        fallen.changed(cell, SCAFFOLD, BlockState.AIR, tick);
+        there.add(drop);
+        fallen.look(tick);
+    }
+
+    static Drop scaffolding(String id, double x, double y, double z, int lifetime) {
+        return new Drop(id, Fallen.ITEM, 1, x, y, z, true, lifetime);
+    }
+
+    @Test
+    void aBodyBetweenCellsGoesForADropAFewStepsAwayOnItsOwnLevel() {
+        fell(new Cell(9, 65, 0), scaffolding("far", 9.5, 65, 0.5, Drop.UNKNOWN_LIFETIME), 0);
+        assertNull(fallen.claimBetweenCells("a", AT, 1), "nine blocks off is a trip of its own");
+        fell(new Cell(3, 65, 0), scaffolding("near", 3.5, 65, 0.5, Drop.UNKNOWN_LIFETIME), 1);
+        assertNull(fallen.claimDue("b", AT, 2), "nothing is about to despawn");
+        assertEquals("near", fallen.claimBetweenCells("a", AT, 2).uuid());
+    }
+
+    @Test
+    void aDropRightBelowIsNoStepAwayForABodyUpOnTheWork() {
+        fell(new Cell(1, 65, 0), scaffolding("below", 1.5, 65, 0.5, Drop.UNKNOWN_LIFETIME), 0);
+        assertNull(fallen.claimBetweenCells("a", Puppet.at(new Cell(0, 72, 0)), 1));
+        assertEquals("below", fallen.claimBetweenCells("a", Puppet.at(new Cell(0, 66, 0)), 1).uuid(), "a step down");
+    }
+
+    @Test
+    void aDropAboutToDespawnIsGoneForWhereverItLies() {
+        fell(new Cell(30, 65, 0), scaffolding("fresh", 30.5, 65, 0.5, Fallen.DESPAWN_MARGIN + 100), 0);
+        assertNull(fallen.claimBetweenCells("a", AT, 1));
+        assertNull(fallen.claimDue("a", AT, 1));
+        assertEquals("fresh", fallen.claimDue("a", AT, 100).uuid(), "its margin has come");
+        assertEquals("fresh", fallen.claimBetweenCells("a", AT, 100).uuid());
+    }
+
+    @Test
+    void oneThatReportedNoLifetimeIsDueTheServersDespawnAfterItWasFirstSeen() {
+        fell(new Cell(30, 65, 0), scaffolding("old", 30.5, 65, 0.5, Drop.UNKNOWN_LIFETIME), 0);
+        long due = DropView.VANILLA_DESPAWN - Fallen.DESPAWN_MARGIN;
+        fallen.look(due - 1);
+        assertNull(fallen.claimBetweenCells("a", AT, due - 1));
+        fallen.look(due);
+        assertEquals("old", fallen.claimBetweenCells("a", AT, due).uuid());
+    }
+
+    @Test
+    void aBodyWithNothingElseToDoGoesForTheNearestWhereverItLies() {
+        fell(new Cell(20, 65, 0), scaffolding("far", 20.5, 65, 0.5, Drop.UNKNOWN_LIFETIME), 0);
+        fell(new Cell(12, 65, 0), scaffolding("nearer", 12.5, 65, 0.5, Drop.UNKNOWN_LIFETIME), 0);
+        assertEquals("nearer", fallen.claim("a", AT, 1).uuid());
+        assertEquals("far", fallen.claim("b", AT, 1).uuid(), "one body goes for each");
+        assertNull(fallen.claimBetweenCells("c", AT, 1));
+    }
+}

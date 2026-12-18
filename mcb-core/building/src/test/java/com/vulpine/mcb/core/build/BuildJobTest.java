@@ -890,7 +890,8 @@ class BuildJobTest {
             a.pose(Puppet.at(stand));
             a.last().done("arrived");
             world.set(far, BlockState.AIR);
-            drops.add(new Drop("drop-" + round, "minecraft:scaffolding", 1, 9.5, 65.0, 0.5, true));
+            // about to despawn: worth leaving work in reach for
+            drops.add(new Drop("drop-" + round, "minecraft:scaffolding", 1, 9.5, 65.0, 0.5, true, 100));
             step();
             assertEquals("goTo", a.calls().getLast().op());
             assertTrue(hub.claims().owner(ClaimKey.stand(stand), tick).isEmpty(), "pickup detour must release stand claim");
@@ -904,6 +905,90 @@ class BuildJobTest {
             assertFalse(job.crew().deferrals.deferred(target, tick), "pickup detours must not defer cell as missed_stand");
             if (round == 1) assertEquals("goTo", a.calls().getLast().op(), "round 2 must walk back to target, not idle");
         }
+    }
+
+    static final String SCAFFOLD = "minecraft:scaffolding[bottom=false,distance=0,waterlogged=false]";
+
+    /** A job on {@code cells} whose drops are {@code drops}, with the bodies started on it. */
+    BuildJob withDrops(List<Drop> drops, Map<Cell, String> cells, ScriptedBody... bodies) {
+        DropView dropView = (x, y, z, r) -> drops.stream()
+            .filter(d -> Math.hypot(d.x() - x, d.z() - z) <= r && Math.abs(d.y() - y) <= r).toList();
+        BuildContext custom = new BuildContext(world, dropView, com.vulpine.mcb.core.build.testing.Facts.vanilla(),
+            hub, rig.ledger, rig.reach, (c, ex) -> false, BuildRig.DIMENSION, BuildRig.NOWHERE);
+        BuildJob job = BuildJob.create(BuildRig.JOB, BuildRig.template(cells), BuildOptions.defaults(), custom);
+        world.listen(job.changes());
+        hub.start(job, BuildRig.DIMENSION, List.of(bodies));
+        return job;
+    }
+
+    /** Scaffolding at {@code cell} comes down and gives {@code drop}. */
+    void comesDown(Cell cell, List<Drop> drops, Drop drop) {
+        world.set(cell, SCAFFOLD);
+        world.set(cell, BlockState.AIR);
+        drops.add(drop);
+    }
+
+    static String purpose(ScriptedBody.Call call) {
+        return ((WalkRules) call.args().get(1)).purpose();
+    }
+
+    static List<ScriptedBody.Call> pickups(ScriptedBody b) {
+        return b.calls().stream().filter(c -> c.op().equals("goTo") && purpose(c).equals("pickup")).toList();
+    }
+
+    /** A player keeps building what is in reach and picks up what fell across the site once out of work. */
+    @Test
+    void aBodyKeepsBuildingInReachAndGoesForAFarDropOnceItIsOutOfWork() {
+        List<Drop> drops = new ArrayList<>();
+        ScriptedBody a = body("a", new Cell(1, 65, 1), PLANKS, 3);
+        BuildJob job = withDrops(drops, row(3), a);
+        comesDown(new Cell(9, 65, 0), drops, new Drop("far", "minecraft:scaffolding", 1, 9.5, 65.0, 0.5, true));
+        for (int i = 0; i < 30 && pickups(a).isEmpty(); i++) {
+            step();
+            Puppet.play(a, world);
+        }
+        assertEquals(3, row(3).keySet().stream().filter(c -> placesAt(a, c) > 0).count(), String.valueOf(a.calls()));
+        int lastPlace = a.calls().stream().filter(c -> c.op().equals("placeBlock")).mapToInt(a.calls()::lastIndexOf).max().orElse(-1);
+        assertFalse(pickups(a).isEmpty(), "out of work, it goes for the drop");
+        assertTrue(a.calls().indexOf(pickups(a).getFirst()) > lastPlace, "not before the work in reach is done");
+        assertFalse(job.status().terminal());
+    }
+
+    /** Between cells a drop a few steps off on the body's level comes before the walk to the next cell. */
+    @Test
+    void aBodyPicksUpADropAFewStepsOffBeforeWalkingToItsNextCell() {
+        List<Drop> drops = new ArrayList<>();
+        ScriptedBody a = body("a", new Cell(3, 65, 4), PLANKS, 1);
+        withDrops(drops, Map.of(new Cell(10, 65, 0), PLANKS), a);
+        comesDown(new Cell(1, 65, 4), drops, new Drop("near", "minecraft:scaffolding", 1, 1.5, 65.0, 4.5, true));
+        step();
+        assertEquals("goTo", a.calls().getLast().op());
+        assertEquals("pickup", purpose(a.calls().getLast()));
+    }
+
+    /** A drop across the site waits for the body to run out of work. */
+    @Test
+    void aBodyWalksToItsNextCellPastAFarDrop() {
+        List<Drop> drops = new ArrayList<>();
+        ScriptedBody a = body("a", new Cell(3, 65, 4), PLANKS, 1);
+        withDrops(drops, Map.of(new Cell(10, 65, 0), PLANKS), a);
+        comesDown(new Cell(3, 65, -9), drops, new Drop("far", "minecraft:scaffolding", 1, 3.5, 65.0, -8.5, true));
+        step();
+        assertEquals("goTo", a.calls().getLast().op());
+        assertEquals("build", purpose(a.calls().getLast()));
+    }
+
+    /** One about to despawn is fetched now, work in reach or not: the build cannot spare it. */
+    @Test
+    void aDropAboutToDespawnIsFetchedBeforeTheWorkInReach() {
+        List<Drop> drops = new ArrayList<>();
+        ScriptedBody a = body("a", new Cell(1, 65, 1), PLANKS, 3);
+        withDrops(drops, row(3), a);
+        comesDown(new Cell(3, 65, -9), drops,
+            new Drop("due", "minecraft:scaffolding", 1, 3.5, 65.0, -8.5, true, Fallen.DESPAWN_MARGIN));
+        step();
+        assertEquals("goTo", a.calls().getLast().op());
+        assertEquals("pickup", purpose(a.calls().getLast()));
     }
 
     /** Displacement away from an arrived stand after a failed edit must not blame that stand as missed. */

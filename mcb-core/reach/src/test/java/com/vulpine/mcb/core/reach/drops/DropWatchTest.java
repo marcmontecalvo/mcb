@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.Drop;
+import com.vulpine.mcb.core.world.DropView;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -34,6 +35,35 @@ class DropWatchTest {
         counted.at(new Cell(4, 64, 0), 0);
         counted.look(0);
         searched.clear();
+    }
+
+    /** One log that reports {@code lifetime} seen lying at {@code tick}. */
+    private Drop seen(int lifetime, long tick) {
+        there.add(new Drop("mine", LOG, 1, 4.5, 64, 0.5, true, lifetime));
+        watch.at(new Cell(4, 64, 0), tick);
+        watch.look(tick);
+        return watch.lying().getFirst();
+    }
+
+    @Test
+    void aDropHasTheLifetimeItReportedLessTheTicksSinceItWasSeen() {
+        Drop drop = seen(1000, 0);
+        assertEquals(1000, watch.ticksLeft(drop, 0));
+        assertEquals(700, watch.ticksLeft(drop, 300));
+    }
+
+    @Test
+    void aDropThatReportedNoLifetimeHasTheServersFromWhenItWasFirstSeen() {
+        Drop drop = seen(Drop.UNKNOWN_LIFETIME, 100);
+        watch.look(2000);
+        assertEquals(DropView.VANILLA_DESPAWN - 2900, watch.ticksLeft(drop, 3000));
+    }
+
+    @Test
+    void aDropThatNeverDespawnsAndOneNotFollowedHaveNoEnd() {
+        Drop drop = seen(Drop.UNLIMITED_LIFETIME, 0);
+        assertEquals(Long.MAX_VALUE, watch.ticksLeft(drop, 50_000));
+        assertEquals(Long.MAX_VALUE, watch.ticksLeft(log("other", 1, 0.5, 64, 0.5), 0));
     }
 
     @Test

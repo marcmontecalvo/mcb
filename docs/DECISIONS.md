@@ -1456,3 +1456,20 @@ From Fixes #10–#25 across live 2-bot and 3-bot `house-large` qualification ([I
   stepped onto clear ground by geometry; it now also needs the reach walk, with the column placed, to find a way out
   (`Egress.frees`). A column that passes geometry but not the walk is not raised, so the shut-in test and the escape
   can no longer disagree and stack columns along a roof.
+
+## What fell is picked up as a player would: in passing, when out of work, or before it despawns (December 18)
+
+- **Work in reach comes before a drop.** In 3-bot `house-large` `20261218T061250090623Z` details, 39 pickup walks
+  cost about 147 bot-seconds, almost all leaving work still in reach and walking back to it, some over the roof. A
+  player keeps placing what is in reach and collects on the way, or once the job is done.
+- **Three cases, one claim pool (`Fallen`).** Between cells, a drop within 4 blocks on the body's own level (±1) is
+  taken before the walk to the next cell (`claimBetweenCells`). A body out of work goes for the nearest drop anywhere,
+  then the next nearest (`claim` after `waiting`). A drop within 1200 ticks of despawning is fetched first, whatever
+  else is in reach (`claimDue`). An IDLE that only made a scaffold plan is not out of work: it acts on the plan next
+  tick.
+- **The despawn clock is the drop's own.** `DropWatch.ticksLeft` uses the lifetime the mod reports, less the ticks
+  since it was seen. With no reported lifetime it uses the server's despawn time from when the drop was first seen.
+  Drops that never despawn, or that are not followed, have no deadline.
+- **No drop is lost to the deferral.** The job and phase ends already wait for every watched drop, so a drop deferred
+  past the last cell is still collected before the job ends. This matches Nov 3 Python, which picked up only after
+  each cleanup round (`collect_drops`), not between breaks.

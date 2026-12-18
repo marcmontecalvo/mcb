@@ -31,6 +31,13 @@ final class Fallen {
     static final String ITEM = ItemIds.SCAFFOLDING;
     /** A drop two walks to it did not bring in cannot be had. */
     static final int FAILED_WALKS = 2;
+    /** How far off a drop is taken in passing between two cells, across the ground. */
+    static final double STEPS = 4;
+    /**
+     * A drop that despawns within this many ticks is gone for now, whatever else there is to do: a minute, time to
+     * walk across any site.
+     */
+    static final int DESPAWN_MARGIN = 1200;
 
     private final DropWatch watch;
     private final boolean scaffolding;
@@ -115,7 +122,8 @@ final class Fallen {
 
     /**
      * The nearest drop for {@code worker} to go for from {@code from}, now claimed by it: one at rest with a place to
-     * pick it up from that nobody else goes for. Null when there is none (yet).
+     * pick it up from that nobody else goes for. Null when there is none (yet). This is for a body with nothing else to
+     * do: one at work goes only for what {@link #claimBetweenCells} or {@link #claimDue} gives it.
      */
     Drop claim(String worker, Pose from, long tick) {
         return claim(worker, from, tick, item -> true);
@@ -123,9 +131,39 @@ final class Fallen {
 
     /** As {@link #claim(String, Pose, long)}, restricted to items accepted by {@code canCarry}. */
     Drop claim(String worker, Pose from, long tick, Predicate<String> canCarry) {
+        return claimWhere(worker, from, tick, d -> canCarry.test(d.item()));
+    }
+
+    /**
+     * As {@link #claim(String, Pose, long)} for a body between two cells: only what lies {@link #STEPS} off on its own
+     * level, which it takes in passing as a player does, or what is {@link #due} (run 20261218T061250090623Z: a walk
+     * across the site for every drop, between any two cells, cost the three bodies about 147 s of their details phase).
+     */
+    Drop claimBetweenCells(String worker, Pose from, long tick) {
+        return claimWhere(worker, from, tick, d -> onTheWay(d, from) || due(d, tick));
+    }
+
+    /** As {@link #claim(String, Pose, long)}, only what is {@link #due}: worth leaving even work in reach for. */
+    Drop claimDue(String worker, Pose from, long tick) {
+        return claimWhere(worker, from, tick, d -> due(d, tick));
+    }
+
+    /** It despawns within {@link #DESPAWN_MARGIN}: time enough to walk across the site, not to finish the work first. */
+    boolean due(Drop drop, long tick) {
+        return watch.ticksLeft(drop, tick) <= DESPAWN_MARGIN;
+    }
+
+    /** A few steps off on the body's own level (a step up or down at most). */
+    static boolean onTheWay(Drop drop, Pose from) {
+        Cell c = drop.cell();
+        return Math.hypot(from.x() - (c.x() + 0.5), from.z() - (c.z() + 0.5)) <= STEPS
+            && Math.abs(c.y() - Math.floor(from.y())) <= 1;
+    }
+
+    private Drop claimWhere(String worker, Pose from, long tick, Predicate<Drop> worth) {
         Drop drop = watch.lying().stream()
             .filter(d -> !going.containsKey(d.uuid()) || going.get(d.uuid()).equals(worker))
-            .filter(d -> canCarry.test(d.item()) && watch.settled(d, tick) && watch.standable(d))
+            .filter(d -> worth.test(d) && watch.settled(d, tick) && watch.standable(d))
             .min(Comparator.comparingDouble((Drop d) -> from.distanceTo(d.cell())).thenComparing(Drop::uuid))
             .orElse(null);
         if (drop != null) going.put(drop.uuid(), worker);

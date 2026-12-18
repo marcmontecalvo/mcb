@@ -113,6 +113,8 @@ final class Worker {
     private Set<Deferrals.Pair> idleAvoids = Set.of();
     /** True when the last idle decision saw no unclaimed own-share ready work, no stock/body wait, and no avoids. */
     private boolean idleShareDone;
+    /** The last decision found nothing to do and waits: drops anywhere on the site are worth the walk. */
+    private boolean outOfWork;
     /** What {@link #shutIn()} was last answered on, and the answer. */
     private List<Object> shutKey;
     private boolean shut;
@@ -353,8 +355,10 @@ final class Worker {
             case FREE -> { }
         }
         if (!midCell) {
-            Drop fallen = crew.fallen.claim(id, body.pose(), tick);
-            if (fallen != null) return startPickUp(crew.fallen, fallen, tick);
+            // what fell is the crew's to pick up as a player would: before it despawns, in passing (decide), and
+            // across the site once out of work (decideOrPickUp)
+            Drop due = crew.fallen.claimDue(id, body.pose(), tick);
+            if (due != null) return startPickUp(crew.fallen, due, tick);
             if (crew.collectSiteDrops(tick)) {
                 Predicate<String> fits = item -> crew.hasRoom(body.inventory(), item);
                 Drop filler = crew.siteDrops.claim(id, body.pose(), tick, fits);
@@ -371,7 +375,18 @@ final class Worker {
         }
         crew.moving(id, walking());
         crew.active(id, busy());
-        return decide(tick, true);
+        return decideOrPickUp(tick);
+    }
+
+    /**
+     * A body with nothing to do goes for the nearest drop wherever it lies; from there, the next nearest. Out of work
+     * means waiting: an IDLE that only made a scaffold plan acts on it next tick.
+     */
+    private WorkerStats.Use decideOrPickUp(long tick) {
+        WorkerStats.Use use = decide(tick, true);
+        if (!outOfWork || pickUp != null || stopReason != null) return use;
+        Drop any = crew.fallen.claim(id, body.pose(), tick);
+        return any == null ? use : startPickUp(crew.fallen, any, tick);
     }
 
     /** Leaves any arrived spot and starts walking to pick up a watched drop. */
@@ -498,8 +513,9 @@ final class Worker {
         if (work == idleWork && assignment == idleAssignment && feet.equals(idleFeet) && !"waiting_for_body".equals(stats.task)
             && Crew.bodyCells(body.pose()).equals(idleBodyCells)
             && crew.deferrals.allAvoided(idleAvoids, tick) && crew.around(id, tick).equals(idleAround)) {
-            return WorkerStats.Use.IDLE;
+            return WorkerStats.Use.IDLE; // still waiting: outOfWork stands
         }
+        outOfWork = false;
         Set<Deferrals.Pair> hitAvoids = new HashSet<>();
         // its own way out through the job's blocks comes before anything else: nobody puts them back meanwhile
         BreakOuts.Hold breakOut = crew.breakOuts.of(id);
@@ -530,6 +546,9 @@ final class Worker {
             here = local(work, help, feet, hitAvoids, tick);
         }
         if (here != null) return edit(here, tick);
+        // nothing in reach: what lies a few steps off is picked up in passing, before the walk to the next cell
+        Drop onTheWay = crew.fallen.claimBetweenCells(id, body.pose(), tick);
+        if (onTheWay != null) return startPickUp(crew.fallen, onTheWay, tick);
         return away(work, open, assignment, feet, marooned, hitAvoids, tick, again);
     }
 
@@ -648,6 +667,7 @@ final class Worker {
         idleAround = crew.around(id, tick);
         idleAvoids = idleWork == null ? Set.of() : Set.copyOf(hitAvoids);
         idleShareDone = shareDone;
+        outOfWork = true;
         stats.state = "idle";
         stats.task = why;
         return WorkerStats.Use.IDLE;
@@ -859,7 +879,7 @@ final class Worker {
         }
         fell.end();
         fell = null;
-        return stopReason != null ? retire(tick) : decide(tick, true);
+        return stopReason != null ? retire(tick) : decideOrPickUp(tick);
     }
 
     private WorkerStats.Use retire(long tick) {

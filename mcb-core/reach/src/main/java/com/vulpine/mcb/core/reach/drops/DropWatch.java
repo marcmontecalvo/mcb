@@ -243,6 +243,22 @@ public final class DropWatch {
         return drop.onGround() || one != null && (tick - one.since >= REST_TICKS || tick - one.first >= RESTLESS_TICKS);
     }
 
+    /**
+     * Ticks until it despawns, as far as is known: the lifetime it reported when last seen, less the ticks since; one
+     * that reported none has the server's despawn from when it was first seen. {@link Long#MAX_VALUE} for one that never
+     * despawns or is not followed.
+     */
+    public long ticksLeft(Drop drop, long tick) {
+        Lying one = lying.get(drop.uuid());
+        if (one == null) return Long.MAX_VALUE;
+        int reported = one.drop.ticksLeft();
+        if (reported == Drop.UNLIMITED_LIFETIME) return Long.MAX_VALUE;
+        if (reported != Drop.UNKNOWN_LIFETIME) return reported - (tick - one.seen);
+        int despawn = drops.despawnTicks();
+        if (despawn <= 0 || despawn == DropView.NEVER_DESPAWN) return Long.MAX_VALUE;
+        return despawn - (tick - one.first);
+    }
+
     /** Worth the few steps whatever else there is. */
     public static boolean closeBy(Cell cell, Pose body) { return body.distanceTo(cell) <= NEAR; }
 
