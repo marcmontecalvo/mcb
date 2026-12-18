@@ -35,14 +35,28 @@ final class Regions {
         }
     }
 
+    /**
+     * A body running low finishes the cells of its own that lie this near it (columns, straight across) before the
+     * ground is cut again: a player does the last leaves beside him and then walks to the next part, not the other
+     * way round. Site bench, three bodies: the west tree's last five leaves, five cells from the body whose they
+     * were, went to the slab of a body with more work there and that body to a part 15 cells off; they stood until
+     * all three had finished in the east and walked 46 ticks back for five breaks. Only in the site phase, where a cut
+     * or fill is ready whenever a body gets to it: in the structure phase a body's near cells may wait on a layer
+     * below (3-body structure bench 4350 -> 5109 with the cells held back from the cut).
+     */
+    static final double FINISH_NEAR = 8.0;
+
     private Part root;
+    /** The cells a body running low finished instead of being cut away from, as of the last cut. */
+    private Map<Column, String> finishing = Map.of();
     private Set<String> members = Set.of();
     private Phase phase;
     private long since;
 
     /** Whose part the column is in, also one that had no work when the cut was made; null before the first cut. */
     String owner(Column c) {
-        return root == null ? null : root.owner(c);
+        String own = finishing.get(c);
+        return own != null ? own : root == null ? null : root.owner(c);
     }
 
     /**
@@ -55,12 +69,20 @@ final class Regions {
         if (at.isEmpty() || left.isEmpty()) return false;
         boolean same = root != null && members.equals(at.keySet()) && phase == now;
         if (same && !uneven(at.keySet(), left, tick)) return false;
+        Map<Column, String> keep = same && now == Phase.SITE ? finishing(at, left) : Map.of();
         List<Map<Column, Integer>> parts = new ArrayList<>();
         List<Column> columns = new ArrayList<>(left.keySet());
+        columns.removeAll(keep.keySet());
         columns.sort(Comparator.comparingInt(Column::x).thenComparingInt(Column::z));
-        Shape shape = cut(columns, left, at.size(), parts);
-        Map<Integer, String> given = give(parts, at);
-        root = build(shape, given);
+        Part tree;
+        if (columns.isEmpty()) {
+            tree = new Part(null, false, 0, null, null);
+        } else {
+            Shape shape = cut(columns, left, at.size(), parts);
+            tree = build(shape, give(parts, at));
+        }
+        root = tree;
+        finishing = keep;
         members = new HashSet<>(at.keySet());
         phase = now;
         since = tick;
@@ -70,16 +92,39 @@ final class Regions {
     private boolean uneven(Set<String> ids, Map<Column, Integer> left, long tick) {
         if (ids.size() < 2 || tick - since < MIN_TICKS) return false;
         Map<String, Integer> have = new HashMap<>();
+        int total = share(left, have);
+        if (total < WORTH * ids.size()) return false;
+        double fair = (double) total / ids.size();
+        for (String id : ids) if (have.getOrDefault(id, 0) < LITTLE * fair) return true;
+        return false;
+    }
+
+    /** The work left per owner into {@code have}; the total. */
+    private int share(Map<Column, Integer> left, Map<String, Integer> have) {
         int total = 0;
         for (Map.Entry<Column, Integer> e : left.entrySet()) {
             total += e.getValue();
             String o = owner(e.getKey());
             if (o != null) have.merge(o, e.getValue(), Integer::sum);
         }
-        if (total < WORTH * ids.size()) return false;
-        double fair = (double) total / ids.size();
-        for (String id : ids) if (have.getOrDefault(id, 0) < LITTLE * fair) return true;
-        return false;
+        return total;
+    }
+
+    /**
+     * The cells left out of a new cut: those of a body with little left that lie within {@link #FINISH_NEAR} of where
+     * it stands. They stay its own; it does them, then goes on to the part it is given.
+     */
+    private Map<Column, String> finishing(Map<String, Cell> at, Map<Column, Integer> left) {
+        Map<String, Integer> have = new HashMap<>();
+        double fair = (double) share(left, have) / at.size();
+        Map<Column, String> out = new HashMap<>();
+        for (Column c : left.keySet()) {
+            String o = owner(c);
+            Cell stands = o == null ? null : at.get(o);
+            if (stands == null || have.getOrDefault(o, 0) >= LITTLE * fair) continue;
+            if (Math.hypot(c.x() - stands.x(), c.z() - stands.z()) <= FINISH_NEAR) out.put(c, o);
+        }
+        return out;
     }
 
     /** The cut before bodies are given their parts: {@code leaf} is the part's number. */

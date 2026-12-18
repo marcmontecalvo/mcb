@@ -665,9 +665,12 @@ Bench ticks / cancelled walks: site_3 793/8 → 803/5, structure_3 4360/10 → 4
   per sweep and used them only to rank the cells in reach.
 - **Evidence.** Live stage `house-large-live_site_pond`, 3 bodies: cancelled walks 21 → 3, ticks about 2120 → 1780,
   cells that left the pool unfilled many → 0. The 3 cancels left are single-cell break walks, not the pool. Phase
-  bench (`PhaseAccountTest`): site 1633/990/852 (was 803 for 3 bodies), structure 9754/5551/4350, details
-  6561/4486/4060, details_cleanup 4982/3661/2804, all level with the base except `site_3`. There the fills finish at
-  tick 667 both ways and the 49 extra ticks come from five leaves at x=-20 left to the last walk, since a different
-  body stood where the fills ended; `SiteBenchTest` (3 bodies in under half the 1-body ticks, 816) fails at 852 and
-  the bound is left as it is.
-- **Tests.** `PondOrderTest`, `SiteWalkChurnTest` (building). Parity matrix #34.
+  bench (`PhaseAccountTest`): site 1633/946/786 (3 bodies were 803 before the pond change, 852 with it), structure
+  9754/5551/4350, details 6561/4486/4060, details_cleanup 4982/3661/2804. The 852 was not the fill order (the fills
+  end at tick 667 both ways) but `Regions`: five leaves at x=-20 were one body's, five cells from it, when its share
+  fell under `LITTLE` and the ground was cut again; the cut gave them to the body with most work in that slab and the
+  first body a part 15 cells off, so they waited until all three were done in the east and each walked 46 ticks
+  back. Now (`Regions.finishing`, `FINISH_NEAR` 8, site phase only) the cells of a body with little left that lie
+  within 8 columns of it stay its own and are left out of the cut: it finishes what is beside it, then goes on to its
+  new part, as a player does. `SiteBenchTest` (3 bodies in under half the 1-body ticks, 816) passes at 786, bound unchanged.
+- **Tests.** `PondOrderTest`, `SiteWalkChurnTest`, `RegionsTest` (building). Parity matrix #34.

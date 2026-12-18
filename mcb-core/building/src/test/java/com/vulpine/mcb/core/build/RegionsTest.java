@@ -86,6 +86,45 @@ class RegionsTest {
         assertTrue(Math.abs(w.get("a") - w.get("b")) <= 20, w.toString());
     }
 
+    /**
+     * Site bench, three bodies, leaves: the west tree's last five leaves were one body's, five cells from it, when it ran
+     * low and the ground was cut again. The cut put them in the slab of a body that had more work there (the middle of the
+     * site), sent the one beside them to a part 15 away, and they were left until all three were done in the east and
+     * walked 46 ticks back for five breaks.
+     */
+    @Test
+    void aBodyWithLittleLeftKeepsTheCellsBesideItWhenTheGroundIsCutAgain() {
+        Map<Column, Integer> field = field(30, 10);
+        regions.update(at("a", 0, "b", 29, "c", 15), field, Phase.SITE, 1);
+        assertEquals("a", regions.owner(new Column(1, 0)));
+        field.keySet().removeIf(c -> c.x() != 1 && c.x() < 10);
+        assertTrue(regions.update(at("a", 4, "b", 25, "c", 15), field, Phase.SITE, 500));
+        for (int z = 0; z < 10; z++) assertEquals("a", regions.owner(new Column(1, z)), "its last cells, a few steps off");
+        // the rest is still cut in three
+        assertEquals(java.util.Set.of("a", "b", "c"), weights(field).keySet());
+    }
+
+    @Test
+    void cellsFarFromABodyWithLittleLeftAreCutAmongAllAsBefore() {
+        Map<Column, Integer> field = field(60, 10);
+        regions.update(at("a", 0, "b", 59, "c", 30), field, Phase.SITE, 1);
+        field.keySet().removeIf(c -> c.x() != 1 && c.x() < 20);
+        // a stands 40 columns from its last cells and walks no sooner to them than any other would
+        assertTrue(regions.update(at("a", 41, "b", 59, "c", 30), field, Phase.SITE, 500));
+        Map<String, Integer> w = weights(field);
+        assertTrue(w.values().stream().allMatch(n -> n > 0), w.toString());
+        assertEquals(regions.owner(new Column(20, 0)), regions.owner(new Column(1, 0)), "one slab with its neighbours, not held for a body far off");
+    }
+
+    @Test
+    void inTheStructurePhaseTheNearCellsAreCutAmongAllAsBefore() {
+        Map<Column, Integer> field = field(30, 10);
+        regions.update(at("a", 0, "b", 29, "c", 15), field, Phase.STRUCTURE, 1);
+        field.keySet().removeIf(c -> c.x() != 1 && c.x() < 10);
+        assertTrue(regions.update(at("a", 4, "b", 25, "c", 15), field, Phase.STRUCTURE, 500));
+        assertEquals(regions.owner(new Column(10, 0)), regions.owner(new Column(1, 0)), "its layer's cells may wait on others: no pin");
+    }
+
     @Test
     void theTailIsNotSplitOverAndOver() {
         Map<Column, Integer> field = field(4, 1);
