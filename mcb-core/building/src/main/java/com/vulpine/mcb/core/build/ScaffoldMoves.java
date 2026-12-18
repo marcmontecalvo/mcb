@@ -47,11 +47,24 @@ final class ScaffoldMoves {
      * scaffolding for a cell that the next floor would have made reachable anyway.
      */
     static Scout.Move plan(Scout.Search look, Inventory inv) {
+        return plan(look, inv, false);
+    }
+
+    /**
+     * {@link #plan(Scout.Search, Inventory)}, or with {@code early} before the body's errands for stock: then only the
+     * cells that a body of the crew carries what it takes for are served (a tower for a cell nobody can fill yet
+     * would stand idle), and no opening is made. A body that holds the scaffolding puts the tower up when the
+     * cells it is for are found, not when its own errand to a chest is over: the one they wait for would sit
+     * out the whole trip, and the deferral lapse after it, with nothing to do (Python's {@code _tower} asked the
+     * body for its own items and never waited on a teammate).
+     */
+    static Scout.Move plan(Scout.Search look, Inventory inv, boolean early) {
         Crew crew = look.crew;
         String self = look.self;
         long tick = look.tick;
         if (crew.scaffolding.of(self) != null) return null;
         List<BuildTask> lost = crew.stanceless(tick);
+        if (early) lost.removeIf(t -> crew.members().values().stream().noneMatch(b -> LocalOrder.affordable(t, b.inventory())));
         // a job that gave the house up raises only what takes its own temporary blocks down
         if (crew.abandoned()) lost.removeIf(t -> t.kind() != BuildTask.Kind.BREAK);
         lost.sort(Comparator.comparingDouble((BuildTask t) -> Scout.flat(look.feet, t.cell())).thenComparing(BuildTask::cell));
@@ -64,7 +77,7 @@ final class ScaffoldMoves {
             boolean made = prop.needed(t) ? prop.plan(self, t, inv, tick) : Scaffolder.plan(crew, self, look.feet, t, inv, mine, tick);
             if (made) return new Scout.Planned();
         }
-        if (look.marooned || crew.abandoned() || crew.phase() == Phase.SITE) return null; // an opening is a block put back: not for a house given up
+        if (early || look.marooned || crew.abandoned() || crew.phase() == Phase.SITE) return null; // an opening is a block put back: not for a house given up
         // what nothing can be put up for may be shut in by what is already built
         for (BuildTask t : lost) {
             if (!crew.scaffolding.served(t.cell()) && !prop.needed(t) && crew.openings.make(self, look.feet, t, inv, tick)) {

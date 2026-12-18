@@ -138,6 +138,12 @@ final class Scout {
                 if (w != null) return w;
             }
         }
+        // when nothing else is ready, the cells no stance reaches are all there is: their tower comes before this body's
+        // own trip for stock (while other work is ready, the trip is for it, and a floor may make those cells reachable)
+        if (ready.isEmpty()) {
+            Move early = ScaffoldMoves.plan(look, inv, true);
+            if (early != null) return early;
+        }
         Zone loadZone = loadZone(crew, ranked, feet);
         Map<String, Integer> want = crew.supplies.load(body, assignment, false, tick);
         if (!want.isEmpty()) return new Load(loadZone, want);

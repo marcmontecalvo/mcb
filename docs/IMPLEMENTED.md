@@ -714,6 +714,14 @@ Bench ticks / cancelled walks: site_3 793/8 → 803/5, structure_3 4360/10 → 4
   `marooned`) through `IdleNote`: once per change of any of those, and again after the body worked. It is a `live`-level
   detail event (`mclab.log_level.DETAIL_EVENTS`, `docs/LOGGING_LEVELS.md`): raise a bot with the `log_level` tool or
   `log: "lab"` on the job to see it.
-- **Not done.** Why that body idled at tick 14558 and escaped only when its deferral expired at 14708 is not proven; the
-  sim does not reproduce it. The next live run's `job_idle` lines say whether it was `marooned` and what it waited on.
-- **Tests.** `IdleNoteTest`, `JobIdleEventTest`. Parity matrix #37.
+- **Why that body idled at 14558 (fixed the same day).** The tower for cells no stance reaches was planned at the end of
+  `Scout.next`, after the body's trip for stock; only the body holding the scaffolding can plan it, and it was away on a
+  chest and craft errand, so the other body waited for the 400-tick deferral lapse (`raiseAgain` runs only when every
+  body is idle) and then took its `ShutIn` escape. When no other work is ready, `Scout.next` now calls
+  `ScaffoldMoves.plan(look, inv, true)` before the stock trip: the holder raises the tower when it next decides, for the
+  cells a body of the crew carries the item for, and makes no opening. Called while other work is ready it cost the
+  structure and cleanup benches (the trip is for that work, and a floor may reach those cells), so it waits for the
+  plan to run dry, as Python's `_tower` did.
+- **Tests.** `IdleNoteTest`, `JobIdleEventTest`, `IdleStancelessTest` (the holder plans the tower the tick it decides
+  with the cell stanceless and planks waiting in a chest; without the early call it planned 305 ticks later). The
+  `PhaseAccountTest` bench is unchanged against its baselines. Parity matrix #37.
