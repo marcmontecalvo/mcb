@@ -49,7 +49,7 @@ public final class ReachWork implements WorkReach {
     static final int SPOTS = 8;
 
     /** A scaffold as it stands on the ground or hangs from its tower; a body walks on and in either the same way. */
-    private static final String SCAFFOLD = "minecraft:scaffolding[bottom=false,distance=0,waterlogged=false]";
+    static final String SCAFFOLD ="minecraft:scaffolding[bottom=false,distance=0,waterlogged=false]";
 
     private final WorldView world;
     private final BlockShapes shapes;

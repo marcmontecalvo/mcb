@@ -66,6 +66,9 @@ cleanly with `0` standstills, scaling sits at `1.87×` due to three measured bot
    wading steps. The motor took every edge touching a 1-deep wading stance (water at the feet, floor under, air at the
    head) as a 3D dive, and the dive sweep refused the bank block. Wading edges now walk, as in Python; only a stance with
    the head under water dives (`RouteGeometry.wading`, parity matrix #27). Live stop counts still to measure.
+   *Ridge scaffold wall fixed Dec 18:* the same 1-bot run failed details after raising 36 scaffold columns along a
+   slab-sided roof ridge: the reach walk could not step onto slabs, so the body looked shut in, and each column passed
+   geometry but freed nothing. The reach walk now walks slabs and a column must free the body in that walk (matrix #28).
 3. **Direct peer handoff, cost- & capacity-gated courier resupply, and proactive chest junk stowing:** Reduce
    `8 → 13 → 16` chest fetches (`1,089 → 2,141 → 2,992` fetch ticks; mean ticks/fetch `136.1 → 164.7 → 187.0`) via
    in-place teammate transfers when a peer holds spare needed blocks, courier pickups gated by both net travel savings

@@ -68,6 +68,31 @@ class EgressTest {
         assertTrue(foot.x() == 1 || foot.x() == 5 || foot.z() == 1 || foot.z() == 5, "beside a wall: " + foot);
     }
 
+    /**
+     * A column is one the body walks out from: from its top the walk the shut-in test makes finds the way. Walls two
+     * high with a ring a block over their tops: from a column beside any wall the body steps up onto the wall top,
+     * but there its head is in the ring. Only beside the gap in the ring is the column a way out, and one block is
+     * enough there (on the ridge of run 20261218T031832897825Z a column that did not free the body was raised along
+     * the whole roof, one after another).
+     */
+    @Test
+    void aColumnIsOnlyOneTheBodyWalksOutFrom() {
+        Map<Cell, String> cells = walls(2);
+        for (int x = 0; x <= 6; x++) {
+            for (int z = 0; z <= 6; z++) {
+                if ((x == 0 || x == 6 || z == 0 || z == 6) && !(x == 6 && z == 3)) cells.put(new Cell(x, 68, z), STONE);
+            }
+        }
+        Crew crew = crew(built(cells), cells);
+        Cell from = new Cell(3, 65, 3);
+        Egress e = new Egress(crew);
+        List<Cell> column = e.climb(from);
+        assertEquals(List.of(new Cell(5, 65, 3)), column);
+        Map<Cell, String> placed = new LinkedHashMap<>();
+        for (Cell c : column) placed.put(c, ReachWork.SCAFFOLD);
+        assertTrue(crew.reach().wayOut(from, placed, e.past(from)) != null, "the walk out goes up the column");
+    }
+
     @Test
     void thereIsNoColumnUnderAClosedRoof() {
         Map<Cell, String> cells = walls(3);

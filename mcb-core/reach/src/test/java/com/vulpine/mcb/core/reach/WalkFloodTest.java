@@ -40,6 +40,51 @@ class WalkFloodTest {
         assertTrue(whole <= RoutePlanner.LANDING_MAX);
     }
 
+    private static final String SLAB = "minecraft:oak_slab[type=bottom,waterlogged=false]";
+
+    /**
+     * A ridge of full blocks with bottom slabs all round it a block down, and the ground two under those: a body on
+     * a house roof (run 20261218T031832897825Z, where the flood found no way off the ridge and the body raised a
+     * scaffold wall along it). A player walks down the slabs; the feet are in the slab's own cell.
+     */
+    @Test
+    void aBodyWalksOffARidgeDownTheSlabsBesideIt() {
+        var w = flat();
+        for (int x = -4; x <= 4; x++) {
+            for (int z = -2; z <= 2; z++) {
+                boolean ridge = Math.abs(x) <= 3 && z == 0;
+                w.set(new Cell(x, 65, z), "minecraft:stone"); // the roof under it all
+                if (ridge) w.set(new Cell(x, 66, z), "minecraft:stone");
+                else if (Math.abs(x) <= 4 && Math.abs(z) <= 1) w.set(new Cell(x, 66, z), SLAB);
+            }
+        }
+        Cell feet = new Cell(0, 67, 0);
+        var walk = walk(w, feet, 3, WalkFlood.LIMIT);
+        assertTrue(walk.cost(new Cell(0, 66, 1)) > 0, "onto the slab beside the ridge");
+        assertTrue(walk.cost(new Cell(1, 66, 1)) > 0, "along the slabs");
+        assertTrue(walk.cost(new Cell(0, 64, 4)) > 0, "down off the roof to the ground");
+        var back = walk(w, new Cell(0, 66, 1), 3, WalkFlood.LIMIT);
+        assertTrue(back.cost(feet) > 0, "and back up onto the ridge");
+    }
+
+    @Test
+    void aStepUpRisesABlockAtMost() {
+        var w = flat();
+        w.set(new Cell(0, 64, 1), "minecraft:stone").set(new Cell(0, 65, 1), SLAB); // a slab on a block: 1.5 up
+        w.set(new Cell(3, 64, 0), SLAB).set(new Cell(3, 64, 1), "minecraft:stone").set(new Cell(3, 65, 1), SLAB);
+        var walk = walk(w, HERE, 3, WalkFlood.LIMIT);
+        assertEquals(-1, walk.cost(new Cell(0, 65, 1)), "a jump does not lift the feet a block and a half");
+        assertTrue(walk.cost(new Cell(3, 65, 1)) > 0, "from a slab beside it the same slab is a block up");
+    }
+
+    @Test
+    void aSlabWithNoHeadRoomOverItIsNoStance() {
+        var w = flat();
+        w.set(new Cell(0, 64, 1), SLAB).set(new Cell(0, 66, 1), "minecraft:stone");
+        var walk = walk(w, HERE, 3, WalkFlood.LIMIT);
+        assertEquals(-1, walk.cost(new Cell(0, 64, 1)), "a body on it would put its head in the block 1.5 up");
+    }
+
     @Test
     void theRouteIsTheWalkTheCostWasMadeOf() {
         var w = flat();

@@ -565,3 +565,16 @@ edge has its head under water, and recentres in 3D only there. Before, every ban
 the dive sweep refused the bank block, which made 148 of the 151 swept stops in the 1-bot `house-large` run
 `20261218T031832897825Z`. Tests: `RouteMotorWadingTest` (down into wading water, up out of it onto the bank, a round
 trip with no swept stop, and a step from wading down into deep water still dives).
+
+## A body on a slab roof walks off; no scaffold wall along the ridge (December 18)
+
+In the 1-bot `house-large` run `20261218T031832897825Z` the body stood on the roof ridge (full blocks at y 77) with
+bottom slabs on both sides. The reach walk flood (`WalkFlood`) only walked floors topped at a cell bottom, so it could
+not step down onto a slab and `WayOut.marooned` called the body shut in, while `Egress.climb` accepted a one-block
+scaffold column by geometry alone. Each column went up, freed nothing in the reach model and was dropped, and the next
+went up beside it: 36 scaffolds along the ridge, 15 leftovers and about 1,000 s of cleanup, and the run failed in
+details. Now the flood walks partial-height floors (slab, path, carpet) with at most a one-block rise
+(`ReachWorld.walkable` / `floor`, `RouteGeometry.floorIn`), and a column is raised only when the reach walk with the
+column placed finds a way out (`Egress.frees`). Tests: `WalkFloodTest` (off a ridge down the slabs beside it and back
+up, a rise of at most a block, no stance on a slab with no head room) and `EgressTest.aColumnIsOnlyOneTheBodyWalksOutFrom`.
+Parity matrix #28.

@@ -7,9 +7,11 @@ import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
 
@@ -188,13 +190,24 @@ final class Egress {
             for (Cell foot : feet) {
                 Cell top = foot.offset(0, high, 0);
                 List<Cell> column = Towers.column(top, crew.board.world(), crew.board.facts(), crew.reserved());
-                if (column.size() == high && leaves(top, here)) return column;
+                if (column.size() == high && leaves(top, here) && frees(from, column)) return column;
             }
         }
         return List.of();
     }
 
-    /** From the top of a column a body can step up, across or down to some cell it can walk out from. */
+    /**
+     * With the column up, the walk the shut-in test makes ({@link #shut}) gets out from {@code from}: the column goes
+     * up where that test is answered. A column the walk does not leave by leaves the body as shut in as before, and
+     * the next one goes up beside it.
+     */
+    private boolean frees(Cell from, List<Cell> column) {
+        Map<Cell, String> placed = new HashMap<>();
+        for (Cell c : column) placed.put(c, ReachWork.SCAFFOLD);
+        return crew.reach().wayOut(from, placed, past(from)) != null;
+    }
+
+    /** A cheap first look: from the top of a column a body can step up, across or down to some cell it can walk out from. */
     private boolean leaves(Cell top, Set<Cell> here) {
         for (int[] d : SIDES) {
             Cell n = top.offset(d[0], 1, d[1]);

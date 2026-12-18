@@ -496,6 +496,16 @@ public final class RouteGeometry implements RouteMotor.Geometry {
         return Double.isFinite(support) && clear(p.x() + .5, p.z() + .5, p.y(), p.y() + 1.8);
     }
 
+    /**
+     * The floor under the middle of cell (x, y, z) topped in that cell, at its bottom or partway up (a bottom slab, a
+     * path, a carpet: RoutePlanner's surfaces), with the body's 1.8 clear over it; NaN when there is none. The cell
+     * is the one the feet of a body standing there are in.
+     */
+    public double floorIn(int x, int y, int z) {
+        double support = support(x + .5, z + .5, y, y + 1 - 1e-3);
+        return Double.isFinite(support) && clear(x + .5, z + .5, support, support + 1.8) ? support : Double.NaN;
+    }
+
     @Override public boolean safe(RouteMotor.Pose pose, RouteMotor.Point target, double originY,
                                   double distance, boolean jumping, int maxDrop) {
         return sweep(pose, target, originY, distance, jumping, maxDrop, false);

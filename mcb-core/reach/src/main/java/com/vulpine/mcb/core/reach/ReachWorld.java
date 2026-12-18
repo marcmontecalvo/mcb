@@ -36,6 +36,7 @@ public final class ReachWorld {
     private final Map<String, Map<String, Object>> described;
     private final Map<Cell, Boolean> stands = new HashMap<>();
     private final Map<Cell, Boolean> swims = new HashMap<>();
+    private final Map<Cell, Double> floors = new HashMap<>();
     private RouteGeometry geometry;
 
     public ReachWorld(WorldView view, BlockShapes shapes, BlockTable blocks) {
@@ -153,6 +154,29 @@ public final class ReachWorld {
         boolean stand = canStand(feet);
         stands.put(feet, stand);
         return stand;
+    }
+
+    /**
+     * Feet may be in {@code feet} on a walk: {@link #standable}, or on a floor topped partway up the cell with head
+     * room over it (a bottom slab, a path), where a body walking a roof of slabs has its feet. Not a stand to work
+     * from: a stand's eyes are reckoned from the bottom of its cell.
+     */
+    public boolean walkable(Cell feet) {
+        return Double.isFinite(floor(feet));
+    }
+
+    /** The height the feet are at in {@code feet} on a walk ({@link #walkable}): its bottom for a stand; NaN for none. */
+    public double floor(Cell feet) {
+        if (standable(feet)) return feet.y();
+        if (plain != this && !virtual.containsKey(feet) && !virtual.containsKey(feet.offset(0, -1, 0))
+            && !virtual.containsKey(feet.offset(0, 1, 0)) && !virtual.containsKey(feet.offset(0, 2, 0))) {
+            return plain.floor(feet);
+        }
+        Double known = floors.get(feet);
+        if (known != null) return known;
+        double floor = geometry().floorIn(feet.x(), feet.y(), feet.z());
+        floors.put(feet, floor);
+        return floor;
     }
 
     private boolean canStand(Cell feet) {

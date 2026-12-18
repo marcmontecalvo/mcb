@@ -140,7 +140,7 @@ public final class WalkFlood {
             for (int dy = 1; dy >= -maxDrop; dy--) {
                 Cell node = at.offset(step[0], dy, step[1]);
                 if (!passable(world, node)) continue;
-                if (dy > 0 && !rises(world, at, node)) continue;
+                if (dy > 0 && !stepsUp(world, at, node)) continue;
                 if (dy < 0 && !falls(world, node, at.y())) break;
                 relax(at, node, top.cost() + (dy > 0 ? STEP_UP : STEP_LEVEL));
                 break;
@@ -182,6 +182,17 @@ public final class WalkFlood {
         if (Stands.isScaffolding(world.state(down)) && passable(world, down)) relax(at, down, sofar + DESCEND);
     }
 
+    /** Where the feet are in {@code at}: its floor, or the bottom of the cell for a start that has none (in scaffolding, in water). */
+    static double feet(ReachWorld world, Cell at) {
+        double floor = world.floor(at);
+        return Double.isFinite(floor) ? floor : at.y();
+    }
+
+    /** A step up from {@code at} onto {@code node}: the jump clears and the new floor is at most a block over the old. */
+    static boolean stepsUp(ReachWorld world, Cell at, Cell node) {
+        return rises(world, at, node) && world.floor(node) <= feet(world, at) + 1 + 1e-6;
+    }
+
     /** A body that steps off a floor at {@code fromY} gets down to {@code node}: nothing in the column between stops it. */
     static boolean falls(ReachWorld world, Cell node, int fromY) {
         return world.clear(node, node.y() + 1, fromY + 1.8);
@@ -213,8 +224,9 @@ public final class WalkFlood {
         return parent.y() < node.y() ? 0 : 1;
     }
 
+    /** The feet may be in {@code node}: a stand, a floor partway up the cell (a roof of slabs), or a door opened on the way. */
     static boolean passable(ReachWorld world, Cell node) {
-        return world.standable(node) ? !shutIronDoor(world.state(node)) : doorOverAFloor(world, node);
+        return world.walkable(node) ? !shutIronDoor(world.state(node)) : doorOverAFloor(world, node);
     }
 
     /**

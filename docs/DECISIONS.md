@@ -1444,3 +1444,15 @@ From Fixes #10–#25 across live 2-bot and 3-bot `house-large` qualification ([I
   became a dive whose sweep needs open water where the bank is. The fix narrows what dives (`submerged && !wading`)
   instead of widening the dive sweep: a player walks out of a pond edge, and the walk sweep already admits water at the
   feet.
+
+## The reach walk steps on slabs, and a way-out column must free the body (December 18)
+
+- **One walk model for "shut in".** The route planner and the old Python (`collision_geometry.standable`, fractional
+  surfaces) both walk a bottom slab; the reach walk flood (`WalkFlood`) only took floors topped at a cell bottom, so a
+  body on a roof ridge flanked by slabs was judged marooned while it could walk off. The flood now walks any floor in the
+  cell (`ReachWorld.walkable` / `floor`, `RouteGeometry.floorIn`) with a rise of at most one block. Stands to work from
+  stay on whole-block floors: their eye height is reckoned from the cell bottom.
+- **A column is checked by the same walk that called the body shut in.** `Egress.climb` accepted a column when its top
+  stepped onto clear ground by geometry; it now also needs the reach walk, with the column placed, to find a way out
+  (`Egress.frees`). A column that passes geometry but not the walk is not raised, so the shut-in test and the escape
+  can no longer disagree and stack columns along a roof.

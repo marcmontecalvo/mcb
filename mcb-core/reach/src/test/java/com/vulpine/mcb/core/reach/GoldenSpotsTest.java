@@ -55,9 +55,10 @@ class GoldenSpotsTest {
         out.put("stands_more_than_one_above", Set.of(
             36, 38, 39, 42, 46, 48, 49, 69, 70, 72, 73, 74, 76, 85, 87, 88, 90, 93, 95, 105, 108, 109, 111, 112,
             114, 116, 117));
-        // a walk past a block in the way of a drop or a jump, or over a door, which the body does not make (checked
-        // against PythonWalk, rule by rule)
-        out.put("walk_through_a_block", Set.of(22, 23, 24, 31, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84,
+        // a walk past a block in the way of a drop or a jump, or over a door, which the body does not make, or one
+        // onto a slab or a stair's lower step, which it does and Python's whole-cell walk did not (checked against
+        // PythonWalk, rule by rule)
+        out.put("walk_through_a_block", Set.of(22, 23, 24, 31, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, 84,
             85, 86, 87, 88, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117));
         out.put("walk_through_a_block+executor_sight_rule", Set.of(35, 84, 103));
         out.put("walk_through_a_scaffolding_tower", Set.of(16, 17, 123, 124));

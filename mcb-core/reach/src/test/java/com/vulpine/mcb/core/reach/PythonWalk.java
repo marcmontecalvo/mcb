@@ -9,7 +9,8 @@ import java.util.PriorityQueue;
 /**
  * companion_body._walkable as it was recorded: a body steps down past whatever is in the way of the drop, and sinks
  * out of the bottom of a hanging scaffold, steps up with no head room for the jump and stands in the upper half of a
- * door. {@code real} adds the four rules Python left out.
+ * door, and it stands only on floors topped at a cell bottom. {@code real} adds the rules Python left out, and walks
+ * floors partway up a cell (a slab, a stair's lower step) rising at most a block, as the body and its planner do.
  */
 final class PythonWalk {
     private record Node(int cost, Cell cell) {}
@@ -29,7 +30,7 @@ final class PythonWalk {
                 for (int dy = 1; dy >= -maxDrop; dy--) {
                     Cell node = at.offset(step[0], dy, step[1]);
                     if (!passable(world, node, real)) continue;
-                    if (real && dy > 0 && !WalkFlood.rises(world, at, node)) continue;
+                    if (real && dy > 0 && !WalkFlood.stepsUp(world, at, node)) continue;
                     if (real && dy < 0 && !world.clear(node, node.y() + 1, at.y() + 1.8)) break;
                     relax(cost, heap, node, top.cost() + (dy > 0 ? WalkFlood.STEP_UP : WalkFlood.STEP_LEVEL));
                     break;
@@ -45,6 +46,8 @@ final class PythonWalk {
     }
 
     private static boolean passable(ReachWorld world, Cell node, boolean real) {
+        // Python's standable took whole-cell feet heights; a floor partway up the cell was no stand
+        if (!real && world.walkable(node) && !world.standable(node)) return false;
         if (WalkFlood.passable(world, node)) return true;
         String state = world.state(node);
         return !real && state != null && state.contains("_door[") && state.contains("half=upper") && !state.contains("iron_door")
