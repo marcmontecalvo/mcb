@@ -45,6 +45,10 @@ final class Scout {
     /** A body this near the middle of its cell (blocks) is centred: its box is inside the cell it stands in. */
     static final double CENTRED = 0.15;
     static final String COVER = "cover";
+    /** A body's walking speed along a route, blocks a tick (live one-bot baseline, sim calibration.json). */
+    static final double WALK_BLOCKS_PER_TICK = 0.21;
+    /** Ticks around a break besides the block's mining time (live: measured break ticks minus vanilla mining ticks). */
+    static final int BREAK_OVERHEAD = 6;
     /** The smallest part of a layer a body walks for: fewer cells are not worth a walk of their own. */
     static final int MIN_PART = 4;
     /**
@@ -354,6 +358,21 @@ final class Scout {
             return !found.complete() || found.spots().stream().anyMatch(s -> !s.covers().isEmpty());
         }
 
+        /** Per standing teammate, what it can do from where it stands ({@link #inPlace}); found once per decision. */
+        Map<String, PeerWork> peerWork(Crew.Work work) {
+            if (peerWork != null) return peerWork;
+            peerWork = new HashMap<>();
+            for (Body other : crew.members().values()) {
+                if (other.id().equals(self) || !crew.supplies.onSite(other.id()) || crew.walking(other.id()) != null) continue;
+                if (other.pose().cell().equals(feet)) continue;
+                PeerWork can = inPlace(work, this, other);
+                if (!can.own().isEmpty() || !can.trade().isEmpty()) peerWork.put(other.id(), can);
+            }
+            return peerWork;
+        }
+
+        private Map<String, PeerWork> peerWork;
+
         /** The body can leave the stand again (or is already somewhere it cannot leave, and may as well work there). */
         boolean leaves(Cell stand) {
             return marooned || crew.phase() == Phase.SITE || egress.out(stand);
@@ -449,12 +468,15 @@ final class Scout {
             Cell at = s.stand();
             usable.sort(Comparator.comparing(BuildTask::reachOnly)
                 .thenComparingDouble(t -> t.cell().distanceSquared(at)).thenComparing(BuildTask::cell));
-            List<BuildTask> covers = new ArrayList<>();
+            List<BuildTask> covers = part(usable, look.part);
+            Set<Cell> peers = peersTake(work, look, s, covers);
+            if (!peers.isEmpty()) {
+                usable.removeIf(t -> peers.contains(t.cell()));
+                covers = part(usable, look.part);
+            }
             double value = 0;
             boolean layer = false;
-            for (BuildTask t : usable) {
-                if (covers.size() >= look.part) break;
-                covers.add(t);
+            for (BuildTask t : covers) {
                 value += t.reachOnly() ? ABOVE_LAYER_VALUE : 1.0;
                 layer |= !t.reachOnly();
             }
@@ -465,6 +487,85 @@ final class Scout {
         ranked.sort(Comparator.comparingDouble((Ranked r) -> -r.score()).thenComparingDouble(r -> r.walk().spot().walk())
             .thenComparing(r -> r.walk().spot().stand()));
         return ranked;
+    }
+
+    /** The first {@code part} of the sorted usable tasks: what a walk to the spot covers. */
+    private static List<BuildTask> part(List<BuildTask> usable, int part) {
+        return new ArrayList<>(usable.subList(0, Math.min(part, usable.size())));
+    }
+
+    /**
+     * The cells a standing teammate gets to before this body has walked to {@code s}. A teammate with work of its own
+     * (or unpaid help) in reach leaves a walker's covered cells alone ({@code Worker.decide}) and turns to them once
+     * that is done; with none left anywhere it trades for cells others pay for that it reaches ({@link #next}). So it
+     * has the cells it can do from where it stands when its other work there takes it less time than the walk: a walk
+     * that arrives later finds them gone and is cancelled under its walker. One that arrives earlier shares the wall:
+     * the walker takes its part and the one standing keeps the rest. (Leaving a teammate every cell it could reach,
+     * however much that was and whether or not it would trade for them, left a dense wall to one body.)
+     */
+    static Set<Cell> peersTake(Crew.Work work, Search look, WorkReach.Spot s, List<BuildTask> covers) {
+        Set<Cell> taken = new HashSet<>();
+        if (covers.isEmpty() || look.crew.members().size() < 2) return taken;        Set<Cell> mine = new HashSet<>();
+        for (BuildTask t : covers) mine.add(t.cell());
+        double arrival = s.walk() / WALK_BLOCKS_PER_TICK;
+        for (Map.Entry<String, PeerWork> e : look.peerWork(work).entrySet()) {
+            Body other = look.crew.members().get(e.getKey());
+            PeerWork p = e.getValue();
+            double busy = 0; // ticks its work besides the covers keeps it there
+            for (BuildTask t : p.own()) {
+                if (mine.contains(t.cell()) || look.crew.claims().heldByOther(cover(t.cell()), other.id(), look.tick)) continue;
+                busy += editTicks(look.crew, t, other);
+                if (busy >= arrival) break;
+            }
+            if (busy >= arrival) continue;
+            for (BuildTask t : p.own()) taken.add(t.cell());
+            if (!p.elsewhere()) for (BuildTask t : p.trade()) taken.add(t.cell());
+        }
+        return taken;
+    }
+
+    /**
+     * What a standing teammate can do from where it stands: {@code own} of its share or unpaid help, {@code trade} of
+     * cells others pay for that it can spare the items for; {@code elsewhere}, it has work of its own or help out of
+     * reach, which it walks to before it trades.
+     */
+    record PeerWork(List<BuildTask> own, List<BuildTask> trade, boolean elsewhere) {}
+
+    /**
+     * Ticks a body takes over the task once it is at it: a place or use goes in on the tick it is asked (measured live:
+     * 0 ticks admitted to done, one decision a tick), a break takes the block's mining time and the overhead measured
+     * live around it (sim calibration.json).
+     */
+    static double editTicks(Crew crew, BuildTask t, Body body) {
+        if (t.kind() != BuildTask.Kind.BREAK) return 1;
+        String state = crew.board.world().state(t.cell());
+        if (state == null) return 1 + BREAK_OVERHEAD;
+        String tool = Tools.breakTool(crew.reach(), state, body.inventory());
+        int mining = crew.reach().world().blocks().breakTicks(state, tool == null || tool.equals(Body.BARE_HAND) ? null : tool, true, false);
+        return Math.max(1, mining) + BREAK_OVERHEAD;
+    }
+
+    /**
+     * What a teammate standing on the site (not walking) can do from where it stands now, split as its own search
+     * takes it up: its share and help first, a trade only once no walk is left for those.
+     */
+    private static PeerWork inPlace(Crew.Work work, Search look, Body other) {
+        Crew crew = look.crew;
+        List<BuildTask> own = new ArrayList<>();
+        List<BuildTask> trade = new ArrayList<>();
+        boolean elsewhere = false;
+        for (BuildTask t : work.pool().tasks()) {
+            if (crew.guarded().contains(t.cell()) || crew.deferrals.deferred(t.cell(), look.tick)) continue;
+            if (crew.claims().heldByOther(ClaimKey.cell(t.cell()), other.id(), look.tick)) continue;
+            if (!peerFit(look, other, t)) continue;
+            boolean ours = look.assignment == null || crew.supplies.mine(look.assignment, t, other.id())
+                || crew.supplies.canHelp(look.assignment, t, other.id());
+            boolean here = LocalOrder.fromHere(crew, work, t, other.pose().cell(), other.inventory(), look.tick)
+                && peerOpens(work, look, other, t) && peerInPlace(work, look, other, t);
+            if (here) (ours ? own : trade).add(t);
+            else if (ours && LocalOrder.layerOk(work, t)) elsewhere = true;
+        }
+        return new PeerWork(own, trade, elsewhere);
     }
 
     /**
@@ -528,30 +629,17 @@ final class Scout {
             if (other.id().equals(look.self) || !crew.supplies.onSite(other.id())) continue;
             Cell otherFeet = other.pose().cell();
             if (otherFeet.equals(look.feet)) continue;
-            boolean otherMarooned = look.egress.shut(otherFeet);
-            ScaffoldPlans.Plan climb = crew.scaffolding.of(other.id());
             List<BuildTask> ask = new ArrayList<>();
             for (BuildTask t : tasks) {
                 if (look.peerReached.contains(t.cell())) continue;
-                if (!LocalOrder.affordable(t, other.inventory())) continue;
-                if (look.assignment != null
-                    && !crew.supplies.mine(look.assignment, t, other.id())
-                    && !crew.supplies.canHelp(look.assignment, t, other.id())
-                    && !crew.supplies.canTrade(look.assignment, t, other)) continue;
-                if (otherMarooned && climb != null && !climb.cells().contains(t.cell())) continue;
-                if (crew.phase() == Phase.SITE && t.kind() == BuildTask.Kind.BREAK
-                    && !crew.canBreak(other.inventory(), t.cell())) continue;
-                if (t.kind() == BuildTask.Kind.USE && crew.doorwayBusy(t.cell(), other.id())) continue;
-                if (t.kind() == BuildTask.Kind.BREAK && crew.scaffoldBusy(t.cell(), other.id())) continue;
-                if (t.kind() == BuildTask.Kind.SCAFFOLD && crew.scaffolding.ownerOf(t.cell()) != null
-                    && !other.id().equals(crew.scaffolding.ownerOf(t.cell()))) continue;
-                if (LocalOrder.doable(crew, work, t, other.pose(), other.inventory(), look.tick)
-                    && new WayOut(crew).keeps(otherFeet, t, other.vitals().health())) {
+                if (!peerFit(look, other, t)) continue;
+                if (peerInPlace(work, look, other, t)) {
                     look.peerReached.add(t.cell());
                     continue;
                 }
                 ask.add(t);
             }
+            boolean otherMarooned = look.egress.shut(otherFeet);
             if (ask.isEmpty()) continue;
             WorkReach.Spots peerSpots = crew.reach().spots(otherFeet, ask, crew.taken(other.id(), look.tick));
             for (WorkReach.Spot s : peerSpots.spots()) {
@@ -565,6 +653,48 @@ final class Scout {
                 }
             }
         }
+    }
+
+    /**
+     * The teammate is the kind of body that could do the task at all, wherever it stood: it carries what it takes (or its
+     * share), is not shut in a pocket whose way out the task is not part of, and nothing of the task is in its way.
+     */
+    private static boolean peerFit(Search look, Body other, BuildTask t) {
+        Crew crew = look.crew;
+        if (!LocalOrder.affordable(t, other.inventory())) return false;
+        if (look.assignment != null
+            && !crew.supplies.mine(look.assignment, t, other.id())
+            && !crew.supplies.canHelp(look.assignment, t, other.id())
+            && !crew.supplies.canTrade(look.assignment, t, other)) return false;
+        ScaffoldPlans.Plan climb = crew.scaffolding.of(other.id());
+        if (climb != null && look.egress.shut(other.pose().cell()) && !climb.cells().contains(t.cell())) return false;
+        if (crew.phase() == Phase.SITE && t.kind() == BuildTask.Kind.BREAK
+            && !crew.canBreak(other.inventory(), t.cell())) return false;
+        if (t.kind() == BuildTask.Kind.USE && crew.doorwayBusy(t.cell(), other.id())) return false;
+        if (t.kind() == BuildTask.Kind.BREAK && crew.scaffoldBusy(t.cell(), other.id())) return false;
+        return t.kind() != BuildTask.Kind.SCAFFOLD || crew.scaffolding.ownerOf(t.cell()) == null
+            || other.id().equals(crew.scaffolding.ownerOf(t.cell()));
+    }
+
+    /** A {@link #peerFit fit} teammate does the task from where it stands now, and stays out of a pocket doing it. */
+    private static boolean peerInPlace(Crew.Work work, Search look, Body other, BuildTask t) {
+        return LocalOrder.doable(look.crew, work, t, other.pose(), other.inventory(), look.tick)
+            && new WayOut(look.crew).keeps(other.pose().cell(), t, other.vitals().health());
+    }
+
+    /**
+     * The task is among the ones the teammate's own search ({@code Worker.open}) offers it while the site is being
+     * cleared: a body that borrows a tool takes only the breaking, and one that can place leaves the breaking alone.
+     */
+    private static boolean peerOpens(Crew.Work work, Search look, Body other, BuildTask t) {
+        Crew crew = look.crew;
+        if (crew.phase() != Phase.SITE || !crew.siteBorrowing()) return true;
+        boolean breaks = work.pool().tasks().stream().anyMatch(p -> p.kind() == BuildTask.Kind.BREAK);
+        if (crew.borrowing(other.id(), other)) {
+            return !breaks || t.kind() == BuildTask.Kind.BREAK || t.kind() == BuildTask.Kind.SCAFFOLD;
+        }
+        return t.kind() != BuildTask.Kind.BREAK
+            || work.pool().tasks().stream().noneMatch(p -> p.kind() == BuildTask.Kind.PLACE && LocalOrder.affordable(p, other.inventory()));
     }
 
     /**
