@@ -763,3 +763,19 @@ Bench ticks / cancelled walks: site_3 793/8 → 803/5, structure_3 4360/10 → 4
   bag: `THROW`; plain: `MELEE`), `LiveObservationTest` (rows read back; a real Loyalty trident `ItemStack` through
   `BodyEnchantments.describe`). Parity matrix A9. **Not yet live:** the `combat-trial.py` trident cell against one skeleton,
   10 trials (>= 9 killed, `shots > 0`, the trident back each time).
+
+## Combat: one avoid list (December 18)
+
+- **What a player does.** Knows a guardian, a warden, the dragon and the wither are not fights to pick: once the mob it
+  was fighting is dead it looks for the next zombie, not the guardian beside it. A creeper is different: the bot keeps
+  clear of it, or hits it and backs away when ordered to.
+- **What the code does.** `Profiles.neverEngagedTypes()` is the one set (warden, guardian, elder guardian, ender dragon,
+  wither), read off the profiles that have no step. `OpRequest.fight` adds it to every fight request as `never_engage`
+  (the orders are built in units that cannot see `Profiles`); `FightLogic.parse` reads it into `Params.neverEngage` and
+  refuses a request without it. The op's nearest-fightable pick skips those types and the creeper; any of them within
+  3.5 blocks ends the fight with `avoid`, except that a hit-and-back fight does not end for a creeper (it targets it).
+  The creeper is `FightLogic.CREEPER`: avoided at a distance, never in the carried set. `FightLogic.avoidType`'s own
+  creeper-and-warden list is gone.
+- **Tests.** `FightLogicTest` (each of the five never picked once the target is dead), `OpRequestTest` (the order carries
+  the set for a guard's, a hunt's and a player attack's order), `ProfilesTest`. Parity matrix #39 (Python had the same
+  set in `companion_combat.py`; the gap was the op's own list, which Python never had to match).

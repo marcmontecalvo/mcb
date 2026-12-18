@@ -7,6 +7,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.stream.Collectors;
 
 /** Which fighting styles each mob gets, in preference order, and how much health it has. */
@@ -61,6 +62,9 @@ public final class Profiles {
     public static final Set<String> FIRE_MOBS = names("blaze ghast magma_cube wither");
 
     private static final Map<String, Profile> PROFILES = profiles();
+    /** The profiles with no step: read off {@link #PROFILES}, so a type is never engaged in exactly one place. */
+    private static final Set<String> NEVER_ENGAGED = Collections.unmodifiableSortedSet(new TreeSet<>(PROFILES.entrySet().stream()
+            .filter(entry -> entry.getValue().steps().isEmpty()).map(Map.Entry::getKey).collect(Collectors.toSet())));
     private static final Map<String, Double> ANIMAL_HEALTH = pairs("""
             pig 10 cow 10 mooshroom 10 sheep 8 chicken 4 rabbit 3 goat 10 cod 3 salmon 3 tropical_fish 3 pufferfish 3
             squid 10 glow_squid 10 turtle 30 frog 10 armadillo 12 camel 32 sniffer 14""");
@@ -121,8 +125,19 @@ public final class Profiles {
         return PROFILES.containsKey(type);
     }
 
+    /** Whether the bot never trades blows with it: a warden, guardian, elder guardian, ender dragon, wither. */
     public static boolean neverEngaged(String type) {
         return of(type).steps().isEmpty();
+    }
+
+    /**
+     * Every never-engaged type, sorted and unmodifiable: the one copy. Each fight order carries it to the body's fight
+     * op (OpRequest), which keeps these out of its nearest-fightable pick and ends the fight when one closes in. A
+     * creeper is not here: it is fought by hit-and-back (the owner's order) and only kept at a distance by styles that
+     * would trade blows with it.
+     */
+    public static Set<String> neverEngagedTypes() {
+        return NEVER_ENGAGED;
     }
 
     public static boolean first(String type) {

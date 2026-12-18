@@ -1,13 +1,26 @@
 package com.vulpine.mcb.body;
 
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.vulpine.mcb.core.combat.Profiles;
 import java.util.List;
+import java.util.Set;
 
 public final class FightLogicTest {
     private static void check(boolean yes, String label) { if (!yes) throw new AssertionError(label); }
 
+    /** The one never-engage set, as the order carries it: Profiles owns it, the op only reads it. */
+    private static final Set<String> NEVER = Profiles.neverEngagedTypes();
+
+    /** A request body as the order sends it: the never-engage set present unless the case names its own. */
+    private static JsonObject request(String json) {
+        var body = JsonParser.parseString(json).getAsJsonObject();
+        if (!body.has("never_engage")) body.add("never_engage", OpRequest.neverEngage());
+        return body;
+    }
+
     private static void rejects(String json) {
-        try { FightLogic.parse(JsonParser.parseString(json).getAsJsonObject()); }
+        try { FightLogic.parse(request(json)); }
         catch (BodyActions.Fail fail) { check(fail.getMessage().equals("bad_request"), json); return; }
         throw new AssertionError("accepted " + json);
     }
@@ -21,18 +34,27 @@ public final class FightLogicTest {
         check(FightLogic.hurtKey("minecraft:splash_potion", true).equals("self:minecraft:splash_potion"), "own");
         check(FightLogic.hurtKey("minecraft:splash_potion", false).equals("minecraft:splash_potion"), "foe's");
         check(FightLogic.hurtKey(null, true) == null, "no source");
-        var d = FightLogic.parse(JsonParser.parseString("{}").getAsJsonObject());
+        var d = FightLogic.parse(request("{}"));
         check(d.radius() == 12 && d.floor() == 6 && d.maxTicks() == 600 && d.leash() == 6, "defaults");
         check(d.entity() == null && d.anchor() == null && d.weapon() == null, "optionals absent");
-        var full = FightLogic.parse(JsonParser.parseString(
+        check(d.neverEngage().equals(NEVER), "the op reads the set the order carried");
+        var full = FightLogic.parse(request(
                 "{\"entity\":\"123e4567-e89b-12d3-a456-426614174000\",\"radius\":2,\"floor\":0,\"max_ticks\":2400,"
-                + "\"anchor\":[1,64.5,-3],\"leash\":32,\"weapon\":\"minecraft:iron_sword\"}").getAsJsonObject());
+                + "\"anchor\":[1,64.5,-3],\"leash\":32,\"weapon\":\"minecraft:iron_sword\"}"));
         check(full.radius() == 2 && full.floor() == 0 && full.maxTicks() == 2400 && full.leash() == 32, "bounds accepted");
         check(full.anchor()[1] == 64.5 && full.weapon().equals("minecraft:iron_sword"), "anchor and weapon");
         rejects("{\"radius\":1}"); rejects("{\"radius\":33}"); rejects("{\"radius\":5.5}"); rejects("{\"radius\":\"9\"}");
         rejects("{\"floor\":-1}"); rejects("{\"floor\":20}"); rejects("{\"max_ticks\":19}"); rejects("{\"max_ticks\":2401}");
         rejects("{\"leash\":0}"); rejects("{\"leash\":33}"); rejects("{\"anchor\":[1,2]}"); rejects("{\"anchor\":[1,2,\"x\"]}");
         rejects("{\"anchor\":5}"); rejects("{\"entity\":\"nope\"}"); rejects("{\"entity\":7}"); rejects("{\"weapon\":\"\"}");
+        // no second copy to fall back on: a request that does not name what to never engage is refused, loudly
+        try { FightLogic.parse(JsonParser.parseString("{}").getAsJsonObject()); throw new AssertionError("accepted no set"); }
+        catch (BodyActions.Fail fail) { check(fail.getMessage().equals("bad_request"), "never_engage is required"); }
+        rejects("{\"never_engage\":\"warden\"}"); rejects("{\"never_engage\":[7]}"); rejects("{\"never_engage\":[\"\"]}");
+        rejects("{\"never_engage\":[null]}");
+        check(FightLogic.parse(request("{\"never_engage\":[]}")).neverEngage().isEmpty(), "an empty set is a set");
+        check(FightLogic.parse(request("{\"never_engage\":[\"minecraft:zombie\"]}")).neverEngage().equals(Set.of("minecraft:zombie")),
+                "whatever the order carries, not a list of its own");
 
         check(!FightLogic.allowPlayer(JsonParser.parseString("{}").getAsJsonObject()), "a player is no target by default");
         check(FightLogic.allowPlayer(JsonParser.parseString("{\"allow_player\":true}").getAsJsonObject()), "commanded");
@@ -46,41 +68,60 @@ public final class FightLogicTest {
         check(FightLogic.endReason(20, 6, 600, 600) == null, "last tick still runs");
         check(FightLogic.endReason(1, 6, 601, 600).equals("low_health"), "health outranks timeout");
 
-        check(FightLogic.avoid(List.of(mob("a", "minecraft:creeper", 3.5, 0, true))), "creeper at 3.5");
-        check(FightLogic.avoid(List.of(mob("a", "minecraft:warden", 2, 0, false))), "warden without line of sight");
-        check(!FightLogic.avoid(List.of(mob("a", "minecraft:creeper", 3.6, 0, true))), "creeper beyond 3.5");
-        check(!FightLogic.avoid(List.of(mob("a", "minecraft:zombie", 1, 0, true))), "zombie is not avoided");
+        check(FightLogic.avoid(List.of(mob("a", "minecraft:creeper", 3.5, 0, true)), false, NEVER), "creeper at 3.5");
+        check(FightLogic.avoid(List.of(mob("a", "minecraft:warden", 2, 0, false)), false, NEVER), "warden without line of sight");
+        check(!FightLogic.avoid(List.of(mob("a", "minecraft:creeper", 3.6, 0, true)), false, NEVER), "creeper beyond 3.5");
+        check(!FightLogic.avoid(List.of(mob("a", "minecraft:zombie", 1, 0, true)), false, NEVER), "zombie is not avoided");
         // hit-and-back is the creeper technique: the creeper is its target, a warden still ends it
-        check(!FightLogic.avoid(List.of(mob("a", "minecraft:creeper", 2, 0, true)), true), "creeper fought hit-and-back");
-        check(FightLogic.avoid(List.of(mob("a", "minecraft:warden", 2, 0, true)), true), "warden ends hit-and-back");
-        check(FightLogic.avoid(List.of(mob("a", "minecraft:creeper", 2, 0, true)), false), "creeper ends other styles");
+        check(!FightLogic.avoid(List.of(mob("a", "minecraft:creeper", 2, 0, true)), true, NEVER), "creeper fought hit-and-back");
+        check(FightLogic.avoid(List.of(mob("a", "minecraft:warden", 2, 0, true)), true, NEVER), "warden ends hit-and-back");
+        check(FightLogic.avoid(List.of(mob("a", "minecraft:creeper", 2, 0, true)), false, NEVER), "creeper ends other styles");
 
-        check(FightLogic.fightable("minecraft:zombie") && !FightLogic.fightable("minecraft:creeper")
-                && !FightLogic.fightable("minecraft:warden") && !FightLogic.fightable("minecraft:cow"), "fightable set");
+        check(FightLogic.fightable("minecraft:zombie", NEVER) && !FightLogic.fightable("minecraft:creeper", NEVER)
+                && !FightLogic.fightable("minecraft:warden", NEVER) && !FightLogic.fightable("minecraft:cow", NEVER), "fightable set");
+        // every never-engaged type ends the fight when it closes in (the guard then escapes), as a warden always did
+        for (var boss : NEVER) {
+            check(FightLogic.avoid(List.of(mob("a", boss, 2, 0, true)), false, NEVER), boss + " ends the fight");
+            check(FightLogic.avoid(List.of(mob("a", boss, 2, 0, true)), true, NEVER), boss + " ends hit-and-back");
+            check(!FightLogic.avoid(List.of(mob("a", boss, 3.6, 0, true)), false, NEVER), boss + " beyond 3.5");
+            check(!FightLogic.fightable(boss, NEVER), boss + " is never fightable");
+        }
+        // the creeper is not in the set: avoided at distance, fought by hit-and-back, never fought unasked
+        check(!NEVER.contains(FightLogic.CREEPER) && !FightLogic.fightable(FightLogic.CREEPER, NEVER), "creeper is its own case");
+        // the set is the order's: with none, only the creeper stays out of the nearest-fightable pick
+        check(FightLogic.fightable("minecraft:guardian", Set.of()) && !FightLogic.fightable(FightLogic.CREEPER, Set.of()), "no set, no list");
+        // a guardian (or elder guardian, ender dragon, wither) is never the next target once the current one dies
+        for (var boss : NEVER) {
+            var left = List.of(mob("boss", boss, 5, 0, true), mob("done", "minecraft:zombie", 9, 0, true));
+            check(FightLogic.pick("gone", left, 12, NEVER).uuid().equals("done"), boss + " passed over for the zombie");
+            var alone = List.of(mob("boss", boss, 5, 0, true));
+            check(FightLogic.pick(null, alone, 12, NEVER) == null, boss + " alone: the fight is done, not engaged");
+            check(FightLogic.pick("gone", alone, 12, NEVER) == null, boss + " after its target died: done");
+        }
         var mobs = List.of(mob("far", "minecraft:zombie", 9, 0, true), mob("near", "minecraft:skeleton", 4, 1, true),
                 mob("hidden", "minecraft:spider", 2, 0, false), mob("high", "minecraft:zombie", 3, 7, true),
                 mob("creeper", "minecraft:creeper", 3, 0, true), mob("cow", "minecraft:cow", 1, 0, true));
-        check(FightLogic.pick(null, mobs, 12).uuid().equals("near"), "nearest fightable in view");
-        check(FightLogic.pick(null, mobs, 3) == null, "none within radius, in view, level");
-        check(FightLogic.pick("far", mobs, 12).uuid().equals("far"), "requested first");
-        check(FightLogic.pick("far", mobs, 8).uuid().equals("near"), "requested out of radius falls back");
-        check(FightLogic.pick("gone", mobs, 12).uuid().equals("near"), "requested absent falls back");
-        check(FightLogic.pick("cow", mobs, 12).uuid().equals("cow"), "requested need not be on the hostile list");
-        check(FightLogic.pick(null, List.of(), 12) == null, "empty is clear");
+        check(FightLogic.pick(null, mobs, 12, NEVER).uuid().equals("near"), "nearest fightable in view");
+        check(FightLogic.pick(null, mobs, 3, NEVER) == null, "none within radius, in view, level");
+        check(FightLogic.pick("far", mobs, 12, NEVER).uuid().equals("far"), "requested first");
+        check(FightLogic.pick("far", mobs, 8, NEVER).uuid().equals("near"), "requested out of radius falls back");
+        check(FightLogic.pick("gone", mobs, 12, NEVER).uuid().equals("near"), "requested absent falls back");
+        check(FightLogic.pick("cow", mobs, 12, NEVER).uuid().equals("cow"), "requested need not be on the hostile list");
+        check(FightLogic.pick(null, List.of(), 12, NEVER) == null, "empty is clear");
         // a mob pressing in on the body comes before a requested one at range: rung 2 of the arena raid sniped a
         // pillager at 15 while a vindicator's axe, 8.6 a hit through iron, cut the bot down
         var press = List.of(mob("pillager", "minecraft:pillager", 15, 0, true),
                 mob("vindicator", "minecraft:vindicator", 2.2, 0, true));
-        check(FightLogic.pick("pillager", press, 24).uuid().equals("vindicator"), "the axe in its face first");
+        check(FightLogic.pick("pillager", press, 24, NEVER).uuid().equals("vindicator"), "the axe in its face first");
         var close = List.of(mob("pillager", "minecraft:pillager", 5, 0, true),
                 mob("vindicator", "minecraft:vindicator", 2.2, 0, true));
-        check(FightLogic.pick("pillager", close, 24).uuid().equals("pillager"), "a requested target near too is kept");
+        check(FightLogic.pick("pillager", close, 24, NEVER).uuid().equals("pillager"), "a requested target near too is kept");
         var walled = List.of(mob("pillager", "minecraft:pillager", 15, 0, true),
                 mob("vindicator", "minecraft:vindicator", 2.2, 0, false));
-        check(FightLogic.pick("pillager", walled, 24).uuid().equals("pillager"), "one it cannot see does not press");
+        check(FightLogic.pick("pillager", walled, 24, NEVER).uuid().equals("pillager"), "one it cannot see does not press");
         var creeper = List.of(mob("pillager", "minecraft:pillager", 15, 0, true),
                 mob("creeper", "minecraft:creeper", 2.2, 0, true));
-        check(FightLogic.pick("pillager", creeper, 24).uuid().equals("pillager"), "a creeper is never fought for it");
+        check(FightLogic.pick("pillager", creeper, 24, NEVER).uuid().equals("pillager"), "a creeper is never fought for it");
 
         // a stand-off band past the radius widens it: a bow never backs out of its own fight
         check(FightLogic.reach(12, 0) == 12, "no band: the radius");

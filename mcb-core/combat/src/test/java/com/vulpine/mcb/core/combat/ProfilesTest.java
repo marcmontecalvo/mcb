@@ -3,6 +3,7 @@ package com.vulpine.mcb.core.combat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.body.Hostiles;
@@ -32,6 +33,20 @@ class ProfilesTest {
         assertFalse(Profiles.neverEngaged(M + "zombie"));
         assertFalse(Profiles.neverEngaged(M + "creeper"));
         assertFalse(Profiles.neverEngaged(M + "ravager"));
+    }
+
+    @Test
+    void theNeverEngagedTypesAreTheOneSetEveryFightIsGiven() {
+        var set = Profiles.neverEngagedTypes();
+        assertEquals(java.util.Set.of(M + "warden", M + "guardian", M + "elder_guardian", M + "ender_dragon", M + "wither"), set);
+        // one copy: the set is exactly the types neverEngaged says yes to, whichever way a caller asks
+        for (String type : set) assertTrue(Profiles.neverEngaged(type), type);
+        for (String type : Profiles.HOSTILE) assertEquals(set.contains(type), Profiles.neverEngaged(type), type);
+        // a creeper is met by hit-and-back, so it is not never-engaged; the fight op keeps it at a distance apart
+        assertFalse(set.contains(M + "creeper"));
+        assertThrows(UnsupportedOperationException.class, () -> set.add(M + "zombie"));
+        assertEquals(new java.util.ArrayList<String>(new java.util.TreeSet<>(set)), new java.util.ArrayList<String>(set),
+                "a stable order");
     }
 
     @Test

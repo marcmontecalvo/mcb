@@ -7,6 +7,7 @@ import com.vulpine.mcb.core.body.EscapeOrder;
 import com.vulpine.mcb.core.body.FightOrder;
 import com.vulpine.mcb.core.body.FurnaceOrder;
 import com.vulpine.mcb.core.body.ThrowAt;
+import com.vulpine.mcb.core.combat.Profiles;
 import com.vulpine.mcb.core.item.ItemIds;
 import com.vulpine.mcb.core.world.Cell;
 
@@ -126,7 +127,18 @@ final class OpRequest {
             request.addProperty("leash", order.leash());
         }
         if (order.allowPlayer()) request.addProperty("allow_player", true);
+        request.add(FightLogic.NEVER_ENGAGE, neverEngage());
         return request;
+    }
+
+    /**
+     * What every fight is told never to engage: Profiles' one set. Added here, where the order becomes the op's request,
+     * because the orders are built in units (navigation, gathering) that cannot see Profiles.
+     */
+    static JsonArray neverEngage() {
+        var types = new JsonArray();
+        Profiles.neverEngagedTypes().forEach(types::add);
+        return types;
     }
 
     static JsonObject drink(String potion) {

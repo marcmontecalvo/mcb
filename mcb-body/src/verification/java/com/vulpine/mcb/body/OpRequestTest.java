@@ -7,6 +7,7 @@ import com.vulpine.mcb.core.body.EscapeOrder;
 import com.vulpine.mcb.core.body.FightOrder;
 import com.vulpine.mcb.core.body.FurnaceOrder;
 import com.vulpine.mcb.core.body.ThrowAt;
+import com.vulpine.mcb.core.combat.Profiles;
 import com.vulpine.mcb.core.world.Cell;
 
 import java.util.Map;
@@ -15,6 +16,9 @@ import java.util.Map;
 public final class OpRequestTest {
     private static int checks;
     private static final Cell AT = new Cell(1, 64, -2);
+    /** Every fight order carries what Profiles never engages, whoever built the order (nav, gather and the companion cannot see Profiles). */
+    private static final String NEVER = "\"never_engage\":["
+            + String.join(",", Profiles.neverEngagedTypes().stream().map(t -> "\"" + t + "\"").toList()) + "]";
 
     private static void is(JsonObject made, String expected) {
         checks++;
@@ -54,13 +58,13 @@ public final class OpRequestTest {
         is(OpRequest.useEntity("u1", null), "{\"entity\":\"u1\"}");
         is(OpRequest.fight(FightOrder.target("u1", "stone_sword", FightOrder.Tactic.hunt(true)).radius(16)),
                 "{\"entity\":\"u1\",\"weapon\":\"minecraft:stone_sword\",\"radius\":16,\"floor\":6,\"max_ticks\":600,"
-                        + "\"tactic\":{\"style\":\"hunt\",\"crit\":true,\"sweep\":false,\"no_gaze\":false}}");
+                        + "\"tactic\":{\"style\":\"hunt\",\"crit\":true,\"sweep\":false,\"no_gaze\":false}," + NEVER + "}");
         is(OpRequest.fight(new FightOrder(null, null, new FightOrder.Tactic(FightOrder.Style.HIT_AND_BACK, false, true, 0, 0, "axe", true), 8, 4, 100)),
                 "{\"radius\":8,\"floor\":4,\"max_ticks\":100,"
-                        + "\"tactic\":{\"style\":\"hit_and_back\",\"crit\":false,\"sweep\":true,\"melee\":\"minecraft:axe\",\"no_gaze\":true}}");
+                        + "\"tactic\":{\"style\":\"hit_and_back\",\"crit\":false,\"sweep\":true,\"melee\":\"minecraft:axe\",\"no_gaze\":true}," + NEVER + "}");
         var snipe = OpRequest.fight(FightOrder.target("11111111-1111-1111-1111-111111111111", "bow", FightOrder.Tactic.snipe(0, 8)));
         is(snipe, "{\"entity\":\"11111111-1111-1111-1111-111111111111\",\"weapon\":\"minecraft:bow\",\"radius\":12,\"floor\":6,\"max_ticks\":600,"
-                + "\"tactic\":{\"style\":\"snipe\",\"crit\":false,\"sweep\":true,\"keep\":[0.0,8.0],\"no_gaze\":false}}");
+                + "\"tactic\":{\"style\":\"snipe\",\"crit\":false,\"sweep\":true,\"keep\":[0.0,8.0],\"no_gaze\":false}," + NEVER + "}");
         // What the order says is what the op reads.
         var params = FightLogic.parse(snipe);
         var tactic = CombatLogic.parseTactic(snipe);
@@ -68,6 +72,20 @@ public final class OpRequestTest {
         if (!params.weapon().equals("minecraft:bow") || params.radius() != 12 || params.floor() != 6 || params.maxTicks() != 600
                 || !tactic.equals(new CombatLogic.Tactic("snipe", false, true, 0, 8, null, false)))
             throw new AssertionError("the fight op reads " + params + " " + tactic);
+        // The order carries Profiles' set, and the op reads exactly that: a guardian is on it, a creeper is not
+        checks++;
+        if (!params.neverEngage().equals(Profiles.neverEngagedTypes()) || !params.neverEngage().contains("minecraft:guardian")
+                || params.neverEngage().contains("minecraft:creeper"))
+            throw new AssertionError("the fight op reads never_engage " + params.neverEngage());
+        // every kind of order carries it: a guard's, a hunt's, a player attack's
+        var uuid = "11111111-1111-1111-1111-111111111111";
+        for (var order : java.util.List.of(FightOrder.target(uuid, null, FightOrder.Tactic.MELEE),
+                new FightOrder(null, null, FightOrder.Tactic.MELEE, 12, 6, 600),
+                FightOrder.target(uuid, null, FightOrder.Tactic.hunt(false)).guarding(AT, 9).allowingPlayer())) {
+            checks++;
+            if (!FightLogic.parse(OpRequest.fight(order)).neverEngage().equals(Profiles.neverEngagedTypes()))
+                throw new AssertionError("an order without the never-engage set: " + order);
+        }
         for (var style : FightOrder.Style.values()) {
             checks++;
             CombatLogic.parseTactic(OpRequest.fight(FightOrder.target("u1", null, new FightOrder.Tactic(style, false, false, 0, 0, null, false))));
@@ -76,7 +94,7 @@ public final class OpRequestTest {
         // A guard keeps to a post and may take a player; the old orders send neither.
         is(OpRequest.fight(FightOrder.target("u1", null, FightOrder.Tactic.hunt(false)).guarding(AT, 9).allowingPlayer()),
                 "{\"entity\":\"u1\",\"radius\":12,\"floor\":6,\"max_ticks\":600,\"anchor\":[1,64,-2],\"leash\":9,\"allow_player\":true,"
-                        + "\"tactic\":{\"style\":\"hunt\",\"crit\":false,\"sweep\":false,\"no_gaze\":false}}");
+                        + "\"tactic\":{\"style\":\"hunt\",\"crit\":false,\"sweep\":false,\"no_gaze\":false}," + NEVER + "}");
 
         // Drink, throw, escape: what the Python bridge sent.
         is(OpRequest.drink("minecraft:healing"), "{\"potion\":\"minecraft:healing\"}");

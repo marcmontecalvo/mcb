@@ -468,8 +468,8 @@ final class BodyEntity {
             if (requested != null && !entities.containsKey(requested.toString())
                     && player.level().getEntity(requested) instanceof LivingEntity living && living.isAlive())
                 addMob(player, living, typeId(living), candidates, entities);
-            if (FightLogic.avoid(candidates, CombatLogic.fightsCreepers(tactic))) return "avoid";
-            var pick = FightLogic.pick(requested == null ? null : requested.toString(), candidates, reach);
+            if (FightLogic.avoid(candidates, CombatLogic.fightsCreepers(tactic), params.neverEngage())) return "avoid";
+            var pick = FightLogic.pick(requested == null ? null : requested.toString(), candidates, reach, params.neverEngage());
             if (pick == null) { stopDraw(player); return "done"; }
             LivingEntity target = entities.get(pick.uuid());
             if (commandedPlayer && target.getUUID().equals(requested) && refusal(player, target, true) != null) {

@@ -4,6 +4,7 @@ import com.google.gson.JsonObject;
 import com.vulpine.mcb.core.body.Hostiles;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 
 /** Pure decisions of the per-tick fight op (no Minecraft types), checked by FightLogicTest. */
 final class FightLogic {
@@ -16,8 +17,12 @@ final class FightLogic {
     static final int[] STEP_OFFSETS = {0, 1, -1, -2, -3};
     static final int MAX_DROP = 3;
 
-    /** Validated request. anchor is null when absent (no leash). */
-    record Params(String entity, int radius, int floor, int maxTicks, double[] anchor, int leash, String weapon) {}
+    /**
+     * Validated request. anchor is null when absent (no leash). neverEngage is the set the order carried (Profiles'
+     * one copy): the types the fight never picks and ends for when one closes in.
+     */
+    record Params(String entity, int radius, int floor, int maxTicks, double[] anchor, int leash, String weapon,
+                  Set<String> neverEngage) {}
 
     /** A candidate living entity. distance is 3D, dy is target minus body. */
     record Mob(String uuid, String type, double distance, double dy, boolean lineOfSight) {}
@@ -57,8 +62,27 @@ final class FightLogic {
             }
         }
         return new Params(entity, integer(request, "radius", DEFAULT_RADIUS, 2, 32), integer(request, "floor", DEFAULT_FLOOR, 0, 19),
-                integer(request, "max_ticks", DEFAULT_MAX_TICKS, 20, 2400), anchor, integer(request, "leash", DEFAULT_LEASH, 1, 32), weapon);
+                integer(request, "max_ticks", DEFAULT_MAX_TICKS, 20, 2400), anchor, integer(request, "leash", DEFAULT_LEASH, 1, 32), weapon,
+                neverEngage(request));
     }
+
+    /**
+     * The never-engaged types the order carries. Required: with no second list here, a request that left it out would
+     * quietly fight a guardian, so it is refused instead.
+     */
+    static Set<String> neverEngage(JsonObject request) {
+        if (!request.has(NEVER_ENGAGE) || !request.get(NEVER_ENGAGE).isJsonArray()) throw new BodyActions.Fail("bad_request");
+        var out = new java.util.TreeSet<String>();
+        for (var type : request.getAsJsonArray(NEVER_ENGAGE)) {
+            if (!type.isJsonPrimitive() || !type.getAsJsonPrimitive().isString() || type.getAsString().isBlank())
+                throw new BodyActions.Fail("bad_request");
+            out.add(type.getAsString());
+        }
+        return java.util.Collections.unmodifiableSet(out);
+    }
+
+    /** The request key the order carries the never-engaged types under. */
+    static final String NEVER_ENGAGE = "never_engage";
 
     /**
      * Whether the request is a commanded attack that may name a player (absent: no). Python sets it only for an
@@ -71,25 +95,33 @@ final class FightLogic {
         return flag.getAsBoolean();
     }
 
-    /** Types the fight engages on its own: the hostile set minus the two it must not trade blows with. */
-    static boolean fightable(String type) {
-        return Hostiles.isHostile(type) && !avoidType(type);
+    /**
+     * The creeper: kept at a distance by every style that would trade blows with it, but not never-engaged (the
+     * owner's order fights it by hit-and-back), so it is the op's one type of its own and never in the carried set.
+     */
+    static final String CREEPER = "minecraft:creeper";
+
+    /**
+     * Types the fight engages on its own: the hostile set minus the creeper and what the order carries as never
+     * engaged (Profiles' one set). A guardian is not picked as the next target once the current one dies.
+     */
+    static boolean fightable(String type, Set<String> neverEngage) {
+        return Hostiles.isHostile(type) && !avoidType(type, neverEngage);
     }
 
-    static boolean avoidType(String type) {
-        return "minecraft:creeper".equals(type) || "minecraft:warden".equals(type);
+    /** Creeper or a never-engaged type: what the fight keeps off. */
+    static boolean avoidType(String type, Set<String> neverEngage) {
+        return CREEPER.equals(type) || neverEngage.contains(type);
     }
 
-    /** Creeper or warden within AVOID_DISTANCE. */
-    static boolean avoid(List<Mob> mobs) {
-        return avoid(mobs, false);
-    }
-
-    /** As {@link #avoid(List)}; a hit-and-back fight targets creepers, so only a warden ends it. */
-    static boolean avoid(List<Mob> mobs, boolean creepersFought) {
+    /**
+     * Whether a creeper or a never-engaged type is within AVOID_DISTANCE, which ends the fight. A hit-and-back fight
+     * targets creepers ({@code creepersFought}), so for it only a never-engaged type ends the fight.
+     */
+    static boolean avoid(List<Mob> mobs, boolean creepersFought, Set<String> neverEngage) {
         for (var mob : mobs) {
-            if (!avoidType(mob.type()) || mob.distance() > AVOID_DISTANCE) continue;
-            if (creepersFought && "minecraft:creeper".equals(mob.type())) continue;
+            if (!avoidType(mob.type(), neverEngage) || mob.distance() > AVOID_DISTANCE) continue;
+            if (creepersFought && CREEPER.equals(mob.type())) continue;
             return true;
         }
         return false;
@@ -111,20 +143,20 @@ final class FightLogic {
      * A mob pressing in (PRESS) comes first while the requested one is further than KEEP_FAR: the axe in the body's
      * face before the archer across the room.
      */
-    static Mob pick(String requested, List<Mob> mobs, int radius) {
+    static Mob pick(String requested, List<Mob> mobs, int radius, Set<String> neverEngage) {
         if (requested != null)
             for (var mob : mobs)
                 if (mob.uuid().equals(requested) && mob.distance() <= radius) {
-                    var pressing = mob.distance() > KEEP_FAR ? nearest(mobs, PRESS) : null;
+                    var pressing = mob.distance() > KEEP_FAR ? nearest(mobs, PRESS, neverEngage) : null;
                     return pressing != null ? pressing : mob;
                 }
-        return nearest(mobs, radius);
+        return nearest(mobs, radius, neverEngage);
     }
 
-    private static Mob nearest(List<Mob> mobs, double radius) {
+    private static Mob nearest(List<Mob> mobs, double radius, Set<String> neverEngage) {
         Mob best = null;
         for (var mob : mobs) {
-            if (!fightable(mob.type()) || mob.distance() > radius || Math.abs(mob.dy()) > MAX_DY || !mob.lineOfSight()) continue;
+            if (!fightable(mob.type(), neverEngage) || mob.distance() > radius || Math.abs(mob.dy()) > MAX_DY || !mob.lineOfSight()) continue;
             if (best == null || mob.distance() < best.distance()) best = mob;
         }
         return best;
