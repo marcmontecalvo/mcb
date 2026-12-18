@@ -725,3 +725,24 @@ Bench ticks / cancelled walks: site_3 793/8 → 803/5, structure_3 4360/10 → 4
 - **Tests.** `IdleNoteTest`, `JobIdleEventTest`, `IdleStancelessTest` (the holder plans the tower the tick it decides
   with the cell stanceless and planks waiting in a chest; without the early call it planned 305 ticks later). The
   `PhaseAccountTest` bench is unchanged against its baselines. Parity matrix #37.
+
+## A body with no way out but through a teammate asks the teammate to move (December 18)
+
+- **What went wrong.** `IdleStancelessTest.theCrewFinishesThePillar` ended RUNNING with 6 pillar planks missing (leave-one-out
+  at the batch tip: with `Shares.ask` bypassed the test passes, so the share commit exposed it). Body 1 (holding the
+  planks) stood on top of a one-wide scaffold column at `(-2,73,0)`. Body 0 had planned the next scaffold for exactly
+  that cell. At tick 1657 idle body 0 asked body 1 for a share (`job_share cells=3`); its `take` stop walked it up the
+  column to `(-2,71,0)`, and the sim's drop mode refuses the throw (`not_simulated`), so both stops failed. Body 0 was
+  left in the column under body 1. Body 1's `Scout.vacate` found every way down blocked by body 0's feet and head
+  (`Crew.taken`) and returned nothing without telling anyone; body 0 cannot place into a cell body 1 occupies. Both
+  idled `waiting_for_body` from tick 1740 to the end.
+- **What a player does.** Says "move" to the one in the way. The code already had that for walks (`Crew.want`,
+  `wantedByOthers`, read by `Scout.vacate`), but `vacate` only used it for the cell a body had to leave, not for a body
+  that had to leave and could not.
+- **What the code does.** When `vacate` has no route out, `askToStepAside` finds the way out as if teammates were not
+  there, takes the teammates on it (`Crew.bodiesOn`: any body whose feet or head lies on the route, asked by its feet,
+  which is what `vacate` tests) and wants those cells. The teammate steps off, the body leaves, and the scaffold is
+  placed. This is general: a successful live share leaves the receiver in the same column. Shares are not forbidden and
+  the sim's drop mode is unchanged.
+- **Tests.** `IdleStancelessTest.aBodyInTheColumnBelowStepsAsideForOneOnTopOfTheTower` (fails without the call, passes
+  with it; it also makes `theCrewFinishesThePillar` pass). Parity matrix #38.

@@ -1013,6 +1013,29 @@ final class Crew {
         return out;
     }
 
+    /** The cells the other bodies of the crew stand in (feet and head). */
+    Set<Cell> bodyCellsOfOthers(String self) {
+        Set<Cell> out = new HashSet<>();
+        for (Body b : members.values()) {
+            if (b.id().equals(self)) continue;
+            Cell feet = b.pose().cell();
+            out.add(feet);
+            out.add(feet.offset(0, 1, 0));
+        }
+        return out;
+    }
+
+    /** The feet cells of the other bodies that stand (feet or head) on one of these cells. */
+    Set<Cell> bodiesOn(String self, List<Cell> cells) {
+        Set<Cell> out = new HashSet<>();
+        for (Body b : members.values()) {
+            if (b.id().equals(self)) continue;
+            Cell feet = b.pose().cell();
+            if (cells.contains(feet) || cells.contains(feet.offset(0, 1, 0))) out.add(feet);
+        }
+        return out;
+    }
+
     /** Cells another body stands in (feet and head) or holds as its standing spot. */
     Set<Cell> taken(String self, long tick) {
         Set<Cell> out = new HashSet<>();

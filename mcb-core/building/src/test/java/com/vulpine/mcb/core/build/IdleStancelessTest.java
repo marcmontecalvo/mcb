@@ -82,6 +82,26 @@ class IdleStancelessTest {
         }        assertTrue(planned >= 0 && planned <= 60, "b0 plans the tower first, not after the trip to the chest: planned " + planned + " ticks after the restock (from " + from + ")");
     }
 
+    /**
+     * One body on top of the one-wide tower, a teammate in the column below it: the one on top has no way down but through
+     * the other, and the scaffold that comes next goes into the cell it stands in. It asks the one below to step aside,
+     * as a player would (a share's walk to a carrier on the tower left the receiver there, run-shaped by the hand-off the
+     * sim cannot make).
+     */
+    @Test
+    void aBodyInTheColumnBelowStepsAsideForOneOnTopOfTheTower() {
+        SimWorld w = ground();
+        SimBuild b = holderWithAnErrand(w);
+        restockOnceStanceless(b, w);
+        var top = b.sim.bodies().stream().filter(s -> s.id().equals("b1")).findFirst().orElseThrow();
+        var below = b.sim.bodies().stream().filter(s -> s.id().equals("b0")).findFirst().orElseThrow();
+        for (int i = 0; i < 4000 && top.feet().y() < 73; i++) b.run(1);
+        assertTrue(top.feet().y() >= 73, "b1 climbed the tower: " + top.feet());
+        below.setFeet(new Cell(-2, top.feet().y() - 2, 0)); // in the column, under the one on top
+        b.run(3000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+    }
+
     @Test
     void theCrewFinishesThePillar() {
         SimWorld w = ground();

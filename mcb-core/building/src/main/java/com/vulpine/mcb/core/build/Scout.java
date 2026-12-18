@@ -231,10 +231,25 @@ final class Scout {
             if (!clipped.isEmpty() && !crew.atDeadEnd(self, feet) && dx * dx + dz * dz > CENTRED * CENTRED) {
                 return new Walk(Zones.zoneOf(crew.board.template(), feet), new WorkReach.Spot(feet, 0, List.of()), List.of());
             }
+            if (feetInWay) askToStepAside(crew, egress, self, feet, free);
             return null;
         }
         Cell stand = route.getLast();
         return new Walk(Zones.zoneOf(crew.board.template(), stand), new WorkReach.Spot(stand, route.size() - 1, List.of()), List.of());
+    }
+
+    /**
+     * A body that must leave its cell has no way out but through a teammate (the one-wide column of a tower: it stands on
+     * top, the other below it, and neither can pass the other): it asks the teammate to leave the cells of the way it
+     * would take, as a player says "move" to the one on the ladder below. The teammate steps off through its own
+     * {@link #vacate} on its next decision; this body leaves on its own when the way is clear.
+     */
+    private static void askToStepAside(Crew crew, Egress egress, String self, Cell feet, Predicate<Cell> free) {
+        Set<Cell> others = crew.bodyCellsOfOthers(self);
+        List<Cell> way = wayOut(crew, egress, feet, Set.of(), c -> free.test(c) && !others.contains(c));
+        if (way == null || way.size() < 2) return;
+        Set<Cell> through = crew.bodiesOn(self, way); // each teammate on the way is asked by its own feet, which is what it tests
+        if (!through.isEmpty()) crew.want(self, through);
     }
 
     private static List<Cell> wayOut(Crew crew, Egress egress, Cell feet, Set<Cell> taken, Predicate<Cell> free) {
