@@ -612,6 +612,12 @@ Bench ticks / cancelled walks: site_3 793/8 → 803/5, structure_3 4360/10 → 4
   `DropView.withReserved`: build `Fallen`, site drops, gather and strays never see it). `TeammateFood.bring` posts the
   `give` stop; the inline `TeammateFood.Ask` protocol is gone. Events: `stop_requested`, `stop_started`, `stop_ended`,
   `stop_starved`, `body_on_stop`. Preemption is never a failure (A2).
-- **Tests.** `BodyAgendaTest`, `GiveTakeStopTest`, `RendezvousTest`, `HandoffsTest`, `JobHubHandoffTest`, `DelegatingRouteTest`, `GuardedBodyTest`, `RouteTest` (base); `BuildRouteTest`;
-  `GatherRouteTest`, `FoodTripStopTest` (gather); `HandoffSimTest` (reach, on simulator bodies: nothing thrown stays lying, no `body_conflict`).
+- **One driver at a time.** The guard holds the agenda while it defends (`JobHub.suspend`, or `guardHolds` for an idle
+  body): the running stop ends `preempted:guard` and none starts until the defence ends. A job that breaks, or a
+  body that leaves a job that cannot tidy up, does not cancel an action a stop owns. A body that leaves the server
+  leaves its agenda (`JobHub.depart`). The agenda reads a route's `pause()` and `guarded()` through the same crash
+  guard as its other calls, so a throwing route ends its own job and the other agendas still tick. Once something is
+  thrown, the food hand-off ends only when the take has every item; the give then ends DONE on its own.
+- **Tests.** `BodyAgendaTest`, `GiveTakeStopTest`, `RendezvousTest`, `HandoffsTest`, `JobHubHandoffTest`, `JobHubAgendaTest`, `JobHubDepartTest`, `DelegatingRouteTest`, `GuardedBodyTest`, `RouteTest`, `TeammateFoodTest` (base); `BuildRouteTest`;
+  `GatherRouteTest`, `FoodTripStopTest` (gather); `GuardLayerTest` (companion); `HandoffSimTest` (reach, on simulator bodies: nothing thrown stays lying, no `body_conflict`).
   Parity matrix #32. Meals, pickups and the guard move onto the agenda in later slices.

@@ -9,6 +9,7 @@ import com.vulpine.mcb.core.job.BodyAgendas;
 import com.vulpine.mcb.core.job.GiveStop;
 import com.vulpine.mcb.core.job.HandoffRendezvous;
 import com.vulpine.mcb.core.job.HandoffSite;
+import com.vulpine.mcb.core.job.Rendezvous;
 import com.vulpine.mcb.core.job.Rendezvous.Meet;
 import com.vulpine.mcb.core.job.StopRequest;
 import com.vulpine.mcb.core.job.StopTicket;
@@ -109,24 +110,35 @@ public final class TeammateFood implements FoodSource {
         @Override
         public Status tick(long tick) {
             if (status != Status.RUNNING) return status;
-            if (hungry.inventory().counts().keySet().stream().anyMatch(items::isFood)) {
-                rv.end(""); // food came another way (or the first toss arrived): the giver's work is done too
+            if (!thrown() && hungry.inventory().counts().keySet().stream().anyMatch(items::isFood)) {
+                rv.end(""); // food came another way before anything was thrown: the giver keeps its food
                 take.cancel();
-                over(Status.DONE, "");
+                over(Status.DONE, "", true);
                 return status;
             }
             if (give.state().terminal() && give.state() != StopTicket.State.DONE && !rv.ended()) {
                 rv.end(give.reason().isEmpty() ? give.state().name().toLowerCase(java.util.Locale.ROOT) : give.reason());
             }
             Status s = take.tick(tick);
-            if (s != Status.RUNNING) over(s, take.reason());
+            // a take that got everything ends the giver's stop through the rendezvous; only a failed one calls it off
+            if (s != Status.RUNNING) over(s, take.reason(), s != Status.DONE);
             return status;
         }
 
-        private void over(Status s, String why) {
+        /**
+         * Something is on its way or lying for the hungry body: from here the take stop picks up every thrown item, so
+         * the first one in its inventory does not end the hand-off and leave the rest unreserved for anyone to grab.
+         */
+        private boolean thrown() {
+            if (rv.reservation() != null || rv.landed() != null) return true;
+            Rendezvous.Leg leg = rv.leg(Rendezvous.Side.GIVER);
+            return leg == Rendezvous.Leg.THROWN || leg == Rendezvous.Leg.REPOSITION || leg == Rendezvous.Leg.DONE;
+        }
+
+        private void over(Status s, String why, boolean callOffGive) {
             status = s;
             reason = outOfFood(why) ? OUT_OF_FOOD : why;
-            give.cancel();
+            if (callOffGive) give.cancel();
         }
 
         private static boolean outOfFood(String why) {
@@ -142,7 +154,7 @@ public final class TeammateFood implements FoodSource {
         public void cancel(String why) {
             if (status != Status.RUNNING) return;
             take.cancel(why);
-            over(Status.FAILED, why);
+            over(Status.FAILED, why, true);
         }
     }
 }

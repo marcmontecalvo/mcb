@@ -79,6 +79,24 @@ final class HubAgendas implements BodyAgendas {
         return agenda(bodyId).view();
     }
 
+    /** The guard takes {@code bodyId}: its running stop ends {@code preempted:<by>} and no stop starts until released. */
+    void hold(String bodyId, String by) {
+        HubAgenda agenda = agendas.get(bodyId);
+        if (agenda != null) agenda.hold(by);
+    }
+
+    /** The guard handed {@code bodyId} back to its job: stops start again. */
+    void release(String bodyId) {
+        HubAgenda agenda = agendas.get(bodyId);
+        if (agenda != null) agenda.release();
+    }
+
+    /** A stop holds {@code bodyId}: what the body does now belongs to that stop, not to the body's job. */
+    boolean away(String bodyId) {
+        HubAgenda agenda = agendas.get(bodyId);
+        return agenda != null && agenda.away();
+    }
+
     private HubAgenda agenda(String bodyId) {
         HubAgenda agenda = agendas.get(bodyId);
         if (agenda == null) throw new IllegalStateException("no_agenda: " + bodyId);

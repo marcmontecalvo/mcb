@@ -213,8 +213,9 @@ public final class GuardLayer {
         }
         if (job.isPresent()) {
             if (!hub.suspend(id, "defending")) return;
-        } else if (body.busy()) {
-            body.cancel();
+        } else {
+            hub.guardHolds(id); // an idle body's stop gives it up before the guard stops its action
+            if (body.busy()) body.cancel();
         }
         s.job = job.orElse(null);
         s.steps = 0;
@@ -267,6 +268,7 @@ public final class GuardLayer {
         s.defending = false;
         s.kind = null;
         s.reason = null;
+        hub.guardReleases(id); // however the defence ended, stops may take the body again
     }
 
     // --- the decision --------------------------------------------------------------------

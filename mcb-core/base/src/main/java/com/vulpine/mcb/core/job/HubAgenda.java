@@ -32,6 +32,8 @@ final class HubAgenda implements BodyAgenda {
     /** The current stop started in this tick's start phase, so its task is ticked in the same tick. */
     private boolean runNow;
     private boolean gone;
+    /** Who holds the body outside the agenda (the guard, until slice 4 makes it a stop), or null: no stop starts meanwhile. */
+    private String heldBy;
 
     HubAgenda(HubAgendas owner, Body body) {
         this.owner = owner;
@@ -62,7 +64,7 @@ final class HubAgenda implements BodyAgenda {
         event(REQUESTED, t, Map.of());
         if (gone) {
             decline(t, "body_gone");
-        } else if (request.urgency() == Urgency.NOW && !route.guarded()) {
+        } else if (request.urgency() == Urgency.NOW && !guarded()) {
             decline(t, "unguarded");
         } else {
             pending.add(t);
@@ -124,10 +126,38 @@ final class HubAgenda implements BodyAgenda {
         if (current != null) guard("yieldBody", () -> next.yieldBody(current));
     }
 
+    /**
+     * Something outside the agenda takes the body ({@code guard}): the stop that has it ends {@code preempted:<by>} as a
+     * NOW stop would end it, its partner told why, and no stop starts until {@link #release}. The route is not given the
+     * body back: whoever took it hands it to the job itself.
+     */
+    void hold(String by) {
+        heldBy = by;
+        Ticket old = current;
+        if (old == null) return;
+        Task oldTask = task;
+        String why = "preempted:" + by;
+        current = null;
+        task = null;
+        old.end(StopTicket.State.FAILED, why, owner.now());
+        event(PREEMPTED, old, Map.of("by", by));
+        event(ENDED, old, endedData(old));
+        if (oldTask != null) oldTask.cancel(why);
+    }
+
+    /** The body is back with its job: stops start again at its next pause. */
+    void release() {
+        heldBy = null;
+    }
+
+    boolean held() {
+        return heldBy != null;
+    }
+
     @Override
     public boolean atBreak(Pause pause, long tick) {
         lastBreak = tick;
-        if (gone) return false;
+        if (gone || heldBy != null) return false;
         if (current != null) return true;
         Ticket next = admitted(pause);
         if (next == null) return false;
@@ -150,8 +180,8 @@ final class HubAgenda implements BodyAgenda {
 
     void tick(long tick) {
         expire(tick);
-        if (!route.declaresBreaks()) {
-            Pause pause = route.pause();
+        if (heldBy == null && !route.declaresBreaks()) {
+            Pause pause = pause();
             if (pause != Pause.BUSY) lastBreak = tick;
         }
         starve(tick);
@@ -178,8 +208,9 @@ final class HubAgenda implements BodyAgenda {
     }
 
     private void startPhase(long tick) {
+        if (heldBy != null) return;
         for (Ticket t : sorted()) {
-            if (t.request.urgency() == Urgency.NOW && !route.guarded()) {
+            if (t.request.urgency() == Urgency.NOW && !guarded()) {
                 pending.remove(t);
                 decline(t, "unguarded");
             }
@@ -190,8 +221,9 @@ final class HubAgenda implements BodyAgenda {
             if (urgent != null && current.request.urgency() != Urgency.NOW) preempt(urgent, tick);
             return;
         }
-        Ticket next = route.declaresBreaks() ? first(Urgency.NOW) : admitted(route.pause());
-        if (next != null) begin(next, route.pause(), tick, true, true);
+        Pause pause = route.declaresBreaks() ? Pause.BUSY : pause();
+        Ticket next = route.declaresBreaks() ? first(Urgency.NOW) : admitted(pause);
+        if (next != null && heldBy == null && !gone) begin(next, pause, tick, true, true);
     }
 
     private void runPhase(long tick) {
@@ -221,7 +253,7 @@ final class HubAgenda implements BodyAgenda {
 
     private Ticket admitted(Pause pause) {
         for (Ticket t : sorted()) {
-            if (pause.admits(t.request.urgency()) && !(t.request.urgency() == Urgency.NOW && !route.guarded())) return t;
+            if (pause.admits(t.request.urgency()) && !(t.request.urgency() == Urgency.NOW && !guarded())) return t;
         }
         return null;
     }
@@ -286,7 +318,7 @@ final class HubAgenda implements BodyAgenda {
     }
 
     private void chain(Ticket last) {
-        if (gone) return;
+        if (gone || heldBy != null) return;
         Ticket next = admitted(absencePause);
         if (next != null) {
             begin(next, absencePause, owner.now(), false, false);
@@ -387,6 +419,20 @@ final class HubAgenda implements BodyAgenda {
     /** A route's own code throwing is the job's fault: the hub ends the job loudly and the agenda goes on. */
     private void guard(String where, Runnable call) {
         owner.routeCall(bodyId, "route." + where, call);
+    }
+
+    /** The route's pause, read through {@link #guard}: a route that throws is BUSY while its job is ended. */
+    private Pause pause() {
+        Pause[] out = {Pause.BUSY};
+        guard("pause", () -> out[0] = route.pause());
+        return out[0] == null ? Pause.BUSY : out[0];
+    }
+
+    /** Whether the route keeps its own body safe, read through {@link #guard}: a route that throws counts as guarded. */
+    private boolean guarded() {
+        boolean[] out = {true};
+        guard("guarded", () -> out[0] = route.guarded());
+        return out[0];
     }
 
     // ---- the ticket -------------------------------------------------------------------------------------------

@@ -16,12 +16,19 @@ import com.vulpine.mcb.core.combat.Guard;
 import com.vulpine.mcb.core.combat.Point;
 import com.vulpine.mcb.core.combat.TargetPicker;
 import com.vulpine.mcb.core.item.ItemFacts;
+import com.vulpine.mcb.core.job.BodyAgenda;
 import com.vulpine.mcb.core.job.Job;
 import com.vulpine.mcb.core.job.JobStatus;
+import com.vulpine.mcb.core.job.StopRequest;
+import com.vulpine.mcb.core.job.StopTicket;
+import com.vulpine.mcb.core.job.StopWork;
+import com.vulpine.mcb.core.job.Task;
+import com.vulpine.mcb.core.job.Urgency;
 import com.vulpine.mcb.core.world.Entity;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -167,6 +174,36 @@ class GuardLayerTest {
             assertTrue(e.data().containsKey("job"));
             assertNull(e.data().get("job"));
         }
+    }
+
+    /** Stop work that never ends by itself. */
+    private static StopWork endless() {
+        return (body, at) -> new Task() {
+            private Status status = Status.RUNNING;
+            @Override public Status tick(long t) { return status; }
+            @Override public String reason() { return status == Status.FAILED ? "cancelled" : ""; }
+            @Override public void cancel() { status = Status.FAILED; }
+        };
+    }
+
+    @Test
+    void anIdleBodysStopGivesTheBodyToTheGuardAndStopsWaitUntilTheDefenceEnds() {
+        BodyAgenda agenda = rig.hub.agendas().attach(bot);
+        StopTicket running = agenda.post(StopRequest.of("give", "k1", "mate", Urgency.NOW, endless()));
+        rig.ticks(1);
+        assertEquals(Optional.of(running), agenda.current());
+
+        zombie(5.5);
+        tick(1);
+        assertEquals(StopTicket.State.FAILED, running.state());
+        assertEquals("preempted:guard", running.reason());
+        StopTicket waiting = agenda.post(StopRequest.of("take", "k2", "mate", Urgency.NOW, endless()));
+        rig.ticks(1);
+        assertTrue(agenda.current().isEmpty(), "the guard has the body");
+
+        tick(30);
+        assertEquals("clear", last("defense_end").data().get("end"));
+        assertEquals(Optional.of(waiting), agenda.current(), "the defence is over: the waiting stop starts");
     }
 
     @Test

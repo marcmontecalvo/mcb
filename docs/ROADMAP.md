@@ -103,7 +103,11 @@ bodies is slower than with two (live 3-bot details is now faster than 2-bot: `29
 **Body agenda (Dec 18, design `docs/design/BODY_AGENDA_2026-12-18.md`).** Slice 1 is built offline on
 `feat/body-agenda-slice1` (not merged): the hub agenda, the guarded body view, build and gather as routes, `give` and
 `take` stops and the teammate food hand-off (matrix #32). Next slices: meals, pickups, the guard onto the agenda; then
-a live 2- and 3-bot `house-large` run to check hand-offs while building.
+a live 2- and 3-bot `house-large` run to check hand-offs while building. Until the guard is a stop, it holds the
+agenda (`JobHub.guardHolds`/`guardReleases`): the running stop ends `preempted:guard` and none starts until the
+defence ends. Before the structure-tail materials hand-off: `Handoffs` hides every drop of the reserved item within
+12 blocks of the landing cell, so a gather drop of the same item there would be hidden too. Identify the thrown stack
+by its thrower (a `thrower` field on `Drop`) instead.
 
 **Qualification update.** Before the shared-contract merge, the one-bot house passed site in
 548 s, structure in 1,096 / 1,041 / 1,086 s and details in 437 / 433 / 436 s. On

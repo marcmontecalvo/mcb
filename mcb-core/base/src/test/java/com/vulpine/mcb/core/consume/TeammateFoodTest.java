@@ -194,6 +194,37 @@ class TeammateFoodTest {
         assertEquals(3, mate.inventory().count(BREAD));
     }
 
+    /** Picks up one item of the nearest stack in reach, the rest stays lying (a pickup that took part of a stack). */
+    private void takeOne() {
+        for (Drop d : List.copyOf(ground)) {
+            if (Math.hypot(d.x() - hungry.pose().x(), d.z() - hungry.pose().z()) > 1.3) continue;
+            ground.remove(d);
+            if (d.count() > 1) ground.add(new Drop(d.uuid(), d.item(), d.count() - 1, d.x(), d.y(), d.z(), d.onGround()));
+            hungry.inventory(new Inventory(Map.of(BREAD, hungry.inventory().count(BREAD) + 1), 30));
+            return;
+        }
+    }
+
+    @Test
+    void aFirstItemPickedUpDoesNotEndTheHandOffBeforeTheRestIsTakenAndTheGiveEndsDoneOnItsOwn() {
+        playBoth();
+        Task ask = food(hungry, mate).bring(hungry, 0);
+        Ticket ticket = (Ticket) tickets.getFirst();
+        Task give = giveTask(ticket);
+        Task.Status asked = Task.Status.RUNNING;
+        Task.Status gave = Task.Status.RUNNING;
+        for (long t = 1; t < 300 && (asked == Task.Status.RUNNING || gave == Task.Status.RUNNING); t++) {
+            if (gave == Task.Status.RUNNING) gave = give.tick(t);
+            takeOne();
+            if (asked == Task.Status.RUNNING) asked = ask.tick(t);
+        }
+        assertEquals(Task.Status.DONE, asked);
+        assertEquals(3, hungry.inventory().count(BREAD), "every thrown item, not the first one");
+        assertTrue(ground.isEmpty(), "nothing thrown is left lying for someone else");
+        assertEquals(Task.Status.DONE, gave, "the giver saw the take finish");
+        assertEquals(StopTicket.State.PENDING, ticket.state(), "a give that worked is not cancelled by the ask");
+    }
+
     @Test
     void anOddCountGivesTheLargerHalf() {
         mate.inventory(new Inventory(Map.of(BREAD, 5), 30));

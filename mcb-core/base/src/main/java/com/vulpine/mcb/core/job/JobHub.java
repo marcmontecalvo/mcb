@@ -209,7 +209,11 @@ public final class JobHub {
         Entry entry = entryOf(bodyId);
         if (entry == null || entry.suspended.containsKey(bodyId)) return false;
         entry.suspended.put(bodyId, reason);
-        if (!run(entry, "suspend", () -> entry.job.suspend(bodyId, reason))) return false;
+        guardHolds(bodyId);
+        if (!run(entry, "suspend", () -> entry.job.suspend(bodyId, reason))) {
+            guardReleases(bodyId);
+            return false;
+        }
         halt(entry.bodies.get(bodyId));
         emit(entry.job.id(), "job_suspended", Map.of("body", bodyId, "reason", reason));
         settle(entry);
@@ -218,12 +222,26 @@ public final class JobHub {
 
     /** The body is back in its job's hands ({@link Job#resume}); false when it was not suspended. */
     public boolean resume(String bodyId) {
+        guardReleases(bodyId);
         Entry entry = entryOf(bodyId);
         if (entry == null || entry.suspended.remove(bodyId) == null) return false;
         if (!run(entry, "resume", () -> entry.job.resume(bodyId))) return false;
         emit(entry.job.id(), "job_resumed", Map.of("body", bodyId));
         settle(entry);
         return true;
+    }
+
+    /**
+     * The guard drives the body from now on: the stop that has it ends {@code preempted:guard} and no stop starts until
+     * {@link #guardReleases}. {@link #suspend} does this for a body in a job; the guard calls it itself for an idle body.
+     */
+    public void guardHolds(String bodyId) {
+        agendas.hold(bodyId, "guard");
+    }
+
+    /** The guard is done with the body: stops start again. {@link #resume} does this too; calling it twice is harmless. */
+    public void guardReleases(String bodyId) {
+        agendas.release(bodyId);
     }
 
     /** The guard has this body for now. */
@@ -598,7 +616,7 @@ public final class JobHub {
         // Out of the running set first: nothing its own cancel does can reach the hub as a live job again.
         boolean wasRunning = running.remove(entry.job.id()) != null;
         suppress(error, () -> entry.job.cancel("job_error"));
-        bodies.forEach(JobHub::halt);
+        bodies.forEach(this::halt);
         emit(entry.job.id(), "job_error", Map.of("where", where, "error", error.toString()));
         if (wasRunning) end(entry, JobStatus.FAILED);
         Map<String, Object> state = new LinkedHashMap<>();
@@ -616,8 +634,9 @@ public final class JobHub {
         }
     }
 
-    private static void halt(Body body) {
-        if (body.busy()) body.cancel();
+    /** Stops what a job's body does, unless a stop holds the body: then the action is the stop's, not the job's. */
+    private void halt(Body body) {
+        if (body.busy() && !agendas.away(body.id())) body.cancel();
     }
 
     private void end(Entry entry, JobStatus status) {
