@@ -189,6 +189,18 @@ public final class JobHub {
     }
 
     /**
+     * The body left the server (despawned, retired, dead): it leaves its job, and its agenda goes with it, so a stop
+     * waiting for it ends {@code body_gone} now and its partner hears why. A body that comes back joins with a new agenda.
+     */
+    public void depart(String bodyId) {
+        jobOf(bodyId).ifPresent(jobId -> {
+            emit(jobId, "job_body_gone", Map.of("body", bodyId));
+            leave(jobId, bodyId);
+        });
+        agendas.detach(bodyId);
+    }
+
+    /**
      * The guard takes the body from its job for a while: the job forgets what the body does and gives back the work only it
      * held ({@link Job#suspend}), then the body's action is cancelled. The body stays a member. False when the body is in
      * no job or already suspended.

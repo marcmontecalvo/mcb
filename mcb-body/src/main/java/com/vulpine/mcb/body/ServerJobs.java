@@ -109,21 +109,19 @@ final class ServerJobs {
         return hub.ownedByOther(hub.jobOf(bodyId).orElse(null), dimension, cell);
     }
 
-    /** A body that is gone leaves its job at the start of the next tick (never inside the job's own tick). */
+    /**
+     * A body that is gone leaves its job and its agenda at the start of the next tick (never inside a job's own tick); a
+     * body in no job may still have an agenda with stops waiting for it.
+     */
     void bodyGone(String bodyId) {
-        if (hub.jobOf(bodyId).isPresent()) departed.add(bodyId);
+        departed.add(bodyId);
     }
 
     /** Ticks every job once; called once per server tick, after the bridge requests and before the bodies' tails. */
     void tick(long tick) {
         this.tick = tick;
         crews.tick(tick);
-        for (String body : List.copyOf(departed)) {
-            hub.jobOf(body).ifPresent(job -> {
-                hub.emit(job, "job_body_gone", Map.of("body", body));
-                hub.leave(job, body);
-            });
-        }
+        for (String body : List.copyOf(departed)) hub.depart(body);
         departed.clear();
         hub.tick(tick);
         queue.tick();

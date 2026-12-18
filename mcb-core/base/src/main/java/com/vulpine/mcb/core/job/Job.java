@@ -44,7 +44,7 @@ public interface Job {
 
     /**
      * What the body's agenda deals with for this job's part of the body ({@link Route}): the worker of a job that has
-     * one. Empty: the hub makes a plain route (BUSY while the body's action runs, a BREAK otherwise) that keeps nothing.
+     * one. Empty: the hub makes a plain route that is always BUSY (only a NOW stop takes the body) and keeps nothing.
      */
     default Optional<Route> route(String bodyId) { return Optional.empty(); }
 
