@@ -121,6 +121,28 @@ final class RouteFeed {
         return false;
     }
 
+    /**
+     * Why the route from fromIndex on no longer stands after these cells changed next to it, or "" when it still does.
+     * Each edge a changed cell touches is asked of the planner over the world as it is now ({@code holds}); an edge
+     * planned as an edit, or past an edit still to make, was laid over cells the edit changes first, which no live read
+     * can check: "edit". A changed cell touching no edge (the route's lone last node) leaves nothing checked: "node".
+     */
+    String stale(List<Cell> changed, int fromIndex, java.util.function.BiPredicate<Node, Node> holds) {
+        boolean pastEdit = false, touched = false;
+        for (int i = Math.max(0, fromIndex); i < nodes.size() - 1; i++) {
+            Node a = nodes.get(i), b = nodes.get(i + 1);
+            boolean edit = edits.containsKey(List.of(a, b));
+            pastEdit |= edit && !done.contains(List.of(a, b));
+            boolean near = false;
+            for (Cell c : changed) near |= EdgeMemory.near(a, b, c);
+            if (!near) continue;
+            touched = true;
+            if (edit || pastEdit) return "edit";
+            if (!holds.test(a, b)) return "edge";
+        }
+        return touched ? "" : "node";
+    }
+
     private RoutePlanner.Edit pending(Node a, Node b) {
         List<Node> key = List.of(a, b);
         return done.contains(key) ? null : edits.get(key);

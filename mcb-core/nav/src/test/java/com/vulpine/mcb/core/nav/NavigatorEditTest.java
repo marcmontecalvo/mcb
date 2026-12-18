@@ -60,6 +60,38 @@ class NavigatorEditTest {
         assertEquals(step.id(), rig.named("native_step_confirmed").get(0).fields().get("step_id"));
     }
 
+    /** The planner laid the way past the step over the cells the step will change: no edge there can be re-read live. */
+    @Test
+    void aChangeNextToAStepStillAheadStopsTheRouteForANewPlan() {
+        NavRig rig = walled(true);
+        rig.goTo(NavRig.standOn(8, 64, 0));
+        rig.tick();
+        rig.report(MotorStatus.Kind.ROUTE, MotorStatus.State.FOLLOWING, "", 1, List.of(), List.of());
+        rig.tick();
+        rig.block(6, 66, 0, STONE);
+        rig.tick();
+        assertEquals("world_changed", rig.motor.cancels.get(rig.motor.cancels.size() - 1));
+        NavRig.Event change = rig.named("route_change").get(0);
+        assertEquals(false, change.fields().get("kept"));
+        assertEquals("edit", change.fields().get("why"));
+    }
+
+    @Test
+    void aChangeOverThePlainWayToAStepIsCheckedAndTheRouteKept() {
+        NavRig rig = walled(true);
+        GoToAction walk = rig.goTo(NavRig.standOn(8, 64, 0));
+        rig.tick();
+        rig.report(MotorStatus.Kind.ROUTE, MotorStatus.State.FOLLOWING, "", 1, List.of(), List.of());
+        rig.tick();
+        int cancels = rig.motor.cancels.size();
+        rig.block(2, 66, 0, STONE);
+        rig.tick();
+        assertEquals(cancels, rig.motor.cancels.size(), "a block over the jump room of a level corridor breaks nothing");
+        assertEquals(true, rig.named("route_change").get(0).fields().get("kept"));
+        assertEquals(Action.Status.RUNNING, walk.status());
+        assertEquals(1, rig.count("plan_accepted"));
+    }
+
     @Test
     void stepRulesCarryTheCallersRulesAndTheWalksOwnFootholdsAreProtected() {
         NavRig rig = walled(false);

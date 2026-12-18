@@ -102,6 +102,9 @@ final class Walk {
     final Set<Cell> placed = new LinkedHashSet<>();
     final Map<Cell, String> broken = new TreeMap<>();
 
+    /** A block change this tick freed an edge or a stand this walk had given up on: a route near it stops. */
+    boolean freed;
+
     /** The plan is held back because the body is in the air: planning from a fractional, unsupported pose finds nothing. */
     boolean airborne;
 

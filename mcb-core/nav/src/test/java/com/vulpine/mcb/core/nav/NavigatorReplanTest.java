@@ -115,6 +115,45 @@ class NavigatorReplanTest {
         }
     }
 
+    /**
+     * A teammate's block next to the way still to walk is checked against the edges it touches: when every one of them
+     * still holds, the route goes on (3-bot house-large run 20261217T233231740225Z stopped 181 walks for "world_changed").
+     */
+    @Test
+    void aBlockBesideTheRouteThatLeavesItWalkableKeepsTheRoute() {
+        NavRig rig = wide();
+        GoToAction walk = rig.goTo(NavRig.standOn(20, 64, 0));
+        for (int i = 0; i < 20; i++) rig.tick();
+        long cancels = rig.motor.cancels.size();
+        rig.block(12, 64, 1, "minecraft:stone");
+        rig.tick();
+        assertEquals(cancels, rig.motor.cancels.size(), "nothing to cancel: the route still holds");
+        assertEquals(1, rig.count("route_change"));
+        NavRig.Event change = rig.named("route_change").get(0);
+        assertEquals(true, change.fields().get("kept"));
+        assertEquals("holds", change.fields().get("why"));
+        assertEquals(1, change.fields().get("cells"));
+        rig.run(walk, 600);
+        assertEquals(Action.Status.DONE, walk.status());
+        assertEquals(1, rig.count("plan_accepted"));
+    }
+
+    @Test
+    void theFloorDugOutAheadOfTheBodyBreaksTheRouteAndItIsPlannedAgain() {
+        NavRig rig = wide();
+        GoToAction walk = rig.goTo(NavRig.standOn(20, 64, 0));
+        for (int i = 0; i < 20; i++) rig.tick();
+        rig.block(12, 63, 0, "minecraft:air");
+        rig.tick();
+        assertEquals("world_changed", rig.motor.cancels.get(rig.motor.cancels.size() - 1));
+        assertEquals(2, rig.count("plan_accepted"));
+        NavRig.Event change = rig.named("route_change").get(0);
+        assertEquals(false, change.fields().get("kept"));
+        assertEquals("edge", change.fields().get("why"));
+        rig.run(walk, 600);
+        assertEquals(Action.Status.DONE, walk.status());
+    }
+
     @Test
     void aChangeBesideOrBehindTheBodyOrFarFromTheRouteDoesNotReplan() {
         NavRig rig = wide();
@@ -126,20 +165,22 @@ class NavigatorReplanTest {
         rig.run(walk, 600);
         assertEquals(Action.Status.DONE, walk.status());
         assertEquals(1, rig.count("plan_accepted"));
+        assertEquals(0, rig.count("route_change"), "nothing next to the way still to walk: nothing to check");
     }
 
     @Test
-    void aDoorSwingingNextToTheRouteIsNotAChangeButAnyOtherBlockThereIs() {
+    void aDoorSwingingNextToTheRouteIsNotAChangeButAnyOtherBlockThereIsChecked() {
         NavRig rig = wide();
         rig.block(12, 64, 1, "minecraft:oak_door[facing=north,half=lower,open=false]");
         GoToAction walk = rig.goTo(NavRig.standOn(20, 64, 0));
         for (int i = 0; i < 20; i++) rig.tick();
         rig.block(12, 64, 1, "minecraft:oak_door[facing=north,half=lower,open=true]");
         rig.tick();
-        assertEquals(1, rig.count("plan_accepted"), "the motor opens doors on the way; that is not a new world");
+        assertEquals(0, rig.count("route_change"), "the motor opens doors on the way; that is not a new world");
         rig.block(12, 64, 1, "minecraft:stone");
         rig.tick();
-        assertEquals(2, rig.count("plan_accepted"));
+        assertEquals(1, rig.count("route_change"));
+        assertEquals(1, rig.count("plan_accepted"), "stone beside the line leaves the route as it was");
         rig.run(walk, 600);
         assertEquals(Action.Status.DONE, walk.status());
     }
@@ -156,6 +197,7 @@ class NavigatorReplanTest {
         rig.tick();
         assertEquals(3, rig.count("plan_accepted"));
         assertEquals(0, excludedInPlan(rig, 2), "the change may be what made the edge fail: try it again");
+        assertEquals("freed", rig.named("route_change").get(0).fields().get("why"));
         rig.run(walk, 600);
         assertEquals(Action.Status.DONE, walk.status());
     }

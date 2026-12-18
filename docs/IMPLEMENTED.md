@@ -530,3 +530,15 @@ coordination, navigation, crafting, cleanup, and telemetry defects ([FIX_PARITY_
       `final_diff: {breaks: 0, places: 0, unknown: 0}`, `"built"` at tick `15638`, `0` violations on all 3 bots,
       `0` fault signals on all 3 bots, `job_s: 793.16 s` (**1.87×** vs 1-bot; `site: 225.83 s / 4517t` [**1.98×**],
       `structure: 275.48 s / 5462t` [**1.87×**], `details: 291.84 s / 5836t` [**1.78×**]).
+
+## A block change near a route is checked, not replanned on sight (December 17)
+
+Next-sprint item 1, corridor-scoped `world_changed`
+([FIX_PARITY_MATRIX](migration/FIX_PARITY_MATRIX_2026-12-07.md) #26). A block change near the route ahead used to cancel
+the walk and plan it again (`18 → 98 → 181` `world_changed` stops over 1/2/3 bots). Now `Following.changedAhead` asks
+`RouteFeed.stale` which route edges the change touches, from where the body is, and re-reads each with
+`RoutePlanner.holds(from, to)`, the planner's own move generation from one node with no edit in front of it. The route
+is kept (`route_change kept=true why=holds`) unless the change freed a given-up edge or stand (`freed`), touches a step
+that is an edit or lies past an edit still to make (`edit`), breaks a plain step (`edge`), touches no edge (`node`), or
+the walk has no plan input (`unplanned`). `EdgeMemory.lift` and `Ends.lift` now report whether they freed anything.
+Tests: `RouteEdgeHoldsTest`, `RouteFeedTest`, `NavigatorReplanTest`, `NavigatorEditTest`.

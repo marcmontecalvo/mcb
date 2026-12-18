@@ -107,6 +107,7 @@ public final class Navigator implements WorldChanges {
         if (w.phase == Walk.Phase.START) begin(w, f);
         if (w.ending == null) run(w, f);
         env.changes.clear();
+        w.freed = false;
         if (w.ending != null) settle(w, w.ending, f.pose);
     }
 
@@ -168,7 +169,8 @@ public final class Navigator implements WorldChanges {
 
     /**
      * Lifts excluded edges and dropped stands the change touches at once; a change next to the route still to walk
-     * is held until the next tick, which cancels the route order and plans again in that tick.
+     * is held until the next tick, which re-reads the route steps it touches and plans again only if one no longer
+     * holds (or the change freed something this walk had given up on).
      */
     @Override
     public void onChange(Cell c, String oldState, String newState) {
@@ -179,8 +181,8 @@ public final class Navigator implements WorldChanges {
         if (walk == null || !walk.running()) return;
         env.changes.add(c);
         if (newState == null) return;
-        walk.edges.lift(c);
-        walk.ends.lift(c);
+        boolean edge = walk.edges.lift(c), stand = walk.ends.lift(c);
+        if (edge || stand) walk.freed = true;
     }
 
     /**

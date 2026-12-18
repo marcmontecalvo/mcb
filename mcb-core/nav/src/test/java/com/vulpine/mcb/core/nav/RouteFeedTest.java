@@ -57,6 +57,32 @@ class RouteFeedTest {
     }
 
     @Test
+    void aChangeIsCheckedOnlyOnTheEdgesItTouchesFromWhereTheBodyIs() {
+        RouteFeed feed = new RouteFeed(result("reached", line(10)));
+        List<List<Node>> asked = new ArrayList<>();
+        assertEquals("", feed.stale(List.of(new Cell(5, 65, 1)), 2, (a, b) -> asked.add(List.of(a, b))));
+        assertEquals(List.of(List.of(n(3, 64, 0), n(4, 64, 0)), List.of(n(4, 64, 0), n(5, 64, 0)),
+            List.of(n(5, 64, 0), n(6, 64, 0)), List.of(n(6, 64, 0), n(7, 64, 0))), asked);
+        assertEquals("edge", feed.stale(List.of(new Cell(5, 63, 0)), 2, (a, b) -> !b.equals(n(5, 64, 0))));
+    }
+
+    @Test
+    void anEdgePlannedAsAnEditOrPastOneStillToMakeIsNeverReadLive() {
+        RouteFeed feed = new RouteFeed(result("reached", line(10), edit(n(4, 64, 0), n(5, 64, 0), "break")));
+        assertEquals("edit", feed.stale(List.of(new Cell(5, 66, 0)), 0, (a, b) -> true), "on the edit");
+        assertEquals("edit", feed.stale(List.of(new Cell(8, 66, 0)), 0, (a, b) -> true), "past it");
+        assertEquals("", feed.stale(List.of(new Cell(1, 66, 0)), 0, (a, b) -> true), "before it");
+        feed.markDone(edit(n(4, 64, 0), n(5, 64, 0), "break"));
+        assertEquals("", feed.stale(List.of(new Cell(8, 66, 0)), 5, (a, b) -> true), "past it, once it is made");
+    }
+
+    @Test
+    void aChangeAtALoneLastNodeHasNoEdgeToCheck() {
+        RouteFeed feed = new RouteFeed(result("reached", line(3)));
+        assertEquals("node", feed.stale(List.of(new Cell(2, 64, 1)), 2, (a, b) -> true));
+    }
+
+    @Test
     void theLastNodeIsTheEnd() {
         RouteFeed feed = new RouteFeed(result("reached", line(3)));
         assertInstanceOf(RouteFeed.End.class, feed.next(2));

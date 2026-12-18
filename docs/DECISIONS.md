@@ -1414,3 +1414,15 @@ From Fixes #10–#25 across live 2-bot and 3-bot `house-large` qualification ([I
   transitions (`63 → 91 → 109` occurrences), and adding **direct peer handoff plus cost-and-capacity-gated courier
   resupply** (respecting free slots beyond `SPARE_SLOTS = 2` or net-positive partial-load trade-offs) with proactive
   chest junk stowing.
+
+## A change near the route is re-checked against the route's own steps (December 17)
+
+- **A block change stops a walk only when a step it touches no longer holds.** The old rule stopped and replanned on
+  any change within reach of a route node still ahead. With three bots building side by side that fired on every wall
+  block a teammate set beside the corridor. Nov 3 Python (`navigation_segmented.py:860-880`) re-checked each queued step
+  against fresh geometry and replanned only on a mismatch; Java now does the same with `RoutePlanner.holds`, which
+  uses the search's own move generation, so a kept step is one the planner would plan again.
+- **Edit steps, and steps past an edit still to make, are never read live.** They were planned over the edit overlay
+  (a block broken or placed first), so live geometry can't confirm them; a change near one replans.
+- **A change that frees a given-up edge or stand still replans**, since the new route may be shorter.
+- Every check is logged as `route_change` (`kept`, `why`, `cells`, `from`) so live runs show how many stops were saved.

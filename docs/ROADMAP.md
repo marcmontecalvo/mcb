@@ -53,6 +53,8 @@ cleanly with `0` standstills, scaling sits at `1.87×` due to three measured bot
    chained multi-drop sweeps and lookahead action staging, live mid-run plan/route patching when drops shift or peers
    claim adjacent cells, corridor-scoped `world_changed` filtering (to cut `18 → 98 → 181` `world_changed` route stops
    and `152 / 149 / 172` cancelled walks), and explicit walk-purpose tagging (`PickUp` vs chest fetch vs build) in logs.
+   *Corridor-scoped `world_changed` done Dec 17:* a change near the route replans only when a step it touches no longer
+   holds (`RoutePlanner.holds`, `route_change` events; parity matrix #26). Live stop counts still to measure.
 2. **Water-edge `route_swept_geometry_unknown_or_unsafe` / `unreachable` fixes:** Fix shoreline/seagrass swept-box
    checks causing `63 → 91 → 109` (`route_swept_geometry_unknown_or_unsafe`) failures and replans.
 3. **Direct peer handoff, cost- & capacity-gated courier resupply, and proactive chest junk stowing:** Reduce

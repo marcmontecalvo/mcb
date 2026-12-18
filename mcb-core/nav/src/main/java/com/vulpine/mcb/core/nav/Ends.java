@@ -174,8 +174,9 @@ final class Ends {
     }
 
     /** A change beside a dropped stand may be what made it fail: it is a stand again, as new. */
-    void lift(Cell changed) {
-        dropped.removeIf(stand -> {
+    /** Whether any stand was freed. */
+    boolean lift(Cell changed) {
+        return dropped.removeIf(stand -> {
             boolean near = Math.abs(changed.x() - stand.x()) <= 1 && Math.abs(changed.z() - stand.z()) <= 1
                 && changed.y() >= stand.y() - 1 && changed.y() <= stand.y() + 2;
             if (near) centred.remove(stand);

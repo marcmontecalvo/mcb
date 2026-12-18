@@ -55,8 +55,9 @@ final class EdgeMemory {
     }
 
     /** Frees every edge whose neighbourhood contains the changed cell. */
-    void lift(Cell changed) {
-        edges.removeIf(edge -> near(edge.get(0), edge.get(1), changed));
+    /** Whether any edge was freed. */
+    boolean lift(Cell changed) {
+        return edges.removeIf(edge -> near(edge.get(0), edge.get(1), changed));
     }
 
     /**

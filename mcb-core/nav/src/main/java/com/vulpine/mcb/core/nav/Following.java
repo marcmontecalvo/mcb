@@ -12,6 +12,7 @@ import com.vulpine.mcb.core.item.ItemIds;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Entity;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -359,11 +360,29 @@ final class Following {
         }
     }
 
-    /** A cell next to a node not yet passed changed: the plan may be stale. Changes made by our own steps never get here. */
+    /**
+     * Cells next to the way still to walk changed (changes made by our own steps never get here): the route stops only
+     * when they broke it. Each edge they touch is asked again of the planner over the live world; a change that freed
+     * an edge or a stand the walk had given up on stops it too, so the next plan may take the way it opened.
+     */
     private boolean changedAhead(Walk w, MotorStatus s) {
         int passed = w.from + Math.max(0, s.nextIndex() - 1);
-        for (Cell c : env.changes) if (w.feed.ahead(c, passed)) return true;
-        return false;
+        List<Cell> near = new ArrayList<>();
+        for (Cell c : env.changes) if (w.feed.ahead(c, passed)) near.add(c);
+        if (near.isEmpty()) return false;
+        String why = w.freed ? "freed" : w.input == null ? "unplanned" : w.feed.stale(near, passed, holds(w.input));
+        env.emit("route_change", "kept", why.isEmpty(), "why", why.isEmpty() ? "holds" : why, "cells", near.size(),
+            "from", passed);
+        return !why.isEmpty();
+    }
+
+    /** One planner over the live world for every edge one tick asks about: its cell cache is read once. */
+    private static java.util.function.BiPredicate<Node, Node> holds(PlanRequests.PlanInput input) {
+        RoutePlanner[] planner = {null};
+        return (a, b) -> {
+            if (planner[0] == null) planner[0] = PlanRequests.build(input).planner();
+            return planner[0].holds(a, b);
+        };
     }
 
     /** Failing edge: the two route nodes the motor was walking between ({@code nextIndex} is the point it heads for; points[0] is the start). */

@@ -592,6 +592,17 @@ public final class RoutePlanner {
         return terminal = result(frontier.isEmpty() ? "unreachable" : "incomplete", end, costs.get(end), true);
     }
 
+    /**
+     * Whether this planner, reading the world as it is now, still makes the plain step from one node to the other: the
+     * same move generation the search runs, with no planned edit in front of it. A step that needs an edit never holds:
+     * the navigator re-checks only plain edges, so an edit's own cells stay the planner's business.
+     */
+    public boolean holds(Node from, Node to) {
+        overlay = null;
+        for (var move : moves(new State(from, 0))) if (move.edit == null && move.target.equals(to)) return true;
+        return false;
+    }
+
     private GoalSet.Goal goalAt(Node node) { return goals == null ? null : goals.at(node.x, feet(node.y), node.z); }
     private Result reached(State state, double cost) {
         var here = goalAt(state.node);
