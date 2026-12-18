@@ -115,6 +115,16 @@ public final class ReachWorld {
     }
 
     /**
+     * One body sees another: nothing it collides with lies on the segment between their eyes, as the game's
+     * {@code LivingEntity.hasLineOfSight} rays it ({@code ClipContext.Block.COLLIDER, Fluid.NONE}): grass and
+     * water hide nothing. Nothing past an unloaded cell is seen.
+     */
+    public boolean sees(Vec from, Vec to) {
+        Sight.Clip clip = Sight.clip(c -> state(c) == null ? null : collision(c), from, to);
+        return clip.hit() == null && !clip.unknown();
+    }
+
+    /**
      * The cell as RouteGeometry / RoutePlanner read it ({@code block}, {@code state}, {@code fluid},
      * {@code collision_boxes} as [x0,y0,z0,x1,y1,z1] lists, {@code properties}, {@code replaceable}); null when unknown.
      * nav's planner reader can use this so planner and reach read one world the same way.

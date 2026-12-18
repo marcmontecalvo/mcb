@@ -124,6 +124,39 @@ class GuardLayerTest {
         assertEquals("RUNNING", rig.status());
     }
 
+    /**
+     * Run 20261218T133059180398Z: a cave spider in a cave under a tree took an unarmed gatherer off its job 42 times and
+     * never touched it. The Python guard read the observation's visible entities; a player reacts to what they see.
+     */
+    @Test
+    void aMobInACaveUnderTheFloorIsNoThreat() {
+        walk();
+        rig.ticks(2);
+        rig.seen.add(new Entity("s1", M + "cave_spider", 3.5, 60, 0.5, 0.7, 0.5, null, false, false));
+        tick(40);
+        assertEquals(List.of(), types(), "the floor is between them");
+        assertFalse(rig.hub.suspended("bot"));
+        assertEquals("RUNNING", rig.status());
+    }
+
+    @Test
+    void aMobBehindAWallIsMetWhenItComesIntoView() {
+        rig.world.set(new com.vulpine.mcb.core.world.Cell(3, 64, 0), "minecraft:stone")
+            .set(new com.vulpine.mcb.core.world.Cell(3, 65, 0), "minecraft:stone");
+        zombie(5.5);
+        tick(5);
+        assertEquals(List.of(), types(), "unseen behind the wall");
+        rig.world.set(new com.vulpine.mcb.core.world.Cell(3, 64, 0), "minecraft:air")
+            .set(new com.vulpine.mcb.core.world.Cell(3, 65, 0), "minecraft:air");
+        tick(1);
+        assertEquals(List.of("defense"), types(), "in view now");
+        assertEquals("fight", last("defense").data().get("action"));
+        assertEquals(Map.of("type", M + "zombie", "at", List.of(5.5, 64.0, 0.5), "distance", 5.0), last("defense").data().get("threat"),
+            "the log says what it reacts to and where");
+        assertEquals(1, last("defense").data().get("threats"));
+        assertEquals(List.of(0.5, 64.0, 0.5), last("defense").data().get("at"));
+    }
+
     @Test
     void anIdleBodyIsGuardedWithNoJob() {
         zombie(5.5);
@@ -250,7 +283,7 @@ class GuardLayerTest {
         zombie(5.5);
         tick(1);
         assertEquals("fight", last("defense").data().get("action"));
-        assertEquals(0, worldReads[0], "armed, the guard fights: no burrow is planned");
+        assertEquals(1, worldReads[0], "armed, the guard fights: the world is read to see the zombie, and no burrow is planned");
     }
 
     @Test

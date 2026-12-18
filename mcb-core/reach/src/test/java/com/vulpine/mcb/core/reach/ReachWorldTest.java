@@ -51,6 +51,23 @@ class ReachWorldTest {
             "a ray does not see past an unloaded cell");
     }
 
+    /** LivingEntity.hasLineOfSight: the game's COLLIDER ray, fluids ignored, from one eye to the other. */
+    @Test
+    void aClearLineIsBlockedOnlyByWhatABodyCollidesWith() {
+        var from = new Vec(.5, 65.62, .5);
+        var to = new Vec(4.5, 64.45, .5);
+        assertTrue(ReachFixtures.world(flat()).sees(from, to), "open ground");
+        assertFalse(ReachFixtures.world(flat().set(new Cell(2, 64, 0), "minecraft:stone").set(new Cell(2, 65, 0), "minecraft:stone"))
+            .sees(from, to), "a wall between");
+        assertTrue(ReachFixtures.world(flat().set(new Cell(2, 64, 0), "minecraft:short_grass")).sees(from, to),
+            "grass has an outline but no collision: it hides nothing");
+        assertTrue(ReachFixtures.world(flat().set(new Cell(2, 64, 0), "minecraft:water").set(new Cell(2, 65, 0), "minecraft:water"))
+            .sees(from, to), "water hides nothing");
+        assertFalse(ReachFixtures.world(flat().unload(new Cell(2, 64, 0))).sees(from, to), "nothing is seen past an unloaded cell");
+        // a cave below the floor: the floor is in the way
+        assertFalse(ReachFixtures.world(flat()).sees(from, new Vec(2.5, 60.45, .5)), "under the ground");
+    }
+
     @Test
     void virtualCellsWinAndNullMeansUnknown() {
         var base = ReachWorld.class.cast(ReachFixtures.world(flat()));

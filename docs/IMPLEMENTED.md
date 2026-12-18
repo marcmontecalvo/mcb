@@ -390,6 +390,11 @@ Each Java fix since Nov 28 was compared with the Python it replaced
   (`FightReport.Details`, `EscapeReport`, `OpOutcome`, death-step flush in `BodyRuntime`/`GuardLayer` before
   `bodyGone`, `#101`). Ops `defense_set` and `defense_stop`; `/state` carries `defense`. A `directive` naming a
   weapon nothing can wield strips `"weapon"` before `Directive.parse` and answers `weapon_dropped: true`.
+- **Threats in sight only** (Dec 18, parity #31): the guard weighs a mob only when the bot can see it, the game's
+  `hasLineOfSight` rule (`ReachWorld.sees`: a COLLIDER line from the bot's eye to the mob's eye; grass and water hide
+  nothing, an unloaded cell hides). A spider in a cave under the floor no longer pulls a gathering bot off its work
+  (Python fed the guard sight-filtered `visible_entities`). `defense` events name the `threat` (type, at, distance),
+  the `threats` count and the bot's `at`.
 - **Tests.** `WeaponsTest`, `TacticsTest`, `ProfilesTest`, `UsePickerTest`, `MarksTest`, `PursuitTest`,
   `TargetPickerTest`, `TallyTest`, `AttackJobTest`, `AttackSimTest` (sim zombies that strike back), `GuardTest`,
   `DefensePolicyTest`, `BurrowTest`, `DefenderTest`, `MedicTest`, `GuardLayerTest`, `TeamOpsTest` (93 checks),

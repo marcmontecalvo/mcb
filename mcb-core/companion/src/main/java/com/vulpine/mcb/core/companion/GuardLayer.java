@@ -13,6 +13,9 @@ import com.vulpine.mcb.core.combat.TargetPicker.Person;
 import com.vulpine.mcb.core.combat.TargetPicker.Sighting;
 import com.vulpine.mcb.core.item.ItemFacts;
 import com.vulpine.mcb.core.job.JobHub;
+import com.vulpine.mcb.core.reach.ReachCheck;
+import com.vulpine.mcb.core.reach.ReachWorld;
+import com.vulpine.mcb.core.reach.Vec;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.Entity;
 import com.vulpine.mcb.core.world.WorldFeed;
@@ -43,6 +46,8 @@ public final class GuardLayer {
     public static final long REST_TICKS = 200;
     /** Weapons stocked further than this from the base are not counted on. */
     public static final double BASE_EXTENT = 16;
+    /** A mob's eyes are this far up its height: the game's default ({@code EntityDimensions.eyeHeight}). */
+    static final double MOB_EYE = 0.85;
 
     /** Where a body's base is and what is stocked there. */
     public interface Bases {
@@ -225,7 +230,20 @@ public final class GuardLayer {
         data.put("action", next.kind().name().toLowerCase());
         data.put("reason", next.reason());
         data.put("job", s.job);
+        // what it reacts to and where, so a log shows whether the threat could reach the body at all
+        if (next.threats() != null && !next.threats().isEmpty()) {
+            Guard.Threat t = next.threats().get(0);
+            data.put("threat", Map.of("type", t.type(), "at", List.of(round(t.position().x()), round(t.position().y()),
+                round(t.position().z())), "distance", round(t.distance())));
+            data.put("threats", next.threats().size());
+        }
+        Pose pose = s.body.pose();
+        data.put("at", List.of(round(pose.x()), round(pose.y()), round(pose.z())));
         events.emit(id, "defense", data);
+    }
+
+    private static double round(double v) {
+        return Math.round(v * 10) / 10.0;
     }
 
     private void flushBeforeDeath(String id, State s, long tick) {
@@ -256,8 +274,7 @@ public final class GuardLayer {
     private GuardAction decide(Body body, State s, long tick) {
         Pose pose = body.pose();
         Point at = new Point(pose.x(), pose.y(), pose.z());
-        List<Entity> near = near(body, s);
-        List<Sighting> seen = sightings(near);
+        List<Sighting> seen = sightings(inSight(body, near(body, s)));
         Inventory inventory = body.inventory();
         Point base = bases.base(body.id());
         List<Guard.Stocked> weapons = List.of();
@@ -296,6 +313,26 @@ public final class GuardLayer {
         List<Entity> out = new ArrayList<>();
         for (Entity e : feeds.apply(body).entities().near(pose.x(), pose.y(), pose.z(), sense(s.policy))) {
             if (!body.id().equals(e.bodyId())) out.add(e);
+        }
+        return out;
+    }
+
+    /**
+     * What the body can see of {@code near}: a mob only with nothing solid between its eyes and the body's, as the Python
+     * guard read the observation's visible entities and the fight op targets only what is in sight. A spider in a cave
+     * under the floor is no threat to react to. People and other bots are kept wherever they are: a player's name shows
+     * through walls, and a team knows where its own are.
+     */
+    private List<Entity> inSight(Body body, List<Entity> near) {
+        ReachWorld world = null;
+        Vec eye = ReachCheck.eye(body.pose());
+        List<Entity> out = new ArrayList<>(near.size());
+        for (Entity e : near) {
+            if (!e.player() && e.bodyId() == null) {
+                if (world == null) world = new ReachWorld(feeds.apply(body).world(), knowledge.shapes(), knowledge.blocks());
+                if (!world.sees(eye, new Vec(e.x(), e.y() + e.height() * MOB_EYE, e.z()))) continue;
+            }
+            out.add(e);
         }
         return out;
     }

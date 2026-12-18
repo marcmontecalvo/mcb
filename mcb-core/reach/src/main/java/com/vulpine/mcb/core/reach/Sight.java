@@ -3,6 +3,7 @@ package com.vulpine.mcb.core.reach;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Function;
 
 /**
  * What an eye sees: the ray the game clips ({@code ClipContext.Block.OUTLINE, Fluid.NONE}) and
@@ -45,6 +46,15 @@ final class Sight {
      * walk as {@link Clip#unknown}: nothing can be said past it.
      */
     static Clip clip(ReachWorld world, boolean holdingScaffold, Vec from, Vec to) {
+        if (!holdingScaffold) return clip(world::seen, from, to);
+        return clip(c -> world.seen(c) == null ? null : world.outline(c, true), from, to);
+    }
+
+    /**
+     * The first of {@code boxesOf}'s boxes the segment meets, walking the cells it passes in order; a cell whose
+     * boxes are null is unloaded and ends the walk as {@link Clip#unknown}.
+     */
+    static Clip clip(Function<Cell, List<Box3>> boxesOf, Vec from, Vec to) {
         double[] start = {from.x(), from.y(), from.z()};
         double[] delta = {to.x() - from.x(), to.y() - from.y(), to.z() - from.z()};
         int[] cell = {(int) Math.floor(start[0]), (int) Math.floor(start[1]), (int) Math.floor(start[2])};
@@ -64,9 +74,9 @@ final class Sight {
         // A segment crosses at most |dx|+|dy|+|dz|+1 cells; the cap only guards against a degenerate input.
         for (int n = 0; n < 256; n++) {
             Cell here = new Cell(cell[0], cell[1], cell[2]);
-            List<Box3> boxes = world.seen(here);
+            List<Box3> boxes = boxesOf.apply(here);
             if (boxes == null) return new Clip(null, true);
-            Hit hit = hitIn(holdingScaffold ? world.outline(here, true) : boxes, here, from, delta);
+            Hit hit = hitIn(boxes, here, from, delta);
             if (hit != null) return new Clip(hit, false);
             int axis = tMax[0] <= tMax[1] && tMax[0] <= tMax[2] ? 0 : tMax[1] <= tMax[2] ? 1 : 2;
             if (tMax[axis] > 1) return Clip.MISS;

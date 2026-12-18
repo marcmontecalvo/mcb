@@ -2,5 +2,6 @@
 dependencies {
     api project(':base')
     api project(':combat')
+    implementation project(':reach')
     testImplementation project(':sim')
 }
