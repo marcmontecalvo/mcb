@@ -146,6 +146,25 @@ between long Q2 sets.
 - One live job at a time; check `results/sessions/*/session.json` and the newest
   `progress.json` before starting.
 
+## Log level
+
+The event log is verbose in the lab and lean on the play host (the table of what each
+level keeps is in [LOGGING_LEVELS.md](LOGGING_LEVELS.md)). A level only changes what is
+logged, never what a bot does.
+
+- **Lab and arena scripts** (`run-build.py`, `run-gather.py`, `check-*`): `lab`, full detail.
+  `MCB_LOG_LEVEL=live` runs one lean; it is read when the bridge opens.
+- **Play host** (`mcplay server start`, the `mcb-fleet` MCP server): `live`. Start it with
+  `MCB_LOG_LEVEL=lab` to log everything for a session.
+- **One job at full detail, no restart**: pass `log: "lab"` to `goto`, `follow`, `gather`,
+  `build` or `attack` (MCP, API, chat command). The bot is at `lab` for that job and
+  back at its own level when it ends.
+- **One bot**: `log_level` (MCP tool, or `POST /call` with `{"intent": "log_level", "args": {...}}`) with `level: "lab"` or `"live"`;
+  with no `level` it reads the current one. Works while a job runs.
+
+After a debugging session, read the run's rows with `python -m mclab.event_log` as usual;
+a `live` run has no `policy_sample` rows and one `observation` per 10 s.
+
 ## Launch records
 
 Every dashboard/CLI launch writes `results/launches/<stamp>/`. Tests write theirs to

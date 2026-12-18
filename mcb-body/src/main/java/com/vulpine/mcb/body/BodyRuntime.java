@@ -2,6 +2,7 @@ package com.vulpine.mcb.body;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
+import com.vulpine.mcb.core.log.LogLevel;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.Vec3;
@@ -47,6 +48,8 @@ public final class BodyRuntime implements AutoCloseable {
     private AwarenessConfig awareness = AwarenessConfig.legacy();
     private AwarenessSensor awarenessSensor = new AwarenessSensor(awareness);
     private boolean stream;
+    /** How much of this body's activity is logged (docs/LOGGING_LEVELS.md); never changes what it does. */
+    private volatile LogLevel logLevel = LogLevel.LAB;
     private boolean extendedObservation;
     private boolean courseLimits;
     private final String launchId;
@@ -109,6 +112,7 @@ public final class BodyRuntime implements AutoCloseable {
 
     /** One event of this body, tagged with its identity; an op a job started also settles that job's action. */
     private void emit(String type, String phase, Map<String, Object> data) {
+        if (!logLevel.keeps(type)) return;
         hub.emit(this, type, phase, data);
         if (!jobOps.isEmpty() && OpOutcome.settles(type) && data.get("request_sequence") instanceof Long sequence) {
             var handle = jobOps.remove(sequence);
@@ -119,7 +123,7 @@ public final class BodyRuntime implements AutoCloseable {
     // ---- jobs: this body as an mcb-core Body (LiveBody); its ops run through the same dispatch as bridge requests
 
     /** Ops a body in a job still takes from the bridge: they read, keep it alive, or stop it (cancel always works). */
-    static final Set<String> JOB_SAFE_OPS = Set.of("heartbeat", "cancel_route", "release", "despawn", "trace",
+    static final Set<String> JOB_SAFE_OPS = Set.of("heartbeat", "log_level", "cancel_route", "release", "despawn", "trace",
             "dump_knowledge", "region_dump", "gather_plan", "places", "place_set", "place_remove",
             "team_set", "team_clear", "team_note", "directive", "defense_set", "defense_stop");
     /** Job-issued ops by their sequence: negative, so they never meet a client's (which are positive). */
@@ -547,6 +551,11 @@ public final class BodyRuntime implements AutoCloseable {
     private void dispatch(JsonObject request, long sequence, String op) throws Exception {
         switch (op) {
             case "heartbeat" -> { }
+            case "log_level" -> {
+                // Raise one body to full detail (or back) at runtime. Logging only; takes effect from the next event.
+                logLevel = LogLevel.parse(request.has("level") ? text(request, "level") : null);
+                emit("log_level_set", "fabric_start", Map.of("request_sequence", sequence, "level", logLevel.wire()));
+            }
             case "plug_keep" -> {
                 plugKeep = LeakPlug.keep(request);
                 emit("plug_keep_accepted", "fabric_start", Map.of("request_sequence", sequence, "kinds", plugKeep.size()));
@@ -958,6 +967,7 @@ public final class BodyRuntime implements AutoCloseable {
             throw new IllegalArgumentException("invalid_terrain_encoding");
         String limits = request.has("limits") ? text(request, "limits") : "none";
         if (!Set.of("none", "course").contains(limits)) throw new IllegalArgumentException("unknown_limits");
+        var nextLogLevel = LogLevel.parse(request.has("log_level") ? text(request, "log_level") : null);
         var position = request.getAsJsonArray("position");
         var at = new Vec3(position.get(0).getAsDouble(), position.get(1).getAsDouble(), position.get(2).getAsDouble());
         if (!Double.isFinite(at.x) || !Double.isFinite(at.y) || !Double.isFinite(at.z))
@@ -982,6 +992,7 @@ public final class BodyRuntime implements AutoCloseable {
         resetAwareness(nextAwareness);
         compactTerrain = terrainEncoding.equals("sections-v1");
         stream = request.has("stream") && request.get("stream").getAsBoolean();
+        logLevel = nextLogLevel;
         extendedObservation = request.has("extended_observation") && request.get("extended_observation").getAsBoolean();
         courseLimits = limits.equals("course");
         body = candidate;
@@ -1170,7 +1181,9 @@ public final class BodyRuntime implements AutoCloseable {
             observation=Map.copyOf(routed);
         }
         policySnapshot=observation;
-        if(streaming) {
+        // The sample is the per-tick bulk of a run's log; a live level never builds it. The scan above
+        // still ran: the level changes what is logged, never what the body senses.
+        if(streaming && logLevel.keeps("policy_sample")) {
             var sample=new LinkedHashMap<String,Object>(observation);
             // Every simulation tick records body state; terrain follows the declared cadence.
             if(sensorTick!=server.getTickCount()) sample.remove("visible_blocks");

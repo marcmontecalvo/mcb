@@ -10,6 +10,10 @@ import math
 import re
 from dataclasses import asdict, dataclass
 
+from mclab import log_level
+
+LOG_LEVELS = log_level.LEVELS
+
 # The team book's vocabulary (mcb-core/combat Directive, TeamBook): the body refuses
 # the rest.
 TACTIC_MODES = (
@@ -62,6 +66,15 @@ _WHEN = {
         "enum": ["now", "next"],
         "description": "now (default): stop the current job and the queue first. "
         "next: run after the jobs already queued.",
+    }
+}
+
+_LOG = {
+    "log": {
+        "type": "string",
+        "enum": list(LOG_LEVELS),
+        "description": "lab: log this job in full detail (to debug it); live: lean. "
+        "Default: the bot's level. Logging only; the bot behaves the same.",
     }
 }
 
@@ -172,6 +185,14 @@ INTENTS = {
         },
         [],
     ),
+    "log_level": (
+        "Read or set how much this bot writes to its event log: live (lean: job "
+        "lifecycle, failures, chat; the default of the play host) or lab (full "
+        "detail, to debug a task). Takes effect at once, no restart. Logging only: "
+        "the bot behaves the same. No arguments: read the level.",
+        {"level": {"type": "string", "enum": list(LOG_LEVELS)}},
+        [],
+    ),
     "goto": (
         "Walk to a block position, a named place, or a player (come here). Give "
         "exactly one of: x/y/z, place, player.",
@@ -181,6 +202,7 @@ INTENTS = {
             "player": {"type": "string", "description": "walk to this player"},
             "radius": {"type": "integer", "minimum": 1, "maximum": 8},
             **_WHEN,
+            **_LOG,
         },
         [],
     ),
@@ -190,6 +212,7 @@ INTENTS = {
             "player": {"type": "string"},
             "distance": {"type": "integer", "minimum": 2, "maximum": 8},
             **_WHEN,
+            **_LOG,
         },
         ["player"],
     ),
@@ -205,6 +228,7 @@ INTENTS = {
             "item": {"type": "string"},
             "count": {"type": "integer", "minimum": 1, "maximum": MAX_COUNT},
             **_WHEN,
+            **_LOG,
         },
         ["item", "count"],
     ),
@@ -216,6 +240,7 @@ INTENTS = {
             **_xyz("origin"),
             "rotation": {"type": "integer", "enum": [0, 90, 180, 270]},
             **_WHEN,
+            **_LOG,
         },
         ["template"],
     ),
@@ -254,6 +279,7 @@ INTENTS = {
                 "description": "an item id the bot holds, such as iron_sword or bow",
             },
             **_WHEN,
+            **_LOG,
         },
         [],
     ),
@@ -510,8 +536,22 @@ def _attack(args):
     return {"target": target, "weapon": _weapon(args), "when": _when(args)}
 
 
+def _level(args, key):
+    """``{key: level}`` when given (lab or live), else ``{}``."""
+    value = args.get(key)
+    if value is None:
+        return {}
+    try:
+        return {key: log_level.normalize(value)}
+    except (TypeError, ValueError):
+        raise ValueError(
+            f"{key} must be one of {', '.join(LOG_LEVELS)}"
+        ) from None
+
+
 _VALIDATORS = {
     "attack": _attack,
+    "log_level": lambda a: _level(a, "level"),
     "status": lambda a: {},
     "list_places": lambda a: {},
     "stop": lambda a: {},
@@ -560,7 +600,10 @@ def validate(intent: str, args: dict | None) -> dict:
     extra = sorted(set(args) - allowed)
     if extra:
         raise ValueError(f"Unknown argument {extra[0]!r} for {intent}")
-    return _VALIDATORS[intent](args)
+    value = _VALIDATORS[intent](args)
+    if intent in JOB_INTENTS:  # a job's own level, only when asked for
+        value.update(_level(args, "log"))
+    return value
 
 
 # --- who is asking -----------------------------------------------------------------

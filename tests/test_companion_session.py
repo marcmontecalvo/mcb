@@ -40,6 +40,9 @@ class FakeBridge:
         self.http_state = http_state if http_state is not None else {"state": "running"}
         self.cancel_check = None
         self.closed = False
+        self.log_level = "live"
+        self.log_changes = []
+        self.log_error = None
         self.default = _row()
         # the body's /players: one payload per read, the last repeating; or an error
         self.players = []
@@ -64,6 +67,12 @@ class FakeBridge:
 
     def acknowledge(self, request, kind, timeout=None):
         self.acks.append((request["op"], kind))
+
+    def set_log_level(self, level):
+        if self.log_error is not None:
+            raise self.log_error
+        self.log_level = level
+        self.log_changes.append(level)
 
     def envelope(self, op, **fields):
         return {"op": op, "sequence": len(self.ops), **fields}
@@ -961,7 +970,7 @@ def test_a_session_says_as_its_own_bot(make, monkeypatch):
 
 def test_the_host_bridge_reads_only_its_own_body(monkeypatch, tmp_path):
     made = SimpleNamespace(policy_memory=1)
-    monkeypatch.setattr(cs, "open_bridge", lambda folder, budget: made)
+    monkeypatch.setattr(cs, "open_bridge", lambda folder, budget, **kw: made)
     from mclab import execution
 
     monkeypatch.setattr(execution, "new_identity", lambda client, prefix: None)
@@ -1109,3 +1118,67 @@ def test_closing_one_session_leaves_the_other_open(pair):
     assert first.bridge.closed and first.memory.closed
     assert not second.bridge.closed and not second.memory.closed
     second.session.respawn()  # still works
+
+
+# --- logging level (docs/LOGGING_LEVELS.md) -------------------------------------
+
+
+def test_the_host_bridge_logs_live_unless_told_otherwise(monkeypatch, tmp_path):
+    seen = []
+    made = SimpleNamespace(policy_memory=1)
+    monkeypatch.setattr(
+        cs, "open_bridge", lambda folder, budget, **kw: seen.append(kw) or made
+    )
+    from mclab import execution
+
+    monkeypatch.setattr(execution, "new_identity", lambda client, prefix: None)
+    monkeypatch.delenv("MCB_LOG_LEVEL", raising=False)
+    cs.open_host_bridge(tmp_path)
+    monkeypatch.setenv("MCB_LOG_LEVEL", "lab")
+    cs.open_host_bridge(tmp_path)
+    assert seen == [{"log_level": "live"}, {"log_level": "lab"}]
+
+
+def test_the_session_reads_and_sets_the_level(make):
+    session, bridge, *_ = _started(make)
+    assert session.set_log_level(None) == {"level": "live"}
+    assert session.set_log_level("lab") == {"level": "lab"}
+    assert bridge.log_changes == ["lab"]
+
+
+def test_a_job_can_run_at_full_detail_and_the_level_comes_back(make):
+    session, bridge, *_ = _started(make)
+    seen = []
+    session.goto = lambda args, actor, progress: seen.append(bridge.log_level) or {}
+    session.run("goto", {"log": "lab"}, None, None)
+    assert seen == ["lab"]
+    assert bridge.log_level == "live" and bridge.log_changes == ["lab", "live"]
+
+
+def test_the_level_comes_back_when_the_job_fails(make):
+    session, bridge, *_ = _started(make)
+
+    def failing(args, actor, progress):
+        raise cs.JobFailed("no")
+
+    session.goto = failing
+    with pytest.raises(cs.JobFailed):
+        session.run("goto", {"log": "lab"}, None, None)
+    assert bridge.log_level == "live"
+
+
+def test_a_job_without_a_level_leaves_the_bot_alone(make):
+    session, bridge, *_ = _started(make)
+    session.goto = lambda args, actor, progress: {}
+    session.run("goto", {}, None, None)
+    session.run("goto", {"log": "live"}, None, None)  # already there: no change
+    assert bridge.log_changes == []
+
+
+def test_a_level_that_cannot_be_sent_does_not_fail_the_job(make, caplog):
+    session, bridge, *_ = _started(make)
+    bridge.log_error = RuntimeError("body gone")
+    session.goto = lambda args, actor, progress: {"ok": True}
+    with caplog.at_level("WARNING"):
+        assert session.run("goto", {"log": "lab"}, None, None) == {"ok": True}
+    assert "log level" in caplog.text

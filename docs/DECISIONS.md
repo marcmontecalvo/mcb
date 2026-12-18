@@ -1473,3 +1473,15 @@ From Fixes #10–#25 across live 2-bot and 3-bot `house-large` qualification ([I
 - **No drop is lost to the deferral.** The job and phase ends already wait for every watched drop, so a drop deferred
   past the last cell is still collected before the job ends. This matches Nov 3 Python, which picked up only after
   each cleanup round (`collect_drops`), not between breaks.
+
+## Logging has a lab level and a live level; live drops per-tick detail only (December 18)
+
+- **Why.** A 3-bot lab run writes about 217 MB raw. `policy_sample` is 89% of what is stored, and `observation` is
+  another 8%. That detail is for finding the cause of a fault in the lab, not for live play.
+- **`lab` keeps everything and is the default for every lab path.** `live` is the default for the play host. In live,
+  Java builds no `policy_sample`, and Python writes one `observation` per 10 s and leaves out route, step and dig
+  progress. Job lifecycle, failures, chat, deaths and errors are always written (`docs/LOGGING_LEVELS.md`).
+- **The level changes what is written, never what a body does.** The awareness scan, in-memory events and the Java
+  ring are unchanged; `/mcb status` still reads `route_progress` from the ring.
+- **Raised per job or per bot without a restart.** A job tool takes `log: "lab"` and the bot goes back to its level
+  when the job ends; the `log_level` tool and body op change one bot. This is how a live fault gets full detail.

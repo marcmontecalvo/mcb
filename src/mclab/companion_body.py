@@ -773,8 +773,10 @@ class CompanionBody:
 # --- live session helpers (scripts) ---------------------------------------------
 
 
-def open_bridge(folder, budget: int = 100000) -> RecordedBridge:
-    bridge = RecordedBridge(folder / "events.sqlite3")
+def open_bridge(folder, budget: int = 100000, log_level=None) -> RecordedBridge:
+    """The recorded bridge of a run folder. ``log_level`` (lab or live) is explicit,
+    else MCB_LOG_LEVEL, else lab: lab scripts keep today's full detail."""
+    bridge = RecordedBridge(folder / "events.sqlite3", log_level)
     bridge.budget = budget
     bridge.synchronize()
     return bridge

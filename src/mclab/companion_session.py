@@ -25,10 +25,11 @@ import logging
 import math
 import os
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
-from mclab import build_plan, companion_java, jobs_client, paths
+from mclab import build_plan, companion_java, jobs_client, log_level, paths
 from mclab import companion_gear as gear
 from mclab.body_ops import BodyDied
 from mclab.companion_body import (
@@ -224,7 +225,11 @@ def open_host_bridge(folder: Path):
     one reads only what its own body did and what concerns everyone."""
     from mclab.execution import new_identity
 
-    bridge = open_bridge(folder, budget=None)
+    # The play host logs lean (docs/LOGGING_LEVELS.md); MCB_LOG_LEVEL=lab restores
+    # the full detail, and a job or the log_level tool raises one bot at runtime.
+    bridge = open_bridge(
+        folder, budget=None, log_level=log_level.resolve(None, log_level.LIVE)
+    )
     new_identity(bridge, "companion")
     bridge.policy_memory = None
     bridge.scoped = True
@@ -777,7 +782,35 @@ class Session:
         }.get(intent)
         if handler is None:
             raise JobFailed(f"{intent} is not a job")
-        return handler(args, actor, progress)
+        with self._job_logging(args.get("log")):
+            return handler(args, actor, progress)
+
+    def set_log_level(self, level: str | None) -> dict:
+        """Raise or lower this bot's logging (lab: full detail, live: lean) without a
+        restart; None reads it. Logging only: the bot behaves the same."""
+        if level is not None:
+            self.bridge.set_log_level(level)
+        return {"level": self.bridge.log_level}
+
+    @contextmanager
+    def _job_logging(self, level: str | None):
+        """A job asked for its own level: hold it for the job, then give the bot its
+        old one back. A level that cannot be sent is a logging fault, not the job's."""
+        previous = None if level is None else self.bridge.log_level
+        if level is None or level == previous:
+            yield
+            return
+        try:
+            self.bridge.set_log_level(level)
+        except Exception as error:
+            log.warning("could not set the log level %s for a job: %s", level, error)
+        try:
+            yield
+        finally:
+            try:
+                self.bridge.set_log_level(previous)
+            except Exception as error:
+                log.warning("could not restore the log level %s: %s", previous, error)
 
     # --- jobs in Java (companion_port_spec.md 2 and 3) -------------------------------
     def goto(self, args: dict, actor, progress) -> dict:

@@ -364,6 +364,8 @@ class Host:
             return self._stop()
         if intent == "defense":
             return {"defense": self._on_worker(lambda s: s.defense_settings(args))}
+        if intent == "log_level":
+            return self._on_worker(lambda s: s.set_log_level(args.get("level")))
         if intent in JOB_INTENTS:
             return {"job": self._submit(intent, args, actor, key)}
         raise HostError(

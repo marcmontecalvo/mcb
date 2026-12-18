@@ -25,6 +25,7 @@ from collections.abc import Callable
 from pathlib import Path
 from uuid import uuid4
 
+from mclab import log_level as levels
 from mclab.event_log import EventWriter
 from mclab.paths import ROOT, config, read_json
 from mclab.server import STATE
@@ -37,6 +38,7 @@ BODY_OPS = frozenset(
         "despawn",
         "release",
         "heartbeat",
+        "log_level",
         "plug_keep",
         "controls",
         "cancel_route",
@@ -101,7 +103,7 @@ def block_center(cell: list) -> list:
 
 
 class Bridge:
-    def __init__(self, output: Path):
+    def __init__(self, output: Path, log_level: str | None = None):
         from mclab.run_launch import attach_run
 
         attach_run(output.parent)
@@ -158,10 +160,26 @@ class Bridge:
         output.parent.mkdir(parents=True, exist_ok=True)
         # The log is a SQLite store; callers still pass <run>/events.jsonl.
         self.stream = EventWriter(output)
+        # Logging only (docs/LOGGING_LEVELS.md): `lab` writes everything, `live`
+        # leaves out per-tick detail. Explicit argument, else MCB_LOG_LEVEL, else lab.
+        self.log_level = levels.resolve(log_level, levels.LAB)
+        self._observations = levels.Thinner()
         self._record_lock = threading.Lock()  # the silence watchdog writes too
         self.silence = SilenceWatchdog(self.record)
 
+    def writes(self, kind: str, payload: dict) -> bool:
+        """False when this level leaves the record out of the log."""
+        return levels.keeps_record(self.log_level, kind, payload, self._observations)
+
+    def set_log_level(self, level: str):
+        """Changes what this bridge writes now and tells its body, without a restart."""
+        self.log_level = levels.normalize(level)
+        if self.body_name and not self.closed:
+            self._send("log_level", level=self.log_level)
+
     def record(self, kind: str, payload: dict):
+        if not self.writes(kind, payload):
+            return
         with self._record_lock:
             self._write_record(kind, payload)
 
@@ -379,6 +397,7 @@ class Bridge:
         if position is None:
             position = self.http("/lab/state")["fixture"]
         self.body_name = name or new_body_name()
+        fields.setdefault("log_level", self.log_level)
         return self._send("spawn", name=self.body_name, position=position, **fields)
 
     def _natural_carpet(self, **fields) -> dict:

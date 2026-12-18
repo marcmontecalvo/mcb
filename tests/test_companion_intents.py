@@ -314,6 +314,7 @@ def test_attack_tool_says_how_it_ends_and_who_may_use_it():
         "arena",
         "weapon",
         "when",
+        "log",
     }
 
 
@@ -405,3 +406,47 @@ def test_team_status_and_team_say_are_trusted_instant_intents():
         ci.validate("team_say", {"text": ""})
     assert {"team_status", "team_say"} <= ci.INSTANT_INTENTS
     assert not ({"team_status", "team_say"} & ci.UNTRUSTED_INTENTS)
+
+
+# --- logging level (docs/LOGGING_LEVELS.md) -----------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("intent", "args"),
+    [
+        ("goto", {"place": "home"}),
+        ("follow", {"player": "Steve"}),
+        ("gather", {"item": "oak_log", "count": 4}),
+        ("build", {"template": "cottage"}),
+        ("attack", {"nearest_hostile": True}),
+    ],
+)
+def test_a_job_can_ask_for_full_detail(intent, args):
+    assert ci.validate(intent, {**args, "log": "lab"})["log"] == "lab"
+    assert ci.validate(intent, {**args, "log": " LIVE "})["log"] == "live"
+    # absent stays absent: the host leaves the bot's level alone
+    assert "log" not in ci.validate(intent, args)
+    assert "log" in ci.INTENTS[intent][1]
+
+
+def test_a_job_log_level_must_be_known():
+    with pytest.raises(ValueError, match="log must be"):
+        ci.validate("goto", {"place": "home", "log": "loud"})
+    with pytest.raises(ValueError, match="log must be"):
+        ci.validate("goto", {"place": "home", "log": 3})
+
+
+def test_the_log_level_intent_reads_or_sets():
+    assert "log_level" in ci.INSTANT_INTENTS
+    assert ci.validate("log_level", {}) == {}
+    assert ci.validate("log_level", {"level": "Lab"}) == {"level": "lab"}
+    with pytest.raises(ValueError, match="level must be"):
+        ci.validate("log_level", {"level": "loud"})
+    with pytest.raises(ValueError, match="Unknown argument"):
+        ci.validate("log_level", {"log": "lab"})
+
+
+def test_chat_may_not_change_the_log_level():
+    names = [tool["name"] for tool in ci.tool_schemas(trusted=False)]
+    assert "log_level" not in names
+    assert "log_level" in [tool["name"] for tool in ci.tool_schemas()]

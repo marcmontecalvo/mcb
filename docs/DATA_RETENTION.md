@@ -43,6 +43,15 @@ for a debugging session.
 
 `event_log.EventWriter` (schema v2: `last_sequence`, `last_monotonic_ns`, `last_tick`, `repeats`) also deduplicates unchanged consecutive periodic reports in `MERGEABLE` (`policy_sample`, heartbeat `request`/`received`, `observation`, `policy_observation`, `receipt`) per stream when arriving within `QUIET_NS` (1 s), ignoring `VOLATILE` clocks, counters, and timings. Per-tick detail is kept whenever state changes or after a >1 s pause, while idle stretches collapse to one row carrying first/last timestamps, ticks, and repeat count.
 
+**Log level.** A live bot does not need per-tick detail. `MCB_LOG_LEVEL` (`lab` or
+`live`) or the bridge's `log_level=` chooses what is written; `live` is the default of the
+play host (`mcplay server start`) and leaves out the Java `policy_sample` (89% of the
+stored bytes on run `20261218T074000556359Z`), thins the Python `observation` to one per 10 s
+and drops the progress-detail kinds, so a run grows by a few percent of what it did.
+Lab and arena scripts stay at `lab`, which is everything above. One job
+(`log: "lab"`) or one bot (the `log_level` tool) can be raised at runtime. Details and the
+volume table: [LOGGING_LEVELS.md](LOGGING_LEVELS.md).
+
 ## Automatic prune
 
 `recorder.exclusive_arena` calls `prune.auto()` when every arena session ends: run-build,

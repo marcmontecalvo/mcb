@@ -28,8 +28,8 @@ class RecordedBridge(Bridge):
     policy_memory = None
     last_resource_tick = -20
 
-    def __init__(self, output):
-        super().__init__(output)
+    def __init__(self, output, log_level=None):
+        super().__init__(output, log_level)
         # One native poll can return the entire 2048-event ring. Leave another
         # 256 slots for in-flight writes and local request/observation records.
         self.record_queue = queue.Queue(maxsize=2304)
@@ -103,6 +103,8 @@ class RecordedBridge(Bridge):
     def record(self, kind, payload):
         if self.writer_error is not None:
             raise RuntimeError("Episode recording failed") from self.writer_error
+        if not self.writes(kind, payload):  # the level leaves it out of the log
+            return
         with self._record_lock:  # the silence watchdog records too
             self.record_sequence += 1
             sequence = self.record_sequence

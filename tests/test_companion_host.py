@@ -76,6 +76,7 @@ class FakeSession:
         self.progress_records = []
         self.defense = {"floor_health": 6, "threat_radius": 12}
         self.defense_stops = []
+        self.log_level = "live"
         self.trials = []
         self.trial_result = {"summoned": []}
         self.bridge = FakeBridge()  # the hub-wide ops take it; the fake hub ignores it
@@ -113,6 +114,12 @@ class FakeSession:
     def defense_settings(self, changes):
         self.defense.update(changes)
         return dict(self.defense)
+
+    def set_log_level(self, level=None):
+        """The bridge's level; None reads it."""
+        if level is not None:
+            self.log_level = level
+        return {"level": self.log_level}
 
     def stop_defense(self):
         self.defense_stops.append(threading.current_thread().name)
@@ -565,6 +572,16 @@ def test_guard_events_drained_on_death_in_idle_and_job_are_relayed(host, made):
     after = host.events(after=before)["events"]
     relayed = [e for e in after if e["type"] == "defense_step"]
     assert len(relayed) == 1 and relayed[0]["data"]["job"] == job["id"]
+
+
+def test_the_log_level_intent_reads_and_raises_one_bot(host, made):
+    reply = host.call("log_level", {}, OPERATOR)
+    assert reply["ok"] and reply["result"] == {"level": "live"}
+    reply = host.call("log_level", {"level": "lab"}, OPERATOR)
+    assert reply["ok"], reply
+    assert reply["result"] == {"level": "lab"} and made[0].log_level == "lab"
+    bad = host.call("log_level", {"level": "loud"}, OPERATOR)
+    assert bad["ok"] is False and "level" in bad["error"]
 
 
 def test_the_defense_intent_reads_and_changes_the_settings(host, made):
