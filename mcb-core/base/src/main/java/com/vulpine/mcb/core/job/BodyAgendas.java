@@ -23,6 +23,13 @@ public interface BodyAgendas {
     /** The body's job is now this route (on join); {@link Route#NONE} on leave. A running stop keeps the body. */
     void bind(String bodyId, Route route);
 
+    /**
+     * The body as its route sees it (D8): reads pass through; while a stop has the body, every action the route starts
+     * fails {@value BodyAgenda#BODY_ON_STOP} (a {@value BodyAgenda#CONFLICT} event) and a cancel does nothing. Never null
+     * for a body that is attached; the same view each time. {@link IllegalStateException} for one that is not.
+     */
+    Body view(String bodyId);
+
     /** One tick: expire, start NOW stops, read {@link Route#pause} for routes that declare no breaks, tick running stops. */
     void tick(long tick);
 }

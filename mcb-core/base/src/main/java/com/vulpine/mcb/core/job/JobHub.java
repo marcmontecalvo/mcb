@@ -67,6 +67,8 @@ public final class JobHub {
     private final Map<String, Kept> kept = new LinkedHashMap<>();
     private final JobLog log = new JobLog(KEEP_EVENTS);
     private final ClaimTable claims = new ClaimTable();
+    private final HubAgendas agendas = new HubAgendas(this);
+    private final Handoffs handoffs = new Handoffs();
     private final int keepFinished;
     private ErrorListener onError = (jobId, where, error) -> { };
     private Runnable onKeptChange = () -> { };
@@ -272,9 +274,40 @@ public final class JobHub {
         record(request.id(), request.kind(), List.of(), status, Map.of("stage", "ended", "reason", reason, "detail", detail));
     }
 
+    /** Every body's agenda: who gets the body when, ticked before the jobs so a NOW stop wins the tick it is due in. */
+    public BodyAgendas agendas() {
+        return agendas;
+    }
+
+    /** What bodies have thrown to teammates and nobody else may pick up ({@link Handoffs}). */
+    public Handoffs handoffs() {
+        return handoffs;
+    }
+
+    /**
+     * A call from a body's agenda into the body's route: the route is its job's code, so a throw ends the job loudly like
+     * any other; a body in no job has no route to break and the error only reaches the listener.
+     */
+    void routeCall(String bodyId, String where, Runnable call) {
+        Entry entry = entryOf(bodyId);
+        if (entry != null) {
+            run(entry, where, call);
+            settle(entry);
+            return;
+        }
+        try {
+            call.run();
+        } catch (RuntimeException e) {
+            emit("none", "job_worker_error", Map.of("body", bodyId, "where", where, "error", e.toString()));
+            onError.broke("none", where, e);
+        }
+    }
+
     public void tick(long tick) {
         this.tick = tick;
         claims.expire(tick);
+        handoffs.expire(tick);
+        agendas.tick(tick);
         for (Entry entry : List.copyOf(running.values())) {
             if (!running.containsKey(entry.job.id())) continue; // ended by another job's tick
             run(entry, "tick", () -> entry.job.tick(tick));
@@ -495,7 +528,25 @@ public final class JobHub {
         String jobId = entry.job.id();
         entry.bodies.put(body.id(), body);
         jobOfBody.put(body.id(), jobId);
-        if (run(entry, "join", () -> entry.job.join(body))) emit(jobId, "job_joined", Map.of("body", body.id()));
+        HubAgenda agenda = agendas.ensure(body);
+        // The job drives the body through its agenda's view; the entry keeps the plain body (halting, claims, snapshots).
+        if (!run(entry, "join", () -> entry.job.join(agenda.view()))) return;
+        emit(jobId, "job_joined", Map.of("body", body.id()));
+        run(entry, "route", () -> agendas.bind(body.id(), entry.job.route(body.id()).orElseGet(() -> new JobRoute(body.id()))));
+    }
+
+    /** The route of a job that has no worker of its own to take the body from: it never says it is at a break. */
+    private final class JobRoute implements Route {
+        private final String bodyId;
+
+        JobRoute(String bodyId) { this.bodyId = bodyId; }
+
+        @Override public Pause pause() { return Pause.BUSY; }
+        @Override public void yieldBody(StopTicket stop) { }
+        @Override public void letGo(String reason) { }
+        @Override public void rejoin(StopTicket last) { }
+        @Override public void end(String reason) { stop(bodyId, reason); }
+        @Override public boolean guarded() { return JobHub.this.guarded(bodyId); }
     }
 
     /** Calls into a job; false when it threw, and the job is then over. */
@@ -597,6 +648,7 @@ public final class JobHub {
     private void free(String bodyId) {
         jobOfBody.remove(bodyId);
         claims.releaseAll(bodyId);
+        if (agendas.of(bodyId).isPresent()) agendas.bind(bodyId, Route.NONE);
     }
 
     private void record(Entry entry, JobStatus status, Map<String, Object> state) {
@@ -645,7 +697,7 @@ public final class JobHub {
         @Override public String dimension() { return dimension; }
         @Override public WorldView world() { return feed.world(); }
         @Override public EntityView entities() { return feed.entities(); }
-        @Override public DropView drops() { return feed.drops(); }
+        @Override public DropView drops() { return handoffs.hide(feed.drops()); }
         @Override public WorldScan scan() { return feed.scan(); }
         @Override public JobHub hub() { return JobHub.this; }
 

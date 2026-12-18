@@ -1,0 +1,298 @@
+package com.vulpine.mcb.core.consume;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.vulpine.mcb.core.body.Body;
+import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.body.Inventory;
+import com.vulpine.mcb.core.body.Pose;
+import com.vulpine.mcb.core.body.ScriptedBody;
+import com.vulpine.mcb.core.body.WalkRules;
+import com.vulpine.mcb.core.item.ItemFacts;
+import com.vulpine.mcb.core.job.BodyAgenda;
+import com.vulpine.mcb.core.job.BodyAgendas;
+import com.vulpine.mcb.core.job.HandoffSite;
+import com.vulpine.mcb.core.job.Handoffs;
+import com.vulpine.mcb.core.job.StopRequest;
+import com.vulpine.mcb.core.job.StopTicket;
+import com.vulpine.mcb.core.job.Task;
+import com.vulpine.mcb.core.job.Urgency;
+import com.vulpine.mcb.core.world.Drop;
+import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Consumer;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Food from a teammate is a pair of stops: the hungry body's own trip is the take, and a give is posted into the
+ * teammate's agenda, which hands the teammate over at a break. The hungry body never walks to a teammate who is mid-action.
+ */
+class TeammateFoodTest {
+    private static final String BREAD = "minecraft:bread";
+    private final ItemFacts items = ItemFacts.vanilla();
+    private final List<Drop> ground = new ArrayList<>();
+    private final Handoffs registry = new Handoffs();
+    private final List<StopRequest> posted = new ArrayList<>();
+    private final List<StopTicket> tickets = new ArrayList<>();
+    private final Set<String> attached = new java.util.HashSet<>();
+
+    private final ScriptedBody hungry = new ScriptedBody("a").inventory(new Inventory(Map.of(), 30))
+        .pose(new Pose(0.5, 64, 0.5, 0, 0, true));
+    private final ScriptedBody mate = new ScriptedBody("b").inventory(new Inventory(Map.of(BREAD, 6), 30))
+        .pose(new Pose(9.5, 64, 0.5, 0, 0, true));
+    private int drops;
+
+    /** A ticket that records what happened to it. */
+    private static final class Ticket implements StopTicket {
+        final StopRequest request;
+        State state = State.PENDING;
+        String reason = "";
+
+        Ticket(StopRequest request) { this.request = request; }
+
+        @Override public String id() { return "t"; }
+        @Override public String bodyId() { return "b"; }
+        @Override public StopRequest request() { return request; }
+        @Override public State state() { return state; }
+        @Override public String reason() { return reason; }
+        @Override public long startedAt() { return -1; }
+        @Override public long endedAt() { return -1; }
+        @Override public void cancel() { if (!state.terminal()) state = State.CANCELLED; }
+        @Override public void escalate(Urgency urgency) { }
+    }
+
+    private BodyAgendas agendas() {
+        BodyAgenda agenda = (BodyAgenda) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[] {BodyAgenda.class},
+            (proxy, method, args) -> {
+                if (method.getName().equals("post")) {
+                    StopRequest request = (StopRequest) args[0];
+                    posted.add(request);
+                    Ticket t = new Ticket(request);
+                    tickets.add(t);
+                    return t;
+                }
+                throw new UnsupportedOperationException(method.getName());
+            });
+        return (BodyAgendas) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[] {BodyAgendas.class},
+            (proxy, method, args) -> {
+                if (method.getName().equals("of")) {
+                    return attached.contains((String) args[0]) ? Optional.of(agenda) : Optional.empty();
+                }
+                throw new UnsupportedOperationException(method.getName());
+            });
+    }
+
+    private HandoffSite site() {
+        return new HandoffSite(registry, (x, y, z, r) -> List.copyOf(ground), c -> true, WalkRules.OPEN);
+    }
+
+    private TeammateFood food(Body... peers) {
+        attached.add("b");
+        return new TeammateFood(items, () -> List.of(peers), this::site, agendas());
+    }
+
+    private static Consumer<ScriptedBody.Call> walks(ScriptedBody b) {
+        return call -> {
+            if (!call.op().equals("goTo")) return;
+            if (call.args().getFirst() instanceof Goal.Near n) {
+                b.pose(new Pose(n.centre().x() + .5, n.centre().y(), n.centre().z() + .5, 0, 0, true));
+            }
+            call.handle().done("arrived");
+        };
+    }
+
+    /** The mate's side: the stop's work started on the mate, the way the agenda would. */
+    private Task giveTask(Ticket t) {
+        return t.request.work().start(mate, 0);
+    }
+
+    private void playBoth() {
+        hungry.onCall(walks(hungry));
+        mate.onCall(call -> {
+            if (call.op().equals("drop")) {
+                @SuppressWarnings("unchecked") Map<String, Integer> given = (Map<String, Integer>) call.args().getFirst();
+                mate.inventory(new Inventory(Map.of(BREAD, mate.inventory().count(BREAD) - given.get(BREAD)), 30));
+                ground.add(new Drop("d" + ++drops, BREAD, given.get(BREAD), 0.5, 64, 0.5, true));
+                call.handle().done("threw");
+            }
+            walks(mate).accept(call);
+        });
+    }
+
+    private void take() {
+        for (Drop d : List.copyOf(ground)) {
+            if (Math.hypot(d.x() - hungry.pose().x(), d.z() - hungry.pose().z()) > 1.3) continue;
+            ground.remove(d);
+            hungry.inventory(new Inventory(Map.of(BREAD, hungry.inventory().count(BREAD) + d.count()), 30));
+        }
+    }
+
+    @Test
+    void noTeammateAtAllIsNoFoodSource() {
+        assertNull(food(hungry).bring(hungry, 0));
+        assertTrue(posted.isEmpty());
+    }
+
+    @Test
+    void aTeammateWithoutFoodIsNoSource() {
+        mate.inventory(new Inventory(Map.of("minecraft:stone", 3), 30));
+        assertNull(food(hungry, mate).bring(hungry, 0));
+        assertTrue(posted.isEmpty());
+    }
+
+    @Test
+    void aTeammateWithoutAnAgendaCannotBeAsked() {
+        TeammateFood f = food(hungry, mate);
+        attached.clear();
+        assertNull(f.bring(hungry, 0));
+        assertTrue(posted.isEmpty());
+    }
+
+    @Test
+    void theNearestTeammateWithFoodIsAsked() {
+        ScriptedBody far = new ScriptedBody("c").inventory(new Inventory(Map.of(BREAD, 9), 30))
+            .pose(new Pose(40.5, 64, 0.5, 0, 0, true));
+        attached.add("c");
+        attached.add("b");
+        TeammateFood f = new TeammateFood(items, () -> List.of(hungry, far, mate), this::site, agendas());
+        assertNotNull(f.bring(hungry, 0));
+        assertEquals(1, posted.size());
+        assertTrue(posted.getFirst().key().contains("-b-"), "the near mate, b, was asked: " + posted.getFirst().key());
+    }
+
+    @Test
+    void theAskIsAGiveStopPostedAtABreakForNeedsAndShortEnoughToKeepClaims() {
+        assertNotNull(food(hungry, mate).bring(hungry, 7));
+        StopRequest r = posted.getFirst();
+        assertEquals("give", r.kind());
+        assertEquals("needs", r.from());
+        assertEquals(Urgency.AT_BREAK, r.urgency());
+        assertEquals(StopRequest.NO_DEADLINE, r.deadline());
+        assertTrue(r.isShort());
+    }
+
+    @Test
+    void theMateGivesHalfOfItsBestFoodAndTheHungryBodyTakesIt() {
+        playBoth();
+        Task ask = food(hungry, mate).bring(hungry, 0);
+        Task give = giveTask((Ticket) tickets.getFirst());
+        Task.Status last = Task.Status.RUNNING;
+        for (long t = 1; t < 200 && last == Task.Status.RUNNING; t++) {
+            give.tick(t);
+            take();
+            last = ask.tick(t);
+        }
+        assertEquals(Task.Status.DONE, last);
+        assertEquals(3, hungry.inventory().count(BREAD), "half of six");
+        assertEquals(3, mate.inventory().count(BREAD));
+    }
+
+    @Test
+    void anOddCountGivesTheLargerHalf() {
+        mate.inventory(new Inventory(Map.of(BREAD, 5), 30));
+        playBoth();
+        Task ask = food(hungry, mate).bring(hungry, 0);
+        Task give = giveTask((Ticket) tickets.getFirst());
+        for (long t = 1; t < 200 && ask.tick(t) == Task.Status.RUNNING; t++) {
+            give.tick(t);
+            take();
+        }
+        assertEquals(3, hungry.inventory().count(BREAD));
+    }
+
+    @Test
+    void aMateWhoRanOutOfFoodBeforeItsStopRanEndsTheAskNamingIt() {
+        playBoth();
+        Task ask = food(hungry, mate).bring(hungry, 0);
+        Task give = giveTask((Ticket) tickets.getFirst());
+        mate.inventory(new Inventory(Map.of(), 30));
+        Task.Status last = Task.Status.RUNNING;
+        for (long t = 1; t < 50 && last == Task.Status.RUNNING; t++) {
+            give.tick(t);
+            last = ask.tick(t);
+        }
+        assertEquals(Task.Status.FAILED, last);
+        assertEquals("teammate_out_of_food", ask.reason());
+    }
+
+    @Test
+    void aGiveThatWasPreemptedEndsTheAskNamingThePreemptor() {
+        playBoth();
+        Task ask = food(hungry, mate).bring(hungry, 0);
+        Task give = giveTask((Ticket) tickets.getFirst());
+        give.tick(1);
+        give.cancel("preempted:defend");
+        assertEquals(Task.Status.FAILED, give.tick(2));
+        Task.Status s = ask.tick(2);
+        for (long t = 3; t < 10 && s == Task.Status.RUNNING; t++) s = ask.tick(t);
+        assertEquals(Task.Status.FAILED, s);
+        assertEquals("partner:preempted:defend", ask.reason());
+    }
+
+    @Test
+    void aGiveThatNeverGetsTheBodyEndsTheAskWhenItsTicketEnds() {
+        playBoth();
+        Task ask = food(hungry, mate).bring(hungry, 0);
+        Ticket t = (Ticket) tickets.getFirst();
+        t.state = StopTicket.State.EXPIRED;
+        t.reason = "expired";
+        Task.Status s = ask.tick(1);
+        for (long i = 2; i < 10 && s == Task.Status.RUNNING; i++) s = ask.tick(i);
+        assertEquals(Task.Status.FAILED, s);
+        assertEquals("partner:expired", ask.reason());
+    }
+
+    @Test
+    void aTicketCancelledWithNoReasonIsStillNamed() {
+        playBoth();
+        Task ask = food(hungry, mate).bring(hungry, 0);
+        ((Ticket) tickets.getFirst()).cancel();
+        Task.Status s = ask.tick(1);
+        for (long i = 2; i < 10 && s == Task.Status.RUNNING; i++) s = ask.tick(i);
+        assertEquals("partner:cancelled", ask.reason());
+    }
+
+    @Test
+    void cancellingTheAskTakesTheGiveOffTheAgendaAndEndsAtOnce() {
+        playBoth();
+        Task ask = food(hungry, mate).bring(hungry, 0);
+        ask.cancel();
+        assertEquals(StopTicket.State.CANCELLED, tickets.getFirst().state());
+        assertEquals(Task.Status.FAILED, ask.tick(1));
+        assertEquals("cancelled", ask.reason());
+        ask.cancel();
+    }
+
+    @Test
+    void anAskThatEndsLetsGoOfTheGiveToo() {
+        playBoth();
+        hungry.onCall(call -> call.handle().fail("no_path", "x"));
+        mate.onCall(call -> { });
+        Task ask = food(hungry, mate).bring(hungry, 0);
+        Task give = giveTask((Ticket) tickets.getFirst());
+        give.tick(1);
+        Task.Status s = Task.Status.RUNNING;
+        for (long t = 1; t < 10 && s == Task.Status.RUNNING; t++) s = ask.tick(t);
+        assertEquals(Task.Status.FAILED, s);
+        assertEquals("no_path", ask.reason());
+        assertEquals(StopTicket.State.CANCELLED, tickets.getFirst().state());
+    }
+
+    @Test
+    void aBodyThatHoldsFoodAlreadyNeedsNoGive() {
+        playBoth();
+        Task ask = food(hungry, mate).bring(hungry, 0);
+        hungry.inventory(new Inventory(Map.of(BREAD, 2), 30));
+        assertEquals(Task.Status.DONE, ask.tick(1));
+        assertEquals(StopTicket.State.CANCELLED, tickets.getFirst().state());
+        assertEquals("", ask.reason());
+        assertEquals(Task.Status.DONE, ask.tick(2));
+    }
+}

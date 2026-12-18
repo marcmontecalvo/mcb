@@ -23,4 +23,10 @@ final class FoodTrip extends WorkTask {
         trip.cancel();
         super.cancel();
     }
+
+    /** The trip learns why (a hand-off's giver is told the receiver was preempted, not that it failed). */
+    @Override public void cancel(String why) {
+        trip.cancel(why);
+        super.cancel();
+    }
 }

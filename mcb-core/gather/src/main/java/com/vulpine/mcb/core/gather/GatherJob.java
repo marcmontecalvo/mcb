@@ -12,11 +12,13 @@ import com.vulpine.mcb.core.item.GamePack;
 import com.vulpine.mcb.core.item.Recipe;
 import com.vulpine.mcb.core.item.Recipe.Station;
 import com.vulpine.mcb.core.item.SourceFacts.DepositKind;
+import com.vulpine.mcb.core.job.DelegatingRoute;
 import com.vulpine.mcb.core.job.Job;
 import com.vulpine.mcb.core.job.JobContext;
 import com.vulpine.mcb.core.job.JobFactory;
 import com.vulpine.mcb.core.job.JobRequest;
 import com.vulpine.mcb.core.job.JobStatus;
+import com.vulpine.mcb.core.job.Route;
 import com.vulpine.mcb.core.reach.ReachWorld;
 import com.vulpine.mcb.core.supply.RecipeBook;
 import com.vulpine.mcb.core.supply.StationSpots;
@@ -72,6 +74,7 @@ public final class GatherJob implements Job {
     private final String id;
     private final Function<WorldView, ReachWorld> reach;
     private final Map<String, GatherWorker> workers = new LinkedHashMap<>();
+    private final Map<String, Route> routes = new HashMap<>();
     private final Map<String, Map<String, Object>> departed = new LinkedHashMap<>();
     /** The bodies the guard has: still of the job, with no worker until they are handed back. */
     private final Map<String, Parked> parked = new LinkedHashMap<>();
@@ -230,6 +233,14 @@ public final class GatherJob implements Job {
     /** The bodies at work on the job. */
     java.util.Collection<Body> mates() {
         return workers.values().stream().map(GatherWorker::body).toList();
+    }
+
+    /**
+     * The route of the body's agenda: the worker it has now. One object for the body's whole stay, since a body the guard
+     * parks and hands back takes work again as a new worker.
+     */
+    @Override public Optional<Route> route(String bodyId) {
+        return Optional.of(routes.computeIfAbsent(bodyId, id -> new DelegatingRoute(() -> workers.get(id))));
     }
 
     @Override public void join(Body body) {

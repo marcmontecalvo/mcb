@@ -40,6 +40,12 @@ public interface Route {
     /** A requester ended the body's part in the job ({@link BodyAgenda#endRoute}): stop as with a stall, naming the reason. */
     void end(String reason);
 
+    /**
+     * True for a route that calls {@link BodyAgenda#atBreak} at each of its break points: the agenda then starts AT_BREAK
+     * and WHEN_IDLE stops only there. False: the agenda reads {@link #pause} every tick instead.
+     */
+    default boolean declaresBreaks() { return false; }
+
     /** False while the route fights for this body itself (an arena attack): a NOW stop from outside is declined. */
     default boolean guarded() { return true; }
 }

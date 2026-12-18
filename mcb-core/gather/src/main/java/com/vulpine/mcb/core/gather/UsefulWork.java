@@ -40,5 +40,10 @@ final class UsefulWork {
         if (sought.stream().anyMatch(item -> held.getOrDefault(item, 0) > counts.getOrDefault(item, 0))) gained(tick, held);
     }
 
+    /** The body was away on a stop for these ticks: that is nobody's lack of gain, so the clock stands still for them. */
+    void excuse(long ticks) {
+        if (since >= 0 && ticks > 0) since += ticks;
+    }
+
     boolean stuck(long tick) { return since >= 0 && tick - since > LIMIT; }
 }

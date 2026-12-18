@@ -13,6 +13,11 @@ import com.vulpine.mcb.core.crew.CrewStock.Container;
 import com.vulpine.mcb.core.gather.StepChooser.Block;
 import com.vulpine.mcb.core.gather.StepChooser.Why;
 import com.vulpine.mcb.core.item.Recipe.Station;
+import com.vulpine.mcb.core.job.BodyAgenda;
+import com.vulpine.mcb.core.job.HandoffSite;
+import com.vulpine.mcb.core.job.Pause;
+import com.vulpine.mcb.core.job.Route;
+import com.vulpine.mcb.core.job.StopTicket;
 import com.vulpine.mcb.core.job.Task;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.Drop;
@@ -30,8 +35,8 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Stream;
 
-/** One body's share of the job: what it does next, until its wants are had or cannot be. */
-final class GatherWorker {
+/** One body's share of the job: what it does next, until its wants are had or cannot be. Also its body's route. */
+final class GatherWorker implements Route {
     private static final String EAT = "eat", EXPLORE = "explore", COLLECT = "collect", PREFETCH = "chest_trip",
         FURNACE_COOKING = "furnace_cooking", FLOATED = "collect_floated", STRAYS = "collect_strays", FOOD_TRIP = "food_trip";
     /** A drop that sank and floated up again is fetched from no further off. */
@@ -70,6 +75,11 @@ final class GatherWorker {
     private List<Container> tried, fruitless;
     /** The floated drop being fetched; null when none is. */
     private String fetching;
+    /** A stop has the body: nothing is driven, judged or counted until it is back. */
+    private boolean away;
+    private long awayFrom;
+    private BodyAgenda agenda;
+    private boolean agendaSought;
 
     GatherWorker(GatherJob job, Body body) {
         this.job = job;
@@ -82,7 +92,9 @@ final class GatherWorker {
         foodSources = List.of((b, tick) -> {
             var fetch = job.supply.fetchFood(b);
             return fetch == null ? null : fetch.withoutCrafting();
-        }, new TeammateFood(job.pack.items(), job::mates));
+        }, new TeammateFood(job.pack.items(), job::mates,
+            () -> new HandoffSite(job.context.hub().handoffs(), job.context.drops(), c -> job.reach().standable(c), TeammateFood.WALK),
+            job.context.hub().agendas()));
         chooser = new StepChooser(job, ops, search, hunger);
         deliveries = new Deliveries(job, ops, chooser);
     }
@@ -179,17 +191,97 @@ final class GatherWorker {
             job.request.starter(), job.request.kit(), unreplaceable, spare(sources(), job.now())));
     }
 
+    // ---- the body's agenda: a stop takes the body at the worker's break points ----------------------------------------
+
+    @Override public boolean declaresBreaks() { return true; }
+
+    /**
+     * Where it stands for a stop that wants the body: a walk is a break (A1), so is the moment between two units and
+     * any wait with nothing in flight; a unit that works (breaks, places, crafts) is not.
+     */
+    @Override public Pause pause() {
+        if (away) return Pause.BUSY;
+        if (settled || task == null) return Pause.IDLE;
+        return task instanceof WorkTask work && work.walking() ? Pause.BREAK : Pause.BUSY;
+    }
+
+    /**
+     * A stop has the body: the unit it was on is dropped, not judged (no failure, no deferral, no miss, no hunger give-up);
+     * its claims stay until {@link #letGo}. The agenda cancels the body's own action.
+     */
+    @Override public void yieldBody(StopTicket stop) {
+        away = true;
+        awayFrom = stop.startedAt();
+        declaredWait = null;
+        if (task != null) {
+            // What the unit holds apart from the body (a hand-off in progress) learns why it ended.
+            task.cancel("preempted:" + stop.request().kind());
+            task = null;
+            step = null;
+            taskKey = null;
+            fetching = null;
+            feeding = false;
+        }
+        ops.cancel();
+    }
+
+    /** The stop is long: what only this body held goes back to the job, as when a worker stalls. */
+    @Override public void letGo(String reason) {
+        ops.sunk.leaveAll(job.strays);
+        ops.board.releaseAll();
+        job.pool.release(body().id());
+        job.deposits.unseat(body().id());
+    }
+
+    /** The body is back: its time away is nobody's stall, and it decides afresh from where it stands. */
+    @Override public void rejoin(StopTicket last) {
+        long back = last.endedAt() >= 0 ? last.endedAt() : awayFrom;
+        away = false;
+        useful.excuse(back - awayFrom);
+        ops.watch.reset(back);
+        ops.board.renew(back);
+        idleUntil = 0;
+    }
+
+    @Override public void end(String reason) {
+        if (ops.stalled == null) ops.stalled = reason;
+    }
+
+    /** Whether a stop took the body at this break; the worker then does nothing more this tick. */
+    private boolean breakAt(Pause pause, long tick) {
+        var agenda = agenda();
+        return agenda != null && agenda.atBreak(pause, tick);
+    }
+
+    /** The agenda of the body this job runs; none for a body a build lends to its restock errand (the build's route has it). */
+    private BodyAgenda agenda() {
+        if (!agendaSought) {
+            agendaSought = true;
+            var hub = job.context.hub();
+            agenda = hub.runs(job) ? hub.agendas().of(body().id()).orElse(null) : null;
+        }
+        return agenda;
+    }
+
     void tick(long tick) {
-        if (settled || ops.stalled != null) return;
+        if (away || ops.stalled != null) return;
+        if (settled) {
+            breakAt(Pause.IDLE, tick);
+            return;
+        }
         // Followed every tick: one that floats up is found where it got to.
         ops.sunk.look(tick, body().pose());
         useful.tick(tick, body().pose().cell(), ops.declaredTicks);
+        // A plain walk is a break: a stop that is waiting does not wait for the walk's end.
+        if (task instanceof WorkTask work && work.walking() && breakAt(Pause.BREAK, tick)) return;
         if (task != null) {
             Task.Status status = task.tick(tick);
             if (status != Task.Status.RUNNING) finish(tick, status);
             else if (ops.failedOps != failedOps) judge(tick, "operations_fail");
         }
         if (ops.stalled != null || task != null) return;
+        // Between two units, or with nothing in flight while it waits: a stop takes the body here.
+        if (breakAt(tick >= idleUntil ? Pause.BREAK : Pause.IDLE, tick)) return;
         if (tick >= idleUntil) decide(tick);
         else if (idleDeclared) ops.waiting(tick, idleReason);
         else ops.rest(idleReason);

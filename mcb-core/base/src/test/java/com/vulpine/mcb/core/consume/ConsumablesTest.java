@@ -3,11 +3,10 @@ package com.vulpine.mcb.core.consume;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.body.Inventory;
-import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.body.ScriptedBody;
 import com.vulpine.mcb.core.body.Vitals;
 import com.vulpine.mcb.core.item.ItemFacts;
@@ -87,43 +86,60 @@ class ConsumablesTest {
         assertEquals(20, b.vitals().food(), "it went to the chest, then ate what it took");
     }
 
-    @Test
-    void aHungryBodyWithNoFoodAndNoChestAsksATeammateWhoHasSome() {
-        ScriptedBody hungry = body("a", 6, Map.of());
-        eatsWhenAsked(hungry);
-        hungry.pose(new Pose(0.5, 64, 0.5, 0, 0, true));
-        ScriptedBody mate = body("b", 20, Map.of(BREAD, 6));
-        mate.pose(new Pose(9.5, 64, 0.5, 0, 0, true));
-        // The walk to the teammate ends at once; the teammate's toss lands in the hungry body's pack.
-        hungry.onCall(call -> {
-            if (call.op().equals("goTo")) call.handle().done("arrived");
-            if (call.op().equals("eat")) {
-                hungry.inventory(new Inventory(Map.of(), 30));
-                hungry.vitals(new Vitals(20, 20, 20, 5));
-                call.handle().done("ate");
-            }
-        });
-        mate.onCall(call -> {
-            if (!call.op().equals("drop")) return;
-            @SuppressWarnings("unchecked") Map<String, Integer> given = (Map<String, Integer>) call.args().getFirst();
-            hungry.inventory(new Inventory(given, 30));
-            mate.inventory(new Inventory(Map.of(BREAD, 6 - given.get(BREAD)), 30));
-            call.handle().done("threw");
-        });
-        Consumables c = new Consumables(hungry, items, List.of(new TeammateFood(items, () -> List.of(hungry, mate))));
-        run(c, 12, 0);
-        assertEquals(1, mate.calls().stream().filter(x -> x.op().equals("drop")).count(), "the teammate tossed some over");
-        assertEquals(3, mate.inventory().count(BREAD), "and kept half for itself");
-        assertEquals(20, hungry.vitals().food());
+    /** A source whose trip ends FAILED with {@code why}. */
+    private static FoodSource tripThatFails(String why, int[] trips) {
+        return (body, tick) -> {
+            trips[0]++;
+            return new Task() {
+                public Status tick(long t) { return Status.FAILED; }
+                public String reason() { return why; }
+                public void cancel() { }
+            };
+        };
     }
 
     @Test
-    void aTeammateWithNoFoodIsNotAsked() {
-        ScriptedBody hungry = body("a", 6, Map.of());
-        ScriptedBody mate = body("b", 20, Map.of("minecraft:cobblestone", 40));
-        Consumables c = new Consumables(hungry, items, List.of(new TeammateFood(items, () -> List.of(hungry, mate))));
-        run(c, 3, 0);
-        assertTrue(hungry.calls().isEmpty() && mate.calls().isEmpty());
+    void aTripThatEndedBecauseTheTeammateWasPreemptedIsNotAMiss() {
+        for (String why : List.of("preempted:defend", "partner:preempted:pickup")) {
+            ScriptedBody b = body("a", 4, Map.of());
+            int[] trips = {0};
+            Consumables c = new Consumables(b, items, List.of(tripThatFails(why, trips)));
+            for (long t = 1; t < 3000; t++) assertNotEquals(Consumables.State.FAILED, c.tick(t), why + " at " + t);
+            assertTrue(trips[0] > 3, "it keeps asking, as nobody refused it: " + trips[0]);
+            assertEquals("", c.reason());
+        }
+    }
+
+    @Test
+    void aTripThatFailedForItsOwnReasonStillCountsAsAMiss() {
+        for (String why : List.of("teammate_out_of_food", "no_pickup", "partner:thrower_busy", "no_path")) {
+            ScriptedBody b = body("a", 4, Map.of());
+            int[] trips = {0};
+            Consumables c = new Consumables(b, items, List.of(tripThatFails(why, trips)));
+            Consumables.State last = Consumables.State.FREE;
+            for (long t = 1; t < 3000 && last != Consumables.State.FAILED; t++) last = c.tick(t);
+            assertEquals(Consumables.State.FAILED, last, why);
+            assertEquals(2, trips[0], why + ": two misses, then it ends");
+            assertEquals("no_food", c.reason());
+        }
+    }
+
+    @Test
+    void aPreemptedTripDoesNotClearAnEarlierMissEither() {
+        ScriptedBody b = body("a", 4, Map.of());
+        int[] answers = {0};
+        String[] why = {"no_pickup", "preempted:defend", "no_pickup"};
+        FoodSource source = (body, tick) -> new Task() {
+            final String ends = why[answers[0]++ % why.length];
+            public Status tick(long t) { return Status.FAILED; }
+            public String reason() { return ends; }
+            public void cancel() { }
+        };
+        Consumables c = new Consumables(b, items, List.of(source));
+        Consumables.State last = Consumables.State.FREE;
+        for (long t = 1; t < 5000 && last != Consumables.State.FAILED; t++) last = c.tick(t);
+        assertEquals(Consumables.State.FAILED, last);
+        assertEquals(3, answers[0], "the miss, the preemption (not counted), the second miss");
     }
 
     @Test
@@ -206,71 +222,4 @@ class ConsumablesTest {
         assertEquals(0, asked[0]);
     }
 
-    private ScriptedBody pair(ScriptedBody[] out) {
-        ScriptedBody hungry = body("a", 6, Map.of());
-        ScriptedBody mate = body("b", 20, Map.of(BREAD, 6));
-        mate.pose(new Pose(9.5, 64, 0.5, 0, 0, true));
-        hungry.pose(new Pose(0.5, 64, 0.5, 0, 0, true));
-        out[0] = hungry;
-        return mate;
-    }
-
-    private static int tickUntilDone(com.vulpine.mcb.core.job.Task t, int limit) {
-        for (int i = 1; i <= limit; i++) if (t.tick(i) != Task.Status.RUNNING) return i;
-        return -1;
-    }
-
-    @Test
-    void aWalkToTheTeammateThatFailsEndsTheAsk() {
-        ScriptedBody[] h = new ScriptedBody[1];
-        ScriptedBody mate = pair(h);
-        h[0].onCall(call -> call.handle().fail("no_path", "x"));
-        Task ask = new TeammateFood(items, () -> List.of(h[0], mate)).bring(h[0], 0);
-        assertTrue(tickUntilDone(ask, 5) > 0);
-        assertEquals("no_path", ask.reason());
-    }
-
-    @Test
-    void aTossNobodyPicksUpEndsTheAskAfterAWhile() {
-        ScriptedBody[] h = new ScriptedBody[1];
-        ScriptedBody mate = pair(h);
-        h[0].onCall(call -> call.handle().done("arrived"));
-        Task ask = new TeammateFood(items, () -> List.of(h[0], mate)).bring(h[0], 0);
-        assertTrue(tickUntilDone(ask, 500) > 0);
-        assertEquals("no_pickup", ask.reason());
-    }
-
-    @Test
-    void aTeammateWhoRanOutOfFoodOnTheWayEndsTheAsk() {
-        ScriptedBody[] h = new ScriptedBody[1];
-        ScriptedBody mate = pair(h);
-        h[0].onCall(call -> {
-            mate.inventory(new Inventory(Map.of(), 30));
-            call.handle().done("arrived");
-        });
-        Task ask = new TeammateFood(items, () -> List.of(h[0], mate)).bring(h[0], 0);
-        assertTrue(tickUntilDone(ask, 5) > 0);
-        assertEquals("teammate_out_of_food", ask.reason());
-    }
-
-    @Test
-    void aBusyTeammateIsWaitedForAndACancelledAskEndsAtOnce() {
-        ScriptedBody[] h = new ScriptedBody[1];
-        ScriptedBody mate = pair(h);
-        h[0].onCall(call -> call.handle().done("arrived"));
-        mate.goTo(new com.vulpine.mcb.core.body.Goal.Near(new com.vulpine.mcb.core.world.Cell(0, 64, 0), 1, 1));
-        Task ask = new TeammateFood(items, () -> List.of(h[0], mate)).bring(h[0], 0);
-        for (int i = 1; i <= 4; i++) assertEquals(Task.Status.RUNNING, ask.tick(i));
-        assertTrue(mate.calls().stream().noneMatch(x -> x.op().equals("drop")), "it waits while the teammate is busy");
-        ask.cancel();
-        assertEquals(Task.Status.FAILED, ask.tick(9));
-        assertEquals("cancelled", ask.reason());
-        ask.cancel();
-    }
-
-    @Test
-    void noTeammateAtAllIsNoFoodSource() {
-        ScriptedBody hungry = body("a", 6, Map.of());
-        assertNull(new TeammateFood(items, () -> List.of(hungry)).bring(hungry, 0));
-    }
 }

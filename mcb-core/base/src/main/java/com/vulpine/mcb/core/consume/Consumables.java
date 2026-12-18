@@ -53,6 +53,7 @@ public final class Consumables {
             Task.Status s = current.tick(tick);
             if (s == Task.Status.RUNNING) return State.BUSY;
             boolean meal = eating;
+            String why = current.reason();
             current = null;
             eating = false;
             if (meal) {
@@ -62,7 +63,8 @@ public final class Consumables {
                 }
                 return State.FREE;
             }
-            if (hunger.held() == null && miss(tick)) return State.FAILED; // the trip brought none home
+            // The trip brought none home: a miss, unless someone's urgent stop took a body off it (A2: not a refusal).
+            if (hunger.held() == null && !preempted(why) && miss(tick)) return State.FAILED;
             if (hunger.held() != null) misses = 0;
         }
         String food = hunger.due(tick);
@@ -83,6 +85,11 @@ public final class Consumables {
         return miss(tick) ? State.FAILED : State.FREE;
     }
 
+    /** A trip ended because a stop preempted this body or the teammate's: not the food's fault, so not counted. */
+    static boolean preempted(String reason) {
+        return reason != null && (reason.startsWith("preempted:") || reason.startsWith("partner:preempted:"));
+    }
+
     /** Counts one miss; true once it is the last. */
     private boolean miss(long tick) {
         askAt = tick + Hunger.RETRY_TICKS;
@@ -99,6 +106,13 @@ public final class Consumables {
     /** Stops what is under way at once. */
     public void cancel() {
         if (current != null) current.cancel();
+        current = null;
+        eating = false;
+    }
+
+    /** As {@link #cancel()}, with the reason the trip ends under (a stop took the body: {@code preempted:<kind>}). */
+    public void cancel(String why) {
+        if (current != null) current.cancel(why);
         current = null;
         eating = false;
     }

@@ -3,6 +3,7 @@ package com.vulpine.mcb.core.job;
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -40,6 +41,12 @@ public interface Job {
 
     /** The body is back: the job's next tick looks afresh for it, from the world as it is (its old step is not resumed half-way). */
     void resume(String bodyId);
+
+    /**
+     * What the body's agenda deals with for this job's part of the body ({@link Route}): the worker of a job that has
+     * one. Empty: the hub makes a plain route (BUSY while the body's action runs, a BREAK otherwise) that keeps nothing.
+     */
+    default Optional<Route> route(String bodyId) { return Optional.empty(); }
 
     /** False while the job fights for this body itself (an attack in an arena): the guard stands down. */
     default boolean guarded(String bodyId) { return true; }

@@ -49,6 +49,14 @@ public interface Rendezvous {
 
     Meet meet();
 
+    /** The giver says what it offers: a copy. */
+    void offer(Map<String, Integer> items);
+
+    /** Where a side stands for the throw: the cell the receiver reports (and the throw aims at); null until named. */
+    void place(Side side, Cell cell);
+
+    Cell place(Side side);
+
     /** The cell to meet at, once the side that stays has reached its break; null before. */
     Cell point();
 
