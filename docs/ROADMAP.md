@@ -100,10 +100,12 @@ survives as a way out (A7), and all 25 Dec 15–17 live multi-bot findings (`hou
 Two dead ports were deleted (A4, A5). Open offline benchmark question remaining: why the details unit bench with three
 bodies is slower than with two (live 3-bot details is now faster than 2-bot: `291.84 s` vs `366.05 s`).
 
-**Body agenda (Dec 18, design `docs/design/BODY_AGENDA_2026-12-18.md`).** Slice 1 is built offline on
-`feat/body-agenda-slice1` (not merged): the hub agenda, the guarded body view, build and gather as routes, `give` and
-`take` stops and the teammate food hand-off (matrix #32). Next slices: meals, pickups, the guard onto the agenda; then
-a live 2- and 3-bot `house-large` run to check hand-offs while building. Until the guard is a stop, it holds the
+**Body agenda (Dec 18, design `docs/design/BODY_AGENDA_2026-12-18.md`).** Slice 1 is on `main`
+(`5701b9aa`, battery 27/27): the hub agenda, the guarded body view, build and gather as routes, `give` and `take`
+stops and the teammate food hand-off (matrix #32). The first live 3-bot `house-large` after it
+(`20261218T163307282653Z`) failed details on a walk foothold sealed in the attic channel under the ridge; walks now
+keep out of sealed template air (matrix #33), and the 2- and 3-bot runs are repeated on that fix. Next slices: meals,
+pickups, the guard onto the agenda. Until the guard is a stop, it holds the
 agenda (`JobHub.guardHolds`/`guardReleases`): the running stop ends `preempted:guard` and none starts until the
 defence ends. Before the structure-tail materials hand-off: `Handoffs` hides every drop of the reserved item within
 12 blocks of the landing cell, so a gather drop of the same item there would be hidden too. Identify the thrown stack

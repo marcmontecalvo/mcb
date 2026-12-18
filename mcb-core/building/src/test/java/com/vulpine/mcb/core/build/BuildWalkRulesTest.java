@@ -95,6 +95,43 @@ class BuildWalkRulesTest {
         assertTrue(rules.costlyCells().isEmpty(), "a walled-in body breaks out only as the last resort (BreakOut)");
     }
 
+    /**
+     * A shell closed round an attic gap, with an open porch cell beside it. A walk's foothold in the gap is sealed in
+     * once the roof goes on, where no stance reaches it (run 20261218T163307282653Z: scaffolding at (-11, 75, 63)
+     * under the ridge, the details phase left it standing). Air the house leaves open takes footholds as before.
+     */
+    static Map<Cell, String> atticShell() {
+        Map<Cell, String> out = new LinkedHashMap<>();
+        for (int x = 0; x < 3; x++) {
+            for (int y = 65; y <= 67; y++) {
+                for (int z = 0; z < 3; z++) {
+                    Cell c = new Cell(x, y, z);
+                    out.put(c, c.equals(ATTIC) ? "minecraft:air" : PLANKS);
+                }
+            }
+        }
+        out.put(PORCH, "minecraft:air");
+        return out;
+    }
+
+    static final Cell ATTIC = new Cell(1, 66, 1), PORCH = new Cell(3, 65, 0);
+
+    @Test
+    void noFootholdGoesInAirTheHouseSealsIn() {
+        WalkRules rules = rulesOf(atticShell());
+
+        assertTrue(rules.protectedCells().contains(ATTIC), "the attic gap is closed in by the finished shell");
+        assertFalse(rules.protectedCells().contains(PORCH), "open air of the house still takes a foothold");
+    }
+
+    @Test
+    void leavesGrownIntoSealedAirAreCutLikeAnyLeaves() {
+        world.set(ATTIC, LEAVES);
+        WalkRules rules = rulesOf(atticShell());
+
+        assertFalse(rules.protectedCells().contains(ATTIC), rules.toString());
+    }
+
     @Test
     void leavesCutMakeNewRulesAndAnythingElseKeepsThem() {
         world.set(B, LEAVES);

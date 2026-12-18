@@ -145,6 +145,8 @@ final class Crew {
     private List<Boolean> quiet = List.of(false, false);
     private Set<Cell> reserved;
     private Set<Cell> guarded;
+    /** The template air the finished shell closes in, worked out once ({@link #sealedAir()}). */
+    private Set<Cell> sealedAir;
     /** Counts the times {@link #reserved} was rebuilt: the rules made from it are good while it stands. */
     private long reservedVersion;
     /** The walk rules last made, and what they were made from: the cells they protect and what they keep back. */
@@ -454,6 +456,7 @@ final class Crew {
         }
         Set<Cell> kept = new TreeSet<>();
         for (Cell c : cells) if (guarded.contains(c) || !grownIn(c)) kept.add(c);
+        for (Cell c : sealedAir()) if (!grownIn(c)) kept.add(c);
         // a change elsewhere in the watch box (a walk's own dig, a block of the house going in) keeps the object
         if (walkRules == null || ruledVersion != reservedVersion || !items.equals(ruledItems)
             || !kept.equals(walkRules.protectedCells())) {
@@ -463,6 +466,16 @@ final class Crew {
         ruledBoard = boardVersion;
         ruledItems = items;
         return walkRules;
+    }
+
+    /**
+     * Template air the finished shell closes in (an attic gap under a ridge): a walk's foothold there is sealed in
+     * where no stance reaches it, so walks leave it alone (run 20261218T163307282653Z; Python's {@code build_air}
+     * left sealed air out of the cells a foothold may take). Not in {@link #reserved}: the site still clears it.
+     */
+    private Set<Cell> sealedAir() {
+        if (sealedAir == null) sealedAir = com.vulpine.mcb.core.build.scaffold.SealedAir.of(board.template(), board.facts());
+        return sealedAir;
     }
 
     /** Leaves standing where the house wants something else: they are in the way, not the house, and are cut. */

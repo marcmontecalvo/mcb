@@ -621,3 +621,15 @@ Bench ticks / cancelled walks: site_3 793/8 → 803/5, structure_3 4360/10 → 4
 - **Tests.** `BodyAgendaTest`, `GiveTakeStopTest`, `RendezvousTest`, `HandoffsTest`, `JobHubHandoffTest`, `JobHubAgendaTest`, `JobHubDepartTest`, `DelegatingRouteTest`, `GuardedBodyTest`, `RouteTest`, `TeammateFoodTest` (base); `BuildRouteTest`;
   `GatherRouteTest`, `FoodTripStopTest` (gather); `GuardLayerTest` (companion); `HandoffSimTest` (reach, on simulator bodies: nothing thrown stays lying, no `body_conflict`).
   Parity matrix #32. Meals, pickups and the guard move onto the agenda in later slices.
+
+## No walk foothold in air the house seals in (December 18)
+
+- **What a player does.** A player crossing a half-built roof does not drop a dirt block into the attic gap under the
+  ridge: once the gables go up it is shut in for good.
+- **What the code does.** `Crew.walkRules` protects the template's sealed air (`SealedAir.of`, worked out once): air
+  with no path through passable template cells to the outside, such as a 1-high channel under a roof ridge. Leaves
+  grown into it are still cut, and the site still clears natural blocks out of it (it is not in `reserved`). Job
+  scaffolds already kept out of it (`PlaceRules`); walks did not, so 3-bot `house-large` `20261218T163307282653Z`
+  left a walk's scaffold at (-11, 75, 63) that no stance could reach once the channel ends closed.
+- **Tests.** `BuildWalkRulesTest.noFootholdGoesInAirTheHouseSealsIn`, `leavesGrownIntoSealedAirAreCutLikeAnyLeaves`.
+  Parity matrix #33 (Python's `build_air`, `9b37a088^` `companion_jobs.py:944`).
