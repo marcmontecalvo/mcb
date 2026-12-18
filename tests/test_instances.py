@@ -670,6 +670,27 @@ def test_the_host_command_is_the_companion_host_module(tmp_path):
     assert (tmp_path / "logs/companion-host.log").exists()
 
 
+def test_an_oversized_host_log_is_rotated_before_the_host_appends_to_it(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(
+        supervisor.logrotate, "rotate", _capped(supervisor.logrotate.rotate, 100)
+    )
+    log = tmp_path / "logs/companion-host.log"
+    log.parent.mkdir()
+    log.write_bytes(b"x" * 500)
+
+    host = Host(tmp_path)
+    host.runner.tick(True)
+
+    assert (tmp_path / "logs/companion-host.log.1").stat().st_size == 500
+    assert log.stat().st_size == 0  # a fresh log for this host
+
+
+def _capped(rotate, cap):
+    return lambda path: rotate(path, max_bytes=cap)
+
+
 def test_the_host_waits_for_a_running_server(tmp_path):
     host = Host(tmp_path)
     host.runner.tick(False)

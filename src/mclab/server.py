@@ -12,6 +12,7 @@ import time
 import urllib.error
 import urllib.request
 
+from mclab import logrotate
 from mclab.bootstrap import java
 from mclab.paths import (
     INSTANCE,
@@ -188,6 +189,7 @@ def _start(accept_eula: bool = False) -> dict:
         },
     )
     logfile = SUPERVISOR_LOG
+    logrotate.rotate(logfile)
     for attempt in range(4):
         with logfile.open("ab") as output:
             proc = _spawn_detached(output)

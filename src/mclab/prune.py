@@ -16,8 +16,9 @@ that may still be going (``run_digest.may_be_running``), a run whose id is cited
 in the docs.
 
 Every other family (navigation, natural, hills, ...): left alone are the newest
-``KEEP_LATEST`` runs and anything younger than ``MIN_AGE_HOURS`` (a run in
-progress). Of the others, anywhere inside the run folder:
+``KEEP_LATEST`` runs (until nothing inside one was written for ``STALE_DAYS``: a
+family nobody uses keeps no run whole) and anything younger than ``MIN_AGE_HOURS``
+(a run in progress). Of the others, anywhere inside the run folder:
 - a run whose id appears in ``docs/`` or the top-level markdown files (the ledger)
   keeps its event log (``events.jsonl`` is gzipped) and its episode ledger; its
   other ``*.sqlite3`` (map memory, derived from the same events) is deleted;
@@ -33,6 +34,15 @@ the event log) once no file inside was written within ``MIN_AGE_HOURS``. A file 
 process holds open (``PermissionError``) is skipped with its sidecars and counted as
 ``in_use``. The companion host runs one ``sweep`` in a daemon thread at start
 (``sweep_in_background``).
+
+Outside ``results/`` (``plan_runtime``, part of ``sweep``): ``runtime/*.log`` and
+``runtime/instances/<name>/*.log`` with their rotated copies (``.log.1``) go once not
+written for ``RUNTIME_LOG_DAYS``, unless a doc names the file; the files of each
+Minecraft server's ``logs/``, ``crash-reports/`` and ``debug/`` go after
+``SERVER_LOG_DAYS``. The three append-only logs a process keeps writing
+(``server-console.log``, ``companion-host.log``, ``supervisor.log``) are rotated when
+opened (``logrotate``: over 20 MB becomes ``.1``, three copies kept). World memory
+archives (``runtime/**/world-memory``) are persistent map data, not logs, and stay.
 
 Episode ledgers (``results/episodes.sqlite3`` and ``results/navigation/<run>/
 episodes.sqlite3``, ``trim_ledgers``) keep every run, episode and event row, but
@@ -71,6 +81,10 @@ from mclab.paths import ROOT
 log = logging.getLogger(__name__)
 
 KEEP_LATEST = 3
+STALE_DAYS = 30  # a family untouched this long keeps none of its newest runs whole
+RUNTIME_LOG_DAYS = 14  # runtime/**/*.log (and rotated copies) not written this long
+SERVER_LOG_DAYS = 30  # Minecraft logs/, crash-reports/, debug/ files this old
+SERVER_LOG_DIRS = ("logs", "crash-reports", "debug")
 MIN_AGE_HOURS = 24
 MIN_BYTES = 1_000_000
 LEDGER_DAYS = 7  # episode-ledger payloads older than this become stubs
@@ -102,18 +116,21 @@ class Verdict:
     has_digest: bool = False
 
 
-def cited_runs(root: Path = ROOT) -> set[str]:
-    """Run ids named anywhere in the docs."""
-    found: set[str] = set()
+def _doc_texts(root: Path):
     for name in LEDGER:
         place = root / name
         if not place.exists():
             continue
         files = [place] if place.is_file() else sorted(place.rglob("*.md"))
         for file in files:
-            found.update(
-                RUN_ID.findall(file.read_text(encoding="utf-8", errors="ignore"))
-            )
+            yield file.read_text(encoding="utf-8", errors="ignore")
+
+
+def cited_runs(root: Path = ROOT) -> set[str]:
+    """Run ids named anywhere in the docs."""
+    found: set[str] = set()
+    for text in _doc_texts(root):
+        found.update(RUN_ID.findall(text))
     return found
 
 
@@ -156,11 +173,11 @@ def _run_actions(run: Path, cited: bool, now: float) -> list[Action]:
     return actions
 
 
-def _idle(run: Path, now: float) -> bool:
-    """No file inside was written within MIN_AGE_HOURS (a session may be live)."""
+def _idle(run: Path, now: float, hours: float = MIN_AGE_HOURS) -> bool:
+    """No file inside was written within ``hours`` (a session may be live)."""
     for path in run.rglob("*"):
         try:
-            if path.is_file() and now - path.stat().st_mtime < MIN_AGE_HOURS * 3600:
+            if path.is_file() and now - path.stat().st_mtime < hours * 3600:
                 return False
         except OSError:
             continue  # gone meanwhile
@@ -180,7 +197,11 @@ def _plan_group(
             if _idle(run, now):
                 actions += _run_actions(run, run.name in cited, now)
     else:
-        for run in runs[:-KEEP_LATEST]:
+        newest = runs[-KEEP_LATEST:]
+        for run in runs:
+            # the newest runs stay whole only while the family is in use
+            if run in newest and not _idle(run, now, STALE_DAYS * 24):
+                continue
             actions += _run_actions(run, run.name in cited, now)
     if nested:  # one level deep
         for sub in children:
@@ -201,6 +222,56 @@ def plan(root: Path = ROOT, now: float | None = None) -> list[Action]:
         if family.name in SUPERSEDE or family.name in NEVER:
             continue
         actions += _plan_group(family, cited, now, family.name in SESSIONS)
+    return actions
+
+
+# ---- runtime logs: outside results/ -----------------------------------------
+
+_RUNTIME_LOG = re.compile(r".+\.log(\.\d+)?")  # a log or a logrotate copy of one
+
+
+def _stale_files(folder: Path, now: float, days: float, pattern=None):
+    """Plain files directly in ``folder`` not written within ``days``."""
+    if not folder.is_dir():
+        return
+    for path in sorted(folder.iterdir()):
+        try:
+            stat = path.stat()
+        except OSError:
+            continue  # gone meanwhile
+        if not path.is_file() or now - stat.st_mtime < days * 86400:
+            continue
+        if pattern is None or pattern.fullmatch(path.name):
+            yield path, stat.st_size
+
+
+def plan_runtime(root: Path = ROOT, now: float | None = None) -> list[Action]:
+    """Old text logs outside ``results/``, all deletes: the lab runtime and each
+    instance's ``*.log`` files and their rotated copies (``logrotate``) not written
+    for RUNTIME_LOG_DAYS, unless a doc names the file; and the files of each
+    Minecraft server's ``logs/``, ``crash-reports/`` and ``debug/`` older than
+    SERVER_LOG_DAYS. Config, state files and world data are never matched."""
+    now = time.time() if now is None else now
+    runtime = root / "runtime"
+    if not runtime.is_dir():
+        return []
+    instances = runtime / "instances"
+    homes = [runtime] + (
+        sorted(p for p in instances.iterdir() if p.is_dir())
+        if instances.is_dir()
+        else []
+    )
+    docs = "\n".join(_doc_texts(root))
+    actions: list[Action] = []
+    for home in homes:
+        for path, size in _stale_files(home, now, RUNTIME_LOG_DAYS, _RUNTIME_LOG):
+            if path.name not in docs:
+                actions.append(Action(path, "delete", size))
+        for name in SERVER_LOG_DIRS:
+            for path, size in _stale_files(
+                home / "server" / name, now, SERVER_LOG_DAYS
+            ):
+                actions.append(Action(path, "delete", size))
     return actions
 
 
@@ -526,11 +597,13 @@ def apply(actions: list[Action]) -> tuple[int, int]:
 
 def sweep(root: Path = ROOT, *, run: bool = True) -> dict:
     """The per-family rule (the arena-end hook); SUPERSEDE families untouched."""
-    actions = plan(root)
+    runtime = plan_runtime(root)
+    actions = plan(root) + runtime
     freed, in_use = apply(actions) if run else (sum(a.size for a in actions), 0)
     return {
         "applied": run,
         "files": len(actions),
+        "runtime_files": len(runtime),
         "gzip": sum(a.kind == "gzip" for a in actions),
         "delete": sum(a.kind == "delete" for a in actions),
         "in_use": in_use,

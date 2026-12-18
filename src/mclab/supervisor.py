@@ -9,6 +9,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from mclab import logrotate
 from mclab.bootstrap import java
 from mclab.paths import (
     INSTANCE,
@@ -103,6 +104,7 @@ class HostRunner:
 
     def _start(self) -> None:
         self.log_path.parent.mkdir(parents=True, exist_ok=True)
+        logrotate.rotate(self.log_path)
         with self.log_path.open("ab") as output:
             self.process = self.popen(
                 self.command,
@@ -173,7 +175,9 @@ def main() -> None:
     settings = config()
     state = read_json(STATE)
     closing = threading.Event()
-    with (RUNTIME / "server-console.log").open("ab") as log:
+    console = RUNTIME / "server-console.log"
+    logrotate.rotate(console)
+    with console.open("ab") as log:
         lab_flags = (
             [f"-Dmclab.lab_port={settings['lab_port']}"] if settings["lab_mod"] else []
         )
