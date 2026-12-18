@@ -63,6 +63,11 @@ public final class RouteMotor {
         default boolean swimSafe(Pose pose, Point target, double originY, double distance, boolean jumping) { return false; }
         /** Feet are inside non-hazard swimmable water with collision-free room at feet and head. */
         default boolean submergedStance(Point point) { return false; }
+        /**
+         * Water at the feet, a floor under them and air at the head: the body stands and walks, as a player wades (Python
+         * water_movement.py, "wading is not floating"). Such a stance is submerged but never swum in 3D.
+         */
+        default boolean wading(Point point) { return false; }
         /** Underwater swept hitbox check along the segment toward {@code target}. */
         default boolean diveSafe(Pose pose, Point target, double originY, double distance) { return swimSafe(pose, target, originY, distance, true); }
         /** Known water or air from the head cell up to the target's cell: the body can rise to the stance here. */
@@ -330,7 +335,10 @@ public final class RouteMotor {
         if (!(geometry.standable(target) || (policy.swim && (geometry.swimSurface(target) || geometry.submergedStance(target)))
                 || (policy.climb && geometry.climbable(target)))) { stop("route_target_unknown_or_changed"); return Input.STOP; }
         boolean climbEdge = policy.climb && (geometry.climbable(target) || geometry.climbable(source));
-        boolean diveEdge = !climbEdge && policy.swim && (geometry.submergedStance(target) || geometry.submergedStance(source));
+        // A wading stance is walked (walk() holds jump against buoyancy, clear() admits water at the feet): only a stance
+        // with the head under water dives. Taking wading as a dive refused every bank step (house-large run
+        // 20261218T031832897825Z: the dive sweep needs open water from the wading floor up, and the bank is in it).
+        boolean diveEdge = !climbEdge && policy.swim && (underwater(geometry, target) || underwater(geometry, source));
         boolean swimEdge = !climbEdge && !diveEdge && policy.swim && (geometry.swimSurface(target) || geometry.swimSurface(source));
         boolean letGo = target.x == source.x && target.z == source.z && source.y - target.y > 1;
         // Only a body hanging on a climbable may let go: anywhere else the column under it is a stance or a
@@ -569,6 +577,11 @@ public final class RouteMotor {
                 && after.x - target.x == dx && after.z - target.z == dz;
     }
 
+    /** A stance swum in 3D: submerged and not waded. */
+    private static boolean underwater(Geometry geometry, Point point) {
+        return geometry.submergedStance(point) && !geometry.wading(point);
+    }
+
     /** 3D underwater swimming: centers before diving down, holds depth without sneak drag, and disables sprint. */
     private Input dive(Pose pose, Geometry geometry, Point source, Point target, double moved) {
         var origPose = pose;
@@ -701,7 +714,7 @@ public final class RouteMotor {
         if (distance <= .2) { recentring = false; best = Double.POSITIVE_INFINITY; stalled = 0; return Input.STOP; }
         double yaw = wrap(yawTo(pose, source) - pose.yaw);
         pose = new Pose(pose.x, pose.y, pose.z, pose.vx, pose.vz, pose.yaw + yaw, pose.grounded, pose.food, pose.inWater);
-        boolean submerged = policy.swim && pose.inWater && geometry.submergedStance(source);
+        boolean submerged = policy.swim && pose.inWater && underwater(geometry, source);
         boolean water = policy.swim && pose.inWater && geometry.swimSurface(source) && !submerged;
         boolean safe = submerged ? geometry.diveSafe(pose, source, source.y, distance)
                 : water ? geometry.swimSafe(pose, source, source.y, distance, true)

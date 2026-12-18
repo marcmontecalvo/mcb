@@ -555,3 +555,13 @@ ground and water state; `native_route_finished` logs it as `detail`. Any other s
 none. The mod (`MotorOrders`) and the simulator (`SimMotors`) pass it through `MotorStatus.detail`. Tests:
 `RouteMotorStopDetailTest`, `NavigatorReplanTest`, `SimMotorsTest`, `MotorOrdersTest`, `WalkRulesTest`,
 `NavigatorWalkTest`, `BuildJobTest`, `FellTest`.
+
+## Wading is walked, not dived (December 18)
+
+Next-sprint item 2. A stance with water at the feet, a standable floor under it and air at the head is wading
+(`RouteMotor.Geometry.wading`, `RouteGeometry.wading`). The route motor walks any edge between a bank and a wading
+stance, or between two wading stances, as a player wades; it dives (3D swim, the dive sweep) only when an end of the
+edge has its head under water, and recentres in 3D only there. Before, every bank ↔ wading step was taken as a dive and
+the dive sweep refused the bank block, which made 148 of the 151 swept stops in the 1-bot `house-large` run
+`20261218T031832897825Z`. Tests: `RouteMotorWadingTest` (down into wading water, up out of it onto the bank, a round
+trip with no swept stop, and a step from wading down into deep water still dives).

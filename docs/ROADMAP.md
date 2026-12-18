@@ -62,6 +62,10 @@ cleanly with `0` standstills, scaling sits at `1.87×` due to three measured bot
    All 109 3-bot stops were on one shallow pond: 60 wading, 38 on the dry shore (20 facing water), 10 diving, 1 on a
    lily pad, 30 of them rapid repeats. *Dec 17:* a swept stop now logs which check refused it, the step and the body's
    pose (`native_route_finished` `detail`), so the next live run names the root cause.
+   *Wading fix Dec 18:* the 1-bot run `20261218T031832897825Z` named it: 148 of 151 stops were `site=dive` on bank ↔
+   wading steps. The motor took every edge touching a 1-deep wading stance (water at the feet, floor under, air at the
+   head) as a 3D dive, and the dive sweep refused the bank block. Wading edges now walk, as in Python; only a stance with
+   the head under water dives (`RouteGeometry.wading`, parity matrix #27). Live stop counts still to measure.
 3. **Direct peer handoff, cost- & capacity-gated courier resupply, and proactive chest junk stowing:** Reduce
    `8 → 13 → 16` chest fetches (`1,089 → 2,141 → 2,992` fetch ticks; mean ticks/fetch `136.1 → 164.7 → 187.0`) via
    in-place teammate transfers when a peer holds spare needed blocks, courier pickups gated by both net travel savings

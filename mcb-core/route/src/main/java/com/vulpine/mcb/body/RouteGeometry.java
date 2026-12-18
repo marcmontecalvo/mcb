@@ -136,6 +136,11 @@ public final class RouteGeometry implements RouteMotor.Geometry {
         int x = (int) p.x(), y = (int) p.y(), z = (int) p.z();
         return wet(x, y, z) && swimmable(x, y, z) && swimmable(x, y + 1, z);
     }
+    @Override public boolean wading(RouteMotor.Point p) {
+        if (p.y() != Math.rint(p.y())) return false;
+        int x = (int) p.x(), y = (int) p.y(), z = (int) p.z();
+        return wet(x, y, z) && breathable(x, y + 1, z) && standable(p);
+    }
     /** Steps straight up from {@code y} to the first breathable cell over swimmable water, or -1 if blocked/unknown/past scan limit. */
     private int openColumnToAir(int x, int y, int z) {
         var key = new Key(x, y, z);

@@ -1436,3 +1436,11 @@ From Fixes #10–#25 across live 2-bot and 3-bot `house-large` qualification ([I
   four different situations (wading, dry shore, dive, lily pad). Rather than widen the swept box by guesswork, the motor
   now names the refusing check and the body's state (`MotorStatus.detail`, log only, never read by a decision), so the
   fix targets the check that actually fires.
+
+## Wading is a walk, diving needs the head under water (December 18)
+
+- **Wading is not floating.** Python walked through 1-deep water (`water_movement.py`, `collision_geometry.wadeable`)
+  and had no 3D dive. The Java dive (Dec 9) reused `submergedStance`, which also holds for a wading cell, so a bank step
+  became a dive whose sweep needs open water where the bank is. The fix narrows what dives (`submerged && !wading`)
+  instead of widening the dive sweep: a player walks out of a pond edge, and the walk sweep already admits water at the
+  feet.
