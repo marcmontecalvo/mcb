@@ -175,6 +175,26 @@ Litmus: **serves the body or the team → stop; serves the job's own plan → jo
   body identity; slice 1 must check for that.
 - **Hub tick order becomes load-bearing:** agendas tick before jobs, so a NOW stop wins the tick it was posted for.
 
+## Review amendments (2026-12-18, applied before slice 1)
+
+- **A1. A plain walk is a break.** GPS reroutes while you drive. A build or gather worker walking to a stand, chest or
+  tree calls `atBreak(BREAK)` on each tick of the walk; if a stop takes the body, the walk is dropped as *abandoned*
+  (not a failure, no deferral, claims kept per D9) and the worker replans on `rejoin`. **Not** a break: placing or
+  breaking, a pillar-up or scaffold climb, bridging out, any walk whose next step is a foothold the worker is laying
+  (`Worker.laying`), standing on a scaffold column. Test: a hand-off posted while the giver is on a 20-block walk
+  starts within a few ticks, not at the walk's end.
+- **A2. Preemption is not a failure.** `preempted:<kind>` and `partner:preempted:<kind>` never count toward a
+  requester's "2nd identical failure" (`Consumables` miss counting included): the requester was interrupted, not
+  refused.
+- **A3. Meeting point per request, by what a player would do** (answers open question 1): the giver always finishes
+  its current unit first; food → `AT_GIVER` (the hungry one walks over); materials to a working builder →
+  `AT_RECEIVER` (the giver comes over); if one side is idle or waiting, that side walks.
+- **A4. `SHORT_TICKS = 600`** is a named constant (`BodyAgenda.SHORT_TICKS`), reported in `stop_ended` (answers open
+  question 2).
+- **A5. Guarded body view audit.** Slice 1 greps every `mcb-core` unit for `Body` identity (`==`, `equals`, identity
+  maps keyed by `Body`) and makes each one id-based where the view would break it; the commit lists what changed.
+- Open questions 3 and 4 stay as written (3 is settled by A2; 4 is a slice 3 decision).
+
 ## Open questions for Marc
 
 1. Hand-off meeting point: per request (`AT_GIVER` for food, `AT_RECEIVER` for materials), or always the giver goes over?
