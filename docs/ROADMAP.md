@@ -62,7 +62,11 @@ cleanly with `0` standstills, scaling sits at `1.87×` due to three measured bot
    worst (`1.69×`): 39 pickup walks cost about 147 bot-seconds of detours away from work still in reach.
    *Pickups deferred Dec 18:* work in reach first; a drop within 4 blocks on the body's level is picked up between
    cells, any drop once the body is out of work (nearest first), and drops within 1200 ticks of despawning before
-   anything else (`Fallen`, `DropWatch.ticksLeft`, parity matrix #29). Live 3-bot time still to measure.
+   anything else (`Fallen`, `DropWatch.ticksLeft`, parity matrix #29). Live on `18f71461`, 3 bots: `790.1 s`
+   (`20261218T072522348765Z`) and `709.1 s` (`20261218T074000556359Z`, `2.05×`). Details went `269 → 243 / 226 s`, and
+   its pickup walking `101 → 21 / 36` bot-seconds. Structure, which this change does not touch, spread `225–277 s` on
+   one commit, so totals need several samples. Site build walks were up in both runs (`202 → 271 / 255` bot-seconds,
+   more walks of the same length, not walks back from pickup tours); not yet explained.
 2. **Water-edge `route_swept_geometry_unknown_or_unsafe` / `unreachable` fixes:** Fix shoreline/seagrass swept-box
    checks causing `63 → 91 → 109` (`route_swept_geometry_unknown_or_unsafe`) failures and replans.
    All 109 3-bot stops were on one shallow pond: 60 wading, 38 on the dry shore (20 facing water), 10 diving, 1 on a
