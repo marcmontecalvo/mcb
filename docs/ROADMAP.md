@@ -97,8 +97,8 @@ Python it replaced, at Nov 3 (`1fcbf683`) and in the last tree before each file'
 ([migration/FIX_PARITY_MATRIX_2026-12-07.md](migration/FIX_PARITY_MATRIX_2026-12-07.md)). Ported: the scaffold
 top-up on every chest visit (A1, an even share per body), surface explore from underground (A3), a fall the body
 survives as a way out (A7), and all 25 Dec 15–17 live multi-bot findings (`house-large` 1/2/3-bot live passes above).
-Two dead ports were deleted (A4, A5). Open offline benchmark question remaining: why the details unit bench with three
-bodies is slower than with two (live 3-bot details is now faster than 2-bot: `291.84 s` vs `366.05 s`).
+Two dead ports were deleted (A4, A5). The details unit bench now scales with bodies (Dec 18: 6,561 / 4,142 / 4,010
+ticks for 1 / 2 / 3, cleanup 3,661 / 2,804 for 2 / 3), so the old "three slower than two" question is closed.
 
 **Body agenda (Dec 18, design `docs/design/BODY_AGENDA_2026-12-18.md`).** Slice 1 is on `main`
 (`5701b9aa`, battery 27/27): the hub agenda, the guarded body view, build and gather as routes, `give` and `take`
@@ -225,8 +225,9 @@ distance and ignores the caller's. `build_stats` and `run-build.py` still read a
 `recovery` field. `multi_build.py` and `multi_build_session.py` still import the world-memory
 modules that step 8 drops. Asked of `reach` by nav and the build unit and not done: the
 route to a spot taken from the walk flood, and a flag saying a search hit its limit. The
-details bench is slower with three bodies than with two (3,880 against 2,525 ticks) and the
-site bench reaches only 2.24x with three; neither is explained. The `D:\mcb` checkout still
+details bench now scales (4,142 ticks with two bodies, 4,010 with three, Dec 18); the site
+bench reaches 2.08x with three (1,633 / 786 ticks). Part of the gap was the leaf tail (`Regions.finishing`, 803 → 786);
+the rest is not yet explained. The `D:\mcb` checkout still
 has about 230 working files with CRLF endings from before `.gitattributes` (git reports them
 clean). A test that hashes a fixture's bytes fails on such a copy: `TemplateGoldenTest` did
 on Nov 30 until the two schematic fixtures were deleted and checked out again. Do the same
