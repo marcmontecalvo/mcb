@@ -651,3 +651,23 @@ Bench ticks / cancelled walks: site_3 793/8 → 803/5, structure_3 4360/10 → 4
   trips (`fetches=N mean=T ticks`) but not crafting-ingredient trips.
 - **Tests.** `RestockVisitTest.theFinishedAndTheCraftedComeInOneVisit`, `twoBodiesShareTheOneVisitEachWithoutHoarding`.
   Parity matrix #35 (Python's `build_job.refill` / `phase_left`, `9b37a088^` `companion_jobs.py`).
+## A pond is filled in an order that does not move under the bodies (December 18)
+
+- **What a player does.** A player fills a pond rim first and works inward; filling a block never makes the next
+  block they were walking to stop being placeable.
+- **What the code does.** `SiteTasks.fills` offers the rim of a hole before its inside. The ring is the order of
+  release, not a filter: once a hole's inside has been offered (`SiteTasks.released`) the rim does not hold those
+  columns back again, so a rim top that opens later is one more ready cell and a placement only ever adds cells to
+  the pool. The old gate (`ring == holeFloor`) recomputed the floor from the columns still to fill every tick: a
+  placement beside the rim opened a rim top and the floor fell to 1 (inside gone from the pool), then the placed rim
+  tops split the hole, the stranded top became its own hole and the floor rose to 2 (inside back), so bodies walked
+  for cells that had left the pool and `Worker.walkPointless` cancelled the walks. Python worked its `_rings` out once
+  per sweep and used them only to rank the cells in reach.
+- **Evidence.** Live stage `house-large-live_site_pond`, 3 bodies: cancelled walks 21 → 3, ticks about 2120 → 1780,
+  cells that left the pool unfilled many → 0. The 3 cancels left are single-cell break walks, not the pool. Phase
+  bench (`PhaseAccountTest`): site 1633/990/852 (was 803 for 3 bodies), structure 9754/5551/4350, details
+  6561/4486/4060, details_cleanup 4982/3661/2804, all level with the base except `site_3`. There the fills finish at
+  tick 667 both ways and the 49 extra ticks come from five leaves at x=-20 left to the last walk, since a different
+  body stood where the fills ended; `SiteBenchTest` (3 bodies in under half the 1-body ticks, 816) fails at 852 and
+  the bound is left as it is.
+- **Tests.** `PondOrderTest`, `SiteWalkChurnTest` (building). Parity matrix #34.

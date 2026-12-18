@@ -209,6 +209,15 @@ final class Crew {
         return phase == Phase.SITE && siteResult != null ? siteResult.audit().blocked() : Map.of();
     }
 
+    /** The fill cells the site pool offers, as of the last {@link #work}; none in any other phase. */
+    Set<Cell> siteFills() {
+        Set<Cell> out = new HashSet<>();
+        if (phase == Phase.SITE && siteResult != null) {
+            for (BuildTask t : siteResult.pool().tasks()) if (t.kind() == BuildTask.Kind.PLACE) out.add(t.cell());
+        }
+        return out;
+    }
+
     /** The trees of the site still to come down, as of the last {@link #work}; none in any other phase. */
     List<Tree> trees() {
         return phase == Phase.SITE && siteResult != null ? siteResult.trees() : List.of();

@@ -81,6 +81,8 @@ final class SiteTasks {
     private static final int ROOM = 3;
     /** The trees being felled, by base: half of one may no longer look like a tree. */
     private final Map<Cell, Tree> felling = new LinkedHashMap<>();
+    /** The fill columns whose hole has had its inside offered: the rim does not hold those back again ({@link #fills}). */
+    private final Set<Column> released = new HashSet<>();
     /** Hysteresis: keep cutting the current hill-dirt batch even if a body picks up a few drops mid-dig. */
     private boolean borrowing;
 
@@ -273,13 +275,22 @@ final class SiteTasks {
         Set<Column> open = new HashSet<>();
         for (Cell c : next) open.add(Column.of(c));
         Map<Column, Integer> floor = holeFloor(columns, ring, open);
+        // The rim goes first, once: a hole whose rim has nothing open to work has its inside offered, and what has
+        // been offered is not held back again. The rim and the rings change with every cell placed (a column done
+        // makes its neighbours the rim; a top opens beside the deep cells it waited for), so the hold-back read afresh
+        // each tick flipped the pool between the rim's last tops and the inside, over the bodies on their way to it.
+        for (Column col : columns) {
+            int low = floor.get(col);
+            if (low > 1 && low != Integer.MAX_VALUE) released.add(col);
+        }
         // What the bodies hold goes in first, whatever the layer: the cobblestone a chest had for the lower
         // layer was fetched by one body while three stood round the hole with the hill's dirt in hand.
         Map<String, Integer> held = new LinkedHashMap<>();
         filler.forEach((item, n) -> held.put(item, Math.min(n, carried.getOrDefault(item, 0))));
         int rank = 0;
         for (Cell c : next) {
-            if (!ring.get(Column.of(c)).equals(floor.get(Column.of(c)))) continue; // the perimeter first
+            Column col = Column.of(c);
+            if (!released.contains(col) && !ring.get(col).equals(floor.get(col))) continue; // the perimeter first
             String item = Fill.item(held, c.y(), site.groundY());
             if (item != null) held.merge(item, -1, Integer::sum);
             else item = Fill.item(filler, c.y(), site.groundY());
