@@ -196,6 +196,22 @@ class GatherRouteTest {
     }
 
     @Test
+    void aShortStopKeepsTheClaimsPastTheirLapseBecauseTheWorkerRenewsThemWhileAway() {
+        rig.put(5, 64, 0, LOG);
+        bot.breakTicks = 300;
+        rig.start(Map.of("want", Map.of(LOG, 1), "starter_tools", false));
+        rig.until(() -> bot.asked("break") > 0);
+        var stop = post(Urgency.NOW, new Wait(250));
+        for (int i = 0; i < 230; i++) rig.tick(); // more than twice the ticks a claim lives unrenewed
+        assertEquals(StopTicket.State.RUNNING, stop.state());
+        assertFalse(rig.hub.claims().keysOf("bot", rig.now).isEmpty(), "a short stop keeps what the body held");
+        while (stop.state() != StopTicket.State.DONE) rig.tick();
+        bot.breakTicks = 5;
+        rig.run(4000);
+        assertEquals("done", rig.stop(), String.valueOf(rig.missing()));
+    }
+
+    @Test
     void aNowStopTakesTheBodyAtOnce() {
         walkToAChest();
         var stop = post(Urgency.NOW, new Wait(3));

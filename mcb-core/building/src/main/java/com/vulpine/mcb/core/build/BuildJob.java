@@ -10,16 +10,20 @@ import com.vulpine.mcb.core.build.rules.Template;
 import com.vulpine.mcb.core.build.rules.Verdict;
 import com.vulpine.mcb.core.build.site.SiteRules;
 import com.vulpine.mcb.core.consume.Consumables;
+import com.vulpine.mcb.core.job.DelegatingRoute;
 import com.vulpine.mcb.core.job.Job;
 import com.vulpine.mcb.core.job.JobStatus;
+import com.vulpine.mcb.core.job.Route;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldChanges;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.TreeSet;
@@ -55,6 +59,8 @@ public final class BuildJob implements Job {
     private final Map<String, Worker> workers = new LinkedHashMap<>();
     /** The bodies the guard has: still of the job (and tracked), with no worker until they are handed back. */
     private final Map<String, Body> parked = new LinkedHashMap<>();
+    /** One route per body for its whole stay: a parked body takes work again as a new worker, the agenda keeps the same route. */
+    private final Map<String, Route> routes = new HashMap<>();
     private final Map<String, WorkerStats> stats = new LinkedHashMap<>();
     private final Map<String, Long> milestones = new LinkedHashMap<>();
     private final List<Map<String, Object>> longStops = new ArrayList<>();
@@ -270,6 +276,12 @@ public final class BuildJob implements Job {
         return workers;
     }
 
+    /** The route of the body's agenda: the worker it has now. */
+    @Override
+    public Optional<Route> route(String bodyId) {
+        return Optional.of(routes.computeIfAbsent(bodyId, id -> new DelegatingRoute(() -> workers.get(id))));
+    }
+
     @Override
     public void join(Body body) {
         if (status.terminal() || workers.containsKey(body.id())) return;
@@ -310,6 +322,7 @@ public final class BuildJob implements Job {
     @Override
     public void leave(String bodyId) {
         shareDone.remove(bodyId);
+        routes.remove(bodyId);
         Body away = parked.remove(bodyId);
         if (away != null) {
             ctx.ledger().untrack(bodyId);

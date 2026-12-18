@@ -51,6 +51,11 @@ final class Feller {
         return WorkerStats.Use.IDLE;
     }
 
+    /** On its way to the tree or round it, not breaking: a plain walk. */
+    boolean walking() {
+        return StallWatch.WALK.equals(fell.op());
+    }
+
     /** The op that ended in the last tick, or null. */
     Fell.Ended ended() {
         return fell.ended();

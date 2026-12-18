@@ -264,7 +264,12 @@ final class GatherWorker implements Route {
     }
 
     void tick(long tick) {
-        if (away || ops.stalled != null) return;
+        if (away) {
+            // A short stop keeps the claims, which lapse unless renewed (what a letGo released is not held to renew).
+            ops.board.renew(tick);
+            return;
+        }
+        if (ops.stalled != null) return;
         if (settled) {
             breakAt(Pause.IDLE, tick);
             return;

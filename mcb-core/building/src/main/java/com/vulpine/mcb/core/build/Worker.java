@@ -13,7 +13,11 @@ import com.vulpine.mcb.core.trees.Fell;
 import com.vulpine.mcb.core.trees.Tree;
 import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.job.ClaimTable;
+import com.vulpine.mcb.core.job.HandoffSite;
+import com.vulpine.mcb.core.job.Pause;
+import com.vulpine.mcb.core.job.Route;
 import com.vulpine.mcb.core.job.StallWatch;
+import com.vulpine.mcb.core.job.StopTicket;
 import com.vulpine.mcb.core.consume.Consumables;
 import com.vulpine.mcb.core.consume.FoodSource;
 import com.vulpine.mcb.core.consume.TeammateFood;
@@ -42,7 +46,7 @@ import java.util.function.Predicate;
  * work of its zone, else a fetch for that zone, else it helps elsewhere or waits. At most one body action
  * starts per tick. Nothing is remembered about the world: every choice reads the board and the live cells.
  */
-final class Worker {
+final class Worker implements Route {
     /** How far from the middle of a cell (blocks) a body sees what a body in the middle sees: where a walk ends. */
     private static final double CENTRE = 0.06;
     /** A body this near (blocks on each axis) to where a walk left it has not moved since. */
@@ -122,6 +126,11 @@ final class Worker {
     private boolean shut;
     /** Stopped by the stall rule, with nothing left that it can put away. */
     private boolean retired;
+    /** A stop of the body's agenda has the body: the worker drives it no more but keeps its claims, stall window and counts. */
+    private boolean away;
+    private long awayFrom;
+    /** The stop was long: the crew planned without this body meanwhile, and plans with it again when it is back. */
+    private boolean removed;
     /** Keeps this body fed: eats, else fetches food from a chest or a teammate, else ends the work saying why. */
     private final Consumables meals;
 
@@ -134,7 +143,10 @@ final class Worker {
         this.shutIn = new ShutIn(crew, body);
         this.meals = new Consumables(body, crew.ledger().facts(), List.<FoodSource>of(
             (b, t) -> crew.ledger().fetchFood(b),
-            new TeammateFood(crew.ledger().facts(), () -> List.<com.vulpine.mcb.core.body.Body>copyOf(crew.members().values()))));
+            new TeammateFood(crew.ledger().facts(), () -> List.<Body>copyOf(crew.members().values()),
+                () -> new HandoffSite(crew.ctx.hub().handoffs(), crew.ctx.drops(), c -> crew.reach().world().standable(c),
+                    TeammateFood.WALK),
+                crew.ctx.hub().agendas())));
     }
 
     Body body() {
@@ -201,8 +213,8 @@ final class Worker {
 
     /** Something is in flight (an action or a fetch). */
     boolean busy() {
-        return restock != null || meals.active() || action != null || fetch != null || stow != null || survey != null || fell != null
-            || pickUp != null || smelt != null;
+        return away || restock != null || meals.active() || action != null || fetch != null || stow != null || survey != null
+            || fell != null || pickUp != null || smelt != null;
     }
 
     /** It is under way and may be putting up {@code state} beside it to get there: it set out with the item in hand. */
@@ -216,7 +228,7 @@ final class Worker {
 
     /** On a walk: to a stand, to a chest or to a tree. */
     boolean walking() {
-        return busy() && (action == null || op.equals(StallWatch.WALK));
+        return !away && busy() && (action == null || op.equals(StallWatch.WALK));
     }
 
     StallWatch stallWatch() {
@@ -226,9 +238,9 @@ final class Worker {
     /** Advances the worker by one tick; returns what the tick went on. */
     WorkerStats.Use tick(long tick) {
         stats.phase(crew.phase());
-        WorkerStats.Use use = step(tick);
+        WorkerStats.Use use = away ? awayTick(tick) : step(tick);
         crew.moving(id, walking());
-        crew.active(id, busy());
+        crew.active(id, busy() && !away);
         stats.count(use);
         if (use == WorkerStats.Use.IDLE) {
             idleTicks++;
@@ -281,6 +293,133 @@ final class Worker {
     }
 
     private static final int SHARE_SAMPLE = 6;
+
+    // ---- the body's agenda: a stop takes the body at the worker's break points -------------------------------------------
+
+    @Override public boolean declaresBreaks() {
+        return true;
+    }
+
+    /**
+     * Where it stands for a stop that does not wait (NOW): a plain walk is a break (A1), so is the moment between two
+     * units and any wait with nothing in flight; placing, breaking, climbing and bridging are not.
+     */
+    @Override public Pause pause() {
+        if (away || stopReason != null || retired) return Pause.BUSY;
+        if (plainWalk()) return Pause.BREAK;
+        if (!busy()) return outOfWork ? Pause.IDLE : Pause.BREAK;
+        return Pause.BUSY;
+    }
+
+    /**
+     * On a walk to a stand, a chest or a tree, with nothing it is laying under its feet: standing on a scaffold column
+     * or on the foothold it puts up on the way is no place to leave a body.
+     */
+    private boolean plainWalk() {
+        if (away || restock != null || smelt != null || survey != null || stow != null || pickUp != null || meals.active()) return false;
+        if (fell != null) return fell.walking();
+        if (action != null) {
+            if (action.status() != Action.Status.RUNNING || leg != null || walk == null || !StallWatch.WALK.equals(op)) return false;
+            for (BuildTask t : walk.covers()) {
+                if (t.state() != null && laying(t.cell(), t.state())) return false;
+            }
+            return !onScaffold();
+        }
+        return fetch != null && fetch.walking() && !onScaffold();
+    }
+
+    private boolean onScaffold() {
+        Cell below = body.pose().cell().offset(0, -1, 0);
+        return crew.scaffolding.ownerOf(below) != null || crew.board.scaffolds().containsKey(below);
+    }
+
+    /** Whether a stop took the body at this break (or has it): the worker then does nothing more this tick. */
+    private boolean breakAt(Pause pause, long tick) {
+        return crew.ctx.hub().agendas().of(id).map(a -> a.atBreak(pause, tick)).orElse(false);
+    }
+
+    /**
+     * A stop has the body: what the worker was on is dropped, not judged (no failure, no deferral, no missed stand, no
+     * empty fetch), its claims stay until {@link #letGo}. The agenda cancels the body's own action.
+     */
+    @Override public void yieldBody(StopTicket stop) {
+        away = true;
+        awayFrom = stop.startedAt();
+        String why = "preempted:" + stop.request().kind();
+        meals.cancel(why);
+        if (restock != null) restock.cancel(why);
+        restock = null;
+        crew.supplies.away(id, false);
+        if (smelt != null) smelt.cancel(why);
+        smelt = null;
+        crew.smelting.gone(id);
+        if (fetch != null) fetch.cancel();
+        fetch = null;
+        if (stow != null) stow.cancel();
+        stow = null;
+        crew.supplies.dropped(id);
+        if (survey != null) {
+            survey.cancel();
+            crew.claims().release(Supplies.surveyKey(surveyedChest), id);
+        }
+        survey = null;
+        surveyedChest = null;
+        if (pickUp != null) pickUp.cancel();
+        pickUp = null;
+        crew.fallen.release(id);
+        crew.siteDrops.release(id);
+        if (fell != null) fell.end();
+        fell = null;
+        action = null;
+        task = null;
+        walk = null;
+        leg = null;
+        abandoned = false;
+        crew.walking(id, null);
+        reached = null;
+        idleWork = null;
+        idleAvoids = Set.of();
+        idleShareDone = false;
+        stats.state = "away";
+        stats.task = "stop:" + stop.request().kind();
+    }
+
+    /** The stop is long: what only this body held goes back to the job, as when a worker stalls or is parked. */
+    @Override public void letGo(String reason) {
+        stop("away");
+        crew.remove(id);
+        removed = true;
+    }
+
+    /** The body is back: its time away is nobody's stall, and it decides afresh from where it stands now. */
+    @Override public void rejoin(StopTicket last) {
+        long back = last.endedAt() >= 0 ? last.endedAt() : awayFrom;
+        away = false;
+        if (removed) {
+            crew.add(body);
+            removed = false;
+        }
+        stall.reset(back);
+        releaseSpot(back);
+        reached = null;
+        idleWork = null;
+        idleAvoids = Set.of();
+        idleShareDone = false;
+        outOfWork = false;
+        stats.state = "idle";
+        stats.task = null;
+    }
+
+    /** A requester ended the body's part in the job: it stops as when the stall rule ends it. */
+    @Override public void end(String reason) {
+        if (stopReason == null) stopReason = reason;
+    }
+
+    /** A tick of a body a stop has: nothing to drive, the claims it keeps stay held. */
+    private WorkerStats.Use awayTick(long tick) {
+        if (!removed) renew(tick);
+        return WorkerStats.Use.AWAY;
+    }
 
     private WorkerStats.Use step(long tick) {
         if (restock != null) {
@@ -347,6 +486,7 @@ final class Worker {
         if (fell != null) return felling(tick);
         if (action != null) {
             if (action.status() == Action.Status.RUNNING) {
+                if (plainWalk() && breakAt(Pause.BREAK, tick)) return WorkerStats.Use.AWAY;
                 if (walkPointless(tick) || walkCutOff()) {
                     abandoned = true;
                     body.cancel();
@@ -359,6 +499,7 @@ final class Worker {
             if (stopReason != null) return retire(tick);
         }
         if (fetch != null) {
+            if (plainWalk() && breakAt(Pause.BREAK, tick)) return WorkerStats.Use.AWAY;
             crew.work(tick);
             Task.Status s = fetch.tick(tick);
             if (s == Task.Status.RUNNING) {
@@ -370,6 +511,8 @@ final class Worker {
         }
         // A body mid-cell finishes the cell, then eats between cells: as a player would.
         boolean midCell = task != null && !meals.active();
+        // Between two units (or waiting for work) a stop that wants the body takes it; a body mid-cell or eating keeps it.
+        if (!midCell && !meals.active() && breakAt(outOfWork ? Pause.IDLE : Pause.BREAK, tick)) return WorkerStats.Use.AWAY;
         switch (midCell ? Consumables.State.FREE
             : meals.tick(tick, () -> crew.supplies.surveyChest(id, body.pose().cell(), tick) == null)) {
             case BUSY -> {
@@ -896,6 +1039,7 @@ final class Worker {
 
     /** One tick of the tree: every op of it is judged by the stall rule like an op of the worker's own. */
     private WorkerStats.Use felling(long tick) {
+        if (plainWalk() && breakAt(Pause.BREAK, tick)) return WorkerStats.Use.AWAY;
         WorkerStats.Use use = fell.tick(tick);
         Fell.Ended e = fell.ended();
         if (e != null) {

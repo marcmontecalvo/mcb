@@ -7,14 +7,14 @@ import java.util.TreeMap;
 
 /** What one body did on the job, for the snapshot: kept after the body leaves. */
 final class WorkerStats {
-    /** Where a worker's tick went. */
-    enum Use { IDLE, WALK, ACT, FETCH }
+    /** Where a worker's tick went. AWAY: a stop has the body (its agenda): neither work nor waiting. */
+    enum Use { IDLE, WALK, ACT, FETCH, AWAY }
 
     String state = "idle";
     String zone;
     String task;
     int placed, broken, used, already, stalls, fetches, emptyFetches;
-    long idleTicks, walkTicks, actTicks, fetchTicks;
+    long idleTicks, walkTicks, actTicks, fetchTicks, awayTicks;
     final Map<String, Integer> failed = new TreeMap<>();
     private final Map<Phase, PhaseStats> phases = new EnumMap<>(Phase.class);
     private PhaseStats current;
@@ -44,6 +44,7 @@ final class WorkerStats {
             case WALK -> { walkTicks++; current.walked++; }
             case ACT -> { actTicks++; current.acted++; }
             case FETCH -> { fetchTicks++; current.supplying++; }
+            case AWAY -> awayTicks++;
         }
     }
 
@@ -73,6 +74,7 @@ final class WorkerStats {
         m.put("walk_ticks", walkTicks);
         m.put("act_ticks", actTicks);
         m.put("fetch_ticks", fetchTicks);
+        if (awayTicks > 0) m.put("away_ticks", awayTicks);
         m.put("fetches", fetches);
         m.put("empty_fetches", emptyFetches);
         m.put("stalls", stalls);

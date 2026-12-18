@@ -373,6 +373,11 @@ final class Supplies {
         }
     }
 
+    /** The errand was dropped for a stop that took the body: nothing is learned from it (not futile, not unreachable). */
+    void dropped(String id) {
+        underway.remove(id);
+    }
+
     /** The errand ended because no chest could be reached. */
     void unreachable(String id, long tick) {
         underway.remove(id);
