@@ -840,6 +840,21 @@ class BuildJobTest {
         assertEquals(List.of(), shareWaits(hub, "a"));
     }
 
+    /** The share_done wait says what is left and whose it is, so a log tells why the body stood by. */
+    @Test
+    void aShareDoneWaitNamesTheCellsLeftAndWhoseTheyAre() {
+        ScriptedBody a = body("a", new Cell(0, 65, 6), PLANKS, 2);
+        ScriptedBody b = body("b", new Cell(5, 65, 6));
+        start(row(2), a, b);
+        for (int i = 0; i < 3 * BuildJob.WAIT_TICKS; i++) step();
+        JobEvent wait = (JobEvent) shareWaits(hub, "b").getFirst();
+        assertTrue(((Number) wait.data().get("ready")).intValue() >= 1, String.valueOf(wait.data()));
+        @SuppressWarnings("unchecked")
+        Map<String, Integer> whose = (Map<String, Integer>) wait.data().get("whose");
+        assertTrue(whose.keySet().stream().allMatch(k -> k.startsWith("a:")), String.valueOf(wait.data()));
+        assertTrue(wait.data().containsKey("why"), String.valueOf(wait.data()));
+    }
+
     /** Resuming an unloaded cell that already holds the template target in the world must not adopt it as a scaffold. */
     @Test
     void aResumedJobDoesNotAdoptAnUnloadedTemplateCellWhoseLiveStateMatchesTemplate() {

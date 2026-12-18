@@ -564,7 +564,7 @@ public final class BuildJob implements Job {
             end(JobStatus.FAILED, audit.ready() && anyShutIn() ? SHUT_IN
                 : audit.stop() == SiteTasks.Stop.UNKNOWN ? "site_unknown" : "site_blocked");
         }
-        if (!status.terminal()) reportShareDone();
+        if (!status.terminal()) reportShareDone(tick);
     }
 
     /** Phase, milestones and the end of the job, from the board as it stands after this tick's work. */
@@ -604,7 +604,7 @@ public final class BuildJob implements Job {
         for (Worker w : workers.values()) w.recall(want);
         // what the house still needs is cooking: the idle bodies wait for it, nobody goes to get it elsewhere
         boolean cooking = crew.smelting.waitFor(want, waitingOnCook(), tick);
-        if (now != Phase.DONE && !(untilStructure && !open && !held)) reportShareDone();
+        if (now != Phase.DONE && !(untilStructure && !open && !held)) reportShareDone(tick);
         if (untilStructure && !open && !held) end(JobStatus.DONE, "until_structure");
         else if (now == Phase.DONE) end(JobStatus.DONE, "done");
         else if (stalledOut && workers.isEmpty()) end(JobStatus.FAILED, stalledEnd());
@@ -671,7 +671,7 @@ public final class BuildJob implements Job {
      * Names, once a stretch of standing idle, a body that has nothing left to do while a teammate is still at work
      * (independent of background smelting for future phases).
      */
-    private void reportShareDone() {
+    private void reportShareDone(long tick) {
         if (idleTicks > 0) shareDone.clear();
         if (workers.size() <= 1 || idleTicks > 0) return;
         for (Map.Entry<String, Worker> e : workers.entrySet()) {
@@ -679,7 +679,11 @@ public final class BuildJob implements Job {
             if (!w.shareDone()) {
                 shareDone.remove(e.getKey());
             } else if (shareDone.add(e.getKey())) {
-                ctx.hub().emit(id, "job_wait", Map.of("body", e.getKey(), "reason", SHARE_DONE));
+                Map<String, Object> data = new LinkedHashMap<>();
+                data.put("body", e.getKey());
+                data.put("reason", SHARE_DONE);
+                data.putAll(w.shareDoneLeft(tick));
+                ctx.hub().emit(id, "job_wait", data);
             }
         }
     }

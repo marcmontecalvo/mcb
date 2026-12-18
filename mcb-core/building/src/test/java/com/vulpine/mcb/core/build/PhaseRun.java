@@ -61,6 +61,11 @@ final class PhaseRun {
     private PhaseRun() {}
 
     static Out run(Setup setup) {
+        return run(setup, (sim, job) -> {});
+    }
+
+    /** As {@link #run(Setup)}, with {@code probe} told of every tick after the recorder. */
+    static Out run(Setup setup, java.util.function.BiConsumer<Simulation, BuildJob> probe) {
         boolean site = setup.what() == What.SITE;
         boolean structure = setup.what() == What.STRUCTURE;
         Stage s = StageBench.stage(site || structure ? StageBench.SITE_READY : StageBench.STRUCTURE_DONE);
@@ -110,6 +115,7 @@ final class PhaseRun {
         sim.start(job);
         SimResult r = sim.runUntil(x -> {
             ticks.sample(sim, job);
+            probe.accept(sim, job);
             if (job.status().terminal()) return true;
             return setup.what() == What.DETAILS_CLEANUP && BuildBenchTest.allDone(job);
         }, setup.maxTicks());

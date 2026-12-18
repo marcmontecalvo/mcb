@@ -27,10 +27,12 @@ import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.Drop;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.function.Predicate;
 
 /**
@@ -251,6 +253,34 @@ final class Worker {
     boolean shareDone() {
         return !busy() && stopReason == null && idleShareDone && idleFor(BuildJob.WAIT_TICKS);
     }
+
+    /**
+     * What is left in the pool as this body says its share is done: the open cells whose layer is ready, and whose
+     * they are (the body that pays for each, or the ground it is on when nobody pays). A body that stands idle while
+     * ready cells wait on a teammate's hands is the tail of a structure, and this names it in the log.
+     */
+    Map<String, Object> shareDoneLeft(long tick) {
+        Crew.Work work = crew.work(tick);
+        Map<String, Integer> whose = new TreeMap<>();
+        List<String> sample = new ArrayList<>();
+        int ready = 0;
+        for (BuildTask t : open(work, tick)) {
+            if (!LocalOrder.layerOk(work, t)) continue;
+            ready++;
+            Assignment.Due d = idleAssignment == null ? null : idleAssignment.due(t.cell());
+            whose.merge(d != null ? d.body() + ":" + d.how() : "ground:" + crew.supplies.owner(t.cell()), 1, Integer::sum);
+            if (sample.size() < SHARE_SAMPLE) sample.add(t.kind() + " " + t.cell());
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("why", String.valueOf(stats.task));
+        out.put("ready", ready);
+        out.put("pool", work.pool().tasks().size());
+        out.put("whose", whose);
+        out.put("sample", sample);
+        return out;
+    }
+
+    private static final int SHARE_SAMPLE = 6;
 
     private WorkerStats.Use step(long tick) {
         if (restock != null) {
