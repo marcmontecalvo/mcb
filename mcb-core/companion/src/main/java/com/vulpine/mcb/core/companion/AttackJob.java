@@ -429,9 +429,10 @@ public final class AttackJob implements Job {
         }
         int floor = medic.fightFloor(base);
         Inventory inventory = body.inventory();
+        boolean loyal = Tactics.loyal(inventory);
         String named = weapon;
         if (named == null && directive.weapon() != null && Weapons.ALL.containsKey(directive.weapon())
-                && Tactics.forcedTactic(directive.weapon(), found.type(), inventory, false).isPresent()) {
+                && Tactics.forcedTactic(directive.weapon(), found.type(), inventory, loyal).isPresent()) {
             named = directive.weapon();
         }
         boolean kiting = directive.mode() == Directive.Mode.KITE && named == null;
@@ -465,8 +466,9 @@ public final class AttackJob implements Job {
             fail("too_dangerous", "I won't fight a " + label + ": it is too dangerous");
             return null;
         }
+        boolean loyal = Tactics.loyal(inventory);
         if (named != null) {
-            var forced = Tactics.forcedTactic(named, found.type(), inventory, false);
+            var forced = Tactics.forcedTactic(named, found.type(), inventory, loyal);
             if (forced.isEmpty()) {
                 String item = bare(named);
                 fail("no_weapon", inventory.count(named) > 0 ? "I have a " + item + " but no arrows for it"
@@ -475,7 +477,7 @@ public final class AttackJob implements Job {
             }
             return forced.get();
         }
-        Tactics.Plan plan = Tactics.orderedTactic(found.type(), inventory, false, kiting);
+        Tactics.Plan plan = Tactics.orderedTactic(found.type(), inventory, loyal, kiting);
         if (plan.avoids()) {
             fail("too_dangerous", "I won't fight a " + label + ": it is too dangerous");
             return null;
@@ -490,7 +492,7 @@ public final class AttackJob implements Job {
             pursuit.clearBlock(found.uuid());
             return false;
         }
-        if (!named && Tactics.rangedTactic(found.type(), inventory, false).isEmpty()) {
+        if (!named && Tactics.rangedTactic(found.type(), inventory, Tactics.loyal(inventory)).isEmpty()) {
             pursuit.block(found.uuid(), tick);
             return false;
         }

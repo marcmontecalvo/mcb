@@ -399,9 +399,9 @@ Each Java fix since Nov 28 was compared with the Python it replaced
   `TargetPickerTest`, `TallyTest`, `AttackJobTest`, `AttackSimTest` (sim zombies that strike back), `GuardTest`,
   `DefensePolicyTest`, `BurrowTest`, `DefenderTest`, `MedicTest`, `GuardLayerTest`, `TeamOpsTest` (93 checks),
   `BodySurfaceTest`, `OpOutcomeTest` (45 checks), and full `pytest` (2875 passed at `#101`).
-- **Known gap.** A Loyalty trident is never treated as loyal (`Inventory.Stack` carries no enchantments), so it is not
-  thrown and recalled as Python did (`docs/migration/FIX_PARITY_MATRIX_2026-12-07.md`, `#100` — open outside merge
-  bar). `#101` (trial `defense_step` and `job_step` fields) is closed (`a28a74db`).
+- **Known gap (closed offline Dec 18).** A Loyalty trident was never treated as loyal (`Inventory.Stack` carried no
+  enchantments), so it was not thrown and recalled as Python did; slice 0 of the combat abilities fixed that (see "Combat
+  slice 0" at the end; `docs/migration/FIX_PARITY_MATRIX_2026-12-07.md` A9; `#100` closes with its live trial). `#101` (trial `defense_step` and `job_step` fields) is closed (`a28a74db`).
 - **The companion cut-over and Python deletion (3.5b + 3.5c, `6cb1ae1e`, `958c3f2c`, `a28a74db`):** the session sends
   `defense_set` at every spawn and drives the mod's `attack` job and guard; `Host.status().defense` carries
   `{"active": ..., "resting": ...}` and `_stop_guard` relays pending guard events immediately after `defense_stop`.
@@ -746,3 +746,20 @@ Bench ticks / cancelled walks: site_3 793/8 → 803/5, structure_3 4360/10 → 4
   the sim's drop mode is unchanged.
 - **Tests.** `IdleStancelessTest.aBodyInTheColumnBelowStepsAsideForOneOnTopOfTheTower` (fails without the call, passes
   with it; it also makes `theCrewFinishesThePillar` pass). Parity matrix #38.
+
+## Combat slice 0: enchantments on the bag, the Loyalty trident thrown (December 18)
+
+- **What a player does.** A player with a Loyalty trident throws it from range at what keeps away (a skeleton across a
+  ravine, a pillager) and swings the sword at what closes in while it flies home; one without Loyalty is never thrown.
+- **What the code does.** `Inventory.Stack` carries `enchantments` (registry id to level, immutable, empty when absent,
+  `level(id)`); the mod writes them in the observation's inventory rows and, since `LiveBody.inventory` reads the player
+  directly, `BodyEnchantments.describe` adds the same `enchantments` to the rows `LiveBody.stack` turns into stacks (one
+  helper for both, `CarpetBodyAdapter.observe` included). `Tactics.loyal(Inventory)` reads a carried trident's Loyalty
+  (the duplicate `Tactics.Stack` is gone). `AttackJob` (the directive weapon, the named weapon, the ordered tactic, the
+  kiting check) and `GuardLayer` (its threat read and both `Guard.Situation`s) pass the real flag instead of `false`;
+  `Defender` carries out the guard's action, so it needed none.
+- **Tests.** `InventoryTest`, `TacticsTest` (`aLoyalTridentInTheInventoryIsThrownAtASkeleton`, the port of Python's
+  `test_a_loyal_trident_in_the_inventory_is_thrown_at_a_skeleton`), `AttackJobTest` and `GuardLayerTest` (Loyalty in the
+  bag: `THROW`; plain: `MELEE`), `LiveObservationTest` (rows read back; a real Loyalty trident `ItemStack` through
+  `BodyEnchantments.describe`). Parity matrix A9. **Not yet live:** the `combat-trial.py` trident cell against one skeleton,
+  10 trials (>= 9 killed, `shots > 0`, the trident back each time).

@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.body.Body;
+import com.vulpine.mcb.core.body.FightOrder;
 import com.vulpine.mcb.core.body.FightReport;
 import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.body.ScriptedBody;
@@ -162,6 +163,42 @@ class GuardLayerTest {
             "the log says what it reacts to and where");
         assertEquals(1, last("defense").data().get("threats"));
         assertEquals(List.of(0.5, 64.0, 0.5), last("defense").data().get("at"));
+    }
+
+    private static final String TRIDENT = M + "trident";
+
+    /** A sword and a trident in the bag, the trident with the given enchantments, as the body's inventory rows report them. */
+    private void carries(Map<String, Integer> tridentEnchantments) {
+        bot.inventory(new Inventory(Map.of(SWORD, 1, TRIDENT, 1), 30, Map.of(), List.of(new Inventory.Stack(0, SWORD, 1),
+            new Inventory.Stack(1, TRIDENT, 1, null, List.of(), tridentEnchantments))));
+    }
+
+    private List<FightOrder> orders() {
+        return bot.calls().stream().filter(c -> c.op().equals("fight")).map(c -> (FightOrder) c.args().getFirst()).toList();
+    }
+
+    private void skeleton(double x) {
+        rig.seen.add(new Entity("s1", M + "skeleton", x, 64, 0.5, 0.6, 1.99, null, false, false));
+    }
+
+    @Test
+    void aLoyaltyTridentInTheBagIsThrownAtASkeletonTheGuardMeets() {
+        carries(Map.of(M + "loyalty", 3));
+        skeleton(8.5);
+        tick(1);
+        assertEquals("fight", last("defense").data().get("action"));
+        assertEquals(FightOrder.Style.THROW, orders().getFirst().tactic().style());
+        assertEquals(TRIDENT, orders().getFirst().weapon());
+        assertEquals(SWORD, orders().getFirst().tactic().melee(), "the sword meets one that closes in");
+    }
+
+    @Test
+    void aPlainTridentInTheBagIsSwungAtASkeletonTheGuardMeets() {
+        carries(Map.of());
+        skeleton(8.5);
+        tick(1);
+        assertEquals("fight", last("defense").data().get("action"));
+        assertEquals(FightOrder.Style.MELEE, orders().getFirst().tactic().style());
     }
 
     @Test

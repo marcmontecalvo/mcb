@@ -10,8 +10,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.vulpine.mcb.core.body.FightOrder.Style;
 import com.vulpine.mcb.core.body.FightOrder.Tactic;
 import com.vulpine.mcb.core.body.Inventory;
+import com.vulpine.mcb.core.body.Inventory.Stack;
 import com.vulpine.mcb.core.combat.Tactics.Plan;
-import com.vulpine.mcb.core.combat.Tactics.Stack;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -96,14 +96,42 @@ class TacticsTest {
         assertNull(Tactics.tactic(M + "blaze", inv("trident"), true).tactic().melee());
     }
 
+    /** A bag of stacks as the body's inventory rows report them: slot by slot, with what each is enchanted with. */
+    private static Inventory bag(Stack... stacks) {
+        Map<String, Integer> counts = new HashMap<>();
+        for (Stack s : stacks) counts.merge(s.item(), s.count(), Integer::sum);
+        return new Inventory(counts, 10, Map.of(), List.of(stacks));
+    }
+
+    private static Stack stack(int slot, String item, Map<String, Integer> enchantments) {
+        return new Stack(slot, M + item, 1, null, List.of(), enchantments);
+    }
+
     @Test
     void aTridentIsLoyalWhenACarriedOneHasLoyalty() {
-        Stack plain = new Stack(M + "trident", Map.of());
-        Stack loyal = new Stack(M + "trident", Map.of(M + "loyalty", 3));
-        Stack sword = new Stack(M + "iron_sword", Map.of(M + "loyalty", 1));
-        assertTrue(Tactics.loyal(List.of(plain, loyal)));
-        assertFalse(Tactics.loyal(List.of(plain, sword)));
-        assertFalse(Tactics.loyal(List.of()));
+        Stack plain = stack(0, "trident", Map.of());
+        Stack loyal = stack(1, "trident", Map.of(M + "loyalty", 3));
+        Stack sword = stack(2, "iron_sword", Map.of(M + "loyalty", 1));
+        assertTrue(Tactics.loyal(bag(plain, loyal)));
+        assertFalse(Tactics.loyal(bag(plain, sword)), "Loyalty on a sword is no Loyalty trident");
+        assertFalse(Tactics.loyal(bag(stack(0, "trident", Map.of(M + "unbreaking", 3)))), "another enchantment is not Loyalty");
+        assertFalse(Tactics.loyal(bag(stack(0, "trident", Map.of(M + "loyalty", 0)))), "level 0 is none");
+        assertFalse(Tactics.loyal(bag()));
+        assertFalse(Tactics.loyal(inv("trident")), "an inventory that reports no slots has no Loyalty to read");
+    }
+
+    /** Port of {@code test_a_loyal_trident_in_the_inventory_is_thrown_at_a_skeleton} (FIX_PARITY_MATRIX A9). */
+    @Test
+    void aLoyalTridentInTheInventoryIsThrownAtASkeleton() {
+        Inventory kit = bag(stack(0, "iron_sword", Map.of()), stack(1, "trident", Map.of(M + "loyalty", 3)));
+        Plan t = Tactics.tactic(M + "skeleton", kit, Tactics.loyal(kit));
+        assertEquals(Style.THROW, style(t));
+        assertEquals(M + "trident", t.weapon());
+        assertEquals(M + "iron_sword", t.tactic().melee(), "the sword meets what closes in while the trident flies home");
+
+        Inventory plain = bag(stack(0, "iron_sword", Map.of()), stack(1, "trident", Map.of()));
+        assertNotEquals(Style.THROW, style(Tactics.tactic(M + "skeleton", plain, Tactics.loyal(plain))),
+            "a trident that would not come back is not thrown");
     }
 
     @Test

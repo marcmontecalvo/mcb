@@ -484,6 +484,90 @@ class AttackJobTest {
         assertEquals(Style.SNIPE, order.tactic().style());
     }
 
+    // --- a trident -------------------------------------------------------------------
+
+    private static final String TRIDENT = M + "trident", SKELETON = M + "skeleton";
+
+    /** A sword and a trident in the bag, the trident with the given enchantments, as the body's inventory rows report them. */
+    private static Inventory sworded(Map<String, Integer> tridentEnchantments) {
+        return new Inventory(Map.of(SWORD, 1, TRIDENT, 1), 20, Map.of(), List.of(new Inventory.Stack(0, SWORD, 1),
+            new Inventory.Stack(1, TRIDENT, 1, null, List.of(), tridentEnchantments)));
+    }
+
+    @Test
+    void aLoyaltyTridentInTheBagIsThrownAtASkeleton() {
+        rig.seen.add(foe("s1", SKELETON, 3.5));
+        bot.inventory(sworded(Map.of(M + "loyalty", 3)));
+        fights.add(kill());
+        run(target("mob", SKELETON));
+        FightOrder order = orders().getFirst();
+        assertEquals(Style.THROW, order.tactic().style());
+        assertEquals(TRIDENT, order.weapon());
+        assertEquals(SWORD, order.tactic().melee(), "the sword meets one that closes in while the trident flies home");
+    }
+
+    @Test
+    void aPlainTridentInTheBagIsSwungAtASkeleton() {
+        rig.seen.add(foe("s1", SKELETON, 3.5));
+        bot.inventory(sworded(Map.of()));
+        fights.add(kill());
+        run(target("mob", SKELETON));
+        FightOrder order = orders().getFirst();
+        assertEquals(Style.MELEE, order.tactic().style(), "a trident that would not come back is swung, not thrown");
+    }
+
+    @Test
+    void aNamedLoyaltyTridentIsThrownAndANamedPlainOneSwung() {
+        rig.seen.add(foe("z1", ZOMBIE, 3.5));
+        bot.inventory(sworded(Map.of(M + "loyalty", 1)));
+        fights.add(kill());
+        run(Map.of("target", Map.of("mob", ZOMBIE), "weapon", TRIDENT));
+        assertEquals(Style.THROW, orders().getFirst().tactic().style());
+        assertEquals(TRIDENT, orders().getFirst().weapon());
+
+        rig.seen.clear();
+        rig.seen.add(foe("z2", ZOMBIE, 3.5));
+        bot.inventory(sworded(Map.of()));
+        fights.add(kill());
+        rig.job = "j2";
+        run(Map.of("target", Map.of("mob", ZOMBIE), "weapon", TRIDENT));
+        assertEquals(Style.MELEE, orders().getLast().tactic().style());
+        assertEquals(TRIDENT, orders().getLast().weapon());
+    }
+
+    /** A player who keeps the gap over two looks is out of reach: a Loyalty trident reaches them as a bow would. */
+    private List<Style> stylesAgainstARunnerWith(Inventory kit) {
+        seeAlex(6.5);
+        bot.inventory(kit);
+        List<Double> at = new ArrayList<>(List.of(6.5, 16.5, 26.5, 36.5));
+        bot.onCall(call -> {
+            ActionHandle h = call.handle();
+            double x = at.size() > 1 ? at.remove(0) : at.getFirst();
+            rig.seen.clear();
+            rig.seen.add(foe("u-Alex", PLAYER, x));
+            roster.clear();
+            roster.add(person("Alex", x));
+            bot.pose(new Pose(x - 6, 64, 0.5, 0, 0, true));
+            if (orders().size() >= 4) h.done("", kill().report());
+            else h.fail("busy", "", new FightReport(0, false, null, 0, 0, 0, 0, 5, 6, "busy"));
+        });
+        run(target("player", "Alex"));
+        return orders().stream().map(o -> o.tactic().style()).toList();
+    }
+
+    @Test
+    void aPlayerTheBotCannotCloseOnIsThrownAtWithALoyaltyTrident() {
+        List<Style> styles = stylesAgainstARunnerWith(sworded(Map.of(M + "loyalty", 3)));
+        assertEquals(Style.MELEE, styles.getFirst());
+        assertEquals(Style.THROW, styles.getLast());
+    }
+
+    @Test
+    void aPlayerTheBotCannotCloseOnIsChasedWithAPlainTridentInTheBag() {
+        List<Style> styles = stylesAgainstARunnerWith(sworded(Map.of()));
+        assertEquals(List.of(Style.MELEE), styles.stream().distinct().toList(), "nothing in the bag reaches them");
+    }
+
     @Test
     void withNothingToFightWithItFightsBareHanded() {
         rig.seen.add(foe("z1", ZOMBIE, 3.5));

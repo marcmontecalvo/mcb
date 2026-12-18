@@ -85,11 +85,18 @@ final class LiveBody implements Body {
         return out;
     }
 
-    /** An inventory row: a potion's id and effects come from {@link BodyPotion#describe}'s "potion" and "effects". */
+    /**
+     * An inventory row: a potion's id and effects come from {@link BodyPotion#describe}'s "potion" and "effects", and what
+     * the stack is enchanted with from {@link BodyEnchantments#describe}'s "enchantments" (id to level).
+     */
     @SuppressWarnings("unchecked")
     static Inventory.Stack stack(int slot, String item, int count, Map<String, Object> row) {
         var effects = row.get("effects") == null ? List.<Vitals.Effect>of() : effects((List<Map<String, Object>>) row.get("effects"));
-        return new Inventory.Stack(slot, item, count, (String) row.get("potion"), effects);
+        var enchantments = new TreeMap<String, Integer>();
+        if (row.get("enchantments") != null) {
+            ((Map<String, ? extends Number>) row.get("enchantments")).forEach((id, level) -> enchantments.put(id, level.intValue()));
+        }
+        return new Inventory.Stack(slot, item, count, (String) row.get("potion"), effects, enchantments);
     }
 
     @Override
@@ -111,6 +118,7 @@ final class LiveBody implements Body {
             counts.merge(item, stack.getCount(), Integer::sum);
             var row = new LinkedHashMap<String, Object>();
             BodyPotion.describe(stack, row); // the same "potion" and "effects" the observation's inventory rows carry
+            BodyEnchantments.describe(stack, row); // and its "enchantments": a trident is thrown only with Loyalty
             slots.add(stack(i, item, stack.getCount(), row));
             if (stack.isDamageableItem()) {
                 uses.computeIfAbsent(item, k -> new ArrayList<>()).add(Math.max(1, stack.getMaxDamage() - stack.getDamageValue()));

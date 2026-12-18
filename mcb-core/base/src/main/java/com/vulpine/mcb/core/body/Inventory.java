@@ -18,15 +18,30 @@ public record Inventory(Map<String, Integer> counts, int freeSlots, Map<String, 
     /**
      * One occupied slot: what a body reads to choose food and potions. {@code potion} (a registry id, null when it
      * names none) and {@code effects} are set for a potion, a splash or lingering one and a tipped arrow.
+     *
+     * @param enchantments what the stack is enchanted with: registry id (such as {@code minecraft:loyalty}) to level.
+     *     Empty when it carries none; an immutable copy
      */
-    public record Stack(int slot, String item, int count, String potion, List<Vitals.Effect> effects) {
+    public record Stack(int slot, String item, int count, String potion, List<Vitals.Effect> effects,
+            Map<String, Integer> enchantments) {
         public Stack {
             effects = effects == null ? List.of() : List.copyOf(effects);
+            enchantments = enchantments == null ? Map.of() : Map.copyOf(enchantments);
         }
 
-        /** A stack that holds no potion. */
+        /** A stack with no enchantments. */
+        public Stack(int slot, String item, int count, String potion, List<Vitals.Effect> effects) {
+            this(slot, item, count, potion, effects, Map.of());
+        }
+
+        /** A stack that holds no potion and no enchantment. */
         public Stack(int slot, String item, int count) {
             this(slot, item, count, null, List.of());
+        }
+
+        /** The level of one enchantment, 0 when the stack does not carry it. */
+        public int level(String enchantment) {
+            return enchantments.getOrDefault(enchantment, 0);
         }
     }
 

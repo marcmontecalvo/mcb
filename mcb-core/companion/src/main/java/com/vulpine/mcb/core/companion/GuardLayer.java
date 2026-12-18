@@ -9,6 +9,7 @@ import com.vulpine.mcb.core.combat.Guard;
 import com.vulpine.mcb.core.combat.GuardAction;
 import com.vulpine.mcb.core.combat.GuardAction.Kind;
 import com.vulpine.mcb.core.combat.Point;
+import com.vulpine.mcb.core.combat.Tactics;
 import com.vulpine.mcb.core.combat.TargetPicker.Person;
 import com.vulpine.mcb.core.combat.TargetPicker.Sighting;
 import com.vulpine.mcb.core.item.ItemFacts;
@@ -38,7 +39,8 @@ import java.util.function.Supplier;
  * from its job (the job is suspended), defended step by step by a {@link Defender}, and given back when the way is clear.
  * A body in a job that fights for itself (an arena attack) is left to it.
  *
- * <p>Gap: the loyal-trident flag is always false, as in {@link AttackJob}: the body's inventory carries no enchantments yet.
+ * <p>The loyal-trident flag is read from the body's inventory at each decision ({@link Tactics#loyal}): a carried trident
+ * with Loyalty is thrown, as in {@link AttackJob}, and one without is swung.
  * The body's own name is not needed: its own entity is left out of the sightings by body id.
  */
 public final class GuardLayer {
@@ -280,17 +282,18 @@ public final class GuardLayer {
         Inventory inventory = body.inventory();
         Point base = bases.base(body.id());
         List<Guard.Stocked> weapons = List.of();
-        if (base != null && !Guard.threats(seen, at, s.policy, inventory, false).isEmpty()) {
+        boolean loyal = Tactics.loyal(inventory);
+        if (base != null && !Guard.threats(seen, at, s.policy, inventory, loyal).isEmpty()) {
             weapons = weaponsNear(body.id(), base, s);
         }
         boolean night = sky.timeOfDay(body) % 24000 >= 12000;
         Guard.Situation situation = new Guard.Situation(body.vitals(), at, seen, inventory, null, base, weapons, true, night,
-            s.defender.canHeal(), s.defender.outOfReach(tick), false);
+            s.defender.canHeal(), s.defender.outOfReach(tick), loyal);
         GuardAction action = Guard.decide(situation, s.policy);
         // the burrow is planned only when it is the choice, as the Python guard did: a plan per tick is wasted work
         if (action.kind() == Kind.BURROW && !s.defender.canBurrow()) {
             situation = new Guard.Situation(situation.vitals(), at, seen, inventory, null, base, weapons, false, night,
-                situation.canHeal(), situation.outOfReach(), false);
+                situation.canHeal(), situation.outOfReach(), loyal);
             action = Guard.decide(situation, s.policy);
         }
         return action;

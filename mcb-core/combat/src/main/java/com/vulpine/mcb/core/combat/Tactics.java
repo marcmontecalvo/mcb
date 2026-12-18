@@ -15,7 +15,6 @@ import com.vulpine.mcb.core.combat.Profiles.Step;
 import com.vulpine.mcb.core.combat.Weapons.Kind;
 import com.vulpine.mcb.core.combat.Weapons.Weapon;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -51,10 +50,6 @@ public final class Tactics {
         }
     }
 
-    /** A carried stack as the body's inventory rows report it: the item and its enchantments by id. */
-    public record Stack(String item, Map<String, Integer> enchantments) {
-    }
-
     /** The first style in the target's profile that the held weapons allow; worn pieces come from the inventory. */
     public static Plan tactic(String target, Inventory inventory, boolean loyal) {
         Profile profile = Profiles.of(target);
@@ -65,10 +60,13 @@ public final class Tactics {
         return new Plan(chosen.weapon(), new Tactic(t.style(), t.crit(), t.sweep(), t.keepMin(), t.keepMax(), t.melee(), true));
     }
 
-    /** Whether a carried trident has Loyalty: only such a one is thrown, since it comes back. */
-    public static boolean loyal(Collection<Stack> stacks) {
-        for (Stack s : stacks) {
-            if (TRIDENT.equals(s.item()) && s.enchantments().getOrDefault(LOYALTY, 0) > 0) return true;
+    /**
+     * Whether a carried trident has Loyalty: only such a one is thrown, since it comes back. Read from the inventory's
+     * slots; an inventory that reports none (counts only) has no Loyalty to read.
+     */
+    public static boolean loyal(Inventory inventory) {
+        for (Inventory.Stack s : inventory.stacks()) {
+            if (TRIDENT.equals(s.item()) && s.level(LOYALTY) > 0) return true;
         }
         return false;
     }

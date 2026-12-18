@@ -44,6 +44,36 @@ public final class LiveObservationTest {
         Inventory.Stack odd = LiveBody.stack(0, "minecraft:potion", 1, custom);
         check(odd.potion() == null && odd.effects().size() == 1, "effects without a potion id");
 
+        // an enchanted row, as BodyEnchantments.describe writes it: id to level
+        var loyal = new LinkedHashMap<String, Object>();
+        loyal.put("enchantments", new java.util.TreeMap<>(Map.of("minecraft:loyalty", 3, "minecraft:unbreaking", 2)));
+        Inventory.Stack trident = LiveBody.stack(1, "minecraft:trident", 1, loyal);
+        check(trident.enchantments().equals(Map.of("minecraft:loyalty", 3, "minecraft:unbreaking", 2)), "enchantments read");
+        check(bread.enchantments().isEmpty() && potion.enchantments().isEmpty(), "a stack that is not enchanted carries none");
+
+        // the same through the wire's JSON numbers (a Long or Double level) and a real item stack
+        var wire = new LinkedHashMap<String, Object>();
+        wire.put("enchantments", Map.of("minecraft:loyalty", 3L));
+        check(LiveBody.stack(1, "minecraft:trident", 1, wire).enchantments().equals(Map.of("minecraft:loyalty", 3)), "a long level read");
+
+        net.minecraft.SharedConstants.tryDetectVersion();
+        net.minecraft.server.Bootstrap.bootStrap();
+        var world = net.minecraft.data.registries.VanillaRegistries.createWorldLookup();
+        // an item's default components are bound when a server loads its data: do that, as a stack cannot be made before
+        net.minecraft.core.registries.BuiltInRegistries.DATA_COMPONENT_INITIALIZERS.build(world)
+                .forEach(net.minecraft.core.component.DataComponentInitializers.PendingComponents::apply);
+        var enchantments = world.lookupOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT);
+        var tridentStack = new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.TRIDENT);
+        var plainRow = new LinkedHashMap<String, Object>();
+        BodyEnchantments.describe(tridentStack, plainRow);
+        check(!plainRow.containsKey("enchantments"), "a plain trident's row names no enchantments");
+        tridentStack.enchant(enchantments.getOrThrow(net.minecraft.world.item.enchantment.Enchantments.LOYALTY), 3);
+        tridentStack.enchant(enchantments.getOrThrow(net.minecraft.world.item.enchantment.Enchantments.UNBREAKING), 2);
+        var loyalRow = new LinkedHashMap<String, Object>();
+        BodyEnchantments.describe(tridentStack, loyalRow);
+        check(LiveBody.stack(4, "minecraft:trident", 1, loyalRow).enchantments()
+                .equals(Map.of("minecraft:loyalty", 3, "minecraft:unbreaking", 2)), "a real Loyalty trident's row reads back");
+
         // a mob's movement: blocks a tick to blocks a second
         Entity.Velocity v = LiveEntities.perSecond(new net.minecraft.world.phys.Vec3(0.1, -0.05, 0.25));
         check(Math.abs(v.x() - 2.0) < 1e-9 && Math.abs(v.y() + 1.0) < 1e-9 && Math.abs(v.z() - 5.0) < 1e-9, "velocity per second");
