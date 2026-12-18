@@ -362,6 +362,37 @@ All are real player techniques. Each comes after the abilities it is built from 
 - **Not now:** end crystals, TNT, lava buckets on mobs. Real, but they wreck terrain round builds and teammates; an
   arena-only design can take them later.
 
+Every technique here is for mobs **and** players: PvP arenas and open-world PvP alike (Marc, Dec 18).
+
+### 3.9 Chains: one move's exit is the next move's entry (Marc, Dec 18)
+
+The goal is to push the bots' combat and movement as far as a top player goes, not to stop at single moves. A ledge
+smash is the floor; a wind-charge jump into a smash, or a rocket climb and dive into a smash, is the target. What
+makes a skilled player fast is chaining: each move leaves the body with height or speed the next move spends.
+
+- **Wind-charge jump → mace smash.** Charge at the feet, ride the launch, smash on the way down. No ledge needed: any
+  flat fight becomes a smash fight (§3.3 is its first half).
+- **Rocket climb → elytra dive → mace smash** (§3.8 dive smash), with the cushion rule for a miss.
+- **Travel momentum.** Spear charge (Lunge) for a burst forward, an ender pearl thrown ahead to carry the body
+  forward, a wind charge for lift, then open the elytra from that height and speed and rocket on. Chained, these
+  beat walking and plain flight on time, and they are also the gap-closer and the escape in a fight.
+- **Wind Burst chains, Riptide into a smash, pearl behind a target then a crit**: any pair whose exit state fits the
+  next entry state is a candidate.
+
+What this asks of the design:
+- **Motion state, not just cells.** Moves are edges between states that carry velocity, height above ground,
+  airborne/gliding and item cooldowns, so a planner can see that a wind jump's apex is a smash's start or a glide's
+  launch. `PlayerPhysics` grows glide, explosion knockback and projectile carry (risk "Sim fidelity", §6) because the
+  chains are only plannable if the sim reproduces each move's exit state.
+- **One chain planner for travel and fight.** The same move set serves the route planner (cost = time and risk) and
+  the fight decider (cost = time to kill and damage taken); a chain is picked by price against the plain moves, never
+  by a flag.
+- **Measured exits.** Each single-move slice commits a measured table of its exit states (launch height and speed,
+  pearl carry, lunge distance, glide speed after a launch); the chain slices plan against those tables.
+- **Acceptance by time and outcome.** A chain slice passes when it beats the best single-move plan on the same course
+  or fight (time to arrive, time to kill, damage taken) over 10 trials, against mobs and in an arena round against a
+  player-driven opponent.
+
 ## 4. Tuning gaps to close before the new abilities
 
 From the code and the docs, in order:
@@ -404,6 +435,7 @@ From the code and the docs, in order:
 | 8 | **Elytra travel** (3.6) | `GlideMotorTest` sims, `NavigatorTest` walk vs fly; live 1,000-block flights 5/5 landed ±4, NOW stop mid-air lands first |
 | 9 | **Elytra in combat: escape, dive smash; ender pearl; Wind Burst chain** (3.8, 3.7 pearl) | `TacticsTest` cushion rule; live dive smash vs vindicator 10 trials ≥ 8 killed and 0 deaths |
 | 10 | **Crossbow, axe-then-mace vs shield, void push** (3.8) | per technique: unit plus an arena PvP round |
+| 11 | **Chains** (3.9): motion-state edges, wind jump → smash, momentum travel (lunge, pearl, charge, glide launch), then any pair the exit tables allow | `PlayerPhysics` exit-state sims per move; chain beats the best single-move plan on the same course or fight over 10 trials, vs mobs and in an arena round vs a player |
 
 Why this order: slice 0 unblocks every enchanted item and fixes a known gap; slice 1 makes the base fight trustworthy
 before new styles are compared against it; the mace (2, 3) is the largest gain per line of code (a one-hit kill on
@@ -427,7 +459,7 @@ waits for the stop model (7) because an airborne body must not be preempted.
 
 1. *Settled by the standing rules:* a body holding an elytra and rockets flies on its own when the planner prices it
    cheaper than walking, as a player would (abilities always on).
-2. **Open:** the elytra dive smash and void pushes against **players** in PvP arenas: in scope for slice 9/10, or PvE
-   only?
+2. *Answered by Marc (Dec 18):* the elytra dive smash, void pushes and every other technique are for mobs and for
+   players, in PvP arenas and open-world PvP. Push the combat as far as it goes: chains (§3.9) over single moves.
 3. *Settled by the standing rules:* staging weather for trials (`/weather rain`, `/weather thunder`) is lab setup, like
    spawning mobs or the operator's `/give`; play itself never changes the weather.
