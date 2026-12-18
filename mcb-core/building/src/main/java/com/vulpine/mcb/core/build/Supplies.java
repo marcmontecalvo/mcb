@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Predicate;
 
 /**
  * The job's materials as its workers ask for them: which cells are whose ({@link Regions}), who pays for
@@ -173,8 +174,10 @@ final class Supplies {
         if (waitsForChest(id, tick)) return Map.of();
         Map<String, Integer> carried = keptCarried(body);
         int frag = fragmentation(body);
-        Map<String, Integer> want = a.load(id, ahead, items -> fits(carried, frag, items));
-        if (want.isEmpty()) want = crafted(id, a, ahead && !a.carriesLater(id), tick);
+        Predicate<Map<String, Integer>> fits = items -> fits(carried, frag, items);
+        // One visit takes it all: what the chests hold and, on top of it, what the crafting table can make of what
+        // they hold of the cells nobody can pay (Python's refill took the whole phase's bill, not the next cell's).
+        Map<String, Integer> want = crafted(id, a, ahead && !a.carriesLater(id), a.load(id, ahead, fits), fits, tick);
         if (want.isEmpty()) want = tool(body);
         want = new LinkedHashMap<>(crew.ledger().share(id, want, tick));
         want.putAll(footholds(body, want, tick));
@@ -327,19 +330,24 @@ final class Supplies {
     }
 
     /**
-     * Of the cells of this body's part that nobody can pay for, what crafting can make from what is left;
-     * only once every chest has been seen (an unopened one may hold the thing itself).
+     * {@code base}, the load the chests give, and on top of it the cells of this body's part that nobody can pay for
+     * but crafting can make from what is left, as many (kind by kind, in build order) as fit the inventory and can be
+     * made together with all of it; only once every chest has been seen (an unopened one may hold the thing itself).
+     * The one load is the one trip: the body crafts at the chests what they could not give.
      */
-    private Map<String, Integer> crafted(String id, Assignment a, boolean ahead, long tick) {
-        Map<String, Integer> out = new LinkedHashMap<>();
+    private Map<String, Integer> crafted(String id, Assignment a, boolean ahead, Map<String, Integer> base,
+                                         Predicate<Map<String, Integer>> fits, long tick) {
+        Map<String, Integer> out = new LinkedHashMap<>(base);
         if (unopened()) return out;
         Map<Map<String, Integer>, Integer> kinds = new LinkedHashMap<>();
         for (Want w : a.unpaid(id)) if (ahead || !w.later()) kinds.merge(w.cost(), 1, Integer::sum);
         kinds.forEach((cost, cells) -> {
             int low = 0, high = cells;
-            while (low < high) { // the most cells of this kind whose items can be made
+            while (low < high) { // the most cells of this kind that fit and whose items can be made
                 int mid = (low + high + 1) / 2;
-                if (crew.ledger().cannotGet(id, plus(out, cost, mid), tick).isEmpty()) low = mid;
+                Map<String, Integer> with = plus(out, cost, mid);
+                boolean room = fits.test(with) || out.isEmpty() && mid == 1; // the first cell is always taken
+                if (room && crew.ledger().cannotGet(id, with, tick).isEmpty()) low = mid;
                 else high = mid - 1;
             }
             if (low > 0) {

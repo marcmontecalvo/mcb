@@ -633,3 +633,21 @@ Bench ticks / cancelled walks: site_3 793/8 → 803/5, structure_3 4360/10 → 4
   left a walk's scaffold at (-11, 75, 63) that no stance could reach once the channel ends closed.
 - **Tests.** `BuildWalkRulesTest.noFootholdGoesInAirTheHouseSealsIn`, `leavesGrownIntoSealedAirAreCutLikeAnyLeaves`.
   Parity matrix #33 (Python's `build_air`, `9b37a088^` `companion_jobs.py:944`).
+
+## One restock visit takes the finished and the crafted (December 18)
+
+- **The fault.** 3-bot `house-large` `20261218T181149967756Z`: bot 1 spent 878 ticks on 14 `chest` walks in the
+  details job, each moving 1-2 items. `Supplies.load` asked the ledger for what the chests could pay as finished goods
+  (`Assignment.load`) and worked out the crafted blocks (cells nobody could pay, only the table could make) only when
+  that was empty, so the crafting inputs came on a second trip after the first was spent. The crafted want had no slot
+  bound either.
+- **What the code does.** One visit takes the whole bill the remaining claimed or likely work needs: the finished goods
+  and, on top of them, the crafted cells, grouped by cost, as many of each as the pool can still make
+  (`SupplyLedger.cannotGet`) and the free slots hold (`Supplies.fits`; the first cell is always taken). `Fetch` and
+  `Crafting` then take the raw inputs in the same walk. `share`, claims and ledgers are untouched, so a teammate's
+  carried items and reservations still cap what one body takes.
+- **Bench.** `PhaseAccountTest` ticks are unchanged (site 1633/990/803, structure 9754/5551/4350, details
+  6561/4486/4060, details_cleanup_2 3661, details_cleanup_3 2804): it stocks finished goods, so it models the chest
+  trips (`fetches=N mean=T ticks`) but not crafting-ingredient trips.
+- **Tests.** `RestockVisitTest.theFinishedAndTheCraftedComeInOneVisit`, `twoBodiesShareTheOneVisitEachWithoutHoarding`.
+  Parity matrix #35 (Python's `build_job.refill` / `phase_left`, `9b37a088^` `companion_jobs.py`).
