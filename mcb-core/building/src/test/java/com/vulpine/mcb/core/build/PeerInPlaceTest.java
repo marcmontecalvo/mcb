@@ -10,7 +10,11 @@ import com.vulpine.mcb.core.body.WalkPurpose;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.build.testing.BuildRig;
 import com.vulpine.mcb.core.build.testing.Puppet;
+import com.vulpine.mcb.core.build.testing.SimBuild;
 import com.vulpine.mcb.core.job.JobHub;
+import com.vulpine.mcb.core.job.JobStatus;
+import com.vulpine.mcb.core.sim.SimResult;
+import com.vulpine.mcb.core.sim.SimWorld;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.MemoryWorld;
@@ -70,6 +74,63 @@ class PeerInPlaceTest {
         assertTrue(walks.isEmpty(), "the far body walked for cells the near one places from where it stands: " + walks);
         assertTrue(b.calls().stream().noneMatch(c -> c.handle().status() == Action.Status.FAILED && "cancelled".equals(c.handle().reason())),
             "no walk of the far body was cancelled: " + b.calls());
+    }
+
+    /** A wall {@code wide} long and two high at z=0, from x=0. */
+    private static Map<Cell, String> wall(int wide) {
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        for (int y = 65; y <= 66; y++) for (int x = 0; x < wide; x++) cells.put(new Cell(x, y, 0), COBBLE);
+        return cells;
+    }
+
+    private static SimBuild simWall(int wide, Map<String, Cell> bodies) {
+        SimWorld w = new SimWorld();
+        w.fill(Box.of(new Cell(-16, 64, -16), new Cell(28, 64, 28)), "minecraft:stone");
+        SimBuild b = new SimBuild(w, BuildRig.template(wall(wide)), BuildOptions.defaults(), List.of());
+        int each = wide * 2;
+        bodies.forEach((id, feet) -> b.add(id, feet, Map.of(COBBLE, each)));
+        return b.start();
+    }
+
+    /**
+     * Two players at one dense wall, each reaching much of it: both keep placing and neither waits while cells it
+     * reaches are left. Leaving a teammate every cell it could reach handed a dense wall to one body (the structure
+     * benches took 17-28% longer, one body idle 1075 ticks).
+     */
+    @Test
+    void bothKeepPlacingAtOneDenseWall() {
+        SimBuild alone = simWall(16, Map.of("a", new Cell(4, 65, 2)));
+        SimResult one = alone.run(6000);
+        assertEquals(JobStatus.DONE, alone.job.status(), "one body builds the wall: " + one + alone.job.snapshot());
+
+        Map<String, Cell> two = new LinkedHashMap<>();
+        two.put("a", new Cell(4, 65, 2));
+        two.put("b", new Cell(10, 65, 3));
+        SimBuild both = simWall(16, two);
+        SimResult r = both.run(6000);
+        assertEquals(JobStatus.DONE, both.job.status(), "two bodies build the wall: " + r + both.job.snapshot());
+        for (String id : two.keySet()) {
+            // each builds a fair share of the 32 cells: neither stands by while the other builds the wall
+            assertTrue(both.job.stats().get(id).placed >= 32 / 3, id + " built its share:\n" + r);
+        }
+        assertTrue(r.ticks() < one.ticks(), "two bodies are quicker than one: " + r.ticks() + " vs " + one.ticks());
+    }
+
+    /**
+     * The body standing at the wall, with cells of its own in reach, leaves the cells a teammate is walking to for it:
+     * the walk is not cancelled under the walker by cells snatched from in front of it. The wall is long enough that
+     * the walker gets there with work left: it builds its part.
+     */
+    @Test
+    void aStandingBodyLeavesAWalkersCellsWhileItHasOthers() {
+        Map<String, Cell> two = new LinkedHashMap<>();
+        two.put("a", new Cell(4, 65, 2));
+        two.put("b", new Cell(20, 65, 8));
+        SimBuild both = simWall(24, two);
+        SimResult r = both.run(8000);
+        assertEquals(JobStatus.DONE, both.job.status(), "two bodies build the wall: " + r + both.job.snapshot());
+        assertEquals(0, r.failures().getOrDefault("cancelled", 0), "no walk was cancelled under its walker: " + r);
+        assertTrue(both.job.stats().get("b").placed >= Scout.MIN_PART, "the walker built its part:\n" + r);
     }
 
     @Test
