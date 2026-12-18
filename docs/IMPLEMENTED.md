@@ -597,3 +597,21 @@ trade for only when it has no work of its own left anywhere, since it walks to t
 every cell a standing teammate could reach and left dense walls to one body (structure_2 +17%, structure_3 +28%).
 Bench ticks / cancelled walks: site_3 793/8 → 803/5, structure_3 4360/10 → 4350/5, details_cleanup_3 3376/21 →
 2804/9, the rest level. Tests: `PeerInPlaceTest`. Parity matrix #30.
+## One owner per body: the hub agenda, give and take stops (December 18, slice 1)
+
+- **What a player does.** A player asked for food or blocks finishes the block in hand, walks over or waits, throws
+  the stack, and goes back to what they were doing, deciding afresh. Nobody else grabs the stack off the ground.
+- **What the code does.** `JobHub` gives every body a `HubAgenda` (`mcb-core/base`, `job/`), ticked before the jobs.
+  A job's worker is its `Route` (`Job.route(bodyId)`; `Worker` in build and `GatherWorker` in gather): it reports
+  `pause()` (BUSY, BREAK, IDLE), gives the body up in `yieldBody`, gives back claims it alone held in `letGo`, and
+  decides afresh in `rejoin`. A plain walk is a break (`atBreak`, A1); placing, breaking, climbing and laying a
+  foothold are not. Other code posts a `StopRequest` (`give`, `take`, urgency NOW, AT_BREAK, WHEN_IDLE; stops of at
+  most `BodyAgenda.SHORT_TICKS` = 600 keep the claims). The job holds a guarded `Body` view (`GuardedBody`): while a stop
+  holds the body its actions fail `body_on_stop`. `GiveStop` and `TakeStop` meet on a `HandoffRendezvous` (food at
+  the giver, materials at a working receiver) and reserve the thrown drop for the receiver (`Handoffs`,
+  `DropView.withReserved`: build `Fallen`, site drops, gather and strays never see it). `TeammateFood.bring` posts the
+  `give` stop; the inline `TeammateFood.Ask` protocol is gone. Events: `stop_requested`, `stop_started`, `stop_ended`,
+  `stop_starved`, `body_on_stop`. Preemption is never a failure (A2).
+- **Tests.** `BodyAgendaTest`, `GiveTakeStopTest`, `RendezvousTest`, `HandoffsTest`, `JobHubHandoffTest`, `DelegatingRouteTest`, `GuardedBodyTest`, `RouteTest` (base); `BuildRouteTest`;
+  `GatherRouteTest`, `FoodTripStopTest` (gather); `HandoffSimTest` (reach, on simulator bodies: nothing thrown stays lying, no `body_conflict`).
+  Parity matrix #32. Meals, pickups and the guard move onto the agenda in later slices.

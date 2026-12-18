@@ -1492,3 +1492,23 @@ From Fixes #10–#25 across live 2-bot and 3-bot `house-large` qualification ([I
   cells only when it has none left, so a whole dense wall waited on one body.
 - **The rule is timed, not reach-based.** A cell is left to the standing teammate when its other work there ends
   before the walker could arrive (`Scout.peersTake`); otherwise both share the wall.
+
+## One owner per body: the hub agenda, stops posted into the job's plan (December 18)
+
+- **Why.** The guard, teammate hand-offs and a job's own work all wrote to one body, so every collision was a
+  `body_conflict` and a hand-off could take a giver mid-cell. Design and review amendments: `docs/design/BODY_AGENDA_2026-12-18.md`.
+- **Each body has one agenda, owned by the hub, and agendas tick before jobs.** The job's worker is the `Route`: it
+  says whether it is busy, at a break or idle and gives the body back with `rejoin` to decide afresh. Everything
+  else posts a stop (`give`, `take`, later meals, pickups, guard). Urgency is NOW, AT_BREAK, WHEN_IDLE; NOW preempts
+  a lower running stop.
+- **A plain walk is a break; placing, breaking, climbing and laying a foothold are not (A1).** A giver on a 20-block
+  walk starts the hand-off within a few ticks. A walk dropped for a stop is abandoned, not a failure, and keeps its claims.
+- **Preemption is no failure (A2).** `preempted:<kind>` and `partner:preempted:<kind>` never count toward a requester's
+  second identical failure.
+- **The giver always finishes its unit first; food meets at the giver, materials at a working builder (A3).** If one
+  side is idle or waiting, that side walks.
+- **A stop of at most 600 ticks keeps the claims; a longer one gives back what only this body held (A4).** The job
+  renews its own claims while away. A drop thrown to a receiver is reserved for it, so no third body takes it.
+- **The job sees a guarded `Body` view, not the raw body.** While a stop holds the body its actions fail
+  `body_on_stop`; `cancel` is a no-op. Slice 1 covers build and gather and the teammate food hand-off; meals, pickups
+  and the guard stay as they are until later slices.

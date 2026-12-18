@@ -100,6 +100,11 @@ survives as a way out (A7), and all 25 Dec 15–17 live multi-bot findings (`hou
 Two dead ports were deleted (A4, A5). Open offline benchmark question remaining: why the details unit bench with three
 bodies is slower than with two (live 3-bot details is now faster than 2-bot: `291.84 s` vs `366.05 s`).
 
+**Body agenda (Dec 18, design `docs/design/BODY_AGENDA_2026-12-18.md`).** Slice 1 is built offline on
+`feat/body-agenda-slice1` (not merged): the hub agenda, the guarded body view, build and gather as routes, `give` and
+`take` stops and the teammate food hand-off (matrix #32). Next slices: meals, pickups, the guard onto the agenda; then
+a live 2- and 3-bot `house-large` run to check hand-offs while building.
+
 **Qualification update.** Before the shared-contract merge, the one-bot house passed site in
 548 s, structure in 1,096 / 1,041 / 1,086 s and details in 437 / 433 / 436 s. On
 `2b42fe4`, goto passed 23/23 and jobs passed 16/16. The full battery passed 13/18.

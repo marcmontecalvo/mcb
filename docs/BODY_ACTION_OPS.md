@@ -483,6 +483,28 @@ walls, roof, floor and doors, not its inside; no walk breaks or places in them, 
 into the bridge event log. A job that throws ends FAILED and emits `job_error`; its watches close, its claims
 are released, and the other jobs keep running (`JobHub` isolates each job).
 
+### The body agenda and hand-offs (slice 1, Dec 18)
+Each body has one agenda in the `JobHub` (`docs/design/BODY_AGENDA_2026-12-18.md`), ticked before the jobs. The job's
+worker is the body's `Route`; anything else that needs the body posts a **stop** (`give`, `take`; meals, pickups and
+the guard follow in later slices). Urgency: `NOW` (taken at once, preempts a lower running stop, which fails
+`preempted:<kind>`), `AT_BREAK` (taken when the worker is between units or on a plain walk), `WHEN_IDLE`. A worker
+mid-place, mid-break or climbing is BUSY and only a `NOW` stop takes it. A stop of at most 600 ticks
+(`BodyAgenda.SHORT_TICKS`) keeps the job's claims; a longer one (or an overrun) gives back what only this body held
+(`Route.letGo`). A body that waits `STARVED_TICKS` (1200) for a stop gets `stop_starved`. When the stop ends the worker
+decides afresh (`Route.rejoin`).
+- The job holds a guarded `Body` view. While a stop holds the body its actions fail `body_on_stop` (and a
+  `body_conflict` event) and `cancel` does nothing, so no second writer reaches the body.
+- **Hand-off.** A body that has what a teammate needs posts a `give` stop in its own agenda (food `AT_BREAK`); the
+  receiver runs a `take` stop. They meet on a `HandoffRendezvous`: the giver finishes its current unit, food is
+  met where the giver is, materials where a working receiver is (an idle or waiting side walks). The giver throws,
+  the thrown drop is reserved for the receiver for 600 ticks (every drop view hides it: build, site, gather, strays),
+  and the receiver picks it up. A suck-back by the giver is repositioned once; the second ends `sucked_back`.
+  Failures name the cause: `partner:<reason>` when the other side ended first (for example
+  `partner:preempted:defend`), `reposition_stuck`, `drop_lost`, `sucked_back`.
+- Events (scoped to the body): `stop_requested`, `stop_declined`, `stop_started`, `stop_preempted`, `stop_ended`
+  (carries the end, the ticks and `short_ticks`, the 600 limit), `stop_starved`, `stop_route_ended`, `body_on_stop`,
+  `body_conflict`. Ending a job's route (`end`) cancels the stops waiting on it.
+
 ### `GET /jobs` and `GET /jobs?id=<job id>`
 Without `id`: `{schema_version, launch_id, running:[id], queued:[{id, kind, bodies, position}], finished:[id], kept:[{id, kind, dimension, cells}]}`
 (`cells` is a count).
