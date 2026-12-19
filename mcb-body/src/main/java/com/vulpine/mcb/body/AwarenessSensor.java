@@ -17,6 +17,10 @@ final class AwarenessSensor {
     Map<String,Object> coverage() { return coverage; }
 
     List<Map<String,Object>> sample(ServerPlayer player,int tick) {
+        if(!config.scansCells()) {
+            coverage=Map.of("kind","live_world","sample_tick",tick,"full_coverage_claimed",false);
+            return List.of();
+        }
         long started=System.nanoTime();
         var center=player.blockPosition();
         if(anchor==null || Math.abs(center.getX()-anchor.getX())>16

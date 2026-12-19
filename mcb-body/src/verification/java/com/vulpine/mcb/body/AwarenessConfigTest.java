@@ -86,6 +86,19 @@ public final class AwarenessConfigTest {
         if(spineConfig.sensed(true,false)) throw new AssertionError("development: a dying mob is out of view");
         if(!spineConfig.sensed(true,true) || !spineConfig.sensed(false,true)) throw new AssertionError("live mobs and items seen");
         if(!legacy.sensed(true,false)) throw new AssertionError("legacy still reports a dying mob (frozen)");
+        // The companion's sections preset reads the live world: no cell is scanned, served or logged. Scanned
+        // cells nobody read filled the 4 GB heap with 3 bots (run 20261219T195851623572Z: 4-6 MB samples).
+        var live=json.deepCopy(); live.addProperty("preset","sections");
+        live.addProperty("horizontal_radius_blocks",64); live.addProperty("vertical_radius_blocks",48);
+        live.addProperty("extra_scan_cells_per_update",32768); live.addProperty("extra_scan_budget_ms",10);
+        var liveConfig=AwarenessConfig.parse(live);
+        if(liveConfig.scansCells() || !legacy.scansCells() || !spineConfig.scansCells())
+            throw new AssertionError("only the sections preset leaves the cells to the live world");
+        var liveSensor=new AwarenessSensor(liveConfig);
+        if(!liveSensor.sample(null,41).isEmpty()) throw new AssertionError("sections: no cells sampled");
+        if(!Integer.valueOf(41).equals(liveSensor.coverage().get("sample_tick"))
+                || !"live_world".equals(liveSensor.coverage().get("kind")))
+            throw new AssertionError("sections: the sample tick still advances, so the stream reads as sampled");
         System.out.println("Awareness configuration: profiles, bounds, types and frozen legacy verified");
     }
 }

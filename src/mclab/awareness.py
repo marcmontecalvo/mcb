@@ -32,7 +32,8 @@ class Awareness:
             "entity_radius_blocks": (1, 64),
             "entity_vertical_radius_blocks": (1, 64),
             "update_interval_ticks": (1, 20),
-            # "sections" counts whole 4096-cell sections against this budget.
+            # "sections" scans no cells (the mod reads the live world; its radii
+            # bound the route reader and entity sensor), so the budget is unused.
             "extra_scan_cells_per_update": (
                 1,
                 65536 if self.preset == "sections" else 8192,

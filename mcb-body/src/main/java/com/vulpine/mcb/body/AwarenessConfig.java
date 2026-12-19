@@ -31,6 +31,12 @@ public record AwarenessConfig(String preset, int horizontalRadius, int verticalR
 
     public String profile() { return preset.equals("legacy") ? "local-visibility-v1" : "awareness-v1"; }
     public boolean occluded() { return !preset.equals("chunk") && !preset.equals("sections"); }
+    /**
+     * Whether the sensor scans cells into the observation. The sections preset (companion and build bodies)
+     * does not: the mod plans and acts on the live world, and its radii bound only the route reader and the
+     * entity sensor. Cells scanned for nobody filled the heap with 3 bots (run 20261219T195851623572Z).
+     */
+    public boolean scansCells() { return !preset.equals("sections"); }
     /** How far under an entity box's top the second sight ray aims (inside the box, never past it). */
     static final double SIGHT_TOP_INSET = 0.02;
 
