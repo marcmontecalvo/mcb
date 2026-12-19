@@ -20,6 +20,7 @@ import threading
 import time
 import urllib.error
 import urllib.parse
+from collections.abc import Callable
 from pathlib import Path
 from uuid import uuid4
 
@@ -148,6 +149,8 @@ class Bridge:
         self.budget: int | None = read_json(ROOT / "config/qualification.json")[
             "request_budget"
         ]
+        # Run first by every state() poll (the run folder's MARKERS switch).
+        self.watchers: list[Callable[[], None]] = []
         # Bridges of further bodies this client drives (multi-bot builds): each
         # state() poll reads theirs too. A body's event ring is small, so one read
         # only now and then overflows and invalidates the attempt.
@@ -465,6 +468,8 @@ class Bridge:
         return {**event, **{k: v for k, v in ours.items() if k in event}}
 
     def state(self, *, heartbeat=True) -> dict:
+        for watcher in self.watchers:
+            watcher()
         if heartbeat and time.monotonic() - self.last_heartbeat >= 0.5:
             self.send("heartbeat")
             self.last_heartbeat = time.monotonic()

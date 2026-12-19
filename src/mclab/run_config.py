@@ -16,9 +16,11 @@ from mclab.awareness import Awareness
 from mclab.paths import ROOT
 
 # 2: no planner.terrain or planner.movement; the Java walk has no per-run switches.
-# 3: no planner at all (its only section was the Python world memory's policy) and no
-# run.show_markers (the Python body's route markers); Java reads the live world.
-SCHEMA_VERSION = 3
+# 3: no planner at all (its only section was the Python world memory's policy); Java
+# reads the live world.
+# 4: run.show_markers is back, a viewing switch only: the Java lab draws the markers
+# from what each body publishes (mcb-lab NaturalMarks).
+SCHEMA_VERSION = 4
 
 
 @dataclass
@@ -61,6 +63,7 @@ class RunSettings:
     spare_pickaxes: int = 3
     carry_logs: int = 16
     course: str | None = None
+    show_markers: bool = False
     count: int = 1
     checks: list[str] | None = None
     output: str | None = None
@@ -151,10 +154,14 @@ def _defaults(test: str) -> dict:
                 encoding="utf-8"
             )
         )
+    run = asdict(RunSettings(test=test))
+    if test == "build":
+        # watched in game: each body's stance and the block it works on
+        run["show_markers"] = True
     return _json(
         {
             "schema_version": SCHEMA_VERSION,
-            "run": asdict(RunSettings(test=test)),
+            "run": run,
             "body": {"awareness": awareness},
         }
     )
@@ -305,6 +312,7 @@ def resolve_config(
         "max_minutes",
         "scaffolding",
         "origin",
+        "show_markers",
     )
     allowed = {
         "gather": {"start", "seed", *_GATHER_JOB},
@@ -543,6 +551,7 @@ def config_schema() -> dict:
         "max_minutes",
         "scaffolding",
         "origin",
+        "show_markers",
     ):
         run[name]["supported_tests"] = ["build"]
     return schema

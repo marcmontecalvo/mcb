@@ -23,7 +23,9 @@ from __future__ import annotations
 
 import math
 import time
+from collections.abc import Callable
 from contextlib import contextmanager
+from pathlib import Path
 from typing import NamedTuple
 
 from mclab.awareness import Awareness
@@ -269,11 +271,41 @@ def await_sampled_stream(bridge, timeout: float = 60.0) -> dict:
         time.sleep(0.05)
 
 
+def run_switch(folder, *, on: bool) -> Callable[[], bool]:
+    """The markers' switch of a run folder: ``<folder>/MARKERS``, created when the run
+    starts with its markers on. Create or delete the file to flip them while it runs."""
+    flag = Path(folder) / "MARKERS"
+    if on:
+        flag.touch()
+    return flag.exists
+
+
+class MarkerSwitch:
+    """Sends ``natural_markers show`` when the switch flips. The lab draws them (a green
+    ring at each body's stance, a yellow outline round its work block) from what each
+    body publishes, so no position is sent; nothing at all while off."""
+
+    def __init__(self, client, switch: Callable[[], bool]):
+        self.client, self.switch, self.on = client, switch, False
+
+    def poll(self) -> None:
+        on = bool(self.switch())
+        if on != self.on:
+            self.on = on
+            self.client.send("natural_markers", show=on)
+
+
 def start_session(
-    bridge, start, *, awareness: Awareness | None = None
+    bridge,
+    start,
+    *,
+    awareness: Awareness | None = None,
+    markers: Callable[[], bool] | None = None,
 ) -> CompanionBody:
     """Begin the long ``natural_start`` episode that keeps /policy and the follower
-    open, and return the body. Needs an idle lab."""
+    open, and return the body. Needs an idle lab. ``markers``: a switch (see
+    ``run_switch``) for the in-game markers, followed with every state read; None:
+    never shown."""
     awareness = awareness or Awareness.from_payload(
         read_json(ROOT / "config/stepc/awareness-sections-64.json")
     )
@@ -294,6 +326,10 @@ def start_session(
     )
     bridge.acknowledge(request, "natural_accepted", timeout=10)
     await_sampled_stream(bridge)
+    if markers is not None:
+        switch = MarkerSwitch(bridge, markers)
+        switch.poll()  # shown from the start when switched on
+        bridge.watchers.append(switch.poll)
     body = CompanionBody(bridge)
     body.observe()
     return body

@@ -1573,3 +1573,18 @@ From Fixes #10–#25 across live 2-bot and 3-bot `house-large` qualification ([I
   now blocks a start that has a saved position too. The old state and defence files are not migrated: the first start
   uses the world spawn and the defence settings come from `bot.json`. The Python build's block, gather and rebuild loop
   is gone because the Java build restocks itself inside the job.
+
+## In-game markers are drawn from what the bodies publish (December 19, 2026)
+
+- **Java publishes, Java draws.** Each body publishes the stance it heads for and the block it works on as vanilla tags
+  on its player: `mcb_mark_stance=x,y,z` and `mcb_mark_block=x,y,z`. The source is the navigator's running walk
+  (`Navigator.stance()`/`workBlock()`: the stance the route ends on or a `Near` centre, a `Reach` target or the nearest
+  `ReachAny` target) or the running job op's `pos`/`table` (`OpRequest.workBlock`); a body working in place marks its own
+  cell as the stance. `BodyHub.publishMarks` syncs the tags every tick (`BodyMarks.sync` touches no other tag). `NaturalRun`
+  draws every online player's tags (`NaturalMarks`), so several bots each show their own ring and outline, and the session
+  goal shows while nobody has a stance.
+- **Tags, not a shared class.** mcb-lab and mcb-body stay independent mods (no dependency either way); each keeps its own
+  few-line codec and both tests hold the same literal strings.
+- **Python is the switch only.** `natural_markers` carries `show`; `goal`/`target` are gone from the wire. The harness
+  sends it when `<run folder>/MARKERS` appears or goes (`companion_body.MarkerSwitch`). Run config schema 4.
+- **Limit.** Only job bodies and walks publish; a raw bridge op sent outside a job (an admin `break_block`) marks nothing.

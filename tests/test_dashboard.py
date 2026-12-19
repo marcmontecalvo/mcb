@@ -433,7 +433,7 @@ def test_http_rejects_foreign_origins_hosts_and_arbitrary_files(workspace, monke
             assert status == 200
             status, schema_body = request("GET", "/api/schema")
             assert status == 200
-            assert json.loads(schema_body)["schema_version"] == 3
+            assert json.loads(schema_body)["schema_version"] == 4
             assert (
                 request("GET", "/api/schema", headers={"Host": "evil.example"})[0]
                 == 403

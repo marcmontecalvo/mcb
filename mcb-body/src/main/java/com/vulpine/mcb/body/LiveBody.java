@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.TreeMap;
 
 /**
@@ -37,6 +38,8 @@ final class LiveBody implements Body {
     private final Walks walks;
     private Action running;
     private boolean walking;
+    /** The block the running op works on (its request's pos or table); null for a walk or no action. */
+    private Cell workCell;
     private Pose lastPose = new Pose(0, 0, 0, 0, 0, false);
     private Vitals lastVitals = Vitals.FULL;
 
@@ -137,8 +140,14 @@ final class LiveBody implements Body {
     public Action goTo(Goal goal, WalkRules rules) {
         if (busy()) return refused();
         walking = true;
+        workCell = null;
         running = walks.goTo(runtime, goal, rules);
         return running;
+    }
+
+    /** The block the running op (a break, place, use, container, furnace or station craft) works on; empty during a walk and between actions. */
+    Optional<Cell> workBlock() {
+        return busy() && !walking && workCell != null ? Optional.of(workCell) : Optional.empty();
     }
 
     @Override
@@ -239,6 +248,7 @@ final class LiveBody implements Body {
         if (busy()) return refused();
         var handle = new ActionHandle();
         walking = false;
+        workCell = OpRequest.workBlock(op, request).orElse(null);
         running = handle;
         runtime.jobOp(op, request, handle);
         return handle;

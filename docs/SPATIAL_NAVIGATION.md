@@ -12,7 +12,7 @@ Nothing in the Python client keeps a map of the world any more.
   served-batch bookkeeping are gone from the mod as well (see
   [AWARENESS_MODES.md](AWARENESS_MODES.md), [BRIDGE_PROTOCOL.md](BRIDGE_PROTOCOL.md)).
 - Run configs no longer carry `planner.memory` (`MemoryPolicy`); run config schema 3
-  has no `planner` section.
+  has no `planner` section (schema 4 adds back only the viewing switch `run.show_markers`).
 - Scripts that need to know what a cell holds read it from the world:
   `mclab.jobs_client.world_states(bridge, box)`.
 

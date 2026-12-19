@@ -18,7 +18,6 @@ class Bridge:
         self.lab = True
         self.body_name = None
         self.episode_id = "ep"
-        self.cancel_check = None
         self.sent: list[tuple] = []
         self.closed = False
         self.fail_ack = fail_ack

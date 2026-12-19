@@ -111,7 +111,8 @@ columns (ROADMAP).
 - **Bot:** `--subject bot` (default). The bot spawns at the start with the scaffolding and
   navigates to the goal with one Java `goto` (`jobs_client.walk`) with placing allowed
   (every course cell is protected). The result carries what the walk placed and broke;
-  bot runs show no in-game markers.
+  with `--show-markers` a bot run shows a green ring at its stance and a yellow outline
+  round the block it works on (the Java body publishes both).
 - **Person:** join the lab server with a normal client, then
   `--subject human --player <name> [--minutes 10]`. You are moved to the start with only
   the scaffolding; the green ring and beam mark the goal and the attempt ends when you stand

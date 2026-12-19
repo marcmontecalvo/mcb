@@ -268,3 +268,19 @@ def test_state_reads_the_crews_events_too_until_a_mate_closes(make, monkeypatch)
     mate.cursor = 0
     lead.state(heartbeat=False)
     assert mate.cursor == 0 and lead.crew == []
+
+
+def test_state_runs_every_watcher_each_poll(body_only, monkeypatch):
+    seen = []
+    body_only.watchers.append(lambda: seen.append("a"))
+    body_only.watchers.append(lambda: seen.append("b"))
+    events = {"gap": False, "latest_sequence": 0, "events": []}
+    fake_raw(
+        body_only,
+        monkeypatch,
+        {"/events?after=0": events, "/state": {"state": "ready", "tick": 5}},
+    )
+    body_only.last_heartbeat = float("inf")
+    body_only.state(heartbeat=False)
+    body_only.state(heartbeat=False)
+    assert seen == ["a", "b", "a", "b"]

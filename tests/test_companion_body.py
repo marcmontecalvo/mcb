@@ -497,3 +497,73 @@ def test_end_session_without_a_despawned_reply_fails_loudly(server, monkeypatch)
     server.bridge.body_name = "MCBot"
     with pytest.raises(TimeoutError):
         cb.end_session(server.bridge)
+
+
+# --- the in-game markers' switch ---------------------------------------------------
+
+
+class Client:
+    def __init__(self):
+        self.sent = []
+
+    def send(self, op, **fields):
+        self.sent.append((op, fields))
+
+
+def test_the_switch_sends_show_only_when_it_flips():
+    client, on = Client(), [False]
+    marks = cb.MarkerSwitch(client, lambda: on[0])
+    marks.poll()
+    assert client.sent == []  # quiet while off
+    on[0] = True
+    marks.poll()
+    marks.poll()
+    on[0] = False
+    marks.poll()
+    marks.poll()
+    assert client.sent == [
+        ("natural_markers", {"show": True}),
+        ("natural_markers", {"show": False}),
+    ]  # the lab draws where the bodies are: no position goes out
+
+
+def test_a_run_switch_starts_as_asked_and_follows_its_file(tmp_path):
+    switch = cb.run_switch(tmp_path, on=True)
+    assert switch() and (tmp_path / "MARKERS").exists()
+    (tmp_path / "MARKERS").unlink()
+    assert not switch()
+    (tmp_path / "MARKERS").touch()
+    assert switch()
+    other = tmp_path / "other"
+    other.mkdir()
+    assert not cb.run_switch(other, on=False)() and not (other / "MARKERS").exists()
+
+
+def test_a_session_with_a_switch_polls_it_with_every_state_read(monkeypatch):
+    bridge = SessionBridge()
+    bridge.watchers = []
+    monkeypatch.setattr(cb, "new_identity", lambda b, kind: None)
+    monkeypatch.setattr(cb, "await_sampled_stream", lambda b, **_: {})
+    monkeypatch.setattr(
+        cb,
+        "policy_state",
+        lambda _b: {"tick": 1, "body": {"position": [1.5, 80.0, 2.5]}},
+    )
+    cb.start_session(bridge, (1, 80, 2), markers=lambda: True)
+    assert [op for op, _ in bridge.sent] == ["natural_start", "natural_markers"]
+    assert bridge.sent[1][1] == {"show": True}  # shown from the start
+    assert len(bridge.watchers) == 1  # and followed while the run goes
+    bridge.watchers[0]()
+    assert len(bridge.sent) == 2  # unchanged: nothing more sent
+
+
+def test_a_session_without_a_switch_shows_no_markers(monkeypatch):
+    bridge = SessionBridge()
+    bridge.watchers = []
+    monkeypatch.setattr(cb, "new_identity", lambda b, kind: None)
+    monkeypatch.setattr(cb, "await_sampled_stream", lambda b, **_: {})
+    monkeypatch.setattr(
+        cb, "policy_state", lambda _b: {"tick": 1, "body": {"position": [0, 80, 0]}}
+    )
+    cb.start_session(bridge, (1, 80, 2))
+    assert bridge.watchers == [] and [op for op, _ in bridge.sent] == ["natural_start"]
