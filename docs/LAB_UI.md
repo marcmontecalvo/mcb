@@ -352,8 +352,9 @@ exist are offered), **Gather** (`run-gather.py`, optional iron pickaxe) or
   dx/dz, rotation 0/90/180/270, `--margin` (0-16, default 1) and `--inspect`
   (the body stays until a file named `STOP` appears in the run folder, or Kill
   now). `--resume`, `--empty`, `--stage`, `--preview`, and `--scaffolding`
-  are command-line only. (The in-game stance and block markers of builds were
-  removed Dec 19, 2026 with `markers.py`.) The worker writes what it started the run with to
+  are command-line only. (The in-game stance and block markers of builds are
+  `--show-markers`, on by default for builds in run config schema 4, and
+  `<run folder>/MARKERS` flips them; the dashboard has no control for them yet.) The worker writes what it started the run with to
   `launch.json` in the run folder.
   Every input is validated server-side; build and schematic paths must resolve
   inside those folders. There is no "Use my position" button: the lab state does

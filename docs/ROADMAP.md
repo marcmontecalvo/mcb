@@ -224,7 +224,7 @@ qualification round is owed for all of it. Where everything stands and what come
    `pathing_grid`, `grid_cache`, `collision_geometry`, `memory_policy`, `terrain_transport`, `observation_worker`,
    `interaction_goal`), and with it the mod's `ServedTerrain`/`TerrainBatch`/`SectionScheduler` and the `/policy`
    `terrain_sections`; `CompanionBody` is a thin client (observe, op, trial, wear), and `body_ops`, `body_walk`
-   and `markers` are gone. Open: the live check scripts moved to `jobs_client.walk` (see IMPLEMENTED) are
+   and the Python `markers` are gone (the markers are Java now). Open: the live check scripts moved to `jobs_client.walk` (see IMPLEMENTED) are
    unrun; the `sections` awareness preset still exists and samples like `chunk`.
 9. People building alongside bots: simulator scenarios with the scripted human, then manual
    testing in the lab world.
