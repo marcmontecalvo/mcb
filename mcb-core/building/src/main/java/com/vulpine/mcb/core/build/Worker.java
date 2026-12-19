@@ -555,11 +555,14 @@ final class Worker implements Route {
 
     /**
      * A body with nothing to do goes for the nearest drop wherever it lies; from there, the next nearest. Out of work
-     * means waiting: an IDLE that only made a scaffold plan acts on it next tick.
+     * means waiting: an IDLE that only made a scaffold plan acts on it next tick. A stop the decision itself posted (a
+     * share it asked for) has the body first: a pickup walk is no break, and its partner would stand at the hand-off
+     * until the walk was over (live 2-bot house-large, tick 12557: 150 ticks).
      */
     private WorkerStats.Use decideOrPickUp(long tick) {
         WorkerStats.Use use = decide(tick, true);
         if (!outOfWork || pickUp != null || stopReason != null) return use;
+        if (!away && breakAt(Pause.IDLE, tick)) return WorkerStats.Use.AWAY;
         Drop any = crew.fallen.claim(id, body.pose(), tick);
         return any == null ? use : startPickUp(crew.fallen, any, tick);
     }

@@ -110,6 +110,35 @@ class ShareTailTest {
     }
 
     /**
+     * A body that asks for a share goes to the hand-off at once, not first after a drop across the site (live 2-bot
+     * house-large, tick 12557: the taker's ask posted the take stop, and in the same tick, out of work, it set off on a
+     * 171-tick pickup walk that was no break; the giver stood at the hand-off for 150 ticks). A player who has just
+     * called "throw me some" waits for the throw.
+     */
+    @Test
+    void aBodyThatAsksForAShareGoesToTheHandOffBeforeAnyDropAcrossTheSite() {
+        SimBuild crew = new SimBuild(world, BuildRig.template(posts()), BuildOptions.defaults(), List.of());
+        crew.add("a", new Cell(24, 65, 28), Map.of(PLANKS, 49));
+        // two of its own to place first: the drop has landed by the time b runs out and asks
+        crew.add("b", new Cell(-4, 65, 24), Map.of(PLANKS, 2));
+        crew.start();
+        // scaffolding with nothing under it comes down: a drop far across the site from b, closer to nobody's work
+        world.set(new Cell(-12, 66, -12), "minecraft:scaffolding[bottom=false,distance=0,waterlogged=false]");
+        world.settle();
+        assertTrue(!world.itemEntities().isEmpty(), "the scaffolding left a drop");
+        crew.run(j -> crew.sim.hub().events(0).stream().anyMatch(e -> e.type().equals("stop_started")
+            && "take".equals(e.data().get("kind"))), 2000);
+
+        List<com.vulpine.mcb.core.job.JobEvent> events = crew.sim.hub().events(0);
+        com.vulpine.mcb.core.job.JobEvent asked = events.stream().filter(e -> e.type().equals("stop_requested")
+            && "take".equals(e.data().get("kind"))).findFirst().orElseThrow(() -> new AssertionError("no share asked"));
+        com.vulpine.mcb.core.job.JobEvent took = events.stream().filter(e -> e.type().equals("stop_started")
+            && "take".equals(e.data().get("kind"))).findFirst().orElseThrow(() -> new AssertionError("no take started"));
+        assertTrue(took.tick() - asked.tick() <= 2, "the taker went to the hand-off "
+            + (took.tick() - asked.tick()) + " ticks after it asked");
+    }
+
+    /**
      * Where a throw cannot land (a world with no item entities), a hand-off fails at the throw. The same failure from
      * the same pair a second time ends their hand-offs: the idle bodies go back to idling instead of walking to the
      * carrier every few ticks, and the carrier finishes the job about as fast as alone.
