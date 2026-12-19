@@ -258,7 +258,7 @@ public final class LabRuntime implements AutoCloseable {
         switch (op) {
             case "heartbeat" -> { }
             case "natural_markers" -> {
-                // Viewing aid: on/off and where they point, dropped once the episode ends.
+                // Viewing aid: on/off only (the bodies publish where), dropped once the episode ends.
                 if (natural != null && natural.running()) natural.markers(request);
             }
             case "stop" -> {
