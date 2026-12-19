@@ -5,7 +5,7 @@ import threading
 
 import fake_teams
 import pytest
-from test_companion_host import FakeSession
+from fake_mod_session import FakeSession
 
 from mclab import companion_intents
 from mclab.companion_coordinator import TeamCoordinator, extract_json_object
@@ -55,6 +55,7 @@ def env(monkeypatch, tmp_path, hub):
 
         def make_session():
             s = FakeSession()
+            s.auto_end = True
             sessions.setdefault(bot_id, []).append(s)
             return s
 

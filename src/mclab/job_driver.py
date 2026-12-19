@@ -2,7 +2,8 @@
 limit passes, never leave it running, and judge it from what the bodies really hold.
 
 The job itself (what to do, when it is stuck) is the server's. A companion's jobs go
-through ``companion_java``, which watches for stops and threats instead of a limit."""
+through the companion host (``companion_host``), which watches the mod's ``/jobs`` for
+their end instead of a limit."""
 
 import time
 

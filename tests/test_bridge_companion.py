@@ -164,38 +164,6 @@ def test_trim_bounds_the_kept_events_and_samples(body_only):
     assert len(body_only.events) == 3
 
 
-def test_cancel_check_runs_before_any_request(body_only, monkeypatch):
-    calls = fake_raw(body_only, monkeypatch, {})
-
-    class Cancelled(BaseException):
-        pass
-
-    def check():
-        raise Cancelled
-
-    body_only.cancel_check = check
-    with pytest.raises(Cancelled):
-        body_only.state()
-    with pytest.raises(Cancelled):
-        body_only.wait(lambda _: True)
-    assert calls == []
-
-
-def test_state_runs_the_cancel_check_every_poll(body_only, monkeypatch):
-    seen = []
-    body_only.cancel_check = lambda: seen.append(1)
-    events = {"gap": False, "latest_sequence": 0, "events": []}
-    fake_raw(
-        body_only,
-        monkeypatch,
-        {"/events?after=0": events, "/state": {"state": "ready", "tick": 5}},
-    )
-    body_only.last_heartbeat = float("inf")  # no heartbeat in this test
-    body_only.state(heartbeat=False)
-    body_only.state(heartbeat=False)
-    assert len(seen) == 2 and len(body_only.samples) == 1
-
-
 # --- one body among several (the arena server) ---------------------------------------
 
 

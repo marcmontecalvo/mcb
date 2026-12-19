@@ -10,8 +10,7 @@ Body-only mode (an instance config with ``lab_mod: false`` or no ``lab_port``, e
 the play server): no lab request is ever made, and the session state is the body's
 own, with a ready body shown as ``running`` (the long-lived companion session is the
 "episode"). ``body_state`` is the raw body state in both modes. The companion host
-also sets ``budget = None`` (no request budget), calls ``trim`` from its idle loop and
-sets ``cancel_check``, which every ``state()`` poll runs first.
+also sets ``budget = None`` (no request budget) and calls ``trim`` from its idle loop.
 """
 
 import http.client
@@ -21,7 +20,6 @@ import threading
 import time
 import urllib.error
 import urllib.parse
-from collections.abc import Callable
 from pathlib import Path
 from uuid import uuid4
 
@@ -150,9 +148,6 @@ class Bridge:
         self.budget: int | None = read_json(ROOT / "config/qualification.json")[
             "request_budget"
         ]
-        # Run first by every state() poll, so any blocking wait can be cancelled
-        # (the companion host raises its JobCancelled from it).
-        self.cancel_check: Callable[[], None] | None = None
         # Bridges of further bodies this client drives (multi-bot builds): each
         # state() poll reads theirs too. A body's event ring is small, so one read
         # only now and then overflows and invalidates the attempt.
@@ -474,8 +469,6 @@ class Bridge:
         return {**event, **{k: v for k, v in ours.items() if k in event}}
 
     def state(self, *, heartbeat=True) -> dict:
-        if self.cancel_check is not None:
-            self.cancel_check()
         if heartbeat and time.monotonic() - self.last_heartbeat >= 0.5:
             self.send("heartbeat")
             self.last_heartbeat = time.monotonic()
