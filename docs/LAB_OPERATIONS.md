@@ -120,7 +120,7 @@ everything.
 Path map (touched path → Q2 fast subset):
 
 - `mcb-body/**`, `mcb-core/**`, `companion_body.py`, `companion_session.py`,
-  `body_walk.py`, `bridge.py` → hill-default, hill-water, hill-ladder, wading,
+  `jobs_client.py`, `bridge.py` → hill-default, hill-water, hill-ladder, wading,
   wading-trapped, scaffold
 - `gather_*` → natural-ops, animals
 - `build_*.py`, `multi_build*.py`, `scripts/run-build.py`, `mcb-core/building/**`,

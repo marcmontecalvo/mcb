@@ -17,8 +17,8 @@ Minecraft's own guides describe [survival, creative and combat](https://www.mine
 
 | Companion policy | Actual default and scope |
 |---|---|
-| Movement and route edits | Every walk is one Java `goto` with every ability on: diagonals, sprint, shapes, gaps, swimming, climbing, doors, drops by health, breaking the natural-terrain set, placing, pillars and bridges. There is no session or run-config switch. [body_walk](../src/mclab/body_walk.py), [navigator](../mcb-core/nav/API.md). |
-| Task restrictions | A task only restricts cells and items (`NavPolicy`: protected cells, costly cells, doors kept shut, reserved items, `no_fall_damage`); build protects template positions (`CompanionBody.protected_positions`, `doors_shut`). These govern the walk and do not authorize or forbid explicit action ops. [Body](../src/mclab/companion_body.py), [build job](../mcb-core/building/API.md). |
+| Movement and route edits | Every walk is one Java `goto` with every ability on: diagonals, sprint, shapes, gaps, swimming, climbing, doors, drops by health, breaking the natural-terrain set, placing, pillars and bridges. There is no session or run-config switch. [jobs_client](../src/mclab/jobs_client.py), [navigator](../mcb-core/nav/API.md). |
+| Task restrictions | A task only restricts cells and items (`NavPolicy`: protected cells, costly cells, doors kept shut, reserved items, `no_fall_damage`); the Java build job protects template positions and keeps doors shut. These govern the walk and do not authorize or forbid explicit action ops. [walk policy](../src/mclab/jobs_client.py), [build job](../mcb-core/building/API.md). |
 
 ## Movement, survival and following
 

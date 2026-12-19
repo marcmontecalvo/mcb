@@ -18,7 +18,7 @@ Either mod loads and serves alone. The lab scores any **named player**: a Carpet
 body, a human or a Baritone client, all through the same code path.
 
 Body ops: `spawn` (`name`, `position`, `yaw`, `pitch`, `replace`, `stream`,
-`limits`: `none`|`course`, `extended_observation`, `awareness`, `terrain_encoding`,
+`limits`: `none`|`course`, `extended_observation`, `awareness`,
 `via_command`), `despawn`, `release`, `heartbeat`, `sensor_check`,
 `awareness_check`, `command_proof`, `trace`, and `controls` on `/controls`.
 Lab ops: `course_reset` (`player`, `profile_id`, `course_spec`, `watchdog`),
@@ -359,14 +359,12 @@ collision boxes, replaceability and fluid identity. No manifest, target coordina
 safe route, expected answer or evaluator drop identity enters this endpoint.
 The contestant discovers a log by its visible ordinary block identity.
 
-**Terrain delivery (Oct 31, 2026, `sections` preset).** With
-`terrain_encoding=sections-v1`, a served `/policy` response marks its
-`terrain_sections` batch as delivered. Batches replaced unread are carried into
-the next batch, so nothing is lost before the first read; a client that reads
-`/policy` and discards the result loses that batch's sections for good. Poll
-`/state` (same merged `state` field) to wait for a run state. The `policy_sample`
-event carries only the sections newly scanned at that tick. Details:
-[AWARENESS_MODES.md](AWARENESS_MODES.md), "Delivery".
+**Terrain delivery.** `/policy` returns the latest snapshot and consumes
+nothing; observations carry `visible_blocks` cells only. The Oct 31 `sections-v1`
+transport (`terrain_encoding`, `terrain_sections`, served-batch bookkeeping) was
+removed with the Python world memory (Dec 19, 2026); `spawn` ignores a leftover
+`terrain_encoding` field. Poll `/state` to wait for a run state.
+See [AWARENESS_MODES.md](AWARENESS_MODES.md).
 
 `policy_sample` records self state each running server tick, native MSPT, and full
 visible maps when refreshed (`map_update`). Python records model-visible snapshots,

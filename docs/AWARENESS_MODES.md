@@ -93,44 +93,20 @@ that cost instead of presenting the radius as immediately known.
 
 The Java navigator does not use this sensor: it reads the live world.
 
-## `sections` preset (Oct 30, 2026)
+## `sections` preset (retired transport, Dec 19, 2026)
 
-Whole-section scanner for matching Baritone's loaded-chunk knowledge
-(`config/stepc/awareness-sections-64.json`: radius 64, vertical +-48, 32768
-cost/update, 10 ms, every 5 ticks). Requires `terrain_encoding=sections-v1`.
-Every loaded 16x16x16 section in range is sent once (nearest first; a uniform
-section is one palette entry, cost 64; a mixed section is 4096 palette indices,
-cost 4096), then 24 sent sections per update are re-read (stale and near first)
-and re-sent only when their content changed. Unloaded chunks are never sent;
-moving the body only reorders the queue. Wire keys `bulk_cells`,
-`dense_sections`, `uniform_sections` are optional additions to
-`sparse_section_palette`. Python ingests them as section slice assignments.
+The Oct 30 whole-section scanner (`terrain_encoding=sections-v1`, a
+`terrain_sections` batch in `/policy`, a delivered-when-served rule and carried
+unread batches) fed the Python world memory. That memory is deleted (tracking
+issue #75), and with it `ServedTerrain`, `TerrainBatch` and `SectionScheduler`
+in the mod. `/policy` is a plain read again: it returns the latest snapshot and
+consumes nothing, so a client that reads it and discards the result loses
+nothing.
 
-### Delivery (Oct 31, 2026; mod `fdc9e533`)
-
-A section is sent once and resent only when its content changes, so delivery
-must be exact:
-
-- A batch counts as **delivered when `/policy` serves it**. If a newer sample is
-  taken before anyone read the current batch, its sections are **carried into the
-  next batch** (newest copy of a section wins; above 1,024 sections the overflow
-  is forgotten and rescanned). The first read after a late start therefore
-  delivers everything scanned so far, in one batch.
-- The `policy_sample` event log records each section once, when it is scanned.
-  Carried sections are not repeated there (repeating them made 3 MB events and
-  timed out `/events`). Consequence: the event log is *what the body scanned*, not
-  *what Python received*; for the latter use the `policy_observation` sample ticks.
-- Do not read `/policy` just to poll for a state; that consumes a batch. Use `/state`.
-
-Before this, batches produced before the controller's first read (40–70 ticks
-after the course start) were lost: those are the start area, nearest first. On R1
-this sent MCB west into a pit and a flooded valley instead of Baritone's southern
-route (STEP_C_PROGRESS, "Oct 31").
-
-Profiles: use `awareness-sections-64.json` (32,768 cells every 5 ticks). The
-`-fast` profiles (more cells, every 2 ticks) are **rejected**: ingestion every 2
-ticks took Python time from the planner and made R1 slower (cohort 15d/15f).
-
-The "Acquisition and remaining work" section above describes the older presets.
-For `sections`, whole loaded chunks within the radius are known once delivered,
-which matches Baritone's loaded-chunk knowledge at the same view distance (D8).
+The preset name `sections` stays valid because run configs, the dashboard and
+`config/stepc/awareness-sections-64*.json` use it. It now samples like
+`chunk`: near refresh, the vertical spine and the incremental sweep, with
+`visible_blocks` cells and the preset's cell budget. Dropping or renaming the
+preset is a follow-up that touches run_config, the dashboard and launch tests.
+The Oct 31 delivery notes and the `-fast` profile findings are in
+`STEP_C_PROGRESS_2026-10-29.md`.

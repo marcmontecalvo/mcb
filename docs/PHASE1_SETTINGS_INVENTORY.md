@@ -66,7 +66,7 @@ pass it to the operation that consumes it.
 There is no movement or terrain policy in the run config. Every walk is one Java `goto`
 with every ability on; a task passes only its own restrictions (`NavPolicy`: protected
 cells, costly cells, doors kept shut, reserved items, `no_fall_damage`;
-[body_walk.py](../src/mclab/body_walk.py), `jobs_client.walk_policy`).
+[jobs_client.py](../src/mclab/jobs_client.py), `jobs_client.walk_policy`).
 
 ### MemoryPolicy — `planner.memory`
 

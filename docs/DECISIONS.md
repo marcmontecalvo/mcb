@@ -1542,3 +1542,19 @@ From Fixes #10–#25 across live 2-bot and 3-bot `house-large` qualification ([I
 - **Fail fast still holds.** One budget of `TEAMMATE_WAIT` (200 ticks) per block. Two bodies never wait on each other
   (a teammate who waits on this body does not count as in the way). After the budget, and for a mob or anyone not of
   the job, the refusal goes the old way: another stance, then give up.
+
+## The Python world memory is deleted; `sections` stays as a preset name (December 19, 2026, #75 slice 4, #77)
+
+- **No map in Python.** Every walk, gather, build and site plan reads the live world in Java, so the sqlite world
+  memory, its codec, pathing grid and the sections transport had no reader left. They are deleted with their tests,
+  and the mod's `ServedTerrain`/`TerrainBatch`/`SectionScheduler` and `terrain_sections` go with them. No fallback and
+  no toggle: `/policy` is a plain read of the latest snapshot.
+- **Live questions use the live read.** A script or the multi-build start cell that needs to know what a cell holds
+  calls `jobs_client.world_states` (one `region_dump`), not a cached map. A start cell is checked before the spawn,
+  not after it.
+- **The `sections` preset name stays** (run configs, dashboard and `config/stepc/awareness-sections-64*.json` use
+  it). It now behaves like `chunk`. Removing or renaming it is a follow-up across run_config, the dashboard and the
+  launch tests, not part of this slice.
+- **Check scripts assert through Java ops.** The scaffold, vine-escape, wading, natural-ops and scaffold-challenge
+  scripts send one `goto` through `jobs_client.walk` and read the result (`ok`, `placed`, `broken`, `damage`); the
+  Python `walk_to_feet` wrapper and its `last_walk`/`edits_placed` bookkeeping are gone.

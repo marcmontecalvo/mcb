@@ -82,7 +82,7 @@ Development terrain sensing supports configurable visible, chunk and `sections`
 entity settings, and native boundary checks. See
 [awareness modes](docs/AWARENESS_MODES.md) for configuration.
 
-Bots walk with the Java `goto` op (`src/mclab/body_walk.py`): the planner, the
+Bots walk with the Java `goto` op (`mclab.jobs_client.walk`): the planner, the
 motors and the recovery all run in the `mcb-body` mod. The Python planner, control
 loop and motors are deleted, and with them the hill, spatial and natural-terrain
 comparison runs; [the deletion plan](docs/migration/py_nav_delete_plan.md) records

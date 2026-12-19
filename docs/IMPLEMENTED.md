@@ -225,8 +225,8 @@ P1-10 did not reproduce offline, so it needs live logs.
   scaffolding planner, the order simulator, placement sight and state, the progress watch, the temporary-block list,
   the scaffold course and its scripts (`check-companion-scaffold-course.py`, `check-site-fill.py`), their tests, and
   the golden generators that ran them. The golden JSON stays as frozen fixtures for the Java tests
-  (`mcb-core/golden/README.md`). `build_plan.py` keeps templates, the site box and block classes; `body_ops.py` holds
-  the few body ops the companion still sends.
+  (`mcb-core/golden/README.md`). `build_plan.py` keeps templates, the site box and block classes. (`body_ops.py`, which held
+  the few body ops the companion still sent, was deleted Dec 19, 2026; the companion sends them through `CompanionBody.op`.)
 - **Kept tests.** Template, site box, checkpoint, preview and run-build argument tests; the Java unit and golden tests
   cover the deleted logic.
 
@@ -362,6 +362,23 @@ Each Java fix since Nov 28 was compared with the Python it replaced
   names. Tests: `PlaceBookTest`, `GotoJobTest` (place cases), `PlaceOpsTest`, `ServerPlacesTest`, `test_jobs_client`.
 - **Deleted.** `place_graph.py`, `companion_places.py`, the Python station records and their tests
   (`test_place_graph`, `test_waypoints`, `test_world_facts`).
+
+## The Python world memory and the fat body are gone (December 19, #75 slice 4, #77)
+
+- **Deleted (Python).** `spatial_memory`, `spatial_archive`, `section_codec`, `pathing_grid`, `grid_cache`,
+  `collision_geometry`, `memory_policy`, `terrain_transport`, `observation_worker`, `interaction_goal`, `body_ops`,
+  `body_walk`, `markers` and their tests (plus `tests/maps.py`, `test_awareness_sections`, `test_phase1_companion_policies`).
+  Run config schema 3 has no `planner` section and no `show_markers`; the dashboard lost the `Memory` column.
+- **Deleted (Java).** `ServedTerrain`, `TerrainBatch`, `SectionScheduler` and their tests. `/policy` returns the latest
+  snapshot and consumes nothing; observations carry `visible_blocks` only; `spawn` no longer reads `terrain_encoding`.
+  The `sections` awareness preset stays and samples like `chunk` (near refresh, spine, incremental sweep).
+- **Thin body.** `CompanionBody(bridge)`: `observe`, `position` (fresh `/state`, `BodyDied` when dead), `inventory`,
+  `food`, `health`, `entities`, `wait_ticks`, `op`, `trial`, `wear`, `log`; `start_session`/`end_session`. Walks are
+  `jobs_client.walk` (result `Walk`: `ok`, `reason`, `placed`, `broken`, `boxed_in`, `damage`); world reads are
+  `jobs_client.world_states(bridge, box)`; `multi_build.live_standable` reads the start cell live.
+- **Check scripts moved to Java ops.** `check-companion-scaffold.py`, `check-companion-vine-escape.py`,
+  `check-companion-wading.py`, `check-natural-ops.py`, `check-scaffold-challenges.py` keep their assertions and drive
+  `jobs_client`. Offline only: unit and import tests pass; the live runs are the parent's to do.
 
 ## Teams and directives live in the mod (December 7, #75 slice 2)
 

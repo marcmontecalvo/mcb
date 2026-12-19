@@ -219,8 +219,13 @@ qualification round is owed for all of it. Where everything stands and what come
    in the mod; the Python combat modules (`3.5c`, `958c3f2c`), `team_claim`, and `CompanionBody` fight
    wrappers are deleted; full fight/escape telemetry and death-step flush (`#101`, `a28a74db`) are in; live
    verified (`mclab qual --fast` 16/16, `check-companion-jobs.py` 22/22, `combat-trial.py` 12/12);
-   `origin/port/combat-core` deleted (`#100` Loyalty trident stays open outside slice 3). Next in `#75`:
-   drop the sqlite world memory (slice 4).
+   `origin/port/combat-core` deleted (`#100` Loyalty trident stays open outside slice 3). Dec 19 (`#75`
+   slice 4, `#77`): the Python world memory is deleted (`spatial_memory`, `spatial_archive`, `section_codec`,
+   `pathing_grid`, `grid_cache`, `collision_geometry`, `memory_policy`, `terrain_transport`, `observation_worker`,
+   `interaction_goal`), and with it the mod's `ServedTerrain`/`TerrainBatch`/`SectionScheduler` and the `/policy`
+   `terrain_sections`; `CompanionBody` is a thin client (observe, op, trial, wear), and `body_ops`, `body_walk`
+   and `markers` are gone. Open: the live check scripts moved to `jobs_client.walk` (see IMPLEMENTED) are
+   unrun; the `sections` awareness preset still exists and samples like `chunk`.
 9. People building alongside bots: simulator scenarios with the scripted human, then manual
    testing in the lab world.
 10. Then delete the remaining Python build, supply, gather, companion-body and combat
@@ -231,8 +236,7 @@ qualification round is owed for all of it. Where everything stands and what come
 reconstruction finds four spots (unresolved; the new refusal detail should explain the next
 occurrence). `hill_water` does not check air recovery. The reach goal uses the server's reach
 distance and ignores the caller's. `build_stats` and `run-build.py` still read an old
-`recovery` field. `multi_build.py` and `multi_build_session.py` still import the world-memory
-modules that step 8 drops. Asked of `reach` by nav and the build unit and not done: the
+`recovery` field. Asked of `reach` by nav and the build unit and not done: the
 route to a spot taken from the walk flood, and a flag saying a search hit its limit. The
 details bench now scales (4,142 ticks with two bodies, 4,010 with three, Dec 18); the site
 bench reaches 2.08x with three (1,633 / 786 ticks). Part of the gap was the leaf tail (`Regions.finishing`, 803 → 786);
