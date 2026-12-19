@@ -8,6 +8,7 @@ import com.vulpine.mcb.core.job.BodyAgenda;
 import com.vulpine.mcb.core.job.GiveStop;
 import com.vulpine.mcb.core.job.HandoffRendezvous;
 import com.vulpine.mcb.core.job.HandoffSite;
+import com.vulpine.mcb.core.job.Spare;
 import com.vulpine.mcb.core.job.StopRequest;
 import com.vulpine.mcb.core.job.StopTicket;
 import com.vulpine.mcb.core.job.TakeStop;
@@ -285,11 +286,16 @@ final class Shares {
         HandoffRendezvous rv = new HandoffRendezvous("share-" + body.id() + "-" + plan.giver() + "-" + tick + "-" + posted++,
             plan.giver(), body.id(), HandoffRendezvous.meetFor(KIND, false, true));
         Map<String, Integer> items = plan.items();
+        // a full bag throws away what the job has no use for to take its stack, and nobody collects that back for the job
+        Spare spare = new Spare(crew.ledger().facts(), crew.supplies::junk, (at, thrown, now) -> {
+            crew.fallen.discard(at, thrown, now);
+            crew.siteDrops.discard(at, thrown, now);
+        });
         long expect = GiveStop.MEET_TICKS / 3;
         StopTicket give = theirs.get().post(new StopRequest("give", rv.id(), "share", Urgency.AT_BREAK, StopRequest.NO_DEADLINE,
             expect, GiveStop.work(rv, () -> offer(giver, items), site)));
         StopTicket take = mine.get().post(new StopRequest("take", rv.id(), "share", Urgency.AT_BREAK, StopRequest.NO_DEADLINE,
-            expect, (b, t) -> new Ask(new TakeStop(b, rv, site), rv, give)));
+            expect, (b, t) -> new Ask(new TakeStop(b, rv, site, spare), rv, give)));
         live.add(new Live(plan.giver(), body.id(), plan.cells(), rv, give, take));
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("body", body.id());

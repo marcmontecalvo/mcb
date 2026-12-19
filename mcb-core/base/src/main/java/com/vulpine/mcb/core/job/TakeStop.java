@@ -20,7 +20,8 @@ import java.util.TreeMap;
  * onto what landed and takes it. It moves only its own body and reads the other through the {@link Rendezvous}.
  *
  * <p>Ends DONE when its bag holds what was offered, or, when part was lost, what could be had and nothing lies any more;
- * FAILED with {@code giver_not_ready}, {@code receiver_busy}, {@code no_pickup}, the reason of a walk that failed,
+ * FAILED with {@code giver_not_ready}, {@code receiver_busy}, {@code no_pickup}, {@code no_room} (its bag is full of what
+ * the job needs, so no junk could be thrown away for the stack), the reason of a walk or a throw that failed,
  * {@code partner:<reason>} when the giver ended it, or the reason it was cancelled with.
  */
 public final class TakeStop implements Task {
@@ -46,10 +47,19 @@ public final class TakeStop implements Task {
     private int walks;
     private long lostSince = -1;
 
+    /** Makes room in a full bag by throwing junk away; null when the stop may throw nothing. */
+    private final RoomMaker room;
+
     public TakeStop(Body receiver, HandoffRendezvous rv, HandoffSite site) {
+        this(receiver, rv, site, null);
+    }
+
+    /** As above; with a {@code spare} the receiver whose bag is full throws away what the job has no use for to take its stack. */
+    public TakeStop(Body receiver, HandoffRendezvous rv, HandoffSite site, Spare spare) {
         this.receiver = Objects.requireNonNull(receiver, "receiver");
         this.rv = Objects.requireNonNull(rv, "rv");
         this.site = Objects.requireNonNull(site, "site");
+        this.room = spare == null ? null : new RoomMaker(spare);
     }
 
     /** The stop as the agenda makes it: on whatever body it is given. */
@@ -190,7 +200,7 @@ public final class TakeStop implements Task {
         List<Drop> settled = lying.stream().filter(Drop::settled).toList();
         if (settled.isEmpty()) return;
         Drop mine = settled.stream().min(Comparator.comparingDouble(this::fromMe).thenComparing(Drop::uuid)).orElseThrow();
-        approachStack(mine);
+        approachStack(mine, tick);
     }
 
     /** What could be had is enough when the rest is gone. */
@@ -216,12 +226,16 @@ public final class TakeStop implements Task {
     }
 
     /** The receiver stands on the stack; a stack that rolled on gets it moving again, a failed walk ends the hand-off. */
-    private void approachStack(Drop mine) {
+    private void approachStack(Drop mine, long tick) {
         if (walk != null && walk.status() == Action.Status.FAILED && !retargeting) {
             fail(walk.reason());
             return;
         }
-        if (HandoffSite.within(receiver, mine, HandoffSite.RANGE)) return;
+        if (HandoffSite.within(receiver, mine, HandoffSite.RANGE)) {
+            String full = room == null ? null : room.step(receiver, mine, rv.items().keySet(), tick);
+            if (full != null) fail(full);
+            return;
+        }
         Cell at = mine.cell();
         if (receiver.busy()) {
             if (walk != null && !at.equals(goal)) {

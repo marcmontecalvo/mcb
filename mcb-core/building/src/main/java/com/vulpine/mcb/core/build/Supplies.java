@@ -484,19 +484,27 @@ final class Supplies {
         return storable(body.id(), new TreeMap<>(a.gives(body.id())));
     }
 
-    /** The body can carry {@code items} besides what it keeps for the job. */
-    boolean canTake(Body body, Map<String, Integer> items) {
-        Map<String, Integer> all = new HashMap<>(keptCarried(body));
+    /**
+     * The body can be handed {@code items} by a teammate: all it holds now (junk too) and what it is given fit in its
+     * slots, with {@link #SPARE_SLOTS} left for what breaking drops. A chest trip counts only what the job keeps
+     * ({@link #fits}) as the junk is put away at the chest first ({@link #leftovers}); a hand-off passes no chest, so what
+     * the body carries stays in its slots (the Python refill sized loads by the real slots used, {@code _slots_used_real}).
+     */
+    boolean canHold(Body body, Map<String, Integer> items) {
+        Map<String, Integer> all = new HashMap<>(body.inventory().counts());
         items.forEach((item, n) -> all.merge(item, n, Integer::sum));
-        return fits(keptCarried(body), fragmentation(body), all);
+        return crew.ledger().facts().slots(all) + fragmentation(body) <= SupplyRules.INVENTORY_SLOTS - SPARE_SLOTS;
     }
 
     /** What the body carries that the job has no use for; empty when there is nowhere to put it. */
     Map<String, Integer> leftovers(Body body) {
+        return storable(body.id(), junk(body));
+    }
+
+    /** What the body carries that the job has no use for, wherever it may go (a chest, or the ground for a full bag). */
+    Map<String, Integer> junk(Body body) {
         Map<String, Integer> held = body.inventory().counts();
-        Map<String, Integer> junk = SupplyRules.junk(held, crew.ledger().need(), crew.ledger().facts(),
-            held.containsKey(ScaffoldPlans.ITEM));
-        return storable(body.id(), junk);
+        return SupplyRules.junk(held, crew.ledger().need(), crew.ledger().facts(), held.containsKey(ScaffoldPlans.ITEM));
     }
 
     /** Everything the body carries that the job still has to place (a stalled body must not take it along). */

@@ -754,6 +754,28 @@ Bench ticks / cancelled walks: site_3 793/8 → 803/5, structure_3 4360/10 → 4
 - **Tests.** `IdleStancelessTest.aBodyInTheColumnBelowStepsAsideForOneOnTopOfTheTower` (fails without the call, passes
   with it; it also makes `theCrewFinishesThePillar` pass). Parity matrix #38.
 
+## A hand-off is sized against the receiver's real bag, and a full receiver throws junk to take it (December 18)
+
+- **What went wrong.** 3-bot `house-large` `20261218T232742729399Z`, tick 7062: a `job_share` gave bot-2 40 cells' items
+  (six kinds). Its bag had 32 of 36 slots used, mostly junk, 4 free slots for 4 new kinds, and two stray pickups then
+  filled it. The owed oak stairs lay 0.36 blocks from its feet and both stops ended `no_pickup` after about 27 s. The share
+  was sized by `Supplies.canTake`, which counted only the kept stock plus fragmentation, so junk counted as free. That is
+  right for a chest trip (junk is stowed first) and wrong for a hand-off (there is no chest).
+- **What a player does.** Looks at the bag before agreeing to take a load, and with the bag full and the thing on the
+  ground at their feet, drops a junk stack and picks the thing up.
+- **What the code does.** `Supplies.canHold(body, items)` sizes a hand-off by everything the receiver holds now plus what it
+  is given, within `INVENTORY_SLOTS - SPARE_SLOTS` (`canTake` is gone; `Scout` asks `canHold`). `TakeStop` takes an optional
+  `Spare` (the job's knowledge of junk, `Shares` passes `Supplies.junk` and a callback). At the stack, `RoomMaker` checks
+  that the owed count fits the free slots and partial stacks; if not it throws the junk stack that costs the fewest items,
+  at least 4 blocks from the owed one, never an owed item, and waits for the pickup. No junk gives `no_room`; a throw that
+  fails twice ends with its reason. `TakeStop` stays a thin shell (the decision about what is junk stays with the job).
+  `Fallen.discard` (on `crew.fallen` and `crew.siteDrops`) leaves the thrown kind within 3 blocks of the toss for
+  `DropWatch.APPEAR_TICKS`, so the build never claims it back as a site drop.
+- **Tests.** `TakeStopRoomTest` (full bag throws the cheapest junk and ends DONE, far from the stack, partial stacks,
+  nothing thrown with room, `no_room`, owed never thrown, two failed throws, no `Spare`), `HandoffRoomTest` (`canHold`
+  slot arithmetic, `Shares.plan` trimmed to what fits, `Fallen.discard` keeps thrown junk from `claim`, a legitimate drop is
+  still claimed, the leave lapses). Parity matrix #43.
+
 ## Combat slice 0: enchantments on the bag, the Loyalty trident thrown (December 18)
 
 - **What a player does.** A player with a Loyalty trident throws it from range at what keeps away (a skeleton across a

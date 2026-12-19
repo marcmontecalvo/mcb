@@ -9,6 +9,7 @@ import com.vulpine.mcb.core.reach.drops.DropWatch;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.Drop;
 import com.vulpine.mcb.core.world.DropView;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -39,7 +40,15 @@ final class Fallen {
      */
     static final int DESPAWN_MARGIN = 1200;
 
+    /** How far from the cell it was thrown toward a stack thrown away may lie: it lands about there, and rolls a little. */
+    static final double THROWN_REACH = 3;
+
+    /** Stacks of these items thrown away toward {@code at} are of nobody until {@code until}. */
+    private record Thrown(Cell at, Set<String> items, long until) {}
+
+    private final DropView drops;
     private final DropWatch watch;
+    private final List<Thrown> thrown = new ArrayList<>();
     private final boolean scaffolding;
     /** The items of a gone block the build uses, by its state; empty for one it does not. */
     private final Function<String, Collection<String>> wanted;
@@ -56,6 +65,7 @@ final class Fallen {
     Fallen(DropView drops, Supplier<ReachWorld> world, boolean scaffolding,
            Function<String, Collection<String>> wanted) {
         this.scaffolding = scaffolding;
+        this.drops = drops;
         this.watch = new DropWatch(drops, scaffolding ? List.of(ITEM) : List.of(), world, null);
         this.wanted = wanted;
     }
@@ -90,11 +100,26 @@ final class Fallen {
         dirty = true;
     }
 
+    /**
+     * A body threw stacks of these items away toward {@code at} (junk it made room with, not a hand-off: nobody is owed
+     * them): what lies of them about there, from now until they have appeared, is left where it is and never gone for as
+     * a drop of the build's own, which a stone broken nearby might otherwise make it.
+     */
+    void discard(Cell at, Collection<String> items, long tick) {
+        thrown.add(new Thrown(at, Set.copyOf(items), tick + DropWatch.APPEAR_TICKS));
+        dirty = true;
+    }
+
     /** Follows what lies, once a tick (or again when a change marked it dirty): a drop that is gone was picked up, by whoever. */
     void look(long tick) {
         if (tick == looked && !dirty) return;
         looked = tick;
         dirty = false;
+        thrown.removeIf(t -> t.until() < tick);
+        for (Thrown t : thrown) {
+            drops.near(t.at().x() + 0.5, t.at().y() + 0.5, t.at().z() + 0.5, THROWN_REACH).stream()
+                .filter(d -> t.items().contains(d.item())).forEach(d -> watch.leave(d.uuid()));
+        }
         watch.look(tick);
         going.keySet().removeIf(uuid -> !watch.has(uuid));
     }

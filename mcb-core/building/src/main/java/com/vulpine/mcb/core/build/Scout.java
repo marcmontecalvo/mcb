@@ -177,7 +177,7 @@ final class Scout {
         if (tower != null) return tower;
         Map<String, Integer> give = crew.supplies.gift(body, assignment);
         if (!give.isEmpty()) return new Store(give);
-        Shares.Plan share = crew.shares.ask(body, assignment, tick, items -> crew.supplies.canTake(body, items));
+        Shares.Plan share = crew.shares.ask(body, assignment, tick, items -> crew.supplies.canHold(body, items));
         if (share != null) return new Share(share);
         want = crew.supplies.load(body, assignment, true, tick);
         if (!want.isEmpty()) return new Load(loadZone, want);
