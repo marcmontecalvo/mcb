@@ -1553,8 +1553,13 @@ From Fixes #10–#25 across live 2-bot and 3-bot `house-large` qualification ([I
   calls `jobs_client.world_states` (one `region_dump`), not a cached map. A start cell is checked before the spawn,
   not after it.
 - **The `sections` preset name stays** (run configs, dashboard and `config/stepc/awareness-sections-64*.json` use
-  it). It now behaves like `chunk`. Removing or renaming it is a follow-up across run_config, the dashboard and the
-  launch tests, not part of this slice.
+  it). Removing or renaming it is a follow-up across run_config, the dashboard and the launch tests, not part of
+  this slice.
+- **`sections` scans no cells.** As first merged it sampled like `chunk`: about 32k cell maps every 5 ticks went
+  into every snapshot and every `policy_sample` (4-6 MB each), read by nobody. Three bots filled the 4 GB heap in
+  2.5 minutes (run `20261219T195851623572Z`, `OutOfMemoryError` in `BodyHub.respondJson`). `AwarenessConfig.scansCells()`
+  is false for `sections`: the sensor records only the sample tick (`coverage.kind` `live_world`), and the radii
+  bound the route reader and the entity sensor. `legacy`, `visible` and `chunk` still scan for the old harness.
 - **Check scripts assert through Java ops.** The scaffold, vine-escape, wading, natural-ops and scaffold-challenge
   scripts send one `goto` through `jobs_client.walk` and read the result (`ok`, `placed`, `broken`, `damage`); the
   Python `walk_to_feet` wrapper and its `last_walk`/`edits_placed` bookkeeping are gone.
