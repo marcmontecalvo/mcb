@@ -1349,3 +1349,1171 @@ def test_real_host_relay_settle_and_defend_end_to_end(tmp_path, monkeypatch):
         assert out["charge_log"] == [hit1, hit2]
     finally:
         host.shutdown(timeout=5)
+
+
+# --- the mob ladder harness (L0): crews, staging, the ladder file ----------------
+# docs/design/MOB_LADDER_2026-12-18.md section 5
+
+
+def _bot_event(seq, bot, type, **data):
+    return {"seq": seq, "type": type, "bot": bot, "bot_name": bot, "data": data}
+
+
+class FakeFleet(FakeClient):
+    """A host with several bots: the fleet event feed names the bot of each event."""
+
+    def __init__(self, clock, feed=(), present=(), jobs=None, **kw):
+        super().__init__(clock, feed=feed, **kw)
+        self.present = list(present)
+        self.added, self.removed, self.teams_set = [], [], []
+        self.scenes = []  # (bot, spec) of every trial op
+        self.bot_calls = []  # (bot, intent, args) of every call but status
+        self.jobs = jobs or {}
+
+    def bots(self):
+        return [{"id": b, "name": b} for b in self.present]
+
+    def add_bot(self, bot_id=None):
+        self.present.append(bot_id)
+        self.added.append(bot_id)
+        return {"ok": True, "bot": {"id": bot_id, "name": bot_id}}
+
+    def remove_bot(self, bot_id):
+        self.present.remove(bot_id)
+        self.removed.append(bot_id)
+        return {"ok": True, "bot": {"id": bot_id}}
+
+    def set_teams(self, teams, **kw):
+        self.teams_set.append(teams)
+        return {"ok": True, "teams": teams}
+
+    def trial(self, spec, bot=None):
+        self.scenes.append((bot, spec))
+        return super().trial(spec)
+
+    def call(self, intent, args=None, key=None, source="mcp", bot=None):
+        if intent != "status":
+            self.bot_calls.append((bot, intent, args))
+        reply = super().call(intent, args, key, source)
+        if intent == "attack":
+            return {
+                "ok": True,
+                "result": {"job": {"id": f"job-{bot}", "state": "queued"}},
+            }
+        return reply
+
+    def events(self, after=0, wait=0.0, bot=None, **kw):
+        return super().events(after, wait)
+
+    def wait_job(self, job_id, wait=0.0, bot=None):
+        self.waits.append((job_id, wait))
+        self.clock.now += 3.0
+        return self.jobs.get(job_id)
+
+
+def _two_bot_feed():
+    return [
+        (0.5, _bot_event(1, "trial1", "defense", action="fight")),
+        (0.6, _bot_event(2, "trial2", "defense", action="fight")),
+        (
+            6.0,
+            _bot_event(
+                3,
+                "trial1",
+                "defense_step",
+                action="fight",
+                ok=True,
+                kills=0,
+                hits=2,
+                health=17.0,
+                hurt_by={M + "zombie": 3.0},
+            ),
+        ),
+        (
+            12.0,
+            _bot_event(
+                4,
+                "trial2",
+                "defense_step",
+                action="fight",
+                ok=True,
+                kills=1,
+                hits=4,
+                health=20.0,
+                end="clear",
+            ),
+        ),
+    ]
+
+
+def test_crew_sizes_are_one_to_eight_and_listed_with_commas():
+    assert ct.parse_crews("1,2,4,8") == (1, 2, 4, 8)
+    assert ct.parse_crews("4") == (4,)
+    for bad in ("0", "9", "x", "", "2,,4", "1,1"):
+        with pytest.raises(ValueError, match="crew"):
+            ct.parse_crews(bad)
+
+
+def test_every_scene_name_is_accepted_and_the_first_four_are_built():
+    names = (
+        "flat step-4 pool alcove nether-flat fortress end-island end-city "
+        "water-box pit warden-box end-fight"
+    ).split()
+    assert set(ct.SCENES) == set(names)
+    for name in names:
+        ct.Stage(scene=name).validate(["zombie"])
+    assert ct.BUILT_SCENES == ("flat", "step-4", "pool", "alcove")
+    with pytest.raises(ValueError, match="scene"):
+        ct.Stage(scene="moat").validate(["zombie"])
+
+
+def test_the_other_staging_names_are_checked_too():
+    ct.Stage(
+        dimension="the_nether",
+        time="midnight",
+        weather="thunder",
+        difficulty="hard",
+        tactic="flank",
+        crew=8,
+    ).validate(["zombie"])
+    for bad in (
+        dict(dimension="mars"),
+        dict(time="dusk"),
+        dict(weather="fog"),
+        dict(difficulty="peaceful"),
+        dict(tactic="rush"),
+        dict(crew=9),
+        dict(crew=0),
+    ):
+        with pytest.raises(ValueError):
+            ct.Stage(**bad).validate(["zombie"])
+
+
+def test_a_boss_mob_needs_an_ordered_trial():
+    for boss in ("ender_dragon", "wither", "warden", "guardian", "elder_guardian"):
+        with pytest.raises(ValueError, match="--ordered"):
+            ct.Stage().validate([boss])
+        ct.Stage(ordered=True).validate([boss])
+    ct.Stage().validate(["zombie", "skeleton*2"])  # an ordinary mob needs no order
+    with pytest.raises(ValueError, match="--ordered"):
+        ct.Stage().validate(["zombie*2+warden"])
+
+
+def test_an_ordered_trial_takes_one_mob_alone():
+    with pytest.raises(ValueError, match="one mob"):
+        ct.Stage(ordered=True).validate(["zombie*2"])
+    with pytest.raises(ValueError, match="hunted"):
+        ct.Stage(ordered=True).validate(["pig"])
+
+
+def test_the_scene_carries_the_staging_and_the_default_changes_nothing():
+    assert ct.scene("sword", "zombie", stage=ct.Stage()) == ct.scene("sword", "zombie")
+    spec = ct.scene(
+        "sword",
+        "zombie",
+        stage=ct.Stage(
+            scene="pool",
+            time="midnight",
+            dimension="the_nether",
+            weather="rain",
+            difficulty="hard",
+        ),
+    )
+    assert spec["scene"] == "pool" and spec["time"] == 18000
+    assert (spec["dimension"], spec["weather"], spec["difficulty"]) == (
+        "the_nether",
+        "rain",
+        "hard",
+    )
+    plain = ct.scene("sword", "zombie", stage=ct.Stage(time="noon"))
+    assert "scene" not in plain and "dimension" not in plain
+    assert plain["time"] == ct.DAY
+
+
+def test_kit_I_is_the_iron_kit_and_E_the_endgame_one():
+    iron = {g["item"] for g in ct.kit("I")}
+    assert iron == {
+        M + n
+        for n in (
+            "iron_sword iron_axe bow arrow shield iron_helmet iron_chestplate "
+            "iron_leggings iron_boots cooked_beef golden_apple"
+        ).split()
+    }
+    assert {"item": M + "arrow", "count": 64} in ct.kit("I")
+    end = ct.kit("E")
+    items = {g["item"] for g in end}
+    for item in (
+        "netherite_sword",
+        "netherite_axe",
+        "mace",
+        "wind_charge",
+        "water_bucket",
+        "ender_pearl",
+        "golden_apple",
+        "netherite_chestplate",
+        "shield",
+    ):
+        assert M + item in items
+    assert any(g.get("potion") == M + "fire_resistance" for g in end)
+    assert len(end) <= 36  # the trial op's give cap
+    for g in end:
+        assert len(g.get("enchantments", {})) <= 4
+        assert all(1 <= lvl <= 10 for lvl in g.get("enchantments", {}).values())
+    sword = next(g for g in end if g["item"] == M + "netherite_sword")
+    assert sword["enchantments"][M + "sharpness"] == 5
+    ct.scene("E", "zombie")  # a preset is a weapon cell like any other
+
+
+def test_crew_bots_are_named_ones_then_trial_n():
+    assert ct.crew_names(ct.Stage(), 3) == ["trial1", "trial2", "trial3"]
+    assert ct.crew_names(ct.Stage(bots=("ann", "bob")), 4) == [
+        "ann",
+        "bob",
+        "trial3",
+        "trial4",
+    ]
+    assert ct.crew_names(ct.Stage(bots=("ann", "bob", "cy")), 2) == ["ann", "bob"]
+
+
+def test_a_crew_trial_has_a_row_per_bot_and_the_crews_totals():
+    clock = FakeClock()
+    fleet = FakeFleet(clock, feed=_two_bot_feed(), present=["trial1", "trial2"])
+
+    out = ct.run_one(
+        fleet, "sword", "zombie", timeout=60, clock=clock, stage=ct.Stage(crew=2)
+    )
+
+    assert out["crew"] == 2 and out["killed"] is True and out["end"] == "killed"
+    assert out["deaths"] == 0 and out["kills"] == 1
+    assert [b["name"] for b in out["bots"]] == ["trial1", "trial2"]
+    one, two = out["bots"]
+    assert (one["hits"], one["health_end"], one["damage_taken"]) == (2, 17.0, 3.0)
+    assert (two["hits"], two["died"], one["died"]) == (4, False, False)
+    assert set(one) == {
+        "name",
+        "role",
+        "died",
+        "health_end",
+        "damage_taken",
+        "hits",
+        "items_used",
+    }
+    assert out["seconds"] == pytest.approx(12.0)
+    assert out["ttk_s"] == pytest.approx(
+        12.0 - 0.6
+    )  # first engagement to the last kill
+    assert (out["scene"], out["dimension"], out["ordered"]) == (
+        "flat",
+        "overworld",
+        False,
+    )
+    assert out["difficulty"] is None and out["boss_phases"] == []
+    assert out["fail_reason"] is None
+    assert out["health"] == 17.0  # the crew's lowest
+    assert out["hurt_by"] == {"zombie": 3.0}
+
+
+def test_the_lead_bot_is_summoned_for_last_and_the_rest_get_the_kit_only():
+    clock = FakeClock()
+    fleet = FakeFleet(clock, feed=_two_bot_feed(), present=["trial1", "trial2"])
+
+    ct.run_one(
+        fleet, "sword", "zombie", timeout=60, clock=clock, stage=ct.Stage(crew=2)
+    )
+
+    scenes = [(b, s) for b, s in fleet.scenes if "summon" in s or "give" in s]
+    assert [b for b, _ in scenes] == ["trial2", "trial1"]  # the lead summons last
+    assert scenes[0][1]["summon"] == [] and scenes[0][1]["give"] == scenes[1][1]["give"]
+    assert len(scenes[1][1]["summon"]) == 1
+
+
+def test_a_crew_is_a_team_with_a_focus_directive_by_default():
+    clock = FakeClock()
+    fleet = FakeFleet(clock, feed=_two_bot_feed(), present=["trial1", "trial2"])
+
+    ct.run_one(
+        fleet, "sword", "zombie", timeout=60, clock=clock, stage=ct.Stage(crew=2)
+    )
+
+    assert fleet.teams_set == [{"trial": ["trial1", "trial2"]}]
+    tactics = [(b, a) for b, i, a in fleet.bot_calls if i == "tactic"]
+    assert tactics == [
+        ("trial1", {"mode": "focus", "target": "zombie"}),
+        ("trial2", {"mode": "focus", "target": "zombie"}),
+    ]
+    # the team and its directive are set before the mob is summoned
+    assert fleet.order.index("tactic") < fleet.order.index("scene")
+
+
+def test_a_named_tactic_is_posted_and_auto_names_no_target():
+    clock = FakeClock()
+    fleet = FakeFleet(clock, feed=_two_bot_feed(), present=["trial1", "trial2"])
+    ct.run_one(
+        fleet,
+        "sword",
+        "zombie",
+        timeout=60,
+        clock=clock,
+        stage=ct.Stage(crew=2, tactic="flank"),
+    )
+    assert {a["mode"] for _, i, a in fleet.bot_calls if i == "tactic"} == {"flank"}
+
+    clock = FakeClock()
+    fleet = FakeFleet(clock, feed=_two_bot_feed(), present=["trial1", "trial2"])
+    ct.run_one(
+        fleet,
+        "sword",
+        "zombie",
+        timeout=60,
+        clock=clock,
+        stage=ct.Stage(crew=2, tactic="auto"),
+    )
+    assert [a for _, i, a in fleet.bot_calls if i == "tactic"] == [{"mode": "auto"}] * 2
+
+
+def test_a_crew_of_one_sets_no_team_and_no_directive():
+    clock = FakeClock()
+    feed = [
+        (0.5, _bot_event(1, "trial1", "defense", action="fight")),
+        (2.0, _bot_event(2, "trial1", "defense_step", action="fight", kills=1)),
+    ]
+    fleet = FakeFleet(clock, feed=feed, present=["trial1"])
+
+    out = ct.run_one(
+        fleet,
+        "sword",
+        "zombie",
+        timeout=60,
+        clock=clock,
+        stage=ct.Stage(crew=1, ordered=False, bots=("trial1",)),
+    )
+
+    assert out["crew"] == 1 and out["killed"] is True
+    assert fleet.teams_set == [] and not [
+        c for c in fleet.bot_calls if c[1] == "tactic"
+    ]
+
+
+def test_a_bot_that_dies_is_a_death_and_the_crew_may_still_win_the_fight():
+    clock = FakeClock()
+    feed = _two_bot_feed()
+    feed.insert(3, (7.0, _bot_event(4, "trial2", "defense_end", end="died", steps=1)))
+    feed[4] = (12.0, _bot_event(5, "trial1", "defense_step", action="fight", kills=1))
+    fleet = FakeFleet(
+        clock, feed=sorted(feed, key=lambda f: f[0]), present=["trial1", "trial2"]
+    )
+
+    out = ct.run_one(
+        fleet, "sword", "zombie", timeout=60, clock=clock, stage=ct.Stage(crew=2)
+    )
+
+    assert out["killed"] is True and out["deaths"] == 1
+    assert [b["died"] for b in out["bots"]] == [False, True]
+    assert ct.summary([out])["sword/zombie|crew=2"]["wins"] == 0  # a win has no death
+
+
+def test_a_crew_that_all_fall_ends_the_trial_with_the_defence():
+    clock = FakeClock()
+    feed = [
+        (0.5, _bot_event(1, "trial1", "defense", action="fight")),
+        (0.6, _bot_event(2, "trial2", "defense", action="fight")),
+        (7.0, _bot_event(3, "trial1", "defense_end", end="died", steps=1)),
+        (8.0, _bot_event(4, "trial2", "defense_end", end="died", steps=1)),
+    ]
+    fleet = FakeFleet(clock, feed=feed, present=["trial1", "trial2"])
+
+    out = ct.run_one(
+        fleet, "sword", "zombie", timeout=60, clock=clock, stage=ct.Stage(crew=2)
+    )
+
+    assert out["killed"] is False and out["end"] == "defense_died"
+    assert out["deaths"] == 2 and out["ttk_s"] is None
+    assert out["fail_reason"] == "defense_died"
+
+
+def test_a_crew_trial_past_its_time_stops_every_bot_and_clears():
+    clock = FakeClock()
+    fleet = FakeFleet(clock, present=["trial1", "trial2"])
+
+    out = ct.run_one(
+        fleet, "sword", "zombie", timeout=20, clock=clock, stage=ct.Stage(crew=2)
+    )
+
+    assert out["end"] == "timeout" and out["killed"] is False
+    assert (None, "stop", {}) in fleet.bot_calls or (
+        "all",
+        "stop",
+        {},
+    ) in fleet.bot_calls
+    assert out["cleanup"] == {"cleared": 2}
+
+
+def test_a_refused_crew_scene_is_reported_and_nothing_is_watched():
+    clock = FakeClock()
+    fleet = FakeFleet(clock, present=["trial1", "trial2"], trial_ok=False)
+
+    out = ct.run_one(
+        fleet,
+        "sword",
+        "zombie",
+        timeout=60,
+        clock=clock,
+        stage=ct.Stage(crew=2, scene="fortress"),
+    )
+
+    assert out["end"] == "scene_refused" and out["killed"] is False
+    assert out["error"] == "trial failed: unknown_entity"
+    assert out["fail_reason"] == "trial failed: unknown_entity"
+    assert out["scene"] == "fortress"
+
+
+def test_an_ordered_trial_posts_an_attack_at_the_mob_and_follows_the_jobs():
+    clock = FakeClock()
+    done = {"state": "succeeded", "result": {"kills": 1, "hits": 4, "crits": 1}}
+    fleet = FakeFleet(
+        clock,
+        present=["trial1", "trial2"],
+        jobs={
+            "job-trial1": done,
+            "job-trial2": {"state": "succeeded", "result": {"kills": 0, "hits": 2}},
+        },
+    )
+
+    out = ct.run_one(
+        fleet,
+        "sword",
+        "zombie",
+        timeout=60,
+        clock=clock,
+        stage=ct.Stage(crew=2, ordered=True),
+    )
+
+    attacks = [(b, a) for b, i, a in fleet.bot_calls if i == "attack"]
+    assert attacks == [("trial1", {"mob": "zombie"}), ("trial2", {"mob": "zombie"})]
+    assert out["ordered"] is True and out["killed"] is True and out["end"] == "killed"
+    assert out["kills"] == 1 and out["hits"] == 6 and out["crits"] == 1
+    assert [b["hits"] for b in out["bots"]] == [4, 2]
+
+
+def test_an_ordered_attack_that_fails_gives_the_reason():
+    clock = FakeClock()
+    failed = {"state": "failed", "error": "no_reach: dragon perched out of reach"}
+    fleet = FakeFleet(clock, present=["trial1"], jobs={"job-trial1": failed})
+
+    out = ct.run_one(
+        fleet,
+        "sword",
+        "zombie",
+        timeout=60,
+        clock=clock,
+        stage=ct.Stage(crew=1, ordered=True, bots=("trial1",)),
+    )
+
+    assert out["killed"] is False and out["end"] == "failed"
+    assert out["fail_reason"] == "no_reach: dragon perched out of reach"
+
+
+def _stub(rows):
+    """A run_one that plays back ``rows`` and records the stage of each trial."""
+    seen = []
+
+    def one(client, weapon, mob, timeout, clock, arena=None, gear=None, stage=None):
+        seen.append((weapon, mob, stage))
+        row = rows(len(seen)) if callable(rows) else dict(rows)
+        return {"weapon": weapon, "mob": mob, **row}
+
+    one.seen = seen
+    return one
+
+
+def test_the_matrix_adds_the_crews_bots_once_and_removes_only_those(tmp_path):
+    fleet = FakeFleet(FakeClock(), present=["trial1", "other"])
+    one = _stub({"end": "killed", "killed": True, "seconds": 2.0})
+
+    ct.run_matrix(
+        fleet,
+        ["sword"],
+        ["zombie"],
+        out_dir=tmp_path,
+        timeout=5,
+        run_one=one,
+        stage=ct.Stage(),
+        crews=(1, 2, 4),
+    )
+
+    assert fleet.added == ["trial2", "trial3", "trial4"]  # trial1 was already here
+    assert sorted(fleet.removed) == ["trial2", "trial3", "trial4"]
+    assert fleet.present == ["trial1", "other"]
+    assert [s.crew for _, _, s in one.seen] == [1, 2, 4]
+
+
+def test_the_matrix_removes_its_bots_even_when_a_trial_raises(tmp_path):
+    fleet = FakeFleet(FakeClock(), present=[])
+
+    def boom(*args, **kw):
+        raise RuntimeError("host went away")
+
+    with pytest.raises(RuntimeError):
+        ct.run_matrix(
+            fleet,
+            ["sword"],
+            ["zombie"],
+            out_dir=tmp_path,
+            timeout=5,
+            run_one=boom,
+            stage=ct.Stage(),
+            crews=(2,),
+        )
+    assert fleet.present == []
+
+
+def test_a_bot_that_cannot_be_added_stops_the_run_with_the_reason(tmp_path):
+    fleet = FakeFleet(FakeClock(), present=[])
+    fleet.add_bot = lambda bot_id=None: {
+        "ok": False,
+        "error": "A server holds at most 4 bots",
+    }
+
+    with pytest.raises(RuntimeError, match="at most 4 bots"):
+        ct.run_matrix(
+            fleet,
+            ["sword"],
+            ["zombie"],
+            out_dir=tmp_path,
+            timeout=5,
+            run_one=_stub({}),
+            stage=ct.Stage(),
+            crews=(8,),
+        )
+
+
+def test_the_matrix_records_crew_scene_and_stage_in_every_row_and_the_file(tmp_path):
+    import json
+
+    fleet = FakeFleet(FakeClock(), present=[])
+    one = _stub({"end": "killed", "killed": True, "seconds": 2.0})
+
+    path = ct.run_matrix(
+        fleet,
+        ["sword"],
+        ["zombie"],
+        out_dir=tmp_path,
+        timeout=5,
+        run_one=one,
+        stage=ct.Stage(scene="alcove"),
+        crews=(1, 2),
+    )
+
+    data = json.loads(path.read_text(encoding="utf-8"))
+    assert [(r["crew"], r["scene"]) for r in data["trials"]] == [
+        (1, "alcove"),
+        (2, "alcove"),
+    ]
+    assert set(data["summary"]) == {"sword/zombie", "sword/zombie|crew=2"}
+    assert data["stage"]["scene"] == "alcove" and data["crews"] == [1, 2]
+
+
+def _failing(reason, end="defense_clear"):
+    return {"end": end, "killed": False, "fail_reason": reason, "seconds": 5.0}
+
+
+def test_two_identical_failures_end_the_cell_with_a_loud_reason(tmp_path):
+    printed = []
+    one = _stub(_failing("no_reach: perched"))
+
+    path = ct.run_matrix(
+        object(),
+        ["sword", "bow"],
+        ["zombie"],
+        out_dir=tmp_path,
+        timeout=5,
+        run_one=one,
+        repeat=6,
+        stop_after_identical=2,
+        echo=printed.append,
+    )
+
+    import json
+
+    data = json.loads(path.read_text(encoding="utf-8"))
+    assert [(w, m) for w, m, _ in one.seen] == [
+        ("sword", "zombie"),
+        ("bow", "zombie"),
+    ] * 2
+    last = [r for r in data["trials"] if r["weapon"] == "sword"][-1]
+    assert last["stopped_identical"] == "defense_clear: no_reach: perched"
+    assert (
+        data["summary"]["sword/zombie"]["stopped_identical"]
+        == last["stopped_identical"]
+    )
+    assert data["summary"]["sword/zombie"]["trials"] == 2
+    assert any(
+        "STOP" in p and "sword/zombie" in p and "no_reach: perched" in p
+        for p in printed
+    )
+
+
+def test_different_failures_or_a_success_between_do_not_stop_a_cell(tmp_path):
+    rows = [
+        _failing("a"),
+        _failing("b"),
+        _failing("a"),
+        {"end": "killed", "killed": True, "seconds": 1.0},
+        _failing("a"),
+        _failing("a", end="timeout"),
+    ]
+    one = _stub(lambda n: rows[n - 1])
+
+    ct.run_matrix(
+        object(),
+        ["sword"],
+        ["zombie"],
+        out_dir=tmp_path,
+        timeout=5,
+        run_one=one,
+        repeat=6,
+        stop_after_identical=2,
+    )
+
+    assert len(one.seen) == 6  # no two in a row alike
+
+
+def test_the_identical_failure_stop_is_per_cell_and_can_be_switched_off(tmp_path):
+    one = _stub(lambda n: _failing("x"))
+    ct.run_matrix(
+        object(),
+        ["sword"],
+        ["zombie", "creeper"],
+        out_dir=tmp_path,
+        timeout=5,
+        run_one=one,
+        repeat=5,
+        stop_after_identical=2,
+    )
+    assert len(one.seen) == 4  # two each, then both cells are done
+
+    one = _stub(lambda n: _failing("x"))
+    ct.run_matrix(
+        object(),
+        ["sword"],
+        ["zombie"],
+        out_dir=tmp_path,
+        timeout=5,
+        run_one=one,
+        repeat=5,
+    )
+    assert len(one.seen) == 5  # no stop unless asked for
+
+
+def test_a_crew_cell_stops_on_its_own_not_its_siblings(tmp_path):
+    fleet = FakeFleet(FakeClock(), present=["trial1", "trial2"])
+
+    def rows(n):
+        return {"end": "killed", "killed": True, "seconds": 1.0}
+
+    def one(client, weapon, mob, timeout, clock, arena=None, gear=None, stage=None):
+        if stage.crew == 2:
+            return {"weapon": weapon, "mob": mob, **_failing("slots")}
+        return {"weapon": weapon, "mob": mob, **rows(0)}
+
+    path = ct.run_matrix(
+        fleet,
+        ["sword"],
+        ["zombie"],
+        out_dir=tmp_path,
+        timeout=5,
+        run_one=one,
+        stage=ct.Stage(),
+        crews=(1, 2),
+        repeat=4,
+        stop_after_identical=2,
+    )
+
+    import json
+
+    trials = json.loads(path.read_text(encoding="utf-8"))["trials"]
+    assert [r["crew"] for r in trials].count(1) == 4
+    assert [r["crew"] for r in trials].count(2) == 2
+
+
+def test_a_failures_reason_is_the_scene_error_or_the_first_failed_step():
+    assert ct.fail_reason({"killed": True}) is None
+    assert (
+        ct.fail_reason({"killed": False, "end": "scene_refused", "error": "boom"})
+        == "boom"
+    )
+    assert (
+        ct.fail_reason(
+            {
+                "killed": False,
+                "end": "defense_clear",
+                "failures": ["fight: no_reach", "fight: x"],
+            }
+        )
+        == "fight: no_reach"
+    )
+    assert ct.fail_reason({"killed": False, "end": "timeout"}) == "timeout"
+    assert (
+        ct.fail_reason({"killed": False, "end": "x", "fail_reason": "kept"}) == "kept"
+    )
+
+
+def _crew_row(crew=2, killed=True, ttk=4.0, deaths=0, taken=6.0, **more):
+    return {
+        "weapon": "sword",
+        "mob": "zombie",
+        "crew": crew,
+        "killed": killed,
+        "end": "killed" if killed else "timeout",
+        "seconds": ttk,
+        "ttk_s": ttk if killed else None,
+        "deaths": deaths,
+        "damage_taken": taken,
+        **more,
+    }
+
+
+def test_a_crew_cell_summary_has_the_wins_ttk_deaths_and_damage():
+    rows = [
+        _crew_row(ttk=2.0, taken=2.0),
+        _crew_row(ttk=4.0, taken=4.0),
+        _crew_row(ttk=6.0, taken=6.0, deaths=1),
+        _crew_row(killed=False, taken=10.0, deaths=2),
+        _crew_row(ttk=10.0, taken=8.0),
+    ]
+
+    cell = ct.summary(rows)["sword/zombie|crew=2"]
+
+    assert (cell["trials"], cell["wins"], cell["killed"]) == (
+        5,
+        3,
+        4,
+    )  # a death is no win
+    assert cell["ttk_median_s"] == 5.0  # of the four kills: 2, 4, 6, 10
+    assert cell["ttk_p90_s"] == 10.0
+    assert (cell["deaths_total"], cell["deaths_per_trial"]) == (3, 0.6)
+    assert cell["damage_taken_median"] == 6.0
+    assert cell["stopped_identical"] is None
+
+
+def test_a_cell_with_no_kill_has_no_ttk_and_a_legacy_row_has_no_deaths():
+    cell = ct.summary([_crew_row(killed=False, taken=3.0)])["sword/zombie|crew=2"]
+    assert cell["ttk_median_s"] is None and cell["ttk_p90_s"] is None
+    legacy = ct.summary(
+        [
+            {
+                "weapon": "bow",
+                "mob": "pig",
+                "killed": True,
+                "seconds": 3.0,
+                "end": "killed",
+                "hurt_by": {"pig": 2.0},
+            }
+        ]
+    )["bow/pig"]
+    assert (legacy["wins"], legacy["trials"], legacy["deaths_total"]) == (1, 1, 0)
+    assert legacy["ttk_median_s"] == 3.0 and legacy["damage_taken_median"] == 2.0
+
+
+# --- the ladder file ----------------
+
+
+def _cl():
+    from mclab import combat_ladder as cl
+
+    return cl
+
+
+def _ladder_rows(
+    mob="zombie", crew=2, kit="I", scene="flat", wins=10, trials=10, ttk=2.0, deaths=0
+):
+    rows = []
+    for i in range(trials):
+        won = i < wins
+        rows.append(
+            {
+                "weapon": kit,
+                "mob": mob,
+                "crew": crew,
+                "scene": scene,
+                "killed": won,
+                "end": "killed" if won else "timeout",
+                "seconds": ttk,
+                "ttk_s": ttk if won else None,
+                "deaths": deaths if i == 0 else 0,
+                "damage_taken": 4.0,
+            }
+        )
+    return rows
+
+
+def test_a_ladder_cell_key_names_mob_crew_kit_and_scene():
+    cl = _cl()
+    assert cl.cell_key("zombie", 2, "I", "flat") == "zombie|crew=2|kit=I|scene=flat"
+    rows = _ladder_rows() + _ladder_rows(crew=4)
+    assert set(cl.cells_from_trials(rows)) == {
+        "zombie|crew=2|kit=I|scene=flat",
+        "zombie|crew=4|kit=I|scene=flat",
+    }
+
+
+def test_the_first_run_of_a_cell_is_its_best_last_and_history():
+    cl = _cl()
+    ladder = cl.empty()
+    regressions = cl.merge(
+        ladder,
+        _ladder_rows(),
+        trials_file="results/t1.json",
+        sha="abc",
+        at="2026-12-19T00:00:00Z",
+    )
+
+    cell = ladder["cells"]["zombie|crew=2|kit=I|scene=flat"]
+    assert ladder["schema"] == 1 and regressions == []
+    assert (
+        cell["tier"] == 1 and cell["status"] == "passing" and cell["blocked_by"] is None
+    )
+    assert cell["best"] == {
+        "wins": 10,
+        "trials": 10,
+        "ttk_median_s": 2.0,
+        "deaths": 0,
+        "trials_file": "results/t1.json",
+        "sha": "abc",
+    }
+    assert cell["last"] == cell["best"]
+    assert cell["history"] == [
+        {
+            "at": "2026-12-19T00:00:00Z",
+            "wins": 10,
+            "trials": 10,
+            "ttk_median_s": 2.0,
+            "deaths": 0,
+            "sha": "abc",
+        }
+    ]
+
+
+def test_a_better_run_replaces_best_and_a_worse_one_only_the_last():
+    cl = _cl()
+    key = "zombie|crew=2|kit=I|scene=flat"
+    ladder = cl.empty()
+    cl.merge(ladder, _ladder_rows(wins=8, ttk=3.0), trials_file="a", sha="1", at="t1")
+    cl.merge(ladder, _ladder_rows(wins=10, ttk=2.0), trials_file="b", sha="2", at="t2")
+    assert ladder["cells"][key]["best"]["trials_file"] == "b"
+
+    regressions = cl.merge(
+        ladder, _ladder_rows(wins=6, ttk=2.5), trials_file="c", sha="3", at="t3"
+    )
+    cell = ladder["cells"][key]
+    assert cell["best"]["trials_file"] == "b" and cell["last"]["trials_file"] == "c"
+    assert [h["sha"] for h in cell["history"]] == ["1", "2", "3"]
+    assert cell["status"] == "failing"
+    assert [(r["cell"], r["metric"], r["was"], r["now"]) for r in regressions] == [
+        (key, "win_rate", 1.0, 0.6)
+    ]
+
+
+def test_a_slower_median_or_more_deaths_against_best_is_a_regression():
+    cl = _cl()
+    ladder = cl.empty()
+    cl.merge(ladder, _ladder_rows(ttk=2.0), trials_file="a", sha="1", at="t1")
+    slow = cl.merge(ladder, _ladder_rows(ttk=9.0), trials_file="b", sha="2", at="t2")
+    assert [r["metric"] for r in slow] == ["ttk_median_s"]
+    deadly = cl.merge(
+        ladder, _ladder_rows(ttk=2.0, deaths=3), trials_file="c", sha="3", at="t3"
+    )
+    assert [r["metric"] for r in deadly] == ["deaths"]
+
+
+def test_the_status_is_passing_failing_untried_or_blocked():
+    cl = _cl()
+    assert cl.status_of(None, None) == "untried"
+    assert cl.status_of(None, "A2") == "blocked"
+    good = {"wins": 9, "trials": 10, "ttk_median_s": 1.0, "deaths": 0}
+    assert cl.status_of(good, None) == "passing"
+    assert cl.status_of({**good, "wins": 8}, None) == "failing"
+    assert cl.status_of({**good, "deaths": 1}, None) == "failing"
+    assert cl.status_of({**good, "trials": 3, "wins": 3}, None) == "untried"  # too few
+    assert cl.status_of({**good, "trials": 3, "wins": 2}, None) == "failing"
+    assert (
+        cl.status_of({**good, "wins": 5}, "L6") == "failing"
+    )  # evidence beats the block
+
+
+def test_a_merge_keeps_blocked_by_and_the_tier_of_the_mob():
+    cl = _cl()
+    ladder = cl.empty()
+    key = cl.cell_key("ghast", 1, "E", "nether-flat")
+    ladder["cells"][key] = {
+        "tier": 3,
+        "status": "blocked",
+        "best": None,
+        "last": None,
+        "blocked_by": "L6",
+        "history": [],
+    }
+    cl.merge(
+        ladder,
+        _ladder_rows(
+            mob="ghast", crew=1, kit="E", scene="nether-flat", wins=2, trials=2
+        ),
+        trials_file="a",
+        sha="1",
+        at="t",
+    )
+    cell = ladder["cells"][key]
+    assert cell["blocked_by"] == "L6" and cell["tier"] == 3
+    assert cell["status"] == "untried"  # two wins of two: not yet ten trials
+    assert cl.tier_of("ender_dragon") == 4 and cl.tier_of("warden") == 5
+    assert cl.tier_of("zombie") == 1 and cl.tier_of("ravager") == 2
+    assert cl.tier_of("nothing_known") == 0
+
+
+def test_the_ladder_file_round_trips_and_a_missing_one_is_empty(tmp_path):
+    cl = _cl()
+    path = tmp_path / "deep" / "ladder.json"
+    assert cl.load(path) == cl.empty()
+    ladder = cl.empty()
+    cl.merge(ladder, _ladder_rows(), trials_file="a", sha="1", at="t")
+    cl.save(path, ladder)
+    assert cl.load(path) == ladder
+    assert not list(path.parent.glob("*.tmp"))  # written by rename, never half
+
+
+def test_a_ladder_file_of_another_schema_is_refused(tmp_path):
+    cl = _cl()
+    path = tmp_path / "ladder.json"
+    path.write_text('{"schema": 7, "cells": {}}', encoding="utf-8")
+    with pytest.raises(ValueError, match="schema"):
+        cl.load(path)
+
+
+def test_the_ladder_prints_a_table_by_tier_and_crew():
+    cl = _cl()
+    ladder = cl.empty()
+    for crew, wins in ((1, 10), (2, 10), (4, 6)):
+        cl.merge(
+            ladder, _ladder_rows(crew=crew, wins=wins), trials_file="a", sha="1", at="t"
+        )
+    cl.merge(
+        ladder,
+        _ladder_rows(mob="ghast", crew=1, kit="E", scene="nether-flat"),
+        trials_file="a",
+        sha="1",
+        at="t",
+    )
+    ladder["cells"][cl.cell_key("warden", 4, "E", "warden-box")] = {
+        "tier": 5,
+        "status": "blocked",
+        "best": None,
+        "last": None,
+        "blocked_by": "A2",
+        "history": [],
+    }
+
+    text = cl.table(ladder)
+
+    lines = text.splitlines()
+    assert lines[0].split()[:3] == ["tier", "mob", "kit"]
+    assert [c for c in ("1", "2", "4", "8") if c in lines[0].split()] == [
+        "1",
+        "2",
+        "4",
+        "8",
+    ]
+    zombie = next(line for line in lines if line.split()[1:2] == ["zombie"])
+    assert "PASS 10/10" in zombie and "FAIL 6/10" in zombie
+    assert "-" in zombie  # no crew-8 cell
+    assert any("blocked A2" in line and "warden" in line for line in lines)
+    tiers = [int(line.split()[0]) for line in lines[2:]]
+    assert tiers == sorted(tiers)  # tier order, then mob
+    assert (
+        cl.table(cl.empty())
+        == "the ladder is empty: run scripts/combat-trial.py --crew 1,2,4,8"
+    )
+
+
+def test_the_ladder_command_prints_the_file_and_filters_by_tier(tmp_path, capsys):
+    cl = _cl()
+    path = tmp_path / "ladder.json"
+    ladder = cl.empty()
+    cl.merge(ladder, _ladder_rows(), trials_file="a", sha="1", at="t")
+    cl.merge(
+        ladder,
+        _ladder_rows(mob="warden", crew=4, kit="E", scene="warden-box"),
+        trials_file="a",
+        sha="1",
+        at="t",
+    )
+    cl.save(path, ladder)
+
+    assert cl.main(["--ladder", str(path)]) == 0
+    out = capsys.readouterr().out
+    assert "zombie" in out and "warden" in out
+    assert cl.main(["--ladder", str(path), "--tier", "5"]) == 0
+    out = capsys.readouterr().out
+    assert "warden" in out and "zombie" not in out
+    assert cl.main(["--ladder", str(tmp_path / "none.json")]) == 0
+    assert "empty" in capsys.readouterr().out
+
+
+def test_mclab_ladder_is_registered_as_a_subcommand(tmp_path, monkeypatch, capsys):
+    import sys
+
+    from mclab import cli
+
+    path = tmp_path / "ladder.json"
+    monkeypatch.setattr(sys, "argv", ["mclab", "ladder", "--ladder", str(path)])
+    assert cli.main() == 0
+    assert "empty" in capsys.readouterr().out
+
+
+def test_a_matrix_run_updates_the_ladder_file_and_flags_regressions(tmp_path):
+    import json
+
+    cl = _cl()
+    ladder_path = tmp_path / "ladder.json"
+    fleet = FakeFleet(FakeClock(), present=[])
+    good = _stub(
+        {
+            "end": "killed",
+            "killed": True,
+            "seconds": 2.0,
+            "ttk_s": 2.0,
+            "deaths": 0,
+            "damage_taken": 1.0,
+        }
+    )
+    ct.run_matrix(
+        fleet,
+        ["I"],
+        ["zombie"],
+        out_dir=tmp_path,
+        timeout=5,
+        run_one=good,
+        stage=ct.Stage(),
+        crews=(2,),
+        repeat=10,
+        ladder=ladder_path,
+        sha="s1",
+    )
+    key = "zombie|crew=2|kit=I|scene=flat"
+    assert cl.load(ladder_path)["cells"][key]["status"] == "passing"
+
+    bad = _stub({"end": "timeout", "killed": False, "seconds": 5.0, "deaths": 0})
+    path = ct.run_matrix(
+        fleet,
+        ["I"],
+        ["zombie"],
+        out_dir=tmp_path,
+        timeout=5,
+        run_one=bad,
+        stage=ct.Stage(),
+        crews=(2,),
+        repeat=3,
+        ladder=ladder_path,
+        sha="s2",
+    )
+    cell = cl.load(ladder_path)["cells"][key]
+    assert cell["best"]["sha"] == "s1" and cell["last"]["sha"] == "s2"
+    assert cell["status"] == "failing"
+    record = json.loads(path.read_text(encoding="utf-8"))
+    assert [r["metric"] for r in record["ladder_regressions"]] == ["win_rate"]
+
+
+# --- the command line ----------------
+
+
+def _script():
+    import importlib.util
+    from pathlib import Path
+
+    path = Path(__file__).resolve().parents[1] / "scripts" / "combat-trial.py"
+    spec = importlib.util.spec_from_file_location("combat_trial_script", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_the_script_refuses_a_boss_without_ordered_and_an_unknown_scene(capsys):
+    script = _script()
+    for argv in (
+        ["--mobs", "warden", "--crew", "1"],
+        ["--scene", "moat"],
+        ["--crew", "3,x"],
+        ["--tactic", "rush"],
+        ["--kit", "Z"],
+        ["--stop-after-identical", "-1"],
+    ):
+        with pytest.raises(SystemExit) as stop:
+            script.main(argv)
+        assert stop.value.code == 2
+
+
+def test_the_script_hands_the_stage_crews_and_ladder_to_the_matrix(
+    monkeypatch, tmp_path
+):
+    script = _script()
+    seen = {}
+
+    class Client:
+        def events(self, *a, **k):
+            return {"latest": 0}
+
+    def fake_matrix(client, weapons, mobs, **kw):
+        seen.update(weapons=weapons, mobs=mobs, **kw)
+        path = tmp_path / "t.json"
+        path.write_text('{"summary": {}, "regressions": []}', encoding="utf-8")
+        return path
+
+    monkeypatch.setattr(
+        script.ApiClient, "from_runtime", classmethod(lambda cls: Client())
+    )
+    monkeypatch.setattr(script.ct, "run_matrix", fake_matrix)
+    monkeypatch.setattr(script.ct, "locate", lambda client: (1, 2, 3))
+
+    code = script.main(
+        [
+            "--mobs",
+            "zombie",
+            "--kit",
+            "I",
+            "--crew",
+            "1,2,4,8",
+            "--tactic",
+            "flank",
+            "--scene",
+            "pool",
+            "--time",
+            "midnight",
+            "--difficulty",
+            "hard",
+            "--ladder",
+            str(tmp_path / "l.json"),
+            "--bots",
+            "ann,bob",
+            "--out",
+            str(tmp_path),
+        ]
+    )
+
+    assert code == 0
+    assert seen["weapons"] == ["I"] and seen["mobs"] == ["zombie"]
+    assert seen["crews"] == (1, 2, 4, 8)
+    stage = seen["stage"]
+    assert (stage.tactic, stage.scene, stage.time, stage.difficulty) == (
+        "flank",
+        "pool",
+        "midnight",
+        "hard",
+    )
+    assert stage.bots == ("ann", "bob") and stage.ordered is False
+    assert str(seen["ladder"]) == str(tmp_path / "l.json")
+    assert seen["stop_after_identical"] == 2  # the default: fail fast
+
+
+def test_the_scripts_default_ladder_is_the_committed_file(monkeypatch, tmp_path):
+    script = _script()
+    assert script.DEFAULT_LADDER.parts[-3:] == ("results", "companion", "ladder.json")
+    assert script.DEFAULT_LADDER.parts[-4:-3] != ("tests",)

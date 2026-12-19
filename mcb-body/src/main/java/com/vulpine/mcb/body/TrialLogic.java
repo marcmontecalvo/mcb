@@ -19,7 +19,16 @@ final class TrialLogic {
 
     static final int MAX_CLEAR = 48, MAX_COUNT = 256, MAX_GIVE = 36, MAX_SUMMON = 8, MAX_OFFSET = 32;
     static final Set<String> FIELDS = Set.of("clear", "clear_inventory", "heal", "time", "give", "summon", "surface",
-            "wear");
+            "wear", "scene", "dimension", "weather", "difficulty");
+    /** Staging the ladder names; only the first of each is built, the rest are refused as not built yet. */
+    static final List<String> DIMENSIONS = List.of("overworld", "the_nether", "the_end"),
+            WEATHERS = List.of("clear", "rain", "thunder"), DIFFICULTIES = List.of("normal", "hard");
+    static final String NOT_BUILT = "scene_not_built_yet";
+
+    /** The play instance alone may stage a boss scene (the lab and arena servers never): null allows it. */
+    static String bossSceneRefusal(String instance) {
+        return "play".equals(instance) ? null : "not_allowed";
+    }
     /** Every request carries these (bridge.py envelope); anything else unknown is refused. */
     static final Set<String> ENVELOPE = Set.of("schema_version", "run_id", "episode_id", "body_id", "sequence", "op");
     /** Bosses turn the world over: a trial never summons one. */
@@ -37,9 +46,11 @@ final class TrialLogic {
     /**
      * surface: the body moves to the top of its column first and summons stand on their columns' ground.
      * wear: the given armor and shield go on (the wear op's choice) before anything is summoned.
+     * scene: a TrialScene.BUILT preset built around the body (the body's last scene is put back first), or
+     * "none" to put the last one back and build nothing; null leaves scenes alone.
      */
     record Trial(int clear, boolean clearInventory, boolean heal, Integer time, List<Give> give, List<Summon> summon,
-                 boolean surface, boolean wear) {}
+                 boolean surface, boolean wear, String scene) {}
 
     /**
      * The feet y of a summon: dy above its column's ground (the first free cell over the top block) with
@@ -154,7 +165,33 @@ final class TrialLogic {
                     dz = integer(xyz.get(2), -MAX_OFFSET, MAX_OFFSET);
             summon.add(new Summon(type, dx, dy, dz, flag(o, "helmet"), null));
         }
+        String scene = scene(request);
+        staging(request, "dimension", DIMENSIONS);
+        staging(request, "weather", WEATHERS);
+        staging(request, "difficulty", DIFFICULTIES);
         return new Trial(clear, flag(request, "clear_inventory"), flag(request, "heal"), time, List.copyOf(give),
-                List.copyOf(summon), flag(request, "surface"), flag(request, "wear"));
+                List.copyOf(summon), flag(request, "surface"), flag(request, "wear"), scene);
+    }
+
+    private static String text(JsonObject o, String key) {
+        var e = o.get(key);
+        if (!e.isJsonPrimitive() || !e.getAsJsonPrimitive().isString()) throw bad();
+        return e.getAsString();
+    }
+
+    /** The scene field: a known name (an unbuilt one is refused with its reason), "none", or null when absent. */
+    private static String scene(JsonObject request) {
+        if (!request.has("scene")) return null;
+        String name = text(request, "scene");
+        if (name.equals(TrialScene.NONE) || TrialScene.BUILT.contains(name)) return name;
+        throw TrialScene.KNOWN.contains(name) ? new BodyActions.Fail(NOT_BUILT) : bad();
+    }
+
+    /** A staging field: one of the allowed names, and only the first (the world as it is) is built so far. */
+    private static void staging(JsonObject request, String key, List<String> allowed) {
+        if (!request.has(key)) return;
+        int at = allowed.indexOf(text(request, key));
+        if (at < 0) throw bad();
+        if (at > 0) throw new BodyActions.Fail(NOT_BUILT);
     }
 }

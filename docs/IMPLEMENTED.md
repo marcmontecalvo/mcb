@@ -860,3 +860,36 @@ Bench ticks / cancelled walks: site_3 793/8 → 803/5, structure_3 4360/10 → 4
   receiver stood a block above a 57-cell share, 0.66 off flat, and waited 10.2 s until `no_pickup`. Tests
   `GiveTakeStopTest.aStackLyingABlockBelowTheReceiverIsWalkedDownTo`, `theReachIsTheGamesPickupBoxNotJustTheFlatDistance`.
   Parity matrix #41.
+
+## Mob ladder L0: the trial harness (December 18)
+
+- **What it is for.** Marc's goal is every mob from the zombie to the Warden, one bot and then 2, 4 and 8 against one,
+  measured the same way every time (`docs/design/MOB_LADDER_2026-12-18.md`). L0 is the measuring stick only: no tactic or
+  profile changed.
+- **Trial runner.** `scripts/combat-trial.py` and `mclab.combat_trial` gain `--crew 1,2,4,8` (a matrix axis: the run adds
+  `trial1..N` through the host's add-bot route, or takes `--bots`, and removes only the bots it added, even on an error;
+  `set_teams` plus the `--tactic` directive go out before each trial, `focus` by default, the lead summons the mob last),
+  `--ordered` (an `attack` job at the mob instead of waiting for the guard; a boss mob needs it), `--scene`, `--dimension`,
+  `--time`, `--weather`, `--difficulty`, `--kit I|E` (the ladder's iron and endgame kits) and `--stop-after-identical 2`
+  (a cell ends after two trials that fail the same way, with the reason printed and kept in the cell). A row now carries
+  `crew`, `bots[]` (`died`, `health_end`, `damage_taken`, `hits`, `items_used`), `deaths`, `ttk_s`, `scene`, `dimension`,
+  `difficulty`, `ordered`, `boss_phases` and `fail_reason`; a cell summary carries `wins`, `trials`, `ttk_median_s`,
+  `ttk_p90_s`, `deaths_total`, `deaths_per_trial`, `damage_taken_median` and `stopped_identical`. A run without any of the new
+  flags runs and records exactly as before.
+- **Ladder file.** `mclab.combat_ladder` merges each run into `results/companion/ladder.json` (`--ladder PATH`; schema 1, one
+  cell per `mob|crew=N|kit=K|scene=S` with `tier`, `status` passing/failing/untried/blocked, `best`, `last`, `blocked_by`
+  and `history`). A cell passes at 10 or more trials with 90% wins and no death. A drop in win rate, more deaths per trial or a
+  slower median than `best` prints `REGRESSION`, as `--baseline` does. `mclab ladder [--tier N]` prints the table by tier and
+  crew.
+- **Host.** `TrialLogic` accepts `scene`, `dimension`, `weather` and `difficulty`. `TrialScene` builds the presets `flat`,
+  `step-4`, `pool` and `alcove` around the body's feet (flat grass under open air, 29 by 29 by 9; a four-high step; a 3 by 3
+  pool; a roof two blocks up on four pillars) and a per-body ledger puts every cell back when the next trial op or
+  `scene:"none"` arrives (cells two bots' scenes share come back with the last scene over them; a block entity in the way
+  refuses the scene). The other eight scene names, a non-overworld dimension, rain, thunder and hard difficulty are named but
+  refused with `scene_not_built_yet`, never ignored. The new `boss_scene` op is refused with `not_allowed` unless the server
+  is the play instance (`-Dmclab.instance=play`) and otherwise answers `scene_not_built_yet` (no boss scene exists yet).
+- **Tests.** `tests/test_combat_trial.py` (114: crew rows and maths, ordered fights, the ladder merge, the identical-failure
+  stop, every scene name, the script's flags; 96% of `combat_trial` and `combat_ladder`), `TrialLogicTest` (each preset's plan,
+  build and restore on a model world, overlapping scenes, unbuilt names, `boss_scene` off play). **Not yet live:** no
+  trial has run on a server; the host refuses more than four bots, so crew 8 stops with the host's reason until it allows more;
+  whether the host takes a `focus` directive before the mob exists is unverified.

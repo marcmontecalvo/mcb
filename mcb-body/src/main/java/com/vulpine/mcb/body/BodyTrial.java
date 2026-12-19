@@ -21,6 +21,9 @@ import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -146,6 +149,7 @@ final class BodyTrial {
             }
             out.put("surface", ground);
         }
+        if (trial.scene() != null) out.put("scene", scene(player, feet, trial.scene()));
         if (trial.clear() > 0) out.put("cleared", clear(player, trial.clear()));
         if (trial.clearInventory()) player.getInventory().clearContent();
         int given = give(player, stacks);  // a trial that does not fit is a bad setup
@@ -182,6 +186,59 @@ final class BodyTrial {
         out.put("summoned", summoned);
         out.put("health", player.getHealth());
         return out;
+    }
+
+    /** A cell of a built scene: the level it is in and its block. */
+    private record Cell(Level level, BlockPos pos) {}
+
+    /** What each body's scene overwrote; the server thread alone runs trial ops. */
+    private static final TrialScene.Ledger<Cell, BlockState> SCENES = new TrialScene.Ledger<>();
+    /** Blocks change without neighbor updates: a scene is set and put back as a whole. */
+    private static final int SET = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
+
+    /**
+     * The body's last scene is put back, then the preset (when it is not "none") is built around the body's feet.
+     * Every block id and every cell is checked before the first block changes: a block entity (a chest) in the way
+     * is refused, since putting the block state back would not bring its contents.
+     */
+    private static Map<String, Object> scene(ServerPlayer player, BlockPos feet, String name) {
+        int restored = restoreScene(player);
+        var out = new LinkedHashMap<String, Object>();
+        out.put("restored", restored);
+        if (name.equals(TrialScene.NONE)) return out;
+        var level = player.level();
+        var plan = TrialScene.plan(name);
+        var cells = new ArrayList<Cell>(plan.size());
+        var states = new ArrayList<BlockState>(plan.size());
+        for (var edit : plan) {
+            var id = Identifier.tryParse(edit.block());
+            if (id == null || !BuiltInRegistries.BLOCK.containsKey(id)) throw new BodyActions.Fail("unknown_block");
+            var pos = feet.offset(edit.dx(), edit.dy(), edit.dz());
+            if (level.getBlockEntity(pos) != null) throw new BodyActions.Fail("scene_blocked_by_block_entity");
+            cells.add(new Cell(level, pos));
+            states.add(BuiltInRegistries.BLOCK.getValue(id).defaultBlockState());
+        }
+        SCENES.claim(player.getUUID().toString(), cells, cell -> cell.level().getBlockState(cell.pos()));
+        for (int i = 0; i < cells.size(); i++) level.setBlock(cells.get(i).pos(), states.get(i), SET);
+        out.put("name", name);
+        out.put("cells", cells.size());
+        return out;
+    }
+
+    /** Puts the body's last scene back as it was; how many cells changed back. */
+    static int restoreScene(ServerPlayer player) {
+        var back = SCENES.release(player.getUUID().toString());
+        for (var cell : back.entrySet()) cell.getKey().level().setBlock(cell.getKey().pos(), cell.getValue(), SET);
+        return back.size();
+    }
+
+    /**
+     * The boss_scene op: a boss fight's arena is staged on the play instance only. No boss scene is built yet
+     * (L4 and later build them), so the play instance answers with that reason.
+     */
+    static Map<String, Object> bossScene() {
+        String refusal = TrialLogic.bossSceneRefusal(System.getProperty("mclab.instance"));
+        throw new BodyActions.Fail(refusal != null ? refusal : TrialLogic.NOT_BUILT);
     }
 
     private static BlockPos atOffset(ServerPlayer player, BlockPos feet, Entity entity, TrialLogic.Summon summon,

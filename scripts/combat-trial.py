@@ -18,14 +18,32 @@ A mob cell is a mob or a group (``zombie*3``, ``zombie*2+skeleton``); a group tr
 is a kill once every mob of it is dead. The repeats go round the whole matrix.
 Writes results/companion/trials/<UTC stamp>.json: every trial, the per-cell
 ``summary`` (kill rate, time-to-kill spread, health left, hits, crit rate, flees,
-ends, failures) and the ``regressions`` against --baseline. Prints the summary
-table and `TRIALS <path>` at the end. Docs:
-docs/COMPANION_COMBAT_PLAN_2026-11-23.md section 5.
+ends, failures; per crew: wins, ttk median and p90, deaths, damage taken) and the
+``regressions`` against --baseline. Prints the summary table and `TRIALS <path>` at
+the end. Docs: docs/COMPANION_COMBAT_PLAN_2026-11-23.md section 5.
+
+The mob ladder (docs/design/MOB_LADDER_2026-12-18.md section 5): a crew of 1, 2, 4 or
+8 bots fights the mob, one cell per crew size, merged into the ladder file
+(`mclab ladder` prints it):
+
+    uv run --locked python scripts/combat-trial.py --mobs zombie --kit I \
+        --crew 1,2,4,8 --repeat 10
+
+--tactic auto|focus|flank|split (the crew's directive; default focus on the mob),
+--ordered (an `attack` order at the mob: needed for warden, guardian, elder_guardian,
+ender_dragon and wither, which the guard never engages), --scene, --dimension,
+--time, --weather, --difficulty (the staging; the host refuses a scene it has not
+built yet with "scene_not_built_yet"), --bots (the crew's bots by name; the rest are
+trial<N>), --kit I|E|<weapon cell> (replaces --weapons), --ladder PATH (default
+results/companion/ladder.json, merged when --crew, --kit or --ordered is given),
+--stop-after-identical N (a cell that fails the same way N times running ends with
+that reason; default 2, 0 turns it off).
 """
 
 import argparse
 import json
 import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -35,6 +53,19 @@ from mclab.companion_api import ApiClient, ApiUnavailable
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_WEAPONS = "sword,axe,spear,bow"
 DEFAULT_MOBS = "zombie,skeleton,creeper,pig"
+DEFAULT_LADDER = ROOT / "results" / "companion" / "ladder.json"
+IDENTICAL = 2  # the same failure this many times running ends a cell
+
+
+def _sha() -> str | None:
+    try:
+        done = subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True,
+            text=True, timeout=10, check=False,
+        )  # fmt: skip
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return done.stdout.strip() or None
 
 
 def main(argv=None) -> int:
@@ -63,9 +94,31 @@ def main(argv=None) -> int:
         default=ct.DEFAULT_TIER,
         help=f"armor material ({', '.join(ct.ARMOR_TIERS)})",
     )
+    parser.add_argument(
+        "--kit", help="the ladder kit: I (iron), E (endgame) or a weapon cell; "
+        "replaces --weapons"
+    )  # fmt: skip
+    parser.add_argument("--crew", help="crew sizes, e.g. 1,2,4,8 (bots of this host)")
+    parser.add_argument("--tactic", choices=ct.TACTICS, help="the crew's directive")
+    parser.add_argument(
+        "--ordered", action="store_true",
+        help="send each bot an attack order at the mob (bosses)",
+    )  # fmt: skip
+    parser.add_argument("--scene", choices=ct.SCENES, help="the scene preset (flat)")
+    parser.add_argument("--dimension", choices=ct.DIMENSIONS, default="overworld")
+    parser.add_argument("--time", choices=tuple(ct.TIMES), default="noon")
+    parser.add_argument("--weather", choices=ct.WEATHERS)
+    parser.add_argument("--difficulty", choices=ct.DIFFICULTIES)
+    parser.add_argument("--bots", help="the crew's bots by name, comma separated")
+    parser.add_argument("--ladder", help=f"the ladder file (default {DEFAULT_LADDER})")
+    parser.add_argument(
+        "--stop-after-identical", type=int, default=IDENTICAL, metavar="N",
+        help="a cell that fails the same way N times running ends with that "
+        "reason (0: never)",
+    )  # fmt: skip
     args = parser.parse_args(argv)
     os.environ.setdefault("MCLAB_INSTANCE", "play")  # never the lab
-    weapons = [w for w in args.weapons.split(",") if w]
+    weapons = [w for w in (args.kit or args.weapons).split(",") if w]
     mobs = [m for m in args.mobs.split(",") if m]
     gear = {"tier": args.tier, "armor": args.armor}
     for weapon in weapons:
@@ -77,6 +130,26 @@ def main(argv=None) -> int:
         ct.scene("fist", mob)
     if args.repeat < 1:
         parser.error("--repeat must be at least 1")
+    if args.stop_after_identical < 0:
+        parser.error("--stop-after-identical must be 0 or more")
+    try:
+        crews = ct.parse_crews(args.crew) if args.crew else None
+        stage = ct.Stage(
+            tactic=args.tactic, ordered=args.ordered, scene=args.scene,
+            dimension=args.dimension, time=args.time, weather=args.weather,
+            difficulty=args.difficulty,
+            bots=tuple(b for b in (args.bots or "").split(",") if b),
+        )  # fmt: skip
+        stage.validate(mobs)
+        for crew in crews or ():
+            ct.Stage(crew=crew).validate([])
+    except ValueError as error:
+        parser.error(str(error))
+    if crews is None and args.ordered:
+        crews = (1,)  # an order goes to a named bot
+    ladder = args.ladder
+    if ladder is None and (args.crew or args.kit or args.ordered):
+        ladder = DEFAULT_LADDER
     baseline = None
     if args.baseline:
         base = json.loads(Path(args.baseline).read_text(encoding="utf-8"))
@@ -104,12 +177,19 @@ def main(argv=None) -> int:
         repeat=args.repeat,
         baseline=baseline,
         gear=gear,
+        stage=stage,
+        crews=crews,
+        ladder=ladder,
+        sha=_sha(),
+        stop_after_identical=args.stop_after_identical,
     )
     record = json.loads(path.read_text(encoding="utf-8"))
     print()
     print(ct.summary_table(record["summary"]))
-    for r in record["regressions"]:
+    for r in [*record["regressions"], *record.get("ladder_regressions", ())]:
         print(f"REGRESSION {r['cell']} {r['metric']}: {r['was']} -> {r['now']}")
+    if ladder is not None:
+        print(f"LADDER {ladder}")
     print(f"TRIALS {path}")
     return 0
 

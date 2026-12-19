@@ -121,6 +121,10 @@ def main() -> int:
         from mclab.run_history import main as runs_main
 
         return runs_main(sys.argv[2:])
+    if sys.argv[1:2] == ["ladder"]:
+        from mclab.combat_ladder import main as ladder_main
+
+        return ladder_main(sys.argv[2:])
     if sys.argv[1:2] == ["arena"]:
         from mclab.arena_cli import main as arena_main
 
@@ -134,6 +138,7 @@ def main() -> int:
     sub.add_parser("run", help="launch a shared run config (run --help)")
     sub.add_parser("qual", help="every live check, then a table (qual --help)")
     sub.add_parser("runs", help="build/gather attempts per build key (runs --help)")
+    sub.add_parser("ladder", help="the mob ladder per mob, crew and kit (--help)")
     sub.add_parser("companion-service", help="run the in-game /mcb command listener")
     sub.add_parser("bootstrap")
     sub.add_parser("doctor")

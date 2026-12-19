@@ -109,7 +109,138 @@ public final class TrialLogicTest {
         for (int i = 0; i < 9; i++) many.append(i == 0 ? "" : ",").append("{\"type\":\"minecraft:zombie\",\"offset\":[1,0,0]}");
         rejects(many.append("]}").toString(), "bad_request");
         kitPolicy();
+        scenes();
         System.out.println("TrialLogicTest ok");
+    }
+
+    /** Where the scene is built in the model world: a cell is "x,y,z"; what stood there is "was:x,y,z". */
+    private static String key(int x, int y, int z) { return x + "," + y + "," + z; }
+
+    private static String was(String key) { return "was:" + key; }
+
+    private static java.util.Map<String, String> built(java.util.List<TrialScene.Edit> plan) {
+        var out = new java.util.HashMap<String, String>();
+        for (var e : plan) out.put(key(e.dx(), e.dy(), e.dz()), e.block());
+        return out;
+    }
+
+    private static void scenes() {
+        // the ladder's scene names: all twelve accepted, the four L0 builds marked built
+        check(TrialScene.KNOWN.size() == 12 && TrialScene.KNOWN.containsAll(java.util.List.of(
+                "flat", "step-4", "pool", "alcove", "nether-flat", "fortress", "end-island", "end-city",
+                "water-box", "pit", "warden-box", "end-fight")), "every scene name of the design is known");
+        check(TrialScene.BUILT.equals(java.util.List.of("flat", "step-4", "pool", "alcove")), "L0 builds four scenes");
+        for (var name : TrialScene.BUILT) {
+            check(parse("{\"scene\":\"" + name + "\"}").scene().equals(name), name + " parses");
+        }
+        check(parse("{}").scene() == null, "no scene field, no scene work");
+        check("none".equals(parse("{\"scene\":\"none\"}").scene()), "none restores the last scene and builds nothing");
+        for (var name : TrialScene.KNOWN) {
+            if (!TrialScene.BUILT.contains(name)) rejects("{\"scene\":\"" + name + "\"}", "scene_not_built_yet");
+        }
+        rejects("{\"scene\":\"moat\"}", "bad_request");
+        rejects("{\"scene\":\"flat; op me\"}", "bad_request");
+        rejects("{\"scene\":4}", "bad_request");
+        // dimension, weather and difficulty are named but not built: refused with a reason, never ignored
+        parse("{\"dimension\":\"overworld\",\"weather\":\"clear\",\"difficulty\":\"normal\"}");
+        for (var dimension : new String[] {"the_nether", "the_end"}) {
+            rejects("{\"dimension\":\"" + dimension + "\"}", "scene_not_built_yet");
+        }
+        rejects("{\"weather\":\"rain\"}", "scene_not_built_yet");
+        rejects("{\"weather\":\"thunder\"}", "scene_not_built_yet");
+        rejects("{\"difficulty\":\"hard\"}", "scene_not_built_yet");
+        rejects("{\"dimension\":\"mars\"}", "bad_request");
+        rejects("{\"weather\":\"snow\"}", "bad_request");
+        rejects("{\"difficulty\":\"peaceful\"}", "bad_request");
+        rejects("{\"dimension\":3}", "bad_request");
+        // the Python harness stages an empty summon list for the crew's other bots
+        check(parse("{\"summon\":[],\"scene\":\"flat\"}").summon().isEmpty(), "an empty summon list is fine");
+
+        // a boss scene only on the play instance
+        check(TrialLogic.bossSceneRefusal("play") == null, "the play instance may stage a boss scene");
+        for (var other : new String[] {"lab", "arena", "", null}) {
+            check("not_allowed".equals(TrialLogic.bossSceneRefusal(other)), "boss scene refused on " + other);
+        }
+
+        // every preset: cells distinct by construction, the body's two cells stay free, floor under the body
+        for (var name : TrialScene.BUILT) {
+            var plan = TrialScene.plan(name);
+            var cells = built(plan);
+            check(cells.size() == plan.size(), name + ": no cell edited twice");
+            check(!plan.isEmpty() && plan.size() <= 9000, name + ": a bounded plan " + plan.size());
+            for (var e : plan) {
+                check(Math.abs(e.dx()) <= TrialScene.RADIUS && Math.abs(e.dz()) <= TrialScene.RADIUS
+                        && e.dy() >= -3 && e.dy() < TrialScene.HEIGHT, name + ": inside the box " + e);
+                check(e.block().startsWith("minecraft:"), name + ": a registry id " + e.block());
+            }
+            check("minecraft:air".equals(cells.get(key(0, 0, 0))) && "minecraft:air".equals(cells.get(key(0, 1, 0))),
+                    name + ": the body has room to stand");
+            check("minecraft:grass_block".equals(cells.get(key(0, -1, 0))), name + ": level ground under the body");
+            check(plan.equals(TrialScene.plan(name)), name + ": the same plan every time");
+        }
+        // the presets differ from flat only by their features
+        var flat = built(TrialScene.plan("flat"));
+        check(flat.values().stream().allMatch(b -> b.equals("minecraft:air") || b.equals("minecraft:grass_block")),
+                "flat is grass under air");
+        var step = built(TrialScene.plan("step-4"));
+        check("minecraft:stone".equals(step.get(key(5, 3, 0))) && "minecraft:air".equals(step.get(key(5, 4, 0))),
+                "step-4: a stone step four high east of the body");
+        check("minecraft:stone".equals(step.get(key(5, 3, 9))) && "minecraft:air".equals(step.get(key(-5, 3, 0))),
+                "step-4: across the width, none on the body's side");
+        var pool = built(TrialScene.plan("pool"));
+        check("minecraft:water".equals(pool.get(key(5, -1, 0))) && "minecraft:water".equals(pool.get(key(5, -2, 0)))
+                && "minecraft:stone".equals(pool.get(key(5, -3, 0))), "pool: a 3x3 water pool two deep");
+        check("minecraft:stone".equals(pool.get(key(7, -2, 0))) && "minecraft:grass_block".equals(pool.get(key(7, -1, 0))),
+                "pool: stone walls so the water holds");
+        var alcove = built(TrialScene.plan("alcove"));
+        check("minecraft:stone".equals(alcove.get(key(0, 2, 0))) && "minecraft:air".equals(alcove.get(key(0, 1, 0))),
+                "alcove: a roof two blocks above the floor over the body");
+        check("minecraft:stone".equals(alcove.get(key(2, 0, 2))) && "minecraft:stone".equals(alcove.get(key(-2, 1, -2))),
+                "alcove: pillars at the corners");
+        try { TrialScene.plan("fortress"); throw new AssertionError("planned an unbuilt scene"); }
+        catch (BodyActions.Fail fail) { check(fail.getMessage().equals("scene_not_built_yet"), fail.getMessage()); }
+
+        ledger();
+    }
+
+    /** Build then restore on a model world: the ledger returns every cell to what stood there. */
+    private static void ledger() {
+        var world = new java.util.HashMap<String, String>();
+        var plan = TrialScene.plan("alcove");
+        var cells = new java.util.ArrayList<String>();
+        for (var e : plan) cells.add(key(e.dx(), e.dy(), e.dz()));
+        var ledger = new TrialScene.Ledger<String, String>();
+        java.util.function.Function<String, String> read = k -> world.getOrDefault(k, was(k));
+        ledger.claim("bot", cells, read);
+        for (var e : plan) world.put(key(e.dx(), e.dy(), e.dz()), e.block());
+        check(ledger.has("bot") && world.get(key(0, 2, 0)).equals("minecraft:stone"), "the scene is built");
+        for (var back : ledger.release("bot").entrySet()) world.put(back.getKey(), back.getValue());
+        check(!ledger.has("bot"), "released");
+        for (var k : cells) check(world.get(k).equals(was(k)), "restored " + k);
+        check(ledger.release("bot").isEmpty(), "a second release has nothing to give back");
+
+        // two bots whose scenes overlap: the shared cells come back only when the last scene goes
+        var shared = java.util.List.of("a", "b", "c");
+        var other = java.util.List.of("b", "c", "d");
+        var w = new java.util.HashMap<String, String>(java.util.Map.of("a", "A", "b", "B", "c", "C", "d", "D"));
+        var l = new TrialScene.Ledger<String, String>();
+        l.claim("one", shared, w::get);
+        for (var k : shared) w.put(k, "one");
+        l.claim("two", other, w::get);
+        for (var k : other) w.put(k, "two");
+        for (var back : l.release("one").entrySet()) w.put(back.getKey(), back.getValue());
+        check(w.get("a").equals("A") && w.get("b").equals("two") && w.get("c").equals("two"),
+                "the shared cells stay built for the bot still using them: " + w);
+        for (var back : l.release("two").entrySet()) w.put(back.getKey(), back.getValue());
+        check(w.equals(java.util.Map.of("a", "A", "b", "B", "c", "C", "d", "D")), "all back to the original: " + w);
+        // claiming twice for one owner is a bug in the caller, not a silent leak
+        l.claim("one", shared, w::get);
+        try { l.claim("one", shared, w::get); throw new AssertionError("double claim"); }
+        catch (IllegalStateException expected) { check(expected.getMessage().contains("one"), expected.getMessage()); }
+        // a cell listed twice is one cell
+        var dup = new TrialScene.Ledger<String, String>();
+        dup.claim("x", java.util.List.of("a", "a"), w::get);
+        check(dup.release("x").size() == 1, "a repeated cell is restored once");
     }
 
     private static void acceptsKit(String json) {

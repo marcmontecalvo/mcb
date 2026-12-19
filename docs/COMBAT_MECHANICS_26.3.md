@@ -123,6 +123,46 @@ Witch (`RangedAttackGoal(this, 1.0, 60, 10.0F)`): attack interval 60 ticks, radi
 - Block: damage within the 90 degree horizontal arc in front is fully absorbed (factor 1) unless source is in `#bypasses_shield`; arrows with pierce level > 0 are not blocked (`getItemBlockingWith` checks `AbstractArrow.getPierceLevel`). Shield takes item damage via `hurtBlockingItem`.
 - Axe disables shield: `Player.blockUsingItem` reads `attacker.getSecondsToDisableBlocking()` (from the attacker weapon's `Weapon.disableBlockingForSeconds`, axes 5.0) and calls `BlocksAttacks.disable(level, blocker, secs, stack)`: item cooldown `round(secs * disableCooldownScale * 20)` = 100 ticks and `stopUsingItem()`. Only axes (Weapon(2, 5.0f)); swords and spears use the 1-arg Weapon constructor (0 seconds, no disable).
 
+## 14. Mob-ladder ground truth (javap, Dec 18)
+
+Read from `minecraft-merged-deobf-26.3.jar` (bytecode constants and data tags); `D:\mcb\runtime` has no decompiled
+sources. Moved here from `docs/design/MOB_LADDER_2026-12-18.md` §1 by slice L0. Numbers are health points
+(not hearts) and ticks (20 per second).
+
+| Fact | Value | Where |
+|---|---|---|
+| Ghast fireball deflect | A player's `attack` on any `#redirectable_projectile` (`fireball`, `wind_charge`, `breeze_wind_charge`) calls `Projectile.deflect(AIM_DEFLECT, …)`, which sends it along the attacker's look. A reflected fireball that hits a ghast deals **1000** (`Ghast.isReflectedFireball`, needs a Player attacker). A direct hit does 6, plus an explosion of power 1. | `Player.attack`, tag `redirectable_projectile`, `Ghast`, `LargeFireball` |
+| Ghast | 10 health, follow range 100 | `Ghast.createAttributes` |
+| Breeze | 30 health; in `#deflects_projectiles` (arrows and tridents bounce off) | tag `deflects_projectiles`, `Breeze` |
+| Warden | 500 health, melee 30, knockback resistance 1.0, follow 24. After 200 ticks without landing a melee hit it uses the sonic boom. Darkness pulses every 120 ticks, radius 20, lasting 260 ticks. Anger: 35 default, +10 per projectile (within 30 blocks), +20 when hurt. | `Warden` constants |
+| Sonic boom | 10 damage. Reaches 15 across and 20 vertically. 40-tick cooldown, charge-up about 60 ticks (sound at 34). Knockback 2.5 across and 0.5 up. **Goes through shields, armor and Protection**: `sonic_boom` is in `#bypasses_armor` (which `#bypasses_shield` includes) and in `#bypasses_enchantments`. | `SonicBoom`, damage-type tags |
+| Wither | 300 health, armor 4, follow 40. Invulnerable for 220 ticks after it is built, then an explosion of power 7 at itself. `isPowered()` = health / max ≤ ½; while powered, **arrows and wind charges do nothing**. | `WitherBoss` |
+| Ender dragon | 200 health. Once it has taken 25% of max health while perched, it takes off again. Damage to body parts is reduced (the 4.0 divisor, head vs body, read as a constant but the split is not traced). A crystal's destruction is passed to the phase. | `EnderDragon` |
+| Elder guardian | 80 health, melee 8. Mining Fatigue **III** (amplifier 2) every 1200 ticks to players within 50, lasting 6000 | `ElderGuardian` |
+| Guardian | 30 health, melee 6 | `Guardian` |
+| Shulker | 30 health | `Shulker` |
+| Ravager | 100 health, bite 12, knockback resistance 0.75 | `Ravager` |
+| Creaking | 1 health, attack 3 every 40 ticks. While tied to a creaking heart (`isHeartBound`) it can't be killed; it stops moving while it is watched (`canMove`) | `Creaking` |
+| Enderman | `isSensitiveToWater` (water hurts it); an `#is_projectile` hit makes it teleport; it reacts to thrown potions | `Enderman` |
+| Piglin neutrality | Any piece of `#piglin_safe_armor` (gold helmet, chestplate, leggings or boots) | item tag |
+| Hoglin fear | `#hoglin_repellents`: warped fungus (also potted), nether portal, respawn anchor | block tag |
+| New 26.x mobs | `parched` (a skeleton variant), `sulfur_cube` (a cube mob: splits in 2, max size 2; its `sulfur_cube_hot` damage goes through shields), `camel_husk`, `zombie_nautilus` (undead mounts) | `monster/skeleton/Parched`, `monster/cubemob/SulfurCube`, `#undead` |
+| Boss summons in trials | `TrialLogic.BOSSES` = dragon and wither → `not_allowed`. `ArenaRequests.FORBIDDEN_MOBS` = dragon. The `boss_scene` op answers `not_allowed` off the play instance | `mcb-body` |
+
+Not yet settled (a trial or a later javap read settles each before its slice builds on it):
+
+| Item | How it gets settled |
+|---|---|
+| Fireball speed and the tick window in which an attack catches it | L6: 20 ghast shots; log each fireball's position and velocity per tick, and whether a swing landed and the fireball turned |
+| Dragon: crystal heal rate, perch timing, dragon breath damage, how much the head takes against the body | L10 in the End: time each phase and log `defense_step` damage by part; finish the `EnderDragon.hurt(part,…)` javap read first |
+| Wither: skull damage and blue-skull rate, the Wither effect level by difficulty | L9 pit trial, wither damage logged per source |
+| Warden: melee damage after the difficulty scale, how it digs out | L11, one `/summon` in a sealed arena, `defense_step` hits logged |
+| Shulker bullet: damage, levitation length, whether a shield blocks it | L8, 20 bullets taken with a shield up and 20 without |
+| Ravager stun on a blocked bite | Abilities doc G4 (the shield-vs-ravager cell) |
+| Sulfur cube: what it does at all | L5 first trial, observe only, then write a profile |
+| Evoker fang patterns, vex count and lifespan | L4, logged from `defense_step` damage sources |
+| Phantom geometry | Already listed as unverified in §7 |
+
 ## Unverified / caveats
 - Whether a spear hit through the normal entity-interact ATTACK packet (instead of STAB) is rejected: not checked.
 - Whether a connectionless bot ServerPlayer has `handleClientTickEnd` zeroing `lastKnownClientMovement` (affects spear charge speed and sweep check): not checked; set it yourself each tick.

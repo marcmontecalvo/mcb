@@ -584,6 +584,7 @@ public final class BodyRuntime implements AutoCloseable {
             case "fight" -> startAction("fight", sequence, player -> BodyEntity.FightTask.start(player, request, sequence, this::localReader));
             case "escape" -> startAction("escape", sequence, player -> EscapeTask.start(player, request, sequence, this::localReader));
             case "trial" -> bodyAction("trial", sequence, player -> { requireFree(); return BodyTrial.run(server, player, request); });
+            case "boss_scene" -> bodyAction("boss_scene", sequence, player -> { requireFree(); return BodyTrial.bossScene(); });
             case "wear" -> bodyAction("wear", sequence, player -> { requireFree(); return BodyGear.wear(player); });
             case "eat" -> startAction("eat", sequence, player -> ConsumeTask.eat(player, request, sequence));
             case "drink" -> startAction("drink", sequence, player -> ConsumeTask.drink(player, request, sequence));

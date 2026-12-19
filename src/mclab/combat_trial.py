@@ -17,6 +17,7 @@ Docs: COMPANION_COMBAT_PLAN_2026-11-23.md section 5.
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import math
 import re
@@ -122,6 +123,44 @@ CHARGE_LOG = 8  # a fight's charge hits kept (the mod reports its first eight)
 ALL = "all"  # every weapon the bot chooses between (a raid trial): sword+axe+spear+bow
 ALL_PARTS = ("sword", "axe", "spear", "bow")
 
+# The mob ladder's two kits (docs/design/MOB_LADDER_2026-12-18.md section 2): ``I`` is
+# iron (sword, axe, bow and 64 arrows, shield, armor, food), ``E`` the endgame one.
+KIT_I = "sword+axe+bow+shield+armor+food"
+KIT_PRESETS = ("I", "E")
+GIVE_CAP = 36  # the trial op's give entries (TrialLogic.MAX_GIVE)
+_E_SWORD = {"sharpness": 5, "fire_aspect": 2, "looting": 3, "unbreaking": 3}
+_E_AXE = {"sharpness": 5, "efficiency": 5, "unbreaking": 3}
+_E_BOW = {"power": 5, "punch": 2, "unbreaking": 3}
+_E_MACE = {"density": 5, "wind_burst": 3, "unbreaking": 3}
+_E_ARMOR = {"protection": 4, "unbreaking": 3}
+
+
+def _enchanted(item: str, count: int = 1, **enchantments: int) -> dict:
+    out = {"item": M + item, "count": count}
+    if enchantments:
+        out["enchantments"] = {M + name: level for name, level in enchantments.items()}
+    return out
+
+
+def _kit_e() -> list[dict]:
+    """Kit E: netherite with enchantments, a mace, wind charges, a water bucket,
+    pearls, the potions (fire resistance among them) and golden apples."""
+    return [
+        _enchanted("netherite_sword", **_E_SWORD),
+        _enchanted("netherite_axe", **_E_AXE),
+        _enchanted("bow", **_E_BOW),
+        {"item": M + "arrow", "count": 64},
+        _enchanted("mace", **_E_MACE),
+        _enchanted("shield", unbreaking=3),
+        *(_enchanted(f"netherite_{piece}", **_E_ARMOR) for piece in ARMOR),
+        {"item": M + "cooked_beef", "count": 16},
+        {"item": M + "golden_apple", "count": 8},
+        *kit("potions"),
+        {"item": M + "wind_charge", "count": 64},
+        {"item": M + "water_bucket", "count": 1},
+        {"item": M + "ender_pearl", "count": 16},
+    ]
+
 
 def kit(
     weapon: str, *, tier: str = DEFAULT_TIER, armor: str | None = None
@@ -131,7 +170,12 @@ def kit(
     shield, ``armor`` (a full set), ``food`` (FOOD) and ``potions`` (POTIONS, one
     entry each). The fist is an empty kit of its own; ``all`` is every weapon at
     once (``all+armor+shield``). Swords, axes and spears are made of ``tier``
-    (WEAPON_TIERS), the armor of ``armor`` (ARMOR_TIERS; default: ``tier``)."""
+    (WEAPON_TIERS), the armor of ``armor`` (ARMOR_TIERS; default: ``tier``).
+    ``I`` and ``E`` are the mob ladder's iron and endgame kits."""
+    if weapon == "E":
+        return _kit_e()
+    if weapon == "I":
+        return kit(KIT_I, tier="iron", armor="iron")
     parts = []
     for part in weapon.split("+"):
         parts += ALL_PARTS if part == ALL else [part]
@@ -192,6 +236,97 @@ def group(cell: str) -> list[str]:
     return out
 
 
+# The mob ladder's staging (docs/design/MOB_LADDER_2026-12-18.md section 5). Every scene
+# name is accepted on the command line; the host builds ``BUILT_SCENES`` and refuses
+# the rest with "scene_not_built_yet" until the slice that needs one builds it.
+SCENES = ("flat", "step-4", "pool", "alcove", "nether-flat", "fortress", "end-island",
+          "end-city", "water-box", "pit", "warden-box", "end-fight")  # fmt: skip
+BUILT_SCENES = SCENES[:4]
+DEFAULT_SCENE = "flat"
+DIMENSIONS = ("overworld", "the_nether", "the_end")
+TIMES = {"noon": DAY, "midnight": 18000}
+WEATHERS = ("clear", "rain", "thunder")
+DIFFICULTIES = ("normal", "hard")
+TACTICS = ("auto", "focus", "flank", "split")
+TARGETED = ("focus", "flank")  # the tactics that name the mob
+MAX_CREW = 8
+# Mobs the guard never engages unprovoked: a trial against one is an ordered fight.
+NEVER_ENGAGED = frozenset("warden guardian elder_guardian ender_dragon wither".split())
+# the defence actions that spend an item
+USE_ACTIONS = ("eat", "drink", "splash", "throw", "use")
+
+
+def parse_crews(text: str) -> tuple[int, ...]:
+    """``1,2,4,8`` as the operator writes it: each 1..8, none twice."""
+    out = []
+    for part in text.split(","):
+        part = part.strip()
+        if not re.fullmatch(r"\d", part) or not 1 <= int(part) <= MAX_CREW:
+            raise ValueError(
+                f"crew sizes are numbers 1..{MAX_CREW} joined by commas: {text!r}"
+            )
+        out.append(int(part))
+    if len(set(out)) != len(out):
+        raise ValueError(f"crew sizes must not repeat: {text!r}")
+    return tuple(out)
+
+
+@dataclasses.dataclass(frozen=True)
+class Stage:
+    """How a trial is staged beyond weapon and mob: the crew, its orders and the
+    scene. ``bots`` names the crew's bots in order (the rest are ``trial<N>``)."""
+
+    crew: int = 1
+    tactic: str | None = None
+    ordered: bool = False
+    scene: str | None = None
+    dimension: str = "overworld"
+    time: str = "noon"
+    weather: str | None = None
+    difficulty: str | None = None
+    bots: tuple[str, ...] = ()
+
+    @property
+    def scene_name(self) -> str:
+        return self.scene or DEFAULT_SCENE
+
+    def validate(self, mobs) -> None:
+        """Raise ``ValueError`` (saying what is allowed) for a name the host would
+        not know, or an ordinary trial of a mob only an order engages."""
+        for label, value, allowed in (
+            ("scene", self.scene_name, SCENES),
+            ("dimension", self.dimension, DIMENSIONS),
+            ("time", self.time, tuple(TIMES)),
+            ("weather", self.weather or WEATHERS[0], WEATHERS),
+            ("difficulty", self.difficulty or DIFFICULTIES[0], DIFFICULTIES),
+            ("tactic", self.tactic or TACTICS[0], TACTICS),
+        ):
+            if value not in allowed:
+                options = ", ".join(allowed)
+                raise ValueError(f"{label} must be one of {options}: {value!r}")
+        if not 1 <= self.crew <= MAX_CREW:
+            raise ValueError(f"crew must be 1..{MAX_CREW}, got {self.crew}")
+        cells = list(mobs)
+        if self.ordered and len(cells) != 1:
+            raise ValueError("--ordered fights one mob at a time: give one --mobs cell")
+        for cell in cells:
+            parts = group(cell)
+            if self.ordered and len(parts) != 1:
+                raise ValueError(f"--ordered fights one mob, not a group: {cell!r}")
+            hunted = any(p in ANIMAL_DROPS for p in parts)
+            if hunted and (self.ordered or self.crew > 1):
+                raise ValueError(f"an animal is hunted by one bot, alone: {cell!r}")
+            never = NEVER_ENGAGED.intersection(parts)
+            if never and not self.ordered:
+                names = ", ".join(sorted(never))
+                raise ValueError(f"{names} is never engaged unprovoked: add --ordered")
+
+
+def crew_names(stage: Stage, n: int) -> list[str]:
+    """The ``n`` bots of a crew: the named ones first, then ``trial<position>``."""
+    return [stage.bots[i] if i < len(stage.bots) else f"trial{i + 1}" for i in range(n)]
+
+
 def scene(
     weapon: str,
     mob: str,
@@ -200,19 +335,22 @@ def scene(
     armor: str | None = None,
     distance: int = DISTANCE,
     time: int = DAY,
+    stage: Stage | None = None,
 ) -> dict:
     """The trial op's request for one weapon against one mob or a group of them
     (``group``); each further mob of a group stands a block further off, so they
-    come at the bot in a file rather than stacked in one cell."""
+    come at the bot in a file rather than stacked in one cell. ``stage`` adds the
+    ladder's scene, dimension, time of day, weather and difficulty; what it leaves
+    at the default is not sent."""
     mobs = group(mob)
     if len(mobs) > 1 and any(m in ANIMAL_DROPS for m in mobs):
         raise ValueError(f"an animal is hunted alone: {mob!r}")
-    return {
+    out = {
         "surface": True,
         "clear": CLEAR,
         "clear_inventory": True,
         "heal": True,
-        "time": time,
+        "time": time if stage is None else TIMES[stage.time],
         "give": kit(weapon, tier=tier, armor=armor),
         # the kit's armor and shield go on before the summon: the session dresses
         # only an idle bot, and the summon sets the guard off at once
@@ -223,6 +361,16 @@ def scene(
             for i, m in enumerate(mobs)
         ],
     }
+    if stage is not None:
+        for key, value, default in (
+            ("scene", stage.scene, None),
+            ("dimension", stage.dimension, "overworld"),
+            ("weather", stage.weather, None),
+            ("difficulty", stage.difficulty, None),
+        ):
+            if value != default:
+                out[key] = value
+    return out
 
 
 def summarize(events: list[dict]) -> dict:
@@ -498,6 +646,284 @@ def _defend(
             **summarize(seen)}  # fmt: skip
 
 
+class _Bot:
+    """One bot of a fleet host: the client calls ``settle``, ``home`` and ``_wait``
+    make, sent to that bot."""
+
+    def __init__(self, client, name: str):
+        self.client, self.name = client, name
+
+    def call(self, intent, args=None, key=None, source="mcp"):
+        return self.client.call(intent, args, key=key, source=source, bot=self.name)
+
+    def trial(self, spec):
+        return self.client.trial(spec, bot=self.name)
+
+    def events(self, after=0, wait=0.0):
+        return self.client.events(after, wait=wait, bot=self.name)
+
+    def wait_job(self, job_id, wait=0.0):
+        return self.client.wait_job(job_id, wait, bot=self.name)
+
+
+def _stop_all(client) -> None:
+    """Stop every bot of the host (a crew trial past its time)."""
+    try:
+        client.call("stop", {}, source="api", bot="all")
+    except Exception:  # noqa: BLE001 - the next scene clears what is left anyway
+        pass
+
+
+def fail_reason(row: dict) -> str | None:
+    """Why a trial did not kill: the reason the row names, the scene's refusal, the
+    first failed step, or how it ended. None for a kill."""
+    if row.get("killed"):
+        return None
+    if row.get("fail_reason"):
+        return row["fail_reason"]
+    if row.get("error"):
+        return row["error"]
+    failures = row.get("failures")
+    if failures:
+        return failures[0]
+    return str(row.get("end"))
+
+
+def _items_used(summary: dict) -> int:
+    return sum(1 for a in summary["actions"] if a in USE_ACTIONS)
+
+
+def _bot_row(name: str, summary: dict, died: bool) -> dict:
+    hurt = summary.get("hurt_by") or {}
+    return {
+        "name": name, "role": None, "died": died, "health_end": summary["health"],
+        "damage_taken": round(sum(hurt.values()), 1), "hits": summary["hits"],
+        "items_used": _items_used(summary),
+    }  # fmt: skip
+
+
+def _defend_crew(client, names, after, started, timeout, clock, need) -> dict:
+    """Follow the defences a crew trial set off, on the fleet's event stream, until
+    every mob is killed (``need``: count by bare type), every bot that fought is
+    dead or stopped, the bots that fought have all ended and the guard has not taken
+    up again within ``GRACE``, or the timeout. Returns the end and each bot's events."""
+    deadline = started + timeout
+    seen: dict[str, list[dict]] = {n: [] for n in names}
+    begun: set[str] = set()
+    ended: dict[str, str | None] = {}  # None while a bot fights
+    dead: set[str] = set()
+    last_end = last_kind = None
+    got, untyped = Counter(), 0
+    engaged_at = killed_at = first = None
+    while killed_at is None:
+        now = clock()
+        fighting = [n for n in begun if ended.get(n) is None]
+        if begun and all(n in dead or ended.get(n) == "stopped" for n in begun):
+            break  # every bot that fought is dead or stopped
+        limit = deadline
+        if begun and not fighting:
+            limit = min(deadline, last_end + GRACE)
+        if now >= limit:
+            break
+        batch = client.events(after, wait=min(POLL, limit - now), bot="all")
+        for event in batch.get("events", ()):
+            after = max(after, event.get("seq", after))
+            who = event.get("bot")
+            who = who if who in seen else event.get("bot_name")
+            if who not in seen:
+                continue
+            kind, data = event.get("type"), event.get("data") or {}
+            if kind == "defense":
+                begun.add(who)
+                ended[who] = None
+                engaged_at = clock() if engaged_at is None else engaged_at
+            elif who not in begun:
+                continue  # the tail of a defence from before this trial
+            seen[who].append(event)
+            if kind == "defense_step" and (data.get("kills") or 0) > 0:
+                typed = _typed_kills(data)
+                got.update(typed)
+                untyped += max(0, int(data["kills"]) - sum(typed.values()))
+                first = clock() if first is None else first
+                if _all_down(need, got, untyped):
+                    killed_at = clock()
+                    break
+            if kind == "defense_step" and data.get("killed_by") is not None:
+                dead.add(who)
+            if kind == "defense_end":
+                last_kind, last_end = data.get("end"), clock()
+                ended[who] = last_kind
+                if last_kind == "died":
+                    dead.add(who)
+    still_fighting = any(ended.get(n) is None for n in begun)
+    if killed_at is not None:
+        end, at = "killed", killed_at
+    elif begun and not still_fighting:
+        every_death = all(n in dead for n in begun)
+        end, at = "defense_died" if every_death else f"defense_{last_kind}", last_end
+    else:  # nothing began, or the bots that fought are still at it: past the time
+        end, at = "timeout", clock()
+        _stop_all(client)
+    return {"end": end, "killed": end == "killed", "seconds": at - started,
+            "ttk_s": None if killed_at is None else killed_at - (engaged_at or started),
+            "first_kill": None if first is None else first - started,
+            "events": seen, "dead": dead}  # fmt: skip
+
+
+def _order(client, bots, mob: str, started: float, timeout: float, clock) -> dict:
+    """An ordered fight: each bot is told to ``attack`` the mob, and the jobs are
+    followed to their ends. ``jobs`` holds each bot's finished job (None: lost, or
+    never awaited). A kill is a job that succeeded with a kill; a bot's death shows
+    as its job failing with "died"."""
+    ids = []
+    for bot in bots:
+        reply = bot.call("attack", {"mob": mob}, source="api")
+        if not reply.get("ok"):
+            return {"end": "refused", "killed": False, "jobs": [],
+                    "error": reply.get("error")}  # fmt: skip
+        ids.append(reply["result"]["job"]["id"])
+    jobs, end = [None] * len(bots), None
+    for i, (bot, job_id) in enumerate(zip(bots, ids, strict=True)):
+        job = _wait(bot, job_id, started + timeout, clock)
+        if job == "timeout":
+            _stop_all(client)
+            end = "timeout"
+            break
+        jobs[i] = job
+    results = [j.get("result") or {} if isinstance(j, dict) else {} for j in jobs]
+    kills = sum(r.get("kills") or 0 for r in results)
+    failed = next(
+        (j for j in jobs if isinstance(j, dict) and j.get("state") != "succeeded"), None
+    )
+    if end is None:
+        if kills:
+            end = "killed"
+        elif any(j is None for j in jobs):
+            end = "lost_job"
+        else:
+            end = "failed" if failed is not None else "no_kill"
+    return {"end": end, "killed": end == "killed", "seconds": clock() - started,
+            "jobs": jobs, "results": results,
+            "error": None if failed is None else failed.get("error")}  # fmt: skip
+
+
+def run_crew(
+    client,
+    weapon: str,
+    mob: str,
+    timeout: float,
+    clock=time.monotonic,
+    arena=None,
+    gear: dict | None = None,
+    stage: Stage | None = None,
+) -> dict:
+    """A trial fought by a crew of ``stage.crew`` bots of one fleet host: each is
+    settled and brought to the arena, the crew is made a team with its directive
+    (``stage.tactic``; focus on the mob for a crew of two or more), the kit goes on
+    every bot, the lead's scene summons the mob last, and the crew's fight is
+    measured. An ordered stage sends each bot ``attack`` at the mob instead."""
+    stage = stage or Stage()
+    names = crew_names(stage, stage.crew)
+    bots = [_Bot(client, n) for n in names]
+    spec = scene(weapon, mob, stage=stage, **(gear or {}))
+    head = {"weapon": weapon, "mob": mob, "crew": len(bots), "scene": stage.scene_name,
+            "dimension": stage.dimension, "difficulty": stage.difficulty,
+            "ordered": stage.ordered}  # fmt: skip
+
+    def refused(error, end="scene_refused"):
+        row = {**head, "end": end, "killed": False, "error": error, "bots": [],
+               "deaths": 0, "ttk_s": None, "boss_phases": []}  # fmt: skip
+        return {**row, "fail_reason": fail_reason(row)}
+
+    settled, waited, back = True, 0.0, None
+    for i, bot in enumerate(bots):
+        ok, seconds = settle(bot, clock)
+        settled, waited = settled and ok, waited + seconds
+        if arena is not None:
+            there = home(bot, arena, clock)
+            if i == 0:
+                back = there
+            if there["end"] != "there" and there["from"] is not None:
+                ok, more = settle(bot, clock)  # the walk may have woken the guard
+                settled, waited = settled and ok, waited + more
+    head.update(settled=settled, settle=waited)
+    if back is not None:
+        head["arena"] = back
+    cell = group(mob)[0]
+    mode = stage.tactic or ("focus" if len(bots) > 1 and not stage.ordered else None)
+    if len(bots) > 1:
+        reply = client.set_teams({"trial": names})
+        if not reply.get("ok"):
+            return refused(reply.get("error"), "team_refused")
+    if mode is not None and not stage.ordered:
+        args = {"mode": mode, **({"target": cell} if mode in TARGETED else {})}
+        for bot in bots:
+            reply = bot.call("tactic", args, source="api")
+            if not reply.get("ok"):
+                return refused(reply.get("error"), "tactic_refused")
+    after = int(client.events(0, wait=0, bot="all").get("latest", 0))
+    started = clock()
+    reply = None
+    for bot in [*bots[1:], bots[0]]:  # the lead summons last: nothing fights unkitted
+        reply = bot.trial(spec if bot is bots[0] else {**spec, "summon": []})
+        if not reply.get("ok"):
+            return refused(reply.get("error"))
+    head["scene_result"] = reply.get("result")
+    head["armor"] = ((head["scene_result"] or {}).get("wear") or {}).get("armor")
+    if mob in ANIMAL_DROPS:
+        row = {**head, **_hunt(bots[0], mob, started, timeout, clock)}
+        row.update(bots=[], deaths=0, boss_phases=[],
+                   ttk_s=row.get("seconds") if row["killed"] else None)  # fmt: skip
+        return {**row, "fail_reason": fail_reason(row)}
+    if stage.ordered:
+        return _ordered_row(client, bots, head, cell, started, timeout, clock)
+    need = Counter(group(mob))
+    out = _defend_crew(client, names, after, started, timeout, clock, need)
+    summaries = {n: summarize(out["events"][n]) for n in names}
+    rows = [_bot_row(n, summaries[n], n in out["dead"]) for n in names]
+    total = summarize([e for n in names for e in out["events"][n]])
+    healths = [r["health_end"] for r in rows if r["health_end"] is not None]
+    row = {
+        **head,
+        "end": out["end"], "killed": out["killed"], "seconds": out["seconds"],
+        "ttk_s": out["ttk_s"], "first_kill": out["first_kill"], **total,
+        "health": min(healths) if healths else None, "bots": rows,
+        "deaths": sum(1 for r in rows if r["died"]),
+        "damage_taken": round(sum(r["damage_taken"] for r in rows), 1),
+        "boss_phases": [],
+    }  # fmt: skip
+    if not row["killed"]:
+        row["cleanup"] = _cleanup(client)
+    return {**row, "fail_reason": fail_reason(row)}
+
+
+def _ordered_row(client, bots, head, cell, started, timeout, clock) -> dict:
+    """The row of an ordered fight (``_order``): the totals of the bots' jobs."""
+    out = _order(client, bots, cell, started, timeout, clock)
+    base = {**head, "bots": [], "deaths": 0, "ttk_s": None, "boss_phases": []}
+    if out["end"] == "refused":
+        row = {**base, "end": "scene_refused", "killed": False, "error": out["error"]}
+        return {**row, "fail_reason": fail_reason(row)}
+    rows = [
+        {"name": bot.name, "role": None,
+         "died": "died" in str((job or {}).get("error") or "").lower(),
+         "health_end": None, "damage_taken": None,
+         "hits": result.get("hits") or 0, "items_used": 0}
+        for bot, job, result in zip(bots, out["jobs"], out["results"], strict=True)
+    ]  # fmt: skip
+    sums = {k: sum(r.get(k) or 0 for r in out["results"])
+            for k in ("kills", "hits", "crits", "shots")}  # fmt: skip
+    row = {
+        **base, "end": out["end"], "killed": out["killed"], "seconds": out["seconds"],
+        "ttk_s": out["seconds"] if out["killed"] else None, **sums, "bots": rows,
+        "deaths": sum(1 for r in rows if r["died"]), "fail_reason": out["error"],
+    }  # fmt: skip
+    if not row["killed"]:
+        row["cleanup"] = _cleanup(client)
+    row["fail_reason"] = fail_reason(row)
+    return row
+
+
 def run_one(
     client,
     weapon: str,
@@ -506,11 +932,15 @@ def run_one(
     clock=time.monotonic,
     arena=None,
     gear: dict | None = None,
+    stage: Stage | None = None,
 ) -> dict:
     """Wait for a quiet bot, bring it back to the arena (when one is given), set
     the scene, let the bot act, and measure it. ``gear``: the kit's materials
-    (``{"tier": ..., "armor": ...}``, as ``scene`` takes them)."""
-    spec = scene(weapon, mob, **(gear or {}))
+    (``{"tier": ..., "armor": ...}``, as ``scene`` takes them). A ``stage`` with a
+    crew, named bots or an order is fought by ``run_crew``."""
+    if stage is not None and (stage.crew > 1 or stage.ordered or stage.bots):
+        return run_crew(client, weapon, mob, timeout, clock, arena, gear, stage)
+    spec = scene(weapon, mob, stage=stage, **(gear or {}))
     settled, waited = settle(client, clock)
     back = None
     if arena is not None:
@@ -538,6 +968,57 @@ def run_one(
     return row
 
 
+def cell_name(weapon, mob, crew=1) -> str:
+    """A matrix cell's name in the summary: ``weapon/mob``, and ``|crew=N`` past one."""
+    return f"{weapon}/{mob}" + (f"|crew={crew}" if crew != 1 else "")
+
+
+def _stamp(row: dict, crew: int, stage: Stage | None) -> dict:
+    """A row with the ladder's fields filled in where the run left them out (a
+    legacy single-bot trial has no crew, scene or reason)."""
+    if stage is None:
+        return row
+    out = {"crew": crew, **row}
+    out["fail_reason"] = fail_reason(out)
+    if not isinstance(out.get("scene"), str):  # a legacy row keeps the host's reply
+        if out.get("scene") is not None:
+            out["scene_result"] = out["scene"]
+        out["scene"] = stage.scene_name
+    out.setdefault("dimension", stage.dimension)
+    out.setdefault("difficulty", stage.difficulty)
+    out.setdefault("ordered", stage.ordered)
+    return out
+
+
+def _ensure_bots(client, names) -> list[str]:
+    """Put in the bots of ``names`` the host lacks; the names added. A refusal (the
+    host's bot cap) stops the run with the host's reason."""
+    present = {b.get("id") for b in client.bots()}
+    added = []
+    for name in names:
+        if name in present:
+            continue
+        reply = client.add_bot(name)
+        if not reply.get("ok"):
+            raise RuntimeError(f"cannot add bot {name}: {reply.get('error')}")
+        added.append(name)
+    return added
+
+
+def _release(client, added, staged: bool) -> None:
+    """Take out the bots the run added and restore a built scene."""
+    for name in added:
+        try:
+            client.remove_bot(name)
+        except Exception:  # noqa: BLE001 - the rest still leave
+            pass
+    if staged:
+        try:
+            client.trial({"scene": "none"})
+        except Exception:  # noqa: BLE001 - the next trial restores it at its start
+            pass
+
+
 def run_matrix(
     client,
     weapons,
@@ -552,34 +1033,101 @@ def run_matrix(
     repeat: int = 1,
     baseline: dict | None = None,
     gear: dict | None = None,
+    stage: Stage | None = None,
+    crews=None,
+    ladder: Path | str | None = None,
+    sha: str | None = None,
+    stop_after_identical: int | None = None,
 ) -> Path:
     """Every weapon against every mob (or group), ``repeat`` times round the whole
     matrix (so drift over the run spreads over every cell), each on ``arena`` when
     given. The file is rewritten after each trial, with the per-cell ``summary``
     and the ``regressions`` against a ``baseline`` summary, so a stopped run keeps
-    what it measured."""
+    what it measured.
+
+    ``stage`` stages the trials (``Stage``). ``crews`` (e.g. ``(1, 2, 4, 8)``) runs
+    each cell with each crew size on named bots, adding the bots the host lacks
+    (and taking those out again). A cell (weapon, mob, crew) that fails the same
+    way ``stop_after_identical`` times running is ended with that reason. With a
+    ``ladder`` file, the run is merged into it at the end (``combat_ladder``)."""
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     path = out_dir / f"{stamp}.json"
+    if crews is not None:
+        stage = stage or Stage()
     record = {"started": stamp, "timeout": timeout, "repeat": repeat,
               "arena": list(arena) if arena is not None else None,
               "gear": gear, "summary": {}, "regressions": [],
-              "trials": []}  # fmt: skip
-    for n in range(1, repeat + 1):
-        for weapon in weapons:
-            for mob in mobs:
-                row = run_one(
-                    client, weapon, mob, timeout, clock, arena=arena, gear=gear
-                )
-                record["trials"].append({**row, "repeat": n})
-                record["summary"] = summary(record["trials"])
-                if baseline is not None:
-                    record["regressions"] = compare(record["summary"], baseline)
-                path.write_text(json.dumps(record, indent=2), encoding="utf-8")
-                if echo is not None:
-                    echo(table([row], header=len(record["trials"]) == 1))
+              "stage": None if stage is None else dataclasses.asdict(stage),
+              "crews": None if crews is None else list(crews),
+              "ladder": None if ladder is None else str(ladder),
+              "ladder_regressions": [], "trials": []}  # fmt: skip
+    plan = [None] if crews is None else list(crews)  # a crew size per cell, or none
+    added = []
+    streak: dict[tuple, tuple[tuple, int]] = {}  # cell -> (how it failed, times)
+    stopped: set[tuple] = set()
+    try:
+        if crews is not None:
+            wanted = dict.fromkeys(n for c in crews for n in crew_names(stage, c))
+            added = _ensure_bots(client, wanted)
+        for n in range(1, repeat + 1):
+            for weapon in weapons:
+                for mob in mobs:
+                    for size in plan:
+                        crew = size or (stage.crew if stage else 1)
+                        cell = (weapon, mob, crew)
+                        if cell in stopped:
+                            continue
+                        kw = {} if stage is None else {"stage": stage}
+                        if size is not None:  # named bots, even for a crew of one
+                            names = tuple(crew_names(stage, size))
+                            kw["stage"] = dataclasses.replace(
+                                stage, crew=size, bots=names
+                            )
+                        row = _stamp(
+                            run_one(client, weapon, mob, timeout, clock,
+                                    arena=arena, gear=gear, **kw),
+                            crew, stage)  # fmt: skip
+                        row["repeat"] = n
+                        _track(row, cell, streak, stopped, stop_after_identical, echo)
+                        record["trials"].append(row)
+                        record["summary"] = summary(record["trials"])
+                        if baseline is not None:
+                            record["regressions"] = compare(record["summary"], baseline)
+                        path.write_text(json.dumps(record, indent=2), encoding="utf-8")
+                        if echo is not None:
+                            echo(table([row], header=len(record["trials"]) == 1))
+    finally:
+        _release(client, added, stage is not None and stage.scene is not None)
+    if ladder is not None:
+        from mclab import combat_ladder
+
+        merged = combat_ladder.load(ladder)
+        record["ladder_regressions"] = combat_ladder.merge(
+            merged, record["trials"], trials_file=str(path), sha=sha
+        )
+        combat_ladder.save(ladder, merged)
+        path.write_text(json.dumps(record, indent=2), encoding="utf-8")
     return path
+
+
+def _track(row, cell, streak, stopped, limit, echo) -> None:
+    """Count how a cell has failed running; at ``limit`` identical failures end the
+    cell (``stopped``) with that reason on the row and a loud line."""
+    if not limit or row.get("killed"):
+        streak.pop(cell, None)
+        return
+    how = (str(row.get("end")), fail_reason(row))
+    last, times = streak.get(cell, (None, 0))
+    times = times + 1 if last == how else 1
+    streak[cell] = (how, times)
+    if times >= limit:
+        stopped.add(cell)
+        row["stopped_identical"] = f"{how[0]}: {how[1]}"
+        if echo is not None:
+            echo(f"STOP {cell_name(*cell)} failed {times} times running the same way: "
+                 f"{row['stopped_identical']}")  # fmt: skip
 
 
 def _number(value) -> bool:
@@ -600,13 +1148,50 @@ def _mean(rows: list[dict], key: str) -> float | None:
     return statistics.fmean(values) if values else None
 
 
+def _damage_taken(row: dict) -> float | None:
+    """The damage a trial's bots took: the crew row's total, else the sum of its
+    sources (a single-bot row's ``hurt_by``)."""
+    if _number(row.get("damage_taken")):
+        return row["damage_taken"]
+    hurt = row.get("hurt_by")
+    if isinstance(hurt, dict):
+        return sum(v for v in hurt.values() if _number(v))
+    return None
+
+
+def _ladder_figures(rows: list[dict], killed: list[dict]) -> dict:
+    """What the mob ladder reads of a cell: wins (a kill with no bot lost), the
+    kill-time median and p90, deaths and the damage taken, and why it stopped."""
+    deaths = [r.get("deaths") or 0 for r in rows]
+    times = [
+        r["ttk_s"] if _number(r.get("ttk_s")) else r.get("seconds") for r in killed
+    ]
+    spread = _spread([t for t in times if _number(t)])
+    taken = [d for d in map(_damage_taken, rows) if d is not None]
+    return {
+        "trials": len(rows),
+        "wins": sum(
+            1 for r, d in zip(rows, deaths, strict=True) if r.get("killed") and not d
+        ),
+        "ttk_median_s": spread["median"] if spread else None,
+        "ttk_p90_s": spread["p90"] if spread else None,
+        "deaths_total": sum(deaths),
+        "deaths_per_trial": sum(deaths) / len(rows),
+        "damage_taken_median": statistics.median(taken) if taken else None,
+        "stopped_identical": next(
+            (r["stopped_identical"] for r in rows if r.get("stopped_identical")), None
+        ),
+    }
+
+
 def summary(trials: list[dict]) -> dict:
     """Per ``weapon/mob`` cell: trials, kills and kill rate; the spread of the
     time to kill (kills only) and of the health left; mean hits, crits, shots and
     flees; the crit rate (crits over hits); and how the trials ended and failed."""
     cells: dict[str, list[dict]] = {}
     for row in trials:
-        cells.setdefault(f"{row.get('weapon')}/{row.get('mob')}", []).append(row)
+        name = cell_name(row.get("weapon"), row.get("mob"), row.get("crew") or 1)
+        cells.setdefault(name, []).append(row)
     out = {}
     for cell, rows in cells.items():
         killed = [r for r in rows if r.get("killed")]
@@ -630,6 +1215,7 @@ def summary(trials: list[dict]) -> dict:
             "crit_rate": crits / hits if hits else None,
             "ends": dict(Counter(str(r.get("end")) for r in rows)),
             "failures": dict(failures),
+            **_ladder_figures(rows, killed),
         }
         hurt: Counter = Counter()
         for r in rows:

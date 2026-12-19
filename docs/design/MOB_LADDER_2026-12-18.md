@@ -1,6 +1,6 @@
 # The mob ladder: every mob, 1v1 to 8v1 (2026-12-18)
 
-Status: design. Nothing here is built. It sits alongside `docs/design/COMBAT_ABILITIES_2026-12-18.md` (the
+Status: design. L0 (the trial harness, section 5) is built and not yet run live (Dec 18); nothing else here is built. It sits alongside `docs/design/COMBAT_ABILITIES_2026-12-18.md` (the
 **abilities doc**, slices A0–A11; A0 and A1 are done, A2 mace smash is being built). That doc adds *techniques*;
 this one adds *opponents*. It covers the order we fight every mob in, the crews, ordered boss fights, and the
 trial harness that measures them. Ladder slices are named **L0–L12** so they can't be mixed up with the A slices.
@@ -220,7 +220,7 @@ cell. Offline means unit tests plus a sim fight in `mcb-core/sim` where a body m
 
 | # | Slice | Needs first | Offline | Live acceptance |
 |---|---|---|---|---|
-| L0 | **Harness**: crew N, ladder file, scenes `flat`/`step-4`/`pool`/`alcove`, identical-failure stop, mechanics §14 | — (runs alongside A2) | §5 tests | one `zombie` crew 1/2/4/8 run writes the ladder |
+| L0 | **Harness** (built Dec 18, live run pending): crew N, ladder file, scenes `flat`/`step-4`/`pool`/`alcove`, identical-failure stop, mechanics §14 | — (runs alongside A2) | §5 tests | one `zombie` crew 1/2/4/8 run writes the ladder |
 | L1 | **Basics**: zombie, husk, skeleton, stray, spider, creeper at 1/2/4/8; LG1 profiles; `Slots`, `LineOfFire`, scoreboard-team friendly fire | L0 | `ProfilesTest.everyHostileHasAProfile`, `SlotsTest` (n=1..8 angles, creeper size 1), `LineOfFireTest`, a sim of 4 bots vs a zombie with no ally hits | every cell ≥ 9/10 wins, 0 deaths, 0 ally hits; crew ttk falls as the crew grows (2 < 1, 4 ≤ 2) until slots fill |
 | L2 | **Overworld rest**: drowned, zombie_villager, bogged, parched, cave_spider, slime, witch, silverfish, endermite, enderman (alcove), phantom (night) | L1 | `TacticsTest` enderman never S; alcove stand priced; milk use; `SwoopLogicTest` | ≥ 9/10, 0 deaths, crews 1 and 4 |
 | L3 | **Illagers**: pillager, vindicator, evoker+vex, illusioner, ravager (I and E kits) | L1; A2 for the E vindicator/ravager cells | `FangLogicTest`, shield-walk test | ≥ 9/10, 0 deaths; ravager kit I with crew 2, kit E with crew 1 |

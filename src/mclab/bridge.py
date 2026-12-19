@@ -57,6 +57,7 @@ BODY_OPS = frozenset(
         "fight",
         "escape",
         "trial",
+        "boss_scene",
         "wear",
         "use_entity",
         "drop",
