@@ -1512,3 +1512,33 @@ From Fixes #10–#25 across live 2-bot and 3-bot `house-large` qualification ([I
 - **The job sees a guarded `Body` view, not the raw body.** While a stop holds the body its actions fail
   `body_on_stop`; `cancel` is a no-op. Slice 1 covers build and gather and the teammate food hand-off; meals, pickups
   and the guard stay as they are until later slices.
+
+## The next route is planned while this one is walked; one walk owns the plan (December 19)
+
+- **Why.** Every partial route ended with the body standing still for the whole next search (the 10000-node limit,
+  about 4 s), and any block heard far ahead of the route cancelled the motor though the route up to it still held.
+  Python searched the next segment from the route's end while walking (`_start_prefetch`, parity matrix #49).
+- **One thread of control.** The walk owns its plan. A search on the way is a plan the walk may take up at the end of
+  its route, never a second walk; whatever replans the walk (a redirect, a failed order, a break) drops it, with the
+  reason logged (`route_prefetch_dropped`). Nothing posts its own route into the motor.
+- **No search on the way past an edit still to make.** The world past a block the walk will place or break is not the
+  world the search reads, and the walk's own edits are never heard as changes.
+- **Taken up only where it began, and only while its stands hold.** The body must stand on the route's end; a stand the
+  search aimed at that has vanished drops it, a new stand does not (the next plan knows it).
+- **A break past the motor's stretch is a cut, not a stop.** The motor walks on to the cut while the rest is planned;
+  a break inside the stretch the motor holds still stops it, as before.
+- **`plan_accepted` still means a search the body waits on.** A search on the way logs `route_prefetch_started` with
+  the same fields; `search_caps` counts both.
+
+## A teammate in the way is waited for, not taken for a block nobody can break (December 19)
+
+- **Why.** With the GPS cut, followers walk on where they used to stop, and two bodies dug one 1-wide tunnel into a
+  vein together. The one behind had its break refused twice with the other on the ray, gave the block up, found its
+  side empty and left; the other left for its craft, and the job ended with a begun vein standing (parity matrix #50).
+- **What a player does.** Waits a moment for the teammate to step aside, then breaks the block from where they stand.
+  `MineBlocks` does the same: an `entity_in_way` refusal with a working teammate on the ray (`InTheWay`) sets the
+  block aside until that teammate has left the cell they stood in, is done or gone, and the body waits there
+  (`teammate_in_way`) once nothing else is in reach. It neither refuses nor gives the block up.
+- **Fail fast still holds.** One budget of `TEAMMATE_WAIT` (200 ticks) per block. Two bodies never wait on each other
+  (a teammate who waits on this body does not count as in the way). After the budget, and for a mob or anyone not of
+  the job, the refusal goes the old way: another stance, then give up.

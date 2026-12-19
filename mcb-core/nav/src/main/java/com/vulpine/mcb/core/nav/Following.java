@@ -36,13 +36,15 @@ final class Following {
     static final String TAKEN = GoToAction.CELLS_TAKEN;
     private final Env env;
     private final Breathing breathing;
+    private final Prefetching prefetching;
     /** The step order the motor is working on and how many blocks it had edited when last read. */
     private String stepOrder = "";
     private int stepEdits;
 
-    Following(Env env, Breathing breathing) {
+    Following(Env env, Breathing breathing, Prefetching prefetching) {
         this.env = env;
         this.breathing = breathing;
+        this.prefetching = prefetching;
     }
 
     void tick(Walk w, Frame f) {
@@ -265,10 +267,16 @@ final class Following {
     }
 
 
-    /** The route is over. A segment or partial route is planned on from here; a complete one must also pass the arrival check. */
+    /**
+     * The route is over. A segment, partial or cut route is planned on from here: with the plan searched on the way when
+     * the body stands where it began, else afresh. A complete one must also pass the arrival check.
+     */
     private void end(Walk w, Frame f) {
         if (!w.feed.reached()) {
+            // Still coming down off the last edge: where it lands is where the plan on the way is checked against.
+            if (w.prefetch != null && f.airborne()) return;
             if (w.feed.partial()) w.progress.walked();
+            if (prefetching.adopt(w, f)) return;
             w.replan();
             return;
         }
@@ -362,18 +370,28 @@ final class Following {
 
     /**
      * Cells next to the way still to walk changed (changes made by our own steps never get here): the route stops only
-     * when they broke it. Each edge they touch is asked again of the planner over the live world; a change that freed
-     * an edge or a stand the walk had given up on stops it too, so the next plan may take the way it opened.
+     * when they broke it within the stretch the motor walks now. Each edge they touch is asked again of the planner over
+     * the live world. A break past that stretch cuts the route there and the body walks on, as a GPS reroutes past a
+     * closed road without stopping the car: the rest is planned from the cut while the body walks up to it. A change
+     * that freed an edge or a stand the walk had given up on stops it, so the next plan may take the way it opened.
      */
     private boolean changedAhead(Walk w, MotorStatus s) {
         int passed = w.from + Math.max(0, s.nextIndex() - 1);
         List<Cell> near = new ArrayList<>();
         for (Cell c : env.changes) if (w.feed.ahead(c, passed)) near.add(c);
         if (near.isEmpty()) return false;
-        String why = w.freed ? "freed" : w.input == null ? "unplanned" : w.feed.stale(near, passed, holds(w.input));
-        env.emit("route_change", "kept", why.isEmpty(), "why", why.isEmpty() ? "holds" : why, "cells", near.size(),
-            "from", passed);
-        return !why.isEmpty();
+        RouteFeed.Break broken = w.freed ? new RouteFeed.Break(-1, "freed")
+            : w.input == null ? new RouteFeed.Break(-1, "unplanned")
+            : w.feed.firstBreak(near, passed, holds(w.input));
+        boolean cut = broken != null && broken.edge() >= w.to && !broken.why().equals("freed");
+        env.emit("route_change", "kept", broken == null, "why", broken == null ? "holds" : broken.why(), "cells", near.size(),
+            "from", passed, "cut", cut ? broken.edge() : -1);
+        if (broken == null) return false;
+        if (!cut) return true;
+        w.feed = w.feed.cutAt(broken.edge());
+        w.favored = w.feed.nodes();
+        w.dropPrefetch("cut"); // searched from an end the route no longer has
+        return false;
     }
 
     /** One planner over the live world for every edge one tick asks about: its cell cache is read once. */

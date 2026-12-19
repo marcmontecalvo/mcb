@@ -65,8 +65,9 @@ final class Walk {
     final java.util.Set<com.vulpine.mcb.core.world.Cell> opening = new java.util.HashSet<>();
 
     // Plan in progress.
+    /** The search while it runs; null once it ends, when only its terms are kept (see {@link PlanRequests.Built}). */
     RoutePlanner planner;
-    PlanRequests.Built built;
+    PlanRequests.Terms terms;
     String planId = "";
 
     /**
@@ -83,6 +84,36 @@ final class Walk {
     Set<Cell> othersCells = Set.of();
     /** What the last plan asked, so the relaxed search asks the same. */
     PlanRequests.PlanInput input;
+
+    /**
+     * The next plan, searched from the end of the route being walked while the body walks it (a driver's GPS plans the
+     * road past the next junction before the car is there). Taken up where it got to when the route is over.
+     */
+    static final class Prefetch {
+        final RoutePlanner planner;
+        final PlanRequests.Terms terms;
+        final PlanRequests.PlanInput input;
+        final String planId;
+        /** Cells that changed after it began searching: its route may run over what it never saw. */
+        final Set<Cell> heard = new LinkedHashSet<>();
+        int expanded;
+
+        Prefetch(PlanRequests.Built built, PlanRequests.PlanInput input, String planId) {
+            this.planner = built.planner();
+            this.terms = built.terms();
+            this.input = input;
+            this.planId = planId;
+        }
+
+        Node start() {
+            return input.start();
+        }
+    }
+
+    /** The plan searched on the way; null when none runs. */
+    Prefetch prefetch;
+    /** A prefetch dropped since the last report, and why; null when none was. */
+    String droppedId, droppedWhy;
 
     // Route being followed: the plan's route, where the body is on it, and the last route (favoured by the next plan).
     RouteFeed feed;
@@ -198,17 +229,27 @@ final class Walk {
         cleared = false;
         passed();
         clock.gained(tick);
+        dropPrefetch("redirected");
         replan();
     }
 
     /** Back to planning from wherever the body is; the last route stays as the favoured one. */
     void replan() {
+        dropPrefetch("replanned");
         planner = null;
         probe = null;
         probed = false;
         clearing = false;
         idle();
         go(Phase.PLAN);
+    }
+
+    /** The plan searched on the way is for a route this walk no longer ends on: it goes, named in the next report. */
+    void dropPrefetch(String why) {
+        if (prefetch == null) return;
+        droppedId = prefetch.planId;
+        droppedWhy = why;
+        prefetch = null;
     }
 
     void idle() {

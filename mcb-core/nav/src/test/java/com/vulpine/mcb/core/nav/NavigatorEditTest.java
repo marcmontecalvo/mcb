@@ -62,18 +62,27 @@ class NavigatorEditTest {
 
     /** The planner laid the way past the step over the cells the step will change: no edge there can be re-read live. */
     @Test
-    void aChangeNextToAStepStillAheadStopsTheRouteForANewPlan() {
+    void aChangeNextToAStepStillAheadCutsTheRouteAtTheStepForANewPlanFromThere() {
         NavRig rig = walled(true);
-        rig.goTo(NavRig.standOn(8, 64, 0));
+        GoToAction walk = rig.goTo(NavRig.standOn(8, 64, 0));
         rig.tick();
         rig.report(MotorStatus.Kind.ROUTE, MotorStatus.State.FOLLOWING, "", 1, List.of(), List.of());
         rig.tick();
         rig.block(6, 66, 0, STONE);
         rig.tick();
-        assertEquals("world_changed", rig.motor.cancels.get(rig.motor.cancels.size() - 1));
+        assertFalse(rig.motor.cancels.contains("world_changed"), "the walk to the wall goes on: " + rig.motor.cancels);
         NavRig.Event change = rig.named("route_change").get(0);
         assertEquals(false, change.fields().get("kept"));
         assertEquals("edit", change.fields().get("why"));
+        assertEquals(4, change.fields().get("cut"), "cut where the motor's stretch ends, before the step");
+        rig.body.at(4.5, 64, 0.5);
+        rig.report(MotorStatus.Kind.ROUTE, MotorStatus.State.DONE, "", 4, List.of(), List.of());
+        rig.tick();
+        assertEquals(Action.Status.RUNNING, walk.status(), walk.detail());
+        List<NavRig.Event> plans = new java.util.ArrayList<>(rig.named("plan_accepted"));
+        plans.addAll(rig.named("route_prefetch_started"));
+        assertTrue(plans.stream().anyMatch(e -> "4,64,0".equals(e.fields().get("start"))),
+            "the way on is planned from the wall, the new block seen: " + plans);
     }
 
     @Test

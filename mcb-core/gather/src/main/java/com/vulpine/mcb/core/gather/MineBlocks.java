@@ -9,11 +9,13 @@ import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.body.WalkPurpose;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.job.ClaimKey;
+import com.vulpine.mcb.core.reach.ReachCheck;
 import com.vulpine.mcb.core.reach.Spots;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.Drop;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -37,8 +39,17 @@ final class MineBlocks extends WorkTask {
     /** A break refused for one of these is the stance's trouble, not the block's: from another side it may go. */
     private static final Set<String> STANCE_REFUSALS = Set.of("out_of_reach", "entity_in_way", "no_line_of_sight");
 
+    /**
+     * How long a body waits, all told, for teammates on the ray to one block to step aside; then it tries the block
+     * from another side, as it would round a mob.
+     */
+    static final int TEAMMATE_WAIT = 200;
+
     /** A block refused from {@code from}: tried once more from elsewhere, while it is still {@code block}. */
     private record Refusal(String block, Set<Cell> from) {}
+
+    /** A block a teammate stood in the way of: who, the cell they stood in, and the block as it was. */
+    private record Wait(String mate, Cell at, String block) {}
 
     private final GatherJob job;
     private final ToolPolicy tools;
@@ -72,6 +83,10 @@ final class MineBlocks extends WorkTask {
     private Cell retrying;
     /** The block in the way of {@link #target} being broken now, or null. */
     private Cell clearing;
+    /** Blocks a teammate stands in the way of, waited for until they step aside. */
+    private final Map<Cell, Wait> waits = new LinkedHashMap<>();
+    /** The tick each block waited for is waited for until, however often the way closes again. */
+    private final Map<Cell, Long> waitEnds = new HashMap<>();
 
     MineBlocks(GatherOps ops, GatherJob job, GatherStep.Gather step, WalkRules rules) {
         super(ops);
@@ -173,11 +188,13 @@ final class MineBlocks extends WorkTask {
     }
 
     /**
-     * A refused break. Something in the way that may be broken is broken first, as a player would; a block out of
-     * reach or behind a mob is tried once more from another side. Any other refusal, or a second, gives it up.
+     * A refused break. Something in the way that may be broken is broken first, as a player would; a teammate in the
+     * way is waited for; a block out of reach or behind a mob is tried once more from another side. Any other refusal,
+     * or a second, gives it up.
      */
     private boolean refusedHere(long tick, GatherOps.Result result) {
         Cell here = ops.body.pose().cell();
+        if (result.reason().equals("entity_in_way") && waitFor(tick, target)) return false;
         if (!STANCE_REFUSALS.contains(result.reason()) || refused.containsKey(target)) {
             giveUp(target);
             return false;
@@ -187,6 +204,38 @@ final class MineBlocks extends WorkTask {
         if (blocker.isEmpty()) return false;
         clear(tick, blocker.get());
         return true;
+    }
+
+    /**
+     * The entity on the ray is a teammate at work: they move on with their work in a moment, so the block is waited for
+     * rather than given up, which would leave it standing in a vein the team began. False once the block was waited for
+     * {@link #TEAMMATE_WAIT} ticks, or when no teammate stands there (a mob, or one who waits on this body).
+     */
+    private boolean waitFor(long tick, Cell cell) {
+        if (tick >= waitEnds.computeIfAbsent(cell, c -> tick + TEAMMATE_WAIT)) return false;
+        var mate = job.inTheWay(ops.body.id(), ReachCheck.eye(ops.body.pose()), cell);
+        mate.ifPresent(m -> waits.put(cell, new Wait(m.body().id(), m.body().pose().cell(), targets.block(cell))));
+        return mate.isPresent();
+    }
+
+    /** This body waits for {@code body} to step out of its way. */
+    boolean waitsOn(String body) {
+        return waits.values().stream().anyMatch(w -> w.mate().equals(body));
+    }
+
+    /**
+     * Ends the waits that are over: the teammate moved, is done or gone, the block is gone or another's, or it was waited
+     * for long enough. True while some teammate is still waited for.
+     */
+    private boolean waitingForTeammates(long tick) {
+        waits.entrySet().removeIf(e -> {
+            var mate = job.worker(e.getValue().mate());
+            String now = job.context.world().state(e.getKey());
+            return mate == null || mate.settled() || !mate.body().pose().cell().equals(e.getValue().at())
+                || now == null || !BlockState.name(now).equals(e.getValue().block())
+                || ops.board.busy(ClaimKey.cell(e.getKey()), tick) || tick >= waitEnds.get(e.getKey());
+        });
+        return !waits.isEmpty();
     }
 
     /** What a player would take away to get at the block: neither air, nor kept, nor unbreakable, nor anyone's. */
@@ -270,12 +319,18 @@ final class MineBlocks extends WorkTask {
     }
 
     private void choose(long tick) {
+        boolean waiting = waitingForTeammates(tick);
         var here = inReach(tick);
         if (here.isPresent()) {
             work(tick, here.get());
             return;
         }
         if (collecting(tick, true)) return;
+        // Whatever else there is to do here is done; the block waited for is still this body's, so it does not walk off.
+        if (waiting) {
+            ops.waiting(tick, "teammate_in_way");
+            return;
+        }
         if (retry(tick)) return;
         switch (targets.next(tick, targetCount - held())) {
             case FOUND -> walk(tick);
@@ -305,6 +360,7 @@ final class MineBlocks extends WorkTask {
     private Optional<Cell> inReach(long tick) {
         Pose pose = ops.body.pose();
         var near = targets.around(pose.cell(), STAND_REACH, tick).stream()
+            .filter(c -> !waits.containsKey(c))
             .filter(c -> !refused.containsKey(c) || !refused.get(c).from().contains(pose.cell())).toList();
         if (!ops.body.footedToBreak() || near.isEmpty()) return Optional.empty();
         return new Spots(job.reach()).served(pose, Goal.reachToBreakAny(Set.copyOf(near))).stream()

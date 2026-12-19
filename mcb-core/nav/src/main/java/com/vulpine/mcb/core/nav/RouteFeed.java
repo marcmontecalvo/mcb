@@ -68,10 +68,22 @@ final class RouteFeed {
         int exact = nodes.indexOf(at);
         if (exact >= 0) return exact;
         for (int i = 0; i < nodes.size(); i++) {
-            Node n = nodes.get(i);
-            if (n.x() == at.x() && n.z() == at.z() && Math.abs(n.y() - at.y()) <= LOCATE_HEIGHT) return i;
+            if (sameSpot(nodes.get(i), at)) return i;
         }
         return -1;
+    }
+
+    /** A body at {@code at} stands on planned node {@code n}: its column, about its height (a slab or stair off it). */
+    static boolean sameSpot(Node n, Node at) {
+        return n.x() == at.x() && n.z() == at.z() && Math.abs(n.y() - at.y()) <= LOCATE_HEIGHT;
+    }
+
+    /** An edit not yet made on an edge from route index {@code index} on: the route past it changes the world first. */
+    boolean editsFrom(int index) {
+        for (int i = Math.max(0, index); i < nodes.size() - 1; i++) {
+            if (pending(nodes.get(i), nodes.get(i + 1)) != null) return true;
+        }
+        return false;
     }
 
     Next next(int index) {
@@ -162,7 +174,11 @@ final class RouteFeed {
         List<Node> kept = nodes.subList(0, last + 1);
         List<RoutePlanner.Edit> steps = result.steps().stream()
             .filter(e -> kept.contains(e.source()) && kept.contains(e.target())).toList();
-        return new RouteFeed(new RoutePlanner.Result("cut", kept, result.expanded(), result.cost(), steps));
+        RouteFeed cut = new RouteFeed(new RoutePlanner.Result("cut", kept, result.expanded(), result.cost(), steps));
+        for (RoutePlanner.Edit e : steps) {
+            if (done.contains(List.of(e.source(), e.target()))) cut.markDone(e);
+        }
+        return cut;
     }
 
     private RoutePlanner.Edit pending(Node a, Node b) {

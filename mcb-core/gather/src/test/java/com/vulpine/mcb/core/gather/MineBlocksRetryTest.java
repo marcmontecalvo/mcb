@@ -121,6 +121,65 @@ class MineBlocksRetryTest {
         triedAgainFromAnotherStance("entity_in_way");
     }
 
+    /** Where the teammate mines its own block, out of the body's way. */
+    private static final Cell MATES = new Cell(-4, 64, 0);
+    private final ScriptedBody mate = new ScriptedBody("mate");
+
+    /**
+     * Two bodies mine a block each; the body's break of {@link #BLOCK} is refused while the teammate stands between it
+     * and the block.
+     */
+    private void mateSteppedInTheWay() {
+        rig.put(BLOCK.x(), BLOCK.y(), BLOCK.z(), SAND);
+        rig.put(MATES.x(), MATES.y(), MATES.z(), SAND);
+        mate.pose(new Pose(-2.5, 64, 0.5, 0, 0, true));
+        rig.hub.register(GatherJob.KIND, GatherJob.factory(rig.pack, ReachFixtures::world));
+        rig.hub.start(new JobRequest("g", GatherJob.KIND, Map.of("want", Map.of(SAND, 2), "starter_tools", false,
+            "explore_cap", 0)), rig, List.of(body, mate));
+        rig.tick();
+        assertEquals(BLOCK, breaking());
+        mate.pose(new Pose(1.5, 64, 0.5, 0, 0, true));
+        body.last().fail("entity_in_way", "");
+    }
+
+    /**
+     * A teammate in the way steps aside in a moment, as players do: the body waits where it stands and breaks the block
+     * from there once they have, rather than give up a block of the vein while they are still about.
+     */
+    @Test
+    void aTeammateInTheWayIsWaitedForAndTheBlockBrokenOnceTheyMove() {
+        mateSteppedInTheWay();
+        rig.run(5);
+        assertEquals(1, count("breakBlock"), "nothing is broken through the teammate");
+        assertEquals(0, count("goTo"), "the body waits where it stands");
+        mate.pose(new Pose(-2.5, 64, 0.5, 0, 0, true));
+        rig.tick();
+        assertEquals(BLOCK, breaking(), "the way is clear: the same block, from the same place");
+        assertEquals(2, count("breakBlock"));
+        assertEquals(0, count("goTo"));
+    }
+
+    /** A teammate who stays in the way is waited for only so long: then the body tries the block from another side. */
+    @Test
+    void aTeammateWhoStaysInTheWayIsWalkedAroundAfterAWhile() {
+        mateSteppedInTheWay();
+        rig.run(MineBlocks.TEAMMATE_WAIT + 2);
+        assertEquals(BLOCK, breaking(), "after the wait, once more from where it stands");
+        assertEquals(2, count("breakBlock"));
+        body.last().fail("entity_in_way", "");
+        rig.tick();
+        assertEquals(Goal.reachToBreak(BLOCK, Set.of(FIRST_STANCE)), walk());
+    }
+
+    /** With no teammate on the ray, what stood there was a mob or someone else: the body steps round as before. */
+    @Test
+    void anEntityInTheWayThatIsNoTeammateIsWalkedAroundAtOnce() {
+        mateSteppedInTheWay();
+        mate.pose(new Pose(-2.5, 64, 0.5, 0, 0, true));
+        rig.tick();
+        assertEquals(Goal.reachToBreak(BLOCK, Set.of(FIRST_STANCE)), walk(), "a mob is no teammate to wait for");
+    }
+
     @Test
     void aBlockRefusedFromTwoStancesIsGivenUp() {
         rig.put(BLOCK.x(), BLOCK.y(), BLOCK.z(), SAND);

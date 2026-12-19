@@ -20,7 +20,7 @@ import java.util.function.BooleanSupplier;
 /** Builds the RoutePlanner for one plan from the body's state and the caller's rules. */
 final class PlanRequests {
     /** A search with edit edges branches far more, so it gets a larger node budget. */
-    private static final int NODES_WITH_EDITS = 10_000, NODES_WALKING = 4_000;
+    static final int NODES_WITH_EDITS = 10_000, NODES_WALKING = 4_000;
     /** The planner refuses larger supplies as malformed. */
     private static final int MAX_SUPPLY = 4096;
     private static final int MAX_STACK = 3, BREAK_BUDGET = 64, PLACE_BUDGET = 64;
@@ -54,7 +54,19 @@ final class PlanRequests {
         }
     }
 
-    record Built(RoutePlanner planner, int nodeLimit, boolean edits, int placeSupply, BooleanSupplier touchedOthers) { }
+    /**
+     * A search and the terms it runs under. Whoever holds the search past its end keeps only the {@link Terms}: a
+     * finished planner is its whole open set, rise field and cell cache, and kept alive beside the next one (the plan
+     * searched on the way, {@link Prefetching}) it doubled what a walk held.
+     */
+    record Built(RoutePlanner planner, Terms terms) {
+        int nodeLimit() { return terms.nodeLimit(); }
+        boolean edits() { return terms.edits(); }
+        int placeSupply() { return terms.placeSupply(); }
+    }
+
+    /** What a search was asked to do, and whether it touched other jobs' cells: all a walk needs of it once it ends. */
+    record Terms(int nodeLimit, boolean edits, int placeSupply, BooleanSupplier touchedOthers) { }
 
     /** The plan and the orders it becomes must agree on sprinting, or the motor refuses the gaps. */
     static boolean sprint(Condition body) {
@@ -104,7 +116,7 @@ final class PlanRequests {
             in.ends().forEach((c, cost) -> ends.put(new Node(c.x(), c.y(), c.z()), cost));
             planner.withGoals(ends);
         }
-        return new Built(planner, nodeLimit(edits), edits, supply, () -> touchedOthers[0]);
+        return new Built(planner, new Terms(nodeLimit(edits), edits, supply, () -> touchedOthers[0]));
     }
 
     /** What the walk's own steps may dig, as the planner decides it: the reach unit asks it for stands to dig out. */

@@ -82,3 +82,20 @@ def test_a_finish_without_an_accepted_plan_is_ignored(tmp_path):
     kept = [ln for ln in f.read_text().splitlines() if "plan_accepted" not in ln]
     f.write_text("\n".join(kept) + "\n")
     assert cap_hits(f) == []
+
+
+def test_a_plan_searched_on_the_way_is_judged_from_where_it_began(tmp_path):
+    # The navigator searches the next route while the body walks the one it has
+    # (route_prefetch_started); a cap hit there is as much a cap hit, and says so.
+    f = events(tmp_path, [("p1", [1, 64, 0], "incomplete", 10000, 10000)])
+    f.write_text(f.read_text().replace('"plan_accepted"', '"route_prefetch_started"'))
+    (hit,) = cap_hits(f)
+    assert hit.near and hit.on_the_way and hit.manhattan == 1
+    assert "on the way" in hit.describe()
+    assert main([str(f)]) == 1
+
+
+def test_a_plan_the_body_waited_on_is_not_on_the_way(tmp_path):
+    f = events(tmp_path, [("p1", [1, 64, 0], "incomplete", 10000, 10000)])
+    (hit,) = cap_hits(f)
+    assert not hit.on_the_way and "on the way" not in hit.describe()

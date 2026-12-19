@@ -25,6 +25,7 @@ public final class Navigator implements WorldChanges {
     private final Healing healing;
     private final Breathing breathing;
     private final Following following;
+    private final Prefetching prefetching;
     private final Reflex reflex;
     private Walk walk;
     private long now;
@@ -45,7 +46,8 @@ public final class Navigator implements WorldChanges {
         this.healing = new Healing(env);
         this.breathing = new Breathing(env);
         this.planning = new Planning(env, healing, breathing);
-        this.following = new Following(env, breathing);
+        this.prefetching = new Prefetching(env, planning);
+        this.following = new Following(env, breathing, prefetching);
         this.reflex = new Reflex(env);
     }
 
@@ -107,6 +109,8 @@ public final class Navigator implements WorldChanges {
         w.observe(f.body);
         if (w.phase == Walk.Phase.START) begin(w, f);
         if (w.ending == null) run(w, f);
+        // The walk's own phases had their turn; what the tick leaves the planner goes to the route past this one.
+        prefetching.tick(w, f);
         env.changes.clear();
         w.freed = false;
         if (w.ending != null) settle(w, w.ending, f.pose);
@@ -159,6 +163,8 @@ public final class Navigator implements WorldChanges {
     /** Ends the walk: stop what the motor is doing, give the stand back on failure, tell the log. */
     private void settle(Walk w, String reason, Pose end) {
         w.ending = reason;
+        w.dropPrefetch(reason.isEmpty() ? "arrived" : reason);
+        prefetching.report(w);
         if (w.kind != Walk.Kind.NONE) env.ports.motor().cancel(reason.isEmpty() ? "arrived" : reason);
         reflex.stop(w, reason.isEmpty() ? "arrived" : reason);
         if (!reason.isEmpty()) w.ends.release(env);

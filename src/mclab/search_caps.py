@@ -4,10 +4,12 @@
 
 The Java navigator logs ``plan_accepted`` (plan_id, start and goal as "x,y,z",
 node_limit, edits as a boolean, place_supply) and later ``plan_finished`` (plan_id,
-status, expanded, length). A plan_finished with status "incomplete" and expanded >=
-its plan's node_limit is a cap hit. Hitting the cap is only acceptable when the goal
-is far away; a "near" hit (Manhattan distance <= NEAR_MANHATTAN) is a bug to
-investigate. Exit code 1 when any near hit is found.
+status, expanded, length). A plan searched while the body walks the route it has
+logs ``route_prefetch_started`` with the same fields instead of plan_accepted, and
+its plan_finished when it is taken up. A plan_finished with status "incomplete"
+and expanded >= its plan's node_limit is a cap hit. Hitting the cap is only
+acceptable when the goal is far away; a "near" hit (Manhattan distance <=
+NEAR_MANHATTAN) is a bug to investigate. Exit code 1 when any near hit is found.
 """
 
 from __future__ import annotations
@@ -20,6 +22,8 @@ from pathlib import Path
 from mclab import event_log
 
 NEAR_MANHATTAN = 64  # blocks; a cap hit at or under this distance is a violation
+PREFETCH = "route_prefetch_started"
+STARTED = ("plan_accepted", PREFETCH)
 
 
 @dataclass(frozen=True)
@@ -35,6 +39,7 @@ class CapHit:
     node_limit: int
     edits: bool
     place_supply: int
+    on_the_way: bool = False  # searched while the body walked, from its route's end
 
     @property
     def near(self) -> bool:
@@ -47,6 +52,7 @@ class CapHit:
             f"straight, expanded {self.expanded}/{self.node_limit}, route length "
             f"{self.length}, edits={'on' if self.edits else 'off'}, "
             f"place_supply={self.place_supply} ({'near' if self.near else 'far'})"
+            + (", searched on the way" if self.on_the_way else "")
         )
 
 
@@ -62,13 +68,13 @@ def cap_hits(events: Path) -> list[CapHit]:
     wanted = event_log.records(
         events,
         types=["server_event"],
-        kinds=["plan_accepted", "plan_finished"],
+        kinds=[*STARTED, "plan_finished"],
     )
     for rec in wanted:
         p = rec.get("payload", {})
         d = p.get("data", {})
-        if p.get("type") == "plan_accepted":
-            accepted[d.get("plan_id")] = d
+        if p.get("type") in STARTED:
+            accepted[d.get("plan_id")] = {**d, "_on_the_way": p.get("type") == PREFETCH}
         elif p.get("type") == "plan_finished":
             req = accepted.get(d.get("plan_id"))
             limit = req.get("node_limit", math.inf) if req else math.inf
@@ -94,6 +100,7 @@ def cap_hits(events: Path) -> list[CapHit]:
                     limit,
                     bool(req.get("edits")),
                     req.get("place_supply", 0),
+                    req["_on_the_way"],
                 )
             )
     return hits

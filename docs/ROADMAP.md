@@ -67,6 +67,12 @@ cleanly with `0` standstills, scaling sits at `1.87×` due to three measured bot
    its pickup walking `101 → 21 / 36` bot-seconds. Structure, which this change does not touch, spread `225–277 s` on
    one commit, so totals need several samples. Site build walks were up in both runs (`202 → 271 / 255` bot-seconds,
    more walks of the same length, not walks back from pickup tours); not yet explained.
+   *Planning while walking done Dec 19 (offline):* a route that ends short of its goal has its next plan searched from
+   its end while the body walks it, and taken up at the end where it got to, instead of the body standing still for a
+   whole 10000-node search; a block heard past the stretch the motor walks cuts the route there and the motor walks
+   on, GPS-style (`Prefetching`, `route_prefetch_*` events, parity matrix #49). A teammate on the ray is waited for, not given up (`MineBlocks.waitFor`, parity matrix
+   #50): the cut made two bodies share a tunnel, and a refused block stranded a begun vein offline. Live stand-still
+   time still to measure.
 2. **Water-edge `route_swept_geometry_unknown_or_unsafe` / `unreachable` fixes:** Fix shoreline/seagrass swept-box
    checks causing `63 → 91 → 109` (`route_swept_geometry_unknown_or_unsafe`) failures and replans.
    All 109 3-bot stops were on one shallow pond: 60 wading, 38 on the dry shore (20 facing water), 10 diving, 1 on a

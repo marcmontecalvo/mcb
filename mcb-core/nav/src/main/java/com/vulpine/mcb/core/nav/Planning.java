@@ -33,7 +33,7 @@ final class Planning {
         // Changes before the search began are in the map it reads; later ones may not be.
         if (w.planner != null) w.heard.addAll(env.changes);
         if (w.planner == null && !begin(w, f)) return;
-        RoutePlanner.Result r = w.planner.advance(w.built.nodeLimit(), env.ports.budget().sliceDeadlineNanos());
+        RoutePlanner.Result r = w.planner.advance(w.terms.nodeLimit(), env.ports.budget().sliceDeadlineNanos());
         if (r.status().equals("searching")) return;
         env.emit("plan_finished", "plan_id", w.planId, "status", r.status(), "expanded", r.expanded(), "length", r.route().size());
         RoutePlanner planner = w.planner;
@@ -55,6 +55,7 @@ final class Planning {
 
     /** False when the walk ended instead (the body is already where it wanted to be, or has nowhere to stand). */
     private boolean begin(Walk w, Frame f) {
+        w.dropPrefetch("replanned"); // a search from where the body is supersedes one from where it was headed
         if (env.settled(w.goal, f)) {
             w.arrive();
             return false;
@@ -74,15 +75,26 @@ final class Planning {
             f.body, w.edges.excluded(), w.favored, f.crowd().stanceCosts(), w.kept(), w.ends.prices(), env.history.costs());
         PlanRequests.Built built = PlanRequests.build(in);
         w.input = in;
-        w.built = built;
+        w.terms = built.terms();
         w.planner = built.planner();
         w.heard.clear();
         w.plans++;
         w.planId = env.id("plan");
-        env.emit("plan_accepted", "plan_id", w.planId, "start", Orders.text(start), "goal", w.destination().centre().text(),
-            "stands", w.ends.prices().size(), "node_limit", built.nodeLimit(), "edits", built.edits(),
-            "place_supply", built.placeSupply(), "excluded", w.edges.excluded().size(), "remembered", in.edgeCosts().size());
+        accepted("plan_accepted", w, w.planId, in, built);
         return true;
+    }
+
+    /**
+     * What a new search was asked: {@code plan_accepted} for one the body stands and waits on,
+     * {@code route_prefetch_started} for one searched on the way ({@link Prefetching}), with {@code more} after.
+     */
+    void accepted(String event, Walk w, String planId, PlanRequests.PlanInput in, PlanRequests.Built built, Object... more) {
+        List<Object> pairs = new ArrayList<>(List.of("plan_id", planId, "start", Orders.text(in.start()),
+            "goal", in.target().centre().text(), "stands", in.ends().size(), "node_limit", built.nodeLimit(),
+            "edits", built.edits(), "place_supply", built.placeSupply(), "excluded", w.edges.excluded().size(),
+            "remembered", in.edgeCosts().size()));
+        pairs.addAll(List.of(more));
+        env.emit(event, pairs.toArray());
     }
 
     /**
@@ -215,7 +227,7 @@ final class Planning {
             w.again = true;
             return;
         }
-        if (w.rules.hasOthers() && w.built != null && w.built.touchedOthers().getAsBoolean() && !w.probed && w.deadEnd().equals(GoToAction.UNREACHABLE)) {
+        if (w.rules.hasOthers() && w.terms != null && w.terms.touchedOthers().getAsBoolean() && !w.probed && w.deadEnd().equals(GoToAction.UNREACHABLE)) {
             PlanRequests.PlanInput in = w.input;
             startProbe(w, new PlanRequests.PlanInput(in.reader(), in.start(), in.target(), in.rules().withoutOthers(),
                 in.abilities(), in.body(), w.edges.excluded(), in.favored(), in.stanceCosts(), in.kept(), in.ends(),

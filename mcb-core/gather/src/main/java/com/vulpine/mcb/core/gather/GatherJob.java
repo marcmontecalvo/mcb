@@ -456,6 +456,17 @@ public final class GatherJob implements Job {
         return workers.values().stream().filter(w -> !w.body().id().equals(body)).flatMap(GatherWorker::whereabouts).toList();
     }
 
+    /**
+     * A teammate at work who stands on the ray from {@code eye} to {@code block}: one who will step aside as its work
+     * moves on. Not one who waits on {@code body} itself, or the two would wait on each other.
+     */
+    Optional<GatherWorker> inTheWay(String body, com.vulpine.mcb.core.reach.Vec eye, Cell block) {
+        return workers.values().stream()
+            .filter(w -> !w.body().id().equals(body) && !w.settled() && !(w.task() instanceof MineBlocks m && m.waitsOn(body)))
+            .filter(w -> InTheWay.crosses(eye, block, w.body().pose()))
+            .findFirst();
+    }
+
     int bodies() { return workers.size(); }
 
     GatherWorker worker(String body) { return workers.get(body); }

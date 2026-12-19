@@ -247,4 +247,30 @@ class RouteFeedTest {
         RouteFeed feed = new RouteFeed(result("segment", line(3)));
         assertFalse(feed.reached());
     }
+
+    @Test
+    void anEditStillToMakeAheadIsKnownUntilItIsMadeOrPassed() {
+        List<Node> route = line(8);
+        RoutePlanner.Edit cut = edit(route.get(4), route.get(5), "break");
+        RouteFeed feed = new RouteFeed(result("incomplete", route, cut));
+        assertTrue(feed.editsFrom(0), "the cut at 4..5 lies ahead");
+        assertTrue(feed.editsFrom(4));
+        assertFalse(feed.editsFrom(5), "past it");
+        feed.markDone(cut);
+        assertFalse(feed.editsFrom(0), "made: the edge is walked like any other");
+    }
+
+    @Test
+    void aRouteCutShortKeepsTheEditsItMadeAsMade() {
+        List<Node> route = line(10);
+        RoutePlanner.Edit cut = edit(route.get(2), route.get(3), "break");
+        RouteFeed feed = new RouteFeed(result("reached", route, cut));
+        feed.markDone(cut);
+        RouteFeed kept = feed.cutAt(6);
+        assertEquals(7, kept.nodes().size());
+        assertFalse(kept.editsFrom(0), "the cut made before the route was shortened is not made again");
+        assertInstanceOf(RouteFeed.Walk.class, kept.next(2));
+        assertFalse(kept.reached());
+        assertFalse(kept.partial());
+    }
 }
