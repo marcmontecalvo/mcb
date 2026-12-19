@@ -55,9 +55,6 @@ public record AwarenessConfig(String preset, int horizontalRadius, int verticalR
         return preset.equals("legacy") || !living || alive;
     }
 
-    /** Whole-section scanner over loaded chunks; requires the sections-v1 terrain encoding. */
-    public boolean sections() { return preset.equals("sections"); }
-
     public Map<String,Object> payload() {
         return Map.ofEntries(Map.entry("schema_version", 1), Map.entry("preset", preset),
                 Map.entry("horizontal_radius_blocks", horizontalRadius),

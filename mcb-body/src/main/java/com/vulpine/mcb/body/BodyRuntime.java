@@ -39,10 +39,6 @@ public final class BodyRuntime implements AutoCloseable {
     private final MinecraftServer server;
     private final BodyHub hub;
     private volatile Map<String,Object> policySnapshot = Map.of();
-    private final ServedTerrain servedTerrain=new ServedTerrain(); // last terrain batch /policy served
-    private TerrainBatch loggedBatch; // this update's newly scanned sections, for the event log
-    private boolean compactTerrain;
-    private TerrainBatch terrainBatch = new TerrainBatch(List.of(),-100);
     private List<Map<String,Object>> visibleBlocks = List.of();
     private int sensorTick = -100;
     private AwarenessConfig awareness = AwarenessConfig.legacy();
@@ -107,8 +103,8 @@ public final class BodyRuntime implements AutoCloseable {
     boolean removable() { return body == null && retired.isEmpty() && readyState.equals("idle"); }
     void received() { received++; }
     Map<String, Object> snapshot() { return snapshot; }
-    /** The /policy observation; marks its terrain batch served in the same step so a scan cannot resend it. */
-    Map<String, Object> servePolicy() { return servedTerrain.serve(() -> policySnapshot); }
+    /** The /policy observation: the latest snapshot, read live and never consumed. */
+    Map<String, Object> servePolicy() { return policySnapshot; }
 
     /** One event of this body, tagged with its identity; an op a job started also settles that job's action. */
     private void emit(String type, String phase, Map<String, Object> data) {
@@ -961,11 +957,6 @@ public final class BodyRuntime implements AutoCloseable {
             throw new IllegalStateException("restart_after_32_qualification_bodies");
         var nextAwareness = request.has("awareness")
                 ? AwarenessConfig.parse(request.getAsJsonObject("awareness")) : AwarenessConfig.legacy();
-        String terrainEncoding = request.has("terrain_encoding") ? request.get("terrain_encoding").getAsString() : "cells";
-        if (!Set.of("cells","sections-v1").contains(terrainEncoding)
-                || (terrainEncoding.equals("sections-v1") && nextAwareness.preset().equals("legacy"))
-                || (nextAwareness.sections() && !terrainEncoding.equals("sections-v1")))
-            throw new IllegalArgumentException("invalid_terrain_encoding");
         String limits = request.has("limits") ? text(request, "limits") : "none";
         if (!Set.of("none", "course").contains(limits)) throw new IllegalArgumentException("unknown_limits");
         var nextLogLevel = LogLevel.parse(request.has("log_level") ? text(request, "log_level") : null);
@@ -991,7 +982,6 @@ public final class BodyRuntime implements AutoCloseable {
         runId = text(request, "run_id"); episodeId = text(request, "episode_id"); bodyId = text(request, "body_id");
         lastRequestSequence = sequence; lastContactNanos = receivedNanos; actionIds.clear();
         resetAwareness(nextAwareness);
-        compactTerrain = terrainEncoding.equals("sections-v1");
         stream = request.has("stream") && request.get("stream").getAsBoolean();
         logLevel = nextLogLevel;
         extendedObservation = request.has("extended_observation") && request.get("extended_observation").getAsBoolean();
@@ -1107,7 +1097,6 @@ public final class BodyRuntime implements AutoCloseable {
 
     private void resetAwareness(AwarenessConfig next) {
         awareness=next; awarenessSensor=new AwarenessSensor(next);
-        compactTerrain=false; terrainBatch=new TerrainBatch(List.of(),-100);
         visibleBlocks=List.of(); sensorTick=-100; policySnapshot=Map.of();
     }
 
@@ -1119,11 +1108,6 @@ public final class BodyRuntime implements AutoCloseable {
     }
 
     private void updatePolicySnapshot() {
-        // Atomic with /policy's read+mark: otherwise a batch served mid-scan is carried and resent.
-        synchronized(servedTerrain) { updatePolicySnapshotLocked(); }
-    }
-
-    private void updatePolicySnapshotLocked() {
         var filtered=new LinkedHashMap<String,Object>();
         boolean streaming=streaming();
         if(body!=null && body.player()!=null) {
@@ -1144,17 +1128,9 @@ public final class BodyRuntime implements AutoCloseable {
                         "on_climbable",player.onClimbable()));
             }
             if(streaming && server.getTickCount()-sensorTick>=awareness.interval()) {
-                // A section batch nobody fetched is carried into the next one.
-                if(compactTerrain && servedTerrain.unread(terrainBatch)) awarenessSensor.carry(awarenessSensor.sections());
                 visibleBlocks=awareness.preset().equals("legacy")?PolicySensor.visible(body.player(),server.getTickCount())
                         :awarenessSensor.sample(body.player(),server.getTickCount());
                 sensorTick=server.getTickCount();
-                if(compactTerrain) {
-                    terrainBatch=new TerrainBatch(visibleBlocks,sensorTick,awarenessSensor.sections());
-                    // The event log records each section once, when scanned; carried ones are
-                    // already logged (repeating them made 3 MB events and stalled /events).
-                    loggedBatch=new TerrainBatch(visibleBlocks,sensorTick,awarenessSensor.scanned());
-                }
             }
         }
         var resources=Map.of("average_mspt",server.getAverageTickTimeNanos()/1_000_000.0,
@@ -1169,11 +1145,6 @@ public final class BodyRuntime implements AutoCloseable {
                 Map.entry("sensor_profile",awareness.profile()), Map.entry("awareness",awarenessState()),
                 Map.entry("visible_entities",streaming?PolicySensor.entities(body.player(),awareness):List.of()),
                 Map.entry("resources",resources));
-        if(compactTerrain) {
-            var compact=new LinkedHashMap<String,Object>(observation);
-            compact.remove("visible_blocks"); compact.put("terrain_sections",terrainBatch);
-            observation=Map.copyOf(compact);
-        }
         if (extendedObservation) {
             var routed = new LinkedHashMap<String,Object>(observation);
             routed.put("route_follower",routeStatus());
@@ -1188,8 +1159,6 @@ public final class BodyRuntime implements AutoCloseable {
             var sample=new LinkedHashMap<String,Object>(observation);
             // Every simulation tick records body state; terrain follows the declared cadence.
             if(sensorTick!=server.getTickCount()) sample.remove("visible_blocks");
-            if(sensorTick!=server.getTickCount()) sample.remove("terrain_sections");
-            else if(compactTerrain) sample.put("terrain_sections",loggedBatch);
             sample.put("map_update",sensorTick==server.getTickCount());
             emit("policy_sample","fabric_end_observation",Map.copyOf(sample));
         }
