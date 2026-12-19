@@ -2,7 +2,6 @@ package com.vulpine.mcb.lab;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
-import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.server.MinecraftServer;
@@ -65,17 +64,13 @@ final class NaturalRun {
     private static final DustParticleOptions GOAL_DUST = new DustParticleOptions(0x20FF40, 2.0f);
     private static final DustParticleOptions TARGET_DUST = new DustParticleOptions(0xFFD020, 1.0f);
     private static final int MARKER_INTERVAL_TICKS = 4;
-    private static final double STALL_MOVE_BLOCKS = 1.0, MARKER_GOAL_RADIUS = 0.6;
+    private static final double STALL_MOVE_BLOCKS = 1.0;
     // Markers may be switched on and off while the session runs (a long build: natural_markers).
     private boolean showMarkers;
     private final int stallTicks;
     // The request's own kit (a scaffold challenge) in place of the fixed one; null: the fixed kit.
     private final List<ItemStack> kit;
     private final Double goalDy;
-    // Where the markers show the subject heading (a build's stance) and the block it works on;
-    // null: the session's own goal, no block.
-    private Vec3 markerGoal;
-    private BlockPos markerTarget;
     private Vec3 stallAnchor;
     private int stallSince;
 
@@ -241,62 +236,23 @@ final class NaturalRun {
         if (showMarkers && server.getTickCount() % MARKER_INTERVAL_TICKS == 0) drawMarkers();
     }
 
-    /**
-     * natural_markers: switch the markers on or off, and move them to the stance the subject heads for
-     * ("goal") and the block it works on ("target"); an absent key keeps its value, a JSON null clears it.
-     */
+    /** natural_markers: switch the markers on or off. Where they point comes from the bodies ({@link NaturalMarks}), not the request. */
     void markers(JsonObject request) {
         if (request.has("show")) showMarkers = request.get("show").getAsBoolean();
-        if (request.has("goal"))
-            markerGoal = request.get("goal").isJsonNull() ? null
-                    : near(cell(request.getAsJsonArray("goal")), "natural_marker_bounds");
-        if (request.has("target")) {
-            if (request.get("target").isJsonNull()) markerTarget = null;
-            else {
-                var at = near(cell(request.getAsJsonArray("target")), "natural_marker_bounds");
-                markerTarget = BlockPos.containing(at.x, at.y, at.z);
-            }
-        }
     }
 
     boolean showingMarkers() { return showMarkers; }
 
-    private Vec3 near(Vec3 point, String reason) {
-        if (point.distanceTo(start) > MAX_PROBE_RADIUS * 2) throw new IllegalArgumentException(reason);
-        return point;
-    }
-
     /**
-     * Server particles every client sees: a green ring and beam at the goal (or
-     * the stance the subject heads for), a yellow outline round the block it works on.
+     * Server particles every client sees: at each body's published stance a green ring and beam, round each block a
+     * body works on a yellow outline; the session's goal while no body has a stance.
      */
     private void drawMarkers() {
         var level = server.overworld();
-        var ring = markerGoal == null ? goal : markerGoal;
-        double r = markerGoal == null ? radius : MARKER_GOAL_RADIUS;
-        for (int k = 0; k < 24; k++) {
-            double angle = Math.PI * 2 * k / 24;
-            level.sendParticles(GOAL_DUST, true, true, ring.x + Math.cos(angle) * r, ring.y + 0.2,
-                    ring.z + Math.sin(angle) * r, 1, 0, 0, 0, 0);
-        }
-        int beam = markerGoal == null ? 24 : 4;
-        for (int h = 0; h < beam; h += 2)
-            level.sendParticles(GOAL_DUST, true, true, ring.x, ring.y + h, ring.z, 1, 0, 0, 0, 0);
-        if (markerTarget != null) {
-            // The twelve edges of the block, three points each.
-            double x0 = markerTarget.getX(), y0 = markerTarget.getY(), z0 = markerTarget.getZ();
-            for (int e = 0; e < 12; e++) {
-                for (int k = 0; k <= 3; k++) {
-                    double t = k / 3.0;
-                    double[] p = switch (e / 4) {
-                        case 0 -> new double[] {t, e % 2, (e / 2) % 2};
-                        case 1 -> new double[] {e % 2, t, (e / 2) % 2};
-                        default -> new double[] {e % 2, (e / 2) % 2, t};
-                    };
-                    level.sendParticles(TARGET_DUST, true, true, x0 + p[0], y0 + p[1], z0 + p[2], 1, 0, 0, 0, 0);
-                }
-            }
-        }
+        var bodies = new ArrayList<NaturalMarks.Marks>();
+        for (var player : server.getPlayerList().getPlayers()) bodies.add(NaturalMarks.parse(player.entityTags()));
+        for (var dot : NaturalMarks.dots(bodies, new NaturalMarks.Goal(goal.x, goal.y, goal.z, radius)))
+            level.sendParticles(dot.goal() ? GOAL_DUST : TARGET_DUST, true, true, dot.x(), dot.y(), dot.z(), 1, 0, 0, 0, 0);
     }
 
     void broke(ServerPlayer p, boolean success) {
