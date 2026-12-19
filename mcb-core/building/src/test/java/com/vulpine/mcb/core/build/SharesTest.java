@@ -115,6 +115,64 @@ class SharesTest {
         assertNull(plan("b", a, SLOW), "b, at 14 of the 15 the level is, takes nothing");
     }
 
+    /** The ticks a hand-off to {@code self} costs the carrier: the receiver's walk to it and the hand-off. */
+    private static double handOffCost(String self, String giver) {
+        return Math.sqrt(AT.get(self).distanceSquared(AT.get(giver))) / Scout.WALK_BLOCKS_PER_TICK + Shares.HANDOFF_TICKS;
+    }
+
+    /**
+     * Live 3-bot house-large, tick 2316: {@code job_share cells 1, gain 234}. The body was one cell below the level the three
+     * queues make, and the third body, with nothing, was far below it: the plan was credited with the cells that other
+     * body will take. One cell saves the carrier a pace; the hand-off costs it a walk and a hundred ticks.
+     */
+    @Test
+    void aOneCellShareThatSavesLessThanItsHandOffCostsIsNotPosted() {
+        Assignment a = assign(wall(93), purses(63, 30, 0));
+        assertEquals(63, a.queue("a"));
+        assertEquals(30, a.queue("b"));
+        assertEquals(0, a.queue("c"));
+        assertNull(plan("b", a, SLOW), "b is a cell short of the level: that cell does not pay for a hand-off");
+        Shares.Plan c = plan("c", a, SLOW);
+        assertNotNull(c, "the body with nothing still takes its share");
+        assertTrue(c.cells() > 20, "c takes " + c.cells());
+    }
+
+    /** What a plan says it gains is what its own cells save, net of its own hand-off: not what the others' shares save. */
+    @Test
+    void aPlansGainIsWhatItsOwnHandOffSaves() {
+        Assignment a = assign(wall(39), purses(39, 0, 0));
+        Shares.Plan b = plan("b", a, SLOW);
+        assertEquals(13, b.cells());
+        assertEquals(Math.round(13 * SLOW - handOffCost("b", "a")), b.gain());
+        assertTrue(b.gain() >= Shares.HANDOFF_TICKS);
+    }
+
+    /**
+     * A body that already holds the blocks of a cell (beyond what its own cells use) needs no throw for it: it does the cell
+     * as any idle body does another's, with what it carries. Nothing is thrown for what it holds.
+     */
+    @Test
+    void nothingIsThrownForCellsTheReceiverHoldsTheItemsOf() {
+        Assignment a = assign(wall(39), purses(39, 41, 0));
+        assertEquals(39, a.queue("a"));
+        assertEquals(0, a.queue("b"));
+        assertNull(plan("b", a, SLOW), "b holds the planks of every cell: they move without a hand-off");
+        assertNotNull(plan("c", a, SLOW), "c holds nothing: it takes its share");
+    }
+
+    @Test
+    void onlyWhatTheReceiverLacksIsThrown() {
+        Assignment a = assign(wall(39), purses(39, 5, 0));
+        Shares.Plan b = plan("b", a, SLOW);
+        assertNotNull(b);
+        // two bodies level at 19 (14 thrown, 5 of b's own planks); the three level at 13, of which only 8 would be thrown:
+        // that hand-off saves 8 paces and costs a walk and a hand-off, which is below what a hand-off must save
+        assertEquals(14, b.cells(), "19 to level, 5 of them b's own planks");
+        assertEquals(Map.of(PLANK, 14), b.items());
+        assertEquals(14, b.wants().size());
+        assertTrue(b.gain() >= Shares.HANDOFF_TICKS);
+    }
+
     /** A body that carries nothing for cells that can go in now has nothing to hand over. */
     @Test
     void aGiverThatOnlyFetchesHasNothingToGive() {
@@ -126,9 +184,11 @@ class SharesTest {
     @Test
     void theShareIsCutToWhatTheReceiverCanCarry() {
         Assignment a = assign(wall(39), purses(39, 0, 0));
-        Shares.Plan small = Shares.plan("b", a, AT, Map.of(), SLOW, items -> items.getOrDefault(PLANK, 0) <= 9);
+        Shares.Plan small = Shares.plan("b", a, AT, Map.of(), SLOW, items -> items.getOrDefault(PLANK, 0) <= 12);
         assertNotNull(small);
-        assertEquals(9, small.cells());
+        assertEquals(12, small.cells());
+        assertNull(Shares.plan("b", a, AT, Map.of(), SLOW, items -> items.getOrDefault(PLANK, 0) <= 9),
+            "nine cells save less than a hand-off must: they are not worth the walk");
         assertNull(Shares.plan("b", a, AT, Map.of(), SLOW, items -> items.isEmpty()));
     }
 

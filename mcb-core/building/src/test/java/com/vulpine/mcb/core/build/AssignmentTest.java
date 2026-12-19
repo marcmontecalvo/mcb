@@ -54,6 +54,18 @@ class AssignmentTest {
         assertEquals(Map.of(PLANK, 5), a.load("b", true, i -> true));
     }
 
+    /** What a body holds beyond every cell it pays for is its spare: what it puts into another's cell without a hand-off. */
+    @Test
+    void whatABodyHoldsBeyondItsCellsIsItsSpare() {
+        Assignment a = of(row(10, PLANK), purses("a", Map.of(PLANK, 10), "b", Map.of(PLANK, 41, POT, 3)), c -> null, Map.of());
+        assertEquals(10, a.queue("a"));
+        assertEquals(Map.of(PLANK, 41, POT, 3), a.spare("b"));
+        assertEquals(Map.of(), a.spare("a"), "a carries nothing that none of its cells uses");
+        assertEquals(Map.of(), a.spare("nobody"));
+        a.spare("b").clear();
+        assertEquals(Map.of(PLANK, 41, POT, 3), a.spare("b"), "a copy");
+    }
+
     /** What cannot go in yet is fetched in one load: a cell that comes to the body's part later is no trip of its own. */
     @Test
     void aBodyThatCarriesThingsForLaterGoesForNoMoreOfThem() {

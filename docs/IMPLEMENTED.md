@@ -704,6 +704,13 @@ Bench ticks / cancelled walks: site_3 793/8 → 803/5, structure_3 4360/10 → 4
 - **Tests.** `SharesTest` (the rule: thirds for two idle bodies, nearest cells, short queue kept, slow carriers shared
   sooner, levelling, pending hand-offs, no ping-pong), `ShareTailTest`, `AssignmentTest`, `SupplyCasesTest`,
   `BuildSmeltingTest`. Parity matrix #36 (Python shared stock through chests only; no body-to-body share).
+- **A hand-off pays for itself (December 18, parity matrix #42).** The first version credited every plan with the whole
+  crew's gain: in 3-bot `house-large` `20261218T231124247999Z` a share of one cell with 41 of the same item already in the
+  receiver's bag was posted with `gain` 234. The plan is still chosen by the crew's gain (`Plan.crew`, same 25 % bar), but
+  is posted only when its own cells save the carrier at least `HANDOFF_TICKS` net of the walk and the hand-off
+  (`Plan.gain`, what `job_share` reports; `crew_gain` beside it), and cells whose items the receiver holds beyond its own
+  (`Assignment.spare`) are not thrown: the receiver does them as any idle body does another's (`Supplies.canTrade`). Bench
+  identical (its world refuses throws); `ShareTailTest` 1154 ticks both ways. Tests: `SharesTest`, `AssignmentTest`.
 
 ## Why a body waits is in the log (December 18)
 

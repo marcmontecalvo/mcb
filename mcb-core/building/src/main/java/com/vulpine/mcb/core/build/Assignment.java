@@ -130,6 +130,19 @@ final class Assignment {
     }
 
     /**
+     * What {@code id} holds (or is on its way to fetch) beyond every cell it is paying for: items no cell of its own uses,
+     * which it puts into another body's cell as any idle body does ({@code Supplies.canTrade}) without being handed
+     * anything. A copy; empty for a body the assignment does not know.
+     */
+    Map<String, Integer> spare(String id) {
+        Map<String, Integer> out = new TreeMap<>();
+        purses.getOrDefault(id, Map.of()).forEach((item, n) -> {
+            if (n > 0) out.put(item, n);
+        });
+        return out;
+    }
+
+    /**
      * The cells {@code id} carries every item of and can place now, in build order: what it can hand to another body.
      * (A cell it is to finish with what others hand over through a chest is not: part of it is not in its bag.)
      */

@@ -37,6 +37,12 @@ import java.util.function.ToDoubleFunction;
  * level for all (the bodies with shorter queues are lifted to it, the carrier is brought down to it) means a body is
  * never asked to hand back what it took: after a hand-off no body is above the level of another by enough to pay for
  * another one.
+ *
+ * <p>The plan is chosen by what the crew gains ({@link Plan#crew}), but each hand-off is posted for what it does itself
+ * ({@link Plan#gain}): its cells off the carrier's queue less its walk and hand-off must be worth more than a hand-off.
+ * A body one cell short of the level does not post a hand-off for that cell because another body, far below the level,
+ * will take a share. What the receiver already holds the items of (beyond its own cells) is not thrown: it does those
+ * cells with what it carries, as an idle body does another's ({@code Supplies.canTrade}), and they count for its level.
  */
 final class Shares {
     /** Ticks a hand-off takes the carrier beyond the receiver's walk: it meets, throws and waits for the pickup. */
@@ -54,8 +60,12 @@ final class Shares {
     /** The giver's and the receiver's walks of a hand-off of materials. */
     static final WalkRules WALK = WalkRules.OPEN.withPurpose(WalkPurpose.SHARE);
 
-    /** What to ask for: {@code cells} of {@code giver}'s queue, as {@code items}; it ends the job {@code gain} ticks sooner. */
-    record Plan(String giver, int cells, List<Want> wants, Map<String, Integer> items, long gain) {}
+    /**
+     * What to ask for: {@code cells} of {@code giver}'s queue, as {@code items}. The hand-off ends the job {@code gain} ticks
+     * sooner by itself (its cells off the carrier, less its walk and hand-off); {@code crew} is the gain of all the
+     * bodies' parts together at the level this part is of, by which the plans are chosen.
+     */
+    record Plan(String giver, int cells, List<Want> wants, Map<String, Integer> items, long gain, long crew) {}
 
     /**
      * What {@code self} should ask for, or null when the job ends as soon without.
@@ -79,7 +89,7 @@ final class Shares {
         for (String giver : at.keySet().stream().sorted().toList()) {
             if (giver.equals(self) || unavailable.contains(giver)) continue;
             Plan p = from(giver, self, here, a, at, pending, pace.applyAsDouble(giver), fits);
-            if (p != null && (best == null || p.gain() > best.gain())) best = p;
+            if (p != null && (best == null || p.crew() > best.crew())) best = p;
         }
         return best;
     }
@@ -102,6 +112,7 @@ final class Shares {
         if (rank < 0) return null;
         double walk = Math.sqrt(here.distanceSquared(at.get(giver))) / Scout.WALK_BLOCKS_PER_TICK;
         double alone = longest * perCell;
+        double handOff = walk + HANDOFF_TICKS;
         Plan best = null;
         long sum = longest;
         for (int m = 1; m <= shorter.size(); m++) {
@@ -110,7 +121,8 @@ final class Shares {
             int level = (int) (sum / (m + 1));
             if (level <= queue(a, pending, shorter.get(m - 1))) continue; // the m-th is above the level: fewer share
             int k = Math.min(level - mine, spare);
-            List<Want> wants = nearest(carried, here, k);
+            Picked picked = nearest(carried, here, k, a.spare(self));
+            List<Want> wants = picked.thrown();
             Map<String, Integer> items = cost(wants);
             while (!wants.isEmpty() && !fits.test(items)) {
                 wants = wants.subList(0, wants.size() - 1);
@@ -121,20 +133,43 @@ final class Shares {
             for (int i = 0; i < m; i++) given += Math.max(0, level - queue(a, pending, shorter.get(i)));
             // the carrier can give no more than it holds the items of, however far the others are below the level
             given = Math.min(given, spare);
-            double kept = Math.max(longest - given, mine + wants.size());
-            double ends = m * (walk + HANDOFF_TICKS) + kept * perCell;
-            long gain = Math.round(alone - ends);
-            if (gain < Math.max(HANDOFF_TICKS, Math.round(alone * WORTH))) continue;
-            if (best == null || gain > best.gain()) best = new Plan(giver, wants.size(), List.copyOf(wants), items, gain);
+            // the receiver does the cells it holds the items of as well as those thrown to it
+            double kept = Math.max(longest - given, mine + wants.size() + picked.held());
+            double ends = m * handOff + kept * perCell;
+            long crew = Math.round(alone - ends);
+            if (crew < Math.max(HANDOFF_TICKS, Math.round(alone * WORTH))) continue;
+            // the crew's gain counts the other sharers' parts too; a hand-off is posted for what it moves: its cells off the
+            // carrier's queue, less its own walk and hand-off (a cell near the level saves a pace and costs a hundred ticks)
+            long gain = Math.round(wants.size() * perCell - handOff);
+            if (gain < HANDOFF_TICKS) continue;
+            if (best == null || crew > best.crew()) best = new Plan(giver, wants.size(), List.copyOf(wants), items, gain, crew);
         }
         return best;
     }
 
-    /** The {@code k} cells nearest to {@code to}, in build order: what the receiver can place without leaving its place. */
-    private static List<Want> nearest(List<Want> cells, Cell to, int k) {
+    /** The cells to throw, and how many others the receiver does with the items it holds already. */
+    private record Picked(List<Want> thrown, int held) {}
+
+    /**
+     * The {@code k} cells nearest to {@code to}, in build order: what the receiver can place without leaving its place.
+     * A cell whose items the receiver holds beyond its own cells' needs ({@code spare}) is its already: it does it as any
+     * idle body does another's, so nothing is thrown for it, and it counts as one of its {@code k}.
+     */
+    private static Picked nearest(List<Want> cells, Cell to, int k, Map<String, Integer> spare) {
         List<Want> sorted = new ArrayList<>(cells);
         sorted.sort(Comparator.<Want>comparingLong(w -> w.cell().distanceSquared(to)).thenComparing(Want::cell));
-        return new ArrayList<>(sorted.subList(0, Math.min(k, sorted.size())));
+        List<Want> thrown = new ArrayList<>();
+        int held = 0;
+        for (Want w : sorted) {
+            if (thrown.size() + held >= k) break;
+            if (w.cost().entrySet().stream().allMatch(e -> spare.getOrDefault(e.getKey(), 0) >= e.getValue())) {
+                w.cost().forEach((item, n) -> spare.merge(item, -n, Integer::sum));
+                held++;
+            } else {
+                thrown.add(w);
+            }
+        }
+        return new Picked(thrown, held);
     }
 
     private static Map<String, Integer> cost(List<Want> wants) {
@@ -261,6 +296,7 @@ final class Shares {
         data.put("giver", plan.giver());
         data.put("cells", plan.cells());
         data.put("gain", plan.gain());
+        data.put("crew_gain", plan.crew());
         data.put("items", plan.items());
         crew.ctx.hub().emit(crew.jobId, "job_share", data);    }
 
