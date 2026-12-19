@@ -71,8 +71,11 @@ cleanly with `0` standstills, scaling sits at `1.87×` due to three measured bot
    its end while the body walks it, and taken up at the end where it got to, instead of the body standing still for a
    whole 10000-node search; a block heard past the stretch the motor walks cuts the route there and the motor walks
    on, GPS-style (`Prefetching`, `route_prefetch_*` events, parity matrix #49). A teammate on the ray is waited for, not given up (`MineBlocks.waitFor`, parity matrix
-   #50): the cut made two bodies share a tunnel, and a refused block stranded a begun vein offline. Live stand-still
-   time still to measure.
+   #50): the cut made two bodies share a tunnel, and a refused block stranded a begun vein offline. Live (`4a438c8`,
+   `house-large` seed 31415926, all pass, no stand-still in any): 2 bots `14:09 / 12:28` (was `13:27`–`14:36`, two of
+   four with a stand-still); 3 bots `11:06 / 11:46` (was `11:37`–`13:56`, two of four with one, up to `3/1:12`). The
+   cut fired 1–5 times a run and the prefetch was started 1–4 times and adopted in 8 of 9 (the other two dropped):
+   build routes mostly reach their goal, so it is the long partial ones it pays on.
 2. **Water-edge `route_swept_geometry_unknown_or_unsafe` / `unreachable` fixes:** Fix shoreline/seagrass swept-box
    checks causing `63 → 91 → 109` (`route_swept_geometry_unknown_or_unsafe`) failures and replans.
    All 109 3-bot stops were on one shallow pond: 60 wading, 38 on the dry shore (20 facing water), 10 diving, 1 on a
