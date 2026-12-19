@@ -885,11 +885,17 @@ Bench ticks / cancelled walks: site_3 793/8 → 803/5, structure_3 4360/10 → 4
   `step-4`, `pool` and `alcove` around the body's feet (flat grass under open air, 29 by 29 by 9; a four-high step; a 3 by 3
   pool; a roof two blocks up on four pillars) and a per-body ledger puts every cell back when the next trial op or
   `scene:"none"` arrives (cells two bots' scenes share come back with the last scene over them; a block entity in the way
-  refuses the scene). The other eight scene names, a non-overworld dimension, rain, thunder and hard difficulty are named but
-  refused with `scene_not_built_yet`, never ignored. The new `boss_scene` op is refused with `not_allowed` unless the server
+  refuses the scene). The other eight scene names and a non-overworld dimension are named but refused with
+  `scene_not_built_yet`, never ignored. `weather` (clear, rain, thunder) and `difficulty` (hard, normal) are applied the
+  operator's way: the host runs the server's own `weather <name> 1000000` and `difficulty <name>` commands as the console
+  (`TrialLogic.command`, built from a fixed word list, never request text) before the summon, then checks the world holds
+  it (`weather_not_set`, `difficulty_not_set`). The harness stages hard by default (`--difficulty`, `Stage.difficulty`),
+  records it and the weather in each row, and puts a staged rain or thunder back to clear after each cell. The new `boss_scene` op is refused with `not_allowed` unless the server
   is the play instance (`-Dmclab.instance=play`) and otherwise answers `scene_not_built_yet` (no boss scene exists yet).
-- **Tests.** `tests/test_combat_trial.py` (114: crew rows and maths, ordered fights, the ladder merge, the identical-failure
+- **Tests.** `tests/test_combat_trial.py` (120: crew rows and maths, ordered fights, the ladder merge, the identical-failure
   stop, every scene name, the script's flags; 96% of `combat_trial` and `combat_ladder`), `TrialLogicTest` (each preset's plan,
   build and restore on a model world, overlapping scenes, unbuilt names, `boss_scene` off play). **Not yet live:** no
-  trial has run on a server; the host refuses more than four bots, so crew 8 stops with the host's reason until it allows more;
-  whether the host takes a `focus` directive before the mob exists is unverified.
+  trial has run on a server. There is no bot cap below 8 on the trial path: `Fleet.add` refuses past `Fleet.limit`
+  (`companion_fleet.py:356`, default `MAX_BOTS` 16 at `:38`; the host builds `Fleet` with the default) and the mod's
+  `BodyRegistry.MAX_BODIES` is 16 (`BodyRegistry.java:23`). The `focus` directive is posted after the lead's summon
+  (the mob exists), and a refused one clears the mob and stops the crew.

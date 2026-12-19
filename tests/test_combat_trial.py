@@ -1506,8 +1506,13 @@ def test_an_ordered_trial_takes_one_mob_alone():
         ct.Stage(ordered=True).validate(["pig"])
 
 
-def test_the_scene_carries_the_staging_and_the_default_changes_nothing():
-    assert ct.scene("sword", "zombie", stage=ct.Stage()) == ct.scene("sword", "zombie")
+def test_the_scene_carries_the_staging_and_the_default_is_hard_and_nothing_else():
+    # the owner always plays on hard: a stage with no difficulty named is hard
+    assert ct.Stage().difficulty == "hard" and ct.DIFFICULTIES[0] == "hard"
+    assert ct.scene("sword", "zombie", stage=ct.Stage()) == {
+        **ct.scene("sword", "zombie"),
+        "difficulty": "hard",
+    }
     spec = ct.scene(
         "sword",
         "zombie",
@@ -1607,7 +1612,8 @@ def test_a_crew_trial_has_a_row_per_bot_and_the_crews_totals():
         "overworld",
         False,
     )
-    assert out["difficulty"] is None and out["boss_phases"] == []
+    assert (out["difficulty"], out["weather"]) == ("hard", None)
+    assert out["boss_phases"] == []
     assert out["fail_reason"] is None
     assert out["health"] == 17.0  # the crew's lowest
     assert out["hurt_by"] == {"zombie": 3.0}
@@ -1641,8 +1647,118 @@ def test_a_crew_is_a_team_with_a_focus_directive_by_default():
         ("trial1", {"mode": "focus", "target": "zombie"}),
         ("trial2", {"mode": "focus", "target": "zombie"}),
     ]
-    # the team and its directive are set before the mob is summoned
-    assert fleet.order.index("tactic") < fleet.order.index("scene")
+    # the team is set before the mob is summoned; the directive names the mob, so it
+    # is posted only once every scene (the lead's summon last) has been set
+    assert fleet.teams_set and fleet.order.count("scene") == 2
+    last_scene = max(i for i, o in enumerate(fleet.order) if o == "scene")
+    assert fleet.order.index("tactic") > last_scene
+
+
+def test_the_focus_tactic_follows_the_summon_of_the_mob_it_names():
+    clock = FakeClock()
+    fleet = FakeFleet(clock, feed=_two_bot_feed(), present=["trial1", "trial2"])
+    log = []
+    trial, call = fleet.trial, fleet.call
+    fleet.trial = lambda spec, bot=None: (
+        log.append(("summon" if spec["summon"] else "kit", bot)),
+        trial(spec, bot),
+    )[1]
+    fleet.call = lambda intent, args=None, key=None, source="mcp", bot=None: (
+        log.append((intent, bot)) if intent == "tactic" else None,
+        call(intent, args, key, source, bot),
+    )[1]
+
+    ct.run_one(
+        fleet, "sword", "zombie", timeout=60, clock=clock, stage=ct.Stage(crew=2)
+    )
+
+    assert log == [
+        ("kit", "trial2"),
+        ("summon", "trial1"),  # the lead's summon is the mob's arrival
+        ("tactic", "trial1"),
+        ("tactic", "trial2"),
+    ]
+
+
+def test_a_refused_tactic_after_the_summon_ends_the_trial_with_the_reason():
+    clock = FakeClock()
+    fleet = FakeFleet(clock, feed=_two_bot_feed(), present=["trial1", "trial2"])
+    call = fleet.call
+    fleet.call = lambda intent, *a, **k: (
+        {"ok": False, "error": "no such mob"}
+        if intent == "tactic"
+        else call(intent, *a, **k)
+    )
+
+    out = ct.run_one(
+        fleet, "sword", "zombie", timeout=60, clock=clock, stage=ct.Stage(crew=2)
+    )
+
+    assert out["end"] == "tactic_refused" and out["killed"] is False
+    assert out["error"] == "no such mob"
+    # the mob is already in the world: the refusal clears it rather than leave it
+    assert fleet.trials[-1].get("clear") and "cleanup" in out
+
+
+def test_the_hosts_bot_cap_is_not_below_the_biggest_crew():
+    # a crew of 8 is bots 1..8 of one host: the Fleet's own default cap (add_bot's
+    # route, companion_fleet.Fleet.add) and the mod's BodyRegistry hold 16
+    import inspect
+    import re
+    from pathlib import Path
+
+    from mclab import companion_fleet
+
+    assert companion_fleet.MAX_BOTS >= ct.MAX_CREW
+    assert inspect.signature(companion_fleet.Fleet).parameters["limit"].default == (
+        companion_fleet.MAX_BOTS
+    )
+    registry = (
+        Path(__file__).resolve().parents[1]
+        / "mcb-body/src/main/java/com/vulpine/mcb/body/BodyRegistry.java"
+    ).read_text(encoding="utf-8")
+    assert int(re.search(r"MAX_BODIES = (\d+)", registry).group(1)) >= ct.MAX_CREW
+
+
+def test_a_weather_that_was_staged_is_put_back_to_clear_after_each_cell(tmp_path):
+    clock = FakeClock()
+    fleet = FakeFleet(clock, present=["trial1"])
+    seen = []
+
+    def run_one(client, weapon, mob, timeout, clock, **kw):
+        seen.append(len(client.trials))
+        return {"killed": True, "end": "killed", "seconds": 1.0, "weapon": weapon,
+                "mob": mob}  # fmt: skip
+
+    ct.run_matrix(
+        fleet,
+        ["sword"],
+        ["zombie"],
+        out_dir=tmp_path,
+        timeout=5,
+        clock=clock,
+        run_one=run_one,
+        stage=ct.Stage(weather="thunder"),
+        repeat=2,
+    )
+
+    assert fleet.trials.count({"weather": "clear"}) == 2  # one after each cell
+
+
+def test_no_weather_staged_means_no_weather_restore(tmp_path):
+    clock = FakeClock()
+    fleet = FakeFleet(clock, present=["trial1"])
+    ct.run_matrix(
+        fleet,
+        ["sword"],
+        ["zombie"],
+        out_dir=tmp_path,
+        timeout=5,
+        clock=clock,
+        run_one=_stub({}),
+        stage=ct.Stage(),
+    )
+    assert {"weather": "clear"} not in fleet.trials
 
 
 def test_a_named_tactic_is_posted_and_auto_names_no_target():
@@ -1871,10 +1987,10 @@ def test_a_bot_that_cannot_be_added_stops_the_run_with_the_reason(tmp_path):
     fleet = FakeFleet(FakeClock(), present=[])
     fleet.add_bot = lambda bot_id=None: {
         "ok": False,
-        "error": "A server holds at most 4 bots",
+        "error": "A server holds at most 16 bots",
     }
 
-    with pytest.raises(RuntimeError, match="at most 4 bots"):
+    with pytest.raises(RuntimeError, match="at most 16 bots"):
         ct.run_matrix(
             fleet,
             ["sword"],
@@ -2511,6 +2627,33 @@ def test_the_script_hands_the_stage_crews_and_ladder_to_the_matrix(
     assert stage.bots == ("ann", "bob") and stage.ordered is False
     assert str(seen["ladder"]) == str(tmp_path / "l.json")
     assert seen["stop_after_identical"] == 2  # the default: fail fast
+
+
+def test_the_script_stages_hard_unless_told_otherwise(monkeypatch, tmp_path):
+    script = _script()
+    seen = []
+
+    class Client:
+        def events(self, *a, **k):
+            return {"latest": 0}
+
+    def fake_matrix(client, weapons, mobs, **kw):
+        seen.append(kw["stage"])
+        path = tmp_path / "t.json"
+        path.write_text('{"summary": {}, "regressions": []}', encoding="utf-8")
+        return path
+
+    monkeypatch.setattr(
+        script.ApiClient, "from_runtime", classmethod(lambda cls: Client())
+    )
+    monkeypatch.setattr(script.ct, "run_matrix", fake_matrix)
+    monkeypatch.setattr(script.ct, "locate", lambda client: (1, 2, 3))
+
+    base = ["--mobs", "zombie", "--out", str(tmp_path)]
+    assert script.main(base) == 0
+    assert script.main([*base, "--difficulty", "normal", "--weather", "rain"]) == 0
+    assert [s.difficulty for s in seen] == ["hard", "normal"]
+    assert [s.weather for s in seen] == [None, "rain"]
 
 
 def test_the_scripts_default_ladder_is_the_committed_file(monkeypatch, tmp_path):

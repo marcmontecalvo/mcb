@@ -20,10 +20,25 @@ final class TrialLogic {
     static final int MAX_CLEAR = 48, MAX_COUNT = 256, MAX_GIVE = 36, MAX_SUMMON = 8, MAX_OFFSET = 32;
     static final Set<String> FIELDS = Set.of("clear", "clear_inventory", "heal", "time", "give", "summon", "surface",
             "wear", "scene", "dimension", "weather", "difficulty");
-    /** Staging the ladder names; only the first of each is built, the rest are refused as not built yet. */
+    /**
+     * Staging the ladder names. Only the first dimension is built, the rest are refused as not built yet. Every
+     * weather and difficulty is built: the host applies it the operator's way (command(), run through the server).
+     */
     static final List<String> DIMENSIONS = List.of("overworld", "the_nether", "the_end"),
             WEATHERS = List.of("clear", "rain", "thunder"), DIFFICULTIES = List.of("normal", "hard");
     static final String NOT_BUILT = "scene_not_built_yet";
+    /** How long a staged weather is held (the command's ticks, its largest): a trial's weather outlasts the cell. */
+    static final int WEATHER_TICKS = 1_000_000;
+
+    /**
+     * The server command that stages a weather or a difficulty, as an operator types it. Built from a fixed word
+     * list only, never from the request's text, so no request can run any other command.
+     */
+    static String command(String field, String value) {
+        if (field.equals("difficulty") && DIFFICULTIES.contains(value)) return "difficulty " + value;
+        if (field.equals("weather") && WEATHERS.contains(value)) return "weather " + value + " " + WEATHER_TICKS;
+        throw bad();
+    }
 
     /** The play instance alone may stage a boss scene (the lab and arena servers never): null allows it. */
     static String bossSceneRefusal(String instance) {
@@ -48,9 +63,10 @@ final class TrialLogic {
      * wear: the given armor and shield go on (the wear op's choice) before anything is summoned.
      * scene: a TrialScene.BUILT preset built around the body (the body's last scene is put back first), or
      * "none" to put the last one back and build nothing; null leaves scenes alone.
+     * weather, difficulty: a WEATHERS / DIFFICULTIES name set before anything is summoned; null leaves the world's.
      */
     record Trial(int clear, boolean clearInventory, boolean heal, Integer time, List<Give> give, List<Summon> summon,
-                 boolean surface, boolean wear, String scene) {}
+                 boolean surface, boolean wear, String scene, String weather, String difficulty) {}
 
     /**
      * The feet y of a summon: dy above its column's ground (the first free cell over the top block) with
@@ -167,10 +183,9 @@ final class TrialLogic {
         }
         String scene = scene(request);
         staging(request, "dimension", DIMENSIONS);
-        staging(request, "weather", WEATHERS);
-        staging(request, "difficulty", DIFFICULTIES);
+        String weather = named(request, "weather", WEATHERS), difficulty = named(request, "difficulty", DIFFICULTIES);
         return new Trial(clear, flag(request, "clear_inventory"), flag(request, "heal"), time, List.copyOf(give),
-                List.copyOf(summon), flag(request, "surface"), flag(request, "wear"), scene);
+                List.copyOf(summon), flag(request, "surface"), flag(request, "wear"), scene, weather, difficulty);
     }
 
     private static String text(JsonObject o, String key) {
@@ -185,6 +200,14 @@ final class TrialLogic {
         String name = text(request, "scene");
         if (name.equals(TrialScene.NONE) || TrialScene.BUILT.contains(name)) return name;
         throw TrialScene.KNOWN.contains(name) ? new BodyActions.Fail(NOT_BUILT) : bad();
+    }
+
+    /** A staging field that is built for every name: the name, or null when absent; an unknown name is refused. */
+    private static String named(JsonObject request, String key, List<String> allowed) {
+        if (!request.has(key)) return null;
+        String name = text(request, key);
+        if (!allowed.contains(name)) throw bad();
+        return name;
     }
 
     /** A staging field: one of the allowed names, and only the first (the world as it is) is built so far. */

@@ -246,7 +246,9 @@ DEFAULT_SCENE = "flat"
 DIMENSIONS = ("overworld", "the_nether", "the_end")
 TIMES = {"noon": DAY, "midnight": 18000}
 WEATHERS = ("clear", "rain", "thunder")
-DIFFICULTIES = ("normal", "hard")
+# hard first: the owner always plays on hard, so every ladder cell is staged on it
+DIFFICULTIES = ("hard", "normal")
+DEFAULT_DIFFICULTY = DIFFICULTIES[0]
 TACTICS = ("auto", "focus", "flank", "split")
 TARGETED = ("focus", "flank")  # the tactics that name the mob
 MAX_CREW = 8
@@ -283,7 +285,7 @@ class Stage:
     dimension: str = "overworld"
     time: str = "noon"
     weather: str | None = None
-    difficulty: str | None = None
+    difficulty: str = DEFAULT_DIFFICULTY
     bots: tuple[str, ...] = ()
 
     @property
@@ -828,7 +830,7 @@ def run_crew(
     spec = scene(weapon, mob, stage=stage, **(gear or {}))
     head = {"weapon": weapon, "mob": mob, "crew": len(bots), "scene": stage.scene_name,
             "dimension": stage.dimension, "difficulty": stage.difficulty,
-            "ordered": stage.ordered}  # fmt: skip
+            "weather": stage.weather, "ordered": stage.ordered}  # fmt: skip
 
     def refused(error, end="scene_refused"):
         row = {**head, "end": end, "killed": False, "error": error, "bots": [],
@@ -855,12 +857,6 @@ def run_crew(
         reply = client.set_teams({"trial": names})
         if not reply.get("ok"):
             return refused(reply.get("error"), "team_refused")
-    if mode is not None and not stage.ordered:
-        args = {"mode": mode, **({"target": cell} if mode in TARGETED else {})}
-        for bot in bots:
-            reply = bot.call("tactic", args, source="api")
-            if not reply.get("ok"):
-                return refused(reply.get("error"), "tactic_refused")
     after = int(client.events(0, wait=0, bot="all").get("latest", 0))
     started = clock()
     reply = None
@@ -868,6 +864,17 @@ def run_crew(
         reply = bot.trial(spec if bot is bots[0] else {**spec, "summon": []})
         if not reply.get("ok"):
             return refused(reply.get("error"))
+    if mode is not None and not stage.ordered:
+        # a directive that names the mob is posted once the mob is in the world: the
+        # lead's summon reply is its arrival (the host adds the entity before replying)
+        args = {"mode": mode, **({"target": cell} if mode in TARGETED else {})}
+        for bot in bots:
+            tactic = bot.call("tactic", args, source="api")
+            if not tactic.get("ok"):
+                out = refused(tactic.get("error"), "tactic_refused")
+                out["cleanup"] = _cleanup(client)  # the mob is already there
+                _stop_all(client)
+                return out
     head["scene_result"] = reply.get("result")
     head["armor"] = ((head["scene_result"] or {}).get("wear") or {}).get("armor")
     if mob in ANIMAL_DROPS:
@@ -986,6 +993,7 @@ def _stamp(row: dict, crew: int, stage: Stage | None) -> dict:
         out["scene"] = stage.scene_name
     out.setdefault("dimension", stage.dimension)
     out.setdefault("difficulty", stage.difficulty)
+    out.setdefault("weather", stage.weather)
     out.setdefault("ordered", stage.ordered)
     return out
 
@@ -1003,6 +1011,17 @@ def _ensure_bots(client, names) -> list[str]:
             raise RuntimeError(f"cannot add bot {name}: {reply.get('error')}")
         added.append(name)
     return added
+
+
+def _clear_weather(client, stage: Stage | None) -> None:
+    """Put the weather back to clear after a cell that staged rain or thunder (the
+    host holds a staged weather for the whole cell, as an operator's command would)."""
+    if stage is None or stage.weather in (None, "clear"):
+        return
+    try:
+        client.trial({"weather": "clear"})
+    except Exception:  # noqa: BLE001 - the next cell's staging sets its own weather
+        pass
 
 
 def _release(client, added, staged: bool) -> None:
@@ -1067,6 +1086,7 @@ def run_matrix(
     added = []
     streak: dict[tuple, tuple[tuple, int]] = {}  # cell -> (how it failed, times)
     stopped: set[tuple] = set()
+    weathered = False
     try:
         if crews is not None:
             wanted = dict.fromkeys(n for c in crews for n in crew_names(stage, c))
@@ -1085,11 +1105,14 @@ def run_matrix(
                             kw["stage"] = dataclasses.replace(
                                 stage, crew=size, bots=names
                             )
+                        weathered = True  # a cell in flight may have staged weather
                         row = _stamp(
                             run_one(client, weapon, mob, timeout, clock,
                                     arena=arena, gear=gear, **kw),
                             crew, stage)  # fmt: skip
                         row["repeat"] = n
+                        _clear_weather(client, stage)
+                        weathered = False
                         _track(row, cell, streak, stopped, stop_after_identical, echo)
                         record["trials"].append(row)
                         record["summary"] = summary(record["trials"])
@@ -1099,6 +1122,8 @@ def run_matrix(
                         if echo is not None:
                             echo(table([row], header=len(record["trials"]) == 1))
     finally:
+        if weathered:  # a run stopped mid-cell leaves no weather behind
+            _clear_weather(client, stage)
         _release(client, added, stage is not None and stage.scene is not None)
     if ladder is not None:
         from mclab import combat_ladder

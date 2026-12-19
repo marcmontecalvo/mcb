@@ -32,9 +32,11 @@ The mob ladder (docs/design/MOB_LADDER_2026-12-18.md section 5): a crew of 1, 2,
 --tactic auto|focus|flank|split (the crew's directive; default focus on the mob),
 --ordered (an `attack` order at the mob: needed for warden, guardian, elder_guardian,
 ender_dragon and wither, which the guard never engages), --scene, --dimension,
---time, --weather, --difficulty (the staging; the host refuses a scene it has not
-built yet with "scene_not_built_yet"), --bots (the crew's bots by name; the rest are
-trial<N>), --kit I|E|<weapon cell> (replaces --weapons), --ladder PATH (default
+--time, --weather, --difficulty (the staging, applied by the host with the server's own
+weather and difficulty commands; difficulty defaults to hard, and a staged rain or
+thunder is put back to clear after each cell; the host refuses a scene or dimension it
+has not built yet with "scene_not_built_yet"), --bots (the crew's bots by name; the
+rest are trial<N>), --kit I|E|<weapon cell> (replaces --weapons), --ladder PATH (default
 results/companion/ladder.json, merged when --crew, --kit or --ordered is given),
 --stop-after-identical N (a cell that fails the same way N times running ends with
 that reason; default 2, 0 turns it off).
@@ -108,7 +110,11 @@ def main(argv=None) -> int:
     parser.add_argument("--dimension", choices=ct.DIMENSIONS, default="overworld")
     parser.add_argument("--time", choices=tuple(ct.TIMES), default="noon")
     parser.add_argument("--weather", choices=ct.WEATHERS)
-    parser.add_argument("--difficulty", choices=ct.DIFFICULTIES)
+    parser.add_argument(
+        "--difficulty", choices=ct.DIFFICULTIES, default=ct.DEFAULT_DIFFICULTY,
+        help="the world's difficulty, set before each trial (default hard: the "
+        "owner always plays on hard)",
+    )  # fmt: skip
     parser.add_argument("--bots", help="the crew's bots by name, comma separated")
     parser.add_argument("--ladder", help=f"the ladder file (default {DEFAULT_LADDER})")
     parser.add_argument(

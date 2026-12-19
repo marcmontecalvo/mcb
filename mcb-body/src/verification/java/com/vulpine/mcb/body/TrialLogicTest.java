@@ -141,14 +141,29 @@ public final class TrialLogicTest {
         rejects("{\"scene\":\"moat\"}", "bad_request");
         rejects("{\"scene\":\"flat; op me\"}", "bad_request");
         rejects("{\"scene\":4}", "bad_request");
-        // dimension, weather and difficulty are named but not built: refused with a reason, never ignored
-        parse("{\"dimension\":\"overworld\",\"weather\":\"clear\",\"difficulty\":\"normal\"}");
+        // a dimension past the overworld is named but not built: refused with a reason, never ignored
+        parse("{\"dimension\":\"overworld\"}");
         for (var dimension : new String[] {"the_nether", "the_end"}) {
             rejects("{\"dimension\":\"" + dimension + "\"}", "scene_not_built_yet");
         }
-        rejects("{\"weather\":\"rain\"}", "scene_not_built_yet");
-        rejects("{\"weather\":\"thunder\"}", "scene_not_built_yet");
-        rejects("{\"difficulty\":\"hard\"}", "scene_not_built_yet");
+        // weather and difficulty are applied the operator's way (the server's own commands): every name is built
+        check(parse("{}").weather() == null && parse("{}").difficulty() == null, "unstaged weather and difficulty stay alone");
+        for (var weather : new String[] {"clear", "rain", "thunder"}) {
+            check(weather.equals(parse("{\"weather\":\"" + weather + "\"}").weather()), weather + " is staged");
+        }
+        for (var difficulty : new String[] {"normal", "hard"}) {
+            check(difficulty.equals(parse("{\"difficulty\":\"" + difficulty + "\"}").difficulty()), difficulty + " is staged");
+        }
+        check("difficulty hard".equals(TrialLogic.command("difficulty", "hard")), "the difficulty command");
+        check("difficulty normal".equals(TrialLogic.command("difficulty", "normal")), "the difficulty command, normal");
+        check(("weather rain " + TrialLogic.WEATHER_TICKS).equals(TrialLogic.command("weather", "rain")), "rain is held for the cell");
+        check(("weather thunder " + TrialLogic.WEATHER_TICKS).equals(TrialLogic.command("weather", "thunder")), "thunder too");
+        check(("weather clear " + TrialLogic.WEATHER_TICKS).equals(TrialLogic.command("weather", "clear")), "so is clear");
+        for (var bad : new String[][] {{"difficulty", "peaceful"}, {"weather", "snow"}, {"gamemode", "creative"},
+                {"weather", "rain; op x"}}) {
+            try { TrialLogic.command(bad[0], bad[1]); throw new AssertionError("built a command for " + bad[0] + " " + bad[1]); }
+            catch (BodyActions.Fail fail) { check(fail.getMessage().equals("bad_request"), fail.getMessage()); }
+        }
         rejects("{\"dimension\":\"mars\"}", "bad_request");
         rejects("{\"weather\":\"snow\"}", "bad_request");
         rejects("{\"difficulty\":\"peaceful\"}", "bad_request");

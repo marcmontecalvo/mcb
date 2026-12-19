@@ -162,6 +162,9 @@ final class BodyTrial {
             level.dimensionType().defaultClock().ifPresent(clock -> server.clockManager().setTotalTicks(clock, total));
             out.put("time", trial.time());
         }
+        // before the summon: a mob is dressed for the difficulty it spawns in
+        if (trial.difficulty() != null) out.put("difficulty", stageDifficulty(server, trial.difficulty()));
+        if (trial.weather() != null) out.put("weather", stageWeather(server, level, trial.weather()));
         var summoned = new ArrayList<Map<String, Object>>();
         for (var summon : trial.summon()) {
             var type = BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.parse(summon.type()));
@@ -186,6 +189,28 @@ final class BodyTrial {
         out.put("summoned", summoned);
         out.put("health", player.getHealth());
         return out;
+    }
+
+    /** Runs a TrialLogic.command as the server's own console (what an operator types); the command does the rest. */
+    private static void operate(MinecraftServer server, String field, String value) {
+        server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), TrialLogic.command(field, value));
+    }
+
+    /** The difficulty set with the server's difficulty command; a locked or unchanged world is reported, not ignored. */
+    private static String stageDifficulty(MinecraftServer server, String name) {
+        operate(server, "difficulty", name);
+        var now = server.getWorldData().getDifficulty().getSerializedName();
+        if (!now.equals(name)) throw new BodyActions.Fail("difficulty_not_set");
+        return now;
+    }
+
+    /** The weather set with the server's weather command; what the world holds afterwards is checked. */
+    private static String stageWeather(MinecraftServer server, Level level, String name) {
+        operate(server, "weather", name);
+        var weather = ((net.minecraft.server.level.ServerLevel) level).getWeatherData();
+        String now = weather.isThundering() ? "thunder" : weather.isRaining() ? "rain" : "clear";
+        if (!now.equals(name)) throw new BodyActions.Fail("weather_not_set");
+        return now;
     }
 
     /** A cell of a built scene: the level it is in and its block. */
