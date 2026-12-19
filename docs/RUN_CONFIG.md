@@ -33,11 +33,19 @@ runner options fail validation before arena acquisition.
 
 ## Canonical fields
 
-Configurations use `schema_version` (2), `run`, `body`, and `planner`. `planner` is null
-for every family but gather and build. Version 2 dropped `planner.terrain` and
-`planner.movement` (the Java walk has every ability on and no per-run switch),
-`body.control_profile`, `body.view_distance`, `model`, and the natural-route fields;
-a version 1 file must be rewritten. Fields
+Configurations use `schema_version` (4), `run` and `body`. A file that states another
+version is refused and must be rewritten:
+
+- 2 dropped `planner.terrain` and `planner.movement` (the Java walk has every ability on
+  and no per-run switch), `body.control_profile`, `body.view_distance`, `model`, and the
+  natural-route fields.
+- 3 dropped `planner` entirely. Its only section was `planner.memory`, the policy of the
+  Python world memory, which is gone: the mod reads the live world.
+- 4 brought back `run.show_markers`, a viewing switch only. The lab mod draws each
+  body's stance and work block from what the body publishes; nothing the bots decide
+  reads it. Build runs default it on.
+
+Fields
 are typed and family capabilities constrain which sections are consumed. The
 canonical names below match the resolver and API schema; see
 [run_config.py](../src/mclab/run_config.py) and `GET /api/schema` for defaults,
@@ -45,25 +53,22 @@ constraints, and capability metadata.
 
 ```json
 {
-  "schema_version": 2,
+  "schema_version": 4,
   "run": {
     "test": "gather",
     "seed": 1337,
     "start": [-24, 64, 56],
+    "show_markers": false,
     "gather": {"tool_choice": "best"}
   },
   "body": {
     "awareness": {"preset": "sections"}
-  },
-  "planner": {
-    "memory": {"memory_mode": "persistent"}
   }
 }
 ```
 
-The only body policy is `body.awareness` and the only planner policy is
-`planner.memory` (`MemoryPolicy`, the Python world memory; the Java walk does not read
-it). Gathering controls are nested under `run.gather`.
+The only body policy is `body.awareness`. The `sections` preset scans no cells: the
+mod reads the live world. Gathering controls are nested under `run.gather`.
 
 ## Dashboard and direct-run behavior
 

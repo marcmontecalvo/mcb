@@ -16,7 +16,8 @@ companion are partial: see IMPLEMENTED.md and the handoffs). Do not read a spec 
 |---|---|
 | `ARCHITECTURE.md` | Binding spec: units, dependencies, ports, test rules |
 | `nav_port_spec.md` | Plan for the navigator port (now built in `mcb-core/nav`; the spec is the design record) |
-| `HANDOFF_2026-12-08.md` | **Start here.** Final handoff of the Dec 6–8 thread: what slice 3 still needs (3.5c, #101, live qual, merge) and the lessons learned |
+| `PLAN_2026-12-19.md` | **Start here.** What is left to port after part 1 (chunks A–C): chunk D, the arena slices, the chat track, then combat; and what stays in Python |
+| `HANDOFF_2026-12-08.md` | Final handoff of the Dec 6–8 thread: slice 3 (since merged) and the lessons learned |
 | `HANDOFF_2026-12-07.md` | Status after December 7: slices on main, #75 slice 3 in flight (status parts replaced by Dec 8) |
 | `HANDOFF_2026-12-02.md` | Status after December 2: what was owed live, waiting on the owner, and next (status parts replaced by Dec 7) |
 | `HANDOFF_2026-12-01.md` | Back burner, open questions, the December 2 findings pass, working rules and traps (replaces `HANDOFF_2026-11-30.md`) |

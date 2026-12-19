@@ -950,3 +950,18 @@ Bench ticks / cancelled walks: site_3 793/8 → 803/5, structure_3 4360/10 → 4
   `mclab mod-install` (parity matrix #51-55).
 - **Data.** Old `companion-state.json` and `companion-defense.json` are not read. A companion's first start after this
   change uses the world spawn (or `spawn_point`) and its defence settings fall back to `bot.json`.
+
+## The companion keeper passes live (December 19)
+
+- **Check.** `scripts/check-companion-keeper.py` drives one companion on the lab server through four cases: start at
+  the spawn point, dress (armour in the inventory is worn), guard (a `defense_set` floor survives a logout and the next
+  login comes back at the logged-out cell), and death (a fatal fall gives `body_died`, then `body_respawned` with the
+  "I died at ..." line and the `death` place, then ready again). 7/7 PASS at `results/companion/20261219T212900451978Z`.
+- **Bridge.** A companion spawn names no position: `Bridge._spawn` no longer reads the `/lab/state` fixture for one,
+  so the mod picks the kept cell, `spawn_point` or the world spawn (`test_bridge_companion.py`).
+- **Vanilla mechanic.** `ServerPlayer.isInvulnerableTo` is true while `connection.hasClientLoaded()` is false. A
+  Carpet fake body never sends "loaded", so after every login and respawn it takes no damage until the 60-tick
+  timeout. The death case waits 60 ticks before the fall. Arena and combat slices must allow for this window after a
+  respawn.
+- **Run config.** `docs/RUN_CONFIG.md` describes schema 4 (`run`, `body`; `run.show_markers` is a viewing switch) and
+  the `sections` awareness preset, which scans no cells.
