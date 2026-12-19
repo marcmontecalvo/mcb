@@ -8,6 +8,7 @@ import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldChanges;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -58,6 +59,19 @@ public final class Navigator implements WorldChanges {
     /** The running walk's rules; {@link WalkRules#OPEN} when idle. */
     public WalkRules rules() {
         return busy() ? walk.rules : WalkRules.OPEN;
+    }
+
+    /**
+     * The cell the running walk heads for (the stand its route ends on, or a near goal's centre): what a viewing aid
+     * marks as where the body is going. Empty when idle or before the first plan has a stand.
+     */
+    public Optional<Cell> stance() {
+        return busy() ? walk.stance() : Optional.empty();
+    }
+
+    /** The block the running walk is for (a reach goal's target); empty when idle or when the walk is only a place to be. */
+    public Optional<Cell> workBlock() {
+        return busy() ? walk.workBlock() : Optional.empty();
     }
 
     /** {@link #goTo(Goal, WalkRules)} with nothing added. */

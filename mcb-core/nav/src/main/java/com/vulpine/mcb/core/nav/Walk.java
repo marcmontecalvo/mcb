@@ -8,11 +8,13 @@ import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -189,6 +191,28 @@ final class Walk {
     /** A near goal's region; for other goals the nearest stand (the plan ends on any of them). */
     Goal.Near destination() {
         return goal instanceof Goal.Near n ? n : Goal.near(ends.focus(), 0);
+    }
+
+    /** The cell the walk heads for: a near goal's centre, else the stand its route ends on or the nearest one; empty before the first plan. */
+    Optional<Cell> stance() {
+        return goal instanceof Goal.Near n ? Optional.of(n.centre()) : Optional.ofNullable(ends.focus());
+    }
+
+    /**
+     * The block the walk is for: a reach goal's target (the cell a place goal fills), the target of a reach-any goal
+     * nearest the stand it heads for; empty for a goal that is only a place to be.
+     */
+    Optional<Cell> workBlock() {
+        return switch (goal) {
+            case Goal.Reach r -> Optional.of(r.target());
+            case Goal.ReachAny any -> {
+                Cell from = ends.focus();
+                yield from == null ? Optional.of(any.targets().first())
+                    : any.targets().stream().min(Comparator.comparingLong((Cell c) -> c.distanceSquared(from)).thenComparing(c -> c));
+            }
+            case Goal.StandOn s -> Optional.empty();
+            case Goal.Near n -> Optional.empty();
+        };
     }
 
     private Cell spotOrNull(Pose end) {
