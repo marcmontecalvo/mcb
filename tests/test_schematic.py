@@ -1,6 +1,7 @@
 import json
 import math
 import sys
+from collections import Counter
 
 import pytest
 
@@ -191,6 +192,89 @@ def test_blocks_json_item_field_wins():
     assert mat("minecraft:ghost", blocks)[1]["reason"] == "no_item"
 
 
+def test_a_block_the_pack_does_not_have_is_flagged_not_counted():
+    """A mod's block, or one from another game version, is kept as it is and reported;
+    no item is made up for it."""
+    blocks = {"minecraft:stone": {"item": "minecraft:stone"}}
+    for state in ("create:shaft[axis=y]", "minecraft:not_a_block"):
+        items, flag = mat(state, blocks)
+        assert items == {}
+        assert flag["reason"] == "unknown_block"
+        assert "mod" in flag["how"]
+
+
+def write_pack(path, *ids):
+    path.mkdir()
+    blocks = {i: {"item": i} for i in ids}
+    (path / "blocks.json").write_text(json.dumps({"schema": 1, "blocks": blocks}))
+    return path
+
+
+def test_ids_the_game_renamed_are_upgraded_to_the_packs(tmp_path, capsys, monkeypatch):
+    """A schematic from before 1.21.9 names iron chains minecraft:chain, and one from
+    before 1.20.3 names short grass minecraft:grass. The game renames them when it loads
+    such a file; the converter does the same, against the pack, and says so."""
+    states = [
+        (AIR, None),
+        ("minecraft:chain", {"axis": "y", "waterlogged": "false"}),
+        ("minecraft:iron_chain", {"axis": "y", "waterlogged": "false"}),
+        ("minecraft:grass", None),
+        ("minecraft:stone", None),
+    ]
+    src = write_litematic(
+        tmp_path / "old.litematic",
+        {"r": region((0, 0, 0), (5, 1, 1), states, [1, 2, 3, 4, 1])},
+    )
+    pack = write_pack(
+        tmp_path / "pack",
+        "minecraft:iron_chain",
+        "minecraft:short_grass",
+        "minecraft:stone",
+    )
+    out = tmp_path / "old.build.json"
+    argv = ["mclab", "schematic", "convert", str(src), "-o", str(out)]
+    monkeypatch.setattr(sys, "argv", [*argv, "--knowledge", str(pack)])
+    assert cli.main() == 0
+    printed = capsys.readouterr().out
+    assert "RENAMED minecraft:chain -> minecraft:iron_chain" in printed
+    built = json.loads(out.read_text())
+    chain = "minecraft:iron_chain[axis=y,waterlogged=false]"
+    assert built["palette"] == [AIR, chain, "minecraft:short_grass", "minecraft:stone"]
+    schem = schematic.from_build_json(built)
+    assert [schem.state_at(x, 0, 0) for x in range(5)] == [
+        chain,
+        chain,
+        "minecraft:short_grass",
+        "minecraft:stone",
+        chain,
+    ]
+    assert built["renamed"] == {
+        "minecraft:chain": "minecraft:iron_chain",
+        "minecraft:grass": "minecraft:short_grass",
+    }
+    assert built["materials"] == {
+        "minecraft:iron_chain": 3,
+        "minecraft:short_grass": 1,
+        "minecraft:stone": 1,
+    }
+    assert built["flags"] == []
+
+
+def test_an_id_the_pack_still_has_is_not_renamed(tmp_path):
+    src = write_litematic(
+        tmp_path / "g.litematic",
+        {
+            "r": region(
+                (0, 0, 0), (1, 1, 1), [(AIR, None), ("minecraft:grass", None)], [1]
+            )
+        },
+    )
+    pack = write_pack(tmp_path / "pack", "minecraft:grass", "minecraft:short_grass")
+    built = schematic.convert(src, knowledge=pack)
+    assert built["palette"] == [AIR, "minecraft:grass"]
+    assert "renamed" not in built
+
+
 def test_build_json_round_trip_and_cli(tmp_path, capsys, monkeypatch):
     states = [
         (AIR, None),
@@ -208,7 +292,11 @@ def test_build_json_round_trip_and_cli(tmp_path, capsys, monkeypatch):
         json.dumps(
             {
                 "schema": 1,
-                "blocks": {"minecraft:stone": {"item": "minecraft:cobblestone"}},
+                "blocks": {
+                    "minecraft:stone": {"item": "minecraft:cobblestone"},
+                    "minecraft:oak_slab": {"item": "minecraft:oak_slab"},
+                    "minecraft:farmland": {"item": "minecraft:farmland"},
+                },
             }
         )
     )
@@ -257,6 +345,84 @@ def test_real_house_matches_file_metadata_and_counts():
     assert materials["minecraft:blue_orchid"] == 1
     assert materials["minecraft:lily_of_the_valley"] == 1
     assert flags == []
+
+
+MANSION = "tests/fixtures/schematics/large-mansion-estate-3d0eda02.litematic"
+MANSION_BUILD = "tests/fixtures/schematics/mansion-large.build.json"
+PACK = "knowledge/26.3-446ec6bbd497"
+
+
+def test_real_mansion_is_its_litematic_as_is():
+    """The build file is the litematic converted as it is, nothing swapped: water and
+    infested bricks stay. Only the name was set by hand."""
+    with open(MANSION_BUILD, encoding="utf-8") as f:
+        build = json.load(f)
+    fresh = schematic.convert(MANSION, knowledge=PACK)
+    assert build["name"] == "Large mansion estate"
+    assert {**fresh, "name": build["name"]} == build
+
+    schem = schematic.from_build_json(build)
+    total = nbt.load(MANSION)["Metadata"]["TotalBlocks"]
+    assert list(schem.size) == [169, 40, 142]
+    used = Counter(schem.palette[i] for i in schem.cells)
+    assert sum(n for state, n in used.items() if state != AIR) == total == 81985
+    assert (
+        used["minecraft:water[level=0]"]
+        == build["materials"]["minecraft:water_bucket"]
+        == 499
+    )
+    assert build["materials"]["minecraft:infested_stone_bricks"] == 3
+    assert build["flags"] == []
+
+
+@pytest.mark.parametrize(
+    ("source", "build_file", "name", "size", "blocks", "sources", "chains"),
+    [
+        (
+            "survival-base-dome-26fd94ff",
+            "dome-base",
+            "Survival base dome",
+            [240, 65, 240],
+            844297,
+            10503,
+            71,
+        ),
+        (
+            "avengers-tower-5f824946",
+            "tower-large",
+            "Avengers tower",
+            [157, 273, 87],
+            337464,
+            0,
+            126,
+        ),
+    ],
+)
+def test_real_big_builds_are_their_litematics_with_ids_upgraded(
+    source, build_file, name, size, blocks, sources, chains
+):
+    """Saved in 1.21.5 (DataVersion 4325): converted as they are, but for the one id
+    the game renamed since (chain, now iron_chain). Only the name was set by hand."""
+    litematic = f"tests/fixtures/schematics/{source}.litematic"
+    with open(
+        f"tests/fixtures/schematics/{build_file}.build.json", encoding="utf-8"
+    ) as f:
+        build = json.load(f)
+    fresh = schematic.convert(litematic, knowledge=PACK)
+    assert build["name"] == name
+    assert {**fresh, "name": name} == build
+
+    schem = schematic.from_build_json(build)
+    assert list(schem.size) == size
+    used = Counter(schem.palette[i] for i in schem.cells)
+    total = nbt.load(litematic)["Metadata"]["TotalBlocks"]
+    assert sum(n for state, n in used.items() if state != AIR) == total == blocks
+    assert build["data_version"] == 4325
+    assert build["renamed"] == {"minecraft:chain": "minecraft:iron_chain"}
+    assert build["materials"]["minecraft:iron_chain"] == chains
+    assert used["minecraft:water[level=0]"] == sources
+    assert build["materials"].get("minecraft:water_bucket", 0) == sources
+    assert not any(f["reason"] == "unknown_block" for f in build["flags"])
 
 
 def test_potted_plant_counts_pot_and_plant():

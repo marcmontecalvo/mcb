@@ -8,6 +8,7 @@ import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.rules.Verdict;
 import com.vulpine.mcb.core.build.rules.Zone;
 import com.vulpine.mcb.core.build.rules.Zones;
+import com.vulpine.mcb.core.build.site.Column;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;
 import java.util.ArrayList;
@@ -109,11 +110,11 @@ public final class PlaceRules {
         boolean othersLeft = false;
         for (Row r : rows) othersLeft |= !f.door[r.i] && !givenUp.contains(r.cell);
 
-        Map<Long, Integer> belowTodo = new HashMap<>();
-        Map<Long, Integer> shortBelow = new HashMap<>();
+        Map<Column, Integer> belowTodo = new HashMap<>();
+        Map<Column, Integer> shortBelow = new HashMap<>();
         for (Row r : rows) {
             if (r.glazingHeld || f.fluid[r.i]) continue;
-            long col = column(r.cell);
+            Column col = Column.of(r.cell);
             // a window gap does not hold up the wall above it
             if (!r.deferred && !(structureLeft && f.detail[r.i])) belowTodo.merge(col, r.cell.y(), Math::min);
             // A structure cell short of its item gives up its layer but not its column (run
@@ -127,7 +128,7 @@ public final class PlaceRules {
         List<PlaceCell> out = new ArrayList<>(rows.size());
         for (Row r : rows) {
             int y = r.cell.y();
-            long col = column(r.cell);
+            Column col = Column.of(r.cell);
             boolean pendingBelow = belowTodo.getOrDefault(col, y) < y;
             PlaceStatus status = status(r, structureLeft, othersLeft, shortBelow.getOrDefault(col, y) < y,
                 zoneLowest.get(f.zone[r.i]));
@@ -250,9 +251,5 @@ public final class PlaceRules {
             if (placeable.contains(c.offset(v[0], v[1], v[2]))) return true;
         }
         return false;
-    }
-
-    private static long column(Cell c) {
-        return ((long) c.x() << 32) ^ (c.z() & 0xffffffffL);
     }
 }

@@ -310,6 +310,26 @@ Minecraft behavior.
   2x is a fault); (5) short-lived claims and the claim readout in chat; (6) the whole
   large house with 4 bots, then with a person building alongside; (7) build orders for
   the captain.
+- **Big builds (Dec 19):** the large mansion estate (`tests/fixtures/schematics/mansion-large.build.json`,
+  169 x 40 x 142, 81,985 blocks, 67 times house-large) is converted as its litematic is, water kept (IMPLEMENTED
+  "The large mansion estate"). The survival base dome (`dome-base.build.json`, 240 x 65 x 240, 844,297 blocks,
+  10,503 water sources, mostly terrain) and the tower (`tower-large.build.json`, 157 x 273 x 87, 337,464 blocks) are
+  converted too (IMPLEMENTED "The survival base dome and the tower"). The tower is 273 tall: its origin goes at y 47
+  or lower to stay under the build limit. Tile entities and entities (chest contents, signs, banners, item frames)
+  are not in the build format. Before a bot can finish the mansion, in order:
+  (1) **water sources in the build job.** Today `PlaceStatus.FLUID` and `WorkProfile` skip fluid cells, so a template
+  with water never finishes. A player fills a pool of sources by placing ice and breaking it, or by placing and
+  breaking kelp, or by bucket; in creative a source is placed outright. The mansion has 499 sources (pool and
+  fountain).
+  (2) **incremental replanning.** `Crew` rebuilds `Work` (`PlaceRules.plan` + `WorkProfile.of` over every place cell)
+  on every board change, that is on every placement: O(n) a block and O(n^2) a build. With one body on the mansion,
+  after the column-hash fix, a tick takes a median 221 µs but a p95 of 312 ms, and the first ten ticks take 4.9 s. The
+  plan has to be kept up to date per changed cell.
+  (3) **a compact template for multi-million-cell boxes.** `Template` keeps every cell, air included, in a
+  `LinkedHashMap` (about 67 MB per million cells, plus about 250 MB per million at job start). The dome and the tower
+  are 3.7 million cells each.
+  Then the tests: creative with 1 to 5 bots (time to finish), and survival with the whole bill of materials carried
+  in (shulkers from the operator).
 - **Revisit arena team coordination after the Java migration:** once squad logic can
   run in the mod (live world, no round trip per look, a fight op the squad can
   interrupt), re-run `raid-ladder` and the 2v2 PvP pairs against `--solo`. The Nov 29
