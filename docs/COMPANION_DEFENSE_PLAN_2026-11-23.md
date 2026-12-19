@@ -33,7 +33,8 @@ talker can change the settings, but defence runs in code.
 | `base_radius` | 64 | A base within this is nearby: the place `base`, else `home` unless that is only where the bot first spawned. |
 
 The `defense` intent reads and changes them (`floor_hearts` for people, who count
-hearts). Changes persist in `companion-defense.json` beside the host state file
+hearts). Changes persist in the mod's `mcb-companions.json` in the world (since Dec 19; the Python
+`companion-defense.json` is gone)
 (over the `bot.json` values; a bad saved file is ignored and logged; a bad
 `bot.json` key stops the host at start). Defence itself is always on
 (abilities are never switched off per task).

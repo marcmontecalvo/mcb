@@ -294,8 +294,9 @@ hand (`GearLogic.plan`). Pieces rank by armor points, then toughness, then Prote
 left. A worn piece at least as good stays on, and the piece it replaces goes back to the slot the new one
 came from. A piece with no armor points (a carved pumpkin, an elytra) never goes in an armor slot. An off
 hand holding something that is not gear (a totem, a torch) is left alone. No fields.
-The session asks for it when the gear it carries or wears changes (`companion_gear.signature`): on idle
-polls and before each defence step.
+The mod asks for it itself when the gear it carries or wears changes (`GearWatch`, one signature of every gear
+row, dressed for once; the Python host no longer does): on idle ticks, announced as `body_dressed` or
+`body_dress_failed`.
 `_done`: `{"put_on": [item...], "worn": {"head"|"chest"|"legs"|"feet"|"offhand": item}, "armor": points,
 "inventory"}`. `_failed`: `busy`, `route_active`.
 

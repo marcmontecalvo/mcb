@@ -1542,3 +1542,18 @@ From Fixes #10–#25 across live 2-bot and 3-bot `house-large` qualification ([I
 - **Fail fast still holds.** One budget of `TEAMMATE_WAIT` (200 ticks) per block. Two bodies never wait on each other
   (a teammate who waits on this body does not count as in the way). After the budget, and for a mob or anyone not of
   the job, the refusal goes the old way: another stance, then give up.
+
+## The mod keeps the companion's state; the host only forwards (December 19)
+
+- **Why.** The Python host decided a body's lifecycle: where to spawn, when to respawn, when to dress, what to queue.
+  That is bot logic, and it lived in a process that can be down while the mod runs. Java is the target (nothing of it
+  stays in Python, no fallback).
+- **Decision.** Safe spot, spawn spot, respawn and the death line, dressing, the job queue and the defence settings live
+  in the mod, saved in `mcb-companions.json` in the world (written atomically, a bad file moved aside). The host
+  submits a job and watches `/jobs`; "next" is `when:"queue"` and "now" is `replace:true`, so one queue owns the order.
+- **Kept in Python on purpose.** `silence_watch.py` (a diagnostic of the Python process) and the MCP and control layer
+  (`mcb_mcp`, `companion_api`, `companion_fleet`, `companion_intents`, `companion_ingress`, `companion_service`).
+- **Consequences.** The spawn lookup `spawn_point` (the lobby's world spawn) is asked on every start, so a lobby failure
+  now blocks a start that has a saved position too. The old state and defence files are not migrated: the first start
+  uses the world spawn and the defence settings come from `bot.json`. The Python build's block, gather and rebuild loop
+  is gone because the Java build restocks itself inside the job.

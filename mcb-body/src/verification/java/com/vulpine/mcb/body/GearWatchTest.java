@@ -2,7 +2,7 @@ package com.vulpine.mcb.body;
 
 import java.util.List;
 
-/** GearWatch: when the body dresses itself (ported from the Python host's companion_gear + Session._dress). */
+/** GearWatch: when the body dresses itself (the rule the Python host's companion_gear and Session._dress had). */
 public final class GearWatchTest {
     private static void check(boolean yes, String label) { if (!yes) throw new AssertionError(label); }
 

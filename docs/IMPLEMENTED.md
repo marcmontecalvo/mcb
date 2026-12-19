@@ -900,3 +900,28 @@ Bench ticks / cancelled walks: site_3 793/8 → 803/5, structure_3 4360/10 → 4
   (`companion_fleet.py:356`, default `MAX_BOTS` 16 at `:38`; the host builds `Fleet` with the default) and the mod's
   `BodyRegistry.MAX_BODIES` is 16 (`BodyRegistry.java:23`). The `focus` directive is posted after the lead's summon
   (the mob exists), and a refused one clears the mob and stops the crew.
+
+## The mod keeps a companion in the world (December 19, chunk C of the host migration)
+
+- **What moved.** The Python host and session no longer decide anything about a body. The mod owns four things the host
+  did: **dressing** (`GearWatch`: armour or a shield in the main inventory is put on once per set of gear, a refused
+  wear is due again), the **safe spot and lifecycle** (mcb-core `SafeSpot`, `SpawnSpot`, `CompanionBook`; mcb-body
+  `CompanionKeeper`, `CompanionTender`, `ServerCompanions`: spawn spot, respawn at the safe spot, the "I died at ..."
+  line, the `death` place), the **job queue** (the mod's `JobQueue`; the host sends `job_start` and watches `/jobs`) and
+  the **defence settings** (kept in `mcb-companions.json` beside the world, validated when a start carries `defense`).
+- **Python is a forwarder.** `companion_session.py` and `companion_host.py` shrank to forwarding intents, relaying the
+  job's progress and reading the mod's respawn events. `companion_jobs.py` builds each intent's `job_start` payload.
+  `companion_gear.py`, `companion_java.py`, the state and defence files and `bridge.cancel_check` are deleted.
+  `silence_watch.py` stays: it is a diagnostic of the Python process and decides nothing about a body.
+- **Wire.** `spawn` carries `spawn_point` (cell, optional) and `defense` and no `position`. `job_start` takes
+  `when:"queue"` (an intent's `when:"next"`) or `replace:true` (`now`). New bridge events: `body_respawned {position,
+  death?, text}`, `companion_respawn_failed {reason}`, `body_dressed {put_on, worn, armor}`, `body_dress_failed
+  {reason}`.
+- **Tests.** mcb-core `companion` package 29 JUnit tests; mcb-body `GearWatchTest`, `ServerCompanionsTest` (9),
+  `CompanionKeeperTest` (47); Python `test_companion_jobs.py` (47), `test_companion_host.py` with
+  `test_companion_host_process.py` (101), `test_companion_session.py` (65), `test_companion_fleet.py` (60) over
+  `tests/fake_mod_session.py`; whole suite 3,023. **Not covered offline:** the `CompanionTender` wiring in the hub tick.
+  **Not yet live:** respawn after a death, dressing after a pickup and a defence setting surviving a restart, after
+  `mclab mod-install` (parity matrix #51-55).
+- **Data.** Old `companion-state.json` and `companion-defense.json` are not read. A companion's first start after this
+  change uses the world spawn (or `spawn_point`) and its defence settings fall back to `bot.json`.
