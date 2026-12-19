@@ -509,9 +509,26 @@ public final class BodyHub implements AutoCloseable {
         // Navigators after the jobs (a walk a job starts this tick plans now) and before the tails (the motor order
         // a navigator gives this tick takes its first step in this same tick), as nav/API.md asks: tick, then motors.
         walks.tick(tick);
+        publishMarks();
         // After the drain, so a request queued during a long tick counts as contact.
         bodies.all().forEach(BodyRuntime::preTickTail);
         if (tick % SWEEP_EVERY == 0) sweep(tick);
+    }
+
+    /**
+     * Each ready body's stance and work block, as tags on its player ({@link BodyMarks}), for the lab's viewing aid.
+     * The stance is its walk's (a job's or a goto's); the block is its walk's or its running op's.
+     */
+    private void publishMarks() {
+        for (var body : bodies.all()) {
+            var player = body.player();
+            if (player == null) continue;
+            var id = body.bodyId();
+            var feet = new com.vulpine.mcb.core.world.Cell(player.getBlockX(), player.getBlockY(), player.getBlockZ());
+            var marks = body.ready()
+                    ? BodyMarks.of(walks.stance(id), walks.workBlock(id), body.workBlock(), feet) : BodyMarks.NONE;
+            BodyMarks.sync(player.entityTags(), marks, player::addTag, player::removeTag);
+        }
     }
 
     /** Refuses a request: the reason goes to the sender's body when it has one here, else to everyone. */

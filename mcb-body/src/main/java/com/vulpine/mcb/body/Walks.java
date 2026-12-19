@@ -182,6 +182,18 @@ final class Walks implements AutoCloseable {
         return w != null && w.opSequence == null && w.navigator.redirect(goal);
     }
 
+    /** The stand this body's running walk (job or goto) heads for; empty when it has none. */
+    java.util.Optional<Cell> stance(String bodyId) {
+        var w = walkers.get(bodyId);
+        return w == null ? java.util.Optional.empty() : w.navigator.stance();
+    }
+
+    /** The block this body's running walk is for; empty when it has none. */
+    java.util.Optional<Cell> workBlock(String bodyId) {
+        var w = walkers.get(bodyId);
+        return w == null ? java.util.Optional.empty() : w.navigator.workBlock();
+    }
+
     /** An op walk is running on this body: the bridge's motor ops are refused until it ends. */
     boolean driving(String bodyId) {
         var w = walkers.get(bodyId);

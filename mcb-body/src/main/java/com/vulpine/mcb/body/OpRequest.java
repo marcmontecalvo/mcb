@@ -180,6 +180,21 @@ final class OpRequest {
     }
 
     /** An op on one item; null leaves the choice to the op. */
+    /**
+     * The block an op works on: the {@code pos} of a break, place, use, container or furnace op and the {@code table} of a
+     * craft at a station. A drop's {@code pos} is only a direction, so it and every op with no block give none.
+     */
+    static java.util.Optional<Cell> workBlock(String op, JsonObject request) {
+        String key = switch (op) {
+            case "break_block", "place_block", "use_block", "container", "furnace" -> "pos";
+            case "craft" -> "table";
+            default -> null;
+        };
+        if (key == null || !request.has(key) || !request.get(key).isJsonArray()) return java.util.Optional.empty();
+        var a = request.getAsJsonArray(key);
+        return java.util.Optional.of(new Cell(a.get(0).getAsInt(), a.get(1).getAsInt(), a.get(2).getAsInt()));
+    }
+
     static JsonObject item(String item) {
         return with(new JsonObject(), "item", item);
     }

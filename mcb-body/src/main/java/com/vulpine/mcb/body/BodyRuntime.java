@@ -132,6 +132,11 @@ public final class BodyRuntime implements AutoCloseable {
     /** Spawned, ready and with a player: what a job needs of a body it takes. */
     boolean ready() { return body != null && body.player() != null && readyState.equals("ready"); }
 
+    /** What its job's running op works on; see {@link LiveBody#workBlock}. */
+    java.util.Optional<com.vulpine.mcb.core.world.Cell> workBlock() {
+        return liveBody == null ? java.util.Optional.empty() : liveBody.workBlock();
+    }
+
     LiveBody liveBody(Walks walks) {
         if (liveBody == null) liveBody = new LiveBody(this, walks);
         return liveBody;
