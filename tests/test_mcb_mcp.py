@@ -816,7 +816,7 @@ def test_cli_flags_parse_instance_bot_and_claim_chat(monkeypatch):
 
 def test_end_to_end_fleet_chat_and_per_bot_mcp_agents(monkeypatch):
     """Real Fleet + real HTTP Control API + fleet commander MCP + per-bot MCP."""
-    from test_companion_host import FakeSession
+    from fake_mod_session import FakeSession
 
     from mclab.companion_api import ApiClient
     from mclab.companion_fleet import Fleet, Member
@@ -832,7 +832,7 @@ def test_end_to_end_fleet_chat_and_per_bot_mcp_agents(monkeypatch):
 
         def make_session():
             sess = FakeSession()
-            sess.behaviour["goto"] = lambda s, a, act, p: {"arrived": True}
+            sess.auto_end = True  # the mod's goto is done as soon as it starts
             return sess
 
         host = Host(make_session, bot=bot, idle_s=0.01, retry_s=(0.01, 0.02))
@@ -934,7 +934,7 @@ def test_end_to_end_fleet_chat_and_per_bot_mcp_agents(monkeypatch):
 def test_end_to_end_team_coordination_between_external_mcp_and_built_in_coordinator(
     monkeypatch, tmp_path
 ):
-    from test_companion_host import FakeSession
+    from fake_mod_session import FakeSession
 
     from mclab import companion_api, companion_intents
     from mclab.companion_coordinator import TeamCoordinator
@@ -952,6 +952,7 @@ def test_end_to_end_team_coordination_between_external_mcp_and_built_in_coordina
 
         def make_session():
             s = FakeSession()
+            s.auto_end = True
             sessions.setdefault(bot_id, []).append(s)
             return s
 

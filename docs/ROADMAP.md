@@ -211,7 +211,13 @@ qualification round is owed for all of it. Where everything stands and what come
    a thin fleet view; the companion's gather and build run as the Java kinds. Done Dec 7 (#74): the
    live check passed 22/22 (`scripts/check-companion-jobs.py`, run 20261207T161206530536Z); the lab
    build runs on the Java kind (#57) and the Python build and gather runners are deleted (#57, #60).
-   Left: the Host worker's own queue goes when combat is Java (step 8, #75).
+   Done Dec 19 (branch `migrate/c-host-into-mod`, offline gates): the Host's own queue, the safe
+   spot and respawn, the dressing and the defence settings moved into the mod (`CompanionKeeper`,
+   `CompanionTender`, `GearWatch`, mcb-core `SafeSpot`/`SpawnSpot`/`CompanionBook`, `mcb-companions.json`).
+   The Python host and session forward intents to the mod's `JobQueue` and watch `/jobs`;
+   `companion_gear.py`, `companion_java.py` and `bridge.cancel_check` are deleted
+   ([parity matrix](migration/FIX_PARITY_MATRIX_2026-12-07.md) #51-55). Live check pending after
+   `mclab mod-install`.
 8. Combat deciders in Java ([migration/combat_world_port_spec.md](migration/combat_world_port_spec.md),
    slices in [migration/COMBAT_PORT_PLAN_2026-12-07.md](migration/COMBAT_PORT_PLAN_2026-12-07.md)):
    done Dec 7: the named places (Java place book, slice 1) and the teams and directives (Java team

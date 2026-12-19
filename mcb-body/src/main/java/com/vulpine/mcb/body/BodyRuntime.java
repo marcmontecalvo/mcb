@@ -129,6 +129,34 @@ public final class BodyRuntime implements AutoCloseable {
 
     ServerPlayer player() { return body == null ? null : body.player(); }
 
+    /** Where the body is in its life (preparing, ready, dead, ...): what the companion keeper decides on. */
+    String readyState() { return readyState; }
+
+    /** The sequence of the last request this body took: a respawn keeps it, so the client's next one is still in order. */
+    long lastSequence() { return lastRequestSequence; }
+
+    /** Nothing of the body's own is under way: no job, no walk, no motor, no edit. */
+    boolean free() {
+        return ready() && hub.jobs().jobOf(bodyId).isEmpty() && !hub.walks().driving(bodyId)
+                && !routeActive() && breakTask == null && actionTask == null;
+    }
+
+    /**
+     * The body puts its armour and shield on itself (the Python host asked for a {@code wear} whenever the gear it carried
+     * changed). False when it could not: not free, or the wear failed; the keeper then asks again.
+     */
+    boolean dress() {
+        if (!free()) return false;
+        try {
+            var result = BodyGear.wear(body.player());
+            if (!((java.util.Collection<?>) result.get("put_on")).isEmpty()) emit("body_dressed", "fabric_end", result);
+            return true;
+        } catch (RuntimeException error) {
+            emit("body_dress_failed", "fabric_end", Map.of("reason", String.valueOf(error.getMessage())));
+            return false;
+        }
+    }
+
     /** Spawned, ready and with a player: what a job needs of a body it takes. */
     boolean ready() { return body != null && body.player() != null && readyState.equals("ready"); }
 
@@ -604,6 +632,7 @@ public final class BodyRuntime implements AutoCloseable {
                 emit("released", "fabric_start", Map.of("reason", "explicit", "request_sequence", sequence));
             }
             case "despawn" -> {
+                hub.despawning(this);
                 retireBody();
                 readyState = "idle";
                 emit("despawned", "fabric_start", Map.of("request_sequence", sequence));
@@ -691,6 +720,7 @@ public final class BodyRuntime implements AutoCloseable {
                 }
                 var next = guard.policy(bodyId).with(changes); // throws on a bad value before anything changes
                 guard.policy(bodyId, next);
+                hub.defenseChanged(this, changes);
                 if (enabled != null && !enabled.isJsonNull()) guard.enabled(bodyId, enabled.getAsBoolean());
             }
             var defense = new LinkedHashMap<>(guard.snapshot(bodyId));

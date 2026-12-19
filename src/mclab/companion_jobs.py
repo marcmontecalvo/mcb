@@ -1,0 +1,299 @@
+"""What each companion job intent asks of the mod, how it is told while it runs and how
+its end reads (``Session.prepare`` builds a ``JobSpec``; the host starts it as one Java
+job and watches ``GET /jobs``).
+
+The mod plans, queues and runs the job; here is only the wire payload of an intent, the
+progress words of a job's state and the sentence a failed end gets. A gather's
+restocking for a build, the walk to a player out of sight and a body that dies mid-job
+are all the mod's.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+
+from mclab.companion_body import BodyDied
+
+BUILD_OFFSET = (3, 0, 2)  # default build origin from the feet (dashboard dx/dz)
+WAIT_CELLS = 3  # cells named in a line about a wait; the rest is counted
+
+
+class JobFailed(Exception):
+    """A job ended without reaching its goal; the message is for a player or model."""
+
+
+@dataclass(frozen=True)
+class JobSpec:
+    """One intent as a Java job. ``telling(state)`` is the job's state as progress
+    fields; ``result(state, why, feet)`` is what a job that ended gives: the intent's
+    result (``why`` None: it reached its aim) or a ``JobFailed`` saying why not.
+    ``feet`` is the body's feet cell (None: unknown)."""
+
+    kind: str
+    payload: dict
+    telling: Callable[[dict], dict]
+    result: Callable[[dict, str | None, tuple | None], dict]
+
+
+def _short(item: str) -> str:
+    """An id as words: ``minecraft:oak_log`` -> oak log, ``#minecraft:logs`` -> logs."""
+    return item.removeprefix("#").removeprefix("minecraft:").replace("_", " ")
+
+
+def _total(counts: dict | None) -> int:
+    return sum((counts or {}).values())
+
+
+def where(position) -> str:
+    """A position as the cells it stands in: ``10 64 -3``."""
+    return " ".join(str(int(math.floor(v))) for v in position)
+
+
+def feet_cell(position) -> tuple[int, int, int]:
+    """The integer feet cell, as ``CompanionBody.position`` names the body's own
+    (a player on a slab top stands in the slab's cell)."""
+    x, y, z = position
+    return (math.floor(x), math.floor(y + 1e-6), math.floor(z))
+
+
+def template_path(name: str):
+    """``builds/<name>.build.json`` (or a test schematic), resolved as the dashboard
+    resolves its build list."""
+    from mclab import paths
+    from mclab.dashboard_runs import SCHEMATIC_DIRS, companion_file, companion_files
+
+    stem = name.removesuffix(".build.json")
+    for directory in SCHEMATIC_DIRS:
+        relative = f"{directory}/{stem}.build.json"
+        if (paths.ROOT / relative).is_file():
+            return companion_file(relative, ".build.json", SCHEMATIC_DIRS, "template")
+    known = [
+        Path(p).name.removesuffix(".build.json")
+        for p in companion_files(".build.json", SCHEMATIC_DIRS)
+    ]
+    raise JobFailed(
+        f"No build template called {stem!r}; known: {', '.join(known) or 'none'}"
+    )
+
+
+def why_ended(kind: str, status: str, state: dict) -> str | None:
+    """Why a job that left RUNNING did not reach its aim (None: it did). The first of
+    the state's ``reason``, ``stop`` and ``error``, else the status. A body that left
+    its job is a death."""
+    if status == "DONE":
+        return None
+    ended = (state.get(key) for key in ("reason", "stop", "error"))
+    why = next(filter(None, ended), status.lower())
+    if why == "no_bodies":
+        raise BodyDied(f"the body left its {kind}")
+    return why
+
+
+# --- goto and follow ----------------------------------------------------------------
+
+
+def _hint(player: str | None, actor) -> dict:
+    """Where a player out of sight is looked for first: where they asked from."""
+    position = getattr(actor, "position", None)
+    if player is None or position is None:
+        return {}
+    asked = (actor.name or "").lower() == player.lower()
+    return {"hint": list(feet_cell(position))} if asked else {}
+
+
+def _walk_result(aim: str, player: str | None, state: dict, why, feet):
+    """How a walking job that did not arrive says so."""
+    if why == "not_seen":
+        raise JobFailed(f"I can't see {player}")
+    if why == "unknown_place":
+        raise JobFailed(state["detail"])
+    here = where(feet) if feet else "an unknown place"
+    if why == "target_left_dimension":
+        there = _short(state.get("target_dimension") or "another dimension")
+        raise JobFailed(f"{player} went to {there}; I am at {here}")
+    raise JobFailed(f"I could not {aim}; I stopped at {here} ({why})")
+
+
+def goto(args: dict, actor) -> JobSpec:
+    target, player = args["target"], args["target"].get("player")
+    if player is not None:
+        to, label = {"player": player}, player
+    elif "place" in target:
+        label = target["place"]
+        to = {"place": label}  # the job looks it up in the body's places
+    else:
+        to, label = {"pos": list(target["pos"])}, where(target["pos"])
+
+    def telling(state):
+        gap = state.get("gap")
+        left = "" if gap is None else f", {gap:.0f} blocks to go"
+        return {"stage": "walking", "detail": f"to {label}{left}"}
+
+    def result(state, why, feet):
+        if why is not None:
+            _walk_result(f"get to {label}", player, state, why, feet)
+        return {"arrived": label, "position": list(feet) if feet else None}
+
+    payload = {"target": to, "radius": args["radius"], **_hint(player, actor)}
+    return JobSpec("goto", payload, telling, result)
+
+
+def follow(args: dict, actor) -> JobSpec:
+    """Keep within ``distance`` of the player until stopped (never ends by itself).
+    Out of sight, the bot goes where they were last seen and waits."""
+    player = args["player"]
+
+    def result(state, why, feet):
+        if why is not None:
+            _walk_result(f"follow {player}", player, state, why, feet)
+        return state
+
+    payload = {"player": player, "distance": args["distance"], **_hint(player, actor)}
+    return JobSpec(
+        "follow",
+        payload,
+        lambda state: {"stage": state.get("stage"), "detail": state.get("detail")},
+        result,
+    )
+
+
+# --- attack -------------------------------------------------------------------------
+
+
+def attack(args: dict, actor) -> JobSpec:
+    """The owner's order, run by the attack job in the mod: it finds the target, closes
+    in and fights it, and the guard stands down for an arena match. ``target``:
+    ``{"mob": id}``, ``{"player": name}``, ``{"arena": name | True}`` or ``{}`` (any
+    hostile)."""
+    payload = {"target": args["target"]}
+    if args.get("weapon"):
+        payload["weapon"] = args["weapon"]
+
+    def telling(state):
+        told = {"stage": state.get("stage"), "detail": state.get("detail")}
+        if state.get("waves") is not None:
+            told["done"] = state.get("waves_cleared")
+            told["total"] = state.get("waves")
+        return told
+
+    def result(state, why, feet):
+        if why is not None:
+            raise JobFailed(state.get("detail") or why)
+        return {
+            key: value
+            for key, value in state.items()
+            if key not in ("stage", "detail", "reason")
+        }
+
+    return JobSpec("attack", payload, telling, result)
+
+
+# --- gather -------------------------------------------------------------------------
+
+
+def gather(args: dict, actor) -> JobSpec:
+    item, count = args["item"], args["count"]
+    had: list[int] = []  # what the body held when the job was first seen
+
+    def telling(state):
+        have = _total(state.get("have"))
+        if not had:
+            had.append(have)
+        return {
+            "stage": state.get("phase"),
+            "done": have,
+            "total": count,
+            "detail": f"{len(state.get('plan') or ())} tasks",
+        }
+
+    def result(state, why, feet):
+        held = _total(state.get("have"))
+        if why is None:
+            tasks = len(state.get("plan") or ())
+            return {
+                "item": item,
+                "held": held,
+                "gathered": held - had[0],
+                "tasks": tasks,
+            }
+        reasons = [row["reason"] for row in state.get("missing") or ()]
+        reason = f": {', '.join(dict.fromkeys(reasons))}" if reasons else ""
+        raise JobFailed(
+            f"I have {held}/{count} {_short(item)}; gathering stopped ({why}{reason})"
+        )
+
+    return JobSpec("gather", {"want": {item: count}}, telling, result)
+
+
+# --- build --------------------------------------------------------------------------
+
+
+def _waiting(waits) -> str:
+    """What a build waits on (other jobs' cells its only way crosses), as one line:
+    each job once, with the cells it holds in the way. Empty when there are none."""
+    on: dict[str, set[str]] = {}
+    for wait in waits or ():
+        on.setdefault(wait["on"], set()).update(wait["cells"])
+    parts = []
+    for job, cells in on.items():
+        named = sorted(cells, key=lambda c: tuple(int(v) for v in c.split(",")))
+        more = len(named) - WAIT_CELLS
+        text = " ".join(named[:WAIT_CELLS]) + (f" and {more} more" if more > 0 else "")
+        parts.append(f"job {job} for {text}")
+    return f"on {'; '.join(parts)}" if parts else ""
+
+
+def _building(state: dict) -> dict:
+    """A Java build's state as progress fields. While it is ``held`` (nobody works
+    and a wait on other jobs' cells is held), its stage is ``waiting`` (a quiet
+    stage, not a stall) and the detail names them; otherwise the detail is "" so
+    the host clears it."""
+    detail = _waiting(state.get("waits")) if state.get("held") else ""
+    return {
+        "stage": "waiting" if detail else state.get("phase"),
+        "done": state.get("done"),
+        "total": state.get("total"),
+        "detail": detail,
+    }
+
+
+def build(args: dict, feet) -> JobSpec:
+    """One Java build job: it restocks what it is short of itself (a gather on its
+    builder's body) and ends ``blocked`` only when that brings nothing. ``feet``: the
+    body's feet cell, where the default origin is taken from (None: unknown)."""
+    name, origin = args["template"], args["origin"]
+    schematic = json.loads(template_path(name).read_text(encoding="utf-8"))
+    if origin is None:
+        if feet is None:
+            raise JobFailed("I don't know where I am, so no origin for the build")
+        origin = tuple(a + b for a, b in zip(feet, BUILD_OFFSET, strict=True))
+    origin = [int(v) for v in origin]
+
+    def result(state, why, feet):
+        if why is None:
+            return {"template": name, "origin": origin, "placed": state.get("done", 0)}
+        short = state.get("shortfall") or {}
+        lacks = ", ".join(f"{n} {_short(i)}" for i, n in sorted(short.items()))
+        raise JobFailed(
+            f"The {name} build stopped: {why}"
+            + (f" (short of {lacks})" if lacks else "")
+        )
+
+    payload = {"template": schematic, "origin": origin, "rotation": args["rotation"]}
+    return JobSpec("build", payload, _building, result)
+
+
+def prepare(intent: str, args: dict, actor, feet) -> JobSpec:
+    """The job spec of a job intent."""
+    if intent == "build":
+        return build(args, feet)
+    maker = {"goto": goto, "follow": follow, "gather": gather, "attack": attack}.get(
+        intent
+    )
+    if maker is None:
+        raise JobFailed(f"{intent} is not a job")
+    return maker(args, actor)

@@ -5,7 +5,8 @@ import time
 
 import fake_teams
 import pytest
-from test_companion_host import FakeSession, block, wait_state
+from fake_mod_session import FakeSession
+from test_companion_host import wait_state
 
 from mclab import companion_intents
 from mclab.companion_body import BodyDied
@@ -28,8 +29,17 @@ class Heard:
         self.lines.append((actor, text, engaged))
 
 
-def finish(session, args, actor, progress):
-    return {"arrived": True}
+RESPAWNED = {
+    "type": "body_respawned",
+    "position": [0, 64, 0],
+    "death": [9, 64, 9],
+    "text": "I died at 9 64 9; I am back.",
+}
+
+
+def is_running(session):
+    """The mod runs a job for this bot."""
+    return any(job.status == "RUNNING" for job in session.jobs)
 
 
 @pytest.fixture
@@ -58,7 +68,7 @@ def fleet(sessions, hub, monkeypatch):
 
         def session():
             made = FakeSession()
-            made.behaviour["goto"] = finish
+            made.auto_end = True  # the mod's jobs are done as soon as they start
             sessions.setdefault(bot_id, []).append(made)
             return made
 
@@ -72,9 +82,6 @@ def fleet(sessions, hub, monkeypatch):
     value = Fleet(factory, limit=3)
     value.closed, value.names, value.holds = closed, names, holds
     yield value
-    for made in sessions.values():
-        for session in made:
-            session.gate.set()
     value.shutdown()
 
 
@@ -95,9 +102,9 @@ def finished(fleet, bot_id, job_id, state="succeeded"):
 
 
 def hold(sessions, *bot_ids):
-    """Make these bots' goto a long job."""
+    """Make these bots' goto a long job: the mod runs it until a test ends it."""
     for bot_id in bot_ids:
-        sessions[bot_id][0].behaviour["goto"] = block
+        sessions[bot_id][0].auto_end = False
 
 
 # --- adding and removing --------------------------------------------------------------
@@ -267,8 +274,8 @@ def test_a_call_without_a_bot_reaches_the_first_bot(fleet, sessions):
     fleet.add()
     job = job_of(fleet.call("goto", GOTO, OPERATOR))
     finished(fleet, "default", job["id"])
-    assert [r[0] for r in sessions["default"][0].runs] == ["goto"]
-    assert sessions["mcbot2"][0].runs == []
+    assert [j.spec.kind for j in sessions["default"][0].jobs] == ["goto"]
+    assert sessions["mcbot2"][0].jobs == []
 
 
 def test_a_call_names_the_bot_it_is_for(fleet, sessions):
@@ -276,8 +283,8 @@ def test_a_call_names_the_bot_it_is_for(fleet, sessions):
     fleet.add()
     job = job_of(fleet.call("goto", {**GOTO, "x": 5}, OPERATOR, bot="mcbot2"))
     finished(fleet, "mcbot2", job["id"])
-    assert sessions["default"][0].runs == []
-    assert sessions["mcbot2"][0].runs[0][1] == job["args"]
+    assert sessions["default"][0].jobs == []
+    assert sessions["mcbot2"][0].jobs[0].args == job["args"]
 
 
 def test_a_call_for_a_bot_that_is_not_here_says_so(fleet):
@@ -321,7 +328,7 @@ def test_stop_all_stops_every_bot(fleet, sessions):
         for bot_id in ("default", "mcbot2")
     }
     for bot_id in jobs:
-        until(lambda b=bot_id: sessions[b][0].blocking.is_set())
+        until(lambda b=bot_id: is_running(sessions[b][0]))
     reply = fleet.call("stop", {}, OPERATOR, bot="all")
     assert reply["ok"]
     assert sorted(reply["result"]["stopped"]) == sorted(j["id"] for j in jobs.values())
@@ -345,7 +352,7 @@ def test_a_stop_for_one_bot_leaves_the_other_running(fleet, sessions):
         for bot_id in ("default", "mcbot2")
     }
     for bot_id in running:
-        until(lambda b=bot_id: sessions[b][0].blocking.is_set())
+        until(lambda b=bot_id: is_running(sessions[b][0]))
     assert fleet.call("stop", {}, OPERATOR, bot="mcbot2")["ok"]
     finished(fleet, "mcbot2", running["mcbot2"]["id"], "cancelled")
     assert fleet.status("default")["job"]["id"] == running["default"]["id"]
@@ -368,7 +375,7 @@ def test_the_bots_are_listed_with_what_each_is_doing(fleet, sessions):
     fleet.add()
     hold(sessions, "mcbot2")
     job_of(fleet.call("goto", GOTO, OPERATOR, bot="mcbot2"))
-    until(lambda: sessions["mcbot2"][0].blocking.is_set())
+    until(lambda: is_running(sessions["mcbot2"][0]))
     rows = {row["id"]: row for row in fleet.bots()}
     assert rows["default"] == {
         "id": "default",
@@ -437,44 +444,64 @@ def test_a_talker_that_fails_does_not_stop_the_others_hearing(fleet):
 # --- isolation under a shared server -------------------------------------------------
 
 
+def _says_back(fleet, bot_id):
+    """The bot's host has reported the mod's respawn line in its events."""
+    events = fleet.events(0, bot=bot_id)["events"]
+    return any(e["type"] == "chat_out" for e in events)
+
+
 def test_one_bot_dying_does_not_touch_the_other(fleet, sessions):
     fleet.add()
     fleet.add()
-    sessions["default"][0].dead = True
-    until(lambda: sessions["default"][0].respawns >= 1)
+    sessions["default"][0].body_state = "dead"
+    until(lambda: fleet.status("default")["session"] == "died")
     assert fleet.status("mcbot2")["session"] == "ready"
-    assert sessions["mcbot2"][0].respawns == 0
+    sessions["default"][0].body_state = "ready"
+    sessions["default"][0].notices.append(dict(RESPAWNED))  # the mod brought it back
+    until(lambda: fleet.status("default")["session"] == "ready")
+    assert not _says_back(fleet, "mcbot2")
+    assert len(sessions["mcbot2"]) == 1 and sessions["mcbot2"][0].halts == 0
 
 
-def test_two_bots_that_die_and_respawn_together_each_respawn_once(fleet, sessions):
+def test_two_bots_that_die_and_return_together_each_report_it_once(fleet, sessions):
     fleet.add()
     fleet.add()
     for bot_id in ("default", "mcbot2"):
-        sessions[bot_id][0].dead = True
+        sessions[bot_id][0].body_state = "dead"
     for bot_id in ("default", "mcbot2"):
-        until(lambda b=bot_id: sessions[b][0].respawns >= 1)
+        until(lambda b=bot_id: fleet.status(b)["session"] == "died")
     for bot_id in ("default", "mcbot2"):
-        assert sessions[bot_id][0].respawns == 1
+        sessions[bot_id][0].body_state = "ready"
+        sessions[bot_id][0].notices.append(dict(RESPAWNED))
+    for bot_id in ("default", "mcbot2"):
+        until(lambda b=bot_id: _says_back(fleet, b))
+        until(lambda b=bot_id: fleet.status(b)["session"] == "ready")
         assert len(sessions[bot_id]) == 1  # the same session, brought back
-    assert fleet.status("default")["session"] == "ready"
-    assert fleet.status("mcbot2")["session"] == "ready"
+        said = [
+            e for e in fleet.events(0, bot=bot_id)["events"] if e["type"] == "chat_out"
+        ]
+        assert len(said) == 1
 
 
 def test_a_job_that_kills_one_bot_fails_only_that_bots_job(fleet, sessions):
-    def die(session, args, actor, progress):
-        raise BodyDied("observation has no position: the body is dead")
+    def die(snapshot):
+        raise BodyDied("the body left its goto")
 
     fleet.add()
     fleet.add()
-    sessions["default"][0].behaviour["goto"] = die
-    hold(sessions, "mcbot2")
+    hold(sessions, "default", "mcbot2")
+    sessions["default"][0].outcomes["goto"] = die
     dying = job_of(fleet.call("goto", GOTO, OPERATOR, bot="default"))
     staying = job_of(fleet.call("goto", GOTO, OPERATOR, bot="mcbot2"))
+    until(lambda: is_running(sessions["default"][0]))
+    until(lambda: is_running(sessions["mcbot2"][0]))
+    sessions["default"][0].end(
+        sessions["default"][0].job(), "FAILED", reason="no_bodies"
+    )
     finished(fleet, "default", dying["id"], "failed")
-    until(lambda: sessions["mcbot2"][0].blocking.is_set())
     assert fleet.status("mcbot2")["job"]["id"] == staying["id"]
     assert fleet.status("mcbot2")["job"]["state"] == "running"
-    assert sessions["mcbot2"][0].respawns == 0
+    assert sessions["mcbot2"][0].jobs[0].status == "RUNNING"
 
 
 def test_sessions_hold_their_own_bot_identity(fleet, sessions):
@@ -560,7 +587,7 @@ def test_stop_in_chat_still_works_in_external_mode(fleet, sessions):
     fleet.add()
     hold(sessions, "default")
     job = job_of(fleet.call("goto", GOTO, OPERATOR, bot="default"))
-    until(lambda: sessions["default"][0].blocking.is_set())
+    until(lambda: is_running(sessions["default"][0]))
     fleet.set_chat_mode("default", "external")
 
     fleet.hear(PLAYER, "stop")
@@ -628,7 +655,7 @@ def test_tactic_intent_updates_live_directive_without_cancelling_running_job(
     fleet.add()
     hold(sessions, "default")
     job = job_of(fleet.call("goto", GOTO, OPERATOR, bot="default"))
-    until(lambda: sessions["default"][0].blocking.is_set())
+    until(lambda: is_running(sessions["default"][0]))
 
     reply = fleet.call(
         "tactic",

@@ -1079,7 +1079,6 @@ def test_real_host_relay_settle_and_defend_end_to_end(tmp_path, monkeypatch):
     class Bridge:
         def __init__(self):
             self.body_id = "body-1"
-            self.cancel_check = None
             self.events = []
             self.samples = []
             self._seq = 0
@@ -1138,9 +1137,10 @@ def test_real_host_relay_settle_and_defend_end_to_end(tmp_path, monkeypatch):
         def wait(self, predicate, timeout=None):
             assert predicate(self.state())
 
+        def http(self, path):
+            return {"state": "running"}
+
         def state(self):
-            if self.cancel_check is not None:
-                self.cancel_check()
             with self._lock:
                 if self.resting_ticks > 0 and time.monotonic() >= self.rest_until:
                     self.resting_ticks = 0
@@ -1186,12 +1186,11 @@ def test_real_host_relay_settle_and_defend_end_to_end(tmp_path, monkeypatch):
         return cs.Session(
             "MCBot",
             folder=tmp_path / "run",
-            state_file=tmp_path / "state.json",
             open_bridge=lambda _folder: bridge,
             make_body=Body,
             awareness=SimpleNamespace(payload=lambda: {"radius": 64}),
             say_client=SimpleNamespace(say=lambda text, to=None: None),
-            world_spawn=lambda: (0, 64, 0),
+            spawn_point=lambda: (0, 64, 0),
         )
 
     class HostClient:
