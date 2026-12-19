@@ -205,6 +205,38 @@ class SharesTest {
     }
 
     /**
+     * A queue of cells far apart costs a walk to each, which the first cells a body placed (close together) did not show:
+     * the pace a queue is judged by is at least what its own cells say. Cells in reach of each other cost no walk.
+     */
+    @Test
+    void aScatteredQueueIsPacedByItsWalksNotByTheCellsAlreadyPlaced() {
+        List<Cell> posts = new ArrayList<>();
+        for (int x = 0; x < 7; x++) for (int z = 0; z < 7; z++) posts.add(new Cell(x * 8, 65, z * 8));
+        Cell at = new Cell(24, 65, 28);
+        assertTrue(Shares.pace(15, at, posts) > 30, "cells eight blocks apart: " + Shares.pace(15, at, posts));
+        List<Cell> row = wall(40).stream().map(Want::cell).toList();
+        assertEquals(15, Shares.pace(15, new Cell(0, 65, 1), row), "cells in reach of each other add no walk");
+        assertEquals(15, Shares.pace(15, at, List.of()));
+        assertEquals(40, Shares.pace(40, new Cell(0, 65, 1), row), "what the body measured stands when it is slower");
+    }
+
+    /**
+     * What is on its way counts for a side only until it shows in that side's bag: the throw takes the cells out of the
+     * carrier's queue and the pickup puts them into the receiver's; counted on after that, the same cells are counted
+     * twice and a third body is told the receiver has twice what it has.
+     */
+    @Test
+    void aHandOffIsCountedForASideOnlyUntilItShowsInItsBag() {
+        assertEquals(Map.of("a", -13, "b", 13), Shares.pending(List.of(new Shares.Flight("a", "b", 13, true, true))));
+        assertEquals(Map.of("b", 13), Shares.pending(List.of(new Shares.Flight("a", "b", 13, false, true))),
+            "thrown: a's queue has dropped already, b's has not grown yet");
+        assertEquals(Map.of(), Shares.pending(List.of(new Shares.Flight("a", "b", 13, false, false))),
+            "picked up: both queues say it");
+        assertEquals(Map.of("a", -13, "b", 13, "c", 4),
+            Shares.pending(List.of(new Shares.Flight("a", "b", 13, true, true), new Shares.Flight("b", "c", 4, false, true))));
+    }
+
+    /**
      * Applied over and over, the rule moves cells only toward the body with fewer, and stops: no body hands back what it
      * took, and the longest queue shrinks at each hand-off.
      */

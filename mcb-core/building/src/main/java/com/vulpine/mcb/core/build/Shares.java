@@ -8,6 +8,7 @@ import com.vulpine.mcb.core.job.BodyAgenda;
 import com.vulpine.mcb.core.job.GiveStop;
 import com.vulpine.mcb.core.job.HandoffRendezvous;
 import com.vulpine.mcb.core.job.HandoffSite;
+import com.vulpine.mcb.core.job.Rendezvous;
 import com.vulpine.mcb.core.job.Spare;
 import com.vulpine.mcb.core.job.StopRequest;
 import com.vulpine.mcb.core.job.StopTicket;
@@ -44,6 +45,12 @@ import java.util.function.ToDoubleFunction;
  * A body one cell short of the level does not post a hand-off for that cell because another body, far below the level,
  * will take a share. What the receiver already holds the items of (beyond its own cells) is not thrown: it does those
  * cells with what it carries, as an idle body does another's ({@code Supplies.canTrade}), and they count for its level.
+ *
+ * <p>The ticks a queue takes are judged from its own cells as well as from what the carrier has placed so far
+ * ({@link #pace}): the first cells of a body lie close together and a tail's lie far apart, so a pace measured on the
+ * first read a queue at a third of its length and the first body to ask took half, which left the third nothing worth a
+ * hand-off. And what is on its way between two bodies counts for a side only until it shows in that side's bag
+ * ({@link #pending}); counted on, the receiver looked like a carrier with twice its cells.
  */
 final class Shares {
     /** Ticks a hand-off takes the carrier beyond the receiver's walk: it meets, throws and waits for the pickup. */
@@ -93,6 +100,82 @@ final class Shares {
             if (p != null && (best == null || p.crew() > best.crew())) best = p;
         }
         return best;
+    }
+
+    /** Blocks between two cells that one stand covers: no walk lies between cells this near. */
+    static final double STAND_BLOCKS = 2;
+    /** What placing a cell takes besides the walk to it (the good run's 15 a cell is this and a short walk). */
+    static final double PLACE_TICKS = 8;
+
+    /**
+     * What a body takes to place each cell of {@code queue}, from where it stands: at least what it has measured, and at
+     * least what the cells themselves say. A body that has placed a few cells close together measures a quick pace, while
+     * the cells it has left lie far apart and cost a walk each (the tail of a house: 8 blocks between cells, 40 ticks a
+     * cell, judged at 15 from the first three); the walk is the nearest-next tour of the cells, as a body takes them.
+     */
+    static double pace(double measured, Cell from, List<Cell> queue) {
+        return queue.isEmpty() ? measured : Math.max(measured, tour(from, queue));
+    }
+
+    /** The ticks a cell of {@code queue} takes on the nearest-next tour from {@code from}: {@link #PLACE_TICKS} and the walk. */
+    static double tour(Cell from, List<Cell> queue) {
+        Cell[] left = queue.toArray(Cell[]::new);
+        int n = left.length;
+        Cell at = from;
+        double blocks = 0;
+        while (n > 0) {
+            int best = 0;
+            long bestD = left[0].distanceSquared(at);
+            for (int i = 1; i < n; i++) {
+                long d = left[i].distanceSquared(at);
+                if (d < bestD || d == bestD && left[i].compareTo(left[best]) < 0) {
+                    best = i;
+                    bestD = d;
+                }
+            }
+            blocks += Math.max(0, Math.sqrt(bestD) - STAND_BLOCKS);
+            at = left[best];
+            left[best] = left[--n];
+        }
+        return PLACE_TICKS + blocks / Scout.WALK_BLOCKS_PER_TICK / queue.size();
+    }
+
+    /** A body's queue and its {@link #tour} pace, kept until the queue changes. */
+    private record Tour(List<Cell> queue, double ticks) {}
+
+    /**
+     * The tour is quadratic in the queue and {@link #ask} runs whenever a body has nothing to do, so each giver's is
+     * worked out once per change of its queue (a placed cell, a hand-off), from where it stood then: the start moves the
+     * first leg only.
+     */
+    private final Map<String, Tour> tours = new HashMap<>();
+
+    private double pace(String id, Cell from, List<Cell> queue) {
+        double measured = stats.containsKey(id) ? stats.get(id).ticksPerCell(PACE) : PACE;
+        if (queue.isEmpty()) return measured;
+        Tour t = tours.get(id);
+        if (t == null || !t.queue().equals(queue)) {
+            t = new Tour(List.copyOf(queue), tour(from, queue));
+            tours.put(id, t);
+        }
+        return Math.max(measured, t.ticks());
+    }
+
+    /** A hand-off in the air, for the queues: whether its cells are still in the giver's bag and not yet in the receiver's. */
+    record Flight(String giver, String receiver, int cells, boolean inGiversBag, boolean onItsWay) {}
+
+    /**
+     * The change to each queue that a hand-off posted and not done will make, for what has not shown in the bags yet: the
+     * throw takes the cells out of the carrier's queue and the pickup puts them into the receiver's, and from then on the
+     * queues say it themselves (counted again, a third body saw the receiver with twice its cells and asked it for half).
+     */
+    static Map<String, Integer> pending(List<Flight> flights) {
+        Map<String, Integer> out = new HashMap<>();
+        for (Flight f : flights) {
+            if (f.inGiversBag()) out.merge(f.giver(), -f.cells(), Integer::sum);
+            if (f.onItsWay()) out.merge(f.receiver(), f.cells(), Integer::sum);
+        }
+        return out;
     }
 
     private static int queue(Assignment a, Map<String, Integer> pending, String id) {
@@ -187,6 +270,14 @@ final class Shares {
             return give.state().terminal() && take.state().terminal();
         }
 
+        /** What is still to show in the bags: the throw empties the carrier's, the pickup fills the receiver's. */
+        Flight flight() {
+            Rendezvous.Leg thrower = rv.leg(Rendezvous.Side.GIVER);
+            boolean thrown = thrower == Rendezvous.Leg.THROWN || thrower == Rendezvous.Leg.DONE || give.state().terminal();
+            boolean received = rv.leg(Rendezvous.Side.RECEIVER) == Rendezvous.Leg.DONE || take.state().terminal();
+            return new Flight(giver, receiver, cells, !thrown, !received);
+        }
+
         /** Over, and not with the items handed over: a stop that was dropped, expired or failed. */
         boolean failed() {
             return over() && (give.state() != StopTicket.State.DONE || take.state() != StopTicket.State.DONE);
@@ -247,12 +338,7 @@ final class Shares {
 
     /** What ends a posted hand-off is what lands: queue changes of the bodies, for those still to come. */
     private Map<String, Integer> pending() {
-        Map<String, Integer> out = new HashMap<>();
-        for (Live l : live) {
-            out.merge(l.giver(), -l.cells(), Integer::sum);
-            out.merge(l.receiver(), l.cells(), Integer::sum);
-        }
-        return out;
+        return pending(live.stream().map(Live::flight).toList());
     }
 
     /** Whether {@code body}, with nothing to do, should ask a teammate for part of its stack; null when not. */
@@ -271,7 +357,7 @@ final class Shares {
             String giver = pair.substring(self.length() + 1);
             if (givenUp.contains(pair) || queue == a.queue(giver)) unavailable.add(giver);
         });
-        return plan(self, a, at, pending(), unavailable, id -> stats.containsKey(id) ? stats.get(id).ticksPerCell(PACE) : PACE, fits);
+        return plan(self, a, at, pending(), unavailable, id -> pace(id, at.get(id), a.placeable(id).stream().map(Want::cell).toList()), fits);
     }
 
     /** Posts the hand-off for {@code plan}: the carrier gives at its next break, and the body that asks walks to it. */

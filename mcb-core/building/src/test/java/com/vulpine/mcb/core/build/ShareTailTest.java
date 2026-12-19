@@ -83,6 +83,33 @@ class ShareTailTest {
     }
 
     /**
+     * The levelling is across every idle body, not the first to ask: with one carrier and two idle bodies, each of the
+     * two takes a real part of the queue (tick 67 of the first run: b took 22 of 45 and c, asking at once, was held out
+     * until b's hand-off was over; then c's 11 cells did not pay for a hand-off, and c placed nothing). Every hand-off
+     * is from the carrier: cells a body was just handed are not handed on while they are still on their way.
+     */
+    @Test
+    void everyIdleBodyTakesAShareOfTheTail() {
+        SimBuild solo = build(1);
+        solo.run(6000);
+        SimWorld second = new SimWorld();
+        floor(second);
+        SimBuild crew = new SimBuild(second, BuildRig.template(posts()), BuildOptions.defaults(), List.of());
+        crew.add("a", new Cell(24, 65, 28), Map.of(PLANKS, 49));
+        crew.add("b", new Cell(-4, 65, 24), Map.of());
+        crew.add("c", new Cell(52, 65, 24), Map.of());
+        crew.start().run(6000);
+        assertEquals(JobStatus.DONE, crew.job.status(), String.valueOf(crew.job.snapshot()));
+        int a = placed(crew, "a"), b = placed(crew, "b"), c = placed(crew, "c");
+        assertTrue(b >= 10 && c >= 10, "each idle body took a real part of the tail: a " + a + ", b " + b + ", c " + c);
+        assertTrue(crew.sim.tick() < solo.sim.tick() * 0.65, "three bodies take about a third each: " + crew.sim.tick()
+            + " vs " + solo.sim.tick() + " alone");
+        List<Object> givers = crew.sim.hub().events(0).stream().filter(e -> e.type().equals("job_share"))
+            .map(e -> e.data().get("giver")).toList();
+        assertTrue(givers.stream().allMatch("a"::equals), "only the carrier hands over: " + givers);
+    }
+
+    /**
      * Where a throw cannot land (a world with no item entities), a hand-off fails at the throw. The same failure from
      * the same pair a second time ends their hand-offs: the idle bodies go back to idling instead of walking to the
      * carrier every few ticks, and the carrier finishes the job about as fast as alone.

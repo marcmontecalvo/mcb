@@ -711,6 +711,16 @@ Bench ticks / cancelled walks: site_3 793/8 → 803/5, structure_3 4360/10 → 4
   (`Plan.gain`, what `job_share` reports; `crew_gain` beside it), and cells whose items the receiver holds beyond its own
   (`Assignment.spare`) are not thrown: the receiver does them as any idle body does another's (`Supplies.canTrade`). Bench
   identical (its world refuses throws); `ShareTailTest` 1154 ticks both ways. Tests: `SharesTest`, `AssignmentTest`.
+- **The third body gets a share (December 18, parity matrix #44).** In `ShareTailTest` (3 bodies, `a` carries 49 cells)
+  `c` placed 0 and `b` 22. Two causes, both in the numbers `Shares.ask` plans with: the carrier's tail was priced at its
+  measured pace (9–20 ticks/cell early, while the true pace of a scattered tail is about 43), so the three-way plan
+  looked worth nothing and `b` took half; and `pending()` counted a hand-off against both sides until both stops ended,
+  although the throw had already emptied the giver's bag and the pickup filled the receiver's, so `c` saw `b` as a
+  carrier of 43 and asked it for cells it had just been handed. Now the pace is the larger of the measured one and the
+  tour walk of the queue (`Shares.pace`), and a side's pending change ends when its bag shows the cells
+  (`Shares.Flight`). `ShareTailTest`: a 27 / b 22 / c 0, 1154 ticks → a 18 / b 16 / c 15, 879 ticks (alone 1631). Bench
+  identical (1-bot 1633/9754/6561/4982/6496, 2-bot 946/5551/4142/3661/3991, 3-bot 786/4350/4010/2804/3248: site, structure,
+  details, details_cleanup, no_pots). Tests: `ShareTailTest`, `SharesTest`.
 
 ## Why a body waits is in the log (December 18)
 
