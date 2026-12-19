@@ -1234,7 +1234,13 @@ def summary(trials: list[dict]) -> dict:
             **{
                 key: _mean(rows, key)
                 for key in (
-                    "hits", "crits", "shots", "flees", "damage", "raises", "armor"
+                    "hits",
+                    "crits",
+                    "shots",
+                    "flees",
+                    "damage",
+                    "raises",
+                    "armor",
                 )  # fmt: skip
             },
             "crit_rate": crits / hits if hits else None,
