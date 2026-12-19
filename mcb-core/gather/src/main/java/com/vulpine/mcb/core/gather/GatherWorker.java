@@ -17,6 +17,7 @@ import com.vulpine.mcb.core.job.BodyAgenda;
 import com.vulpine.mcb.core.job.HandoffSite;
 import com.vulpine.mcb.core.job.Pause;
 import com.vulpine.mcb.core.job.Route;
+import com.vulpine.mcb.core.job.Spare;
 import com.vulpine.mcb.core.job.StopTicket;
 import com.vulpine.mcb.core.job.Task;
 import com.vulpine.mcb.core.world.Cell;
@@ -89,15 +90,25 @@ final class GatherWorker implements Route {
         ops.items = job.pack.items();
         search = new Search(body, job.searched, job.home(), job.request.exploreCap());
         hunger = new Hunger(body, job.pack.items());
+        chooser = new StepChooser(job, ops, search, hunger);
+        deliveries = new Deliveries(job, ops, chooser);
         foodSources = List.of((b, tick) -> {
             var fetch = job.supply.fetchFood(b);
             return fetch == null ? null : fetch.withoutCrafting();
         }, new TeammateFood(job.pack.items(), job::mates,
             () -> new HandoffSite(job.context.hub().handoffs(), job.context.drops(), c -> job.reach().standable(c),
                 c -> job.reach().liquid(c), TeammateFood.WALK),
-            job.context.hub().agendas()));
-        chooser = new StepChooser(job, ops, search, hunger);
-        deliveries = new Deliveries(job, ops, chooser);
+            job.context.hub().agendas(), handoffSpare()));
+    }
+
+    /**
+     * What a full bag may do to take the stack a teammate hands it: throw away what came in unwanted
+     * ({@link Deliveries#unwanted}, the rule of its own throw-away where there is no chest to put it in), never food, a
+     * tool or what the plan works with. Nothing is told of it: the drop watches follow only what the job wants, and
+     * what is thrown away is none of that.
+     */
+    private Spare handoffSpare() {
+        return new Spare(job.pack.items(), b -> plan == null ? Map.of() : deliveries.unwanted(plan.steps()), (at, thrown, now) -> { });
     }
 
     Body body() { return ops.body; }

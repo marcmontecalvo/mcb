@@ -422,6 +422,49 @@ class GatherScenariosTest {
         assertTrue(body.vitals().food() > 10, wilds::report);
     }
 
+    /** 36 kinds of a few each: a full bag of what a gather job has no use for. */
+    private static void fillWithJunk(SimBody body) {
+        String[] kinds = {"white", "orange", "magenta", "light_blue", "yellow", "lime", "pink", "gray", "light_gray", "cyan",
+            "purple", "blue", "brown", "green", "red", "black"};
+        for (int i = 0; i < 36; i++) {
+            body.items().add("minecraft:" + kinds[i % 16] + (i < 16 ? "_wool" : i < 32 ? "_concrete" : "_terracotta"), 1 + i % 3);
+        }
+    }
+
+    /**
+     * A hungry body whose bag filled with what came in with the work and is of no use to it, and who is handed bread,
+     * throws the cheapest of it away to take the bread, as a player does (run 20261218T232742729399Z, for a build: the
+     * stack lay at its feet until {@code no_pickup}).
+     */
+    @Test
+    void aHungryBodyWithAFullBagThrowsAwayWhatCameInUnwantedToTakeTheBread() {
+        var wilds = new Wilds().tree(8, 8, 5).tree(-8, 8, 5);
+        SimBody body = wilds.body("b0", 0, 0);
+        wilds.body("b1", 3, 0, BREAD, 6);
+        wilds.gather("minecraft:dirt", 60);
+        wilds.step();
+        fillWithJunk(body);
+        assertEquals(0, body.inventory().freeSlots(), "the bag is full");
+        body.vitals(new Vitals(20, 20, 10, 0));
+        wilds.until(() -> body.vitals().food() > 10, 1200);
+        assertTrue(body.vitals().food() > 10, wilds::report);
+        assertEquals(2, body.items().count("minecraft:bread"), "half of six was taken, and one of it eaten");
+    }
+
+    /** What a body brought along to the job is the operator's, not the job's to throw away: no room is said so. */
+    @Test
+    void aHungryBodyWhoseBagIsFullOfWhatItBroughtAlongIsNotMadeToThrowItAway() {
+        var wilds = new Wilds().tree(8, 8, 5).tree(-8, 8, 5);
+        SimBody body = wilds.body("b0", 0, 0);
+        fillWithJunk(body);
+        wilds.body("b1", 3, 0, BREAD, 6);
+        body.vitals(new Vitals(20, 20, 10, 0));
+        var kept = body.items().contents();
+        wilds.gather("minecraft:dirt", 60);
+        wilds.until(() -> ((Map<?, ?>) wilds.metrics("b0").get("failed")).containsKey("no_room"), 1200);
+        assertEquals(kept, body.items().contents(), "nothing of it was thrown away");
+    }
+
     @Test
     void aHungryBodyMakesNothingToHuntWithWhereThereIsNothingToHunt() {
         var wilds = new Wilds().tree(8, 8, 5).tree(-8, 8, 5);

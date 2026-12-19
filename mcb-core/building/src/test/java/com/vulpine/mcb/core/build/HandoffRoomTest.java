@@ -128,6 +128,17 @@ class HandoffRoomTest {
         assertNull(Shares.plan("b", assign(), AT, Map.of(), 27, items -> crew.supplies.canHold(b, items)));
     }
 
+    // ---- the food a teammate hands over is made room for the same way ----
+
+    @Test
+    void theBuildCallsWhatItHasNoUseForJunkAndNeverFoodOrTools() {
+        ScriptedBody b = receiver(Map.of("minecraft:white_wool", 3, "minecraft:bread", 5, "minecraft:iron_pickaxe", 1,
+            "minecraft:cooked_beef", 2, "minecraft:poppy", 9), 0);
+        Map<String, Integer> junk = crew.handoffSpare().junk().apply(b);
+        assertEquals(Map.of("minecraft:white_wool", 3, "minecraft:poppy", 9), junk, "what the food hand-off may throw away");
+        assertEquals(crew.supplies.junk(b), junk, "the one rule: what a share throws away too");
+    }
+
     // ---- what is thrown away is nobody's ----
 
     @Test

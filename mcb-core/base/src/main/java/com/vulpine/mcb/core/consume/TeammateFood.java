@@ -11,6 +11,7 @@ import com.vulpine.mcb.core.job.HandoffRendezvous;
 import com.vulpine.mcb.core.job.HandoffSite;
 import com.vulpine.mcb.core.job.Rendezvous;
 import com.vulpine.mcb.core.job.Rendezvous.Meet;
+import com.vulpine.mcb.core.job.Spare;
 import com.vulpine.mcb.core.job.StopRequest;
 import com.vulpine.mcb.core.job.StopTicket;
 import com.vulpine.mcb.core.job.TakeStop;
@@ -19,6 +20,7 @@ import com.vulpine.mcb.core.job.Urgency;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Supplier;
 
@@ -26,7 +28,9 @@ import java.util.function.Supplier;
  * Food from a teammate who carries some, as a hand-off of two stops: a {@code give} is posted into the teammate's agenda
  * (at its next break, as it is not urgent: a bite is not a fight), and the hungry body's own trip is the matching
  * {@link TakeStop}. The giver finishes its unit, meets the receiver where the giver stands (food comes to the body that
- * has it, A3), throws half of its best food, and the receiver picks it up. Neither ever moves the other's body.
+ * has it, A3), throws half of its best food, and the receiver picks it up. Neither ever moves the other's body. A hungry
+ * body whose bag is full throws away what its job has no use for to take the food, as a player does ({@link Spare}); the
+ * ask ends {@code no_room} when everything it carries is of use.
  */
 public final class TeammateFood implements FoodSource {
     /** Roughly the longest a food hand-off takes: short, so the teammate's job keeps its claims through it. */
@@ -40,12 +44,19 @@ public final class TeammateFood implements FoodSource {
     private final Supplier<Collection<Body>> peers;
     private final Supplier<HandoffSite> site;
     private final BodyAgendas agendas;
+    private final Spare spare;
 
-    public TeammateFood(ItemFacts items, Supplier<Collection<Body>> peers, Supplier<HandoffSite> site, BodyAgendas agendas) {
+    /**
+     * @param spare what the hungry body may throw away when its bag is full as the food lies at its feet: the job says what
+     *              it has no use for (a hand-off passes no chest, where junk would be put away), never the food
+     */
+    public TeammateFood(ItemFacts items, Supplier<Collection<Body>> peers, Supplier<HandoffSite> site, BodyAgendas agendas,
+                        Spare spare) {
         this.items = items;
         this.peers = peers;
         this.site = site;
         this.agendas = agendas;
+        this.spare = Objects.requireNonNull(spare, "spare");
     }
 
     @Override public Task bring(Body body, long tick) {
@@ -68,7 +79,7 @@ public final class TeammateFood implements FoodSource {
             Meet.AT_GIVER);
         StopTicket give = agenda.post(new StopRequest("give", rv.id(), "needs", Urgency.AT_BREAK, StopRequest.NO_DEADLINE,
             EXPECT_TICKS, GiveStop.work(rv, () -> half(giver), where)));
-        return new Ask(body, items, new TakeStop(body, rv, where), rv, give);
+        return new Ask(body, items, new TakeStop(body, rv, where, spare), rv, give);
     }
 
     /** Half of the food a body carries the most of by points (the larger half of an odd count); nothing when it has none. */

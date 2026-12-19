@@ -16,6 +16,7 @@ import com.vulpine.mcb.core.job.BodyAgenda;
 import com.vulpine.mcb.core.job.BodyAgendas;
 import com.vulpine.mcb.core.job.HandoffSite;
 import com.vulpine.mcb.core.job.Handoffs;
+import com.vulpine.mcb.core.job.Spare;
 import com.vulpine.mcb.core.job.StopRequest;
 import com.vulpine.mcb.core.job.StopTicket;
 import com.vulpine.mcb.core.job.Task;
@@ -95,7 +96,16 @@ class TeammateFoodTest {
 
     private TeammateFood food(Body... peers) {
         attached.add("b");
-        return new TeammateFood(items, () -> List.of(peers), this::site, agendas());
+        return new TeammateFood(items, () -> List.of(peers), this::site, agendas(), spare());
+    }
+
+    /** What the job has no use for: told to the food hand-off by the job, as the receiver's bag is full. */
+    private Map<String, Integer> junk = Map.of();
+    private final List<Map<String, Integer>> tossed = new ArrayList<>();
+    private final List<String> told = new ArrayList<>();
+
+    private Spare spare() {
+        return new Spare(items, b -> junk, (at, thrown, now) -> told.add(at + " " + List.copyOf(thrown) + " @" + now));
     }
 
     private static Consumer<ScriptedBody.Call> walks(ScriptedBody b) {
@@ -161,7 +171,7 @@ class TeammateFoodTest {
             .pose(new Pose(40.5, 64, 0.5, 0, 0, true));
         attached.add("c");
         attached.add("b");
-        TeammateFood f = new TeammateFood(items, () -> List.of(hungry, far, mate), this::site, agendas());
+        TeammateFood f = new TeammateFood(items, () -> List.of(hungry, far, mate), this::site, agendas(), spare());
         assertNotNull(f.bring(hungry, 0));
         assertEquals(1, posted.size());
         assertTrue(posted.getFirst().key().contains("-b-"), "the near mate, b, was asked: " + posted.getFirst().key());
@@ -314,6 +324,105 @@ class TeammateFoodTest {
         assertEquals(Task.Status.FAILED, s);
         assertEquals("no_path", ask.reason());
         assertEquals(StopTicket.State.CANCELLED, tickets.getFirst().state());
+    }
+
+    // ---- a hungry body whose bag is full ----
+
+    private static final String STICK = "minecraft:stick", SAPLING = "minecraft:oak_sapling";
+
+    /** The hungry body's bag is full of {@code held} (free slots counted by the test). */
+    private void fullBag(Map<String, Integer> held, int free) {
+        hungry.inventory(new Inventory(held, free));
+        junk = held;
+    }
+
+    /** The game lets the hungry body take a stack in reach only when a slot is free or one of that item has room. */
+    private void takeWhereThereIsRoom() {
+        for (Drop d : List.copyOf(ground)) {
+            if (Math.hypot(d.x() - hungry.pose().x(), d.z() - hungry.pose().z()) > 1.3) continue;
+            int size = items.stackSize(d.item());
+            int held = hungry.inventory().count(d.item());
+            int room = hungry.inventory().freeSlots() * size + (held % size == 0 ? 0 : size - held % size);
+            if (d.count() > room) continue;
+            ground.remove(d);
+            Map<String, Integer> now = new java.util.LinkedHashMap<>(hungry.inventory().counts());
+            now.merge(d.item(), d.count(), Integer::sum);
+            int used = Math.ceilDiv(held + d.count(), size) - Math.ceilDiv(held, size);
+            hungry.inventory(new Inventory(now, hungry.inventory().freeSlots() - used));
+        }
+    }
+
+    private void throwsOut(ScriptedBody.Call call) {
+        @SuppressWarnings("unchecked") Map<String, Integer> out = (Map<String, Integer>) call.args().getFirst();
+        com.vulpine.mcb.core.world.Cell toward = (com.vulpine.mcb.core.world.Cell) call.args().get(1);
+        tossed.add(out);
+        Map<String, Integer> now = new java.util.LinkedHashMap<>(hungry.inventory().counts());
+        out.forEach((item, n) -> {
+            now.merge(item, -n, Integer::sum);
+            junk = Map.of();
+            ground.add(new Drop("j" + ++drops, item, n, toward.x() + .5, 64, toward.z() + .5, true));
+        });
+        hungry.inventory(new Inventory(now, hungry.inventory().freeSlots() + out.size()));
+        call.handle().done("threw");
+    }
+
+    private Task.Status feedUntilOver(Task ask, Task give) {
+        Task.Status last = Task.Status.RUNNING;
+        for (long t = 1; t < 300 && last == Task.Status.RUNNING; t++) {
+            give.tick(t);
+            takeWhereThereIsRoom();
+            last = ask.tick(t);
+        }
+        return last;
+    }
+
+    @Test
+    void aHungryBodyWithAFullBagThrowsAStackTheJobHasNoUseForAndTakesTheFood() {
+        playBoth();
+        hungry.onCall(call -> {
+            if (call.op().equals("drop")) throwsOut(call);
+            else walks(hungry).accept(call);
+        });
+        fullBag(Map.of(SAPLING, 9, STICK, 7), 0);
+        Task ask = food(hungry, mate).bring(hungry, 0);
+        Task give = giveTask((Ticket) tickets.getFirst());
+        assertEquals(Task.Status.DONE, feedUntilOver(ask, give), "ended " + ask.reason());
+        assertEquals(3, hungry.inventory().count(BREAD), "half of six, once there was room");
+        assertEquals(List.of(Map.of(STICK, 7)), tossed, "the one stack that costs the fewest items to throw away");
+        assertEquals(1, told.size(), "the job is told what lies thrown away: " + told);
+        assertTrue(told.getFirst().contains(STICK), told.getFirst());
+    }
+
+    @Test
+    void aHungryBodyWhoseBagIsFullOfWhatTheJobNeedsEndsNamingTheLackOfRoom() {
+        playBoth();
+        hungry.onCall(call -> {
+            if (call.op().equals("drop")) throwsOut(call);
+            else walks(hungry).accept(call);
+        });
+        fullBag(Map.of(SAPLING, 9, STICK, 7), 0);
+        junk = Map.of();
+        Task ask = food(hungry, mate).bring(hungry, 0);
+        Task give = giveTask((Ticket) tickets.getFirst());
+        assertEquals(Task.Status.FAILED, feedUntilOver(ask, give));
+        assertEquals("no_room", ask.reason());
+        assertEquals(List.of(), tossed, "nothing is thrown that the job needs");
+    }
+
+    @Test
+    void aHungryBodyWithRoomThrowsNothing() {
+        playBoth();
+        hungry.onCall(call -> {
+            if (call.op().equals("drop")) throwsOut(call);
+            else walks(hungry).accept(call);
+        });
+        fullBag(Map.of(SAPLING, 9), 5);
+        Task ask = food(hungry, mate).bring(hungry, 0);
+        Task give = giveTask((Ticket) tickets.getFirst());
+        assertEquals(Task.Status.DONE, feedUntilOver(ask, give));
+        assertEquals(3, hungry.inventory().count(BREAD));
+        assertEquals(List.of(), tossed);
+        assertEquals(List.of(), told);
     }
 
     @Test

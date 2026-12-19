@@ -21,12 +21,15 @@ import com.vulpine.mcb.core.build.site.Column;
 import com.vulpine.mcb.core.build.site.Fill;
 import com.vulpine.mcb.core.build.site.Site;
 import com.vulpine.mcb.core.build.site.SiteRules;
+import com.vulpine.mcb.core.consume.TeammateFood;
 import com.vulpine.mcb.core.crew.CrewStock;
 import com.vulpine.mcb.core.item.DropTable;
 import com.vulpine.mcb.core.item.GamePack;
 import com.vulpine.mcb.core.item.Loot;
 import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.job.ClaimTable;
+import com.vulpine.mcb.core.job.HandoffSite;
+import com.vulpine.mcb.core.job.Spare;
 import com.vulpine.mcb.core.supply.SmeltPlan;
 import com.vulpine.mcb.core.supply.SupplyLedger;
 import com.vulpine.mcb.core.world.BlockState;
@@ -254,6 +257,26 @@ final class Crew {
 
     SupplyLedger ledger() {
         return ctx.ledger();
+    }
+
+    /**
+     * What a receiver whose bag is full may do to take the stack it is handed, a share or a bite of food alike: throw
+     * away what the job has no use for ({@link Supplies#junk}: never food, a tool, or what is still to be placed), and
+     * tell the drop watches, so that nobody collects it back as a drop of the site.
+     */
+    Spare handoffSpare() {
+        return new Spare(ledger().facts(), supplies::junk, (at, thrown, now) -> {
+            fallen.discard(at, thrown, now);
+            siteDrops.discard(at, thrown, now);
+        });
+    }
+
+    /** A hungry body's food from a teammate, made room for with {@link #handoffSpare}. */
+    TeammateFood teammateFood() {
+        return new TeammateFood(ledger().facts(), () -> List.<Body>copyOf(members().values()),
+            () -> new HandoffSite(ctx.hub().handoffs(), ctx.drops(), c -> reach().world().standable(c),
+                c -> reach().world().liquid(c), TeammateFood.WALK),
+            ctx.hub().agendas(), handoffSpare());
     }
 
     WorkReach reach() {

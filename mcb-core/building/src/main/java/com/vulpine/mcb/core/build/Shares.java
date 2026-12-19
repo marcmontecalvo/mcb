@@ -373,10 +373,7 @@ final class Shares {
             plan.giver(), body.id(), HandoffRendezvous.meetFor(KIND, false, true));
         Map<String, Integer> items = plan.items();
         // a full bag throws away what the job has no use for to take its stack, and nobody collects that back for the job
-        Spare spare = new Spare(crew.ledger().facts(), crew.supplies::junk, (at, thrown, now) -> {
-            crew.fallen.discard(at, thrown, now);
-            crew.siteDrops.discard(at, thrown, now);
-        });
+        Spare spare = crew.handoffSpare();
         long expect = GiveStop.MEET_TICKS / 3;
         StopTicket give = theirs.get().post(new StopRequest("give", rv.id(), "share", Urgency.AT_BREAK, StopRequest.NO_DEADLINE,
             expect, GiveStop.work(rv, () -> offer(giver, items), site)));

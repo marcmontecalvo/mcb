@@ -13,14 +13,12 @@ import com.vulpine.mcb.core.trees.Fell;
 import com.vulpine.mcb.core.trees.Tree;
 import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.job.ClaimTable;
-import com.vulpine.mcb.core.job.HandoffSite;
 import com.vulpine.mcb.core.job.Pause;
 import com.vulpine.mcb.core.job.Route;
 import com.vulpine.mcb.core.job.StallWatch;
 import com.vulpine.mcb.core.job.StopTicket;
 import com.vulpine.mcb.core.consume.Consumables;
 import com.vulpine.mcb.core.consume.FoodSource;
-import com.vulpine.mcb.core.consume.TeammateFood;
 import com.vulpine.mcb.core.job.Task;
 import com.vulpine.mcb.core.supply.Fetch;
 import com.vulpine.mcb.core.supply.FinishSmelt;
@@ -149,10 +147,7 @@ final class Worker implements Route {
         this.shutIn = new ShutIn(crew, body);
         this.meals = new Consumables(body, crew.ledger().facts(), List.<FoodSource>of(
             (b, t) -> crew.ledger().fetchFood(b),
-            new TeammateFood(crew.ledger().facts(), () -> List.<Body>copyOf(crew.members().values()),
-                () -> new HandoffSite(crew.ctx.hub().handoffs(), crew.ctx.drops(), c -> crew.reach().world().standable(c),
-                    c -> crew.reach().world().liquid(c), TeammateFood.WALK),
-                crew.ctx.hub().agendas())));
+            crew.teammateFood()));
     }
 
     Body body() {

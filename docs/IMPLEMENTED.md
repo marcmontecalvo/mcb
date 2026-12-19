@@ -785,6 +785,12 @@ Bench ticks / cancelled walks: site_3 793/8 → 803/5, structure_3 4360/10 → 4
   nothing thrown with room, `no_room`, owed never thrown, two failed throws, no `Spare`), `HandoffRoomTest` (`canHold`
   slot arithmetic, `Shares.plan` trimmed to what fits, `Fallen.discard` keeps thrown junk from `claim`, a legitimate drop is
   still claimed, the leave lapses). Parity matrix #43.
+- **The food hand-off makes room the same way.** `TeammateFood` takes a required `Spare`, so a hungry body with a full bag
+  throws its cheapest junk stack to take the bread (before: the stack lay at its feet until `no_pickup`). The job says what
+  is junk: the build passes `Crew.handoffSpare()` (`Supplies.junk`, never food or a tool, with `Fallen.discard`; `Shares`
+  uses the same one), gather passes `Deliveries.unwanted(plan.steps())`, its throw-away rule (what came in unwanted since
+  the job began, never what the body brought along). No junk gives `no_room`. Tests `TeammateFoodTest`, `HandoffRoomTest`,
+  `GatherScenariosTest`. Parity matrix #45.
 
 ## Combat slice 0: enchantments on the bag, the Loyalty trident thrown (December 18)
 

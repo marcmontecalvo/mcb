@@ -95,7 +95,7 @@ final class Deliveries {
     }
 
     /** What came in with the work and is of no use to any body of the job, where its going makes room. */
-    private Map<String, Integer> unwanted(List<GatherStep> steps) {
+    Map<String, Integer> unwanted(List<GatherStep> steps) {
         var wants = new LinkedHashMap<>(job.request.wants());
         wants.putAll(remaining());
         var items = job.pack.items();
