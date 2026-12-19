@@ -1542,3 +1542,26 @@ From Fixes #10–#25 across live 2-bot and 3-bot `house-large` qualification ([I
 - **Fail fast still holds.** One budget of `TEAMMATE_WAIT` (200 ticks) per block. Two bodies never wait on each other
   (a teammate who waits on this body does not count as in the way). After the budget, and for a mob or anyone not of
   the job, the refusal goes the old way: another stance, then give up.
+
+## Schematics are converted as they are; the converter stays lab tooling (December 19)
+
+- **No swaps.** A schematic is converted block for block: no wood swapped for another, no water turned to air, no
+  infested block turned plain. A block the game does not have (a mod's or a resource pack's) is reported to Marc
+  rather than replaced, to be added on a later pass; the converter flags it `unknown_block` and counts no item for
+  it. A rename the game itself made (`chain` to `iron_chain` in 1.21.9) is not a swap: the game upgrades the id when
+  it loads the file, and the converter does the same against the pack and records it under `renamed`.
+- **Water is built.** The bots fill a pool with sources as a player does: ice placed and broken, or kelp placed and
+  broken, or a bucket, and in creative a source placed outright. Until the build job can do that, a template with
+  water does not finish (ROADMAP "Big builds").
+- **The converter stays in Python lab tooling** (`mclab schematic convert`). It reads the 82k-block mansion in about
+  a second and the 3.7-million-cell dome in about 2 s, so speed is no reason to move it. Nothing new is added to it: a change it needs goes into a standalone
+  tool (Java, or Rust if that measures faster) when one is wanted.
+
+## Loom's merged Minecraft jar is trusted by name, not pinned (December 19)
+
+- Loom builds `net.minecraft:minecraft-merged-*` on each machine from Mojang's client and server jars, which it checks
+  against Mojang's version manifest. The merged zip is not byte-reproducible: a fresh checkout's copy has the same
+  34,225 entries with the same CRCs as `D:\mcb`'s, but in another order and with other directory times. Its pinned
+  sha256 (and the one `also-trust` added after an earlier miss) failed every new worktree's `mcb-body` build.
+- `mcb-body` and `mcb-lab` `verification-metadata.xml` now trust that jar by file name under `net.minecraft`; its
+  pom stays pinned, and so does every downloaded artifact.

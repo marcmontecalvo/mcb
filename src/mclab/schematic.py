@@ -9,7 +9,7 @@ import json
 import math
 import re
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from mclab import nbt
@@ -197,6 +197,40 @@ _HOW = {
 }
 
 
+_UNKNOWN = "not a block of the pack's game version: a mod's, or a resource pack's?"
+
+# Block ids the game itself renamed; it upgrades them when it loads an older file.
+_RENAMED = {
+    "minecraft:grass_path": "minecraft:dirt_path",  # 1.17
+    "minecraft:grass": "minecraft:short_grass",  # 1.20.3
+    "minecraft:chain": "minecraft:iron_chain",  # 1.21.9
+}
+
+
+def upgrade_ids(schem: Schematic, blocks: dict) -> tuple[Schematic, dict[str, str]]:
+    """Rename the ids the game renamed since the schematic was saved, as the game
+    does on load: only an id the pack no longer has, to one it does. Returns the
+    schematic and the renames made (old id -> new id)."""
+    renamed = {}
+    palette = []
+    lookup = {}
+    remap = []
+    for state in schem.palette:
+        name, props = parse_state(state)
+        new = _RENAMED.get(name)
+        if new and name not in blocks and new in blocks:
+            renamed[name] = new
+            state = format_state(new, props)
+        remap.append(lookup.setdefault(state, len(palette)))
+        if remap[-1] == len(palette):
+            palette.append(state)
+    if not renamed:
+        return schem, {}
+    cells = tuple(remap[c] for c in schem.cells)
+    upgraded = replace(schem, palette=tuple(palette), cells=cells)
+    return upgraded, dict(sorted(renamed.items()))
+
+
 def _item_for(name: str, blocks: dict | None) -> str | None:
     """Item id (with namespace) for a block id; None if the pack says no item."""
     short = name.removeprefix("minecraft:")
@@ -213,6 +247,8 @@ def state_materials(state: str, blocks: dict | None = None):
     items: Counter = Counter()
     if name in _AIR_IDS:
         return items, None
+    if blocks is not None and name not in blocks:
+        return items, {"reason": "unknown_block", "how": _UNKNOWN}
     if name in _NO_ITEM:
         return items, {"reason": "no_item", "how": _NO_ITEM[name]}
     if short in ("water", "lava"):  # only source blocks hold a bucket
@@ -264,9 +300,12 @@ def material_list(schem: Schematic, blocks_json: dict | None = None):
 # ------------------------------------------------------------- build.json
 
 
-def to_build_json(schem: Schematic, blocks_json: dict | None = None) -> dict:
+def to_build_json(
+    schem: Schematic, blocks_json: dict | None = None, renamed: dict | None = None
+) -> dict:
     materials, flags = material_list(schem, blocks_json)
     raw = b"".join(c.to_bytes(2, "little") for c in schem.cells)
+    extra = {"renamed": renamed} if renamed else {}
     return {
         "schema": 1,
         "name": schem.name,
@@ -277,6 +316,7 @@ def to_build_json(schem: Schematic, blocks_json: dict | None = None) -> dict:
         "blocks": base64.b64encode(raw).decode("ascii"),
         "materials": dict(sorted(materials.items(), key=lambda kv: (-kv[1], kv[0]))),
         "flags": flags,
+        **extra,
     }
 
 
@@ -316,10 +356,11 @@ def materials_of(build: dict, knowledge) -> dict[str, int]:
 
 def convert(path, output=None, knowledge=None) -> dict:
     """Convert a schematic file; write the build file when output is given."""
-    blocks_json = None
+    schem, blocks_json, renamed = load_schematic(path), None, {}
     if knowledge:
         blocks_json = json.loads((Path(knowledge) / "blocks.json").read_text("utf-8"))
-    result = to_build_json(load_schematic(path), blocks_json)
+        schem, renamed = upgrade_ids(schem, blocks_json["blocks"])
+    result = to_build_json(schem, blocks_json, renamed)
     if output:
         Path(output).write_text(json.dumps(result), encoding="utf-8")
     return result

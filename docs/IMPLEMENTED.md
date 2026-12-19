@@ -900,3 +900,47 @@ Bench ticks / cancelled walks: site_3 793/8 → 803/5, structure_3 4360/10 → 4
   (`companion_fleet.py:356`, default `MAX_BOTS` 16 at `:38`; the host builds `Fleet` with the default) and the mod's
   `BodyRegistry.MAX_BODIES` is 16 (`BodyRegistry.java:23`). The `focus` directive is posted after the lead's summon
   (the mob exists), and a refused one clears the mob and stops the crew.
+
+## The large mansion estate as a build fixture (December 19)
+
+- **Fixture.** `tests/fixtures/schematics/large-mansion-estate-3d0eda02.litematic` ("Mansion #3", Litematica V6,
+  DataVersion 4671, one region 169 x 40 x 142) converted with `mclab schematic convert ... --knowledge
+  knowledge/26.3-446ec6bbd497` into `mansion-large.build.json`. Only the name was set by hand ("Large mansion
+  estate"). Nothing is swapped: 125 palette entries, all vanilla, 81,985 blocks, no flags. Its water stays (499
+  sources, 499 `water_bucket` in the materials), and so do its 3 infested stone bricks. Largest materials:
+  grass_block 20,395, sandstone 20,120, spruce_planks 10,196.
+- **Java takes it whole.** `Template.load` gives 959,920 cells (195 ms, about 67 MB), and a build job on flat ground
+  starts with 81,985 targets (1.2 s, about 250 MB). The job cannot finish it yet: fluid cells are not placed (ROADMAP
+  "Big builds").
+- **Column hash.** `site.Column`'s record hash (31x + z) put (x, z) and (x + 1, z - 31) in one bucket, and
+  `PlaceRules` keyed its columns by `(x << 32) ^ z`, whose `Long.hashCode` is x ^ z: on the mansion's 24k columns,
+  `Map.copyOf` probing and treeified `HashMap` buckets were the hottest frames. `Column` now mixes like `Cell`, and
+  `PlaceRules` keys by `Column`. With one body, over 600 ticks, p95 tick time went from 640 to 312 ms and p99 from
+  758 to 421 ms. The rest of the time is the full replan per placement (ROADMAP "Big builds" item 2).
+- **Tests.** `tests/test_schematic.py::test_real_mansion_is_its_litematic_as_is` (the file equals a fresh conversion
+  apart from the name, block count against the litematic's `TotalBlocks`, the water and the bricks),
+  `build/MansionTemplateTest` (cells, blocks, sources; a job takes all 81,985), `build/site/ColumnTest`.
+
+## The survival base dome and the tower as build fixtures (December 19)
+
+- **Fixtures.** `survival-base-dome-26fd94ff.litematic` ("BASE SHULKERCRAFT V2", 240 x 65 x 240, DataVersion 4325)
+  into `dome-base.build.json` ("Survival base dome": 844,297 blocks, 1,236 palette states, 10,503 water sources and
+  18 lava, mostly terrain: stone 440,616, dirt 103,352), and `avengers-tower-5f824946.litematic` (157 x 273 x 87)
+  into `tower-large.build.json` ("Avengers tower": 337,464 blocks, 615 states, no water; white concrete 111,700). Both
+  use only `minecraft:` blocks of the 26.3 pack; only the names were set by hand.
+- **Renames upgraded, unknown blocks flagged.** Both files are from 1.21.5 (DataVersion 4325) and use `minecraft:chain`, which 1.21.9
+  renamed `minecraft:iron_chain`. The converter used to count an unknown id as an item of its own name, so it asked
+  for `minecraft:chain` items that no longer exist. Now, with a pack, `upgrade_ids` renames an id the game renamed
+  (to one the pack has), merges the palette and records `renamed`; any other id the pack lacks is flagged
+  `unknown_block` and counts nothing (KNOWLEDGE_PACK_FORMAT). The dome's 71 and the tower's 126 chains are
+  `iron_chain`.
+- **Flags kept as they are.** Dome: dirt_path 2,754, bubble_column 76, tall_seagrass 48, nether_portal 40, piston
+  heads, fire 4, weeping_vines_plant 4. Tower: piston heads, bamboo_sapling 1. They are placed by the player's way
+  (shovel on dirt, soul sand under water, flint and steel), not swapped.
+- **Not carried:** tile entities and entities (dome: 6,863 tile entities, chests and hoppers mostly, and 496
+  entities, item frames mostly; tower: 359 and 48). Chest contents, sign text, banner patterns, item frames and armor
+  stands are not in the build format.
+- **Tests.** `test_real_big_builds_are_their_litematics_with_ids_upgraded` (each file equals a fresh conversion apart
+  from the name; blocks against `TotalBlocks`, the renames, chains, sources, no unknown blocks),
+  `test_ids_the_game_renamed_are_upgraded_to_the_packs`, `test_an_id_the_pack_still_has_is_not_renamed`,
+  `test_a_block_the_pack_does_not_have_is_flagged_not_counted`.

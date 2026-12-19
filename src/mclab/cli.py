@@ -235,6 +235,8 @@ def main() -> int:
                 built = schematic.convert(args.input, output, args.knowledge)
                 for item, count in built["materials"].items():
                     print(f"{count:>7}  {item}")
+                for old, new in built.get("renamed", {}).items():
+                    print(f"  RENAMED {old} -> {new}")
                 for flag in built["flags"]:
                     print(f"  FLAG {flag['count']}x {flag['state']}: {flag['how']}")
                 result = {

@@ -165,3 +165,14 @@ Produced by `mclab schematic convert`; consumed by the builder.
   the builder is told to keep existing blocks.
 - States are written as `id[prop=value,...]` with properties sorted by name.
 - Multiple Litematica regions are merged into one box.
+- Blocks are converted as the schematic has them, nothing swapped. Water and lava
+  cells stay in the template; `water[level=0]` counts one `minecraft:water_bucket`
+  in `materials`, flowing water counts nothing.
+- With a knowledge pack, an id the pack lacks is upgraded only when the game itself
+  renamed it and the pack has the new name (`minecraft:chain` to
+  `minecraft:iron_chain` in 1.21.9, `grass_path` to `dirt_path`, `grass` to
+  `short_grass`), as the game does when it loads an older file. Palette states
+  that merge are merged and the cells remapped. The optional `"renamed"` key maps
+  each old id to its new one, and the CLI prints `RENAMED old -> new`.
+- Any other id the pack lacks (a mod's, a resource pack's, a typo) is kept in the
+  palette, counts no item, and is flagged `"reason": "unknown_block"`.
