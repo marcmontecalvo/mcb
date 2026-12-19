@@ -114,7 +114,7 @@ golden apples, mace, wind charges, water bucket, pearls; elytra and rockets once
 | enderman (End) | As tier 1, but there are many, so look down (a pumpkin on the head) and stay away from the edge | M + noGaze | The edge/void hazard in `Scene` (FightLogic already refuses some drops). Pumpkin choice for the head slot | End island scene | 1 |
 | shulker | Shield the bullets, melee when the shell opens; levitation: water bucket, slow falling or milk; fight on the ground | **none** | A profile (Sh,M,S). Plan for levitation: milk, or clutch the fall (A4 water clutch). A target fixed to a block face (it teleports) | End city box, `/summon` | 1 |
 | endermite | Sweep | M,S | — | — | 1 |
-| **ender_dragon** | Shoot the open crystals with a bow; pillar up to the caged ones and break the cage; then hit the head with sword crits on each perch; arrows at the head while it flies; dodge the breath; bring a water bucket and pearls. Speedrunners use bed explosions (out of scope, like TNT) | — | Ordered fight (§4). `BossPlan` phases: CRYSTALS (bow at each crystal entity; pillar plus break the cage) → PERCH (melee the head part) → STRAFE (bow at the head). The dragon is many parts (entity parts are hit separately). Void safety | the real End (play server; respawn the dragon the player's way: 4 end crystals on the exit portal) | 1 (2 to be safe) |
+| **ender_dragon** | Shoot the open crystals with a bow; pillar up to the caged ones and break the cage; then hit the head with sword crits on each perch; arrows at the head while it flies; dodge the breath; bring a water bucket and pearls. Any means is fair (Marc, Dec 18): beds and end crystals exploded at the perched head, bow only, sword only. The ladder keeps one cell per method, so the dragon falls to every weapon a player has and to the fastest way | — | Ordered fight (§4). `BossPlan` phases: CRYSTALS (bow at each crystal entity; pillar plus break the cage) → PERCH (melee the head part, or a bed/crystal blast in the `blast` cells) → STRAFE (bow at the head). The fight is on the real main End island with its pillars, caged crystals that heal the dragon, and the endermen around it; never an emptied scene. The dragon is many parts (entity parts are hit separately). Void safety | the real End (play server; respawn the dragon the player's way: 4 end crystals on the exit portal) | 1 (2 to be safe) |
 
 ### Tier 5: bosses and the Warden (kit E)
 
@@ -167,7 +167,7 @@ ordered. That's a naive plan that loses to a warden (boom after 200 ticks) and t
 | O4. Phases are state, not flags | `BossPlan.next(phaseState, observation)` is pure in `mcb-core/combat`. Wither: `WAIT_SPAWN → RANGED → MELEE` on `health/max ≤ 0.5`. Dragon: `CRYSTALS → STRAFE ⇄ PERCH`. Warden: `CLOSE` or `TOWER` by kit price. Guardian/elder: `LOS_BREAK + MELEE_IN_WATER` |
 | O5. The fight op | The order carries `allow` = {the ordered type} and takes that type out of the avoid set (G2's single copy) for that fight only. Other never-engaged mobs that show up during the fight are still avoided |
 | O6. Ends | Win, death, or the same failure twice (for example `no_reach: dragon perched out of reach` twice) ends with that reason. The phase timer is a loud cap (`BOSS_PHASE_TICKS`), never a silent retry |
-| O7. Summons | `TrialLogic.BOSSES` stays for the plain `trial` op. A new `boss_scene` route (operator only, play instance only, never an MCP tool) builds the scene the player's way: a wither from a soul sand T + 3 skulls in a pit preset; a dragon respawn from 4 end crystals on the exit portal; the warden by `/summon` in the sealed box (shriekers would need hours of setup; the summon is the trial staging). `ArenaRequests.FORBIDDEN_MOBS` keeps the dragon out of arenas |
+| O7. Summons | `TrialLogic.BOSSES` stays for the plain `trial` op. A new `boss_scene` route (operator only, play instance only, never an MCP tool) builds the scene the player's way: a wither from a soul sand T + 3 skulls in a pit preset; a dragon respawn from 4 end crystals on the exit portal, which also rebuilds every pillar crystal and cage (the bots arrive on the island by the operator's `/execute in the_end` move and fight with the endermen that live there); the warden by `/summon` in the sealed box (shriekers would need hours of setup; the summon is the trial staging). `ArenaRequests.FORBIDDEN_MOBS` keeps the dragon out of arenas |
 
 ## 5. Trial harness changes (L0, Sonnet worker)
 
@@ -184,7 +184,7 @@ in Java `TrialLogic` and the host `POST /trial`.
 | `--scene flat\|step-4\|pool\|alcove\|nether-flat\|fortress\|end-island\|end-city\|water-box\|pit\|warden-box\|end-fight` | A structured scene preset that `TrialLogic` builds (cleared and restored after); the default is `flat` |
 | `--dimension overworld\|the_nether\|the_end` | The scene's dimension (bots are moved by the trial op the way an operator `/execute in … tp` stages it; never during a trial) |
 | `--kit I\|E\|<cell>` | The kit presets of §2 (keeps `--weapons`/`--tier`/`--armor` for single-weapon cells) |
-| `--time noon\|midnight`, `--weather clear\|rain\|thunder`, `--difficulty normal\|hard` | Staging, recorded in each row |
+| `--time noon\|midnight`, `--weather clear\|rain\|thunder`, `--difficulty hard\|normal` | Staging, recorded in each row. Hard is the default for every cell (Marc, Dec 18: "we always play on hard") |
 | `--ladder PATH` | Update the ladder file (default `results/companion/ladder.json`) |
 | `--stop-after-identical 2` | Fail fast: a cell ends after 2 trials with the same failure `end` and `reason` (a loud, named cap) |
 
@@ -229,7 +229,7 @@ cell. Offline means unit tests plus a sim fight in `mcb-core/sim` where a body m
 | L6 | **Nether + DEFLECT**: measure the fireball, then `DeflectLogic` (mod, pure), ghast, blaze, magma cube, piglin (gold rule), zombified piglin (never unordered), brute, hoglin (fungus), zoglin, wither skeleton | L1; the nether scenes | `DeflectLogicTest` against the measured table; `TacticsTest` ghast → DEFLECT first; piglin kit wears gold | ghast ≥ 9/10 with **at least half the kills by reflection**; the rest ≥ 9/10, 0 deaths |
 | L7 | **End mobs**: endermen (End), shulker, endermite | A4 (water clutch) or milk; L0 end scenes | levitation plan tests | ≥ 9/10, 0 deaths, no void falls |
 | L8 | **Wither** (ordered, pit, phases) | L4, L6 (Smite, fire, milk) | `BossPlanTest` wither phases; sim of the half-health switch | crew 2: ≥ 8/10 wins, ≤ 1 death total over the 10; crew 1 and 4 measured |
-| L9 | **Ender dragon** (ordered, crystals, perch) | L4, L7; A4 for safe pillars and clutches | dragon phase tests; crystal-cage pillar plan | crew 1: ≥ 8/10 wins, 0 void deaths; times recorded |
+| L9 | **Ender dragon** (ordered, crystals, perch) on the real main island: every healing crystal broken (caged ones by pillar and cage break), endermen present | L4, L7; A4 for safe pillars and clutches | dragon phase tests; crystal-cage pillar plan; bed/crystal blast plan (the blast lands on the perched head, the bot outside the radius) | crew 1, cells `bow`, `sword`, `blast` (beds and end crystals), `kit E`: each ≥ 8/10 wins, 0 void deaths, every pillar crystal destroyed; times recorded per method |
 | L10 | **Warden** (ordered, CLOSE/TOWER, mace) | L4; A2 + A3 (smash and wind lift) | `BossPlanTest` (boom timer: the plan never lets 200 ticks pass without a melee hit in CLOSE); the TOWER height is > 20 | crew 4 kit E: ≥ 8/10, ≤ 1 death; crew 1 measured |
 | L11 | **Speed pass**: re-run the ladder after A8 (elytra), A9 (pearl, dive smash), A11 (chains). Dragon and warden with dive smashes | A8, A9, A11 | chain sims (abilities doc A11) | each boss cell's median ttk drops, with no worse wins or deaths |
 | L12 | **PvP mirror**: every technique from the ladder in an arena round against a player-driven opponent | L1–L10 | — | per technique, one arena round |
@@ -244,8 +244,8 @@ the A-slice order.
   control; if a slice shows a slot fault, the fix goes in `Slots`/`TargetPicker`, never a cap on crew size.
 - **Scenes take time to build**: monuments, fortresses and the End are real places. Presets are small structured
   builds, cleared after. The dragon fight uses the real End on the play server only.
-- **Difficulty shifts every number** (skeleton intervals already vary, mechanics §7). The ladder records it; one
-  difficulty is the default (Q2).
+- **Difficulty shifts every number** (skeleton intervals already vary, mechanics §7). The ladder records it; hard is
+  the default (Q2, decided).
 - **Boss damage to the world**: the wither breaks blocks (blue skulls even break obsidian). The arena
   `BlockGriefMixin` protects arenas; the pit preset is sacrificial and restored.
 - **New 26.x mobs** (sulfur cube, parched) have unknown behavior: observe before writing a profile.
@@ -254,11 +254,11 @@ the A-slice order.
 
 1. **Friendly fire**: should a crew be a vanilla scoreboard team with `friendlyFire=false` (what a player server does;
    sweeps and arrows then spare allies), or should bots fight with friendly fire on and price every ally hit?
-2. **Difficulty** for the ladder: `normal` or `hard`? Hard is "beat everything" in full; normal matches the earlier
-   matrices.
+2. **Difficulty** (decided Dec 18): hard, always. Every ladder cell runs on hard.
 3. **Warden summon**: is a `/summon` in a sealed box acceptable staging, or should trials raise it the player's way
    (shriekers, several shrieks)?
 4. **Endgame kit E**: is a fully enchanted netherite kit plus potions fair for the boss cells (the operator `/give`
    rule), or should bosses be fought only with gear the bots made themselves?
-5. **Bed and crystal explosions against the dragon** (the fastest real-player kill) are out of scope like TNT.
-   Should they stay out, or come in for the L11 speed pass inside the End only?
+5. **The dragon by any means** (decided Dec 18): beds and end crystals are in, and so are bow only and sword only.
+   The dragon must fall to every weapon a player has, and the fastest way is measured too. The fight is on the real
+   main island: the bots break every healing crystal, caged ones included, with the endermen around them.
