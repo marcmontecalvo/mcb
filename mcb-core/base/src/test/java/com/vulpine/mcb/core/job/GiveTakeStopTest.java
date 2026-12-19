@@ -38,7 +38,7 @@ class GiveTakeStopTest {
     private final List<Cell> thrownToward = new ArrayList<>();
     private int drops;
     /** Where the next throw lands. */
-    private double landX = 5.5, landZ = 0.5;
+    private double landX = 5.5, landY = 64, landZ = 0.5;
     private Predicate<Cell> standable = c -> true;
     /** Liquid cells; null where the site knows of none. */
     private Predicate<Cell> liquid;
@@ -73,7 +73,7 @@ class GiveTakeStopTest {
             @SuppressWarnings("unchecked") Map<String, Integer> given = (Map<String, Integer>) call.args().getFirst();
             thrownToward.add((Cell) call.args().get(1));
             giver.inventory(new Inventory(Map.of(BREAD, giver.inventory().count(BREAD) - given.get(BREAD)), 30));
-            ground.add(new Drop("d" + ++drops, BREAD, given.get(BREAD), landX, landsInWater ? 64.7 : 64, landZ, landsOnGround,
+            ground.add(new Drop("d" + ++drops, BREAD, given.get(BREAD), landX, landsInWater ? landY + .7 : landY, landZ, landsOnGround,
                 Drop.UNKNOWN_LIFETIME, landsInWater));
             call.handle().done("threw");
         };
@@ -532,6 +532,35 @@ class GiveTakeStopTest {
         var hidden = registry.hide(site().drops());
         assertEquals(List.of("old", "other"), hidden.near(5.5, 64, 0.5, 5).stream().map(Drop::uuid).sorted().toList());
         assertEquals(List.of("d1"), registry.lying(registry.live().getFirst(), site().drops()).stream().map(Drop::uuid).toList());
+    }
+
+    // ---- what the game's pickup reaches -----------------------------------------------------------------------
+
+    @Test
+    void aStackLyingABlockBelowTheReceiverIsWalkedDownTo() {
+        // house-large 20261218T232742: the stack rested at y 67.0, 0.66 off flat from a receiver standing at 68.0; the
+        // game picks up nothing that far below the feet, and the receiver stood there waiting until no_pickup
+        landX = 3.9;
+        landY = 63;
+        start();
+        run(4);
+        assertEquals(1, throwsOf(giver));
+        assertEquals(Goal.near(new Cell(3, 63, 0), 0, 1), receiver.calls().getLast().args().getFirst(),
+            "the receiver steps down to the stack: from a block above it never comes into reach");
+    }
+
+    @Test
+    void theReachIsTheGamesPickupBoxNotJustTheFlatDistance() {
+        // a player's box (0.6 x 1.8) grown by 0.5 up and down meets an item's (0.25 tall): from 0.75 under the feet
+        // to 2.3 over them
+        ScriptedBody body = new ScriptedBody("b").pose(new Pose(0.5, 64, 0.5, 0, 0, true));
+        assertTrue(HandoffSite.within(body, new Drop("a", BREAD, 1, 0.5, 63.5, 0.5), HandoffSite.RANGE), "on a slab half a block down");
+        assertTrue(HandoffSite.within(body, new Drop("b", BREAD, 1, 0.5, 63.3, 0.5), HandoffSite.RANGE));
+        assertFalse(HandoffSite.within(body, new Drop("c", BREAD, 1, 0.5, 63.2, 0.5), HandoffSite.RANGE));
+        assertFalse(HandoffSite.within(body, new Drop("d", BREAD, 1, 0.5, 63.0, 0.5), HandoffSite.RANGE), "a full block down");
+        assertTrue(HandoffSite.within(body, new Drop("e", BREAD, 1, 0.5, 66.2, 0.5), HandoffSite.RANGE));
+        assertFalse(HandoffSite.within(body, new Drop("f", BREAD, 1, 0.5, 66.4, 0.5), HandoffSite.RANGE), "over its head");
+        assertFalse(HandoffSite.within(body, new Drop("g", BREAD, 1, 1.6, 64, 0.5), HandoffSite.RANGE), "too far flat");
     }
 
     // ---- a stack that lands in water --------------------------------------------------------------------------

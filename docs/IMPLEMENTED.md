@@ -809,3 +809,8 @@ Bench ticks / cancelled walks: site_3 793/8 → 803/5, structure_3 4360/10 → 4
   share floated in the pond 1.46 blocks past the receiver for 15.6 s and ended `no_pickup`.
 - **Tests.** `GiveTakeStopTest` (floating beyond range -> DONE, falling -> waited for, toss off a pond / kept when dry),
   `DropTest`, `ItemEntityTest`, `ReachWorldTest`, `LiveObservationTest`. Parity matrix #40. **Not yet live.**
+- **A stack a block below is walked down to.** `HandoffSite.within` now reaches as the game's pickup does, from 0.75
+  under the feet to 2.3 over them (it took 1.5 under to 2.5 over). Cause: house-large `20261218T232742729399Z`, the
+  receiver stood a block above a 57-cell share, 0.66 off flat, and waited 10.2 s until `no_pickup`. Tests
+  `GiveTakeStopTest.aStackLyingABlockBelowTheReceiverIsWalkedDownTo`, `theReachIsTheGamesPickupBoxNotJustTheFlatDistance`.
+  Parity matrix #41.

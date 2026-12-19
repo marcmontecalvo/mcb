@@ -88,10 +88,18 @@ public record HandoffSite(Handoffs registry, DropView drops, Predicate<Cell> sta
         return true;
     }
 
-    /** The drop is within {@code flat} blocks of the body, level enough to be picked up. */
+    /**
+     * How far under and over a body's feet the game's pickup reaches a stack: the player's box (1.8 tall) grown by 0.5
+     * up and down meets the item's (0.25 tall) from 0.75 below the feet to 2.3 above them. A stack a full block down,
+     * in a hole or at the foot of a step, is out of reach from above.
+     */
+    static final double REACH_BELOW = 0.75, REACH_ABOVE = 2.3;
+
+    /** The drop is within {@code flat} blocks of the body, level enough for the game to pick it up. */
     static boolean within(Body body, Drop drop, double flat) {
         var p = body.pose();
-        return Math.hypot(drop.x() - p.x(), drop.z() - p.z()) <= flat && drop.y() - p.y() > -1.5 && drop.y() - p.y() < 2.5;
+        double dy = drop.y() - p.y();
+        return Math.hypot(drop.x() - p.x(), drop.z() - p.z()) <= flat && dy > -REACH_BELOW && dy < REACH_ABOVE;
     }
 
     /** Places to stand {@link #CLEAR} to {@link #CLEAR_MAX} blocks from a cell, level or a step off; none without a standable test. */
