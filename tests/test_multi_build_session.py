@@ -6,7 +6,6 @@ from types import SimpleNamespace
 import pytest
 
 from mclab import multi_build_session as mbs
-from mclab.memory_policy import MemoryPolicy
 from mclab.multi_build import Bot
 
 START = (-24, 64, 56)
@@ -40,32 +39,16 @@ class Bridge:
         self.closed = True
 
 
-class Memory:
-    def __init__(self, *a, **k):
-        self.cells = "cells"
-        self.archive = "archive"
-        self.closed = False
-
-    def close(self):
-        self.closed = True
-
-
 class Body:
     log: list = []
 
-    def __init__(self, bridge, memory):
-        pass
-
-    def observe(self):
-        pass
-
-    def position(self):
-        return (1, 64, 1)
+    def __init__(self, bridge):
+        self.bridge = bridge
 
 
 @pytest.fixture
 def patched(monkeypatch):
-    made = SimpleNamespace(bridges=[], memories=[], memory_policies=[])
+    made = SimpleNamespace(bridges=[])
 
     def open_bridge(folder, budget=100000):
         b = Bridge(folder)
@@ -73,19 +56,10 @@ def patched(monkeypatch):
         made.bridges.append(b)
         return b
 
-    class Memory_(Memory):
-        def __init__(self, *a, **k):
-            super().__init__()
-            made.memories.append(self)
-            made.memory_policies.append(k["policy"])
-
     monkeypatch.setattr(mbs, "open_bridge", open_bridge)
     monkeypatch.setattr(mbs, "new_identity", lambda bridge, prefix: None)
-    monkeypatch.setattr(mbs, "session_archive", lambda *a, **k: "archive")
-    monkeypatch.setattr(mbs, "SpatialMemory", Memory_)
     monkeypatch.setattr(mbs, "CompanionBody", Body)
     monkeypatch.setattr(mbs, "await_sampled_stream", lambda bridge, **k: {})
-    monkeypatch.setattr(mbs, "standable", lambda cells, pos: True)
     return made
 
 
@@ -104,22 +78,10 @@ def test_a_joining_body_is_a_scoped_body_only_bridge_that_coexists(patched, tmp_
     assert op == "spawn"
     assert fields["coexist"] is True and fields["replace"] is True
     assert fields["position"] == [-21.5, 64, 56.5]
-    assert fields["terrain_encoding"] == "sections-v1"
+    assert "terrain_encoding" not in fields  # nothing is served to a Python memory
+    assert fields["awareness"] == {"preset": "sections"}
     assert (bot.k, bot.name, bot.folder) == (2, "LabX", tmp_path / "bot-2")
-
-
-@pytest.mark.parametrize(
-    "given, kept",
-    [
-        ({"memory_policy": MemoryPolicy("session")}, MemoryPolicy("session")),
-        ({}, MemoryPolicy()),
-    ],
-)
-def test_a_joining_body_gets_the_same_memory_policy_as_bot_one(
-    patched, tmp_path, given, kept
-):
-    mbs.join_session(2, tmp_path, START, policy={"awareness": AWARENESS} | given)
-    assert patched.memory_policies == [kept]
+    assert not hasattr(bot, "memory")
 
 
 def test_a_spawn_that_is_refused_releases_everything(patched, tmp_path, monkeypatch):
@@ -132,17 +94,8 @@ def test_a_spawn_that_is_refused_releases_everything(patched, tmp_path, monkeypa
     with pytest.raises(RuntimeError, match="rejected"):
         mbs.join_session(2, tmp_path, START, policy={"awareness": AWARENESS})
     assert patched.bridges[0].closed
-    assert patched.memories[0].closed
     # it was asked to spawn, so it is asked to despawn
     assert [op for op, _ in patched.bridges[0].sent] == ["spawn", "despawn"]
-
-
-def test_a_body_that_spawns_in_a_wall_is_despawned(patched, tmp_path, monkeypatch):
-    monkeypatch.setattr(mbs, "standable", lambda cells, pos: False)
-    with pytest.raises(RuntimeError, match="not a standable"):
-        mbs.join_session(3, tmp_path, START, policy={"awareness": AWARENESS})
-    assert patched.bridges[0].closed
-    assert patched.bridges[0].sent[-1][0] == "despawn"
 
 
 def fake_bot(k):
@@ -150,7 +103,6 @@ def fake_bot(k):
         k=k,
         bridge=Bridge(),
         body=SimpleNamespace(log=[]),
-        memory=Memory(),
         folder=Path(f"bot-{k}"),
         name=f"Lab{k}",
     )
@@ -220,7 +172,7 @@ def test_a_failure_part_way_closes_the_bodies_already_open(tmp_path):
             give=lambda *a: None,
             join=join,
         )
-    assert opened[0].bridge.closed and opened[0].memory.closed
+    assert opened[0].bridge.closed
 
 
 def test_closing_despawns_each_body_and_survives_a_failure():
@@ -231,16 +183,16 @@ def test_closing_despawns_each_body_and_survives_a_failure():
 
     a.bridge.acknowledge = boom
     mbs.close_extras([a, b])
-    assert a.bridge.closed and a.memory.closed  # the failed despawn did not stop it
-    assert b.bridge.closed and b.memory.closed
+    assert a.bridge.closed  # the failed despawn did not stop it
+    assert b.bridge.closed
     assert b.bridge.sent[0][0] == "despawn"
 
 
 def test_bot_ones_polls_keep_reading_the_extra_bodies(patched):
     """Each body's events sit in a ring of their own: one read only at a checkpoint
     overflows it, and the whole attempt is then invalid."""
-    first = Bot(1, Bridge(), None, None, Path("."), "LabOne")
-    joined = [Bot(k, Bridge(), None, Memory(), Path("."), f"Lab{k}") for k in (2, 3)]
+    first = Bot(1, Bridge(), None, Path("."), "LabOne")
+    joined = [Bot(k, Bridge(), None, Path("."), f"Lab{k}") for k in (2, 3)]
 
     mbs.spawn_extras(
         first,

@@ -148,6 +148,109 @@ def test_too_little_standable_ground_is_an_error():
         mb.spawn_cells(START, 2, lambda feet: False)
 
 
+def _world(monkeypatch, states):
+    """``live_standable`` reads the live world through jobs_client.world_states."""
+    asked = []
+
+    def world_states(bridge, box, **_):
+        asked.append(box)
+        (x0, y0, z0), (x1, y1, z1) = box
+        return {
+            (x, y, z): states(x, y, z)
+            for x in range(x0, x1 + 1)
+            for y in range(y0, y1 + 1)
+            for z in range(z0, z1 + 1)
+            if states(x, y, z) is not None
+        }
+
+    monkeypatch.setattr(mb.jobs_client, "world_states", world_states)
+    return asked
+
+
+def test_live_standable_reads_the_world_once_and_wants_floor_feet_and_head(monkeypatch):
+    def states(x, y, z):
+        if y < 64:
+            return "minecraft:grass_block[snowy=false]" if x != START[0] + 3 else None
+        if (x, y, z) == (START[0] + 2, 65, START[2]):
+            return "minecraft:stone"  # a block at head height
+        return "minecraft:air"
+
+    asked = _world(monkeypatch, states)
+    standable = mb.live_standable(object(), START)
+    assert standable((START[0] + 2, 64, START[2])) is False  # head in stone
+    assert standable((START[0] + 2, 64, START[2] + 1)) is True
+    assert standable((START[0] + 3, 64, START[2])) is False  # floor not loaded
+    assert standable((START[0], 65, START[2])) is False  # floor is air
+    assert standable((START[0] + 99, 64, START[2])) is False  # outside the read
+    assert len(asked) == 1
+
+
+def test_live_standable_wants_a_solid_floor_not_water_or_a_plant(monkeypatch):
+    floors = {
+        0: "minecraft:water[level=0]",
+        1: "minecraft:short_grass",
+        2: "minecraft:oak_leaves[distance=1]",
+        3: "minecraft:sand",
+    }
+
+    def states(x, y, z):
+        if y == 63:
+            return floors.get(x - START[0], "minecraft:stone")
+        return "minecraft:air"
+
+    _world(monkeypatch, states)
+    standable = mb.live_standable(object(), START)
+    results = [standable((START[0] + dx, 64, START[2])) for dx in range(4)]
+    assert results == [
+        False,
+        False,
+        True,
+        True,
+    ]  # leaves hold a body up; plants/water do not
+
+
+def test_wading_counts_shallow_water_as_a_place_to_stand(monkeypatch):
+    def states(x, y, z):
+        if y == 63:
+            return (
+                "minecraft:stone" if x - START[0] != 1 else "minecraft:water[level=0]"
+            )
+        return "minecraft:water[level=0]" if y in (64, 65) else "minecraft:air"
+
+    _world(monkeypatch, states)
+    cell = (START[0] + 2, 64, START[2])
+    assert mb.live_standable(object(), START)(cell) is False  # afloat, not wading
+    wading = mb.live_standable(object(), START, wading=True)
+    assert wading(cell) is True  # a solid floor under the water
+    assert wading((START[0] + 1, 64, START[2])) is False  # water is no floor
+
+
+@pytest.mark.parametrize(
+    ("state", "wet"),
+    [
+        ("minecraft:water[level=0]", True),
+        ("minecraft:tall_seagrass[half=lower]", True),
+        ("minecraft:kelp[age=3]", True),
+        ("minecraft:oak_stairs[waterlogged=true]", True),
+        ("minecraft:oak_stairs[waterlogged=false]", False),
+        ("minecraft:air", False),
+        ("minecraft:stone", False),
+    ],
+)
+def test_is_wet_names_the_cells_a_body_swims_or_wades_in(state, wet):
+    assert mb.is_wet(state) is wet
+
+
+def test_live_standable_lets_a_body_stand_in_short_plants(monkeypatch):
+    def states(x, y, z):
+        if y == 63:
+            return "minecraft:dirt"
+        return "minecraft:short_grass" if y == 64 else "minecraft:air"
+
+    _world(monkeypatch, states)
+    assert mb.live_standable(object(), START)((START[0] + 2, 64, START[2])) is True
+
+
 def test_the_template_footprint_is_reserved_with_its_margin():
     template = bp.Template(
         {(0, 64, 0): STONE, (3, 64, 3): STONE}, (4, 1, 4), (0, 64, 0)

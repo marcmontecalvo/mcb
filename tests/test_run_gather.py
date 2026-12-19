@@ -53,9 +53,6 @@ class FakeBody:
     def __init__(self):
         self.inv = {}
 
-    def observe(self):
-        return {}
-
     def inventory(self):
         return dict(self.inv)
 
@@ -75,8 +72,8 @@ class Live:
             "exclusive_arena": nullcontext,
             "companion_world": lambda _seed: nullcontext(),
             "open_bridge": lambda _folder: self.bridge,
-            "start_session": lambda *_a, **_k: (self.body, "memory"),
-            "end_session": lambda _b, memory: self.ended.append(memory),
+            "start_session": lambda *_a, **_k: self.body,
+            "end_session": lambda bridge: self.ended.append(bridge),
             "kit": lambda _b, **fields: self.kits.append(fields),
         }
         globals_.update(fakes)
@@ -137,7 +134,7 @@ def test_each_target_is_one_gather_job_with_the_run_settings(
     ]
     assert live.kits == [{"inventory": []}]
     assert live.bridge.records == ["job_started", "job_finished"]
-    assert live.ended == ["memory"] and live.bridge.closed
+    assert live.ended == [live.bridge] and live.bridge.closed
 
 
 def test_a_target_the_job_could_not_reach_fails_and_the_next_still_runs(
@@ -175,7 +172,7 @@ def test_a_crash_is_recorded_and_the_session_still_ends(program, monkeypatch, tm
     monkeypatch.setattr(jobs_client, "start_job", refused)
     assert run(program) == 1
     assert "body_not_ready" in live.rows()[-1]["detail"]
-    assert live.ended == ["memory"] and live.bridge.closed
+    assert live.ended == [live.bridge] and live.bridge.closed
 
 
 @pytest.mark.parametrize("name", ["iron-xray", "iron-mine", "iron-raw"])

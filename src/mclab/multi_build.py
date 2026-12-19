@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from mclab import build_plan as bp
+from mclab import jobs_client
 
 MAX_BOTS = 16  # mcb-body's BodyRegistry cap
 SPAWN_RADIUS = 6  # extra bots stand within this many blocks of the start
@@ -85,6 +86,115 @@ def footprint_columns(template: bp.Template, margin: int = 1) -> frozenset:
     )
 
 
+FLUIDS = frozenset(
+    {
+        "water",
+        "lava",
+        "bubble_column",
+        "kelp",
+        "kelp_plant",
+        "seagrass",
+        "tall_seagrass",
+    }
+)
+PASSABLE_NAMES = frozenset(
+    {
+        "short_grass",
+        "tall_grass",
+        "grass",
+        "fern",
+        "large_fern",
+        "dead_bush",
+        "snow",  # a layer of snow: walked through
+        "vine",
+        "cobweb",
+        "fire",
+        "rose_bush",
+        "peony",
+        "lilac",
+        "sunflower",
+        "sweet_berry_bush",
+        "brown_mushroom",
+        "red_mushroom",
+        "poppy",
+        "dandelion",
+        "allium",
+        "azure_bluet",
+        "oxeye_daisy",
+        "cornflower",
+        "lily_of_the_valley",
+        "wither_rose",
+        "torchflower",
+        "pink_petals",
+    }
+)
+PASSABLE_SUFFIXES = (
+    "torch",
+    "_sign",
+    "_button",
+    "_pressure_plate",
+    "_sapling",
+    "_tulip",
+    "_orchid",
+    "rail",
+)
+
+
+def _block(state: str) -> str:
+    return state.split("[")[0].removeprefix("minecraft:")
+
+
+def _is_air(name: str) -> bool:
+    return f"minecraft:{name}" in bp.AIR
+
+
+def _passable(name: str) -> bool:
+    """A body walks through it: air, short plants, flowers, torches, signs, rails."""
+    return _is_air(name) or name in PASSABLE_NAMES or name.endswith(PASSABLE_SUFFIXES)
+
+
+WATER_PLANTS = frozenset(
+    {"bubble_column", "kelp", "kelp_plant", "seagrass", "tall_seagrass"}
+)
+
+
+def is_wet(state: str) -> bool:
+    """Water fills the cell: water itself, a water plant, or a waterlogged block."""
+    name = _block(state)
+    return name == "water" or name in WATER_PLANTS or "waterlogged=true" in state
+
+
+def live_standable(
+    bridge, start: tuple, *, radius: int = SPAWN_RADIUS, wading: bool = False
+) -> Callable[[tuple], bool]:
+    """Whether a feet cell near ``start`` is somewhere a body can stand, read from the
+    live world in one ``region_dump`` (``jobs_client.world_states``): a solid,
+    loaded floor under it and room for the feet and the head. Never a remembered copy
+    of the terrain. A cell outside the read or not loaded is not standable. With
+    ``wading``, the feet and head may also be in water (the floor is still solid)."""
+    x0, y0, z0 = start
+    states = jobs_client.world_states(
+        bridge,
+        [[x0 - radius, y0 - 2, z0 - radius], [x0 + radius, y0 + 3, z0 + radius]],
+    )
+
+    def standable(feet: tuple) -> bool:
+        x, y, z = feet
+        floor, body, head = (states.get((x, y + dy, z)) for dy in (-1, 0, 1))
+        if floor is None or body is None or head is None:
+            return False
+        ground = _block(floor)
+
+        def room(state: str) -> bool:
+            return _passable(_block(state)) or (wading and is_wet(state))
+
+        return (
+            not _passable(ground) and ground not in FLUIDS and room(body) and room(head)
+        )
+
+    return standable
+
+
 def spawn_cells(
     start: tuple,
     count: int,
@@ -137,6 +247,5 @@ class Bot:
     k: int
     bridge: Any
     body: Any
-    memory: Any
     folder: Path
     name: str | None = None

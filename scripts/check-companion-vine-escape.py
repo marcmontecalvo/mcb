@@ -13,6 +13,7 @@ No teleport after spawn; normal session/world cleanup preserves the lab.
 import math
 from datetime import UTC, datetime
 
+from mclab import jobs_client
 from mclab.companion_body import (
     companion_world,
     end_session,
@@ -39,14 +40,16 @@ def main():
     try:
         with exclusive_arena(), companion_world(SEED):
             bridge = open_bridge(folder)
-            memory = None
+            body = None
             try:
-                body, memory = start_session(bridge, folder, SPAWN)
-                cells = body._cells_now()
+                body = start_session(bridge, SPAWN)
+                states = jobs_client.world_states(
+                    bridge, [list(VINES[0]), list(VINES[-1])]
+                )
                 missing = [
                     p
                     for p in VINES
-                    if cells.get(p, {}).get("block") != "minecraft:vine"
+                    if not states.get(p, "").startswith("minecraft:vine")
                 ]
                 if missing:
                     raise RuntimeError(
@@ -54,26 +57,32 @@ def main():
                     )
                 for kind, goal in LEGS:
                     before = body.position()
-                    ok = body.walk_to(goal, radius=0.45)
+                    walk = jobs_client.walk(bridge, jobs_client.stand_on(goal))
                     after = body.position()
                     row = {
                         "kind": kind,
                         "before": before,
                         "goal": goal,
                         "after": after,
-                        "ok": ok,
+                        "ok": walk.ok,
+                        "reason": walk.reason,
+                        "placed": walk.placed,
                     }
                     summary["attempts"].append(row)
                     print(row, flush=True)
-                    if not ok or math.dist(after, goal) > 1.5:
+                    if not walk.ok or math.dist(after, goal) > 1.5:
                         raise RuntimeError(f"Failed {kind} regression")
+                    if walk.placed:
+                        # the leg climbs the vines; a block under the body would be
+                        # the scaffolding this regression is about not needing
+                        raise RuntimeError(f"{kind} placed blocks: {walk.placed}")
                 summary["ops"] = body.log
                 summary["passed"] = True
             finally:
                 try:
-                    if memory is not None:
+                    if body is not None:
                         summary["ops"] = body.log
-                        end_session(bridge, memory)
+                        end_session(bridge)
                 finally:
                     bridge.close()
     except Exception as exc:

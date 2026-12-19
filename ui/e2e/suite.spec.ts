@@ -30,7 +30,7 @@ test("choose, set up, save, check, start and follow a mixed list", async ({
   await page.getByRole("button", { name: "Check run list" }).click();
   const queue = await (await resolving).json();
   expect(queue.jobs).toHaveLength(5);
-  expect(queue.jobs[0].run_config.planner.movement.max_gap).toBe(0);
+  expect(queue.jobs[0].run_config.body.awareness.horizontal_radius_blocks).toBe(48);
   await page.getByText("Saved sets").click();
   await page.getByLabel("Name (to save this list for later)").fill(`${info.project.name} suite`);
   const saving = page.waitForResponse(

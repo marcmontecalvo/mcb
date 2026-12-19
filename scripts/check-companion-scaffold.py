@@ -1,10 +1,15 @@
-"""Unscored scaffold climb and descent with the body's normal walk."""
+"""Unscored scaffold climb and descent with the Java walk.
+
+The fixture is a scaffolding column laid by the lab kit; the body then walks onto its
+third block and back to the spawn, each as one ``goto`` the mod plans on the live world.
+"""
 
 import math
 from datetime import UTC, datetime
 
 from live_common import kit
 
+from mclab import jobs_client
 from mclab.companion_body import end_session, open_bridge, start_session
 from mclab.paths import ROOT, write_json
 from mclab.recorder import exclusive_arena
@@ -12,16 +17,45 @@ from mclab.run_launch import script_run
 
 SPAWN = (990, 80, 988)
 FLOOR = [(x, 79) for x in range(990, 994)]
+COLUMN = [(993, y, 988) for y in range(80, 86)]
+PLATFORM = (993, 83, 988)  # on the third scaffolding block
 KIT_MAX_PLACE = 64  # LabKit.MAX_PLACE
+EMPTY = ("minecraft:air", "minecraft:cave_air")
 
 
-def missing_floor(body):
-    """Floor cells under the work cells that are not solid."""
+def box(cells):
+    """The two corners of the smallest box holding ``cells``."""
     return [
-        (x, y, 988)
-        for x, y in FLOOR
-        if body.world(x, y, 988) in ("minecraft:air", "minecraft:cave_air", None)
+        [min(c[i] for c in cells) for i in range(3)],
+        [max(c[i] for c in cells) for i in range(3)],
     ]
+
+
+def read(bridge, cells):
+    """The live blockstate of each of ``cells`` (``None``: not loaded)."""
+    states = jobs_client.world_states(bridge, box(cells))
+    return {c: states.get(c) for c in cells}
+
+
+def missing_floor(bridge):
+    """Floor cells under the work cells that are not solid."""
+    floor = [(x, y, 988) for x, y in FLOOR]
+    return [p for p, state in read(bridge, floor).items() if state in (*EMPTY, None)]
+
+
+def lay(bridge, cells, state):
+    """Put ``state`` in ``cells``, sent in the kit's batches from the spawn, with the
+    body sent home first (offsets are from where the body stands)."""
+    place = [
+        {"state": state, "offset": [p[i] - SPAWN[i] for i in range(3)]} for p in cells
+    ]
+    for start_at in range(0, len(place), KIT_MAX_PLACE):
+        kit(
+            bridge,
+            at=list(SPAWN),
+            home=True,
+            place=place[start_at : start_at + KIT_MAX_PLACE],
+        )
 
 
 @script_run("companion-scaffold")
@@ -34,100 +68,62 @@ def main():
     try:
         with exclusive_arena():
             bridge = open_bridge(folder)
-            memory, original, touched = None, {}, set()
+            body, laid = None, False
             try:
-
-                def start():
-                    return start_session(
-                        bridge,
-                        folder,
-                        SPAWN,
-                        world_memory=False,
-                    )
-
-                body, memory = start()
-                if missing := missing_floor(body):
+                body = start_session(bridge, SPAWN)
+                if missing := missing_floor(bridge):
                     # Run 20261116T155647537135Z: the stone under the spawn had gone,
                     # the body fell to y69 and the first placement had no support.
-                    fill = [
-                        (x, y, 988)
-                        for x, _ in FLOOR
-                        for y in range(math.floor(body.position()[1]) - 1, 80)
-                    ]
-                    # Offsets from the spawn, with the body sent home first: the fallen
-                    # body stands in the column being filled (battery 20261207T063028Z:
-                    # offset_inside_body), and at the spawn it is above all of it.
-                    place = [
-                        {
-                            "state": "minecraft:stone",
-                            "offset": [p[i] - SPAWN[i] for i in range(3)],
-                        }
-                        for p in fill
-                    ]
-                    # A body that fell far needs more than one kit call's worth
-                    # (battery 20261207T030320Z: too_many_blocks).
-                    for start_at in range(0, len(place), KIT_MAX_PLACE):
-                        kit(
-                            bridge,
-                            at=list(SPAWN),
-                            home=True,
-                            place=place[start_at : start_at + KIT_MAX_PLACE],
-                        )
-                    end_session(bridge, memory)
-                    body, memory = start()  # spawn again on the restored floor
-                    if missing_floor(body) or abs(body.position()[1] - 80) > 0.2:
-                        raise RuntimeError(f"Could not restore floor {missing}")
-                column = [(993, y, 988) for y in range(80, 86)]
-                original = {p: body.world(*p) for p in column}
-                if any(s != "minecraft:air" for s in original.values()):
-                    raise RuntimeError("Scaffold fixture needs an empty known column")
-                kit(bridge, inventory=[{"item": "minecraft:scaffolding", "count": 3}])
-                for p in column[:3]:
-                    touched.add(p)  # first: a refused placement may still land
-                    result = body.place_block(
-                        p, "minecraft:scaffolding", "minecraft:scaffolding"
+                    # Fill from the fallen body's feet up, then spawn again.
+                    low = math.floor(body.position()[1]) - 1
+                    lay(
+                        bridge,
+                        [(x, y, 988) for x, _ in FLOOR for y in range(low, 80)],
+                        "minecraft:stone",
                     )
-                    if not result.ok:
-                        raise RuntimeError(f"Scaffold placement failed: {result}")
-                    touched.add(p)
+                    end_session(bridge)
+                    body = start_session(bridge, SPAWN)  # on the restored floor
+                    if missing_floor(bridge) or abs(body.position()[1] - 80) > 0.2:
+                        raise RuntimeError(f"Could not restore floor {missing}")
+                original = read(bridge, COLUMN)
+                if any(s not in EMPTY for s in original.values()):
+                    raise RuntimeError("Scaffold fixture needs an empty known column")
+                laid = True  # first: a refused placement may still land
+                lay(bridge, COLUMN[:3], "minecraft:scaffolding")
                 body.wait_ticks(5)
-                body.observe()
-                ok = body.walk_to((993, 83, 988), radius=0.2)
+                up = jobs_client.walk(bridge, jobs_client.stand_on(PLATFORM))
                 observed = body.observe()["body"]
                 position = observed["position"]
                 summary.update(
-                    ok=ok,
+                    ok=up.ok,
+                    reason=up.reason,
                     position=position,
                     on_ground=observed.get("on_ground"),
-                    ops=body.log,
-                    passed=ok
+                    placed=up.placed,
+                    passed=up.ok
                     and observed.get("on_ground") is True
                     and abs(position[1] - 83) <= 0.2
-                    and math.hypot(position[0] - 993.5, position[2] - 988.5) <= 0.2,
+                    and (math.floor(position[0]), math.floor(position[2]))
+                    == (993, 988),
                 )
                 if not summary["passed"]:
                     raise RuntimeError("Scaffold platform was not reached and stood on")
-                if not body.walk_to((990, 80, 988), radius=0.2):
-                    raise RuntimeError("Could not descend from scaffold platform")
+                down = jobs_client.walk(bridge, jobs_client.stand_on(SPAWN))
+                if not down.ok:
+                    raise RuntimeError(
+                        f"Could not descend from scaffold platform: {down.reason}"
+                    )
             finally:
                 try:
-                    if memory and touched:
-                        feet = body.position()
-                        kit(
-                            bridge,
-                            place=[
-                                {
-                                    "state": state,
-                                    "offset": [p[i] - feet[i] for i in range(3)],
-                                }
-                                for p, state in original.items()
-                                if p in touched
-                            ],
-                        )
+                    if laid:
+                        # the column cells go back to what they held (empty), with the
+                        # body home first so none is inside it
+                        lay(bridge, COLUMN, "minecraft:air")
                 finally:
                     try:
-                        if memory:
-                            end_session(bridge, memory)
+                        if body is not None:
+                            summary["ops"] = body.log
+                            end_session(bridge)
                     finally:
                         bridge.close()
     except Exception as error:

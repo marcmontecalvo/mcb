@@ -8,7 +8,7 @@ import pytest
 from test_companion_host import FakeSession, block, wait_state
 
 from mclab import companion_intents
-from mclab.body_ops import BodyDied
+from mclab.companion_body import BodyDied
 from mclab.companion_fleet import Fleet, Member
 from mclab.companion_host import Host, HostError
 from mclab.companion_intents import Actor

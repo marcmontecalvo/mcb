@@ -27,7 +27,6 @@ from mclab import (
     run_digest,
 )
 from mclab.build_debug import place_preview, preview_cells
-from mclab.collision_geometry import standable
 from mclab.companion_body import (
     companion_world,
     end_session,
@@ -36,7 +35,6 @@ from mclab.companion_body import (
 )
 from mclab.companion_progress import Progress
 from mclab.knowledge import item_stack, load_vanilla_pack
-from mclab.markers import run_switch
 from mclab.paths import ROOT
 from mclab.recorder import exclusive_arena
 from mclab.run_config import policies
@@ -240,12 +238,11 @@ def read_resume(args, config, parser):
     return origin, data
 
 
-def spawn_crew(
-    bridge, body, memory, config, args, folder, template, chests, tools, resumed
-):
+def spawn_crew(bridge, body, config, args, folder, template, chests, tools, resumed):
     if args.bots == 1:
         return []
-    first = multi_build.Bot(1, bridge, body, memory, folder, name=bridge.body_name)
+    first = multi_build.Bot(1, bridge, body, folder, name=bridge.body_name)
+    start = body.position()
     inventories = iter(resumed.get("crew_inventories", []) if resumed else [])
 
     def give(name, defaults):
@@ -262,10 +259,10 @@ def spawn_crew(
         first,
         args.bots,
         folder=folder,
-        start=body.position(),
+        start=start,
         reserved={(x, z) for x, _, z in chests}
         | multi_build.footprint_columns(template, args.margin),
-        is_standable=lambda cell: standable(memory.cells, cell),
+        is_standable=multi_build.live_standable(bridge, start),
         tools=tools,
         give=give,
         join=lambda k, f, cell: multi_build_session.join_session(
@@ -408,15 +405,11 @@ def run(args, config, parser):
         try:
             with companion_world(args.seed):
                 bridge = open_bridge(folder)
-                memory = None
+                body = None
                 extras = []
                 try:
-                    body, memory = start_session(
-                        bridge,
-                        folder,
-                        args.start,
-                        markers=run_switch(folder, on=args.show_markers),
-                        **policies(config),
+                    body = start_session(
+                        bridge, args.start, awareness=policies(config)["awareness"]
                     )
                     if resumed:
                         ck.restore(
@@ -450,11 +443,9 @@ def run(args, config, parser):
                             }
                         )
                     else:
-                        body.observe()
                         extras = spawn_crew(
                             bridge,
                             body,
-                            memory,
                             config,
                             args,
                             folder,
@@ -510,8 +501,8 @@ def run(args, config, parser):
                             multi_build_session.close_extras(extras)
                     finally:
                         try:
-                            if memory is not None:
-                                end_session(bridge, memory)
+                            if body is not None:
+                                end_session(bridge)
                         finally:
                             bridge.close()
         finally:
@@ -574,7 +565,6 @@ def main() -> int:
     parser.add_argument("--scaffolding", type=int)
     parser.add_argument("--preview", action="store_true")
     parser.add_argument("--preview-offset", nargs=3, type=int)
-    parser.add_argument("--show-markers", action=argparse.BooleanOptionalAction)
     args, config = parse_run(parser, "build")
     with digest_on_exit(), launch_record(config):
         result = run(args, config, parser)

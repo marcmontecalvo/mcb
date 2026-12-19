@@ -122,13 +122,12 @@ def test_carpet_natural_start_spawns_sensing_body_at_start(client, wire):
         goal=[20, 64, -3],
         yaw=90,
         awareness={"preset": "chunk"},
-        terrain_encoding="sections-v1",
     )
     (_, lab), (_, spawn) = wire
     assert lab["player"] == spawn["name"] and "awareness" not in lab
     assert spawn["position"] == [10.5, 64, -2.5] and spawn["yaw"] == 90
     assert spawn["awareness"] == {"preset": "chunk"}
-    assert spawn["terrain_encoding"] == "sections-v1"
+    assert "terrain_encoding" not in spawn  # no terrain is served to a Python copy
     assert spawn["extended_observation"] and spawn["stream"]
 
 

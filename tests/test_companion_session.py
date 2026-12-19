@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 from mclab import companion_session as cs
-from mclab.body_ops import BodyDied, Result
+from mclab.companion_body import BodyDied, Result
 from mclab.companion_intents import Actor
 
 # --- fakes ---------------------------------------------------------------------------
@@ -186,16 +186,12 @@ class FakePlaces:
 
 
 class FakeBody:
-    def __init__(self, bridge, memory):
-        self.bridge, self.memory = bridge, memory
+    def __init__(self, bridge):
+        self.bridge = bridge
         self.pos = (0, 64, 0)
         self.inv = {}
         self.log = []
         self.walk_ok = True
-        self.observed = 0
-
-    def observe(self):
-        self.observed += 1
 
     def position(self):
         return self.pos
@@ -229,14 +225,6 @@ class FakeBody:
         return Result(True, None, {"put_on": [], "worn": {}, "armor": 0})
 
 
-class FakeMemory:
-    closed = False
-    cells: dict = {}
-
-    def close(self):
-        self.closed = True
-
-
 class FakeAwareness:
     def payload(self):
         return {"radius": 64}
@@ -264,7 +252,7 @@ def make(tmp_path, monkeypatch):
         **extra,
     ):
         bridge = bridge or FakeBridge()
-        memory, say = FakeMemory(), FakeSay()
+        say = FakeSay()
         state_file = tmp_path / "runtime" / "companion-state.json"
         if state is not None:
             state_file.parent.mkdir(parents=True, exist_ok=True)
@@ -274,7 +262,6 @@ def make(tmp_path, monkeypatch):
             folder=tmp_path / "run",
             state_file=state_file,
             open_bridge=lambda folder: bridge,
-            open_memory=lambda b, folder, awareness: memory,
             make_body=body,
             awareness=FakeAwareness(),
             say_client=say,
@@ -283,15 +270,15 @@ def make(tmp_path, monkeypatch):
             **extra,
         )
         places = bridge.book
-        return session, bridge, places, say, memory
+        return session, bridge, places, say
 
     return build
 
 
 def _started(make, **kw):
-    session, bridge, places, say, memory = make(**kw)
+    session, bridge, places, say = make(**kw)
     session.start()
-    return session, bridge, places, say, memory
+    return session, bridge, places, say
 
 
 def _ops(bridge):
@@ -302,7 +289,7 @@ def _ops(bridge):
 
 
 def test_spawn_sends_the_kept_body(make):
-    session, bridge, _, _, _ = _started(make)
+    session, bridge, *_ = _started(make)
     op, fields = bridge.sent[0]
     assert op == "spawn"
     assert fields["name"] == "MCBot"
@@ -310,11 +297,10 @@ def test_spawn_sends_the_kept_body(make):
     assert fields["companion"] is True  # a player's /mcb stop may name it
     assert fields["replace"] is True and fields["stream"] is True
     assert fields["extended_observation"] is True
-    assert fields["terrain_encoding"] == "sections-v1"
+    assert "terrain_encoding" not in fields  # nothing is served to a Python memory
     assert fields["awareness"] == {"radius": 64}
     assert fields["position"] == [0.5, 80, 0.5]  # no saved state: the world spawn
     assert ("spawn", "spawn_requested") in bridge.acks
-    assert session.body.observed == 1
     saved = json.loads(session.state_file.read_text())
     assert saved["bot"] == "MCBot" and saved["position"] == [0, 64, 0]
 
@@ -384,7 +370,7 @@ def test_world_spawn_is_none_when_unknown(tmp_path):
 
 
 def test_a_failed_start_closes_what_it_opened(make, monkeypatch):
-    session, bridge, _, _, memory = make()
+    session, bridge, *_ = make()
 
     def boom(*_a, **_k):
         raise RuntimeError("stream never sampled")
@@ -392,7 +378,7 @@ def test_a_failed_start_closes_what_it_opened(make, monkeypatch):
     monkeypatch.setattr(cs, "await_sampled_stream", boom)
     with pytest.raises(RuntimeError):
         session.start()
-    assert bridge.closed and memory.closed
+    assert bridge.closed
     assert "despawn" not in _ops(bridge)
 
 
@@ -420,29 +406,18 @@ def test_write_atomic_replaces_and_read_state_tolerates_garbage(tmp_path):
 
 
 def test_close_with_despawn_saves_and_logs_out(make):
-    session, bridge, _, _, memory = _started(make)
+    session, bridge, *_ = _started(make)
     bridge.cancel_check = lambda: pytest.fail("never cancelled half way out")
     session.close(despawn=True)
     assert ("despawn", "despawned") in bridge.acks
-    assert bridge.closed and memory.closed
+    assert bridge.closed
     assert session.body is None
 
 
 def test_close_without_despawn_leaves_the_body(make):
-    session, bridge, _, _, memory = _started(make)
+    session, bridge, *_ = _started(make)
     session.close(despawn=False)
     assert "despawn" not in _ops(bridge)
-    assert bridge.closed and memory.closed
-
-
-def test_close_goes_on_when_a_step_fails(make):
-    session, bridge, _, _, memory = _started(make)
-
-    def bad_close():
-        raise OSError("disk")
-
-    memory.close = bad_close
-    session.close()
     assert bridge.closed
 
 
@@ -457,16 +432,14 @@ def test_idle_raises_body_died_once_the_body_is_gone(make, state):
         session.idle()
 
 
-def test_idle_feeds_memory_keeps_the_position_and_trims(make):
+def test_idle_keeps_the_position_and_trims(make):
     now = [0.0]
     session, bridge, *_ = _started(make, clock=lambda: now[0])
-    observed = session.body.observed
     now[0] = 1.0
     bridge.rows = [
         _row(pos=(3.5, 64, 4.5), entities=[_player("Steve", (6.5, 64, 4.5))])
     ]
     snap = session.idle()
-    assert session.body.observed == observed  # too soon to observe again
     assert bridge.trimmed == [cs.KEEP_EVENTS]
     assert session.last_good == (3, 64, 4)
     assert snap["position"] == [3.5, 64, 4.5]
@@ -484,7 +457,6 @@ def test_idle_feeds_memory_keeps_the_position_and_trims(make):
     now[0] = 20.0
     bridge.rows = [_row(pos=(9.5, 64, 4.5))]
     session.idle()
-    assert session.body.observed == observed + 1
     assert json.loads(session.state_file.read_text())["position"] == [9, 64, 4]
 
 
@@ -589,7 +561,7 @@ def test_record_progress_writes_progress_json(make):
 
 
 def test_say_uses_the_say_client(make):
-    session, _, _, say, _ = make()
+    session, _, _, say = make()
     session.say("hello", "Steve")
     assert say.said == [("hello", "Steve")]
     session._say_client = None
@@ -932,7 +904,7 @@ def test_stop_defense_tells_the_mod_to_stand_down(make):
 
 
 def test_spawn_shares_the_server_with_other_bodies(make):
-    _, bridge, _, _, _ = _started(make)
+    _, bridge, *_ = _started(make)
     assert bridge.sent[0][1]["coexist"] is True
 
 
@@ -958,7 +930,7 @@ def test_say_client_can_speak_as_a_named_bot(monkeypatch):
 
 
 def test_a_session_says_as_its_own_bot(make, monkeypatch):
-    session, _, _, _, _ = make()
+    session, *_ = make()
     session._say_client = None
     made = []
     monkeypatch.setattr(
@@ -978,34 +950,10 @@ def test_the_host_bridge_reads_only_its_own_body(monkeypatch, tmp_path):
     assert bridge is made and bridge.scoped is True and bridge.policy_memory is None
 
 
-def test_a_session_opens_the_memory_of_its_own_root(make, tmp_path):
-    opened = []
-    session, _, _, _, memory = make()
-    session._open_memory = lambda *args, **kwargs: opened.append(kwargs) or memory
-    session.start()
-    assert opened == [{}]  # the first bot keeps the shared default
-    session.close()
-    other, _, _, _, memory = make()
-    other.memory_root = tmp_path / "mcbot2"
-    other._open_memory = lambda *args, **kwargs: opened.append(kwargs) or memory
-    other.start()
-    assert opened[1] == {"memory_root": tmp_path / "mcbot2"}
-
-
-def test_each_bot_opens_its_own_world_memory(monkeypatch, tmp_path):
-    seen = []
-    monkeypatch.setattr(
-        cs,
-        "session_archive",
-        lambda *args, **kwargs: seen.append(kwargs.get("memory_root")) or object(),
-    )
-    import mclab.spatial_memory as sm
-
-    monkeypatch.setattr(sm, "SpatialMemory", lambda archive, episode, policy: archive)
-    bridge = SimpleNamespace(episode_id="e")
-    cs.open_world_memory(bridge, tmp_path, object())
-    cs.open_world_memory(bridge, tmp_path, object(), memory_root=tmp_path / "mcbot2")
-    assert seen == [None, tmp_path / "mcbot2"]
+def test_a_session_keeps_no_world_memory_of_its_own(make):
+    """The world is Java's to read; a session holds no Python copy of it."""
+    session, *_ = make()
+    assert not hasattr(session, "memory") and not hasattr(session, "memory_root")
 
 
 # --- two companions, two sessions: nothing is shared ----------------------------------
@@ -1013,18 +961,17 @@ def test_each_bot_opens_its_own_world_memory(monkeypatch, tmp_path):
 
 @pytest.fixture
 def pair(tmp_path, monkeypatch):
-    """Two real sessions on one 'server': each has its own bridge, memory, places,
-    body, state file and results folder, as a fleet makes them."""
+    """Two real sessions on one 'server': each has its own bridge, places, body,
+    state file and results folder, as a fleet makes them."""
     monkeypatch.setattr(cs, "await_sampled_stream", lambda bridge, timeout: {})
 
     def build(name, spawn):
-        parts = SimpleNamespace(bridge=FakeBridge(), memory=FakeMemory(), say=FakeSay())
+        parts = SimpleNamespace(bridge=FakeBridge(), say=FakeSay())
         parts.session = cs.Session(
             name,
             folder=tmp_path / name / "run",
             state_file=tmp_path / name / "companion-state.json",
             open_bridge=lambda folder: parts.bridge,
-            open_memory=lambda b, folder, awareness: parts.memory,
             make_body=FakeBody,
             awareness=FakeAwareness(),
             say_client=parts.say,
@@ -1115,8 +1062,8 @@ def test_saved_state_is_kept_per_bot(pair):
 def test_closing_one_session_leaves_the_other_open(pair):
     first, second = pair
     first.session.close()
-    assert first.bridge.closed and first.memory.closed
-    assert not second.bridge.closed and not second.memory.closed
+    assert first.bridge.closed
+    assert not second.bridge.closed
     second.session.respawn()  # still works
 
 

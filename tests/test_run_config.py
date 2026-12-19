@@ -2,8 +2,7 @@ import json
 
 import pytest
 
-from mclab.memory_policy import MemoryPolicy
-from mclab.run_config import config_schema, policies, resolve_config
+from mclab.run_config import SCHEMA_VERSION, config_schema, policies, resolve_config
 
 
 def test_defaults_are_effective_companion_policies_and_json_safe():
@@ -16,18 +15,16 @@ def test_defaults_are_effective_companion_policies_and_json_safe():
     )
     assert "gather" not in resolve_config("build")["run"]
     actual = policies(config)
-    assert set(actual) == {"awareness", "memory_policy"}
-    assert actual["memory_policy"] == MemoryPolicy()
+    assert set(actual) == {"awareness"}  # the world is Java's: no memory policy
     assert actual["awareness"].preset == "sections"
     assert json.loads(json.dumps(config)) == config
 
 
 @pytest.mark.parametrize("test", ["gather", "build"])
-def test_no_run_setting_switches_a_movement_ability(test):
-    assert set(resolve_config(test)["planner"]) == {"memory"}
-    planner = config_schema()["properties"]["planner"]["properties"]
-    assert set(planner) == {"memory"}
-    for gone in ("movement", "terrain"):
+def test_no_run_setting_switches_a_movement_ability_or_a_world_memory(test):
+    assert "planner" not in resolve_config(test)
+    assert "planner" not in config_schema()["properties"]
+    for gone in ("movement", "terrain", "memory"):
         with pytest.raises(ValueError, match="Unknown field"):
             resolve_config(test, overrides={"planner": {gone: {}}})
 
@@ -36,32 +33,25 @@ def test_no_run_setting_switches_a_movement_ability(test):
 def test_a_config_of_the_old_schema_is_refused_by_its_version(layer):
     # It also carries sections this schema no longer has: the version is the reason
     # to show, not whichever field happens to be unknown first.
-    old = {"schema_version": 1, "planner": {"movement": {"max_gap": 1}}}
-    with pytest.raises(ValueError, match="schema version"):
-        resolve_config("gather", **{layer: old})
-    assert resolve_config("gather")["schema_version"] == 2
+    for version in (1, 2):
+        old = {"schema_version": version, "planner": {"memory": {"memory_mode": "x"}}}
+        with pytest.raises(ValueError, match="schema version"):
+            resolve_config("gather", **{layer: old})
+    assert resolve_config("gather")["schema_version"] == SCHEMA_VERSION == 3
 
 
 def test_base_preset_overrides_precedence(tmp_path):
     directory = tmp_path / "config" / "presets"
     directory.mkdir(parents=True)
-    (directory / "test.json").write_text(
-        json.dumps(
-            {"run": {"seed": 2}, "planner": {"memory": {"active_map_budget_mb": 64}}}
-        )
-    )
+    (directory / "test.json").write_text(json.dumps({"run": {"seed": 2}}))
     config = resolve_config(
         "build",
         root=tmp_path,
         preset="test",
         base={"run": {"seed": 1}},
-        overrides={
-            "run": {"seed": 3},
-            "planner": {"memory": {"active_map_budget_mb": 32}},
-        },
+        overrides={"run": {"seed": 3}},
     )
     assert config["run"]["seed"] == 3
-    assert policies(config)["memory_policy"].active_map_budget_mb == 32
     assert (
         resolve_config(
             "build", root=tmp_path, preset="test", base={"run": {"seed": 1}}
@@ -77,8 +67,7 @@ def test_base_preset_overrides_precedence(tmp_path):
         {"run": {"seed": True}},
         {"run": {"start": [1, 2]}},
         {"planner": {"memory": {"active_map_budget_mb": 0}}},
-        {"planner": {"memory": {"memory_mode": "forever"}}},
-        {"schema_version": 3},
+        {"schema_version": 4},
         {"schema_version": True},
         {"run": {"seed": 2**63}},
         {"run": {"start": [30_000_001, 0, 0]}},
@@ -130,12 +119,10 @@ def test_the_gather_job_settings_belong_to_the_gather_runner(name):
         resolve_config("build", overrides={"run": {name: 7}})
 
 
-def test_schema_exposes_nested_fields_and_unsupported_memory():
+def test_schema_exposes_nested_fields():
     schema = config_schema()["properties"]
     assert "gather" not in schema["run"]["properties"]
     assert schema["run"]["properties"]["vision_radius"]["maximum"] == 64
-    planner = schema["planner"]["properties"]
-    assert "memory_mode" in planner["memory"]["properties"]
     assert schema["run"]["properties"]["iron"]["supported_tests"] == ["gather"]
     assert schema["run"]["properties"]["seed"]["defaults"]["gather"] is None
 
@@ -194,35 +181,19 @@ def test_impossible_stage_labs_are_refused(run):
         resolve_config("build", overrides={"run": run})
 
 
-def test_a_build_can_start_with_its_markers_showing():
-    config = resolve_config("build", overrides={"run": {"show_markers": True}})
-    assert config["run"]["show_markers"] is True
-    supported = config_schema()["properties"]["run"]["properties"]["show_markers"]
-    assert supported["supported_tests"] == ["build"]
-
-
-def test_a_build_shows_its_markers_unless_switched_off():
-    # A build is watched in game: where the bot heads next and the route it plans
-    # show without a flag.
-    assert resolve_config("build")["run"]["show_markers"] is True
-    off = resolve_config("build", overrides={"run": {"show_markers": False}})
-    assert off["run"]["show_markers"] is False
+def test_the_python_markers_are_gone():
+    # The route and stance markers were drawn by the Python body; Java walks now.
+    with pytest.raises(ValueError, match="Unknown field"):
+        resolve_config("build", overrides={"run": {"show_markers": True}})
+    assert "show_markers" not in config_schema()["properties"]["run"]["properties"]
 
 
 @pytest.mark.parametrize("family", ["courses", "battery", "companion"])
 def test_non_policy_families_do_not_claim_effective_policies(family):
     config = resolve_config(family)
-    assert config["planner"] is None
     assert config["body"]["awareness"] is None
     with pytest.raises(ValueError):
         resolve_config(family, overrides={"run": {"iron": True}})
-
-
-def test_memory_policy_comes_from_the_planner_section():
-    config = resolve_config(
-        "gather", overrides={"planner": {"memory": {"memory_mode": "session"}}}
-    )
-    assert policies(config)["memory_policy"].memory_mode == "session"
 
 
 @pytest.mark.parametrize("family", ["natural", "models"])

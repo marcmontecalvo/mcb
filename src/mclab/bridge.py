@@ -356,7 +356,6 @@ class Bridge:
         if op == "natural_start":
             if fields.pop("awareness", None) not in (None, _legacy_awareness()):
                 raise ValueError("awareness_requires_carpet_body")
-            fields.pop("terrain_encoding", None)
             return self._send(op, **fields)
         if op == "natural_stop":
             request = self._send("stop", reason="stopped")
@@ -403,13 +402,10 @@ class Bridge:
 
     def _natural_carpet(self, **fields) -> dict:
         awareness = fields.pop("awareness", None)
-        encoding = fields.pop("terrain_encoding", "cells")
         fields.pop("player", None)
         name = new_body_name()
         request = self._send("natural_start", player=name, **fields)
-        sensing = {"terrain_encoding": encoding}
-        if awareness is not None:
-            sensing["awareness"] = awareness
+        sensing = {} if awareness is None else {"awareness": awareness}
         self._spawn(
             name=name,
             position=block_center(fields["start"]),

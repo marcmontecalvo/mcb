@@ -32,7 +32,7 @@ from collections import deque
 from datetime import UTC, datetime
 
 from mclab import companion_intents
-from mclab.body_ops import BodyDied
+from mclab.companion_body import BodyDied
 from mclab.companion_intents import (
     INTENTS,
     JOB_INTENTS,
@@ -1002,10 +1002,10 @@ def session_factory(
     defense = bot.get("defense")
     _defense_settings(defense)  # a typo fails here, not at the first spawn
     if slot in (None, "default"):
-        files, memory_root = runtime, None
+        files = runtime
     else:
         files = runtime / "bots" / slot
-        results, memory_root = results / slot, files / "world-memory"
+        results = results / slot
 
     def make():
         stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
@@ -1016,7 +1016,6 @@ def session_factory(
             defense=defense,
             defense_file=files / "companion-defense.json",
             world_spawn=world_spawn,
-            memory_root=memory_root,
         )
 
     return make

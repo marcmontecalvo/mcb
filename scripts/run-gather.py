@@ -93,7 +93,6 @@ def gather(bridge, body, folder, args, number, item, count) -> dict:
         timeout=TIMEOUTS_S[item],
         tell=tell,
     )
-    body.observe()
     inventory = body.inventory()
     write_json(
         folder / f"gather-{label.replace(' ', '-')}.json",
@@ -117,9 +116,9 @@ def run(args, config):
     wanted = targets(args)
     with exclusive_arena(), companion_world(args.seed):
         bridge = open_bridge(folder)
-        memory = None
+        body = None
         try:
-            body, memory = start_session(bridge, folder, args.start, **policies(config))
+            body = start_session(bridge, args.start, **policies(config))
             kit(bridge, inventory=[])
             job_driver.settle(bridge)
             # idle_gaps judges standstills between these two records
@@ -131,8 +130,8 @@ def run(args, config):
             record_crash(folder, rows, error)
         finally:
             try:
-                if memory is not None:
-                    end_session(bridge, memory)
+                if body is not None:
+                    end_session(bridge)
             finally:
                 bridge.close()
     write_progress(

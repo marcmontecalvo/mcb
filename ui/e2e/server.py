@@ -35,7 +35,7 @@ def main():
         dashboard.SESSIONS = root / "results/sessions"
         preset = root / "config/presets/careful.json"
         preset.parent.mkdir(parents=True)
-        dashboard.save(preset, {"planner": {"movement": {"max_gap": 0}}})
+        dashboard.save(preset, {"body": {"awareness": {"horizontal_radius_blocks": 48}}})
         tests = [
             {
                 "id": "gather",

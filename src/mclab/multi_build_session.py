@@ -14,17 +14,9 @@ import logging
 from collections.abc import Callable
 from pathlib import Path
 
-from mclab.collision_geometry import standable
-from mclab.companion_body import (
-    CompanionBody,
-    await_sampled_stream,
-    open_bridge,
-    session_archive,
-)
+from mclab.companion_body import CompanionBody, await_sampled_stream, open_bridge
 from mclab.execution import new_identity
-from mclab.memory_policy import MemoryPolicy
 from mclab.multi_build import Bot, spawn_cells
-from mclab.spatial_memory import SpatialMemory
 
 log = logging.getLogger(__name__)
 DESPAWN_TIMEOUT_S = 20
@@ -32,23 +24,16 @@ DESPAWN_TIMEOUT_S = 20
 
 def join_session(k: int, folder: Path, cell: tuple, *, policy: dict) -> Bot:
     """Spawn a body at feet cell ``cell`` and wrap it for the build: its own bridge
-    (events in ``folder``), per-run memory in ``folder`` and the same awareness and
-    memory policy as bot 1. ``policy``: ``run_config.policies(config)``."""
+    (events in ``folder``) and the same awareness as bot 1. ``policy``:
+    ``run_config.policies(config)``. The cell was read standable from the live
+    world a moment ago (``multi_build.live_standable``)."""
     awareness = policy["awareness"]
-    memory_policy = policy.get("memory_policy") or MemoryPolicy()
     bridge = open_bridge(folder, budget=None)
-    memory = None
     try:
         new_identity(bridge, "companion")
         bridge.policy_memory = None
         bridge.lab = False  # body-only, like the play server's clients
         bridge.scoped = True
-        # a per-run archive: one bot's remembered cells are never another's
-        memory = SpatialMemory(
-            session_archive(folder, awareness, bridge.episode_id, False, memory_policy),
-            bridge.episode_id,
-            policy=memory_policy,
-        )
         x, y, z = cell
         request = bridge.send(
             "spawn",
@@ -59,29 +44,18 @@ def join_session(k: int, folder: Path, cell: tuple, *, policy: dict) -> Bot:
             stream=True,
             extended_observation=True,
             awareness=awareness.payload(),
-            terrain_encoding="sections-v1",
         )
         bridge.acknowledge(request, "spawn_requested", timeout=10)
         await_sampled_stream(bridge)
-        body = CompanionBody(bridge, memory)
-        body.observe()
-        if not standable(memory.cells, body.position()):
-            raise RuntimeError(f"bot {k} spawned at {cell}, not a standable feet cell")
+        body = CompanionBody(bridge)
     except BaseException:
-        _release(bridge, memory, despawn=bridge.body_name is not None)
+        _release(bridge, despawn=bridge.body_name is not None)
         raise
-    return Bot(
-        k=k,
-        bridge=bridge,
-        body=body,
-        memory=memory,
-        folder=folder,
-        name=bridge.body_name,
-    )
+    return Bot(k=k, bridge=bridge, body=body, folder=folder, name=bridge.body_name)
 
 
-def _release(bridge, memory, *, despawn: bool) -> None:
-    """Every step is tried: a failed despawn must not leave the archive open."""
+def _release(bridge, *, despawn: bool) -> None:
+    """Every step is tried: a failed despawn must not leave the bridge open."""
     steps: list[tuple[str, Callable[[], object]]] = []
     if despawn:
         steps.append(
@@ -92,8 +66,6 @@ def _release(bridge, memory, *, despawn: bool) -> None:
                 ),
             )
         )
-    if memory is not None:
-        steps.append(("memory", memory.close))
     steps.append(("bridge", bridge.close))
     for name, step in steps:
         try:
@@ -134,6 +106,6 @@ def spawn_extras(
 
 
 def close_extras(extras: list[Bot]) -> None:
-    """Despawn the extra bodies and close their archives and bridges."""
+    """Despawn the extra bodies and close their bridges."""
     for bot in extras:
-        _release(bot.bridge, bot.memory, despawn=True)
+        _release(bot.bridge, despawn=True)

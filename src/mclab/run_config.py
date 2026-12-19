@@ -13,11 +13,12 @@ from typing import get_args, get_origin, get_type_hints
 from mclab import build_checkpoint as ck
 from mclab import multi_build, play_runs
 from mclab.awareness import Awareness
-from mclab.memory_policy import MemoryPolicy
 from mclab.paths import ROOT
 
 # 2: no planner.terrain or planner.movement; the Java walk has no per-run switches.
-SCHEMA_VERSION = 2
+# 3: no planner at all (its only section was the Python world memory's policy) and no
+# run.show_markers (the Python body's route markers); Java reads the live world.
+SCHEMA_VERSION = 3
 
 
 @dataclass
@@ -60,7 +61,6 @@ class RunSettings:
     spare_pickaxes: int = 3
     carry_logs: int = 16
     course: str | None = None
-    show_markers: bool = False
     count: int = 1
     checks: list[str] | None = None
     output: str | None = None
@@ -105,7 +105,7 @@ TESTS = (
 )
 # Settings of run-gather.py's own.
 _GATHER_JOB = ("iron", "raw_iron", "vision_radius", "spare_pickaxes", "carry_logs")
-# Families that carry memory and awareness policies.
+# Families that carry an awareness policy.
 _POLICIES = ("gather", "build")
 _NO_POLICIES = tuple(t for t in TESTS if t not in _POLICIES)
 
@@ -115,7 +115,6 @@ _ENUMS = {
     "coal": ["item", "block", "ore"],
     "preset": ["legacy", "visible", "chunk", "sections"],
     "entity_visibility": ["visible", "unoccluded"],
-    "memory_mode": ["current", "session", "persistent"],
 }
 # Stage names (build_checkpoint).
 _PATTERNS = {
@@ -137,16 +136,6 @@ _METADATA = {
         "maximum": 20,
         "units": "ticks",
     },
-    (MemoryPolicy, "active_map_budget_mb"): {
-        "minimumExclusive": 0,
-        "maximum": 4096,
-        "units": "MB",
-    },
-    (MemoryPolicy, "persistence_queue_budget_mb"): {
-        "minimumExclusive": 0,
-        "maximum": 4096,
-        "units": "MB",
-    },
 }
 
 
@@ -162,18 +151,11 @@ def _defaults(test: str) -> dict:
                 encoding="utf-8"
             )
         )
-    run = asdict(RunSettings(test=test))
-    if test == "build":
-        # watched in game: the route, the stance it heads for and the block it works on
-        run["show_markers"] = True
     return _json(
         {
             "schema_version": SCHEMA_VERSION,
-            "run": run,
+            "run": asdict(RunSettings(test=test)),
             "body": {"awareness": awareness},
-            "planner": {"memory": asdict(MemoryPolicy())}
-            if test in _POLICIES
-            else None,
         }
     )
 
@@ -298,7 +280,6 @@ def resolve_config(
         raise ValueError("run.test must match requested test")
     if test in _POLICIES:
         _validate_fields(result["body"]["awareness"], Awareness, "body.awareness")
-        _validate_fields(result["planner"]["memory"], MemoryPolicy, "planner.memory")
         policies(result)
     if test in _POLICIES and result["body"]["awareness"]["preset"] != "sections":
         raise ValueError("Only sections awareness is supported by companion")
@@ -324,7 +305,6 @@ def resolve_config(
         "max_minutes",
         "scaffolding",
         "origin",
-        "show_markers",
     )
     allowed = {
         "gather": {"start", "seed", *_GATHER_JOB},
@@ -340,9 +320,9 @@ def resolve_config(
     if test in play_runs.FAMILIES:
         play_runs.check(run)
     defaults_for_test = _defaults(test)
-    if test not in _POLICIES and (
-        result["planner"] != defaults_for_test["planner"]
-        or result["body"]["awareness"] != defaults_for_test["body"]["awareness"]
+    if (
+        test not in _POLICIES
+        and result["body"]["awareness"] != defaults_for_test["body"]["awareness"]
     ):
         raise ValueError(f"Policies not supported by {test} runner")
     if test == "courses":
@@ -428,10 +408,7 @@ def resolve_config(
 
 def policies(config: dict) -> dict:
     """Return the policy keyword arguments accepted by start_session."""
-    return {
-        "awareness": Awareness.from_payload(config["body"]["awareness"]),
-        "memory_policy": MemoryPolicy.from_payload(config["planner"]["memory"]),
-    }
+    return {"awareness": Awareness.from_payload(config["body"]["awareness"])}
 
 
 def _type_schema(annotation):
@@ -488,11 +465,6 @@ def config_schema() -> dict:
             "schema_version": {"type": "integer", "enum": [SCHEMA_VERSION]},
             "run": _class_schema(RunSettings),
             "body": _class_schema(BodySettings),
-            "planner": {
-                "type": "object",
-                "properties": {"memory": _class_schema(MemoryPolicy)},
-                "additionalProperties": False,
-            },
         },
         "additionalProperties": False,
     }
@@ -511,11 +483,9 @@ def config_schema() -> dict:
                 )
 
     annotate(schema, {test: resolve_config(test) for test in TESTS})
-    schema["properties"]["planner"]["nullable_for"] = list(_NO_POLICIES)
     schema["properties"]["body"]["properties"]["awareness"]["nullable_for"] = list(
         _NO_POLICIES
     )
-    schema["properties"]["planner"]["type"] = ["object", "null"]
     schema["properties"]["body"]["properties"]["awareness"]["type"] = ["object", "null"]
     run = schema["properties"]["run"]["properties"]
     capabilities = {
@@ -524,7 +494,6 @@ def config_schema() -> dict:
         "course": ["courses"],
         "operation": ["courses"],
         "count": ["courses", *play_runs.FAMILIES],
-        "show_markers": ["build"],
         "development": ["courses"],
         "checks": ["battery"],
         "output": ["battery"],
@@ -549,7 +518,6 @@ def config_schema() -> dict:
         "label": "Time limit per check (seconds)",
         "help": "A check not done by then fails.",
     }
-    schema["properties"]["planner"]["supported_tests"] = list(_POLICIES)
     schema["properties"]["body"]["properties"]["awareness"]["properties"]["preset"][
         "enum_by_test"
     ] = {"gather": ["sections"], "build": ["sections"]}

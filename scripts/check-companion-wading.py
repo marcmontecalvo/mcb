@@ -1,6 +1,6 @@
 """Unscored regression at the natural pond where site prep became trapped.
 
-Uses delivered geometry to choose a shallow-water waypoint and a dry bank.
+Reads the live world to choose a shallow-water waypoint and a dry bank.
 No building materials or terrain edits; normal session/world cleanup preserves
 the lab. Evidence is kept even if either movement fails.
 """
@@ -9,16 +9,19 @@ import argparse
 import math
 from datetime import UTC, datetime
 
-from mclab.collision_geometry import standable
+from mclab import jobs_client
 from mclab.companion_body import (
     companion_world,
     end_session,
     open_bridge,
     start_session,
 )
+from mclab.multi_build import is_wet, live_standable
 from mclab.paths import ROOT, write_json
 from mclab.recorder import exclusive_arena
 from mclab.run_launch import script_run
+
+READ = 8  # blocks read around the spawn: the goals are picked within 7
 
 
 @script_run("companion-wading")
@@ -41,32 +44,34 @@ def main():
     try:
         with exclusive_arena(), companion_world(31415926):
             bridge = open_bridge(folder)
-            memory = None
+            body = None
             try:
                 spawn = (-17, 62, 71) if args.trapped else (-16, 62, 70)
-                body, memory = start_session(bridge, folder, spawn)
+                body = start_session(bridge, spawn)
                 start = body.position()
-                cells = body._cells_now()
+                shelf = math.floor(start[1])
+                # the live world around the start, read once: its blockstates and
+                # which cells a body can stand (or wade) in
+                x0, _, z0 = spawn
+                states = jobs_client.world_states(
+                    bridge,
+                    [
+                        [x0 - READ, shelf - 2, z0 - READ],
+                        [x0 + READ, shelf + 3, z0 + READ],
+                    ],
+                )
+                can_stand = live_standable(bridge, spawn, radius=READ, wading=True)
                 candidates = [
                     p
-                    for p in cells
-                    if standable(cells, p) and 1.5 <= math.dist(p, start) <= 7
+                    for p in states
+                    if shelf <= p[1] <= shelf + 2
+                    and can_stand(p)
+                    and 1.5 <= math.dist(p, start) <= 7
                 ]
-                wet = [
-                    p
-                    for p in candidates
-                    if p[1] == start[1] and cells[p].get("fluid") == "minecraft:water"
-                ]
-                dry = [
-                    p
-                    for p in candidates
-                    if p[1] > start[1]
-                    and cells[p].get("fluid", "minecraft:empty") == "minecraft:empty"
-                ]
+                wet = [p for p in candidates if p[1] == shelf and is_wet(states[p])]
+                dry = [p for p in candidates if p[1] > shelf and not is_wet(states[p])]
                 if not wet or not dry:
-                    raise RuntimeError(
-                        "No delivered wading/bank goals at regression start"
-                    )
+                    raise RuntimeError("No wading/bank goals at the regression start")
                 goals = [
                     min(wet, key=lambda p: math.dist(p, start)),
                     min(dry, key=lambda p: math.dist(p, start)),
@@ -82,22 +87,21 @@ def main():
                 )
                 for kind, goal in zip(kinds, goals, strict=True):
                     before = body.position()
-                    ok = body.walk_to(goal, radius=0.45)
-                    walk = body.last_walk
+                    walk = jobs_client.walk(bridge, jobs_client.stand_on(goal))
                     after = body.position()
                     row = {
                         "kind": kind,
                         "before": before,
                         "goal": goal,
                         "after": after,
-                        "ok": ok,
+                        "ok": walk.ok,
                         "reason": walk.reason,
                         "placed": len(walk.placed),
                     }
                     summary["attempts"].append(row)
                     print(row, flush=True)
                     if (
-                        not ok
+                        not walk.ok
                         # swimming is always on: a wade must still end on the
                         # shallow floor, not afloat
                         or (kind == "wade" and math.floor(after[1]) != spawn[1])
@@ -108,9 +112,9 @@ def main():
                 summary["passed"] = True
             finally:
                 try:
-                    if memory is not None:
+                    if body is not None:
                         summary["ops"] = body.log
-                        end_session(bridge, memory)
+                        end_session(bridge)
                 finally:
                     bridge.close()
     except Exception as exc:

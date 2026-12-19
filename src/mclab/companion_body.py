@@ -1,183 +1,72 @@
-# ruff: noqa: E501
-"""Real body adapter for the companion executors (gather and build), over ``Bridge``.
+"""The companion's thin client of its Java body, over ``Bridge``.
 
-``CompanionBody`` implements ``body_ops.BodyOps``.
-Ops: docs/BODY_ACTION_OPS.md.
-
-Walking: every walk is one Java ``goto`` (``mclab.body_walk``): a goal and a policy go
-to the body's navigator, which plans, edits, opens doors and ends the walk on its own
-clocks. ``walk_wall`` is the only Python wall. ``goto_stance`` / ``walk_to`` /
-``walk_to_feet`` ... build the goal and policy from what the task owns.
+The body (mcb-body) plans, walks, edits and reads the live world; Python asks. This
+class holds only what the host and the lab scripts read from the body's own state
+(``observe``, ``position``, ``inventory``, ``food``, ``health``, ``entities``) and the
+one generic op call (``op``; ``wear`` and ``trial`` are named ones). A walk is one
+``goto`` (``mclab.jobs_client.walk``), a task is one job (``mclab.jobs_client``),
+and a read of the world is ``mclab.jobs_client.world_states``: nothing here remembers
+a block.
 
 Assumptions (the coordinator verifies them live)
 1. A companion session is a ``natural_start`` episode (``start_session``): ``/policy``
-   state is ``running``, a far goal and a huge tick limit keep it open. Body ops
-   (``place_block`` ...) are accepted while it runs, and the lab ``kit`` op works in it.
-2. ``world()`` reads only ``SpatialMemory.cells`` (delivered cells; None = unknown). Every
-   ``observe()`` feeds the policy observation it fetched into the memory, so no
-   ``/policy`` read is discarded. After an op succeeds the new state is also kept in a
-   short-lived overlay (``OVERLAY_TICKS``) until the sensor has re-delivered the cell.
-3. ``avoid`` cells are left out of a stance goal's cells (``body_walk.MAX_GOAL_CELLS``).
-4. A walk that the navigator ends returns False; the episode stays open. Every movement
-   ability is always on; a task only says which cells are its own
-   (``protected_positions``).
-5. Op ``_failed`` events map to ``Result(False, reason, data)``; a ``rejected`` event maps
-   to ``Result(False, "rejected:<reason>")``; a wall timeout to ``Result(False, "timeout")``.
-   ``bridge.wait`` heartbeats while waiting.
-6. Entities come from ``visible_entities`` (``uuid``, ``type``, ``position``, items with
+   state is ``running``, a far goal and a huge tick limit keep it open. Body ops are
+   accepted while it runs, and the lab ``kit`` op works in it.
+2. Op ``_failed`` events map to ``Result(False, reason, data)``; a ``rejected`` event
+   maps to ``Result(False, "rejected:<reason>")``; a wall timeout to
+   ``Result(False, "timeout")``. ``bridge.wait`` heartbeats while waiting.
+3. Entities come from ``visible_entities`` (``uuid``, ``type``, ``position``, items with
    ``item``/``count``), food from ``body.food``, inventory from ``body.inventory``.
 """
 
 from __future__ import annotations
 
-import logging
 import math
 import time
-from collections import ChainMap
-from collections.abc import Callable, Collection
 from contextlib import contextmanager
+from typing import NamedTuple
 
-from mclab import body_walk, jobs_client
 from mclab.awareness import Awareness
-from mclab.body_ops import BodyDied, Result
 from mclab.bridge import REJECTIONS
-from mclab.collision_geometry import standable
 from mclab.execution import RecordedBridge, new_identity, policy_state
-from mclab.knowledge import item_stack
-from mclab.markers import Markers
-from mclab.memory_policy import MemoryPolicy
-from mclab.paths import ROOT, RUNTIME, SERVER, read_json
-from mclab.schematic import format_state, parse_state
-from mclab.spatial_memory import (
-    MapArchive,
-    MapIdentity,
-    SpatialMemory,
-    world_archive,
-)
+from mclab.paths import ROOT, SERVER, read_json
 
 Pos = tuple[int, int, int]
-AIR_BLOCKS = {"minecraft:air", "minecraft:cave_air", "minecraft:void_air"}
-FLUID_BLOCKS = {"minecraft:water", "minecraft:lava", "minecraft:bubble_column"}
 
-OVERLAY_TICKS = 200  # until the sensor has re-delivered the cell; 40 was too short (run 20261102T222239739886Z: "occupied")
-MAIN_SLOTS = 36  # inventory indices 0..35: hotbar and main
-
-# Per-world knowledge that outlives sessions (git-ignored runtime/).
-WORLD_MEMORY = RUNTIME / "world-memory"
-_restored_world = False  # set inside companion_world(seed): a reset snapshot copy
-# Placed blocks worth a waypoint: the crafting table marks the gathering site.
 OP_TIMEOUT_S = 20.0
 OP_TIMEOUTS = {
     "break_block": 45.0,
     "attack_entity": 30.0,
     "eat": 20.0,
 }
-STAND_SEARCH = 6  # _stand_y: vertical search for a standable cell in the column
-FACES = ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))
 # The lab episode a companion job runs in: the mod's companion cap (NaturalRun,
 # ~16.7 h). 100 000 ticks (83 min) ended run 20261117T200337044791Z mid-roof, and
 # every plan after it was cancelled.
 COMPANION_TICK_LIMIT = 1_200_000
-SETTLE_TICKS = 40  # settle(): longest wait for the map to show broken blocks
-SETTLE_STEP = 5
-BODY_HALF_WIDTH = 0.3
-BODY_HEIGHT = 1.8
-# goto_stance on a target that is neither placed into nor holds a block: stand within
-# this of it, at any height near it (a list of cells: a `near` goal is a ball)
-STAND_RADIUS = 2.5
 
 
-def _clickable(cell) -> bool:
-    """A cell with a face to click: collision, or scaffolding (a lattice with none)."""
-    return bool(cell) and bool(
-        cell.get("collision_boxes") or cell.get("block") == "minecraft:scaffolding"
-    )
+class Result(NamedTuple):
+    ok: bool
+    reason: str | None = None
+    data: dict = {}  # noqa: RUF012 - never mutated
 
 
-_TAKES_BLOCK = AIR_BLOCKS | FLUID_BLOCKS | {"minecraft:light"}
-_REPLACEABLE_PLANTS = frozenset(
-    "minecraft:" + n
-    for n in ("short_grass", "grass", "tall_grass", "snow", "fern", "large_fern",
-              "dead_bush", "vine", "seagrass", "tall_seagrass")
-)  # fmt: skip
-
-
-def _takes_block(cell) -> bool:
-    """Can place_block put a block into this cell (no "occupied")? Air, fluid, a
-    replaceable plant, or unknown (the server decides). A flower, torch or any
-    other block must be broken first."""
-    if not cell:
-        return True
-    if "replaceable" in cell:  # the sensor's BlockState.canBeReplaced
-        return bool(cell["replaceable"])
-    block = cell.get("block")
-    # deep snow has a collision box and is no longer replaceable
-    return block in _TAKES_BLOCK or (
-        block in _REPLACEABLE_PLANTS and not cell.get("collision_boxes")
-    )
-
-
-def _holds_block(cell) -> bool:
-    """A known cell holding a block to break or use (not air, not a fluid)."""
-    block = (cell or {}).get("block")
-    return bool(block) and block not in AIR_BLOCKS and block not in FLUID_BLOCKS
+class BodyDied(RuntimeError):
+    """The body is dead: its observation carries no position."""
 
 
 class CompanionBody:
-    def __init__(
-        self,
-        bridge,
-        memory: SpatialMemory,
-    ):
-        self.bridge, self.memory = bridge, memory
-        # what the task owns: cells no walk breaks or places in (protect)
-        self.protected_positions: tuple[Pos, ...] = ()
-        # walks end on the navigator's own clocks; walk_wall sets a shorter wall
-        self.walk_wall_s: float | None = None
-        self.last_walk: body_walk.Walk | None = None
-        # placing a free-standing block: arrive near the cell centre, clear of it
-        self.precise_stance = False
-        self.edits_placed = 0  # blocks the navigator placed on the way, all walks
-        # the block state placed, whose half, axis or facing the click decides;
-        # None for any click
-        self.placing_state: str | None = None
-        # in-game route, stance and block markers (mclab.markers); None: off
-        self.markers = None
+    def __init__(self, bridge):
+        self.bridge = bridge
         self._obs: dict = {}
         self._inv: dict[str, int] = {}
-        self._rows: list[dict] = []  # the per-slot rows behind _inv
         self._inv_at = -math.inf  # how fresh _inv is (_set_inventory)
-        self._overlay: dict[Pos, tuple[str, int, list | None]] = {}
-        self.log: list[dict] = []  # one row per op or goto, for the results folder
-        self.policies: list[dict] = []
-        self.boxed_in = False  # the last walk's last plan found no move at all
-
-    def policy_id(self) -> int:
-        """Deduplicate large protected footprints across navigation records."""
-        snapshot = self.policy_snapshot()
-        if snapshot not in self.policies:
-            self.policies.append(snapshot)
-        return self.policies.index(snapshot)
-
-    def policy_snapshot(self) -> dict:
-        """What the task owns right now, JSON-safe, for the run's records."""
-        return {
-            "protected_positions": [list(p) for p in self.protected_positions],
-        }
+        self.log: list[dict] = []  # one row per op, for the results folder
 
     # --- observation -------------------------------------------------------
     def observe(self) -> dict:
-        """Fetch one policy observation and ingest it into the map."""
+        """Fetch one policy observation and keep its inventory."""
         obs = policy_state(self.bridge)
-        self.memory.ingest(obs)
-        # A cell the sensor sampled after our own edit is the truth: a door we
-        # placed closed and the motor then walked through stayed "closed" in the
-        # overlay for 200 ticks, so the final door repair saw nothing to fix (run
-        # 20261112T032720895516Z, door [-19, 65, 58] opened at tick 3402).
-        for pos, (_, at, _boxes) in list(self._overlay.items()):
-            sensed_at = self.memory.live_observed_tick(pos)
-            if sensed_at is not None and sensed_at > at:
-                del self._overlay[pos]
         self._obs = obs
         self._set_inventory(obs.get("body", {}).get("inventory"), obs.get("tick"))
         return obs
@@ -187,9 +76,9 @@ class CompanionBody:
         the end of the tick they are stamped with, but the body runs ops at the
         start of the next one, before the server bumps its count, so an op stamped
         T happened after the snapshot stamped T: an op ranks half a tick later.
-        Run 20261122T142224546926Z replanned from the snapshot stamped with its craft's own
-        tick and crafted planks again from logs it had used up. Unstamped stacks
-        (offline fakes) always apply."""
+        Run 20261122T142224546926Z replanned from the snapshot stamped with its
+        craft's own tick and crafted planks again from logs it had used up.
+        Unstamped stacks (offline fakes) always apply."""
         if stacks is None:
             return
         if tick is not None:
@@ -200,33 +89,18 @@ class CompanionBody:
         inv: dict[str, int] = {}
         for stack in stacks:
             inv[stack["item"]] = inv.get(stack["item"], 0) + stack["count"]
-        self._inv, self._rows = inv, list(stacks)
-
-    def free_slots(self) -> int:
-        """Empty main-inventory slots (0..35; armour and offhand excluded). The mod
-        sends only the non-empty slots."""
-        return MAIN_SLOTS - len(
-            {r["slot"] for r in self._rows if 0 <= r["slot"] < MAIN_SLOTS}
-        )
-
-    def can_hold(self, item: str, items: dict | None = None) -> bool:
-        """A free slot, or a held stack of ``item`` below its max size (``items``:
-        the knowledge pack's item table, 64 where unknown)."""
-        if self.free_slots():
-            return True
-        top = item_stack(items or {}, item)
-        return any(
-            r["item"] == item and r["count"] < top and 0 <= r["slot"] < MAIN_SLOTS
-            for r in self._rows
-        )
-
-    def _tick(self) -> int:
-        return int(self._obs.get("tick", 0))
+        self._inv = inv
 
     def position(self) -> Pos:
-        pos = self._obs["body"].get("position")
+        """The feet cell, fresh from the small /state (an observation kept from the
+        last observe() goes stale the moment the body walks); /policy only when the
+        bridge has no /state. A body with no position is dead."""
+        body = self._state_body()
+        if body is None:
+            body = self.observe()["body"]
+        pos = body.get("position")
         if pos is None:
-            raise BodyDied("observation has no position: the body is dead")
+            raise BodyDied("the body has no position: it is dead")
         x, y, z = pos
         return (math.floor(x), math.floor(y + 1e-6), math.floor(z))
 
@@ -265,109 +139,16 @@ class CompanionBody:
         return float(body.get("health", 20.0))
 
     def entities(self) -> list[dict]:
-        """From the small /state (it carries visible_entities); /policy only when it does not."""
+        """From the small /state (it carries visible_entities); /policy only when
+        it does not."""
         state = getattr(self.bridge, "state", None)
         found = state().get("visible_entities") if state is not None else None
         if found is None:
             found = self.observe().get("visible_entities")
         return list(found or ())
 
-    def has_face(self, x: int, y: int, z: int) -> bool:
-        """The cell has a collision box to click or stand on, by its real shape (modded
-        blocks included): a flower, torch or carpet has none."""
-        return _clickable(self._cells_now().get((x, y, z)))
-
-    def world(self, x: int, y: int, z: int) -> str | None:
-        over = self._overlay.get((x, y, z))
-        if over is not None and self._tick() - over[1] <= OVERLAY_TICKS:
-            return over[0]
-        cell = self.memory.cells.get((x, y, z))
-        if cell is None:
-            return None
-        return format_state(cell["block"], dict(cell.get("properties") or {}))
-
-    def find_blocks(
-        self,
-        block: str,
-        where: Callable[[Pos], bool] | None = None,
-        within: list[tuple[Pos, float]] | None = None,
-    ) -> list[Pos]:
-        """Delivered cells holding ``block`` (no properties compared) that have a
-        known open face: a block buried in stone cannot be reached without digging,
-        and a gather loop that tried each one cost minutes. ``where`` narrows the
-        cells before the face test, which is the slow part for a common block.
-        ``within`` (centre, radius pairs) bounds the scan itself: see ``_scan``."""
-        keep = set(self.protected_positions)
-        return [
-            p
-            for p in self._scan(block, within)
-            if p not in keep and (where is None or where(p)) and self._open_face(p)
-        ]
-
-    def _open_face(self, pos: Pos) -> bool:
-        cells = self.memory.cells
-        x, y, z = pos
-        for dx, dy, dz in FACES:
-            cell = cells.get((x + dx, y + dy, z + dz))
-            if (
-                cell is not None
-                and not cell.get("collision_boxes")
-                # A wet face is not a way in: mining swamp-bottom dirt drowned the
-                # body (run 20261110T011637401098Z, disconnected_or_dead).
-                and cell.get("block") not in ("minecraft:water", "minecraft:lava")
-            ):
-                return True
-        return False
-
-    def _scan(
-        self, block: str, within: list[tuple[Pos, float]] | None = None
-    ) -> list[Pos]:
-        """Cells holding ``block``. ``within`` keeps the scan to the 16-block sections
-        touching a cube of that radius round one of the centres; cells of those
-        sections just outside the cube still come back (the caller tests exactly).
-        Listing every stone cell of a 2,040-section map took 0.6-1.1 s a call."""
-        cells = self.memory.cells
-        sections = getattr(cells, "sections", None)
-        if sections is None:  # plain dict map
-            return [p for p, c in cells.items() if c.get("block") == block]
-        # Pathing-grid view: match palette ids, and scan only sections that hold one
-        # (a per-cell walk of the whole map took minutes per call).
-        ids = {i for i, s in enumerate(cells.states) if s and s.get("block") == block}
-        boxes = [
-            [(math.floor(c - r) >> 4, math.floor(c + r) >> 4) for c in centre]
-            for centre, r in within or ()
-        ]
-        found: list[Pos] = []
-        for key, section in list(sections.items()):
-            sx, sy, sz = key
-            if within is not None and not any(
-                all(lo <= s <= hi for s, (lo, hi) in zip(key, box, strict=True))
-                for box in boxes
-            ):
-                continue
-            if ids.isdisjoint(set(section.states)):
-                continue
-            found.extend(
-                (sx * 16 + (o >> 8), sy * 16 + ((o >> 4) & 15), sz * 16 + (o & 15))
-                for o, sid in enumerate(section.states)
-                if sid in ids
-            )
-        return found
-
     def wait_ticks(self, ticks: int) -> None:
         self.bridge.ticks(ticks)
-
-    def settle(self, cells, max_ticks: int = SETTLE_TICKS) -> bool:
-        """Wait until the sensed map shows every cell passable (just broken blocks reach
-        ``memory.cells`` a few ticks late; planning before that routes over the
-        surface instead). Live run 20261101T205857512430Z: 170 ticks per stair step."""
-        for _ in range(0, max_ticks, SETTLE_STEP):
-            self.observe()
-            known = [self.memory.cells.get(tuple(c)) for c in cells]
-            if all(c is not None and not c.get("collision_boxes") for c in known):
-                return True
-            self.wait_ticks(SETTLE_STEP)
-        return False
 
     # --- ops ---------------------------------------------------------------
     def _await(self, op: str, payload: dict, timeout: float):
@@ -398,8 +179,6 @@ class CompanionBody:
             data = dict(event["data"])
             self._set_inventory(data.get("inventory"), event.get("tick"), op=True)
             if event["type"] == f"{name}_done":
-                if name in {"place_block", "break_block", "use_block"}:
-                    data["_event_tick"] = event.get("tick")
                 result = Result(True, None, data)
             elif event["type"] == f"{name}_failed":
                 result = Result(False, str(data.get("reason", "failed")), data)
@@ -408,366 +187,15 @@ class CompanionBody:
         self.log.append({"op": name, "ok": result.ok, "reason": result.reason})
         return result
 
-    def _remember(
-        self,
-        pos: Pos,
-        state: str | None,
-        tick: int | None = None,
-        boxes: list | None = None,
-    ) -> None:
-        """``boxes``: the cell's real collision boxes from the body's edit result."""
-        if state:
-            self._overlay[tuple(pos)] = (
-                state,
-                self._tick() if tick is None else int(tick),
-                boxes,
-            )
-
-    def _mark(self, **aim) -> None:
-        """Point the in-game markers (mclab.markers), when the session has them."""
-        if self.markers is not None:
-            self.markers.aim(**aim)
-
-    def place_block(self, pos: Pos, state: str, item: str) -> Result:
-        self._mark(target=pos)
-        result = self.op("place_block", pos=list(pos), state=state, item=item)
-        if result.ok:
-            placed = result.data.get("placed")
-            self._remember(
-                pos,
-                placed,
-                result.data.get("_event_tick"),
-                result.data.get("collision_boxes"),
-            )
-        return result
-
-    def use_block(self, pos: Pos, item: str | None = None) -> Result:
-        extra = {"item": item} if item else {}
-        self._mark(target=pos)
-        result = self.op("use_block", pos=list(pos), **extra)
-        if result.ok:
-            self._remember(
-                pos,
-                result.data.get("after"),
-                result.data.get("_event_tick"),
-                result.data.get("collision_boxes"),
-            )
-        return result
-
-    def break_block(
-        self, pos: Pos, tool: str | None = None, drops_optional: bool = False
-    ) -> Result:
-        extra: dict = {"tool": tool} if tool else {}
-        if drops_optional:
-            extra["drops_optional"] = True
-        self._mark(target=pos)
-        result = self.op("break_block", pos=list(pos), **extra)
-        if result.ok:
-            self._remember(pos, "minecraft:air", result.data.get("_event_tick"))
-        elif (data := result.data or {}).get("plugged"):
-            # fluid ran in and the leak-plug reflex refilled the cell with a block
-            self._remember(
-                pos,
-                data["plugged"],
-                data.get("_event_tick"),
-                data.get("collision_boxes"),
-            )
-        return result
-
-    def craft(self, recipe: str, times: int, table: Pos | None = None) -> Result:
-        extra = {"table": list(table)} if table else {}
-        return self.op("craft", recipe=recipe, times=times, **extra)
-
-    def furnace(self, pos: Pos, action: str, **fields) -> Result:
-        return self.op("furnace", pos=list(pos), action=action, **fields)
-
-    def equip(self, item: str, slot: int | None = None) -> Result:
-        if slot is None:
-            return self.op("equip", item=item)
-        return self.op("equip", item=item, slot=slot)
-
-    def _axe(self) -> str | None:
-        tiers = ("wooden", "golden", "stone", "copper", "iron", "diamond", "netherite")
-        axes = [
-            f"minecraft:{t}_axe" for t in tiers if self._inv.get(f"minecraft:{t}_axe")
-        ]
-        return axes[-1] if axes else None
-
-    def attack_entity(self, entity: str, weapon: str | None = None) -> Result:
-        extra = {"weapon": weapon} if weapon else {}
-        return self.op("attack_entity", entity=entity, **extra)
-
     def trial(self, **spec) -> Result:
         """Operator combat trials only (BODY_ACTION_OPS ``trial``): clear the area and
         the inventory, give, heal, set the time, summon. Never an intent or a tool."""
         return self.op("trial", **spec)
 
-    # --- arena runtime (docs/ARENA_RUNTIME.md; ops of com.vulpine.mcb.arena) ---
-    def arena_build(
-        self,
-        plan: dict,
-        origin,
-        *,
-        name: str | None = None,
-        dimension: str | None = None,
-    ) -> Result:
-        """Register and place an arena plan with its min corner at ``origin``. The ack
-        (``state`` building) comes at once; the job then ends with an ``arena_built``
-        event (``arena_build_aborted`` when it cannot finish)."""
-        extra = {
-            k: v for k, v in (("name", name), ("dimension", dimension)) if v is not None
-        }
-        return self.op("arena_build", plan=plan, origin=list(origin), **extra)
-
-    def arena_remove(self, name: str, *, restore: bool = False) -> Result:
-        """Unregister an arena; ``restore`` first sets its whole box to air."""
-        return self.op("arena_remove", name=name, restore=restore)
-
-    def arena_list(self) -> Result:
-        return self.op("arena_list")
-
-    def arena_status(self, name: str) -> Result:
-        """State, build progress, and the match (wave, live wave mobs, participants)."""
-        return self.op("arena_status", name=name)
-
-    def arena_start(
-        self, name: str, mode: str, *, waves=None, participants=None, teams=None
-    ) -> Result:
-        """Start a ``waves`` or ``teams`` match; ``participants`` default to everyone inside."""
-        fields = {"waves": waves, "participants": participants, "teams": teams}
-        given = {k: v for k, v in fields.items() if v is not None}
-        return self.op("arena_start", name=name, mode=mode, **given)
-
-    def arena_stop(self, name: str) -> Result:
-        """End the match and discard every wave mob."""
-        return self.op("arena_stop", name=name)
-
     def wear(self) -> Result:
         """Put on the best armor carried in each slot and a shield in the off hand
         (BODY_ACTION_OPS ``wear``); data: ``put_on``, ``worn`` by slot, ``armor``."""
         return self.op("wear")
-
-    def rows(self) -> list[dict]:
-        """The inventory rows last seen (slot, item, count): 36-39 armor, 40 the
-        off hand."""
-        return list(self._rows)
-
-    def use_entity(self, entity: str, item: str | None = None) -> Result:
-        extra = {"item": item} if item else {}
-        return self.op("use_entity", entity=entity, **extra)
-
-    def eat(self, item: str | None = None) -> Result:
-        return self.op("eat", **({"item": item} if item else {}))
-
-    def container(self, pos: Pos, action: str, items: list[dict] | None = None):
-        extra = {"items": items} if items is not None else {}
-        return self.op("container", pos=list(pos), action=action, **extra)
-
-    # --- walking helpers ---------------------------------------------------
-    def _stand_y(self, x: int, y: int, z: int) -> int | None:
-        """The standing height in column (x, z) nearest ``y``, within STAND_SEARCH; None
-        when the known map has none there (a deep pit, an unseen column)."""
-        cells = self._cells_now()
-
-        def solid(cy: int) -> bool:
-            cell = cells.get((x, cy, z))
-            return bool(cell and cell.get("collision_boxes"))
-
-        for dy in sorted(range(-STAND_SEARCH, STAND_SEARCH + 1), key=abs):
-            if not standable(cells, (x, y + dy, z)):
-                continue
-            # More than a step up is a hill only if the column below is solid; an
-            # air gap means an overhang. Run 20261117T011432772067Z: a site-prep
-            # walk to the ground under leaves snapped 3 up onto the canopy, and two
-            # plans burnt their 10000 nodes on a goal the body cannot climb to.
-            # The same for one step up: the block stepped onto must rest on
-            # something. Run 20261117T033515924527Z: a walk to the ground beside a
-            # pond snapped onto a lone leaf over the water, 2 plans x 10000 nodes.
-            if dy > 0 and not all(solid(cy) for cy in range(y - (dy == 1), y + dy)):
-                continue
-            return y + dy
-        return None
-
-    def find_all(
-        self, block: str, within: list[tuple[Pos, float]] | None = None
-    ) -> list[Pos]:
-        """Delivered cells holding ``block``, buried ones included."""
-        return self._scan(block, within)
-
-    def _cells_now(self):
-        """The sensed map plus this body's own recent edits (the overlay): a wall
-        placed a moment ago is not sensed yet, and the sight check must not look
-        through it (run 20261102T221946087817Z)."""
-        tick = self._tick()
-        recent = {}
-        for pos, (state, at, boxes) in self._overlay.items():
-            if tick - at > OVERLAY_TICKS:
-                continue
-            block = parse_state(state)[0]
-            if boxes is None:
-                # Old body or fake: the sensed cell already holding this block has the
-                # real shape; else a full cube (a placed trapdoor or torch is not one).
-                sensed = self.memory.cells.get(pos)
-                if sensed is not None and sensed.get("block") == block:
-                    boxes = sensed.get("collision_boxes")
-            if boxes is None:
-                boxes = [] if block in AIR_BLOCKS else [[0, 0, 0, 1, 1, 1]]
-            recent[pos] = {
-                "block": block,
-                "fluid": "minecraft:empty",
-                "collision_boxes": boxes,
-            }
-        # ponytail: a lookup view, never a copy. Copying the whole sensed map here was
-        # 79% of build time, ~13 s per placed block (py-spy, run 20261110T024448883505Z)
-        return ChainMap(recent, self.memory.cells) if recent else self.memory.cells
-
-    def _placing(self, target: Pos) -> bool:
-        """Building into a cell that takes a block (air, fluid, unknown or grass): the
-        stance must show the server a support face. A flower is broken first, and its
-        stance is a break's: while the flower counted as a cell to place into, it hid
-        every face and site prep found no stance to break 16 tulips (run
-        20261120T075123420431Z, stopped "blocked")."""
-        return self.precise_stance and _takes_block(self._cells_now().get(target))
-
-    def _overlaps(self, target: Pos) -> bool:
-        """Does the body's box (0.6 wide, 1.8 tall) intersect the cell `target`?"""
-        x, y, z = self._obs["body"]["position"]
-        tx, ty, tz = target
-        half = BODY_HALF_WIDTH
-        return (
-            tx - half < x < tx + 1 + half
-            and tz - half < z < tz + 1 + half
-            and ty - BODY_HEIGHT < y < ty + 1
-        )
-
-    # --- walking: one Java goto per walk (mclab.body_walk) --------------------
-    # Routes, stances, edits on the way, doors and the stuck clocks are the body's
-    # navigator's (mcb-core/nav); a walk here is a goal and a policy, and the policy
-    # is what the task owns (_walk_policy).
-
-    def goto_stance(
-        self, target_pos: Pos, reach: float, avoid: Collection[Pos] = ()
-    ) -> bool:
-        """Stand where ``target_pos`` can be worked: placed into while building
-        (``precise_stance`` and a cell that takes a block, as ``placing_state``),
-        broken or used when it holds a block. The server's own reach and sight rules
-        decide the spot, so ``reach`` only sizes the interim radius goal for a target
-        that is neither (cells within it, :func:`body_walk.cells_around`)."""
-        target = tuple(target_pos)
-        self._mark(target=target)
-        if not self._obs:
-            self.observe()
-        cell = self._cells_now().get(target)
-        avoid = sorted({tuple(a) for a in avoid}, key=lambda a: math.dist(a, target))
-        avoid = avoid[: body_walk.MAX_GOAL_CELLS]
-        if self._placing(target) and self.placing_state:
-            goal = jobs_client.reach(
-                target, "place", state=self.placing_state, avoid=avoid
-            )
-        elif _holds_block(cell):
-            goal = jobs_client.reach(target, "break", avoid=avoid)
-        else:
-            near = body_walk.cells_around(target, min(reach, STAND_RADIUS), avoid)
-            goal = jobs_client.stand_on(*near)
-        return self._walk(goal)
-
-    def walk_to(self, pos: Pos, radius: float = 1.5) -> bool:
-        """Stand within ``radius`` of ``pos``: the known standing height in that column
-        nearest ``pos`` (``_stand_y``), and for a radius of a block or more one step
-        either way. A taller region would let the navigator pick any standable height
-        in the column, such as the ground under a scaffold platform the caller named.
-
-        One region, so one plan: the navigator plans a list of cells one by one."""
-        x, y, z = pos
-        # No known stance near ``pos`` (an unseen column): the navigator plans to the
-        # cell as named and learns the ground on the way.
-        stand = self._stand_y(x, y, z)
-        centre = (x, y if stand is None else stand, z)
-        if radius < 1:
-            return self._walk(jobs_client.stand_on(centre))
-        radius = min(radius, jobs_client.MAX_NEAR_RADIUS)
-        return self._walk(jobs_client.near(centre, radius, height=1))
-
-    def walk_far(self, goal: Pos, radius: float = 1.5) -> bool:
-        """A walk of any length: the navigator plans to the edge of what it knows and
-        on from there, so this is one walk."""
-        return self.walk_to(goal, radius)
-
-    def dig_to(self, feet: Pos) -> bool:
-        """Stand at ``feet``, digging there if need be (the walk's breaking is always on)."""
-        return self.walk_to_feet(feet)
-
-    def walk_to_feet(self, feet: Pos, *, no_fall_damage: bool = False) -> bool:
-        """Reach the exact feet cell, allowing the navigator to build its support."""
-        return self._walk(
-            jobs_client.stand_on(feet),
-            self._walk_policy(no_fall_damage=no_fall_damage),
-        )
-
-    @contextmanager
-    def walk_wall(self, seconds: float):
-        """Give up any walk after ``seconds``, policies untouched: a fight's walk
-        toward its target ends soon enough that the next look can heal or strike."""
-        saved = self.walk_wall_s
-        self.walk_wall_s = seconds if saved is None else min(saved, seconds)
-        try:
-            yield
-        finally:
-            self.walk_wall_s = saved
-
-    def _walk(self, goal: dict, policy: dict | None = None) -> bool:
-        """One goto; its outcome goes to the walk log and its placements to
-        ``edits_placed``."""
-        if policy is None:
-            policy = self._walk_policy()
-        # The bridge keeps every event and observation and each reply wait rescans
-        # them: after 835 blocks (run 20261110T075452397123Z, 18.6 GB) the scans ate
-        # whole waits. events.jsonl has the full record; nothing here reads far back.
-        for kept in (
-            getattr(self.bridge, "events", None),
-            getattr(self.bridge, "samples", None),
-        ):
-            if isinstance(kept, list) and len(kept) > 20_000:
-                del kept[:-2_000]
-        walked = body_walk.walk(self.bridge, goal, policy, wall=self.walk_wall_s)
-        self.last_walk = walked
-        self.boxed_in = walked.boxed_in
-        self.edits_placed += len(walked.placed)
-        self.observe()
-        outcome = walked.outcome
-        self.log.append(
-            {
-                "goto": goal,
-                "ok": walked.ok,
-                "why": walked.reason or "arrived",
-                "detail": walked.detail,
-                "ticks": outcome.get("ticks"),
-                "plans": outcome.get("plans"),
-                "placed": len(walked.placed),
-                "broken": len(walked.broken),
-                "policy_id": self.policy_id(),
-            }
-        )
-        return walked.ok
-
-    def _walk_policy(self, *, no_fall_damage: bool = False) -> dict:
-        """The one restriction a walk carries: what the task owns. The navigator takes
-        the rest (breaking, placing, pillars, drops by health) from the body and the
-        world (docs/BODY_ACTION_OPS.md ``goto``)."""
-        return jobs_client.walk_policy(
-            protected=self._protected(), no_fall_damage=no_fall_damage
-        )
-
-    def _protected(self) -> list[Pos]:
-        """The task's cells a walk leaves alone. Foliage in one is not the task's
-        block (a protected leaf canopy sealed a 2-block walk, run
-        20261117T035331768325Z)."""
-        cells = self._cells_now()
-        return [
-            tuple(p)
-            for p in self.protected_positions
-            if "_leaves" not in ((cells.get(tuple(p)) or {}).get("block") or "")
-        ]
 
 
 # --- live session helpers (scripts) ---------------------------------------------
@@ -805,16 +233,13 @@ def companion_world(seed: int | None):
         for name in ("SIGTERM", "SIGBREAK"):
             if (number := getattr(signal, name, None)) is not None:
                 saved[number] = signal.signal(number, _raise_interrupt)
-    global _restored_world
     try:
         with natural_world.natural_world(seed):
             natural_world.restore(
                 seed, stopped=True
             )  # fresh snapshot copy, server started
-            _restored_world = True
             yield
     finally:
-        _restored_world = False
         try:
             natural_world.start()
         finally:
@@ -829,51 +254,9 @@ def _level_dir():
     return SERVER / "world"
 
 
-def session_archive(
-    folder,
-    awareness,
-    episode_id,
-    world_memory=None,
-    memory_policy=None,
-    memory_root=None,
-):
-    """Per-world archive that outlives the session, or a per-run one.
-
-    ``memory_root``: the folder the world's archive lives in (default
-    ``WORLD_MEMORY``). Companions sharing a server each get their own, so one bot's
-    remembered cells and places are never another's.
-
-    None: world memory only in a kept world. A companion_world(seed) copy is
-    restored fresh every run, so remembering it would make a run depend on the
-    runs before it. Arena/course runs never come here.
-    """
-    memory_policy = memory_policy or MemoryPolicy()
-    if not isinstance(memory_policy, MemoryPolicy):
-        raise ValueError("Invalid memory policy")
-    if world_memory is None:
-        world_memory = not _restored_world
-    else:
-        # A copied seed world is isolated even if a caller requests persistence.
-        world_memory = bool(world_memory) and not _restored_world
-    world_memory = world_memory and memory_policy.memory_mode == "persistent"
-    level = _level_dir()
-    if world_memory:
-        archive = world_archive(level, awareness, memory_root or WORLD_MEMORY)
-        if archive is not None:
-            return archive
-        logging.getLogger(__name__).warning(
-            "world memory off: no seed in %s/level.dat; using a per-run archive",
-            level,
-        )
-    return MapArchive(
-        folder / "map.sqlite3",
-        MapIdentity(str(level.resolve()), episode_id, "minecraft:overworld", awareness),
-    )
-
-
 def await_sampled_stream(bridge, timeout: float = 60.0) -> dict:
     """Wait on /state (never /policy) until the stream runs and the sensor has
-    sampled: before that the terrain batch is an empty placeholder (tick -100).
+    sampled: before that the observation is an empty placeholder (tick -100).
     Shared by start_session (lab episode) and the companion host's own spawn."""
     deadline = time.monotonic() + timeout
     while True:
@@ -887,103 +270,54 @@ def await_sampled_stream(bridge, timeout: float = 60.0) -> dict:
 
 
 def start_session(
-    bridge,
-    folder,
-    start,
-    *,
-    awareness: Awareness | None = None,
-    world_memory: bool | None = None,
-    memory_policy: MemoryPolicy | None = None,
-    markers=None,
-):
+    bridge, start, *, awareness: Awareness | None = None
+) -> CompanionBody:
     """Begin the long ``natural_start`` episode that keeps /policy and the follower
-    open, and return ``(CompanionBody, SpatialMemory)``. Needs an idle lab.
-    ``world_memory``: see session_archive (default: on in a kept world).
-    ``memory_policy`` controls retention, history visibility and memory budgets.
-    ``markers``: a switch (callable -> bool, e.g. markers.file_switch) for the
-    in-game route, stance and block markers; None: never shown."""
-    # sections-v1 terrain needs the "sections" preset; same profile as natural runs.
+    open, and return the body. Needs an idle lab."""
     awareness = awareness or Awareness.from_payload(
         read_json(ROOT / "config/stepc/awareness-sections-64.json")
     )
-    memory_policy = memory_policy or MemoryPolicy()
-    if not isinstance(memory_policy, MemoryPolicy):
-        raise ValueError("Invalid memory policy")
     new_identity(bridge, "companion")
     bridge.policy_memory = None
-    # Opened before the body exists: creating the file costs about a second of disk
-    # syncs, which the bot used to spend standing at spawn (1.75 s in run
-    # 20261112T043759535110Z). Same db for places: per-world when world memory is
-    # on, else per-run. Home is the requested feet cell (the mod spawns the body
-    # there; the standable check below verifies the observed one).
-    memory = SpatialMemory(
-        session_archive(
-            folder, awareness, bridge.episode_id, world_memory, memory_policy
-        ),
-        bridge.episode_id,
-        policy=memory_policy,
+    request = bridge.send(
+        "natural_start",
+        subject="carpet_body",
+        player="",
+        start=list(start),
+        goal=[start[0] + 4000, start[1], start[2]],
+        yaw=0,
+        goal_radius=3,
+        tick_limit=COMPANION_TICK_LIMIT,
+        mobs=False,
+        stall_ticks=0,
+        awareness=awareness.payload(),
     )
-    try:
-        request = bridge.send(
-            "natural_start",
-            subject="carpet_body",
-            player="",
-            start=list(start),
-            goal=[start[0] + 4000, start[1], start[2]],
-            yaw=0,
-            goal_radius=3,
-            tick_limit=COMPANION_TICK_LIMIT,
-            mobs=False,
-            stall_ticks=0,
-            awareness=awareness.payload(),
-            terrain_encoding="sections-v1",
-        )
-        bridge.acknowledge(request, "natural_accepted", timeout=10)
-        await_sampled_stream(bridge)
-    except BaseException:
-        memory.close()
-        raise
-    body = CompanionBody(bridge, memory)
+    bridge.acknowledge(request, "natural_accepted", timeout=10)
+    await_sampled_stream(bridge)
+    body = CompanionBody(bridge)
     body.observe()
-    if not standable(memory.cells, body.position()):
-        # live run 20261102T135116924480Z started inside a grass block: every route
-        # search expanded nothing, and the bot cut logs whose drops it never reached
-        end_session(bridge, memory)
-        raise RuntimeError(f"start {list(start)} is not a standable feet cell")
-    if markers is not None:
-        body.markers = Markers(bridge, markers)
-        body.markers.aim()  # shown from the start when switched on
-    return body, memory
+    return body
 
 
 END_REPLY_S = 20.0  # a despawn is answered within a few server ticks
 
 
-def end_session(bridge, memory) -> None:
-    # Stop the body first: the archive flush can take seconds and the bot must not
-    # stand in the world waiting for it (r5 run 20261112T041306068037Z, 16.5 s).
+def end_session(bridge) -> None:
     started = time.perf_counter()
     despawns = bool(bridge.body_name)  # natural_stop despawns a body it spawned
     request = bridge.send("natural_stop")  # a stop, then the despawn after it
-    try:
-        bridge.acknowledge(request, "received")
-        # `despawned` ends the run's active interval in its log (the battery's
-        # standstill check); closing the bridge on `received` could lose it
-        # (battery natural-ops 20261130T130325133723Z, UNSURE).
-        if despawns:
-            bridge.wait(
-                lambda _state: any(
-                    e["type"] == "despawned"
-                    and int(e["data"].get("request_sequence", -1)) > request["sequence"]
-                    for e in bridge.events
-                ),
-                timeout=END_REPLY_S,
-                heartbeat=False,
-            )
-    finally:
-        stopped = time.perf_counter()
-        memory.close()
-    print(
-        f"end_session: stop acknowledged {stopped - started:.2f}s, "
-        f"memory.close {time.perf_counter() - stopped:.2f}s"
-    )
+    bridge.acknowledge(request, "received")
+    # `despawned` ends the run's active interval in its log (the battery's
+    # standstill check); closing the bridge on `received` could lose it
+    # (battery natural-ops 20261130T130325133723Z, UNSURE).
+    if despawns:
+        bridge.wait(
+            lambda _state: any(
+                e["type"] == "despawned"
+                and int(e["data"].get("request_sequence", -1)) > request["sequence"]
+                for e in bridge.events
+            ),
+            timeout=END_REPLY_S,
+            heartbeat=False,
+        )
+    print(f"end_session: stop acknowledged {time.perf_counter() - started:.2f}s")

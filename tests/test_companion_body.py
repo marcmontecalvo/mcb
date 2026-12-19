@@ -1,41 +1,16 @@
+"""The companion's thin client of its Java body: state reads, one generic op call and
+the lab session helpers. Walking, placing and reading the world are Java's
+(``mclab.jobs_client``); nothing here remembers a block."""
+
 import inspect
 
 import pytest
 
-from mclab import body_walk, jobs_client
+from mclab import bridge as bridge_module
 from mclab import companion_body as cb
-from mclab.companion_body import CompanionBody
-
-FULL = [0, 0, 0, 1, 1, 1]
-
-
-class FakeMemory:
-    def __init__(self):
-        self.cells = {}
-        for x in range(-6, 7):
-            for z in range(-6, 7):
-                self.cells[(x, -1, z)] = {
-                    "block": "minecraft:stone",
-                    "collision_boxes": [FULL],
-                }
-                for y in range(0, 4):
-                    self.cells[(x, y, z)] = {
-                        "block": "minecraft:air",
-                        "collision_boxes": [],
-                    }
-        self.cells[(2, 0, 0)] = {
-            "block": "minecraft:oak_stairs",
-            "properties": {"facing": "north", "half": "bottom"},
-            "collision_boxes": [FULL],
-        }
-        self.ingested = []
-        self.recent_ticks = {}
-
-    def ingest(self, obs):
-        self.ingested.append(obs)
-
-    def live_observed_tick(self, pos):
-        return self.recent_ticks.get(pos)
+from mclab.bridge import BODY_OPS
+from mclab.companion_body import BodyDied, CompanionBody, Result
+from mclab.paths import write_json
 
 
 class FakeBridge:
@@ -45,6 +20,7 @@ class FakeBridge:
         self.events, self.sent, self.reply = [], [], {}
         self.sequence = 0
         self.tick = None  # server tick stamped on the reply event
+        self.ticked = []
 
     def send(self, op, **fields):
         self.sequence += 1
@@ -62,577 +38,253 @@ class FakeBridge:
         if not predicate(None):
             raise TimeoutError("fake wait")
 
+    def ticks(self, n):
+        self.ticked.append(n)
 
-def body(monkeypatch=None):
-    bridge, memory = FakeBridge(), FakeMemory()
-    b = CompanionBody(bridge, memory)
-    b._obs = {
-        "tick": 100,
-        "body": {"position": [0.5, 0.0, 0.5], "food": 17, "inventory": []},
-    }
-    return b, bridge, memory
+
+def body():
+    bridge = FakeBridge()
+    return CompanionBody(bridge), bridge
+
+
+def no_policy(monkeypatch, what):
+    monkeypatch.setattr(
+        cb, "policy_state", lambda client: pytest.fail(f"{what} must not call /policy")
+    )
+
+
+# --- ops ------------------------------------------------------------------------
 
 
 def test_op_maps_done_failed_rejected_and_timeout():
-    b, bridge, _ = body()
+    b, bridge = body()
     inv = [{"slot": 0, "item": "minecraft:dirt", "count": 3}]
     bridge.reply["place_block"] = (
         "done",
         {"placed": "minecraft:dirt", "inventory": inv},
     )
-    assert b.place_block((1, 0, 1), "minecraft:dirt", "minecraft:dirt").ok
-    assert b._inv == {"minecraft:dirt": 3}  # op result (inventory() re-observes)
+    assert b.op("place_block", pos=[1, 0, 1], state="minecraft:dirt").ok
+    assert b._inv == {"minecraft:dirt": 3}  # op result (inventory() re-reads state)
 
     bridge.reply["use_block"] = ("failed", {"reason": "no_effect"})
-    res = b.use_block((1, 0, 1), "minecraft:wooden_hoe")
-    assert (res.ok, res.reason) == (False, "no_effect")
+    res = b.op("use_block", pos=[1, 0, 1])
+    assert res == Result(
+        False, "no_effect", {"request_sequence": 2, "reason": "no_effect"}
+    )
 
     bridge.reply["break_block"] = ("rejected", {"reason": "bad_pos"})
-    assert b.break_block((1, 0, 1)).reason == "rejected:bad_pos"
+    assert b.op("break_block", pos=[1, 0, 1]).reason == "rejected:bad_pos"
 
     bridge.reply["craft"] = ("silent", {})
-    assert b.craft("minecraft:stick", 1).reason == "timeout"
+    assert b.op("craft", recipe="minecraft:stick", times=1).reason == "timeout"
     assert bridge.sent[0] == (
         "place_block",
-        {"pos": [1, 0, 1], "state": "minecraft:dirt", "item": "minecraft:dirt"},
+        {"pos": [1, 0, 1], "state": "minecraft:dirt"},
     )
+    assert [row["op"] for row in b.log] == [
+        "place_block",
+        "use_block",
+        "break_block",
+        "craft",
+    ]
 
 
-def test_a_body_owns_nothing_until_a_task_says_otherwise():
-    # Every movement ability is always on; a task only says what is its own.
-    b, _, _ = body()
-    assert b.policy_snapshot() == {"protected_positions": []}
-    assert b._walk_policy() == {}
+def test_an_op_takes_a_name_field_as_a_field_not_as_its_own_name():
+    b, bridge = body()
+    assert b.op("arena_stop", name="vault").ok
+    assert bridge.sent[-1] == ("arena_stop", {"name": "vault"})
 
 
-def test_walk_policies_are_deduplicated_when_what_the_task_owns_changes():
-    b, _, _ = body()
-    assert b.policy_id() == b.policy_id() == 0
-    b.protected_positions = ((1, 2, 3),)
-    assert b.policy_id() == 1
-    assert b.policies[1] == {"protected_positions": [[1, 2, 3]]}
-    b.protected_positions = ()
-    assert b.policy_id() == 0
-    assert len(b.policies) == 2
+def test_wear_asks_the_body_to_dress():
+    b, bridge = body()
+    bridge.reply["wear"] = ("done", {"put_on": ["minecraft:iron_chestplate"],
+                                     "worn": {"chest": "minecraft:iron_chestplate"},
+                                     "armor": 6})  # fmt: skip
+    result = b.wear()
+    assert result.ok and result.data["armor"] == 6
+    assert bridge.sent[-1] == ("wear", {})
 
 
-def test_world_is_delivered_cells_only_with_a_short_overlay():
-    b, bridge, _ = body()
-    assert b.world(2, 0, 0) == "minecraft:oak_stairs[facing=north,half=bottom]"
-    assert b.world(50, 0, 50) is None  # never delivered: unknown, not air
-    bridge.reply["break_block"] = ("done", {})
-    assert b.break_block((2, 0, 0)).ok
-    assert b.world(2, 0, 0) == "minecraft:air"
-    b._obs["tick"] += cb.OVERLAY_TICKS + 1
-    assert b.world(2, 0, 0).startswith("minecraft:oak_stairs")  # the map wins later
-
-
-def test_a_newer_sensor_sample_replaces_the_overlay(monkeypatch):
-    # run 20261112T032720895516Z: a door placed closed, opened by the motor,
-    # still read closed from the overlay, so the door repair did nothing
-    b, bridge, memory = body()
-    bridge.reply["break_block"] = ("done", {})
-    assert b.break_block((2, 0, 0)).ok
-    assert b.world(2, 0, 0) == "minecraft:air"
-    memory.recent_ticks[(2, 0, 0)] = 105  # sampled after the edit at tick 100
-    monkeypatch.setattr(cb, "policy_state", lambda _: {"tick": 105, "body": {}})
-    b.observe()
-    assert b.world(2, 0, 0).startswith("minecraft:oak_stairs")
-
-
-def test_a_sample_from_before_the_edit_keeps_the_overlay(monkeypatch):
-    # run 20261112T134722151875Z: a tulip broken and dirt placed 2 ticks later, both
-    # after the last observation (tick 100). The sensor's sample of the break (air)
-    # was newer than that observation, dropped the dirt overlay, and site prep
-    # ended "unfinished site edit" on a filled cell.
-    b, bridge, memory = body()
-    bridge.tick = 104  # the server applied the edit at tick 104
-    bridge.reply["place_block"] = ("done", {"placed": "minecraft:dirt"})
-    assert b.place_block((2, 0, 0), "minecraft:dirt", "minecraft:dirt").ok
-    memory.recent_ticks[(2, 0, 0)] = 102  # sampled before the edit
-    monkeypatch.setattr(cb, "policy_state", lambda _: {"tick": 103, "body": {}})
-    b.observe()
-    assert b.world(2, 0, 0) == "minecraft:dirt"
-
-
-@pytest.mark.parametrize("operation", ["place_block", "break_block", "use_block"])
-def test_edit_event_tick_controls_overlay_and_expiry(monkeypatch, operation):
-    b, bridge, memory = body()
-    bridge.tick = 104
-    bridge.reply[operation] = (
-        "done",
-        {"placed": "minecraft:dirt", "after": "minecraft:dirt"},
-    )
-    if operation == "place_block":
-        b.place_block((2, 0, 0), "minecraft:dirt", "minecraft:dirt")
-    elif operation == "break_block":
-        b.break_block((2, 0, 0))
-    else:
-        b.use_block((2, 0, 0))
-    expected = "minecraft:air" if operation == "break_block" else "minecraft:dirt"
-    memory.recent_ticks[(2, 0, 0)] = 104
-    monkeypatch.setattr(cb, "policy_state", lambda _: {"tick": 104, "body": {}})
-    b.observe()
-    assert b.world(2, 0, 0) == expected  # same tick is not known to be later
-    b._obs["tick"] = 104 + cb.OVERLAY_TICKS
-    assert b.world(2, 0, 0) == expected
-    b._obs["tick"] += 1
-    assert b.world(2, 0, 0).startswith("minecraft:oak_stairs")
-
-
-def test_successive_edits_keep_latest_until_newer_sample(monkeypatch):
-    b, bridge, memory = body()
-    bridge.tick = 102
-    assert b.break_block((2, 0, 0)).ok
-    bridge.tick = 104
-    bridge.reply["place_block"] = ("done", {"placed": "minecraft:dirt"})
-    assert b.place_block((2, 0, 0), "minecraft:dirt", "minecraft:dirt").ok
-    memory.recent_ticks[(2, 0, 0)] = 103
-    monkeypatch.setattr(cb, "policy_state", lambda _: {"tick": 105, "body": {}})
-    b.observe()
-    assert b.world(2, 0, 0) == "minecraft:dirt"
-    memory.recent_ticks[(2, 0, 0)] = 105
-    b.observe()
-    assert b.world(2, 0, 0).startswith("minecraft:oak_stairs")
-
-
-@pytest.mark.parametrize("encoding", ["sparse", "uniform", "dense"])
-def test_overlay_uses_actual_compact_sample_tick(tmp_path, monkeypatch, encoding):
-    from mclab.awareness import Awareness
-    from mclab.spatial_memory import MapArchive, MapIdentity, SpatialMemory
-    from mclab.terrain_transport import expand_terrain
-
-    awareness = Awareness.resolve("sections")
-    identity = MapIdentity("w", "g", "minecraft:overworld", awareness)
-    memory = SpatialMemory(MapArchive(tmp_path / "map.db", identity), "session")
-    b, bridge, _ = body()
-    b.memory = memory
-    bridge.tick = 104
-    bridge.reply["place_block"] = ("done", {"placed": "minecraft:dirt"})
-    assert b.place_block((2, 0, 0), "minecraft:dirt", "minecraft:dirt").ok
-    state = {
-        "block": "minecraft:air",
-        "fluid": "minecraft:empty",
-        "replaceable": True,
-        "properties": {},
-        "collision_boxes": [],
+def test_trial_sends_the_scene_as_given():
+    b, bridge = body()
+    bridge.reply["trial"] = ("done", {"given": 1, "summoned": []})
+    spec = {
+        "clear": 24,
+        "heal": True,
+        "summon": [{"type": "minecraft:pig", "offset": [3, 0, 0]}],
     }
-
-    def observation(captured, sample):
-        terrain = {
-            "schema_version": 1,
-            "encoding": "sparse_section_palette",
-            "unknown_is_air": False,
-            "sample_tick": sample,
-            "palette": [state],
-            "sections": [],
-            "known_cells": 0,
-            "bulk_cells": 0,
-            "dense_sections": [],
-            "uniform_sections": [],
-            "encoding_ms": 0.1,
-        }
-        if encoding == "sparse":
-            terrain["sections"] = [
-                {"section": [0, 0, 0], "cells": [[512, 0, captured]]}
-            ]
-            terrain["known_cells"] = 1
-        else:
-            entry = {"section": [0, 0, 0], "tick": captured}
-            entry.update(
-                {"state": 0} if encoding == "uniform" else {"states": [0] * 4096}
-            )
-            terrain[f"{encoding}_sections"] = [entry]
-            terrain["bulk_cells"] = 4096
-        return expand_terrain(
-            {
-                "tick": sample + 3,
-                "sensor_profile": "awareness-v1",
-                "body": {},
-                "awareness": {
-                    "config": awareness.payload(),
-                    "revision": "r",
-                    "coverage": {"sample_tick": sample},
-                },
-                "terrain_sections": terrain,
-            }
-        )
-
-    try:
-        monkeypatch.setattr(cb, "policy_state", lambda _: observation(102, 105))
-        b.observe()
-        assert b.world(2, 0, 0) == "minecraft:dirt"
-        monkeypatch.setattr(cb, "policy_state", lambda _: observation(106, 106))
-        b.observe()
-        assert b.world(2, 0, 0) == "minecraft:air"
-    finally:
-        memory.close()
+    assert b.trial(**spec).ok
+    assert bridge.sent[-1] == ("trial", spec)
 
 
-def test_flip_flop_guard_is_gone():
-    assert not hasattr(cb, "FLIP_S") and not hasattr(cb, "FLIP_GAIN")
+def test_wait_ticks_asks_the_bridge_for_that_many():
+    b, bridge = body()
+    b.wait_ticks(5)
+    assert bridge.ticked == [5]
 
 
-def test_the_python_navigation_is_gone():
-    """A walk is one Java goto: no stance search, controller or stuck guard here."""
-    for name in (
-        "StuckGuard",
-        "_GotoController",
-        "dead_end",
-        "GOTO_WALL_S",
-        "stance_eye",
-    ):
-        assert not hasattr(cb, name), name
-    for name in ("stances", "_navigate", "get_down", "escape_hole", "plan_ahead"):
-        assert not hasattr(CompanionBody, name), name
+def test_every_named_op_is_routed_to_the_body_mod():
+    # An op missing from BODY_OPS goes to /lab/admin, which the play server (no
+    # mcb-lab) refuses: the first armed fight on play would have raised.
+    import re
+    from pathlib import Path
+
+    source = Path(cb.__file__).read_text(encoding="utf-8")
+    sent = set(re.findall(r'self\.op\(\s*"(\w+)"', source))
+    assert {"wear", "trial"} <= sent
+    assert sent - BODY_OPS == set()
 
 
-# --- walking: one Java goto per walk (mclab.body_walk) ---------------------------
-
-
-class WalkLog:
-    """Stands in for ``body_walk.walk``: records each goto and answers ``walked``."""
-
-    def __init__(self, walked=None):
-        self.calls = []
-        self.walked = walked if walked is not None else body_walk.Walk(True)
-
-    def __call__(self, bridge, goal, policy=None, *, wall=None):
-        self.calls.append({"goal": goal, "policy": policy, "wall": wall})
-        return self.walked
-
-    @property
-    def goal(self):
-        return self.calls[-1]["goal"]
-
-    @property
-    def policy(self):
-        return self.calls[-1]["policy"]
-
-
-def walking(monkeypatch, walked=None):
-    b, bridge, memory = body()
-    b.observe = lambda: {}
-    log = WalkLog(walked)
-    monkeypatch.setattr(body_walk, "walk", log)
-    return b, log
-
-
-def _cells(*cells):
-    return jobs_client.stand_on(*cells)["stand_on"]
-
-
-TOP_SLAB = "minecraft:oak_slab[type=top,waterlogged=false]"
-BOTTOM_SLAB = "minecraft:oak_slab[type=bottom,waterlogged=false]"
-ON_FLOOR = (3, 0, 3)  # its one support is the floor: a click there is a bottom half
-
-
-def test_a_placement_stance_asks_the_navigator_to_reach_the_cell_with_its_state(
-    monkeypatch,
-):
-    b, log = walking(monkeypatch)
-    b.precise_stance, b.placing_state = True, BOTTOM_SLAB
-    assert b.goto_stance(ON_FLOOR, 4.5) is True
-    assert log.goal == jobs_client.reach(ON_FLOOR, "place", state=BOTTOM_SLAB)
-    assert log.goal["purpose"] == "place" and log.goal["state"] == BOTTOM_SLAB
-    # the state is the click's: another half is another goal
-    b.placing_state = TOP_SLAB
-    b.goto_stance(ON_FLOOR, 4.5)
-    assert log.goal["state"] == TOP_SLAB
-
-
-@pytest.mark.parametrize(
-    "occupant", [None, "minecraft:air", "minecraft:water", "minecraft:short_grass"]
-)
-def test_an_empty_or_replaceable_cell_is_placed_into(monkeypatch, occupant):
-    b, log = walking(monkeypatch)
-    memory = b.memory
-    b.precise_stance, b.placing_state = True, BOTTOM_SLAB
-    target = (3, 0, 0)
-    if occupant is None:
-        memory.cells.pop(target)  # unknown
-    else:
-        memory.cells[target] = {"block": occupant, "collision_boxes": []}
-    assert b._placing(target)
-    b.goto_stance(target, 4.5)
-    assert log.goal["purpose"] == "place"
-
-
-def test_a_cell_holding_a_block_is_reached_for_breaking(monkeypatch):
-    b, log = walking(monkeypatch)
-    assert b.goto_stance((2, 0, 0), 4.5) is True  # the stairs
-    assert log.goal == jobs_client.reach((2, 0, 0), "break")
-    # also while building: a solid target is broken, whatever state is set
-    b.precise_stance, b.placing_state = True, BOTTOM_SLAB
-    b.goto_stance((2, 0, 0), 4.5)
-    assert log.goal["purpose"] == "break" and "state" not in log.goal
-
-
-def test_a_flower_cell_is_broken_not_placed_into(monkeypatch):
-    """A flower is no cell to place into (the server refuses "occupied"), so its
-    stance is a break's (run 20261120T075123420431Z, site prep stopped "blocked" on
-    16 tulips)."""
-    b, log = walking(monkeypatch)
-    b.precise_stance, b.placing_state = True, BOTTOM_SLAB
-    target = (3, 0, 0)
-    b.memory.cells[target] = {"block": "minecraft:orange_tulip", "collision_boxes": []}
-    assert not b._placing(target)
-    b.goto_stance(target, 4.5)
-    assert log.goal == jobs_client.reach(target, "break")
-
-
-def test_a_target_that_is_neither_placed_into_nor_a_block_is_stood_near(monkeypatch):
-    b, log = walking(monkeypatch)
-    # air, not building: the radius goal, cells within STAND_RADIUS of it
-    assert b.goto_stance(ON_FLOOR, 4.5) is True
-    assert log.goal == jobs_client.stand_on(
-        *body_walk.cells_around(ON_FLOOR, cb.STAND_RADIUS)
-    )
-    # a smaller reach shrinks the radius
-    b.goto_stance(ON_FLOOR, 1.0)
-    assert log.goal == jobs_client.stand_on(*body_walk.cells_around(ON_FLOOR, 1.0))
-    # unknown cell, building without a state: still a radius goal
-    b.memory.cells.pop(ON_FLOOR)
-    b.precise_stance = True
-    b.goto_stance(ON_FLOOR, 4.5)
-    assert "stand_on" in log.goal
-
-
-def test_avoided_cells_are_left_out_of_the_goal(monkeypatch):
-    b, log = walking(monkeypatch)
-    avoid = {(3, 0, 2), (9, 0, 9)}
-    b.goto_stance(ON_FLOOR, 4.5, avoid=avoid)
-    assert log.goal == jobs_client.stand_on(
-        *body_walk.cells_around(ON_FLOOR, cb.STAND_RADIUS, avoid)
-    )
-    assert _cells((3, 0, 2))[0] not in log.goal["stand_on"]
-    # a reach goal carries them sorted nearest the target first
-    b.goto_stance((2, 0, 0), 4.5, avoid={(9, 0, 9), (2, 0, 1)})
-    assert log.goal == jobs_client.reach(
-        (2, 0, 0), "break", avoid=[(2, 0, 1), (9, 0, 9)]
-    )
-
-
-def test_a_failed_walk_is_a_failed_stance(monkeypatch):
-    b, log = walking(monkeypatch, body_walk.Walk(False, "unreachable", "no route"))
-    assert b.goto_stance(ON_FLOOR, 4.5) is False
-
-
-def test_walk_to_stands_within_the_radius_of_the_cell(monkeypatch):
-    # One region, one plan. As a list of cells the navigator planned each in turn:
-    # 29 capped searches, 191 s of standing (run 20261201T013615057221Z, plan:210-238).
-    b, log = walking(monkeypatch)
-
-    def around(pos, radius):
-        x, y, z = pos
-        stand = b._stand_y(x, y, z)
-        return jobs_client.near((x, y if stand is None else stand, z), radius, height=1)
-
-    assert b.walk_to((3, 0, 3), 2.0) is True
-    assert log.goal == around((3, 0, 3), 2.0)
-    b.walk_to((3, 0, 3))
-    assert log.goal == around((3, 0, 3), 1.5)
-    # under a block of radius: the one cell named, at its standing height
-    b.walk_to((3, 0, 3), 0.5)
-    assert log.goal == jobs_client.stand_on((3, b._stand_y(3, 0, 3), 3))
-    # a far walk is the same one goto
-    assert b.walk_far((50, 0, 50), 3.0) is True
-    assert log.goal == around((50, 0, 50), 3.0)
-    assert len(log.calls) == 4
-    # no wider than the body's own limit
-    assert b.walk_to((3, 0, 3), 50.0) is True
-    assert log.goal == around((3, 0, 3), jobs_client.MAX_NEAR_RADIUS)
-
-
-def test_dig_to_walks_to_the_cell_digging_is_always_on(monkeypatch):
-    b, log = walking(monkeypatch)
-    assert b.dig_to((0, -1, 0)) is True
-    assert log.goal == jobs_client.stand_on((0, -1, 0))
-
-
-def test_walk_to_exact_feet_does_not_snap_and_preserves_walk_constraints(monkeypatch):
-    b, log = walking(monkeypatch)
-    monkeypatch.setattr(b, "_stand_y", lambda *_: 76)
-    goal = (995, 82, 988)
-    b.protected_positions = ((991, 79, 988),)
-
-    assert b.walk_to_feet(goal, no_fall_damage=True)
-    assert log.goal == jobs_client.stand_on(goal)
-    assert log.policy == {
-        "protected": [[991, 79, 988]],
-        "no_fall_damage": True,
+def test_the_client_walks_edits_and_remembers_nothing():
+    """A walk is a goto and a read of the world a region_dump (jobs_client); a body
+    that planned, placed or remembered cells in Python was the fault this removed."""
+    names = {n for n in dir(CompanionBody) if not n.startswith("__")}
+    assert not names & {
+        "walk_to",
+        "walk_to_feet",
+        "goto_stance",
+        "place_block",
+        "break_block",
+        "find_blocks",
+        "world",
+        "memory",
+        "protected_positions",
     }
-    assert b.walk_to_feet(goal)
-    assert log.policy == {"protected": [[991, 79, 988]]}
+    assert "memory" not in inspect.signature(CompanionBody).parameters
 
 
-def test_a_walk_counts_what_it_placed_and_logs_its_outcome(monkeypatch):
-    outcome = {
-        "placed": [[1, 0, 0], [2, 0, 0]],
-        "broken": [[3, 0, 0, "minecraft:stone"], [4, 0, 0, "minecraft:dirt"]],
-        "ticks": 41,
-        "plans": 2,
-    }
-    b, log = walking(monkeypatch, body_walk.Walk(True, outcome=outcome))
-    assert b.walk_to((5, 0, 0)) is True
-    assert b.edits_placed == 2
-    assert not b.boxed_in
-    row = b.log[-1]
-    assert row["ok"] is True and row["why"] == "arrived"
-    assert (row["ticks"], row["plans"], row["placed"], row["broken"]) == (41, 2, 2, 2)
-    assert row["goto"] == log.goal and row["policy_id"] == 0
+def test_no_body_or_session_takes_a_switch_for_a_movement_ability():
+    for call in (cb.CompanionBody, cb.start_session):
+        names = set(inspect.signature(call).parameters)
+        assert not names & {"movement_policy", "terrain_policy", "dig"}, call
 
 
-def test_a_walk_that_found_no_move_is_boxed_in(monkeypatch):
-    walked = body_walk.Walk(
-        False, "unreachable", "boxed", {"boxed_in": True, "ticks": 3}
+# --- state reads ------------------------------------------------------------------
+
+
+def test_position_is_the_feet_cell_of_the_state_not_a_stale_observation(monkeypatch):
+    b, bridge = body()
+    no_policy(monkeypatch, "position()")
+    bridge.state = lambda: {"tick": 9, "body": {"position": [3.7, 64.0, -0.2]}}
+    assert b.position() == (3, 64, -1)
+    bridge.state = lambda: {"tick": 10, "body": {"position": [4.5, 63.99999999, 1.5]}}
+    assert b.position() == (4, 64, 1)  # a float a hair under the feet cell
+
+
+def test_position_without_a_state_falls_back_to_one_observation(monkeypatch):
+    b, _ = body()
+    monkeypatch.setattr(
+        cb,
+        "policy_state",
+        lambda _bridge: {"tick": 3, "body": {"position": [1.5, 5.0, 2.5]}},
     )
-    b, _ = walking(monkeypatch, walked)
-    assert b.walk_to((5, 0, 0)) is False
-    assert b.boxed_in and b.last_walk is walked
-    assert b.log[-1]["ok"] is False and b.log[-1]["why"] == "unreachable"
-    b.walked = None
-    monkeypatch.setattr(body_walk, "walk", WalkLog())
-    assert b.walk_to((5, 0, 0)) is True and not b.boxed_in  # the next walk resets it
+    assert b.position() == (1, 5, 2)
 
 
-REMOVED_KEYS = ("materials", "break_costs", "tools", "max_drop")
+def test_position_of_a_dead_body_raises_bodydied(monkeypatch):
+    b, bridge = body()
+    no_policy(monkeypatch, "position()")
+    bridge.state = lambda: {"tick": 5, "body": {"food": 17, "position": None}}
+    with pytest.raises(BodyDied):
+        b.position()
 
 
-def test_a_walk_without_a_build_sends_the_default_policy(monkeypatch):
-    # Everything on is the default walk: no restriction is sent, and none of the
-    # keys the navigator now derives itself (inventory, world and health) ever is.
-    b, log = walking(monkeypatch)
-    b.walk_to((3, 0, 3))
-    assert not log.policy
-    b.protected_positions = ((0, 2, 0),)
-    b.walk_to((3, 0, 3))
-    assert log.policy["protected"] == [[0, 2, 0]]
-    assert not any(key in log.policy for key in REMOVED_KEYS)
-
-
-def test_no_walk_variant_narrows_the_policy_or_retries_with_a_longer_drop():
-    for gone in (
-        "no_placing",
-        "walking_with_edits",
-        "allowing_hurt_drops",
-        "hurt_drop",
-    ):
-        assert not hasattr(cb.CompanionBody, gone), gone
-
-
-def test_protected_cells_holding_leaves_are_breakable(monkeypatch):
-    b, log = walking(monkeypatch)
-    leaves = {"block": "minecraft:oak_leaves", "collision_boxes": [FULL]}
-    planks = {"block": "minecraft:birch_planks", "collision_boxes": [FULL]}
-    cells = {(0, 2, 0): leaves, (1, 2, 0): planks}
-    monkeypatch.setattr(b, "_cells_now", lambda: cells)
-    b.protected_positions = ((0, 2, 0), (1, 2, 0), (2, 2, 0))
-    b.walk_to((9, 0, 0))
-    assert log.policy == {"protected": [[1, 2, 0], [2, 2, 0]]}
-
-
-def test_walk_wall_only_shortens_a_walk_and_restores_it_after(monkeypatch):
-    b, log = walking(monkeypatch)
-    policy = b.policy_snapshot()
-    assert b.walk_wall_s is None
-    b.walk_to((3, 0, 3))
-    assert log.calls[-1]["wall"] is None
-    with b.walk_wall(4.0):
-        assert b.policy_snapshot() == policy
-        b.walk_to((3, 0, 3))
-        assert log.calls[-1]["wall"] == 4.0
-        with b.walk_wall(9.0):  # never lengthens one
-            assert b.walk_wall_s == 4.0
-        with b.walk_wall(2.0):
-            b.goto_stance(ON_FLOOR, 4.5)
-            assert log.calls[-1]["wall"] == 2.0
-        assert b.walk_wall_s == 4.0
-    assert b.walk_wall_s is None
-    with pytest.raises(RuntimeError), b.walk_wall(3.0):
-        raise RuntimeError
-    assert b.walk_wall_s is None
-
-
-def test_the_wall_reaches_body_walk(monkeypatch):
-    b, bridge, _ = body()
-    b.observe = lambda: {}
-    seen = {}
-
-    def walk(bridge, goal, policy=None, *, wall=None):
-        seen.update(goal=goal, policy=policy, wall=wall)
-        return body_walk.Walk(False, "wall")
-
-    monkeypatch.setattr(body_walk, "walk", walk)
-    with b.walk_wall(2):
-        assert b.walk_to((3, 0, 3)) is False
-    assert seen["wall"] == 2
-    assert b.log[-1]["why"] == "wall"
-
-
-# --- reading the map -------------------------------------------------------------
-
-
-def test_find_blocks_reads_a_pathing_grid_view_by_palette(tmp_path):
-    from mclab.pathing_grid import PathingGrid
-
-    grid = PathingGrid()
-    stone = {"block": "minecraft:stone", "collision_boxes": [FULL]}
-    log = {"block": "minecraft:oak_log", "collision_boxes": [FULL]}
-    for pos, cell in (((1, 2, 3), log), ((-20, 64, 5), log), ((0, 0, 0), stone)):
-        grid.put(pos, grid.state_id(cell), grid.provenance_id(1, "s", 0))
-    air = {"block": "minecraft:air", "collision_boxes": []}
-    for pos in ((1, 3, 3), (-20, 65, 5)):  # an open face on each log
-        grid.put(pos, grid.state_id(air), grid.provenance_id(1, "s", 0))
-    buried = {(x, y, z) for x in (4, 5, 6) for y in (4, 5, 6) for z in (4, 5, 6)}
-    for pos in buried:  # the middle one has no open face
-        grid.put(pos, grid.state_id(log), grid.provenance_id(1, "s", 0))
-    b, _, memory = body()
-    memory.cells = grid.view()
-    found = b.find_blocks("minecraft:oak_log")
-    assert (5, 5, 5) not in found
-    assert {(-20, 64, 5), (1, 2, 3)} <= set(found) < buried | {(-20, 64, 5), (1, 2, 3)}
-
-
-def test_a_bounded_scan_reads_only_the_sections_near_its_centres():
-    # Iron run 20261112T184523101728Z: late in the run a stone scan listed every
-    # stone cell of 2,040 sections (0.6-1.1 s of silence a call, part of all three
-    # standstills) before the gather kept the few within 24 blocks of home.
-    from mclab.pathing_grid import PathingGrid
-
-    grid = PathingGrid()
-    stone = {"block": "minecraft:stone", "collision_boxes": [FULL]}
-    cells = [(0, 0, 0), (20, 5, -20), (40, 0, 0), (0, 40, 0), (-200, 0, 300)]
-    for pos in cells:
-        grid.put(pos, grid.state_id(stone), grid.provenance_id(1, "s", 0))
-    b, _, memory = body()
-    memory.cells = grid.view()
-    assert set(b.find_all("minecraft:stone")) == set(cells)
-    near = b.find_all("minecraft:stone", [((0, 0, 0), 24.0)])
-    # whole sections: a cell just past the radius may come back, a far one never
-    assert {(0, 0, 0), (20, 5, -20)} <= set(near) <= set(cells[:3])
-    two = b.find_all("minecraft:stone", [((0, 0, 0), 24.0), ((-200, 0, 300), 2.0)])
-    assert (-200, 0, 300) in two and (0, 40, 0) not in two
-    read = []
-    scan = b._scan
-    b._scan = lambda block, within=None: read.append(within) or scan(block, within)
-    b.find_blocks("minecraft:stone", within=[((0, 0, 0), 24.0)])
-    assert read == [[((0, 0, 0), 24.0)]]
-
-
-def test_scaffold_top_supports_feet_but_the_column_is_not_a_stance():
-    air = {"block": "minecraft:air", "fluid": "minecraft:empty", "collision_boxes": []}
-    cells = {
-        (0, 0, 0): {
-            "block": "minecraft:scaffolding",
-            "fluid": "minecraft:empty",
-            "collision_boxes": [[0, 0.875, 0, 1, 1, 1]],
+def test_observe_keeps_the_policy_observation_and_its_inventory(monkeypatch):
+    b, _ = body()
+    obs = {
+        "tick": 7,
+        "body": {
+            "position": [0.5, 1.0, 0.5],
+            "inventory": [{"slot": 0, "item": "minecraft:stick", "count": 2}],
         },
-        (0, 1, 0): air,
-        (0, 2, 0): air,
     }
-    assert cb.standable(cells, (0, 1, 0))
-    assert not cb.standable(cells, (0, 0, 0))
+    monkeypatch.setattr(cb, "policy_state", lambda _bridge: obs)
+    assert b.observe() is obs
+    assert b._inv == {"minecraft:stick": 2}
+
+
+def test_inventory_food_and_health_read_state_not_policy(monkeypatch):
+    b, bridge = body()
+    dirt = {"slot": 0, "item": "minecraft:dirt", "count": 2}
+    more = {"slot": 1, "item": "minecraft:dirt", "count": 3}
+    state = {
+        "tick": 100,
+        "body": {"inventory": [dirt, more], "food": 14, "health": 9.5},
+    }
+    bridge.state = lambda: state
+    no_policy(monkeypatch, "inventory()/food()/health()")
+    assert b.inventory() == {"minecraft:dirt": 5}
+    assert b.food() == 14
+    assert b.health() == 9.5
+    state["body"]["inventory"] = []  # emptied: still a read, not a fallback
+    assert b.inventory() == {}
+
+
+def test_food_and_health_fall_back_to_one_observation_without_a_state(monkeypatch):
+    b, _ = body()
+    monkeypatch.setattr(
+        cb,
+        "policy_state",
+        lambda _bridge: {"tick": 1, "body": {"food": 3, "health": 4.0}},
+    )
+    assert (b.food(), b.health()) == (3, 4.0)
+
+
+def test_entities_read_state_not_policy(monkeypatch):
+    b, bridge = body()
+    cow = {"uuid": "u1", "type": "minecraft:cow", "position": [1.0, 0.0, 2.0]}
+    bridge.state = lambda: {"tick": 100, "visible_entities": [cow]}
+    no_policy(monkeypatch, "entities()")
+    assert b.entities() == [cow]
+
+
+def _crafted_then_state(state_tick: int):
+    """A craft done at server tick 190, then an inventory() read of a /state
+    stamped ``state_tick`` that still holds the logs the craft used up."""
+    b, bridge = body()
+    logs = [{"slot": 0, "item": "minecraft:birch_log", "count": 3}]
+    planks = [{"slot": 0, "item": "minecraft:birch_planks", "count": 12}]
+    bridge.state = lambda: {"tick": state_tick, "body": {"inventory": logs}}
+    bridge.tick = 190
+    bridge.reply["craft"] = ("done", {"inventory": planks})
+    assert b.op("craft", recipe="minecraft:birch_planks", times=3).ok
+    return b
+
+
+def test_a_state_stamped_with_the_ops_own_tick_predates_the_op():
+    """The body runs ops at the start of a tick, before the server bumps its tick
+    count, so a craft reports tick 190 while the /state stamped 190 was published
+    at the end of the tick before it. Run 20261122T142224546926Z replanned from that
+    snapshot and crafted planks again from logs it no longer held."""
+    b = _crafted_then_state(190)
+    assert b.inventory() == {"minecraft:birch_planks": 12}
+
+
+def test_a_later_state_replaces_the_op_inventory():
+    """A tick later the /state is the truth (the op result predates the pickup of
+    its own drop)."""
+    b = _crafted_then_state(191)
+    assert b.inventory() == {"minecraft:birch_log": 3}
+
+
+def test_an_observation_older_than_the_op_does_not_replace_it(monkeypatch):
+    b, bridge = body()
+    bridge.tick = 190
+    bridge.reply["craft"] = (
+        "done",
+        {"inventory": [{"slot": 0, "item": "minecraft:stick", "count": 4}]},
+    )
+    assert b.op("craft", recipe="minecraft:stick", times=1).ok
+    obs = {"tick": 190, "body": {"position": [0.5, 0.0, 0.5], "inventory": []}}
+    monkeypatch.setattr(cb, "policy_state", lambda _bridge: obs)
+    b.observe()
+    assert b._inv == {"minecraft:stick": 4}
+    obs["tick"] = 191
+    b.observe()
+    assert b._inv == {}
+
+
+# --- the lab session ---------------------------------------------------------------
 
 
 def test_companion_world_restores_the_lab_on_keyboard_interrupt(monkeypatch):
@@ -685,328 +337,163 @@ def test_companion_world_restores_without_redundant_stop(monkeypatch):
     ]
 
 
-def test_find_blocks_skips_protected_ground():
-    b, _, memory = body()
-    dirt = {"block": "minecraft:dirt", "collision_boxes": [FULL]}
-    air = {"block": "minecraft:air", "collision_boxes": []}
-    memory.cells = {(0, 0, 0): dirt, (0, 1, 0): air, (9, 0, 0): dirt, (9, 1, 0): air}
-    b._scan = lambda block, within=None: [(0, 0, 0), (9, 0, 0)]
-    b.protected_positions = ((0, 0, 0),)
-    assert b.find_blocks("minecraft:dirt") == [(9, 0, 0)]
+def test_companion_world_with_no_seed_keeps_the_current_world(monkeypatch):
+    from mclab import natural_world
+
+    monkeypatch.setattr(
+        natural_world, "natural_world", lambda seed: pytest.fail("no seed, no switch")
+    )
+    with cb.companion_world(None):
+        pass
 
 
-def test_stand_height_uses_confirmed_placements_before_the_sensor_catches_up():
-    b, _, _ = body()
-    b._remember((1, 0, 0), "minecraft:dirt")
-    assert b._stand_y(1, 1, 0) == 1
+def test_await_sampled_stream_returns_the_running_sampled_state():
+    states = iter(
+        [
+            {"state": "idle"},
+            {"state": "running", "awareness": {"coverage": {"sample_tick": -100}}},
+            {"state": "running", "awareness": {"coverage": {"sample_tick": 4}}},
+        ]
+    )
+
+    class Http:
+        def http(self, path):
+            assert path == "/state"
+            return next(states)
+
+    got = cb.await_sampled_stream(Http(), timeout=5)
+    assert got["awareness"]["coverage"]["sample_tick"] == 4
 
 
-def test_a_placed_torch_or_trapdoor_does_not_make_the_cell_above_standable():
-    # Run 20261117T003035144857Z: the overlay gave every placed block a full cube.
-    b, _, _ = body()
-    b._remember((1, 0, 0), "minecraft:torch", None, [])
-    b._remember((3, 0, 0), "minecraft:oak_trapdoor", None, [[0, 0, 0, 1, 0.1875, 1]])
-    b._remember((5, 0, 0), "minecraft:dirt", None, [[0, 0, 0, 1, 1, 1]])
-    assert b._stand_y(1, 1, 0) != 1
-    assert b._stand_y(5, 1, 0) == 1
-    cells = b._cells_now()
-    assert cells[(1, 0, 0)]["collision_boxes"] == []
-    assert cells[(3, 0, 0)]["collision_boxes"] == [[0, 0, 0, 1, 0.1875, 1]]
-    assert not cb.standable(cells, (1, 1, 0))
+def test_await_sampled_stream_fails_loudly_when_it_never_samples():
+    class Http:
+        def http(self, path):
+            return {"state": "running"}
+
+    with pytest.raises(RuntimeError, match="sampled running state"):
+        cb.await_sampled_stream(Http(), timeout=0.05)
 
 
-def test_stand_height_does_not_snap_up_onto_an_overhang():
-    # Run 20261117T011432772067Z: the ground under a tree's leaves became a
-    # canopy-top goal 3 up; a solid hillside still snaps up.
-    b, _, _ = body()
+class SessionBridge(FakeBridge):
+    """What start_session and end_session ask of a bridge, recorded."""
 
-    def column(x, *states):
-        for y, state in enumerate(states):
-            boxes = [] if state == "air" else [[0, 0, 0, 1, 1, 1]]
-            b._remember((x, y, 0), f"minecraft:{state}", None, boxes)
+    body_name = "MCBot"
+    episode_id = "ep"
+    policy_memory = "stale"
 
-    column(7, "dirt", "oak_leaves", "air", "oak_leaves", "air", "air")
-    column(9, "dirt", "dirt", "dirt", "dirt", "air", "air")
-    assert b._stand_y(7, 1, 0) is None  # no stance under the leaves, none up on them
-    assert b._stand_y(9, 1, 0) == 4
-    # one step up onto a lone leaf over a pond is no stance either (run
-    # 20261117T033515924527Z); a step onto a block that rests on the ground is
-    column(11, "air", "air", "oak_leaves", "air", "air")
-    column(13, "dirt", "dirt", "air", "air")
-    assert b._stand_y(11, 2, 0) is None  # not up onto the leaf
-    assert b._stand_y(13, 1, 0) == 2
+    def __init__(self):
+        super().__init__()
+        self.acks = []
+
+    def acknowledge(self, request, kind, timeout=None):
+        self.acks.append(kind)
 
 
-def test_overlay_without_boxes_prefers_the_sensed_cell_of_the_same_block():
-    b, _, _ = body()
-    thin = [[0, 0, 0, 1, 0.1875, 1]]
-    sensed = {"block": "minecraft:oak_trapdoor", "collision_boxes": thin}
-    b.memory.cells[(3, 0, 0)] = sensed
-    b._remember((3, 0, 0), "minecraft:oak_trapdoor[half=bottom]")
-    assert b._cells_now()[(3, 0, 0)]["collision_boxes"] == thin
-
-
-def test_a_placed_cell_stays_a_placing_target_only_while_it_takes_a_block():
-    b, _, _ = body()
-    b.precise_stance = True
-    assert b._placing((3, 0, 3))
-    b._remember((3, 0, 3), "minecraft:oak_planks", None, [[0, 0, 0, 1, 1, 1]])
-    assert not b._placing((3, 0, 3))
-    b.precise_stance = False
-    assert not b._placing((4, 0, 4))
-
-
-def test_free_slots_and_can_hold_come_from_the_per_slot_rows():
-    b, _, _ = body()
-    full = [{"slot": i, "item": "minecraft:dirt", "count": 64} for i in range(36)]
-    b._set_inventory(full)
-    assert b.free_slots() == 0 and not b.can_hold("minecraft:cobblestone")
-    assert not b.can_hold("minecraft:dirt")  # every dirt stack is full
-    b._set_inventory(full[:35] + [{"slot": 35, "item": "minecraft:dirt", "count": 10}])
-    assert b.can_hold("minecraft:dirt") and not b.can_hold("minecraft:stone")
-    helmet = {"slot": 36, "item": "minecraft:iron_helmet", "count": 1}
-    b._set_inventory(full[:30] + [helmet])
-    assert b.free_slots() == 6 and b.can_hold("minecraft:stone")  # armour is no slot
-
-
-def test_position_of_a_dead_body_raises_bodydied():
-    from mclab.body_ops import BodyDied
-
-    b, _, _ = body()
-    b._obs = {"tick": 5, "body": {"food": 17}}  # a dead body reports no position
-    with pytest.raises(BodyDied):
-        b.position()
-
-
-def test_inventory_and_food_read_state_not_policy(monkeypatch):
-    b, bridge, _ = body()
-    dirt = {"slot": 0, "item": "minecraft:dirt", "count": 2}
-    stone = {"slot": 1, "item": "minecraft:dirt", "count": 3}
-    state = {"tick": 100, "body": {"inventory": [dirt, stone], "food": 14}}
-    bridge.state = lambda: state
+def test_start_session_opens_one_long_natural_start_and_returns_the_body(monkeypatch):
+    bridge = SessionBridge()
+    monkeypatch.setattr(cb, "new_identity", lambda b, kind: None)
+    monkeypatch.setattr(cb, "await_sampled_stream", lambda b, **_: {})
     monkeypatch.setattr(
         cb,
         "policy_state",
-        lambda client: pytest.fail("inventory()/food() must not call /policy"),
+        lambda _b: {"tick": 1, "body": {"position": [1.5, 80.0, 2.5]}},
     )
-    assert b.inventory() == {"minecraft:dirt": 5}
-    assert b.food() == 14
-    assert b.free_slots() == 34
-    state["body"]["inventory"] = []  # emptied: still a read, not a fallback
-    assert b.inventory() == {}
+    got = cb.start_session(bridge, (1, 80, 2))
+
+    assert isinstance(got, CompanionBody) and not isinstance(got, tuple)
+    (op, fields) = bridge.sent[0]
+    assert op == "natural_start" and fields["subject"] == "carpet_body"
+    assert fields["start"] == [1, 80, 2] and fields["tick_limit"] == 1_200_000
+    assert fields["mobs"] is False and fields["stall_ticks"] == 0
+    assert "terrain_encoding" not in fields  # nothing is served to a Python memory
+    assert bridge.acks == ["natural_accepted"] and bridge.policy_memory is None
 
 
-def _crafted_then_state(state_tick: int):
-    """A craft done at server tick 190, then an inventory() read of a /state
-    stamped ``state_tick`` that still holds the logs the craft used up."""
-    b, bridge, _ = body()
-    logs = [{"slot": 0, "item": "minecraft:birch_log", "count": 3}]
-    planks = [{"slot": 0, "item": "minecraft:birch_planks", "count": 12}]
-    bridge.state = lambda: {"tick": state_tick, "body": {"inventory": logs}}
-    bridge.tick = 190
-    bridge.reply["craft"] = ("done", {"inventory": planks})
-    assert b.craft("minecraft:birch_planks", 3).ok
-    return b
+@pytest.fixture
+def server(tmp_path, monkeypatch):
+    """A real Bridge over a fake server (as tests/test_jobs_client.py)."""
 
+    class FakeServer:
+        def __init__(self):
+            self.replies, self.posts, self.events, self.tick = {}, [], [], 0
 
-def test_a_state_stamped_with_the_ops_own_tick_predates_the_op():
-    """The body runs ops at the start of a tick, before the server bumps its tick
-    count, so a craft reports tick 190 while the /state stamped 190 was published
-    at the end of the tick before it. Run 20261122T142224546926Z replanned from that
-    snapshot and crafted planks again from logs it no longer held."""
-    b = _crafted_then_state(190)
-    assert b.inventory() == {"minecraft:birch_planks": 12}
+        def emit(self, kind, data):
+            self.tick += 1
+            self.events.append(
+                {"type": kind, "tick": self.tick, "sequence": len(self.events) + 1,
+                 "data": data}
+            )  # fmt: skip
 
+        def raw(self, lab, path, payload):
+            route, _, query = path.partition("?")
+            if payload is not None:
+                self.posts.append(payload)
+                handler = self.replies.get(payload["op"])
+                for kind, data in handler(payload) if handler else []:
+                    self.emit(kind, {"request_sequence": payload["sequence"], **data})
+                return {"status": "queued"}
+            if route == "/state":
+                return {"state": "idle", "tick": self.tick}
+            if route == "/events":
+                after = int(query.split("=")[1])
+                fresh = [e for e in self.events if e["sequence"] > after]
+                return {
+                    "events": fresh,
+                    "latest_sequence": len(self.events),
+                    "gap": False,
+                }
+            raise AssertionError(path)
 
-def test_a_later_state_replaces_the_op_inventory():
-    """A tick later the /state is the truth (the op result predates the pickup of
-    its own drop)."""
-    b = _crafted_then_state(191)
-    assert b.inventory() == {"minecraft:birch_log": 3}
-
-
-def test_an_observation_older_than_the_op_does_not_replace_it(monkeypatch):
-    b, bridge, _ = body()
-    bridge.tick = 190
-    bridge.reply["craft"] = (
-        "done",
-        {"inventory": [{"slot": 0, "item": "minecraft:stick", "count": 4}]},
-    )
-    assert b.craft("minecraft:stick", 1).ok
-    obs = {"tick": 190, "body": {"position": [0.5, 0.0, 0.5], "inventory": []}}
-    monkeypatch.setattr(cb, "policy_state", lambda _bridge: obs)
-    b.observe()
-    assert b._inv == {"minecraft:stick": 4}
-    obs["tick"] = 191
-    b.observe()
-    assert b._inv == {}
-
-
-def test_no_body_or_session_takes_a_switch_for_a_movement_ability():
-    for call in (cb.CompanionBody, cb.start_session):
-        names = set(inspect.signature(call).parameters)
-        assert not names & {"movement_policy", "terrain_policy", "dig"}, call
-
-
-def test_entities_read_state_not_policy(monkeypatch):
-    b, bridge, _ = body()
-    cow = {"uuid": "u1", "type": "minecraft:cow", "position": [1.0, 0.0, 2.0]}
-    bridge.state = lambda: {"tick": 100, "visible_entities": [cow]}
+    state = tmp_path / "supervisor.json"
+    write_json(state, {"launch_id": "play-launch", "token": "private-token-1234567890"})
+    monkeypatch.setattr(bridge_module, "STATE", state)
     monkeypatch.setattr(
-        cb,
-        "policy_state",
-        lambda client: pytest.fail("entities() must not call /policy"),
+        bridge_module,
+        "config",
+        lambda: {"bridge_port": 18775, "supervisor_port": 18776, "lab_mod": False},
     )
-    assert b.entities() == [cow]
+    client = bridge_module.Bridge(tmp_path / "events.jsonl")
+    client.budget = None
+    fake = FakeServer()
+    monkeypatch.setattr(client, "_raw", fake.raw)
+    fake.bridge = client
+    yield fake
+    client.close()
 
 
-def test_every_op_the_companion_sends_is_routed_to_the_body_mod():
-    # An op missing from BODY_OPS goes to /lab/admin, which the play server (no
-    # mcb-lab) refuses: the first armed fight on play would have raised.
-    import re
-    from pathlib import Path
+def test_end_session_waits_for_the_body_to_be_despawned(server):
+    # The battery's standstill check needs `despawned` in the run's log to close the
+    # active interval; a script that closed the bridge on `received` lost it (battery
+    # natural-ops 20261130T130325133723Z, UNSURE).
+    later = []  # `despawned` lands some polls after `received`, as on a live server
 
-    from mclab.bridge import BODY_OPS
+    def despawn(p):
+        later.append([p["sequence"], 5])
+        return [("received", {})]
 
-    source = Path(cb.__file__).read_text(encoding="utf-8")
-    sent = set(re.findall(r'self\.op\(\s*"(\w+)"', source))
-    assert {"attack_entity", "break_block", "eat", "wear"} <= sent
-    assert sent - BODY_OPS == set()
+    raw = server.raw
 
+    def slow_raw(lab, path, payload):
+        if payload is None and path.startswith("/events") and later:
+            later[0][1] -= 1
+            if later[0][1] == 0:
+                server.emit("despawned", {"request_sequence": later.pop()[0]})
+        return raw(lab, path, payload)
 
-# --- the stand height ---------------------------------------------------------------
+    server.replies["stop"] = lambda p: [("received", {}), ("stopped", {})]
+    server.replies["despawn"] = despawn
+    server.bridge._raw = slow_raw
+    server.bridge.lab = True  # natural sessions run on the lab server
+    server.bridge.body_name = "MCBot"
+    cb.end_session(server.bridge)
 
-
-def _pit(b, x: int, floor: int, top: int) -> None:
-    """Column ``x`` at z 0: a stone floor at ``floor``, air up to ``top``."""
-    b._remember((x, floor, 0), "minecraft:stone", None, [[0, 0, 0, 1, 1, 1]])
-    for y in range(floor + 1, top + 1):
-        b._remember((x, y, 0), "minecraft:air", None, [])
-
-
-def test_stand_height_is_none_over_a_drop_deeper_than_the_search():
-    b, _, _ = body()
-    _pit(b, 1, -8, 10)  # stands at -7: 10 below 3, past STAND_SEARCH
-    assert b._stand_y(1, 3, 0) is None
-    assert b._stand_y(1, -5, 0) == -7
+    assert any(e["type"] == "despawned" for e in server.bridge.events)
 
 
-def test_walk_to_keeps_the_named_height_where_no_stance_is_known(monkeypatch):
-    b, log = walking(monkeypatch)
-    _pit(b, 1, -20, 40)
-    b.walk_to((1, 20, 0), 0.5)
-    assert log.goal == jobs_client.stand_on((1, 20, 0))
-
-
-@pytest.mark.parametrize(
-    ("cell", "takes"),
-    [
-        (None, True),  # unknown: the server decides
-        ({"block": "minecraft:air"}, True),
-        ({"block": "minecraft:water"}, True),
-        ({"block": "minecraft:light"}, True),
-        ({"block": "minecraft:short_grass", "collision_boxes": []}, True),
-        # deep snow has a collision box and is no longer replaceable
-        ({"block": "minecraft:snow", "collision_boxes": [[0, 0, 0, 1, 0.5, 1]]}, False),
-        ({"block": "minecraft:poppy"}, False),  # a flower is broken first
-        ({"block": "minecraft:stone"}, False),
-        ({"block": "minecraft:stone", "replaceable": True}, True),  # the sensor's say
-        ({"block": "minecraft:short_grass", "replaceable": False}, False),
-    ],
-)
-def test_a_cell_takes_a_block_when_place_block_would_not_find_it_occupied(cell, takes):
-    assert cb._takes_block(cell) is takes
-
-
-def test_markers_point_at_the_block_acted_on_and_the_stance_walked_to(monkeypatch):
-    from mclab.markers import Markers
-
-    b, log = walking(monkeypatch)
-    sent = []
-    client = type("C", (), {"send": lambda self, op, **f: sent.append(f)})()
-    marks = Markers(client, lambda: True)
-    b.markers = marks
-    b.bridge.reply["place_block"] = ("done", {"placed": "minecraft:dirt"})
-    b.place_block((1, 0, 1), "minecraft:dirt", "minecraft:dirt")
-    assert marks.target == (1, 0, 1) and {"target": [1, 0, 1]} in sent
-    b.goto_stance((2, 0, 0), 4.5)
-    assert marks.target == (2, 0, 0) and {"target": [2, 0, 0]} in sent
-
-
-# --- ops --------------------------------------------------------------------------
-
-
-def test_wear_asks_the_body_to_dress_and_rows_keep_the_slots():
-    b, bridge, _ = body()
-    bridge.reply["wear"] = ("done", {"put_on": ["minecraft:iron_chestplate"],
-                                     "worn": {"chest": "minecraft:iron_chestplate"},
-                                     "armor": 6})  # fmt: skip
-    result = b.wear()
-    assert result.ok and result.data["armor"] == 6
-    assert bridge.sent[-1] == ("wear", {})
-    rows = [{"slot": 38, "item": "minecraft:iron_chestplate", "count": 1}]
-    b._set_inventory(rows)
-    assert b.rows() == rows and b.rows() is not b._rows
-
-
-def test_trial_sends_the_scene_as_given():
-    b, bridge, _ = body()
-    bridge.reply["trial"] = ("done", {"given": 1, "summoned": []})
-    spec = {
-        "clear": 24,
-        "heal": True,
-        "summon": [{"type": "minecraft:pig", "offset": [3, 0, 0]}],
-    }
-    assert b.trial(**spec).ok
-    assert bridge.sent[-1] == ("trial", spec)
-
-
-def test_arena_ops_send_only_the_fields_given_and_return_the_answer():
-    b, bridge, _ = body()
-    plan = {"schema": 1, "name": "vault"}
-    bridge.reply["arena_build"] = ("done", {"name": "vault", "state": "building"})
-    result = b.arena_build(plan, (4, 64, 4), name="v2")
-    assert result.ok and result.data["state"] == "building"
-    assert bridge.sent[-1] == (
-        "arena_build",
-        {"plan": plan, "origin": [4, 64, 4], "name": "v2"},
-    )
-    b.arena_build(plan, [0, 0, 0], dimension="minecraft:the_nether")
-    assert bridge.sent[-1] == (
-        "arena_build",
-        {"plan": plan, "origin": [0, 0, 0], "dimension": "minecraft:the_nether"},
-    )
-    b.arena_remove("vault")
-    assert bridge.sent[-1] == ("arena_remove", {"name": "vault", "restore": False})
-    b.arena_remove("vault", restore=True)
-    assert bridge.sent[-1] == ("arena_remove", {"name": "vault", "restore": True})
-    b.arena_list()
-    assert bridge.sent[-1] == ("arena_list", {})
-    b.arena_status("vault")
-    assert bridge.sent[-1] == ("arena_status", {"name": "vault"})
-    b.arena_stop("vault")
-    assert bridge.sent[-1] == ("arena_stop", {"name": "vault"})
-    waves = [{"mobs": {"minecraft:ravager": 5}, "delay_ticks": 100}]
-    b.arena_start("vault", "waves", waves=waves, participants=["Ann"])
-    assert bridge.sent[-1] == (
-        "arena_start",
-        {"name": "vault", "mode": "waves", "waves": waves, "participants": ["Ann"]},
-    )
-    b.arena_start("vault", "teams", teams={"red": ["A"], "blue": ["B"]})
-    assert bridge.sent[-1] == (
-        "arena_start",
-        {"name": "vault", "mode": "teams", "teams": {"red": ["A"], "blue": ["B"]}},
-    )
-
-
-def test_arena_ops_surface_the_mods_refusals():
-    b, bridge, _ = body()
-    bridge.reply["arena_start"] = (
-        "failed",
-        {"reason": "arena_not_ready", "detail": "state is building"},
-    )
-    result = b.arena_start("vault", "waves", waves=[])
-    assert (result.ok, result.reason) == (False, "arena_not_ready")
-    assert result.data["detail"] == "state is building"
-    bridge.reply["arena_build"] = ("failed", {"reason": "overlap"})
-    assert b.arena_build({}, [0, 0, 0]).reason == "overlap"
+def test_end_session_without_a_despawned_reply_fails_loudly(server, monkeypatch):
+    monkeypatch.setattr(cb, "END_REPLY_S", 0.05)
+    server.replies["stop"] = lambda p: [("received", {})]
+    server.bridge.lab = True
+    server.bridge.body_name = "MCBot"
+    with pytest.raises(TimeoutError):
+        cb.end_session(server.bridge)

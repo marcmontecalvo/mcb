@@ -27,7 +27,6 @@ from live_common import (
 )
 
 from mclab import job_driver, jobs_client
-from mclab.collision_geometry import standable
 from mclab.companion_body import (
     companion_world,
     end_session,
@@ -37,8 +36,7 @@ from mclab.companion_body import (
 from mclab.companion_progress import write_progress
 from mclab.companion_session import load_awareness
 from mclab.job_driver import held, judge, settle
-from mclab.memory_policy import MemoryPolicy
-from mclab.multi_build import Bot
+from mclab.multi_build import Bot, live_standable
 from mclab.multi_build_session import close_extras, join_session, spawn_extras
 from mclab.paths import write_json
 from mclab.recorder import exclusive_arena
@@ -289,7 +287,7 @@ def run_job(bot_bridges, name, job_id, body_ids, folder, timeout, chest=None, **
     )
 
 
-def run_case(name, bridge, body, memory, folder, args, started, final=False):
+def run_case(name, bridge, body, folder, args, started, final=False):
     """One case: (pass, detail, evidence). ``started``: job_started recorded and not
     yet finished; ``final``: the call's last case, whose job end closes the main
     body's window."""
@@ -331,15 +329,14 @@ def run_case(name, bridge, body, memory, folder, args, started, final=False):
                 return False, f"iron ore {d} blocks away: choose another --start", {}
             kit(bridge, at=start, home=True)
             settle(bridge)
-            body.observe()
         if name == "full_inventory":
             undo = lay(bridge, start, dirt_shell())
         if name == "deliver_chest":
             undo = lay(bridge, start, [{"state": M + "chest", "offset": list(CHEST)}])
             chest = [start[i] + CHEST[i] for i in range(3)]
         if case.get("bodies", 1) > 1:
-            first = Bot(1, bridge, body, memory, folder, name=bridge.body_name)
-            policy = {"awareness": load_awareness(), "memory_policy": MemoryPolicy()}
+            first = Bot(1, bridge, body, folder, name=bridge.body_name)
+            policy = {"awareness": load_awareness()}
             extras = spawn_extras(
                 first,
                 case["bodies"],
@@ -348,7 +345,7 @@ def run_case(name, bridge, body, memory, folder, args, started, final=False):
                 folder=folder / name if folder else None,
                 start=tuple(start),
                 reserved=set(),
-                is_standable=lambda c: standable(memory.cells, c),
+                is_standable=live_standable(bridge, tuple(start)),
                 tools=[],
                 give=lambda who, stacks: kit(bridge, player=who, inventory=stacks),
                 join=lambda k, f, cell: join_session(k, f, cell, policy=policy),
@@ -411,9 +408,9 @@ def main() -> int:
     rows: list[dict] = []
     with exclusive_arena(), companion_world(args.seed):
         bridge = open_bridge(folder)
-        memory = None
+        body = None
         try:
-            body, memory = start_session(bridge, folder, args.start, world_memory=False)
+            body = start_session(bridge, args.start)
             started: list[str] = []
             for i, name in enumerate(names):
                 write_progress(
@@ -425,7 +422,6 @@ def main() -> int:
                         name,
                         bridge,
                         body,
-                        memory,
                         folder,
                         args,
                         started,
@@ -442,8 +438,8 @@ def main() -> int:
             record_crash(folder, rows, error)
         finally:
             try:
-                if memory is not None:
-                    end_session(bridge, memory)
+                if body is not None:
+                    end_session(bridge)
             finally:
                 bridge.close()
     write_progress(folder, job="gather-job", stage="done", done=len(names))

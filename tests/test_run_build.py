@@ -444,7 +444,7 @@ def _run_timing_harness(
     monkeypatch.setitem(g, "results_folder", lambda: run_dir)
     monkeypatch.setitem(g, "record_run", fake_record_run)
     monkeypatch.setitem(g, "invocation", lambda: [])
-    monkeypatch.setitem(g, "policies", lambda _cfg: {})
+    monkeypatch.setitem(g, "policies", lambda _cfg: {"awareness": None})
     monkeypatch.setitem(
         g, "Progress", lambda *_a, **_kw: SimpleNamespace(write=lambda **_kw2: None)
     )
@@ -472,13 +472,9 @@ def _run_timing_harness(
         monkeypatch.setitem(
             g,
             "start_session",
-            lambda *_a, **_kw: (
-                SimpleNamespace(
-                    observe=lambda: None,
-                    position=lambda: (0, -60, 0),
-                    inventory=dict,
-                ),
-                object(),
+            lambda *_a, **_kw: SimpleNamespace(
+                position=lambda: (0, -60, 0),
+                inventory=dict,
             ),
         )
     monkeypatch.setitem(g, "kit_stock", lambda *_a, **_kw: ([[-2, -60, 0]], []))
@@ -520,7 +516,6 @@ def _run_timing_harness(
         scaffolding=None,
         preview=False,
         preview_offset=None,
-        show_markers=False,
     )
     config = {
         "run": {

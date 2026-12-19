@@ -1172,18 +1172,11 @@ def test_real_host_relay_settle_and_defend_end_to_end(tmp_path, monkeypatch):
             self.closed = True
 
     class Body:
-        def __init__(self, bridge, memory):
+        def __init__(self, bridge):
             self._pos = (0, 64, 0)
-
-        def observe(self):
-            pass
 
         def position(self):
             return self._pos
-
-    class Memory:
-        def close(self):
-            pass
 
     bridges = []
 
@@ -1195,7 +1188,6 @@ def test_real_host_relay_settle_and_defend_end_to_end(tmp_path, monkeypatch):
             folder=tmp_path / "run",
             state_file=tmp_path / "state.json",
             open_bridge=lambda _folder: bridge,
-            open_memory=lambda _b, _f, _a: Memory(),
             make_body=Body,
             awareness=SimpleNamespace(payload=lambda: {"radius": 64}),
             say_client=SimpleNamespace(say=lambda text, to=None: None),

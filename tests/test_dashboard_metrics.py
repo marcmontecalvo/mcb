@@ -159,7 +159,6 @@ def test_shared_natural_summary_does_not_assign_mcb_settings_to_baritone():
             "entrant": "baritone",
             "movement_policy": {"allow_swim": True},
             "terrain_policy": {"allow_place": False},
-            "memory_policy": {"memory_mode": "persistent"},
             "mcb_awareness": {"preset": "chunk"},
             "baritone_awareness": "Native client chunks",
         },

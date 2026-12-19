@@ -1,8 +1,8 @@
 """The companion host's one body in a kept world (the play server, no mcb-lab).
 
 A ``Session`` spawns the bot by its stable name straight through mcb-body (no
-``natural_start`` episode: no frozen clock, no kit, no cleared mobs), keeps world
-memory and places persistent, and runs all job intents as Java jobs
+``natural_start`` episode: no frozen clock, no kit, no cleared mobs), keeps its
+places persistent, and runs all job intents as Java jobs
 (``companion_java``; ``attack`` no longer runs on ``CompanionBody``). Every
 method except ``say`` and ``snapshot`` runs on the host's worker thread (SQLite and
 the bridge have thread affinity). Docs: COMPANION_LLM_PLAN_2026-11-23.md, section 2.
@@ -31,12 +31,11 @@ from pathlib import Path
 
 from mclab import build_plan, companion_java, jobs_client, log_level, paths
 from mclab import companion_gear as gear
-from mclab.body_ops import BodyDied
 from mclab.companion_body import (
+    BodyDied,
     CompanionBody,
     await_sampled_stream,
     open_bridge,
-    session_archive,
 )
 
 log = logging.getLogger(__name__)
@@ -48,7 +47,6 @@ DIED_STATES = frozenset({"dead", "disconnected_or_dead"})
 # a body that is no longer in the world: spawn it again
 GONE_STATES = DIED_STATES | {"idle", "retired", "spawn_timeout"}
 SPAWN_TIMEOUT_S = 60.0
-IDLE_OBSERVE_S = 5.0  # idle: feed the world memory this often (never a discarded read)
 SAVE_EVERY_S = 10.0  # last good position written this often while it changes
 SAFE_HEALTH = 10.0  # a position is "good" only while the body is this healthy
 KEEP_EVENTS = 2000  # bridge.trim while idle
@@ -242,20 +240,6 @@ def load_awareness():
     return Awareness.from_payload(paths.read_json(AWARENESS))
 
 
-def open_world_memory(bridge, folder: Path, awareness, memory_root=None):
-    """Persistent world memory (the real level's archive; per-run if it has no seed).
-    ``memory_root``: where this bot's archive lives, when it is not the first bot."""
-    from mclab.memory_policy import MemoryPolicy
-    from mclab.spatial_memory import SpatialMemory
-
-    policy = MemoryPolicy()
-    extra = {} if memory_root is None else {"memory_root": memory_root}
-    archive = session_archive(
-        folder, awareness, bridge.episode_id, True, policy, **extra
-    )
-    return SpatialMemory(archive, bridge.episode_id, policy=policy)
-
-
 def template_path(name: str) -> Path:
     """``builds/<name>.build.json`` (or a test schematic), resolved as the dashboard
     resolves its build list."""
@@ -353,7 +337,6 @@ class Session:
         folder: Path,
         state_file: Path,
         open_bridge=open_host_bridge,
-        open_memory=open_world_memory,
         make_body=CompanionBody,
         awareness=None,
         say_client=None,
@@ -361,26 +344,21 @@ class Session:
         world_spawn=level_spawn,
         defense: dict | None = None,
         defense_file: Path | None = None,
-        memory_root: Path | None = None,
     ):
         self.bot_name = bot_name
         self.folder = Path(folder)
         self.state_file = Path(state_file)
-        # where this bot's world memory lives; None is the shared default (the
-        # first bot's), so one bot's remembered cells are never another's
-        self.memory_root = None if memory_root is None else Path(memory_root)
-        self._open_bridge, self._open_memory = open_bridge, open_memory
+        self._open_bridge = open_bridge
         self._make_body = make_body
         self._awareness, self._say_client = awareness, say_client
         self._world_spawn = world_spawn
         self.clock = clock
         self.poll_hook = None  # set by the host: runs first in every bridge poll
-        self.bridge = self.memory = self.body = None
+        self.bridge = self.body = None
         self.last_good: tuple[int, int, int] | None = None
         self._died_event = self._handled_death = None  # respawn: body_died seen
         self._saved_at = -math.inf
         self._saved: tuple[int, int, int] | None = None
-        self._observed_at = -math.inf
         self._dressed_for: tuple | None = None  # the gear rows the last wear saw
         # the guard's settings: bot.json, then the ones changed in play (saved apart:
         # _save rewrites the state file whole). Sent to the mod at every spawn.
@@ -417,12 +395,6 @@ class Session:
                 self._say_client = default_say_client(self.bot_name)
             self.bridge = self._open_bridge(self.folder)
             self.bridge.cancel_check = self._on_poll
-            extra = (
-                {} if self.memory_root is None else {"memory_root": self.memory_root}
-            )
-            self.memory = self._open_memory(
-                self.bridge, self.folder, self._awareness, **extra
-            )
             position = self.spawn_position()
             self._spawn(position)
         except BaseException:
@@ -476,14 +448,11 @@ class Session:
             extended_observation=True,
             keep_state=True,  # the saved inventory, health and food stay
             awareness=self._awareness.payload(),
-            terrain_encoding="sections-v1",
         )
         self.bridge.acknowledge(request, "spawn_requested", timeout=10)
         await_sampled_stream(self.bridge, timeout=SPAWN_TIMEOUT_S)
-        body = self._make_body(self.bridge, self.memory)
+        body = self._make_body(self.bridge)
         self.body = body
-        body.observe()
-        self._observed_at = self.clock()
         feet = tuple(body.position())
         self._send_defense(**self.defense_policy)  # the guard in the mod: its settings
         self.last_good = feet
@@ -537,12 +506,10 @@ class Session:
 
     def close(self, despawn: bool = False) -> None:
         """Despawn (a logout that saves the body, not a death) when asked, then close
-        the world memory and the bridge. Every step runs even if one fails."""
+        the bridge. Every step runs even if one fails."""
         steps = []
         if despawn and self.bridge is not None and self.body is not None:
             steps.append(self._despawn)
-        if self.memory is not None:
-            steps.append(self.memory.close)
         if self.bridge is not None:
             steps.append(self.bridge.close)
         for step in steps:
@@ -572,16 +539,11 @@ class Session:
 
     def _look(self) -> dict:
         """A poll of a body that needs nothing from Python (idle, or in a Java job):
-        feeds the world memory every IDLE_OBSERVE_S and keeps the last good position.
-        Raises BodyDied when the body is gone."""
+        keeps the last good position. Raises BodyDied when the body is gone."""
         state = self.bridge.state()
         body_state = state.get("body_state", state.get("state"))
         if body_state in GONE_STATES:
             raise BodyDied(f"body state {body_state}")
-        now = self.clock()
-        if body_state == "ready" and now - self._observed_at >= IDLE_OBSERVE_S:
-            self.body.observe()
-            self._observed_at = now
         self._keep_position(state)
         self.bridge.trim(KEEP_EVENTS)
         return state

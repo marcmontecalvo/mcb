@@ -11,7 +11,7 @@ from test_companion_session import (  # noqa: F401 - fixtures
 
 from mclab import companion_java
 from mclab import companion_session as cs
-from mclab.body_ops import BodyDied
+from mclab.companion_body import BodyDied
 from mclab.companion_intents import Actor
 from mclab.jobs_client import JobError
 
@@ -272,11 +272,9 @@ def test_a_rerun_after_a_defence_knows_where_the_player_was(ready):
 def test_the_session_looks_after_itself_while_a_job_runs(ready):
     now = [0.0]
     session, bridge, _ = ready(_job(gap=3.0), _job("DONE"), clock=lambda: now[0])
-    observed = session.body.observed
     now[0] = 20.0
     bridge.default = _row(pos=(9.5, 64, 4.5))
     session.run("goto", _goto({"pos": (9, 64, 4)}), API, _progress()[1])
-    assert session.body.observed == observed + 1  # the world memory is fed
     assert session.last_good == (9, 64, 4)
     assert cs.read_state(session.state_file)["position"] == [9, 64, 4]
     assert bridge.trimmed

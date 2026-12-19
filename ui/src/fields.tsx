@@ -765,7 +765,7 @@ export function Fields({
   if (node.properties) {
     return (
       <div className={path.length ? "field-group" : ""}>
-        {/* The run's own settings need no heading; body and planner do. */}
+        {/* The run's own settings need no heading; the body does. */}
         {path.length > 0 && path.join(".") !== "run" && (
           <h4>{schema.label || words(path.at(-1)!)}</h4>
         )}

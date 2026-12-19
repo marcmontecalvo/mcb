@@ -4,16 +4,16 @@ bot or for a person with a normal Minecraft client.
 
     uv run --locked python scripts/check-scaffold-challenges.py --list
     uv run --locked python scripts/check-scaffold-challenges.py [--level basic|advanced|all] [NAME ...]
-        [--subject bot|human] [--player NAME] [--origin X Y Z] [--show-markers] [--minutes N]
+        [--subject bot|human] [--player NAME] [--origin X Y Z] [--minutes N]
 
 Each challenge is laid out at ``--origin`` (the feet cell of a flat, empty lab spot;
 default 990 80 988, the lab fixture), attempted, scored and then cleared back to the
 flat spot. ``--subject human``: the named player (joined to the lab server) is moved to
 the start with only scaffolding; the green ring and beam mark the goal
-and the run ends when they stand on it (or after ``--minutes``). The bot always shows
-its markers (green goal, yellow block) with ``--show-markers``;
-create or delete <run folder>/MARKERS to flip them while it runs. Results:
-results/scaffolding/<stamp>/summary.json."""
+and the run ends when they stand on it (or after ``--minutes``). The bot gets one
+``goto`` to the goal with the course protected (the Java walk may place scaffolding
+but not touch a course cell); the placed blocks it reports are the scaffolding used.
+Results: results/scaffolding/<stamp>/summary.json."""
 
 import argparse
 import json
@@ -23,10 +23,10 @@ from datetime import UTC, datetime
 
 from live_common import kit
 
+from mclab import jobs_client
 from mclab import scaffold_challenges as sch
 from mclab.companion_body import end_session, open_bridge, start_session
 from mclab.execution import new_identity
-from mclab.markers import run_switch
 from mclab.natural_world import wait_terminal
 from mclab.paths import ROOT, write_json
 from mclab.recorder import exclusive_arena
@@ -89,30 +89,25 @@ def bridge_standing(bridge, c, origin, **who) -> bool | None:
     return sch.bridge_stands(c, scaffolding)
 
 
-def run_bot(folder, c, origin, show_markers):
+def run_bot(folder, c, origin):
     folder.mkdir(parents=True, exist_ok=True)
     bridge = open_bridge(folder)
-    memory = body = None
+    body = None
     try:
-        body, memory = start_session(
-            bridge,
-            folder,
-            origin,
-            world_memory=False,
-            markers=run_switch(folder, on=show_markers),
-        )
+        body = start_session(bridge, origin)
         lay(bridge, c, origin)
         kit(bridge, inventory=sch.kit(c))
         body.wait_ticks(40)
-        body.observe()
         built = tuple(c.at(origin, p) for p in c.built())
         # the course is not the bot's to edit (a changed cell fails it)
-        body.protected_positions = tuple(sorted({*body.protected_positions, *built}))
+        policy = jobs_client.walk_policy(
+            protected=built, no_fall_damage=bool(c.no_damage)
+        )
         bridge.record("job_started", {"job": f"scaffold-challenge:{c.name}"})
         goal = c.at(origin, c.goal)
         start, t0 = len(bridge.samples), time.monotonic()
-        health0, placed0 = body.health(), body.edits_placed
-        body.walk_to_feet(goal, no_fall_damage=c.no_damage)
+        health0 = body.health()
+        walk = jobs_client.walk(bridge, jobs_client.stand_on(goal), policy)
         state = body.observe()["body"]
         x, y, z = state["position"]
         reached = (
@@ -125,25 +120,31 @@ def run_bot(folder, c, origin, show_markers):
             for s in bridge.samples[start:]
             if (s.get("body") or {}).get("health") is not None
         ]
-        damage = round(max(0.0, health0 - min([*healths, body.health()])), 1)
+        damage = round(
+            max(0.0, health0 - min([*healths, body.health()]), walk.damage), 1
+        )
         outcome = sch.verdict(
             c,
             reached=reached,
             damage=damage,
-            scaffolding_used=body.edits_placed - placed0,
+            scaffolding_used=len(walk.placed),
             built_changed=built_changed(bridge, c, origin),
             bridge_stands=bridge_standing(bridge, c, origin),
         )
-        outcome.update(wall_s=round(time.monotonic() - t0, 1), position=[x, y, z])
+        outcome.update(
+            wall_s=round(time.monotonic() - t0, 1),
+            position=[x, y, z],
+            walk=walk.reason or "ok",
+        )
         return outcome
     finally:
         try:
-            if memory:
+            if body is not None:
                 restore(bridge, c, origin)
         finally:
             try:
-                if memory:
-                    end_session(bridge, memory)
+                if body is not None:
+                    end_session(bridge)
             finally:
                 bridge.close()
 
@@ -231,12 +232,6 @@ def main():
     parser.add_argument("--player", help="the person's player name (--subject human)")
     parser.add_argument("--origin", type=int, nargs=3, default=(990, 80, 988))
     parser.add_argument(
-        "--show-markers",
-        action="store_true",
-        dest="show_markers",
-        help="bot: show its markers from the start (a person always sees the goal)",
-    )
-    parser.add_argument(
         "--minutes", type=float, default=10.0, help="human: time per challenge"
     )
     parser.add_argument("--list", action="store_true")
@@ -261,7 +256,7 @@ def main():
             for c in challenges:
                 try:
                     if args.subject == "bot":
-                        result = run_bot(folder / c.name, c, origin, args.show_markers)
+                        result = run_bot(folder / c.name, c, origin)
                     else:
                         result = run_human(
                             folder / c.name, c, origin, args.player, args.minutes

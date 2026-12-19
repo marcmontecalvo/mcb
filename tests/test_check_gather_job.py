@@ -277,6 +277,7 @@ class FakeServer:
         monkeypatch.setattr(jc, "job_events", lambda _b, _id: self.events)
         monkeypatch.setattr(jc, "region_dump", self.dump)
         monkeypatch.setattr(gj, "kit", self.kit)
+        monkeypatch.setattr(gj, "live_standable", lambda *_a, **_k: lambda _cell: True)
         monkeypatch.setattr(gj, "write_progress", lambda *_a, **_k: None)
         monkeypatch.setattr(gj.job_driver.time, "sleep", lambda _s: None)
         self.events = [event("job_started", 10), event("job_ended", 410)]
@@ -309,7 +310,6 @@ def case(name, body, bridge=None, started=None, folder=None):
         name,
         bridge or FakeBridge(),
         body,
-        None,
         folder,
         gj.options(["--only", name]),
         [] if started is None else started,
@@ -565,12 +565,8 @@ def test_three_bodies_join_one_job_and_get_their_own_kit(monkeypatch, tmp_path):
         b.body_id = body_id
         bridges.append(b)
     extras = [
-        gj.Bot(
-            2, bridges[0], FakeBody({"minecraft:raw_iron": 3}), None, None, name="Two"
-        ),
-        gj.Bot(
-            3, bridges[1], FakeBody({"minecraft:raw_iron": 2}), None, None, name="Three"
-        ),
+        gj.Bot(2, bridges[0], FakeBody({"minecraft:raw_iron": 3}), None, name="Two"),
+        gj.Bot(3, bridges[1], FakeBody({"minecraft:raw_iron": 2}), None, name="Three"),
     ]
     closed = []
     counts = []
@@ -606,7 +602,7 @@ def test_two_bodies_join_one_job_and_count_together(monkeypatch):
     server = FakeServer(monkeypatch)
     two = FakeBridge()
     two.body_id = "b2"
-    extra = gj.Bot(2, two, FakeBody({"minecraft:oak_log": 24}), None, None, "Two")
+    extra = gj.Bot(2, two, FakeBody({"minecraft:oak_log": 24}), None, "Two")
     closed = []
     monkeypatch.setattr(gj, "spawn_extras", lambda *_a, **_k: [extra])
     monkeypatch.setattr(gj, "close_extras", closed.append)

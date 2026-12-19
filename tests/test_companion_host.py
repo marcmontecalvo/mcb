@@ -6,7 +6,7 @@ import time
 import pytest
 
 from mclab import companion_host, companion_intents
-from mclab.body_ops import BodyDied
+from mclab.companion_body import BodyDied
 from mclab.companion_host import Host
 from mclab.companion_intents import Actor
 from mclab.companion_protocol import TERMINAL_STATES
@@ -1312,11 +1312,10 @@ def test_the_first_bot_keeps_the_legacy_files_and_the_others_get_their_own(tmp_p
     )()
     assert first.state_file == runtime / "companion-state.json"
     assert first.defense_file == runtime / "companion-defense.json"
-    assert first.memory_root is None and first.folder.parent == results
+    assert first.folder.parent == results
     assert second.bot_name == "MCBot2"
     assert second.state_file == runtime / "bots" / "mcbot2" / "companion-state.json"
     assert second.defense_file == runtime / "bots" / "mcbot2" / "companion-defense.json"
-    assert second.memory_root == runtime / "bots" / "mcbot2" / "world-memory"
     assert second.folder.parent == results / "mcbot2"
 
 

@@ -693,7 +693,7 @@ function App() {
                               skip={basic}
                             />
                             {showAdvanced &&
-                              ["body", "planner"].map((key) => (
+                              ["body"].map((key) => (
                                 <Fields
                                   key={selected + key}
                                   schema={schema.properties?.[key] || {}}

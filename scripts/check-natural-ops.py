@@ -10,6 +10,7 @@ import sys
 
 from live_common import at, call, feet_cell, finish, kit, results_folder
 
+from mclab import jobs_client
 from mclab.companion_body import end_session, open_bridge, start_session
 from mclab.recorder import exclusive_arena
 from mclab.run_launch import script_run
@@ -29,10 +30,10 @@ def main() -> int:
 
     with exclusive_arena():
         bridge = open_bridge(folder)
-        memory = None
+        body = None
         fixture_chest = None
         try:
-            body, memory = start_session(bridge, folder, args.start, world_memory=False)
+            body = start_session(bridge, args.start)
             state = bridge.http("/state")
             record(
                 "natural session running", state["state"] == "running", state["state"]
@@ -57,9 +58,10 @@ def main() -> int:
             )
 
             # a route first: a finished route must not leave ops blocked (route_active)
-            moved = body.goto_stance(at(feet, 6, 0, 0), 2.0)
+            moved = jobs_client.walk(
+                bridge, jobs_client.near(at(feet, 6, 0, 0), 2.0)
+            ).ok
             record("goto to a stance (finishes)", moved, body.position())
-            body.observe()
             feet = feet_cell({"body": {"position": body.observe()["body"]["position"]}})
             cow = kit(
                 bridge,
@@ -151,7 +153,7 @@ def main() -> int:
             # explicit kit refusal is still in force for course episodes (not exercised here)
         finally:
             try:
-                if memory is not None:
+                if body is not None:
                     try:
                         if fixture_chest is not None:
                             current = feet_cell(body.observe())
@@ -172,7 +174,7 @@ def main() -> int:
                             # a summoned cow left behind fails the next arena reset
                             kit(bridge, clear=[16, 3, 16])
                         finally:
-                            end_session(bridge, memory)
+                            end_session(bridge)
             finally:
                 bridge.close()
     return finish(folder, rows, "check-natural-ops")

@@ -22,7 +22,7 @@ def workspace(tmp_path, monkeypatch):
     presets = tmp_path / "config/presets"
     presets.mkdir(parents=True)
     (presets / "careful.json").write_text(
-        json.dumps({"planner": {"memory": {"active_map_budget_mb": 64}}})
+        json.dumps({"body": {"awareness": {"horizontal_radius_blocks": 64}}})
     )
     rows = [
         {
@@ -77,17 +77,17 @@ def test_mixed_queue_uses_canonical_jobs_and_expands_in_order(workspace):
 
 def test_preset_beats_defaults_but_explicit_override_beats_preset(workspace):
     job = suites.resolve_entries([{"test_id": "gather", "preset": "careful"}])[0]
-    assert job["run_config"]["planner"]["memory"]["active_map_budget_mb"] == 64
+    assert job["run_config"]["body"]["awareness"]["horizontal_radius_blocks"] == 64
     job = suites.resolve_entries(
         [
             {
                 "test_id": "gather",
                 "preset": "careful",
-                "overrides": {"planner": {"memory": {"active_map_budget_mb": 32}}},
+                "overrides": {"body": {"awareness": {"horizontal_radius_blocks": 32}}},
             }
         ]
     )[0]
-    assert job["run_config"]["planner"]["memory"]["active_map_budget_mb"] == 32
+    assert job["run_config"]["body"]["awareness"]["horizontal_radius_blocks"] == 32
     assert job["input_files"]["preset"] == "config/presets/careful.json"
 
 
@@ -98,10 +98,10 @@ def test_saved_suite_keeps_references_and_changes_resolve_next_time(workspace):
     )
     assert value["id"] == "my-routine"
     assert value["entries"][0]["overrides"] == {}
-    rows[1]["default_config"]["planner"]["memory"]["active_map_budget_mb"] = 64
+    rows[1]["default_config"]["body"]["awareness"]["horizontal_radius_blocks"] = 64
     loaded = suites.list_suites()[0]
     job = suites.resolve_entries(loaded["entries"])[0]
-    assert job["run_config"]["planner"]["memory"]["active_map_budget_mb"] == 64
+    assert job["run_config"]["body"]["awareness"]["horizontal_radius_blocks"] == 64
     assert "run_config" not in (root / "config/suites/my-routine.json").read_text()
     assert not list((root / "config/suites").glob("*.tmp"))
 
@@ -168,7 +168,7 @@ def test_preset_catalog_reports_consuming_families(workspace):
 def test_symlinked_preset_is_not_resolved(workspace, tmp_path):
     root, _ = workspace
     outside = root.parent / (root.name + "-outside.json")
-    outside.write_text('{"planner":{"memory":{"active_map_budget_mb":64}}}')
+    outside.write_text('{"body":{"awareness":{"horizontal_radius_blocks":64}}}')
     link = root / "config/presets/outside.json"
     try:
         link.symlink_to(outside)

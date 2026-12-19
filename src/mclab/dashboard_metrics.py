@@ -85,11 +85,11 @@ def settings(value, rows):
         ("server_view_distance_chunks", "View distance (chunks)"),
         ("movement_policy", "Movement"),
         ("terrain_policy", "Terrain editing"),
-        ("memory_policy", "Memory"),
     ):
-        if key in {"movement_policy", "terrain_policy", "memory_policy"} and value.get(
-            "entrant"
-        ) in {"baritone", "v8_goal"}:
+        if key in {"movement_policy", "terrain_policy"} and value.get("entrant") in {
+            "baritone",
+            "v8_goal",
+        }:
             continue
         add(label, value.get(key))
     awareness = value.get("mcb_awareness")
