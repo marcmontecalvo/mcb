@@ -145,6 +145,13 @@ into the void may not come back (unverified): the fight refuses the throw when t
 
 ### 3.2 Mace smash from height
 
+> **Decided Dec 18 (Marc): the mace is an opener, never a ledge hunt.** A player does not walk to a 4-6 high ledge
+> or pillar up to drop on a zombie: two axe crits kill it sooner. The mace is used for the **first blow** after a
+> **wind-charge launch** (3.3) or an **elytra dive** (3.8), then the body **switches to the sword or axe** for the
+> rest. So: no perch search, no walk to a ledge, no `Lift.LEDGE` or `PILLAR`; the lifts are `WIND` and `DIVE`. The
+> strike-in-fall core (smash table, timing the blow before landing, the fall forgiven on a hit, the swap back to the
+> finisher) stays and is what 3.3 and 3.8 build on. The perch text below is kept as history, superseded by this note.
+
 **A player** with a mace jumps or drops onto a target from a ledge, a pillar or a wind-charge launch: one smash from
 5 blocks does 6 + 16 = 22 (a zombie, a skeleton, a vindicator dead in one blow; a ravager or a player in armor two or
 three). On flat ground with nothing to drop from, a mace is a slow club (6 damage, 33-tick cooldown, crit 9), so a
@@ -426,8 +433,8 @@ From the code and the docs, in order:
 |---|---|---|
 | 0 | **Enchantments + Loyalty trident** (G1, #100) | `InventoryTest`, `TacticsTest` loyal throw, `AttackJobTest`/`GuardLayerTest` real flag; live trident vs skeleton 10 trials ≥ 9 killed, shots > 0, trident back each time |
 | 1 | **Tuning: one avoid list, enchant-aware damage, re-measure** (G2, G3, G4) | `FightLogicTest` guardian never picked; `WeaponsTest` Sharpness/Smite; live: the §13 bow and group cells re-run (10 each) with the fight reports filed; shield vs ravager 10 trials |
-| 2 | **Mace smash from a ledge** (3.2, G5) | `WeaponsTest` smash table, `TacticsTest` perch/no-perch/unsafe-miss, `SmashLogicTest`, sim step-4 kill; live step-4 mace vs zombie and vindicator ≥ 9/10, no fall damage on hits; mace added to kits |
-| 3 | **Wind charges: measure, lift, push, Wind Burst** (3.3) | measured table committed; `WindLogicTest`, `TacticsTest` flat smash; live flat mace + charges ≥ 9/10 in ≤ 2 smashes, creeper push 0 near blasts |
+| 2+3 | **Mace opener on a wind-charge launch, then switch** (3.2 as decided, 3.3 lift; push and Wind Burst follow in 3b). One slice: the strike-in-fall core with the perch search removed, plus the measured wind lift | wind self-launch heights measured on play and committed; `WeaponsTest` smash table; `TacticsTest`: mace + charges on flat → `SMASH` lift `WIND` then the sword/axe finisher, no charges → no smash, never a walk to a ledge; `SmashLogicTest`, sim flat wind-smash kill; live flat mace + sword/axe + 8 charges vs zombie and vindicator ≥ 9/10, one smash then the finisher, no fall damage on hits; mace added to kits |
+| 3b | **Wind charges: push and Wind Burst** (3.3) | `WindLogicTest` push; live creeper push 0 near blasts |
 | 4 | **Movement edges: wind jump, 3-gap, water clutch** (3.7) | `RoutePlannerTest` + goldens for each edge, `PlayerPhysics` sims; live courses (6-high cliff with no block placed, 3-gap 10/10, 20-block clutch 10/10) and the full Q-battery unchanged |
 | 5 | **Riptide** (3.4) | `TacticsTest`, `RoutePlannerTest` with `Sky`; live rain pond fight ≥ 9/10, river leg ≥ 3× the swim |
 | 6 | **Channeling** (3.5) | `TacticsTest` refusals; live storm 10 zombies, no conversions, body never burns |
