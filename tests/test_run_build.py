@@ -379,7 +379,14 @@ def test_the_supply_bins_hold_the_stock_in_stack_chunks(program):
 
 
 def _run_timing_harness(
-    program, monkeypatch, tmp_path, *, inspect=False, crash_session=False
+    program,
+    monkeypatch,
+    tmp_path,
+    *,
+    inspect=False,
+    crash_session=False,
+    show_markers=False,
+    sessions=None,
 ):
     import argparse
     import json
@@ -469,14 +476,13 @@ def _run_timing_harness(
             lambda *_a, **_kw: (_ for _ in ()).throw(RuntimeError("boot failed")),
         )
     else:
-        monkeypatch.setitem(
-            g,
-            "start_session",
-            lambda *_a, **_kw: SimpleNamespace(
-                position=lambda: (0, -60, 0),
-                inventory=dict,
-            ),
-        )
+
+        def start_session(*a, **kw):
+            if sessions is not None:
+                sessions.append((a, kw))
+            return SimpleNamespace(position=lambda: (0, -60, 0), inventory=dict)
+
+        monkeypatch.setitem(g, "start_session", start_session)
     monkeypatch.setitem(g, "kit_stock", lambda *_a, **_kw: ([[-2, -60, 0]], []))
     monkeypatch.setitem(g, "end_session", lambda *_a, **_kw: None)
     monkeypatch.setitem(g, "hold", lambda *_a, **_kw: clock.advance(300.0))
@@ -508,6 +514,7 @@ def _run_timing_harness(
         until="site",
         stage=False,
         inspect=inspect,
+        show_markers=show_markers,
         bots=1,
         max_minutes=None,
         supply=False,
@@ -556,6 +563,20 @@ def test_inspect_hold_time_is_excluded_from_teardown_arena(
     rc, build_json = _run_timing_harness(program, monkeypatch, tmp_path, inspect=True)
     assert rc == 0
     assert build_json["phases_s"]["teardown_arena"] == 17.5
+
+
+@pytest.mark.parametrize("on", [True, False])
+def test_the_run_folders_markers_switch_follows_show_markers(
+    program, monkeypatch, tmp_path, on
+):
+    sessions = []
+    rc, _ = _run_timing_harness(
+        program, monkeypatch, tmp_path, show_markers=on, sessions=sessions
+    )
+    assert rc == 0
+    ((_, kwargs),) = sessions
+    assert kwargs["markers"]() is on  # the session follows <run folder>/MARKERS
+    assert (tmp_path / "run" / "MARKERS").exists() is on
 
 
 def test_teardown_skips_build_json_when_crash_happens_before_any_phase(

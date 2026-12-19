@@ -153,6 +153,8 @@ class Bridge:
         # Run first by every state() poll, so any blocking wait can be cancelled
         # (the companion host raises its JobCancelled from it).
         self.cancel_check: Callable[[], None] | None = None
+        # Run by every state() poll after it (the run folder's MARKERS switch).
+        self.watchers: list[Callable[[], None]] = []
         # Bridges of further bodies this client drives (multi-bot builds): each
         # state() poll reads theirs too. A body's event ring is small, so one read
         # only now and then overflows and invalidates the attempt.
@@ -472,6 +474,8 @@ class Bridge:
     def state(self, *, heartbeat=True) -> dict:
         if self.cancel_check is not None:
             self.cancel_check()
+        for watcher in self.watchers:
+            watcher()
         if heartbeat and time.monotonic() - self.last_heartbeat >= 0.5:
             self.send("heartbeat")
             self.last_heartbeat = time.monotonic()

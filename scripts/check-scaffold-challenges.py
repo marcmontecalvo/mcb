@@ -4,7 +4,7 @@ bot or for a person with a normal Minecraft client.
 
     uv run --locked python scripts/check-scaffold-challenges.py --list
     uv run --locked python scripts/check-scaffold-challenges.py [--level basic|advanced|all] [NAME ...]
-        [--subject bot|human] [--player NAME] [--origin X Y Z] [--minutes N]
+        [--subject bot|human] [--player NAME] [--origin X Y Z] [--show-markers] [--minutes N]
 
 Each challenge is laid out at ``--origin`` (the feet cell of a flat, empty lab spot;
 default 990 80 988, the lab fixture), attempted, scored and then cleared back to the
@@ -13,7 +13,9 @@ the start with only scaffolding; the green ring and beam mark the goal
 and the run ends when they stand on it (or after ``--minutes``). The bot gets one
 ``goto`` to the goal with the course protected (the Java walk may place scaffolding
 but not touch a course cell); the placed blocks it reports are the scaffolding used.
-Results: results/scaffolding/<stamp>/summary.json."""
+With ``--show-markers`` it shows its markers (green ring at its stance, yellow outline
+round the block it works on); create or delete <run folder>/MARKERS to flip them while
+it runs. Results: results/scaffolding/<stamp>/summary.json."""
 
 import argparse
 import json
@@ -25,7 +27,7 @@ from live_common import kit
 
 from mclab import jobs_client
 from mclab import scaffold_challenges as sch
-from mclab.companion_body import end_session, open_bridge, start_session
+from mclab.companion_body import end_session, open_bridge, run_switch, start_session
 from mclab.execution import new_identity
 from mclab.natural_world import wait_terminal
 from mclab.paths import ROOT, write_json
@@ -89,12 +91,14 @@ def bridge_standing(bridge, c, origin, **who) -> bool | None:
     return sch.bridge_stands(c, scaffolding)
 
 
-def run_bot(folder, c, origin):
+def run_bot(folder, c, origin, show_markers):
     folder.mkdir(parents=True, exist_ok=True)
     bridge = open_bridge(folder)
     body = None
     try:
-        body = start_session(bridge, origin)
+        body = start_session(
+            bridge, origin, markers=run_switch(folder, on=show_markers)
+        )
         lay(bridge, c, origin)
         kit(bridge, inventory=sch.kit(c))
         body.wait_ticks(40)
@@ -232,6 +236,12 @@ def main():
     parser.add_argument("--player", help="the person's player name (--subject human)")
     parser.add_argument("--origin", type=int, nargs=3, default=(990, 80, 988))
     parser.add_argument(
+        "--show-markers",
+        action="store_true",
+        dest="show_markers",
+        help="bot: show its markers from the start (a person always sees the goal)",
+    )
+    parser.add_argument(
         "--minutes", type=float, default=10.0, help="human: time per challenge"
     )
     parser.add_argument("--list", action="store_true")
@@ -256,7 +266,7 @@ def main():
             for c in challenges:
                 try:
                     if args.subject == "bot":
-                        result = run_bot(folder / c.name, c, origin)
+                        result = run_bot(folder / c.name, c, origin, args.show_markers)
                     else:
                         result = run_human(
                             folder / c.name, c, origin, args.player, args.minutes

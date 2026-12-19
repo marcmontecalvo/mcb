@@ -31,6 +31,7 @@ from mclab.companion_body import (
     companion_world,
     end_session,
     open_bridge,
+    run_switch,
     start_session,
 )
 from mclab.companion_progress import Progress
@@ -409,7 +410,10 @@ def run(args, config, parser):
                 extras = []
                 try:
                     body = start_session(
-                        bridge, args.start, awareness=policies(config)["awareness"]
+                        bridge,
+                        args.start,
+                        awareness=policies(config)["awareness"],
+                        markers=run_switch(folder, on=args.show_markers),
                     )
                     if resumed:
                         ck.restore(
@@ -563,6 +567,12 @@ def main() -> int:
         help="start with empty hands and gather every material",
     )
     parser.add_argument("--scaffolding", type=int)
+    parser.add_argument(
+        "--show-markers",
+        action=argparse.BooleanOptionalAction,
+        help="in-game markers: a green ring at each body's stance, a yellow outline "
+        "round its work block; create or delete <run folder>/MARKERS to flip them",
+    )
     parser.add_argument("--preview", action="store_true")
     parser.add_argument("--preview-offset", nargs=3, type=int)
     args, config = parse_run(parser, "build")

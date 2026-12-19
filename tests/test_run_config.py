@@ -33,11 +33,11 @@ def test_no_run_setting_switches_a_movement_ability_or_a_world_memory(test):
 def test_a_config_of_the_old_schema_is_refused_by_its_version(layer):
     # It also carries sections this schema no longer has: the version is the reason
     # to show, not whichever field happens to be unknown first.
-    for version in (1, 2):
+    for version in (1, 2, 3):
         old = {"schema_version": version, "planner": {"memory": {"memory_mode": "x"}}}
         with pytest.raises(ValueError, match="schema version"):
             resolve_config("gather", **{layer: old})
-    assert resolve_config("gather")["schema_version"] == SCHEMA_VERSION == 3
+    assert resolve_config("gather")["schema_version"] == SCHEMA_VERSION == 4
 
 
 def test_base_preset_overrides_precedence(tmp_path):
@@ -67,7 +67,7 @@ def test_base_preset_overrides_precedence(tmp_path):
         {"run": {"seed": True}},
         {"run": {"start": [1, 2]}},
         {"planner": {"memory": {"active_map_budget_mb": 0}}},
-        {"schema_version": 4},
+        {"schema_version": 5},
         {"schema_version": True},
         {"run": {"seed": 2**63}},
         {"run": {"start": [30_000_001, 0, 0]}},
@@ -181,11 +181,21 @@ def test_impossible_stage_labs_are_refused(run):
         resolve_config("build", overrides={"run": run})
 
 
-def test_the_python_markers_are_gone():
-    # The route and stance markers were drawn by the Python body; Java walks now.
-    with pytest.raises(ValueError, match="Unknown field"):
-        resolve_config("build", overrides={"run": {"show_markers": True}})
-    assert "show_markers" not in config_schema()["properties"]["run"]["properties"]
+def test_show_markers_is_a_build_run_option_that_defaults_on():
+    # The markers are drawn by the Java lab from what each body publishes; the run
+    # option only starts them (a MARKERS file in the run folder flips them later).
+    assert resolve_config("build")["run"]["show_markers"] is True
+    assert (
+        resolve_config("build", overrides={"run": {"show_markers": False}})["run"][
+            "show_markers"
+        ]
+        is False
+    )
+    assert config_schema()["properties"]["run"]["properties"]["show_markers"]
+    for other in ("gather", "courses"):
+        assert resolve_config(other)["run"]["show_markers"] is False
+        with pytest.raises(ValueError):
+            resolve_config(other, overrides={"run": {"show_markers": True}})
 
 
 @pytest.mark.parametrize("family", ["courses", "battery", "companion"])
