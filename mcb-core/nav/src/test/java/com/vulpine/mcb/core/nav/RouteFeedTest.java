@@ -77,6 +77,30 @@ class RouteFeedTest {
     }
 
     @Test
+    void theFirstBrokenEdgeIsWhereTheRouteBreaksAndNothingBrokenIsNull() {
+        RouteFeed feed = new RouteFeed(result("reached", line(10)));
+        assertEquals(new RouteFeed.Break(4, "edge"),
+            feed.firstBreak(List.of(new Cell(5, 63, 0), new Cell(8, 63, 0)), 2, (a, b) -> a.x() < 4 || a.x() > 7));
+        assertEquals(null, feed.firstBreak(List.of(new Cell(5, 65, 1)), 2, (a, b) -> true));
+        assertEquals(new RouteFeed.Break(-1, "node"), feed.firstBreak(List.of(new Cell(5, 65, 1)), 9, (a, b) -> true));
+    }
+
+    @Test
+    void aRouteCutAtANodeIsTheWayUpToItAndIsNeitherReachedNorAPartialRoute() {
+        Node a = n(1, 64, 0), b = n(2, 64, 0);
+        RouteFeed feed = new RouteFeed(result("reached", line(10), edit(a, b, "break"), edit(n(7, 64, 0), n(8, 64, 0), "break")));
+        RouteFeed cut = feed.cutAt(5);
+        assertEquals(line(6), cut.nodes());
+        assertFalse(cut.reached());
+        assertFalse(cut.partial(), "walking it to its end must not lower Progress's bar: it was not a partial route accepted by it");
+        assertEquals(n(5, 64, 0), cut.last());
+        assertInstanceOf(RouteFeed.Edit.class, cut.next(1), "the edit in the way up to it is kept");
+        assertInstanceOf(RouteFeed.Walk.class, cut.next(2));
+        assertEquals(5, ((RouteFeed.Walk) cut.next(2)).to());
+        assertInstanceOf(RouteFeed.End.class, cut.next(5), "the edit past the cut is not in it");
+    }
+
+    @Test
     void aChangeAtALoneLastNodeHasNoEdgeToCheck() {
         RouteFeed feed = new RouteFeed(result("reached", line(3)));
         assertEquals("node", feed.stale(List.of(new Cell(2, 64, 1)), 2, (a, b) -> true));

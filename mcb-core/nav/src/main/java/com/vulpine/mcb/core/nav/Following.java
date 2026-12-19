@@ -377,7 +377,7 @@ final class Following {
     }
 
     /** One planner over the live world for every edge one tick asks about: its cell cache is read once. */
-    private static java.util.function.BiPredicate<Node, Node> holds(PlanRequests.PlanInput input) {
+    static java.util.function.BiPredicate<Node, Node> holds(PlanRequests.PlanInput input) {
         RoutePlanner[] planner = {null};
         return (a, b) -> {
             if (planner[0] == null) planner[0] = PlanRequests.build(input).planner();

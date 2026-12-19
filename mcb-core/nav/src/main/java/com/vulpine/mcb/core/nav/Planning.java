@@ -4,6 +4,8 @@ import com.vulpine.mcb.body.RoutePlanner;
 import com.vulpine.mcb.body.RoutePlanner.Node;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.world.Cell;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeSet;
@@ -146,16 +148,30 @@ final class Planning {
             w.replan();
             return false;
         }
-        for (Cell c : w.heard) {
-            if (feed.ahead(c, at)) {
-                // A block changed beside this route while it was searched: plan again on the map as it is now.
-                env.emit("plan_stale", "plan_id", w.planId, "cell", c.text());
-                w.heard.clear();
-                w.replan();
-                return false;
+        List<Cell> near = new ArrayList<>();
+        for (Cell c : w.heard) if (feed.ahead(c, at)) near.add(c);
+        w.heard.clear();
+        if (!near.isEmpty()) {
+            // Blocks changed beside this route while it was searched. A route that reaches its goal is cheap to search
+            // again, and is: nothing near it is trusted. A partial route cost the whole node limit (4 s with the body
+            // standing still), so it is asked what the change did, edge by edge as a route being walked is: what still
+            // holds is walked, and where it broke the way is cut, so the body walks up to the break while the rest is
+            // planned again from there. (Python kept a partial plan's tail the same way: `_committed`.)
+            RouteFeed.Break broken = !feed.partial() ? new RouteFeed.Break(-1, "near")
+                : w.input == null ? new RouteFeed.Break(-1, "unplanned")
+                : feed.firstBreak(near, at, Following.holds(w.input));
+            if (broken != null) {
+                boolean walkable = broken.edge() > at;
+                env.emit("plan_stale", "plan_id", w.planId, "cell", near.get(0).text(), "why", broken.why(),
+                    "cut", walkable ? broken.edge() : -1);
+                if (!walkable) {
+                    w.replan();
+                    return false;
+                }
+                feed = feed.cutAt(broken.edge());
+                stand = null;
             }
         }
-        w.heard.clear();
         w.ends.aimAt(stand, env, f.tick);
         w.feed = feed;
         w.favored = feed.nodes();

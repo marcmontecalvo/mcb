@@ -392,12 +392,12 @@ public final class RoutePlanner {
             for (var box : boxes(cell(x, cy, z))) {
                 double top = cy + at(box, 4);
                 if ((cells ? feet(top) == gy : Math.abs(top - gy) < EPS) && at(box, 0) < .8 - EPS && at(box, 3) > .2 + EPS
-                        && at(box, 2) < .8 - EPS && at(box, 5) > .2 + EPS && headroomOk(x, z, cy, top)) return true;
+                        && at(box, 2) < .8 - EPS && at(box, 5) > .2 + EPS && headroomOk(x, z, top)) return true;
             }
         boolean canPlace = edits != null && (edits.allowPlace || edits.allowPillar || edits.allowBridge);
         return canPlace && !edits.keeps(x, gy - 1, z)
                 && (below == null || boxes(below).isEmpty() || edits.breakCosts.containsKey(below.get("block")))
-                && headroomOk(x, z, gy - 1, gy);
+                && headroomOk(x, z, gy);
     }
     /** The start's column and height, or the cell it hangs in. */
     private boolean isStart(Node n) {
@@ -405,17 +405,21 @@ public final class RoutePlanner {
     }
 
     /**
-     * Headroom for a stance at height h on the support in cell sy. Without a way to break it is the exact
-     * clearColumn test; with one, a cell above only needs to be empty, clear of the body as clearColumn judges
-     * it (scaffolding, which collides only with a body above it; a wall-side trapdoor), or a breakable,
-     * unprotected full cube. House-large run 20261207T112155596344Z: a stand under a hanging scaffold read as
-     * no stance at all, and the walk there ended unreachable with nothing expanded, 153 times.
+     * Headroom for a stance at height h. Without a way to break it is the exact clearColumn test; with one, a
+     * cell above only needs to be empty, clear of the body as clearColumn judges it (scaffolding, which collides
+     * only with a body above it; a wall-side trapdoor), or a breakable, unprotected full cube. House-large run
+     * 20261207T112155596344Z: a stand under a hanging scaffold read as no stance at all, and the walk there ended
+     * unreachable with nothing expanded, 153 times. The cell holding h is asked too, which is never breakable
+     * unless a full cube: a bottom stair's back step stands over its low step, and a stand there that the goal set
+     * kept was a goal the search could never end on (run 20261218T232742729399Z: two 10000-node searches).
      */
-    private boolean headroomOk(int x, int z, int sy, double h) {
+    private boolean headroomOk(int x, int z, double h) {
         if (edits == null || edits.breakCosts.isEmpty()) return clearColumn(x, z, h, h + 1.8);
         for (int cy = (int) Math.floor(h + EPS); cy < Math.ceil(h + 1.8 - EPS); cy++) {
             var c = cell(x, cy, z);
-            if (c == null || cy == sy || boxes(c).isEmpty()) continue;
+            // The support's own cell is asked too: a stance on a stair's low step has the stair's back step standing over
+            // it in the same cell (the support box itself tops out at h, so it never blocks its own stance).
+            if (c == null || boxes(c).isEmpty()) continue;
             if (clearColumn(x, z, Math.max(h, cy), Math.min(h + 1.8, cy + 1))) continue;
             if (!fullDry(c) || edits.keeps(x, cy, z) || !edits.breakCosts.containsKey(c.get("block")))
                 return false;
@@ -431,10 +435,10 @@ public final class RoutePlanner {
             if (c == null) { found.add((double) cy); found.add(cy + 1.0); continue; }
             if (!dry(c)) return null;
             if (climbable(c)) found.add((double) cy);
-            if (scaffolding(c) && headroomOk(x, z, cy, cy + 1.0)) found.add(cy + 1.0);
+            if (scaffolding(c) && headroomOk(x, z, cy + 1.0)) found.add(cy + 1.0);
             for (var box : boxes(c))
                 if (at(box, 0) < .8 - EPS && at(box, 3) > .2 + EPS && at(box, 2) < .8 - EPS && at(box, 5) > .2 + EPS
-                        && headroomOk(x, z, cy, cy + at(box, 4)))
+                        && headroomOk(x, z, cy + at(box, 4)))
                     found.add(cy + at(box, 4));
         }
         found.removeIf(h -> h < lo || h > hi);

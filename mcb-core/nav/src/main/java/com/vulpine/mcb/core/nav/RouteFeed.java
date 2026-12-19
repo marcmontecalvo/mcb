@@ -128,6 +128,15 @@ final class RouteFeed {
      * can check: "edit". A changed cell touching no edge (the route's lone last node) leaves nothing checked: "node".
      */
     String stale(List<Cell> changed, int fromIndex, java.util.function.BiPredicate<Node, Node> holds) {
+        Break broken = firstBreak(changed, fromIndex, holds);
+        return broken == null ? "" : broken.why();
+    }
+
+    /** The first edge the changes break: nodes {@code edge} and {@code edge + 1}; -1 when no edge was touched at all. */
+    record Break(int edge, String why) { }
+
+    /** What {@link #stale} reasons from: where the route breaks first, or null when it still stands. */
+    Break firstBreak(List<Cell> changed, int fromIndex, java.util.function.BiPredicate<Node, Node> holds) {
         boolean pastEdit = false, touched = false;
         for (int i = Math.max(0, fromIndex); i < nodes.size() - 1; i++) {
             Node a = nodes.get(i), b = nodes.get(i + 1);
@@ -137,10 +146,23 @@ final class RouteFeed {
             for (Cell c : changed) near |= EdgeMemory.near(a, b, c);
             if (!near) continue;
             touched = true;
-            if (edit || pastEdit) return "edit";
-            if (!holds.test(a, b)) return "edge";
+            if (edit || pastEdit) return new Break(i, "edit");
+            if (!holds.test(a, b)) return new Break(i, "edge");
         }
-        return touched ? "" : "node";
+        return touched ? null : new Break(-1, "node");
+    }
+
+    /**
+     * The way up to node {@code last}, planned on from there: what a route is cut to when an edge past it broke. It
+     * ends as neither reached nor partial, so the walk plans again from its end instead of arriving; edits past it are
+     * left out. It is not a partial route of {@link Progress}: its end promised no nearer the goal than the bar, so
+     * walking it must not lower the bar ({@link #partial()} is false).
+     */
+    RouteFeed cutAt(int last) {
+        List<Node> kept = nodes.subList(0, last + 1);
+        List<RoutePlanner.Edit> steps = result.steps().stream()
+            .filter(e -> kept.contains(e.source()) && kept.contains(e.target())).toList();
+        return new RouteFeed(new RoutePlanner.Result("cut", kept, result.expanded(), result.cost(), steps));
     }
 
     private RoutePlanner.Edit pending(Node a, Node b) {
