@@ -53,6 +53,15 @@ def test_lab_mode_is_the_default_and_needs_a_lab_port(make):
     assert make({"bridge_port": 1}).lab is False
 
 
+def test_a_companion_spawn_names_no_position_the_mod_picks_it(make, monkeypatch):
+    lab = make({"bridge_port": 1, "lab_port": 2})
+    calls = fake_raw(lab, monkeypatch, {})
+    payload = lab.send("spawn", name="KeeperAda", companion=True, coexist=True)
+    assert "position" not in payload and payload["companion"] is True
+    assert lab.body_name == "KeeperAda"
+    assert [path for _, path, _ in calls] == ["/admin"]  # the lab fixture is not read
+
+
 def test_body_only_synchronize_reads_no_lab_events(body_only, monkeypatch):
     calls = fake_raw(
         body_only,

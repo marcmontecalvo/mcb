@@ -391,12 +391,16 @@ class Bridge:
         return self.body_name
 
     def _spawn(self, *, position=None, name=None, **fields) -> dict:
-        """Spawn a Carpet body; by default at the lab's mechanics fixture."""
-        if position is None:
+        """Spawn a Carpet body; by default at the lab's mechanics fixture. A companion
+        names no position: the mod's keeper picks it (where it was kept, its
+        ``spawn_point``, else the world spawn)."""
+        if position is None and not fields.get("companion"):
             position = self.http("/lab/state")["fixture"]
+        if position is not None:
+            fields["position"] = position
         self.body_name = name or new_body_name()
         fields.setdefault("log_level", self.log_level)
-        return self._send("spawn", name=self.body_name, position=position, **fields)
+        return self._send("spawn", name=self.body_name, **fields)
 
     def _natural_carpet(self, **fields) -> dict:
         awareness = fields.pop("awareness", None)
