@@ -97,6 +97,9 @@ final class BodyGear {
         return out;
     }
 
+    /** The item's registry id, as the bridge names items. */
+    static String id(ItemStack stack) { return BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(); }
+
     /** Each gear slot's item (absent: empty). */
     static Map<String, Object> worn(ServerPlayer player) {
         var out = new LinkedHashMap<String, Object>();

@@ -89,6 +89,8 @@ public final class BodyHub implements AutoCloseable {
     /** The named places, saved to mcb-places.json beside it whenever one changes. */
     private final PlaceBook places = new PlaceBook();
     private final java.nio.file.Path placesFile;
+    /** Keeps the companions in the world: where they start, their return after a death, their gear and guard settings. */
+    private final CompanionTender tender;
     /** Who is on which team and each body's directive: in memory only, set by the arena and the fleet. */
     private final com.vulpine.mcb.core.combat.TeamBook teams = new com.vulpine.mcb.core.combat.TeamBook(System::currentTimeMillis);
     private final com.vulpine.mcb.core.job.JobHub jobHub;
@@ -123,6 +125,7 @@ public final class BodyHub implements AutoCloseable {
         this.placesFile = server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).resolve(ServerPlaces.FILE);
         ServerPlaces.load(places, placesFile);
         ServerPlaces.watch(places, placesFile);
+        this.tender = new CompanionTender(this, server);
         this.jobs = new ServerJobs(launchId, jobHub, jobBodies, worlds, crews,
                 (type, data) -> emitShared(type, "fabric_start", data));
         this.guard = buildGuard(jobHub, worlds, jobBodies);
@@ -247,7 +250,7 @@ public final class BodyHub implements AutoCloseable {
     }
 
     /** The world saved (Fabric AFTER_SAVE, server thread): the crews' memory is saved beside it. */
-    void saved() { crews.save(crewsFile); ServerKept.save(jobHub, keptFile); ServerPlaces.save(places, placesFile); }
+    void saved() { crews.save(crewsFile); ServerKept.save(jobHub, keptFile); ServerPlaces.save(places, placesFile); tender.save(); }
 
     Walks walks() { return walks; }
 
@@ -579,6 +582,8 @@ public final class BodyHub implements AutoCloseable {
         boolean companion = request.has("companion") && BodyRuntime.strictBoolean(request, "companion");
         boolean replace = request.has("replace") && request.get("replace").getAsBoolean();
         String crew = ServerCrews.crew(GSON.fromJson(request, JSON_MAP)); // everyone's when it names none
+        // A companion names no position: the keeper picks where it was kept, the operator's spawn point or the world's.
+        if (companion) request = tender.prepare(request);
         var decision = bodies.admitSpawn(bodyId, name, coexist, replace);
         var engine = decision.target() != null ? decision.target() : new BodyRuntime(server, this);
         boolean held = bodies.idOf(engine) != null;
@@ -595,6 +600,7 @@ public final class BodyHub implements AutoCloseable {
                 bodies.bind(engine.bodyId(), engine, coexist, companion);
             }
             if (engine.live()) crews.assign(engine.bodyId(), crew);
+            if (companion && engine.live()) tender.started(engine);
         }
     }
 
@@ -611,6 +617,11 @@ public final class BodyHub implements AutoCloseable {
 
     public void postTick() {
         bodies.all().forEach(BodyRuntime::postTick);
+        // After each body's own tick: the companion keeper reads where the body ended up and brings back one that is gone.
+        for (var id : bodies.companions()) {
+            var engine = bodies.get(id);
+            if (engine != null) tender.tick(engine);
+        }
         blank.postTick();
         updateRoster();
     }
@@ -672,7 +683,21 @@ public final class BodyHub implements AutoCloseable {
 
     /** A companion's body died here: that is where it died, until it dies again. */
     void died(BodyRuntime engine, String dimension, com.vulpine.mcb.core.world.Cell where) {
-        if (bodies.companions().contains(engine.bodyId())) PlaceOps.recordDeath(places, engine.bodyId(), dimension, where);
+        if (!companion(engine)) return;
+        PlaceOps.recordDeath(places, engine.bodyId(), dimension, where);
+        tender.died(engine, where);
+    }
+
+    private boolean companion(BodyRuntime engine) { return bodies.companions().contains(engine.bodyId()); }
+
+    /** A companion's guard setting was changed in play: kept for its next start (CompanionTender). */
+    void defenseChanged(BodyRuntime engine, Map<String, Object> changes) {
+        if (companion(engine)) tender.defenseChanged(engine, changes);
+    }
+
+    /** A companion is being despawned on purpose: where it stood is kept. */
+    void despawning(BodyRuntime engine) {
+        if (companion(engine)) tender.despawning(engine);
     }
 
     /** The companions with a body here, by the names players know them by. */
@@ -721,7 +746,7 @@ public final class BodyHub implements AutoCloseable {
     }
 
     /** /say: speaks as a body (the one named, else the first; MCB with none), to one online player or to everyone. */
-    private void say(String text, String to, String speaker) {
+    void say(String text, String to, String speaker) {
         server.execute(() -> {
             String who = CompanionChat.speaker(speaker, bodies.all().stream().map(BodyRuntime::name)
                     .filter(java.util.Objects::nonNull).toList());
@@ -768,6 +793,7 @@ public final class BodyHub implements AutoCloseable {
         crews.save(crewsFile);
         ServerKept.save(jobHub, keptFile);
         ServerPlaces.save(places, placesFile);
+        tender.save();
         walks.close();
         WorldWatch.clear();
         bodies.all().forEach(BodyRuntime::close);
