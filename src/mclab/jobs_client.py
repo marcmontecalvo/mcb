@@ -14,11 +14,15 @@ that walks.
 import math
 import urllib.error
 import urllib.parse
+from dataclasses import dataclass, field
 
 from mclab.bridge import REJECTIONS, Bridge
 
 OP_TIMEOUT_S = 20
 GOTO_TIMEOUT_S = 120
+# a walk's own clocks (stuck, no progress) end it long before this; it only bounds a
+# reply that never comes
+WALK_TIMEOUT_S = 1800.0
 # the server's limit (Goal.Near.MAX_RADIUS): past this, name a nearer centre
 MAX_NEAR_RADIUS = 32
 
@@ -466,3 +470,78 @@ def goto(
 ) -> dict:
     """Walk the envelope's body to ``goal`` and return the ``goto_done`` data."""
     return wait_goto(bridge, send_goto(bridge, goal, policy=policy), timeout=timeout)
+
+
+Pos = tuple[int, int, int]
+
+
+@dataclass(frozen=True)
+class Walk:
+    """One goto's end as a value: ``ok`` on arrival; ``reason`` is the server's
+    failure code (``unreachable``, ``no_spot``, ``no_progress``, ``stuck``,
+    ``cancelled``, ``refused``, a refusal such as ``body_busy``) and ``outcome`` the
+    navigator's own account of the walk (``{}`` for a refusal)."""
+
+    ok: bool
+    reason: str = ""
+    detail: str = ""
+    outcome: dict = field(default_factory=dict)
+
+    @property
+    def placed(self) -> list[Pos]:
+        """Blocks the walk put down (footholds, pillars, bridges), in order."""
+        return [_pos(c) for c in self.outcome.get("placed") or ()]
+
+    @property
+    def broken(self) -> dict[Pos, str]:
+        """Blocks the walk broke -> the state each held before."""
+        return {_pos(c): str(c[3]) for c in self.outcome.get("broken") or ()}
+
+    @property
+    def boxed_in(self) -> bool:
+        """The last plan found no move at all from where the body stands."""
+        return bool(self.outcome.get("boxed_in"))
+
+    @property
+    def damage(self) -> float:
+        """Health the body lost during the walk: the navigator takes a drop by
+        health, so a caller reads what it cost here instead of asking for another."""
+        return float(self.outcome.get("damage") or 0.0)
+
+
+def _pos(cell) -> Pos:
+    return (int(cell[0]), int(cell[1]), int(cell[2]))
+
+
+def walk(
+    bridge: Bridge,
+    goal: dict,
+    policy: dict | None = None,
+    *,
+    timeout: float = WALK_TIMEOUT_S,
+) -> Walk:
+    """Send one ``goto`` and wait for its end. ``policy`` is the caller's own
+    restrictions only (``walk_policy``); none is the default walk with everything on.
+    A failed walk is never sent again with a wider policy: the navigator already
+    widens by itself. A reply that never comes raises ``TimeoutError``."""
+    sequence = send_goto(bridge, goal, policy=policy)
+    try:
+        data = wait_goto(bridge, sequence, timeout=timeout)
+    except GotoError as failed:
+        return Walk(False, failed.reason, failed.detail, failed.outcome)
+    except JobError as rejected:
+        return Walk(False, rejected.reason, rejected.detail)
+    return Walk(True, "", str(data.get("detail", "")), data.get("outcome") or {})
+
+
+def world_states(
+    bridge: Bridge,
+    box: list[list[int]],
+    *,
+    dimension: str | None = None,
+    timeout: float = OP_TIMEOUT_S,
+) -> dict[Pos, str]:
+    """The live blockstate of every loaded cell in ``box`` (``region_dump``), by
+    cell: the world as the server holds it now, never a remembered copy."""
+    dump = region_dump(bridge, box, dimension=dimension, timeout=timeout)
+    return {(x, y, z): state for x, y, z, state in dump["cells"]}

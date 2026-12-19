@@ -666,3 +666,114 @@ def test_two_sent_gotos_are_waited_for_in_reverse_order(server):
 def test_goto_with_no_reply_times_out(server):
     with pytest.raises(TimeoutError):
         jobs_client.goto(server.bridge, jobs_client.stand_on((1, 0, 0)), timeout=0.05)
+
+
+# --- walk: one goto's end as a value (what a check script asserts on) ---------
+
+WALK_OUTCOME = {
+    "end": "arrived",
+    "spot": [3, 64, 4],
+    "ticks": 41,
+    "plans": 1,
+    "replans": 0,
+    "boxed_in": False,
+    "placed": [[1, 64, 1], [1, 65, 1]],
+    "broken": [[2, 64, 2, "minecraft:dirt"]],
+}
+
+
+def test_a_walk_sends_one_goto_with_goal_and_policy_and_reads_the_outcome(server):
+    server.replies["goto"] = lambda p: [
+        ("goto_started", {}),
+        ("goto_done", {"reason": "", "detail": "arrived", "outcome": WALK_OUTCOME}),
+    ]
+    goal = jobs_client.stand_on((3, 64, 4))
+    walked = jobs_client.walk(server.bridge, goal, {"reserve": {"minecraft:dirt": 3}})
+
+    (sent,) = op_posts(server, "goto")
+    assert sent["goal"] == goal and sent["policy"] == {"reserve": {"minecraft:dirt": 3}}
+    assert walked.ok and walked.reason == "" and walked.detail == "arrived"
+    assert walked.placed == [(1, 64, 1), (1, 65, 1)]
+    assert walked.broken == {(2, 64, 2): "minecraft:dirt"}
+    assert walked.boxed_in is False
+
+
+def test_a_failed_walk_keeps_its_reason_and_outcome(server):
+    outcome = dict(WALK_OUTCOME, end="unreachable", boxed_in=True, placed=[], broken=[])
+    server.replies["goto"] = lambda p: [
+        (
+            "goto_failed",
+            {"reason": "unreachable", "detail": "no route", "outcome": outcome},
+        )
+    ]
+    walked = jobs_client.walk(server.bridge, jobs_client.stand_on((9, 9, 9)))
+
+    assert not walked.ok
+    assert (walked.reason, walked.detail) == ("unreachable", "no route")
+    assert walked.boxed_in is True and walked.placed == [] and walked.broken == {}
+
+
+def test_a_refused_walk_has_no_outcome(server):
+    server.replies["goto"] = lambda p: [
+        ("goto_failed", {"reason": "body_busy", "detail": "fight"})
+    ]
+    walked = jobs_client.walk(server.bridge, jobs_client.stand_on((9, 9, 9)))
+    assert not walked.ok and walked.reason == "body_busy" and walked.outcome == {}
+    assert walked.boxed_in is False and walked.placed == []
+
+
+def test_a_rejected_walk_fails_with_the_rejection_reason(server):
+    server.replies["goto"] = lambda p: [("rejected", {"reason": "body_in_job:j1"})]
+    walked = jobs_client.walk(server.bridge, jobs_client.stand_on((9, 9, 9)))
+    assert not walked.ok and walked.reason == "body_in_job:j1"
+
+
+def test_a_walk_reports_the_health_it_lost(server):
+    server.replies["goto"] = lambda p: [
+        ("goto_done", {"outcome": dict(WALK_OUTCOME, damage=2.0)})
+    ]
+    walked = jobs_client.walk(server.bridge, jobs_client.stand_on((1, 2, 3)))
+    assert walked.damage == 2.0
+    assert jobs_client.Walk(False, "unreachable").damage == 0.0  # no outcome
+
+
+def test_a_failed_walk_keeps_the_damage_it_took(server):
+    server.replies["goto"] = lambda p: [
+        ("goto_failed", {"reason": "no_progress", "outcome": {"damage": 3.5}})
+    ]
+    walked = jobs_client.walk(server.bridge, jobs_client.stand_on((1, 2, 3)))
+    assert walked.damage == 3.5
+
+
+def test_a_failed_walk_is_never_sent_again_wider(server):
+    server.replies["goto"] = lambda p: [
+        ("goto_failed", {"reason": "unreachable", "detail": "no route"})
+    ]
+    assert not jobs_client.walk(server.bridge, jobs_client.stand_on((1, 2, 3))).ok
+    assert len(op_posts(server, "goto")) == 1  # the failure is the answer
+
+
+def test_no_policy_sends_none(server):
+    server.replies["goto"] = lambda p: [("goto_done", {"outcome": {}})]
+    jobs_client.walk(server.bridge, jobs_client.stand_on((1, 2, 3)))
+    assert "policy" not in op_posts(server, "goto")[0]
+
+
+def test_a_walk_with_no_reply_times_out_loudly(server):
+    with pytest.raises(TimeoutError):
+        jobs_client.walk(server.bridge, jobs_client.stand_on((1, 2, 3)), timeout=0.05)
+
+
+# --- world_states: the live world of a box, by cell ----------------------------
+
+
+def test_world_states_maps_each_cell_of_the_box_to_its_live_state(server):
+    server.replies["region_dump"] = dump_reply(2)
+    got = jobs_client.world_states(server.bridge, [[0, 0, 0], [1, 1, 1]])
+    assert got == {
+        (0, 0, 0): "s00",
+        (0, 0, 1): "s01",
+        (1, 0, 0): "s10",
+        (1, 0, 1): "s11",
+    }
+    assert op_posts(server, "region_dump")[0]["box"] == [[0, 0, 0], [1, 1, 1]]
