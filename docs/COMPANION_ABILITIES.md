@@ -34,7 +34,7 @@ Minecraft's own guides describe [survival, creative and combat](https://www.mine
 | Open wooden doors/fence gates on route | Partial; Java `goto`, on except the walk's `keep_shut` cells; **CAP-02** propagated in development | [BuildingMoves](../mcb-body/src/main/java/com/vulpine/mcb/body/BuildingMoves.java) opens nearby under the active objective's permission. Confirm live follow and build journeys and consecutive on/off routes. Explicit `use_block` also operates hand-usable doors. |
 | Close a door/gate explicitly | Partial; `use_block` op, not a close toggle | A second normal use may close a hand-operated door; task must issue it and verify state. [Action contract](BODY_ACTION_OPS.md). |
 | Automatically close behind body | Missing; no switch identified | Route logic opens but has no recorded close-behind behavior. Design safe timing with player/animal passage and test. |
-| Iron doors and redstone-operated entrances | Missing as automatic routing; no switch | Iron doors remain route walls; explicit use cannot substitute for powering them. Add switch discovery, control and safe traversal. [BuildingMoves](../mcb-body/src/main/java/com/vulpine/mcb/body/BuildingMoves.java). |
+| Iron doors and redstone-operated entrances | Missing as automatic routing; no switch | Iron doors remain route walls; explicit use cannot substitute for powering them. Add switch discovery, control and safe traversal. [BuildingMoves](../mcb-body/src/main/java/com/vulpine/mcb/body/BuildingMoves.java). Tracked in #113.
 | Hostile avoidance and emergency retreat | Partial; Java route reflex; None | Reflex is limited; tested safe and race night runs failed acceptance, and longer retreat was rejected. This is not combat or a reliable survival system. [Roadmap item 13](ROADMAP.md), [RouteReflex](../mcb-core/route/src/main/java/com/vulpine/mcb/body/RouteReflex.java). |
 | Food, hunger and healing | Partial; `eat` op, gather executor can call it; no global auto-eat toggle found | Real use consumes food over ticks; hunger and inventory gate it. Prove continuous task survival, food acquisition, starvation and interruption. [Ops](BODY_ACTION_OPS.md), [gather runner](../src/mclab/gather_runner.py). |
 | Damage, fire, lava, suffocation and fall safety | Partial; route hazard costs, drops by health | Avoidance is not immunity or full survival. Known liquid and falling-block restrictions were added after deaths; unknown terrain and other damage sources remain. [Roadmap](ROADMAP.md). |
@@ -56,9 +56,9 @@ Minecraft's own guides describe [survival, creative and combat](https://www.mine
 | Checkpoint, resume and diagnostics | Partial; `run-build.py --resume`, `--stage`, `--preview`, `--preview-offset`, `--inspect` | Checkpoint restore tested for a build-only continuation; `build_debug` places the preview; `build.json` and the checkpoints hold the evidence. `--inspect` holds the finished run for inspection. Preview is lab kit placement for human comparison, not autonomous building or proof. [Runner](../scripts/run-build.py), [debug](../src/mclab/build_debug.py). |
 | Repair/demolish an existing structure | Partial; build reconciles template cells and has break/place primitives | Do not infer arbitrary protected-property preservation, selective salvage or autonomous repair from template construction. Add explicit target, consent, verification and recovery tests. [build job](../mcb-core/building/API.md). |
 | Use blocks: switches, trapdoors, work surfaces, tool transformations | Partial; `use_block` op | Normal use with optional item; opens or closes usable blocks, strips logs, paths or tills where vanilla accepts. Individual states and downstream effects need testing. [Ops](BODY_ACTION_OPS.md). |
-| Redstone circuits, machines and automation | Missing as a general design/build/operate task; `use_block`/`place_block` are primitives only | Requires circuit state, timing, dependencies, power verification and safety. [Mojang overview](https://www.minecraft.net/en-us/creator/article/redstone). |
-| Water/lava bucket collection and placement | Missing as a supported general fluid task; no fluid toggle | `place_block` requires a block item and is not bucket placement. Generic block/entity use is not evidence of controlled fluid pickup, placement, source/flow reasoning or safe recovery. Test both fluids and dimension rules before claiming support. |
-| Waterlogging, fluids and gravity blocks in builds | Partial; no per-ability toggle | Placement matching ignores `waterlogged`; powered/open and connection properties may be recomputed. Add explicit fluid/state verification and falling-block ordering. [Ops](BODY_ACTION_OPS.md). |
+| Redstone circuits, machines and automation | Missing as a general design/build/operate task; `use_block`/`place_block` are primitives only | Requires circuit state, timing, dependencies, power verification and safety. [Mojang overview](https://www.minecraft.net/en-us/creator/article/redstone). Plan (Dec 19): GameTest harness #112, schematic circuits #111, knowledge model #114, design library #115, running machines #116 (ROADMAP "Redstone"). |
+| Water/lava bucket collection and placement | Missing as a supported general fluid task; no fluid toggle | `place_block` requires a block item and is not bucket placement. Generic block/entity use is not evidence of controlled fluid pickup, placement, source/flow reasoning or safe recovery. Test both fluids and dimension rules before claiming support. Build-job fluids tracked in #102. |
+| Waterlogging, fluids and gravity blocks in builds | Partial; no per-ability toggle | Placement matching ignores `waterlogged`; powered/open and connection properties may be recomputed. Add explicit fluid/state verification and falling-block ordering. [Ops](BODY_ACTION_OPS.md). Waterlogged and fluid cells in builds: #102. Redstone states (`lit`, `extended`, `enabled` and others are compared, `power` is not): #111. |
 | Crop planting, farming, harvesting, fishing | Partial only at primitive level; `use_block`/break operations | Hoe use is supported; no general closed-loop agriculture or fishing capability established. Test seeds, growth, harvest, replanting and inventory. |
 
 ## Inventory, production and entities
@@ -118,7 +118,7 @@ Stable IDs identify individual tracking items; the category tables above retain 
 | INT-03 | Close door automatically behind passage | no | no | None found; add safe close timing. |
 | INT-04 | Open/close fence gate | yes | limited | `use_doors` may open during permitted routes; `use_block` can explicitly toggle. No auto-close. |
 | INT-05 | Open/close trapdoor | yes | limited | `use_block`; no route opening/closing behavior identified. |
-| INT-06 | Power and traverse iron door/trapdoor | limited | no | Generic use/place is available, not a redstone control workflow. |
+| INT-06 | Power and traverse iron door/trapdoor | limited | no | Generic use/place is available, not a redstone control workflow. #113. |
 | INT-07 | Use button, lever, pressure plate | limited | no | Generic `use_block` or physical movement may interact; no circuit-aware task. |
 | INT-08 | Place oriented blocks, slabs, stairs | yes | limited | `place_block`; 46/46 earlier placement fixture, not every block/state. |
 | INT-09 | Break block using appropriate tool | yes | yes | `break_block`; tool and drop checks; route `allow_break` is separate. |
@@ -146,12 +146,12 @@ Stable IDs identify individual tracking items; the category tables above retain 
 | PROD-09 | Giant construction and supply chain | limited | no | Shared build primitives; no completed giant-scale qualification. |
 | PROD-10 | Scaffold, recover support | yes | limited | Small floating-bridge live fixture 5/5; expand scale and materials. |
 | PROD-11 | Checkpoint and resume build | yes | limited | `--resume`; tested build-only restore, not arbitrary full-job recovery. |
-| PROD-12 | Build/operate redstone circuit | limited | no | Generic placement/use; requires signal and timing reasoning. |
-| FLD-01 | Collect water source in bucket | limited | no | Generic use is not verified bucket handling; no dedicated operation. |
-| FLD-02 | Place water with bucket | limited | no | `place_block` requires a block item; test item-use semantics and fluid behavior separately. |
+| PROD-12 | Build/operate redstone circuit | limited | no | Generic placement/use; requires signal and timing reasoning. #111, #115, #116. |
+| FLD-01 | Collect water source in bucket | limited | no | Generic use is not verified bucket handling; no dedicated operation. #102. |
+| FLD-02 | Place water with bucket | limited | no | `place_block` requires a block item; test item-use semantics and fluid behavior separately. #102. |
 | FLD-03 | Collect/place lava in bucket | limited | no | Same boundary; hazard and dimension tests required. |
 | FLD-04 | Plan around flowing water and bubble columns | limited | no | Flow priced but push not modeled; native routes cut before current. |
-| FLD-05 | Place/verify waterlogged target | limited | no | `place_block` matching ignores `waterlogged`; final fluid-state verification needed. |
+| FLD-05 | Place/verify waterlogged target | limited | no | `place_block` matching ignores `waterlogged`; final fluid-state verification needed. #102. |
 | ENV-01 | Ice and slippery momentum | limited | no | Generic geometry/control exists; no dedicated traction model or qualified task found. |
 | ENV-02 | Honey and slime surfaces | limited | no | No dedicated sticky/bounce behavior or qualification identified. |
 | ENV-03 | Powder snow | limited | no | No qualified sink/freezing/escape reasoning found. |
@@ -169,7 +169,7 @@ Stable IDs identify individual tracking items; the category tables above retain 
 | ENT-01 | Attack eligible passive animal | yes | limited | `attack_entity`; passive-only policy, reach and cooldown, live stationary-animal fixture. |
 | ENT-02 | Attack hostile mob or defend player | no | no | Passive attack refuses other targets; no hostile-combat workflow. |
 | ENT-03 | Shear sheep or milk cow | yes | limited | `use_entity` with item; stationary lab animals tested, moving cases needed. |
-| ENT-04 | Breed, tame or lead animals | limited | no | Generic use may interact; prerequisites and multi-step orchestration unverified. |
+| ENT-04 | Breed, tame or lead animals | limited | no | Generic use may interact; prerequisites and multi-step orchestration unverified. Animals for builds: #110. |
 | ENT-05 | Trade with villager | limited | no | Generic interaction is not a trading menu implementation. |
 | ENT-06 | Bow, crossbow, trident or thrown items | no | no | No supported ranged-attack workflow found. |
 | ENT-07 | Cooperate with another bot/player | limited | no | Follow exists; no coordinated task allocation or shared logistics. |

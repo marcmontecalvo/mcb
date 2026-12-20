@@ -1616,3 +1616,18 @@ From Fixes #10–#25 across live 2-bot and 3-bot `house-large` qualification ([I
   sha256 (and the one `also-trust` added after an earlier miss) failed every new worktree's `mcb-body` build.
 - `mcb-body` and `mcb-lab` `verification-metadata.xml` now trust that jar by file name under `net.minecraft`; its
   pom stays pinned, and so does every downloaded artifact.
+
+## Redstone is tested in the real game (December 19)
+
+- **Fabric GameTest in `mcb-lab`, not `SimWorld`.** Redstone timing, update order, quasi-connectivity and observer
+  pulses are the game's own code; a model of them in `SimWorld` would be a second copy that drifts. Every redstone
+  check (a schematic's circuits, an iron door opened from navigation, a design built on request) runs as a GameTest
+  in a real server (#112). `SimWorld` keeps placement and navigation checks.
+- **Designs come from a tested library, not invented circuits.** A bot asked for a machine (a door, a farm, a sorter)
+  picks a design from a library whose every entry has a GameTest that builds it and runs it (#115). The knowledge
+  model in `mcb-core` (#114) says what powers what so a bot can wire a design to its spot and read a circuit's state;
+  it does not compose new circuits.
+- **A circuit's states are checked after it runs.** A schematic records a running circuit: lamps `lit`, pistons
+  `extended`, hoppers `enabled=false`, repeaters `locked`. Placement alone cannot produce those, and the build job
+  compares them, so the build places the circuit unpowered (no wire or torch that sets it off mid-build), finishes,
+  then lets it settle and checks the result against the schematic (#111). `power` stays ignored, as it already is.

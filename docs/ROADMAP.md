@@ -317,19 +317,42 @@ Minecraft behavior.
   converted too (IMPLEMENTED "The survival base dome and the tower"). The tower is 273 tall: its origin goes at y 47
   or lower to stay under the build limit. Tile entities and entities (chest contents, signs, banners, item frames)
   are not in the build format. Before a bot can finish the mansion, in order:
-  (1) **water sources in the build job.** Today `PlaceStatus.FLUID` and `WorkProfile` skip fluid cells, so a template
-  with water never finishes. A player fills a pool of sources by placing ice and breaking it, or by placing and
-  breaking kelp, or by bucket; in creative a source is placed outright. The mansion has 499 sources (pool and
-  fountain).
-  (2) **incremental replanning.** `Crew` rebuilds `Work` (`PlaceRules.plan` + `WorkProfile.of` over every place cell)
-  on every board change, that is on every placement: O(n) a block and O(n^2) a build. With one body on the mansion,
-  after the column-hash fix, a tick takes a median 221 µs but a p95 of 312 ms, and the first ten ticks take 4.9 s. The
-  plan has to be kept up to date per changed cell.
-  (3) **a compact template for multi-million-cell boxes.** `Template` keeps every cell, air included, in a
+  (1) **water sources and waterlogged blocks in the build job** (#102). Today `PlaceStatus.FLUID` and `WorkProfile`
+  skip fluid cells, so a template with water never finishes, and `States.DEFAULT_IGNORE` skips `waterlogged`, so a
+  waterlogged stair placed dry counts as done. A player fills a pool of sources by placing ice and breaking it, or by
+  placing and breaking kelp, or by bucket; in creative a source is placed outright. The mansion has 499 sources (pool
+  and fountain); the dome has 10,503 sources, 18 lava and 1,879 waterlogged cells, the tower 43 waterlogged cells.
+  (2) **incremental replanning** (#103). `Crew` rebuilds `Work` (`PlaceRules.plan` + `WorkProfile.of` over every
+  place cell) on every board change, that is on every placement: O(n) a block and O(n^2) a build. With one body on
+  the mansion, after the column-hash fix, a tick takes a median 221 µs but a p95 of 312 ms, and the first ten ticks
+  take 4.9 s. The plan has to be kept up to date per changed cell.
+  (3) **a compact template for multi-million-cell boxes** (#104). `Template` keeps every cell, air included, in a
   `LinkedHashMap` (about 67 MB per million cells, plus about 250 MB per million at job start). The dome and the tower
   are 3.7 million cells each.
-  Then the tests: creative with 1 to 5 bots (time to finish), and survival with the whole bill of materials carried
-  in (shulkers from the operator).
+  Then the tests (#105): creative with 1 to 5 bots (time to finish), and survival with the whole bill of materials
+  carried in (shulkers from the operator; about 490 for the dome). Open question for Marc: whether the dome's terrain
+  (440,616 stone, 103,352 dirt) is built block by block or the dome is set on matching ground.
+  **What the big builds need after that, to come out as they are** (found Dec 19 by going through the three palettes
+  against the Java job; doors, beds, tall plants, double slabs, candle and pickle counts, hanging blocks, falling
+  blocks, flower pots, path blocks and farmland are already handled):
+  container contents, sign text, banners, lectern books and pot sherds in the build format (#106; 1,702 dome
+  containers hold items); flint and steel for portals, fire and lit candles (#107); grown blocks by bone meal or a
+  wait, with ages that can't be seen ignored (#108; `age` is compared today); item frames, armor stands, paintings and
+  minecarts (#109; 417 frames in the dome); animals and golems (#110).
+- **Redstone (Dec 19):** today bots can place and use redstone blocks but nothing knows how a signal moves
+  ([COMPANION_ABILITIES.md](COMPANION_ABILITIES.md) PROD-12, INT-06). Behaviour is checked in the real game through
+  Fabric GameTest, not re-created in `SimWorld` (DECISIONS "Redstone is tested in the real game"). In order:
+  (1) **the GameTest harness** in `mcb-lab` (#112);
+  (2) **a schematic's circuits built without setting them off, then checked** (#111). `States.DEFAULT_IGNORE` skips
+  `power` and `powered` but compares `lit`, `extended`, `triggered`, `locked` and `enabled`, which the circuit sets,
+  not placement: the dome's 241 lit lamps, 1,208 hoppers turned off by power and 19 extended pistons can't match on
+  placement, and its 140 levers that are on would be left off. Order: wiring unpowered, power sources last, TNT last
+  and unpowered; the circuit's states are checked once it has run;
+  (3) **iron doors and trapdoors in navigation** through their button, lever or plate (#113);
+  (4) **the knowledge model** of what powers what, built as (2), (3) and (5) need it (#114);
+  (5) **designs on request** from a library of tested designs (piston door, farms, sorter), not invented circuits
+  (#115);
+  (6) **running machines**: switches, inputs, outputs (#116).
 - **Revisit arena team coordination after the Java migration:** once squad logic can
   run in the mod (live world, no round trip per look, a fight op the squad can
   interrupt), re-run `raid-ladder` and the 2v2 PvP pairs against `--solo`. The Nov 29
