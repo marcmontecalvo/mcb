@@ -1,0 +1,7 @@
+// Arena logic the arena mod runs: kits and roles, arena plans and designs, series standings,
+// the lobby menu and state, the match driver (docs/migration/ARENA_PORT_2026-12-20.md).
+// Gson is the server's copy at run time: see versions.gson in ../build.gradle.
+dependencies {
+    api project(':base')
+    api "com.google.code.gson:gson:${rootProject.versions.gson}"
+}

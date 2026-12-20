@@ -17,6 +17,7 @@ companion are partial: see IMPLEMENTED.md and the handoffs). Do not read a spec 
 | `ARCHITECTURE.md` | Binding spec: units, dependencies, ports, test rules |
 | `nav_port_spec.md` | Plan for the navigator port (now built in `mcb-core/nav`; the spec is the design record) |
 | `PLAN_2026-12-19.md` | **Start here.** What is left to port after part 1 (chunks A–C): chunk D, the arena slices, the chat track, then combat; and what stays in Python |
+| `ARENA_PORT_2026-12-20.md` | Design for the six arena slices: the `mcb-core/arena` unit, the wire ops, what each slice deletes and its live check |
 | `HANDOFF_2026-12-08.md` | Final handoff of the Dec 6–8 thread: slice 3 (since merged) and the lessons learned |
 | `HANDOFF_2026-12-07.md` | Status after December 7: slices on main, #75 slice 3 in flight (status parts replaced by Dec 8) |
 | `HANDOFF_2026-12-02.md` | Status after December 2: what was owed live, waiting on the owner, and next (status parts replaced by Dec 7) |

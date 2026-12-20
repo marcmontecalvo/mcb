@@ -1,0 +1,135 @@
+# Arena port: the six slices (December 20, 2026)
+
+`PLAN_2026-12-19.md` step 2 says the arena moves into the mod in six slices, before any combat expansion. This file
+holds the seams: where each piece goes, what the wire looks like after it, and what Python is deleted. Where it disagrees
+with an older arena doc, it wins; `ARCHITECTURE.md` still binds the code. Each slice follows the plan's rules: a fresh
+branch off `origin/main`, a parity pass recorded in `FIX_PARITY_MATRIX_2026-12-07.md`, tests first, the Python copy
+deleted in the same slice, the live check inside the slice, merged green.
+
+## Where the code goes
+
+- **`mcb-core/arena`** (package `com.vulpine.mcb.core.arena`, depends on `base` and the server's Gson; the empty
+  unit landed first so slices 1–3 add packages to it without touching the build files): every arena decision
+  that needs no Minecraft type. Kits (catalog, validator, power score, compiler, library store, resolver), roles,
+  plans (model, voxel grid, validator), designs (the generators and the lobby), series standings, the lobby menu's
+  wording and the lobby state machine. JUnit 5, JaCoCo 80% line minimum per package, aim for 90%.
+- **`mcb-body/.../arena`**: the adapters only. Reading requests, touching players, items, blocks, scoreboards and
+  dialogs, the file paths the server gives. Existing pure classes there (`ArenaLogic`, `ArenaPlan`, `ArenaRecap`, the
+  lobby menu's text pieces) move down into `mcb-core/arena` when a slice touches them, with their verification
+  tests turned into JUnit tests.
+- **Python keeps** the lab side only: the dashboard (its arena routes become thin proxies to mod ops), the run
+  launcher and results files, `arena_scenarios`, `arena_arms`, `arena_roster`, `arena/preview`, `arena_cli`, and a
+  thin `arena/client.py` (one method per op, no logic). Nothing in Python decides what a kit holds, what a plan
+  looks like, who is ready, what a menu says or how a series stands.
+
+The protocol (`ArenaLogic.PROTOCOL`, `mclab.arena.client.PROTOCOL`, kept equal by a test) goes up once in every slice
+that adds or changes an op. Slices built side by side each raise it by one from `main`; whichever merges second
+takes the next number.
+
+## Slice 1: kits and roles
+
+Python today: `arena_kits.py` (catalog, `validate_kit`, `score_kit`, `compile_kit`, `catalog_metadata`, `KitLibrary`
+over `runtime/arena-kits.json`, `resolve_match_kits` over five modes, `roll_respawn_kit`) and `arena_roles.py`
+(vanguard / striker / medic, presets in `arenas/kits/`). Java today: `KitPolicy` (the survival-legal checks again,
+with looser caps), `PlayerKit`, `TrialLogic.Give`.
+
+After:
+
+- `core.arena.kit`: one catalog (items, enchantments with applicability, max levels and conflict groups, combat
+  potions), one validator with two named limits (a **library kit** made by a person: four weapons, six potions, and
+  the rest of today's library caps; a **give list** from a role preset or a trial: today's `KitPolicy` caps), the
+  power score, the compiler to give entries, the store (atomic JSON, built-in starter classes read-only), and the
+  resolver (uniform, per team, class picker, everyone random, random shared; seeded, recorded per player) with the
+  respawn reroll. `KitPolicy` folds into it; there is one table.
+- Roles: the three roles and their presets live in the mod (the preset files ship as mod resources, copied from
+  `arenas/kits/` by the build, so the repo keeps one copy of the data).
+- The store file stays where the kits are today: the supervisor passes `-Dmcb.arena.kits=<repo>/runtime/arena-kits.json`
+  to every instance, so no saved kit is lost and none is copied.
+- Ops: `arena_kits {action: list | get | catalog | check | create | update | delete | duplicate, ...}`. `arena_start`
+  and `arena_kit` take `kits: {mode, kit?, team_kits?, player_choices?, pool?, reroll_on_respawn?}` and
+  `roles: {preset?, players: {name: role}}`: the mod resolves, dresses everyone in one step and reports the
+  assignment (kit per player, seed, pool) in the match status and the match events. A reroll on respawn happens in
+  `ArenaRespawns` when the player comes back, not in a polling loop.
+- Deleted: `arena_kits.py`, `arena_roles.py`, their tests, the lobby's kit resolution and the hunt's
+  `respawn_kit_roller` / `_sync_human_respawns`. The dashboard's `/api/kits*` routes call `arena_kits` on the arena
+  server; with it down they answer 503 with the reason.
+- Live check: on the arena server, make a custom enchanted kit in the dashboard and see an illegal one refused with
+  the mod's reason; a match with `everyone_random` and reroll on respawn shows the rolled kits in the status, and a
+  respawned player comes back in a new kit. A role preset dresses a bot.
+
+## Slice 2: designs and plans
+
+Python today: `arena/plan.py` (plan model, `voxelize`, `flood`, `reach_graph`, `light_levels`, `validate`, the
+ravager check) and `arena/designs.py` (`Builder`, vault, duel, hall, crossroads, crash site, the lobby and its six
+stations, `LOBBY_VERSION`), `arena/world.py` (lobby at spawn, slots east of it), the plan JSON files in `arenas/`.
+Java today: `ArenaPlan` (parse and bounds checks), `ArenaLobbyStations` (mirrors the Python stations, a test keeps
+them equal).
+
+After:
+
+- `core.arena.plan`: the plan model and the one validator (structure, markers, capacity, sealing, roofs, light,
+  reach for a player and a ravager, spawn distance). `core.arena.design`: the builder and the generators, the lobby
+  and its stations (`ArenaLobbyStations` reads them; the mirror test goes away).
+- Ops: `arena_build {design: NAME, params?, at?}` builds a generated plan; a plan file is still accepted for
+  experiments, and both go through the same validator. `arena_plan {design, params?}` returns the plan and its
+  problems (the CLI's `mcplay arena plan` and `preview` use it).
+- The arena world: the mod builds the lobby at spawn on server start when the world has none or an older version,
+  sets the spawn and places a requested arena in the first free slot (today's `world.prepare`, `ensure_lobby`,
+  `slot_origin`). The companion host's `companion.spawn: "lobby"` path then only reads the spawn.
+- `arenas/*.json` become generated files (a Gradle task writes them from the designs) or go away if nothing reads
+  them after the CLI moves to `arena_plan`; the slice decides from the callers.
+- Deleted: `plan.py`, `designs.py`, `world.py`, their tests and the station mirror test.
+- Live check: on a fresh arena world the lobby appears at spawn on start; build each of the five designs at a slot
+  and start a waves match on vault and a teams match on crossroads.
+
+## Slice 3: standings and series totals
+
+Python today: `arena/standings.py` (`player_totals`, `fit`, `series_board`, `series_recap`), fed by the hunt's
+series record and sent with `arena_board` / `arena_recap`. Java today: `ArenaLogic.matchBoard` / `fit`, `ArenaRecap`.
+
+After: the mod keeps the series. `arena_start`'s `series` becomes `{id, match, of}`; the mod adds each finished
+match of a series to its record (it already has the tallies), draws the series board between matches and the
+final standings at the end, and reports the series in `arena_status`. One `fit` for both boards. `arena_board` and
+`arena_recap` stay only if a caller still needs a free-form board after the slice (the slice checks); otherwise they
+go. Deleted: `standings.py` and the hunt's board and recap calls. Live check: a three-match duel series shows the
+series board between matches and the final standings in chat.
+
+## Slice 4: the lobby menu's wording
+
+Python today: `arena_lobby_menu.py` builds every dialog, sign and the floating board from the lobby's state and
+sends them with `arena_lobby_view`. Java today: `ArenaLobbyMenu` / `ArenaLobbyDialogs` draw what they are sent.
+
+After: the wording moves to `core.arena.lobby` and is drawn from a lobby state object. Until slice 5 the Python
+lobby sends that state (`arena_lobby_view {state}`); after slice 5 the mod reads its own. Deleted:
+`arena_lobby_menu.py` and its tests. Live check: an inspection on the arena server that the owner joins, opening
+each screen (home, settings pickers, kits, teams, results) before the slice merges.
+
+## Slice 5: the lobby state machine
+
+Python today: `arena_lobby.py` (the shared lobby: seats, host, settings drafts, ready check and countdown,
+revisions, rematch, late joiners, bots requested vs connected), hosted in the companion host and the dashboard.
+
+After: the state machine is `core.arena.lobby.Lobby`, ticked by the mod and fed by player clicks, chat and stations
+directly. The dashboard's `/api/lobby*` routes are a proxy to an `arena_lobby {action, ...}` op. Bots for a seat
+are still put in through the companion fleet: the mod asks for them with an event the host answers (the host keeps
+starting processes; the mod decides). Deleted: `arena_lobby.py`, its tests, the host's and ingress's lobby wiring.
+Live check: two clients make a game on crossroads with the dashboard closed, ready, play, rematch.
+
+## Slice 6: the match driver
+
+Python today: `arena_hunt.py` and `scripts/arena-hunt.py` (series loop, dress, wait for ready, start, set bots
+hunting, sample once a second, end, write results).
+
+After: the mod runs the series (`arena_series {arena, mode, roster, kits, roles, waves, matches, ready_timeout}`):
+ready wait, kits, start, bots' attack jobs (Java `AttackJob` already hunts), the end of each match and the next.
+The results file stays a lab artifact: a thin Python runner starts the series and writes what the mod's events
+and final status say. Deleted: `arena_hunt.py` and its sampling, ready wait and bot wiring; the script becomes the
+thin runner. Live check: a PvE raid on vault with two bots and a 2v2 PvP series on crossroads, each read from its
+results file.
+
+## Order and parallel work
+
+Slices 1, 2 and 3 do not touch each other's Python and can run side by side. Slice 4 waits for 1 (kit names and
+power in the menus) and 3 (the results screen). Slice 5 waits for 4, slice 6 for 1, 3 and 5. Live checks run one at
+a time on the arena server, and Java changes are installed with the server stopped (`scripts/build-mod.ps1`, then
+`mcarena mod-install`).

@@ -19,6 +19,9 @@ server still loads one mod jar. Architecture and rules: `docs/ARCHITECTURE_CONTR
 | `building` | `com.vulpine.mcb.core.build`              | base, reach, supply, trees |
 | `sim`      | `com.vulpine.mcb.core.sim`                | base, reach           |
 | `gather`   | `com.vulpine.mcb.core.gather`             | base, reach, supply, trees |
+| `combat`   | `com.vulpine.mcb.core.combat`             | base, reach           |
+| `companion`| `com.vulpine.mcb.core.companion`          | base, combat, reach   |
+| `arena`    | `com.vulpine.mcb.core.arena`              | base, Gson (server's copy) |
 
 `reach` is the one implementation of standing spots, reach and placement line of sight.
 Every project except `base` and `sim` also has `sim` on its test classpath.

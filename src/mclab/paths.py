@@ -89,6 +89,7 @@ CORE_UNITS = (
     "gather",
     "companion",
     "combat",
+    "arena",
 )
 # Source-bound inputs archived with evidence and hashed for provenance.
 MOD_SOURCES = (
