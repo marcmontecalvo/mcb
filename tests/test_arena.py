@@ -478,9 +478,11 @@ def run(argv, recorder, tmp_path, capsys):
 
 
 def test_cli_build_reads_the_plan_and_the_origin(tmp_path, capsys):
-    put(tmp_path / "vault.json", PLAN)
+    put(tmp_path / "custom.json", PLAN)
     rec = Recorder()
-    code, out = run(["build", "vault", "--at", "10", "64", "-5"], rec, tmp_path, capsys)
+    code, out = run(
+        ["build", "custom", "--at", "10", "64", "-5"], rec, tmp_path, capsys
+    )
     assert code == 0 and out["ok"] is True
     assert rec.calls == [
         ("build", (PLAN, [10, 64, -5]), {"name": None, "dimension": None})
@@ -488,7 +490,7 @@ def test_cli_build_reads_the_plan_and_the_origin(tmp_path, capsys):
     run(
         [
             "build",
-            "vault",
+            "custom",
             "--at",
             "1",
             "2",
@@ -517,28 +519,88 @@ def test_cli_build_reads_the_plan_and_the_origin(tmp_path, capsys):
     assert rec.calls[-1][1][0] == PLAN
 
 
+def test_cli_build_without_at_takes_the_first_free_slot(tmp_path, capsys):
+    put(tmp_path / "custom.json", PLAN)
+    rec = Recorder()
+    code, _ = run(["build", "custom"], rec, tmp_path, capsys)
+    assert code == 0
+    assert rec.calls == [("build", (PLAN, None), {"name": None, "dimension": None})]
+
+
+def test_cli_build_a_design_asks_the_mod_for_it(tmp_path, capsys):
+    rec = Recorder()
+    code, out = run(["build", "vault"], rec, tmp_path, capsys)
+    assert code == 0 and out["ok"] is True
+    assert rec.calls == [
+        ("build_design", ("vault",), {"at": None, "name": None, "dimension": None})
+    ]
+    run(["build", "duel", "--at", "1", "2", "3", "--as", "d2"], rec, tmp_path, capsys)
+    assert rec.calls[-1] == (
+        "build_design",
+        ("duel",),
+        {"at": [1, 2, 3], "name": "d2", "dimension": None},
+    )
+    # --plan wins over the design of the same name
+    other = put(tmp_path / "x" / "p.json", PLAN)
+    run(["build", "vault", "--plan", str(other)], rec, tmp_path, capsys)
+    assert rec.calls[-1][0] == "build" and rec.calls[-1][1][0] == PLAN
+
+
 def test_cli_build_wait_follows_the_job_to_the_end(tmp_path, capsys):
-    put(tmp_path / "vault.json", PLAN)
+    put(tmp_path / "custom.json", PLAN)
     rec = Recorder(
-        {"wait_for": {"type": "arena_built", "data": {"name": "vault", "placed": 5}}}
+        {"wait_for": {"type": "arena_built", "data": {"name": "custom", "placed": 5}}}
     )
     code, out = run(
-        ["build", "vault", "--at", "0", "0", "0", "--wait"], rec, tmp_path, capsys
+        ["build", "custom", "--at", "0", "0", "0", "--wait"], rec, tmp_path, capsys
     )
     assert code == 0 and out["built"]["placed"] == 5
     assert [c[0] for c in rec.calls] == ["build", "wait_for"]
+    assert rec.calls[1][1][0] == PLAN["name"]
     rec = Recorder(
         {
             "wait_for": {
                 "type": "arena_build_aborted",
-                "data": {"name": "vault", "reason": "chunks_not_loaded"},
+                "data": {"name": "custom", "reason": "chunks_not_loaded"},
             }
         }
     )
     code, out = run(
-        ["build", "vault", "--at", "0", "0", "0", "--wait"], rec, tmp_path, capsys
+        ["build", "custom", "--at", "0", "0", "0", "--wait"], rec, tmp_path, capsys
     )
     assert code == 1 and out["reason"] == "chunks_not_loaded"
+
+
+def test_cli_build_wait_on_a_design_follows_its_registered_name(tmp_path, capsys):
+    rec = Recorder({"wait_for": {"type": "arena_built", "data": {"name": "v2"}}})
+    code, _ = run(["build", "vault", "--as", "v2", "--wait"], rec, tmp_path, capsys)
+    assert code == 0
+    assert rec.calls[1][0] == "wait_for" and rec.calls[1][1][0] == "v2"
+    rec = Recorder(
+        {
+            "build_design": {"name": "vault-2"},
+            "wait_for": {"type": "arena_built", "data": {"name": "vault-2"}},
+        }
+    )
+    run(["build", "vault", "--wait"], rec, tmp_path, capsys)
+    assert rec.calls[1][1][0] == "vault-2"
+
+
+def test_cli_prepare_readies_the_lobby_and_the_arena(tmp_path, capsys):
+    rec = Recorder(
+        {"prepare": {"arena": "vault", "origin": [64, 100, 0], "built": ["vault"]}}
+    )
+    code, out = run(["prepare", "vault", "--timeout", "30"], rec, tmp_path, capsys)
+    assert code == 0 and out == {
+        "ok": True,
+        "arena": "vault",
+        "origin": [64, 100, 0],
+        "built": ["vault"],
+    }
+    (name, args, kwargs) = rec.calls[0]
+    assert (name, args, kwargs["timeout"]) == ("prepare", ("vault",), 30.0)
+    kwargs["echo"]("building vault")  # progress goes to stderr, not the JSON
+    assert capsys.readouterr().err == "building vault\n"
 
 
 def test_cli_start_waves_loads_the_preset_and_players(tmp_path, capsys):

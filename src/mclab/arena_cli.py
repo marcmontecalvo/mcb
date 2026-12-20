@@ -1,8 +1,11 @@
 """``mcplay arena``: write arena plans, then build, start, stop, inspect and remove
 arenas on the server.
 
-``plan`` asks the mod for a design (``arena_plan``). Every server command prints one
-JSON object (``ok`` first) and exits 0, or prints the mod's reason and exits 1.
+``plan`` asks the mod for a design (``arena_plan``). ``build`` places a design the
+mod makes, or a plan file, at ``--at`` or in the first free slot east of the lobby;
+``prepare`` readies the lobby and one arena for a match, building it if missing.
+Every server command prints one JSON object (``ok`` first) and exits 0, or prints the
+mod's reason and exits 1.
 docs/ARENA_RUNTIME.md has the rules and the events.
 """
 
@@ -82,15 +85,21 @@ def _parser() -> argparse.ArgumentParser:
         "--out", type=Path, help="write plans here and previews to OUT/previews"
     )
     planner.add_argument("--no-previews", action="store_true")
-    build = sub.add_parser("build", help="place arenas/<name>.json at --at x y z")
-    build.add_argument("name", type=_name, help="the plan file arenas/<name>.json")
+    build = sub.add_parser(
+        "build",
+        help="place a design, or arenas/<name>.json, at --at or in the first free slot",
+    )
+    build.add_argument(
+        "name",
+        type=_name,
+        help=f"a design ({', '.join(arena.DESIGNS)}) or a plan arenas/<name>.json",
+    )
     build.add_argument(
         "--at",
         nargs=3,
         type=int,
-        required=True,
         metavar=("X", "Y", "Z"),
-        help="the plan's min corner",
+        help="the min corner (default: the first free slot east of the lobby)",
     )
     build.add_argument("--plan", help="a plan file path instead of arenas/<name>.json")
     build.add_argument(
@@ -105,6 +114,16 @@ def _parser() -> argparse.ArgumentParser:
     )
     build.add_argument(
         "--timeout", type=float, default=600.0, help="seconds --wait may take"
+    )
+    prepare = sub.add_parser(
+        "prepare", help="wait for the lobby; build the arena in a free slot if missing"
+    )
+    prepare.add_argument("name", type=_name)
+    prepare.add_argument(
+        "--timeout",
+        type=float,
+        default=arena.BUILD_TIMEOUT,
+        help="seconds each build may take",
     )
     start = sub.add_parser("start", help="start a match")
     start.add_argument("name", type=_name)
@@ -148,13 +167,19 @@ def _parser() -> argparse.ArgumentParser:
 
 
 def _build(args, client, arenas: Path) -> dict:
-    plan = arena.load_plan(args.plan or args.name, root=arenas)
-    ack = client.build(
-        plan, list(args.at), name=args.registered, dimension=args.dimension
-    )
+    at = list(args.at) if args.at else None
+    if args.plan is None and args.name in arena.DESIGNS:
+        ack = client.build_design(
+            args.name, at=at, name=args.registered, dimension=args.dimension
+        )
+        fallback = args.name
+    else:
+        plan = arena.load_plan(args.plan or args.name, root=arenas)
+        ack = client.build(plan, at, name=args.registered, dimension=args.dimension)
+        fallback = plan.get("name", args.name)
     if not args.wait:
         return ack
-    name = ack.get("name") or args.registered or plan.get("name", args.name)
+    name = ack.get("name") or args.registered or fallback
 
     def progress(event):
         print(f"{event['type']}: {event['data'].get('percent', '')}%", file=sys.stderr)
@@ -236,6 +261,8 @@ def main(
                 return 1 if any(a["problems"] for a in result["arenas"]) else 0
             case "build":
                 answer = _build(args, client, arenas)
+            case "prepare":
+                answer = client.prepare(args.name, echo=_echo, timeout=args.timeout)
             case "start":
                 answer = _start(args, client, arenas)
             case "stop":

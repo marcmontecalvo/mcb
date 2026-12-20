@@ -483,7 +483,9 @@ Bootstrapping the instance needs the EULA accepted in `runtime/instances/arena/s
 
 ```
 mcplay arena plan NAME|all [--out DIR] [--no-previews]    # asks the mod (arena_plan); previews as PNG
-mcplay arena build <plan> --at X Y Z [--as NAME] [--dimension ID] [--wait] [--timeout S]
+mcplay arena build DESIGN|PLAN [--plan FILE] [--at X Y Z] [--as NAME] [--dimension ID] [--wait]
+                          [--timeout S]                   # no --at: the first free slot east of the lobby
+mcplay arena prepare NAME [--timeout S]                   # wait for the lobby; build NAME if it is missing
 mcplay arena start NAME [--mode waves|teams] [--waves PRESET|FILE] [--players A B] [--team red=A,B]
                         [--ready-timeout S]
 mcplay arena stop NAME | status NAME | list | remove NAME [--restore]
