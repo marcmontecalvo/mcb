@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
-from mclab import awareness, backends, bootstrap, modbuild, server
+from mclab import backends, bootstrap, modbuild, server
 from mclab.paths import ROOT, SERVER, config, config_ports, lock, read_json, write_json
 
 
@@ -114,25 +114,6 @@ def main() -> int:
     sub.add_parser("bootstrap")
     sub.add_parser("doctor")
     sub.add_parser("mod-install")
-    aware = sub.add_parser("awareness").add_subparsers(dest="operation", required=True)
-    aware.add_parser("check")
-    aware.add_parser("status")
-    show = aware.add_parser("show")
-    show.add_argument(
-        "--preset", choices=["legacy", "visible", "chunk"], default="legacy"
-    )
-    show.add_argument("--output", type=Path)
-    for option in (
-        "horizontal-radius-blocks",
-        "vertical-radius-blocks",
-        "entity-radius-blocks",
-        "entity-vertical-radius-blocks",
-        "update-interval-ticks",
-        "extra-scan-cells-per-update",
-        "extra-scan-budget-ms",
-    ):
-        show.add_argument("--" + option, type=int)
-    show.add_argument("--entity-visibility", choices=["visible", "unoccluded"])
     models = sub.add_parser("models").add_subparsers(dest="operation", required=True)
     models.add_parser("probe").add_argument("--backend")
     srv = sub.add_parser("server").add_subparsers(dest="operation", required=True)
@@ -167,41 +148,6 @@ def main() -> int:
                     "size": built["size"],
                     "palette_entries": len(built["palette"]),
                 }
-            case "awareness":
-                if args.operation == "show":
-                    overrides = {
-                        key: value
-                        for key, value in vars(args).items()
-                        if key in awareness.Awareness.__dataclass_fields__
-                        and key != "preset"
-                        and value is not None
-                    }
-                    selected = awareness.Awareness.resolve(args.preset, **overrides)
-                    if args.output:
-                        write_json(args.output, selected.payload())
-                    result = {
-                        "sensor_profile": selected.sensor_profile,
-                        "config": selected.payload(),
-                    }
-                elif args.operation == "check":
-                    result = awareness.check()
-                else:
-                    from mclab.bridge import Bridge
-
-                    path = (
-                        ROOT
-                        / "results/awareness"
-                        / ("status-" + uuid4().hex + ".jsonl")
-                    )
-                    client = Bridge(path)
-                    try:
-                        result = client.http("/state").get("awareness")
-                        if result is None:
-                            raise RuntimeError(
-                                "Install the current awareness-enabled mod"
-                            )
-                    finally:
-                        client.close()
             case "bootstrap":
                 server.assert_stopped()
                 result = bootstrap.bootstrap()
@@ -239,8 +185,6 @@ def main() -> int:
         print(json.dumps(result, indent=2))
         if args.command == "doctor":
             return 0 if all(c.get("ok", True) for c in result["checks"]) else 1
-        if args.command == "awareness" and args.operation == "check":
-            return 0 if result["status"] == "passed" else 1
         if args.command == "models":
             return 1 if result["status"] == "not_ready" else 0
         return 0

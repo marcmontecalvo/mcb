@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import importlib
 import json
 import os
 import runpy
@@ -37,10 +36,6 @@ CHECKS_WITH_FLAGS = {
     "natural-ops",
     "scaffold-challenges",  # names, --level, --subject, --player, --origin, ...
 }
-API_CHECKS = {
-    "awareness": ("mclab.awareness", "check"),
-}
-CHECKS.update(API_CHECKS)
 
 
 @contextmanager
@@ -168,28 +163,6 @@ def attach_run(folder):
     state["attached"].add(folder)
 
 
-def recorded(family, *, check):
-    """Give a direct Python/CLI companion check the shared launch contract."""
-
-    def decorate(function):
-        @wraps(function)
-        def launch(*args, **kwargs):
-            current = _CURRENT.get()
-            if current is not None and current["config"]["run"]["test"] == family:
-                return function(*args, **kwargs)
-            from mclab.run_config import resolve_config
-
-            config = resolve_config(family, overrides={"run": {"check": check}})
-            with launch_record(config):
-                result = function(*args, **kwargs)
-                record_outcome(result)
-                return result
-
-        return launch
-
-    return decorate
-
-
 @contextmanager
 def _arguments(script, args):
     previous = sys.argv
@@ -274,9 +247,6 @@ def execute_config(config):
     if family == "companion":
         if run["check"] not in CHECKS:
             raise ValueError("Unknown companion check")
-        if run["check"] in API_CHECKS:
-            module, name = API_CHECKS[run["check"]]
-            return getattr(importlib.import_module(module), name)()
         return _script(
             ROOT / f"scripts/check-{run['check']}.py", run["arguments"] or []
         )

@@ -579,7 +579,6 @@ def test_three_bodies_join_one_job_and_get_their_own_kit(monkeypatch, tmp_path):
 
     monkeypatch.setattr(gj, "spawn_extras", spawn)
     monkeypatch.setattr(gj, "close_extras", closed.append)
-    monkeypatch.setattr(gj, "load_awareness", lambda: None)
     ok, detail, _ = case(
         "raw_iron_three", FakeBody({"minecraft:raw_iron": 3}), folder=tmp_path
     )
@@ -606,7 +605,6 @@ def test_two_bodies_join_one_job_and_count_together(monkeypatch):
     closed = []
     monkeypatch.setattr(gj, "spawn_extras", lambda *_a, **_k: [extra])
     monkeypatch.setattr(gj, "close_extras", closed.append)
-    monkeypatch.setattr(gj, "load_awareness", lambda: None)
     ok, detail, _ = case("oak_log_two", FakeBody({"minecraft:oak_log": 40}))
     assert ok, detail
     assert "shares=[40, 24]" in detail

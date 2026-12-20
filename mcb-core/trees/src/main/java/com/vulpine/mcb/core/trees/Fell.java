@@ -31,7 +31,8 @@ import java.util.function.Function;
  * when every log left was tried from here and from where the navigator could get to; a later attempt is a new task.
  *
  * <p>Blocks its walks put down by the tree (footholds, a pillar beside it) come down again once the logs are gone,
- * top first, as a player takes back the dirt they climbed on; one it cannot get at is left and named. What a walk put
+ * top first, as a player takes back the dirt they climbed on; one it cannot get at is left and named. A log a walk put
+ * into a cell the trunk stood in is such a block, not a log of the tree. What a walk put
  * down farther out (a bridge on the way there) is a way, not a foothold, and stays.
  *
  * <p>Cells in {@code rules.protectedCells()} are never broken and do not count as left. Drops are the caller's.
@@ -123,9 +124,15 @@ public final class Fell implements Task {
         }).sorted(Comparator.comparingInt(Cell::y).reversed()).toList();
     }
 
-    /** The logs still standing that may be broken, lowest first. */
+    /**
+     * The logs still standing that may be broken, lowest first. A block this task's walks put down is never one of
+     * them, though it is a log in a cell the trunk stood in: a body pillars with the logs it just cut as a player does,
+     * and that pillar comes down after the tree (run 20261220T053638146319Z took it for the trunk, broke it and
+     * planned the same climb for 270 s).
+     */
     public List<Cell> left() {
-        return tree.logsBottomUp(world).stream().filter(c -> !rules.protectedCells().contains(c)).toList();
+        return tree.logsBottomUp(world).stream()
+            .filter(c -> !rules.protectedCells().contains(c) && !placed.contains(c)).toList();
     }
 
     /** The body action running or last run, as {@link StallWatch} names it. */

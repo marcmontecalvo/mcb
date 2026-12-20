@@ -1004,6 +1004,51 @@ def test_real_gap_between_merged_rows_stays_unknown(tmp_path):
     assert 6.9 <= gap <= 7.2
 
 
+def _job_started(tick):
+    return {
+        "body_id": "b",
+        "monotonic_ns": int((T0 + tick / 20) * 1e9),
+        "type": "job_started",
+        "payload": {"job": "scaffold-course"},
+    }
+
+
+def test_a_marker_inside_a_merged_row_takes_the_tick_of_its_own_time(tmp_path):
+    # Run 20261220T050251272720Z (descend): the body stood still while the course was
+    # set up, its observations merged into one row up to tick 554, and job_started came
+    # 2.9 s before that row's last report. It took tick 554 with its own earlier wall
+    # time, so the window looked unobserved for its first 2.9 s.
+    events = [
+        *[observation(t, 0.0) for t in range(0, 70)],
+        _job_started(70),
+        *[observation(t, 0.0) for t in range(70, 140)],
+        *[observation(t, (t - 140) * 0.2) for t in range(140, 180)],
+    ]
+    store = _write_sqlite(tmp_path, events)
+    body = ig.load(store)[("r", "e", "b", 0)]
+    assert abs(body["ready"] - 70) <= 1, body["ready"]
+    meta = next(r for r in ig.analyse(store, 5.0, 0.5) if r["kind"] == "META")
+    assert "unobserved time after active start" not in meta["incomplete"], meta
+    assert "unobserved start of active interval" not in meta["incomplete"], meta
+
+
+def test_a_merged_still_row_covers_the_end_of_the_window_to_the_tick(tmp_path):
+    # Run 20261220T053638146319Z (raw_iron_two): the body stood still to the end of the
+    # job in one merged row; its checkpoints were 0.5 s (10 ticks) apart, so the last
+    # one before the end lay 7 ticks short of it and the end read as unobserved.
+    events = [
+        ev("course_started", 0),
+        *[observation(t, 0.0) for t in range(0, 200)],
+        ev("stopped", 197),
+    ]
+    store = _write_sqlite(tmp_path, events)
+    body = ig.load(store)[("r", "e", "b", 0)]
+    ticks = sorted(s[0] for s in body["samples"])
+    assert max(b - a for a, b in zip(ticks, ticks[1:], strict=False)) <= ig.SPARSE_TICKS
+    meta = next(r for r in ig.analyse(store, 5.0, 0.5) if r["kind"] == "META")
+    assert "unobserved end of active interval" not in meta["incomplete"], meta
+
+
 def _ev_for(body, typ, tick, data=None, launch=None):
     payload = {"type": typ, "tick": tick, "data": data or {}}
     if launch is not None:

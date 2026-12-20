@@ -141,11 +141,6 @@ PLAIN = {
         "Death report",
         "Takes one lethal hit and checks the death is reported, then restores the lab.",
     ),
-    "companion:awareness": (
-        "Developer checks",
-        "Awareness",
-        "Checks what the bot can see and sense around it.",
-    ),
 }
 
 

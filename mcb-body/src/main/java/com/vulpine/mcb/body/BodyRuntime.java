@@ -39,10 +39,9 @@ public final class BodyRuntime implements AutoCloseable {
     private final MinecraftServer server;
     private final BodyHub hub;
     private volatile Map<String,Object> policySnapshot = Map.of();
-    private List<Map<String,Object>> visibleBlocks = List.of();
+    /** The tick of the last streamed snapshot (awareness.sample_tick); -100 before the first. */
     private int sensorTick = -100;
-    private AwarenessConfig awareness = AwarenessConfig.legacy();
-    private AwarenessSensor awarenessSensor = new AwarenessSensor(awareness);
+    private AwarenessConfig awareness = AwarenessConfig.standard();
     private boolean stream;
     /** How much of this body's activity is logged (docs/LOGGING_LEVELS.md); never changes what it does. */
     private volatile LogLevel logLevel = LogLevel.LAB;
@@ -62,8 +61,6 @@ public final class BodyRuntime implements AutoCloseable {
     private boolean diedReported; // body_died is emitted once per spawned body
     private String readyState = "idle";
     private int expiryTick = -1;
-    private boolean traceEnabled;
-    private int traceEnd;
     private long received;
     private boolean everReady;
     private RouteMotor routeMotor;
@@ -118,7 +115,7 @@ public final class BodyRuntime implements AutoCloseable {
     // ---- jobs: this body as an mcb-core Body (LiveBody); its ops run through the same dispatch as bridge requests
 
     /** Ops a body in a job still takes from the bridge: they read, keep it alive, or stop it (cancel always works). */
-    static final Set<String> JOB_SAFE_OPS = Set.of("heartbeat", "log_level", "cancel_route", "release", "despawn", "trace",
+    static final Set<String> JOB_SAFE_OPS = Set.of("heartbeat", "log_level", "cancel_route", "release", "despawn",
             "dump_knowledge", "region_dump", "gather_plan", "places", "place_set", "place_remove",
             "team_set", "team_clear", "team_note", "directive", "defense_set", "defense_stop");
     /** Job-issued ops by their sequence: negative, so they never meet a client's (which are positive). */
@@ -311,12 +308,10 @@ public final class BodyRuntime implements AutoCloseable {
 
     /** The start of this body's tick, before the hub admits the tick's requests. */
     void preTickHead() {
-        if (body != null && traceEnabled) emit("phase", "fabric_start", Map.of());
         // A retired body whose entity is gone is done: a companion that dies and respawns for
         // hours must not run into MAX_RETIRED_BODIES.
         retired.removeIf(previous -> { previous.pollReady(); return previous.finished(); });
         if (body != null && readyState.equals("spawn_timeout")) body.pollReady();
-        if (traceEnabled && server.getTickCount() >= traceEnd) traceEnabled = false;
     }
 
     /** The rest of this body's tick, after the hub drained the inbox: a request queued during a long tick counts as contact. */
@@ -397,9 +392,10 @@ public final class BodyRuntime implements AutoCloseable {
     private RouteGeometry.Reader localReader(ServerPlayer p) {
         return (x,y,z) -> {
             var pos = new net.minecraft.core.BlockPos(x,y,z);
-            if (!p.level().isInsideBuildHeight(pos) || !AwarenessSensor.inRange(awareness,p.blockPosition(),pos)) return null;
-            return BuildingMoves.view(PolicySensor.cell(p,server.getTickCount(),pos,awareness.occluded()),
-                    false, true);
+            var at = p.blockPosition();
+            if (!p.level().isInsideBuildHeight(pos) || !awareness.reaches((long) x - at.getX(),
+                    (long) y - at.getY(), (long) z - at.getZ())) return null;
+            return BuildingMoves.view(PolicySensor.cell(p,server.getTickCount(),pos), false, true);
         };
     }
 
@@ -640,26 +636,6 @@ public final class BodyRuntime implements AutoCloseable {
                 readyState = "idle";
                 emit("despawned", "fabric_start", Map.of("request_sequence", sequence));
             }
-            case "sensor_check" -> {
-                requireIdleReady();
-                emit("course_sensor_checked","fabric_start",Map.of("request_sequence",sequence,
-                        "verification",SensorVerification.check(body.player(),server.getTickCount())));
-            }
-            case "awareness_check" -> {
-                requireIdleReady();
-                emit("awareness_checked","fabric_start",Map.of("request_sequence",sequence,
-                        "verification",SensorVerification.awarenessCheck(body.player(),server.getTickCount())));
-            }
-            case "command_proof" -> {
-                if (!readyState.equals("ready")) throw new IllegalStateException("body_not_ready");
-                int duration = request.get("duration").getAsInt();
-                if (duration < 1 || duration > 200) throw new IllegalArgumentException("proof_duration_1_to_200");
-                int result = body.commandProof(text(request, "command"));
-                expiryTick = server.getTickCount() + duration;
-                emit("command_acknowledged", "fabric_start", Map.of("result", result,
-                        "command", text(request, "command"), "request_sequence", sequence));
-            }
-            case "trace" -> { traceEnabled = true; traceEnd = server.getTickCount() + 200; }
             default -> throw new IllegalArgumentException("unknown_admin_operation");
         }
     }
@@ -970,13 +946,6 @@ public final class BodyRuntime implements AutoCloseable {
         }
     }
 
-    /** Sensor fixtures edit and restore nearby terrain; the controller must not be driving. */
-    private void requireIdleReady() {
-        if (!readyState.equals("ready") || !scheduled.isEmpty() || expiryTick >= 0)
-            throw new IllegalStateException("sensor_check_requires_ready_released_body");
-        scheduled.clear(); body.release(); expiryTick = -1;
-    }
-
     /**
      * Spawn a fresh body with a new identity. replace=true retires the current body first
      * (the controller has usually already moved to the next episode's identity).
@@ -989,7 +958,7 @@ public final class BodyRuntime implements AutoCloseable {
         if (retired.size() + (body == null ? 0 : 1) >= MAX_RETIRED_BODIES)
             throw new IllegalStateException("restart_after_32_qualification_bodies");
         var nextAwareness = request.has("awareness")
-                ? AwarenessConfig.parse(request.getAsJsonObject("awareness")) : AwarenessConfig.legacy();
+                ? AwarenessConfig.parse(request.getAsJsonObject("awareness")) : AwarenessConfig.standard();
         var nextLogLevel = LogLevel.parse(request.has("log_level") ? text(request, "log_level") : null);
         var position = request.getAsJsonArray("position");
         var at = new Vec3(position.get(0).getAsDouble(), position.get(1).getAsDouble(), position.get(2).getAsDouble());
@@ -1073,7 +1042,6 @@ public final class BodyRuntime implements AutoCloseable {
             }
         }
         updatePolicySnapshot();
-        if (body != null && traceEnabled) emit("phase", "fabric_end_observation", Map.of());
         publishSnapshot();
     }
 
@@ -1120,15 +1088,15 @@ public final class BodyRuntime implements AutoCloseable {
     }
 
     private void resetAwareness(AwarenessConfig next) {
-        awareness=next; awarenessSensor=new AwarenessSensor(next);
-        visibleBlocks=List.of(); sensorTick=-100; policySnapshot=Map.of();
+        awareness=next; sensorTick=-100; policySnapshot=Map.of();
     }
 
+    /**
+     * The body's awareness as /state serves it. sample_tick is the tick of the last streamed snapshot: the
+     * client waits for it to pass the tick it started streaming at before reading a sampled stream.
+     */
     private Map<String,Object> awarenessState() {
-        return Map.of("config",awareness.payload(),"revision",episodeId,
-                "sensor_profile",awareness.profile(),"coverage",awarenessSensor.coverage(),
-                "scope","body_radius_available_chunks_only","client_equivalent",false,
-                "changes_require_new_episode",true);
+        return Map.of("config",awareness.payload(),"revision",episodeId,"sample_tick",sensorTick);
     }
 
     private void updatePolicySnapshot() {
@@ -1151,11 +1119,7 @@ public final class BodyRuntime implements AutoCloseable {
                         "in_water",player.isInWater(),"eye_in_water",player.isUnderWater(),
                         "on_climbable",player.onClimbable()));
             }
-            if(streaming && server.getTickCount()-sensorTick>=awareness.interval()) {
-                visibleBlocks=awareness.preset().equals("legacy")?PolicySensor.visible(body.player(),server.getTickCount())
-                        :awarenessSensor.sample(body.player(),server.getTickCount());
-                sensorTick=server.getTickCount();
-            }
+            if(streaming) sensorTick=server.getTickCount();
         }
         var resources=Map.of("average_mspt",server.getAverageTickTimeNanos()/1_000_000.0,
                 "smoothed_mspt",server.getCurrentSmoothedTickTime());
@@ -1165,8 +1129,7 @@ public final class BodyRuntime implements AutoCloseable {
         Map<String,Object> observation=Map.ofEntries(Map.entry("schema_version",1),Map.entry("launch_id",launchId),
                 Map.entry("run_id",runId),Map.entry("episode_id",episodeId),Map.entry("body_id",bodyId),
                 Map.entry("tick",server.getTickCount()),Map.entry("state",readyState),
-                Map.entry("body",Map.copyOf(filtered)),Map.entry("visible_blocks",visibleBlocks),
-                Map.entry("sensor_profile",awareness.profile()), Map.entry("awareness",awarenessState()),
+                Map.entry("body",Map.copyOf(filtered)),Map.entry("awareness",awarenessState()),
                 Map.entry("visible_entities",streaming?PolicySensor.entities(body.player(),awareness):List.of()),
                 Map.entry("resources",resources));
         if (extendedObservation) {
@@ -1177,20 +1140,9 @@ public final class BodyRuntime implements AutoCloseable {
             observation=Map.copyOf(routed);
         }
         policySnapshot=observation;
-        // The sample is the per-tick bulk of a run's log; a live level never builds it. The scan above
-        // still ran: the level changes what is logged, never what the body senses.
-        if(streaming && logLevel.keeps("policy_sample")) {
-            var sample=new LinkedHashMap<String,Object>(observation);
-            // Every simulation tick records body state; terrain follows the declared cadence.
-            if(sensorTick!=server.getTickCount()) sample.remove("visible_blocks");
-            sample.put("map_update",sensorTick==server.getTickCount());
-            emit("policy_sample","fabric_end_observation",Map.copyOf(sample));
-        }
-    }
-
-    /** A Carpet action-pack phase of this body's player, while a trace is on. */
-    void trace(ServerPlayer player, String phase) {
-        if (traceEnabled) emit("phase", phase, Map.of("position", List.of(player.getX(), player.getY(), player.getZ())));
+        // The sample is the per-tick bulk of a run's log; a live level never builds it: the level changes
+        // what is logged, never what the body senses.
+        if(streaming && logLevel.keeps("policy_sample")) emit("policy_sample","fabric_end_observation",observation);
     }
 
     /** An interaction packet or result of this body's player. */

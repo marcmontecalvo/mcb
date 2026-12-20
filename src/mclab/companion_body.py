@@ -30,7 +30,7 @@ from typing import NamedTuple
 
 from mclab.awareness import Awareness
 from mclab.bridge import REJECTIONS
-from mclab.paths import ROOT, SERVER, read_json
+from mclab.paths import SERVER
 from mclab.recorded_bridge import RecordedBridge, new_identity, policy_state
 
 Pos = tuple[int, int, int]
@@ -263,7 +263,7 @@ def await_sampled_stream(bridge, timeout: float = 60.0) -> dict:
     deadline = time.monotonic() + timeout
     while True:
         state = bridge.http("/state")
-        sampled = state.get("awareness", {}).get("coverage", {}).get("sample_tick")
+        sampled = state.get("awareness", {}).get("sample_tick")
         if state["state"] == "running" and isinstance(sampled, int) and sampled >= 0:
             return state
         if time.monotonic() > deadline:
@@ -306,11 +306,8 @@ def start_session(
     open, and return the body. Needs an idle lab. ``markers``: a switch (see
     ``run_switch``) for the in-game markers, followed with every state read; None:
     never shown."""
-    awareness = awareness or Awareness.from_payload(
-        read_json(ROOT / "config/stepc/awareness-sections-64.json")
-    )
+    awareness = awareness or Awareness()
     new_identity(bridge, "companion")
-    bridge.policy_memory = None
     request = bridge.send(
         "natural_start",
         subject="carpet_body",

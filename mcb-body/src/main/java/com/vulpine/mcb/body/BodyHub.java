@@ -784,12 +784,6 @@ public final class BodyHub implements AutoCloseable {
         try { return BodyRuntime.text(request, key); } catch (RuntimeException error) { return fallback; }
     }
 
-    public static void trace(ServerPlayer player, String phase) {
-        var hub = active;
-        if (hub == null) return;
-        for (var body : hub.bodies.all()) if (body.owns(player)) { body.trace(player, phase); return; }
-    }
-
     public static boolean owns(ServerPlayer player) {
         var hub = active;
         if (hub == null || player == null) return false;

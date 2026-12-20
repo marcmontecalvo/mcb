@@ -18,7 +18,6 @@ from mclab.recorder import EpisodeRecorder
 
 class RecordedBridge(Bridge):
     recorder: EpisodeRecorder | None = None
-    policy_memory = None
     last_resource_tick = -20
 
     def __init__(self, output, log_level=None):
@@ -171,46 +170,6 @@ def terminal_event(client: Bridge) -> dict | None:
     )
 
 
-class PolicyMapRecorder:
-    """Replayable observed-cell memory; absent cells remain unknown, never air."""
-
-    def __init__(self):
-        self.cells = {}
-        self.observations = 0
-        self.awareness_key = None
-
-    def update(self, observation: dict) -> tuple[str, dict]:
-        awareness = observation.get("awareness", {})
-        key = (
-            observation.get("sensor_profile"),
-            awareness.get("revision"),
-            json.dumps(awareness.get("config", {}), sort_keys=True),
-        )
-        if key != self.awareness_key:
-            self.cells.clear()
-            self.observations = 0
-            self.awareness_key = key
-        self.observations += 1
-        changes = []
-        for block in observation.get("visible_blocks", []):
-            cell = {
-                **block,
-                "observed_tick": block.get("observed_tick", observation["tick"]),
-            }
-            key = tuple(block["position"])
-            if self.cells.get(key) != cell:
-                self.cells[key] = cell
-                changes.append(cell)
-        full = self.observations == 1 or self.observations % 20 == 0
-        return ("policy_map_full" if full else "policy_map_delta"), {
-            "tick": observation["tick"],
-            "unknown_is_air": False,
-            "sensor_profile": observation.get("sensor_profile"),
-            "awareness": awareness,
-            "cells": list(self.cells.values()) if full else changes,
-        }
-
-
 def new_identity(client: Bridge, prefix: str) -> None:
     """Move a bridge to a fresh episode and body, releasing the last one's history."""
     # Historical payloads already live in JSONL/SQLite. Retaining their objects
@@ -231,7 +190,6 @@ def new_identity(client: Bridge, prefix: str) -> None:
     )
     client.episode_id = prefix + "-" + uuid4().hex[:12]
     client.body_id = "body-" + uuid4().hex[:12]
-    client.policy_memory = PolicyMapRecorder()
     client.last_resource_tick = -20
 
 
@@ -258,10 +216,6 @@ def record_pending_policy(client: Bridge):
     client.record(
         "policy_observation", {**observation, "captured_monotonic_ns": captured_ns}
     )
-    memory = getattr(client, "policy_memory", None)
-    if memory is not None:
-        kind, payload = memory.update(observation)
-        client.record(kind, payload)
     if observation["tick"] - getattr(client, "last_resource_tick", -20) >= 20:
         client.record(
             "resource_sample",

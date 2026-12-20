@@ -31,7 +31,6 @@ def join_session(k: int, folder: Path, cell: tuple, *, policy: dict) -> Bot:
     bridge = open_bridge(folder, budget=None)
     try:
         new_identity(bridge, "companion")
-        bridge.policy_memory = None
         bridge.lab = False  # body-only, like the play server's clients
         bridge.scoped = True
         x, y, z = cell

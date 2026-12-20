@@ -987,6 +987,30 @@ Bench ticks / cancelled walks: site_3 793/8 → 803/5, structure_3 4360/10 → 4
   (`results/natural_reporting/20261220T043315749070Z/summary.json`); Python suite 2,746 passed; `verifyLab` and all
   three mod builds green.
 
+## One awareness: the presets and the cell sensor are gone (December 20, chunk D2)
+
+- **What went.** The `legacy`, `visible`, `chunk` and `sections` awareness presets and the run config's preset field
+  (schema 5); `config/stepc/*.json`; Java `AwarenessSensor`, `AwarenessVolume`, `SensorVerification`,
+  `PolicySensor.visible` and its occlusion, `ActionPackTraceMixin`, `CarpetBodyAdapter.commandProof` and
+  `BodyHub.trace`; the bridge ops `sensor_check`, `awareness_check`, `command_proof` and `trace`; the `mclab awareness`
+  subcommand and Python's `PolicyMapRecorder`. The observation no longer carries `visible_blocks`, `sensor_profile`,
+  `coverage` or `map_update`.
+- **What is left.** One standard awareness, schema 2 (`AwarenessConfig` 64/48/64/64, terrain by section): every body
+  gets it, and a bare `spawn` too. The observation's `awareness` is `{config, revision, sample_tick}`. A natural start
+  without a carpet body is refused (`awareness_requires_carpet_body`).
+- **Fault the battery found, fixed.** With the 64-block awareness, bot 2 of `gather-job-raw_iron_two`/`_three` felled
+  an acacia and pillared up the emptied trunk column with the logs it had just cut. `Fell.left()` took that pillar for
+  the tree and broke it, and the same climb was planned again for 270 s. `left()` now leaves out what the task's walks
+  put down, and the pillar comes down after the tree (`FellTest`, parity matrix #58).
+- **Idle-gap reader.** The observation lost its per-tick fields, so the event log now merges idle rows, and
+  `scripts/analysis/idle_gaps.py` read a merged row's last tick for markers inside it. It now interpolates the tick
+  within the row's span and puts checkpoints at most 5 ticks apart (`tests/test_idle_gaps.py`).
+- **Evidence.** First battery `results/battery/qual-d2`: 24 PASS, 0 FAIL, 3 UNSURE (the two gather checks above, and
+  scaffold-challenges descend through the idle-gap reader). After the two fixes, mcb-body jar `dfc7f976…0b0a` (mcb-lab
+  `452bacfa…139b` unchanged): the three re-run 3 PASS, 0 FAIL, 0 UNSURE (`results/battery/qual-d2b`), with no
+  standstill or search cap. Natural reporting passed (`results/natural_reporting/20261220T063027926164Z/summary.json`).
+  The Python suite passed 2,747, and mcb-core passed 4,709 tests (FellTest 36). The mcb-body build is green.
+
 ## The large mansion estate as a build fixture (December 19)
 
 - **Fixture.** `tests/fixtures/schematics/large-mansion-estate-3d0eda02.litematic` ("Mansion #3", Litematica V6,

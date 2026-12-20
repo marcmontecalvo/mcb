@@ -30,6 +30,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from mclab import companion_jobs, jobs_client, log_level, paths
+from mclab.awareness import Awareness
 from mclab.companion_body import (
     CompanionBody,
     await_sampled_stream,
@@ -39,7 +40,6 @@ from mclab.companion_jobs import JobFailed, JobSpec
 
 log = logging.getLogger(__name__)
 
-AWARENESS = paths.ROOT / "config/stepc/awareness-sections-64.json"
 PLAYER = "minecraft:player"
 SPAWN_TIMEOUT_S = 60.0
 KEEP_EVENTS = 2000  # bridge.trim while idle
@@ -164,15 +164,8 @@ def open_host_bridge(folder: Path):
         folder, budget=None, log_level=log_level.resolve(None, log_level.LIVE)
     )
     new_identity(bridge, "companion")
-    bridge.policy_memory = None
     bridge.scoped = True
     return bridge
-
-
-def load_awareness():
-    from mclab.awareness import Awareness
-
-    return Awareness.from_payload(paths.read_json(AWARENESS))
 
 
 def _number(value) -> bool:
@@ -246,7 +239,7 @@ class Session:
         self.folder.mkdir(parents=True, exist_ok=True)
         try:
             if self._awareness is None:
-                self._awareness = load_awareness()
+                self._awareness = Awareness()
             if self._say_client is None:
                 self._say_client = default_say_client(self.bot_name)
             self.bridge = self._open_bridge(self.folder)

@@ -54,17 +54,26 @@ def test_ops_route_to_the_mod_that_owns_them(client, wire):
     client.send("release")
     client.send("natural_markers", show=True)
     client.send("controls", motor=True, controls={"duration": 1})
-    client.send("sensor_check")
+    client.send("dump_knowledge")
     client.send("death_proof")
     paths = [(path, payload["op"]) for path, payload in wire]
     assert paths == [
         ("/admin", "release"),
         ("/lab/admin", "natural_markers"),
         ("/controls", "controls"),
-        ("/admin", "sensor_check"),
+        ("/admin", "dump_knowledge"),
         ("/lab/admin", "death_proof"),
     ]
     assert wire[-1][1]["player"] == "LabBody"
+
+
+@pytest.mark.parametrize(
+    "op", ["sensor_check", "awareness_check", "command_proof", "trace"]
+)
+def test_the_awareness_harness_ops_are_gone(op):
+    # The legacy scan's checks, the command proof and the action-pack trace went
+    # with the presets: the body no longer serves them.
+    assert op not in bridge.BODY_OPS
 
 
 def test_a_kit_for_a_named_player_needs_no_body(client, wire):
@@ -120,14 +129,22 @@ def test_carpet_natural_start_spawns_sensing_body_at_start(client, wire):
         start=[10, 64, -3],
         goal=[20, 64, -3],
         yaw=90,
-        awareness={"preset": "chunk"},
+        awareness={"horizontal_radius_blocks": 32},
     )
     (_, lab), (_, spawn) = wire
     assert lab["player"] == spawn["name"] and "awareness" not in lab
     assert spawn["position"] == [10.5, 64, -2.5] and spawn["yaw"] == 90
-    assert spawn["awareness"] == {"preset": "chunk"}
+    assert spawn["awareness"] == {"horizontal_radius_blocks": 32}
     assert "terrain_encoding" not in spawn  # no terrain is served to a Python copy
     assert spawn["extended_observation"] and spawn["stream"]
+
+
+def test_a_human_natural_start_takes_no_awareness(client, wire):
+    # Only a Carpet body senses: an awareness profile for a person is a caller
+    # bug, not something to translate into the old preset shape.
+    with pytest.raises(ValueError, match="awareness_requires_carpet_body"):
+        client.send("natural_start", subject="human", player="Steve", awareness={})
+    assert wire == []
 
 
 def test_despawn_retires_body_and_stops_lab_run(client, wire):

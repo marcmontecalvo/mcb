@@ -1,4 +1,10 @@
-# Development awareness modes
+# Development awareness modes (retired Dec 19, 2026)
+
+> **History only.** Chunk D2 deleted every preset below (`legacy`, `visible`, `chunk`,
+> `sections`), the `mclab awareness` CLI, `awareness_check`, `sensor_check`,
+> `AwarenessSensor`/`AwarenessVolume` and the `visible_blocks` map. There is one
+> awareness now, schema 2: see [BRIDGE_PROTOCOL.md](BRIDGE_PROTOCOL.md) "Policy
+> observation and recording" and [RUN_CONFIG.md](RUN_CONFIG.md).
 
 Implemented October 26, 2026 as the first awareness sprint increment. Companion
 sessions use the `sections` preset (run config `body.awareness`); the
@@ -107,6 +113,6 @@ The preset name `sections` stays valid because run configs, the dashboard and
 `config/stepc/awareness-sections-64*.json` use it. It now samples like
 `chunk`: near refresh, the vertical spine and the incremental sweep, with
 `visible_blocks` cells and the preset's cell budget. Dropping or renaming the
-preset is a follow-up that touches run_config, the dashboard and launch tests.
+preset was the follow-up: D2 (Dec 19, 2026) dropped the preset field altogether.
 The Oct 31 delivery notes and the `-fast` profile findings are in
 `STEP_C_PROGRESS_2026-10-29.md`.

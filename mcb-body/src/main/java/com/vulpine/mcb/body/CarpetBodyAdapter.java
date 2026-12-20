@@ -221,23 +221,6 @@ public final class CarpetBodyAdapter {
         player.setDeltaMovement(Vec3.ZERO);
     }
 
-    public int commandProof(String operation) throws Exception {
-        String suffix = switch (operation) {
-            case "forward" -> "move forward";
-            case "left" -> "move left";
-            case "stop" -> "stop";
-            case "look_south" -> "look south";
-            case "look_target" -> "look at " + spawnAt.x + " " + (spawnAt.y + 0.5) + " " + (spawnAt.z + 2);
-            case "look_floor" -> "look at " + spawnAt.x + " " + (spawnAt.y - 0.01) + " " + (spawnAt.z + 2);
-            case "jump" -> "jump once";
-            case "mine" -> "attack continuous";
-            case "place" -> "use once";
-            default -> throw new IllegalArgumentException("unknown_command_proof");
-        };
-        if (operation.equals("mine") || operation.equals("place")) guardInteractions = true;
-        return command("player " + name + " " + suffix);
-    }
-
     public void controls(BodyRuntime.Controls control) {
         var pack = pack();
         // Preserve a continuous mining action across renewed holds (do not reset break progress).

@@ -3,16 +3,14 @@ import json
 import pytest
 
 from mclab import event_log, recorded_bridge
-from mclab.recorded_bridge import PolicyMapRecorder, terminal_event
+from mclab.recorded_bridge import terminal_event
 from mclab.recorder import EpisodeRecorder
 
 
-def observation(position=(0.5, 80, 0.5), blocks=(), yaw=0, pitch=0, ray=None):
+def observation(position=(0.5, 80, 0.5), yaw=0, pitch=0, ray=None):
     return {
-        "sensor_profile": "local-visibility-v1",
         "tick": 1,
         "body": {"position": position, "yaw": yaw, "pitch": pitch, "ray": ray or {}},
-        "visible_blocks": list(blocks),
     }
 
 
@@ -39,7 +37,7 @@ def test_a_new_identity_drops_the_recorded_history_and_starts_fresh(monkeypatch)
     assert client.recorded["collected_objects"] == 7
     assert client.episode_id.startswith("companion-")
     assert client.body_id.startswith("body-")
-    assert isinstance(client.policy_memory, PolicyMapRecorder)
+    assert not hasattr(client, "policy_memory")
     first = client.episode_id, client.body_id
     recorded_bridge.new_identity(client, "companion")
     assert client.episode_id != first[0] and client.body_id != first[1]
@@ -140,25 +138,13 @@ def test_async_recording_flush_preserves_sequence_identity_and_durable_events(
     ledger.close()
 
 
-def test_replay_map_keeps_last_seen_tick_and_never_invents_air():
-    memory = PolicyMapRecorder()
-    seen = {
-        "tick": 5,
-        "visible_blocks": [{"position": [0, 0, 0], "block": "minecraft:stone"}],
-    }
-    kind, full = memory.update(seen)
-    assert kind == "policy_map_full"
-    assert full["cells"][0]["observed_tick"] == 5
-    kind, delta = memory.update({"tick": 6, "visible_blocks": []})
-    assert kind == "policy_map_delta" and delta["cells"] == []
-    assert memory.cells[(0, 0, 0)]["observed_tick"] == 5
-    assert not delta["unknown_is_air"]
-    _, stale = memory.update(
-        {
-            "tick": 8,
-            "visible_blocks": [
-                {"position": [0, 0, 0], "block": "minecraft:stone", "observed_tick": 5}
-            ],
-        }
-    )
-    assert stale["cells"] == []
+def test_a_policy_observation_records_no_cell_map(monkeypatch):
+    # The body scans no cells (it reads the live world), so no replay map of them is
+    # kept or logged: one observation is the observation and a resource sample.
+    assert not hasattr(recorded_bridge, "PolicyMapRecorder")
+    recorded = []
+    client = type("Attempt", (), {})()
+    client.record = lambda kind, payload: recorded.append(kind)
+    client.pending_policy = ({"tick": 40}, 1.0, 7)
+    recorded_bridge.record_pending_policy(client)
+    assert recorded == ["policy_observation", "resource_sample"]

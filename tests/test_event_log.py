@@ -186,7 +186,7 @@ def idle(sequence, tick, *, x=0.5, body_id="b", **body):
             "data": {
                 "tick": tick,
                 "resources": {"average_mspt": 0.4 + tick / 1000},
-                "awareness": {"coverage": {"sample_tick": tick, "sample_ms": 0.01}},
+                "awareness": {"revision": 1, "sample_tick": tick},
                 "body": {"position": [x, 64.0, 0.5], "time_of_day": tick, **body},
                 "route_follower": {"state": "idle"},
             },

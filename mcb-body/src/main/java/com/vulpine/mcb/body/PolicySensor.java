@@ -9,61 +9,31 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import java.util.*;
 
-/** 360-degree local geometry with eye-to-surface occlusion; missing cells are unknown. */
+/** The body's reads of the live world: one cell of a loaded chunk, and the entities the awareness senses. */
 public final class PolicySensor {
     private PolicySensor() {}
-    public static List<Map<String,Object>> visible(ServerPlayer p,int tick) {
-        var result=new ArrayList<Map<String,Object>>();
-        var center=p.blockPosition();
-        for(int dx=-8;dx<=8;dx++) for(int dy=-4;dy<=4;dy++) for(int dz=-8;dz<=8;dz++) {
-            var pos=center.offset(dx,dy,dz);
-            var cell=cell(p,tick,pos,true);
-            if(cell!=null) result.add(cell);
-        }
-        return List.copyOf(result);
-    }
 
-    /** Never force-loads a chunk. Null means unavailable or occluded, never air. */
     /** The cell's real collision boxes, relative to the block: the sensor's and the edit results' shared format. */
     static List<List<Double>> collisionBoxes(net.minecraft.world.level.BlockGetter level,BlockPos pos) {
         return level.getBlockState(pos).getCollisionShape(level,pos).toAabbs().stream()
                 .map(box->List.of(box.minX,box.minY,box.minZ,box.maxX,box.maxY,box.maxZ)).toList();
     }
-    static Map<String,Object> cell(ServerPlayer p,int tick,BlockPos pos,boolean occluded) {
-            // getChunkNow returns only a currently available full chunk, without loading it.
-            var chunk=p.level().getChunkSource().getChunkNow(pos.getX()>>4,pos.getZ()>>4);
-            if(chunk==null) return null;
-            var eye=p.getEyePosition();
-            var state=chunk.getBlockState(pos);
-            boolean visible=!occluded;
-            if(occluded && state.isAir()) {
-                var hit=ray(p,eye,Vec3.atCenterOf(pos));
-                visible=hit.getType()==HitResult.Type.MISS;
-            } else if(occluded) {
-                // Test the six actual full-cell surface centers. A block is revealed only
-                // when the ray terminates at this cell; intervening occluders stay opaque.
-                for(var direction:Direction.values()) {
-                    var point=Vec3.atCenterOf(pos).add(direction.getStepX()*.499,
-                            direction.getStepY()*.499,direction.getStepZ()*.499);
-                    var hit=ray(p,eye,point);
-                    if(hit.getType()==HitResult.Type.BLOCK && hit.getBlockPos().equals(pos)) {visible=true;break;}
-                }
-            }
-            if(visible) {
-                var properties=new TreeMap<String,String>();
-                for(var property:state.getProperties()) addProperty(properties,state,property);
-                var boxes=collisionBoxes(p.level(),pos);
-                return Map.of("position",List.of(pos.getX(),pos.getY(),pos.getZ()),
-                        "block",BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString(),
-                        "properties",Map.copyOf(properties),"observed_tick",tick,
-                        "collision_boxes",boxes,"replaceable",state.canBeReplaced(),
-                        "fluid",BuiltInRegistries.FLUID.getKey(state.getFluidState().getType()).toString());
-            }
-        return null;
+
+    /** Never force-loads a chunk. Null means the chunk is unavailable, never air. */
+    static Map<String,Object> cell(ServerPlayer p,int tick,BlockPos pos) {
+        // getChunkNow returns only a currently available full chunk, without loading it.
+        var chunk=p.level().getChunkSource().getChunkNow(pos.getX()>>4,pos.getZ()>>4);
+        if(chunk==null) return null;
+        var state=chunk.getBlockState(pos);
+        var properties=new TreeMap<String,String>();
+        for(var property:state.getProperties()) addProperty(properties,state,property);
+        return Map.of("position",List.of(pos.getX(),pos.getY(),pos.getZ()),
+                "block",BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString(),
+                "properties",Map.copyOf(properties),"observed_tick",tick,
+                "collision_boxes",collisionBoxes(p.level(),pos),"replaceable",state.canBeReplaced(),
+                "fluid",BuiltInRegistries.FLUID.getKey(state.getFluidState().getType()).toString());
     }
-    public static List<Map<String,Object>> entities(ServerPlayer p) {
-        return entities(p,AwarenessConfig.legacy());
-    }
+
     public static List<Map<String,Object>> entities(ServerPlayer p,AwarenessConfig config) {
         var result=new ArrayList<Map<String,Object>>();
         for(var entity:p.level().getEntities(p,p.getBoundingBox().inflate(config.entityRadius(),config.entityVerticalRadius(),config.entityRadius()))) {

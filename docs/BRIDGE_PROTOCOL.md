@@ -31,8 +31,7 @@ when the origin changes. A body spawned with no `position` stands at
 
 Body ops: `spawn` (`name`, `position`, `yaw`, `pitch`, `replace`, `stream`,
 `extended_observation`, `awareness`, `via_command`), `despawn`, `release`,
-`heartbeat`, `sensor_check`, `awareness_check`, `command_proof`, `trace`, the
-action ops in [BODY_ACTION_OPS.md](BODY_ACTION_OPS.md), and `controls` on `/controls`.
+`heartbeat`, the action ops in [BODY_ACTION_OPS.md](BODY_ACTION_OPS.md), and `controls` on `/controls`.
 Lab ops (`LabRuntime.OPS`): `natural_start` (`player`, `subject` label, `goal`;
 optional `show_markers` and `stall_ticks`, 0 = off, else 40..2400),
 `natural_markers` (`show` only, to switch the markers on or off mid-run; where
@@ -55,7 +54,10 @@ Behaviour that changed with the split:
   `policy_sample` whenever it is ready in survival.
 - **The body re-settles when moved.** Leaving survival or moving more than 4 blocks
   in one tick clears `ready` until the body settles again.
-- `sensor_check` is a body op; it restores the terrain it edits.
+- **One awareness.** `spawn` takes `awareness` as the full standard profile (schema 2,
+  six keys, see below) or not at all; a missing `awareness` gets the standard one.
+  `sensor_check`, `awareness_check`, `command_proof` and `trace` were deleted on
+  Dec 19, 2026 (chunk D2), with the `legacy`, `visible`, `chunk` and `sections` presets.
 
 The Python client (`src/mclab/bridge.py`) keeps the single-bridge interface. It
 routes each op to its mod (body ops to the body, everything else to the lab),
@@ -213,7 +215,7 @@ stays enabled. A true createFake/command return is only an acknowledgement.
 Readiness requires registered fake-player state, a complete explicit state
 overwrite, Survival assertion, and three stable grounded ticks.
 
-`command_proof`, `trace`, `release`, `heartbeat`, `death_proof`, and `despawn` are
+`release`, `heartbeat`, `death_proof`, and `despawn` are
 setup/qualification operations, not policy actions. Late asynchronous spawns remain
 watched after cancellation and are removed. Death is terminal for the current body;
 the next test uses a fresh identity.
@@ -359,26 +361,30 @@ Death/disconnect, bounds/pit, tick limit and controller watchdog cannot score su
 
 ## Policy observation and recording
 
-Authenticated GET `/policy` exposes versioned `local-visibility-v1`: filtered self
-state, a 17x9x17 local map and visible entities. Native eye-to-surface OUTLINE rays
-with fluids included test occlusion in all directions. This is augmented geometric
-visibility, not camera vision. Geometry refreshes every five ticks and retains
-observed_tick; missing cells are unknown. Known geometry includes block properties,
-collision boxes, replaceability and fluid identity. No manifest, target coordinates,
-safe route, expected answer or evaluator drop identity enters this endpoint.
-The contestant discovers a log by its visible ordinary block identity.
+Authenticated GET `/policy` returns the latest observation (schema 1) and consumes
+nothing: identity (`launch_id`, `run_id`, `episode_id`, `body_id`), `tick`, `state`,
+filtered self state (`body`), `awareness` and `visible_entities`, `resources`, and with
+`extended_observation` the route, step and gap followers. No manifest, target
+coordinates, safe route, expected answer or evaluator drop identity enters it. Poll
+`/state` to wait for a run state.
 
-**Terrain delivery.** `/policy` returns the latest snapshot and consumes
-nothing; observations carry `visible_blocks` cells only. The Oct 31 `sections-v1`
-transport (`terrain_encoding`, `terrain_sections`, served-batch bookkeeping) was
-removed with the Python world memory (Dec 19, 2026); `spawn` ignores a leftover
-`terrain_encoding` field. Poll `/state` to wait for a run state.
-See [AWARENESS_MODES.md](AWARENESS_MODES.md).
+**Awareness (schema 2, Dec 19, 2026).** There is one profile, `AwarenessConfig.standard()`
+(`src/mclab/awareness.py` `Awareness()`): `horizontal_radius_blocks` 64,
+`vertical_radius_blocks` 48 (-1 = the full build height), `entity_radius_blocks` 64,
+`entity_vertical_radius_blocks` 64 and
+`entity_visibility` `visible` (or `unoccluded`). `spawn` takes exactly those keys plus
+`schema_version: 2`; any other key, a preset name or a value outside 1..64 is rejected.
+The body's planner and route reader read loaded terrain inside the box straight from
+the world (no occlusion, no cell scan, no terrain upload); a cell in an unloaded chunk
+is unknown. Entities inside the entity box are listed when a ray from the eye reaches
+their centre or the top of their box (`visible`), or always (`unoccluded`); dead living entities are
+not. `observation.awareness` is `{config, revision, sample_tick}`: `revision` is the
+episode, `sample_tick` the last tick the body sensed. The Oct 31 `sections-v1`
+transport and the 8/4 `visible_blocks` map are gone; `spawn` ignores a leftover
+`terrain_encoding` field. History: [AWARENESS_MODES.md](AWARENESS_MODES.md).
 
-`policy_sample` records self state each running server tick, native MSPT, and full
-visible maps when refreshed (`map_update`). Python records model-visible snapshots,
-periodic map-memory full snapshots/deltas, actions and apply times, errors and
-resources in JSONL and SQLite schema v1. A bounded 2304-record queue moves JSON
+`policy_sample` records the observation each running server tick. Python records
+actions and apply times, errors and resources in JSONL and SQLite schema v1. A bounded 2304-record queue moves JSON
 serialization and event database writes off the motor loop. The writer owns its
 SQLite connection; identifiers, sequence and monotonic capture time are assigned
 before enqueue. Critical queue overflow, disk failure or flush/shutdown failure
@@ -410,9 +416,9 @@ rejections and controller deadlines fail the attempt. The original 600-tick and
 90-second wall limits continue throughout recovery.
 
 Development-only `course_test` requires reset_ready before begin. Named kinds
-planted_item and target_missing exercise rejection. sensor_check temporarily builds
-bounded native occlusion fixtures, restores their cells synchronously and requires
-a fresh reset before begin. It cannot be used to perform a scored task.
+planted_item and target_missing exercise rejection. sensor_check (deleted with the
+presets in D2) temporarily built bounded native occlusion fixtures, restored their
+cells synchronously and required a fresh reset before begin.
 
 #### Supplementary protocol proof (removed)
 

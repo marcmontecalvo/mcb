@@ -20,7 +20,9 @@ from mclab.paths import ROOT
 # reads the live world.
 # 4: run.show_markers is back, a viewing switch only: the Java lab draws the markers
 # from what each body publishes (mcb-lab NaturalMarks).
-SCHEMA_VERSION = 4
+# 5: body.awareness is the one standard profile (awareness schema 2): no preset, no
+# update interval, no scan budget.
+SCHEMA_VERSION = 5
 
 
 @dataclass
@@ -113,7 +115,6 @@ _NO_POLICIES = tuple(t for t in TESTS if t not in _POLICIES)
 
 _ENUMS = {
     "coal": ["item", "block", "ore"],
-    "preset": ["legacy", "visible", "chunk", "sections"],
     "entity_visibility": ["visible", "unoccluded"],
 }
 # Stage names (build_checkpoint).
@@ -131,10 +132,21 @@ _METADATA = {
         "maximum": 64,
         "units": "blocks",
     },
-    (Awareness, "update_interval_ticks"): {
+    (Awareness, "vertical_radius_blocks"): {
+        "minimum": -1,
+        "maximum": 64,
+        "units": "blocks",
+        "help": "-1 reads the full dimension height; 0 is refused.",
+    },
+    (Awareness, "entity_radius_blocks"): {
         "minimum": 1,
-        "maximum": 20,
-        "units": "ticks",
+        "maximum": 64,
+        "units": "blocks",
+    },
+    (Awareness, "entity_vertical_radius_blocks"): {
+        "minimum": 1,
+        "maximum": 64,
+        "units": "blocks",
     },
 }
 
@@ -144,13 +156,7 @@ def _json(value):
 
 
 def _defaults(test: str) -> dict:
-    awareness = None
-    if test in _POLICIES:
-        awareness = json.loads(
-            (ROOT / "config/stepc/awareness-sections-64.json").read_text(
-                encoding="utf-8"
-            )
-        )
+    awareness = Awareness().payload() if test in _POLICIES else None
     run = asdict(RunSettings(test=test))
     if test == "build":
         # watched in game: each body's stance and the block it works on
@@ -290,8 +296,6 @@ def resolve_config(
     if test in _POLICIES:
         _validate_fields(result["body"]["awareness"], Awareness, "body.awareness")
         policies(result)
-    if test in _POLICIES and result["body"]["awareness"]["preset"] != "sections":
-        raise ValueError("Only sections awareness is supported by companion")
     run = result["run"]
     default_run = _defaults(test)["run"]
     build_fields = (
@@ -507,9 +511,6 @@ def config_schema() -> dict:
         "label": "Time limit per check (seconds)",
         "help": "A check not done by then fails.",
     }
-    schema["properties"]["body"]["properties"]["awareness"]["properties"]["preset"][
-        "enum_by_test"
-    ] = {"gather": ["sections"], "build": ["sections"]}
     for name in _GATHER_JOB:
         run[name]["supported_tests"] = ["gather"]
     for name in (

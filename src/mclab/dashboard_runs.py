@@ -372,7 +372,6 @@ def folder(job):
         return str((ROOT / run["output"]).resolve().parent)
     if job.get("shared_launch") and job["kind"] == "companion":
         return {
-            "awareness": "awareness",
             "companion-wading": "wading",
             "companion-scaffold": "scaffolding",
         }.get(run.get("check"), "companion")

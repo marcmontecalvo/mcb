@@ -2,6 +2,7 @@ import json
 
 import pytest
 
+from mclab.awareness import Awareness
 from mclab.run_config import (
     SCHEMA_VERSION,
     TESTS,
@@ -22,7 +23,8 @@ def test_defaults_are_effective_companion_policies_and_json_safe():
     assert "gather" not in resolve_config("build")["run"]
     actual = policies(config)
     assert set(actual) == {"awareness"}  # the world is Java's: no memory policy
-    assert actual["awareness"].preset == "sections"
+    assert actual["awareness"] == Awareness()
+    assert "preset" not in config["body"]["awareness"]
     assert json.loads(json.dumps(config)) == config
 
 
@@ -43,7 +45,30 @@ def test_a_config_of_the_old_schema_is_refused_by_its_version(layer):
         old = {"schema_version": version, "planner": {"memory": {"memory_mode": "x"}}}
         with pytest.raises(ValueError, match="schema version"):
             resolve_config("gather", **{layer: old})
-    assert resolve_config("gather")["schema_version"] == SCHEMA_VERSION == 4
+    # 4 still named an awareness preset, an update interval and a scan budget.
+    old = {"schema_version": 4, "body": {"awareness": {"preset": "sections"}}}
+    with pytest.raises(ValueError, match="schema version"):
+        resolve_config("gather", **{layer: old})
+    assert resolve_config("gather")["schema_version"] == SCHEMA_VERSION == 5
+
+
+@pytest.mark.parametrize(
+    "gone", ["preset", "update_interval_ticks", "extra_scan_cells_per_update"]
+)
+def test_awareness_takes_no_preset_interval_or_scan_budget(gone):
+    with pytest.raises(ValueError, match="Unknown field"):
+        resolve_config("gather", overrides={"body": {"awareness": {gone: 1}}})
+
+
+def test_awareness_radii_are_validated_by_the_schema_bounds():
+    config = resolve_config(
+        "gather", overrides={"body": {"awareness": {"vertical_radius_blocks": -1}}}
+    )
+    assert policies(config)["awareness"].vertical_radius_blocks == -1
+    with pytest.raises(ValueError):
+        resolve_config(
+            "gather", overrides={"body": {"awareness": {"vertical_radius_blocks": 0}}}
+        )
 
 
 def test_base_preset_overrides_precedence(tmp_path):
@@ -73,7 +98,7 @@ def test_base_preset_overrides_precedence(tmp_path):
         {"run": {"seed": True}},
         {"run": {"start": [1, 2]}},
         {"planner": {"memory": {"active_map_budget_mb": 0}}},
-        {"schema_version": 5},
+        {"schema_version": 6},
         {"schema_version": True},
         {"run": {"seed": 2**63}},
         {"run": {"start": [30_000_001, 0, 0]}},

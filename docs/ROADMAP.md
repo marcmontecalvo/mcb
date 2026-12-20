@@ -24,7 +24,7 @@ Python-navigation items below; where they disagree, this section wins.
 companion host forwards to the mod (spawn spot, respawn, dressing and kept guard settings live in the mod's
 companion keeper, checked live by `check-companion-keeper.py`). Chunk D1 is done: the October C1/G1/G2 harness
 is deleted in Python and Java, the lab world is built by mcb-lab's `LabWorld`, and the Q4 qualifier level is gone.
-Next: D2 (the `legacy`/`visible`/`chunk` awareness presets), the arena in six slices, the chat track (one Java LLM client, then the talker, `llm_chat` and the
+Chunk D2 is done: one standard awareness (schema 2), no presets, no cell sensor. Next: the arena in six slices, the chat track (one Java LLM client, then the talker, `llm_chat` and the
 coordinator), then combat expansion. Order and rules: [migration/PLAN_2026-12-19.md](migration/PLAN_2026-12-19.md).
 
 **State.** `mcb-core/` (plain Java 25, JUnit 5, 80% line gate per package, goldens recorded
@@ -238,7 +238,7 @@ qualification round is owed for all of it. Where everything stands and what come
    `interaction_goal`), and with it the mod's `ServedTerrain`/`TerrainBatch`/`SectionScheduler` and the `/policy`
    `terrain_sections`; `CompanionBody` is a thin client (observe, op, trial, wear), and `body_ops`, `body_walk`
    and the Python `markers` are gone (the markers are Java now). Open: the live check scripts moved to `jobs_client.walk` (see IMPLEMENTED) are
-   unrun; the `sections` awareness preset still exists and samples like `chunk`.
+   unrun. (The `sections` preset went in chunk D2: there is one awareness profile now.)
 9. People building alongside bots: simulator scenarios with the scripted human, then manual
    testing in the lab world.
 10. Then delete the remaining Python build, supply, gather, companion-body and combat

@@ -39,6 +39,8 @@ class FellTest {
     /** The first walk of a goal kind puts these blocks down, in order, and ends standing on the last. */
     private final java.util.Map<String, List<Cell>> footholds = new java.util.HashMap<>();
     private static final String DIRT = "minecraft:dirt";
+    /** What the walks' footholds are: dirt, or whatever else the body carries (the logs it just cut). */
+    private String footholdBlock = DIRT;
 
     private void trunk(int height) {
         for (int i = 0; i < height; i++) world.set(BASE.offset(0, i, 0), LOG);
@@ -114,7 +116,7 @@ class FellTest {
                 List<Cell> put = footholds.remove(kind);
                 if (put != null) {
                     for (Cell c : put) {
-                        world.set(c, DIRT);
+                        world.set(c, footholdBlock);
                         call.handle().placed(c);
                     }
                     body.pose(at(put.getLast().offset(0, 1, 0)));
@@ -242,6 +244,29 @@ class FellTest {
         assertEquals(AIR, world.state(low));
         assertEquals(AIR, world.state(high));
         assertEquals(low, body.pose().cell(), "it came down with its pillar");
+    }
+
+    /**
+     * Run 20261220T053638146319Z (raw_iron_two, bot 2): the walk pillared up the emptied trunk column with the
+     * acacia logs the body had just cut, the feller took that pillar for the tree's own logs and broke it, and the
+     * same climb was planned again for 270 s. Its own pillar is not tree: the logs above come first, then the
+     * pillar comes down under the feet.
+     */
+    @Test
+    void aPillarOfLogsTheWalkPutInTheTrunkColumnIsNotTakenForTheTree() {
+        trunk(10);
+        body.pose(at(BASE.offset(1, 0, 0)));
+        footholdBlock = LOG;
+        footholds.put("Reach", List.of(BASE, BASE.offset(0, 1, 0), BASE.offset(0, 2, 0), BASE.offset(0, 3, 0)));
+        Fell fell = fell(WalkRules.OPEN);
+        assertEquals(Task.Status.DONE, play(fell));
+        assertEquals(1, java.util.Collections.frequency(did, "walk Reach"), did::toString);
+        List<String> after = did.subList(did.indexOf("walk Reach") + 1, did.size());
+        assertEquals(List.of("break 0,72,0", "break 0,73,0", "break 0,74,0",
+            "break 0,68,0", "break 0,67,0", "break 0,66,0", "break 0,65,0"), after);
+        assertEquals(BASE, body.pose().cell(), "it came down with its pillar");
+        assertTrue(fell.left().isEmpty());
+        assertTrue(fell.leftStanding().isEmpty());
     }
 
     @Test

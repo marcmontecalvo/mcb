@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import shutil
 import sys
 from contextlib import contextmanager
 from pathlib import Path
@@ -142,23 +141,14 @@ def test_invalid_readiness_fails_before_record_or_dispatch(monkeypatch):
         run_launch.launch_config(config)
 
 
-def test_a_direct_check_call_records_its_own_settings(monkeypatch):
-    recorded = []
-
-    @contextmanager
-    def record(config, **_kwargs):
-        recorded.append(config)
-        yield {"config": config, "attached": set()}
-
-    monkeypatch.setattr(run_launch, "launch_record", record)
-
-    @run_launch.recorded("companion", check="awareness")
-    def runner():
-        return {"status": "passed"}
-
-    assert runner() == {"status": "passed"}
-    run = recorded[0]["run"]
-    assert (run["test"], run["check"]) == ("companion", "awareness")
+def test_the_awareness_check_is_gone():
+    # It was the one Python-run companion check; every check left is a script.
+    assert "awareness" not in run_launch.CHECKS
+    assert not hasattr(run_launch, "recorded")
+    with pytest.raises(ValueError, match="Unknown companion check"):
+        run_launch.launch_config(
+            resolve_config("companion", overrides={"run": {"check": "awareness"}})
+        )
 
 
 @pytest.mark.parametrize(
@@ -381,11 +371,6 @@ def test_battery_flags_merge_preset_run_config_then_explicit_values(
 
     preset_root = tmp_path / "config/presets"
     preset_root.mkdir(parents=True)
-    awareness = tmp_path / "config/stepc/awareness-sections-64.json"
-    awareness.parent.mkdir(parents=True)
-    shutil.copyfile(
-        run_config.ROOT / "config/stepc/awareness-sections-64.json", awareness
-    )
     preset = resolve_config("battery")
     preset["run"].update(
         output="preset-output", checks=["animals"], timeout=100, no_restart=False

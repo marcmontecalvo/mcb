@@ -1553,7 +1553,7 @@ From Fixes #10–#25 across live 2-bot and 3-bot `house-large` qualification ([I
   calls `jobs_client.world_states` (one `region_dump`), not a cached map. A start cell is checked before the spawn,
   not after it.
 - **The `sections` preset name stays** (run configs, dashboard and `config/stepc/awareness-sections-64*.json` use
-  it). Removing or renaming it is a follow-up across run_config, the dashboard and the launch tests, not part of
+  it). *Superseded the same day by chunk D2: the preset field is gone.* Removing or renaming it is a follow-up across run_config, the dashboard and the launch tests, not part of
   this slice.
 - **`sections` scans no cells.** As first merged it sampled like `chunk`: about 32k cell maps every 5 ticks went
   into every snapshot and every `policy_sample` (4-6 MB each), read by nobody. Three bots filled the 4 GB heap in
@@ -1654,3 +1654,26 @@ From Fixes #10–#25 across live 2-bot and 3-bot `house-large` qualification ([I
   through `paths.replace_file`, which tries 40 times, 20 ms apart, and then raises.
 - **Awareness presets are the next slice (D2).** `legacy`/`visible`/`chunk`, `PolicySensor.visible` and
   `awareness_check` are separate code and get their own branch.
+
+## One awareness: the presets and the cell sensor are deleted (December 19, chunk D2)
+
+- **No preset, not a renamed one.** With `legacy`, `visible` and `chunk` deleted, `sections` was the only preset
+  left, so a name would choose between nothing. `body.awareness` is the standard profile itself (awareness schema 2:
+  64 horizontal, 48 vertical, 64/64 entities, `visible`), the same record in Python (`Awareness()`) and Java
+  (`AwarenessConfig.standard()`). `preset`, `update_interval_ticks` and `extra_scan_cells_per_update` are unknown
+  keys; run config schema 5 refuses schema 4 by version, so an old file fails loudly instead of being read.
+- **Every spawn gets the standard profile.** A spawn without `awareness` used to fall back to `legacy` (8/4 occluded
+  cells). Now it gets the standard one, so the companion host, the check scripts and a bare `spawn` sense the same
+  world. A non-carpet `natural_start` refuses `awareness` (`awareness_requires_carpet_body`): it has no body to apply
+  it to.
+- **The route reader does not occlude.** It reads the loaded cell inside the box; a cell in an unloaded chunk is
+  unknown. Companion and build bodies (`sections`) already read it that way; the occluded reader was what `legacy`
+  and `visible` bodies got, a leftover of the scored harness, where the contestant could not see through walls.
+- **`sample_tick` moved.** `observation.awareness` is `{config, revision, sample_tick}`; the old `coverage`/`scope`
+  blocks described a sensor that no longer exists. `companion_body.await_sampled_stream` reads the new place; old
+  event logs stay readable because `event_log` treats `sample_tick` as volatile wherever it sits.
+- **Deleted with it:** `AwarenessSensor`, `AwarenessVolume`, `SensorVerification`, `PolicySensor.visible`, the
+  `sensor_check`, `awareness_check`, `command_proof` and `trace` ops (nothing called them), `ActionPackTraceMixin`,
+  `CarpetBodyAdapter.commandProof`, `BodyHub.trace`, `visible_blocks` and `sensor_profile` in the observation, the
+  `map_update` sample, `PolicyMapRecorder`, the `mclab awareness` CLI, the companion awareness suite and
+  `config/stepc/*.json`.

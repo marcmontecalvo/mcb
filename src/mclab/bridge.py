@@ -45,10 +45,6 @@ BODY_OPS = frozenset(
         "plug_keep",
         "controls",
         "cancel_route",
-        "sensor_check",
-        "awareness_check",
-        "command_proof",
-        "trace",
         "dump_knowledge",
         "craft",
         "furnace",
@@ -336,7 +332,7 @@ class Bridge:
         if op == "natural_start" and fields.get("subject") == "carpet_body":
             return self._natural_carpet(**fields)
         if op == "natural_start":
-            if fields.pop("awareness", None) not in (None, _legacy_awareness()):
+            if fields.pop("awareness", None) is not None:
                 raise ValueError("awareness_requires_carpet_body")
             return self._send(op, **fields)
         if op == "natural_stop":
@@ -528,12 +524,6 @@ class Bridge:
         if self._lab_connection is not None:
             self._lab_connection.close()
         self.stream.close()
-
-
-def _legacy_awareness() -> dict:
-    from mclab.awareness import Awareness
-
-    return Awareness().payload()
 
 
 def session_view(body: dict) -> dict:

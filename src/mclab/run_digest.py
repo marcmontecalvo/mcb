@@ -533,11 +533,7 @@ def log_analysis(run: Path) -> dict:
 def _config(run: Path, build: dict) -> dict:
     config = _dict(_json(run / "run_config.json"))
     section = _dict(config.get("run"))
-    body = _dict(config.get("body"))
     value = {k: section[k] for k in CONFIG_KEYS if section.get(k) not in (None, False)}
-    preset = _dict(body.get("awareness")).get("preset")
-    if preset:
-        value["awareness"] = preset
     if not config and build.get("argv"):
         value["argv"] = _cut(" ".join(map(str, build["argv"])), 240)
     return value

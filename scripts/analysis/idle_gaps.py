@@ -165,17 +165,39 @@ def short(d: dict) -> str:
     return " ".join(f"{k}={json.dumps(d[k])[:60]}" for k in keys if k in d)[:150]
 
 
+def _tick_at(b, w):
+    """The body's tick at wall time ``w``: inside the span of the merged row read last,
+    the tick its reports had reached by then (they come about once a tick), else the
+    last tick read. A marker logged while a still body's reports were being merged
+    happened before that row's last report (run 20261220T050251272720Z took tick 554
+    for a job_started 2.9 s earlier)."""
+    span = b.get("span")
+    if span is not None:
+        tick0, w0, tick1, w1 = span
+        if w0 <= w < w1:
+            return tick0 + (tick1 - tick0) * (w - w0) / (w1 - w0)
+    return b["last_tick"]
+
+
 def _append_sample(b, e, tick, pos, rf, sf, pref):
-    """Record a sample, expanding repeat-merged rows into checkpoints <= 0.5 s apart."""
+    """Record a sample, expanding repeat-merged rows into checkpoints at most 0.5 s and
+    SPARSE_TICKS apart: the row says the body reported this same state all along."""
     w0 = e["monotonic_ns"] / 1e9
     seen = event_log.seen_ns(e)
     w1 = seen / 1e9 if isinstance(seen, int) else w0
     last_tick = event_log.seen_tick(e)
     repeats = e.get("repeats", 1)
     b["samples"].append((tick, w0, pos, rf, sf, pref))
+    b["span"] = None
     if w1 > w0 or (isinstance(last_tick, (int, float)) and last_tick > tick):
         t1 = last_tick if isinstance(last_tick, (int, float)) else tick + (w1 - w0) * 20
-        steps = max(1, math.ceil((w1 - w0) / (SPARSE_WALL * 0.5))) if w1 > w0 else 1
+        steps = max(
+            1,
+            math.ceil((w1 - w0) / (SPARSE_WALL * 0.5)),
+            math.ceil((t1 - tick) / SPARSE_TICKS),
+        )
+        if w1 > w0:
+            b["span"] = (tick, w0, t1, w1)
         for i in range(1, steps + 1):
             if i == steps:
                 ti, wi = t1, w1
@@ -290,6 +312,7 @@ def load(path: Path) -> dict:
                 open_heal=None,
                 seq_op={},
                 last_tick=0,
+                span=None,  # (tick, wall, last tick, last wall) of the merged row read last
                 placed_n=0,
                 open_break=None,
                 collects=[],
@@ -317,14 +340,14 @@ def load(path: Path) -> dict:
                 b["active_request"] = True
             b["seq_op"][p.get("sequence")] = op
             if op != "heartbeat":
-                b["events"].append((w, b["last_tick"], "req:" + op, short(p)))
+                b["events"].append((w, _tick_at(b, w), "req:" + op, short(p)))
             continue
         if t != "server_event":
             if t == "job_started":
                 # the harness finished setting the world up: the body's window starts here
-                b["ready"], b["ready_wall"] = b["last_tick"], w
+                b["ready"], b["ready_wall"] = _tick_at(b, w), w
             if t == "job_finished" and b["end"] is None:
-                b["end"], b["end_wall"] = b["last_tick"], w
+                b["end"], b["end_wall"] = _tick_at(b, w), w
             if (
                 t == "gather_note"
                 and p.get("gather") == "drop_wait"
@@ -340,10 +363,11 @@ def load(path: Path) -> dict:
                 and 0 < p["ticks"] <= 200
                 and p.get("why")
             ):
-                b["open_smelt"] = (w, b["last_tick"], int(p["ticks"]))
-            b["events"].append((w, b["last_tick"], t, short(p)))
+                b["open_smelt"] = (w, _tick_at(b, w), int(p["ticks"]))
+            b["events"].append((w, _tick_at(b, w), t, short(p)))
             continue
-        k, d, tick = p["type"], p.get("data", {}), p.get("tick", b["last_tick"])
+        k, d = p["type"], p.get("data", {})
+        tick = p["tick"] if "tick" in p else _tick_at(b, w)
         b["last_tick"] = tick
         if k == "policy_sample":
             bd = d.get("body", {})

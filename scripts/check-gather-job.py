@@ -27,6 +27,7 @@ from live_common import (
 )
 
 from mclab import job_driver, jobs_client
+from mclab.awareness import Awareness
 from mclab.companion_body import (
     companion_world,
     end_session,
@@ -34,7 +35,6 @@ from mclab.companion_body import (
     start_session,
 )
 from mclab.companion_progress import write_progress
-from mclab.companion_session import load_awareness
 from mclab.job_driver import held, judge, settle
 from mclab.multi_build import Bot, live_standable
 from mclab.multi_build_session import close_extras, join_session, spawn_extras
@@ -336,7 +336,7 @@ def run_case(name, bridge, body, folder, args, started, final=False):
             chest = [start[i] + CHEST[i] for i in range(3)]
         if case.get("bodies", 1) > 1:
             first = Bot(1, bridge, body, folder, name=bridge.body_name)
-            policy = {"awareness": load_awareness()}
+            policy = {"awareness": Awareness()}
             extras = spawn_extras(
                 first,
                 case["bodies"],

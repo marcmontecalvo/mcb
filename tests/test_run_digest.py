@@ -50,7 +50,7 @@ def test_a_failed_build_digest_has_phases_stalls_progress_reason_and_commit(tmp_
     assert d["failure"]["reason"] == "trapped: 4 stalls in a row"
     assert d["failure"]["failures_by_reason"] == {"no_stance": 1}
     assert d["git"] == {"commit": "a" * 40, "dirty": True, "config_sha256": "c" * 64}
-    assert d["config"]["supply"] is True and d["config"]["awareness"] == "sections"
+    assert d["config"]["supply"] is True and "awareness" not in d["config"]
     assert d["deep"] is True and d["analysis_error"] is None
     assert len(run_digest.dumps(d)) < run_digest.MAX_BYTES
 

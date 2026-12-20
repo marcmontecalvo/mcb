@@ -47,6 +47,10 @@ version is refused and must be rewritten:
 - 4 brought back `run.show_markers`, a viewing switch only. The lab mod draws each
   body's stance and work block from what the body publishes; nothing the bots decide
   reads it. Build runs default it on.
+- 5 (Dec 19, 2026) made `body.awareness` the one standard profile, awareness schema 2:
+  `preset`, `update_interval_ticks` and `extra_scan_cells_per_update` are unknown fields
+  and the `legacy`, `visible`, `chunk` and `sections` presets are gone. The four radii and
+  `entity_visibility` remain, each validated against its schema bounds.
 
 Fields
 are typed and family capabilities constrain which sections are consumed. The
@@ -56,22 +60,31 @@ constraints, and capability metadata.
 
 ```json
 {
-  "schema_version": 4,
+  "schema_version": 5,
   "run": {
     "test": "gather",
     "seed": 1337,
     "start": [-24, 64, 56],
     "show_markers": false,
-    "gather": {"tool_choice": "best"}
+    "vision_radius": 32
   },
   "body": {
-    "awareness": {"preset": "sections"}
+    "awareness": {
+      "schema_version": 2,
+      "horizontal_radius_blocks": 64,
+      "vertical_radius_blocks": 48,
+      "entity_radius_blocks": 64,
+      "entity_vertical_radius_blocks": 64,
+      "entity_visibility": "visible"
+    }
   }
 }
 ```
 
-The only body policy is `body.awareness`. The `sections` preset scans no cells: the
-mod reads the live world. Gathering controls are nested under `run.gather`.
+The only body policy is `body.awareness`, and leaving it out gives the standard profile
+above. It scans no cells: the mod reads the live world inside the radii
+(`vertical_radius_blocks` -1 is the full build height). The mod's gather job settings (`vision_radius`, `spare_pickaxes`, `carry_logs`, `iron`,
+`raw_iron`) sit directly under `run`.
 
 ## Dashboard and direct-run behavior
 

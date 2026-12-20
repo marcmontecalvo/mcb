@@ -8,6 +8,7 @@ import pytest
 
 from mclab import bridge as bridge_module
 from mclab import companion_body as cb
+from mclab.awareness import Awareness
 from mclab.bridge import BODY_OPS
 from mclab.companion_body import BodyDied, CompanionBody, Result
 from mclab.paths import write_json
@@ -351,8 +352,8 @@ def test_await_sampled_stream_returns_the_running_sampled_state():
     states = iter(
         [
             {"state": "idle"},
-            {"state": "running", "awareness": {"coverage": {"sample_tick": -100}}},
-            {"state": "running", "awareness": {"coverage": {"sample_tick": 4}}},
+            {"state": "running", "awareness": {"sample_tick": -100}},
+            {"state": "running", "awareness": {"sample_tick": 4}},
         ]
     )
 
@@ -362,7 +363,7 @@ def test_await_sampled_stream_returns_the_running_sampled_state():
             return next(states)
 
     got = cb.await_sampled_stream(Http(), timeout=5)
-    assert got["awareness"]["coverage"]["sample_tick"] == 4
+    assert got["awareness"]["sample_tick"] == 4
 
 
 def test_await_sampled_stream_fails_loudly_when_it_never_samples():
@@ -379,7 +380,6 @@ class SessionBridge(FakeBridge):
 
     body_name = "MCBot"
     episode_id = "ep"
-    policy_memory = "stale"
 
     def __init__(self):
         super().__init__()
@@ -406,7 +406,8 @@ def test_start_session_opens_one_long_natural_start_and_returns_the_body(monkeyp
     assert fields["start"] == [1, 80, 2] and fields["tick_limit"] == 1_200_000
     assert fields["mobs"] is False and fields["stall_ticks"] == 0
     assert "terrain_encoding" not in fields  # nothing is served to a Python memory
-    assert bridge.acks == ["natural_accepted"] and bridge.policy_memory is None
+    assert fields["awareness"] == Awareness().payload()  # the one standard profile
+    assert bridge.acks == ["natural_accepted"]
 
 
 @pytest.fixture

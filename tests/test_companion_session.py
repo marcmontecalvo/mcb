@@ -8,6 +8,7 @@ from urllib.error import HTTPError
 import pytest
 
 from mclab import companion_session as cs
+from mclab.awareness import Awareness
 from mclab.companion_body import BodyDied, Result
 from mclab.companion_intents import Actor
 from mclab.companion_jobs import JobSpec
@@ -311,17 +312,18 @@ def test_a_failed_start_closes_what_it_opened(make, monkeypatch):
     assert "despawn" not in _ops(bridge)
 
 
-def test_start_loads_the_awareness_and_says_as_its_own_bot(make, monkeypatch):
+def test_start_spawns_with_the_standard_awareness_and_says_as_its_own_bot(
+    make, monkeypatch
+):
     session, *_ = make()
     session._awareness = session._say_client = None
     made = []
-    monkeypatch.setattr(cs, "load_awareness", FakeAwareness)
     monkeypatch.setattr(
         cs, "default_say_client", lambda speaker=None: made.append(speaker) or FakeSay()
     )
     session.start()
     assert made == ["MCBot"]
-    assert session.bridge.sent[0][1]["awareness"] == {"radius": 64}
+    assert session.bridge.sent[0][1]["awareness"] == Awareness().payload()
 
 
 def test_close_with_despawn_saves_and_logs_out(make):
@@ -719,13 +721,13 @@ def test_the_default_say_client_reads_the_bridge_port_and_token(monkeypatch):
 
 
 def test_the_host_bridge_reads_only_its_own_body(monkeypatch, tmp_path):
-    made = SimpleNamespace(policy_memory=1)
+    made = SimpleNamespace()
     monkeypatch.setattr(cs, "open_bridge", lambda folder, budget, **kw: made)
     from mclab import recorded_bridge
 
     monkeypatch.setattr(recorded_bridge, "new_identity", lambda client, prefix: None)
     bridge = cs.open_host_bridge(tmp_path)
-    assert bridge is made and bridge.scoped is True and bridge.policy_memory is None
+    assert bridge is made and bridge.scoped is True
 
 
 # --- defence: the guard in the mod decides; here only its settings -----------------
@@ -925,7 +927,7 @@ def test_closing_one_session_leaves_the_other_open(pair):
 
 def test_the_host_bridge_logs_live_unless_told_otherwise(monkeypatch, tmp_path):
     seen = []
-    made = SimpleNamespace(policy_memory=1)
+    made = SimpleNamespace()
     monkeypatch.setattr(
         cs, "open_bridge", lambda folder, budget, **kw: seen.append(kw) or made
     )
