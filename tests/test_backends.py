@@ -277,7 +277,9 @@ def test_deadline_returns_and_late_work_is_not_applied(provider):
 
 def test_budget_and_missing_credentials(provider, monkeypatch):
     root, _, calls = provider
-    backend = HttpBackend(spec(root, request_limit=1))
+    # The budget is what this test checks; a 0.1 s wall-clock deadline is for the
+    # deadline tests, and a loaded suite can exceed it on the first loopback call.
+    backend = HttpBackend(spec(root, request_limit=1, deadline_s=5))
     backend.health()
     with pytest.raises(BackendError, match="budget"):
         backend.health()
