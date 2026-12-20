@@ -654,10 +654,13 @@ def test_board_rows_fit_sidebar_and_status_text_is_readable(tmp_path):
     lobby.join("Bob", "blue")
     lobby.join("Cara", "green")
     lobby.add_bot("Alice", "yellow")
-    title, rows = lobby.board_rows()
+    title, sections = lobby.board_rows()
     assert 1 <= len(title) <= 64
-    assert 1 <= len(rows) <= 15
-    assert all(len(r["text"]) <= 40 for r in rows)
+    assert 1 <= len(sections) <= 16  # the mod fits the sections to 15 lines
+    rows = [r for s in sections for r in [s.get("head"), *s["members"]] if r]
+    assert 1 <= len(rows) <= 128
+    assert all(len(r["text"]) <= 40 and len(r.get("value", "")) <= 16 for r in rows)
+    assert set(sections[0]) == {"head", "members"}
     text = lobby.status_text()
     assert "crossroads" in text.lower()
     assert "Alice" in text and "Bob" in text
@@ -940,8 +943,10 @@ def test_play_and_all_handle_action_verbs_and_cycling(tmp_path):
     # Status text & board rows with mob groups and spectators
     lobby.handle_action("Spec", {"action": "watch"})
     assert "skeleton" in lobby.status_text()
-    title, rows = lobby.board_rows()
-    assert title and len(rows) <= 15
+    title, sections = lobby.board_rows()
+    texts = [r["text"] for s in sections for r in [s.get("head"), *s["members"]] if r]
+    assert title and any("Watching" in t for t in texts)
+    assert any("kele" in t.lower() for t in texts)  # the mob group's row
     lobby.handle_action("Alice", {"action": "mob_remove", "group_id": gid})
     assert lobby.snapshot()["mob_groups"] == []
 

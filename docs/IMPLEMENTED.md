@@ -1106,3 +1106,21 @@ in the slice (parity rows 60-63):
   `raid` preset (`20261220T235209Z`). A 1v1 on duel with `everyone_random`, seed 7 and reroll on respawn
   (`20261221T005049Z`) rolled a new kit for all three respawns, and each life fought with its kit's weapon: MCBot
   Skirmisher (trident), Archer (stone sword), Fighter (iron sword); MCBot2 Fighter (iron sword), Tank (iron axe).
+
+## The mod keeps a series and its standings (December 20, arena slice 3)
+
+Offline built and tested; the live check on the arena server is pending.
+
+- **What the mod does.** `arena_start`'s `series` is `{id, match, of}` (protocol 12). The mod keeps one record per id
+  (`SeriesRecord`), adds each finished match to it with every player's tally, puts the series board on the lobby
+  sidebar 5 s after a match ends (more than one match), and writes the final standings to chat when the series is done
+  or a series match ended `stopped`. `arena_status`'s `match.series` and the match-end event report the record: teams,
+  wins, draws, runs and each player's totals.
+- **Where it lives.** `mcb-core/arena`, package `com.vulpine.mcb.core.arena.standings` (`Fit`, `Palette`,
+  `MatchBoard`, `Recap`, `SeriesRecord`, `SeriesBoard`, `SeriesStandings`): no Minecraft types, one `fit` for every
+  board. 63 JUnit tests, 100% of the package's lines (gate 80%).
+- **What Python lost.** `mclab/arena/standings.py`, the hunt's board and recap calls, `ArenaClient.recap`, the
+  `arena_recap` op and `ArenaRecap`/`ArenaRecapTest`. `arena_board` stayed for the lobby's sidebar and takes
+  `sections`. The hunt's results file reads `summary.players` and each row's `series` from the mod.
+- **Evidence.** `ArenaLogicTest` (request shapes), `SeriesRecordTest`, `SeriesBoardTest`, `SeriesStandingsTest`,
+  `test_arena_hunt`, `test_arena`. Parity row 65 in `migration/FIX_PARITY_MATRIX_2026-12-07.md`.

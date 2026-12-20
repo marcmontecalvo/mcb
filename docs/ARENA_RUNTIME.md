@@ -107,10 +107,11 @@ Won by the last team with a live member; `draw` is a loss with winner none.
 
 The sidebar is drawn as a table: each line is a score holder whose display name is the text and
 whose fixed number format is the value; the scores only order the lines (`ArenaBoard`). Layout is
-pure and shared by both boards: `ArenaLogic.matchBoard` / `fit` in the mod, mirrored by
-`mclab.arena.standings` for the series board. Every board fits the sidebar's 15 lines: each head
-line stays, and players share the rest round-robin, with "+n more" closing a team that cannot show
-everyone. That covers 1v1, 8v8, and 50 mobs against 7 players.
+pure and shared by every board, and it lives in `mcb-core/arena`
+(`com.vulpine.mcb.core.arena.standings`: `MatchBoard`, `SeriesBoard`, `Recap`, `Fit`, `Palette`),
+with no Minecraft types. Every board fits the sidebar's 15 lines (`Fit`): each head line stays, and
+players share the rest round-robin, with "+n more" closing a team that cannot show everyone. That
+covers 1v1, 8v8, and 50 mobs against 7 players. Python sends no layout and does no fitting.
 
 - **The live match board** (`mcbk_<8 hex>`, one per arena), titled "Kills · Match 2/5" (or the
   arena's name outside a series):
@@ -124,7 +125,7 @@ everyone. That covers 1v1, 8v8, and 50 mobs against 7 players.
   "Victory!", "Defeated", "Draw" or "Stopped". It used to vanish, so a kill made on the last blow
   never showed.
 - **The after-action table** is sent to chat for everyone in the arena's world and the
-  participants (`ArenaRecap.table`):
+  participants (`Recap.table`; the mod's `ArenaMatch` sends it):
   - **Header.** "Match 2 of 5 · Red wins! · 1:42". A lone match drops "1 of 1": "Stopped · 1:09".
   - **Columns.** Kills, Downs, Dealt, Taken and Healed, right-aligned under gray titles.
   - **Rows.** In a team game, each team's row of totals comes first, bold in its colour, with its
@@ -142,15 +143,27 @@ everyone. That covers 1v1, 8v8, and 50 mobs against 7 players.
     8 px is a pixel off only at 11.
   - **Width.** 8-a-side with 16-character names fits the default 320 px chat.
   - **Limits.** A client that forces the Unicode font sees the columns slightly off.
-- **Between the matches of a series** (more than one), `arena-hunt.py` puts the **series board** on
-  the sidebar (`arena_board`, `mcbs_<8 hex>`): "duel · 2 of 5 played" (then "final"), each team's
-  wins with its players' series kills and a draws line; in co-op, the matches won and everyone's
-  kills.
-- **At the series' end** it sends everyone's totals (`arena_recap`). The mod draws them in the same
-  table, under "duel · final standings" and the score "Red 3 · Blue 2 · 1 draw" (or "Won 3 of 5").
-  Python sends the numbers, not the layout.
-- **A single match** keeps its own final board and recap.
-- Both board kinds are swept at server start, like the teams.
+- **The series is the mod's.** Each match of a series starts with `series {id, match, of}`; the mod
+  keeps one `SeriesRecord` per id (`ArenaRuntime.seriesRecords`) and adds every finished match to it
+  (`ArenaMatch.recordInSeries`: outcome, winner, reason and each player's tally). A match whose id
+  is known and whose number is above 1 continues that record; a different `of` or mode under the
+  same id is refused (`bad_request`). A match 1 starts a fresh record.
+- **Between the matches of a series** (`of` above 1), 5 seconds after a match ends (so its own final
+  board is read first) the mod puts the **series board** on the sidebar (`mcbs_<8 hex>`, one per
+  arena): "duel · 2 of 5 played" (then "final"), each team's wins with its players' series kills and
+  a draws line; in co-op, the matches won and everyone's kills. The next match's start takes it down.
+- **At the series' end** (the last match played, or a series match that ended `stopped`) the mod
+  sends everyone's totals to chat in the same table, under "duel · final standings" and the score
+  "Red 3 · Blue 2 · 1 draw" (or "Won 3 of 5"; "stopped after 3 of 5" when it ended early). A series
+  that Python abandons (a human or bot never ready for the next match) draws no final table: the
+  mod cannot tell it from a pause.
+- **The totals are reported**, not recomputed by Python: `arena_status`'s `match.series` and the
+  match-end event's `series` carry `{id, arena, mode, of, match, played, finished, teams, wins,
+  draws, won (co-op), runs, players}`, where `players` maps each name to `{team?, matches, wins,
+  kills, mob_kills, player_kills, deaths, damage_dealt, damage_taken, healing}`. The hunt's results
+  file `summary.players` is that map.
+- **A single match** (`of` 1) keeps its own final board and recap.
+- The match and series boards are swept at server start, like the teams.
 
 What counts (`ArenaLogic.Tally`, fed by `LivingStatsMixin` and `HealEffectMixin`):
 
@@ -170,22 +183,20 @@ What counts (`ArenaLogic.Tally`, fed by `LivingStatsMixin` and `HealEffectMixin`
 
 ## Lobby ops
 
-- `arena_board {name, title, rows: [{text, value?, color?, bold?, struck?}]}`: at most 15 rows,
-  title up to 64 characters, text 40, value 16. `color` is one of the 16 chat colours (default
-  white). `{name, clear: true}` takes the board down.
-- `arena_recap {name, title, lines?, teams?, players}` draws the after-action table:
-  - `lines` (up to 4, each up to 16 parts of `{text, color?, bold?}`, each part up to 120
-    characters) go under the title.
-  - `teams` is up to 8 distinct names, in order.
-  - `players` is 1–64 entries of `{name, team?, mob_kills?, player_kills?, deaths?, dealt?, taken?,
-    healing?}`. Counts are whole numbers and health figures are 0 or more; a missing number is 0.
-  - `team` must be one of `teams`, and is absent in co-op.
+- `arena_board {name, title, sections: [{head?: row, members?: [row]}]}` (protocol 12): a free-form
+  sidebar board, today the lobby's (`board_rows`). Up to 16 sections and 128 rows in all; a row is
+  `{text, value?, color?, bold?, struck?}`, title up to 64 characters, text 40, value 16. `color` is
+  one of the 16 chat colours (default white). The mod fits the sections to 15 lines (`Fit`): heads
+  stay, members fold into "+n more". `{name, clear: true}` takes the board down.
+- `arena_recap` is gone (protocol 12): the after-action table, the match's and the series', is drawn
+  by the mod from its own tallies.
 - `arena_lobby_view {name, signs?, display?, menus?, show?, close?, announce?}` (protocol 7)
   drives the lobby's game menu (vanilla dialogs), its wall signs and the floating board.
   Fields, limits and screens are in [LOBBY_MENU.md](LOBBY_MENU.md).
 - In these ops, an unknown field is refused (`bad_request`).
-- Python: `ArenaClient.board`, `clear_board`, `recap`, `lobby_view`.
-- `arena_start` takes `series: {match, of}` (1 ≤ match ≤ of ≤ 1000) for the board and the recap.
+- Python: `ArenaClient.board`, `clear_board`, `lobby_view`.
+- `arena_start` takes `series: {id, match, of}` (protocol 12; `id` 1–64 characters of letters,
+  digits and `_ . : -`, 1 ≤ match ≤ of ≤ 1000): the series' record, board and final table.
 
 ### Protocol check
 
@@ -202,15 +213,16 @@ otherwise fail a match only after everyone had typed `/mcb ready`. This happened
   (arena slice 2) added `arena_plan` and `arena_build`'s `design`, `params` and `at`, made `origin`
   optional (the first free slot), and put the validator on every build. Protocol 11 (arena slice 1)
   added `arena_kits` and `kits` / `roles` on `arena_start` and `arena_kit`
-  (see [Kits and roles](#kits-and-roles)).
+  (see [Kits and roles](#kits-and-roles)). Protocol 12 (arena slice 3)
+  made `series` `{id, match, of}`, gave `arena_board` sections and removed `arena_recap`.
 - **Where it is checked.** Every match is checked before it starts:
   - The dashboard's Start checks before it launches the script, and shows the error on the run.
   - `arena-hunt.py` checks before it builds the world or waits for anyone
     (`ArenaClient.require_protocol`).
 - **The errors.** An older mod fails with `mod_outdated` and the fix: stop the server, run
   `mcarena mod-install`, start it again. A newer mod fails with `lab_outdated`.
-- **Later refusals.** After the check passes, a series board or recap the server refuses is a
-  fault, not a version gap. It is logged as `error:`, and the series goes on.
+- **Later refusals.** After the check passes, a request the server refuses is a fault, not a
+  version gap (a series id reused with a different size, say, is `bad_request`).
 
 ### Waiting for players
 
@@ -254,7 +266,7 @@ start.
 | `arena_wave_started` | `name, wave, waves, size, mobs, queued, failed` (`mobs` spawned now, `queued` waiting for room) |
 | `arena_wave_cleared` | `name, wave, waves` |
 | `arena_cleared` | `name, litter` (entities cleared when a match ended) |
-| `arena_match_won` / `arena_match_lost` / `arena_match_stopped` | `name, mode, winner?, reason?, waves_cleared, waves, kills` (per player: `mobs, players, deaths, damage_dealt, damage_taken, healing, team?`), `team_kills?, duration_ticks` |
+| `arena_match_won` / `arena_match_lost` / `arena_match_stopped` | `name, mode, winner?, reason?, waves_cleared, waves, kills` (per player: `mobs, players, deaths, damage_dealt, damage_taken, healing, team?`), `team_kills?, duration_ticks, series?` (the series record with this match in it, as in the status) |
 
 Acks are `<op>_done` / `<op>_failed` (`reason`, `detail`) carrying `request_sequence` and
 `request_id`. Failure reasons: `bad_request` (a malformed request or waves), `not_allowed` (a
@@ -279,7 +291,12 @@ forbidden mob such as the ender dragon), `bad_plan`, `bad_block`, `overlap`,
            "participants": [{"uuid": "..", "name": "Ann", "alive": true, "team": "red",
                              "mob_kills": 2, "player_kills": 1, "deaths": 0,
                              "damage_dealt": 34.5, "damage_taken": 12.0, "healing": 8.0}],
-           "teams_alive": {"red": 1}, "series": [2, 5]}}
+           "teams_alive": {"red": 1},
+           "series": {"id": "20261220T101500Z", "arena": "vault", "mode": "teams", "of": 5,
+                      "match": 2, "played": 2, "finished": false, "teams": ["red", "blue"],
+                      "wins": {"red": 1, "blue": 1}, "draws": 0,
+                      "runs": [{"match": 1, "outcome": "won", "winner": "red"}],
+                      "players": {"Ann": {"team": "red", "matches": 2, "wins": 1, "kills": 3, ..}}}}}
 ```
 
 `build` appears only while a job runs; `match` only after a match has started (it keeps the result
@@ -403,8 +420,9 @@ where a teammate would be caught (the enemies are not "friends"). In `race` it h
 mobs; teammates are never targets. Each match row keeps the tally (`winner`, per-player `players`
 with `team`, `mob_kills`, `player_kills`, `deaths`, `damage_dealt`, `damage_taken`, `healing`;
 `team_kills`), the bot's own job kills as `bot_kills`, and `bot_won` when the bot played on a team;
-the summary counts `winners`, `bot_wins` and each player's series totals and wins (`players`,
-`mclab.arena.standings.player_totals`). With no
+the row's `series` is the mod's record of the series as that match left it, and the summary counts
+`winners`, `bot_wins` and takes each player's series totals and wins (`players`) from the last
+`series` the mod reported (core `SeriesRecord`; Python no longer sums them). With no
 bot in the roster the script needs no companion host: it starts the match and samples it until it
 ends or times out. `--op NAME` / `--deop NAME` set operator status once before the first match
 (`arena_op`; the bot is skipped), and every player gets the same kit (`arena_kit`).

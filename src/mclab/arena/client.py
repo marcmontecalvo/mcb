@@ -38,7 +38,6 @@ OPS = (
     "arena_op",
     "arena_kit",
     "arena_board",
-    "arena_recap",
     "arena_lobby_view",
     "arena_plan",
     "arena_kits",
@@ -60,7 +59,10 @@ OPS = (
 # 11: arena_kits (the kit library: list, get, catalog, check, create, update, delete,
 # duplicate) and arena_start / arena_kit's kits and roles (the mod resolves, validates
 # and dresses everyone, and rerolls a respawn's kit).
-PROTOCOL = 11
+# 12: arena_start's series is {id, match, of} and the mod keeps the series' record
+# (standings between matches, the final table, totals in the status); arena_board
+# takes sections for the mod to fit; arena_recap is gone.
+PROTOCOL = 12
 RESPAWN_MODES = ("elimination", "player", "team")
 MAX_RESPAWNS = 99
 MAX_RESPAWN_DELAY_TICKS = 1200
@@ -930,7 +932,7 @@ class ArenaClient:
         participants=None,
         teams=None,
         exit=None,  # noqa: A002 - the mod's field name
-        series: tuple[int, int] | None = None,
+        series: tuple[str, int, int] | None = None,
         keep_inventory: bool = False,
         respawn_mode: str = "elimination",
         respawn_count: int | None = None,
@@ -947,8 +949,10 @@ class ArenaClient:
         "reroll_on_respawn"}`` and ``{"preset", "players": {name: role}}``); the
         reply and the match status carry the assignment the mod rolled.
         ``exit``: the cell participants still in the arena go to at the end;
-        ``series``: (match, of) when it is one of a series (its board and recap
-        say which); ``keep_inventory``: keep what participants carry across
+        ``series``: (id, match, of) when it is one of a series: the mod keeps
+        the series' record by ``id``, adds each finished match to it, draws the
+        standings between matches and at the end, and reports the record in
+        ``arena_status`` and the match-end event; ``keep_inventory``: keep what participants carry across
         death instead of clearing their inventory (nothing is dropped either way);
         ``respawn_mode`` / ``respawn_count`` / ``respawn_delay_ticks``: PvP
         respawn rules (``teams`` mode only); ``team_mobs`` / ``team_mob_kits``:
@@ -972,7 +976,9 @@ class ArenaClient:
             "participants": participants,
             "teams": teams,
             "exit": None if exit is None else list(exit),
-            "series": None if series is None else {"match": series[0], "of": series[1]},
+            "series": None
+            if series is None
+            else {"id": series[0], "match": series[1], "of": series[2]},
             "keep_inventory": True if keep_inventory else None,
             "respawn_mode": norm_mode if norm_mode != "elimination" else None,
             "respawn_count": norm_count if norm_mode != "elimination" else None,
@@ -993,10 +999,12 @@ class ArenaClient:
         return self.call("arena_stop", name=name)
 
     # -- what the players at an arena see between matches
-    def board(self, name: str, title: str, rows: Sequence[dict]) -> dict:
-        """The arena's series board on the sidebar: ``rows`` of ``text`` and
-        optional ``value``, ``color``, ``bold``, ``struck`` (at most 15)."""
-        return self.call("arena_board", name=name, title=title, rows=list(rows))
+    def board(self, name: str, title: str, sections: Sequence[dict]) -> dict:
+        """A sidebar board (the lobby's): ``sections``, each an optional ``head``
+        row that always shows and ``members`` rows that fold; a row has ``text``
+        and optional ``value``, ``color``, ``bold``, ``struck``. The mod fits the
+        sections to the sidebar's 15 lines (core.arena.standings.Fit)."""
+        return self.call("arena_board", name=name, title=title, sections=list(sections))
 
     def lobby_view(self, name: str = "lobby", **fields) -> dict:
         """The lobby's game menu, signs and floating board (``docs/LOBBY_MENU.md``):
@@ -1006,30 +1014,6 @@ class ArenaClient:
 
     def clear_board(self, name: str) -> dict:
         return self.call("arena_board", name=name, clear=True)
-
-    def recap(
-        self,
-        name: str,
-        title: str,
-        players: Sequence[dict],
-        *,
-        teams: Sequence[str] = (),
-        lines: Sequence[Sequence[dict]] = (),
-    ) -> dict:
-        """An after-action table in chat for everyone in the arena's world, drawn
-        by the mod like a match's own (``ArenaRecap``): ``title``, the ``lines``
-        under it (parts of ``text``, optional ``color`` and ``bold``), then
-        ``players`` (``name``, ``team`` when there are ``teams``, and any of
-        ``mob_kills``, ``player_kills``, ``deaths``, ``dealt``, ``taken``,
-        ``healing``) grouped by ``teams`` in order."""
-        extra: dict = {}
-        if teams:
-            extra["teams"] = list(teams)
-        if lines:
-            extra["lines"] = [list(line) for line in lines]
-        return self.call(
-            "arena_recap", name=name, title=title, players=list(players), **extra
-        )
 
     # -- the world and its players
     def spawn(self, position) -> dict:

@@ -13,6 +13,9 @@ import com.vulpine.mcb.core.arena.kit.KitError;
 import com.vulpine.mcb.core.arena.kit.KitTweak;
 import com.vulpine.mcb.core.arena.kit.MatchKitsRequest;
 import com.vulpine.mcb.core.arena.kit.RolesRequest;
+import com.vulpine.mcb.core.arena.standings.Line;
+import com.vulpine.mcb.core.arena.standings.Palette;
+import com.vulpine.mcb.core.arena.standings.Section;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -62,31 +65,34 @@ public final class ArenaRequests {
     /**
      * participants: player names, or null for every player inside the bounds; teams: an explicit team to names map, or
      * null; exit: the cell participants still in the arena are sent to when the match ends (null: they stay); series:
-     * {match, of} when the match is one of a series (its board and recap say which), else null; keepInventory: true to
+     * {id, match, of} when the match is one of a series (the mod keeps its record), else null; keepInventory: true to
      * let participants keep what they carry across death (still dropping nothing), false to clear their inventory on death.
      * kits, roles: how the match's kits are chosen and which players hold a role (null for none: nobody is dressed).
      */
     public record Start(String name, String mode, List<Wave> waves, List<String> participants, Map<String, List<String>> teams,
-                        int[] exit, int[] series, boolean keepInventory, ArenaRespawns.Config respawns,
+                        int[] exit, Series series, boolean keepInventory, ArenaRespawns.Config respawns,
                         Map<String, List<ArenaAlliedMobs.Group>> teamMobs,
                         Map<String, ArenaAlliedMobs.MobKit> teamMobKits,
                         MatchKitsRequest kits, RolesRequest roles) {
         public boolean hasAlliedMobs() { return ArenaAlliedMobs.totalCount(teamMobs) > 0; }
     }
 
-    /** A sidebar board for an arena (the series standings between matches): title and rows, or clear to take it down. */
-    public record Board(String name, String title, List<ArenaLogic.Line> rows, boolean clear) {}
+    /**
+     * One match of a series: {@code id} names the series (a new id, or match 1, starts a fresh record), {@code match} is this
+     * match's number (1..of) and {@code of} how many the series plays.
+     */
+    public record Series(String id, int match, int of) {}
 
     /**
-     * An after-action table for the players at an arena (the series totals), drawn by {@link ArenaRecap#table}: its title,
-     * the lines under it (the score), the teams in order (none in co-op) and each player's numbers.
+     * A sidebar board for an arena (the lobby's state board): a title and its sections, or clear to take it down. The mod
+     * fits the sections into the sidebar's fifteen lines (standings.Fit).
      */
-    public record Recap(String name, String title, List<List<ArenaLogic.Seg>> lines, List<String> teams, List<ArenaLogic.Stat> players) {}
+    public record Board(String name, String title, List<Section> sections, boolean clear) {}
 
-    public static final int MAX_SERIES = 1000, MAX_TITLE = 64, MAX_ROW_TEXT = 40, MAX_ROW_VALUE = 16, MAX_RECAP_LINES = 4,
-            MAX_RECAP_PARTS = 16, MAX_RECAP_TEXT = 120, MAX_RECAP_PLAYERS = 64, MAX_RECAP_TEAMS = 8, MAX_COUNT = 1_000_000;
-    public static final double MAX_HEALTH_TOTAL = 1e9;
-    static final Set<String> RECAP_PLAYER_FIELDS = Set.of("name", "team", "mob_kills", "player_kills", "deaths", "dealt", "taken", "healing");
+    public static final int MAX_SERIES = 1000, MAX_TITLE = 64, MAX_ROW_TEXT = 40, MAX_ROW_VALUE = 16, MAX_SECTIONS = 16,
+            MAX_BOARD_ROWS = 128, MAX_SERIES_ID = 64;
+    private static final Pattern SERIES_ID = Pattern.compile("[A-Za-z0-9_.:-]{1,64}");
+    private static final Set<String> ROW_FIELDS = Set.of("text", "value", "color", "bold", "struck");
 
     /** Give or take away a player's operator status. */
     public record Op(String player, boolean op) {}
@@ -284,7 +290,7 @@ public final class ArenaRequests {
             }
             participants = flat;
         }
-        int[] series = request.has("series") ? series(request.get("series")) : null;
+        var series = request.has("series") ? series(request.get("series")) : null;
         var respawns = parseRespawns(request, mode);
         return new Start(name, mode, List.copyOf(waves), participants == null ? null : List.copyOf(participants), teams, exit, series,
                 flag(request, "keep_inventory"), respawns, teamMobs, teamMobKits, kitsConfig(request), rolesConfig(request));
@@ -328,106 +334,59 @@ public final class ArenaRequests {
         return cfg;
     }
 
-    private static int[] series(JsonElement e) {
-        if (!e.isJsonObject()) throw bad("series must be {match, of}");
+    private static Series series(JsonElement e) {
+        if (!e.isJsonObject()) throw bad("series must be {id, match, of}");
         var o = e.getAsJsonObject();
-        for (var key : o.keySet()) if (!key.equals("match") && !key.equals("of")) throw bad("series has unknown field " + key);
+        for (var key : o.keySet()) if (!key.equals("id") && !key.equals("match") && !key.equals("of")) throw bad("series has unknown field " + key);
+        String id = text(o, "id");
+        if (!SERIES_ID.matcher(id).matches()) throw bad("series.id must match " + SERIES_ID.pattern());
         int of = whole(o.get("of"), "series.of", 1, MAX_SERIES);
-        return new int[] {whole(o.get("match"), "series.match", 1, of), of};
+        return new Series(id, whole(o.get("match"), "series.match", 1, of), of);
     }
 
+    /**
+     * A board: {@code sections}, each {@code {head?: row, members: [row...]}}, a row being {text, value?, color?, bold?,
+     * struck?}; or {@code clear} to take it down.
+     */
     public static Board parseBoard(JsonObject request) {
-        only(request, Set.of("name", "title", "rows", "clear"));
+        only(request, Set.of("name", "title", "sections", "clear"));
         String name = name(request);
         if (flag(request, "clear")) {
-            if (request.has("title") || request.has("rows")) throw bad("clear takes nothing else");
+            if (request.has("title") || request.has("sections")) throw bad("clear takes nothing else");
             return new Board(name, null, List.of(), true);
         }
         String title = bounded(text(request, "title"), "title", MAX_TITLE);
-        if (!request.has("rows") || !request.get("rows").isJsonArray()) throw bad("rows must be a list of rows");
-        var list = request.getAsJsonArray("rows");
-        if (list.size() > ArenaLogic.BOARD_LINES) throw bad("a board holds at most " + ArenaLogic.BOARD_LINES + " rows");
-        var rows = new ArrayList<ArenaLogic.Line>();
+        if (!request.has("sections") || !request.get("sections").isJsonArray()) throw bad("sections must be a list of sections");
+        var list = request.getAsJsonArray("sections");
+        if (list.size() > MAX_SECTIONS) throw bad("a board holds at most " + MAX_SECTIONS + " sections");
+        var sections = new ArrayList<Section>();
+        int rows = 0;
         for (int i = 0; i < list.size(); i++) {
-            String where = "rows[" + i + "]";
+            String where = "sections[" + i + "]";
             if (!list.get(i).isJsonObject()) throw bad(where + " must be an object");
             var o = list.get(i).getAsJsonObject();
-            for (var key : o.keySet())
-                if (!Set.of("text", "value", "color", "bold", "struck").contains(key)) throw bad(where + " has unknown field " + key);
-            rows.add(new ArenaLogic.Line(bounded(text(o, "text"), where + ".text", MAX_ROW_TEXT),
-                    o.has("value") ? bounded(text(o, "value"), where + ".value", MAX_ROW_VALUE) : "", color(o, where),
-                    flag(o, "bold"), flag(o, "struck")));
-        }
-        return new Board(name, title, List.copyOf(rows), false);
-    }
-
-    public static Recap parseRecap(JsonObject request) {
-        only(request, Set.of("name", "title", "lines", "teams", "players"));
-        String name = name(request);
-        String title = bounded(text(request, "title"), "title", MAX_TITLE);
-        var lines = request.has("lines") ? lines(request.get("lines")) : List.<List<ArenaLogic.Seg>>of();
-        var teams = new ArrayList<String>();
-        if (request.has("teams")) {
-            var e = request.get("teams");
-            if (!e.isJsonArray() || e.getAsJsonArray().size() > MAX_RECAP_TEAMS) throw bad("teams must be a list of up to " + MAX_RECAP_TEAMS + " names");
-            for (var team : e.getAsJsonArray()) {
-                if (!team.isJsonPrimitive() || !PlanLimits.ARENA_NAME.matcher(team.getAsString()).matches() || teams.contains(team.getAsString()))
-                    throw bad("teams must be distinct names matching " + PlanLimits.ARENA_NAME.pattern());
-                teams.add(team.getAsString());
+            for (var key : o.keySet()) if (!key.equals("head") && !key.equals("members")) throw bad(where + " has unknown field " + key);
+            Line head = o.has("head") ? row(o.get("head"), where + ".head") : null;
+            var members = new ArrayList<Line>();
+            if (o.has("members")) {
+                if (!o.get("members").isJsonArray()) throw bad(where + ".members must be a list of rows");
+                var rowList = o.getAsJsonArray("members");
+                for (int j = 0; j < rowList.size(); j++) members.add(row(rowList.get(j), where + ".members[" + j + "]"));
             }
+            rows +=members.size() + (head == null ? 0 : 1);
+            if (rows > MAX_BOARD_ROWS) throw bad("a board holds at most " + MAX_BOARD_ROWS + " rows");
+            sections.add(new Section(head, List.copyOf(members)));
         }
-        var e = request.get("players");
-        if (e == null || !e.isJsonArray() || e.getAsJsonArray().isEmpty() || e.getAsJsonArray().size() > MAX_RECAP_PLAYERS)
-            throw bad("players must be a list of 1.." + MAX_RECAP_PLAYERS + " players");
-        var players = new ArrayList<ArenaLogic.Stat>();
-        for (int i = 0; i < e.getAsJsonArray().size(); i++) {
-            String where = "players[" + i + "]";
-            if (!e.getAsJsonArray().get(i).isJsonObject()) throw bad(where + " must be an object");
-            var o = e.getAsJsonArray().get(i).getAsJsonObject();
-            for (var key : o.keySet()) if (!RECAP_PLAYER_FIELDS.contains(key)) throw bad(where + " has unknown field " + key);
-            String player = text(o, "name");
-            if (!PLAYER.matcher(player).matches()) throw bad(where + ".name must be a player name");
-            String team = o.has("team") ? text(o, "team") : "";
-            if (teams.isEmpty() ? !team.isEmpty() : !teams.contains(team)) throw bad(where + ".team must be one of " + teams);
-            players.add(new ArenaLogic.Stat(player, team, count(o, "mob_kills", where), count(o, "player_kills", where),
-                    count(o, "deaths", where), health(o, "dealt", where), health(o, "taken", where), health(o, "healing", where)));
-        }
-        return new Recap(name, title, lines, List.copyOf(teams), List.copyOf(players));
+        return new Board(name, title, List.copyOf(sections), false);
     }
 
-    private static int count(JsonObject o, String key, String where) {
-        return o.has(key) ? whole(o.get(key), where + "." + key, 0, MAX_COUNT) : 0;
-    }
-
-    private static double health(JsonObject o, String key, String where) {
-        if (!o.has(key)) return 0;
-        var e = o.get(key);
-        if (!e.isJsonPrimitive() || !e.getAsJsonPrimitive().isNumber()) throw bad(where + "." + key + " must be a number");
-        double v = e.getAsDouble();
-        if (!(v >= 0 && v <= MAX_HEALTH_TOTAL)) throw bad(where + "." + key + " must be 0.." + (long) MAX_HEALTH_TOTAL);
-        return v;
-    }
-
-    /** Chat lines of coloured parts ({text, color?, bold?}). */
-    private static List<List<ArenaLogic.Seg>> lines(JsonElement e) {
-        if (!e.isJsonArray() || e.getAsJsonArray().size() > MAX_RECAP_LINES) throw bad("lines must be a list of up to " + MAX_RECAP_LINES + " lines");
-        var lines = new ArrayList<List<ArenaLogic.Seg>>();
-        for (int i = 0; i < e.getAsJsonArray().size(); i++) {
-            var line = e.getAsJsonArray().get(i);
-            String where = "lines[" + i + "]";
-            if (!line.isJsonArray() || line.getAsJsonArray().isEmpty() || line.getAsJsonArray().size() > MAX_RECAP_PARTS)
-                throw bad(where + " must be a list of 1.." + MAX_RECAP_PARTS + " parts");
-            var parts = new ArrayList<ArenaLogic.Seg>();
-            for (var part : line.getAsJsonArray()) {
-                if (!part.isJsonObject()) throw bad(where + " parts must be objects");
-                var o = part.getAsJsonObject();
-                for (var key : o.keySet())
-                    if (!Set.of("text", "color", "bold").contains(key)) throw bad(where + " part has unknown field " + key);
-                parts.add(new ArenaLogic.Seg(bounded(text(o, "text"), where + ".text", MAX_RECAP_TEXT), color(o, where), flag(o, "bold")));
-            }
-            lines.add(List.copyOf(parts));
-        }
-        return List.copyOf(lines);
+    private static Line row(JsonElement e, String where) {
+        if (!e.isJsonObject()) throw bad(where + " must be an object");
+        var o = e.getAsJsonObject();
+        for (var key : o.keySet()) if (!ROW_FIELDS.contains(key)) throw bad(where + " has unknown field " + key);
+        return new Line(bounded(text(o, "text"), where + ".text", MAX_ROW_TEXT),
+                o.has("value") ? bounded(text(o, "value"), where + ".value", MAX_ROW_VALUE) : "", color(o, where),
+                flag(o, "bold"), flag(o, "struck"));
     }
 
     static String bounded(String value, String where, int max) {
@@ -438,7 +397,7 @@ public final class ArenaRequests {
     static String color(JsonObject o, String where) {
         if (!o.has("color")) return "white";
         String color = text(o, "color");
-        if (!ArenaLogic.COLORS.contains(color)) throw bad(where + ".color must be one of " + new java.util.TreeSet<>(ArenaLogic.COLORS));
+        if (!Palette.COLORS.contains(color)) throw bad(where + ".color must be one of " + new java.util.TreeSet<>(Palette.COLORS));
         return color;
     }
 

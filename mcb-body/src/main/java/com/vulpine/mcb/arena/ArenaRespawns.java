@@ -1,5 +1,6 @@
 package com.vulpine.mcb.arena;
 
+import com.vulpine.mcb.core.arena.standings.MatchBoard;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -83,7 +84,14 @@ public final class ArenaRespawns {
 
     public record TeamBoard(int alive, int returning, int respawnsLeft) {}
 
-    public record BoardSummary(Mode mode, boolean enabled, Map<String, TeamBoard> teams) {}
+    public record BoardSummary(Mode mode, boolean enabled, Map<String, TeamBoard> teams) {
+        /** The same facts as the kill board's (standings.MatchBoard) reads them. */
+        public MatchBoard.Respawns toBoard() {
+            var out = new java.util.LinkedHashMap<String, MatchBoard.TeamCount>();
+            teams.forEach((team, t) -> out.put(team, new MatchBoard.TeamCount(t.alive(), t.returning(), t.respawnsLeft())));
+            return new MatchBoard.Respawns(enabled, mode == Mode.PLAYER, out);
+        }
+    }
 
     private static final class Entry {
         final String name;

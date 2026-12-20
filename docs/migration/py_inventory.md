@@ -16,7 +16,6 @@ container memory and `item_stack` users; see [gather_port_spec.md](gather_port_s
 | mclab/arena/designs.py | 1080 | Generators for the four combat arenas, built from small reusable helpers. | KEEP-LAB | 4/0/5 |
 | mclab/arena/plan.py | 841 | Arena plans: block fills plus markers, voxelised in memory and validated. | KEEP-LAB | 7/0/4 |
 | mclab/arena/preview.py | 208 | Dependency-free PNG previews of an arena plan: a top-down floor map and a side section. | KEEP-LAB | 1/0/1 |
-| mclab/arena/standings.py | 241 | A series' standings: what the lobby's sidebar shows between matches and the | KEEP-LAB | 3/0/0 |
 | mclab/arena/world.py | 228 | The arena server's world: a void with a floating lobby at spawn and arenas in slots beside it. | KEEP-LAB | 2/1/6 |
 | mclab/arena_arms.py | 156 | The arms of a team-play experiment, compared (docs/TEAM_COORDINATION.md section 10). | KEEP-LAB | 0/0/1 |
 | mclab/arena_cli.py | 239 | ``mcplay arena``: write arena plans, then build, start, stop, inspect and remove | KEEP-LAB | 1/0/2 |

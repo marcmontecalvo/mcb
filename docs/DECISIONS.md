@@ -1711,3 +1711,17 @@ From Fixes #10–#25 across live 2-bot and 3-bot `house-large` qualification ([I
 - **No Python fallback for kits.** With the arena server down, kit routes answer 503 and the lobby lists no kits. The
   alternative (a Python copy of the rules) is the duplication the port removes.
 - **Presets by name.** A role preset is a bundled name (`raid`, `raid-diamond`, `raid-iron`), never a path.
+
+## The mod owns the series, not Python (December 20, arena slice 3)
+
+- **Why.** The mod already holds every match's tally and draws the match board and recap; Python only knew the series
+  and sent two ops (`arena_board`, `arena_recap`) whose layout it had to keep in step with the mod's, with a second
+  `fit` that mirrored `ArenaLogic.fit`. That is the "one renderer" decision of Nov 24 carried to its end.
+- **Decision.** `arena_start`'s `series` is `{id, match, of}`; the mod keeps the record per id and draws the series
+  board and the final table itself. The pure layout and sums live in `mcb-core/arena` (`core.arena.standings`),
+  tested without a server. `arena_recap` is deleted. `arena_board` stays, for the lobby's sidebar, and takes sections
+  the mod fits (one `fit`).
+- **Rejected.** Keeping the sums in Python and sending numbers (a second place to keep in step, and the mod would
+  still need the tallies for its own status); a series id the mod invents (the hunt names its results file with the
+  same stamp, so the file and the record share a name).
+- **Open.** A series Python abandons mid-way draws no final table (the mod cannot tell it from a pause).

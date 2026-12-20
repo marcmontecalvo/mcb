@@ -1,5 +1,8 @@
 package com.vulpine.mcb.arena;
 
+import com.vulpine.mcb.core.arena.standings.Fit;
+import com.vulpine.mcb.core.arena.standings.Line;
+import com.vulpine.mcb.core.arena.standings.Seg;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -16,7 +19,7 @@ import net.minecraft.world.scores.ScoreHolder;
 import net.minecraft.world.scores.criteria.ObjectiveCriteria;
 
 /**
- * One sidebar objective drawn as lines (ArenaLogic.Line): each line's text is its score holder's display name and its
+ * One sidebar objective drawn as lines (standings.Line): each line's text is its score holder's display name and its
  * value a fixed number format, so the board reads like a table; the scores only order the lines (top line highest).
  * Only lines that changed are sent again. Server thread only.
  */
@@ -25,7 +28,7 @@ final class ArenaBoard {
     private final String name;
     private Objective objective;
     private String title;
-    private List<ArenaLogic.Line> shown = List.of();
+    private List<Line> shown = List.of();
 
     ArenaBoard(MinecraftServer server, String name) {
         this.server = server;
@@ -33,7 +36,7 @@ final class ArenaBoard {
     }
 
     /** The board on the sidebar with these lines (at most 15), made afresh if it was taken down or never made. */
-    void show(String title, List<ArenaLogic.Line> lines) {
+    void show(String title, List<Line> lines) {
         var scoreboard = server.getScoreboard();
         if (objective == null || scoreboard.getObjective(name) != objective) {
             var old = scoreboard.getObjective(name);
@@ -45,7 +48,7 @@ final class ArenaBoard {
         }
         if (scoreboard.getDisplayObjective(DisplaySlot.SIDEBAR) != objective) scoreboard.setDisplayObjective(DisplaySlot.SIDEBAR, objective);
         retitle(title);
-        var next = lines.size() > ArenaLogic.BOARD_LINES ? lines.subList(0, ArenaLogic.BOARD_LINES) : lines;
+        var next = lines.size() > Fit.BOARD_LINES ? lines.subList(0, Fit.BOARD_LINES) : lines;
         boolean reorder = next.size() != shown.size();
         for (int i = 0; i < next.size(); i++) {
             var line = next.get(i);
@@ -87,7 +90,7 @@ final class ArenaBoard {
     }
 
     /** One chat line of coloured parts, each with its hover text when it has one. */
-    static Component line(List<ArenaLogic.Seg> parts) {
+    static Component line(List<Seg> parts) {
         var out = Component.empty();
         for (var part : parts) {
             var piece = text(part.text(), part.color(), part.bold(), false);

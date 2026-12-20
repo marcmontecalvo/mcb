@@ -38,12 +38,6 @@ class FakeArena:
         self.reads = 0
         return {"name": name, "mode": mode, "participants": participants}
 
-    def board(self, name, title, rows):
-        self.__dict__.setdefault("boards", []).append((name, title, rows))
-
-    def recap(self, name, title, players, *, teams=(), lines=()):
-        self.__dict__.setdefault("said", []).append((name, title))
-
     def status(self, name):
         self.reads += 1
         wave = min(self.reads // self.per_wave, self.waves)
@@ -557,8 +551,8 @@ class FakeContest:
         self.winners = list(winners or ())  # one per match, else `winner` every time
         self.mode = mode
         self.started, self.stopped, self.kits, self.ops = [], [], [], []
-        self.boards, self.said = [], []
-        self.refuse_op, self.refuse_board = set(), None
+        self.refuse_op = set()
+        self.series = {}  # the fake mod's record of each series: id -> {match: winner}
 
     def start(
         self, name, mode, *, waves=None, participants=None, teams=None, exit=None,
@@ -572,15 +566,20 @@ class FakeContest:
             self.winner = self.winners.pop(0)
         return {"name": name, "mode": mode, "teams": teams}
 
-    def board(self, name, title, rows):
-        if self.refuse_board:
-            raise ah.ArenaError(self.refuse_board, "no")
-        self.boards.append((name, title, rows))
-
-    def recap(self, name, title, players, *, teams=(), lines=()):
-        self.said.append(
-            (name, {"title": title, "players": players, "teams": teams, "lines": lines})
-        )
+    def _series_report(self, series, winner):
+        """What the mod reports of a series once this match is in its record: the
+        id, how far it has gone and each player's totals (a stand-in; the sums are
+        core.arena.standings' and are tested there)."""
+        sid, match, of = series
+        won = self.series.setdefault(sid, {})
+        won[match] = winner
+        players = {
+            n: {"team": t, "matches": len(won),
+                "wins": sum(w == t for w in won.values())}
+            for t, names in self.teams.items() for n in names
+        }  # fmt: skip
+        return {"id": sid, "of": of, "played": len(won), "finished": len(won) >= of,
+                "players": players}  # fmt: skip
 
     def wait_ready(self, names, **kwargs):
         pass  # everyone is back and ready at once
@@ -600,6 +599,9 @@ class FakeContest:
                  "team_kills": {t: 3 if t == "red" else 1 for t in self.teams}}  # fmt: skip
         if over:
             match.update(winner=self.winner, reason="team_standing")
+            series = self.started[-1]["series"]
+            if series:
+                match["series"] = self._series_report(series, self.winner)
         return {"name": name, "match": match, "match_state": match["state"]}
 
     def stop(self, name):
@@ -638,10 +640,11 @@ def test_a_team_match_starts_its_teams_dresses_everyone_and_reports_the_winner()
     give = [{"item": "minecraft:iron_sword", "count": 1}]
     row = ah.hunt(api, contest, "duel", [], mode="teams", teams=teams,
                   exit=(0, 102, 0), timeout=60, clock=clock, kit=give,
-                  series=(2, 5))  # fmt: skip
+                  series=("s1", 2, 5))  # fmt: skip
     assert contest.started == [{"name": "duel", "mode": "teams", "waves": None,
                                 "teams": teams, "exit": (0, 102, 0),
-                                "series": (2, 5), "keep_inventory": False}]  # fmt: skip
+                                "series": ("s1", 2, 5), "keep_inventory": False}]  # fmt: skip
+    assert row["series"]["id"] == "s1"  # the mod's record of the series rides the row
     assert contest.kits == [(["Ann", "Bob"], give)]  # the humans get the bot's kit
     assert api.trials[0]["give"] == give
     assert ("attack", {"arena": "duel"}) in api.calls
@@ -805,124 +808,19 @@ def test_summary_counts_the_winning_teams_and_the_bots_wins():
     assert s["bot_wins"] == 1 and s["won"] == 2
 
 
-# ---- the series standings: the lobby board, the final recap, the totals ------
+# ---- the series' standings are the mod's: the hunt names the series ---------------
 
 
-def _p(team=None, mobs=0, players=0, deaths=0, dealt=0.0, taken=0.0, healing=0.0):
-    row = {"mob_kills": mobs, "player_kills": players, "deaths": deaths,
-           "damage_dealt": dealt, "damage_taken": taken, "healing": healing}  # fmt: skip
-    return {"team": team, **row} if team else row
+def test_summary_players_are_the_mods_series_totals_as_the_last_match_left_them():
+    early = {"series": {"players": {"Ann": {"matches": 1, "wins": 0}}}}
+    late = {"series": {"players": {"Ann": {"matches": 2, "wins": 1}}}}
+    assert ah.summary([early, late, {"outcome": "refused"}])["players"] == {
+        "Ann": {"matches": 2, "wins": 1}
+    }
+    assert ah.summary([{"outcome": "won"}])["players"] == {}  # no series reported
 
 
-DUEL_SERIES = {
-    "arena": "duel",
-    "mode": "teams",
-    "teams": {"red": ["MCBot"], "blue": ["Ann", "Bob"]},
-    "participants": ["MCBot", "Ann", "Bob"],
-    "repeat": 5,
-    "runs": [
-        {"outcome": "won", "winner": "red", "players": {
-            "MCBot": _p("red", players=2, dealt=40, taken=12, healing=8),
-            "Ann": _p("blue", deaths=1, dealt=7.5, taken=20),
-            "Bob": _p("blue", deaths=1, dealt=5, taken=20)}},
-        {"outcome": "won", "winner": "blue", "players": {
-            "MCBot": _p("red", deaths=1, dealt=30, taken=20, healing=10),
-            "Ann": _p("blue", players=1, dealt=12.5, taken=10, healing=4),
-            "Bob": _p("blue", dealt=9, taken=6)}},
-        {"outcome": "lost", "reason": "draw", "players": {
-            "MCBot": _p("red"), "Ann": _p("blue"), "Bob": _p("blue")}},
-    ],
-}  # fmt: skip
-
-HUNT = {
-    "arena": "vault",
-    "mode": "waves",
-    "teams": None,
-    "participants": ["MCBot", "Ann"],
-    "repeat": 2,
-    "runs": [
-        {"outcome": "won", "players": {"MCBot": _p(mobs=9), "Ann": _p(mobs=4)}},
-        {"outcome": "lost", "players": {"MCBot": _p(mobs=2), "Ann": _p(mobs=5)}},
-    ],
-}
-
-
-def test_the_series_totals_add_each_players_matches():
-    totals = ah.player_totals(DUEL_SERIES["runs"])
-    assert totals["MCBot"] == {
-        "team": "red", "matches": 3, "wins": 1, "kills": 2, "mob_kills": 0,
-        "player_kills": 2, "deaths": 1, "damage_dealt": 70.0, "damage_taken": 32.0,
-        "healing": 18.0,
-    }  # fmt: skip
-    assert totals["Ann"]["wins"] == 1 and totals["Bob"]["deaths"] == 1
-    coop = ah.player_totals(HUNT["runs"])
-    assert coop["Ann"]["wins"] == 1 and "team" not in coop["Ann"]
-    assert coop["MCBot"]["kills"] == 11
-
-
-def test_the_lobby_board_shows_each_teams_wins_and_each_players_kills():
-    title, rows = ah.series_board(DUEL_SERIES)
-    assert title == "duel · 3 of 5 played"
-    assert rows == [
-        {"text": "Red", "value": "1 win", "color": "red", "bold": True},
-        {"text": " MCBot", "value": "2 kills", "color": "red"},
-        {"text": "Blue", "value": "1 win", "color": "blue", "bold": True},
-        {"text": " Ann", "value": "1 kill", "color": "blue"},
-        {"text": " Bob", "value": "0 kills", "color": "blue"},
-        {"text": "Draws", "value": "1", "color": "gray"},
-    ]
-
-
-def test_the_lobby_board_of_a_co_op_series_shows_the_wins_and_the_kills():
-    title, rows = ah.series_board(HUNT)
-    assert title == "vault · final"
-    assert rows == [
-        {"text": "Won", "value": "1 of 2", "color": "gold", "bold": True},
-        {"text": "MCBot", "value": "11 kills", "color": "white"},
-        {"text": "Ann", "value": "9 kills", "color": "white"},
-    ]
-
-
-def test_the_lobby_board_fits_eight_against_eight_into_fifteen_lines():
-    teams = {"red": [f"r{i}" for i in range(8)], "blue": [f"b{i}" for i in range(8)]}
-    record = {"arena": "big", "mode": "teams", "teams": teams, "repeat": 1,
-              "runs": [{"outcome": "won", "winner": "red", "players": {
-                  n: _p(t, players=int(n[1:])) for t, ns in teams.items() for n in ns}}]}  # fmt: skip
-    _, rows = ah.series_board(record)
-    texts = [r["text"].strip() for r in rows]
-    assert len(rows) == 15 and texts[0] == "Red" and texts[1] == "r7"
-    assert texts[7] == "+2 more" and texts[8] == "Blue" and texts[14] == "+3 more"
-
-
-def test_the_series_recap_is_the_score_and_every_players_totals_for_the_table():
-    recap = ah.series_recap(DUEL_SERIES)
-    assert recap["title"] == "duel · stopped after 3 of 5"
-    (score,) = recap["lines"]
-    assert "".join(seg["text"] for seg in score) == "Red 1 · Blue 1 · 1 draw"
-    assert score[0] == {"text": "Red 1", "color": "red", "bold": True}
-    assert recap["teams"] == ["red", "blue"]
-    assert recap["players"] == [  # the roster's order: the mod's table sorts
-        {"name": "MCBot", "team": "red", "mob_kills": 0, "player_kills": 2,
-         "deaths": 1, "dealt": 70, "taken": 32, "healing": 18},
-        {"name": "Ann", "team": "blue", "mob_kills": 0, "player_kills": 1,
-         "deaths": 1, "dealt": 20, "taken": 30, "healing": 4},
-        {"name": "Bob", "team": "blue", "mob_kills": 0, "player_kills": 0,
-         "deaths": 1, "dealt": 14, "taken": 26, "healing": 0},
-    ]  # fmt: skip
-    coop = ah.series_recap(HUNT)
-    assert coop["title"] == "vault · final standings" and coop["teams"] == []
-    assert coop["lines"] == [[{"text": "Won 1 of 2", "color": "gold"}]]
-    assert [p["name"] for p in coop["players"]] == ["MCBot", "Ann"]
-    assert "team" not in coop["players"][0] and coop["players"][1]["mob_kills"] == 9
-
-
-def test_a_series_recap_names_a_player_who_never_played_under_their_team():
-    record = {**DUEL_SERIES, "teams": {"red": ["MCBot", "Cy"], "blue": ["Ann", "Bob"]}}
-    cy = next(p for p in ah.series_recap(record)["players"] if p["name"] == "Cy")
-    assert cy["team"] == "red" and cy["dealt"] == 0
-
-
-def test_a_series_posts_its_standings_after_every_match_and_a_recap_at_the_end(
+def test_a_series_starts_each_match_as_a_match_of_one_series_and_keeps_the_mods_totals(
     tmp_path,
 ):
     clock = Clock()
@@ -932,19 +830,24 @@ def test_a_series_posts_its_standings_after_every_match_and_a_recap_at_the_end(
     path = ah.run_series(api, contest, "duel", [], mode="teams", teams=teams,
                          repeat=2, timeout=60, out_dir=tmp_path,
                          echo=lambda _line: None, clock=clock)  # fmt: skip
-    assert [s["series"] for s in contest.started] == [(1, 2), (2, 2)]
-    assert [b[1] for b in contest.boards] == ["duel · 1 of 2 played", "duel · final"]
-    assert contest.boards[1][2][0] == {"text": "Red", "value": "1 win",
-                                       "color": "red", "bold": True}  # fmt: skip
-    ((name, recap),) = contest.said
-    assert name == "duel" and recap["title"] == "duel · final standings"
-    assert [p["name"] for p in recap["players"]] == ["MCBot", "Ann"]
+    first, second = (s["series"] for s in contest.started)
+    assert first == (path.stem, 1, 2) and second == (
+        path.stem,
+        2,
+        2,
+    )  # the file's stamp
     record = json.loads(path.read_text(encoding="utf-8"))
     assert record["repeat"] == 2
-    assert record["summary"]["players"]["MCBot"]["wins"] == 1
+    assert [r["series"]["played"] for r in record["runs"]] == [1, 2]
+    assert record["runs"][1]["series"]["finished"] is True
+    totals = record["summary"]["players"]
+    assert totals["MCBot"] == {"team": "red", "matches": 2, "wins": 1}
+    assert totals["Ann"] == {"team": "blue", "matches": 2, "wins": 1}
 
 
-def test_a_single_match_keeps_its_own_board_and_recap(tmp_path):
+def test_a_single_match_is_a_series_of_one_for_the_mod_to_leave_to_its_own_board(
+    tmp_path,
+):
     clock = Clock()
     teams = {"red": ["MCBot"], "blue": ["Ann"]}
     api, contest = FakeApi(clock), FakeContest(clock, teams)
@@ -952,25 +855,7 @@ def test_a_single_match_keeps_its_own_board_and_recap(tmp_path):
     ah.run_series(api, contest, "duel", [], mode="teams", teams=teams, repeat=1,
                   timeout=60, out_dir=tmp_path, echo=lambda _line: None,
                   clock=clock)  # fmt: skip
-    assert contest.started[0]["series"] == (1, 1)
-    assert contest.boards == [] and contest.said == []
-
-
-def test_a_board_the_server_refuses_is_reported_and_the_series_goes_on(tmp_path):
-    clock = Clock()
-    teams = {"red": ["MCBot"], "blue": ["Ann"]}
-    api, contest = FakeApi(clock), FakeContest(clock, teams)
-    contest.refuse_board = "bad_request"
-    ended(api, contest)
-    lines = []
-    ah.run_series(api, contest, "duel", [], mode="teams", teams=teams, repeat=2,
-                  timeout=60, out_dir=tmp_path, echo=lines.append,
-                  clock=clock)  # fmt: skip
-    assert len(contest.started) == 2
-    refused = [line for line in lines if "standings" in line]
-    assert refused and all(
-        line.startswith("error:") and "bad_request" in line for line in refused
-    )
+    assert contest.started[0]["series"][1:] == (1, 1)
 
 
 # ---- several bots in one match ----------------------------------------------
@@ -1451,12 +1336,6 @@ class RespawnContest:
 
     def stop(self, name):
         self.stopped.append(name)
-
-    def board(self, name, title, rows):
-        pass
-
-    def recap(self, name, title, players, *, teams=(), lines=()):
-        pass
 
 
 class RespawnBotApi:

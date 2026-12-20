@@ -25,7 +25,8 @@ contract between the Python lobby (which owns every rule and every word on scree
   The mod rewrites the sign text live from what Python sends.
 - **A floating board**: a vanilla text display above the spawn showing the map, mode, rules, who
   the game is waiting for, and the countdown.
-- **The sidebar**: the existing `arena_board`, now in plain words with no revision numbers.
+- **The sidebar**: the existing `arena_board` (since protocol 12 it takes `sections`, which the
+  mod fits to 15 lines), in plain words with no revision numbers.
 
 Every host-only control lives only in the host's menu. A non-host never sees one.
 

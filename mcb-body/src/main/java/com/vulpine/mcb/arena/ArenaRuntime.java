@@ -12,6 +12,11 @@ import com.vulpine.mcb.core.world.Cell;
 import java.io.IOException;
 import java.nio.file.Files;
 import com.vulpine.mcb.core.arena.kit.KitLibrary;
+import com.vulpine.mcb.core.arena.standings.Fit;
+import com.vulpine.mcb.core.arena.standings.Seg;
+import com.vulpine.mcb.core.arena.standings.SeriesBoard;
+import com.vulpine.mcb.core.arena.standings.SeriesRecord;
+import com.vulpine.mcb.core.arena.standings.SeriesStandings;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -244,7 +249,6 @@ public final class ArenaRuntime {
                 case "arena_op" -> data.putAll(op(request));
                 case "arena_kit" -> data.putAll(kit(request));
                 case "arena_board" -> data.putAll(board(request));
-                case "arena_recap" -> data.putAll(recap(request));
                 case "arena_lobby_view" -> data.putAll(lobbyView(request));
                 case "arena_kits" -> data.putAll(kits(request));
                 default -> throw new ArenaFail("unknown_op", op);
@@ -363,6 +367,8 @@ public final class ArenaRuntime {
         lobby.removed(record, level);
         var series = seriesBoards.remove(record.name());
         if (series != null) series.hide();
+        seriesRecords.remove(record.name());
+        seriesDue.remove(record.name());
         matches.remove(record.name());
         for (Iterator<ArenaBuild> it = builds.iterator(); it.hasNext(); ) {
             var job = it.next();
@@ -520,10 +526,16 @@ public final class ArenaRuntime {
         teamPlayers.forEach((team, members) -> teamNames.put(team, members.stream().map(p -> p.getName().getString()).toList()));
         var plan = ArenaKits.plan(kits, req.kits(), req.roles(), names, teamNames);
         var dressings = dressings(plan, players);  // every kit checked before anyone's inventory changes
+        var seriesRecord = seriesFor(record, req.series(), req.mode());
         sweep(record, level);
         var dressed = dress(dressings);
         var match = new ArenaMatch(server, emitter, record, level, req.mode(), req.waves(), players, teamPlayers, req.exit(), req.series(),
-                req.keepInventory(), req.respawns(), alliedSpecs, plan, kits);
+                seriesRecord, req.keepInventory(), req.respawns(), alliedSpecs, plan, kits);
+        if (seriesRecord != null) seriesRecords.put(record.name(), seriesRecord);
+        else seriesRecords.remove(record.name());
+        seriesDue.remove(record.name());
+        var lobbyBoard = seriesBoards.get(record.name());
+        if (lobbyBoard != null) lobbyBoard.hide();
         matches.put(record.name(), match);
         holdChunks(record, level);
         registry.save();
@@ -636,28 +648,69 @@ public final class ArenaRuntime {
         return Map.of("players", given);
     }
 
-    // ---- the series board and chat (what the lobby shows between matches)
+    // ---- the series (the board between matches, the standings at its end) and the lobby's board
+
+    /** How long a match's own final board stays before the series board replaces it (ticks). */
+    static final int SERIES_BOARD_DELAY_TICKS = 100;
 
     private final Map<String, ArenaBoard> seriesBoards = new HashMap<>();
+    /** Each arena's series so far: its matches add their results as they end. */
+    private final Map<String, SeriesRecord> seriesRecords = new HashMap<>();
+    /** The server tick at which an arena whose series match just ended shows its series board. */
+    private final Map<String, Integer> seriesDue = new HashMap<>();
 
-    /** The arena's series board on the sidebar (until a match's own board takes it), or taken down. */
+    private ArenaBoard seriesBoard(String arena) {
+        return seriesBoards.computeIfAbsent(arena, n -> new ArenaBoard(server, ArenaLogic.seriesBoardName(n)));
+    }
+
+    /** The arena's lobby board on the sidebar (until a match's own board takes it), or taken down. */
     private Map<String, Object> board(JsonObject request) {
         var req = ArenaRequests.parseBoard(request);
         var record = require(req.name());
-        var board = seriesBoards.computeIfAbsent(record.name(), n -> new ArenaBoard(server, ArenaLogic.seriesBoardName(n)));
-        if (req.clear()) board.hide();
-        else board.show(req.title(), req.rows());
-        return Map.of("name", record.name(), "rows", req.rows().size(), "shown", !req.clear());
+        var board = seriesBoard(record.name());
+        seriesDue.remove(record.name());
+        int shown = 0;
+        if (req.clear()) {
+            board.hide();
+        } else {
+            var lines = Fit.fit(req.sections(), Fit.BOARD_LINES);
+            board.show(req.title(), lines);
+            shown = lines.size();
+        }
+        return Map.of("name", record.name(), "rows", shown, "shown", !req.clear());
     }
 
-    /** Chat lines for everyone in the arena's world. */
-    /** The after-action table Python sends at a series' end (its totals), drawn like a match's own. */
-    private Map<String, Object> recap(JsonObject request) {
-        var req = ArenaRequests.parseRecap(request);
-        var record = require(req.name());
-        var level = requireLevel(record.dimension());
-        int told = tell(level, List.of(), ArenaRecap.table(req.title(), req.lines(), req.teams(), req.players()));
-        return Map.of("name", record.name(), "players", told);
+    /**
+     * The record of the series this match belongs to: a new id, or its first match, starts a fresh one; a later match of the
+     * same series (same id, size and game) joins it. Null outside a series.
+     */
+    private SeriesRecord seriesFor(ArenaRecord arena, ArenaRequests.Series series, String mode) {
+        if (series == null) return null;
+        var known = seriesRecords.get(arena.name());
+        if (known != null && known.id().equals(series.id()) && series.match() > 1) {
+            if (known.of() != series.of()) throw new ArenaFail("bad_request", "series " + series.id() + " has " + known.of() + " matches, not " + series.of());
+            if (!known.mode().equals(mode)) throw new ArenaFail("bad_request", "series " + series.id() + " plays " + known.mode() + ", not " + mode);
+            return known;
+        }
+        return new SeriesRecord(series.id(), arena.name(), mode, series.of());
+    }
+
+    /**
+     * A series match ended: once its own board has been read, the series board takes the sidebar (a series of one match has
+     * none), and the standings go to chat when the series is complete or a match was cut short.
+     */
+    private void showSeries(String arena) {
+        var match = matches.get(arena);
+        var record = registry.get(arena);
+        if (match == null || match.running() || match.series() == null || record == null) return;
+        var series = match.seriesRecord();
+        if (series.of() < 2) return;
+        var drawn = SeriesBoard.draw(series);
+        seriesBoard(arena).show(drawn.title(), drawn.lines());
+        var level = levelOf(record.dimension());
+        if (level != null && (series.finished() || match.state() == ArenaMatch.State.STOPPED)) {
+            tell(level, List.of(), SeriesStandings.table(series));
+        }
     }
 
     /**
@@ -671,7 +724,7 @@ public final class ArenaRuntime {
     }
 
     /** Chat lines for every player in {@code level} and for {@code also} wherever they are; how many heard them. */
-    static int tell(ServerLevel level, java.util.Collection<UUID> also, List<List<ArenaLogic.Seg>> lines) {
+    static int tell(ServerLevel level, java.util.Collection<UUID> also, List<List<Seg>> lines) {
         var heard = new java.util.LinkedHashSet<ServerPlayer>(level.players());
         for (var id : also) {
             var player = level.getServer().getPlayerList().getPlayer(id);
@@ -841,6 +894,8 @@ public final class ArenaRuntime {
 
     private void releaseMatch(String name) {
         if (!holding.remove(name)) return;
+        var ended = matches.get(name);
+        if (ended != null && ended.series() != null) seriesDue.put(name, server.getTickCount() + SERIES_BOARD_DELAY_TICKS);
         var record = registry.get(name);
         if (record == null) return;
         var level = levelOf(record.dimension());
@@ -873,6 +928,13 @@ public final class ArenaRuntime {
                 var match = entry.getValue();
                 match.tick(now);
                 if (!match.running()) releaseMatch(entry.getKey());
+            }
+            if (!seriesDue.isEmpty()) {
+                for (var due : new ArrayList<>(seriesDue.entrySet())) {
+                    if (now < due.getValue()) continue;
+                    seriesDue.remove(due.getKey());
+                    showSeries(due.getKey());
+                }
             }
         }
         var lobbyRecord = registry.get(ArenaLobbyStations.LOBBY_ARENA);

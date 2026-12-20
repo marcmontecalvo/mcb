@@ -394,8 +394,8 @@ class Ingress:
             self._draft(actor, None)
         if self.board is not None:
             try:
-                title, rows = lobby.board_rows(snap)
-                self.board("lobby", title, rows)
+                title, sections = lobby.board_rows(snap)
+                self.board("lobby", title, sections)
             except Exception:
                 pass
         if station:

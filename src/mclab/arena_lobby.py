@@ -40,7 +40,6 @@ from typing import Any
 from mclab import arena_kit_directory
 from mclab import arena_lobby_menu as words
 from mclab.arena import client as arena_client
-from mclab.arena import standings
 from mclab.arena_kit_directory import KitDirectory, KitDirectoryError
 from mclab.companion_names import BotNames, bot_id_for
 from mclab.paths import replace_file
@@ -2817,7 +2816,9 @@ class ArenaLobby:
     def board_rows(
         self, snap: dict[str, Any] | None = None
     ) -> tuple[str, list[dict[str, Any]]]:
-        """Format lobby state for ``ArenaClient.board`` (<= 15 rows, <= 40 chars)."""
+        """Format lobby state for ``ArenaClient.board``: the title and the sections
+        (a ``head`` row that always shows, ``members`` that fold); the mod fits them
+        to the sidebar (<= 40 chars a row)."""
         s = snap if snap is not None else self.snapshot()
         phase = s["phase"]
         map_name = words.map_label(s["map"])
@@ -2831,14 +2832,14 @@ class ArenaLobby:
             title = f"Lobby · {map_name} · {words.mode_label(s['mode'])}"
         title = title[:64]
 
-        sections: list[tuple[dict[str, Any] | None, list[dict[str, Any]]]] = []
+        sections: list[dict[str, Any]] = []
         sections.append(
-            (
-                {
+            {
+                "head": {
                     "text": f"Host: {s['host'] or 'nobody yet'}"[:40],
                     "color": "gold",
                 },
-                [
+                "members": [
                     {"text": words.rules_text(s)[:40], "color": "gray"},
                     {
                         "text": (
@@ -2849,13 +2850,13 @@ class ArenaLobby:
                         "color": "gray",
                     },
                 ],
-            )
+            }
         )
         rev = s["revision"]
         ready = s["ready_revisions"]
         show_ready = phase in ("open", "countdown")
         for i, (team, info) in enumerate(s["teams"].items()):
-            color = standings.team_color(team, i)
+            color = words.color_for(team, i)
             head = {
                 "text": words.team_label(team)[:40],
                 "value": f"{info['player_count']}/{info['capacity']}"[:16],
@@ -2891,7 +2892,7 @@ class ArenaLobby:
                     }
                 )
             if info["active"] or len(s["teams"]) <= 2:
-                sections.append((head, members))
+                sections.append({"head": head, "members": members})
         if s["spectators"]:
             val = (
                 f"{len(s['spectators'])} ({len(s['queued_next'])} next)"
@@ -2899,12 +2900,12 @@ class ArenaLobby:
                 else str(len(s["spectators"]))
             )
             sections.append(
-                (
-                    {"text": "Watching", "value": val[:16], "color": "aqua"},
-                    [],
-                )
+                {
+                    "head": {"text": "Watching", "value": val[:16], "color": "aqua"},
+                    "members": [],
+                }
             )
-        return title, standings.fit(sections)
+        return title, sections
 
     def status_text(self, snap: dict[str, Any] | None = None) -> str:
         """One concise chat summary for in-game ``/mcb lobby status``."""
@@ -2971,8 +2972,8 @@ def make_arena_launcher(
             return
         try:
             lobby = lobby_getter()
-            title, rows = lobby.board_rows(snap)
-            board("lobby", title, rows)
+            title, sections = lobby.board_rows(snap)
+            board("lobby", title, sections)
         except Exception:  # noqa: BLE001
             pass
 

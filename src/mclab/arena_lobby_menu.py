@@ -16,9 +16,25 @@ import threading
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Any
 
-from mclab.arena import standings
-
 log = logging.getLogger(__name__)
+
+# The colours a team can wear; the mod draws a match's own the same way
+# (core.arena.standings.Palette), so the lobby and the match read alike.
+COLORS = frozenset({
+    "black", "dark_blue", "dark_green", "dark_aqua", "dark_red", "dark_purple",
+    "gold", "gray", "dark_gray", "blue", "green", "aqua", "red", "light_purple",
+    "yellow", "white",
+})  # fmt: skip
+TEAM_PALETTE = (
+    "red",
+    "blue",
+    "green",
+    "yellow",
+    "light_purple",
+    "aqua",
+    "gold",
+    "white",
+)
 
 MODE_LABELS = {"teams": "Team Battle", "waves": "Co-op Waves", "race": "Kill Race"}
 KIT_MODE_LABELS = {
@@ -270,8 +286,15 @@ def _team_index(snap: Mapping[str, Any], team: str) -> int:
     return names.index(team) if team in names else 0
 
 
+def color_for(team: str, index: int) -> str:
+    """A team named for a colour wears it; any other takes the palette's colour
+    for its place in the plan."""
+    lower = team.lower()
+    return lower if lower in COLORS else TEAM_PALETTE[index % len(TEAM_PALETTE)]
+
+
 def team_color(snap: Mapping[str, Any], team: str) -> str:
-    return standings.team_color(team, _team_index(snap, team))
+    return color_for(team, _team_index(snap, team))
 
 
 def _members(info: Mapping[str, Any]) -> list[str]:
@@ -1651,10 +1674,10 @@ class LobbyPublisher:
         if self._board is None:
             return True
         try:
-            title, rows = self.lobby.board_rows(snap)
-            key = _dump([title, rows])
+            title, sections = self.lobby.board_rows(snap)
+            key = _dump([title, sections])
             if key != self._board_sent:
-                self._board(self._name, title, rows)
+                self._board(self._name, title, sections)
                 self._board_sent = key
         except Exception:  # noqa: BLE001
             log.warning("lobby board not sent; will retry", exc_info=True)

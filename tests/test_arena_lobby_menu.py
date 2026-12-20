@@ -1384,3 +1384,12 @@ def test_the_menu_is_what_the_dashboard_made_it(pub, lobby):
 def test_lobby_errors_are_not_ours_to_hide(lobby):
     with pytest.raises(LobbyError):
         lobby.apply_settings("Ann", {"mode": "teams"})
+
+
+def test_a_team_named_for_a_colour_wears_it_and_any_other_takes_its_places_colour():
+    assert lm.color_for("Red", 3) == "red"
+    assert lm.color_for("dark_green", 0) == "dark_green"
+    assert lm.color_for("wolves", 1) == "blue"
+    assert lm.color_for("owls", len(lm.TEAM_PALETTE) + 2) == lm.TEAM_PALETTE[2]
+    snap = {"teams": {"wolves": {}, "owls": {}}}
+    assert lm.team_color(snap, "owls") == "blue" and lm.team_color(snap, "x") == "red"

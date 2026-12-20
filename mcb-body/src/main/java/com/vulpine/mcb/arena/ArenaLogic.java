@@ -1,10 +1,12 @@
 package com.vulpine.mcb.arena;
 
+import com.vulpine.mcb.core.arena.standings.Palette;
+import com.vulpine.mcb.core.arena.standings.Stat;
+
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -18,7 +20,7 @@ public final class ArenaLogic {
 
     /** The ops the arena runtime owns. */
     public static final Set<String> OPS = Set.of("arena_build", "arena_plan", "arena_remove", "arena_list", "arena_status", "arena_start",
-            "arena_stop", "arena_spawn", "arena_op", "arena_kit", "arena_board", "arena_recap", "arena_lobby_view", "arena_kits");
+            "arena_stop", "arena_spawn", "arena_op", "arena_kit", "arena_board", "arena_lobby_view", "arena_kits");
 
     public static boolean isOperationName(String op) { return OPS.contains(op); }
 
@@ -37,8 +39,10 @@ public final class ArenaLogic {
      * same validator), and the lobby built at spawn when the arena server starts.
      * 11: arena_kits (the kit library and its checks); arena_start and arena_kit take kits and roles, and the match
      * status and events report the kit assignment.
+     * 12: arena_start's series is {id, match, of}: the mod keeps the series record, draws its board between matches and its
+     * standings at the end, and reports it in arena_status and match-end events; arena_recap is gone; arena_board takes sections.
      */
-    public static final int PROTOCOL = 11;
+    public static final int PROTOCOL = 12;
 
     /** What happens to a player's inventory when they die. */
     public enum DeathInventory { DROP, CLEAR, KEEP }
@@ -368,7 +372,7 @@ public final class ArenaLogic {
     public static final Set<String> MODES = Set.of("waves", "teams", "race");
 
     /** Whether the game's players start on their own team's pads (else every pad is one side's). */
-    public static boolean sided(String mode) { return mode.equals("teams") || mode.equals("race"); }
+    public static boolean sided(String mode) { return Palette.sided(mode); }
 
     /** Whether participants may hurt each other: only team against team (and never a teammate: friendly fire is off). */
     public static boolean pvp(String mode) { return mode.equals("teams"); }
@@ -518,222 +522,14 @@ public final class ArenaLogic {
                 row.put("mobs", mobs(name));
                 row.put("players", players(name));
                 row.put("deaths", deaths(name));
-                row.put("damage_dealt", tenth(dealt(name)));
-                row.put("damage_taken", tenth(taken(name)));
-                row.put("healing", tenth(healing(name)));
+                row.put("damage_dealt", Palette.tenth(dealt(name)));
+                row.put("damage_taken", Palette.tenth(taken(name)));
+                row.put("healing", Palette.tenth(healing(name)));
                 if (!team.isEmpty()) row.put("team", team);
                 out.put(name, row);
             });
             return out;
         }
-    }
-
-    public static double tenth(double v) { return Math.round(v * 10) / 10.0; }
-
-    /** One participant's match: kills, downs, and health dealt, taken and healed. */
-    public record Stat(String name, String team, int mobKills, int playerKills, int deaths, double dealt, double taken, double healing) {
-        public int kills() { return mobKills + playerKills; }
-    }
-
-    // ---- the sidebar and the recap
-
-    /** The chat colours a board line or a recap part may wear (ChatFormatting's, lower case). */
-    public static final Set<String> COLORS = Set.of("black", "dark_blue", "dark_green", "dark_aqua", "dark_red", "dark_purple", "gold",
-            "gray", "dark_gray", "blue", "green", "aqua", "red", "light_purple", "yellow", "white");
-    private static final List<String> TEAM_PALETTE = List.of("red", "blue", "green", "yellow", "light_purple", "aqua", "gold", "white");
-    public static final int BOARD_LINES = 15;
-
-    /** A team named for a colour wears it; any other takes the palette's colour for its place in the plan. */
-    public static String teamColor(String team, int index) {
-        String lower = team.toLowerCase(Locale.ROOT);
-        return COLORS.contains(lower) ? lower : TEAM_PALETTE.get(Math.floorMod(index, TEAM_PALETTE.size()));
-    }
-
-    /**
-     * How a team marks its players' names (over their heads, in the tab list and chat): a square in the team's colour
-     * before the name, which keeps its own colour ("reset"), since red or blue text reads badly against the sky.
-     */
-    public record NameTag(String badge, String badgeColor, String nameColor) {}
-
-    public static NameTag nameTag(String team, int index) { return new NameTag("■ ", teamColor(team, index), "reset"); }
-
-    /** "red" as "Red". */
-    public static String title(String word) { return word.isEmpty() ? word : Character.toUpperCase(word.charAt(0)) + word.substring(1); }
-
-    /** One sidebar line: its text, the value shown at its right ("" for none), a colour of {@link #COLORS}, bold, struck through. */
-    public record Line(String text, String value, String color, boolean bold, boolean struck) {}
-
-    /** A block of the sidebar: a head line that always shows (null for none) and members that fold when space runs out. */
-    public record Section(Line head, List<Line> members) {}
-
-    /** A participant as the match board shows them (alive, returning with countdown, or eliminated). */
-    public record Player(String name, String team, int kills, boolean alive, boolean returning, int respawnsLeft,
-                         int returnSeconds) {
-        public Player(String name, String team, int kills, boolean alive) {
-            this(name, team, kills, alive, false, 0, 0);
-        }
-    }
-
-    /** The wave the match is on (1-based), of how many, and the wave mobs still alive. */
-    public record WaveInfo(int wave, int waves, int left) {}
-
-    /**
-     * The sections into {@code max} lines: every head stays; members share what is left (round robin, in their order),
-     * and a section that cannot show them all ends with "+n more".
-     */
-    public static List<Line> fit(List<Section> sections, int max) {
-        int heads = 0, total = 0;
-        for (var s : sections) { if (s.head() != null) heads++; total += s.members().size(); }
-        var out = new ArrayList<Line>();
-        int[] quota = new int[sections.size()];
-        if (heads + total <= max) {
-            for (int i = 0; i < quota.length; i++) quota[i] = sections.get(i).members().size();
-        } else {
-            int folded = 0;
-            for (int pass = 0; pass <= sections.size(); pass++) {
-                deal(sections, quota, Math.max(0, max - heads - folded));
-                int now = 0;
-                for (int i = 0; i < quota.length; i++) if (quota[i] < sections.get(i).members().size()) now++;
-                if (now == folded) break;
-                folded = now;
-            }
-        }
-        for (int i = 0; i < sections.size(); i++) {
-            var s = sections.get(i);
-            if (s.head() != null) out.add(s.head());
-            out.addAll(s.members().subList(0, quota[i]));
-            int rest = s.members().size() - quota[i];
-            if (rest > 0) out.add(new Line("  +" + rest + " more", "", "gray", false, false));
-        }
-        return out.size() > max ? out.subList(0, max) : out;
-    }
-
-    private static void deal(List<Section> sections, int[] quota, int free) {
-        java.util.Arrays.fill(quota, 0);
-        boolean any = true;
-        while (free > 0 && any) {
-            any = false;
-            for (int i = 0; i < quota.length && free > 0; i++) {
-                if (quota[i] < sections.get(i).members().size()) { quota[i]++; free--; any = true; }
-            }
-        }
-    }
-
-    /**
-     * The match's sidebar: the wave and the mobs left (when it has waves), then each team (its colour, how many are up,
-     * its kills) with its players by kills, or in co-op everyone by kills. A downed player is greyed out.
-     */
-    public static List<Section> matchBoard(String mode, List<String> teams, List<Player> players, WaveInfo waves) {
-        return matchBoard(mode, teams, players, waves, null);
-    }
-
-    /**
-     * The match's sidebar, with optional PvP respawn counts (alive, returning, and remaining respawns per team, plus
-     * returning countdowns and per-player remaining counts when applicable).
-     */
-    public static List<Section> matchBoard(String mode, List<String> teams, List<Player> players, WaveInfo waves,
-                                           ArenaRespawns.BoardSummary respawns) {
-        return matchBoard(mode, teams, players, waves, respawns, null, null);
-    }
-
-    /**
-     * The match's sidebar, with optional PvP respawn counts and optional allied mob counts and kills per team
-     * (supporting mixed teams and mob-only teams cleanly within 15 lines).
-     */
-    public static List<Section> matchBoard(String mode, List<String> teams, List<Player> players, WaveInfo waves,
-                                           ArenaRespawns.BoardSummary respawns, Map<String, Integer> alliedAlive,
-                                           Map<String, Integer> alliedKills) {
-        var out = new ArrayList<Section>();
-        if (waves != null) {
-            out.add(new Section(new Line("Wave", waves.wave() + "/" + waves.waves(), "yellow", false, false), List.of()));
-            out.add(new Section(new Line("Mobs left", Integer.toString(waves.left()), "yellow", false, false), List.of()));
-        }
-        if (!sided(mode)) {
-            out.add(new Section(null, playerLines(players, "white", "", null)));
-            return out;
-        }
-        boolean showRespawns = respawns != null && respawns.enabled();
-        boolean hasAllied = (alliedAlive != null && !alliedAlive.isEmpty()) || (alliedKills != null && !alliedKills.isEmpty());
-        for (int i = 0; i < teams.size(); i++) {
-            String team = teams.get(i), color = teamColor(team, i);
-            var members = players.stream().filter(p -> p.team().equals(team)).toList();
-            int allied = alliedAlive == null ? 0 : Math.max(0, alliedAlive.getOrDefault(team, 0));
-            int kills = members.stream().mapToInt(Player::kills).sum()
-                    + (alliedKills == null ? 0 : Math.max(0, alliedKills.getOrDefault(team, 0)));
-            String heading;
-            if (showRespawns) {
-                var tb = respawns.teams().get(team);
-                int alive = (tb != null ? tb.alive() : (int) members.stream().filter(Player::alive).count()) + allied;
-                int returning = tb != null ? tb.returning() : (int) members.stream().filter(Player::returning).count();
-                int left = tb != null ? tb.respawnsLeft() : 0;
-                var sb = new StringBuilder(title(team)).append(" · ").append(alive).append(" alive");
-                if (allied > 0) sb.append(" (").append(allied).append(allied == 1 ? " mob)" : " mobs)");
-                if (returning > 0) sb.append(" · ").append(returning).append(" returning");
-                if (!members.isEmpty() || left > 0)
-                    sb.append(" · ").append(left).append(left == 1 ? " respawn left" : " respawns left");
-                heading = sb.toString();
-            } else {
-                int playerAlive = (int) members.stream().filter(Player::alive).count();
-                int totalAlive = playerAlive + allied;
-                if (hasAllied && members.isEmpty()) {
-                    heading = title(team) + " · " + allied + (allied == 1 ? " mob" : " mobs") + " alive";
-                } else if (hasAllied && allied > 0) {
-                    heading = title(team) + " · " + totalAlive + " alive (" + allied + (allied == 1 ? " mob)" : " mobs)");
-                } else {
-                    heading = title(team) + " · " + totalAlive + " alive";
-                }
-            }
-            var head = new Line(heading, Integer.toString(kills), color, true, false);
-            out.add(new Section(head, playerLines(members, color, " ", respawns)));
-        }
-        return out;
-    }
-
-    private static List<Line> playerLines(List<Player> players, String color, String indent,
-                                          ArenaRespawns.BoardSummary respawns) {
-        var sorted = new ArrayList<>(players);
-        sorted.sort((a, b) -> Integer.compare(b.kills(), a.kills()));
-        boolean perPlayer = respawns != null && respawns.enabled() && respawns.mode() == ArenaRespawns.Mode.PLAYER;
-        var out = new ArrayList<Line>();
-        for (var p : sorted) {
-            if (p.returning()) {
-                String suffix = p.returnSeconds() > 0 ? " (" + p.returnSeconds() + "s)" : " (returning)";
-                out.add(new Line(indent + p.name() + suffix, Integer.toString(p.kills()), "yellow", false, false));
-            } else if (p.alive()) {
-                String suffix = perPlayer ? " · " + p.respawnsLeft() + " left" : "";
-                out.add(new Line(indent + p.name() + suffix, Integer.toString(p.kills()), color, false, false));
-            } else {
-                out.add(new Line(indent + p.name(), Integer.toString(p.kills()), "dark_gray", false, true));
-            }
-        }
-        return out;
-    }
-
-    /** The live board's title: the match of its series, else the arena. */
-    public static String matchTitle(String arena, int[] series) {
-        return "Kills · " + (series == null ? arena : "Match " + series[0] + "/" + series[1]);
-    }
-
-    /** How a match ended, in a few words ({@code state}: won, lost or stopped). */
-    public static String endTitle(String mode, String state, String winner, String reason) {
-        if (state.equals("stopped")) return "Stopped";
-        if (winner != null && !winner.isEmpty()) return title(winner) + " wins!";
-        if ("draw".equals(reason)) return "Draw";
-        return state.equals("won") ? "Victory!" : "Defeated";
-    }
-
-    /** A number of health points to a tenth, without a trailing ".0". */
-    public static String fmt(double v) {
-        double t = tenth(v);
-        return t == Math.rint(t) ? Long.toString((long) t) : Double.toString(t);
-    }
-
-    /**
-     * A part of a chat line: its text, a colour of {@link #COLORS}, bold, and the text shown when it is hovered (null:
-     * none). The after-action table is drawn in these ({@link ArenaRecap}).
-     */
-    public record Seg(String text, String color, boolean bold, String hover) {
-        public Seg(String text, String color, boolean bold) { this(text, color, bold, null); }
     }
 
     // ---- tags and small helpers

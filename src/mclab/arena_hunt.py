@@ -20,9 +20,11 @@ job's ``bot_kills`` / ``hits`` / ``damage``, the time each wave was cleared
 ``bots`` holds each bot's row (``team``, ``bot_won``, ``min_health``,
 ``job_state``, ``bot_kills``, ``steps``, ``hurt_by``, ``killed_by``, ...). A series
 writes ``results/companion/arena/<UTC stamp>.json`` with every run and its
-``summary`` (``players``: each player's series totals and wins). Between the
-matches of a series the lobby's sidebar shows the standings, and its end the
-after-action table of the totals (mclab.arena.standings).
+``summary`` (``players``: each player's series totals and wins, as the mod's
+record of the series has them). The series' standings are the mod's: each match
+starts as ``series {id, match, of}``, the mod adds it to the series' record, shows
+the standings on the lobby's sidebar between matches and in chat at the end, and
+reports the record under ``series`` in the match's status (core.arena.standings).
 Docs: docs/ARENA_RUNTIME.md "The bot's hunt", "Several bots", "Boards and recaps".
 """
 
@@ -40,7 +42,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from mclab.arena.client import ArenaError, check_team_mobs, normalize_respawns
-from mclab.arena.standings import player_totals, series_board, series_recap
 from mclab.companion_names import BotNames
 
 log = logging.getLogger(__name__)
@@ -51,12 +52,9 @@ __all__ = [
     "ensure_bots",
     "hunt",
     "parse_wave",
-    "player_totals",
     "resolve_bots",
     "roster",
     "run_series",
-    "series_board",
-    "series_recap",
     "summary",
     "wave_times",
 ]
@@ -544,7 +542,7 @@ def hunt(
     sample: float = SAMPLE_S,
     kit: list[dict] | None = None,
     sleep: Callable[[float], None] = time.sleep,
-    series: tuple[int, int] | None = None,
+    series: tuple[str, int, int] | None = None,
     respawn_mode: str = "elimination",
     respawn_count: int | None = None,
     respawn_delay_ticks: int | None = None,
@@ -567,8 +565,9 @@ def hunt(
     who died last run
     had their inventory cleared without dropping it); None keeps what each carries
     across death too. ``exit``: where
-    the players still in the arena go when it ends. ``series``: (match, of), for
-    the match's board and recap.
+    the players still in the arena go when it ends. ``series``: (id, match, of),
+    which match of which series this is; the mod's record of the series comes back
+    in the row's ``series``.
 
     ``bots`` (name -> fleet id; ``bot`` alone is the server's first bot) are the
     bots a roster may hold. Each one in the roster plays when ``api`` reaches it,
@@ -889,6 +888,8 @@ def _board(match: dict) -> dict:
         out["players"] = players
     if match.get("team_kills"):
         out["team_kills"] = match["team_kills"]
+    if match.get("series"):  # the mod's record of the series, this match in it
+        out["series"] = match["series"]
     for key in ("teams_allied_mobs_alive", "teams_total_alive", "allied_team_kills"):
         if match.get(key) is not None:
             out[key] = dict(match[key])
@@ -974,7 +975,7 @@ def summary(rows: list[dict]) -> dict:
         "hurt_by": dict(sorted(hurt.items(), key=lambda kv: -kv[1])),
         "killed_by": dict(killers),
         "uses": uses,
-        "players": player_totals(rows),
+        "players": _series_players(rows),
     }
     if each:
         out["bots"] = each
@@ -986,6 +987,16 @@ def summary(rows: list[dict]) -> dict:
     if allied_kills:
         out["allied_team_kills"] = allied_kills
     return out
+
+
+def _series_players(rows: list[dict]) -> dict:
+    """Each player's series totals: the mod's, as its record of the series stood
+    when the last match that reported it ended (core.arena.standings.Totals)."""
+    for row in reversed(rows):
+        players = (row.get("series") or {}).get("players")
+        if players:
+            return dict(players)
+    return {}
 
 
 def _bots_in(row: dict) -> list[tuple[str | None, dict]]:
@@ -1123,10 +1134,11 @@ def run_series(
     The first match's wait is the caller's (the script stops before anything
     starts when nobody comes).
 
-    Each match knows which of the series it is (its board and chat recap say so).
-    With more than one match, the lobby's sidebar shows the standings after each
-    (team wins, series kills) and the series' end sends a chat recap of everyone's
-    totals; a single match keeps its own final board and recap."""
+    Each match starts as ``series {id, match, of}`` (the id is the results file's
+    UTC stamp). The mod keeps the series' record: with more than one match its
+    lobby sidebar shows the standings after each (team wins, series kills) and its
+    chat the final totals when the series ends; a single match keeps its own final
+    board and recap. Nothing is drawn from here."""
     norm_mode, norm_count, norm_delay = normalize_respawns(
         respawn_mode, respawn_count, respawn_delay_ticks
     )
@@ -1209,7 +1221,7 @@ def run_series(
             clock=clock,
             kit=kit,
             sleep=sleep,
-            series=(i + 1, repeat),
+            series=(stamp, i + 1, repeat),
             respawn_mode=norm_mode,
             respawn_count=norm_count,
             respawn_delay_ticks=norm_delay,
@@ -1224,22 +1236,5 @@ def run_series(
         record["summary"] = summary(record["runs"])
         path.write_text(json.dumps(record, indent=1), encoding="utf-8")
         echo(_line(i, repeat, row))
-        if repeat > 1:
-            _show(echo, "standings", lambda: arena.board(name, *series_board(record)))
-    if repeat > 1 and record["runs"]:
-        recap_data = series_recap(record)
-        if recap_data.get("players"):
-            _show(echo, "recap", lambda: arena.recap(name, **recap_data))
     path.write_text(json.dumps(record, indent=1), encoding="utf-8")
     return path
-
-
-def _show(echo, what: str, send: Callable[[], object]) -> None:
-    """The lobby's board or chat. The mod's protocol was checked before the first
-    match (``ArenaClient.require_protocol``), so a refusal here is a fault, not an
-    older mod: it is said as an error, and the series goes on, since the matches
-    and their record are what it is for and a missing board does not change them."""
-    try:
-        send()
-    except ArenaError as error:
-        echo(f"error: the series {what} could not be shown: {error}")

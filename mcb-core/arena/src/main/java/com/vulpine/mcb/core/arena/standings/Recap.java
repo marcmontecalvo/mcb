@@ -1,14 +1,12 @@
-package com.vulpine.mcb.arena;
+package com.vulpine.mcb.core.arena.standings;
 
-import com.vulpine.mcb.arena.ArenaLogic.Seg;
-import com.vulpine.mcb.arena.ArenaLogic.Stat;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 
 /**
- * The after-action table in chat (pure): a title, any lines under it (a series' score), the column titles, then a row a
+ * The after-action table in chat (pure; a match's own and a series' standings): a title, any lines under it (a series' score), the column titles, then a row a
  * player (by damage dealt) with kills, downs and health dealt, taken and healed; in a team game each team's row of
  * totals comes first, in its colour, with its players indented under it.
  *
@@ -18,8 +16,8 @@ import java.util.Locale;
  * dealer's damage is gold, and the row ends in a star (outside the columns: the star is not an ASCII glyph, its width
  * not the font's). A player whose client forces the Unicode font sees the columns a little off; nothing else is.
  */
-public final class ArenaRecap {
-    private ArenaRecap() {}
+public final class Recap {
+    private Recap() {}
 
     /** The default chat width, in font pixels. */
     public static final int CHAT_WIDTH = 320;
@@ -96,7 +94,7 @@ public final class ArenaRecap {
             for (var s : byDealt(stats)) rows.add(player(s, "white", 0, s == top));
         } else {
             for (int i = 0; i < teams.size(); i++) {
-                String team = teams.get(i), color = ArenaLogic.teamColor(team, i);
+                String team = teams.get(i), color = Palette.teamColor(team, i);
                 var members = byDealt(stats.stream().filter(s -> s.team().equals(team)).toList());
                 rows.add(total(team, color, members));
                 for (var s : members) rows.add(player(s, color, INDENT, s == top));
@@ -166,7 +164,7 @@ public final class ArenaRecap {
         int downs = members.stream().mapToInt(Stat::deaths).sum();
         double dealt = members.stream().mapToDouble(Stat::dealt).sum(), taken = members.stream().mapToDouble(Stat::taken).sum();
         double healed = members.stream().mapToDouble(Stat::healing).sum();
-        String name = ArenaLogic.title(team);
+        String name = Palette.title(team);
         return new Row(0, new Seg(name, color, true), cells(mobs + players, downs, dealt, taken, healed, false),
                 hover(name + " (team)", mobs, players, downs, dealt, taken, healed), false);
     }
@@ -187,7 +185,7 @@ public final class ArenaRecap {
     private static String hover(String who, int mobs, int players, int downs, double dealt, double taken, double healed) {
         return who + "\n" + plural(mobs + players, "kill") + ": " + plural(mobs, "mob") + ", " + plural(players, "player") + "\n"
                 + plural(downs, "down") + "\n"
-                + "Dealt " + ArenaLogic.fmt(dealt) + " · Took " + ArenaLogic.fmt(taken) + " · Healed " + ArenaLogic.fmt(healed) + "\n"
+                + "Dealt " + Palette.fmt(dealt) + " · Took " + Palette.fmt(taken) + " · Healed " + Palette.fmt(healed) + "\n"
                 + "(health points: 2 make a heart)";
     }
 

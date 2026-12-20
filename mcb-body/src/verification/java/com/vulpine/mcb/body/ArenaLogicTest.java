@@ -14,6 +14,9 @@ import com.vulpine.mcb.arena.ArenaRequests;
 import com.vulpine.mcb.arena.ArenaRespawns;
 import com.vulpine.mcb.core.arena.design.Designs;
 import com.vulpine.mcb.core.arena.plan.PlanJson;
+import com.vulpine.mcb.core.arena.standings.Fit;
+import com.vulpine.mcb.core.arena.standings.Line;
+import com.vulpine.mcb.core.arena.standings.MatchBoard;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -52,9 +55,6 @@ public final class ArenaLogicTest {
         game();
         tally();
         stats();
-        board();
-        nameTag();
-        recap();
         misc();
         cursor();
         registry();
@@ -385,81 +385,17 @@ public final class ArenaLogicTest {
                 && stats.get(2).deaths() == 2 && stats.get(0).dealt() == 11.5, "stats in participant order");
     }
 
-    private static ArenaLogic.Player player(String name, String team, int kills, boolean alive) {
-        return new ArenaLogic.Player(name, team, kills, alive);
-    }
-
-    private static List<String> texts(List<ArenaLogic.Line> lines) {
+    private static List<String> texts(List<Line> lines) {
         var out = new ArrayList<String>();
         for (var line : lines) out.add(line.text().strip() + "=" + line.value());
         return out;
     }
 
-    /** A name above a player's head and in the tab list: a square in the team's colour, the name itself left readable. */
-    private static void nameTag() {
-        var red = ArenaLogic.nameTag("red", 0);
-        check(red.badge().equals("■ ") && red.badgeColor().equals("red"), "a red square before a Red name: " + red);
-        check(red.nameColor().equals("reset"), "the name keeps its own colour, not the team's: " + red);
-        var blue = ArenaLogic.nameTag("blue", 1);
-        check(blue.badgeColor().equals("blue") && blue.badge().equals(red.badge()), "the same square, in blue: " + blue);
-        var alpha = ArenaLogic.nameTag("alpha", 2);
-        check(alpha.badgeColor().equals(ArenaLogic.teamColor("alpha", 2)), "a team not named for a colour takes its palette colour");
-    }
-
-    /** The sidebar: teams with their players by kills, wave progress, a fit into 15 lines. */
-    private static void board() {
-        check(ArenaLogic.teamColor("red", 1).equals("red") && ArenaLogic.teamColor("blue", 0).equals("blue"),
-                "a team named for a colour wears it");
-        check(ArenaLogic.COLORS.contains(ArenaLogic.teamColor("alpha", 0))
-                && !ArenaLogic.teamColor("alpha", 0).equals(ArenaLogic.teamColor("beta", 1)), "others get one by plan order");
-
-        var duel = ArenaLogic.fit(ArenaLogic.matchBoard("teams", List.of("red", "blue"), List.of(
-                player("Ann", "red", 0, true), player("Cy", "red", 2, false), player("Bot", "blue", 1, true)), null), 15);
-        check(texts(duel).equals(List.of("Red · 1 alive=2", "Cy=2", "Ann=0", "Blue · 1 alive=1", "Bot=1")),
-                "each team (alive, kills), then its players by kills: " + texts(duel));
-        check(duel.get(0).bold() && duel.get(0).color().equals("red") && duel.get(4).color().equals("blue"), "team colours");
-        check(duel.get(1).struck() && duel.get(1).color().equals("dark_gray") && !duel.get(2).struck(), "a downed player is greyed out");
-        check(duel.get(1).text().startsWith(" "), "players sit under their team");
-
-        var coop = ArenaLogic.fit(ArenaLogic.matchBoard("waves", List.of(), List.of(
-                player("Ann", "", 3, true), player("Bot", "", 9, true)), new ArenaLogic.WaveInfo(2, 5, 13)), 15);
-        check(texts(coop).equals(List.of("Wave=2/5", "Mobs left=13", "Bot=9", "Ann=3")), "co-op: the waves, then everyone: " + texts(coop));
-
-        var race = ArenaLogic.fit(ArenaLogic.matchBoard("race", List.of("red", "blue"), List.of(
-                player("Ann", "red", 3, true), player("Bot", "blue", 4, true)), new ArenaLogic.WaveInfo(1, 1, 2)), 15);
-        check(texts(race).get(2).equals("Red · 1 alive=3"), "a race: the team's kills");
-
-        // 8 against 8 is 18 lines: every team keeps its line, each shows its best and says how many more.
-        var many = new ArrayList<ArenaLogic.Player>();
-        for (int i = 0; i < 8; i++) { many.add(player("r" + i, "red", i, true)); many.add(player("b" + i, "blue", i, true)); }
-        var fitted = ArenaLogic.fit(ArenaLogic.matchBoard("teams", List.of("red", "blue"), many, null), 15);
-        check(fitted.size() == 15, "15 lines at most: " + fitted.size());
-        var shown = texts(fitted);
-        check(shown.get(0).startsWith("Red") && shown.get(1).equals("r7=7") && shown.get(7).equals("+2 more=")
-                && shown.get(8).startsWith("Blue") && shown.get(14).equals("+3 more="),
-                "each team: its best players and the rest counted: " + shown);
-        var waves = ArenaLogic.fit(ArenaLogic.matchBoard("waves", List.of(), many, new ArenaLogic.WaveInfo(1, 3, 50)), 15);
-        check(waves.size() == 15 && texts(waves).get(0).equals("Wave=1/3") && texts(waves).get(14).equals("+4 more="),
-                "50 mobs, 16 players: the waves stay, the rest fold: " + texts(waves));
-        check(ArenaLogic.fit(List.of(), 15).isEmpty(), "nothing to show");
-
-        check(ArenaLogic.matchTitle("duel", null).equals("Kills · duel") && ArenaLogic.matchTitle("duel", new int[] {2, 5}).equals("Kills · Match 2/5"),
-                "the title: the arena, or the match of the series");
-        check(ArenaLogic.endTitle("teams", "won", "red", null).equals("Red wins!") && ArenaLogic.endTitle("teams", "lost", null, "draw").equals("Draw")
-                && ArenaLogic.endTitle("waves", "won", null, null).equals("Victory!") && ArenaLogic.endTitle("waves", "lost", null, "participants_down").equals("Defeated")
-                && ArenaLogic.endTitle("race", "won", "blue", "participants_down").equals("Blue wins!")
-                && ArenaLogic.endTitle("teams", "stopped", null, "stopped").equals("Stopped"), "how it ended");
-    }
-
-    private static String plain(List<ArenaLogic.Seg> line) {
-        var out = new StringBuilder();
-        for (var seg : line) out.append(seg.text());
-        return out.toString();
-    }
-
-    /** Health figures to a tenth (the recap's hover; the table itself is ArenaRecapTest's). */
-    private static void recap() {
-        check(ArenaLogic.fmt(7.0).equals("7") && ArenaLogic.fmt(7.25).equals("7.3") && ArenaLogic.fmt(0).equals("0"), "a tenth, no .0");
+    /** The kill board a match with these respawns shows (what ArenaMatch.refreshBoard draws), fitted to the sidebar. */
+    private static List<Line> killBoard(String mode, List<String> teams, List<MatchBoard.Player> players, ArenaRespawns.BoardSummary summary,
+                                        Map<String, Integer> alliedAlive, Map<String, Integer> alliedKills) {
+        return Fit.fit(MatchBoard.sections(mode, teams, players, null, summary == null ? null : summary.toBoard(), alliedAlive, alliedKills),
+                Fit.BOARD_LINES);
     }
 
     private static void misc() {
@@ -527,8 +463,8 @@ public final class ArenaLogicTest {
                 && !ArenaLogic.isOperationName("trial") && !ArenaLogic.isOperationName("arena_bogus"), "the ops the runtime owns");
         check(ArenaLogic.isOperationName("arena_spawn") && ArenaLogic.isOperationName("arena_op")
                 && ArenaLogic.isOperationName("arena_kit"), "the world's spawn, ops and kits");
-        check(ArenaLogic.OPS.size() == 14 && ArenaLogic.isOperationName("arena_lobby_view") && ArenaLogic.isOperationName("arena_plan")
-                && ArenaLogic.isOperationName("arena_kits"), "fourteen ops, the lobby view, the plan and the kit library among them");
+        check(ArenaLogic.OPS.size() == 13 && ArenaLogic.isOperationName("arena_lobby_view") && ArenaLogic.isOperationName("arena_plan")
+                && ArenaLogic.isOperationName("arena_kits"), "thirteen ops, the lobby view, the plan and the kit library among them");
     }
 
     private static void cursor() {
@@ -674,7 +610,7 @@ public final class ArenaLogicTest {
                 + "{\"mobs\":{\"minecraft:zombie\":64,\"minecraft:husk\":36},\"mob_cap\":100}]}"));
         check(horde.waves().get(0).cap() == 100, "a wave's mob_cap");
         check(ArenaRequests.MAX_MOB_CAP == 128, "the most a wave may hold at once");
-        check(ArenaLogic.PROTOCOL == 11, "protocol 11: arena_kits, kits and roles on start and kit");
+        check(ArenaLogic.PROTOCOL == 12, "protocol 12: the series is {id, match, of}, the mod's");
         for (String cap : List.of("0", "129", "true", "\"50\"", "1.5"))
             rejects(() -> ArenaRequests.parseStart(json("{\"name\":\"v\",\"mode\":\"waves\",\"waves\":["
                     + "{\"mobs\":{\"minecraft:zombie\":1},\"mob_cap\":" + cap + "}]}")), "bad_request", "mob_cap " + cap);
@@ -747,38 +683,52 @@ public final class ArenaLogicTest {
         rejects(() -> ArenaRequests.parseStart(json("{\"name\":\"v\",\"mode\":\"waves\",\"waves\":[{\"mobs\":{\"minecraft:zombie\":1}}],\"participants\":[]}")),
                 "bad_request", "empty participants");
         var series = ArenaRequests.parseStart(json("{\"name\":\"v\",\"mode\":\"teams\",\"teams\":{\"red\":[\"a\"],\"blue\":[\"b\"]},"
-                + "\"series\":{\"match\":2,\"of\":5}}"));
-        check(series.series()[0] == 2 && series.series()[1] == 5 && mapped.series() == null, "a match of a series, or none");
+                + "\"series\":{\"id\":\"20261220T101500Z\",\"match\":2,\"of\":5}}"));
+        check(series.series().equals(new ArenaRequests.Series("20261220T101500Z", 2, 5)) && mapped.series() == null,
+                "a match of a series, or none");
         check(!series.keepInventory(), "keep_inventory defaults to false");
         check(ArenaRequests.parseStart(json("{\"name\":\"v\",\"mode\":\"teams\",\"teams\":{\"red\":[\"a\"]},\"keep_inventory\":true}")).keepInventory(),
                 "keep_inventory true");
         rejects(() -> ArenaRequests.parseStart(json("{\"name\":\"v\",\"mode\":\"teams\",\"teams\":{\"red\":[\"a\"]},\"keep_inventory\":\"yes\"}")),
                 "bad_request", "keep_inventory must be boolean");
-        for (var bad : List.of("{\"match\":0,\"of\":5}", "{\"match\":6,\"of\":5}", "{\"match\":1}", "{\"match\":1,\"of\":2,\"x\":1}", "3"))
+        for (var bad : List.of("{\"id\":\"s\",\"match\":0,\"of\":5}", "{\"id\":\"s\",\"match\":6,\"of\":5}", "{\"id\":\"s\",\"match\":1}",
+                "{\"id\":\"s\",\"match\":1,\"of\":2,\"x\":1}", "{\"match\":1,\"of\":2}", "{\"id\":\"\",\"match\":1,\"of\":2}",
+                "{\"id\":\"a b\",\"match\":1,\"of\":2}", "{\"id\":\"" + "s".repeat(65) + "\",\"match\":1,\"of\":2}", "{\"id\":7,\"match\":1,\"of\":2}",
+                "{\"id\":\"s\",\"match\":1,\"of\":1001}", "3"))
             rejects(() -> ArenaRequests.parseStart(json("{\"name\":\"v\",\"mode\":\"teams\",\"teams\":{\"red\":[\"a\"]},\"series\":" + bad + "}")),
                     "bad_request", "series " + bad);
+        check(ArenaRequests.parseStart(json("{\"name\":\"v\",\"mode\":\"teams\",\"teams\":{\"red\":[\"a\"]},\"series\":{\"id\":\"A_b.c:1-2\",\"match\":1,\"of\":1000}}"))
+                .series().of() == 1000, "an id of letters, digits and _ . : -; up to 1000 matches");
 
-        var board = ArenaRequests.parseBoard(json("{\"name\":\"duel\",\"title\":\"duel · 2 of 5\",\"rows\":["
-                + "{\"text\":\"Red\",\"value\":\"2 wins\",\"color\":\"red\",\"bold\":true},{\"text\":\" Ann\",\"value\":\"3 kills\"}]}"));
-        check(board.name().equals("duel") && board.title().equals("duel · 2 of 5") && !board.clear(), "a board");
-        check(board.rows().get(0).equals(new ArenaLogic.Line("Red", "2 wins", "red", true, false))
-                && board.rows().get(1).equals(new ArenaLogic.Line(" Ann", "3 kills", "white", false, false)), "rows; white and plain by default");
+        // arena_board: sections of rows (the mod fits them to the sidebar)
+        var board = ArenaRequests.parseBoard(json("{\"name\":\"duel\",\"title\":\"duel · 2 of 5\",\"sections\":["
+                + "{\"head\":{\"text\":\"Red\",\"value\":\"2 wins\",\"color\":\"red\",\"bold\":true},\"members\":[{\"text\":\" Ann\",\"value\":\"3 kills\"}]},"
+                + "{\"members\":[{\"text\":\"Draws\",\"value\":\"1\",\"struck\":true}]}]}"));
+        check(board.name().equals("duel") && board.title().equals("duel · 2 of 5") && !board.clear() && board.sections().size() == 2, "a board");
+        check(board.sections().get(0).head().equals(new Line("Red", "2 wins", "red", true, false))
+                && board.sections().get(0).members().get(0).equals(new Line(" Ann", "3 kills", "white", false, false)),
+                "rows; white and plain by default");
+        check(board.sections().get(1).head() == null && board.sections().get(1).members().get(0).struck(), "a section needs no head");
+        check(ArenaRequests.parseBoard(json("{\"name\":\"duel\",\"title\":\"t\",\"sections\":[{\"head\":{\"text\":\"h\"}}]}"))
+                .sections().get(0).members().isEmpty(), "or no members");
         check(ArenaRequests.parseBoard(json("{\"name\":\"duel\",\"clear\":true}")).clear(), "or take it down");
-        var rows16 = new StringBuilder("[");
-        for (int i = 0; i < 16; i++) rows16.append(i == 0 ? "" : ",").append("{\"text\":\"r").append(i).append("\"}");
-        for (var bad : List.of("\"title\":\"t\",\"rows\":" + rows16 + "]", "\"title\":\"t\",\"rows\":[{\"text\":\"a\",\"color\":\"pink\"}]",
-                "\"title\":\"t\",\"rows\":[{\"text\":\"a\",\"size\":3}]", "\"rows\":[]", "\"title\":\"t\",\"rows\":[{\"value\":\"1\"}]",
-                "\"title\":\"" + "t".repeat(65) + "\",\"rows\":[]", "\"title\":\"t\",\"rows\":[],\"clear\":true"))
+        check(ArenaRequests.parseBoard(json("{\"name\":\"duel\",\"title\":\"t\",\"sections\":[]}")).sections().isEmpty(), "an empty board");
+        var big = new StringBuilder("[");
+        for (int i = 0; i < 129; i++) big.append(i == 0 ? "" : ",").append("{\"text\":\"r").append(i).append("\"}");
+        var sixteen = new StringBuilder("[");
+        for (int i = 0; i < 17; i++) sixteen.append(i == 0 ? "" : ",").append("{\"members\":[]}");
+        for (var bad : List.of("\"title\":\"t\",\"sections\":[{\"members\":" + big + "]}]", "\"title\":\"t\",\"sections\":" + sixteen + "]",
+                "\"title\":\"t\",\"sections\":[{\"members\":[{\"text\":\"a\",\"color\":\"pink\"}]}]",
+                "\"title\":\"t\",\"sections\":[{\"members\":[{\"text\":\"a\",\"size\":3}]}]", "\"sections\":[]",
+                "\"title\":\"t\",\"sections\":[{\"members\":[{\"value\":\"1\"}]}]", "\"title\":\"t\",\"sections\":[{\"head\":\"a\"}]",
+                "\"title\":\"t\",\"sections\":[{\"members\":{}}]", "\"title\":\"t\",\"sections\":[{\"rows\":[]}]", "\"title\":\"t\",\"sections\":[3]",
+                "\"title\":\"t\",\"rows\":[]", "\"title\":\"t\",\"sections\":{}",
+                "\"title\":\"" + "t".repeat(65) + "\",\"sections\":[]", "\"title\":\"t\",\"sections\":[],\"clear\":true",
+                "\"title\":\"t\",\"sections\":[{\"members\":[{\"text\":\"" + "a".repeat(41) + "\"}]}]",
+                "\"title\":\"t\",\"sections\":[{\"members\":[{\"text\":\"a\",\"value\":\"" + "v".repeat(17) + "\"}]}]"))
             rejects(() -> ArenaRequests.parseBoard(json("{\"name\":\"duel\"," + bad + "}")), "bad_request", "board " + bad);
-
-        var recap = ArenaRequests.parseRecap(json("{\"name\":\"duel\",\"title\":\"t\",\"players\":[{\"name\":\"Ann\"}],"
-                + "\"lines\":[[{\"text\":\"Red 2\",\"color\":\"red\",\"bold\":true},{\"text\":\" · \"}]]}"));
-        check(recap.lines().get(0).get(1).equals(new ArenaLogic.Seg(" · ", "white", false)), "chat lines of coloured parts, white by default");
-        String fiveLines = "[" + String.join(",", java.util.Collections.nCopies(5, "[{\"text\":\"a\"}]")) + "]";
-        for (var bad : List.of("[[]]", "[[{\"text\":\"a\",\"color\":\"pink\"}]]", "[[{\"text\":\"" + "a".repeat(121) + "\"}]]", "[\"a\"]", fiveLines))
-            rejects(() -> ArenaRequests.parseRecap(json("{\"name\":\"duel\",\"title\":\"t\",\"players\":[{\"name\":\"Ann\"}],\"lines\":" + bad + "}")),
-                    "bad_request", "recap lines " + bad);
-        check(ArenaLogic.isOperationName("arena_board") && ArenaLogic.isOperationName("arena_recap"), "the new ops are the arena's");
+        check(ArenaLogic.isOperationName("arena_board") && !ArenaLogic.isOperationName("arena_recap"),
+                "the lobby's board stays an op; the recap is the mod's own");
 
         var many = new StringBuilder("{\"name\":\"v\",\"mode\":\"waves\",\"waves\":[");
         for (int i = 0; i < 51; i++) many.append(i == 0 ? "" : ",").append("{\"mobs\":{\"minecraft:zombie\":1}}");
@@ -955,11 +905,11 @@ public final class ArenaLogicTest {
         boardPool.onDeath("MCBot", 50, "Bob");
         boardPool.onDeath("MCBot2", 55, "Ann");
         var summary = boardPool.boardSummary(Map.of("Ann", false, "MCBot", false, "Bob", true, "MCBot2", false), 70);
-        var boardLines = ArenaLogic.fit(ArenaLogic.matchBoard("teams", List.of("red", "blue"), List.of(
-                new ArenaLogic.Player("Ann", "red", 1, false, true, 0, 2),
-                new ArenaLogic.Player("MCBot", "red", 0, false, false, 0, 0),
-                new ArenaLogic.Player("Bob", "blue", 2, true, false, 0, 0),
-                new ArenaLogic.Player("MCBot2", "blue", 0, false, true, 0, 3)), null, summary), 15);
+        var boardLines = killBoard("teams", List.of("red", "blue"), List.of(
+                new MatchBoard.Player("Ann", "red", 1, false, true, 0, 2),
+                new MatchBoard.Player("MCBot", "red", 0, false, false, 0, 0),
+                new MatchBoard.Player("Bob", "blue", 2, true, false, 0, 0),
+                new MatchBoard.Player("MCBot2", "blue", 0, false, true, 0, 3)), summary, null, null);
         var rendered = texts(boardLines);
         check(rendered.get(0).equals("Red · 0 alive · 1 returning · 0 respawns left=1"), "red header shows alive, returning, respawns left: " + rendered);
         check(boardLines.get(1).color().equals("yellow") && !boardLines.get(1).struck() && rendered.get(1).contains("Ann") && rendered.get(1).contains("2s"),
@@ -1002,9 +952,9 @@ public final class ArenaLogicTest {
                 "already forfeited participant returns null");
         // Player-mode board lines show per-player remaining respawns and (returning) when 0s left
         var pSummary = countdown.boardSummary(Map.of("Ann", false, "Bob", true), 105);
-        var pLines = ArenaLogic.fit(ArenaLogic.matchBoard("teams", List.of("red", "blue"), List.of(
-                new ArenaLogic.Player("Ann", "red", 0, false, true, 1, 0),
-                new ArenaLogic.Player("Bob", "blue", 1, true, false, 2, 0)), null, pSummary), 15);
+        var pLines = killBoard("teams", List.of("red", "blue"), List.of(
+                new MatchBoard.Player("Ann", "red", 0, false, true, 1, 0),
+                new MatchBoard.Player("Bob", "blue", 1, true, false, 2, 0)), pSummary, null, null);
         var pTexts = texts(pLines);
         check(pTexts.get(1).contains("Ann (returning)") && pTexts.get(3).contains("Bob · 2 left"),
                 "player mode shows remaining respawns and returning label: " + pTexts);
@@ -1216,8 +1166,8 @@ public final class ArenaLogicTest {
         check(!mobDraw.won() && mobDraw.reason().equals("draw"), "simultaneous wipe of last mobs ends in draw");
 
         // 6) Sidebar board formatting for mixed and mob-only teams within 15 lines
-        var mixedBoard = ArenaLogic.fit(ArenaLogic.matchBoard("teams", List.of("red", "blue"), List.of(
-                player("Ann", "red", 1, true)), null, null, sides(2, 3), sides(1, 2)), 15);
+        var mixedBoard = killBoard("teams", List.of("red", "blue"), List.of(
+                new MatchBoard.Player("Ann", "red", 1, true)), null, sides(2, 3), sides(1, 2));
         var mixedTexts = texts(mixedBoard);
         check(mixedBoard.size() <= 15, "board stays within 15 lines");
         check(mixedTexts.get(0).contains("Red") && mixedTexts.get(0).contains("3 alive")
@@ -1230,9 +1180,9 @@ public final class ArenaLogicTest {
         // Respawns + allied mobs combined on board, plus mobSearchOffsets & non-pvp allowsDamage
         var respAllied = new ArenaRespawns(ArenaRespawns.Config.of(ArenaRespawns.Mode.TEAM, 1, 60),
                 duelTeams(List.of("Ann"), List.of()), java.util.Set.of());
-        var respBoard = ArenaLogic.fit(ArenaLogic.matchBoard("teams", List.of("red", "blue"), List.of(
-                new ArenaLogic.Player("Ann", "red", 1, true, false, 1, 0)), null,
-                respAllied.boardSummary(Map.of("Ann", true), 0), sides(1, 2), sides(0, 1)), 15);
+        var respBoard = killBoard("teams", List.of("red", "blue"), List.of(
+                new MatchBoard.Player("Ann", "red", 1, true, false, 1, 0)),
+                respAllied.boardSummary(Map.of("Ann", true), 0), sides(1, 2), sides(0, 1));
         var respTexts = texts(respBoard);
         check(respTexts.get(0).contains("2 alive (1 mob)") && respTexts.get(0).contains("1 respawn left"),
                 "respawns + allied mobs board header: " + respTexts);

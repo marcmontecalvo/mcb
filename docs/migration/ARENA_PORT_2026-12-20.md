@@ -142,6 +142,23 @@ final standings at the end, and reports the series in `arena_status`. One `fit` 
 go. Deleted: `standings.py` and the hunt's board and recap calls. Live check: a three-match duel series shows the
 series board between matches and the final standings in chat.
 
+**Done (branch `arena/slice3-standings`, protocol 12).** Decisions:
+- The pure part is `mcb-core/arena` (`core.arena.standings`: records, `Fit`, `Palette`, `MatchBoard`, `Recap`,
+  `SeriesRecord`, `SeriesBoard`, `SeriesStandings`), no Minecraft types, 80% line gate (100% held). `ArenaLogic` and
+  `ArenaRecap` keep only what touches the game.
+- `arena_board` stayed: the lobby's sidebar (`arena_lobby.board_rows`, the menu publisher, the ingress) still sends it,
+  so the "free-form board" caller exists. It takes `sections` (head + members) so there is exactly one `fit`, the
+  mod's. `arena_recap` went: the hunt was its only caller.
+- The series is keyed by the id the hunt sends (its results file's UTC stamp). A `match` above 1 continues the
+  record under that id; a different `of` or mode under one id is `bad_request`; match 1 starts a fresh record.
+- The series board shows 5 s after a match ends (the match's own final board is read first) and only when `of` > 1;
+  the next match's start takes it down. The final table goes to chat when the series is finished or a series match
+  ended `stopped`.
+- Totals come from the tallies the mod already keeps (`Tally.stats()`); Python's `summary.players` is the mod's
+  report, not a recomputation.
+- Open: a series that Python abandons mid-way (a human or bot not ready for the next match) draws no final table;
+  the mod cannot tell it from a pause. A timeout or an explicit `arena_stop` of the series would close it.
+
 ## Slice 4: the lobby menu's wording
 
 Python today: `arena_lobby_menu.py` builds every dialog, sign and the floating board from the lobby's state and

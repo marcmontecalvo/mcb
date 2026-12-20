@@ -5,6 +5,13 @@ import com.google.gson.JsonObject;
 import com.vulpine.mcb.body.PlayerKit;
 import com.vulpine.mcb.core.arena.kit.KitLibrary;
 import com.vulpine.mcb.core.arena.kit.KitPlan;
+import com.vulpine.mcb.core.arena.standings.Fit;
+import com.vulpine.mcb.core.arena.standings.MatchBoard;
+import com.vulpine.mcb.core.arena.standings.MatchResult;
+import com.vulpine.mcb.core.arena.standings.Palette;
+import com.vulpine.mcb.core.arena.standings.Recap;
+import com.vulpine.mcb.core.arena.standings.Seg;
+import com.vulpine.mcb.core.arena.standings.SeriesRecord;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -115,8 +122,9 @@ final class ArenaMatch {
     private final int[] exit;
     private final ArenaLogic.Tally tally;
     private final ArenaRespawns respawns;
-    /** {match, of} when this match is one of a series, else null. */
-    private final int[] series;
+    /** Which of its series this match is, with the series' record (the mod's, shared by the series' matches); both null outside one. */
+    private final ArenaRequests.Series series;
+    private final SeriesRecord seriesRecord;
     private final boolean keepInventory;
     private final ArenaBoard board;
     /** The match's kit assignment (null when it asked for none) and the library its respawn rerolls draw from. */
@@ -135,7 +143,7 @@ final class ArenaMatch {
 
     ArenaMatch(MinecraftServer server, ArenaEmit emit, ArenaRecord arena, ServerLevel level, String mode,
                List<ArenaRequests.Wave> waves, List<ServerPlayer> players, Map<String, List<ServerPlayer>> teams, int[] exit,
-               int[] series, boolean keepInventory, ArenaRespawns.Config respawnConfig,
+               ArenaRequests.Series series, SeriesRecord seriesRecord, boolean keepInventory, ArenaRespawns.Config respawnConfig,
                List<ArenaAlliedMobs.MemberSpec> alliedSpecs, KitPlan kitPlan, KitLibrary kitLibrary) {
         this.kitPlan = kitPlan;
         this.kitLibrary = kitLibrary;
@@ -147,6 +155,7 @@ final class ArenaMatch {
         this.waves = waves;
         this.exit = exit;
         this.series = series;
+        this.seriesRecord = seriesRecord;
         this.keepInventory = keepInventory;
         this.alliedSpecs = alliedSpecs == null ? List.of() : List.copyOf(alliedSpecs);
         this.hasAlliedMobs = !this.alliedSpecs.isEmpty();
@@ -317,7 +326,7 @@ final class ArenaMatch {
                     if (ret.pad() != null) data.put("pad", List.of(ret.pad()[0], ret.pad()[1], ret.pad()[2]));
                     data.put("respawns_left", ret.respawnsLeft());
                     emit.emit("arena_respawn_returned", data);
-                    announce(playerName + " returned to the fight!", ArenaLogic.teamColor(team, teamNames().indexOf(team)));
+                    announce(playerName + " returned to the fight!", Palette.teamColor(team, teamNames().indexOf(team)));
                     boardDirty = true;
                 }
             }
@@ -454,7 +463,7 @@ final class ArenaMatch {
     }
 
     private void announce(String text, String color) {
-        ArenaRuntime.tell(level, participants, List.of(List.of(new ArenaLogic.Seg(text, color, false))));
+        ArenaRuntime.tell(level, participants, List.of(List.of(new Seg(text, color, false))));
     }
 
     // ---- kills
@@ -602,35 +611,56 @@ final class ArenaMatch {
 
     // ---- the kill board and the recap
 
-    /** The live sidebar (ArenaLogic.matchBoard): the waves, each team and its players by kills, who is down or returning. */
+    /** The live sidebar (standings.MatchBoard): the waves, each team and its players by kills, who is down or returning. */
     private void refreshBoard() {
         var live = liveMap();
-        var players = new ArrayList<ArenaLogic.Player>();
+        var players = new ArrayList<MatchBoard.Player>();
         for (var id : participants) {
             String name = names.get(id);
             boolean returning = respawns.isReturning(name);
-            players.add(new ArenaLogic.Player(name, teamOf.getOrDefault(id, ""), tally.score(name),
+            players.add(new MatchBoard.Player(name, teamOf.getOrDefault(id, ""), tally.score(name),
                     Boolean.TRUE.equals(live.get(name)), returning, respawns.respawnsLeft(name),
                     returning ? respawns.secondsRemaining(name, ticks) : 0));
         }
-        ArenaLogic.WaveInfo info = clock == null ? null
-                : new ArenaLogic.WaveInfo(Math.min(clock.index() + 1, waves.size()), waves.size(), mobs.size() + queued());
-        var boardSummary = respawns.boardSummary(live, ticks);
-        var lines = ArenaLogic.fit(ArenaLogic.matchBoard(mode, teamNames(), players, info, boardSummary,
-                hasAlliedMobs ? alliedAliveByTeam() : null, hasAlliedMobs ? alliedTeamKills : null), ArenaLogic.BOARD_LINES);
-        board.show(ArenaLogic.matchTitle(arena.name(), series), lines);
+        MatchBoard.WaveInfo info = clock == null ? null
+                : new MatchBoard.WaveInfo(Math.min(clock.index() + 1, waves.size()), waves.size(), mobs.size() + queued());
+        var sections = MatchBoard.sections(mode, teamNames(), players, info, respawns.boardSummary(live, ticks).toBoard(),
+                hasAlliedMobs ? alliedAliveByTeam() : null, hasAlliedMobs ? alliedTeamKills : null);
+        board.show(MatchBoard.title(arena.name(), seriesPair()), Fit.fit(sections, Fit.BOARD_LINES));
     }
 
+    /** {match, of} for the board and recap titles, or null outside a series. */
+    private int[] seriesPair() { return series == null ? null : new int[] {series.match(), series.of()}; }
+
     private String endTitle() {
-        return ArenaLogic.endTitle(mode, state.name().toLowerCase(Locale.ROOT), winner, reason);
+        return MatchBoard.endTitle(mode, state.name().toLowerCase(Locale.ROOT), winner, reason);
     }
 
     /** The match's final board stays up, titled with how it ended, and every player there reads the recap in chat. */
     private void closeBoard() {
         refreshBoard();
-        board.retitle(endTitle() + (series == null ? "" : " · " + series[0] + "/" + series[1]));
-        var header = ArenaRecap.header(endTitle(), series, endTick - startTick);
-        ArenaRuntime.tell(level, participants, ArenaRecap.table(header, List.of(), teamNames(), tally.stats()));
+        board.retitle(endTitle() + (series == null ? "" : " · " + series.match() + "/" + series.of()));
+        var header = Recap.header(endTitle(), seriesPair(), endTick - startTick);
+        ArenaRuntime.tell(level, participants, Recap.table(header, List.of(), teamNames(), tally.stats()));
+    }
+
+    /** The series this match belongs to, or null. */
+    ArenaRequests.Series series() { return series; }
+
+    SeriesRecord seriesRecord() { return seriesRecord; }
+
+    /** The series for the status and the end event: its record and which match this one is, or null outside a series. */
+    private Map<String, Object> seriesReport() {
+        if (series == null) return null;
+        var out = new LinkedHashMap<String, Object>(seriesRecord.report());
+        out.put("match", series.match());
+        return out;
+    }
+
+    /** This match joins its series' record as it ends. */
+    private void recordInSeries() {
+        if (series == null) return;
+        seriesRecord.add(new MatchResult(series.match(), state.name().toLowerCase(Locale.ROOT), winner, reason, teamNames(), tally.stats()));
     }
 
     void hideBoard() { board.hide(); }
@@ -672,7 +702,7 @@ final class ArenaMatch {
             var old = scoreboard.getPlayerTeam(name);
             if (old != null) scoreboard.removePlayerTeam(old);
             var team = scoreboard.addPlayerTeam(name);
-            var tag = ArenaLogic.nameTag(entry.getKey(), teamNames().indexOf(entry.getKey()));
+            var tag = Palette.nameTag(entry.getKey(), teamNames().indexOf(entry.getKey()));
             team.setColor(tag.nameColor().equals("reset") ? java.util.Optional.empty()
                     : java.util.Optional.of(net.minecraft.world.scores.TeamColor.valueOf(tag.nameColor().toUpperCase(Locale.ROOT))));
             team.setPlayerPrefix(ArenaBoard.text(tag.badge(), tag.badgeColor(), false, false));
@@ -1083,6 +1113,7 @@ final class ArenaMatch {
         state = end;
         reason = why;
         endTick = server.getTickCount();
+        recordInSeries();
         closeBoard();  // before the mobs go and the players leave: the board shows the end as it was
         var finalAlliedAlive = hasAlliedMobs ? alliedAliveByTeam() : null;
         var finalTotalAlive = hasAlliedMobs ? totalAliveByTeam(liveMap()) : null;
@@ -1108,6 +1139,7 @@ final class ArenaMatch {
             data.put("teams_total_alive", finalTotalAlive);
         }
         data.put("duration_ticks", endTick - startTick);
+        if (series != null) data.put("series", seriesReport());
         startKits.clear();
         deathKits.clear();
         emit.emit(event, data);
@@ -1163,7 +1195,7 @@ final class ArenaMatch {
         out.put("respawn_mode", respawns.config().mode().wireName());
         out.put("respawn_count", respawns.config().count());
         out.put("respawn_delay_ticks", respawns.config().delayTicks());
-        if (series != null) out.put("series", List.of(series[0], series[1]));
+        if (series != null) out.put("series", seriesReport());
         if (reason != null) out.put("reason", reason);
         if (winner != null) out.put("winner", winner);
         out.put("ticks", (state == State.RUNNING ? server.getTickCount() : endTick) - startTick);
@@ -1206,9 +1238,9 @@ final class ArenaMatch {
             p.put("mob_kills", tally.mobs(name));
             p.put("player_kills", tally.players(name));
             p.put("deaths", tally.deaths(name));
-            p.put("damage_dealt", ArenaLogic.tenth(tally.dealt(name)));
-            p.put("damage_taken", ArenaLogic.tenth(tally.taken(name)));
-            p.put("healing", ArenaLogic.tenth(tally.healing(name)));
+            p.put("damage_dealt", Palette.tenth(tally.dealt(name)));
+            p.put("damage_taken", Palette.tenth(tally.taken(name)));
+            p.put("healing", Palette.tenth(tally.healing(name)));
             people.add(p);
         }
         out.put("participants", people);
