@@ -6,7 +6,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
-from mclab import bridge, event_log, gates
+from mclab import bridge, event_log
 from mclab.paths import write_json
 
 
@@ -52,14 +52,14 @@ def wire(client, monkeypatch):
 def test_ops_route_to_the_mod_that_owns_them(client, wire):
     client.body_name = "LabBody"
     client.send("release")
-    client.send("course_begin")
+    client.send("natural_markers", show=True)
     client.send("controls", motor=True, controls={"duration": 1})
-    client.send("course_test", kind="sensor_check")
+    client.send("sensor_check")
     client.send("death_proof")
     paths = [(path, payload["op"]) for path, payload in wire]
     assert paths == [
         ("/admin", "release"),
-        ("/lab/admin", "course_begin"),
+        ("/lab/admin", "natural_markers"),
         ("/controls", "controls"),
         ("/admin", "sensor_check"),
         ("/lab/admin", "death_proof"),
@@ -85,32 +85,31 @@ def test_body_operations_use_body_endpoint(client, wire):
     ]
 
 
-def test_carpet_course_reset_tells_lab_which_body_to_score(client, wire):
-    request = client.send("course_reset", profile_id="initial-c1-survival-v1")
-    (lab_path, lab), (body_path, spawn) = wire
-    assert (lab_path, lab["op"]) == ("/lab/admin", "course_reset")
-    assert (body_path, spawn["op"]) == ("/admin", "spawn")
-    assert lab["player"] == spawn["name"] == client.body_name
-    assert spawn["replace"] and spawn["stream"] and spawn["limits"] == "course"
+def test_a_spawn_with_no_position_stands_on_the_lab_fixture(client, wire):
+    client.send("spawn", stream=True)
+    [(path, spawn)] = wire
+    assert (path, spawn["op"]) == ("/admin", "spawn")
     assert spawn["position"] == [990.5, 80, 988.5]
-    assert request is lab and lab["watchdog"]
-    wire.clear()
-    client.send("heartbeat")
-    assert [(path, p["op"]) for path, p in wire] == [
-        ("/admin", "heartbeat"),
-        ("/lab/admin", "heartbeat"),
-    ]
+    assert spawn["name"] == client.body_name and "limits" not in spawn
 
 
-def test_named_player_course_reset_spawns_no_body(client, wire):
-    client.send("course_reset", player="Steve", profile_id="p")
+def test_heartbeat_goes_to_the_body_only(client, wire):
+    # The lab has no controller watchdog since the course harness went.
+    client.body_name = "LabBody"
     client.send("heartbeat")
-    # A named client (e.g. Baritone) is not heartbeated, so it gets no lab watchdog.
-    assert [(path, p["op"]) for path, p in wire] == [
-        ("/lab/admin", "course_reset"),
-        ("/admin", "heartbeat"),
-    ]
-    assert client.body_name is None and "watchdog" not in wire[0][1]
+    assert [(path, p["op"]) for path, p in wire] == [("/admin", "heartbeat")]
+
+
+@pytest.mark.parametrize(
+    "op", ["course_reset", "course_begin", "course_test", "fixture", "knockback_proof"]
+)
+def test_course_harness_ops_are_not_lab_ops(client, wire, op):
+    # The October harness is gone: these are no longer special-cased. They go
+    # to the lab mod like any non-body op, which rejects them as unknown;
+    # nothing fans out and no body is spawned.
+    client.send(op)
+    assert [(path, p["op"]) for path, p in wire] == [("/lab/admin", op)]
+    assert client.body_name is None
 
 
 def test_carpet_natural_start_spawns_sensing_body_at_start(client, wire):
@@ -146,19 +145,16 @@ def test_lab_state_wins_while_lab_is_busy():
     lab = {
         "state": "running",
         "episode": {"status": "running"},
-        "fixture_state": {"qualification_target_block": "minecraft:oak_log"},
-        "reference_setup": {},
-        "course_reset": {"generation": 2},
+        "fixture": [990.5, 80, 988.5],
         "building_pickups": {"minecraft:dirt": 1},
     }
     state = bridge.merge(body, lab, policy=False)
     assert state["state"] == "running" and state["tick"] == 5
-    assert state["body"]["qualification_target_block"] == "minecraft:oak_log"
-    assert state["course_reset"] == {"generation": 2}
+    assert state["body"] == {"registered": True, "health": 20}
+    assert "course_reset" not in state
     policy = bridge.merge(body, lab, policy=True)
     assert policy["episode"] == {"status": "running"}
     assert policy["body"]["building_pickups"] == {"minecraft:dirt": 1}
-    assert "qualification_target_block" not in policy["body"]
     idle = bridge.merge(body, {"state": "idle"}, policy=False)
     assert idle["state"] == "ready"
 
@@ -172,6 +168,7 @@ def test_a_running_attempt_does_not_hide_the_body_state(raw, policy):
 
 
 def test_request_budget_is_bounded(client):
+    assert client.budget == bridge.REQUEST_BUDGET == 400
     client.budget = 1
     client.envelope("heartbeat")
     with pytest.raises(RuntimeError, match="budget"):
@@ -380,37 +377,13 @@ def test_heartbeat_reconnects_once_on_stale_socket(client, monkeypatch):
     assert result["op"] == "heartbeat"
 
 
-def test_human_inspection_applies_only_to_reviewed_specification():
-    assert gates.inspected(
-        "8632e6132b76947bc406ac6c5bbee311d1fe569c9b07cd1fdaa8afae93ea9bdf"
-    )
-    assert not gates.inspected("unreviewed-layout")
-
-
-def test_reset_failure_is_propagated_without_waiting_for_timeout(client, monkeypatch):
+def test_a_rejection_is_propagated_without_waiting_for_timeout(client, monkeypatch):
     client.events.append(
-        {
-            "type": "course_reset_failed",
-            "data": {"request_sequence": 7, "reason": "state_changed"},
-        }
+        {"type": "rejected", "data": {"request_sequence": 7, "reason": "lab_busy"}}
     )
     monkeypatch.setattr(client, "wait", lambda predicate, timeout: predicate({}))
-    with pytest.raises(RuntimeError, match="state_changed"):
-        client.acknowledge({"sequence": 7}, "course_reset_complete")
-
-
-def test_begin_verification_failure_does_not_wait_for_start_timeout(
-    client, monkeypatch
-):
-    client.events.append(
-        {
-            "type": "course_begin_failed",
-            "data": {"request_sequence": 9, "reason": "geometry_mismatch"},
-        }
-    )
-    monkeypatch.setattr(client, "wait", lambda predicate, timeout: predicate({}))
-    with pytest.raises(RuntimeError, match="geometry_mismatch"):
-        client.acknowledge({"sequence": 9}, "course_started")
+    with pytest.raises(RuntimeError, match="lab_busy"):
+        client.acknowledge({"sequence": 7}, "natural_accepted")
 
 
 def test_close_releases_every_connection():

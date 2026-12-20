@@ -2,21 +2,16 @@
 
 This repository implements the local laboratory foundation from
 [the technical handoff](Minecraft_AI_Technical_Handoff.md). It runs an isolated,
-local Minecraft Java 26.3 server and generates development courses C0–C5.
-Two independent Fabric mods run on it: `mcb-body` (Carpet body sensing and control)
-and `mcb-lab` (arena verification, courses, resets, natural runs and scoring of any
+local Minecraft Java 26.3 server with two independent Fabric mods:
+`mcb-body` (Carpet bodies: sensing, control, the planner, motors and the job hub)
+and `mcb-lab` (the lab world, natural sessions, kits and the death proof for any
 named player). See [the bridge protocol](docs/BRIDGE_PROTOCOL.md) for the split.
 
-The initial C1 body, reset/evaluator, filtered sensor, episode recorder and
-deterministic controller are implemented. The gate ledger records reviewed live
-qualification separately from code availability. Provider adapters are implemented;
-real provider probes and scoped C1 model trials are recorded. G4 remains open;
-no learned policy or external baseline has been live-qualified.
-**G0–G3 passed for initial C1; the final configuration completed 10/10 scored attempts.**
-The frozen deterministic C2–C5 navigation cohort passed **80/80** (history: the
-Python controller that ran it is deleted).
-Earlier failed configurations remain in the report, grouped by timing/source profile.
-See [setup status](docs/SETUP_STATUS.md) and
+The October gate harness (courses C0–C5, the C1 evaluator and resets, body
+qualification, human-reference fixtures and the model screens) is deleted. Its
+results stay as history: G0–G3 passed for initial C1, the final configuration
+completed 10/10 scored attempts, and the frozen deterministic C2–C5 navigation
+cohort passed **80/80**. See [setup status](docs/SETUP_STATUS.md) and
 [implementation decisions](docs/DECISIONS.md).
 
 **Where to start:** [docs/ROADMAP.md](docs/ROADMAP.md) has upcoming work;
@@ -75,7 +70,7 @@ For navigation decisions, use the
 supersedes older planning docs where they conflict. The
 [October 27 handoff](docs/PAUSE_HANDOFF_2026-10-27.md) is history for latency
 findings; its source hashes are out of date. Verify installed identity against
-`runtime/mod-build.json` and the source-bound gate records before using it.
+`runtime/mod-build.json` before using it.
 
 Development terrain sensing supports configurable visible, chunk and `sections`
 (whole loaded sections, the current development preset) awareness modes, separate
@@ -97,8 +92,6 @@ Run from this directory in PowerShell with Git and uv installed:
 powershell -NoProfile -File scripts/setup.ps1
 powershell -NoProfile -File scripts/mclab.ps1 server start
 powershell -NoProfile -File scripts/mclab.ps1 server status
-powershell -NoProfile -File scripts/mclab.ps1 course verify-bootstrap
-powershell -NoProfile -File scripts/mclab.ps1 report
 powershell -NoProfile -File scripts/mclab.ps1 server stop
 ```
 
@@ -109,16 +102,17 @@ Marc authorized acceptance for the current local installation on October 22, 202
 
 Join **127.0.0.1:25575** from an authenticated Java 26.3 client on this desktop.
 The game interface binds loopback, so this address is not accessible from another
-computer. The initial spawn is near **1000,80,1000**. C1 has an oak log at
-**1000,80,1012**. Face south (+Z; yaw 0). Inspect the platform, empty hands,
-Survival movement, and log. The client needs no mods for this check.
-Do not start scored comparisons until body qualification and subsequent gates pass.
+computer. The client needs no mods.
 
-Empty-server pausing is disabled so queued setup and reset requests keep running.
-Bootstrap verification starts
-after 160 simulation ticks and checks 2048 cells per tick. Allow approximately
-11 seconds of simulation after startup. `server start` acknowledges supervisor
-startup; `server status` reports `running` only after a Minecraft protocol response.
+The lab mod builds the lab world itself on the first start: around the
+`config/lab.json` origin (**1000,80,1000**) it clears a 49×41×49 volume, lays a
+33×33 stone platform four blocks deep under it, sets the world spawn there, and
+fixes noon, clear weather and no mob spawning. It writes
+`runtime/server/world/mcb-lab-world.json` and builds again only if the origin
+changes. Spawned bodies stand on the platform at **990.5,80,988.5** unless a
+position is given. Empty-server pausing is disabled so queued requests keep running.
+`server start` acknowledges supervisor startup; `server status` reports `running`
+only after a Minecraft protocol response.
 
 ## Local run launcher and results browser
 
@@ -128,48 +122,23 @@ powershell -NoProfile -File scripts/lab-ui.ps1
 
 Build the React interface first (`cd ui`, `npm ci`, `npm run build`, then return to
 the repository root). The Python dashboard serves the static app at
-**http://127.0.0.1:8770/**. It offers a dynamic catalog across all seven run
-families, schema-generated settings, configuration preview, saved suite
-references, queued batches and live status. If `ui/dist` is absent, `/` falls back
-to the previous page at `/legacy`. See [the UI guide](docs/LAB_UI.md) for build,
-configuration, lifecycle and verification details.
+**http://127.0.0.1:8770/**. It offers a dynamic catalog across the run families,
+schema-generated settings, configuration preview, saved suite references, queued
+batches and live status. If `ui/dist` is absent, `/` falls back to the previous page
+at `/legacy`. See [the UI guide](docs/LAB_UI.md) for build, configuration, lifecycle
+and verification details.
 
-The launcher reads the original configuration/profile files and calls the existing
+The launcher reads the original configuration files and calls the existing
 runners. It writes only selections, status and logs to `results/sessions/`; runner
 evidence stays in its original directories. See [the UI guide](docs/LAB_UI.md) for
 supported combinations, prerequisites, shared configuration and stopping behavior.
 
-## Configuration and generated courses
+## Configuration
 
 [config/lab.json](config/lab.json) controls origin, memory, ports, and launch settings.
 Settings initialize `server.properties` on first bootstrap. Existing properties are
 preserved; startup rejects host/port drift. To change those fields, edit both files
 with the lab stopped. No existing public server configuration is touched.
-
-```powershell
-powershell -NoProfile -File scripts/mclab.ps1 server stop
-# Wait for server status to say stopped before replacing files.
-powershell -NoProfile -File scripts/mclab.ps1 course build --course C3 --seed 4
-powershell -NoProfile -File scripts/mclab.ps1 course verify-generated
-powershell -NoProfile -File scripts/mclab.ps1 server start
-```
-
-All C0–C5 functions are generated. Only the selected course occupies the active
-arena. Building changes files while stopped. The datapack compares its specification
-hash at load and reconstructs a newly selected specification after warming chunks.
-Rebuilding the same specification does **not** reset a modified world. The new
-`course reset-check` operation explicitly reconstructs the active C1 arena and
-checks fresh body state. `course execution-check` resets each attempt before
-starting the authoritative C1 evaluator and deterministic controller.
-
-Courses clear a bounded 49×41×49 volume, build a four-block-deep isolated platform,
-and use absolute coordinates. Vanilla fill limits are respected. The source
-specifications are development fixtures: C0 is an empty mechanics arena with a log,
-not a completed qualification suite. C3 has a two-block-tall wall; C4 has a
-full-width one-block rise and descent. C1 enforces target-only breaking and no
-placement/attacks, and scores causal break/drop-UUID/normal-pickup chains.
-C2–C5 qualification applies only to the declared navigation profile and frozen
-cohort; repeated seeds alone do not establish distinct layouts.
 
 ## Builds and verification
 
@@ -186,15 +155,15 @@ The preserved direct-scoring container wrapper under
 README reproduce the tested SemIf service without committing weights or caches.
 
 Install the built mods only with the server stopped. The build script builds
-`mcb-body/` and `mcb-lab/` as separate Gradle projects, each running its own
-verification checks, and sets JDK and Gradle cache paths for its own process; Java 21
-remains installed and unchanged. `mod-install` copies both jars, removes the retired
-`mclab-bootstrap` jar, and records one source hash over both mods.
+`mcb-core/`, `mcb-body/` and `mcb-lab/` as separate Gradle projects, each running
+its own verification checks, and sets JDK and Gradle cache paths for its own
+process; Java 21 remains installed and unchanged. `mod-install` copies the jars,
+removes the retired `mclab-bootstrap` jar, and records one source hash over the mods.
 Dependency versions/hashes are in `config/dependencies.lock.json`, `uv.lock`,
 each mod's `gradle.lockfile` and `buildscript-gradle.lockfile`, and Gradle verification
 metadata. The wrapper pins and verifies Gradle 9.6.0. `-UpdateLocks` is an explicit
 maintainer operation, not the normal build. Keep generated wrapper files in version
-control. The repository initially had no commits.
+control.
 
 `scripts/discover.ps1` and `scripts/resolve-dependencies.py` are dependency-update
 tools. Normal setup never resolves latest versions. Updating the lock needs review
@@ -203,138 +172,26 @@ and complete requalification.
 ## Artifacts and boundaries
 
 - `runtime/server/`: disposable lab world, dependencies, properties and logs.
-- `runtime/server/mclab-bootstrap-evidence.json`: server-thread geometry snapshot,
-  serialized off-thread; includes launch ID, specification hash and mismatch counts.
-- `results/generated/`: reproduction specifications and functions.
 - `results/doctor.json`: local environment checks.
-- `results/episodes.sqlite3`: shared C1/model and historical navigation ledger.
-- `results/navigation/<run>/episodes.sqlite3`: isolated new navigation ledgers,
-  including every attempted outcome and full event payloads. Reports aggregate
-  these with the shared ledger; pending attempts are recovered as interrupted.
-- `results/execution/`: controller provenance, JSONL and terminal summaries.
-- `results/reports/initial.{md,csv,json}` and `episodes.csv`: all scored denominators
-  plus separately labeled development/adversarial attempts.
+- `results/companion/<run>/`: companion build and gather runs (see
+  [lab operations](docs/LAB_OPERATIONS.md)).
+- `results/episodes.sqlite3`, `results/navigation/`, `results/execution/` and
+  `results/reports/`: ledgers and reports of the deleted October harness, kept
+  as history.
 
 Runtime and results are ignored. Keep the handoff intact. The supervisor exposes
 only token-authenticated status/stop on loopback port 8766; port 8765 hosts the
 `mcb-body` bridge and port 8768 the `mcb-lab` bridge. No model service or paid request runs during setup.
-The evaluator and sensor run on the server thread. Model network calls never
-pause simulation; the bounded transport detects event gaps and stale actions.
+Model network calls never pause simulation; the bounded transport detects event
+gaps and stale actions.
 
-## Body qualification and human reference
+## Model backends
 
-```powershell
-powershell -NoProfile -File scripts/mclab.ps1 body qualify
-powershell -NoProfile -File scripts/mclab.ps1 body protocol-check
-powershell -NoProfile -File scripts/mclab.ps1 body reference --player Osadar932 --seconds 60
-```
-
-These are bounded development checks, not scored task episodes. Qualification
-uses a disposable mechanics fixture near 990,80,988.5 and rejects setup/cleanup
-when a human is inside it. Keep human players near the platform center.
-The suite first proves Carpet commands and then uses the Java action pack.
-It preserves all attempts, checks, actual apply ticks, observations and errors
-in `results/qualification/`. Human reference captures go in `results/references/`.
-Do not run these commands concurrently.
-
-The supplementary protocol check has 24 live admission/cancellation checks,
-reported separately from the 39 mechanics checks. The October 24 human reference
-confirmed basic mining, pickup, placement and single-attack behavior; see
-[the comparison evidence](docs/G1_HUMAN_INTERACTION_PROOF.json). The
-[capability review](docs/G1_CAPABILITY_REVIEW.json) qualifies the frozen initial
-C1 movement/mining profile. Combat knockback, entity attacks, construction and
-dimension travel remain outside that profile.
-
-For the repeat cow test, use `body reference --player Osadar932 --seconds 45
---combat`. This prepares a stone backstop behind the cow; approach from the log
-side, near x=1002.5,z=1006.5, facing north. The wall remains in the development
-arena after capture. The recorder includes direct sprint state and attack-strength
-telemetry for new captures. Guide one step per short recording, allowing the human
-to reconnect and get ready before starting.
-
-Completed terrain references have separate, prepared G1 fixtures:
-
-```powershell
-uv run --locked mclab body reference-plan --mechanic collision
-uv run --locked mclab body reference --player Osadar932 --seconds 30 --mechanic collision
-uv run --locked mclab body reference-fixture-check
-```
-
-Named mechanics are `collision`, `step`, `ledge`, and `fall`. Review the plan and
-wait for the human to be ready before capture. Named setup rebuilds the bounded
-C0 area (default x=987..993, y=75..85, z=986..996), restores health/food to 20,
-and relocates that player facing south. Inventory is preserved; armor, effects,
-non-Survival state and another human in the fixture block preparation. Geometry
-remains after capture. The ledge catch layer is at y=75 (landing surface y=76).
-The `fall` check starts a five-block drop immediately, so release all keys before setup.
-These are G1 development fixtures, not the G2 episode reset implementation.
-
-The summary retains the server's setup acknowledgement, grounded height, collision
-samples, sneak/forward input, first-landing health and tick continuity. Reports
-require review and never advance G1 automatically. `reference-fixture-check` uses
-a fake player to verify geometry and mechanics without manipulating a human;
-it complements the recorded real-player comparisons.
-
-## Reset foundation
-
-```powershell
-uv run --locked mclab course reset-check --count 20
-```
-
-Keep human players disconnected or outside the arena. This bounded G2 development
-check reconstructs C1, removes arena-scoped drops/projectiles, creates a fresh body,
-warms it and compares authoritative terrain/body digests. Each attempt is recorded
-in JSONL and `results/reset_checks.sqlite3`. The live 20-reset run matched one state
-digest throughout. Policy admission stays closed until an explicit `course_begin`
-revalidates terrain/body state. This command itself runs no scored episodes.
-
-## Navigation development
-
-The separate `navigation-c2-c5-survival-v1` profile inherits the qualified C1
-physics. Its reset qualification is in `docs/NAVIGATION_QUALIFICATION.json`;
-execution results and raw audits are in `docs/G5_NAVIGATION_PROOF.json`.
-The frozen v8 baseline passed 20/20 distinct development layouts per course
-(80/80 total), with complete raw audits. This is deterministic navigation evidence;
-model comparisons, learned policies and holdouts remain separate. The controller
-that ran it is deleted, so C2–C5 can no longer be scored: the courses, their
-generators and the reset qualification remain, and the 80/80 result is history.
-
-With the server reporting `running`, qualify one course's resets at a time:
-
-```powershell
-uv run --locked python -c "from mclab.navigation_runner import qualify_resets; r=qualify_resets('C2',101,count=5); print(r['status'],r['recording'])"
-```
-
-Use C2, C3, C4 or C5, or the `courses` run with operation `reset` (`mclab run`).
-Restart before exceeding 32 retained body identities. Each run restores C1 and
-saves a `summary.json`, JSONL and SQLite ledger.
-
-## C1 execution and later experiments
-
-```powershell
-uv run --locked mclab course episode-check
-uv run --locked mclab course execution-check --count 10
-uv run --locked mclab models probe
-uv run --locked mclab experiments plan --output results/experiments/development_plan_navigation_v2.json
-```
-
-`episode-check` deliberately attempts forbidden actions, planted items, altered
-terrain, cancellation, deadlines and controller loss. Its failed/invalid episodes
-are expected unscored fault injection, not hidden task successes. It also verifies
-native sensor occlusion against walls/corners/floors/foliage/fluids.
-
-Scored execution requires reviewed G1/G2 and the installed evaluator source hash.
-The C1 perception-goal controller discovers the oak log through permitted local
-visibility, approaches, mines, then walks into normal pickup range. It receives
-no evaluator target coordinates or drop UUID. Each attempt has a fixed 600-tick
-limit and 90-second wall watchdog. `--development` explicitly runs unscored work.
-Do not run multiple qualification/execution commands concurrently. The server
-requires restart after 32 retained body identities, including development checks.
-
-`config/backends.json` lists explicitly configured endpoints. Probes use one bounded
-request at a time, zero retries, a deadline and validated legal Choice output.
-Remote calls additionally require a configured cost ceiling and request-cost cap.
-Missing credentials skip local progress without implying provider readiness.
+`config/backends.json` lists explicitly configured endpoints. Probe them with
+`uv run --locked mclab models probe`. Probes use one bounded request at a time,
+zero retries, a deadline and validated legal Choice output. Remote calls
+additionally require a configured cost ceiling and request-cost cap. Missing
+credentials skip local progress without implying provider readiness.
 
 Atom is configured as the first private-LAN chat route. Its bearer token belongs
 in the Git-ignored `.env` as `ATOM_API_KEY` (see `.env.example`). Load it explicitly:
@@ -353,59 +210,20 @@ That option is recorded in provenance; no reasoning text is interpreted as a
 legal action. See [the Atom probe evidence](docs/G4_ATOM_PROBE.json) for live
 readiness, the bounded choice smoke checks and retained failed attempts.
 
-The live C1 model trials (`models live-smoke`) and the tandem experiment ran on the
-deleted Python controller and are gone with it; their
-[results](docs/G4_LIVE_INTEGRATION.md) remain as history. G4 remains open.
-
-OpenRouter Jev uses `OPENROUTER_API_KEY` in the same ignored `.env`. The pinned
-`typesafe/jev-1.14` SystemOne route passed its probes and one live C1 attempt.
-Probe only that route with `mclab models probe --backend openrouter-jev` under the
-same `uv run --env-file .env --locked` prefix. See [Jev evidence](docs/G4_JEV_PROOF.json)
+OpenRouter Jev uses `OPENROUTER_API_KEY` in the same ignored `.env`. Probe only
+that route with `mclab models probe --backend openrouter-jev` under the same
+`uv run --env-file .env --locked` prefix. See [Jev evidence](docs/G4_JEV_PROOF.json)
 for the 23-call initial experiment and provider-reported charges.
 
-Upcoming model comparisons and deferred vision work are tracked in the
-[experiment queue](docs/EXPERIMENT_QUEUE.md). The gpu-docker Ollama endpoint is
-`http://10.10.40.20:11434/v1` and requires no API key. Its discovered `qwen3:14b`
-model passed three recorded visible-log choices but failed its initial live C1
-attempt by repeatedly selecting an impossible aim behavior. See
-[the comparison evidence](docs/G4_GPU_DOCKER_PROOF.json). It is not qualified for
-broader trials under the current prompt.
+## History
 
-`experiments plan --output <new-path>` freezes a development layout inventory
-without changing the active world. C3–C5 now have expanded generators. Offline
-states can be exported with `experiments export-screening --recording <JSONL>
---output <JSON>`. Their valid-action labels require independent review, and they
-are not synchronized human demonstrations or training-ready data.
-
-The Baritone client bridge, the natural-terrain comparison and the Python V8
-controller they compared are deleted; their results stay as history in
-[Baritone reference](docs/BARITONE_REFERENCE.md) and
-[natural-terrain comparison](docs/NATURAL_TERRAIN_COMPARISON.md).
-
-The broader [synthetic tactical screen](docs/G4_SCREENING.md) contains 48 reviewed
-observations under three candidate orders. Jev scored 141/144; Atom's shared-load
-comparison stopped after a timeout and remains partial. Its performance is not an
-isolated model speed comparison. Use `experiments screen-build`, `screen-run` and
-`screen-report` to freeze, run bounded batches and inspect all outcomes.
-The additional local screens scored OpenJev 78/144, Laya 18/144 accepted and
-correct (29/144 raw choices), and Qwen3.5-4B SemIf direct scoring 28/144 in each
-of two separately retained prompt configurations. These candidates were not
-promoted to live trials. See the [screening evidence](docs/G4_SCREENING.md).
-The tested SemIf container build sources are preserved under
-[experiments/qwen35-direct](experiments/qwen35-direct/README.md); raw recordings
-and model caches remain ignored local artifacts.
-
-C2–C5 now each have 25 distinct development layouts; C3–C5 each have 25 different
-physical geometries. C2 variation also includes initial facing. The qualified C1
-output is unchanged; twenty seed-0 resets per navigation course and the frozen
-80/80 deterministic navigation cohort are recorded. Preserve the earlier frozen plan and
-reproduce the development inventory with:
-
-```powershell
-uv run --locked mclab experiments plan --output results/experiments/development_plan_navigation_v2.json
-```
-
-The reference recorder reads the actual latest client button state received by
-the server, plus view and body state. It records client/server timing uncertainty;
-these are not training-ready, precisely aligned client-timestamped demonstrations.
-See [bridge protocol](docs/BRIDGE_PROTOCOL.md) for lifecycle and observation details.
+The deleted October harness and the experiments that ran on it are recorded in
+[G4 live integration](docs/G4_LIVE_INTEGRATION.md),
+[the synthetic tactical screen](docs/G4_SCREENING.md),
+[the gpu-docker comparison](docs/G4_GPU_DOCKER_PROOF.json),
+[the experiment queue](docs/EXPERIMENT_QUEUE.md),
+[Baritone reference](docs/BARITONE_REFERENCE.md),
+[natural-terrain comparison](docs/NATURAL_TERRAIN_COMPARISON.md) and
+[the G1 human-reference comparison](docs/G1_HUMAN_INTERACTION_PROOF.json). The
+tested SemIf container build sources are preserved under
+[experiments/qwen35-direct](experiments/qwen35-direct/README.md).

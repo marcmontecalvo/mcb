@@ -25,30 +25,13 @@ from uuid import uuid4
 
 from mclab import build_stats, event_log
 from mclab import dashboard_runs as runs
-from mclab.paths import ROOT, read_json, write_json
+from mclab.paths import ROOT, read_json, replace_file, write_json
 from mclab.recorder import exclusive_run
 
 SESSIONS = ROOT / "results/sessions"
 UI_DIST = ROOT / "ui/dist"
 WORKER_LOCK = ROOT / "runtime/dashboard-worker.lock"
 ACTIVE = {"queued", "running"}
-QUALIFICATION_JOBS = {
-    "body-qualify": [sys.executable, "-u", "-m", "mclab.cli", "body", "qualify"],
-    "body-protocol-check": [
-        sys.executable,
-        "-u",
-        "-m",
-        "mclab.cli",
-        "body",
-        "protocol-check",
-    ],
-}
-# Both checks write their summaries under results/qualification (qualify.py,
-# protocolproof.py); resolved against ROOT per run so tests can relocate it.
-QUALIFICATION_SUMMARIES = {
-    "body-qualify": "results/qualification",
-    "body-protocol-check": "results/qualification",
-}
 
 
 def baseline_progress():
@@ -160,22 +143,12 @@ def reopen_dashboard(port, no_browser):
     return False
 
 
-SAVE_RETRIES = 40  # x 25 ms: a reader holding the file open blocks a replace on Windows
-
-
 def save(path, value):
+    # session 20261117T035133-00db9af7 died on a bare replace here (WinError 5)
+    # while the sessions API was reading session.json
     temporary = path.with_suffix(".tmp")
     write_json(temporary, value)
-    for attempt in range(SAVE_RETRIES):
-        try:
-            temporary.replace(path)
-            return
-        except PermissionError:
-            # session 20261117T035133-00db9af7 died here, WinError 5, while the
-            # sessions API was reading session.json
-            if attempt == SAVE_RETRIES - 1:
-                raise
-            time.sleep(0.025)
+    replace_file(temporary, path)
 
 
 def tail(path, size=100_000):
@@ -188,17 +161,6 @@ def tail(path, size=100_000):
         return data.decode("utf-8", errors="replace")
     except FileNotFoundError:
         return ""
-
-
-def latest_summary(directory, started_at):
-    candidates = [
-        path
-        for path in directory.glob("*/summary.json")
-        if path.stat().st_mtime >= started_at - 1
-    ]
-    if not candidates:
-        return None
-    return max(candidates, key=lambda path: path.stat().st_mtime_ns)
 
 
 def live_events(directory):
@@ -218,14 +180,6 @@ def live_events(directory):
         return {}  # an in-progress append or a store not yet readable
     for event in newest:
         payload = event["payload"]
-        course = (
-            payload.get("episode")
-            or payload.get("course_episode")
-            or payload.get("natural")
-            or {}
-        )
-        # Older and split bridge observations use 'course' for evaluator state.
-        course = course or payload.get("course", {})
         now_ns = time.monotonic_ns()
         seen = event_log.seen_ns(event)
         latest = {
@@ -236,11 +190,6 @@ def live_events(directory):
                 (now_ns - (seen if seen is not None else now_ns)) / 1e9,
             ),
         }
-        if isinstance(course, dict) and course.get("status") == "running":
-            tick, deadline = event_log.seen_tick(event), course.get("deadline_tick")
-            if type(tick) is int and type(deadline) is int:
-                latest["remaining_ticks"] = max(0, deadline - tick)
-                latest["game_seconds_left"] = latest["remaining_ticks"] / 20
     return latest
 
 
@@ -321,10 +270,10 @@ def play_servers(jobs) -> list[str]:
 
 
 def start_line(job) -> str:
-    """The log line a job starts with: its label, else entrant / course or kind."""
+    """The log line a job starts with: its label, else entrant / kind."""
     if job.get("label"):
         return f"Starting {job['label']}"
-    return f"Starting {job['entrant']} / {job.get('course') or job['kind']}"
+    return f"Starting {job['entrant']} / {job['kind']}"
 
 
 def worker(path):
@@ -418,106 +367,6 @@ def worker(path):
         done.set()
 
 
-def qualification_worker(path):
-    """Run supported body checks serially and persist visible per-command status."""
-    session = read_json(path)
-    done = threading.Event()
-    current_process = None
-    threading.Thread(target=watch_kill, args=(path, done), daemon=True).start()
-    try:
-        with exclusive_run(WORKER_LOCK):
-            session.update(status="running", started_at=time.time())
-            save(path, session)
-            for job in session["jobs"]:
-                if path.with_name("stop-after-batch").exists():
-                    session["status"] = "stopped"
-                    break
-                job.update(status="running", started_at=time.time())
-                save(path, session)
-                print("Starting qualification: " + job["label"], flush=True)
-                try:
-                    current_process = subprocess.Popen(
-                        QUALIFICATION_JOBS[job["id"]],
-                        cwd=ROOT,
-                        stdin=subprocess.DEVNULL,
-                        stdout=subprocess.PIPE,
-                        stderr=subprocess.STDOUT,
-                        creationflags=(
-                            subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
-                        ),
-                    )
-                    job["pid"] = current_process.pid
-                    save(path, session)
-                    output_path = path.with_name("console.log")
-                    with output_path.open("a", encoding="utf-8") as output:
-                        for line in iter(current_process.stdout.readline, b""):
-                            output.write(line.decode("utf-8", errors="replace"))
-                            output.flush()
-                    job["exit_code"] = current_process.wait()
-                    current_process = None
-                    summary_path = latest_summary(
-                        ROOT / QUALIFICATION_SUMMARIES[job["id"]], job["started_at"]
-                    )
-                    if summary_path is not None:
-                        summary = read_json(summary_path)
-                        job["result_status"] = summary.get("status", "unknown")
-                        job["evidence"] = summary_path.relative_to(ROOT).as_posix()
-                    else:
-                        job["result_status"] = "missing_summary"
-                    passed = job.get("result_status") in {
-                        "passed",
-                        "passed_development_subset",
-                    }
-                    job["status"] = (
-                        "passed"
-                        if passed and job["exit_code"] == 0
-                        else "failed"
-                        if job["exit_code"] != 0
-                        or job.get("result_status")
-                        in {"failed", "invalid", "missing_summary"}
-                        else "completed"
-                    )
-                    if job["status"] == "failed":
-                        session["status"] = "failed"
-                except KeyboardInterrupt:
-                    if current_process is not None and current_process.poll() is None:
-                        current_process.terminate()
-                        try:
-                            current_process.wait(timeout=10)
-                        except subprocess.TimeoutExpired:
-                            current_process.kill()
-                            current_process.wait()
-                    current_process = None
-                    job.update(status="killed", error="Killed from the dashboard")
-                    session["status"] = "killed"
-                except Exception as error:
-                    if current_process is not None and current_process.poll() is None:
-                        current_process.terminate()
-                        current_process.wait(timeout=10)
-                    current_process = None
-                    job.update(status="error", error=str(error))
-                    session.update(status="error", error=str(error))
-                finally:
-                    job["finished_at"] = time.time()
-                    save(path, session)
-                if session["status"] in {"failed", "error", "killed"}:
-                    break
-            else:
-                session["status"] = "completed"
-    except KeyboardInterrupt:
-        session["status"] = "killed"
-    except Exception as error:
-        session.update(status="error", error=str(error))
-        traceback.print_exc()
-    finally:
-        for job in session["jobs"]:
-            if job["status"] == "queued":
-                job["status"] = "not run"
-        session["finished_at"] = time.time()
-        save(path, session)
-        done.set()
-
-
 def worker_busy():
     try:
         with exclusive_run(WORKER_LOCK):
@@ -591,7 +440,7 @@ class Dashboard:
         self.cache = {}
         self.scanner = build_stats.Scanner()
 
-    def sessions(self, *, include_qualification=True):
+    def sessions(self):
         with self.lock:
             values = []
             for path in sorted(SESSIONS.glob("*/session.json"), reverse=True):
@@ -601,8 +450,6 @@ class Dashboard:
                 except (OSError, ValueError, KeyError, TypeError):
                     # One truncated record must not hide every other session.
                     values.append({"id": path.parent.name, "status": "unreadable"})
-                    continue
-                if not include_qualification and value.get("kind") == "qualification":
                     continue
                 if value["status"] in ACTIVE:
                     own_alive = (
@@ -629,8 +476,6 @@ class Dashboard:
                         save(path, value)
                     for job in value["jobs"]:
                         if job["status"] == "running":
-                            if value.get("kind") == "qualification":
-                                continue
                             paths = new_directories(job)
                             if paths and job["kind"] == "companion":
                                 job["live"] = runs.companion_live(paths[-1])
@@ -655,24 +500,7 @@ class Dashboard:
     def start(self, request):
         kind = request.get("kind")
         suite_entries = None
-        if kind == "qualification":
-            requested = request.get("checks")
-            if not isinstance(requested, list) or not requested:
-                raise ValueError("Select one or more Gate Evaluations")
-            if len(set(requested)) != len(requested) or any(
-                check not in QUALIFICATION_JOBS for check in requested
-            ):
-                raise ValueError("Unknown or duplicate Gate Evaluation")
-            labels = {
-                "body-qualify": "Body mechanics qualification (39 checks)",
-                "body-protocol-check": "Body protocol qualification (24 checks)",
-            }
-            jobs = [
-                {"id": check, "label": labels[check], "status": "queued"}
-                for check in requested
-            ]
-            worker_target = "qualification"
-        elif kind in {"courses", "companion", "setup", "session"}:
+        if kind in {"companion", "setup", "session"}:
             if kind == "session":
                 request = {**request, "kind": "setup"}
             jobs = runs.plan(request)
@@ -724,7 +552,6 @@ class Dashboard:
             value = {
                 "id": session_id,
                 "kind": worker_target,
-                "read_only": worker_target == "qualification",
                 "status": "queued",
                 "created_at": time.time(),
                 "jobs": [{**j, "status": "queued"} for j in jobs],
@@ -740,9 +567,7 @@ class Dashboard:
                             "-u",
                             "-m",
                             "mclab.dashboard",
-                            "--qualification-worker"
-                            if worker_target == "qualification"
-                            else "--worker",
+                            "--worker",
                             str(path),
                         ],
                         cwd=ROOT,
@@ -1312,12 +1137,7 @@ def handler(dashboard):
                     return self.reply(200, runs.convert_schematic(request.get("file")))
                 if self.path == "/api/delete":
                     with dashboard.lock:
-                        selected = session_path(request.get("id"))
-                        if read_json(selected).get("kind") == "qualification":
-                            raise ValueError(
-                                "Qualification evidence is preserved; remove it "
-                                "manually after review"
-                            )
+                        session_path(request.get("id"))
                         return self.reply(200, delete_session(request.get("id")))
                 return self.reply(404, {"error": "Not found"})
             except (OSError, ValueError, TypeError, KeyError) as error:
@@ -1388,7 +1208,6 @@ def main():
     parser.add_argument("--port", type=int, default=8770)
     parser.add_argument("--no-browser", action="store_true")
     parser.add_argument("--worker", type=Path, help=argparse.SUPPRESS)
-    parser.add_argument("--qualification-worker", type=Path, help=argparse.SUPPRESS)
     parser.add_argument(
         "--sessions", action="store_true", help="List sessions and exit"
     )
@@ -1401,9 +1220,6 @@ def main():
     args = parser.parse_args()
     if args.worker:
         worker(args.worker)
-        return
-    if args.qualification_worker:
-        qualification_worker(args.qualification_worker)
         return
     if args.sessions:
         for path in sorted(SESSIONS.glob("*/session.json")):

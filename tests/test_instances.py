@@ -891,6 +891,7 @@ def test_a_play_supervisor_runs_the_host_not_the_companion_service(
     monkeypatch.setattr(supervisor, "INSTANCE", instance_paths("play", tmp_path))
     command, events = _run_main(monkeypatch, tmp_path, {**BASE, "companion": {}})
     assert not any(a.startswith("-Dmclab.lab_port") for a in command)
+    assert not any(a.startswith("-Dmclab.origin") for a in command)
     assert "-Dmclab.instance=play" in command
     assert ("tick", True) in events
     assert events[-1] == ("stop",)
@@ -902,10 +903,14 @@ def test_the_lab_supervisor_is_unchanged(monkeypatch, tmp_path):
 
     monkeypatch.setattr(supervisor, "INSTANCE", instance_paths("lab", tmp_path))
     command, events = _run_main(
-        monkeypatch, tmp_path, {**BASE, "lab_mod": True, "lab_port": 8768}
+        monkeypatch,
+        tmp_path,
+        {**BASE, "lab_mod": True, "lab_port": 8768, "origin": [1000, 80, 1000]},
     )
     time.sleep(0.2)  # the service thread is a daemon
     assert "-Dmclab.lab_port=8768" in command
+    # mcb-lab builds its arena around the origin (it once read it from a datapack)
+    assert "-Dmclab.origin=1000,80,1000" in command
     assert not any(a.startswith("-Dmclab.instance") for a in command)
     assert not any(e[0] in {"tick", "stop"} for e in events)
 

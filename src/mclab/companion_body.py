@@ -30,8 +30,8 @@ from typing import NamedTuple
 
 from mclab.awareness import Awareness
 from mclab.bridge import REJECTIONS
-from mclab.execution import RecordedBridge, new_identity, policy_state
 from mclab.paths import ROOT, SERVER, read_json
+from mclab.recorded_bridge import RecordedBridge, new_identity, policy_state
 
 Pos = tuple[int, int, int]
 

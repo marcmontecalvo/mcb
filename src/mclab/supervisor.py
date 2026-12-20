@@ -178,8 +178,14 @@ def main() -> None:
     console = RUNTIME / "server-console.log"
     logrotate.rotate(console)
     with console.open("ab") as log:
+        # mcb-lab builds its arena (platform, world spawn) around the origin.
         lab_flags = (
-            [f"-Dmclab.lab_port={settings['lab_port']}"] if settings["lab_mod"] else []
+            [
+                f"-Dmclab.lab_port={settings['lab_port']}",
+                "-Dmclab.origin=" + ",".join(str(v) for v in settings["origin"]),
+            ]
+            if settings["lab_mod"]
+            else []
         )
         process = subprocess.Popen(
             [

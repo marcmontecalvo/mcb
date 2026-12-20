@@ -36,7 +36,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from mclab.companion_names import BotNames
-from mclab.paths import ROOT
+from mclab.paths import ROOT, replace_file
 
 ROSTER_FILE = ROOT / "runtime/arena-roster.json"
 VERSION = 1
@@ -169,7 +169,7 @@ class RosterStore:
     def _set_aside(self) -> tuple[list[dict], None]:
         """Keep an unreadable file as ``<file>.corrupt`` and start an empty roster."""
         with contextlib.suppress(OSError):
-            os.replace(self.path, self.path.with_name(self.path.name + ".corrupt"))
+            replace_file(self.path, self.path.with_name(self.path.name + ".corrupt"))
         return [], None
 
     def players(self) -> list[dict]:
@@ -204,7 +204,7 @@ class RosterStore:
                 stream.write("\n")
                 stream.flush()
                 os.fsync(stream.fileno())
-            os.replace(temporary, self.path)
+            replace_file(temporary, self.path)
         finally:
             Path(temporary).unlink(missing_ok=True)
 

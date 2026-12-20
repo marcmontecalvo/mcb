@@ -721,9 +721,9 @@ def test_the_default_say_client_reads_the_bridge_port_and_token(monkeypatch):
 def test_the_host_bridge_reads_only_its_own_body(monkeypatch, tmp_path):
     made = SimpleNamespace(policy_memory=1)
     monkeypatch.setattr(cs, "open_bridge", lambda folder, budget, **kw: made)
-    from mclab import execution
+    from mclab import recorded_bridge
 
-    monkeypatch.setattr(execution, "new_identity", lambda client, prefix: None)
+    monkeypatch.setattr(recorded_bridge, "new_identity", lambda client, prefix: None)
     bridge = cs.open_host_bridge(tmp_path)
     assert bridge is made and bridge.scoped is True and bridge.policy_memory is None
 
@@ -929,9 +929,9 @@ def test_the_host_bridge_logs_live_unless_told_otherwise(monkeypatch, tmp_path):
     monkeypatch.setattr(
         cs, "open_bridge", lambda folder, budget, **kw: seen.append(kw) or made
     )
-    from mclab import execution
+    from mclab import recorded_bridge
 
-    monkeypatch.setattr(execution, "new_identity", lambda client, prefix: None)
+    monkeypatch.setattr(recorded_bridge, "new_identity", lambda client, prefix: None)
     monkeypatch.delenv("MCB_LOG_LEVEL", raising=False)
     cs.open_host_bridge(tmp_path)
     monkeypatch.setenv("MCB_LOG_LEVEL", "lab")

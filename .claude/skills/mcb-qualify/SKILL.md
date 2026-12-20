@@ -1,6 +1,6 @@
 ---
 name: mcb-qualify
-description: Use before any MCB live run, before a merge to main, after mod-install, or when asked whether a change is safe to run — picks the qualifier level (Q0–Q4) and the battery subset from the touched paths.
+description: Use before any MCB live run, before a merge to main, after mod-install, or when asked whether a change is safe to run — picks the qualifier level (Q0–Q3) and the battery subset from the touched paths.
 ---
 
 # MCB qualifier ladder
@@ -11,7 +11,6 @@ description: Use before any MCB live run, before a merge to main, after mod-inst
 | Q1 offline full | `rtk test uv run --locked pytest -q`, `rtk err uv run --locked ruff check .` and `rtk err uv run --locked ruff format --check .` on the whole repo (a drifted file anywhere fails it); `gradlew -p mcb-body build` if Java changed; `gradlew -p mcb-core check` if mcb-core changed; `npm --prefix ui run test` + `build` if ui changed | before ANY live run, before commit | 1–4 min |
 | Q2 live baseline | battery subset (path map below) via `scripts/run-battery.py --only …` | fast subset before a run > ~15 min; full set before a merge, an overnight run, and after mod-install | 0.3–2 min per check, ~15–25 min all |
 | Q3 targets | iron-xray, iron-mine, iron-raw, small-house, scaffold-challenges | these are the experiment, not a gate | ~15 min each |
-| Q4 gate requalify | `mclab body qualify`, `mclab course reset-check`, `execution-check`, `docs/gates.json` hashes | scored/legacy admission after native changes | 10+ min |
 
 Q2 command:
 `uv run --locked python scripts/run-battery.py --out results/battery/qual-<short sha>/<stamp> --only <checks>`.
@@ -30,7 +29,7 @@ bodies after 32 qualification spawns.
 - `build_*.py`, `multi_build*.py`, `scripts/run-build.py` → `scaffold site-fill` (small-house is Q3)
 - `mcb-core/building/**`, `mcb-core/supply/**` → `scaffold site-fill` (small-house is Q3)
 - `dashboard*`, `ui/**` → Q1 only
-- `mcb-lab/**` → full Q2, plus Q4 if the evaluator or reset code changed
+- `mcb-lab/**` → full Q2 plus `scripts/check-natural-reporting.py`
 - docs only → nothing
 
 Get the touched paths with `git diff --name-only origin/main...HEAD` plus `git status --short`.

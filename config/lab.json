@@ -9,7 +9,5 @@
   "heap_gb": 4,
   "world_seed": 734193,
   "origin": [1000, 80, 1000],
-  "online_mode": true,
-  "active_course": "C1",
-  "course_seed": 0
+  "online_mode": true
 }

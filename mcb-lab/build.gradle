@@ -50,10 +50,10 @@ sourceSets {
         runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
     }
 }
-// ReferenceGeometryTest also runs the causal ledger and navigation admission checks.
-def verifyReferenceGeometry = tasks.register('verifyReferenceGeometry', JavaExec) {
+// LabVerification runs the lab world, runtime, kit and natural-marker checks.
+def verifyLab = tasks.register('verifyLab', JavaExec) {
     dependsOn tasks.named('geometryVerificationClasses')
     classpath = sourceSets.geometryVerification.runtimeClasspath
-    mainClass = 'com.vulpine.mcb.lab.ReferenceGeometryTest'
+    mainClass = 'com.vulpine.mcb.lab.LabVerification'
 }
-tasks.named('check') { dependsOn verifyReferenceGeometry }
+tasks.named('check') { dependsOn verifyLab }

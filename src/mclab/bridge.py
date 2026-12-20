@@ -1,10 +1,9 @@
 """Authenticated transport to the two server mods; never records its token.
 
-mcb-body (bridge_port) spawns and drives Carpet bodies; mcb-lab (lab_port) resets
-courses, runs natural attempts and scores any named player. This client keeps the
-single-bridge interface the harness was written against: it routes each op to the
-right mod, merges both event streams, and overlays lab state (run state, episode,
-fixture) onto body state.
+mcb-body (bridge_port) spawns and drives Carpet bodies; mcb-lab (lab_port) runs
+natural sessions, kits and the death proof on any named player. This client keeps
+one bridge interface: it routes each op to the right mod, merges both event streams,
+and overlays lab state (run state, episode) onto body state.
 
 Body-only mode (an instance config with ``lab_mod: false`` or no ``lab_port``, e.g.
 the play server): no lab request is ever made, and the session state is the body's
@@ -26,9 +25,14 @@ from uuid import uuid4
 
 from mclab import log_level as levels
 from mclab.event_log import EventWriter
-from mclab.paths import ROOT, config, read_json
+from mclab.paths import config, read_json
 from mclab.server import STATE
 from mclab.silence_watch import SilenceWatchdog
+
+# Requests one short-lived client may send before it fails loudly: a check stuck
+# in a loop stops with a reason instead of flooding the server. The long-lived
+# companion host sets ``budget = None``.
+REQUEST_BUDGET = 400
 
 # Ops served by mcb-body. Everything else goes to mcb-lab.
 BODY_OPS = frozenset(
@@ -88,10 +92,8 @@ BODY_OPS = frozenset(
     }
 )
 # Lab ops that act on the current body by name.
-BODY_SUBJECT_OPS = frozenset({"fixture", "death_proof", "knockback_proof", "kit"})
-REJECTIONS = frozenset(
-    {"rejected", "rejected_at_execution", "course_reset_failed", "course_begin_failed"}
-)
+BODY_SUBJECT_OPS = frozenset({"death_proof", "kit"})
+REJECTIONS = frozenset({"rejected", "rejected_at_execution"})
 
 
 def new_body_name() -> str:
@@ -135,7 +137,6 @@ class Bridge:
         # so it reads only what that body did and what concerns everyone (chat, the
         # arena). False: the one body every older client assumes; it reads everything.
         self.scoped = False
-        self.lab_watchdog = False
         self.sequence = 0
         self.submitted = 0
         self.cursor = 0
@@ -146,9 +147,7 @@ class Bridge:
         self.last_tick = -1
         self.last_heartbeat = 0.0
         # None: no budget (the long-lived companion host)
-        self.budget: int | None = read_json(ROOT / "config/qualification.json")[
-            "request_budget"
-        ]
+        self.budget: int | None = REQUEST_BUDGET
         # Run first by every state() poll (the run folder's MARKERS switch).
         self.watchers: list[Callable[[], None]] = []
         # Bridges of further bodies this client drives (multi-bot builds): each
@@ -334,21 +333,6 @@ class Bridge:
         the one whose acknowledgement callers wait for."""
         if op == "spawn":
             return self._spawn(**fields)
-        if op == "course_reset" and "player" not in fields:
-            # A qualified Carpet course: the lab waits for the named body spawned now.
-            # The lab fails the episode if this controller stops heartbeating.
-            name = new_body_name()
-            request = self._send("course_reset", player=name, watchdog=True, **fields)
-            self.lab_watchdog = True
-            self._spawn(name=name, replace=True, stream=True, limits="course")
-            return request
-        if op == "course_reset":
-            self.lab_watchdog = False
-        if op == "heartbeat":
-            request = self._send("heartbeat")
-            if self.lab_watchdog:
-                self._send("heartbeat", lab=True)
-            return request
         if op == "natural_start" and fields.get("subject") == "carpet_body":
             return self._natural_carpet(**fields)
         if op == "natural_start":
@@ -366,15 +350,10 @@ class Bridge:
             if self.lab:
                 self._send("stop", reason="despawn_cancelled")
             self.body_name = None
-            self.lab_watchdog = False
             return request
-        if op == "course_test" and fields.get("kind") == "sensor_check":
-            return self._send("sensor_check")
         if op == "kit" and fields.get("player"):
             return self._send(op, **fields)  # a named person, not this client's body
         if op in BODY_SUBJECT_OPS:
-            if op == "fixture":
-                self._send("release")
             return self._send(op, player=self._require_body(), **fields)
         return self._send(op, motor=motor, **fields)
 
@@ -568,9 +547,9 @@ def session_view(body: dict) -> dict:
 
 
 def merge(body: dict, lab: dict, *, policy: bool) -> dict:
-    """Body state with the lab's run state, episode and fixture view laid over it.
+    """Body state with the lab's run state and episode laid over it.
 
-    The lab's state wins whenever it is doing something (resetting, running, recording);
+    The lab's state wins whenever it is doing something (a natural session);
     when the lab is idle the body's own state (preparing, ready, dead) shows through.
     ``body_state`` is the body's own either way.
     """
@@ -580,13 +559,7 @@ def merge(body: dict, lab: dict, *, policy: bool) -> dict:
     value["state"] = lab_state if lab_state != "idle" else value["body_state"]
     value["episode"] = lab.get("episode", {})
     observed = dict(value.get("body") or {})
-    if policy:
-        if "building_pickups" in lab:
-            observed["building_pickups"] = lab["building_pickups"]
-    else:
-        value["course_reset"] = lab.get("course_reset", {})
-        if observed.get("registered"):
-            observed.update(lab.get("fixture_state", {}))
-            observed["reference_setup"] = lab.get("reference_setup", {})
+    if policy and "building_pickups" in lab:
+        observed["building_pickups"] = lab["building_pickups"]
     value["body"] = observed
     return value

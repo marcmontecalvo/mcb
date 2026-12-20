@@ -22,8 +22,9 @@ Python-navigation items below; where they disagree, this section wins.
 
 **Leftover Python (Dec 19).** Part 1 is done: no Python world memory, `CompanionBody` is a thin client, and the
 companion host forwards to the mod (spawn spot, respawn, dressing and kept guard settings live in the mod's
-companion keeper, checked live by `check-companion-keeper.py`). Next: chunk D (the October harness, waiting on
-the owner), the arena in six slices, the chat track (one Java LLM client, then the talker, `llm_chat` and the
+companion keeper, checked live by `check-companion-keeper.py`). Chunk D1 is done: the October C1/G1/G2 harness
+is deleted in Python and Java, the lab world is built by mcb-lab's `LabWorld`, and the Q4 qualifier level is gone.
+Next: D2 (the `legacy`/`visible`/`chunk` awareness presets), the arena in six slices, the chat track (one Java LLM client, then the talker, `llm_chat` and the
 coordinator), then combat expansion. Order and rules: [migration/PLAN_2026-12-19.md](migration/PLAN_2026-12-19.md).
 
 **State.** `mcb-core/` (plain Java 25, JUnit 5, 80% line gate per package, goldens recorded

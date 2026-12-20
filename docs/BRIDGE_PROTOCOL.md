@@ -10,66 +10,63 @@ below describe the single-mod bridge and remain accurate for everything not list
 | Mod | Port (`config/lab.json`) | Endpoints | Owns |
 |---|---|---|---|
 | `mcb-body` (`mcb-body/`) | `bridge_port` 8765 | `/admin`, `/controls`, `/state`, `/policy`, `/events` | Carpet body spawn/despawn, controls, sensing and terrain stream, reach guard, body interaction events, sensor self-checks, Carpet command proofs |
-| `mcb-lab` (`mcb-lab/`) | `lab_port` 8768 | `/admin`, `/state`, `/events` | G0 arena verification, course reset, episodes and causal scoring, natural runs, mechanics fixtures, death/knockback proofs, human reference recording |
+| `mcb-lab` (`mcb-lab/`) | `lab_port` 8768 | `/admin`, `/state`, `/events` | The lab world (platform, spawn, clock, weather, mobs), natural runs and their markers, natural break/pickup scoring, death proofs, kits |
 
 Both use the same bearer token and launch ID. Each has its own event ring and
 sequence numbers. Neither imports the other; `mcb-lab` does not depend on Carpet.
 Either mod loads and serves alone. The lab scores any **named player**: a Carpet
 body, a human or a Baritone client, all through the same code path.
 
+**The October course harness is gone (Dec 19, 2026).** The C1 course reset,
+episodes and causal pickup ledger, the G1 human reference recorder and its terrain
+fixtures, the knockback proof, the October `limits: course` spawn and the Python
+runners that drove them (`mclab course`, `mclab body`, `mclab experiments`) were
+deleted. Their results under `results/` and the G-gate documents stay as history.
+The lab world those courses stood on is now built by `LabWorld` in mcb-lab (see
+the README): on SERVER_STARTED it clears 49×41×49, lays a 33×33 stone platform at
+`config/lab.json` `origin` (passed as `-Dmclab.origin`), sets spawn, noon, clear
+weather and no mob spawning, and writes `world/mcb-lab-world.json`; it rebuilds only
+when the origin changes. A body spawned with no `position` stands at
+990.5, 80, 988.5.
+
 Body ops: `spawn` (`name`, `position`, `yaw`, `pitch`, `replace`, `stream`,
-`limits`: `none`|`course`, `extended_observation`, `awareness`,
-`via_command`), `despawn`, `release`, `heartbeat`, `sensor_check`,
-`awareness_check`, `command_proof`, `trace`, and `controls` on `/controls`.
-Lab ops: `course_reset` (`player`, `profile_id`, `course_spec`, `watchdog`),
-`course_begin`, `course_end`, `course_test`, `natural_probe`, `natural_start`
-(`player`, `subject` label; optional `show_markers` and `stall_ticks`, 0 = off,
-else 40..2400), `natural_path` (`points`: up to 64 cells, drawn only while markers
-are on), `natural_markers` (`show` only, to switch the markers on or off mid-run; where
+`extended_observation`, `awareness`, `via_command`), `despawn`, `release`,
+`heartbeat`, `sensor_check`, `awareness_check`, `command_proof`, `trace`, the
+action ops in [BODY_ACTION_OPS.md](BODY_ACTION_OPS.md), and `controls` on `/controls`.
+Lab ops (`LabRuntime.OPS`): `natural_start` (`player`, `subject` label, `goal`;
+optional `show_markers` and `stall_ticks`, 0 = off, else 40..2400),
+`natural_markers` (`show` only, to switch the markers on or off mid-run; where
 they point is not sent: the lab reads the `mcb_mark_stance=x,y,z` and `mcb_mark_block=x,y,z`
 tags each mcb-body publishes on its player, see DECISIONS "In-game markers are drawn
-from what the bodies publish"), `stop` (`reason`), `fixture`/`death_proof`/
-`knockback_proof` (`player`), `reference_start`, `reference_stop`, `heartbeat`.
-The lab checks its op allowlist before identity. A natural run ends `failed` /
-`stalled` when the subject stays within one block of a point for `stall_ticks`;
-it always ends `success` / `reached_goal` inside the goal radius.
+from what the bodies publish"), `stop` (`reason`), `death_proof` and `kit`
+(`player`), and `heartbeat`. Any other op is rejected as unknown. The lab checks its
+op allowlist before identity. A natural run ends `failed` / `stalled` when the
+subject stays within one block of a point for `stall_ticks`; it always ends
+`success` / `reached_goal` inside the goal radius.
 
 Behaviour that changed with the split:
 
-- **Subjects join by name.** `course_reset` and `natural_start` name the player and
-  may arrive before it exists. The lab waits up to 600 ticks for the player to be
-  present for 5 consecutive ticks (state `awaiting_subject`), else fails with
-  `subject_not_present`. The C1 Carpet path and the Baritone path are now one reset:
-  park in spectator above the arena, rebuild, place, settle 20 ticks, fingerprint,
-  re-verify terrain, compare. The old `human_course_*` ops are gone.
-- **Early motion fails begin instead of being refused.** The body cannot know about
-  episodes, so it accepts controls before `course_begin`. `course_begin` then fails
-  with `body_changed_since_reset` because the subject fingerprint changed. The
-  episode check asserts this as `motion_before_begin_cannot_score`.
-- **Course control limits live on the body.** A body spawned with `limits: course`
-  rejects attack, use and non-zero hotbar slots (`course_forbidden_control`).
-- **Controller watchdog is split.** The body releases controls after 2 s without
-  contact (as before). The lab fails a running course episode with
-  `controller_watchdog` only when `course_reset` set `watchdog: true` (bridge-driven
-  Carpet bodies); Baritone and human runs are not heartbeated and have no lab watchdog.
-- **Sensing starts when the body is ready, not at episode start.** A streaming body
-  senses and emits `policy_sample` whenever it is ready in survival, including the
-  settle period at the course spawn before `course_begin`.
-- **The body re-settles when moved.** Leaving survival (e.g. parked as spectator) or
-  moving more than 4 blocks in one tick clears `ready` until the body settles again.
-- `sensor_check` is a body op and no longer invalidates a lab reset; it restores
-  the terrain it edits.
+- **Subjects join by name.** `natural_start` names the player and may arrive before
+  it exists. The lab waits up to 600 ticks for the player to be present for 5
+  consecutive ticks (state `awaiting_subject`), else fails with `subject_not_present`.
+- **The body owns its watchdog.** The body releases controls after 2 s without
+  contact. The lab has no controller watchdog; `heartbeat` goes to the body only.
+- **Sensing starts when the body is ready.** A streaming body senses and emits
+  `policy_sample` whenever it is ready in survival.
+- **The body re-settles when moved.** Leaving survival or moving more than 4 blocks
+  in one tick clears `ready` until the body settles again.
+- `sensor_check` is a body op; it restores the terrain it edits.
 
 The Python client (`src/mclab/bridge.py`) keeps the single-bridge interface. It
-routes each op to its mod, merges both event streams, and overlays the lab's run
-state, episode, fixture view and pickup ledger on the body's `/state` and
-`/policy`. Its compound ops are: `course_reset` without `player` (lab reset naming a
-fresh body, then body `spawn`), `natural_start` with `subject: carpet_body`,
+routes each op to its mod (body ops to the body, everything else to the lab),
+merges both event streams, and overlays the lab's run state on the body's `/state`
+and `/policy`. Its compound ops are `natural_start` with `subject: carpet_body`,
 `despawn` (body despawn + lab `stop`) and `natural_stop` (lab `stop` + body despawn).
-
-This interface supports C0 development. It is **not qualified for scoring** and
-its privileged fixture observations must never be sent to a decision backend.
-The 17×9×17 occlusion-filtered map and evaluator restrictions remain future work.
+`death_proof` and `kit` name this client's body as `player` (it must have spawned
+one; `kit` with its own `player` serves that person instead). A `rejected` or
+`rejected_at_execution` event for the request ends the wait at once. One client may
+send `REQUEST_BUDGET` (400) requests before it fails loudly; the companion host sets
+`budget = None`.
 
 ## Development native route execution (Step B)
 
@@ -96,8 +93,8 @@ request sequence envelope:
 | `plan_route` | position or terrain mode, policy, endpoints and committed `map_generation`; large requests reference staged request data | `plan_accepted`, followed by a planner report |
 | `cancel_plan` | `plan_id` | `plan_cancelled` |
 
-Native objectives require a ready body spawned with `extended_observation: true`
-and without `limits: course`. Ordinary routes enforce adjacency, standing-height,
+Native objectives require a ready body spawned with `extended_observation: true`.
+Ordinary routes enforce adjacency, standing-height,
 diagonal and drop permissions. Gap objectives separately enforce known runway,
 level gap width, landing/headroom and sprint/food permission. Edits use real
 hotbar/aim/mine/use inputs; no world writes, fabricated item counts or teleport
@@ -216,14 +213,16 @@ stays enabled. A true createFake/command return is only an acknowledgement.
 Readiness requires registered fake-player state, a complete explicit state
 overwrite, Survival assertion, and three stable grounded ticks.
 
-`fixture`, `command_proof`, `trace`, `release`, `heartbeat`, `death_proof`, and
-`despawn` are setup/qualification operations, not policy actions. The fixture has
-bounded variants for collision, slab step, ledge sneaking, fall and entity reach.
-Cleanup is region-scoped and refuses to overwrite a human's current fixture area.
-Late asynchronous spawns remain watched after cancellation and are removed.
-Death is terminal for the current body; the next test uses a fresh identity.
+`command_proof`, `trace`, `release`, `heartbeat`, `death_proof`, and `despawn` are
+setup/qualification operations, not policy actions. Late asynchronous spawns remain
+watched after cancellation and are removed. Death is terminal for the current body;
+the next test uses a fresh identity.
 
-`reference_start` accepts a connected human player's name and 5–120 seconds;
+### Removed: human reference recording and G1 terrain references (deleted Dec 19, 2026)
+
+Kept as history of what the October harness did; none of these ops exist now.
+
+`reference_start` accepted a connected human player's name and 5–120 seconds;
 `reference_stop` ends capture. The resulting server-tick events contain actual
 `getLastClientInput()` buttons, position, yaw/pitch and grounding. Client timestamp
 and network-delay uncertainty are explicitly unknown. Capture does not manipulate
@@ -260,7 +259,7 @@ fixture, unlike the tagged cow, which is cleaned up when capture stops. Setup
 requires wall cells to be air or stone and refuses an overlapping human. It
 does not pin the cow or disable normal knockback/physics.
 
-## Named G1 terrain references
+#### Named G1 terrain references (removed)
 
 `reference_start` optionally accepts `reference_mechanic` (`collision`, `step`,
 `ledge`, `fall`, or default `none`). Named mechanics cannot be combined with
@@ -293,7 +292,10 @@ inventory and retain setup metadata in `body.reference_setup`. The bounded
 It verifies 12 geometry/target/movement checks and confirms body teardown. It is
 supplementary development evidence, not human reference evidence or G2 reset proof.
 
-## C1 reset foundation
+## Removed: C1 reset foundation (deleted Dec 19, 2026)
+
+History only: `course_reset` and its reset-check suite no longer exist. The lab world
+is built by `LabWorld` at server start (see the split section above).
 
 Administrative `course_reset` requires `profile_id: initial-c1-survival-v1` and
 fresh episode/body IDs. The Python runner checks the frozen G1 profile, dependency
@@ -328,9 +330,13 @@ not a completed reset and a new run always starts a new attempt and full reset.
 Twenty matching checks establish reset-foundation evidence. The episode suite
 separately verifies restrictions/evaluation and recording integration.
 
-## C1 episodes and permitted observation
+## Removed: C1 episodes (deleted Dec 19, 2026)
 
-`course_begin` requires reset_ready, matching body state and no residual entities
+History only: `course_begin`, `course_end`, `course_test` and the causal pickup
+evaluator no longer exist. Natural runs score breaks and pickups through
+`NaturalBreakMixin` and `NaturalPickupMixin`.
+
+`course_begin` required reset_ready, matching body state and no residual entities
 or humans. It performs another incremental terrain scan before `course_started`
 acknowledges its request sequence, start tick and fixed 600-tick deadline.
 State progresses through begin_verifying, running and episode_terminal.
@@ -350,6 +356,8 @@ because native playerTouch restores a discarded stack's count before RETURN.
 Generic inventory contents never establish success. `course_episode_complete`
 emits success/failed/invalid, reason, ticks and evaluator-only causal milestones.
 Death/disconnect, bounds/pit, tick limit and controller watchdog cannot score success.
+
+## Policy observation and recording
 
 Authenticated GET `/policy` exposes versioned `local-visibility-v1`: filtered self
 state, a 17x9x17 local map and visible entities. Native eye-to-surface OUTLINE rays
@@ -388,7 +396,11 @@ Flush completes before an episode is finalized. OS locking prevents concurrent r
 recovery. Pending attempts after a crash become interrupted; no half-modified
 episode resumes. Replay is event/map inspection, not bit-exact simulation.
 
-The deterministic C1 execution profile is `c1-three-tick-bounded-resense-v4`:
+### Removed: C1 execution, course tests and the protocol-check suite (deleted Dec 19, 2026)
+
+History only; the runners below were deleted with the October harness.
+
+The deterministic C1 execution profile was `c1-three-tick-bounded-resense-v4`:
 controls target observation_tick+3, last at most five ticks and keep the existing
 five-tick maximum observation age. A stale admission/execution rejection releases
 controls and discards that command permanently. The next loop senses and decides
@@ -402,9 +414,9 @@ planted_item and target_missing exercise rejection. sensor_check temporarily bui
 bounded native occlusion fixtures, restores their cells synchronously and requires
 a fresh reset before begin. It cannot be used to perform a scored task.
 
-## Supplementary automated protocol proof
+#### Supplementary protocol proof (removed)
 
-`mclab body protocol-check` runs a separate, bounded development suite against
+`mclab body protocol-check` ran a separate, bounded development suite against
 the installed mod. It checks control ranges/conflicts, schema and action IDs,
 endpoint restrictions, administrative allowlisting, past/distant actions,
 duplicate action IDs, pending-action cancellation and retired-session rejection.

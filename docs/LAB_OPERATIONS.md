@@ -106,7 +106,6 @@ The reference large build is `tests/fixtures/schematics/house-large.build.json`,
 | Q1 | full pytest, ruff, gradle build / ui test+build if touched | before any live run and before commit |
 | Q2 | battery subset from the path map | fast subset before runs > ~15 min; full before merge, overnight runs, after mod-install |
 | Q3 | iron-*, small-house, scaffold-challenges, long gather-job-* | the experiment itself, not a gate |
-| Q4 | `mclab body qualify`, `mclab course reset-check`, `execution-check`, `docs/gates.json` | scored/legacy admission after native changes |
 
 `mclab qual` runs every check back to back (restarting the server first) and ends with
 a table plus `QUAL: N PASS, M FAIL, K UNSURE`; exit 0 only if all PASS. `--fast` skips
@@ -126,7 +125,11 @@ Path map (touched path → Q2 fast subset):
 - `build_*.py`, `multi_build*.py`, `scripts/run-build.py`, `mcb-core/building/**`,
   `mcb-core/supply/**` → scaffold, site-fill
 - `dashboard*`, `ui/**` → Q1 only
-- `mcb-lab/**` → full Q2 (+ Q4 if evaluator or reset code changed)
+- `mcb-lab/**` → full Q2 plus `scripts/check-natural-reporting.py`
+
+Q4 (the October gate requalify: `mclab body qualify`, `mclab course reset-check`,
+`execution-check`) was deleted with the course harness on Dec 19, 2026; `docs/gates.json`
+is the historical record of those gates.
 
 A live run without its Q2 is **diagnostic**: report it as such and do not count it as
 evidence. The lab refuses bodies after 32 qualification spawns; restart the server

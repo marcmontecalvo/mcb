@@ -994,8 +994,8 @@ class TestKitLibrary:
                 raise PermissionError("locked by antivirus")
             return real_replace(src, dst)
 
-        monkeypatch.setattr("mclab.arena_kits.os.replace", flaky_replace)
-        monkeypatch.setattr("mclab.arena_kits.time.sleep", lambda _s: None)
+        monkeypatch.setattr("mclab.paths.os.replace", flaky_replace)
+        monkeypatch.setattr("mclab.paths.time.sleep", lambda _s: None)
         created = lib.create_kit(_minimal_kit(name="Retry Safe"))
         assert created["id"] == "retry-safe"
         assert calls["n"] == 3
@@ -1329,8 +1329,8 @@ class TestMatchKitResolution:
         def always_locked(_src, _dst):
             raise PermissionError("locked forever")
 
-        monkeypatch.setattr("mclab.arena_kits.os.replace", always_locked)
-        monkeypatch.setattr("mclab.arena_kits.time.sleep", lambda _s: None)
+        monkeypatch.setattr("mclab.paths.os.replace", always_locked)
+        monkeypatch.setattr("mclab.paths.time.sleep", lambda _s: None)
         with pytest.raises(PermissionError):
             lib.create_kit(_minimal_kit(name="Locked Kit"))
         assert list(tmp_path.glob("*.tmp")) == []

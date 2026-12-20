@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import importlib
-import inspect
 import json
 import os
 import runpy
@@ -39,9 +38,6 @@ CHECKS_WITH_FLAGS = {
     "scaffold-challenges",  # names, --level, --subject, --player, --origin, ...
 }
 API_CHECKS = {
-    "body-commands": ("mclab.qualify", "qualify_commands"),
-    "body-protocol": ("mclab.protocolproof", "qualify_protocol"),
-    "reference-fixtures": ("mclab.referenceproof", "qualify_reference_fixtures"),
     "awareness": ("mclab.awareness", "check"),
 }
 CHECKS.update(API_CHECKS)
@@ -172,48 +168,18 @@ def attach_run(folder):
     state["attached"].add(folder)
 
 
-def _runtime_config(family, values, *, operation="execute", root=None):
-    from mclab.run_config import resolve_config
-
-    run = {}
-    if family == "courses":
-        run = {
-            "course": values.get("course", "C1"),
-            "count": values.get("count", 1),
-            "operation": operation,
-            "development": values.get("development", False),
-        }
-        if operation == "reset":
-            run["seed"] = values.get("seed", 0)
-    return resolve_config(family, overrides={"run": run}, root=root)
-
-
-def recorded(family, *, operation="execute", check=None):
-    """Give existing direct Python/CLI entry points the shared launch contract."""
+def recorded(family, *, check):
+    """Give a direct Python/CLI companion check the shared launch contract."""
 
     def decorate(function):
-        signature = inspect.signature(function)
-
         @wraps(function)
         def launch(*args, **kwargs):
             current = _CURRENT.get()
             if current is not None and current["config"]["run"]["test"] == family:
                 return function(*args, **kwargs)
-            bound = signature.bind(*args, **kwargs)
-            bound.apply_defaults()
-            if check is not None:
-                from mclab.run_config import resolve_config
+            from mclab.run_config import resolve_config
 
-                config = resolve_config(
-                    "companion", overrides={"run": {"check": check}}
-                )
-            else:
-                config = _runtime_config(
-                    family,
-                    bound.arguments,
-                    operation=operation,
-                    root=function.__globals__.get("ROOT", ROOT),
-                )
+            config = resolve_config(family, overrides={"run": {"check": check}})
             with launch_record(config):
                 result = function(*args, **kwargs)
                 record_outcome(result)
@@ -323,22 +289,6 @@ def execute_config(config):
         if run["timeout"] is not None:
             args += ["--timeout", str(run["timeout"])]
         return _script(ROOT / "scripts/run-battery.py", args)
-    if family == "courses":
-        from mclab import execution, navigation_runner
-
-        if run["operation"] == "episodes":
-            from mclab.episodeproof import qualify_episodes
-
-            return qualify_episodes()
-        if run["course"] == "C1" and run["operation"] == "reset":
-            from mclab.resetcheck import qualify_resets
-
-            return qualify_resets(run["count"])
-        if run["operation"] == "reset":
-            return navigation_runner.qualify_resets(
-                run["course"], run["seed"] or 0, run["count"]
-            )
-        return execution.qualify_execution(run["count"], development=run["development"])
     from mclab import play_runs
 
     if family in play_runs.FAMILIES:
@@ -394,16 +344,6 @@ def validate_launch(config):
         raise ValueError("Gather requires run.start")
     if test == "build" and run["start"] is None and run["resume"] is None:
         raise ValueError("Build requires run.start or run.resume")
-    if test == "courses":
-        # run_config.resolve_config already checked the course and the operation.
-        if not run["course"]:
-            raise ValueError("Course selection required")
-        if run["operation"] == "reset" and run["development"]:
-            raise ValueError("Reset qualification has no scoring overrides")
-        if run["course"] == "C1" and run["seed"] not in (None, 0):
-            raise ValueError("C1 uses the frozen seed zero")
-        if run["seed"] is not None and not 0 <= run["seed"] < 2**31:
-            raise ValueError("Course seed must be a 31-bit nonnegative integer")
     if test == "battery":
         if not run["output"]:
             raise ValueError("Battery requires an output folder")

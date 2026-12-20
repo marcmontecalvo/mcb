@@ -47,10 +47,7 @@ def catalog():
         "houses": houses(),
         "config_files": [
             "config/lab.json",
-            "courses/profiles.json",
             "config/backends.json",
-            "config/navigation_body_profile.json",
-            "config/initial_body_profile.json",
         ],
         "tests": dashboard_suites.test_catalog(),
         "sections": dashboard_suites.sections(),
@@ -168,10 +165,8 @@ def plan(request):
     if family in {"gather", "build"} and (shared is not None or request.get("preset")):
         request = {**request, "kind": "companion", "job": family}
     given = shared is not None or request.get("preset")
-    if family == "courses" or (given and family not in {"gather", "build", "setup"}):
-        explicit = {
-            key: request[key] for key in ("seed", "count", "course") if key in request
-        }
+    if given and family not in {"gather", "build", "setup"}:
+        explicit = {key: request[key] for key in ("seed", "count") if key in request}
         if family == "companion" and "job" in request:
             explicit["check"] = request["job"]
         config = resolve_config(
@@ -192,7 +187,6 @@ def plan(request):
                 "run_config": config,
                 "expected": 1,
                 "entrant": family,
-                "course": config["run"].get("course"),
                 "shared_launch": True,
                 "input_files": preset_input(request),
             }
@@ -376,13 +370,8 @@ def folder(job):
     run = config.get("run", {})
     if job["kind"] == "battery":
         return str((ROOT / run["output"]).resolve().parent)
-    if job["kind"] == "courses" and run.get("operation") in {"reset", "episodes"}:
-        return "qualification" if run.get("course") == "C1" else "navigation"
     if job.get("shared_launch") and job["kind"] == "companion":
         return {
-            "body-commands": "qualification",
-            "body-protocol": "qualification",
-            "reference-fixtures": "qualification",
             "awareness": "awareness",
             "companion-wading": "wading",
             "companion-scaffold": "scaffolding",
@@ -393,7 +382,7 @@ def folder(job):
 
     if job["kind"] in PLAY:  # results/<family>/<stamp>/summary.json
         return job["kind"]
-    return "execution" if job["kind"] == "courses" else "companion"
+    return "companion"
 
 
 def setup(operation):

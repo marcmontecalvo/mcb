@@ -6,8 +6,6 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'uv sync failed' }
     & rtk proxy uv run --locked mclab bootstrap
     if ($LASTEXITCODE -ne 0) { throw 'Bootstrap failed' }
-    & rtk proxy uv run --locked mclab course build --course C1 --seed 0
-    if ($LASTEXITCODE -ne 0) { throw 'Course build failed' }
     & (Join-Path $PSScriptRoot 'build-mod.ps1')
     if ($LASTEXITCODE -ne 0) { throw 'Mod build failed' }
     & rtk proxy uv run --locked mclab mod-install

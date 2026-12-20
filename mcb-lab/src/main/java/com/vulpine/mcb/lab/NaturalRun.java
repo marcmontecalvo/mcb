@@ -31,6 +31,10 @@ import java.util.function.BiConsumer;
 final class NaturalRun {
     static final int MAX_PROBE_RADIUS = 192;
     static final int COMPANION_TICK_LIMIT = 1_200_000;
+    /** A subject named in a start request may join later (e.g. a body spawned in parallel). */
+    static final int SUBJECT_JOIN_TICKS = 600;
+    /** Consecutive ticks a joining subject must be present before the lab takes it over. */
+    static final int SUBJECT_PRESENT_TICKS = 5;
     private static final int GOAL_DY = 4;
     private static final int HUMAN_SETTLE_TICKS = 20;
     private static final int KIT_BLOCKS = 64;
@@ -79,7 +83,7 @@ final class NaturalRun {
                BiConsumer<String, Map<String, Object>> events) {
         this.server = server; this.events = events;
         this.subjectName = subjectName; this.subjectKind = subjectKind;
-        subjectDeadline = server.getTickCount() + LabRuntime.SUBJECT_JOIN_TICKS;
+        subjectDeadline = server.getTickCount() + SUBJECT_JOIN_TICKS;
         start = cell(request.getAsJsonArray("start"));
         goal = cell(request.getAsJsonArray("goal"));
         yaw = request.get("yaw").getAsFloat();
@@ -175,7 +179,7 @@ final class NaturalRun {
         if (subjectId == null) {
             var joined = server.getPlayerList().getPlayerByName(subjectName);
             presentTicks = joined == null ? 0 : presentTicks + 1;
-            if (presentTicks < LabRuntime.SUBJECT_PRESENT_TICKS) {
+            if (presentTicks < SUBJECT_PRESENT_TICKS) {
                 if (server.getTickCount() >= subjectDeadline) finish("failed", "subject_not_present");
                 return;
             }

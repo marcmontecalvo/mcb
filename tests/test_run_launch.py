@@ -142,33 +142,7 @@ def test_invalid_readiness_fails_before_record_or_dispatch(monkeypatch):
         run_launch.launch_config(config)
 
 
-@pytest.mark.parametrize(
-    ("run", "match"),
-    [
-        ({}, "Course selection required"),
-        ({"course": "C1", "seed": 4}, "frozen seed zero"),
-        ({"course": "C1", "operation": "reset", "seed": 4}, "frozen seed zero"),
-        ({"course": "C1", "operation": "reset", "development": True}, "Reset"),
-        ({"course": "C2", "operation": "reset", "seed": 2**31}, "31-bit"),
-        ({"course": "C2", "operation": "reset", "seed": -1}, "31-bit"),
-    ],
-)
-def test_course_settings_the_runners_do_not_take_are_refused(run, match):
-    config = resolve_config("courses", overrides={"run": run})
-    with pytest.raises(ValueError, match=match):
-        run_launch.validate_launch(config)
-
-
-@pytest.mark.parametrize(
-    ("course", "operation", "values", "expected"),
-    [
-        ("C1", "execute", {"count": 3, "development": True}, {"seed": None}),
-        ("C2", "reset", {"count": 4, "seed": 9, "course": "C2"}, {"seed": 9}),
-    ],
-)
-def test_a_direct_course_call_records_its_own_settings(
-    monkeypatch, course, operation, values, expected
-):
+def test_a_direct_check_call_records_its_own_settings(monkeypatch):
     recorded = []
 
     @contextmanager
@@ -178,68 +152,23 @@ def test_a_direct_course_call_records_its_own_settings(
 
     monkeypatch.setattr(run_launch, "launch_record", record)
 
-    @run_launch.recorded("courses", operation=operation)
-    def runner(course="C1", count=1, seed=0, development=False):
+    @run_launch.recorded("companion", check="awareness")
+    def runner():
         return {"status": "passed"}
 
-    assert runner(**values) == {"status": "passed"}
+    assert runner() == {"status": "passed"}
     run = recorded[0]["run"]
-    assert run["course"] == course and run["operation"] == operation
-    assert run["count"] == values["count"]
-    assert run["development"] is values.get("development", False)
-    assert run["seed"] == expected["seed"]
+    assert (run["test"], run["check"]) == ("companion", "awareness")
 
 
 @pytest.mark.parametrize(
-    ("run_values", "runner_name", "method", "expected_args"),
-    [
-        (
-            {"course": "C1", "operation": "reset", "count": 2},
-            "resetcheck",
-            "qualify_resets",
-            (2,),
-        ),
-        ({"course": "C1", "count": 3}, "execution", "qualify_execution", (3,)),
-        (
-            {"course": "C2", "operation": "reset", "seed": 9, "count": 4},
-            "navigation_runner",
-            "qualify_resets",
-            ("C2", 9, 4),
-        ),
-        (
-            {"course": "C1", "operation": "episodes"},
-            "episodeproof",
-            "qualify_episodes",
-            (),
-        ),
-    ],
+    "check", ["body-commands", "body-protocol", "reference-fixtures"]
 )
-def test_course_dispatch_keeps_reset_and_execution_paths_separate(
-    monkeypatch, run_values, runner_name, method, expected_args
-):
-    from mclab import episodeproof, execution, navigation_runner, resetcheck
-
-    config = resolve_config("courses", overrides={"run": run_values})
-    calls = []
-    runner = {
-        "episodeproof": episodeproof,
-        "execution": execution,
-        "navigation_runner": navigation_runner,
-        "resetcheck": resetcheck,
-    }[runner_name]
-    monkeypatch.setattr(
-        runner,
-        method,
-        lambda *args, **kwargs: calls.append((args, kwargs)) or "course-result",
-    )
-
-    assert run_launch.execute_config(config) == "course-result"
-    args, kwargs = calls[0]
-    assert args == expected_args
-    if method == "qualify_execution":
-        assert kwargs == {"development": False}
-    else:
-        assert kwargs == {}
+def test_the_removed_body_qualification_checks_are_not_companion_checks(check):
+    assert check not in run_launch.CHECKS
+    config = resolve_config("companion", overrides={"run": {"check": check}})
+    with pytest.raises(ValueError, match="Unknown companion check"):
+        run_launch.validate_launch(config)
 
 
 def test_companion_dispatch_uses_fixed_script_and_preserves_arguments(

@@ -4,7 +4,7 @@
 - mcb-body main `body` 57 files / 13,974 lines: bridge, per-body runtime, motors, planners, body ops.
 - mcb-body main `body/mixin` 4 / 146; `arena` 23 / 6,510 (arena matches, lobby, respawns, kits; shared match state); `arena/mixin` 14 / 402.
 - mcb-body verification `body` 38 files / 6,653: plain `main()` tests.
-- mcb-lab main `lab` 13 / 2,598 (courses, scoring, natural runs; own HttpServer, /state /events /admin); `lab/mixin` 8 / 217; verification 5 / 242.
+- mcb-lab main `lab` 8 / 1,263 (lab world, natural runs and scoring, death proof, kits; own HttpServer, /state /events /admin); `lab/mixin` 4 / 83; verification 5 / 148. The October courses, reference recorder and causal ledger were deleted Dec 19, 2026.
 Classes > 300 lines: RoutePlanner 2022 (route search), BodyRuntime 1431 (per-body engine/tick/ops dispatch), ArenaMatch 1198, BodyEntity 1084 (attack/fight/use entity tasks), ArenaRuntime 834, StepMotor 796 (bounded planned edit), ArenaLogic 755, RouteMotor 609 (route follower), ArenaLobbyMenu 596, LabRuntime 591, ArenaRespawns 507, BodyHub 463 (HTTP+registry+event log), ArenaLobby 463, KnowledgeDump 453, ArenaAlliedMobs 412, BodyBuild 407 (place/use block), NaturalRun 406, ArenaRequests 379, CarpetBodyAdapter 367 (all Carpet imports), RouteGeometry 344, FightLogic 336, LabFixture 307. Tests >300: ArenaLogicTest 1248, RoutePlannerTest 945, RouteMotorTest 858, ArenaLobbyMenuTest 449.
 
 ## 2. Body

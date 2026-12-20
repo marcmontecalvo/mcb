@@ -1631,3 +1631,26 @@ From Fixes #10–#25 across live 2-bot and 3-bot `house-large` qualification ([I
   `extended`, hoppers `enabled=false`, repeaters `locked`. Placement alone cannot produce those, and the build job
   compares them, so the build places the circuit unpowered (no wire or torch that sets it off mid-build), finishes,
   then lets it settle and checks the result against the schematic (#111). `power` stays ignored, as it already is.
+
+## The October course harness is deleted; the lab world is built by mcb-lab (December 19, chunk D1)
+
+- **Deleted, not ported.** The C1 course reset, episodes and causal pickup ledger, the G1 human reference recorder and
+  its terrain fixtures, the knockback proof, the body's `limits: course` and the Python that drove them (`mclab
+  course`, `mclab body`, `mclab experiments`, `mclab report`, `qualify`, `gates`, `courses`, `tactical`, `screening`,
+  `navigation_runner` and the proof modules) go in one slice. Nothing in the companion, build, gather or arena work
+  used them. Their results and the G-gate documents (`docs/gates.json`, `G4_*`) stay as history.
+- **Q4 is gone.** The October gate requalify checked only the deleted harness, so the ladder is Q0–Q3. A change to
+  `mcb-lab` runs the full Q2 battery plus `scripts/check-natural-reporting.py`.
+- **The lab world is Java.** mcb-lab `LabWorld` builds the platform the courses stood on at server start, from
+  `-Dmclab.origin` (`config/lab.json` `origin`), and writes a marker so it rebuilds only when the origin moves. This
+  replaces the Python datapack generator and its `setup.ps1` step; a body spawned with no position stands where it
+  did (990.5, 80, 988.5).
+- **The bridge keeps one loud request budget.** `config/qualification.json` existed only for `request_budget`; it is
+  the module constant `bridge.REQUEST_BUDGET` (400), and the companion host still sets `budget = None`.
+- **Every atomic file swap waits out a scanner.** The slice's full pytest run failed once in
+  `test_arena_roster`: `os.replace` raised WinError 5 while the mod build was running. Windows refuses to replace a
+  file another process holds open without delete sharing, and Defender or the indexer opens a file that was just
+  written. Four modules each had their own copy of a retry loop and five had none at all. All of them now go
+  through `paths.replace_file`, which tries 40 times, 20 ms apart, and then raises.
+- **Awareness presets are the next slice (D2).** `legacy`/`visible`/`chunk`, `PolicySensor.visible` and
+  `awareness_check` are separate code and get their own branch.

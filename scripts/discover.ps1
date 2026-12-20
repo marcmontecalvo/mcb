@@ -1,5 +1,5 @@
 $ErrorActionPreference = 'Stop'
-New-Item -ItemType Directory -Force runtime/downloads,docs,config,scripts,src/mclab,tests,courses | Out-Null
+New-Item -ItemType Directory -Force runtime/downloads,docs,config,scripts,src/mclab,tests | Out-Null
 $urls = @{
     mojang='https://piston-meta.mojang.com/mc/game/version_manifest_v2.json'
     loader='https://meta.fabricmc.net/v2/versions/loader/26.3'

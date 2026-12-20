@@ -155,7 +155,7 @@ describe("history rows", () => {
     expect(row.time).toBe("44.8 s");
   });
   it("copes with a row missing its numbers", () => {
-    const row = resultRow({ path: "p", date: "bad", suite: "courses", status: "failed" });
+    const row = resultRow({ path: "p", date: "bad", suite: "battery", status: "failed" });
     expect(row.when).toBeNull();
     expect(row.result).toBe("");
     expect(row.time).toBe("");
@@ -263,7 +263,7 @@ describe("where to watch", () => {
     expect(watchFor(job, where).humans).toEqual(["Rex"]);
   });
   it("a lab job names the lab server and no arena", () => {
-    const job = { kind: "courses", run_config: { run: { test: "courses" } } };
+    const job = { kind: "gather", run_config: { run: { test: "gather" } } };
     expect(watchFor(job, where)).toMatchObject({
       server: "lab",
       address: "127.0.0.1:25575",

@@ -273,8 +273,8 @@ class TestScenarioPersistenceAndVersioning:
                 raise PermissionError("locked by reader")
             return real_replace(src, dst)
 
-        monkeypatch.setattr(sc.os, "replace", flaky_replace)
-        monkeypatch.setattr(sc.time, "sleep", lambda _s: None)
+        monkeypatch.setattr("mclab.paths.os.replace", flaky_replace)
+        monkeypatch.setattr("mclab.paths.time.sleep", lambda _s: None)
 
         saved = sc.save_scenario(
             {"id": "retry-test", "name": "Retry Test", "config": _base_config()},
@@ -1074,8 +1074,8 @@ class TestComparisonAggregator:
         def always_locked(_src, _dst):
             raise PermissionError("permanently locked")
 
-        monkeypatch.setattr(sc.os, "replace", always_locked)
-        monkeypatch.setattr(sc.time, "sleep", lambda _s: None)
+        monkeypatch.setattr("mclab.paths.os.replace", always_locked)
+        monkeypatch.setattr("mclab.paths.time.sleep", lambda _s: None)
         with pytest.raises(PermissionError):
             sc.save_scenario(
                 {"id": "locked-test", "name": "Locked", "config": pve_cfg},

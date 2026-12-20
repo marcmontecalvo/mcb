@@ -11,7 +11,7 @@ import tempfile
 from datetime import UTC, datetime
 from pathlib import Path
 
-from mclab.paths import ROOT, read_json
+from mclab.paths import ROOT, read_json, replace_file
 from mclab.run_config import resolve_config
 from mclab.run_launch import CHECKS, prepare_config, validate_launch
 
@@ -25,7 +25,6 @@ SECTIONS = {
     "Skills": False,
     "Getting around": False,
     "Big jobs": False,
-    "Obstacle courses": False,
     "Arenas and combat": False,  # play_runs.SECTION: the arena and play servers
     "Arena tools": True,  # play_runs.TOOLS_SECTION: build, stop, remove by hand
     "Regression checks": True,
@@ -36,12 +35,11 @@ SECTION_TEXT = {
     "Skills": "One thing at a time: crafting, blocks, animals, chests.",
     "Getting around": "Climbing and wading.",
     "Big jobs": "Long tasks from start to finish: tools, mining, building houses.",
-    "Obstacle courses": "A set course to a goal.",
     "Arenas and combat": "Matches on the arena server, PvE or PvP, with the bot "
     "and friends; or test weapons against mobs on the play server.",
     "Arena tools": "Build, stop or remove an arena by hand on the arena server.",
     "Regression checks": "Single checks from the qualification battery.",
-    "Developer checks": "Body and protocol checks for developers.",
+    "Developer checks": "Live checks of the body, for developers.",
 }
 
 
@@ -128,22 +126,6 @@ PLAIN = {
         "Runs the small house's site job alone: clears the site and fills its "
         "natural pond to make flat ground.",
     ),
-    "course:C1": (
-        "Obstacle courses",
-        "Course 1: Straight ahead",
-        "The log is 12 blocks straight in front. Goal: reach the oak log, break it "
-        "and pick it up.",
-    ),
-    "course:C1:reset": (
-        "Developer checks",
-        "Course reset check",
-        "Checks the course arena rebuilds itself exactly between runs.",
-    ),
-    "course:C1:episodes": (
-        "Developer checks",
-        "Course scoring check",
-        "Scripted Course 1 runs that check pass/fail scoring.",
-    ),
     "battery": (
         "Regression checks",
         "Full regression battery",
@@ -158,21 +140,6 @@ PLAIN = {
         "Developer checks",
         "Death report",
         "Takes one lethal hit and checks the death is reported, then restores the lab.",
-    ),
-    "companion:body-commands": (
-        "Developer checks",
-        "Body commands",
-        "Checks the bot's command interface.",
-    ),
-    "companion:body-protocol": (
-        "Developer checks",
-        "Body protocol",
-        "Checks messages between the bot and the server.",
-    ),
-    "companion:reference-fixtures": (
-        "Developer checks",
-        "Reference arenas",
-        "Checks the reference test arenas are built correctly.",
     ),
     "companion:awareness": (
         "Developer checks",
@@ -240,28 +207,6 @@ def test_catalog():
         },
     )
     add(
-        "course:C1",
-        "C1 · MCB",
-        "courses",
-        {"run": {"course": "C1", "development": True}},
-    )
-    add(
-        "course:C1:reset",
-        "C1 reset qualification",
-        "courses",
-        {
-            "run": {"course": "C1", "operation": "reset"},
-        },
-    )
-    add(
-        "course:C1:episodes",
-        "C1 episode checks",
-        "courses",
-        {
-            "run": {"course": "C1", "operation": "episodes"},
-        },
-    )
-    add(
         "battery",
         "Full regression battery",
         "battery",
@@ -301,8 +246,6 @@ def test_catalog():
         locked = ["run.test"]
         if row["family"] == "companion":
             locked += ["run.check"]
-        elif row["family"] == "courses":
-            locked += ["run.course", "run.operation"]
         elif row["id"].startswith("battery:"):
             locked += ["run.checks"]
         row["locked_fields"] = locked
@@ -533,7 +476,7 @@ def save_suite(request):
             stream.write("\n")
             stream.flush()
             os.fsync(stream.fileno())
-        os.replace(temporary, path)
+        replace_file(temporary, path)
     finally:
         Path(temporary).unlink(missing_ok=True)
     return value

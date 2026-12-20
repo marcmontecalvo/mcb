@@ -5,6 +5,7 @@ import json
 import os
 import re
 import socket
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -107,6 +108,29 @@ def write_json(path: Path, value: object) -> None:
     path.write_text(
         json.dumps(value, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )
+
+
+# Windows refuses to replace a file another process holds open without delete
+# sharing (``ERROR_ACCESS_DENIED``): Defender and the search indexer open a file
+# that was just written to scan it. The scan lets go within milliseconds, so the
+# swap is tried again for up to 0.8 s and then fails loudly.
+REPLACE_TRIES = 40
+REPLACE_WAIT_S = 0.02
+
+
+def replace_file(source: Path | str, target: Path | str) -> None:
+    """``os.replace`` that waits out a brief open handle on ``target``.
+
+    A last ``PermissionError`` is raised with ``source`` left in place for the
+    caller to drop; any other error is raised at once."""
+    for attempt in range(REPLACE_TRIES):
+        try:
+            os.replace(source, target)
+            return
+        except PermissionError:
+            if attempt == REPLACE_TRIES - 1:
+                raise
+            time.sleep(REPLACE_WAIT_S)
 
 
 def digest(value: object) -> str:

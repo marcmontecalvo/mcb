@@ -102,7 +102,7 @@ def test_body_only_refuses_lab_requests(body_only, monkeypatch):
     with pytest.raises(RuntimeError, match="mcb-lab"):
         body_only.http("/lab/state")
     with pytest.raises(RuntimeError, match="mcb-lab"):
-        body_only.send("course_begin")
+        body_only.send("natural_markers", show=True)
     assert calls == []
 
 

@@ -23,20 +23,17 @@ import os
 import re
 import statistics
 import threading
-import time
 from collections.abc import Iterable, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from mclab.arena.plan import TEAM_NAMES
-from mclab.paths import ROOT
+from mclab.paths import ROOT, replace_file
 
 SCHEMA_VERSION = 1
 DEFAULT_STORE_PATH = ROOT / "runtime/arena-scenarios.json"
 DEFAULT_RESULTS_DIR = ROOT / "results/companion/arena"
-SAVE_RETRIES = 40
-SAVE_RETRY_SLEEP_S = 0.02
 
 SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}\Z")
 STAMP_RE = re.compile(r"^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$")
@@ -214,15 +211,11 @@ def _atomic_write_json(path: Path, payload: dict[str, Any]) -> None:
     tmp = path.with_suffix(f"{path.suffix}.{os.getpid()}.{threading.get_ident()}.tmp")
     encoded = json.dumps(payload, indent=2, sort_keys=True, allow_nan=False) + "\n"
     tmp.write_text(encoded, encoding="utf-8")
-    for attempt in range(SAVE_RETRIES):
-        try:
-            os.replace(tmp, path)
-            return
-        except PermissionError:
-            if attempt == SAVE_RETRIES - 1:
-                tmp.unlink(missing_ok=True)
-                raise
-            time.sleep(SAVE_RETRY_SLEEP_S)
+    try:
+        replace_file(tmp, path)
+    except PermissionError:
+        tmp.unlink(missing_ok=True)
+        raise
 
 
 def _read_store(path: Path) -> dict[str, Any]:

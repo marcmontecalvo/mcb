@@ -19,6 +19,8 @@ from collections import defaultdict
 from datetime import UTC, datetime
 from pathlib import Path
 
+from mclab.paths import replace_file
+
 SCHEMA = 1
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_LADDER = ROOT / "results" / "companion" / "ladder.json"
@@ -87,7 +89,7 @@ def save(path: Path | str, ladder: dict) -> None:
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             json.dump(ladder, handle, indent=2, sort_keys=True)
-        os.replace(name, path)
+        replace_file(name, path)
     except BaseException:
         Path(name).unlink(missing_ok=True)
         raise

@@ -28,9 +28,9 @@ from live_common import kit
 from mclab import jobs_client
 from mclab import scaffold_challenges as sch
 from mclab.companion_body import end_session, open_bridge, run_switch, start_session
-from mclab.execution import new_identity
 from mclab.natural_world import wait_terminal
 from mclab.paths import ROOT, write_json
+from mclab.recorded_bridge import new_identity
 from mclab.recorder import exclusive_arena
 from mclab.run_launch import script_run
 from mclab.schematic import parse_state

@@ -4,7 +4,7 @@ from dataclasses import replace
 import pytest
 
 from mclab.awareness import Awareness
-from mclab.execution import PolicyMapRecorder
+from mclab.recorded_bridge import PolicyMapRecorder
 
 
 @pytest.mark.parametrize("preset", ["legacy", "visible", "chunk"])

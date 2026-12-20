@@ -2,12 +2,11 @@
 
 from datetime import UTC, datetime
 from pathlib import Path
-from uuid import uuid4
 
 from mclab.bootstrap import sha256
-from mclab.execution import RecordedBridge, terminal_event
 from mclab.modbuild import source_hash
 from mclab.paths import ROOT, SERVER, read_json, write_json
+from mclab.recorded_bridge import RecordedBridge, terminal_event
 from mclab.recorder import exclusive_arena
 from mclab.run_launch import script_run
 
@@ -84,15 +83,9 @@ def main():
         finally:
             try:
                 if active:
+                    # Ends the session and despawns this client's body.
                     request = client.send("natural_stop")
                     client.acknowledge(request, "received")
-                client.episode_id = "restore-" + uuid4().hex[:12]
-                client.body_id = "body-" + uuid4().hex[:12]
-                request = client.send(
-                    "course_reset", profile_id="initial-c1-survival-v1"
-                )
-                client.acknowledge(request, "course_reset_complete", timeout=90)
-                client.send("despawn")
                 client.wait(lambda s: s["state"] == "idle")
                 summary["lab_restored"] = True
             finally:

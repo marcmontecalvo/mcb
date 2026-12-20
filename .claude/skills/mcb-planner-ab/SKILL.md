@@ -60,8 +60,6 @@ for block: rebuild the shape that mattered as a fixture.
 - Don't pool earlier configurations into a new denominator. Count only runs of this
   arm's exact commit and mod hash.
 - If a run started without its Q2, it is diagnostic and doesn't count.
-- After native changes, legacy scored admission needs source-bound requalification
-  (Q4: `mclab body qualify`, `docs/gates.json`).
 - Reinstall arm A's mod before you return the lab to main. Leave the server running the
   main build.
 - Report a table per arm (commit, mod hash, n, pass/fail/unsure, median duration, stalls),

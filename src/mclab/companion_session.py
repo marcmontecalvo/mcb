@@ -25,7 +25,6 @@ import http.client
 import json
 import logging
 import math
-import os
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -91,7 +90,7 @@ def write_atomic(path: Path, value: object) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(path.name + ".tmp")
     temporary.write_text(json.dumps(value, indent=1, sort_keys=True), encoding="utf-8")
-    os.replace(temporary, path)
+    paths.replace_file(temporary, path)
 
 
 # --- chat out ---------------------------------------------------------------------
@@ -157,7 +156,7 @@ def open_host_bridge(folder: Path):
     """A recorded bridge with no request budget and a fresh companion identity. It is
     scoped to that identity's body: other companions may share the server, and this
     one reads only what its own body did and what concerns everyone."""
-    from mclab.execution import new_identity
+    from mclab.recorded_bridge import new_identity
 
     # The play host logs lean (docs/LOGGING_LEVELS.md); MCB_LOG_LEVEL=lab restores
     # the full detail, and a job or the log_level tool raises one bot at runtime.

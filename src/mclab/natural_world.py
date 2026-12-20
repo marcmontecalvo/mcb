@@ -9,8 +9,8 @@ import time
 from contextlib import contextmanager
 
 from mclab import server
-from mclab.execution import terminal_event
 from mclab.paths import RUNTIME, SERVER
+from mclab.recorded_bridge import terminal_event
 
 PROPERTIES = SERVER / "server.properties"
 BACKUP = RUNTIME / "lab-server.properties.bak"

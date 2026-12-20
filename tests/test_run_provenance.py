@@ -112,22 +112,17 @@ def test_dirty_and_untracked_relevant_inputs_change_fingerprint(tmp_path):
     assert observed["relevant_inputs"]["scripts/new_check.py"]
 
 
-def test_course_profiles_and_mod_sources_bind_relevant_input_digest(tmp_path):
+def test_mod_sources_bind_relevant_input_digest(tmp_path):
     root = _repo(tmp_path)
     before = _record(tmp_path, root)["provenance"]["git"]
-    for rel, value in {
-        "courses/profiles.json": '{"C2":{"spawn":[1,2,3]}}',
-        "mcb-body/src/Motor.java": "final class Motor {}\n",
-    }.items():
-        path = root / rel
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(value, encoding="utf-8")
+    path = root / "mcb-body/src/Motor.java"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("final class Motor {}\n", encoding="utf-8")
 
     observed = record_run(
-        tmp_path / "results/run-course-and-mod", {"run": {"seed": 4}}, root=root
+        tmp_path / "results/run-mod", {"run": {"seed": 4}}, root=root
     )["provenance"]["git"]
     assert observed["relevant_inputs_sha256"] != before["relevant_inputs_sha256"]
-    assert observed["relevant_inputs"]["courses/profiles.json"]
     assert observed["relevant_inputs"]["mcb-body/src/Motor.java"]
     assert "config/backend-secrets.json" not in observed["relevant_inputs"]
 
@@ -237,18 +232,19 @@ def test_backend_config_reference_is_not_hashed(tmp_path):
     assert entry["sha256"] is None
 
 
-def test_dashboard_selected_preset_and_course_identity_are_bound(tmp_path):
+def test_dashboard_selected_preset_and_run_identity_are_bound(tmp_path):
     root = _repo(tmp_path)
     preset = root / "config/presets/careful.json"
     preset.parent.mkdir(parents=True)
     preset.write_text('{"planner":{}}', encoding="utf-8")
     provenance = record_run(
-        tmp_path / "results/course-run",
-        {"run": {"test": "courses", "course": "C2", "operation": "reset", "seed": 7}},
+        tmp_path / "results/gather-run",
+        {"run": {"test": "gather", "start": [1, 64, 2], "seed": 7}},
         input_references={"preset": "config/presets/careful.json"},
         root=root,
     )["provenance"]
     identity = provenance["run_identity"]
-    assert identity["course"] == "C2" and identity["operation"] == "reset"
+    assert identity["test"] == "gather" and identity["seed"] == 7
+    assert "course" not in identity and "operation" not in identity
     hashes = provenance["referenced_inputs"]["input_hashes"]
     assert hashes["selected.preset"]["status"] == "hashed"

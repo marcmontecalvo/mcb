@@ -47,7 +47,6 @@ public final class BodyRuntime implements AutoCloseable {
     /** How much of this body's activity is logged (docs/LOGGING_LEVELS.md); never changes what it does. */
     private volatile LogLevel logLevel = LogLevel.LAB;
     private boolean extendedObservation;
-    private boolean courseLimits;
     private final String launchId;
     private final PriorityQueue<Scheduled> scheduled = new PriorityQueue<>(
             Comparator.comparingInt(Scheduled::tick));
@@ -557,7 +556,6 @@ public final class BodyRuntime implements AutoCloseable {
                 throw new IllegalArgumentException("route_active");
             var controls = GSON.fromJson(request.getAsJsonObject("controls"), Controls.class);
             validateControls(controls);
-            validateLimits(controls);
             if (!actionIds.add(controls.action_id())) throw new IllegalArgumentException("duplicate_action_id");
             if (actionIds.size() > 10000) throw new IllegalStateException("qualification_action_budget");
             if (scheduled.size() >= 16) throw new IllegalStateException("scheduled_queue_full");
@@ -992,8 +990,6 @@ public final class BodyRuntime implements AutoCloseable {
             throw new IllegalStateException("restart_after_32_qualification_bodies");
         var nextAwareness = request.has("awareness")
                 ? AwarenessConfig.parse(request.getAsJsonObject("awareness")) : AwarenessConfig.legacy();
-        String limits = request.has("limits") ? text(request, "limits") : "none";
-        if (!Set.of("none", "course").contains(limits)) throw new IllegalArgumentException("unknown_limits");
         var nextLogLevel = LogLevel.parse(request.has("log_level") ? text(request, "log_level") : null);
         var position = request.getAsJsonArray("position");
         var at = new Vec3(position.get(0).getAsDouble(), position.get(1).getAsDouble(), position.get(2).getAsDouble());
@@ -1020,7 +1016,6 @@ public final class BodyRuntime implements AutoCloseable {
         stream = request.has("stream") && request.get("stream").getAsBoolean();
         logLevel = nextLogLevel;
         extendedObservation = request.has("extended_observation") && request.get("extended_observation").getAsBoolean();
-        courseLimits = limits.equals("course");
         body = candidate;
         diedReported = false;
         readyState = "preparing";
@@ -1053,12 +1048,6 @@ public final class BodyRuntime implements AutoCloseable {
                 || c.expires_tick() != c.intended_apply_tick() + c.duration()
                 || (c.mine() && c.attack_pulse()) || (c.use_hold() && c.use_pulse())
                 || (c.sneak() && c.sprint())) throw new IllegalArgumentException("invalid_controls");
-    }
-
-    /** Qualified course bodies may only move, look, jump and mine with slot 0. */
-    private void validateLimits(Controls controls) {
-        if (courseLimits && (controls.attack_pulse() || controls.use_hold() || controls.use_pulse()
-                || controls.hotbar_slot() != 0)) throw new IllegalArgumentException("course_forbidden_control");
     }
 
     private static void validateTiming(Controls c, int tick) {

@@ -5,7 +5,7 @@ from contextlib import contextmanager
 
 import pytest
 
-from mclab import bridge, event_log, execution
+from mclab import bridge, event_log, recorded_bridge
 from mclab.paths import write_json
 from mclab.recorder import EpisodeRecorder
 
@@ -15,7 +15,7 @@ def recorded(tmp_path, monkeypatch):
     state = tmp_path / "state.json"
     write_json(state, {"launch_id": "launch", "token": "secret"})
     monkeypatch.setattr(bridge, "STATE", state)
-    client = execution.RecordedBridge(tmp_path / "events.jsonl")
+    client = recorded_bridge.RecordedBridge(tmp_path / "events.jsonl")
     ledger = EpisodeRecorder(tmp_path / "episodes.sqlite3")
     ledger.begin_run(client.run_id, {})
     client.recorder = ledger
@@ -150,7 +150,7 @@ def test_large_payload_is_encoded_once_and_roundtrips_in_both_artifacts(
             encoded.append(True)
         return original(value, *args, **kwargs)
 
-    monkeypatch.setattr(execution.json, "dumps", dumps)
+    monkeypatch.setattr(recorded_bridge.json, "dumps", dumps)
     client.record("roundtrip", payload)
     client.flush_recording()
     stored = ledger.db.execute(

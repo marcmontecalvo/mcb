@@ -43,12 +43,13 @@ def workspace(tmp_path, monkeypatch):
             ),
         },
         {
-            "id": "course",
-            "label": "C1",
-            "family": "courses",
+            "id": "animals",
+            "label": "Animals",
+            "family": "companion",
             "default_config": resolve_config(
-                "courses", overrides={"run": {"course": "C1"}}
+                "companion", overrides={"run": {"check": "animals"}}
             ),
+            "locked_fields": ["run.test", "run.check"],
         },
     ]
     monkeypatch.setattr(suites, "test_catalog", lambda: rows)
@@ -60,13 +61,13 @@ def test_mixed_queue_uses_canonical_jobs_and_expands_in_order(workspace):
         [
             {"test_id": "crafting"},
             {"test_id": "gather", "seeds": [1, 2], "repetitions": 2},
-            {"test_id": "course"},
+            {"test_id": "animals"},
         ]
     )
     assert [job["id"] for job in jobs] == [f"job-{i}" for i in range(1, 7)]
     assert jobs[0]["run_config"]["run"]["check"] == "crafting"
     assert [job["run_config"]["run"]["seed"] for job in jobs[1:5]] == [1, 1, 2, 2]
-    assert jobs[5]["run_config"]["run"]["course"] == "C1"
+    assert jobs[5]["run_config"]["run"]["check"] == "animals"
     # gather and build jobs start their own script; the rest go through run_launch
     assert [job.get("shared_launch", False) for job in jobs] == [
         True,
@@ -111,7 +112,7 @@ def test_saved_suite_keeps_references_and_changes_resolve_next_time(workspace):
     [
         {"test_id": "missing"},
         {"test_id": "crafting", "seeds": [1]},
-        {"test_id": "course", "seeds": [1]},
+        {"test_id": "animals", "seeds": [1]},
         {"test_id": "crafting", "preset": "../private"},
         {"test_id": "crafting", "overrides": {"run": {"check": "animals"}}},
         {"test_id": "gather", "seeds": [True]},

@@ -62,17 +62,14 @@ class RunSettings:
     vision_radius: int = 32
     spare_pickaxes: int = 3
     carry_logs: int = 16
-    course: str | None = None
     show_markers: bool = False
     count: int = 1
     checks: list[str] | None = None
     output: str | None = None
     timeout: int | None = None
     check: str | None = None
-    operation: str = "execute"
     arguments: list[str] | None = None
     no_restart: bool = False
-    development: bool = False
     origin: list[int] | None = None
     # play and arena server runs (mclab.play_runs): arena matches and tools, combat
     arena: str | None = None
@@ -101,11 +98,12 @@ class BodySettings:
 TESTS = (
     "gather",
     "build",
-    "courses",
     "battery",
     "companion",
     *play_runs.FAMILIES,
 )
+# The October course harness is gone; a config still naming it is refused by name.
+REMOVED_COURSES = "courses"
 # Settings of run-gather.py's own.
 _GATHER_JOB = ("iron", "raw_iron", "vision_radius", "spare_pickaxes", "carry_logs")
 # Families that carry an awareness policy.
@@ -114,7 +112,6 @@ _NO_POLICIES = tuple(t for t in TESTS if t not in _POLICIES)
 
 
 _ENUMS = {
-    "operation": ["execute", "reset", "episodes"],
     "coal": ["item", "block", "ore"],
     "preset": ["legacy", "visible", "chunk", "sections"],
     "entity_visibility": ["visible", "unoccluded"],
@@ -253,6 +250,11 @@ def resolve_config(
     root: Path | None = None,
 ) -> dict:
     """Resolve defaults, preset, base and explicit overrides, in that order."""
+    if test == REMOVED_COURSES:
+        raise ValueError(
+            "Unsupported test: courses; the October obstacle-course harness was "
+            "removed, so a run config can no longer ask for it"
+        )
     if test not in TESTS:
         raise ValueError(f"Unsupported test: {test}")
     result = _defaults(test)
@@ -317,7 +319,6 @@ def resolve_config(
     allowed = {
         "gather": {"start", "seed", *_GATHER_JOB},
         "build": {"start", "seed", *build_fields},
-        "courses": {"course", "seed", "operation", "count", "development"},
         "battery": {"checks", "output", "timeout", "no_restart"},
         "companion": {"check", "arguments"},
         **{family: set(names) for family, names in play_runs.FIELDS.items()},
@@ -333,20 +334,6 @@ def resolve_config(
         and result["body"]["awareness"] != defaults_for_test["body"]["awareness"]
     ):
         raise ValueError(f"Policies not supported by {test} runner")
-    if test == "courses":
-        if run["course"] not in {None, "C1", "C2", "C3", "C4", "C5"} or run[
-            "operation"
-        ] not in {"execute", "reset", "episodes"}:
-            raise ValueError("Invalid course selection")
-        if run["operation"] == "execute" and run["course"] not in {None, "C1"}:
-            raise ValueError("Only course C1 can be run; C2 to C5 are reset checks")
-        if run["operation"] == "episodes" and (
-            run["course"] != "C1"
-            or run["count"] != 1
-            or run["seed"] is not None
-            or run["development"]
-        ):
-            raise ValueError("C1 episodes uses fixed qualification settings")
     if not 1 <= run["count"] <= 20:
         raise ValueError("Count must be 1 to 20")
     if run["timeout"] is not None and run["timeout"] <= 0:
@@ -498,11 +485,8 @@ def config_schema() -> dict:
     run = schema["properties"]["run"]["properties"]
     capabilities = {
         "start": ["gather", "build"],
-        "seed": ["gather", "build", "courses"],
-        "course": ["courses"],
-        "operation": ["courses"],
-        "count": ["courses", *play_runs.FAMILIES],
-        "development": ["courses"],
+        "seed": ["gather", "build"],
+        "count": list(play_runs.FAMILIES),
         "checks": ["battery"],
         "output": ["battery"],
         "timeout": ["battery", *play_runs.FAMILIES],
@@ -519,9 +503,6 @@ def config_schema() -> dict:
     for name in ("start", "origin", "preview_offset"):
         run[name]["format"] = "position"
     play_runs.decorate_schema(run)
-    run["count"]["by_test"].update(
-        courses={"label": "Episodes", "help": "Times through the course."},
-    )
     run["timeout"]["by_test"]["battery"] = {
         "label": "Time limit per check (seconds)",
         "help": "A check not done by then fails.",

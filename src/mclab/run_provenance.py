@@ -28,7 +28,6 @@ _SOURCE_ROOTS = (
 )
 _CONFIG_ROOTS = (
     "config",
-    "courses",
     "mcb-body",
     "mcb-lab",
     "mcb-core",
@@ -369,8 +368,6 @@ def _run_identity(root: Path, config: dict) -> dict:
         "rotation",
         "origin",
         "resume",
-        "course",
-        "operation",
     )
     identity = {key: _sanitize(run[key], key) for key in fields if key in run}
     resume = run.get("resume")

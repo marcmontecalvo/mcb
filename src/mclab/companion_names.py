@@ -11,9 +11,10 @@ Docs: ARENA_RUNTIME.md, "Several bots".
 from __future__ import annotations
 
 import json
-import os
 import re
 from pathlib import Path
+
+from mclab.paths import replace_file
 
 DEFAULT_ID = "default"
 DEFAULT_NAME = "MCBot"
@@ -132,4 +133,4 @@ class BotNames:
         temporary.write_text(
             json.dumps(self._renamed, indent=1, sort_keys=True), encoding="utf-8"
         )
-        os.replace(temporary, path)
+        replace_file(temporary, path)

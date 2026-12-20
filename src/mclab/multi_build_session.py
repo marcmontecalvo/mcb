@@ -15,8 +15,8 @@ from collections.abc import Callable
 from pathlib import Path
 
 from mclab.companion_body import CompanionBody, await_sampled_stream, open_bridge
-from mclab.execution import new_identity
 from mclab.multi_build import Bot, spawn_cells
+from mclab.recorded_bridge import new_identity
 
 log = logging.getLogger(__name__)
 DESPAWN_TIMEOUT_S = 20

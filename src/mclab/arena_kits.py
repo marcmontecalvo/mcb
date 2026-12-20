@@ -26,19 +26,17 @@ import random
 import re
 import secrets
 import threading
-import time
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from mclab.paths import RUNTIME
+from mclab.paths import RUNTIME, replace_file
 
 SCHEMA = 1
 KITS_FILE = "arena-kits.json"
 DEFAULT_KITS_PATH = RUNTIME / KITS_FILE
-SAVE_RETRIES = 40
 
 MAX_GIVE = 36
 MAX_ENCHANTMENTS_PER_ITEM = 4
@@ -1252,15 +1250,11 @@ def _atomic_write_json(path: Path, payload: dict[str, Any]) -> None:
     tmp.write_text(
         json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )
-    for attempt in range(SAVE_RETRIES):
-        try:
-            os.replace(tmp, path)
-            return
-        except PermissionError:
-            if attempt == SAVE_RETRIES - 1:
-                tmp.unlink(missing_ok=True)
-                raise
-            time.sleep(0.02)
+    try:
+        replace_file(tmp, path)
+    except PermissionError:
+        tmp.unlink(missing_ok=True)
+        raise
 
 
 class KitLibrary:

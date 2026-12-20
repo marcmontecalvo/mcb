@@ -42,12 +42,12 @@ from mclab.arena import client as arena_client
 from mclab.arena import designs, standings
 from mclab.arena import plan as arena_plan
 from mclab.companion_names import BotNames, bot_id_for
+from mclab.paths import replace_file
 
 SCHEMA = 1
 LOBBY_FILE = "arena-lobby.json"
 DEFAULT_KIT = "sword+axe+spear+bow+trident+shield+armor+food+potions"
 DEFAULT_COUNTDOWN_S = 5.0
-SAVE_RETRIES = 40
 MODES = ("teams", "waves", "race")
 SIDED_MODES = frozenset({"teams", "race"})
 WAVE_MODES = frozenset({"waves", "race"})
@@ -289,15 +289,11 @@ def _atomic_write_json(path: Path, payload: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(path.suffix + f".{os.getpid()}.{threading.get_ident()}.tmp")
     tmp.write_text(json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8")
-    for attempt in range(SAVE_RETRIES):
-        try:
-            os.replace(tmp, path)
-            return
-        except PermissionError:
-            if attempt == SAVE_RETRIES - 1:
-                tmp.unlink(missing_ok=True)
-                raise
-            time.sleep(0.02)
+    try:
+        replace_file(tmp, path)
+    except PermissionError:
+        tmp.unlink(missing_ok=True)
+        raise
 
 
 class ArenaLobby:

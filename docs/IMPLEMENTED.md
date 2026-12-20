@@ -966,6 +966,27 @@ Bench ticks / cancelled walks: site_3 793/8 → 803/5, structure_3 4360/10 → 4
 - **Run config.** `docs/RUN_CONFIG.md` describes schema 4 (`run`, `body`; `run.show_markers` is a viewing switch) and
   the `sections` awareness preset, which scans no cells.
 
+## The October harness is gone; the lab world is built in Java (December 19, chunk D1)
+
+- **What went.** The October C1/G1/G2 harness: Python `tactical`, `screening`, `experiments`, `qualify`,
+  `protocolproof`, `referenceproof`, `reference`, `resetcheck`, `episodeproof`, `navigation_runner`, `courses`, `gates`,
+  `evidence` and their tests; the mcb-lab course, episode and human-reference Java (`SubjectCourse`, `CourseEpisode`,
+  `CourseReset`, `HumanReferenceFixture`, the episode mixins); `config/qualification.json`, the body profiles and
+  `courses/profiles.json`; the BodyRuntime course limits. The qualifier ladder ends at Q3 (Q4 only re-ran the
+  harness). A run config with `test: courses` is refused by name; the schema stays 4.
+- **What took its place.** mcb-lab `LabWorld` builds the lab platform at `-Dmclab.origin` (1000,80,1000) when the
+  server starts and writes `runtime/server/world/mcb-lab-world.json`; the generated `mclab` course datapack is not
+  written any more. `NaturalBreakMixin` and `NaturalPickupMixin` keep the two marks the natural check reads.
+- **Live fault, fixed.** The first start crashed: `time set noon` and the frozen gamerules throw in 26.3 when the world
+  already holds the value, and the old datapack function stepped past that. `LabWorld` accepts exactly those three
+  "already set" refusals and still stops on any other (`LabWorldTest`, parity matrix #56).
+- **File swaps.** Every atomic JSON swap goes through `paths.replace_file` (40 tries, 20 ms apart), after a Windows
+  scanner handle failed `test_arena_roster` with WinError 5 during the mod build.
+- **Evidence.** mcb-lab jar `452bacfa…139b`, mcb-body jar `333a5f22…3c7e`. Log line "MCB lab world at 1000,80,1000:
+  built". Full battery 27 PASS, 0 FAIL, 0 UNSURE (`results/battery/qual-d1/20261219T223837`); natural reporting passed
+  (`results/natural_reporting/20261220T043315749070Z/summary.json`); Python suite 2,746 passed; `verifyLab` and all
+  three mod builds green.
+
 ## The large mansion estate as a build fixture (December 19)
 
 - **Fixture.** `tests/fixtures/schematics/large-mansion-estate-3d0eda02.litematic` ("Mansion #3", Litematica V6,

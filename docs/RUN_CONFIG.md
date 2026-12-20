@@ -1,7 +1,7 @@
 # Shared run configuration
 
 Phase 1 implementation resolves a versioned run configuration for gather,
-build, courses, battery checks, companion checks, and the play-server families
+build, battery checks, companion checks, and the play-server families
 `arena` and `combat`. Existing runners and dashboards retain their own launch
 surfaces; each resolves or records the same typed contract. This describes local
 configuration and provenance behavior, not live Minecraft qualification.
@@ -18,8 +18,11 @@ uv run --locked mclab run --test battery --run-config battery.json
 ```
 
 `--print-config` resolves and validates without launching the runner or acquiring
-the arena. To execute, omit that flag. The shared runner CLI supports all seven
-families: `gather`, `build`, `courses`, `battery`, `companion`, `arena` and `combat`. Existing direct scripts also accept `--run-config`, `--preset`, and
+the arena. To execute, omit that flag. The shared runner CLI supports all six
+families: `gather`, `build`, `battery`, `companion`, `arena` and `combat`. The October
+`courses` family was deleted with its harness (Dec 19, 2026): `test: courses` is refused
+by name, and a config that still carries `run.course`, `run.operation` or
+`run.development` fails as an unknown field. Existing direct scripts also accept `--run-config`, `--preset`, and
 `--print-config` alongside their family-specific options where supported; explicit
 CLI values override config values. Existing runner defaults are preserved when a
 flag is omitted.
@@ -79,11 +82,9 @@ gather/build and direct CLI launches use the same resolver. Host, Origin, UI-tok
 arena-lock, stop, and worker boundaries are unchanged.
 
 Existing gather/build/battery and check-script CLIs accept shared config and
-preset options alongside their own options. The course APIs are decorated at launch
-so their effective arguments are recorded even when invoked through existing scripts
-or Python entry points. The common CLI exposes supported family options such as
-`--start`, `--seed` and `--count`, in addition to course operation, battery
-selections, and companion check arguments.
+preset options alongside their own options. The common CLI exposes supported family
+options such as `--start`, `--seed` and `--count`, in addition to battery selections
+and companion check arguments.
 
 ## Schema and policy propagation
 

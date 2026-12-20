@@ -2,7 +2,13 @@ import json
 
 import pytest
 
-from mclab.run_config import SCHEMA_VERSION, config_schema, policies, resolve_config
+from mclab.run_config import (
+    SCHEMA_VERSION,
+    TESTS,
+    config_schema,
+    policies,
+    resolve_config,
+)
 
 
 def test_defaults_are_effective_companion_policies_and_json_safe():
@@ -192,13 +198,13 @@ def test_show_markers_is_a_build_run_option_that_defaults_on():
         is False
     )
     assert config_schema()["properties"]["run"]["properties"]["show_markers"]
-    for other in ("gather", "courses"):
+    for other in ("gather", "battery"):
         assert resolve_config(other)["run"]["show_markers"] is False
         with pytest.raises(ValueError):
             resolve_config(other, overrides={"run": {"show_markers": True}})
 
 
-@pytest.mark.parametrize("family", ["courses", "battery", "companion"])
+@pytest.mark.parametrize("family", ["battery", "companion"])
 def test_non_policy_families_do_not_claim_effective_policies(family):
     config = resolve_config(family)
     assert config["body"]["awareness"] is None
@@ -225,44 +231,30 @@ def test_deleted_run_families_are_refused(family):
 )
 def test_deleted_settings_are_unknown_fields(overrides):
     with pytest.raises(ValueError, match="Unknown field"):
-        resolve_config("courses", overrides=overrides)
+        resolve_config("companion", overrides=overrides)
     assert "model" not in config_schema()["properties"]
 
 
-def test_only_course_one_is_run_the_others_are_reset_checks():
-    for course in ("C2", "C3", "C4", "C5"):
-        with pytest.raises(ValueError, match="Only course C1"):
-            resolve_config("courses", overrides={"run": {"course": course}})
-        run = {"course": course, "operation": "reset", "seed": 3, "count": 4}
-        resolved = resolve_config("courses", overrides={"run": run})["run"]
-        assert {key: resolved[key] for key in run} == run
-    with pytest.raises(ValueError, match="Invalid course"):
-        resolve_config("courses", overrides={"run": {"course": "C9"}})
-
-
-def test_course_counts_match_runner():
+def test_a_config_asking_for_the_removed_course_harness_is_refused_with_the_reason():
+    reason = "the October obstacle-course harness was removed"
+    with pytest.raises(ValueError, match=reason):
+        resolve_config("courses")
+    with pytest.raises(ValueError, match=reason):
+        resolve_config("courses", base={"run": {"test": "courses"}})
+    assert "courses" not in TESTS
     assert (
-        resolve_config("courses", overrides={"run": {"count": 20}})["run"]["count"]
-        == 20
+        "courses"
+        not in config_schema()["properties"]["run"]["properties"]["test"][
+            "supported_tests"
+        ]
     )
-    with pytest.raises(ValueError):
-        resolve_config("courses", overrides={"run": {"count": 21}})
 
 
-def test_course_episode_qualification_has_fixed_settings():
-    run = {"course": "C1", "operation": "episodes"}
-    assert (
-        resolve_config("courses", overrides={"run": run})["run"]["operation"]
-        == "episodes"
-    )
-    for override in (
-        {"course": "C2"},
-        {"count": 2},
-        {"seed": 1},
-        {"development": True},
-    ):
-        with pytest.raises(ValueError):
-            resolve_config("courses", overrides={"run": {**run, **override}})
+@pytest.mark.parametrize("name", ["course", "operation", "development"])
+def test_the_course_only_settings_are_gone(name):
+    with pytest.raises(ValueError, match="Unknown field"):
+        resolve_config("gather", overrides={"run": {name: 1}})
+    assert name not in config_schema()["properties"]["run"]["properties"]
 
 
 def test_a_build_runs_one_bot_unless_told_otherwise():

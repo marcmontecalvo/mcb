@@ -41,35 +41,11 @@ def workspace(tmp_path, monkeypatch):
     return tmp_path
 
 
-def test_course_requests_run_through_one_shared_config(workspace, monkeypatch):
-    from mclab import run_launch
-
-    [job] = runs.plan({"kind": "courses", "course": "C1", "count": 3})
-    run = job["run_config"]["run"]
-    assert (job["kind"], job["course"], job["shared_launch"]) == ("courses", "C1", True)
-    assert (run["operation"], run["course"], run["count"]) == ("execute", "C1", 3)
-    assert runs.folder(job) == "execution"
-    monkeypatch.setattr(run_launch, "execute_config", lambda config: {"status": "x"})
-    monkeypatch.setattr(run_launch, "prepare_config", lambda config: config)
-    assert runs.execute(job) == {"status": "x"}
-    for changes in (
-        {"course": "C2"},  # C2-C5 are reset qualification only
-        {"count": 0},
-        {"count": True},
-        {"count": 21},
-    ):
-        with pytest.raises(ValueError):
-            runs.plan({"kind": "courses", "course": "C1", **changes})
-
-
-def test_course_reset_qualification_is_planned_with_its_own_results_folder(workspace):
-    def reset(course):
-        config = {"run": {"test": "courses", "course": course, "operation": "reset"}}
-        [job] = runs.plan({"run_config": config})
-        return job
-
-    assert runs.folder(reset("C1")) == "qualification"
-    assert runs.folder(reset("C3")) == "navigation"
+def test_the_removed_course_harness_cannot_be_planned(workspace):
+    with pytest.raises(ValueError, match="Unknown run type"):
+        runs.plan({"kind": "courses", "course": "C1", "count": 3})
+    with pytest.raises(ValueError, match="obstacle-course harness was removed"):
+        runs.plan({"run_config": {"run": {"test": "courses"}}})
 
 
 @pytest.mark.parametrize("kind", ["natural", "models", "nope", None])
@@ -131,33 +107,27 @@ def test_history_separates_entrants_and_keeps_invalids(workspace):
 def test_progress_before_first_summary_and_recorded_timeout(workspace, monkeypatch):
     path = workspace / "results/sessions/test/session.json"
     job = {
-        "kind": "courses",
-        "course": "C1",
-        "entrant": "courses",
+        "kind": "arena",
+        "entrant": "arena",
         "before": [],
         "status": "running",
         "expected": 3,
     }
     write_json(path, {"id": "test", "status": "running", "jobs": [job]})
-    events = workspace / "results/execution/new/events.jsonl"
+    events = workspace / "results/arena/new/events.jsonl"
     events.parent.mkdir(parents=True)
     events.write_text(
         json.dumps(
             {
                 "type": "observation",
                 "monotonic_ns": time.monotonic_ns(),
-                "payload": {
-                    "tick": 120,
-                    "state": "running",
-                    "episode": {"status": "running", "deadline_tick": 400},
-                },
+                "payload": {"tick": 120, "state": "running"},
             }
         )
         + "\n"
     )
     monkeypatch.setattr(ui, "worker_busy", lambda: True)
     live = ui.Dashboard().sessions()[0]["jobs"][0]["live"]
-    assert live["game_seconds_left"] == 14
     assert live["phase"] == "running"
     assert live["sample_age_s"] < 2
 
@@ -286,9 +256,8 @@ def test_launch_uses_existing_python_and_blocks_second_session(workspace, monkey
     monkeypatch.setattr(server, "status", lambda: {"state": "running"})
     dashboard = ui.Dashboard()
     request = {
-        "kind": "courses",
-        "course": "C1",
-        "count": 2,
+        "kind": "companion",
+        "run_config": {"run": {"test": "battery", "output": "results/battery-test"}},
     }
     session_id = dashboard.start(request)["id"]
     assert launched[0][0][:4] == [ui.sys.executable, "-u", "-m", "mclab.dashboard"]
@@ -297,102 +266,22 @@ def test_launch_uses_existing_python_and_blocks_second_session(workspace, monkey
         dashboard.start(request)
     assert len(launched) == 1
     value = read_json(workspace / "results/sessions" / session_id / "session.json")
-    assert value["jobs"][0]["run_config"]["run"]["count"] == 2
+    assert value["jobs"][0]["run_config"]["run"]["test"] == "battery"
 
 
-@pytest.mark.parametrize(
-    "checks",
-    [
-        ["body-qualify"],
-        ["body-protocol-check"],
-        ["body-qualify", "body-protocol-check"],
-    ],
-)
-def test_dashboard_starts_selected_gate_evaluations(workspace, monkeypatch, checks):
-    launched = []
-
-    class Process:
-        def __init__(self, args, **kwargs):
-            launched.append((args, kwargs))
-
-        def poll(self):
-            return None
-
-    monkeypatch.setattr(ui.subprocess, "Popen", Process)
-    session_id = ui.Dashboard().start({"kind": "qualification", "checks": checks})["id"]
-    session = read_json(workspace / "results/sessions" / session_id / "session.json")
-    assert session["kind"] == "qualification"
-    assert [job["id"] for job in session["jobs"]] == checks
-    assert launched[0][0][-2] == "--qualification-worker"
-
-
-def test_dashboard_rejects_empty_or_unknown_gate_evaluations(workspace):
-    dashboard = ui.Dashboard()
-    for checks in ([], ["unknown"]):
-        with pytest.raises(ValueError):
-            dashboard.start({"kind": "qualification", "checks": checks})
-
-
-def test_qualification_worker_links_summaries_where_the_checks_write(
-    workspace, monkeypatch
-):
-    # qualify.py and protocolproof.py write their summaries to
-    # results/qualification/<stamp>/; a passing exit code with that summary
-    # present must never be recorded as missing_summary/failed.
-    from datetime import UTC, datetime
-    from io import BytesIO
-
-    path = workspace / "results/sessions/qual/session.json"
-    write_json(
-        path,
-        {
-            "id": "qual",
-            "kind": "qualification",
-            "status": "queued",
-            "jobs": [
-                {
-                    "id": "body-protocol-check",
-                    "label": "Body protocol qualification (24 checks)",
-                    "status": "queued",
-                }
-            ],
-        },
-    )
-
-    class Process:
-        pid = 4242
-
-        def __init__(self, args, **kwargs):
-            stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
-            write_json(
-                workspace / "results/qualification" / stamp / "summary.json",
-                {
-                    "status": "passed_development_subset",
-                    "suite": "supplementary_protocol_v1",
-                },
-            )
-            self.stdout = BytesIO(b"")
-
-        def wait(self):
-            return 0
-
-    monkeypatch.setattr(ui.subprocess, "Popen", Process)
-    ui.qualification_worker(path)
-    session = read_json(path)
-    assert session["status"] == "completed"
-    job = session["jobs"][0]
-    assert job["status"] == "passed"
-    assert job["result_status"] == "passed_development_subset"
-    assert job["evidence"].startswith("results/qualification/")
+@pytest.mark.parametrize("kind", ["qualification", "courses"])
+def test_the_removed_session_kinds_are_refused(workspace, kind):
+    with pytest.raises(ValueError, match="Unknown dashboard run type"):
+        ui.Dashboard().start({"kind": kind, "checks": ["body-qualify"]})
 
 
 def test_worker_links_original_summary_and_preserves_task_failure(
     workspace, monkeypatch
 ):
     path = workspace / "results/sessions/test/session.json"
-    job = {"kind": "courses", "course": "C1", "entrant": "courses", "status": "queued"}
+    job = {"kind": "arena", "entrant": "arena", "status": "queued"}
     write_json(path, {"id": "test", "status": "queued", "jobs": [job]})
-    artifact = workspace / "results/execution/new/summary.json"
+    artifact = workspace / "results/arena/new/summary.json"
     original = {
         "run_id": "run-1",
         "status": "completed_development_execution",
@@ -407,7 +296,7 @@ def test_worker_links_original_summary_and_preserves_task_failure(
     ui.worker(path)
     session = read_json(path)
     assert session["status"] == "completed"
-    assert session["jobs"][0]["artifacts"] == ["results/execution/new/summary.json"]
+    assert session["jobs"][0]["artifacts"] == ["results/arena/new/summary.json"]
     assert read_json(artifact) == original
 
 
@@ -870,15 +759,15 @@ def test_sessions_show_live_companion_progress(companion):
     [
         ({"entrant": "v8_goal", "label": "C2 run"}, "v8_goal:passed"),
         (
-            {"id": "body-protocol", "label": "Body protocol qualification"},
-            "Body protocol qualification:passed",
+            {"id": "lab-start", "label": "Start lab server"},
+            "Start lab server:passed",
         ),
-        ({"id": "body-protocol"}, "body-protocol:passed"),
+        ({"id": "lab-start"}, "lab-start:passed"),
         ({"kind": "companion"}, "companion:passed"),
         ({}, "unknown:passed"),
     ],
 )
-def test_sessions_cli_lists_legacy_and_qualification_jobs(
+def test_sessions_cli_lists_legacy_and_setup_jobs(
     workspace, monkeypatch, capsys, job, expected
 ):
     path = workspace / "results/sessions/mixed/session.json"
@@ -944,18 +833,14 @@ def test_live_events_reads_latest_time_and_tick_from_merged_observation(tmp_path
                 "sequence": i + 1,
                 "monotonic_ns": start_ns + i * 50_000_000,
                 "type": "observation",
-                "payload": {
-                    "tick": 100 + i,
-                    "state": "working",
-                    "course": {"status": "running", "deadline_tick": 400},
-                },
+                "payload": {"tick": 100 + i, "state": "working"},
             }
         )
     writer.close()
 
     latest = ui.live_events(tmp_path)
     assert latest["sample_age_s"] < 2.0
-    assert latest["remaining_ticks"] == 101  # 400 - 299
+    assert latest["phase"] == "working"
 
 
 def test_companion_events_anchors_wall_time_to_latest_seen_report(tmp_path):
@@ -1032,9 +917,9 @@ def test_a_job_starts_its_log_with_its_label_when_it_has_one():
         "label": "Bot clears an arena",
         "entrant": "arena",
         "kind": "arena",
-        "course": None,
     }
     assert ui.start_line(hunt) == "Starting Bot clears an arena"
-    course = {"entrant": "courses", "kind": "courses", "course": "C1"}
-    assert ui.start_line(course) == "Starting courses / C1"
+    assert (
+        ui.start_line({"entrant": "arena", "kind": "arena"}) == "Starting arena / arena"
+    )
     assert ui.start_line({"entrant": "x", "kind": "setup"}) == "Starting x / setup"

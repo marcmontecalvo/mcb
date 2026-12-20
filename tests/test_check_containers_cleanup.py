@@ -31,9 +31,9 @@ def _load_script(name: str):
     ],
 )
 def test_check_clears_its_fixture_in_finally(monkeypatch, tmp_path, script, reach):
-    """What a check leaves behind breaks the next one: chests stop course_reset, and
-    check-placement's pillar at (993,80,988) failed the scaffold check (battery
-    qual-fbe3d78, run 20261201T013000737802Z)."""
+    """What a check leaves behind breaks the next one: chests block the fixture
+    reset, and check-placement's pillar at (993,80,988) failed the scaffold check
+    (battery qual-fbe3d78, run 20261201T013000737802Z)."""
     mod = _load_script(script)
     kits: list[dict] = []
     sent: list[str] = []
