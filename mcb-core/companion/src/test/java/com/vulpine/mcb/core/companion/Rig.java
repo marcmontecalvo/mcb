@@ -37,6 +37,8 @@ final class Rig implements WorldFeed, Players {
     final Map<String, ScriptedBody> bodies = new LinkedHashMap<>();
     /** Null: the body has no player. */
     final Map<String, String> dimensions = new LinkedHashMap<>();
+    /** A body's player name when it is not its id (the fleet's "default" body plays as MCBot). */
+    final Map<String, String> names = new LinkedHashMap<>();
     /** What the bodies see: the entities within the asked radius of the asked point. */
     final List<Entity> seen = new ArrayList<>();
     /** The id of the job `start`, `status` and `state` speak of; set another to start a second job. */
@@ -126,7 +128,7 @@ final class Rig implements WorldFeed, Players {
         String dimension = dimensions.get(id);
         if (dimension == null) return Optional.empty();
         Pose p = bodies.get(id).pose();
-        return Optional.of(new Player(id, dimension, p.x(), p.y(), p.z(), p.onGround()));
+        return Optional.of(new Player(names.getOrDefault(id, id), dimension, p.x(), p.y(), p.z(), p.onGround()));
     }
 
     @Override public String dimension() { return "minecraft:overworld"; }

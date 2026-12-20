@@ -119,6 +119,8 @@ public final class AttackJob implements Job {
     private final String weapon;
 
     private Body body;
+    /** The body's player name: how matches and the roster list it (the fleet's "default" body plays as MCBot). */
+    private String me;
     private String arena;
     private String label;
     private boolean started;
@@ -247,7 +249,7 @@ public final class AttackJob implements Job {
         chosen = null;
         pickedAt = null;
         if (medic != null) medic.forget();
-        team.release(body.id());
+        if (me != null) team.release(me);
     }
 
     /** The next tick looks afresh: who to fight, what to use, where to go. */
@@ -310,6 +312,8 @@ public final class AttackJob implements Job {
     /** Names the arena and the medic, once the body is here. */
     private boolean begin() {
         medic = new Medic(body, facts, new Marks());
+        me = players.body(body.id()).map(Players.Player::name).orElse(null);
+        if (me == null) return fail("no_player", "I have no player in the world");
         if (arenaHere) {
             arena = arenas.at(body.id());
             if (arena == null) return fail("not_in_arena", "I am not in an arena");
@@ -333,15 +337,15 @@ public final class AttackJob implements Job {
         List<Entity> seen = sensed(pose);
         List<Person> people = playerTarget ? roster.get() : null;
         Look view = new Look(here, sightings(seen, people));
-        Directive directive = team.directive(body.id());
+        Directive directive = team.directive(me);
         MatchView match = null;
         TargetPicker.Pick pick;
         if (arena != null) {
             match = arenas.match(arena);
             lastView = match;
             Integer held = pickedAt == null ? null : (int) (tick - pickedAt);
-            Map<String, String> claims = directive.mode() == Directive.Mode.SPLIT ? team.claimsFor(body.id(), tick) : null;
-            pick = TargetPicker.hunt(match, view, chosen, body.id(), held, pursuit.blocked(tick), directive, claims, FoeWeights.NONE);
+            Map<String, String> claims = directive.mode() == Directive.Mode.SPLIT ? team.claimsFor(me, tick) : null;
+            pick = TargetPicker.hunt(match, view, chosen, me, held, pursuit.blocked(tick), directive, claims, FoeWeights.NONE);
             if (pick instanceof TargetPicker.NoMatch) {
                 fail("no_match", "arena " + arena + " runs no match");
                 return;
@@ -363,7 +367,7 @@ public final class AttackJob implements Job {
                 return;
             }
         } else {
-            pick = TargetPicker.find(target, view, people, body.id(), chosen);
+            pick = TargetPicker.find(target, view, people, me, chosen);
             if (pick instanceof TargetPicker.End over) {
                 over(over.outcome());
                 return;
@@ -375,7 +379,7 @@ public final class AttackJob implements Job {
             if (!found.uuid().equals(chosen)) pickedAt = tick;
             chosen = found.uuid();
         }
-        if (found.uuid() != null) team.claim(body.id(), found.uuid(), found.label(), arena, tick);
+        if (found.uuid() != null) team.claim(me, found.uuid(), found.label(), arena, tick);
         List<Foe> foes = foes(seen, match, found);
         Set<String> enemies = new java.util.HashSet<>();
         for (Foe f : foes) if (TargetPicker.PLAYER.equals(f.type())) enemies.add(f.uuid());
@@ -417,7 +421,7 @@ public final class AttackJob implements Job {
             }
             case FLANK -> {
                 if (!found.uuid().equals(flanked) && here.dist(found.at()) > FLANK_MIN_DIST) {
-                    Cell goal = TargetPicker.flankGoal(found.at(), here, TargetPicker.teammatePositions(match, body.id()), FLANK_OFFSET);
+                    Cell goal = TargetPicker.flankGoal(found.at(), here, TargetPicker.teammatePositions(match, me), FLANK_OFFSET);
                     if (goal != null) {
                         flanked = found.uuid();
                         approach(goal, WALK_RADIUS, false);
@@ -629,7 +633,7 @@ public final class AttackJob implements Job {
         detail = text;
         if (to != JobStatus.DONE) stage = "ended";
         if (stopBody && body != null && pending != null && !pending.status().terminal()) body.cancel();
-        if (body != null) team.release(body.id());
+        if (me != null) team.release(me);
     }
 
     private void step(Map<String, Object> step) {
@@ -673,7 +677,7 @@ public final class AttackJob implements Job {
     private List<Foe> foes(List<Entity> seen, MatchView match, Victim found) {
         List<Foe> out = new ArrayList<>();
         if (arena != null) {
-            for (TargetPicker.Row row : TargetPicker.foes(match, body.id())) {
+            for (TargetPicker.Row row : TargetPicker.foes(match, me)) {
                 Entity e = entity(seen, row.uuid());
                 out.add(e != null ? Foe.of(e) : new Foe(row.uuid(), row.type(), row.at(), 0, null));
             }

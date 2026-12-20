@@ -735,6 +735,84 @@ class AttackJobTest {
         assertTrue(orders().getFirst().allowPlayer());
     }
 
+    /** The match lists players by name; the fleet's "default" body plays as MCBot, so the job asks for its name. */
+    @Test
+    void aTeamMatchFindsTheBotsSideByItsPlayerNameNotItsBodyId() {
+        rig.names.put("bot", "MCBot");
+        views.add(new Contest(
+            new MatchView.Participant("u-Bob", "Bob", "red", true, new Point(3.5, 64, 0.5)),
+            new MatchView.Participant("u-Ann", "Ann", "blue", true, new Point(5.5, 64, 0.5)),
+            new MatchView.Participant("u-MCBot", "MCBot", "red", true, new Point(0.5, 64, 0.5))));
+        team.set(Map.of("red", List.of("Bob", "MCBot"), "blue", List.of("Ann")), "duel", "teams", "m1", List.of(), Map.of());
+        rig.seen.add(foe("u-Ann", PLAYER, 5.5));
+        rig.seen.add(foe("u-Bob", PLAYER, 3.5));
+        bot.onCall(call -> {
+            call.handle().done("", kill().report());
+            views.clear();
+            views.add(new Match("won", 0));
+        });
+        run(target("arena", "duel"));
+        assertEquals("u-Ann", orders().getFirst().entity());
+    }
+
+    /** The team book keys members by player name: the tactic op directs MCBot, and MCBot's claim is what mates see. */
+    @Test
+    void theDirectiveAndTheClaimGoUnderThePlayerName() {
+        rig.names.put("bot", "MCBot");
+        views.add(new Contest(
+            new MatchView.Participant("u-Ann", "Ann", "blue", true, new Point(3.5, 64, 0.5)),
+            new MatchView.Participant("u-Bob", "Bob", "blue", true, new Point(5.5, 64, 0.5)),
+            new MatchView.Participant("u-MCBot", "MCBot", "red", true, new Point(0.5, 64, 0.5))));
+        team.set(Map.of("red", List.of("MCBot", "mate"), "blue", List.of("Ann", "Bob")), "duel", "teams", "m1", List.of(), Map.of());
+        rig.seen.add(foe("u-Ann", PLAYER, 3.5));
+        rig.seen.add(foe("u-Bob", PLAYER, 5.5));
+        team.direct("MCBot", new Directive(Mode.FOCUS, "u-Bob", null, null, null, null, "t", 0, Directive.NEVER));
+        List<Set<String>> claimed = new ArrayList<>();
+        bot.onCall(call -> {
+            claimed.add(team.claimsFor("mate", rig.now).keySet());
+            views.clear();
+            views.add(new Match("won", 0));
+            call.handle().done("", kill().report());
+        });
+        run(target("arena", "duel"));
+        assertEquals("u-Bob", orders().getFirst().entity(), "the focus on Bob holds over the nearer Ann");
+        assertEquals(List.of(Set.of("MCBot")), claimed);
+        assertTrue(team.claimsFor("mate", rig.now).isEmpty(), "the claim is let go with the job");
+    }
+
+    @Test
+    void aFlankGoesAroundTheTargetFromTheTeammatesNamedInTheMatch() {
+        rig.names.put("bot", "MCBot");
+        views.add(new Contest(
+            new MatchView.Participant("u-Ann", "Ann", "blue", true, new Point(10.5, 64, 0.5)),
+            new MatchView.Participant("u-Bob", "Bob", "red", true, new Point(-2.5, 64, 0.5)),
+            new MatchView.Participant("u-MCBot", "MCBot", "red", true, new Point(0.5, 64, 0.5))));
+        team.set(Map.of("red", List.of("MCBot", "Bob"), "blue", List.of("Ann")), "duel", "teams", "m1", List.of(), Map.of());
+        rig.seen.add(foe("u-Ann", PLAYER, 10.5));
+        team.direct("MCBot", new Directive(Mode.FLANK, null, null, null, null, null, "t", 0, Directive.NEVER));
+        rig.start(AttackJob.KIND, target("arena", "duel"));
+        rig.ticks(3);
+        assertFalse(walked().isEmpty(), "the bot walks to the flank before it fights");
+        assertTrue(walked().getFirst().centre().x() > 10, "the flank cell is past Ann, away from Bob");
+    }
+
+    @Test
+    void aBodyWithNoPlayerFailsAtOnceWithTheReason() {
+        rig.dimensions.put("bot", null);
+        run(target("arena", "duel"));
+        assertEquals("FAILED", rig.status());
+        assertEquals("no_player", rig.state().get("reason"));
+        assertTrue(orders().isEmpty());
+    }
+
+    @Test
+    void aBodyAskedToAttackItsOwnPlayerNameEndsLostWithoutAFight() {
+        rig.names.put("bot", "MCBot");
+        roster.add(person("MCBot", 0.5));
+        assertEquals("lost", run(target("player", "MCBot")).get("outcome"));
+        assertTrue(orders().isEmpty());
+    }
+
     // --- looking again ------------------------------------------------------------------
 
     @Test
