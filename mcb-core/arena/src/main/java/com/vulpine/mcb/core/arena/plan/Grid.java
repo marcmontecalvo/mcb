@@ -78,6 +78,11 @@ public final class Grid {
         return data.length;
     }
 
+    /** How many distinct block strings the plan uses (air included). */
+    public int paletteSize() {
+        return palette.length;
+    }
+
     public boolean inBounds(int x, int y, int z) {
         return x >= 0 && x < sx && y >= 0 && y < sy && z >= 0 && z < sz;
     }
