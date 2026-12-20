@@ -36,7 +36,6 @@ def lobby(tmp_path, clock):
     return ArenaLobby(
         state_path=tmp_path / "arena-lobby.json",
         runtime_dir=tmp_path,
-        kits_path=tmp_path / "kits.json",
         clock=clock,
     )
 
@@ -400,16 +399,14 @@ def test_kit_picker_lists_the_pool_with_item_tooltips(lobby):
     assert "Archer" in " ".join(line["text"] for line in kits["body"])
 
 
-def _make_healer(lobby):
-    from mclab import arena_kits
-
-    arena_kits.default_library(lobby.kits_path).duplicate_kit("archer", "Healer")
+def _make_healer(kit_client):
+    kit_client.duplicate_kit("archer", name="Healer")
 
 
-def test_a_kit_made_in_the_dashboard_can_be_picked_straight_away(lobby):
+def test_a_kit_made_in_the_dashboard_can_be_picked_straight_away(lobby, kit_client):
     seat(lobby, ("Ann", "red"))
     lobby.set_kit_mode("Ann", "class_picker")
-    _make_healer(lobby)
+    _make_healer(kit_client)
     kits = menu(lobby, "Ann")["screens"]["kits"]
     assert labels(kits) == [
         "Fighter",
@@ -426,14 +423,16 @@ def test_a_kit_made_in_the_dashboard_can_be_picked_straight_away(lobby):
     )
 
 
-def test_the_publisher_resends_menus_when_the_kit_library_changes(pub, lobby):
+def test_the_publisher_resends_menus_when_the_kit_library_changes(
+    pub, lobby, kit_client
+):
     seat(lobby, ("Ann", "red"))
     lobby.set_kit_mode("Ann", "class_picker")
     pub.tick()
     sent = len(pub.wire.sent)
     pub.tick()
     assert len(pub.wire.sent) == sent
-    _make_healer(lobby)
+    _make_healer(kit_client)
     pub.tick()
     assert len(pub.wire.sent) == sent + 1
     kits = pub.wire.sent[-1]["menus"]["Ann"]["screens"]["kits"]
@@ -834,7 +833,6 @@ def test_a_bot_that_failed_can_be_retried(tmp_path, clock):
     lobby = ArenaLobby(
         state_path=tmp_path / "l.json",
         runtime_dir=tmp_path,
-        kits_path=tmp_path / "k.json",
         fleet=Failing(),
         clock=clock,
     )

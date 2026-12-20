@@ -37,10 +37,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from mclab import arena_kits
+from mclab import arena_kit_directory
 from mclab import arena_lobby_menu as words
 from mclab.arena import client as arena_client
 from mclab.arena import standings
+from mclab.arena_kit_directory import KitDirectory, KitDirectoryError
 from mclab.companion_names import BotNames, bot_id_for
 from mclab.paths import replace_file
 
@@ -301,7 +302,7 @@ class ArenaLobby:
         *,
         state_path: Path,
         runtime_dir: Path | None = None,
-        kits_path: Path | None = None,
+        kits: KitDirectory | None = None,
         fleet: Any = None,
         clock: Callable[[], float] = time.time,
         countdown_seconds: float = DEFAULT_COUNTDOWN_S,
@@ -311,10 +312,8 @@ class ArenaLobby:
     ):
         self.state_path = Path(state_path)
         self.runtime_dir = Path(runtime_dir) if runtime_dir else self.state_path.parent
-        self.kits_path = Path(kits_path) if kits_path else None
-        # one library per lobby: it rereads the file only when its mtime changes,
-        # so the dashboard's new kits show up live
-        self._kits = arena_kits.default_library(self.kits_path)
+        # the kit library lives in the arena mod; the directory asks it (short cache)
+        self._kits = kits if kits is not None else KitDirectory()
         self._fleet = fleet
         self._clock = clock
         # bot id -> when a missing bot may be spawned again (see _reconcile_bots_locked)
@@ -338,7 +337,7 @@ class ArenaLobby:
         *,
         state_path: Path,
         runtime_dir: Path | None = None,
-        kits_path: Path | None = None,
+        kits: KitDirectory | None = None,
         fleet: Any = None,
         clock: Callable[[], float] = time.time,
         countdown_seconds: float = DEFAULT_COUNTDOWN_S,
@@ -349,7 +348,7 @@ class ArenaLobby:
         return cls(
             state_path=state_path,
             runtime_dir=runtime_dir,
-            kits_path=kits_path,
+            kits=kits,
             fleet=fleet,
             clock=clock,
             countdown_seconds=countdown_seconds,
@@ -521,12 +520,21 @@ class ArenaLobby:
         except ValueError:
             return BotNames()
 
-    def _kit_library(self) -> arena_kits.KitLibrary:
-        return self._kits
+    def _kit_exists(self, kit_id: str) -> bool:
+        """Whether the mod has this kit; the arena server down is a lobby error."""
+        try:
+            return self._kits.has_kit(kit_id)
+        except KitDirectoryError as error:
+            raise LobbyError(
+                str(error), code=error.code, revision=self._state["revision"]
+            ) from error
 
     def kit_list(self) -> list[dict[str, Any]]:
-        """The kit library's kits (id, name, description, items) for the game menu."""
-        return self._kit_library().list_kits(include_compiled=False)
+        """The mod's kits (id, name, description, items) for the game menu."""
+        try:
+            return self._kits.list_kits(include_compiled=False)
+        except KitDirectoryError:
+            return []  # the menu shows no kits rather than failing to draw
 
     def _require_not_frozen(self) -> None:
         if self._state["phase"] == "countdown":
@@ -1470,8 +1478,8 @@ class ArenaLobby:
             self._require_expected_revision(expected_revision)
             self._require_not_frozen()
             self._require_host(actor, operator=operator)
-            if mode_norm not in arena_kits.KIT_MODES:
-                avail = ", ".join(arena_kits.KIT_MODES)
+            if mode_norm not in arena_kit_directory.KIT_MODES:
+                avail = ", ".join(arena_kit_directory.KIT_MODES)
                 raise LobbyError(
                     f"Unknown kit mode {mode!r} (valid: {avail}).",
                     revision=self._state["revision"],
@@ -1498,11 +1506,10 @@ class ArenaLobby:
             self._require_host(actor, operator=operator)
             if not isinstance(pool, (list, tuple)):
                 raise LobbyError("Kit pool must be a list of kit ids (empty: all).")
-            lib = self._kit_library()
             cleaned: list[str] = []
             for entry in pool:
                 kid = str(entry).strip().lower()
-                if not kid or not lib.has_kit(kid):
+                if not kid or not self._kit_exists(kid):
                     raise LobbyError(
                         f"Unknown kit {entry!r} in kit pool.",
                         code="unknown_kit",
@@ -1567,8 +1574,8 @@ class ArenaLobby:
                 if self._state["kit_mode"] == "uniform" and target is None:
                     self._require_host(actor, operator=operator)
                     if (
-                        choice != arena_kits.RANDOM_SENTINEL
-                        and not self._kit_library().has_kit(choice)
+                        choice != arena_kit_directory.RANDOM_SENTINEL
+                        and not self._kit_exists(choice)
                     ):
                         raise LobbyError(
                             f"Unknown kit {kit_id!r}.",
@@ -1598,9 +1605,8 @@ class ArenaLobby:
                     revision=self._state["revision"],
                 )
 
-            if choice != arena_kits.RANDOM_SENTINEL:
-                lib = self._kit_library()
-                if not lib.has_kit(choice):
+            if choice != arena_kit_directory.RANDOM_SENTINEL:
+                if not self._kit_exists(choice):
                     raise LobbyError(
                         f"Unknown kit {kit_id!r}.",
                         code="unknown_kit",
@@ -1616,7 +1622,9 @@ class ArenaLobby:
                         )
 
             self._state["player_kits"][subject] = choice
-            label = "Random" if choice == arena_kits.RANDOM_SENTINEL else choice
+            label = (
+                "Random" if choice == arena_kit_directory.RANDOM_SENTINEL else choice
+            )
             self._bump_revision(f"{subject} picked kit {label}.")
             self._save_to_disk()
             return self.snapshot()
@@ -1642,9 +1650,8 @@ class ArenaLobby:
             self._require_expected_revision(expected_revision)
             self._require_not_frozen()
             self._require_host(actor, operator=operator)
-            lib = self._kit_library()
             try:
-                created = lib.clone_and_tweak(
+                created = self._kits.clone_and_tweak(
                     source_id,
                     new_name,
                     new_id=new_id,
@@ -1654,7 +1661,7 @@ class ArenaLobby:
                     replace_items=replace_items,
                     enchant_tweaks=enchant_tweaks,
                 )
-            except arena_kits.KitError as error:
+            except KitDirectoryError as error:
                 raise LobbyError(
                     str(error),
                     code=error.code,
@@ -1850,7 +1857,7 @@ class ArenaLobby:
             raw_kit_mode = settings.get("kit_mode")
             if raw_kit_mode not in (None, ""):
                 cand_mode = str(raw_kit_mode).strip().lower()
-                if cand_mode not in arena_kits.KIT_MODES:
+                if cand_mode not in arena_kit_directory.KIT_MODES:
                     raise LobbyError("Pick one of the kit options.", revision=rev)
                 if cand_mode != kit_mode:
                     kit_mode = cand_mode
@@ -1860,8 +1867,8 @@ class ArenaLobby:
             raw_kit = settings.get("kit")
             if raw_kit not in (None, "", words.CURRENT, kit):
                 cand_kit = str(raw_kit).strip().lower()
-                if cand_kit != arena_kits.RANDOM_SENTINEL and not (
-                    self._kit_library().has_kit(cand_kit)
+                if cand_kit != arena_kit_directory.RANDOM_SENTINEL and not (
+                    self._kit_exists(cand_kit)
                 ):
                     raise LobbyError(
                         f"There is no kit called {raw_kit!r}.",
@@ -1886,8 +1893,8 @@ class ArenaLobby:
                         revision=rev,
                     )
                 cand = str(raw).strip().lower()
-                if cand != arena_kits.RANDOM_SENTINEL and not (
-                    self._kit_library().has_kit(cand)
+                if cand != arena_kit_directory.RANDOM_SENTINEL and not (
+                    self._kit_exists(cand)
                 ):
                     raise LobbyError(
                         f"There is no kit called {raw!r}.",
@@ -2952,7 +2959,7 @@ def make_arena_launcher(
     admin_factory: Callable[[], Any] | None = None,
     api_factory: Callable[[], Any] | None = None,
     out_dir: Path | None = None,
-    kits_path: Path | None = None,
+    kits: KitDirectory | None = None,
     match_timeout_s: float = 600.0,
     async_launch: bool = True,
 ) -> Callable[[dict[str, Any]], None]:
@@ -3005,84 +3012,41 @@ def make_arena_launcher(
                         grouped_mobs.setdefault(grp["team"], []).append(entry)
                 team_mobs = grouped_mobs or None
 
-            lib = arena_kits.default_library(kits_path)
             kit_mode = cfg.get("kit_mode") or "uniform"
             kit_spec = cfg.get("kit")
             roster_people = list(cfg.get("participants") or [])
             kit = None
-            player_kits: dict[str, list[dict[str, Any]]] | None = None
-            kit_assignment: dict[str, Any] | None = None
-            respawn_kit_roller = None
+            kits_config: dict[str, Any] | None = None
 
+            kit_directory = kits if kits is not None else KitDirectory()
             use_library = bool(roster_people) and (
                 kit_mode != "uniform"
                 or (
                     isinstance(kit_spec, str)
                     and (
-                        kit_spec.strip().lower() == arena_kits.RANDOM_SENTINEL
-                        or lib.has_kit(kit_spec)
+                        kit_spec.strip().lower() == arena_kit_directory.RANDOM_SENTINEL
+                        or kit_directory.has_kit(kit_spec)
                     )
                 )
             )
             if use_library:
+                # the mod resolves the kits (and validates them) when the match starts
                 team_kits = dict(cfg.get("team_kits") or {})
                 for key, val in (cfg.get("kit_overrides") or {}).items():
                     if isinstance(key, str) and key.startswith("team:"):
                         team_kits.setdefault(key.removeprefix("team:"), val)
-                resolved = arena_kits.resolve_match_kits(
-                    lib,
-                    mode=kit_mode,
-                    participants=roster_people,
-                    teams=cfg.get("teams") or None,
-                    kit_id=kit_spec,
-                    team_kits=team_kits or None,
-                    player_choices=cfg.get("player_kits") or None,
-                    pool=cfg.get("kit_pool") or None,
-                    reroll_on_respawn=bool(cfg.get("reroll_on_respawn")),
-                )
-                player_kits = {
-                    p: a["compiled"]["give"] for p, a in resolved["assignments"].items()
+                wanted = {
+                    "mode": kit_mode,
+                    # only uniform reads it (the lobby's default is a legacy loadout)
+                    "kit": kit_spec if kit_mode == "uniform" else None,
+                    "team_kits": team_kits,
+                    "player_choices": dict(cfg.get("player_kits") or {}),
+                    "pool": list(cfg.get("kit_pool") or ()),
+                    "reroll_on_respawn": bool(cfg.get("reroll_on_respawn")),
                 }
-                kit_assignment = {
-                    k: resolved[k]
-                    for k in (
-                        "mode",
-                        "seed",
-                        "pool",
-                        "reroll_on_respawn",
-                        "shared_kit",
-                        "recap_summary",
-                    )
+                kits_config = {
+                    k: v for k, v in wanted.items() if v not in (None, {}, [])
                 }
-                kit_assignment["assignments"] = {
-                    p: {k: v for k, v in a.items() if k != "compiled"}
-                    for p, a in resolved["assignments"].items()
-                }
-                if resolved["reroll_on_respawn"]:
-                    pool_copy = list(resolved["pool"])
-                    seed_val = resolved["seed"]
-                    prev_by_player = {
-                        p: a["kit_id"] for p, a in resolved["assignments"].items()
-                    }
-
-                    def respawn_kit_roller(
-                        player_name: str,
-                        respawn_index: int,
-                        _lib=lib,
-                        _pool=pool_copy,
-                        _seed=seed_val,
-                        _prev=prev_by_player,
-                    ):
-                        rolled = arena_kits.roll_respawn_kit(
-                            _lib,
-                            pool=_pool,
-                            seed=_seed,
-                            player=player_name,
-                            respawn_index=respawn_index,
-                            previous_kit_id=_prev.get(player_name),
-                        )
-                        _prev[player_name] = rolled["kit_id"]
-                        return rolled
             elif kit_spec and kit_spec != "keep":
                 kit = combat_trial.kit(
                     kit_spec,
@@ -3124,9 +3088,7 @@ def make_arena_launcher(
                 echo=lambda _line: None,
                 label=f"lobby-rev-{cfg['revision']}",
                 kit=kit,
-                player_kits=player_kits,
-                kit_assignment=kit_assignment,
-                respawn_kit_roller=respawn_kit_roller,
+                kits=kits_config,
                 team_mobs=team_mobs,
                 # respawns belong to Team Battle only (the mod refuses them elsewhere)
                 respawn_mode=cfg["respawn_mode"] if mode == "teams" else "elimination",
@@ -3157,8 +3119,6 @@ def make_arena_launcher(
                     if last_run.get(key) is not None
                 }
                 recap["record_path"] = str(record_path)
-            if kit_assignment is not None and "kit_assignment" not in recap:
-                recap["kit_assignment"] = kit_assignment
             snap = lobby_getter().complete_match(recap)
             _update_board(snap)
         except Exception as error:  # noqa: BLE001

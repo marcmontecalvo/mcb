@@ -783,6 +783,7 @@ def test_the_bridge_routes_arena_ops_to_the_body_mod():
         "arena_recap",
         "arena_lobby_view",
         "arena_plan",
+        "arena_kits",
     )
 
 
@@ -976,6 +977,85 @@ def test_a_wave_may_hold_more_mobs_at_once_than_its_arena_does():
             {"mobs": {"minecraft:zombie": 1}},
         ]
     )
+
+
+def test_protocol_10_adds_the_kit_library_and_kits_on_start_and_kit():
+    assert arena.PROTOCOL >= 10
+    t = FakeTransport()
+    c = client(t)
+    kits = {"mode": "everyone_random", "reroll_on_respawn": True}
+    roles = {"players": {"Ann": "medic"}, "preset": "raid"}
+    c.start("hall", "teams", teams={"red": ["Ann"], "blue": ["Bo"]}, kits=kits)
+    c.start("hall", "teams", teams={"red": ["Ann"], "blue": ["Bo"]}, roles=roles)
+    c.start("hall", "teams", teams={"red": ["Ann"], "blue": ["Bo"]})
+    c.kit(["Ann", "Bo"], kits=kits, roles=roles)
+    c.kit(["Ann"], roles=roles)
+    sent = [{k: v for k, v in p.items() if k not in arena.ENVELOPE} for p in t.sent]
+    assert sent[0]["kits"] == kits and "roles" not in sent[0]
+    assert sent[1]["roles"] == roles and "kits" not in sent[1]
+    assert "kits" not in sent[2] and "roles" not in sent[2]
+    assert sent[3] == {"players": ["Ann", "Bo"], "kits": kits, "roles": roles}
+    assert sent[4] == {"players": ["Ann"], "roles": roles}, "no kit object alongside"
+
+
+def test_the_kit_library_actions_send_their_fields_and_drop_the_empty_ones():
+    t = FakeTransport()
+    c = client(t)
+    spec = {"name": "Duelist", "items": []}
+    c.list_kits()
+    c.list_kits(catalog=True, include_compiled=False)
+    c.get_kit("fighter")
+    c.get_kit("fighter", include_compiled=False)
+    c.kit_catalog()
+    c.check_kit(spec)
+    c.create_kit(spec)
+    c.update_kit("duelist", spec)
+    c.delete_kit("duelist")
+    c.duplicate_kit("fighter", name="Copy", tweak={"remove_items": ["minecraft:bow"]})
+    c.duplicate_kit("fighter")
+    sent = [{k: v for k, v in p.items() if k not in arena.ENVELOPE} for p in t.sent]
+    assert [p["op"] for p in t.sent] == ["arena_kits"] * 11
+    assert sent == [
+        {"action": "list"},
+        {"action": "list", "catalog": True, "include_compiled": False},
+        {"action": "get", "id": "fighter"},
+        {"action": "get", "id": "fighter", "include_compiled": False},
+        {"action": "catalog"},
+        {"action": "check", "kit": spec},
+        {"action": "create", "kit": spec},
+        {"action": "update", "id": "duelist", "kit": spec},
+        {"action": "delete", "id": "duelist"},
+        {
+            "action": "duplicate",
+            "id": "fighter",
+            "name": "Copy",
+            "tweak": {"remove_items": ["minecraft:bow"]},
+        },
+        {"action": "duplicate", "id": "fighter"},
+    ]
+
+
+def test_a_refused_kit_raises_with_the_mods_issues():
+    t = FakeTransport(
+        {
+            "arena_kits": [
+                (
+                    "failed",
+                    {
+                        "reason": "invalid_kit",
+                        "detail": "2 problems",
+                        "issues": ["sharpness 100 is above 5", "no such item"],
+                    },
+                )
+            ]
+        }
+    )
+    with pytest.raises(arena.ArenaError) as error:
+        client(t).create_kit({"name": "OP", "items": []})
+    assert error.value.reason == "invalid_kit"
+    assert error.value.issues == ["sharpness 100 is above 5", "no such item"]
+    plain = arena.ArenaError("timeout", "slow")
+    assert plain.issues == []
 
 
 def test_protocol_8_adds_the_lobby_views_strip_and_action_bar():

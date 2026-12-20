@@ -1697,3 +1697,17 @@ From Fixes #10–#25 across live 2-bot and 3-bot `house-large` qualification ([I
   `job_body_gone` carries `died` and `killed_by`. A job that only saw the departure could not say what killed its body
   outside a fight. `ServerJobs` queues the death to the next tick, like a departure, and a death wins over a plain
   departure in the same tick.
+
+## Kits and roles are the arena mod's; Python only asks (December 20, arena slice 1)
+
+- **One rule table, three profiles.** Saved kits (`LIBRARY`), a raw give list (`GIVE_LIST`, the old `KitPolicy`) and a
+  shipped role preset (`ROLE_PRESET`) share one catalog and validator and differ only in caps. The preset profile has
+  no aggregate caps, because the shipped raid medic (192 arrows, 17 potions) was refused for humans and passed for
+  bots under two separate tables. Spear enchantments are legal.
+- **Reproducible randomness.** SplitMix64 seeded from the match `seed`; a respawn reroll seeds from SHA-256 of
+  `seed:player:index`. Python's generator is not reproduced.
+- **Validate all, then dress once.** A kit or role that breaks a rule refuses the start with the issue list before any
+  player moves; humans and bots are dressed in the same step. A reroll that fails logs and restores the start snapshot.
+- **No Python fallback for kits.** With the arena server down, kit routes answer 503 and the lobby lists no kits. The
+  alternative (a Python copy of the rules) is the duplication the port removes.
+- **Presets by name.** A role preset is a bundled name (`raid`, `raid-diamond`, `raid-iron`), never a path.

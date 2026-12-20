@@ -1,6 +1,10 @@
 package com.vulpine.mcb.arena;
 
 import carpet.patches.EntityPlayerMPFake;
+import com.google.gson.JsonObject;
+import com.vulpine.mcb.body.PlayerKit;
+import com.vulpine.mcb.core.arena.kit.KitLibrary;
+import com.vulpine.mcb.core.arena.kit.KitPlan;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -36,6 +40,8 @@ import net.minecraft.world.item.TridentItem;
 import net.minecraft.world.item.alchemy.Potion;
 import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.phys.Vec3;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * One match in one arena: co-op against mob waves, team against team (with mob waves or without), or a kill race between
@@ -45,6 +51,8 @@ import net.minecraft.world.phys.Vec3;
  */
 final class ArenaMatch {
     enum State { RUNNING, WON, LOST, STOPPED }
+
+    private static final Logger LOG = LoggerFactory.getLogger("mcb-arena");
 
     /** A wave mob's last known type and position, so a mob in an unloaded chunk still counts as alive. */
     private static final class Tracked {
@@ -111,6 +119,11 @@ final class ArenaMatch {
     private final int[] series;
     private final boolean keepInventory;
     private final ArenaBoard board;
+    /** The match's kit assignment (null when it asked for none) and the library its respawn rerolls draw from. */
+    private final KitPlan kitPlan;
+    private final KitLibrary kitLibrary;
+    /** Every respawn reroll so far: player, respawn_index, kit_id, kit_name (the status lists them). */
+    private final List<Map<String, Object>> kitRerolls = new ArrayList<>();
     private State state = State.RUNNING;
     private String winner, reason;
     private int startTick, endTick, ticks, spawned, killed;
@@ -123,7 +136,9 @@ final class ArenaMatch {
     ArenaMatch(MinecraftServer server, ArenaEmit emit, ArenaRecord arena, ServerLevel level, String mode,
                List<ArenaRequests.Wave> waves, List<ServerPlayer> players, Map<String, List<ServerPlayer>> teams, int[] exit,
                int[] series, boolean keepInventory, ArenaRespawns.Config respawnConfig,
-               List<ArenaAlliedMobs.MemberSpec> alliedSpecs) {
+               List<ArenaAlliedMobs.MemberSpec> alliedSpecs, KitPlan kitPlan, KitLibrary kitLibrary) {
+        this.kitPlan = kitPlan;
+        this.kitLibrary = kitLibrary;
         this.server = server;
         this.emit = emit;
         this.arena = arena;
@@ -199,6 +214,7 @@ final class ArenaMatch {
         if (clock != null) data.put("waves", waves.size());
         if (!teams.isEmpty()) data.put("teams", teamNames());
         if (hasAlliedMobs) data.put("team_mobs", alliedAliveByTeam());
+        if (kitPlan != null) data.put("kits", kitPlan.toJson());
         emit.emit("arena_match_started", data);
         if (hasAlliedMobs && !alliedMobs.isEmpty()) retarget();
     }
@@ -286,12 +302,14 @@ final class ArenaMatch {
                 int padIndex = ArenaRespawns.choosePadIndex(respawns.padSlot(playerName), pads.size(), respawns.respawnsUsed(playerName));
                 int[] padCell = pads.get(padIndex);
                 ensureScoreboardTeam(player, team);
-                restoreKitOnReturn(id, player);
+                var rolled = rerollOnReturn(id, playerName, player);
+                if (rolled == null) restoreKitOnReturn(id, player);
                 healForReturn(player);
                 place(player, padCell);
                 var ret = respawns.completeReturn(playerName, ticks, arena.world(padCell));
                 if (ret != null) {
                     var data = base();
+                    if (rolled != null) data.put("kit", rolled);
                     data.put("player", ret.player());
                     data.put("team", ret.team());
                     data.put("tick", ret.tick());
@@ -362,6 +380,38 @@ final class ArenaMatch {
         var copy = new ArrayList<ItemStack>(inv.getContainerSize());
         for (int i = 0; i < inv.getContainerSize(); i++) copy.add(inv.getItem(i).copy());
         return copy;
+    }
+
+    /**
+     * With {@code reroll_on_respawn} a returning player is dressed in a freshly rolled kit in place of what they carried
+     * (roles keep theirs). The roll is the plan's, seeded by player and respawn number, so it can be replayed. Returns
+     * the new assignment (kit_id, kit_name, respawn_index) the event carries, or null when the plan does not reroll them.
+     */
+    private JsonObject rerollOnReturn(UUID id, String playerName, ServerPlayer player) {
+        if (kitPlan == null || !kitPlan.rerolls()) return null;
+        int index = respawns.respawnsUsed(playerName) + 1;
+        var give = kitPlan.reroll(kitLibrary, playerName, index);
+        if (give == null) return null;
+        try {
+            PlayerKit.ofGive(player, give).dress(player);
+        } catch (PlayerKit.Refused refused) {
+            // a library kit passed every rule when it was saved: a refusal here is a bug to see, not to hide
+            LOG.error("respawn kit for {} refused: {}", playerName, refused.reason);
+            return null;
+        }
+        deathKits.remove(id);
+        var rolled = new JsonObject();
+        var assignment = kitPlan.assignmentFor(playerName);
+        rolled.addProperty("kit_id", assignment.kitId());
+        rolled.addProperty("kit_name", assignment.kitName());
+        rolled.addProperty("respawn_index", index);
+        var record = new LinkedHashMap<String, Object>();
+        record.put("player", playerName);
+        record.put("respawn_index", index);
+        record.put("kit_id", assignment.kitId());
+        record.put("kit_name", assignment.kitName());
+        kitRerolls.add(record);
+        return rolled;
     }
 
     private void restoreKitOnReturn(UUID id, ServerPlayer player) {
@@ -1163,6 +1213,10 @@ final class ArenaMatch {
         }
         out.put("participants", people);
         out.put("respawns", respawns.statusSnapshot(live, ticks));
+        if (kitPlan != null) {
+            out.put("kits", kitPlan.toJson());
+            if (!kitRerolls.isEmpty()) out.put("kit_rerolls", List.copyOf(kitRerolls));
+        }
         if (hasAlliedMobs || !alliedMobs.isEmpty()) {
             var alliedList = new ArrayList<Map<String, Object>>();
             for (var entry : alliedMobs.entrySet()) {

@@ -1,6 +1,8 @@
 package com.vulpine.mcb.body;
 
 import com.google.gson.JsonObject;
+import com.vulpine.mcb.core.arena.kit.GiveEntry;
+import com.vulpine.mcb.core.arena.kit.Limits;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -35,7 +37,23 @@ public final class PlayerKit {
     public static PlayerKit check(ServerPlayer anyone, JsonObject kit) {
         try {
             var trial = TrialLogic.parse(kit);
-            return new PlayerKit(trial, BodyTrial.arenaStacks(anyone, trial.give()));
+            return new PlayerKit(trial, BodyTrial.arenaStacks(anyone, trial.give(), Limits.GIVE_LIST));
+        } catch (BodyActions.Fail fail) {
+            throw new Refused(fail.getMessage());
+        }
+    }
+
+    /**
+     * A compiled library kit or a role preset's give list, worn and healed like any kit. Its limits were enforced when
+     * the kit was saved or the preset shipped, so only the registry is checked here.
+     */
+    public static PlayerKit ofGive(ServerPlayer anyone, List<GiveEntry> give) {
+        var gives = give.stream()
+                .map(g -> new TrialLogic.Give(g.item(), g.count(), g.enchantments(), g.potion()))
+                .toList();
+        var trial = new TrialLogic.Trial(0, true, true, null, gives, List.of(), false, true, null, null, null);
+        try {
+            return new PlayerKit(trial, BodyTrial.arenaStacks(anyone, gives, Limits.ROLE_PRESET));
         } catch (BodyActions.Fail fail) {
             throw new Refused(fail.getMessage());
         }

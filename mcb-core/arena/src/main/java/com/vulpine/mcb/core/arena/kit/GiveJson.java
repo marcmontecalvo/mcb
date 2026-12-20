@@ -35,6 +35,11 @@ public final class GiveJson {
         return out;
     }
 
+    /** One entry, read with the same strictness as a list's; {@code where} names it in messages. */
+    public static GiveEntry parseEntry(JsonElement el, String where) {
+        return entry(el, where);
+    }
+
     private static GiveEntry entry(JsonElement el, String where) {
         if (!el.isJsonObject()) throw Strict.bad(where + ONLY);
         var obj = el.getAsJsonObject();

@@ -21,6 +21,9 @@ from mclab.paths import (
 from mclab.paths import (
     INSTANCE_RUNTIME as RUNTIME,
 )
+from mclab.paths import (
+    RUNTIME as SHARED_RUNTIME,
+)
 from mclab.server import STATE, instance_flag, minecraft_status
 
 
@@ -171,6 +174,15 @@ class HostRunner:
             process.wait()
 
 
+KITS_FILE = "arena-kits.json"
+
+
+def kit_flags() -> list[str]:
+    """Where the arena mod keeps the kit library (ArenaKits.open): one file for every
+    instance, so the kits built in the dashboard are the ones every match resolves."""
+    return [f"-Dmcb.arena.kits={SHARED_RUNTIME / KITS_FILE}"]
+
+
 def main() -> None:
     settings = config()
     state = read_json(STATE)
@@ -195,6 +207,7 @@ def main() -> None:
                 f"-Dmclab.launch_id={state['launch_id']}",
                 f"-Dmclab.bridge_token={state['token']}",
                 f"-Dmclab.bridge_port={settings['bridge_port']}",
+                *kit_flags(),
                 *lab_flags,
                 *instance_flag(INSTANCE.name),
                 "-jar",

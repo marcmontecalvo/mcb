@@ -22,17 +22,19 @@ class FakeArena:
         self.clock, self.waves, self.per_wave, self.end = clock, waves, per_wave, end
         self.reads, self.started, self.stopped = 0, [], []
         self.fail_start = fail_start
+        self.fail_issues = ()
         self.people = people  # the match's participants: {"name", "alive"} rows
 
     def start(
         self, name, mode, *, waves=None, participants=None, teams=None, exit=None,
-        series=None, keep_inventory=False,
+        series=None, keep_inventory=False, kits=None, roles=None,
     ):  # noqa: A002  # fmt: skip
         if self.fail_start:
-            raise ah.ArenaError(self.fail_start, "no")
+            raise ah.ArenaError(self.fail_start, "no", issues=self.fail_issues)
         self.started.append((name, mode, waves, participants))
         self.series = series
         self.keep_inventory = keep_inventory
+        self.kits, self.roles = kits, roles
         self.reads = 0
         return {"name": name, "mode": mode, "participants": participants}
 
@@ -1390,6 +1392,8 @@ class RespawnContest:
         self.started = []
         self.stopped = []
         self.kits = []
+        self.start_kits = None  # the mod's resolved plan, echoed by the start reply
+        self.refuse = None  # an ArenaError the start op raises
 
     def start(
         self,
@@ -1407,6 +1411,8 @@ class RespawnContest:
         respawn_delay_ticks=None,
         team_mobs=None,
         team_mob_kits=None,
+        kits=None,
+        roles=None,
     ):
         self.started.append(
             {
@@ -1422,9 +1428,18 @@ class RespawnContest:
                     if team_mob_kits is not None
                     else {}
                 ),
+                **({"kits": kits} if kits is not None else {}),
+                **({"roles": roles} if roles is not None else {}),
             }
         )
-        return {"name": name, "mode": mode, "teams": teams}
+        if self.refuse is not None:
+            raise self.refuse
+        return {
+            "name": name,
+            "mode": mode,
+            "teams": teams,
+            **({"kits": self.start_kits} if self.start_kits is not None else {}),
+        }
 
     def status(self, name):
         snap = self.snapshots[min(self.index, len(self.snapshots) - 1)]
@@ -2223,12 +2238,6 @@ def test_mixed_match_with_allied_mobs_does_not_abandon_after_bot_dies():
 def test_player_kits_and_respawn_reroll_recorded_in_hunt_and_series(tmp_path):
     clock = Clock()
     teams = {"red": ["MCBot", "Ann"], "blue": ["Bob"]}
-    sword = [{"item": "minecraft:iron_sword", "count": 1}]
-    bow = [
-        {"item": "minecraft:bow", "count": 1},
-        {"item": "minecraft:arrow", "count": 64},
-    ]
-    axe = [{"item": "minecraft:iron_axe", "count": 1}]
     events = [
         {
             "type": "death",
@@ -2424,13 +2433,33 @@ def test_player_kits_and_respawn_reroll_recorded_in_hunt_and_series(tmp_path):
             "respawns": {"mode": "player", "count": 1, "events": events},
         },
     ]
+    for snap in snapshots[2:]:  # the mod's own reroll record (it re-dressed both)
+        snap["kit_rerolls"] = [
+            {
+                "player": "MCBot",
+                "respawn_index": 1,
+                "kit_id": "tank",
+                "kit_name": "Tank",
+            },
+            {
+                "player": "Ann",
+                "respawn_index": 1,
+                "kit_id": "archer",
+                "kit_name": "Archer",
+            },
+        ]
     contest = RespawnContest(snapshots)
-    human_kits = []
-
-    def tracking_kit(players, give):
-        human_kits.append((list(players), list(give)))
-
-    contest.kit = tracking_kit
+    assignment_meta = {
+        "mode": "class_picker",
+        "seed": 12345,
+        "reroll_on_respawn": True,
+        "assignments": {
+            "MCBot": {"kit_id": "fighter", "kit_name": "Fighter"},
+            "Ann": {"kit_id": "archer", "kit_name": "Archer"},
+            "Bob": {"kit_id": "tank", "kit_name": "Tank"},
+        },
+    }
+    contest.start_kits = assignment_meta
     api = RespawnBotApi(clock)
     orig_status = contest.status
 
@@ -2443,29 +2472,10 @@ def test_player_kits_and_respawn_reroll_recorded_in_hunt_and_series(tmp_path):
         return out
 
     contest.status = status
-    rerolls = []
-
-    def roller(player, respawn_index):
-        rerolls.append((player, respawn_index))
-        return {
-            "kit_id": "tank" if player == "MCBot" else "archer",
-            "kit_name": "Tank" if player == "MCBot" else "Archer",
-            "compiled": {"give": axe if player == "MCBot" else bow},
-        }
-
-    assignment_meta = {
+    kits = {
         "mode": "class_picker",
-        "seed": 12345,
+        "player_choices": {"MCBot": "fighter", "Ann": "archer", "Bob": "tank"},
         "reroll_on_respawn": True,
-        "assignments": {
-            "MCBot": {
-                "kit_id": "fighter",
-                "kit_name": "Fighter",
-                "random_rolled": False,
-            },
-            "Ann": {"kit_id": "archer", "kit_name": "Archer", "random_rolled": True},
-            "Bob": {"kit_id": "tank", "kit_name": "Tank", "random_rolled": False},
-        },
     }
     path = ah.run_series(
         api,
@@ -2480,24 +2490,25 @@ def test_player_kits_and_respawn_reroll_recorded_in_hunt_and_series(tmp_path):
         echo=lambda _l: None,
         clock=clock,
         sleep=lambda s: setattr(clock, "now", clock.now + s),
-        player_kits={"MCBot": sword, "Ann": bow, "Bob": axe},
-        kit_assignment=assignment_meta,
-        respawn_kit_roller=roller,
+        kits=kits,
         respawn_mode="player",
         respawn_count=1,
     )
     record = json.loads(path.read_text(encoding="utf-8"))
-    # Initial kits: bot got sword, Ann got bow, Bob got axe
-    assert api.trials[0]["give"] == sword
-    assert (["Ann"], bow) in human_kits and (["Bob"], axe) in human_kits
-    # Respawn rerolls applied for both bot (axe) and human Ann (bow)
-    assert ("MCBot", 1) in rerolls and ("Ann", 1) in rerolls
-    assert api.trials[1]["give"] == axe
-    assert (["Ann"], bow) in human_kits[2:]
+    # The mod got the config and dressed everyone: no trial, no human kit, here
+    assert contest.started[0]["kits"] == kits
+    assert api.trials == [] and contest.kits == []
+    assert record["kits"] == kits
     row = record["runs"][0]
     assert row["kit_assignment"]["seed"] == 12345
-    assert len(row["kit_assignment"]["respawn_rerolls"]) == 2
-    assert record["kit_assignment"]["seed"] == 12345
+    assert row["kit_assignment"]["assignments"]["Ann"]["kit_id"] == "archer"
+    assert [
+        (r["player"], r["respawn_index"], r["kit_id"])
+        for r in row["kit_assignment"]["respawn_rerolls"]
+    ] == [("MCBot", 1, "tank"), ("Ann", 1, "archer")]
+    # The bot came back and resumed its attack without a re-kit from this side
+    assert api.attack_count == 2
+    assert [r["rekitted"] for r in row["respawns"]["bot_resumes"]] == [False]
 
 
 def test_hunt_registers_teams_pushes_snapshots_and_clears_on_exit():
@@ -2664,7 +2675,7 @@ def test_sync_teams_start_sends_roles_only_when_there_are_any():
     assert "roles" not in calls[1]
 
 
-def test_a_series_with_roles_registers_and_records_them_and_their_kits(tmp_path):
+def test_a_series_with_roles_registers_them_and_the_mod_dresses_the_bot(tmp_path):
     clock = Clock()
     arena = FakeArena(clock, waves=1, per_wave=2)
     api = FakeApi(clock)
@@ -2672,7 +2683,6 @@ def test_a_series_with_roles_registers_and_records_them_and_their_kits(tmp_path)
     api.set_teams = lambda teams, **kw: seen.append((teams, kw)) or {"ok": True}
     api.push_match_snapshot = lambda name, match: {"ok": True}
     api.clear_teams = lambda **kw: {"ok": True}
-    kits = {"MCBot": [{"item": "minecraft:bow", "count": 1}]}
     path = ah.run_series(
         api,
         arena,
@@ -2685,13 +2695,90 @@ def test_a_series_with_roles_registers_and_records_them_and_their_kits(tmp_path)
         clock=clock,
         sleep=lambda s: setattr(clock, "now", clock.now + s),
         echo=lambda line: None,
-        player_kits=kits,
         roles={"MCBot": "striker"},
+        role_preset="raid",
     )
     assert seen[0][1]["roles"] == {"MCBot": "striker"}
+    # the mod got the roles (and the preset) and dresses the bot: no trial here
+    assert arena.roles == {"players": {"MCBot": "striker"}, "preset": "raid"}
+    assert arena.kits is None and api.trials == []
+    assert arena.keep_inventory is False
     record = json.loads(path.read_text(encoding="utf-8"))
     assert record["roles"] == {"MCBot": "striker"}
-    assert record["player_kits"] == {"MCBot": ["minecraft:bow"]}
+    assert record["role_preset"] == "raid"
+    assert "kits" not in record
+
+
+def test_players_the_mod_does_not_dress_still_get_the_legacy_kit(tmp_path):
+    clock = Clock()
+    arena = FakeArena(clock, waves=1, per_wave=2)
+    api = FakeApi(clock)
+    kit = [{"item": "minecraft:bow", "count": 1}]
+    api.held = {"minecraft:bow": 1}
+    ah.run_series(
+        api,
+        arena,
+        "vault",
+        [{"mobs": {"minecraft:pillager": 2}, "delay_ticks": 0}],
+        repeat=1,
+        participants=["MCBot", "Ann", "Bob"],
+        timeout=5,
+        out_dir=tmp_path,
+        clock=clock,
+        sleep=lambda s: setattr(clock, "now", clock.now + s),
+        echo=lambda line: None,
+        kit=kit,
+        roles={"Ann": "medic"},  # the mod dresses Ann; the others get the plain kit
+    )
+    assert api.trials and api.trials[0]["give"] == kit
+    assert arena.kitted == (["Bob"], kit)
+    assert arena.roles == {"players": {"Ann": "medic"}}
+
+
+def test_parse_role_specs_reads_name_role_pairs_and_refuses_bad_ones():
+    assert ah.parse_role_specs(["MCBot=Vanguard", " Ann = medic "]) == {
+        "MCBot": "vanguard",
+        "Ann": "medic",
+    }
+    assert ah.parse_role_specs(None) == {}
+    with pytest.raises(ValueError, match="NAME=ROLE"):
+        ah.parse_role_specs(["MCBot"])
+    with pytest.raises(ValueError, match="NAME=ROLE"):
+        ah.parse_role_specs(["=medic"])
+    with pytest.raises(ValueError, match="twice"):
+        ah.parse_role_specs(["MCBot=medic", "mcbot=striker"])
+
+
+def test_planned_players_are_everyone_with_a_kit_config_else_the_role_holders():
+    people = ["MCBot", "Ann"]
+    assert ah._planned(people, {"mode": "uniform"}, None) == {"mcbot", "ann"}
+    assert ah._planned(people, None, {"Ann": "medic"}) == {"ann"}
+    assert ah._planned(people, None, None) == frozenset()
+    assert ah._same_any("ANN", frozenset({"ann"})) is True
+    assert ah._same_any("Bob", frozenset({"ann"})) is False
+
+
+def test_a_start_the_mod_refuses_keeps_its_issues_on_the_row(tmp_path):
+    clock = Clock()
+    arena = FakeArena(clock, fail_start="invalid_kit")
+    arena.fail_issues = ({"path": "give[0]", "code": "too_many", "message": "no"},)
+    path = ah.run_series(
+        None,
+        arena,
+        "vault",
+        [{"mobs": {"minecraft:pillager": 2}, "delay_ticks": 0}],
+        repeat=1,
+        participants=["Ann"],
+        timeout=5,
+        out_dir=tmp_path,
+        clock=clock,
+        sleep=lambda s: setattr(clock, "now", clock.now + s),
+        echo=lambda line: None,
+        kits={"mode": "uniform", "kit": "fighter"},
+    )
+    row = json.loads(path.read_text(encoding="utf-8"))["runs"][0]
+    assert row["outcome"] == "not_started"
+    assert row["issues"] == [{"path": "give[0]", "code": "too_many", "message": "no"}]
 
 
 def test_arena_hunt_script_forwards_solo_and_refuses_an_unknown_team(

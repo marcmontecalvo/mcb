@@ -1518,12 +1518,9 @@ def test_make_arena_launcher_recovers_to_open_on_failure_and_attaches_on_launch(
 # --- 12. Kit library modes, random kits, host clone/tweak & anti-scumming -----
 
 
-def test_lobby_kit_modes_class_picker_and_host_tweak(tmp_path):
-    from mclab import arena_kits
-
-    kits_path = tmp_path / "arena-kits.json"
+def test_lobby_kit_modes_class_picker_and_host_tweak(tmp_path, kit_client):
     fleet = FakeFleet()
-    lobby = arena_lobby_with_kits(tmp_path, kits_path, fleet=fleet)
+    lobby = arena_lobby_with_kits(tmp_path, fleet=fleet)
     snap = lobby.snapshot()
     assert snap["kit_mode"] == "uniform"
     assert snap["kit_pool"] == []  # every kit in the library
@@ -1568,26 +1565,41 @@ def test_lobby_kit_modes_class_picker_and_host_tweak(tmp_path):
         add_to_pool=True,
     )
     assert tweaked["id"] in lobby.snapshot()["kit_pool"]
-    lib = arena_kits.KitLibrary(kits_path)
-    assert lib.has_kit(tweaked["id"])
+    # the mod made the copy, with the edit as a tweak of the source kit
+    assert kit_client.duplicates[-1]["source"] == "fighter"
+    assert kit_client.duplicates[-1]["tweak"] == {
+        "add_items": [{"item": "minecraft:cooked_beef", "count": 4}]
+    }
+    assert any(k["id"] == tweaked["id"] for k in lobby.kit_list())
 
-    # Illegal sharpness 100 tweak is rejected cleanly
-    with pytest.raises(LobbyError, match="level|invalid"):
+    # Illegal sharpness 100 tweak is rejected cleanly, with the mod's reason and code
+    with pytest.raises(LobbyError, match="level") as refused:
         lobby.clone_tweak_kit(
             "Alice",
             "fighter",
             "Cheat Sword",
             enchant_tweaks={"minecraft:iron_sword": {"minecraft:sharpness": 100}},
         )
+    assert refused.value.code == "invalid_kit"
 
 
-def arena_lobby_with_kits(
-    tmp_path, kits_path, *, fleet=None, clock=None, on_launch=None
-):
+def test_the_lobby_says_so_when_the_arena_server_is_down(tmp_path, kit_client):
+    lobby = arena_lobby_with_kits(tmp_path)
+    lobby.join("Alice", "red")
+    kit_client.down = True
+    with pytest.raises(LobbyError) as refused:
+        lobby.pick_kit("Alice", "archer")
+    assert refused.value.code == "arena_unavailable"
+    with pytest.raises(LobbyError) as refused:
+        lobby.clone_tweak_kit("Alice", "fighter", "Copy")
+    assert refused.value.code == "arena_unavailable"
+    assert lobby.kit_list() == []  # the menu still draws, with no kits
+
+
+def arena_lobby_with_kits(tmp_path, *, fleet=None, clock=None, on_launch=None):
     return ArenaLobby(
         state_path=tmp_path / "arena-lobby.json",
         runtime_dir=tmp_path,
-        kits_path=kits_path,
         fleet=fleet if fleet is not None else FakeFleet(),
         clock=clock if clock is not None else FakeClock(),
         on_launch=on_launch,
@@ -1608,6 +1620,7 @@ def test_random_kits_roll_at_match_start_only_and_forward_team_mobs(tmp_path):
                         "outcome": "won",
                         "seconds": 12.0,
                         "players": {"Alice": {"player_kills": 1}},
+                        "kit_assignment": {"mode": "class_picker", "seed": 5},
                     }
                 ]
             }
@@ -1624,15 +1637,9 @@ def test_random_kits_roll_at_match_start_only_and_forward_team_mobs(tmp_path):
 
     def fake_run_series(api, admin, name, waves, **kwargs):
         launched.append(kwargs)
-        # Exercise respawn_kit_roller once if provided
-        if kwargs.get("respawn_kit_roller"):
-            rolled = kwargs["respawn_kit_roller"]("Bob", 1)
-            assert rolled["kit_id"] in {"fighter", "archer", "tank", "skirmisher"}
-            assert rolled["compiled"]["give"]
         return record_file
 
     holder: dict[str, ArenaLobby] = {}
-    kits_path = tmp_path / "arena-kits.json"
     launcher = arena_lobby_module.make_arena_launcher(
         runtime_dir=tmp_path,
         lobby_getter=lambda: holder["lobby"],
@@ -1640,11 +1647,10 @@ def test_random_kits_roll_at_match_start_only_and_forward_team_mobs(tmp_path):
         run_series_fn=fake_run_series,
         admin_factory=lambda: FakeAdmin(),
         api_factory=lambda: object(),
-        kits_path=kits_path,
         async_launch=False,
     )
     clock = FakeClock()
-    lobby = arena_lobby_with_kits(tmp_path, kits_path, clock=clock, on_launch=launcher)
+    lobby = arena_lobby_with_kits(tmp_path, clock=clock, on_launch=launcher)
     holder["lobby"] = lobby
     lobby.join("Alice", "red")
     lobby.join("Bob", "blue")
@@ -1675,12 +1681,19 @@ def test_random_kits_roll_at_match_start_only_and_forward_team_mobs(tmp_path):
         "red": [{"type": "minecraft:skeleton", "count": 2}],
         "blue": [{"type": "minecraft:zombie", "count": 2}],
     }
-    assert "Alice" in kwargs["player_kits"] and "Bob" in kwargs["player_kits"]
-    meta = kwargs["kit_assignment"]
-    assert meta["mode"] == "class_picker" and isinstance(meta["seed"], int)
-    assert meta["assignments"]["Alice"]["random_rolled"] is False
-    assert meta["assignments"]["Bob"]["random_rolled"] is True
-    assert lobby.snapshot()["last_recap"]["kit_assignment"]["seed"] == meta["seed"]
+    # the lobby no longer rolls: it hands the mod the choices, which rolls "random"
+    # at the start of the match (and again on a respawn) and reports the assignment
+    assert kwargs["kits"] == {
+        "mode": "class_picker",
+        "player_choices": {"Alice": "fighter", "Bob": "random"},
+        "reroll_on_respawn": True,
+    }
+    assert "player_kits" not in kwargs and "respawn_kit_roller" not in kwargs
+    # the recap carries the assignment the mod reported in the match's run row
+    assert lobby.snapshot()["last_recap"]["kit_assignment"] == {
+        "mode": "class_picker",
+        "seed": 5,
+    }
 
 
 # --- 9. The game menu: settings form, menu action, plain wording ---------------

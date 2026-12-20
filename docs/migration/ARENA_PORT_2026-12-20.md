@@ -57,6 +57,41 @@ After:
   the mod's reason; a match with `everyone_random` and reroll on respawn shows the rolled kits in the status, and a
   respawned player comes back in a new kit. A role preset dresses a bot.
 
+### Slice 1 as built (branch `arena/slice1-kits`, protocol 11)
+
+Where it went: `mcb-core/arena` package `kit` (catalog, validator, power score, compiler, library store, resolver,
+roles, plan; 27 classes), `mcb-body` `arena/ArenaKits` (the op and the plan), `ArenaMatch` (dressing at start, the
+reroll when a player returns, `kits` and `kit_rerolls` in the status), `body/KitGive` and `PlayerKit.ofGive`
+(`KitPolicy` is deleted). Python: `arena/client.py` (`arena_kits` helpers), `arena_kit_api` (dashboard routes),
+`arena_kit_directory` (lobby), the lobby and hunt send `kits` / `roles`.
+
+Decisions made while building:
+
+- **Three limit profiles, one table.** `LIBRARY`, `GIVE_LIST` (the old `KitPolicy`) and `ROLE_PRESET`. The shipped
+  raid medic (192 arrows, 17 potions) broke the give-list caps for humans and passed for bots; a preset is trusted
+  data, so it keeps the per-entry stack limit and no aggregate caps. Spear enchantments are legal.
+- **RNG is SplitMix64**, a respawn reroll seeds from SHA-256 of `seed:player:index` (index = respawns used + 1). The
+  same `seed` reproduces a match; Python's generator is not reproduced. `seed` is optional; a negative one is
+  `invalid_seed`.
+- **Role presets by bundled name only**, never a path. `clone_and_tweak` is `arena_kits action=duplicate` with an
+  optional `tweak`.
+- **Validate everything first, dress once.** `arena_start` resolves and validates every kit and role before any
+  player moves (`invalid_kit` carries `issues`), then dresses humans and bots together after placement and before
+  the start snapshots, so a refused kit leaves the arena untouched.
+- **The reroll runs where the return is handled** (`ArenaMatch`, not a separate `ArenaRespawns` class; none exists
+  yet): bots and humans alike. A failed reroll logs and restores the match-start snapshot rather than leaving the
+  player naked.
+- **No Python fallback.** With the arena server down `/api/kits*` answers 503 `arena_unavailable`, and the lobby
+  shows no kits instead of a stale list. The lobby no longer rolls kits: it hands the mod the choices.
+- **The hunt** skips its own pre-dress and re-kit for any player the mod dresses (everyone when `kits` is set, else
+  the role holders) and records the mod's assignment from the start reply, with `respawn_rerolls` from the status.
+  It still re-issues `attack` after a bot's return. The legacy `kit` (the trial op's give) remains for players the
+  mod does not dress.
+
+Open: the lobby's per-kit tooltips call `arena_kits list` (cached 2 s); a list of hundreds of kits would want a
+paged op. The UI's kit builder still carries its own client-side catalog and checks (`ui/src/kits.ts`), which the
+mod's `check` backs on save.
+
 ## Slice 2: designs and plans
 
 Python today: `arena/plan.py` (plan model, `voxelize`, `flood`, `reach_graph`, `light_levels`, `validate`, the

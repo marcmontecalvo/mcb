@@ -41,6 +41,7 @@ OPS = (
     "arena_recap",
     "arena_lobby_view",
     "arena_plan",
+    "arena_kits",
 )
 # The arena protocol this lab speaks (ArenaLogic.PROTOCOL, reported by arena_list).
 # Raise both together whenever an op is added or a request gains or changes a field:
@@ -56,7 +57,10 @@ OPS = (
 # 9: a wave's mob_cap (wave mobs alive at once, in place of the arena's capacity).
 # 10: arena_plan (a design's plan and problems), arena_build's design, params and at
 # (a plan file is checked by the same validator), the lobby built at spawn on start.
-PROTOCOL = 10
+# 11: arena_kits (the kit library: list, get, catalog, check, create, update, delete,
+# duplicate) and arena_start / arena_kit's kits and roles (the mod resolves, validates
+# and dresses everyone, and rerolls a respawn's kit).
+PROTOCOL = 11
 RESPAWN_MODES = ("elimination", "player", "team")
 MAX_RESPAWNS = 99
 MAX_RESPAWN_DELAY_TICKS = 1200
@@ -117,10 +121,11 @@ FORBIDDEN_MOBS = frozenset({"minecraft:ender_dragon"})
 class ArenaError(Exception):
     """A failure with the mod's own reason code (``arena_not_ready``, ``overlap``)."""
 
-    def __init__(self, reason: str, detail: str = ""):
+    def __init__(self, reason: str, detail: str = "", issues: Sequence[str] = ()):
         super().__init__(f"{reason}: {detail}" if detail else reason)
         self.reason = reason
         self.detail = detail
+        self.issues = list(issues)
 
 
 def check_protocol(listing: dict) -> None:
@@ -620,7 +625,9 @@ class ArenaClient:
                     }
                 if event["type"] == f"{op}_failed":
                     raise ArenaError(
-                        str(data.get("reason", "failed")), str(data.get("detail", ""))
+                        str(data.get("reason", "failed")),
+                        str(data.get("detail", "")),
+                        [str(i) for i in data.get("issues") or ()],
                     )
             if self._clock() >= deadline:
                 raise ArenaError(
@@ -930,9 +937,15 @@ class ArenaClient:
         respawn_delay_ticks: int | None = None,
         team_mobs: dict[str, Sequence[dict]] | None = None,
         team_mob_kits: dict[str, dict] | None = None,
+        kits: dict | None = None,
+        roles: dict | None = None,
     ) -> dict:
         """A match: ``waves`` (co-op), ``teams`` (team against team; waves
         optional, empty for none) or ``race`` (teams race to kill the waves).
+        ``kits`` / ``roles``: how the mod dresses everyone before the match
+        (``{"mode", "kit", "team_kits", "player_choices", "pool", "seed",
+        "reroll_on_respawn"}`` and ``{"preset", "players": {name: role}}``); the
+        reply and the match status carry the assignment the mod rolled.
         ``exit``: the cell participants still in the arena go to at the end;
         ``series``: (match, of) when it is one of a series (its board and recap
         say which); ``keep_inventory``: keep what participants carry across
@@ -966,6 +979,8 @@ class ArenaClient:
             "respawn_delay_ticks": norm_delay,
             "team_mobs": team_mobs,
             "team_mob_kits": team_mob_kits,
+            "kits": kits,
+            "roles": roles,
         }
         return self.call(
             "arena_start",
@@ -1025,10 +1040,84 @@ class ArenaClient:
         """Give (or take away) an online player's operator status."""
         return self.call("arena_op", player=player, operator=op)
 
-    def kit(self, players: Sequence[str], give: Sequence[dict] | None) -> dict:
+    def kit(
+        self,
+        players: Sequence[str],
+        give: Sequence[dict] | None = None,
+        *,
+        kits: dict | None = None,
+        roles: dict | None = None,
+    ) -> dict:
         """Each player cleared, given ``give``, dressed and healed; ``give`` None
-        keeps what they carry and only heals."""
+        keeps what they carry and only heals. With ``kits`` / ``roles`` (as in
+        ``start``) the mod resolves the kits and dresses everyone instead."""
+        if kits is not None or roles is not None:
+            fields = {"kits": kits, "roles": roles}
+            return self.call(
+                "arena_kit",
+                players=list(players),
+                **{k: v for k, v in fields.items() if v is not None},
+            )
         kit: dict = {"heal": True}
         if give is not None:
             kit = {"give": give, "clear_inventory": True, "heal": True, "wear": True}
         return self.call("arena_kit", players=list(players), kit=kit)
+
+    # -- the kit library (the mod's, in ``runtime/arena-kits.json``)
+    def kits(self, action: str, **fields) -> dict:
+        """One ``arena_kits`` action (``list``, ``get``, ``catalog``, ``check``,
+        ``create``, ``update``, ``delete``, ``duplicate``); fields are the mod's, None
+        ones are left out. A refused kit raises ``ArenaError`` with ``reason``
+        ``invalid_kit`` and the mod's ``issues``."""
+        return self.call(
+            "arena_kits",
+            action=action,
+            **{k: v for k, v in fields.items() if v is not None},
+        )
+
+    def list_kits(
+        self, *, catalog: bool = False, include_compiled: bool = True
+    ) -> dict:
+        return self.kits(
+            "list",
+            catalog=True if catalog else None,
+            include_compiled=None if include_compiled else False,
+        )
+
+    def get_kit(self, kit_id: str, *, include_compiled: bool = True) -> dict:
+        return self.kits(
+            "get", id=kit_id, include_compiled=None if include_compiled else False
+        )
+
+    def kit_catalog(self) -> dict:
+        return self.kits("catalog")
+
+    def check_kit(self, kit: dict) -> dict:
+        return self.kits("check", kit=kit)
+
+    def create_kit(self, kit: dict) -> dict:
+        return self.kits("create", kit=kit)
+
+    def update_kit(self, kit_id: str, kit: dict) -> dict:
+        return self.kits("update", id=kit_id, kit=kit)
+
+    def delete_kit(self, kit_id: str) -> dict:
+        return self.kits("delete", id=kit_id)
+
+    def duplicate_kit(
+        self,
+        kit_id: str,
+        *,
+        name: str | None = None,
+        new_id: str | None = None,
+        description: str | None = None,
+        tweak: dict | None = None,
+    ) -> dict:
+        return self.kits(
+            "duplicate",
+            id=kit_id,
+            name=name,
+            new_id=new_id,
+            description=description,
+            tweak=tweak,
+        )

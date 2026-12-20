@@ -51,9 +51,15 @@ tasks.withType(JavaCompile).configureEach {
     options.compilerArgs += ['-Xlint:deprecation']
 }
 
+// The role kit presets (arenas/kits/*.json) ship inside the mod: arena_start's roles name one and the mod reads it here.
+tasks.named('processResources') {
+    from('../arenas/kits') { into 'mcb/arena_kits' }
+}
+
 tasks.named('jar') {
     // Keep installation provenance current even when a source edit changes no bytecode.
     inputs.dir('src')
+    inputs.dir('../arenas/kits')
     inputs.file('build.gradle')
     inputs.file('../config/dependencies.lock.json')
     // The same mcb-core files src/mclab/modbuild.py counts as this mod's sources.
@@ -79,7 +85,7 @@ sourceSets {
     }
 }
 
-['AwarenessConfig', 'RouteMotor', 'StepMotor', 'GapMotor', 'RouteReflex', 'RoutePlanner', 'TerrainPlanner', 'KnowledgeLogic', 'PlacementLogic', 'ActionLogic', 'FightLogic', 'CombatLogic', 'CritForecast', 'LanceLogic', 'GearLogic', 'GearWatch','ShieldLogic', 'EscapeLogic', 'TrialLogic', 'PotionLogic', 'ThrowLogic', 'ArenaLogic', 'ArenaLobbyMenu', 'ArenaRecap', 'BreakTask', 'StrikeSlot','BuildingMoves', 'GatherErrand', 'BodyMarks', 'BodyRuntime', 'BodyRuntimeTread', 'LivePlayers', 'BodyRegistry', 'EventLog', 'BodyHub', 'CompanionChat', 'CompanionStop', 'OpOutcome', 'OpRequest', 'ScriptJob', 'ServerJobs', 'ServerCrews', 'ServerKept', 'ServerPlaces', 'ServerCompanions', 'CompanionKeeper', 'PlaceOps', 'TeamOps', 'RegionDump', 'LiveShapes', 'MotorOrders', 'GotoOp', 'GatherPlanOp', 'LiveObservation', 'ArenaMatchView'].each { name ->
+['AwarenessConfig', 'RouteMotor', 'StepMotor', 'GapMotor', 'RouteReflex', 'RoutePlanner', 'TerrainPlanner', 'KnowledgeLogic', 'PlacementLogic', 'ActionLogic', 'FightLogic', 'CombatLogic', 'CritForecast', 'LanceLogic', 'GearLogic', 'GearWatch','ShieldLogic', 'EscapeLogic', 'TrialLogic', 'PotionLogic', 'ThrowLogic', 'ArenaLogic', 'ArenaKits', 'ArenaLobbyMenu', 'ArenaRecap', 'BreakTask', 'StrikeSlot','BuildingMoves', 'GatherErrand', 'BodyMarks', 'BodyRuntime', 'BodyRuntimeTread', 'LivePlayers', 'BodyRegistry', 'EventLog', 'BodyHub', 'CompanionChat', 'CompanionStop', 'OpOutcome', 'OpRequest', 'ScriptJob', 'ServerJobs', 'ServerCrews', 'ServerKept', 'ServerPlaces', 'ServerCompanions', 'CompanionKeeper', 'PlaceOps', 'TeamOps', 'RegionDump', 'LiveShapes', 'MotorOrders', 'GotoOp', 'GatherPlanOp', 'LiveObservation', 'ArenaMatchView'].each { name ->
 
     def task = tasks.register("verify${name}", JavaExec) {
         dependsOn tasks.named('geometryVerificationClasses')

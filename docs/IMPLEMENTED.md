@@ -1081,3 +1081,22 @@ in the slice (parity rows 60-63):
   - **A death outside a fight went unrecorded.** A body's death is told to its job (`Job.died`, `JobHub.died`,
     `ServerJobs.bodyDied`) before it leaves. `AttackJob` adds a `died` step with `killed_by` and `during`, and
     `arena_hunt` counts it.
+
+## Arena slice 1: kits and roles are the mod's (December 20)
+
+- **What it does.** The arena mod owns the kit library: `arena_kits {action}` lists, gets, checks, creates, updates,
+  deletes and duplicates kits (four read-only classes plus saved ones in `runtime/arena-kits.json`), with the
+  catalog, the survival-legal rules, the power score and the compiled give list. `arena_start` and `arena_kit` take
+  `kits` (uniform, team kits, class picker, everyone random, player choice; seed, pool, reroll on respawn) and
+  `roles` (vanguard, striker, medic from a bundled preset) and dress humans and bots in one step; a returning player
+  is dressed in a new kit when `reroll_on_respawn` is set. The match status carries `kits` and `kit_rerolls`.
+  Protocol 11.
+- **Where.** `mcb-core/arena` package `kit` (27 classes, no Minecraft types), mcb-body `ArenaKits`, `ArenaMatch`,
+  `KitGive`. The dashboard's `/api/kits*` routes (`arena_kit_api`) and the lobby (`arena_kit_directory`) ask the mod;
+  with the arena server down the routes answer 503 `arena_unavailable`.
+- **Deleted.** `arena_kits.py`, `arena_roles.py` and their tests, `KitPolicy.java`, the hunt's respawn kit roller and
+  human re-kit, the lobby's kit resolution.
+- **Tests.** Core `kit` package, `ArenaKitsTest`, `ArenaLogicTest` (14 ops, protocol 11), `TrialLogicTest`;
+  `test_arena_kit_api`, `test_arena_kit_directory`, `test_arena`, `test_arena_lobby*`, `test_arena_hunt`,
+  `test_dashboard_arena_apis`, `test_instances`. Decisions and the Python comparison:
+  [migration/ARENA_PORT_2026-12-20.md](migration/ARENA_PORT_2026-12-20.md), parity row 60.

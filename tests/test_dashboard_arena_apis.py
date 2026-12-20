@@ -10,17 +10,16 @@ from pathlib import Path
 
 import pytest
 
-from mclab import arena_kits, arena_scenarios, dashboard, dashboard_runs
+from mclab import arena_kit_api, arena_scenarios, dashboard, dashboard_runs
 
 
 @pytest.fixture()
-def server_env(tmp_path: Path, monkeypatch):
+def server_env(tmp_path: Path, monkeypatch, kit_client):
     monkeypatch.setattr(dashboard, "ROOT", tmp_path)
     monkeypatch.setattr(dashboard_runs, "ROOT", tmp_path)
     monkeypatch.setattr(dashboard, "SESSIONS", tmp_path / "results/sessions")
-    monkeypatch.setattr(
-        arena_kits, "DEFAULT_KITS_PATH", tmp_path / "runtime/arena-kits.json"
-    )
+    # the kit library is the arena mod's: the routes proxy it (see arena_kit_api)
+    monkeypatch.setattr(arena_kit_api, "default_client", lambda: kit_client)
     monkeypatch.setattr(
         arena_scenarios,
         "DEFAULT_STORE_PATH",
@@ -199,6 +198,40 @@ def test_dashboard_kits_crud_validation_and_builtin_protection(server_env):
     assert _req(port, "DELETE", "/api/kits/missing", headers=headers)[0] == 404
     st_del, del_res = _req(port, "DELETE", f"/api/kits/{cid}", headers=headers)
     assert st_del == 200 and del_res["deleted"] == cid
+
+    # GET /api/kits/<id> and /api/kits/catalog read through to the mod
+    st_get, got = _req(port, "GET", "/api/kits/archer")
+    assert st_get == 200 and got["id"] == "archer"
+    assert _req(port, "GET", "/api/kits/missing")[0] == 404
+    st_cat, cat = _req(port, "GET", "/api/kits/catalog")
+    assert st_cat == 200 and "enchantments" in cat
+
+    # a taken id is a conflict
+    st_taken, taken = _req(
+        port,
+        "POST",
+        "/api/kits/fighter/duplicate",
+        {"name": "Archer", "id": "archer"},
+        headers,
+    )
+    assert st_taken == 409 and taken["code"] == "duplicate_id"
+
+
+def test_dashboard_kit_routes_say_so_when_the_arena_server_is_down(
+    server_env, kit_client
+):
+    _root, port, headers = server_env
+    kit_client.down = True
+    status, body = _req(port, "GET", "/api/kits")
+    assert status == 503 and body["code"] == "arena_unavailable"
+    status, body = _req(
+        port,
+        "POST",
+        "/api/kits",
+        {"name": "X", "items": [{"item": "minecraft:iron_sword", "count": 1}]},
+        headers,
+    )
+    assert status == 503 and "not answering" in body["error"]
 
 
 def test_dashboard_scenarios_and_arena_detail_routes(server_env):

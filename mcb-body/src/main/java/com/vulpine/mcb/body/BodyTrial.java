@@ -69,9 +69,13 @@ final class BodyTrial {
         return stacks;
     }
 
-    /** Survival-legal arena kit stacks: policy-checked plus live registry {@code canEnchant}, max level and conflicts. */
-    static List<ItemStack> arenaStacks(ServerPlayer player, List<TrialLogic.Give> gives) {
-        KitPolicy.validateArenaKit(gives);
+    /**
+     * Survival-legal arena kit stacks: checked against the arena kit rules under {@code limits}, then the live registry's
+     * {@code canEnchant}, max level and conflicts.
+     */
+    static List<ItemStack> arenaStacks(ServerPlayer player, List<TrialLogic.Give> gives,
+                                       com.vulpine.mcb.core.arena.kit.Limits limits) {
+        KitGive.check(gives, limits);
         var stacks = new ArrayList<ItemStack>();
         var enchantments = player.level().registryAccess().lookupOrThrow(Registries.ENCHANTMENT);
         for (var give : gives) {

@@ -199,8 +199,10 @@ otherwise fail a match only after everyone had typed `/mcb ready`. This happened
 - **When to raise it.** Raise both together whenever an op is added or a request gains or changes
   a field. Protocol 2 added `arena_board`, `arena_say` and `series`. Protocol 3 replaced
   `arena_say` with `arena_recap`. Protocol 4 added `arena_start`'s `keep_inventory`. Protocol 10
-(arena slice 2) added `arena_plan` and `arena_build`'s `design`, `params` and `at`, made `origin`
-optional (the first free slot), and put the validator on every build.
+  (arena slice 2) added `arena_plan` and `arena_build`'s `design`, `params` and `at`, made `origin`
+  optional (the first free slot), and put the validator on every build. Protocol 11 (arena slice 1)
+  added `arena_kits` and `kits` / `roles` on `arena_start` and `arena_kit`
+  (see [Kits and roles](#kits-and-roles)).
 - **Where it is checked.** Every match is checked before it starts:
   - The dashboard's Start checks before it launches the script, and shows the error on the run.
   - `arena-hunt.py` checks before it builds the world or waits for anyone
@@ -285,6 +287,55 @@ after the end). A finished match reports `state` won, lost or stopped with `reas
 Waves mode carries `wave_index`, `waves`, `next_wave_in_ticks`, `spawned`, `killed`, `queued`, `wave_mobs`;
 teams mode carries `teams_alive`. A wave mob's `velocity` is its motion this tick in blocks per
 second (the bot leads a thrown splash with it).
+
+A match started with `kits` or `roles` also carries `kits` (the plan, below) and, once a player has
+come back from a respawn in a new kit, `kit_rerolls`: a list of
+`{player, respawn_index, kit_id, kit_name}`.
+
+## Kits and roles
+
+The kit library, the validator and the resolver live in `mcb-core/arena` (package
+`com.vulpine.mcb.core.arena.kit`, no Minecraft types); `ArenaKits` and `ArenaMatch` in the mod run
+them. Python holds none of the rules: the dashboard and the lobby ask the mod.
+
+- **Store.** `runtime/arena-kits.json`, one file shared by every instance (the supervisor passes
+  `-Dmcb.arena.kits=<path>`; without the property the mod keeps `mcb_arena_kits.json` in the world).
+  Written atomically; the four built-in classes (fighter, archer, tank, skirmisher) are read-only.
+- **`arena_kits {action, ...}`** (protocol 11). Actions: `list` (`catalog?`, `include_compiled?`), `get`
+  (`id`), `catalog`, `check` (`kit`: validates and scores without saving), `create` (`kit`), `update`
+  (`id`, `kit`), `delete` (`id`), `duplicate` (`id`, `name`, `new_id?`, `description?`, `tweak?`:
+  `add_items`, `remove_items`, `enchant_tweaks`). Reads answer `arena_kits_done`; a refusal is
+  `arena_kits_failed` with `reason` (`not_found`, `readonly_builtin`, `duplicate_id`, `invalid_kit`,
+  `bad_request`) and, for a kit that breaks a rule, `issues`, each naming the entry and the rule.
+  Python: `ArenaClient.kits` and the `list_kits` ... `duplicate_kit` helpers; the dashboard's
+  `/api/kits*` routes (`mclab.arena_kit_api`) map them to 200/400/403/404/409 and answer 503
+  `arena_unavailable` while the arena server is down.
+- **Rules.** One catalog and rule table (`Limits`), three profiles: `LIBRARY` (saved kits: at most 36
+  slots, 4 enchantments per item, 4 weapons, 128 arrows, 64 food, 8 golden apples, 6 potions, name 40
+  and description 200 characters), `GIVE_LIST` (a raw `arena_kit` give list, the old `KitPolicy`: 6
+  weapons, 16 potions, each entry one stack, slots not counted) and `ROLE_PRESET` (a bundled preset:
+  the give list's legality, each entry at most one stack of 64, no aggregate caps). Spear
+  enchantments are legal.
+- **`arena_start {kits?, roles?}`.** `kits` is `{mode, kit?, team_kits?, player_choices?, pool?,
+  reroll_on_respawn?, seed?}`; `mode` is `uniform` (`kit`, default fighter), `team_kits`,
+  `class_picker`, `everyone_random` or `player_choice`; `"random"` as a kit id rolls from `pool`
+  (default: every library kit). `roles` is `{players: {name: role}, preset?}`; roles are `vanguard`,
+  `striker` and `medic`, the preset is a bundled name (`raid`, `raid-diamond`, `raid-iron`; default
+  `raid`), and a role player's kit is `role:<role>`. The mod validates every kit and the roles
+  first (`invalid_kit` with `issues`, `invalid_roles`, `unknown_preset`, `invalid_mode`,
+  `invalid_choice`, `invalid_seed` for a negative seed), then dresses
+  humans and bots in one step after the participants are placed, before the start snapshots. The
+  reply carries `kits`: `{mode, seed, pool, reroll_on_respawn, shared_kit, recap_summary,
+  assignments: {player: {kit_id, kit_name, random_rolled, ...}}, roles?, role_preset?}`.
+- **Respawns.** With `reroll_on_respawn` a player coming back from a reserved respawn is dressed in a
+  fresh kit (the same mode's rule, a seed from SHA-256 of `seed:player:respawn_index`), bots and
+  humans alike, and the roll is appended to `kit_rerolls`. A reroll that fails is logged and the
+  player gets the match-start snapshot back.
+- **`arena_kit {players, kit | kits?, roles?}`** dresses players now: either `kit`, a raw kit
+  (`{give, clear_inventory?, heal?, wear?}`, held to the `GIVE_LIST` profile), or a `kits` and / or
+  `roles` config the mod resolves for just these players; not both ways at once.
+- **Dealing the RNG.** The generator is SplitMix64 (`KitRng`): the same `seed` gives the same kits
+  on any machine. An omitted `seed` is drawn from the clock and reported in the plan.
 
 ## The bot's hunt
 

@@ -290,20 +290,41 @@ def _match_still_active(
     )
 
 
-def _kit_for_player(
-    name: str,
-    default_kit: list[dict] | None,
-    player_kits: dict[str, list[dict]] | None,
-) -> list[dict] | None:
-    if not player_kits:
-        return default_kit
-    if name in player_kits:
-        return player_kits[name]
-    lower = name.lower()
-    for key, spec in player_kits.items():
-        if key.lower() == lower:
-            return spec
-    return default_kit
+ROLE_NAMES = ("vanguard", "striker", "medic")  # the bundled presets' roles (the mod's)
+DEFAULT_ROLE_PRESET = "raid"
+
+
+def parse_role_specs(specs) -> dict[str, str]:
+    """``["MCBot=vanguard", ...]`` as ``{name: role}``; a name given twice (in any
+    case) or no ``=`` is refused. The mod checks the role against the preset."""
+    out: dict[str, str] = {}
+    seen: set[str] = set()
+    for spec in specs or ():
+        name, eq, role = str(spec).partition("=")
+        name, role = name.strip(), role.strip().lower()
+        if not eq or not name or not role:
+            raise ValueError(f"a role is NAME=ROLE, not {spec!r}")
+        if name.lower() in seen:
+            raise ValueError(f"{name} is given a role twice")
+        seen.add(name.lower())
+        out[name] = role
+    return out
+
+
+def _planned(
+    people: list[str], kits: dict | None, roles: dict[str, str] | None
+) -> frozenset[str]:
+    """The players (lowercased) the mod dresses from the match's ``kits`` and ``roles``:
+    everyone with a kit config, else only those holding a role. The mod dresses them in
+    one step at the start and again as each returns from a respawn, so this module
+    leaves them alone."""
+    if kits is not None:
+        return frozenset(p.lower() for p in people)
+    return frozenset(name.lower() for name in (roles or {}))
+
+
+def _same_any(name: str, lowered: frozenset[str]) -> bool:
+    return name.lower() in lowered
 
 
 def _sync_bot_respawns(
@@ -323,12 +344,11 @@ def _sync_bot_respawns(
     timeout: float,
     bot_resumes: list[dict],
     *,
-    player_kits: dict[str, list[dict]] | None = None,
-    respawn_kit_roller: Callable[[str, int], dict | None] | None = None,
-    respawn_rerolls: list[dict] | None = None,
+    planned: frozenset[str] = frozenset(),
 ) -> None:
     """Coordinate bots that died with a reserved respawn: track pending returns,
-    re-kit (or re-roll when enabled) once back on a team pad, and resume combat."""
+    re-kit once back on a team pad (the ``planned`` ones the mod dresses itself,
+    rerolled kits too), and resume combat."""
     if match.get("state") != "running":
         return
     for f in fighters:
@@ -357,49 +377,21 @@ def _sync_bot_respawns(
         ):
             continue
         rekitted = False
-        rolled = (
-            respawn_kit_roller(f.name, max(1, used))
-            if respawn_kit_roller is not None
-            else None
-        )
-        if rolled and isinstance(rolled.get("compiled"), dict):
-            rerolled_give = rolled["compiled"].get("give") or []
-            f.trial(
-                {
-                    "heal": True,
-                    "wear": True,
-                    "clear_inventory": True,
-                    "give": rerolled_give,
-                }
-            )
-            remaining = max(1.0, timeout - (clock() - started))
-            _holds(f, rerolled_give, clock, sleep, wait=min(KIT_WAIT_S, remaining))
-            rekitted = True
-            if respawn_rerolls is not None:
-                respawn_rerolls.append(
+        f_kit = None if _same_any(f.name, planned) else kit
+        if f_kit is not None:
+            held = status.get("inventory") or {}
+            if not all(held.get(g["item"], 0) >= 1 for g in f_kit):
+                f.trial(
                     {
-                        "player": f.name,
-                        "respawn_index": max(1, used),
-                        "kit_id": rolled.get("kit_id"),
-                        "kit_name": rolled.get("kit_name"),
+                        "heal": True,
+                        "wear": True,
+                        "clear_inventory": True,
+                        "give": f_kit,
                     }
                 )
-        else:
-            f_kit = _kit_for_player(f.name, kit, player_kits)
-            if f_kit is not None:
-                held = status.get("inventory") or {}
-                if not all(held.get(g["item"], 0) >= 1 for g in f_kit):
-                    f.trial(
-                        {
-                            "heal": True,
-                            "wear": True,
-                            "clear_inventory": True,
-                            "give": f_kit,
-                        }
-                    )
-                    remaining = max(1.0, timeout - (clock() - started))
-                    _holds(f, f_kit, clock, sleep, wait=min(KIT_WAIT_S, remaining))
-                    rekitted = True
+                remaining = max(1.0, timeout - (clock() - started))
+                _holds(f, f_kit, clock, sleep, wait=min(KIT_WAIT_S, remaining))
+                rekitted = True
         reply = f.call("attack", {"arena": name}, source="api")
         if reply.get("ok"):
             job_history[f.name].append((job_ids[f.name], jobs.get(f.name)))
@@ -416,44 +408,6 @@ def _sync_bot_respawns(
                     "rekitted": rekitted,
                 }
             )
-
-
-def _sync_human_respawns(
-    humans: list[str],
-    arena,
-    match: dict,
-    seen_human_respawns: dict[str, int],
-    respawn_kit_roller: Callable[[str, int], dict | None] | None,
-    respawn_rerolls: list[dict],
-) -> None:
-    if respawn_kit_roller is None or match.get("state") != "running":
-        return
-    for h in humans:
-        p = _participant_row(match, h)
-        if p is None:
-            continue
-        returning = p.get("returning") is True or p.get("state") == "returning"
-        if (
-            returning
-            or p.get("state") in ("eliminated", "forfeited")
-            or not p.get("alive")
-        ):
-            continue
-        used = int(p.get("respawns_used") or 0)
-        if used > seen_human_respawns.get(h, 0):
-            seen_human_respawns[h] = used
-            rolled = respawn_kit_roller(h, used)
-            if rolled and isinstance(rolled.get("compiled"), dict):
-                rerolled_give = rolled["compiled"].get("give") or []
-                arena.kit([h], rerolled_give)
-                respawn_rerolls.append(
-                    {
-                        "player": h,
-                        "respawn_index": used,
-                        "kit_id": rolled.get("kit_id"),
-                        "kit_name": rolled.get("kit_name"),
-                    }
-                )
 
 
 def _respawn_evidence(
@@ -520,7 +474,7 @@ def _sync_teams_start(
 ) -> bool:
     """Register active match teams on the companion fleet (best-effort). ``solo``:
     the teams that play as individuals; a match without teams is one team, coop.
-    ``roles``: each player's squad role (``arena_roles``)."""
+    ``roles``: each player's squad role."""
     if api is None or not hasattr(api, "set_teams"):
         return False
     effective = dict(teams) if teams else ({COOP_TEAM: list(people)} if people else {})
@@ -596,16 +550,21 @@ def hunt(
     respawn_delay_ticks: int | None = None,
     team_mobs: dict[str, list[dict]] | None = None,
     team_mob_kits: dict[str, dict] | None = None,
-    player_kits: dict[str, list[dict]] | None = None,
-    kit_assignment: dict | None = None,
-    respawn_kit_roller: Callable[[str, int], dict | None] | None = None,
+    kits: dict | None = None,
+    role_preset: str | None = None,
     solo: list[str] | tuple[str, ...] = (),
     roles: dict[str, str] | None = None,
 ) -> dict:
     """One match from a full-health start to its end. ``solo``: the teams whose bots
     play as individuals (an A/B's control arm). ``roles``: each player's squad role,
-    registered with the teams. ``kit``: the trial op's give
-    entries, handed out afresh to every bot and human (a player who died last run
+    registered with the teams and sent to the mod, which dresses each in its role's
+    kit (``role_preset``: the bundled preset; the mod's default when None).
+    ``kits``: the mod's match kit config (``arena_start``'s ``kits``: mode, kit,
+    team_kits, player_choices, pool, reroll_on_respawn); the mod resolves it, dresses
+    every bot and human in one step, rerolls a respawn's kit and reports the
+    assignment, which the row keeps as ``kit_assignment``. ``kit``: the trial op's give
+    entries, handed out afresh to every bot and human the mod does not dress (a player
+    who died last run
     had their inventory cleared without dropping it); None keeps what each carries
     across death too. ``exit``: where
     the players still in the arena go when it ends. ``series``: (match, of), for
@@ -649,22 +608,31 @@ def hunt(
         row["bot_team"] = _team_of(teams, in_roster[0]) if in_roster else None
     if kit is not None:
         row["kit"] = [g["item"] for g in kit]
-    if kit_assignment is not None:
-        row["kit_assignment"] = copy.deepcopy(kit_assignment)
-    has_any_kit = kit is not None or bool(player_kits)
+    roles_config = (
+        {"players": dict(roles), **({"preset": role_preset} if role_preset else {})}
+        if roles
+        else None
+    )
+    has_any_kit = kit is not None or kits is not None or roles_config is not None
+    planned = _planned(people, kits, roles)  # the mod dresses these, not this module
     if fighters:
         for f in fighters:
-            f_kit = _kit_for_player(f.name, kit, player_kits)
+            if _same_any(f.name, planned):
+                continue
             spec: dict = {"heal": True, "wear": True}
-            if f_kit is not None:
-                spec.update(clear_inventory=True, give=f_kit)
+            if kit is not None:
+                spec.update(clear_inventory=True, give=kit)
             f.trial(spec)
         for f in fighters:
-            f_kit = _kit_for_player(f.name, kit, player_kits)
-            if f_kit is not None and not _holds(f, f_kit, clock, sleep):
-                error = f"the kit never showed in {f.name}'s inventory"
-                return {**row, "outcome": "not_started", "error": error}
+            if kit is not None and not _same_any(f.name, planned):
+                if not _holds(f, kit, clock, sleep):
+                    error = f"the kit never showed in {f.name}'s inventory"
+                    return {**row, "outcome": "not_started", "error": error}
     start_extra: dict = {}
+    if kits is not None:
+        start_extra["kits"] = kits
+    if roles_config is not None:
+        start_extra["roles"] = roles_config
     if norm_mode != "elimination":
         start_extra["respawn_mode"] = norm_mode
         start_extra["respawn_count"] = norm_count
@@ -675,18 +643,10 @@ def hunt(
     if team_mob_kits is not None:
         start_extra["team_mob_kits"] = team_mob_kits
     try:
-        if humans:
-            if player_kits:
-                grouped: dict[str, tuple[list[str], list[dict] | None]] = {}
-                for h in humans:
-                    h_kit = _kit_for_player(h, kit, player_kits)
-                    sig = json.dumps(h_kit, sort_keys=True)
-                    grouped.setdefault(sig, ([], h_kit))[0].append(h)
-                for group_humans, group_kit in grouped.values():
-                    arena.kit(group_humans, group_kit)
-            else:
-                arena.kit(humans, kit)
-        arena.start(
+        dressed_here = [h for h in humans if not _same_any(h, planned)]
+        if dressed_here:
+            arena.kit(dressed_here, kit)
+        begun = arena.start(
             name,
             mode,
             waves=waves or None,
@@ -698,7 +658,12 @@ def hunt(
             **start_extra,
         )
     except ArenaError as error:
-        return {**row, "outcome": "not_started", "error": str(error)}
+        refused = {**row, "outcome": "not_started", "error": str(error)}
+        if error.issues:
+            refused["issues"] = list(error.issues)
+        return refused
+    if isinstance(begun, dict) and isinstance(begun.get("kits"), dict):
+        row["kit_assignment"] = copy.deepcopy(begun["kits"])
     started = clock()
     match_id = "m-" + secrets.token_hex(4)
     teams_registered = (
@@ -735,23 +700,13 @@ def hunt(
         over: set[str] = set()  # the bots whose current job has ended
         awaiting_return: set[str] = set()
         seen_respawns_used: dict[str, int] = {f.name: 0 for f in fighters}
-        seen_human_respawns: dict[str, int] = {h: 0 for h in humans}
         bot_resumes: list[dict] = []
-        respawn_rerolls: list[dict] = []
         samples, match = [], {}
         while True:
             s, match = _sample(fighters, arena, name, clock() - started)
             samples.append(s)
             if teams_registered:
                 _sync_teams_snapshot(api, name, match)
-            _sync_human_respawns(
-                humans,
-                arena,
-                match,
-                seen_human_respawns,
-                respawn_kit_roller,
-                respawn_rerolls,
-            )
             if fighters:
                 live = [f for f in fighters if f.name not in over]
                 for turn, f in enumerate(
@@ -777,9 +732,7 @@ def hunt(
                     started,
                     timeout,
                     bot_resumes,
-                    player_kits=player_kits,
-                    respawn_kit_roller=respawn_kit_roller,
-                    respawn_rerolls=respawn_rerolls,
+                    planned=planned,
                 )
                 if len(over) == len(fighters) and not _match_still_active(
                     match, humans, awaiting_return
@@ -854,8 +807,10 @@ def hunt(
         row.update(bot=who, **only)
     else:  # watched only: no job, as ever
         row.update(job_state=None, error=None)
-    if respawn_rerolls:
-        row.setdefault("kit_assignment", {})["respawn_rerolls"] = respawn_rerolls
+    if match.get("kit_rerolls"):  # the mod's: it rolled and dressed each respawn
+        row.setdefault("kit_assignment", {})["respawn_rerolls"] = list(
+            match["kit_rerolls"]
+        )
     return row
 
 
@@ -1146,9 +1101,8 @@ def run_series(
     respawn_delay_ticks: int | None = None,
     team_mobs: dict[str, list[dict]] | None = None,
     team_mob_kits: dict[str, dict] | None = None,
-    player_kits: dict[str, list[dict]] | None = None,
-    kit_assignment: dict | None = None,
-    respawn_kit_roller: Callable[[str, int], dict | None] | None = None,
+    kits: dict | None = None,
+    role_preset: str | None = None,
     solo: list[str] | tuple[str, ...] = (),
     roles: dict[str, str] | None = None,
     captain: str | None = None,
@@ -1201,22 +1155,14 @@ def run_series(
         **({"respawn_delay_ticks": norm_delay} if norm_delay is not None else {}),
         **({"team_mobs": team_mobs} if team_mobs is not None else {}),
         **({"team_mob_kits": team_mob_kits} if team_mob_kits is not None else {}),
-        **(
-            {"kit_assignment": copy.deepcopy(kit_assignment)}
-            if kit_assignment is not None
-            else {}
-        ),
+        **({"kits": copy.deepcopy(kits)} if kits is not None else {}),
         "waves": waves,
         "participants": people,
         "teams": teams,
         "solo": list(solo),
         "captain": captain,
         **({"roles": dict(roles)} if roles else {}),
-        **(
-            {"player_kits": {p: [g["item"] for g in k] for p, k in player_kits.items()}}
-            if player_kits
-            else {}
-        ),
+        **({"role_preset": role_preset} if roles and role_preset else {}),
         "exit": None if exit is None else list(exit),
         "ops": ops or {},
         "kit": None if kit is None else [g["item"] for g in kit],
@@ -1269,9 +1215,8 @@ def run_series(
             respawn_delay_ticks=norm_delay,
             team_mobs=team_mobs,
             team_mob_kits=team_mob_kits,
-            player_kits=player_kits,
-            kit_assignment=kit_assignment,
-            respawn_kit_roller=respawn_kit_roller,
+            kits=kits,
+            role_preset=role_preset,
             solo=solo,
             roles=roles,
         )

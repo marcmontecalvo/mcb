@@ -11,6 +11,7 @@ import com.vulpine.mcb.core.arena.plan.PlanValidator;
 import com.vulpine.mcb.core.world.Cell;
 import java.io.IOException;
 import java.nio.file.Files;
+import com.vulpine.mcb.core.arena.kit.KitLibrary;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -82,10 +83,13 @@ public final class ArenaRuntime {
     private final ArenaLobby lobby;
     /** The lobby is being cleared at start to be built again (an older version stood there, or it was incomplete). */
     private boolean lobbyRebuild;
+    /** The kit library: the built-in kits plus the custom ones saved at {@code -Dmcb.arena.kits}. */
+    private final KitLibrary kits;
 
-    private ArenaRuntime(MinecraftServer server, ArenaRegistry registry) {
+    private ArenaRuntime(MinecraftServer server, ArenaRegistry registry, KitLibrary kits) {
         this.server = server;
         this.registry = registry;
+        this.kits = kits;
         this.lobby = new ArenaLobby(server);
     }
 
@@ -100,11 +104,12 @@ public final class ArenaRuntime {
 
     /** Loads the registry, repairs what a crash left (jobs that cannot resume, chunks left forced, stale mobs and teams). */
     public static ArenaRuntime start(MinecraftServer server) {
-        Path file = server.getWorldPath(LevelResource.ROOT).resolve("mcb_arenas.json");
-        var runtime = new ArenaRuntime(server, ArenaRegistry.load(file));
+        Path world = server.getWorldPath(LevelResource.ROOT);
+        var kits = ArenaKits.open(System.getProperty("mcb.arena.kits"), world);
+        var runtime = new ArenaRuntime(server, ArenaRegistry.load(world.resolve("mcb_arenas.json")), kits);
         runtime.recover();
         active = runtime;
-        LOG.info("MCB arena runtime loaded: {} arena(s)", runtime.registry.all().size());
+        LOG.info("MCB arena runtime loaded: {} arena(s), kits at {}", runtime.registry.all().size(), kits.path());
         if (hostsLobby()) runtime.ensureLobby();
         return runtime;
     }
@@ -241,16 +246,17 @@ public final class ArenaRuntime {
                 case "arena_board" -> data.putAll(board(request));
                 case "arena_recap" -> data.putAll(recap(request));
                 case "arena_lobby_view" -> data.putAll(lobbyView(request));
+                case "arena_kits" -> data.putAll(kits(request));
                 default -> throw new ArenaFail("unknown_op", op);
             }
         } catch (ArenaFail fail) {
             afterAck.clear();
-            failed(op, sequence, requestId, fail.reason, fail.detail);
+            failed(op, sequence, requestId, fail.reason, fail.detail, fail.issues);
             return;
         } catch (RuntimeException error) {
             afterAck.clear();
             LOG.error("{} failed", op, error);
-            failed(op, sequence, requestId, "internal", error.getClass().getSimpleName() + ": " + error.getMessage());
+            failed(op, sequence, requestId, "internal", error.getClass().getSimpleName() + ": " + error.getMessage(), List.of());
             return;
         }
         data.put("request_sequence", sequence);
@@ -261,12 +267,13 @@ public final class ArenaRuntime {
         later.forEach(Runnable::run);
     }
 
-    private void failed(String op, long sequence, String requestId, String reason, String detail) {
+    private void failed(String op, long sequence, String requestId, String reason, String detail, List<String> issues) {
         var data = new LinkedHashMap<String, Object>();
         data.put("request_sequence", sequence);
         if (requestId != null) data.put("request_id", requestId);
         data.put("reason", reason);
         if (detail != null && !detail.isEmpty()) data.put("detail", detail);
+        if (!issues.isEmpty()) data.put("issues", issues);
         emit(op + "_failed", data);
     }
 
@@ -508,9 +515,15 @@ public final class ArenaRuntime {
             }
             ArenaLogic.wavePads(padCounts(record), players.size(), record.capacity().teams() * record.capacity().perTeam());
         }
+        var names = players.stream().map(p -> p.getName().getString()).toList();
+        var teamNames = new LinkedHashMap<String, List<String>>();
+        teamPlayers.forEach((team, members) -> teamNames.put(team, members.stream().map(p -> p.getName().getString()).toList()));
+        var plan = ArenaKits.plan(kits, req.kits(), req.roles(), names, teamNames);
+        var dressings = dressings(plan, players);  // every kit checked before anyone's inventory changes
         sweep(record, level);
+        var dressed = dress(dressings);
         var match = new ArenaMatch(server, emitter, record, level, req.mode(), req.waves(), players, teamPlayers, req.exit(), req.series(),
-                req.keepInventory(), req.respawns(), alliedSpecs);
+                req.keepInventory(), req.respawns(), alliedSpecs, plan, kits);
         matches.put(record.name(), match);
         holdChunks(record, level);
         registry.save();
@@ -530,8 +543,41 @@ public final class ArenaRuntime {
             out.put("teams", assigned);
         }
         if (hasAllied) out.put("team_mobs", ArenaAlliedMobs.countByTeam(req.teamMobs()));
+        if (plan != null) {
+            out.put("kits", plan.toJson());
+            out.put("dressed", dressed);
+        }
         afterAck.add(match::start);
         return out;
+    }
+
+    /** One player's kit, checked against the registries and ready to put on. */
+    private record Dressing(ServerPlayer player, com.vulpine.mcb.body.PlayerKit kit) {}
+
+    /** The kit each planned player will wear; a kit the body refuses fails the whole request before anyone is dressed. */
+    private static List<Dressing> dressings(com.vulpine.mcb.core.arena.kit.KitPlan plan, List<ServerPlayer> players) {
+        var out = new ArrayList<Dressing>();
+        if (plan == null) return out;
+        try {
+            for (var player : players) {
+                var give = plan.giveFor(player.getName().getString());
+                if (give != null) out.add(new Dressing(player, com.vulpine.mcb.body.PlayerKit.ofGive(player, give)));
+            }
+        } catch (com.vulpine.mcb.body.PlayerKit.Refused refused) {
+            throw new ArenaFail(refused.reason, refused.getMessage());
+        }
+        return out;
+    }
+
+    /** Puts every kit on; what each player was given, by name. */
+    private static Map<String, Object> dress(List<Dressing> dressings) {
+        var dressed = new LinkedHashMap<String, Object>();
+        try {
+            for (var d : dressings) dressed.put(d.player().getName().getString(), d.kit().dress(d.player()));
+        } catch (com.vulpine.mcb.body.PlayerKit.Refused refused) {
+            throw new ArenaFail(refused.reason, refused.getMessage());
+        }
+        return dressed;
     }
 
     // ---- the world and its players (the arena server's lobby, operators, kits)
@@ -557,12 +603,30 @@ public final class ArenaRuntime {
         return Map.of("player", player.getName().getString(), "op", req.op(), "changed", req.op() != was);
     }
 
-    /** The same kit for every player named, all checked before anyone's inventory changes. */
+    /** The kit library's ops: list, get, catalog, check, create, update, delete, duplicate. */
+    private Map<String, Object> kits(JsonObject request) {
+        return ArenaKits.run(kits, ArenaRequests.parseKits(request));
+    }
+
+    /**
+     * A kit for every player named, all checked before anyone's inventory changes: one raw kit for all of them, or the
+     * kits and roles the mod resolves for them (the same plan a match start makes, with the same seed rules).
+     */
     private Map<String, Object> kit(JsonObject request) {
         var req = ArenaRequests.parseKit(request);
         var players = new ArrayList<ServerPlayer>();
         for (var name : req.players()) players.add(living(name));
         var given = new LinkedHashMap<String, Object>();
+        if (req.kit() == null) {
+            var names = players.stream().map(p -> p.getName().getString()).toList();
+            var plan = ArenaKits.plan(kits, req.kits(), req.roles(), names, Map.of());
+            if (plan == null) throw ArenaRequests.bad("roles name no player, so there is no kit to give");
+            given.putAll(dress(dressings(plan, players)));
+            var out = new LinkedHashMap<String, Object>();
+            out.put("players", given);
+            out.put("kits", plan.toJson());
+            return out;
+        }
         try {
             var kit = com.vulpine.mcb.body.PlayerKit.check(players.get(0), req.kit());
             for (var player : players) given.put(player.getName().getString(), kit.dress(player));

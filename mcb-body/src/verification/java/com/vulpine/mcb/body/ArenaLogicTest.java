@@ -527,8 +527,8 @@ public final class ArenaLogicTest {
                 && !ArenaLogic.isOperationName("trial") && !ArenaLogic.isOperationName("arena_bogus"), "the ops the runtime owns");
         check(ArenaLogic.isOperationName("arena_spawn") && ArenaLogic.isOperationName("arena_op")
                 && ArenaLogic.isOperationName("arena_kit"), "the world's spawn, ops and kits");
-        check(ArenaLogic.OPS.size() == 13 && ArenaLogic.isOperationName("arena_lobby_view") && ArenaLogic.isOperationName("arena_plan"),
-                "thirteen ops, the lobby view and the plan among them");
+        check(ArenaLogic.OPS.size() == 14 && ArenaLogic.isOperationName("arena_lobby_view") && ArenaLogic.isOperationName("arena_plan")
+                && ArenaLogic.isOperationName("arena_kits"), "fourteen ops, the lobby view, the plan and the kit library among them");
     }
 
     private static void cursor() {
@@ -674,7 +674,7 @@ public final class ArenaLogicTest {
                 + "{\"mobs\":{\"minecraft:zombie\":64,\"minecraft:husk\":36},\"mob_cap\":100}]}"));
         check(horde.waves().get(0).cap() == 100, "a wave's mob_cap");
         check(ArenaRequests.MAX_MOB_CAP == 128, "the most a wave may hold at once");
-        check(ArenaLogic.PROTOCOL == 10, "protocol 10: arena_plan and designs");
+        check(ArenaLogic.PROTOCOL == 11, "protocol 11: arena_kits, kits and roles on start and kit");
         for (String cap : List.of("0", "129", "true", "\"50\"", "1.5"))
             rejects(() -> ArenaRequests.parseStart(json("{\"name\":\"v\",\"mode\":\"waves\",\"waves\":["
                     + "{\"mobs\":{\"minecraft:zombie\":1},\"mob_cap\":" + cap + "}]}")), "bad_request", "mob_cap " + cap);

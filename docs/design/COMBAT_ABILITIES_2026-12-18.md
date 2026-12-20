@@ -41,7 +41,7 @@ there as sections 9 to 13.
 | Wall hit | `flyIntoWall` damage = horizontal speed lost × 10 − 3 | `LivingEntity.handleFallFlyingCollisions` |
 | Rocket boost | while gliding, each tick: `v += look·0.1 + (look·1.5 − v)·0.5` | `FireworkRocketEntity.tick` |
 | Start a glide | `Player.tryToStartFallFlying()` (airborne, not in water, `canGlide`) | `Player` |
-| Riptide | release only `isInWaterOrRain && !isPassenger`, else nothing happens; a Riptide trident is never thrown; spin strength `1.5 + 0.75·(level−1)`; exclusive with Loyalty and Channeling | `TridentItem.releaseUsing`, `enchantment/riptide.json`, `KitPolicy` |
+| Riptide | release only `isInWaterOrRain && !isPassenger`, else nothing happens; a Riptide trident is never thrown; spin strength `1.5 + 0.75·(level−1)`; exclusive with Loyalty and Channeling | `TridentItem.releaseUsing`, `enchantment/riptide.json`, `Catalog` (`mcb-core/arena`, once `KitPolicy`) |
 | Channeling | on a hit by a **thrown** trident (`direct_attacker` is `minecraft:trident`) while `thundering` and the victim `can_see_sky`: summons a lightning bolt on the victim; also on a lightning rod under open sky | `enchantment/channeling.json` |
 | Loyalty | return acceleration `1.0 + 1.0·(level−1)`; recall rules in COMBAT_MECHANICS §6 | `enchantment/loyalty.json` |
 
@@ -192,7 +192,7 @@ lands inside the target box), a target that walks off the line aborts the drop b
 **Live:** a new trial scene "step-4" (a 4-high stone step, mob spawned at its foot): mace vs zombie and vs
 vindicator, 10 trials each: ≥ 9 killed, median one smash per kill, no fall damage on a hit, no deaths. Then the
 DECISIONS entry "a mace is not offered until `CombatLogic` knows its smash attack" is closed and the mace becomes a
-kit part (`ui/src/kits.ts`, `arena_kits.py`).
+kit part (`ui/src/kits.ts`, the mod's kit catalog in `mcb-core/arena` `Catalog`).
 
 **Risks.** A miss costs the whole fall: the survivability check is the guard. Mobs that do not come to the body
 (skeletons) leave a perch useless: `SMASH` is not in their profile. Knockback 3.5 hits teammates near the target:

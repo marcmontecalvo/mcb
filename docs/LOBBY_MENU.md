@@ -221,7 +221,7 @@ and `width` (40..300, optional). It also has **exactly one** of:
 - **Respawns** replace lives: 0–10 on the slider (up to 99 from the dashboard), each player's own or
   shared per team. They count only in Team Battle; Co-op Waves and Kill Race always run as elimination.
 - **Kit pool:** an empty `kit_pool` means every kit in the library (`runtime/arena-kits.json`, the
-  file the dashboard writes). The old four-starter default is migrated to empty on load.
+  file the arena mod keeps; the dashboard and the lobby ask it). The old four-starter default is migrated to empty on load.
 - **A server reboot starts a fresh lobby.** The lobby records the arena server's launch id
   (`server_launch`, from the supervisor's `supervisor.json`). When the companion host starts and
   the id differs, `ArenaLobby.new_server` resets every setting, seat, bot and mob group to the

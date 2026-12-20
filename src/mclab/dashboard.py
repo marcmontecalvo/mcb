@@ -793,29 +793,18 @@ def handler(dashboard):
 
                     return self.reply(200, arena_lobby.default_lobby().snapshot())
                 if parsed.path == "/api/kits":
-                    from mclab import arena_kits
+                    from mclab import arena_kit_api
 
-                    return self.reply(
-                        200,
-                        {
-                            "kits": arena_kits.default_library().list_kits(),
-                            "catalog": arena_kits.catalog_metadata(),
-                        },
-                    )
+                    return self.reply(*arena_kit_api.list_kits())
                 if parsed.path == "/api/kits/catalog":
-                    from mclab import arena_kits
+                    from mclab import arena_kit_api
 
-                    return self.reply(200, arena_kits.catalog_metadata())
+                    return self.reply(*arena_kit_api.catalog())
                 if parsed.path.startswith("/api/kits/"):
-                    from mclab import arena_kits
+                    from mclab import arena_kit_api
 
                     kit_id = unquote(parsed.path.removeprefix("/api/kits/"))
-                    try:
-                        return self.reply(
-                            200, arena_kits.default_library().get_kit(kit_id)
-                        )
-                    except arena_kits.KitError as error:
-                        return self._reply_kit_error(error)
+                    return self.reply(*arena_kit_api.get_kit(kit_id))
                 if parsed.path == "/api/scenarios":
                     from mclab import arena_scenarios
 
@@ -882,28 +871,6 @@ def handler(dashboard):
                 raise ValueError("JSON request must be an object")
             return request
 
-        def _reply_kit_error(self, error):
-            code = getattr(error, "code", "kit_error")
-            if hasattr(error, "errors"):
-                return self.reply(
-                    400,
-                    {
-                        "error": str(error),
-                        "code": code,
-                        "errors": list(error.errors),
-                    },
-                )
-            status = (
-                403
-                if code == "readonly_builtin"
-                else 404
-                if code == "not_found"
-                else 409
-                if code == "duplicate_id"
-                else 400
-            )
-            return self.reply(status, {"error": str(error), "code": code})
-
         def do_POST(self):
             if not self._check_mutation_auth():
                 return
@@ -913,48 +880,20 @@ def handler(dashboard):
                 allow_empty = path.endswith("/duplicate") or path.endswith("/swap")
                 request = self._read_json_body(allow_empty=allow_empty)
                 if path == "/api/kits":
-                    from mclab import arena_kits
+                    from mclab import arena_kit_api
 
-                    try:
-                        return self.reply(
-                            200, arena_kits.default_library().create_kit(request)
-                        )
-                    except arena_kits.KitError as error:
-                        return self._reply_kit_error(error)
+                    return self.reply(*arena_kit_api.create_kit(request))
                 if path == "/api/kits/validate":
-                    from mclab import arena_kits
+                    from mclab import arena_kit_api
 
-                    try:
-                        norm = arena_kits.validate_kit(request)
-                        return self.reply(
-                            200,
-                            {
-                                "valid": True,
-                                "kit": norm,
-                                "power": arena_kits.score_kit(norm),
-                                "compiled": arena_kits.compile_kit(norm),
-                            },
-                        )
-                    except arena_kits.KitError as error:
-                        return self._reply_kit_error(error)
+                    return self.reply(*arena_kit_api.check_kit(request))
                 if path.startswith("/api/kits/") and path.endswith("/duplicate"):
-                    from mclab import arena_kits
+                    from mclab import arena_kit_api
 
                     kit_id = unquote(
                         path.removeprefix("/api/kits/").removesuffix("/duplicate")
                     )
-                    try:
-                        return self.reply(
-                            200,
-                            arena_kits.default_library().duplicate_kit(
-                                kit_id,
-                                request.get("name"),
-                                new_id=request.get("id"),
-                                description=request.get("description"),
-                            ),
-                        )
-                    except arena_kits.KitError as error:
-                        return self._reply_kit_error(error)
+                    return self.reply(*arena_kit_api.duplicate_kit(kit_id, request))
                 if path == "/api/scenarios":
                     from mclab import arena_scenarios
 
@@ -1150,16 +1089,10 @@ def handler(dashboard):
             try:
                 request = self._read_json_body()
                 if path.startswith("/api/kits/"):
-                    from mclab import arena_kits
+                    from mclab import arena_kit_api
 
                     kit_id = unquote(path.removeprefix("/api/kits/"))
-                    try:
-                        return self.reply(
-                            200,
-                            arena_kits.default_library().update_kit(kit_id, request),
-                        )
-                    except arena_kits.KitError as error:
-                        return self._reply_kit_error(error)
+                    return self.reply(*arena_kit_api.update_kit(kit_id, request))
                 return self.reply(404, {"error": "Not found"})
             except (OSError, ValueError, TypeError, KeyError) as error:
                 return self.reply(400, {"error": str(error)})
@@ -1170,15 +1103,10 @@ def handler(dashboard):
             path = urlsplit(self.path).path
             try:
                 if path.startswith("/api/kits/"):
-                    from mclab import arena_kits
+                    from mclab import arena_kit_api
 
                     kit_id = unquote(path.removeprefix("/api/kits/"))
-                    try:
-                        return self.reply(
-                            200, arena_kits.default_library().delete_kit(kit_id)
-                        )
-                    except arena_kits.KitError as error:
-                        return self._reply_kit_error(error)
+                    return self.reply(*arena_kit_api.delete_kit(kit_id))
                 if path.startswith("/api/scenarios/"):
                     from mclab import arena_scenarios
 

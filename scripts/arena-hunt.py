@@ -36,7 +36,6 @@ import sys
 from pathlib import Path
 
 from mclab import arena_hunt as ah
-from mclab import arena_roles
 from mclab import combat_trial as ct
 from mclab.arena import client as arena
 from mclab.companion_api import ApiClient, ApiUnavailable, runtime_file
@@ -123,13 +122,13 @@ def _parser() -> argparse.ArgumentParser:
         action="append",
         default=[],
         metavar="NAME=ROLE",
-        help=f"a player's squad role ({', '.join(arena_roles.ROLES)}): it gets that "
-        "role's kit instead of --kit, and its squad plays the role",
+        help=f"a player's squad role ({', '.join(ah.ROLE_NAMES)}): the mod dresses "
+        "it in that role's kit instead of --kit, and its squad plays the role",
     )
     parser.add_argument(
         "--role-kits",
-        default=arena_roles.DEFAULT_PRESET,
-        help="the role kits: a preset in arenas/kits/ or a file",
+        default=ah.DEFAULT_ROLE_PRESET,
+        help="the role kits: a preset the mod bundles (arenas/kits/<name>.json)",
     )
     parser.add_argument(
         "--tier",
@@ -278,12 +277,7 @@ def main(argv=None) -> int:
             respawn_mode != "elimination" or respawn_delay is not None
         ):
             parser.error("respawns belong to --mode teams")
-        roles = arena_roles.parse_roles(args.role)
-        player_kits = (
-            arena_roles.player_kits(roles, arena_roles.load_role_kits(args.role_kits))
-            if roles
-            else None
-        )
+        roles = ah.parse_role_specs(args.role)
         unknown = [s for s in args.solo if s not in (teams or {ah.COOP_TEAM: ()})]
         if unknown:
             parser.error(f"--solo names {unknown[0]}, which is not a team")
@@ -330,8 +324,8 @@ def main(argv=None) -> int:
         team_mobs=team_mobs,
         team_mob_kits=team_mob_kits,
         solo=args.solo,
-        player_kits=player_kits,
         roles=roles or None,
+        role_preset=args.role_kits if roles else None,
         captain=args.captain,
     )
     record = json.loads(path.read_text(encoding="utf-8"))

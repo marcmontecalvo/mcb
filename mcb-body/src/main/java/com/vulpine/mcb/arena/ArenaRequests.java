@@ -9,6 +9,10 @@ import com.vulpine.mcb.core.arena.plan.PlanFormatException;
 import com.vulpine.mcb.core.arena.plan.PlanJson;
 import com.vulpine.mcb.core.arena.plan.PlanLimits;
 import com.vulpine.mcb.core.arena.plan.PlanValidator;
+import com.vulpine.mcb.core.arena.kit.KitError;
+import com.vulpine.mcb.core.arena.kit.KitTweak;
+import com.vulpine.mcb.core.arena.kit.MatchKitsRequest;
+import com.vulpine.mcb.core.arena.kit.RolesRequest;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -60,11 +64,13 @@ public final class ArenaRequests {
      * null; exit: the cell participants still in the arena are sent to when the match ends (null: they stay); series:
      * {match, of} when the match is one of a series (its board and recap say which), else null; keepInventory: true to
      * let participants keep what they carry across death (still dropping nothing), false to clear their inventory on death.
+     * kits, roles: how the match's kits are chosen and which players hold a role (null for none: nobody is dressed).
      */
     public record Start(String name, String mode, List<Wave> waves, List<String> participants, Map<String, List<String>> teams,
                         int[] exit, int[] series, boolean keepInventory, ArenaRespawns.Config respawns,
                         Map<String, List<ArenaAlliedMobs.Group>> teamMobs,
-                        Map<String, ArenaAlliedMobs.MobKit> teamMobKits) {
+                        Map<String, ArenaAlliedMobs.MobKit> teamMobKits,
+                        MatchKitsRequest kits, RolesRequest roles) {
         public boolean hasAlliedMobs() { return ArenaAlliedMobs.totalCount(teamMobs) > 0; }
     }
 
@@ -85,10 +91,30 @@ public final class ArenaRequests {
     /** Give or take away a player's operator status. */
     public record Op(String player, boolean op) {}
 
-    /** The same kit for each player: the trial op's give, clear_inventory, heal and wear (TrialLogic reads it). */
-    public record Kit(List<String> players, JsonObject kit) {}
+    /**
+     * A kit for each player: one raw kit (the trial op's give, clear_inventory, heal and wear, which TrialLogic reads) or
+     * a kits and/or roles config the mod resolves for the players (exactly one of the two ways).
+     */
+    public record Kit(List<String> players, JsonObject kit, MatchKitsRequest kits, RolesRequest roles) {}
+
+    /**
+     * One {@code arena_kits} request. Which fields count depends on the action: id (get, update, delete, duplicate), kit
+     * (check, create, update), name, newId, description and tweak (duplicate), catalog and includeCompiled (list; get
+     * takes includeCompiled).
+     */
+    public record KitsOp(String action, String id, JsonObject kit, String name, String newId, String description,
+                         KitTweak tweak, boolean catalog, boolean includeCompiled) {}
 
     static final Set<String> KIT_FIELDS = Set.of("give", "clear_inventory", "heal", "wear");
+    static final Map<String, Set<String>> KITS_ACTIONS = Map.of(
+            "list", Set.of("catalog", "include_compiled"),
+            "get", Set.of("id", "include_compiled"),
+            "catalog", Set.of(),
+            "check", Set.of("kit"),
+            "create", Set.of("kit"),
+            "update", Set.of("id", "kit"),
+            "delete", Set.of("id"),
+            "duplicate", Set.of("id", "name", "new_id", "description", "tweak"));
 
     static ArenaFail bad(String detail) { return new ArenaFail("bad_request", detail); }
 
@@ -223,7 +249,7 @@ public final class ArenaRequests {
      */
     public static Start parseStart(JsonObject request) {
         only(request, Set.of("name", "mode", "waves", "participants", "teams", "exit", "series", "keep_inventory",
-                "respawn_mode", "respawn_count", "respawn_delay_ticks", "team_mobs", "team_mob_kits"));
+                "respawn_mode", "respawn_count", "respawn_delay_ticks", "team_mobs", "team_mob_kits", "kits", "roles"));
         String name = name(request), mode = text(request, "mode");
         if (!ArenaLogic.MODES.contains(mode)) throw bad("mode must be waves, teams or race");
         if (!ArenaLogic.sided(mode) && request.has("teams")) throw bad("teams belong to the teams and race modes");
@@ -261,7 +287,26 @@ public final class ArenaRequests {
         int[] series = request.has("series") ? series(request.get("series")) : null;
         var respawns = parseRespawns(request, mode);
         return new Start(name, mode, List.copyOf(waves), participants == null ? null : List.copyOf(participants), teams, exit, series,
-                flag(request, "keep_inventory"), respawns, teamMobs, teamMobKits);
+                flag(request, "keep_inventory"), respawns, teamMobs, teamMobKits, kitsConfig(request), rolesConfig(request));
+    }
+
+    /** The {@code kits} config of a request, or null when it has none; the core's refusals are this op's. */
+    private static MatchKitsRequest kitsConfig(JsonObject request) {
+        if (!request.has("kits")) return null;
+        try {
+            return MatchKitsRequest.parse(request.get("kits"));
+        } catch (KitError error) {
+            throw ArenaKits.fail(error);
+        }
+    }
+
+    private static RolesRequest rolesConfig(JsonObject request) {
+        if (!request.has("roles")) return null;
+        try {
+            return RolesRequest.parse(request.get("roles"));
+        } catch (KitError error) {
+            throw ArenaKits.fail(error);
+        }
     }
 
     private static ArenaRespawns.Config parseRespawns(JsonObject request, String mode) {
@@ -413,12 +458,52 @@ public final class ArenaRequests {
     }
 
     public static Kit parseKit(JsonObject request) {
-        only(request, Set.of("players", "kit"));
+        only(request, Set.of("players", "kit", "kits", "roles"));
         var players = players(request.get("players"), "players");
-        if (!request.has("kit") || !request.get("kit").isJsonObject()) throw bad("kit must be an object");
+        boolean config = request.has("kits") || request.has("roles");
+        if (request.has("kit") && config) throw bad("give a kit, or kits and roles, not both");
+        if (!request.has("kit") && !config) throw bad("kit must be an object (or give kits or roles)");
+        if (config) {
+            return new Kit(List.copyOf(players), null, kitsConfig(request), rolesConfig(request));
+        }
+        if (!request.get("kit").isJsonObject()) throw bad("kit must be an object");
         var kit = request.getAsJsonObject("kit");
         for (var key : kit.keySet()) if (!KIT_FIELDS.contains(key)) throw bad("a kit has no " + key + " (only " + KIT_FIELDS + ")");
-        return new Kit(List.copyOf(players), kit.deepCopy());
+        return new Kit(List.copyOf(players), kit.deepCopy(), null, null);
+    }
+
+    public static KitsOp parseKits(JsonObject request) {
+        var action = request.has("action") ? text(request, "action") : null;
+        var fields = action == null ? null : KITS_ACTIONS.get(action);
+        if (fields == null) throw bad("action must be one of " + new java.util.TreeSet<>(KITS_ACTIONS.keySet()));
+        var allowed = new java.util.HashSet<>(fields);
+        allowed.add("action");
+        only(request, allowed);
+        String id = fields.contains("id") ? required(request, "id", action) : null;
+        JsonObject kit = null;
+        if (fields.contains("kit")) {
+            if (!request.has("kit") || !request.get("kit").isJsonObject()) throw bad(action + " needs a kit object");
+            kit = request.getAsJsonObject("kit").deepCopy();
+        }
+        KitTweak tweak = KitTweak.NONE;
+        if (fields.contains("tweak")) {
+            try {
+                tweak = KitTweak.parse(request.get("tweak"));
+            } catch (KitError error) {
+                throw ArenaKits.fail(error);
+            }
+        }
+        return new KitsOp(action, id, kit, optional(request, "name"), optional(request, "new_id"),
+                optional(request, "description"), tweak, flag(request, "catalog"), !request.has("include_compiled") || flag(request, "include_compiled"));
+    }
+
+    private static String required(JsonObject request, String key, String action) {
+        if (!request.has(key)) throw bad(action + " needs " + key);
+        return text(request, key);
+    }
+
+    private static String optional(JsonObject request, String key) {
+        return request.has(key) && !request.get(key).isJsonNull() ? text(request, key) : null;
     }
 
     private static Wave wave(JsonElement e, String where) {

@@ -259,12 +259,12 @@ public final class TrialLogicTest {
     }
 
     private static void acceptsKit(String json) {
-        KitPolicy.validateArenaKit(parse(json).give());
+        KitGive.check(parse(json).give(), com.vulpine.mcb.core.arena.kit.Limits.GIVE_LIST);
     }
 
     private static void rejectsKit(String json, String reason) {
         try {
-            KitPolicy.validateArenaKit(parse(json).give());
+            KitGive.check(parse(json).give(), com.vulpine.mcb.core.arena.kit.Limits.GIVE_LIST);
         } catch (BodyActions.Fail fail) {
             check(fail.getMessage().equals(reason), json + " -> " + fail.getMessage() + " (expected " + reason + ")");
             return;

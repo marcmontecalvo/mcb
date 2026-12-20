@@ -7,8 +7,11 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from fake_kits import FixtureKits
+
 from mclab import (
-    arena_kits,
+    arena_kit_api,
+    arena_kit_directory,
     arena_roster,
     arena_scenarios,
     dashboard,
@@ -84,9 +87,12 @@ def main():
             "companion": {},
         }
         dashboard_runs.natural_seeds = lambda: []
-        # The saved roster, kits, and scenarios live in the temporary folder.
+        # The saved roster and scenarios live in the temporary folder; the kit
+        # library is the arena mod's, which this fixture replaces with a memory one.
         arena_roster.ROSTER_FILE = root / "runtime/arena-roster.json"
-        arena_kits.DEFAULT_KITS_PATH = root / "runtime/arena-kits.json"
+        kits = FixtureKits()
+        arena_kit_api.default_client = lambda: kits
+        arena_kit_directory.default_client = lambda: kits
         arena_scenarios.DEFAULT_STORE_PATH = root / "runtime/arena-scenarios.json"
         arena_scenarios.DEFAULT_RESULTS_DIR = root / "results/companion/arena"
         # So does the bots' name book; the companion host has two idle bots, and a
