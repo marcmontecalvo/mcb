@@ -792,13 +792,16 @@ public final class ArenaRuntime {
     public void tick() {
         if (!builds.isEmpty()) {
             long deadline = System.nanoTime() + BUDGET_NANOS;
+            var finished = new ArrayList<ArenaBuild>();
             for (Iterator<ArenaBuild> it = builds.iterator(); it.hasNext(); ) {
                 var job = it.next();
                 if (job.tick(Math.max(1L, deadline - System.nanoTime()), emitter)) {
                     it.remove();
-                    finishBuild(job);
+                    finished.add(job);
                 }
             }
+            // Finished after the loop: finishing one job may queue the next (the old lobby's clearing queues its rebuild).
+            for (var job : finished) finishBuild(job);
         }
         if (!matches.isEmpty()) {
             int now = server.getTickCount();

@@ -610,6 +610,8 @@ class ArenaClient:
                 data = event["data"]
                 if data.get("request_sequence") != sequence:
                     continue
+                if event["type"] in (f"{op}_done", f"{op}_failed"):
+                    self._stop_at(event)
                 if event["type"] == f"{op}_done":
                     return {
                         k: v
@@ -634,6 +636,12 @@ class ArenaClient:
             self.cursor = events[-1]["sequence"]
         return events
 
+    def _stop_at(self, event: dict) -> None:
+        """Leave the events after ``event`` unread: a caller that returns on it hands
+        the rest of its batch to the next poll (a small arena's ``arena_built`` comes
+        in the same batch as its ``arena_build_done``)."""
+        self.cursor = event["sequence"]
+
     def wait_for(
         self,
         name: str,
@@ -652,6 +660,7 @@ class ArenaClient:
                 if event["data"].get("name") != name:
                     continue
                 if event["type"] in kinds:
+                    self._stop_at(event)
                     return event
                 if on_event is not None:
                     on_event(event)

@@ -377,6 +377,35 @@ def test_wait_for_returns_the_arena_event_or_gives_up():
     assert error.value.reason == "timeout"
 
 
+def test_a_build_that_ends_in_the_answers_batch_is_still_waited_for():
+    # A small arena is built within one poll of its answer: the answer and arena_built
+    # come in the same batch, and the wait that follows still sees the build end.
+    t = FakeTransport(
+        replies={
+            "arena_build": [
+                ("done", {"name": "duel"}),
+                ("arena_built", {"name": "duel", "placed": 3}),
+            ]
+        }
+    )
+    c = client(t)
+    assert c.build_design("duel")["name"] == "duel"
+    event = c.wait_for("duel", {"arena_built", "arena_build_aborted"}, timeout=5)
+    assert event["data"]["placed"] == 3
+
+
+def test_events_after_the_one_waited_for_are_kept_for_the_next_wait():
+    t = FakeTransport()
+    c = client(t)
+    c.call("arena_list")
+    t.events += [
+        {"sequence": 70, "type": "arena_built", "data": {"name": "vault"}},
+        {"sequence": 71, "type": "arena_match_won", "data": {"name": "vault"}},
+    ]
+    assert c.wait_for("vault", {"arena_built"}, timeout=5)["sequence"] == 70
+    assert c.wait_for("vault", {"arena_match_won"}, timeout=5)["sequence"] == 71
+
+
 def test_wait_for_surfaces_an_aborted_build_as_the_event():
     t = FakeTransport()
     c = client(t)
