@@ -2,6 +2,7 @@ package com.vulpine.mcb.arena;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.vulpine.mcb.core.arena.plan.PlanLimits;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -131,7 +132,7 @@ public final class ArenaAlliedMobs {
         var out = new LinkedHashMap<String, List<Group>>();
         for (var entry : element.getAsJsonObject().entrySet()) {
             String team = entry.getKey();
-            if (!ArenaPlan.NAME.matcher(team).matches()) throw bad("team name " + team);
+            if (!PlanLimits.ARENA_NAME.matcher(team).matches()) throw bad("team name " + team);
             String teamWhere = "team_mobs." + team;
             if (!entry.getValue().isJsonArray()) throw bad(teamWhere + " must be a list of mob groups");
             var arr = entry.getValue().getAsJsonArray();
@@ -181,7 +182,7 @@ public final class ArenaAlliedMobs {
         var out = new LinkedHashMap<String, MobKit>();
         for (var entry : element.getAsJsonObject().entrySet()) {
             String team = entry.getKey();
-            if (!ArenaPlan.NAME.matcher(team).matches()) throw bad("team name " + team);
+            if (!PlanLimits.ARENA_NAME.matcher(team).matches()) throw bad("team name " + team);
             out.put(team, parseKit(entry.getValue(), "team_mob_kits." + team));
         }
         return Collections.unmodifiableMap(out);

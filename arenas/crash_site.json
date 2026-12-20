@@ -1,6 +1,7 @@
 {
   "schema": 1,
   "name": "crash_site",
+  "description": "A broken airliner on a round island under a night sky: a team-versus-team map.",
   "size": [89, 22, 97],
   "fills": [
     {"from": [0, 0, 0], "to": [44, 21, 24], "block": "minecraft:air"},

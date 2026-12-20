@@ -20,6 +20,13 @@ from mclab.paths import INSTANCE, ROOT, config, read_json
 
 ARENAS = ROOT / "arenas"
 WAVES = ARENAS / "waves"
+# The designs the mod builds (core.arena.design.Designs.NAMES); arenas/<name>.json holds
+# the generated plan of each, and a test keeps this tuple and those files in step.
+DESIGNS = ("vault", "duel", "hall", "crossroads", "crash_site")
+TEAM_NAMES = ("red", "blue", "green", "yellow")  # PlanLimits.TEAM_NAMES in the mod
+LOBBY = "lobby"  # the arena the mod builds at the world spawn when the server starts
+LOBBY_SPAWN = (0, 102, 0)  # its entry, the world spawn (core.arena.design.Slots)
+BUILD_TIMEOUT = 900.0
 OPS = (
     "arena_build",
     "arena_remove",
@@ -33,6 +40,7 @@ OPS = (
     "arena_board",
     "arena_recap",
     "arena_lobby_view",
+    "arena_plan",
 )
 # The arena protocol this lab speaks (ArenaLogic.PROTOCOL, reported by arena_list).
 # Raise both together whenever an op is added or a request gains or changes a field:
@@ -46,7 +54,9 @@ OPS = (
 # 7: arena_lobby_view (the lobby's game menu, signs and floating board).
 # 8: arena_lobby_view's strip (match gear taken back in the lobby) and actionbar.
 # 9: a wave's mob_cap (wave mobs alive at once, in place of the arena's capacity).
-PROTOCOL = 9
+# 10: arena_plan (a design's plan and problems), arena_build's design, params and at
+# (a plan file is checked by the same validator), the lobby built at spawn on start.
+PROTOCOL = 10
 RESPAWN_MODES = ("elimination", "player", "team")
 MAX_RESPAWNS = 99
 MAX_RESPAWN_DELAY_TICKS = 1200
@@ -157,6 +167,15 @@ def _resolve(ref: str, directory: Path, kind: str) -> Path:
         have = ", ".join(_names(directory)) or "none"
         raise ArenaError(f"no_{kind}", f"{ref}: not found (in {directory}: {have})")
     return path
+
+
+def lobby_world_spawn(*, client_factory: Callable[[], "ArenaClient"] | None = None):
+    """The arena server's world spawn for the bot: the lobby the mod built.
+
+    The bot joins as soon as the server is up, long before any match; under the
+    level's spawn there is only void. Raises ``arena_not_ready`` until the lobby
+    stands, so the host retries the session."""
+    return (client_factory or ArenaClient.from_state)().lobby_spawn()
 
 
 def load_plan(ref: str, root: Path = ARENAS) -> dict:
@@ -750,15 +769,124 @@ class ArenaClient:
     def build(
         self,
         plan: dict,
-        origin,
+        origin=None,
         *,
         name: str | None = None,
         dimension: str | None = None,
     ) -> dict:
-        extra = {
+        """Build a plan file's object at ``origin``, or in the first free slot east of
+        the lobby when ``origin`` is None. The mod's validator judges it."""
+        extra: dict = {
             k: v for k, v in (("name", name), ("dimension", dimension)) if v is not None
         }
-        return self.call("arena_build", plan=plan, origin=list(origin), **extra)
+        if origin is not None:
+            extra["origin"] = list(origin)
+        return self.call("arena_build", plan=plan, **extra)
+
+    def build_design(
+        self,
+        design: str,
+        *,
+        params: dict | None = None,
+        at=None,
+        name: str | None = None,
+        dimension: str | None = None,
+    ) -> dict:
+        """Build one of ``DESIGNS`` at ``at``, or in the first free slot east of the
+        lobby when ``at`` is None."""
+        extra: dict = {
+            k: v
+            for k, v in (("params", params), ("name", name), ("dimension", dimension))
+            if v is not None
+        }
+        if at is not None:
+            extra["at"] = list(at)
+        return self.call("arena_build", design=design, **extra)
+
+    def plan(self, design: str, params: dict | None = None) -> dict:
+        """``{design, plan, problems}``: the plan the mod makes for ``design`` and what
+        its validator finds wrong with it (nothing, for the shipped designs)."""
+        extra = {} if params is None else {"params": params}
+        return self.call("arena_plan", design=design, **extra)
+
+    def lobby_spawn(self) -> tuple[int, int, int]:
+        """The lobby's entry, the world spawn, once the lobby stands.
+
+        The arena server's mod builds the lobby when it starts (docs/ARENA_RUNTIME.md);
+        until it is built this raises ``arena_not_ready``, so a caller retries."""
+        for entry in self.list()["arenas"]:
+            if entry["name"] == LOBBY:
+                if entry.get("state") == "built":
+                    return LOBBY_SPAWN
+                raise ArenaError(
+                    "arena_not_ready", f"the lobby is {entry.get('state')}, not built"
+                )
+        raise ArenaError(
+            "arena_not_ready", "the server has no lobby (not an arena server?)"
+        )
+
+    def prepare(
+        self,
+        name: str,
+        *,
+        echo: Callable[[str], None],
+        timeout: float = BUILD_TIMEOUT,
+    ) -> dict:
+        """Make the lobby and arena ``name`` ready for a match: the arena's design (else
+        its plan file) is built in the first free slot unless it stands already."""
+        if name == LOBBY:
+            raise ArenaError(
+                "bad_request", "the lobby is where players wait, not an arena"
+            )
+        listed = {entry["name"]: entry for entry in self.list()["arenas"]}
+        lobby = listed.get(LOBBY, {})
+        if lobby.get("state") == "building":
+            echo("waiting for the lobby to finish building")
+            self._await_built(LOBBY, echo, timeout)
+        spawn = self.lobby_spawn()
+        state = listed.get(name, {}).get("state")
+        if state == "clearing":
+            raise ArenaError(
+                "arena_busy", f"{name} is being cleared; build it again once it is gone"
+            )
+        if state == "incomplete":  # the server stopped mid-build: start it over
+            echo(f"{name}: the last build was cut short; building it again")
+            self.remove(name)
+            state = None
+        built: list[str] = []
+        if state != "built":
+            if state is None:
+                echo(f"building {name}")
+                if name in DESIGNS:
+                    self.build_design(name)
+                else:
+                    self.build(load_plan(name), name=name)
+            else:  # building
+                echo(f"waiting for {name} to finish building")
+            self._await_built(name, echo, timeout)
+            built.append(name)
+        origin = next(
+            (e["origin"] for e in self.list()["arenas"] if e["name"] == name), None
+        )
+        return {"arena": name, "origin": origin, "spawn": spawn, "built": built}
+
+    def _await_built(
+        self, name: str, echo: Callable[[str], None], timeout: float
+    ) -> None:
+        def progress(event: dict) -> None:
+            percent = event["data"].get("percent")
+            if percent is not None:
+                echo(f"{name}: {percent}%")
+
+        event = self.wait_for(
+            name,
+            {"arena_built", "arena_build_aborted"},
+            timeout=timeout,
+            on_event=progress,
+        )
+        if event["type"] == "arena_build_aborted":
+            reason = str(event["data"].get("reason", "aborted"))
+            raise ArenaError(reason, f"building {name} stopped: {reason}")
 
     def remove(self, name: str, *, restore: bool = False) -> dict:
         return self.call("arena_remove", name=name, restore=restore)

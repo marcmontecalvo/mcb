@@ -2,6 +2,13 @@ package com.vulpine.mcb.arena;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.vulpine.mcb.core.arena.design.DesignException;
+import com.vulpine.mcb.core.arena.design.Designs;
+import com.vulpine.mcb.core.arena.plan.Plan;
+import com.vulpine.mcb.core.arena.plan.PlanFormatException;
+import com.vulpine.mcb.core.arena.plan.PlanJson;
+import com.vulpine.mcb.core.arena.plan.PlanLimits;
+import com.vulpine.mcb.core.arena.plan.PlanValidator;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -23,7 +30,14 @@ public final class ArenaRequests {
     private static final Pattern ID = Pattern.compile("[a-z0-9_.-]+:[a-z0-9_./-]+");
     static final Pattern PLAYER = Pattern.compile("[A-Za-z0-9_]{1,16}");
 
-    public record Build(ArenaPlan plan, int[] origin, String name, String dimension) {}
+    /**
+     * A build: the validated plan (a plan file's, or a design's), where its min corner goes ({@code origin}, null when
+     * the runtime picks the first free slot: only for a design) and what it is called and where.
+     */
+    public record Build(Plan plan, int[] origin, String name, String dimension) {}
+
+    /** The design an {@code arena_plan} asks for, with its parameters (null when it gave none). */
+    public record DesignRequest(String design, JsonObject params) {}
 
     public record Remove(String name, boolean restore) {}
 
@@ -90,7 +104,7 @@ public final class ArenaRequests {
 
     static String name(JsonObject o) {
         String name = text(o, "name");
-        if (!ArenaPlan.NAME.matcher(name).matches()) throw bad("name must match " + ArenaPlan.NAME.pattern());
+        if (!PlanLimits.ARENA_NAME.matcher(name).matches()) throw bad("name must match " + PlanLimits.ARENA_NAME.pattern());
         return name;
     }
 
@@ -115,11 +129,74 @@ public final class ArenaRequests {
         return cell;
     }
 
+    /** The design's name and parameters out of a request that asks for one ({@code design}, optional {@code params}). */
+    private static DesignRequest design(JsonObject request) {
+        String design = text(request, "design");
+        JsonObject params = null;
+        if (request.has("params")) {
+            if (!request.get("params").isJsonObject()) throw bad("params must be an object");
+            params = request.getAsJsonObject("params");
+        }
+        return new DesignRequest(design, params);
+    }
+
+    /** The plan a design makes, with its one line description; a design that cannot be made is refused with its own reason. */
+    public static Plan designPlan(DesignRequest ask) {
+        try {
+            return Designs.build(ask.design(), ask.params()).withDescription(Designs.description(ask.design()));
+        } catch (DesignException error) {
+            throw new ArenaFail(error.reason(), error.detail());
+        }
+    }
+
+    /** {@code arena_plan}: which design, and its parameters. */
+    public static DesignRequest parsePlan(JsonObject request) {
+        only(request, Set.of("design", "params"));
+        return design(request);
+    }
+
+    /** A plan out of a plan file's JSON, read and then judged by the one validator; every problem is named. */
+    public static Plan filePlan(JsonObject json) {
+        Plan plan;
+        try {
+            plan = PlanJson.parse(json);
+        } catch (PlanFormatException error) {
+            throw new ArenaFail("bad_plan", error.getMessage());
+        }
+        return checked(plan);
+    }
+
+    /** The plan itself when {@link PlanValidator} finds nothing wrong, else a {@code bad_plan} naming what it found. */
+    public static Plan checked(Plan plan) {
+        var problems = PlanValidator.validate(plan);
+        if (!problems.isEmpty()) {
+            int shown = Math.min(problems.size(), 8);
+            String more = problems.size() > shown ? " (+" + (problems.size() - shown) + " more)" : "";
+            throw new ArenaFail("bad_plan", String.join("; ", problems.subList(0, shown)) + more);
+        }
+        return plan;
+    }
+
+    /**
+     * {@code arena_build}: either a {@code plan} (the plan file's object) or a {@code design} (with optional
+     * {@code params}), at {@code at} (also written {@code origin}); without one the runtime puts it in the first free
+     * slot. Either way the plan goes through the validator.
+     */
     public static Build parseBuild(JsonObject request) {
-        only(request, Set.of("plan", "origin", "name", "dimension"));
-        if (!request.has("plan") || !request.get("plan").isJsonObject()) throw bad("plan must be the plan object");
-        var plan = ArenaPlan.parse(request.getAsJsonObject("plan"));
-        var cell = cell(request.get("origin"), "origin");
+        only(request, Set.of("plan", "design", "params", "origin", "at", "name", "dimension"));
+        if (request.has("plan") == request.has("design")) throw bad("give a plan or a design, not both or neither");
+        if (request.has("origin") && request.has("at")) throw bad("give origin or at, not both");
+        String where = request.has("at") ? "at" : "origin";
+        Plan plan;
+        int[] cell;
+        if (request.has("plan")) {
+            if (request.has("params")) throw bad("params go with a design");
+            if (!request.get("plan").isJsonObject()) throw bad("plan must be the plan object");
+            plan = filePlan(request.getAsJsonObject("plan"));
+        } else {
+            plan = checked(designPlan(design(request)));
+        }
+        cell = request.has(where) ? cell(request.get(where), where) : null;
         String name = request.has("name") ? name(request) : plan.name();
         String dimension = "minecraft:overworld";
         if (request.has("dimension")) {
@@ -173,7 +250,7 @@ public final class ArenaRequests {
             teams = new LinkedHashMap<>();
             var flat = new ArrayList<String>();
             for (var entry : request.getAsJsonObject("teams").entrySet()) {
-                if (!ArenaPlan.NAME.matcher(entry.getKey()).matches()) throw bad("team name " + entry.getKey());
+                if (!PlanLimits.ARENA_NAME.matcher(entry.getKey()).matches()) throw bad("team name " + entry.getKey());
                 var names = entry.getValue().isJsonArray() && entry.getValue().getAsJsonArray().isEmpty() ? List.<String>of()
                         : players(entry.getValue(), "teams." + entry.getKey());
                 teams.put(entry.getKey(), names);
@@ -249,8 +326,8 @@ public final class ArenaRequests {
             var e = request.get("teams");
             if (!e.isJsonArray() || e.getAsJsonArray().size() > MAX_RECAP_TEAMS) throw bad("teams must be a list of up to " + MAX_RECAP_TEAMS + " names");
             for (var team : e.getAsJsonArray()) {
-                if (!team.isJsonPrimitive() || !ArenaPlan.NAME.matcher(team.getAsString()).matches() || teams.contains(team.getAsString()))
-                    throw bad("teams must be distinct names matching " + ArenaPlan.NAME.pattern());
+                if (!team.isJsonPrimitive() || !PlanLimits.ARENA_NAME.matcher(team.getAsString()).matches() || teams.contains(team.getAsString()))
+                    throw bad("teams must be distinct names matching " + PlanLimits.ARENA_NAME.pattern());
                 teams.add(team.getAsString());
             }
         }

@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.arena.plan;
 
 import java.util.List;
+import java.util.regex.Pattern;
 
 /** The numbers every arena plan is held to (docs/ARENA_RUNTIME.md). */
 public final class PlanLimits {
@@ -25,6 +26,8 @@ public final class PlanLimits {
     /** Cells a plan may place in all (two full 256-cube volumes). */
     public static final long MAX_CELLS = 33_554_432L;
     public static final String AIR = "minecraft:air";
+    /** What an arena, or a team in a request, may be called: the registry name (a plan's own name is stricter, see the validator). */
+    public static final Pattern ARENA_NAME = Pattern.compile("[a-z0-9][a-z0-9_-]{0,31}");
     /** The plan name whose wall signs and buttons are the lobby's menu stations. */
     public static final String LOBBY = "lobby";
 

@@ -1,6 +1,7 @@
 {
   "schema": 1,
   "name": "crossroads",
+  "description": "Four arms meeting at a plaza: one base per side, a stepped obelisk in the centre.",
   "size": [63, 15, 63],
   "fills": [
     {"from": [0, 0, 0], "to": [31, 14, 62], "block": "minecraft:air"},

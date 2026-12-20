@@ -1052,9 +1052,9 @@ def world_spawn_for(settings: dict):
     if spawn == "level":
         return None
     if spawn == "lobby":
-        from mclab.arena import world
+        from mclab.arena import client as arena_client
 
-        return world.lobby_world_spawn
+        return arena_client.lobby_world_spawn
     raise ValueError(f"companion.spawn must be 'level' or 'lobby', not {spawn!r}")
 
 
@@ -1218,16 +1218,16 @@ def _start_adapters(fleet, settings, token, runtime, *, on_shutdown=None):
 def _refresh_lobby(
     publisher, *, ensure=None, attempts=60, delay_s=5.0, sleep=time.sleep
 ):
-    """Build the lobby if it is missing or from an older design, then republish its
-    screens; True once done. Run once when the arena host starts: a resumed bot spawns
-    at its saved position, so nothing else rebuilds an old lobby before players come.
-    The server may still be starting, so a failure is retried ``attempts`` times."""
+    """Wait for the lobby (the mod builds it, or rebuilds an older design, when the
+    arena server starts), then republish its screens; True once done. Run once when
+    the arena host starts: a resumed bot spawns at its saved position, so nothing else
+    would show the screens before players come. The server may still be starting or
+    building, so a failure is retried ``attempts`` times."""
     if ensure is None:
         from mclab.arena import client as arena_client
-        from mclab.arena import world
 
         def ensure():
-            world.ensure_lobby(arena_client.ArenaClient.from_state(), echo=log.info)
+            arena_client.ArenaClient.from_state().lobby_spawn()
 
     for attempt in range(attempts):
         try:

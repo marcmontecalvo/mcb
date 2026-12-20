@@ -82,6 +82,19 @@ After:
 - Live check: on a fresh arena world the lobby appears at spawn on start; build each of the five designs at a slot
   and start a waves match on vault and a teams match on crossroads.
 
+**Built (Dec 20, branch `arena/slice2-plans`, live check pending).** Decisions the slice made:
+
+- `arenas/*.json` stay as committed **generated** files: `play_runs` (arena help) and `arena_lobby.load_maps` read them
+  offline. `gradlew -p mcb-core :arena:generateArenaPlans` writes them from `DesignFiles`; `DesignFilesTest` fails on
+  drift. They carry a `description`.
+- A plan file may omit its cell like a design and takes the first free slot; the validator runs on both.
+- `mcplay arena plan` asks the mod (`arena_plan`); it writes plan JSON only with `--out` and never over `arenas/`.
+- The lobby version file is `mcb_arena_lobby.json` in the world folder (the old Python file in the instance runtime
+  folder is ignored); a world with the old Python-built lobby has it cleared and rebuilt once.
+- Goldens (`mcb-core/golden/arena`) were recorded from Python at `8d1704ae`; Java matched every case on the first run.
+  The generator is deleted (its imports are gone); git history keeps it.
+- Parity row: `docs/migration/FIX_PARITY_MATRIX_2026-12-07.md` #59.
+
 ## Slice 3: standings and series totals
 
 Python today: `arena/standings.py` (`player_totals`, `fit`, `series_board`, `series_recap`), fed by the hunt's

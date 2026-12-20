@@ -24,8 +24,26 @@ Coordinates are local to the min corner (`origin`). Fills apply in order. **The 
 the whole bounds to air**: the arena owns its bounds, and a build overwrites whatever stood there
 (only a bounds already held by another arena is refused). Unknown top-level keys are ignored. The
 plan is validated entirely (blocks, markers inside the bounds, capacity) before a single block is
-placed. Files live in `arenas/<name>.json`; wave presets in `arenas/waves/` (`vault-raid`,
-`mixed-10`).
+placed, by the one validator in `mcb-core/arena` (`core.arena.plan.PlanValidator`: structure, markers,
+capacity, sealing, roofs, light, reach for a player and a ravager, spawn distance; the rules are in
+[ARENAS.md](ARENAS.md)); a plan with problems is refused with `bad_plan` and the problem list.
+Where a plan comes from:
+
+- **A design.** `arena_build {design: "vault", params?, at?}` builds the plan `core.arena.design.Designs`
+  generates (`vault`, `duel`, `hall`, `crossroads`, `crash_site`; `params` are the design's keyword
+  parameters, bad ones refuse with `bad_params`, an unknown design with `unknown_design`).
+  `arena_plan {design, params?}` returns the same plan and its validator problems without building
+  anything (`mcplay arena plan` and the previews use it).
+- **A plan file.** `arena_build {plan: {...}, origin?, name?}` for experiments. Exactly one of `plan` and
+  `design` is given, `params` only with a design.
+- **Where it stands.** `origin` (or a design's `at`) is the min corner. With neither, the arena takes
+  the first free slot east of the lobby (`Slots.originFor`: `MAX_FOOTPRINT + 64` apart, never overlapping
+  a registered arena); an arena already registered keeps its origin.
+
+Files live in `arenas/<name>.json` for the offline readers (the dashboard's arena help, the lobby's map
+list); they are **generated from the Java designs** (`gradlew -p mcb-core :arena:generateArenaPlans`,
+which `DesignFilesTest` keeps current) and carry a `description`. Wave presets in `arenas/waves/`
+(`vault-raid`, `mixed-10`).
 
 States: `building` -> `built`; `clearing` (restore on remove); `incomplete` (a build or clear was
 interrupted by a restart: remove it, then build again). Only a `built` arena can start a match.
@@ -180,7 +198,9 @@ otherwise fail a match only after everyone had typed `/mcb ready`. This happened
 - **What the lab expects.** `mclab.arena.client.PROTOCOL`. A test keeps the two numbers equal.
 - **When to raise it.** Raise both together whenever an op is added or a request gains or changes
   a field. Protocol 2 added `arena_board`, `arena_say` and `series`. Protocol 3 replaced
-  `arena_say` with `arena_recap`. Protocol 4 added `arena_start`'s `keep_inventory`.
+  `arena_say` with `arena_recap`. Protocol 4 added `arena_start`'s `keep_inventory`. Protocol 10
+(arena slice 2) added `arena_plan` and `arena_build`'s `design`, `params` and `at`, made `origin`
+optional (the first free slot), and put the validator on every build.
 - **Where it is checked.** Every match is checked before it starts:
   - The dashboard's Start checks before it launches the script, and shows the error on the run.
   - `arena-hunt.py` checks before it builds the world or waits for anyone
@@ -426,30 +446,32 @@ A third instance, `config/instances/arena.json` (`mcarena`, like `mcplay`; game 
 layer, `the_void` biome, no structures), so people who join need no operator rights and see
 nothing but the lobby and the arenas. The play world is untouched.
 
-`mclab.arena.world.prepare` (`arena-hunt.py --world`, which the dashboard always passes) readies it
-before the first match:
+**The mod readies the world when the server starts** (`ArenaRuntime.ensureLobby`, only on the `arena`
+instance, `-Dmclab.instance=arena`); the lab no longer builds it:
 
-1. the **lobby** (`designs.lobby`, never offered as a match arena): a 25 × 25 lit quartz hall with
-   glass windows and a spectator gallery, built at `LOBBY_ORIGIN` so its entry is `(0, 102, 0)`.
-   Its six stations (`designs.LOBBY_STATIONS`: four join signs, a ready sign and a help sign, each
-   a wall sign with a button below it) mirror `ArenaLobbyStations.java`; a test keeps them equal.
-   Menus, sign text and the display come from `mclab.arena_lobby_menu` (see
-   [LOBBY_MENU.md](LOBBY_MENU.md)). `designs.LOBBY_VERSION` is recorded in
-   `<arena instance runtime>/arena-lobby-version.json`; when it differs, `world.ensure_lobby`
-   removes and rebuilds the standing lobby. Bump it when the room or its stations change;
-2. `arena_spawn` at the lobby's entry: everyone who joins (or dies outside a match) starts there;
-3. the chosen arena, when it is not built, at the first free slot east of the lobby
-   (`slot_origin`: `MAX_FOOTPRINT + 64` apart, never overlapping a registered arena). An arena
-   already registered keeps its origin; one left half-built is removed and rebuilt; one still
-   clearing refuses with `arena_busy`. Build progress is echoed (`vault: 40%`); a build that
-   aborts stops the series.
+1. the **lobby** (`Designs.lobby`, never offered as a match arena): a 25 × 25 lit quartz hall with
+   glass windows and a spectator gallery, built at `Slots.LOBBY_ORIGIN` so its entry is `(0, 102, 0)`.
+   Its six stations (`LobbyStations`: four join signs, a ready sign and a help sign, each a wall sign
+   with a button below it) are in `mcb-core/arena`, and `ArenaLobbyStations` reads them. Menus, sign text
+   and the display come from `mclab.arena_lobby_menu` (see [LOBBY_MENU.md](LOBBY_MENU.md)).
+   `Designs.LOBBY_VERSION` is recorded in `mcb_arena_lobby.json` (`{"version": N}`) in the world
+   folder; when the registered lobby is missing, `incomplete` or of another version, the mod clears it
+   and builds it again. Bump the version when the room or its stations change;
+2. the world spawn is set to the lobby's entry: everyone who joins (or dies outside a match) starts
+   there;
+3. an arena is built when a match asks for it: `mclab.arena.client.ArenaClient.prepare` (called by
+   `arena-hunt.py --world`, which the dashboard always passes) waits for the lobby, then sends
+   `arena_build {design: NAME}` (or the plan file for a name that is not a design) with no cell, so
+   the mod places it in the first free slot east of the lobby. An arena already registered keeps its
+   origin; one left half-built is removed and rebuilt; one still clearing refuses with `arena_busy`.
+   Build progress is echoed (`vault: 40%`); a build that aborts stops the series.
 
-The lobby and the spawn are not left to the first match: the bot joins as soon as the server is
-up, and under the level's spawn there is only void (it fell out of the world at every retry). The
-instance's `companion.spawn: "lobby"` makes the companion host's world spawn
-`world.lobby_world_spawn`, which builds the lobby when it is missing, sets `arena_spawn` and returns
-its entry; the session starts there and comes back there after a death. A lobby that cannot be
-built fails the session start, and the host retries it. Other instances keep the level's spawn
+The bot joins as soon as the server is up, and under the level's spawn there is only void (it fell
+out of the world at every retry), which is why the mod builds the lobby at start. The instance's
+`companion.spawn: "lobby"` makes the companion host's world spawn
+`mclab.arena.client.lobby_world_spawn`, which asks the mod for the lobby (`ArenaClient.lobby_spawn`:
+the lobby's entry once it is built, else `arena_not_ready`); the session starts there and comes back
+there after a death, and the host retries a start that fails. Other instances keep the level's spawn
 (`companion.spawn` `"level"`, the default).
 
 The match then takes the players from the lobby to their pads and, at its end, back to the lobby
@@ -460,6 +482,7 @@ Bootstrapping the instance needs the EULA accepted in `runtime/instances/arena/s
 ## CLI
 
 ```
+mcplay arena plan NAME|all [--out DIR] [--no-previews]    # asks the mod (arena_plan); previews as PNG
 mcplay arena build <plan> --at X Y Z [--as NAME] [--dimension ID] [--wait] [--timeout S]
 mcplay arena start NAME [--mode waves|teams] [--waves PRESET|FILE] [--players A B] [--team red=A,B]
                         [--ready-timeout S]

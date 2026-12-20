@@ -1,6 +1,7 @@
 {
   "schema": 1,
   "name": "vault",
+  "description": "Raid-vault chamber: dark gilded stone, a stepped central dais, pillars, glowing inlays.",
   "size": [41, 15, 47],
   "fills": [
     {"from": [0, 0, 0], "to": [40, 14, 46], "block": "minecraft:air"},

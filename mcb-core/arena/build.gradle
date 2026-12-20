@@ -5,3 +5,13 @@ dependencies {
     api project(':base')
     api "com.google.code.gson:gson:${rootProject.versions.gson}"
 }
+
+// arenas/<design>.json, the plan files the lab reads offline, come from the designs; DesignFilesTest fails when
+// a committed file differs. Run after changing a design: gradlew -p mcb-core :arena:generateArenaPlans
+tasks.register('generateArenaPlans', JavaExec) {
+    group = 'build'
+    description = 'Writes arenas/<design>.json from the designs'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'com.vulpine.mcb.core.arena.design.DesignFiles'
+    args rootProject.file('../arenas').absolutePath
+}

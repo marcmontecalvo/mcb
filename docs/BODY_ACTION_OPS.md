@@ -677,11 +677,20 @@ status shape). They need **no body, run or episode**; the envelope still needs `
 Python: `CompanionBody.arena_*`, `mclab.arena.client.ArenaClient`, `mcplay arena ...`.
 
 ### `arena_build`
-`{plan, origin:[x,y,z], name?, dimension?}`. Validates the whole plan first, then places it in
-time-budgeted batches over ticks (forceloading its chunks), and persists the registry. `name`
-defaults to the plan's name. `arena_build_done`: `{name, state:"building", cells, chunks, bounds}`;
-progress comes as `arena_build_progress`, the end as `arena_built` or `arena_build_aborted`.
-Failures: `bad_plan`, `bad_block`, `overlap`, `unknown_dimension`, `busy`.
+Either `{plan, origin?:[x,y,z], name?, dimension?}` (a plan file's JSON) or `{design, params?, at?:[x,y,z],
+name?, dimension?}` (a design of `core.arena.design.Designs`: `vault`, `duel`, `hall`, `crossroads`,
+`crash_site`); exactly one of `plan` and `design`, `params` only with a design, `origin` and `at` not both. With
+no cell the arena takes the first free slot east of the lobby. Validates the whole plan first (the one
+`PlanValidator`, every problem named), then places it in time-budgeted batches over ticks (forceloading its
+chunks), and persists the registry. `name` defaults to the plan's name. `arena_build_done`: `{name,
+state:"building", cells, chunks, bounds}`; progress comes as `arena_build_progress`, the end as `arena_built` or
+`arena_build_aborted`. Failures: `bad_plan`, `unknown_design`, `bad_params`, `design_failed`, `bad_block`,
+`overlap`, `unknown_dimension`, `busy`.
+
+### `arena_plan`
+`{design, params?}`. Builds the design's plan without placing anything. `arena_plan_done`: `{design, plan, problems}`
+(the plan's JSON with its `description`, and what the validator says; empty means usable). Failures:
+`unknown_design`, `bad_params`, `design_failed`.
 
 ### `arena_remove`
 `{name, restore?:false}`. Drops the arena (protection ends). With `restore:true` the bounds are

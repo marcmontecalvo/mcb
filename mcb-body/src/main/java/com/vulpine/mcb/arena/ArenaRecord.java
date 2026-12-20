@@ -2,6 +2,8 @@ package com.vulpine.mcb.arena;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.vulpine.mcb.core.arena.plan.Plan;
+import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -15,24 +17,39 @@ import java.util.Map;
 public final class ArenaRecord {
     private final String name, dimension;
     private final int[] origin, size;
-    private final Map<String, ArenaPlan.Team> teams;
+    private final Map<String, Team> teams;
     private final List<int[]> mobSpawns;
     private final int[] spectator;
-    private final ArenaPlan.Capacity capacity;
+    private final Capacity capacity;
     private String state;
     /** Chunks this arena holds force-loaded (while building or in a match); released at the next start after a crash. */
     private List<Long> forced = List.of();
 
-    ArenaRecord(String name, String dimension, int[] origin, int[] size, Map<String, ArenaPlan.Team> teams,
-                List<int[]> mobSpawns, int[] spectator, ArenaPlan.Capacity capacity, String state) {
+    ArenaRecord(String name, String dimension, int[] origin, int[] size, Map<String, Team> teams,
+                List<int[]> mobSpawns, int[] spectator, Capacity capacity, String state) {
         this.name = name; this.dimension = dimension; this.origin = origin; this.size = size; this.teams = teams;
         this.mobSpawns = mobSpawns; this.spectator = spectator; this.capacity = capacity; this.state = state;
     }
 
-    public static ArenaRecord of(ArenaPlan plan, String name, String dimension, int[] origin) {
-        return new ArenaRecord(name, dimension, origin.clone(), new int[] {plan.sx(), plan.sy(), plan.sz()}, plan.teams(),
-                plan.mobSpawns(), plan.spectator(), plan.capacity(), "building");
+    /** One team's start pads (local cells) and its entry cell, or null. */
+    public record Team(List<int[]> pads, int[] entry) {}
+
+    /** How many teams, players per team and wave mobs the arena takes. */
+    public record Capacity(int teams, int perTeam, int mobs) {}
+
+    /** The record of a plan placed at {@code origin}: the plan's markers in local cells, as the runtime reads them. */
+    public static ArenaRecord of(Plan plan, String name, String dimension, int[] origin) {
+        var teams = new LinkedHashMap<String, Team>();
+        plan.teams().forEach((team, t) -> teams.put(team, new Team(t.pads().stream().map(ArenaRecord::ints).toList(),
+                t.entry() == null ? null : ints(t.entry()))));
+        var cap = plan.capacity();
+        return new ArenaRecord(name, dimension, origin.clone(), ints(plan.size()), java.util.Collections.unmodifiableMap(teams),
+                plan.mobSpawns().stream().map(ArenaRecord::ints).toList(),
+                plan.spectator() == null ? null : ints(plan.spectator()), new Capacity(cap.teams(), cap.perTeam(), cap.mobs()),
+                "building");
     }
+
+    private static int[] ints(Cell c) { return new int[] {c.x(), c.y(), c.z()}; }
 
     public String name() { return name; }
 
@@ -42,14 +59,14 @@ public final class ArenaRecord {
 
     public int[] size() { return size; }
 
-    public Map<String, ArenaPlan.Team> teams() { return teams; }
+    public Map<String, Team> teams() { return teams; }
 
     public List<int[]> mobSpawns() { return mobSpawns; }
 
     /** Null when the plan has no spectator marker. */
     public int[] spectator() { return spectator; }
 
-    public ArenaPlan.Capacity capacity() { return capacity; }
+    public Capacity capacity() { return capacity; }
 
     public String state() { return state; }
 
@@ -110,12 +127,12 @@ public final class ArenaRecord {
 
     static ArenaRecord fromJson(JsonObject o) {
         var markers = o.getAsJsonObject("markers");
-        var teams = new LinkedHashMap<String, ArenaPlan.Team>();
+        var teams = new LinkedHashMap<String, Team>();
         for (var entry : markers.getAsJsonObject("teams").entrySet()) {
             var t = entry.getValue().getAsJsonObject();
             var pads = new ArrayList<int[]>();
             t.getAsJsonArray("pads").forEach(p -> pads.add(ints(p.getAsJsonArray())));
-            teams.put(entry.getKey(), new ArenaPlan.Team(List.copyOf(pads), t.has("entry") ? ints(t.getAsJsonArray("entry")) : null));
+            teams.put(entry.getKey(), new Team(List.copyOf(pads), t.has("entry") ? ints(t.getAsJsonArray("entry")) : null));
         }
         var spawns = new ArrayList<int[]>();
         markers.getAsJsonArray("mob_spawns").forEach(s -> spawns.add(ints(s.getAsJsonArray())));
@@ -123,7 +140,7 @@ public final class ArenaRecord {
         var record = new ArenaRecord(o.get("name").getAsString(), o.get("dimension").getAsString(),
                 ints(o.getAsJsonArray("origin")), ints(o.getAsJsonArray("size")), java.util.Collections.unmodifiableMap(teams),
                 List.copyOf(spawns), markers.has("spectator") ? ints(markers.getAsJsonArray("spectator")) : null,
-                new ArenaPlan.Capacity(cap.get("teams").getAsInt(), cap.get("per_team").getAsInt(), cap.get("mobs").getAsInt()),
+                new Capacity(cap.get("teams").getAsInt(), cap.get("per_team").getAsInt(), cap.get("mobs").getAsInt()),
                 o.get("state").getAsString());
         var held = new ArrayList<Long>();
         if (o.has("forced")) o.getAsJsonArray("forced").forEach(c -> held.add(c.getAsLong()));

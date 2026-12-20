@@ -8,14 +8,16 @@ import com.vulpine.mcb.arena.ArenaCursor;
 import com.vulpine.mcb.arena.ArenaFail;
 import com.vulpine.mcb.arena.ArenaLobbyStations;
 import com.vulpine.mcb.arena.ArenaLogic;
-import com.vulpine.mcb.arena.ArenaPlan;
 import com.vulpine.mcb.arena.ArenaRecord;
 import com.vulpine.mcb.arena.ArenaRegistry;
 import com.vulpine.mcb.arena.ArenaRequests;
 import com.vulpine.mcb.arena.ArenaRespawns;
+import com.vulpine.mcb.core.arena.design.Designs;
+import com.vulpine.mcb.core.arena.plan.PlanJson;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -115,66 +117,39 @@ public final class ArenaLogicTest {
                 "out_of_world", "past the world border");
     }
 
+    /** A plan file the validator accepts: the duel design, as the plan file the lab sends. */
+    static final String VALID_PLAN = PlanJson.toJson(Designs.build("duel"));
+
+    /**
+     * What a request does with a plan: the record the runtime keeps of it (markers as plain cells), and what the one
+     * validator refuses. The parser's own rules (shape, caps) and the validator's are tested in core.arena.
+     */
     private static void plan() {
-        var plan = ArenaPlan.parse(json(PLAN));
-        check(plan.name().equals("vault") && plan.sx() == 8 && plan.sy() == 6 && plan.sz() == 8, "name and size");
-        check(plan.fills().size() == 3 && plan.fills().get(0).block().equals("minecraft:air"), "fills in order");
-        var flipped = plan.fills().get(1);
-        check(flipped.min()[0] == 0 && flipped.max()[0] == 7 && flipped.min()[2] == 0, "from and to are normalised to min and max");
-        check(plan.fills().get(2).block().equals("minecraft:lantern[hanging=true]"), "a block state stays in the string");
-        check(plan.teams().keySet().equals(java.util.Set.of("red", "blue")), "two teams");
-        check(plan.teams().get("red").pads().size() == 2 && plan.teams().get("red").entry()[0] == 0, "red pads and entry");
-        check(plan.mobSpawns().size() == 2 && plan.spectator()[1] == 5, "mob spawns and spectator");
-        check(plan.capacity().teams() == 2 && plan.capacity().perTeam() == 10 && plan.capacity().mobs() == 15, "capacity");
+        var plan = PlanJson.parse(json(PLAN));
+        var record = ArenaRecord.of(plan, "vault", "minecraft:overworld", new int[] {100, 70, -20});
+        check(record.size()[0] == 8 && record.size()[1] == 6 && record.size()[2] == 8, "size from the plan");
+        check(record.teams().keySet().equals(java.util.Set.of("red", "blue")), "two teams");
+        check(record.teams().get("red").pads().size() == 2 && record.teams().get("red").entry()[0] == 0, "red pads and entry");
+        check(record.mobSpawns().size() == 2 && record.spectator()[1] == 5, "mob spawns and spectator");
+        check(record.capacity().teams() == 2 && record.capacity().perTeam() == 10 && record.capacity().mobs() == 15, "capacity");
+        check(record.box().contains(107, 75, -13) && record.state().equals("building"), "the box at the origin; building until placed");
+        check(Arrays.equals(record.world(record.spectator()), new int[] {104, 75, -16}), "a marker in world coordinates");
         check(plan.totalCells() == 8 * 6 * 8 + 8 * 8 + 1, "cells to place: " + plan.totalCells());
-        check(plan.box(new int[] {100, 70, -20}).contains(107, 75, -13), "the plan's box at an origin");
+        check(plan.fills().get(1).min().x() == 0 && plan.fills().get(1).max().x() == 7, "from and to are normalised to min and max");
 
-        var minimal = ArenaPlan.parse(json("{\"schema\":1,\"name\":\"a\",\"size\":[2,2,2],\"fills\":[]}"));
-        check(minimal.teams().isEmpty() && minimal.mobSpawns().isEmpty() && minimal.spectator() == null, "markers optional");
-        check(minimal.capacity().mobs() == 64 && minimal.capacity().teams() == 0, "capacity defaults");
-        var derived = ArenaPlan.parse(json("{\"schema\":1,\"name\":\"a\",\"size\":[9,9,9],\"fills\":[],"
-                + "\"markers\":{\"teams\":{\"x\":{\"pads\":[[1,1,1],[2,1,1],[3,1,1]]},\"y\":{\"pads\":[[5,1,5]]}}}}"));
-        check(derived.capacity().teams() == 2 && derived.capacity().perTeam() == 3, "capacity from the teams when absent");
-        check(derived.teams().get("x").entry() == null, "entry is optional");
-        check(ArenaPlan.parse(json("{\"schema\":1,\"name\":\"a\",\"size\":[2,2,2],\"fills\":[],\"description\":\"x\"}")) != null,
-                "unknown top-level keys such as a description are ignored");
+        var bare = ArenaRecord.of(PlanJson.parse(json("{\"schema\":1,\"name\":\"a\",\"size\":[2,2,2],\"fills\":[]}")), "a",
+                "minecraft:overworld", new int[] {0, 0, 0});
+        check(bare.teams().isEmpty() && bare.mobSpawns().isEmpty() && bare.spectator() == null, "markers optional");
 
-        String ok = "{\"schema\":1,\"name\":\"a\",\"size\":[4,4,4],\"fills\":[";
-        rejects(() -> ArenaPlan.parse(json("{\"schema\":2,\"name\":\"a\",\"size\":[2,2,2],\"fills\":[]}")), "bad_plan", "schema 2");
-        rejects(() -> ArenaPlan.parse(json("{\"name\":\"a\",\"size\":[2,2,2],\"fills\":[]}")), "bad_plan", "no schema");
-        rejects(() -> ArenaPlan.parse(json("{\"schema\":1,\"name\":\"Vault X\",\"size\":[2,2,2],\"fills\":[]}")), "bad_plan", "name chars");
-        rejects(() -> ArenaPlan.parse(json("{\"schema\":1,\"size\":[2,2,2],\"fills\":[]}")), "bad_plan", "no name");
-        rejects(() -> ArenaPlan.parse(json("{\"schema\":1,\"name\":\"a\",\"size\":[0,2,2],\"fills\":[]}")), "bad_plan", "zero size");
-        rejects(() -> ArenaPlan.parse(json("{\"schema\":1,\"name\":\"a\",\"size\":[257,2,2],\"fills\":[]}")), "bad_plan", "size over 256");
-        rejects(() -> ArenaPlan.parse(json("{\"schema\":1,\"name\":\"a\",\"size\":[2,2],\"fills\":[]}")), "bad_plan", "size arity");
-        rejects(() -> ArenaPlan.parse(json("{\"schema\":1,\"name\":\"a\",\"size\":[2.5,2,2],\"fills\":[]}")), "bad_plan", "fractional size");
-        rejects(() -> ArenaPlan.parse(json("{\"schema\":1,\"name\":\"a\",\"size\":[2,2,2]}")), "bad_plan", "no fills");
-        rejects(() -> ArenaPlan.parse(json(ok + "{\"from\":[0,0,0],\"to\":[4,0,0],\"block\":\"minecraft:stone\"}]}")),
-                "bad_plan", "a fill past the size");
-        rejects(() -> ArenaPlan.parse(json(ok + "{\"from\":[-1,0,0],\"to\":[1,0,0],\"block\":\"minecraft:stone\"}]}")),
-                "bad_plan", "a fill before the min corner");
-        rejects(() -> ArenaPlan.parse(json(ok + "{\"from\":[0,0,0],\"to\":[1,0,0],\"block\":\"stone\"}]}")),
-                "bad_plan", "a block id needs a namespace");
-        rejects(() -> ArenaPlan.parse(json(ok + "{\"from\":[0,0,0],\"to\":[1,0,0],\"block\":\"minecraft:chest{Items:[]}\"}]}")),
-                "bad_plan", "block entity data is refused");
-        rejects(() -> ArenaPlan.parse(json(ok + "{\"from\":[0,0,0],\"to\":[1,0,0],\"block\":\"minecraft:stone;say hi\"}]}")),
-                "bad_plan", "no command text in a block string");
-        rejects(() -> ArenaPlan.parse(json(ok + "{\"from\":[0,0,0],\"to\":[1,0,0]}]}")), "bad_plan", "a fill needs a block");
-        rejects(() -> ArenaPlan.parse(json(ok + "{\"from\":[0,0],\"to\":[1,0,0],\"block\":\"minecraft:stone\"}]}")), "bad_plan", "fill arity");
-        rejects(() -> ArenaPlan.parse(json(ok + "]," + "\"markers\":{\"mob_spawns\":[[9,0,0]]}}")), "bad_plan", "a spawn outside");
-        rejects(() -> ArenaPlan.parse(json(ok + "]," + "\"markers\":{\"spectator\":[0,9,0]}}")), "bad_plan", "a spectator outside");
-        rejects(() -> ArenaPlan.parse(json(ok + "]," + "\"markers\":{\"teams\":{\"r\":{\"pads\":[]}}}}")), "bad_plan", "a team needs a pad");
-        rejects(() -> ArenaPlan.parse(json(ok + "]," + "\"markers\":{\"teams\":{\"R!\":{\"pads\":[[0,0,0]]}}}}")), "bad_plan", "team name");
-        rejects(() -> ArenaPlan.parse(json(ok + "]," + "\"markers\":{\"teams\":{\"r\":{\"pads\":[[0,0,9]]}}}}")), "bad_plan", "a pad outside");
-        rejects(() -> ArenaPlan.parse(json(ok + "]," + "\"markers\":{\"teams\":{\"r\":{\"pads\":[[0,0,0]],\"entry\":[9,9,9]}}}}")),
-                "bad_plan", "an entry outside");
-        rejects(() -> ArenaPlan.parse(json(ok + "]," + "\"capacity\":{\"mobs\":100000}}")), "bad_plan", "capacity range");
-        rejects(() -> ArenaPlan.parse(json(ok + "]," + "\"capacity\":{\"mobs\":\"many\"}}")), "bad_plan", "capacity type");
-        // volume cap: a fill list that would place more than the cap is refused before anything is placed
-        var many = new StringBuilder("{\"schema\":1,\"name\":\"big\",\"size\":[256,256,256],\"fills\":[");
-        for (int i = 0; i < 3; i++) many.append(i == 0 ? "" : ",")
-                .append("{\"from\":[0,0,0],\"to\":[255,255,255],\"block\":\"minecraft:stone\"}");
-        rejects(() -> ArenaPlan.parse(json(many + "]}")), "bad_plan", "too many cells");
+        // a plan file goes through the one validator: the tiny test plan is not sealed, has no light and so on
+        rejects(() -> ArenaRequests.filePlan(json(PLAN)), "bad_plan", "an unsound plan file");
+        check(ArenaRequests.filePlan(json(VALID_PLAN)).name().equals("duel"), "a sound plan file is accepted");
+        rejects(() -> ArenaRequests.filePlan(json("{\"schema\":1,\"name\":\"a\",\"size\":[2,2],\"fills\":[]}")), "bad_plan", "bad shape");
+        try {
+            ArenaRequests.filePlan(json(PLAN));
+        } catch (ArenaFail fail) {
+            check(!fail.detail.isEmpty(), "the problems are named: " + fail.detail);
+        }
     }
 
     private static void protection() {
@@ -552,11 +527,12 @@ public final class ArenaLogicTest {
                 && !ArenaLogic.isOperationName("trial") && !ArenaLogic.isOperationName("arena_bogus"), "the ops the runtime owns");
         check(ArenaLogic.isOperationName("arena_spawn") && ArenaLogic.isOperationName("arena_op")
                 && ArenaLogic.isOperationName("arena_kit"), "the world's spawn, ops and kits");
-        check(ArenaLogic.OPS.size() == 12 && ArenaLogic.isOperationName("arena_lobby_view"), "twelve ops, the lobby view among them");
+        check(ArenaLogic.OPS.size() == 13 && ArenaLogic.isOperationName("arena_lobby_view") && ArenaLogic.isOperationName("arena_plan"),
+                "thirteen ops, the lobby view and the plan among them");
     }
 
     private static void cursor() {
-        var plan = ArenaPlan.parse(json("{\"schema\":1,\"name\":\"c\",\"size\":[3,2,2],\"fills\":["
+        var plan = PlanJson.parse(json("{\"schema\":1,\"name\":\"c\",\"size\":[3,2,2],\"fills\":["
                 + "{\"from\":[0,0,0],\"to\":[2,1,1],\"block\":\"minecraft:air\"},"
                 + "{\"from\":[1,0,0],\"to\":[1,0,0],\"block\":\"minecraft:stone\"}]}"));
         var cursor = new ArenaCursor(plan.fills());
@@ -580,9 +556,9 @@ public final class ArenaLogicTest {
     }
 
     private static ArenaRecord record(String name, int[] origin, int[] size) {
-        var plan = ArenaPlan.parse(json(PLAN));
+        var plan = PlanJson.parse(json(PLAN));
         var record = ArenaRecord.of(plan, name, "minecraft:overworld", origin);
-        check(record.size()[0] == plan.sx(), "size from the plan");
+        check(record.size()[0] == plan.size().x(), "size from the plan");
         return record;
     }
 
@@ -638,22 +614,45 @@ public final class ArenaLogicTest {
     }
 
     private static void requests() {
-        var build = ArenaRequests.parseBuild(json("{\"plan\":" + PLAN + ",\"origin\":[100,70,-20]}"));
-        check(build.plan().name().equals("vault") && build.name().equals("vault"), "the arena is named for the plan");
+        var build = ArenaRequests.parseBuild(json("{\"plan\":" + VALID_PLAN + ",\"origin\":[100,70,-20]}"));
+        check(build.plan().name().equals("duel") && build.name().equals("duel"), "the arena is named for the plan");
         check(build.origin()[0] == 100 && build.origin()[2] == -20 && build.dimension().equals("minecraft:overworld"), "origin, default dimension");
-        var named = ArenaRequests.parseBuild(json("{\"plan\":" + PLAN + ",\"origin\":[1,2,3],\"name\":\"vault-2\",\"dimension\":\"minecraft:the_nether\"}"));
-        check(named.name().equals("vault-2") && named.dimension().equals("minecraft:the_nether"), "name and dimension override");
-        rejects(() -> ArenaRequests.parseBuild(json("{\"origin\":[1,2,3]}")), "bad_request", "no plan");
-        rejects(() -> ArenaRequests.parseBuild(json("{\"plan\":" + PLAN + "}")), "bad_request", "no origin");
-        rejects(() -> ArenaRequests.parseBuild(json("{\"plan\":" + PLAN + ",\"origin\":[1,2]}")), "bad_request", "origin arity");
-        rejects(() -> ArenaRequests.parseBuild(json("{\"plan\":" + PLAN + ",\"origin\":[1,2,\"x\"]}")), "bad_request", "origin type");
-        rejects(() -> ArenaRequests.parseBuild(json("{\"plan\":" + PLAN + ",\"origin\":[1,2,3],\"name\":\"No Way\"}")), "bad_request", "bad name");
-        rejects(() -> ArenaRequests.parseBuild(json("{\"plan\":" + PLAN + ",\"origin\":[1,2,3],\"bogus\":1}")), "bad_request", "unknown field");
-        rejects(() -> ArenaRequests.parseBuild(json("{\"plan\":" + PLAN + ",\"origin\":[1,2,3],\"dimension\":\"nether\"}")), "bad_request", "bad dimension");
+        var named = ArenaRequests.parseBuild(json("{\"plan\":" + VALID_PLAN + ",\"origin\":[1,2,3],\"name\":\"duel-2\",\"dimension\":\"minecraft:the_nether\"}"));
+        check(named.name().equals("duel-2") && named.dimension().equals("minecraft:the_nether"), "name and dimension override");
+        var atCell = ArenaRequests.parseBuild(json("{\"plan\":" + VALID_PLAN + ",\"at\":[7,8,9]}"));
+        check(Arrays.equals(atCell.origin(), new int[] {7, 8, 9}), "at is another word for origin");
+        rejects(() -> ArenaRequests.parseBuild(json("{\"origin\":[1,2,3]}")), "bad_request", "no plan and no design");
+        check(ArenaRequests.parseBuild(json("{\"plan\":" + VALID_PLAN + "}")).origin() == null, "a plan file without a cell takes the next free slot");
+        rejects(() -> ArenaRequests.parseBuild(json("{\"plan\":" + VALID_PLAN + ",\"origin\":[1,2]}")), "bad_request", "origin arity");
+        rejects(() -> ArenaRequests.parseBuild(json("{\"plan\":" + VALID_PLAN + ",\"origin\":[1,2,\"x\"]}")), "bad_request", "origin type");
+        rejects(() -> ArenaRequests.parseBuild(json("{\"plan\":" + VALID_PLAN + ",\"origin\":[1,2,3],\"name\":\"No Way\"}")), "bad_request", "bad name");
+        rejects(() -> ArenaRequests.parseBuild(json("{\"plan\":" + VALID_PLAN + ",\"origin\":[1,2,3],\"bogus\":1}")), "bad_request", "unknown field");
+        rejects(() -> ArenaRequests.parseBuild(json("{\"plan\":" + VALID_PLAN + ",\"origin\":[1,2,3],\"dimension\":\"nether\"}")), "bad_request", "bad dimension");
         rejects(() -> ArenaRequests.parseBuild(json("{\"plan\":{\"schema\":3},\"origin\":[1,2,3]}")), "bad_plan", "a bad plan says so");
+        rejects(() -> ArenaRequests.parseBuild(json("{\"plan\":" + PLAN + ",\"origin\":[1,2,3]}")), "bad_plan", "the validator judges every plan file");
+        rejects(() -> ArenaRequests.parseBuild(json("{\"plan\":" + VALID_PLAN + ",\"origin\":[1,2,3],\"at\":[1,2,3]}")), "bad_request", "origin and at");
+        rejects(() -> ArenaRequests.parseBuild(json("{\"plan\":" + VALID_PLAN + ",\"design\":\"duel\",\"origin\":[1,2,3]}")), "bad_request", "plan and design");
+        rejects(() -> ArenaRequests.parseBuild(json("{\"plan\":" + VALID_PLAN + ",\"params\":{},\"origin\":[1,2,3]}")), "bad_request", "params go with a design");
         var envelope = ArenaRequests.parseBuild(json("{\"schema_version\":1,\"run_id\":\"r\",\"episode_id\":\"e\",\"body_id\":\"b\","
-                + "\"sequence\":4,\"op\":\"arena_build\",\"request_id\":\"x\",\"plan\":" + PLAN + ",\"origin\":[0,0,0]}"));
-        check(envelope.name().equals("vault"), "the bridge envelope fields are allowed");
+                + "\"sequence\":4,\"op\":\"arena_build\",\"request_id\":\"x\",\"plan\":" + VALID_PLAN + ",\"origin\":[0,0,0]}"));
+        check(envelope.name().equals("duel"), "the bridge envelope fields are allowed");
+
+        // a design: validated like a plan file, a slot when no cell is given, its parameters, its own refusals
+        var design = ArenaRequests.parseBuild(json("{\"design\":\"vault\"}"));
+        check(design.name().equals("vault") && design.origin() == null && design.plan().description() != null, "a design builds in the next free slot");
+        var placed = ArenaRequests.parseBuild(json("{\"design\":\"hall\",\"params\":{\"pillars_per_row\":2},\"at\":[0,64,0],\"name\":\"h2\"}"));
+        check(placed.name().equals("h2") && Arrays.equals(placed.origin(), new int[] {0, 64, 0}), "a design at a cell, under another name");
+        check(placed.plan().fills().size() != ArenaRequests.parseBuild(json("{\"design\":\"hall\"}")).plan().fills().size(), "params change the plan");
+        for (String name : Designs.NAMES) check(ArenaRequests.parseBuild(json("{\"design\":\"" + name + "\"}")).plan().name().equals(name), name + " builds");
+        rejects(() -> ArenaRequests.parseBuild(json("{\"design\":\"castle\"}")), "unknown_design", "an unknown design");
+        rejects(() -> ArenaRequests.parseBuild(json("{\"design\":\"vault\",\"params\":{\"moat\":1}}")), "bad_params", "an unknown parameter");
+        rejects(() -> ArenaRequests.parseBuild(json("{\"design\":\"vault\",\"params\":[1]}")), "bad_request", "params is an object");
+        rejects(() -> ArenaRequests.parseBuild(json("{\"design\":7}")), "bad_request", "design is text");
+        var ask = ArenaRequests.parsePlan(json("{\"design\":\"duel\",\"params\":{\"central_dais\":false}}"));
+        check(ask.design().equals("duel") && ask.params().get("central_dais").getAsBoolean() == false, "arena_plan's request");
+        check(ArenaRequests.parsePlan(json("{\"design\":\"duel\"}")).params() == null, "params optional");
+        rejects(() -> ArenaRequests.parsePlan(json("{\"design\":\"duel\",\"at\":[1,2,3]}")), "bad_request", "arena_plan takes no cell");
+        rejects(() -> ArenaRequests.parsePlan(json("{}")), "bad_request", "arena_plan needs a design");
 
         check(ArenaRequests.parseName(json("{\"name\":\"vault\"}")).equals("vault"), "a name");
         rejects(() -> ArenaRequests.parseName(json("{}")), "bad_request", "name missing");
@@ -675,7 +674,7 @@ public final class ArenaLogicTest {
                 + "{\"mobs\":{\"minecraft:zombie\":64,\"minecraft:husk\":36},\"mob_cap\":100}]}"));
         check(horde.waves().get(0).cap() == 100, "a wave's mob_cap");
         check(ArenaRequests.MAX_MOB_CAP == 128, "the most a wave may hold at once");
-        check(ArenaLogic.PROTOCOL == 9, "protocol 9: a wave's mob_cap");
+        check(ArenaLogic.PROTOCOL == 10, "protocol 10: arena_plan and designs");
         for (String cap : List.of("0", "129", "true", "\"50\"", "1.5"))
             rejects(() -> ArenaRequests.parseStart(json("{\"name\":\"v\",\"mode\":\"waves\",\"waves\":["
                     + "{\"mobs\":{\"minecraft:zombie\":1},\"mob_cap\":" + cap + "}]}")), "bad_request", "mob_cap " + cap);

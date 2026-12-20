@@ -94,7 +94,7 @@ public final class ArenaLobbyMenuTest {
     private static void protocol() {
         check(ArenaLogic.PROTOCOL >= 8, "protocol 8: arena_lobby_view strip and actionbar");
         check(ArenaLogic.isOperationName("arena_lobby_view"), "arena_lobby_view is an arena op");
-        check(ArenaLogic.OPS.size() == 12, "twelve ops");
+        check(ArenaLogic.OPS.size() == 13, "thirteen ops");
     }
 
     private static void parsing() {

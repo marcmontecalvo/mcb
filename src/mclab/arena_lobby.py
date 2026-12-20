@@ -7,7 +7,8 @@ lobby stations and ``/mcb lobby``) and the Lab dashboard (``/api/lobby``,
 
 Design invariants (see ``docs/ARENA_PLAY_PLAN.md`` items 2 & 3):
 - Map list, team names, compatible modes, and per-team / mob capacities come from
-  the arena plans (``mclab.arena.client.load_plan`` / ``mclab.arena.designs``).
+  the arena plan files (``mclab.arena.client.load_plan``; ``arenas/<design>.json`` is
+  generated from the mod's designs).
 - Fresh PvP (``mode="teams"``) defaults to mob-free (``waves=[]``) and elimination
   respawns (``respawn_mode="elimination"``, ``respawn_count=0``), balanced default.
 - First human becomes host; host can transfer control; host departure promotes the
@@ -39,8 +40,7 @@ from typing import Any
 from mclab import arena_kits
 from mclab import arena_lobby_menu as words
 from mclab.arena import client as arena_client
-from mclab.arena import designs, standings
-from mclab.arena import plan as arena_plan
+from mclab.arena import standings
 from mclab.companion_names import BotNames, bot_id_for
 from mclab.paths import replace_file
 
@@ -129,7 +129,7 @@ def load_maps(
 ) -> dict[str, MapInfo]:
     """Derive available match maps, teams, modes, and capacities from plans."""
     root = arena_client.ARENAS if arenas_dir is None else arenas_dir
-    ordered = list(names or designs.NAMES)
+    ordered = list(names or arena_client.DESIGNS)
     if root.is_dir():
         for path in sorted(root.glob("*.json")):
             if path.stem != "lobby" and path.stem not in ordered:
@@ -171,10 +171,7 @@ def _read_plan_dict(name: str, root: Path) -> dict[str, Any] | None:
     try:
         return arena_client.load_plan(name, root=root)
     except arena_client.ArenaError:
-        builder = designs.DESIGNS.get(name)
-        if builder is None:
-            return None
-        return arena_plan.to_dict(builder())
+        return None
 
 
 def _default_wave_preset() -> str | None:
@@ -2975,7 +2972,6 @@ def make_arena_launcher(
     def _run(cfg: dict[str, Any]) -> None:
         try:
             from mclab import arena_hunt, combat_trial, companion_api
-            from mclab.arena import world
 
             admin = (
                 admin_factory()
@@ -2983,7 +2979,7 @@ def make_arena_launcher(
                 else arena_client.ArenaClient.from_state()
             )
             admin.require_protocol()
-            prep = prepare_fn or world.prepare
+            prep = prepare_fn or (lambda c, name, *, echo: c.prepare(name, echo=echo))
             ready = prep(admin, cfg["map"], echo=lambda _line: None)
             if cfg.get("waves_preset"):
                 waves = arena_client.load_waves(cfg["waves_preset"])

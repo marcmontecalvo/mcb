@@ -1,5 +1,7 @@
 package com.vulpine.mcb.arena;
 
+import com.vulpine.mcb.core.arena.plan.Plan;
+import com.vulpine.mcb.core.world.Cell;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -37,7 +39,7 @@ final class ArenaBuild {
     /** Why the job gave up, or null. */
     private String aborted;
 
-    ArenaBuild(ArenaRecord record, ServerLevel level, Kind kind, List<ArenaPlan.Fill> fills, BlockState[] states) {
+    ArenaBuild(ArenaRecord record, ServerLevel level, Kind kind, List<Plan.Fill> fills, BlockState[] states) {
         this.record = record;
         this.level = level;
         this.kind = kind;
@@ -49,7 +51,7 @@ final class ArenaBuild {
     /** The job that sets the arena's whole box to air. */
     static ArenaBuild restore(ArenaRecord record, ServerLevel level) {
         var size = record.size();
-        var fill = new ArenaPlan.Fill(new int[] {0, 0, 0}, new int[] {size[0] - 1, size[1] - 1, size[2] - 1}, "minecraft:air");
+        var fill = new Plan.Fill(new Cell(0, 0, 0), new Cell(size[0] - 1, size[1] - 1, size[2] - 1), "minecraft:air");
         return new ArenaBuild(record, level, Kind.RESTORE, List.of(fill), new BlockState[] {Blocks.AIR.defaultBlockState()});
     }
 

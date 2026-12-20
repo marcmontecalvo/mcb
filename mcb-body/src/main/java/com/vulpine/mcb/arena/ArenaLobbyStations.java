@@ -1,21 +1,30 @@
 package com.vulpine.mcb.arena;
 
+import com.vulpine.mcb.core.arena.design.LobbyStations;
+import com.vulpine.mcb.core.arena.design.Slots;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 /**
- * The physical stations inside the {@code "lobby"} arena (pure; docs/LOBBY_MENU.md, "Station layout"). Coordinates are
- * local to the lobby arena's minimum corner and a Python test keeps them equal to {@code mclab.arena.designs.LOBBY_STATIONS}.
+ * The mod's view of the lobby's physical stations (pure; docs/LOBBY_MENU.md, "Station layout"). The table itself is
+ * {@link LobbyStations} in core, which the lobby design builds from too; this only reads it in plain coordinates.
  * Right-clicking a station's sign or its stone button dispatches its payload plus {@code "station": id} as a {@code "lobby"}
  * player command; the help sign (no button, an empty payload) opens the game menu instead. Python rewrites the sign text
  * through {@code arena_lobby_view}.
  */
 public final class ArenaLobbyStations {
-    public static final String LOBBY_ARENA = "lobby";
+    public static final String LOBBY_ARENA = Slots.LOBBY;
 
     /** A station: its id, its wall sign's cell, its button's cell ({@code -1, -1, -1} for none) and its click payload. */
     public record Station(String id, int signX, int signY, int signZ, int buttonX, int buttonY, int buttonZ, Map<String, Object> payload) {
+        static Station of(LobbyStations.Station s) {
+            var button = s.button();
+            return new Station(s.id(), s.sign().x(), s.sign().y(), s.sign().z(),
+                    button == null ? -1 : button.x(), button == null ? -1 : button.y(), button == null ? -1 : button.z(),
+                    Map.copyOf(s.payload()));
+        }
+
         /** The help sign: the mod opens the game menu for it, with no Python round trip. */
         public boolean help() { return payload.isEmpty(); }
 
@@ -33,15 +42,7 @@ public final class ArenaLobbyStations {
         }
     }
 
-    // One station per line, in this exact form: a Python parity test reads them.
-    public static final List<Station> STATIONS = List.of(new Station[] {
-            new Station("join_red", 2, 3, 7, 2, 2, 7, Map.of("action", "join", "team", "red")),
-            new Station("join_blue", 2, 3, 11, 2, 2, 11, Map.of("action", "join", "team", "blue")),
-            new Station("join_green", 2, 3, 15, 2, 2, 15, Map.of("action", "join", "team", "green")),
-            new Station("join_yellow", 2, 3, 19, 2, 2, 19, Map.of("action", "join", "team", "yellow")),
-            new Station("ready", 22, 3, 12, 22, 2, 12, Map.of("action", "ready_toggle")),
-            new Station("help", 12, 3, 22, -1, -1, -1, Map.of()),
-    });
+    public static final List<Station> STATIONS = LobbyStations.ALL.stream().map(Station::of).toList();
 
     private ArenaLobbyStations() {}
 

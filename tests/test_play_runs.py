@@ -12,10 +12,12 @@ from mclab import play_runs as pr
 from mclab.run_config import config_schema, resolve_config
 from mclab.run_launch import validate_launch
 
+VAULT_TEXT = "A walled vault with a ring of pillars."
 
-def _plan(name, teams, per_team, mobs=12):
+
+def _plan(name, teams, per_team, mobs=12, description=None):
     pads = {t: {"pads": [[i, 2, 0] for i in range(n)]} for t, n in teams.items()}
-    return {"name": name, "size": [41, 15, 47],
+    return {"name": name, "size": [41, 15, 47], "description": description,
             "capacity": {"teams": len(teams), "per_team": per_team, "mobs": mobs},
             "markers": {"teams": pads}}  # fmt: skip
 
@@ -25,7 +27,9 @@ def arenas(tmp_path, monkeypatch):
     """Two arena plans and two wave presets, read the way the real ones are."""
     root = tmp_path / "arenas"
     (root / "waves").mkdir(parents=True)
-    (root / "vault.json").write_text(json.dumps(_plan("vault", {"red": 8}, 4)))
+    (root / "vault.json").write_text(
+        json.dumps(_plan("vault", {"red": 8}, 4, description=VAULT_TEXT))
+    )
     (root / "crash_site.json").write_text(
         json.dumps(_plan("crash_site", {"red": 6, "blue": 6}, 4))
     )
@@ -924,12 +928,9 @@ def test_waves_offer_the_presets_with_their_text_or_a_wave_builder(arenas):
     ]
 
 
-def test_each_arena_is_described_from_its_design_and_plan(arenas):
-    from mclab.arena import designs
-
+def test_each_arena_is_described_from_its_plan(arenas):
     help_ = _run_schema()["arena"]["enum_help"]
-    first = designs.DESIGNS["vault"].__doc__.strip().splitlines()[0]
-    assert help_["vault"].startswith(first)
+    assert help_["vault"].startswith(VAULT_TEXT)
     assert "41 × 47" in help_["vault"] and "12 mobs" in help_["vault"]
     (arenas / "bare.json").write_text("{}")
     assert _run_schema()["arena"]["enum_help"]["bare"]  # still has its text

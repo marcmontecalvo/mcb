@@ -39,7 +39,6 @@ from mclab import arena_hunt as ah
 from mclab import arena_roles
 from mclab import combat_trial as ct
 from mclab.arena import client as arena
-from mclab.arena import world
 from mclab.companion_api import ApiClient, ApiUnavailable, runtime_file
 from mclab.companion_names import BotNames
 
@@ -299,7 +298,7 @@ def main(argv=None) -> int:
         admin.require_protocol()  # a mod of another protocol is said before anything
         api, bots = _bots(people, args.bot or [ah.BOT], echo)
         if args.world:
-            ready = world.prepare(admin, args.arena, echo=echo)
+            ready = admin.prepare(args.arena, echo=echo)
             exit_cell = exit_cell or tuple(ready["spawn"])
         admin.wait_ready(
             people, timeout=args.ready_timeout, arena=args.arena, echo=echo

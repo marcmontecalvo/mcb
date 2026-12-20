@@ -157,3 +157,17 @@ Caveats:
 - The storage pass (`add_storage`) is replaced by a pass-through, so no container steps are recorded and `_chest_first` is never triggered.
 - Python's food table has 16 foods, Java's pack 28; the extra Java foods are unreachable in these cases.
 - Costs are compensated float sums in Python; compare with a 1e-6 tolerance.
+
+## arena (designs, validator, lobby, slots)
+
+Recorded at commit `8d1704ae` (the last tree with the Python `mclab.arena.plan`, `designs` and `world`). The generator (`generators/gen_arena.py`) imported those modules, so it was deleted with them; `git show cab7dfae:mcb-core/golden/generators/gen_arena.py` has it, and the recorded files below are now the only source of truth. Loaded by `mcb-core/arena` tests (`PlanGoldenTest`, `DesignGoldenTest`, `LobbyStationsTest`, `SlotsTest`).
+
+| File | Content | Python |
+|---|---|---|
+| `designs.json.gz` | 13 cases: each design (and parametrised variants) as canonical plan JSON (`text`) | `designs.<design>(**params)`, `plan.to_json`, `plan.validate` |
+| `validator.json.gz` | 83 plans (good and broken) with the problems the validator reported | `plan.validate`, `plan.to_dict` |
+| `helpers.json` | `split_fill` parts under a block limit and `_scatter_points` for seeds | `plan.split_fill`, `designs._scatter_points` |
+| `lobby.json` | the lobby: version, origin, slot stride, spawn, stations and descriptions | `designs.lobby`, `world.lobby_stations` |
+| `slots.json` | 5 cases of slot choice from a list of arenas | `world.origin_for` |
+
+Java matches every recorded case; the `arenas/*.json` files are now generated from the Java designs (`:arena:generateArenaPlans`), not from these goldens.

@@ -10,11 +10,13 @@ from __future__ import annotations
 
 import struct
 import zlib
+from collections.abc import Mapping
+from dataclasses import dataclass
 from pathlib import Path
-
-from mclab.arena import plan as ap
+from typing import Any
 
 Color = tuple[int, int, int]
+Cell = tuple[int, int, int]
 BACKGROUND: Color = (22, 24, 30)
 TEAM_COLORS: dict[str, Color] = {
     "red": (235, 70, 60),
@@ -107,35 +109,135 @@ class Canvas:
         )
 
 
-def _scale(plan: ap.Plan) -> int:
+_EMITTERS = frozenset(
+    {
+        "lantern",
+        "soul_lantern",
+        "sea_lantern",
+        "glowstone",
+        "shroomlight",
+        "ochre_froglight",
+        "verdant_froglight",
+        "pearlescent_froglight",
+        "jack_o_lantern",
+        "torch",
+        "wall_torch",
+        "soul_torch",
+        "soul_wall_torch",
+        "end_rod",
+        "beacon",
+        "crying_obsidian",
+    }
+)
+_PLAYER_HEIGHT = 2
+
+
+def base_name(block: str) -> str:
+    return block.split("[", 1)[0].removeprefix("minecraft:")
+
+
+def is_glass(base: str) -> bool:
+    return base.endswith(("glass", "glass_pane"))
+
+
+def is_passable(base: str) -> bool:
+    """Blocks a body walks through (air, wall banners, wall signs, buttons; all else solid)."""
+    return base in ("air", "cave_air", "void_air") or base.endswith(
+        ("wall_banner", "_wall_sign", "_button")
+    )
+
+
+@dataclass(frozen=True)
+class View:
+    """A plan as the ``arena_plan`` op returns it, with its fills resolved into a grid."""
+
+    name: str
+    size: Cell
+    teams: dict[str, tuple[list[Cell], Cell]]
+    mob_spawns: list[Cell]
+    spectator: Cell
+    blocks: list[str]  # base names, x-major then y then z
+
+    def base(self, x: int, y: int, z: int) -> str:
+        return self.blocks[(x * self.size[1] + y) * self.size[2] + z]
+
+    def standable(self) -> list[Cell]:
+        """Cells where a player fits: a solid block below and two passable blocks above."""
+        sx, sy, sz = self.size
+        cells: list[Cell] = []
+        for x in range(sx):
+            for z in range(sz):
+                for y in range(1, sy - _PLAYER_HEIGHT + 1):
+                    if (
+                        not is_passable(self.base(x, y - 1, z))
+                        and is_passable(self.base(x, y, z))
+                        and is_passable(self.base(x, y + 1, z))
+                    ):
+                        cells.append((x, y, z))
+        return cells
+
+
+def _cell(value: Any) -> Cell:
+    x, y, z = value
+    return int(x), int(y), int(z)
+
+
+def view_of(plan: Mapping[str, Any]) -> View:
+    """Resolve a plan dict (fills in order, later wins) into a ``View``."""
+    sx, sy, sz = _cell(plan["size"])
+    blocks = ["air"] * (sx * sy * sz)
+    for fill in plan["fills"]:
+        (x0, y0, z0), (x1, y1, z1) = _cell(fill["from"]), _cell(fill["to"])
+        base = base_name(fill["block"])
+        row = [base] * (z1 - z0 + 1)
+        for x in range(x0, x1 + 1):
+            for y in range(y0, y1 + 1):
+                start = (x * sy + y) * sz + z0
+                blocks[start : start + len(row)] = row
+    markers = plan.get("markers", {})
+    teams = {
+        name: ([_cell(p) for p in team["pads"]], _cell(team["entry"]))
+        for name, team in markers.get("teams", {}).items()
+    }
+    return View(
+        name=str(plan["name"]),
+        size=(sx, sy, sz),
+        teams=teams,
+        mob_spawns=[_cell(c) for c in markers.get("mob_spawns", [])],
+        spectator=_cell(markers.get("spectator", (0, 0, 0))),
+        blocks=blocks,
+    )
+
+
+def _scale(plan: View) -> int:
     return max(6, min(12, 720 // max(plan.size[0], plan.size[2])))
 
 
-def top_view(plan: ap.Plan, grid: ap.Grid) -> Canvas:
+def top_view(plan: View) -> Canvas:
     s = _scale(plan)
     sx, sy, sz = plan.size
     canvas = Canvas(sx * s, sz * s)
     floor: dict[tuple[int, int], int] = {}
-    for x, y, z in grid.standable():
+    for x, y, z in plan.standable():
         floor[(x, z)] = max(floor.get((x, z), 0), y)
     for x in range(sx):
         for z in range(sz):
             if (x, z) in floor:
                 y = floor[(x, z)]
-                below = grid.base(x, y - 1, z)
+                below = plan.base(x, y - 1, z)
                 color = _shade(block_color(below), 0.75 + 0.12 * (y - FLOOR_FEET))
-                if ap.emission(below):
+                if below in _EMITTERS:
                     color = block_color(below)
             else:
-                mid = grid.base(x, min(sy - 1, FLOOR_FEET + 4), z)
+                mid = plan.base(x, min(sy - 1, FLOOR_FEET + 4), z)
                 color = (
                     _shade(block_color(mid), 0.32)
-                    if not ap.is_glass(mid)
+                    if not is_glass(mid)
                     else _shade(block_color(mid), 0.7)
                 )
             canvas.rect(x * s, z * s, x * s + s - 1, z * s + s - 1, color)
-    for name, team in plan.teams.items():
-        for px, _, pz in team.pads:
+    for name, (pads, entry) in plan.teams.items():
+        for px, _, pz in pads:
             canvas.rect(
                 px * s + 1,
                 pz * s + 1,
@@ -143,7 +245,7 @@ def top_view(plan: ap.Plan, grid: ap.Grid) -> Canvas:
                 pz * s + s - 2,
                 TEAM_COLORS.get(name, (255, 255, 255)),
             )
-        ex, _, ez = team.entry
+        ex, _, ez = entry
         canvas.outline(ex * s, ez * s, ex * s + s - 1, ez * s + s - 1, (255, 255, 255))
     for x, _, z in plan.mob_spawns:
         canvas.rect(
@@ -160,7 +262,7 @@ def top_view(plan: ap.Plan, grid: ap.Grid) -> Canvas:
     return canvas
 
 
-def side_view(plan: ap.Plan, grid: ap.Grid) -> Canvas:
+def side_view(plan: View) -> Canvas:
     """A section at the spectator's x: z runs left to right, up is up."""
     s = _scale(plan)
     sx, sy, sz = plan.size
@@ -168,11 +270,11 @@ def side_view(plan: ap.Plan, grid: ap.Grid) -> Canvas:
     canvas = Canvas(sz * s, sy * s)
     for z in range(sz):
         for y in range(sy):
-            base = grid.base(x, y, z)
+            base = plan.base(x, y, z)
             if base == "air":
                 continue
             color = block_color(base)
-            if ap.is_passable(base):
+            if is_passable(base):
                 color = _shade(color, 0.8)
             py = (sy - 1 - y) * s
             canvas.rect(z * s, py, z * s + s - 1, py + s - 1, color)
@@ -180,8 +282,8 @@ def side_view(plan: ap.Plan, grid: ap.Grid) -> Canvas:
     if mx == x:
         py = (sy - 1 - my) * s
         canvas.rect(mz * s + 2, py + 2, mz * s + s - 3, py + s - 3, SPECTATOR_COLOR)
-    for name, team in plan.teams.items():
-        for px, py_, pz in team.pads:
+    for name, (pads, _entry) in plan.teams.items():
+        for px, py_, pz in pads:
             if px == x:
                 py = (sy - 1 - py_) * s
                 canvas.rect(
@@ -198,11 +300,11 @@ def side_view(plan: ap.Plan, grid: ap.Grid) -> Canvas:
     return canvas
 
 
-def render(plan: ap.Plan, out_dir: Path) -> tuple[Path, Path]:
-    """Write ``<name>-top.png`` and ``<name>-side.png`` into ``out_dir``."""
+def render(plan: Mapping[str, Any], out_dir: Path) -> tuple[Path, Path]:
+    """Write ``<name>-top.png`` and ``<name>-side.png`` for a plan dict (``arena_plan``'s ``plan``)."""
     out_dir = Path(out_dir)
-    grid = ap.voxelize(plan)
-    top, side = out_dir / f"{plan.name}-top.png", out_dir / f"{plan.name}-side.png"
-    top_view(plan, grid).save(top)
-    side_view(plan, grid).save(side)
+    view = view_of(plan)
+    top, side = out_dir / f"{view.name}-top.png", out_dir / f"{view.name}-side.png"
+    top_view(view).save(top)
+    side_view(view).save(side)
     return top, side

@@ -1677,3 +1677,16 @@ From Fixes #10–#25 across live 2-bot and 3-bot `house-large` qualification ([I
   `CarpetBodyAdapter.commandProof`, `BodyHub.trace`, `visible_blocks` and `sensor_profile` in the observation, the
   `map_update` sample, `PolicyMapRecorder`, the `mclab awareness` CLI, the companion awareness suite and
   `config/stepc/*.json`.
+
+## Arena slice 2: designs and plans in Java (December 20)
+
+- **One validator, in Java, on every build.** The mod used to parse a plan and check bounds; the rules lived in Python and
+  ran only in the lab. `PlanValidator` now judges every `arena_build` (design or file), so a hand-made plan file cannot
+  place a roof the bot cannot reach. A bad plan is `bad_plan` with up to eight problems named.
+- **The mod owns the lobby.** It builds it at start (arena instance only) and keeps its version in the world folder
+  (`mcb_arena_lobby.json`), not the instance runtime folder, so a copied world keeps it. Python only asks and waits, so
+  `companion.spawn: "lobby"` needs no lab-side build.
+- **`arenas/*.json` stay, generated.** Offline readers (the dashboard's arena help, the lobby's map list) read them. They
+  are written from the Java designs by a Gradle task and a unit test fails when they drift. Deleting them would have
+  made those readers ask a running server for a description.
+- **`mcplay arena plan` needs the mod.** It asks `arena_plan`, writes plan JSON only with `--out` and never over `arenas/`.

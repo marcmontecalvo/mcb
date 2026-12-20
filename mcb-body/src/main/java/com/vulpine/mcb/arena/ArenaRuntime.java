@@ -1,7 +1,16 @@
 package com.vulpine.mcb.arena;
 
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import com.vulpine.mcb.core.arena.design.Designs;
+import com.vulpine.mcb.core.arena.design.Slots;
+import com.vulpine.mcb.core.arena.plan.Plan;
+import com.vulpine.mcb.core.arena.plan.PlanJson;
+import com.vulpine.mcb.core.arena.plan.PlanValidator;
+import com.vulpine.mcb.core.world.Cell;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -71,6 +80,8 @@ public final class ArenaRuntime {
     private final List<Runnable> afterAck = new ArrayList<>();
     /** The lobby's game menu, signs and floating board. */
     private final ArenaLobby lobby;
+    /** The lobby is being cleared at start to be built again (an older version stood there, or it was incomplete). */
+    private boolean lobbyRebuild;
 
     private ArenaRuntime(MinecraftServer server, ArenaRegistry registry) {
         this.server = server;
@@ -94,7 +105,62 @@ public final class ArenaRuntime {
         runtime.recover();
         active = runtime;
         LOG.info("MCB arena runtime loaded: {} arena(s)", runtime.registry.all().size());
+        if (hostsLobby()) runtime.ensureLobby();
         return runtime;
+    }
+
+    /** The arena server's world has the lobby; any other instance (the lab, a play world) never builds one. */
+    static boolean hostsLobby() { return "arena".equals(System.getProperty("mclab.instance")); }
+
+    /** The file in the world root that says which version of the lobby room stands there. */
+    private Path lobbyVersionFile() { return server.getWorldPath(LevelResource.ROOT).resolve("mcb_arena_lobby.json"); }
+
+    private int lobbyVersion() {
+        try {
+            return JsonParser.parseString(Files.readString(lobbyVersionFile())).getAsJsonObject().get("version").getAsInt();
+        } catch (IOException | RuntimeException error) {
+            return 0;
+        }
+    }
+
+    private void writeLobbyVersion() {
+        try {
+            Files.writeString(lobbyVersionFile(), "{\"version\": " + Designs.LOBBY_VERSION + "}\n");
+        } catch (IOException error) {
+            LOG.warn("MCB arena: could not record the lobby version", error);
+        }
+    }
+
+    /**
+     * Brings the lobby to the current room at the world's spawn: builds it when the world has none, clears and rebuilds it
+     * when it is incomplete or of an older version (the rebuild follows the clearing, see {@link #finishBuild}), and sets
+     * the spawn once it stands.
+     */
+    private void ensureLobby() {
+        var record = registry.get(Slots.LOBBY);
+        var level = server.overworld();
+        if (record != null && record.state().equals("built") && lobbyVersion() == Designs.LOBBY_VERSION) {
+            setSpawn(Slots.LOBBY_SPAWN.x(), Slots.LOBBY_SPAWN.y(), Slots.LOBBY_SPAWN.z());
+            return;
+        }
+        if (record != null) {
+            var clear = new JsonObject();
+            clear.addProperty("name", Slots.LOBBY);
+            clear.addProperty("restore", true);
+            remove(clear);
+            lobbyRebuild = true;
+            return;
+        }
+        var origin = Slots.LOBBY_ORIGIN;
+        place(Designs.lobby().withDescription(Designs.description(Slots.LOBBY)), Slots.LOBBY, "minecraft:overworld", level,
+                new int[] {origin.x(), origin.y(), origin.z()});
+    }
+
+    private void setSpawn(int x, int y, int z) {
+        var level = server.overworld();
+        server.setRespawnData(net.minecraft.world.level.storage.LevelData.RespawnData.of(level.dimension(),
+                new net.minecraft.core.BlockPos(x, y, z), 0f, 0f));
+        server.getGameRules().set(net.minecraft.world.level.gamerules.GameRules.RESPAWN_RADIUS, 0, server);
     }
 
     private void recover() {
@@ -163,6 +229,7 @@ public final class ArenaRuntime {
         try {
             switch (op) {
                 case "arena_build" -> data.putAll(build(request));
+                case "arena_plan" -> data.putAll(plan(request));
                 case "arena_remove" -> data.putAll(remove(request));
                 case "arena_list" -> data.putAll(list());
                 case "arena_status" -> data.putAll(status(request));
@@ -203,12 +270,40 @@ public final class ArenaRuntime {
         emit(op + "_failed", data);
     }
 
+    /** {@code arena_plan}: a design's plan and what the validator finds wrong with it (nothing, for the shipped designs). */
+    private Map<String, Object> plan(JsonObject request) {
+        var ask = ArenaRequests.parsePlan(request);
+        var plan = ArenaRequests.designPlan(ask);
+        var out = new LinkedHashMap<String, Object>();
+        out.put("design", ask.design());
+        out.put("plan", PlanJson.toObject(plan));
+        out.put("problems", PlanValidator.validate(plan));
+        return out;
+    }
+
     private Map<String, Object> build(JsonObject request) {
         var req = ArenaRequests.parseBuild(request);
         var level = requireLevel(req.dimension());
+        return place(req.plan(), req.name(), req.dimension(), level, req.origin() != null ? req.origin() : slotOrigin(req));
+    }
+
+    /** Where a design goes when the request gave no cell: its own arena's origin if it has one, else the first free slot. */
+    private int[] slotOrigin(ArenaRequests.Build req) {
+        var listed = new ArrayList<Slots.Listed>();
+        for (var record : registry.all()) {
+            if (record.dimension().equals(req.dimension())) listed.add(new Slots.Listed(record.name(), cellOf(record.origin()), cellOf(record.size())));
+        }
+        var cell = Slots.originFor(req.name(), listed);
+        return new int[] {cell.x(), cell.y(), cell.z()};
+    }
+
+    private static Cell cellOf(int[] c) { return new Cell(c[0], c[1], c[2]); }
+
+    /** Registers the arena and queues the job that places the (already validated) plan with its min corner at {@code origin}. */
+    private Map<String, Object> place(Plan plan, String name, String dimension, ServerLevel level, int[] origin) {
         if (builds.size() >= MAX_BUILDS) throw new ArenaFail("busy", builds.size() + " jobs are running");
-        var plan = req.plan();
-        var box = plan.box(req.origin());
+        var size = new int[] {plan.size().x(), plan.size().y(), plan.size().z()};
+        var box = ArenaBox.of(origin, size);
         ArenaLogic.checkHeight(box, level.getMinY(), level.getMaxY());
         var cache = new HashMap<String, BlockState>();
         var states = new BlockState[plan.fills().size()];
@@ -218,7 +313,7 @@ public final class ArenaRuntime {
             if (state == null) { state = parseBlock(block, "fills[" + i + "]"); cache.put(block, state); }
             states[i] = state;
         }
-        var record = ArenaRecord.of(plan, req.name(), req.dimension(), req.origin());
+        var record = ArenaRecord.of(plan, name, dimension, origin);
         registry.add(record);
         holdChunks(record, level);
         registry.save();
@@ -446,9 +541,7 @@ public final class ArenaRuntime {
         var cell = ArenaRequests.parseSpawn(request);
         var level = server.overworld();
         ArenaLogic.checkHeight(ArenaBox.of(cell, new int[] {1, 2, 1}), level.getMinY(), level.getMaxY());
-        var pos = new net.minecraft.core.BlockPos(cell[0], cell[1], cell[2]);
-        server.setRespawnData(net.minecraft.world.level.storage.LevelData.RespawnData.of(level.dimension(), pos, 0f, 0f));
-        server.getGameRules().set(net.minecraft.world.level.gamerules.GameRules.RESPAWN_RADIUS, 0, server);
+        setSpawn(cell[0], cell[1], cell[2]);
         return Map.of("position", cell(cell));
     }
 
@@ -738,11 +831,19 @@ public final class ArenaRuntime {
             registry.save();
             lobby.built(record, level);
             emit("arena_built", data);
+            if (hostsLobby() && record.name().equals(Slots.LOBBY)) {
+                writeLobbyVersion();
+                setSpawn(Slots.LOBBY_SPAWN.x(), Slots.LOBBY_SPAWN.y(), Slots.LOBBY_SPAWN.z());
+            }
         } else {
             registry.remove(record.name());
             matches.remove(record.name());
             registry.save();
             emit("arena_removed", Map.of("name", record.name(), "restored", true));
+            if (lobbyRebuild && record.name().equals(Slots.LOBBY)) {
+                lobbyRebuild = false;
+                ensureLobby();
+            }
         }
     }
 

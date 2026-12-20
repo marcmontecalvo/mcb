@@ -1,6 +1,7 @@
 {
   "schema": 1,
   "name": "duel",
+  "description": "A small sandstone pit: sunken circular floor, raised terrace ring, a team on each side.",
   "size": [33, 13, 39],
   "fills": [
     {"from": [0, 0, 0], "to": [32, 12, 38], "block": "minecraft:air"},

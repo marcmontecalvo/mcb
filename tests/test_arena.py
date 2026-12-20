@@ -673,17 +673,6 @@ def test_mclab_cli_routes_arena_to_the_arena_cli(monkeypatch):
     assert seen == [["list"]]
 
 
-def test_arena_plan_writes_offline_through_the_same_cli(tmp_path, capsys):
-    # no client is made: planning needs no server
-    argv = ["plan", "duel", "--out", str(tmp_path), "--no-previews"]
-    assert arena_cli.main(argv) == 0
-    report = json.loads(capsys.readouterr().out)
-    assert report["arenas"][0]["problems"] == []
-    assert (tmp_path / "duel.json").exists()
-    # the written plan is what `arena build` loads
-    assert arena.load_plan("duel", root=tmp_path)["name"] == "duel"
-
-
 # ---- the bridge knows the ops --------------------------------------------------
 
 
@@ -702,6 +691,7 @@ def test_the_bridge_routes_arena_ops_to_the_body_mod():
         "arena_board",
         "arena_recap",
         "arena_lobby_view",
+        "arena_plan",
     )
 
 
@@ -887,8 +877,8 @@ def test_protocol_7_adds_the_lobby_view():
 
 
 def test_a_wave_may_hold_more_mobs_at_once_than_its_arena_does():
-    # protocol 9: a wave's mob_cap (1..MAX_MOB_CAP) overrides the arena's capacity
-    assert arena.PROTOCOL == 9 and arena.MAX_MOB_CAP == 128
+    # protocol 9+: a wave's mob_cap (1..MAX_MOB_CAP) overrides the arena's capacity
+    assert arena.PROTOCOL >= 9 and arena.MAX_MOB_CAP == 128
     arena.check_waves(
         [
             {"mobs": {"minecraft:zombie": 64, "minecraft:husk": 36}, "mob_cap": 100},

@@ -1,6 +1,7 @@
 {
   "schema": 1,
   "name": "hall",
+  "description": "A long hall with a colonnade, side aisles and a raised dais at each end.",
   "size": [67, 15, 43],
   "fills": [
     {"from": [0, 0, 0], "to": [33, 14, 42], "block": "minecraft:air"},

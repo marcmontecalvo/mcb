@@ -1054,3 +1054,18 @@ Bench ticks / cancelled walks: site_3 793/8 → 803/5, structure_3 4360/10 → 4
   from the name; blocks against `TotalBlocks`, the renames, chains, sources, no unknown blocks),
   `test_ids_the_game_renamed_are_upgraded_to_the_packs`, `test_an_id_the_pack_still_has_is_not_renamed`,
   `test_a_block_the_pack_does_not_have_is_flagged_not_counted`.
+
+## Arena slice 2: designs, plans and the lobby live in Java (December 20, branch `arena/slice2-plans`)
+
+Offline-verified; the live check on the arena server is pending (steps in `docs/migration/ARENA_PORT_2026-12-20.md`).
+
+- **Core.** `mcb-core/arena`: `core.arena.plan` (`Plan`, `PlanJson`, `PlanValidator`, `Grid`, `Reach`, `Light`, `Walker`,
+  `PlanLimits`) is the one validator; `core.arena.design` (`Builder`, `Vault`, `Duel`, `Hall`, `Crossroads`, `CrashSite`,
+  `LobbyRoom`, `LobbyStations`, `Slots`, `Designs`) builds the five arenas and the lobby. Every output matches the recorded
+  Python goldens (`mcb-core/golden/arena`, 13 design and 83 validator cases) byte for byte.
+- **Mod.** `arena_build {design, params?, at?}` and `arena_plan {design, params?}`; every build, from a design or a plan
+  file, goes through the validator, and without a cell takes the first free slot. The lobby is built at server start on the
+  arena instance and the world spawn is set there (`mcb_arena_lobby.json` holds its version). Protocol 10.
+- **Python.** `ArenaClient.build_design`, `plan`, `prepare`, `lobby_spawn`; `mcplay arena plan` asks the mod and draws the
+  previews. `arenas/*.json` are generated from the Java designs (`:arena:generateArenaPlans`, `DesignFilesTest`).
+  Deleted: `arena/plan.py`, `designs.py`, `world.py`, their tests and the station mirror test, `ArenaPlan.java`.

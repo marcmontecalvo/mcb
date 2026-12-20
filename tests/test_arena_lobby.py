@@ -11,7 +11,6 @@ from pathlib import Path
 import pytest
 
 from mclab import arena_lobby as lobby_module
-from mclab.arena import designs, world
 from mclab.arena_lobby import (
     ArenaLobby,
     LobbyError,
@@ -1120,10 +1119,6 @@ def test_fleet_adapters_and_default_lobby_and_world_stations(tmp_path, monkeypat
     dl2 = arena_lobby.default_lobby(runtime_dir=tmp_path / "rt")
     assert dl1 is dl2
 
-    # world.lobby_stations()
-    stations = world.lobby_stations()
-    assert len(stations) == len(designs.LOBBY_STATIONS)
-    assert {s["id"] for s in stations} >= {"join_red", "ready", "help"}
     assert companion_api.RUNTIME_FILE == "companion-host.json"
 
 

@@ -17,7 +17,7 @@ public final class ArenaLogic {
     private ArenaLogic() {}
 
     /** The ops the arena runtime owns. */
-    public static final Set<String> OPS = Set.of("arena_build", "arena_remove", "arena_list", "arena_status", "arena_start", "arena_stop",
+    public static final Set<String> OPS = Set.of("arena_build", "arena_plan", "arena_remove", "arena_list", "arena_status", "arena_start", "arena_stop",
             "arena_spawn", "arena_op", "arena_kit", "arena_board", "arena_recap", "arena_lobby_view");
 
     public static boolean isOperationName(String op) { return OPS.contains(op); }
@@ -33,8 +33,10 @@ public final class ArenaLogic {
      * 7: arena_lobby_view (the lobby's game menu, signs and floating board).
      * 8: arena_lobby_view's strip (match gear taken back in the lobby) and actionbar.
      * 9: a wave's mob_cap (wave mobs alive at once, in place of the arena's capacity).
+     * 10: arena_plan (a design's plan and problems), arena_build's design, params and at (a plan file is checked by the
+     * same validator), and the lobby built at spawn when the arena server starts.
      */
-    public static final int PROTOCOL = 9;
+    public static final int PROTOCOL = 10;
 
     /** What happens to a player's inventory when they die. */
     public enum DeathInventory { DROP, CLEAR, KEEP }

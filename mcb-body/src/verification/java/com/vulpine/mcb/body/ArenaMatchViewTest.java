@@ -2,9 +2,9 @@ package com.vulpine.mcb.body;
 
 import com.google.gson.JsonParser;
 import com.vulpine.mcb.arena.ArenaMatchView;
-import com.vulpine.mcb.arena.ArenaPlan;
 import com.vulpine.mcb.arena.ArenaRecord;
 import com.vulpine.mcb.arena.ArenaRegistry;
+import com.vulpine.mcb.core.arena.plan.PlanJson;
 import com.vulpine.mcb.core.combat.Point;
 import java.nio.file.Files;
 import java.util.ArrayList;
@@ -109,7 +109,7 @@ public final class ArenaMatchViewTest {
     private static void here() throws Exception {
         var dir = Files.createTempDirectory("arena-view");
         var registry = ArenaRegistry.load(dir.resolve("mcb_arenas.json"));
-        var plan = ArenaPlan.parse(JsonParser.parseString(ArenaLogicTest.PLAN).getAsJsonObject());
+        var plan = PlanJson.parse(JsonParser.parseString(ArenaLogicTest.PLAN).getAsJsonObject());
         registry.add(ArenaRecord.of(plan, "vault", "minecraft:overworld", new int[] {0, 64, 0}));
         check("vault".equals(ArenaMatchView.arenaHere(registry, "minecraft:overworld", 3.5, 66, 3.5)), "inside");
         check(ArenaMatchView.arenaHere(registry, "minecraft:overworld", 8.5, 66, 3.5) == null, "outside");

@@ -33,7 +33,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from mclab import arena_roster
-from mclab.arena.plan import TEAM_NAMES
+from mclab.arena.client import TEAM_NAMES
 from mclab.companion_names import NAMES_FILE, BotNames
 from mclab.paths import ROOT
 
@@ -43,7 +43,7 @@ SCRIPTS = ROOT / "scripts"
 RESULTS = ROOT / "results"
 SECTION = "Arenas and combat"
 TOOLS_SECTION = "Arena tools"  # advanced: build, stop and remove by hand
-LOBBY = "lobby"  # the arena server's spawn (mclab.arena.world): never a match arena
+LOBBY = "lobby"  # the arena server's spawn (built by the mod): never a match arena
 COORDINATE_LIMIT = 30_000_000
 WAVE_DELAY = 60  # ticks before each custom wave (arena-hunt.py --delay)
 SERVER_WAIT_S = 300.0  # a cold server and its bot are ready within this
@@ -332,15 +332,11 @@ def arena_meta(name: str) -> dict:
 
 
 def arena_help() -> dict[str, str]:
-    """A line per arena: its design's description, size and mob limit."""
-    from mclab.arena import designs
-
+    """A line per arena: its plan's description, size and mob limit."""
     out = {}
     for name in arena_names():
         head = _plan_head(ARENAS / f"{name}.json")
-        design = designs.DESIGNS.get(name)
-        doc = (design.__doc__ or "") if design else ""
-        text = head.get("description") or " ".join(doc.strip().split("\n\n")[0].split())
+        text = str(head.get("description") or "")
         size, mobs = head.get("size"), (head.get("capacity") or {}).get("mobs")
         if isinstance(size, list) and len(size) == 3:
             text += f" {size[0]} × {size[2]} blocks"

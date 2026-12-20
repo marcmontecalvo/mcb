@@ -3,17 +3,20 @@
 Five generated, enclosed arenas for fights with the companion bot (players and the bot
 against waves of mobs, or against copies of the bot). A generator produces a **plan**
 (a list of block fills plus markers); a separate mod runtime places the blocks, protects
-them and spawns the waves. Nothing here needs a Minecraft server: it is Python and data.
+them and spawns the waves. The generators and the validator are Java (`mcb-core/arena`, no
+Minecraft types), so they run in unit tests; `mcplay arena plan` asks the running arena server's mod
+(`arena_plan`) for a plan and draws the previews in Python.
 
 ```powershell
-uv run --locked mcplay arena plan all            # writes arenas/*.json, results/arena-previews/*.png
+uv run --locked mcplay arena plan all            # results/arena-previews/*.png (plans only with --out)
 uv run --locked mcplay arena plan duel --out D   # D/duel.json, D/previews/duel-{top,side}.png
 uv run --locked mcplay arena plan hall --no-previews
 ```
 
 Plans are validated before they are written; an invalid plan is reported and not written
-(exit code 1). The committed `arenas/<name>.json` files are checked against the generators
-by `tests/test_arena_designs.py`, so regenerate and commit them after changing a design.
+(exit code 1). The committed `arenas/<name>.json` files are generated from the Java designs
+(`gradlew -p mcb-core :arena:generateArenaPlans`) and checked against them by `DesignFilesTest`, so
+regenerate and commit them after changing a design; `mcplay arena plan` never writes into `arenas/`.
 Previews go to `results/` (git-ignored) as PNGs written without Pillow.
 
 ## The arenas
@@ -100,8 +103,9 @@ brightness rises with floor height; yellow/orange/white dots are lamps set flush
 
 ## Rules the validator enforces
 
-`mclab.arena.plan.validate(plan)` returns a list of problems (empty means usable); each
-starts with a code.
+`core.arena.plan.PlanValidator.validate(plan)` (`mcb-core/arena`) returns a list of problems
+(empty means usable); each starts with a code. The mod runs it on every `arena_build`, and
+`arena_plan` returns it with the plan.
 
 - Structure: `schema`, `name`, `size` (height ≤ 64), `clear-first`, `fill-bounds`,
   `fill-order`, `fill-volume`, `block-format`, `palette` (≤ 255 distinct blocks).
@@ -131,15 +135,17 @@ blocks are not used for cover (they are 1.5 high and cannot be jumped).
 
 ## Adding an arena
 
-1. Write `def my_arena(**params) -> Plan` in `src/mclab/arena/designs.py` with a `Builder`:
-   `shell`, `box`, `disc`, `pillar`, `low_wall`, `stair_ramp`, `band`, `banner`,
-   `scatter`, `gallery`/`gallery_north`, `team`, `spawn_pad`, then `hang_lanterns` and
-   `ensure_light` (tops up dark floor with flush lamps), and `to_plan(Capacity(...))`.
-   `with b.rotated(k, centre):` draws the same arm a quarter turn at a time (see `crossroads`).
-2. Register it in `DESIGNS`.
-3. Add its capacity to `tests/test_arena_designs.py`, run `uv run --locked mcplay arena plan my_arena`
-   and read the preview; fix whatever the validator reports.
-4. Commit the regenerated `arenas/my_arena.json`.
+1. Write the design as a class in `mcb-core/arena/src/main/java/com/vulpine/mcb/core/arena/design/`
+   with a `Builder` (see `Duel`, `Crossroads`): `shell`, `box`, `disc`, `pillar`, `lowWall`,
+   `stairRamp`, `band`, `banner`, `scatter`, `gallery`/`galleryNorth`, `team`, `spawnPad`, then
+   `hangLanterns` and `ensureLight` (tops up dark floor with flush lamps), and `toPlan(capacity)`.
+   `b.rotated(k, centre, ...)` draws the same arm a quarter turn at a time (see `Crossroads`).
+2. Register it in `Designs` (`NAMES`, `build`, `description`).
+3. Add its capacity to `DesignsTest`, run `gradlew -p mcb-core :arena:check`, then
+   `mcplay arena plan my_arena` against a running arena server and read the preview; fix whatever the
+   validator reports. Add `my_arena` to `DESIGNS` in `src/mclab/arena/client.py`.
+4. Run `gradlew -p mcb-core :arena:generateArenaPlans` and commit the written `arenas/my_arena.json`
+   (`DesignFilesTest` fails until you do).
 
 ## Notes for the runtime
 

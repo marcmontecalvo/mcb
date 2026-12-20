@@ -28,7 +28,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from mclab.arena.plan import TEAM_NAMES
+from mclab.arena.client import TEAM_NAMES
 from mclab.paths import ROOT, replace_file
 
 SCHEMA_VERSION = 1

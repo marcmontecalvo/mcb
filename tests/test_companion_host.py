@@ -1252,12 +1252,12 @@ def test_the_first_bot_keeps_its_folders_and_the_others_get_their_own(tmp_path):
 
 
 def test_the_world_spawn_is_the_levels_unless_the_instance_names_the_lobby():
-    from mclab.arena import world
+    from mclab.arena import client as arena_client
 
     assert companion_host.world_spawn_for({}) is None
     assert companion_host.world_spawn_for({"companion": {"bot": "x"}}) is None
     lobby = companion_host.world_spawn_for({"companion": {"spawn": "lobby"}})
-    assert lobby is world.lobby_world_spawn
+    assert lobby is arena_client.lobby_world_spawn
     with pytest.raises(ValueError, match="spawn"):
         companion_host.world_spawn_for({"companion": {"spawn": "moon"}})
 

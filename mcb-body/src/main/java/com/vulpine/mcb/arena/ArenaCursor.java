@@ -1,5 +1,6 @@
 package com.vulpine.mcb.arena;
 
+import com.vulpine.mcb.core.arena.plan.Plan;
 import java.util.List;
 
 /**
@@ -12,13 +13,13 @@ public final class ArenaCursor {
     @FunctionalInterface
     public interface CellSink { void cell(int x, int y, int z, int fill); }
 
-    private final List<ArenaPlan.Fill> fills;
+    private final List<Plan.Fill> fills;
     private final long total;
     private long placed;
     private int fill;
     private int x, y, z;
 
-    public ArenaCursor(List<ArenaPlan.Fill> fills) {
+    public ArenaCursor(List<Plan.Fill> fills) {
         this.fills = fills;
         long n = 0;
         for (var f : fills) n += f.volume();
@@ -30,7 +31,7 @@ public final class ArenaCursor {
         fill = index;
         if (index < fills.size()) {
             var min = fills.get(index).min();
-            x = min[0]; y = min[1]; z = min[2];
+            x = min.x(); y = min.y(); z = min.z();
         }
     }
 
@@ -45,14 +46,16 @@ public final class ArenaCursor {
         int n = 0;
         while (n < max && !done()) {
             var f = fills.get(fill);
+            var lo = f.min();
+            var hi = f.max();
             sink.cell(x, y, z, fill);
             n++;
             placed++;
-            if (++x > f.max()[0]) {
-                x = f.min()[0];
-                if (++z > f.max()[2]) {
-                    z = f.min()[2];
-                    if (++y > f.max()[1]) enter(fill + 1);
+            if (++x > hi.x()) {
+                x = lo.x();
+                if (++z > hi.z()) {
+                    z = lo.z();
+                    if (++y > hi.y()) enter(fill + 1);
                 }
             }
         }
