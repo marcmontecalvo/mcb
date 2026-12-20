@@ -1057,7 +1057,10 @@ Bench ticks / cancelled walks: site_3 793/8 → 803/5, structure_3 4360/10 → 4
 
 ## Arena slice 2: designs, plans and the lobby live in Java (December 20, branch `arena/slice2-plans`)
 
-Offline-verified; the live check on the arena server is pending (steps in `docs/migration/ARENA_PORT_2026-12-20.md`).
+Verified live on the arena server: the lobby is built at start, and a crossroads teams match (`--team red=MCBot --team
+blue=MCBot2`, `20261220T161458Z`) ends with blue winning in 12.4 s. Its record now matches the arena's own: MCBot `deaths 1`,
+`killed_by minecraft:player`, a `died` step `during: drink`; MCBot2 `bot_kills 1`. The live check found four faults, fixed
+in the slice (parity rows 60-63):
 
 - **Core.** `mcb-core/arena`: `core.arena.plan` (`Plan`, `PlanJson`, `PlanValidator`, `Grid`, `Reach`, `Light`, `Walker`,
   `PlanLimits`) is the one validator; `core.arena.design` (`Builder`, `Vault`, `Duel`, `Hall`, `Crossroads`, `CrashSite`,
@@ -1069,3 +1072,12 @@ Offline-verified; the live check on the arena server is pending (steps in `docs/
 - **Python.** `ArenaClient.build_design`, `plan`, `prepare`, `lobby_spawn`; `mcplay arena plan` asks the mod and draws the
   previews. `arenas/*.json` are generated from the Java designs (`:arena:generateArenaPlans`, `DesignFilesTest`).
   Deleted: `arena/plan.py`, `designs.py`, `world.py`, their tests and the station mirror test, `ArenaPlan.java`.
+- **Faults the live check found.**
+  - **Teams found no foes.** `AttackJob` gave the picker and the team book the body id where they key by player name. It now
+    reads the player name once.
+  - **Steps were never relayed.** The host relays the mod's `job_step` events, including the last tick's, before the job ends.
+  - **A fake player's death never counted as a kill.** Carpet resets the health inside `die()`, so a health read missed it.
+    Kills now come from the `AFTER_DEATH` hook with the kill credit.
+  - **A death outside a fight went unrecorded.** A body's death is told to its job (`Job.died`, `JobHub.died`,
+    `ServerJobs.bodyDied`) before it leaves. `AttackJob` adds a `died` step with `killed_by` and `during`, and
+    `arena_hunt` counts it.

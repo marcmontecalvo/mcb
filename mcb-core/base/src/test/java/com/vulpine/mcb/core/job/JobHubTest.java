@@ -46,6 +46,11 @@ class JobHubTest {
         }
         public void join(Body body) { calls.add("join " + body.id()); members.add(body.id()); }
         public void leave(String bodyId) { calls.add("leave " + bodyId); members.remove(bodyId); }
+        RuntimeException diesBadly;
+        @Override public void died(String bodyId, String killedBy) {
+            calls.add("died " + bodyId + " " + killedBy);
+            if (diesBadly != null) throw diesBadly;
+        }
         public void cancel(String why) { calls.add("cancel " + why); status = JobStatus.CANCELLED; }
         public void suspend(String bodyId, String reason) { calls.add("suspend " + bodyId + " " + reason); }
         public void resume(String bodyId) { calls.add("resume " + bodyId); }

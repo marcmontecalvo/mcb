@@ -114,8 +114,9 @@ class Host:
         # the guard runs in the mod; its events are relayed from the bridge
         self._defending: str | None = None  # the reason, while the guard defends
         self._defense_resting: float = 0.0
-        self._relay_bridge = None  # the bridge whose guard events are relayed
-        self._relay_seq = -1  # the newest guard event's sequence relayed
+        # the mod events relayed from the bridge (guard, job steps): per stream, the
+        # bridge read and the newest sequence relayed from it
+        self._cursors: dict[str, tuple[object, int]] = {}
         # the last order the body confirmed, and the clock() it lapses at (None: never)
         self._tactic: tuple[dict, float | None] = (
             {"mode": "auto", "active": True},
@@ -695,25 +696,45 @@ class Host:
             self._emit_locked("session", {"state": state, "detail": detail})
 
     # --- the worker -------------------------------------------------------------------
-    def _relay_guard(self, session) -> None:
-        """Re-emit the mod's guard events (``defense``, ``defense_step``,
-        ``defense_end``) as host events, tagged with the running job. The cursor is
-        the events' own ``sequence``: the bridge trims old events, so an index would
-        slip. A new bridge starts the cursor over."""
+    def _fresh(self, session, stream: str, kinds) -> list[dict]:
+        """The bridge's events of ``kinds`` not yet taken for ``stream``, oldest first.
+        The cursor is the events' own ``sequence``: the bridge trims old events, so an
+        index would slip. A new bridge starts the cursor over."""
         bridge = getattr(session, "bridge", None)
         if bridge is None:
-            return
-        if bridge is not self._relay_bridge:
-            self._relay_bridge, self._relay_seq = bridge, -1
-        fresh = [
-            event
-            for event in list(bridge.events)
-            if event.get("type") in GUARD_EVENTS
-            and event.get("sequence", -1) > self._relay_seq
-        ]
-        for event in sorted(fresh, key=lambda e: e["sequence"]):
-            self._relay_seq = event["sequence"]
+            return []
+        read, seq = self._cursors.get(stream, (None, -1))
+        if bridge is not read:
+            seq = -1
+        fresh = sorted(
+            (
+                event
+                for event in list(bridge.events)
+                if event.get("type") in kinds and event.get("sequence", -1) > seq
+            ),
+            key=lambda e: e["sequence"],
+        )
+        if fresh:
+            seq = fresh[-1]["sequence"]
+        self._cursors[stream] = (bridge, seq)
+        return fresh
+
+    def _relay_guard(self, session) -> None:
+        """Re-emit the mod's guard events (``defense``, ``defense_step``,
+        ``defense_end``) as host events, tagged with the running job."""
+        for event in self._fresh(session, "guard", GUARD_EVENTS):
             self._relay_one(event["type"], dict(event.get("data") or {}))
+
+    def _job_steps(self, session) -> dict[str, list]:
+        """The mod's new ``job_step`` events (a Java job's body steps, an attack's
+        fights), by the mod id of their job. Job events are shared: the bridge holds
+        every body's, and only the jobs this host sent are its own."""
+        steps: dict[str, list] = {}
+        for event in self._fresh(session, "steps", ("job_step",)):
+            data = event.get("data") or {}
+            if data.get("step") is not None:
+                steps.setdefault(data.get("job_id"), []).append(data["step"])
+        return steps
 
     def _relay_one(self, kind: str, data: dict) -> None:
         with self._cond:
@@ -777,7 +798,7 @@ class Host:
             self._defending = None  # a new body starts with no fight
             self._defense_resting = 0.0
             self._dead = False
-            self._relay_bridge, self._relay_seq = None, -1
+            self._cursors = {}
         self._session_event("ready")
         self._publish(session.snapshot())
         return True
@@ -891,12 +912,26 @@ class Host:
 
     def _watch_jobs(self, session) -> None:
         """Read the mod's snapshot of each job sent: start the record when the mod
-        starts the job, tell what it does once per change and end the record when the
-        mod ends the job."""
+        starts the job, relay its body steps, tell what it does once per change and end
+        the record when the mod ends the job.
+
+        A job's last tick can send a step (an attack's killing blow) after the poll's
+        drain: the mod forwards a tick's job events before it publishes that tick's
+        snapshots, so one more drain after reading an ended snapshot holds every step
+        the job sent, and they land ahead of ``job_finished``."""
         with self._cond:
             sent = list(self._sent.items())
-        for job_id, (java_id, spec) in sent:
-            snapshot = session.job_snapshot(java_id)
+        read = [
+            (job_id, java_id, spec, session.job_snapshot(java_id))
+            for job_id, (java_id, spec) in sent
+        ]
+        if any(
+            snapshot is not None and snapshot["status"] not in ("QUEUED", "RUNNING")
+            for *_, snapshot in read
+        ):
+            session.drain_events()
+        steps = self._job_steps(session)
+        for job_id, java_id, spec, snapshot in read:
             with self._cond:
                 if job_id not in self._sent:  # stopped while it was read
                     continue
@@ -909,6 +944,8 @@ class Host:
             if status == "QUEUED":
                 continue
             self._begin(session, job_id)
+            for step in steps.get(java_id, ()):
+                self._progress(job_id, step=step)
             state = snapshot.get("state") or {}
             told = spec.telling(state)
             if told and told != self._told.get(job_id):

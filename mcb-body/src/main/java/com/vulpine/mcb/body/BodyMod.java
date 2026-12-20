@@ -19,7 +19,7 @@ public final class BodyMod implements ModInitializer {
         CommandRegistrationCallback.EVENT.register((dispatcher, registry, environment) -> McbCommand.register(dispatcher));
         ServerMessageEvents.CHAT_MESSAGE.register((message, sender, params) ->
                 BodyHub.playerChat(sender, message.signedContent()));
-        ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> BodyHub.bodyDied(entity, source));
+        ServerLivingEntityEvents.AFTER_DEATH.register((entity, source) -> BodyHub.died(entity, source));
         ServerLifecycleEvents.SERVER_STARTED.register(server -> {
             try { hub = new BodyHub(server); }
             catch (IOException error) { throw new IllegalStateException("Cannot bind body bridge", error); }

@@ -273,8 +273,14 @@ public final class BodyRuntime implements AutoCloseable {
         emit("body_died", "fabric_start", data);
         if (actionTask != null) actionTask.died(player, BodyEntity.hurtSource(player, source));
         actionDied(player);
-        hub.jobs().bodyGone(bodyId);
+        hub.jobs().bodyDied(bodyId, BodyEntity.hurtSource(player, source));
         hub.died(this, LiveWorlds.name(player.level()), feet(player));
+    }
+
+    /** {@code victim} died with this body's player as its killer: the running task (a fight) counts the kill. */
+    void killed(ServerPlayer killer, net.minecraft.world.entity.LivingEntity victim) {
+        if (body == null || !body.owns(killer)) return;
+        if (actionTask != null) actionTask.killed(killer, victim);
     }
 
     static String text(JsonObject request, String key) {

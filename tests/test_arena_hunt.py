@@ -241,6 +241,49 @@ def test_a_hunt_keeps_its_job_steps_and_sums_what_hurt_the_bot():
     }
 
 
+def _hunt_with_steps(*steps):
+    clock = Clock()
+    api, arena = FakeApi(clock), FakeArena(clock)
+    finish(api, arena)
+    real = api.call
+
+    def call(intent, args=None, key=None, source="mcp"):
+        out = real(intent, args, key, source)
+        if intent == "attack":
+            api.log += [("job_step", {"id": "j1", "step": s}) for s in steps]
+        return out
+
+    api.call = call
+    return ah.hunt(
+        api, arena, "vault", [], participants=["MCBot"], timeout=60, clock=clock
+    )
+
+
+def test_a_bot_killed_outside_a_fight_names_its_killer_from_the_died_step():
+    row = _hunt_with_steps(
+        {"action": "drink", "purpose": "heal", "ok": False, "reason": "died"},
+        {"action": "died", "ok": False, "reason": "died",
+         "killed_by": "minecraft:player", "during": "drink"},
+    )  # fmt: skip
+    assert row["killed_by"] == "minecraft:player" and row["died"] is True
+    assert ah.summary([{**row, "bot": "MCBot"}])["bots"]["MCBot"]["deaths"] == 1
+
+
+def test_a_death_with_no_known_killer_still_counts():
+    row = _hunt_with_steps(
+        {"action": "died", "ok": False, "reason": "died", "killed_by": None,
+         "during": "wait"},
+    )  # fmt: skip
+    assert row["killed_by"] is None and row["died"] is True
+    assert ah.summary([{**row, "bot": "MCBot"}])["bots"]["MCBot"]["deaths"] == 1
+
+
+def test_a_bot_that_lived_did_not_die():
+    row = _hunt_with_steps({"action": "fight", "ok": True, "reason": ""})
+    assert row["died"] is False
+    assert ah.summary([{**row, "bot": "MCBot"}])["bots"]["MCBot"]["deaths"] == 0
+
+
 def test_a_hunt_counts_the_food_and_potions_used_by_purpose():
     clock = Clock()
     api, arena = FakeApi(clock), FakeArena(clock)

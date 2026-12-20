@@ -731,13 +731,18 @@ public final class BodyHub implements AutoCloseable {
     }
 
     /**
-     * A body's player died (Fabric AFTER_DEATH, server thread). Carpet then removes the fake player, so the state
-     * afterwards reads disconnected_or_dead; the body that owns the player reports the cause, once per spawned body.
+     * Something died (Fabric AFTER_DEATH, server thread, inside die()). The body whose player has the kill credit
+     * counts it: this is the one moment the victim reads dead, as a Carpet player is back at 20 health when die()
+     * returns. A body's own player dying: Carpet then removes the fake player, so the state afterwards reads
+     * disconnected_or_dead; the body that owns the player reports the cause, once per spawned body.
      */
-    static void bodyDied(net.minecraft.world.entity.LivingEntity entity,
-                         net.minecraft.world.damagesource.DamageSource source) {
+    static void died(net.minecraft.world.entity.LivingEntity entity,
+                     net.minecraft.world.damagesource.DamageSource source) {
         var hub = active;
-        if (hub == null || !(entity instanceof ServerPlayer player)) return;
+        if (hub == null) return;
+        if (entity.getKillCredit() instanceof ServerPlayer killer)
+            for (var body : hub.bodies.all()) if (body.owns(killer)) { body.killed(killer, entity); break; }
+        if (!(entity instanceof ServerPlayer player)) return;
         for (var body : hub.bodies.all()) if (body.owns(player)) { body.died(player, source); return; }
     }
 

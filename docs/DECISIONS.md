@@ -1690,3 +1690,10 @@ From Fixes #10–#25 across live 2-bot and 3-bot `house-large` qualification ([I
   are written from the Java designs by a Gradle task and a unit test fails when they drift. Deleting them would have
   made those readers ask a running server for a description.
 - **`mcplay arena plan` needs the mod.** It asks `arena_plan`, writes plan JSON only with `--out` and never over `arenas/`.
+- **A kill is a death event, not a health read.** Carpet resets a fake player's health inside `die()`, so a kill counted
+  by reading the target's health after a swing missed it. The mod's `AFTER_DEATH` hook credits the body whose player has
+  the kill credit, so a kill counts once, whatever weapon dealt it.
+- **A job hears its body's death before the body leaves.** `Job.died(bodyId, killedBy)` runs ahead of `leave`, and
+  `job_body_gone` carries `died` and `killed_by`. A job that only saw the departure could not say what killed its body
+  outside a fight. `ServerJobs` queues the death to the next tick, like a departure, and a death wins over a plain
+  departure in the same tick.

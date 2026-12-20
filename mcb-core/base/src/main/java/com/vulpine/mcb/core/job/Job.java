@@ -29,6 +29,14 @@ public interface Job {
 
     void leave(String bodyId);
 
+    /**
+     * The body died ({@link JobHub#died}); its {@link #leave} follows at once. A job that reports how its bodies did says
+     * the death here: the action it cut short has already failed, so its end can be told first. {@code killedBy} is the
+     * type of what landed the last blow ({@code minecraft:player}, {@code minecraft:arrow}, {@code fall}...), or null
+     * when nothing is known.
+     */
+    default void died(String bodyId, String killedBy) { }
+
     /** Stop all work; the status reads CANCELLED afterwards. */
     void cancel(String why);
 

@@ -1112,4 +1112,110 @@ class AttackJobTest {
         assertEquals(1.2, step.get("closest"));
         assertEquals(1, step.get("flees"));
     }
+
+    // --- a death ------------------------------------------------------------------------
+
+    private static Map<String, Object> died(String killedBy, String during) {
+        Map<String, Object> step = new java.util.LinkedHashMap<>();
+        step.put("action", "died");
+        step.put("ok", false);
+        step.put("reason", "died");
+        step.put("killed_by", killedBy);
+        step.put("during", during);
+        return step;
+    }
+
+    @Test
+    void aBodyKilledWhileItHealsSaysTheHealFailedThenThatItDiedAndToWhat() {
+        Inventory.Stack heal = new Inventory.Stack(3, M + "splash_potion", 1, M + "strong_healing",
+            List.of(new Vitals.Effect(M + "instant_health", 1, 1)));
+        bot.vitals(new Vitals(8, 20, 20, 0)).inventory(new Inventory(Map.of(SWORD, 1, M + "splash_potion", 1), 20, Map.of(),
+            List.of(new Inventory.Stack(0, SWORD, 1), heal)));
+        views.add(new Match("running", 0, mob("v1", RAVAGER, 2.5)));
+        rig.seen.add(foe("v1", RAVAGER, 2.5));
+        bot.onCall(call -> { });
+        rig.start(AttackJob.KIND, target("arena", "vault"));
+        rig.tick();
+        assertEquals("throwPotion", bot.calls().getFirst().op());
+
+        bot.last().fail("died", "");
+        rig.hub.died("bot", PLAYER);
+
+        assertEquals("FAILED", rig.status());
+        List<Map<String, Object>> emitted = steps();
+        assertEquals(2, emitted.size(), "the throw it never finished, then the death: " + emitted);
+        assertEquals("throw", emitted.getFirst().get("action"));
+        assertEquals(false, emitted.getFirst().get("ok"));
+        assertEquals("died", emitted.getFirst().get("reason"));
+        assertEquals(died(PLAYER, "throw"), emitted.getLast());
+    }
+
+    @Test
+    void aBodyKilledOnTheWayToItsTargetSaysItDiedWalking() {
+        seeAlex(30.5);
+        bot.onCall(call -> { });
+        rig.start(AttackJob.KIND, target("player", "Alex"));
+        rig.tick();
+        assertEquals(1, walked().size(), "it walks to Alex");
+
+        bot.last().fail("died", "");
+        rig.hub.died("bot", M + "arrow");
+
+        assertEquals(List.of(died(M + "arrow", "walk")), steps());
+    }
+
+    @Test
+    void aBodyKilledInAFightThatNamesItsKillerTellsTheDeathOnceInTheFightStep() {
+        rig.seen.add(foe("z1", ZOMBIE, 3.5));
+        rig.start(AttackJob.KIND, target("mob", ZOMBIE));
+        rig.tick();
+        FightReport.Details details = new FightReport.Details(0.0, "", 0, 0, 0, Map.of(), Map.of(ZOMBIE, 20.0), ZOMBIE, Map.of(),
+            List.of());
+        bot.last().fail("died", "", new FightReport(0, false, null, 2, 0, 9.0, 0, 18, 1.2, "died", details));
+
+        rig.hub.died("bot", ZOMBIE);
+
+        List<Map<String, Object>> emitted = steps();
+        assertEquals(1, emitted.size(), "the fight step already says who killed it: " + emitted);
+        assertEquals("fight", emitted.getFirst().get("action"));
+        assertEquals(ZOMBIE, emitted.getFirst().get("killed_by"));
+        assertEquals("FAILED", rig.status());
+        assertEquals(1, rig.state().get("fights"));
+    }
+
+    @Test
+    void aBodyKilledInAFightThatSawNoKillerAddsTheDeath() {
+        rig.seen.add(foe("z1", ZOMBIE, 3.5));
+        rig.start(AttackJob.KIND, target("mob", ZOMBIE));
+        rig.tick();
+        bot.last().fail("died", "", fail("died", 1, 10).report());
+
+        rig.hub.died("bot", "fall");
+
+        List<Map<String, Object>> emitted = steps();
+        assertEquals(2, emitted.size(), emitted.toString());
+        assertEquals("fight", emitted.getFirst().get("action"));
+        assertEquals(died("fall", "fight"), emitted.getLast());
+    }
+
+    @Test
+    void aBodyKilledWithNothingInHandSaysItDiedWaiting() {
+        views.add(new Match("running", 0));
+        rig.start(AttackJob.KIND, target("arena", "vault"));
+        rig.tick();
+
+        rig.hub.died("bot", null);
+
+        assertEquals(List.of(died(null, "wait")), steps());
+    }
+
+    @Test
+    void aDeathOfAnotherBodyIsNotThisJobs() {
+        seeAlex(3.5);
+        rig.start(AttackJob.KIND, target("player", "Alex"));
+        rig.tick();
+        rig.hub.died("someone-else", PLAYER);
+        assertEquals("RUNNING", rig.status());
+        assertEquals(List.of(), steps());
+    }
 }

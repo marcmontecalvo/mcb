@@ -491,6 +491,11 @@ class Session:
                 f"the {spec.kind} was refused: {error.detail or error.reason}"
             ) from error
 
+    def drain_events(self) -> None:
+        """Read the mod's newest events onto the bridge now (the poll reads them too):
+        what a job sent in the tick it ended."""
+        self.bridge.drain()
+
     def job_snapshot(self, job_id: str) -> dict | None:
         """The mod's snapshot of the job (``status``: RUNNING, DONE, FAILED, CANCELLED
         or QUEUED, and its ``state``); None when the mod does not know the id."""

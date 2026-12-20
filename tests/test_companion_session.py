@@ -39,6 +39,7 @@ class FakeBridge:
     def __init__(self, rows=(), http_state=None):
         self.rows = list(rows)
         self.sent, self.acks, self.trimmed = [], [], []
+        self.drains = 0
         self.events, self.samples = [], []
         self.http_state = http_state if http_state is not None else {"state": "running"}
         self.closed = False
@@ -126,6 +127,10 @@ class FakeBridge:
 
     def trim(self, keep):
         self.trimmed.append(keep)
+
+    def drain(self):
+        self.drains += 1
+        return []
 
     def close(self):
         self.closed = True
@@ -608,6 +613,14 @@ def test_a_job_is_read_as_the_mod_serves_it(make):
     session, bridge, *_ = _started(make)
     bridge.jobs = [{"status": "RUNNING", "state": {"stage": "walking"}}]
     assert session.job_snapshot("j-1")["status"] == "RUNNING"
+
+
+def test_drain_events_reads_the_mods_newest_events_onto_the_bridge(make):
+    """The host drains once more after an ended job's snapshot, for its last steps."""
+    session, bridge, *_ = _started(make)
+    before = bridge.drains
+    session.drain_events()
+    assert bridge.drains == before + 1
 
 
 def test_a_job_the_mod_does_not_know_reads_as_none(make):

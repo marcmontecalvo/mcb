@@ -226,6 +226,48 @@ public final class AttackJob implements Job {
         body = null;
     }
 
+    /**
+     * The body died; the leave follows. What it was doing has failed with the death, so that end is told first (a fight's
+     * step, a heal's step), and then the death itself as a {@code died} step: what killed it ({@code killed_by}, null when
+     * nothing is known) and what it was {@code during} ({@code fight}, {@code drink}, {@code throw}, {@code eat},
+     * {@code walk}, or {@code wait} with nothing in hand). A fight step that already names the killer tells the death on
+     * its own.
+     */
+    @Override
+    public void died(String bodyId, String killedBy) {
+        if (body == null || !body.id().equals(bodyId)) return;
+        Action done = pending;
+        Pending what = kind;
+        String during = what == null ? "wait" : what.name().toLowerCase(Locale.ROOT);
+        if (what == Pending.USE) during = medic.use() == null ? "eat" : String.valueOf(medic.use().summary().get("action"));
+        boolean told = false;
+        if (done != null && done.status().terminal()) {
+            pending = null;
+            kind = null;
+            switch (what) {
+                case USE -> {
+                    Map<String, Object> step = medic.settle(done, tick);
+                    if (step != null) step(step);
+                }
+                case FIGHT -> {
+                    Plan was = fight;
+                    fight = null;
+                    String named = recordFightStep(was, done).details().killedBy();
+                    told = named != null && !named.isEmpty();
+                }
+                case WALK -> { }
+            }
+        }
+        if (told) return;
+        Map<String, Object> step = new LinkedHashMap<>();
+        step.put("action", "died");
+        step.put("ok", false);
+        step.put("reason", "died");
+        step.put("killed_by", killedBy);
+        step.put("during", during);
+        step(step);
+    }
+
     @Override
     public void cancel(String why) {
         end(JobStatus.CANCELLED, why, "stopped attacking " + label, true);

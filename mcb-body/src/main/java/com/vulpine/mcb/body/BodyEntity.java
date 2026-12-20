@@ -37,6 +37,8 @@ final class BodyEntity {
         default void stop(ServerPlayer player) {}
         /** The body died of `source` (hurtSource) while the task ran; failure follows. */
         default void died(ServerPlayer player, String source) {}
+        /** {@code victim} died with this body's player as its killer (vanilla kill credit) while the task ran. */
+        default void killed(ServerPlayer player, LivingEntity victim) {}
         /** Movement for this tick, applied after step by the runtime with a 2-tick expiry; null releases the body. */
         default BodyRuntime.Controls controls(ServerPlayer player, int tick) { return null; }
     }
@@ -347,6 +349,9 @@ final class BodyEntity {
         private double[] targetAt, targetStep;
         /** Health the tracked target lost since the last tick (a charge hit lands in the player's own tick). */
         private double dealtNow;
+        /** The tracked target died since the last look (killed): its killing blow, read from the death. */
+        private double killingBlow;
+        private boolean trackedDied;
         /** The body's feet a tick ago: its move, given to the server as the known movement a charge reads. */
         private Vec3 lastPos;
         /** Lance: the melee weapon has the target (LanceLogic hands back only far out). */
@@ -363,34 +368,45 @@ final class BodyEntity {
             this.reach = FightLogic.reach(params.radius(), tactic.keepMax());
         }
 
-        /** Adds what the tracked target lost since the last look; a dead one is counted (an arrow's kill) and let go. */
         /** The death's own source: the last tick's damage source may be gone by the time the death is seen. */
         @Override public void died(ServerPlayer player, String source) {
             if (hurt == null) hurt = new FightLogic.Hurt(player.getMaxHealth());
             hurt.seen(0, source);
         }
 
+        /** Adds what the tracked target lost since the last look (its killing blow too); a dead one is let go. */
         private void account(ServerPlayer player) {
             if (hurt == null) hurt = new FightLogic.Hurt(player.getHealth());
             hurt.seen(player.getHealth(), hurtSource(player));
-            dealtNow = 0;
-            if (tracked == null) return;
-            dealtNow = FightLogic.dealt(trackedHealth, tracked.getHealth());
+            dealtNow = killingBlow;
+            killingBlow = 0;
+            if (tracked != null && !trackedDied) {
+                dealtNow += FightLogic.dealt(trackedHealth, tracked.getHealth());
+                trackedHealth = tracked.getHealth();
+            }
             damage += dealtNow;
-            trackedHealth = tracked.getHealth();
-            credit(player, tracked);
-            if (!tracked.isAlive()) tracked = null;
+            if (tracked != null && (trackedDied || !tracked.isAlive())) tracked = null;
+            trackedDied = false;
         }
 
-        private void credit(ServerPlayer player, LivingEntity target) {
-            if (kills.credit(target.getUUID().toString(), typeId(target), target.getHealth(), target.getKillCredit() == player)
-                    && target.getUUID().equals(requested))
-                diedAt = java.util.List.of(target.getX(), target.getY(), target.getZ());
+        /**
+         * A target died with this body as its killer, heard from the death itself. The tracked one's killing blow is
+         * read now, while its health is still 0: a Carpet player is back at 20 once its die() returns.
+         */
+        @Override public void killed(ServerPlayer player, LivingEntity victim) {
+            if (victim == tracked && !trackedDied) {
+                killingBlow += FightLogic.dealt(trackedHealth, victim.getHealth());
+                trackedHealth = victim.getHealth();
+                trackedDied = true;
+            }
+            if (kills.died(victim.getUUID().toString(), typeId(victim)) && victim.getUUID().equals(requested))
+                diedAt = java.util.List.of(victim.getX(), victim.getY(), victim.getZ());
         }
 
         private void track(LivingEntity target) {
             if (target != tracked) {
                 tracked = target;
+                trackedDied = false;  // the death was the last target's (its blow stays in killingBlow)
                 trackedHealth = target.getHealth();
                 lastEye = Double.NaN;
                 targetAt = null;
@@ -702,7 +718,6 @@ final class BodyEntity {
                 float before = target.getHealth();
                 spear.attack(player, net.minecraft.world.entity.EquipmentSlot.MAINHAND);  // the server's STAB path
                 if (target.getHealth() < before || !target.isAlive()) hits++;
-                credit(player, target);
             }
         }
 
@@ -743,7 +758,6 @@ final class BodyEntity {
             boolean hit = using && dealtNow > 0;
             if (hit) {
                 hits++;
-                credit(player, target);
                 if (chargeLog.size() < FLEE_LOG) {
                     var known = player.getKnownMovement();
                     chargeLog.add(new LinkedHashMap<>(Map.of("tick", ticks, "eye", round1(eye),
@@ -905,7 +919,6 @@ final class BodyEntity {
         private void strike(ServerPlayer player, LivingEntity target) {
             if (BodyEntity.strike(player, target)) crits++;
             hits++;
-            credit(player, target);
         }
 
         /** Aim at the target; an enderman's legs, never its eyes (looking at them provokes it). */

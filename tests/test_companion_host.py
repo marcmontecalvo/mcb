@@ -121,14 +121,15 @@ def test_a_job_runs_to_success_with_its_progress_and_events(host, made):
 
 def test_a_job_step_is_an_event_of_its_own_never_throttled(host, made):
     """A job's body steps (an attack's fights) each land as a job_step event, however
-    close together: a raid's analysis reads which weapon met which mob, what hurt."""
+    close together: a raid's analysis reads which weapon met which mob, what hurt.
+    The mod sends them as its own job_step events on the bridge."""
     job = submit(host)
     mod = made[0].running()
     first = {"weapon": "minecraft:iron_sword", "hurt_by": {"pillager": 4.0}}
     second = {"weapon": "minecraft:bow"}
-    made[0].tell(mod, stage="attacking", detail="pillager", step=first)
-    assert wait_until(lambda: len(_steps(host)) == 1)
-    made[0].tell(mod, stage="attacking", detail="pillager", step=second)
+    made[0].tell(mod, stage="attacking", detail="pillager")
+    made[0].step(mod, first)
+    made[0].step(mod, second)
     assert wait_until(lambda: len(_steps(host)) == 2)
     made[0].end(mod)
     done = host.wait_job(job["id"], 5)
@@ -138,6 +139,66 @@ def test_a_job_step_is_an_event_of_its_own_never_throttled(host, made):
         {"id": job["id"], "intent": "goto", "step": first},
         {"id": job["id"], "intent": "goto", "step": second},
     ]
+
+
+def test_a_step_is_relayed_once_and_survives_the_bridge_trimming(host, made):
+    job = submit(host)
+    mod = made[0].running()
+    made[0].step(mod, {"n": 1})
+    assert wait_until(lambda: len(_steps(host)) == 1)
+    made[0].bridge.trim(0)  # the bridge dropped everything it held
+    made[0].step(mod, {"n": 2})
+    assert wait_until(lambda: len(_steps(host)) == 2)
+    time.sleep(0.1)
+    assert [s["step"] for s in _steps(host)] == [{"n": 1}, {"n": 2}]
+    assert {s["id"] for s in _steps(host)} == {job["id"]}
+
+
+def test_another_bodys_job_steps_are_not_relayed(host, made):
+    """Job events are shared: every body's bridge sees every job's steps."""
+    submit(host)
+    mod = made[0].running()
+    made[0].step(mod, {"whose": "mcbot2"}, java_id="attack-0123456789ab")
+    made[0].step(mod, {"whose": "mine"})
+    assert wait_until(lambda: len(_steps(host)) == 1)
+    time.sleep(0.1)
+    assert [s["step"] for s in _steps(host)] == [{"whose": "mine"}]
+
+
+def test_the_step_of_a_jobs_last_tick_lands_before_it_finishes(host, made):
+    """The killing blow is the attack's last step: the mod sends it in the tick the
+    job ends, after the poll's drain. The host reads the events once more before it
+    ends the record, so the step is relayed, and ahead of job_finished."""
+    job = submit(host)
+    mod = made[0].running()
+    wait_state(host, job["id"], "running")
+    blow = {"action": "fight", "ok": False, "killed_by": "MCBot2"}
+    made[0].end(mod, "DONE", last_step=blow)
+    assert host.wait_job(job["id"], 5)["state"] == "succeeded"
+    kinds = [e["type"] for e in host.events()["events"]]
+    assert _steps(host) == [{"id": job["id"], "intent": "goto", "step": blow}]
+    assert kinds.index("job_step") < kinds.index("job_finished")
+
+
+def test_the_step_relay_starts_over_for_a_new_session(made):
+    value = Host(
+        made_factory(made), bot={"name": "MCBot"}, idle_s=0.01, retry_s=(0.01, 0.02)
+    )
+    value.start()
+    try:
+        assert value.wait_ready(5)
+        submit(value)
+        made[0].step(made[0].running(), {"n": 1})
+        assert _until(lambda: len(_steps(value)) == 1)
+        made[0].health_value = "lost"
+        made[0].idle_error = ConnectionError("server went away")
+        assert _until(lambda: len(made) == 2)
+        assert value.wait_ready(5)
+        submit(value)
+        made[1].step(made[1].running(), {"n": 2})  # sequence 1 again
+        assert _until(lambda: len(_steps(value)) == 2)
+    finally:
+        value.shutdown(timeout=5)
 
 
 def test_now_cancels_the_running_job_and_drops_the_queue(host, made):

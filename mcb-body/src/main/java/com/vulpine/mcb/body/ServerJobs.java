@@ -75,8 +75,14 @@ final class ServerJobs {
     private JobRequest starting;
     private Owner startingOwner;
     private long tick;
-    /** Bodies gone (despawned, retired, dead) since the last tick: they leave their job before it ticks again. */
-    private final Set<String> departed = new LinkedHashSet<>();
+    /**
+     * Bodies gone (despawned, retired, dead) since the last tick: they leave their job before it ticks again. A death is
+     * kept over a plain leave of the same body, so the job hears it as a death.
+     */
+    private final Map<String, Gone> departed = new LinkedHashMap<>();
+
+    /** How a body went: {@code died}, and what killed it (null when unknown or not a death). */
+    private record Gone(boolean died, String killedBy) {}
     /** Finished jobs already published: a finished job's snapshot does not change any more. */
     private final Set<String> closed = new LinkedHashSet<>();
     private final Map<String, String> published = new ConcurrentHashMap<>();
@@ -114,15 +120,24 @@ final class ServerJobs {
      * body in no job may still have an agenda with stops waiting for it.
      */
     void bodyGone(String bodyId) {
-        departed.add(bodyId);
+        departed.putIfAbsent(bodyId, new Gone(false, null));
+    }
+
+    /** A body that died: as {@link #bodyGone}, and its job hears the death and {@code killedBy} first ({@link JobHub#died}). */
+    void bodyDied(String bodyId, String killedBy) {
+        departed.put(bodyId, new Gone(true, killedBy));
     }
 
     /** Ticks every job once; called once per server tick, after the bridge requests and before the bodies' tails. */
     void tick(long tick) {
         this.tick = tick;
         crews.tick(tick);
-        for (String body : List.copyOf(departed)) hub.depart(body);
+        var gone = new LinkedHashMap<>(departed);
         departed.clear();
+        for (var body : gone.entrySet()) {
+            if (body.getValue().died()) hub.died(body.getKey(), body.getValue().killedBy());
+            else hub.depart(body.getKey());
+        }
         hub.tick(tick);
         queue.tick();
         sync();

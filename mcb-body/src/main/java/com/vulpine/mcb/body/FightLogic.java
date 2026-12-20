@@ -285,18 +285,17 @@ final class FightLogic {
 
     /**
      * The fight's kills: each target that died with the body as its killer (vanilla kill credit), once, whether a
-     * swing, a jab or an arrow that landed later killed it, and wherever the death is seen first.
+     * swing, a jab or an arrow that landed later killed it. The death itself is the count (AFTER_DEATH, routed to
+     * the killer's body), never a health read: a Carpet player is back at full health when its die() returns, and a
+     * creeper that blew up or a mob discarded never dies, so neither is a kill.
      */
     static final class Kills {
         private final java.util.Set<String> dead = new java.util.HashSet<>();
         private final java.util.Map<String, Integer> byType = new java.util.TreeMap<>();
 
-        /**
-         * Counts the target when it is dead (health at or below 0) and ours and not yet counted; true when this
-         * call counted it. A creeper that blew up, or a mob discarded, is removed with health left: no kill.
-         */
-        boolean credit(String uuid, String type, float health, boolean ours) {
-            if (health > 0 || !ours || !dead.add(uuid)) return false;
+        /** The target died with the body as its killer; true when this call counted it (once per target). */
+        boolean died(String uuid, String type) {
+            if (!dead.add(uuid)) return false;
             byType.merge(type, 1, Integer::sum);
             return true;
         }

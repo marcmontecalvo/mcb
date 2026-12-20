@@ -53,6 +53,7 @@ class FakeJob:
         self.java_id, self.spec, self.when = java_id, spec, when
         self.status = "QUEUED"
         self.state: dict = {}
+        self.late: list[tuple[str, dict]] = []  # events of its last tick, unsent
 
     @property
     def args(self) -> dict:
@@ -92,6 +93,8 @@ class FakeSession:
         self.trials = []
         self.trial_result = {"summoned": []}
         self.bridge = FakeBridge()  # the hub-wide ops take it; the fake hub ignores it
+        self.undrained: list[tuple[str, dict]] = []  # sent by the mod, not yet read
+        self.drains = 0
         self.orders = []
 
     # --- the mod's job queue ---------------------------------------------------------
@@ -123,6 +126,8 @@ class FakeSession:
         with self.lock:
             for job in self.jobs:
                 if job.java_id == java_id and java_id not in self.lost:
+                    self.undrained += job.late  # sent while the snapshot was read
+                    job.late = []
                     return {
                         "id": java_id,
                         "status": job.status,
@@ -161,11 +166,46 @@ class FakeSession:
         with self.lock:
             job.state["tell"] = progress
 
-    def end(self, job, status="DONE", **state):
+    def step(self, job, step, *, java_id=None):
+        """One body step of a job, as the mod sends it: a shared ``job_step`` event
+        (``ServerJobs.sync``) on the bridge, tagged with the job's mod id. ``java_id``
+        names another body's job."""
+        with self.lock:
+            self._bridge_event(
+                "job_step", self._step_data(java_id or job.java_id, step)
+            )
+
+    @staticmethod
+    def _step_data(java_id, step):
+        return {"job_id": java_id, "job_tick": 1, "id": java_id, "step": step}
+
+    def end(self, job, status="DONE", *, last_step=None, **state):
+        """The mod ends the job. ``last_step``: a step from the job's final tick, sent
+        after the host's last drain: it reaches the bridge only on the next drain after
+        the host reads the ended snapshot."""
         with self.lock:
             job.status = status
             job.state.update(state)
+            if last_step is not None:
+                job.late.append(("job_step", self._step_data(job.java_id, last_step)))
             self._promote()
+
+    def drain_events(self):
+        """The bridge reads the mod's newest events."""
+        with self.lock:
+            self.drains += 1
+            self._drain()
+
+    def _drain(self):
+        waiting, self.undrained = self.undrained, []
+        for kind, data in waiting:
+            self._bridge_event(kind, data)
+
+    def _bridge_event(self, kind, data):
+        self.bridge.sequence += 1
+        self.bridge.events.append(
+            {"type": kind, "data": data, "sequence": self.bridge.sequence}
+        )
 
     # --- the rest of the session -------------------------------------------------
     def give_directive(self, **order):
@@ -219,15 +259,15 @@ class FakeSession:
 
     def guard_event(self, kind, **data):
         """The mod's guard event, as the bridge holds it after a state() drain."""
-        self.bridge.sequence += 1
-        self.bridge.events.append(
-            {"type": kind, "data": data, "sequence": self.bridge.sequence}
-        )
+        with self.lock:
+            self._bridge_event(kind, data)
 
     def idle(self):
         if self.idle_error is not None:
             self.idle_failures += 1
             raise self.idle_error
+        with self.lock:  # the poll drains the bridge too
+            self._drain()
         return self.snapshot()
 
     def take_notices(self):

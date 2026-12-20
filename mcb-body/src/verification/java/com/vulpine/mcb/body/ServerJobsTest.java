@@ -206,6 +206,26 @@ public final class ServerJobsTest {
         s.tick(6);
         check(EVENT_TYPES.isEmpty(), "nothing more on the next tick");
 
+        // bodyDied: as bodyGone at the next tick, and job_body_gone says the death and the killer.
+        op(s, "job_join", "job_id", "j1", "body", "c");
+        s.bodyDied("c", "minecraft:player");
+        s.bodyDied("zz", null);
+        check(s.jobOf("c").isPresent(), "a death is not dealt with inside the tick it came in");
+        EVENT_TYPES.clear(); EVENT_DATA.clear();
+        s.tick(7);
+        check(EVENT_TYPES.equals(List.of("job_body_gone", "job_left")), "dead body: " + EVENT_TYPES);
+        Map<String, Object> gone = EVENT_DATA.getFirst();
+        check(Boolean.TRUE.equals(gone.get("died")) && "minecraft:player".equals(gone.get("killed_by")) && "c".equals(gone.get("body")),
+            "the death and its killer: " + gone);
+        check(s.jobOf("c").isEmpty() && s.jobOf("a").isPresent(), "only the dead body left");
+        op(s, "job_join", "job_id", "j1", "body", "c");
+        s.bodyDied("c", "fall");
+        s.bodyGone("c");
+        EVENT_TYPES.clear(); EVENT_DATA.clear();
+        s.tick(8);
+        check(EVENT_TYPES.equals(List.of("job_body_gone", "job_left")) && Boolean.TRUE.equals(EVENT_DATA.getFirst().get("died")),
+            "a body that died and then left is told once, as a death: " + EVENT_TYPES + " " + EVENT_DATA);
+
         // cancel: ends the job, closes the watch, moves it to finished.
         op(s, "job_cancel", "job_id", "j1", "why", "because");
         ok("job_cancel_done");

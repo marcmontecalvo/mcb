@@ -24,7 +24,7 @@ Python-navigation items below; where they disagree, this section wins.
 companion host forwards to the mod (spawn spot, respawn, dressing and kept guard settings live in the mod's
 companion keeper, checked live by `check-companion-keeper.py`). Chunk D1 is done: the October C1/G1/G2 harness
 is deleted in Python and Java, the lab world is built by mcb-lab's `LabWorld`, and the Q4 qualifier level is gone.
-Chunk D2 is done: one standard awareness (schema 2), no presets, no cell sensor. Next: the arena in six slices (slice 2, designs and plans, is built on branch `arena/slice2-plans`, live check pending: [migration/ARENA_PORT_2026-12-20.md](migration/ARENA_PORT_2026-12-20.md)), the chat track (one Java LLM client, then the talker, `llm_chat` and the
+Chunk D2 is done: one standard awareness (schema 2), no presets, no cell sensor. Next: the arena in six slices (slice 2, designs and plans, is done and checked live; slices 1 and 3 follow: [migration/ARENA_PORT_2026-12-20.md](migration/ARENA_PORT_2026-12-20.md)), the chat track (one Java LLM client, then the talker, `llm_chat` and the
 coordinator), then combat expansion. Order and rules: [migration/PLAN_2026-12-19.md](migration/PLAN_2026-12-19.md).
 
 **State.** `mcb-core/` (plain Java 25, JUnit 5, 80% line gate per package, goldens recorded

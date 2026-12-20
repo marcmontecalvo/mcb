@@ -201,6 +201,24 @@ public final class JobHub {
     }
 
     /**
+     * The body died: as {@link #depart}, but its job hears the death first ({@link Job#died}) and {@code job_body_gone}
+     * says {@code died} and, when known, {@code killed_by}. A job that breaks on the news ends with its error; the body
+     * is free either way.
+     */
+    public void died(String bodyId, String killedBy) {
+        jobOf(bodyId).ifPresent(jobId -> {
+            Map<String, Object> data = new LinkedHashMap<>();
+            data.put("body", bodyId);
+            data.put("died", true);
+            if (killedBy != null) data.put("killed_by", killedBy);
+            emit(jobId, "job_body_gone", data);
+            Entry entry = running.get(jobId);
+            if (entry == null || run(entry, "died", () -> entry.job.died(bodyId, killedBy))) leave(jobId, bodyId);
+        });
+        agendas.detach(bodyId);
+    }
+
+    /**
      * The guard takes the body from its job for a while: the job forgets what the body does and gives back the work only it
      * held ({@link Job#suspend}), then the body's action is cancelled. The body stays a member. False when the body is in
      * no job or already suspended.

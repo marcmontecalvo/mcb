@@ -948,7 +948,8 @@ def _add(total: dict, more) -> None:
 
 def _steps(api, cursor: int, job_ids: set[str] | str) -> dict:
     """The job's fights (host job_step events): every step, the damage the bot took
-    by source, what landed the last blow, and which weapon met which mob type."""
+    by source, what landed the last blow, whether the bot died (a ``died`` step,
+    killer known or not) and which weapon met which mob type."""
     wanted = {job_ids} if isinstance(job_ids, str) else set(job_ids)
     steps = [
         e["data"].get("step") or {}
@@ -959,9 +960,11 @@ def _steps(api, cursor: int, job_ids: set[str] | str) -> dict:
     picks: dict = {}
     uses: dict = {}
     killed_by = None
+    died = False
     for s in steps:
         _add(hurt, s.get("hurt_by"))
         killed_by = s.get("killed_by") or killed_by
+        died = died or s.get("action") == "died" or bool(s.get("killed_by"))
         if s.get("target_type") and s.get("weapon"):
             kind = picks.setdefault(s["target_type"], {})
             kind[s["weapon"]] = kind.get(s["weapon"], 0) + 1
@@ -969,8 +972,8 @@ def _steps(api, cursor: int, job_ids: set[str] | str) -> dict:
             what = s.get("potion") or s.get("item")
             used = uses.setdefault(s["purpose"], {})
             used[what] = used.get(what, 0) + 1
-    return {"steps": steps, "hurt_by": hurt, "killed_by": killed_by, "picks": picks,
-            "uses": uses}  # fmt: skip
+    return {"steps": steps, "hurt_by": hurt, "killed_by": killed_by, "died": died,
+            "picks": picks, "uses": uses}  # fmt: skip
 
 
 def summary(rows: list[dict]) -> dict:
@@ -1047,7 +1050,7 @@ def _tally(total: dict, b: dict) -> None:
     total["runs"] += 1
     total["wins"] += b.get("bot_won") is True
     total["bot_kills"] += b.get("bot_kills") or 0
-    total["deaths"] += bool(b.get("killed_by"))
+    total["deaths"] += bool(b.get("died") or b.get("killed_by"))
     _add(total["hurt_by"], b.get("hurt_by"))
     lows = [
         v
