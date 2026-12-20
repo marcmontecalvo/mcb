@@ -1,0 +1,219 @@
+{
+ "version": 2,
+ "name": "lobby",
+ "origin": [
+  -12,
+  100,
+  -12
+ ],
+ "slot_stride": 320,
+ "slots": [
+  [
+   308,
+   100,
+   -12
+  ],
+  [
+   628,
+   100,
+   -12
+  ],
+  [
+   948,
+   100,
+   -12
+  ],
+  [
+   1268,
+   100,
+   -12
+  ],
+  [
+   1588,
+   100,
+   -12
+  ]
+ ],
+ "spawn": [
+  0,
+  102,
+  0
+ ],
+ "stations": [
+  {
+   "id": "join_red",
+   "sign": [
+    2,
+    3,
+    7
+   ],
+   "button": [
+    2,
+    2,
+    7
+   ],
+   "backing_block": "minecraft:red_concrete",
+   "backing": [
+    [
+     1,
+     2,
+     6
+    ],
+    [
+     1,
+     4,
+     8
+    ]
+   ],
+   "facing": "east",
+   "payload": {
+    "action": "join",
+    "team": "red"
+   }
+  },
+  {
+   "id": "join_blue",
+   "sign": [
+    2,
+    3,
+    11
+   ],
+   "button": [
+    2,
+    2,
+    11
+   ],
+   "backing_block": "minecraft:blue_concrete",
+   "backing": [
+    [
+     1,
+     2,
+     10
+    ],
+    [
+     1,
+     4,
+     12
+    ]
+   ],
+   "facing": "east",
+   "payload": {
+    "action": "join",
+    "team": "blue"
+   }
+  },
+  {
+   "id": "join_green",
+   "sign": [
+    2,
+    3,
+    15
+   ],
+   "button": [
+    2,
+    2,
+    15
+   ],
+   "backing_block": "minecraft:green_concrete",
+   "backing": [
+    [
+     1,
+     2,
+     14
+    ],
+    [
+     1,
+     4,
+     16
+    ]
+   ],
+   "facing": "east",
+   "payload": {
+    "action": "join",
+    "team": "green"
+   }
+  },
+  {
+   "id": "join_yellow",
+   "sign": [
+    2,
+    3,
+    19
+   ],
+   "button": [
+    2,
+    2,
+    19
+   ],
+   "backing_block": "minecraft:yellow_concrete",
+   "backing": [
+    [
+     1,
+     2,
+     18
+    ],
+    [
+     1,
+     4,
+     20
+    ]
+   ],
+   "facing": "east",
+   "payload": {
+    "action": "join",
+    "team": "yellow"
+   }
+  },
+  {
+   "id": "ready",
+   "sign": [
+    22,
+    3,
+    12
+   ],
+   "button": [
+    22,
+    2,
+    12
+   ],
+   "backing_block": "minecraft:lime_concrete",
+   "backing": [
+    [
+     23,
+     2,
+     11
+    ],
+    [
+     23,
+     4,
+     13
+    ]
+   ],
+   "facing": "west",
+   "payload": {
+    "action": "ready_toggle"
+   }
+  },
+  {
+   "id": "help",
+   "sign": [
+    12,
+    3,
+    22
+   ],
+   "button": null,
+   "backing_block": null,
+   "backing": null,
+   "facing": "north",
+   "payload": null
+  }
+ ],
+ "descriptions": {
+  "vault": "Raid-vault chamber: dark gilded stone, a stepped central dais, pillars, glowing inlays.",
+  "duel": "A small sandstone pit: sunken circular floor, raised terrace ring, a team on each side.",
+  "hall": "A long hall with a colonnade, side aisles and a raised dais at each end.",
+  "crossroads": "Four arms meeting at a plaza: one base per side, a stepped obelisk in the centre.",
+  "crash_site": "A broken airliner on a round island under a night sky: a team-versus-team map.",
+  "lobby": "The room the arena server's players spawn in: a sealed, lit hall floating in the void."
+ }
+}

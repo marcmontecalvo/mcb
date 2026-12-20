@@ -1,0 +1,143 @@
+{
+ "function": "mclab.arena.world.origin_for(name, listed)",
+ "cases": [
+  {
+   "case": "registered",
+   "name": "vault",
+   "listed": [
+    {
+     "name": "vault",
+     "origin": [
+      1268,
+      100,
+      -12
+     ],
+     "size": [
+      41,
+      15,
+      47
+     ],
+     "state": "built"
+    }
+   ],
+   "origin": [
+    1268,
+    100,
+    -12
+   ]
+  },
+  {
+   "case": "first_free",
+   "name": "hall",
+   "listed": [
+    {
+     "name": "lobby",
+     "origin": [
+      -12,
+      100,
+      -12
+     ],
+     "size": [
+      25,
+      9,
+      25
+     ],
+     "state": "built"
+    },
+    {
+     "name": "vault",
+     "origin": [
+      308,
+      100,
+      -12
+     ],
+     "size": [
+      41,
+      15,
+      47
+     ],
+     "state": "built"
+    },
+    {
+     "name": "duel",
+     "origin": [
+      948,
+      100,
+      -12
+     ],
+     "size": [
+      41,
+      15,
+      47
+     ],
+     "state": "built"
+    }
+   ],
+   "origin": [
+    628,
+    100,
+    -12
+   ]
+  },
+  {
+   "case": "stray_overlap",
+   "name": "hall",
+   "listed": [
+    {
+     "name": "odd",
+     "origin": [
+      318,
+      100,
+      -2
+     ],
+     "size": [
+      41,
+      15,
+      47
+     ],
+     "state": "built"
+    }
+   ],
+   "origin": [
+    628,
+    100,
+    -12
+   ]
+  },
+  {
+   "case": "empty",
+   "name": "vault",
+   "listed": [],
+   "origin": [
+    308,
+    100,
+    -12
+   ]
+  },
+  {
+   "case": "lobby_only",
+   "name": "vault",
+   "listed": [
+    {
+     "name": "lobby",
+     "origin": [
+      -12,
+      100,
+      -12
+     ],
+     "size": [
+      25,
+      12,
+      25
+     ],
+     "state": "built"
+    }
+   ],
+   "origin": [
+    308,
+    100,
+    -12
+   ]
+  }
+ ]
+}
