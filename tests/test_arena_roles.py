@@ -12,7 +12,11 @@ def test_the_raid_preset_has_a_kit_for_every_role_within_the_give_limit():
         assert 1 <= len(give) <= roles.MAX_GIVE
         items = {g["item"] for g in give}
         # the full kit: a sword, a bow and its arrows, a trident, armour and a shield
-        assert {"minecraft:netherite_sword", "minecraft:bow", "minecraft:trident"} <= items
+        assert {
+            "minecraft:netherite_sword",
+            "minecraft:bow",
+            "minecraft:trident",
+        } <= items
         assert "minecraft:shield" in items
         assert "minecraft:netherite_chestplate" in items
 

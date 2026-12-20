@@ -177,8 +177,8 @@ cohort; repeated seeds alone do not establish distinct layouts.
 powershell -NoProfile -File scripts/build-mod.ps1
 powershell -NoProfile -File scripts/mclab.ps1 mod-install
 uv run --locked pytest -q
-uv run --locked ruff check src tests scripts
-uv run --locked ruff format --check src tests scripts
+uv run --locked ruff check .
+uv run --locked ruff format --check .
 ```
 
 The preserved direct-scoring container wrapper under

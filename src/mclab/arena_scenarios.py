@@ -211,9 +211,7 @@ def _store_path(path: Path | str | None) -> Path:
 
 def _atomic_write_json(path: Path, payload: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(
-        f"{path.suffix}.{os.getpid()}.{threading.get_ident()}.tmp"
-    )
+    tmp = path.with_suffix(f"{path.suffix}.{os.getpid()}.{threading.get_ident()}.tmp")
     encoded = json.dumps(payload, indent=2, sort_keys=True, allow_nan=False) + "\n"
     tmp.write_text(encoded, encoding="utf-8")
     for attempt in range(SAVE_RETRIES):
@@ -300,9 +298,7 @@ def get_scenario_version(
                 "factor_note": snap.get("factor_note", ""),
                 "config": copy.deepcopy(snap["config"]),
             }
-    raise ScenarioNotFoundError(
-        f"Scenario {scenario_id!r} has no version {version}"
-    )
+    raise ScenarioNotFoundError(f"Scenario {scenario_id!r} has no version {version}")
 
 
 def save_scenario(
@@ -962,10 +958,7 @@ def load_arena_runs(
                 row_version = match_row.get("scenario_version", doc_version)
                 if scenario_id is not None and row_scenario != scenario_id:
                     continue
-                if (
-                    scenario_version is not None
-                    and row_version != scenario_version
-                ):
+                if scenario_version is not None and row_version != scenario_version:
                     continue
                 merged = dict(match_row)
                 merged.setdefault("path", rel_path)
@@ -1110,9 +1103,7 @@ def summarize_runs(
     unswapped = _aggregate_subset(
         [e for e in entries if not e["swapped"]], discovered_teams
     )
-    swapped = _aggregate_subset(
-        [e for e in entries if e["swapped"]], discovered_teams
-    )
+    swapped = _aggregate_subset([e for e in entries if e["swapped"]], discovered_teams)
 
     completed_runs = [e for e in entries if e["category"] == "completed"]
     failed_starts = [e for e in entries if e["category"] == "failed_start"]

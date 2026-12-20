@@ -22,11 +22,12 @@ for sub in ("scripts", "tests", "src"):
     sys.path.insert(0, str(HERE / sub))
 
 import mclab.gather_plan as gp  # noqa: E402
+from mclab.gather_options import GatherOptions  # noqa: E402
+from mclab.gather_tasks import Craft, Gather, Smelt  # noqa: E402
+
 from mclab import companion_combat as combat  # noqa: E402
 from mclab import gather_kit, gather_options  # noqa: E402
 from mclab import gather_runner as gr  # noqa: E402
-from mclab.gather_options import GatherOptions  # noqa: E402
-from mclab.gather_tasks import Craft, Gather, Smelt  # noqa: E402
 from mclab.knowledge import Drop  # noqa: E402
 
 assert Path(gp.__file__).is_relative_to(HERE), gp.__file__

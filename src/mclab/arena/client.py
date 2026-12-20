@@ -253,7 +253,8 @@ def _check_mob_kit(kit, where: str) -> None:
         give = kit["give"]
         if not isinstance(give, list) or len(give) > MAX_KIT_GIVE:
             raise ArenaError(
-                "bad_request", f"{where}.give must be a list of at most {MAX_KIT_GIVE} items"
+                "bad_request",
+                f"{where}.give must be a list of at most {MAX_KIT_GIVE} items",
             )
         for i, entry in enumerate(give):
             g_where = f"{where}.give[{i}]"
@@ -266,7 +267,9 @@ def _check_mob_kit(kit, where: str) -> None:
                 )
             item = entry.get("item")
             if not isinstance(item, str) or not MOB_ID.fullmatch(item):
-                raise ArenaError("bad_request", f"{g_where}.item must be a namespaced id")
+                raise ArenaError(
+                    "bad_request", f"{g_where}.item must be a namespaced id"
+                )
             if "count" in entry:
                 cnt = entry["count"]
                 if not _whole(cnt) or not 1 <= cnt <= MAX_KIT_COUNT:
@@ -454,9 +457,7 @@ def normalize_respawns(
         count = 0
     else:
         if not _whole(respawn_count) or not 0 <= respawn_count <= MAX_RESPAWNS:
-            raise ArenaError(
-                "bad_request", f"respawn_count must be 0..{MAX_RESPAWNS}"
-            )
+            raise ArenaError("bad_request", f"respawn_count must be 0..{MAX_RESPAWNS}")
         count = respawn_count
     if mode == "elimination" and count > 0:
         raise ArenaError("bad_request", "elimination allows 0 respawns")
@@ -812,7 +813,8 @@ class ArenaClient:
         if team_mobs is not None or team_mob_kits is not None:
             if mode != "teams":
                 raise ArenaError(
-                    "bad_request", "team_mobs and team_mob_kits belong to the teams mode"
+                    "bad_request",
+                    "team_mobs and team_mob_kits belong to the teams mode",
                 )
             check_team_mobs(team_mobs, team_mob_kits)
         fields = {

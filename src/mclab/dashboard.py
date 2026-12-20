@@ -1040,9 +1040,7 @@ def handler(dashboard):
             if (
                 not self.trusted_host()
                 or self.headers.get("Origin") != origin
-                or not secrets.compare_digest(
-                    self.headers.get("X-UI-Token", ""), token
-                )
+                or not secrets.compare_digest(self.headers.get("X-UI-Token", ""), token)
             ):
                 self.reply(403, {"error": "Reload the local dashboard"})
                 return False
@@ -1371,9 +1369,7 @@ def handler(dashboard):
                             return self.reply(
                                 404, {"error": f"Scenario {scenario_id!r} not found"}
                             )
-                        return self.reply(
-                            200, {"deleted": True, "id": scenario_id}
-                        )
+                        return self.reply(200, {"deleted": True, "id": scenario_id})
                     except arena_scenarios.ScenarioNotFoundError as error:
                         return self.reply(404, {"error": str(error)})
                     except arena_scenarios.ScenarioError as error:

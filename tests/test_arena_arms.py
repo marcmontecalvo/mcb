@@ -18,8 +18,10 @@ def _run(outcome="won", waves=10, seconds=300.0, deaths=(0, 0, 0), hurt=None,
         "min_health": min_health,
         "hurt_by": hurt or {"minecraft:ravager": 30.0, "magic": 10.0},
         "wave_times": wave_times or [{"wave": 1, "t": 10.0}, {"wave": 2, "t": 30.0}],
-        "players": {n: {"deaths": d, "mob_kills": 10, "damage_dealt": 100.0}
-                    for n, d in zip(names, deaths, strict=True)},
+        "players": {
+            n: {"deaths": d, "mob_kills": 10, "damage_dealt": 100.0}
+            for n, d in zip(names, deaths, strict=True)
+        },
         "bots": {n: {"steps": (steps or {}).get(n, [])} for n in names},
     }
 

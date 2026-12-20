@@ -233,7 +233,10 @@ class TestScenarioPersistenceAndVersioning:
             sc.save_scenario({"name": "No Config"}, path=store_path)
         with pytest.raises(sc.ScenarioError):
             sc.save_scenario(
-                {"name": "Bad Respawn", "config": _base_config(respawn_mode="infinite")},
+                {
+                    "name": "Bad Respawn",
+                    "config": _base_config(respawn_mode="infinite"),
+                },
                 path=store_path,
             )
         with pytest.raises(sc.ScenarioError):
@@ -784,7 +787,10 @@ class TestComparisonAggregator:
         assert len(b["failed_starts"]) == 1
         assert b["failed_starts"][0]["outcome"] == "refused"
         assert b["failed_starts"][0]["reason"] == "bot refused attack job"
-        assert b["failed_starts"][0]["path"] == "results/companion/arena/20261127T101000Z.json"
+        assert (
+            b["failed_starts"][0]["path"]
+            == "results/companion/arena/20261127T101000Z.json"
+        )
         assert len(b["abandoned_starts"]) == 1
         assert b["abandoned_starts"][0]["outcome"] == "timeout"
         assert b["abandoned_starts"][0]["reason"] == "time_limit"
@@ -837,8 +843,18 @@ class TestComparisonAggregator:
                     winner="red",
                     seconds=25.0,
                     players={
-                        "MCBot": {"team": "red", "damage_dealt": 40.0, "damage_taken": 10.0, "player_kills": 1},
-                        "MCBot2": {"team": "blue", "damage_dealt": 10.0, "damage_taken": 40.0, "player_kills": 0},
+                        "MCBot": {
+                            "team": "red",
+                            "damage_dealt": 40.0,
+                            "damage_taken": 10.0,
+                            "player_kills": 1,
+                        },
+                        "MCBot2": {
+                            "team": "blue",
+                            "damage_dealt": 10.0,
+                            "damage_taken": 40.0,
+                            "player_kills": 0,
+                        },
                     },
                 ),
                 _match_row(
@@ -872,8 +888,18 @@ class TestComparisonAggregator:
                     winner="red",  # physical red = logical blue when swapped
                     seconds=35.0,
                     players={
-                        "MCBot2": {"team": "red", "damage_dealt": 55.0, "damage_taken": 12.0, "player_kills": 1},
-                        "MCBot": {"team": "blue", "damage_dealt": 12.0, "damage_taken": 55.0, "player_kills": 0},
+                        "MCBot2": {
+                            "team": "red",
+                            "damage_dealt": 55.0,
+                            "damage_taken": 12.0,
+                            "player_kills": 1,
+                        },
+                        "MCBot": {
+                            "team": "blue",
+                            "damage_dealt": 12.0,
+                            "damage_taken": 55.0,
+                            "player_kills": 0,
+                        },
                     },
                 ),
             ],
@@ -986,7 +1012,11 @@ class TestComparisonAggregator:
             path=store_path,
         )
         jobs = sc.expand_comparison_jobs(
-            "pve-base", "pve-fast", repetitions=1, include_side_swap=True, path=store_path
+            "pve-base",
+            "pve-fast",
+            repetitions=1,
+            include_side_swap=True,
+            path=store_path,
         )
         assert len(jobs) == 2
         assert all(not j["swapped"] for j in jobs)
@@ -1004,7 +1034,13 @@ class TestComparisonAggregator:
                 "run_id": "coop-1",
                 "outcome": "won",
                 "seconds": 30.0,
-                "players": {"MCBot": {"mob_kills": 5, "damage_dealt": 80.0, "damage_taken": 12.0}},
+                "players": {
+                    "MCBot": {
+                        "mob_kills": 5,
+                        "damage_dealt": 80.0,
+                        "damage_taken": 12.0,
+                    }
+                },
             },
             {
                 "path": "results/companion/arena/coop2.json",
@@ -1054,10 +1090,14 @@ class TestComparisonAggregator:
             {"team_kits": {"red": "fighter", "blue": "tank"}},
             {"team_kits": {"red": "fighter"}},
         )
-        assert diffs == [{"field": "team_kits.blue", "baseline": "tank", "variant": None}]
+        assert diffs == [
+            {"field": "team_kits.blue", "baseline": "tank", "variant": None}
+        ]
 
         # Invalid store schema
-        store_path.write_text(json.dumps({"schema_version": 99, "scenarios": {}}), encoding="utf-8")
+        store_path.write_text(
+            json.dumps({"schema_version": 99, "scenarios": {}}), encoding="utf-8"
+        )
         with pytest.raises(sc.ScenarioError):
             sc.list_scenarios(path=store_path)
 
@@ -1089,4 +1129,3 @@ class TestComparisonAggregator:
         sc.create_swapped_scenario("vcheck", new_id="vcheck-swap", path=store_path)
         with pytest.raises(sc.ScenarioError):
             sc.create_swapped_scenario("vcheck", new_id="vcheck-swap", path=store_path)
-

@@ -975,7 +975,9 @@ def crash_site() -> Plan:
 # --- the arena server's lobby (not an arena: never in DESIGNS) ---------------
 
 
-LOBBY_VERSION = 2  # raise it whenever lobby() changes: a stale lobby is rebuilt (world._lobby)
+LOBBY_VERSION = (
+    2  # raise it whenever lobby() changes: a stale lobby is rebuilt (world._lobby)
+)
 
 
 @dataclass(frozen=True)

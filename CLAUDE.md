@@ -5,7 +5,7 @@
 
 ## Core Working & Lab Rules
 
-- **Commands:** Run from repo root in PowerShell via `uv run --locked ...`. Tests: `rtk test uv run --locked pytest -q <path>`. Lint: `rtk err uv run --locked ruff check <path>`. Don't use `rtk proxy` routinely.
+- **Commands:** Run from repo root in PowerShell via `uv run --locked ...`. Tests: `rtk test uv run --locked pytest -q <path>`. Lint: `rtk err uv run --locked ruff check <path>`; before a merge, `ruff check .` and `ruff format --check .` must pass on the whole repo. Don't use `rtk proxy` routinely.
 - **State vs. policy:** Read `/state`; **never** poll `/policy` and discard the result (a served terrain batch counts as delivered and is not resent). One live job at a time.
 - **Java changes:** Stop server → `scripts/build-mod.ps1` → `mclab mod-install` → start server → requalify. A dashboard restart does not install Java.
 - **Evidence & logs:** `results/companion/<run>/` (`digest.json`, `summary.json`, `progress.json`, `walkthrough.md`, `checkpoints/`). Compare runs with `mclab runs [KEY]`. `events.sqlite3` grows to gigabytes — query with `python -m mclab.event_log` or `scripts/analysis/*`, never read whole.

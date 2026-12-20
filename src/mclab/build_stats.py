@@ -116,7 +116,8 @@ def scan(folder: Path) -> dict:
     phases["site"] = before - trees
     phases["building"] = end - before
     placed = [
-        t for t, b in places
+        t
+        for t, b in places
         if building is not None and t >= before and b not in _NOT_HOUSE
     ]
     # longest wait between two edits that worked, while building (else whole run)

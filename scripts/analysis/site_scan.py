@@ -36,7 +36,10 @@ NEEDS = {
     "lily_of_the_valley": ({M + "lily_of_the_valley"}, 1),
     "blue_orchid": ({M + "blue_orchid"}, 1),
 }
-ANIMALS = {"cow": (M + "cow", 8), "sheep": (M + "sheep", 3)}  # leather 0-2 a cow; wool 1 a sheep (shears)
+ANIMALS = {
+    "cow": (M + "cow", 8),
+    "sheep": (M + "sheep", 3),
+}  # leather 0-2 a cow; wool 1 a sheep (shears)
 WATCH = {b: name for name, (blocks, _) in NEEDS.items() for b in blocks}
 
 
@@ -117,7 +120,7 @@ def scan(world: Path):
 
 def best(counts, biomes, tops, animals, radius):
     scored = []
-    for (cx, cz) in counts:
+    for cx, cz in counts:
         total, beasts, kinds = Counter(), Counter(), set()
         for dx in range(-radius, radius + 1):
             for dz in range(-radius, radius + 1):
@@ -136,15 +139,29 @@ def best(counts, biomes, tops, animals, radius):
 
 def main():
     world = Path(sys.argv[1])
-    radius = int(sys.argv[sys.argv.index("--radius-chunks") + 1]) if "--radius-chunks" in sys.argv else 6
+    radius = (
+        int(sys.argv[sys.argv.index("--radius-chunks") + 1])
+        if "--radius-chunks" in sys.argv
+        else 6
+    )
     counts, biomes, tops, animals = scan(world)
-    print(f"{len(counts)} chunks, {sum(len(a) for a in animals.values())} animal chunks")
-    for score, _, (cx, cz), total, beasts, kinds in best(counts, biomes, tops, animals, radius)[:5]:
+    print(
+        f"{len(counts)} chunks, {sum(len(a) for a in animals.values())} animal chunks"
+    )
+    for score, _, (cx, cz), total, beasts, kinds in best(
+        counts, biomes, tops, animals, radius
+    )[:5]:
         x, z = cx * 16 + 8, cz * 16 + 8
         y = tops.get((cx, cz))
-        short = [n for n, (_, w) in NEEDS.items() if total[n] < w] + [i.split(":")[1] for i, w in ANIMALS.values() if beasts[i] < w]
+        short = [n for n, (_, w) in NEEDS.items() if total[n] < w] + [
+            i.split(":")[1] for i, w in ANIMALS.values() if beasts[i] < w
+        ]
         print(f"score {score:.2f} centre ({x}, {y}, {z}) short: {short or 'none'}")
-        print("   ", {n: total[n] for n in NEEDS}, {i.split(':')[1]: beasts[i] for i, _ in ANIMALS.values()})
+        print(
+            "   ",
+            {n: total[n] for n in NEEDS},
+            {i.split(":")[1]: beasts[i] for i, _ in ANIMALS.values()},
+        )
         print("    biomes:", sorted(b.replace(M, "") for b in kinds))
 
 

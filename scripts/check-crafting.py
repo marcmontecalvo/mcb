@@ -126,7 +126,10 @@ def main() -> int:
                 # The furnace is a block entity: left behind, it fails every later
                 # course reset (reset_requires_fluid_and_block_entity_free_arena,
                 # battery 20261116-review-baseline after an interrupted crafting run).
-                kit(bridge, place=[{"state": "minecraft:air", "offset": o} for o in PLACED])
+                kit(
+                    bridge,
+                    place=[{"state": "minecraft:air", "offset": o} for o in PLACED],
+                )
             finally:
                 try:
                     bridge.send("despawn")

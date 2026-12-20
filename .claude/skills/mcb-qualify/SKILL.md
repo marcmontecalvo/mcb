@@ -8,7 +8,7 @@ description: Use before any MCB live run, before a merge to main, after mod-inst
 | Level | What | When | Cost |
 |---|---|---|---|
 | Q0 touched | `rtk err uv run --locked ruff check <files>` + `rtk test uv run --locked pytest -q tests/test_<module>*.py`; `npm --prefix ui run typecheck` if ui/ changed; `mcb-body/gradlew.bat -p mcb-body compileJava` if Java changed; `mcb-core/gradlew.bat -p mcb-core :<unit>:check` if mcb-core changed | every edit loop | 5–30 s |
-| Q1 offline full | `rtk test uv run --locked pytest -q`, `ruff check`, `ruff format --check` on touched files; `gradlew -p mcb-body build` if Java changed; `gradlew -p mcb-core check` if mcb-core changed; `npm --prefix ui run test` + `build` if ui changed | before ANY live run, before commit | 1–4 min |
+| Q1 offline full | `rtk test uv run --locked pytest -q`, `rtk err uv run --locked ruff check .` and `rtk err uv run --locked ruff format --check .` on the whole repo (a drifted file anywhere fails it); `gradlew -p mcb-body build` if Java changed; `gradlew -p mcb-core check` if mcb-core changed; `npm --prefix ui run test` + `build` if ui changed | before ANY live run, before commit | 1–4 min |
 | Q2 live baseline | battery subset (path map below) via `scripts/run-battery.py --only …` | fast subset before a run > ~15 min; full set before a merge, an overnight run, and after mod-install | 0.3–2 min per check, ~15–25 min all |
 | Q3 targets | iron-xray, iron-mine, iron-raw, small-house, scaffold-challenges | these are the experiment, not a gate | ~15 min each |
 | Q4 gate requalify | `mclab body qualify`, `mclab course reset-check`, `execution-check`, `docs/gates.json` hashes | scored/legacy admission after native changes | 10+ min |

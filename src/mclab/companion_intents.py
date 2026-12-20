@@ -544,9 +544,7 @@ def _level(args, key):
     try:
         return {key: log_level.normalize(value)}
     except (TypeError, ValueError):
-        raise ValueError(
-            f"{key} must be one of {', '.join(LOG_LEVELS)}"
-        ) from None
+        raise ValueError(f"{key} must be one of {', '.join(LOG_LEVELS)}") from None
 
 
 _VALIDATORS = {

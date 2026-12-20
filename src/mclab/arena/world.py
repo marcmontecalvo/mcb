@@ -92,7 +92,9 @@ def _record_lobby_version() -> None:
     path = lobby_version_path()
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps({"version": designs.LOBBY_VERSION}), encoding="utf-8")
+        path.write_text(
+            json.dumps({"version": designs.LOBBY_VERSION}), encoding="utf-8"
+        )
     except OSError:
         log.warning("could not record the lobby version in %s", path, exc_info=True)
 

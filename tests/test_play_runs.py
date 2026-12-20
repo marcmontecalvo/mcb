@@ -479,9 +479,12 @@ def test_combat_command_matches_the_script(arenas, tmp_path):
 @pytest.mark.parametrize("kind", ["team", "player"])
 def test_pvp_respawns_reach_the_match_runner(arenas, tmp_path, kind):
     run = arena(
-        arena_action="match", arena="crash_site", game="teams",
+        arena_action="match",
+        arena="crash_site",
+        game="teams",
         roster=[slot("MCBot", "red"), slot("Ann", "blue")],
-        respawn_mode=kind, respawn_count=2,
+        respawn_mode=kind,
+        respawn_count=2,
     )["run"]
     argv = pr.command(run, tmp_path)
     assert argv[argv.index("--respawn-mode") + 1] == kind

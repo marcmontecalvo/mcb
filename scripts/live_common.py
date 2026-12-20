@@ -53,7 +53,11 @@ def digest_on_exit():
                     flush=True,
                 )
             except Exception as error:  # noqa: BLE001 - a digest must not mask the run's own result
-                print(f"digest failed for {folder}: {error!r}", file=sys.stderr, flush=True)
+                print(
+                    f"digest failed for {folder}: {error!r}",
+                    file=sys.stderr,
+                    flush=True,
+                )
 
 
 def open_bridge(folder: Path) -> Bridge:
@@ -134,7 +138,13 @@ def record_crash(folder: Path, rows: list[dict], error: BaseException) -> None:
     text = "".join(traceback.format_exception(error))
     (folder / "error.txt").write_text(text, encoding="utf-8")
     print(text, flush=True)
-    rows.append({"case": "driver crashed", "pass": False, "detail": f"{type(error).__name__}: {error}"})
+    rows.append(
+        {
+            "case": "driver crashed",
+            "pass": False,
+            "detail": f"{type(error).__name__}: {error}",
+        }
+    )
 
 
 def finish(folder: Path, rows: list[dict], name: str) -> int:

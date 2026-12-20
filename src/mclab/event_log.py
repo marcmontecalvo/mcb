@@ -531,7 +531,8 @@ def records(
             for like in kind_like
         ]
         stream = (
-            r for r in stream
+            r
+            for r in stream
             if any(m.match(_kind_of(r.get("payload"))) for m in patterns)
         )
     if reverse:

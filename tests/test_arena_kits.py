@@ -1281,7 +1281,9 @@ class TestMatchKitResolution:
             "Plain Fighter",
             enchant_tweaks={"minecraft:iron_sword": {"minecraft:sharpness": None}},
         )
-        sword = next(e for e in stripped["items"] if e["item"] == "minecraft:iron_sword")
+        sword = next(
+            e for e in stripped["items"] if e["item"] == "minecraft:iron_sword"
+        )
         assert "enchantments" not in sword
 
         # Resolution edge cases: uniform random, missing team, random_fallback=False, bad seed
@@ -1354,4 +1356,3 @@ class TestMatchKitResolution:
         default_lib = arena_kits.default_library()
         assert default_lib.path == target
         assert default_lib.has_kit("fighter")
-

@@ -28,8 +28,11 @@ def events(run: Path):
     path = event_log.resolve(run)
     if path.suffix == ".sqlite3":
         db = event_log.connect(path)
-        types += [r[0] for r in db.execute("SELECT DISTINCT type FROM events")
-                  if r[0].startswith("python_")]
+        types += [
+            r[0]
+            for r in db.execute("SELECT DISTINCT type FROM events")
+            if r[0].startswith("python_")
+        ]
         db.close()
         yield from event_log.records(path, types=types)
         return
@@ -53,7 +56,9 @@ def scan(run: Path, min_seconds: float = 1.5, show=print) -> dict:
             if p["duration_s"] >= min_seconds:
                 found.append(p["duration_s"])
                 start = w - p["duration_s"] - (t0 or w)
-                show(f"  SILENCE {p['duration_s']:.1f} s, starting {start:.1f} s into the run")
+                show(
+                    f"  SILENCE {p['duration_s']:.1f} s, starting {start:.1f} s into the run"
+                )
                 for idle, stack in looks:
                     show(f"      after {idle:.1f} s: " + " <- ".join(stack[:8]))
             looks = []

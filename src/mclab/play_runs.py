@@ -688,12 +688,8 @@ def teams_of(roster: list[dict]) -> dict[str, list[str]]:
 def _check_respawns(run: dict) -> None:
     mode, count = run["respawn_mode"], run["respawn_count"]
     if mode not in (None, *RESPAWN_MODES):
-        raise ValueError(
-            f"respawn mode must be one of {', '.join(RESPAWN_MODES)}"
-        )
-    if count is not None and (
-        type(count) is not int or not 0 <= count <= MAX_RESPAWNS
-    ):
+        raise ValueError(f"respawn mode must be one of {', '.join(RESPAWN_MODES)}")
+    if count is not None and (type(count) is not int or not 0 <= count <= MAX_RESPAWNS):
         raise ValueError(f"respawn_count must be 0..{MAX_RESPAWNS}")
     if mode == "elimination" and count not in (None, 0):
         raise ValueError("elimination allows 0 respawns")
@@ -728,12 +724,12 @@ def _require_match(run: dict) -> None:
                 f"and supports {allowed} only"
             )
         raise ValueError(f"{run['arena']} supports {allowed} only")
-    if game == "teams" and meta.get("mobs") == 0 and (
-        run["waves"] is not None or run["custom_waves"]
+    if (
+        game == "teams"
+        and meta.get("mobs") == 0
+        and (run["waves"] is not None or run["custom_waves"])
     ):
-        raise ValueError(
-            f"{run['arena']} supports mob-free PvP only (0 mob capacity)"
-        )
+        raise ValueError(f"{run['arena']} supports mob-free PvP only (0 mob capacity)")
     if game in WAVE_GAMES and run["waves"] is None and not run["custom_waves"]:
         raise ValueError(f"a {label} match needs a wave preset or custom waves")
     mode, count = run["respawn_mode"], run["respawn_count"]

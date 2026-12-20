@@ -15,12 +15,9 @@ from mclab.paths import ROOT
 
 def _java_supported_types() -> set[str]:
     java = (
-        ROOT
-        / "mcb-body/src/main/java/com/vulpine/mcb/arena/ArenaAlliedMobs.java"
+        ROOT / "mcb-body/src/main/java/com/vulpine/mcb/arena/ArenaAlliedMobs.java"
     ).read_text("utf-8")
-    block = re.search(
-        r"SUPPORTED_TYPES\s*=\s*Set\.of\((.*?)\);", java, flags=re.DOTALL
-    )
+    block = re.search(r"SUPPORTED_TYPES\s*=\s*Set\.of\((.*?)\);", java, flags=re.DOTALL)
     assert block, "SUPPORTED_TYPES not found in ArenaAlliedMobs.java"
     return set(re.findall(r'"(minecraft:[a-z0-9_]+)"', block.group(1)))
 
@@ -109,7 +106,12 @@ def test_check_team_mobs_accepts_groups_kits_and_overrides():
 
 @pytest.mark.parametrize(
     "bad_mob",
-    ["minecraft:ender_dragon", "minecraft:villager", "minecraft:sheep", "minecraft:creeper"],
+    [
+        "minecraft:ender_dragon",
+        "minecraft:villager",
+        "minecraft:sheep",
+        "minecraft:creeper",
+    ],
 )
 def test_check_team_mobs_rejects_unsupported_mob_types(bad_mob):
     with pytest.raises(arena.ArenaError) as err:
@@ -253,7 +255,9 @@ class _MobOnlyArena:
         self.recaps.append((name, title, players, kwargs))
 
 
-def test_mob_only_series_runs_without_players_and_records_allied_mob_artifacts(tmp_path):
+def test_mob_only_series_runs_without_players_and_records_allied_mob_artifacts(
+    tmp_path,
+):
     now = [0.0]
 
     def clock():
@@ -266,17 +270,27 @@ def test_mob_only_series_runs_without_players_and_records_allied_mob_artifacts(t
         "red": [{"type": "minecraft:skeleton", "count": 2}],
         "blue": [{"type": "minecraft:zombie", "count": 3}],
     }
-    team_mob_kits = {
-        "red": {"give": [{"item": "minecraft:bow", "count": 1}]}
-    }
+    team_mob_kits = {"red": {"give": [{"item": "minecraft:bow", "count": 1}]}}
     snapshots = [
         {
             "mode": "teams",
             "state": "running",
             "participants": [],
             "team_mobs": [
-                {"uuid": "r1", "team": "red", "type": "minecraft:skeleton", "position": [1, 64, 1], "health": 20.0},
-                {"uuid": "b1", "team": "blue", "type": "minecraft:zombie", "position": [9, 64, 9], "health": 20.0},
+                {
+                    "uuid": "r1",
+                    "team": "red",
+                    "type": "minecraft:skeleton",
+                    "position": [1, 64, 1],
+                    "health": 20.0,
+                },
+                {
+                    "uuid": "b1",
+                    "team": "blue",
+                    "type": "minecraft:zombie",
+                    "position": [9, 64, 9],
+                    "health": 20.0,
+                },
             ],
             "teams_alive": {"red": 0, "blue": 0},
             "teams_allied_mobs_alive": {"red": 2, "blue": 3},
@@ -289,7 +303,13 @@ def test_mob_only_series_runs_without_players_and_records_allied_mob_artifacts(t
             "winner": "red",
             "participants": [],
             "team_mobs": [
-                {"uuid": "r1", "team": "red", "type": "minecraft:skeleton", "position": [5, 64, 5], "health": 14.0},
+                {
+                    "uuid": "r1",
+                    "team": "red",
+                    "type": "minecraft:skeleton",
+                    "position": [5, 64, 5],
+                    "health": 14.0,
+                },
             ],
             "teams_alive": {"red": 0, "blue": 0},
             "teams_allied_mobs_alive": {"red": 1, "blue": 0},
@@ -416,13 +436,39 @@ def test_arena_hunt_script_cli_accepts_team_mob_and_team_mobs_json(tmp_path):
 @pytest.mark.parametrize(
     "team_mobs, team_mob_kits",
     [
-        ({"red": [{"type": "minecraft:zombie", "count": 1, "name": "Bad\nName"}]}, None),
-        ({"red": [{"type": "minecraft:zombie", "count": 1, "overrides": "nope"}]}, None),
-        ({"red": [{"type": "minecraft:zombie", "count": 1, "overrides": ["nope"]}]}, None),
+        (
+            {"red": [{"type": "minecraft:zombie", "count": 1, "name": "Bad\nName"}]},
+            None,
+        ),
+        (
+            {"red": [{"type": "minecraft:zombie", "count": 1, "overrides": "nope"}]},
+            None,
+        ),
+        (
+            {"red": [{"type": "minecraft:zombie", "count": 1, "overrides": ["nope"]}]},
+            None,
+        ),
         ({"red": [{"type": "minecraft:zombie", "count": 1, "kit": "nope"}]}, None),
-        ({"red": [{"type": "minecraft:zombie", "count": 1, "kit": {"wear": "yes"}}]}, None),
-        ({"red": [{"type": "minecraft:zombie", "count": 1, "kit": {"give": "nope"}}]}, None),
-        ({"red": [{"type": "minecraft:zombie", "count": 1, "kit": {"give": ["nope"]}}]}, None),
+        (
+            {"red": [{"type": "minecraft:zombie", "count": 1, "kit": {"wear": "yes"}}]},
+            None,
+        ),
+        (
+            {
+                "red": [
+                    {"type": "minecraft:zombie", "count": 1, "kit": {"give": "nope"}}
+                ]
+            },
+            None,
+        ),
+        (
+            {
+                "red": [
+                    {"type": "minecraft:zombie", "count": 1, "kit": {"give": ["nope"]}}
+                ]
+            },
+            None,
+        ),
         (
             {
                 "red": [
@@ -513,7 +559,9 @@ def test_arena_hunt_script_cli_accepts_team_mob_and_team_mobs_json(tmp_path):
         ),
     ],
 )
-def test_check_team_mobs_rejects_nested_kit_and_override_errors(team_mobs, team_mob_kits):
+def test_check_team_mobs_rejects_nested_kit_and_override_errors(
+    team_mobs, team_mob_kits
+):
     with pytest.raises(arena.ArenaError) as err:
         arena.check_team_mobs(team_mobs, team_mob_kits)
     assert err.value.reason == "bad_request"
@@ -522,12 +570,27 @@ def test_check_team_mobs_rejects_nested_kit_and_override_errors(team_mobs, team_
 def test_hunt_and_run_series_reject_team_mobs_outside_teams_mode(tmp_path):
     mobs = {"red": [{"type": "minecraft:zombie", "count": 1}]}
     with pytest.raises(arena.ArenaError) as e1:
-        ah.hunt(None, _MobOnlyArena([]), "vault", [], mode="waves", team_mobs=mobs, timeout=10)
+        ah.hunt(
+            None,
+            _MobOnlyArena([]),
+            "vault",
+            [],
+            mode="waves",
+            team_mobs=mobs,
+            timeout=10,
+        )
     assert e1.value.reason == "bad_request"
     with pytest.raises(arena.ArenaError) as e2:
         ah.run_series(
-            None, _MobOnlyArena([]), "vault", [], repeat=1, mode="race", team_mobs=mobs,
-            timeout=10, out_dir=tmp_path,
+            None,
+            _MobOnlyArena([]),
+            "vault",
+            [],
+            repeat=1,
+            mode="race",
+            team_mobs=mobs,
+            timeout=10,
+            out_dir=tmp_path,
         )
     assert e2.value.reason == "bad_request"
 
@@ -556,7 +619,9 @@ def test_arena_hunt_script_forwards_team_mobs_json_and_team_mob_to_run_series(
         out.write_text(json.dumps({"summary": {"runs": 1}}), encoding="utf-8")
         return out
 
-    monkeypatch.setattr(arena.ArenaClient, "from_state", classmethod(lambda cls: DummyClient()))
+    monkeypatch.setattr(
+        arena.ArenaClient, "from_state", classmethod(lambda cls: DummyClient())
+    )
     monkeypatch.setattr(ah, "run_series", fake_run_series)
 
     # 1) --team-mob (mob-only, no --team required!)
