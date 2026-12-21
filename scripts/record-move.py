@@ -42,6 +42,44 @@ SCENARIOS = {
 }
 
 
+def powder_snow_strip():
+    """A one-wide strip of powder snow two cells ahead (z 2..9), two deep, on a stone bed: walked along with the body's yaw 0."""
+    cells = []
+    for z in range(2, 10):
+        cells.append({"state": "minecraft:powder_snow", "offset": [0, -1, z]})
+        cells.append({"state": "minecraft:powder_snow", "offset": [0, -2, z]})
+        cells.append({"state": "minecraft:stone", "offset": [0, -3, z]})
+    return cells
+
+
+POWDER_WALK = [hold(IDLE), hold(60, forward=1), hold(IDLE)]
+BOOTS = [{"slot": "feet", "item": "minecraft:leather_boots"}]
+# A scenario is a list of holds, or {"setup": <lab kit fields>, "play": <holds>}: the setup (place, equip,
+# effects, inventory, food, summon ... see docs/BODY_ACTION_OPS.md "kit") is laid after the bare-floor reset.
+SCENARIOS["powder-snow-bare"] = {
+    "setup": {"place": powder_snow_strip()},
+    "play": POWDER_WALK,
+}
+SCENARIOS["powder-snow-boots"] = {
+    "setup": {"place": powder_snow_strip(), "equip": BOOTS},
+    "play": POWDER_WALK,
+}
+
+
+def scenario_parts(entry):
+    """(setup, play) of a scenario entry: a bare list of holds has no setup."""
+    if isinstance(entry, dict):
+        return dict(entry.get("setup", {})), list(entry["play"])
+    return {}, list(entry)
+
+
+def scene_kit(start, setup):
+    """The lab kit fields for one scenario: home at the start, a cleared pad, then the scenario's own setup."""
+    fields = {"at": list(start), "home": True, "clear": [12, 6, 12]}
+    fields.update({k: v for k, v in setup.items() if k not in ("at", "home")})
+    return fields
+
+
 @script_run("record-move")
 def main() -> int:
     parser = argparse.ArgumentParser()
@@ -64,14 +102,15 @@ def main() -> int:
                 path = out / f"{name}.jsonl"
                 # Every scenario starts from the same bare stone floor: home the body, clear the space and
                 # lay the floor under it (a scenario that ran off a ledge must not carry into the next).
-                kit(bridge, at=list(args.start), home=True, clear=[12, 6, 12])
+                setup, play = scenario_parts(SCENARIOS[name])
+                kit(bridge, **scene_kit(args.start, setup))
                 bridge.ticks(5)
                 reply = call(
                     bridge,
                     "move_record",
                     timeout=60,
                     path=str(path),
-                    play=SCENARIOS[name],
+                    play=play,
                     radius=args.radius,
                     note=name,
                 )

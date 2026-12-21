@@ -746,6 +746,12 @@ the body's feet cell (max 16). **Fixture simplification:** summoned mobs get `se
 a `clear` also removes mobs in its box. A `place` entry may carry `"contents":[{"item":"minecraft:shulker_box","count":4}]`
 (chest, barrel or shulker box; stacks split at their maximum size into the first free slots), e.g. a supply
 chest holding shulker boxes: `{"state":"minecraft:chest[facing=north]","offset":[3,0,0],"contents":[...]}`.
+`"equip":[{"slot":"feet","item":"minecraft:leather_boots"}]` wears items in `head`/`chest`/`legs`/`feet`/`offhand`
+(max 6, one per slot; `invalid_slot`, `unknown_item`, `duplicate_slot` refuse the whole kit part).
+`"effects":[{"effect":"minecraft:speed","amplifier":1,"ticks":600}]` clears the subject's effects, then applies these
+(amplifier 0..255 default 0, ticks 1..1,000,000 default 1200, max 16; `unknown_effect`, `invalid_amplifier`,
+`invalid_ticks`). Both run after `inventory`; `kit_done` adds `worn` and `effects` counts. The shared move recorder
+(`scripts/record-move.py`) lays a scenario's `setup` (any of these fields) after its bare-floor reset.
 `"nearby": <radius up to 32>` adds a list of the entities around the body to `kit_done` (a lab-side debugging
 view): `type`, `uuid`, `position`, and for items `item`, `count`, `container` (stacks inside a shulker
 box item), for sheep `sheared`.
