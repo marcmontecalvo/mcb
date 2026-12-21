@@ -1,5 +1,7 @@
 package com.vulpine.mcb.arena.mixin;
 
+import com.llamalad7.mixinextras.injector.wrapmethod.WrapMethod;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.vulpine.mcb.arena.ArenaLogic;
 import com.vulpine.mcb.arena.ArenaRuntime;
 import net.minecraft.server.level.ServerLevel;
@@ -19,16 +21,27 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  */
 @Mixin(LivingEntity.class)
 public abstract class LivingStatsMixin {
-    @Unique private float mcbarena$before;
-    @Unique private int mcbarena$depth;
+    @Unique private boolean mcbarena$inHit;
     @Unique private boolean mcbarena$died;
 
-    @Inject(method = "hurtServer", at = @At("HEAD"))
-    private void mcbarena$beforeHurt(ServerLevel level, DamageSource source, float amount, CallbackInfoReturnable<Boolean> cir) {
+    /**
+     * Around the whole hit, so every way out of it is seen: a hit refused by Fabric's ALLOW_DAMAGE (friendly fire) returns
+     * from the middle, past an injection at RETURN. A hit within a hit is part of the outer one.
+     */
+    @WrapMethod(method = "hurtServer")
+    private boolean mcbarena$hit(ServerLevel level, DamageSource source, float amount, Operation<Boolean> original) {
+        if (mcbarena$inHit) return original.call(level, source, amount);
         var self = (LivingEntity) (Object) this;
-        if (mcbarena$depth++ != 0) return;
-        mcbarena$before = self.getHealth() + self.getAbsorptionAmount();
+        float before = self.getHealth() + self.getAbsorptionAmount();
         mcbarena$died = false;
+        mcbarena$inHit = true;
+        try {
+            return original.call(level, source, amount);
+        } finally {
+            mcbarena$inHit = false;
+            float lost = ArenaLogic.healthLost(before, self.getHealth(), self.getAbsorptionAmount(), mcbarena$died);
+            if (lost > 0) ArenaRuntime.hurt(self, source, lost);
+        }
     }
 
     /** The hit kills: noted before {@code die} runs, since a Carpet fake player's refills its health. */
@@ -36,14 +49,6 @@ public abstract class LivingStatsMixin {
             target = "Lnet/minecraft/world/entity/LivingEntity;die(Lnet/minecraft/world/damagesource/DamageSource;)V"))
     private void mcbarena$dies(ServerLevel level, DamageSource source, float amount, CallbackInfoReturnable<Boolean> cir) {
         mcbarena$died = true;
-    }
-
-    @Inject(method = "hurtServer", at = @At("RETURN"))
-    private void mcbarena$afterHurt(ServerLevel level, DamageSource source, float amount, CallbackInfoReturnable<Boolean> cir) {
-        if (--mcbarena$depth != 0) return;
-        var self = (LivingEntity) (Object) this;
-        float lost = ArenaLogic.healthLost(mcbarena$before, self.getHealth(), self.getAbsorptionAmount(), mcbarena$died);
-        if (lost > 0) ArenaRuntime.hurt(self, source, lost);
     }
 
     @Inject(method = "heal", at = @At("HEAD"))
