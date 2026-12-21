@@ -94,6 +94,19 @@ public final class ArenaLogic {
     }
 
     /**
+     * Whether a player who steps out of a finished match leaves the kit it dealt behind: the lobby is no place for match
+     * weapons. A match with {@code keepInventory} dealt none; what they carry is their own.
+     */
+    public static boolean handsInGear(WayOut way, boolean lobby, boolean keepInventory) {
+        return way == WayOut.EXIT && lobby && !keepInventory;
+    }
+
+    /** Whether a hit on a player standing in {@code arena} (null for none) is refused: players do not hurt each other in the lobby. */
+    public static boolean lobbyTruce(String arena, String lobby, boolean byPlayer, boolean self) {
+        return byPlayer && !self && lobby.equals(arena);
+    }
+
+    /**
      * Leaving forfeits a match at once, so a person who joins inside {@code arena} (null for none) has no match there:
      * they would stand in it alone, in match gear, with no way to the lobby. Bots are placed by their host, and an
      * operator who builds or watches stays.

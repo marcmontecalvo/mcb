@@ -103,6 +103,17 @@ public final class ArenaLogicTest {
         check(ArenaLogic.wayOut(true, true, true, true) == ArenaLogic.WayOut.STAY, "a dead bot rejoins by itself");
         check(ArenaLogic.wayOut(false, false, false, true) == ArenaLogic.WayOut.STAY
                 && ArenaLogic.wayOut(false, true, false, true) == ArenaLogic.WayOut.STAY, "whoever left the arena is left alone");
+        // Found live: the winner of a series walked the lobby with the match's sword, and killed another player there.
+        check(ArenaLogic.handsInGear(ArenaLogic.WayOut.EXIT, true, false), "match gear stays behind when a player returns to the lobby");
+        check(!ArenaLogic.handsInGear(ArenaLogic.WayOut.EXIT, true, true), "a match that dealt no kit leaves them what they brought");
+        check(!ArenaLogic.handsInGear(ArenaLogic.WayOut.EXIT, false, false), "an exit elsewhere is not the lobby's business");
+        check(!ArenaLogic.handsInGear(ArenaLogic.WayOut.PAD, true, false), "a bot is dressed by its host");
+        check(!ArenaLogic.handsInGear(ArenaLogic.WayOut.RESPAWN, true, false), "the dead lost theirs already");
+        check(ArenaLogic.lobbyTruce("lobby", "lobby", true, false), "nobody is hurt by another player in the lobby");
+        check(!ArenaLogic.lobbyTruce("crossroads", "lobby", true, false) && !ArenaLogic.lobbyTruce(null, "lobby", true, false),
+                "matches and the open world have their own rules");
+        check(!ArenaLogic.lobbyTruce("lobby", "lobby", false, false), "a fall or a command still hurts");
+        check(!ArenaLogic.lobbyTruce("lobby", "lobby", true, true), "a player may hurt themselves");
         check(ArenaLogic.strandedOnJoin("crossroads", "lobby", false, false), "someone who left mid-match forfeited it: they join in the lobby");
         check(!ArenaLogic.strandedOnJoin("lobby", "lobby", false, false) && !ArenaLogic.strandedOnJoin(null, "lobby", false, false),
                 "the lobby and the open world are fine places to join");

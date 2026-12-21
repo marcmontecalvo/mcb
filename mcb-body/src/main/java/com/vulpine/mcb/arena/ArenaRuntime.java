@@ -833,12 +833,14 @@ public final class ArenaRuntime {
         for (var match : runtime.matches.values()) match.died(entity, source);
     }
 
-    /** ALLOW_DAMAGE: false refuses friendly fire in teams mode or PvP outside team against team. */
+    /** ALLOW_DAMAGE: false refuses friendly fire in teams mode, PvP outside team against team and any PvP in the lobby. */
     public static boolean allowDamage(LivingEntity entity, DamageSource source) {
         var runtime = active;
         if (runtime == null) return true;
         for (var match : runtime.matches.values()) if (!match.allowsDamage(entity, source)) return false;
-        return true;
+        if (!(entity instanceof ServerPlayer) || !(source.getEntity() instanceof ServerPlayer by)) return true;
+        var arena = ArenaGuard.arenaAt(entity.level(), entity.blockPosition());
+        return !ArenaLogic.lobbyTruce(arena == null ? null : arena.name(), ArenaLobbyStations.LOBBY_ARENA, true, by == entity);
     }
 
     /** MobTargetMixin: false blocks Mob.setTarget when an arena mob would target an ally or non-participant. */

@@ -1159,13 +1159,16 @@ final class ArenaMatch {
         for (var id : participants) {
             var player = server.getPlayerList().getPlayer(id);
             if (player == null) continue;
-            switch (ArenaLogic.wayOut(inArena(player), !player.isAlive(), ArenaLobby.fake(player), lobby)) {
+            var way = ArenaLogic.wayOut(inArena(player), !player.isAlive(), ArenaLobby.fake(player), lobby);
+            switch (way) {
                 case STAY -> { }
                 case PAD -> ArenaLobby.toPad(player, level);
                 case EXIT -> player.teleportTo(level, exit[0] + .5, exit[1], exit[2] + .5, Set.of(), player.getYRot(), 0f, true);
                 case RESPAWN -> player.connection.handleClientCommand(  // as if they clicked Respawn
                         new ServerboundClientCommandPacket(ServerboundClientCommandPacket.Action.PERFORM_RESPAWN));
             }
+            // now, not a tick later: the next match of a series may dress them at once
+            if (ArenaLogic.handsInGear(way, lobby, keepInventory)) ArenaLobby.strip(player);
         }
     }
 

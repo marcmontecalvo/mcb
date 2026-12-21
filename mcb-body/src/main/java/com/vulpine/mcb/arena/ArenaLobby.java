@@ -244,12 +244,13 @@ public final class ArenaLobby {
         if (!record.box().containsPoint(player.getX(), player.getY(), player.getZ())) return false;
         var runtime = ArenaRuntime.active();
         if (runtime != null && runtime.inRunningMatch(player.getUUID())) return false;
+        strips.remove(name);
         strip(player);
         return true;
     }
 
-    private void strip(ServerPlayer player) {
-        strips.remove(player.getName().getString());
+    /** Takes everything {@code player} carries but the Game Menu compass. */
+    static void strip(ServerPlayer player) {
         player.getInventory().clearContent();
         for (var slot : player.inventoryMenu.getInputGridSlots()) slot.set(ItemStack.EMPTY);
         player.containerMenu.setCarried(ItemStack.EMPTY);
