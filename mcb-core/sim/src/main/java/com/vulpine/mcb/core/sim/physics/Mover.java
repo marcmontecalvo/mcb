@@ -9,7 +9,8 @@ import java.util.TreeSet;
  */
 public class Mover {
     private final PhysicsWorld world;
-    private final double width, height, stepHeight;
+    private final double width, stepHeight;
+    private double height;
     private double x, y, z;
     protected double vx, vy, vz;
     private boolean onGround, horizontalCollision;
@@ -38,6 +39,9 @@ public class Mover {
     public double width() { return width; }
 
     public double height() { return height; }
+
+    /** A pose changes the box's height; its feet stay where they are. */
+    protected final void resize(double newHeight) { height = newHeight; }
 
     public boolean onGround() { return onGround; }
 

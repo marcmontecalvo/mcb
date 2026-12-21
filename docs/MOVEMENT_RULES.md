@@ -11,6 +11,7 @@ Past the input stage a body moves by the same server code as a player (`LivingEn
 | Key press scale | x0.98 once. The server scales a body's keys by 0.98 again (`LivingEntity.applyInput`, which a client player never reaches with its own keys), so `InputStage.beforeServerScale` feeds the pack the stage result divided by 0.98 | Carpet sent 1.0; the first fix fed the result straight in and walked 0.98 too slow (found by the script replay) |
 | Using an item (eat, draw bow, block), not riding | keys x0.2 | no slowdown |
 | Sneaking or crawling | keys x `sneaking_speed` (0.3) | crawling not slowed |
+| Pose fit | after each tick: standing 1.8 / crouching 1.5 / crawling 0.6 box (eye 1.62 / 1.27 / 0.4); a pose whose box does not fit drops to crouching, then to crawling | n/a |
 | Swift Sneak (leggings) | `sneaking_speed` = clamp(0.3 + 0.15 per level, 0, 1); levels 1 to 3 give 0.45, 0.6, 0.75 | no effect |
 | Diagonal | the scaled keys keep their size (a partial press stays partial); the length is capped at the unit square's edge in that direction, sqrt(1 + (min/max)^2) | a sneaking diagonal was cut per axis |
 | Sneaking in water | vy -0.04 per tick extra (`goDownInWater`) | no extra sink |
@@ -86,7 +87,7 @@ Code: `Impulses` (mcb-core/sim), a hook of `PlayerPhysics`. Pushes are queued wh
 
 ## Not simulated yet
 
-Crawling and item use are inputs to `PlayerPhysics` (`crawling`, `using`, `swiftSneak`, `food`) but nothing sets them from a scenario yet. Live recordings of block effects, gliding and knockback are still to do.
+Crawling now follows the pose-fit rule above (a gap under 1.5 crawls, under 1.8 crouches) and a scene may force it (`Setup.crawling`). Item use (`Held.use`) scales the keys by 0.2 and cancels a sprint; both are covered by `PlayerPhysicsTest`. Chained combos (wind burst plus jump, sprint-jump into a burst, rocket mid-glide) are covered in `MoveReplayTest`. Live recordings of block effects, gliding and knockback are still to do.
 
 ## One script format (built)
 

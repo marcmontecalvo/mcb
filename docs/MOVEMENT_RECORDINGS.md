@@ -50,8 +50,8 @@ Status: `rec` recorded live and clean, `todo` not yet recorded, `blk` blocked on
 | step-up-1 | walk into a 1 block step (no jump) | blocked; then jump up | todo |
 | slab-step / stair-walk | walk up a slab, a stair | step height 0.6 | todo |
 | sneak-edge | sneak off a ledge (stays on) vs walk off | edge clamp 0.025 | todo |
-| crawl | 1.5 high gap (trapdoor or slab ceiling), forward | crawl speed x0.3, pose SWIMMING | blk: crawling set from world |
-| item-use-walk | hold use while walking (eat) | keys x0.2 | blk: use from held |
+| crawl | 1.5 high gap (trapdoor or slab ceiling), forward | crawl speed x0.3, pose SWIMMING | sim ready; needs live recording |
+| item-use-walk | hold use while walking (eat) | keys x0.2 | sim ready; needs live recording |
 
 ### B. Falls and landings (health tracked)
 | id | setup | measures | status |

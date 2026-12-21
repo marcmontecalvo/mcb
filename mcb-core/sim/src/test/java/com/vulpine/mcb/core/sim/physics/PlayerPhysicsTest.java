@@ -318,4 +318,119 @@ class PlayerPhysicsTest {
         run(5, forward().withSprint(true));
         assertTrue(player.sprinting());
     }
+
+    // --- item use and crawling (26.3: LocalPlayer.aiStep scales the keys by 0.2 using an item, by the sneaking speed crouching or crawling)
+
+    private double walked(int ticks, Controls controls, boolean using) {
+        floor(-5, 60);
+        player.using(using);
+        double from = player.x();
+        run(ticks, controls);
+        return player.x() - from;
+    }
+
+    @Test
+    void usingAnItemScalesTheKeysToAFifth() {
+        double plain = walked(10, forward(), false);
+        player.place(.5, 64, .5);
+        player.velocity(0, 0, 0);
+        double eating = walked(10, forward(), true);
+        assertEquals(.2, eating / plain, 1e-9);
+    }
+
+    @Test
+    void usingAnItemEndsASprintAndBlocksStartingOne() {
+        floor(-5, 60);
+        run(8, forward().withSprint(true));
+        assertTrue(player.sprinting());
+        player.using(true);
+        run(1, forward().withSprint(true));
+        assertFalse(player.sprinting());
+        run(5, forward().withSprint(true));
+        assertFalse(player.sprinting());
+    }
+
+    @Test
+    void usingAnItemWhileSneakingMultipliesBothSlowdowns() {
+        double plain = walked(10, forward(), false);
+        player.place(.5, 64, .5);
+        player.velocity(0, 0, 0);
+        double both = walked(10, forward().withSneak(true), true);
+        assertEquals(.2 * .3, both / plain, 1e-9);
+    }
+
+    @Test
+    void standingFitsInTheOpenAndHasTheFullBoxAndEye() {
+        floor(-2, 6);
+        run(2, Controls.STOP);
+        assertEquals("STANDING", player.pose());
+        assertEquals(1.8, player.height(), 1e-9);
+        assertEquals(1.62, player.eye(), 1e-9);
+    }
+
+    @Test
+    void sneakingShrinksTheBoxToAnAndAHalfBlocksAndLowersTheEye() {
+        floor(-2, 6);
+        run(2, Controls.STOP.withSneak(true));
+        assertEquals("CROUCHING", player.pose());
+        assertEquals(1.5, player.height(), 1e-9);
+        assertEquals(1.27, player.eye(), 1e-9);
+    }
+
+    @Test
+    void aGapOfOneAndAHalfCrouchesABodyUnderItAndLetsASneakerThrough() {
+        floor(-2, 12);
+        for (int x = 3; x <= 5; x++) for (int z = -1; z <= 1; z++) block(x, 65, z, "minecraft:stone_slab[type=top]"); // 1.5 free
+        player.place(1.5, 64, .5);
+        run(30, forward());
+        assertTrue(player.x() < 3 - .3 + 1e-6, "standing, it stops at the edge: " + player.x());
+        run(100, forward().withSneak(true));
+        assertTrue(player.x() > 5.5, "crouching, it walks under: " + player.x());
+        player.place(4.5, 64, .5);
+        run(3, Controls.STOP);
+        assertEquals("CROUCHING", player.pose(), "the standing box does not fit under it, the crouching one does");
+    }
+
+    @Test
+    void aGapOfOneBlockCrawlsABodyUnderItAtTheSneakSpeed() {
+        floor(-2, 12);
+        for (int x = 3; x <= 8; x++) for (int z = -1; z <= 1; z++) block(x, 65, z, "minecraft:stone"); // one block free
+        player.place(4.5, 64, .5);
+        run(3, Controls.STOP);
+        assertEquals("SWIMMING", player.pose());
+        assertEquals(.6, player.height(), 1e-9);
+        assertEquals(.4, player.eye(), 1e-9);
+        double from = player.x();
+        run(6, forward());
+        double crawl = player.x() - from;
+        assertTrue(crawl > 0);
+        floor(-12, -6); // open ground to compare with
+        player.place(-10, 64, .5);
+        player.velocity(0, 0, 0);
+        run(3, Controls.STOP);
+        assertEquals("STANDING", player.pose());
+        double plainFrom = player.x();
+        run(6, forward());
+        assertEquals(.3, crawl / (player.x() - plainFrom), 1e-9);
+    }
+
+    @Test
+    void aCrawlerStandsUpOnceTheCeilingIsBehindIt() {
+        floor(-2, 12);
+        for (int x = 3; x <= 4; x++) for (int z = -1; z <= 1; z++) block(x, 65, z, "minecraft:stone");
+        player.place(3.5, 64, .5);
+        run(3, Controls.STOP);
+        assertEquals("SWIMMING", player.pose());
+        run(40, forward());
+        assertTrue(player.x() > 5.5);
+        assertEquals("STANDING", player.pose());
+        assertEquals(1.8, player.height(), 1e-9);
+    }
+
+    @Test
+    void aBodyThatCannotStandStaysCrouchedWhenTheCrouchFitsAndItsBoxFollowsThePose() {
+        floor(-2, 6);
+        run(2, Controls.STOP.withSneak(true));
+        assertEquals(1.5, player.box().maxY() - player.box().minY(), 1e-9);
+    }
 }
