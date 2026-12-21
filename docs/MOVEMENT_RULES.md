@@ -12,7 +12,7 @@ Past the input stage a body moves by the same server code as a player (`LivingEn
 | Using an item (eat, draw bow, block), not riding | keys x0.2 | no slowdown |
 | Sneaking or crawling | keys x `sneaking_speed` (0.3) | crawling not slowed |
 | Swift Sneak (leggings) | `sneaking_speed` = clamp(0.3 + 0.15 per level, 0, 1); levels 1 to 3 give 0.45, 0.6, 0.75 | no effect |
-| Diagonal | keys form a unit vector, then the vector may stretch to the unit square: length x sqrt(1 + (min/max)^2), capped at 1 | a sneaking diagonal was cut per axis |
+| Diagonal | the scaled keys keep their size (a partial press stays partial); the length is capped at the unit square's edge in that direction, sqrt(1 + (min/max)^2) | a sneaking diagonal was cut per axis |
 | Sneaking in water | vy -0.04 per tick extra (`goDownInWater`) | no extra sink |
 | Sprint start | sprint wanted, forward press >= 0.8 after all scaling, food > 6 (riders exempt), not using an item, not blind, not gliding, not sneaking or crawling, not wading | held regardless |
 | Sprint stop | press < 0.8, food <= 6, head-on wall hit (not a minor collision), in water without the eyes under, using an item | kept sprinting |
@@ -39,4 +39,4 @@ One JSON-lines file per move: a header (seed, world cell list or region, start s
 
 ## Verification status
 
-`InputStageTest` passes (run with a stub harness; no JDK 25 in the authoring container). The Gradle build, the mod compile and live play are not run yet. Numbers marked in the table come from the vanilla client code as remembered and still need a live check against a human player (sneak speed, diagonal, Swift Sneak, eating) before this is called done.
+`InputStageTest` and the mcb-core base and sim suites pass; the mod builds and installs. Live check on the Carpet body (flat lab world, measured per-tick horizontal speed): walk 0.1154, sprint x1.30, sneak x0.300, sneak diagonal x1.414 of sneak forward, eating (`use_hold`) x0.201 of walk, food 6 does not sprint while food 7 does, a sprint into a wall stops every second tick (the held key restarts it), and sneaking in water sinks at about -0.12 per tick against -0.058 idle. Not yet checked live: Swift Sneak (the lab kit cannot enchant), bow draw and blocking slowdown, crawling.

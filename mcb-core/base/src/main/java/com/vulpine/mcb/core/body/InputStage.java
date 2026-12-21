@@ -42,9 +42,6 @@ public final class InputStage {
 
     public static Result apply(State s) {
         double f = Math.clamp(s.forward(), -1, 1), l = Math.clamp(s.strafe(), -1, 1);
-        double len = Math.hypot(f, l);
-        // The keys give a unit vector in any direction (a diagonal is not faster than straight on).
-        if (len > 1e-7) { f /= len; l /= len; } else { f = 0; l = 0; }
         boolean slow = slow(s.sneak(), s.crawling());
         double scale = KEY;
         if (s.using() && !s.riding()) scale *= USING;
@@ -52,13 +49,12 @@ public final class InputStage {
         double vf = f * scale, vl = l * scale;
         double vlen = Math.hypot(vf, vl);
         if (vlen > 0) {
-            // Square movement: the vector may reach out to the edge of the unit square, so a diagonal is not
-            // slower than a straight press when the cap is the sneaking speed.
+            // Square movement (modifyInputSpeedForSquareMovement): the vector may reach out to the edge of the unit
+            // square in its direction, so a sneaking diagonal keeps the length of its two parts.
             double uf = vf / vlen, ul = vl / vlen;
             double a = Math.abs(uf), b = Math.abs(ul);
             double ratio = b > a ? a / b : b / a;
-            double toSquare = Math.sqrt(1 + ratio * ratio);
-            double g = Math.min(vlen * toSquare, 1);
+            double g = Math.min(vlen, Math.sqrt(1 + ratio * ratio));
             vf = uf * g;
             vl = ul * g;
         }

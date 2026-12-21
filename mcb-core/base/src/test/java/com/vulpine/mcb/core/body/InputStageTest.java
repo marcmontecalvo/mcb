@@ -23,6 +23,11 @@ class InputStageTest {
     }
 
     @Test
+    void aPartialKeyKeepsItsSizeSoABrakingBodyCanSlowDown() {
+        assertEquals(.3 * .98, InputStage.apply(walk(.3, 0)).forward(), 1e-9);
+    }
+
+    @Test
     void eatingDrawingAndBlockingScaleTheKeysByAFifth() {
         assertEquals(.98 * .2, InputStage.apply(with(walk(1, 0), false, false, true, 0)).forward(), 1e-9);
     }
