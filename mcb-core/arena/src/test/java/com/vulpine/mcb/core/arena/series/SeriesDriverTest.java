@@ -231,6 +231,48 @@ class SeriesDriverTest {
         assertTrue(field.calls.containsAll(List.of("halt MCBot", "stop pit", "disband m-s1-1")));
     }
 
+    /** Found live: the start's move into the arena left the bodies settling, and the attack a tick later was refused. */
+    @Test
+    void theBotsAreSentInOnceTheirMoveIntoTheArenaHasSettled() {
+        field.bot("MCBot2");
+        field.startMoves = true;
+        series("'match':{'name':'pit','mode':'waves','waves':[{}],'participants':['MCBot','MCBot2']},'bots':['MCBot','MCBot2']");
+        seconds(1);
+        field.botIs("MCBot", true, false, 20);
+        ticks(5);
+        assertFalse(field.calls.stream().anyMatch(c -> c.startsWith("attack")));
+        field.botIs("MCBot2", true, false, 20);
+        ticks(1);
+        assertEquals(List.of("attack MCBot", "attack MCBot2"), field.calls.subList(field.calls.size() - 2, field.calls.size()));
+    }
+
+    @Test
+    void aBotThatNeverSettlesIsRefusedWithItsReason() {
+        field.startMoves = true;
+        field.refuseAttack.put("MCBot", new Field.Refused("body_not_ready: b1"));
+        series(WAVES + ",'bots':['MCBot']");
+        seconds(9);
+        assertEquals("running", state());
+        seconds(2);
+        var row = rows().getFirst();
+        assertEquals("refused", text(row, "outcome"));
+        assertEquals("body_not_ready: b1", text(row, "error"));
+        assertTrue(field.calls.contains("stop pit"));
+    }
+
+    @Test
+    void aMatchThatEndsWhileABotSettlesIsOver() {
+        field.startMoves = true;
+        series(WAVES + ",'bots':['MCBot']");
+        seconds(2);
+        field.match.addProperty("state", "lost");
+        field.refuseAttack.put("MCBot", new Field.Refused("no_match: pit"));
+        seconds(2);
+        assertEquals("finished", state());
+        assertEquals("lost", text(rows().getFirst(), "outcome"));
+        assertFalse(field.calls.contains("attack MCBot"));
+    }
+
     @Test
     void aTeamBookThatRefusesNeverBlocksAMatch() {
         field.refuseTeam = true;

@@ -18,6 +18,8 @@ final class MatchRun {
     /** A job is published within a tick or two of its start. */
     private static final int UNSEEN_LOOKS = 2;
     private static final int RESUME_TRIES = 2;
+    /** How long a body may take to settle after the start moved it into the arena; it takes no job before. */
+    private static final int SETTLE_TICKS = 10 * SeriesSpec.TICKS;
     private static final List<String> PLAYER_STATS = List.of("mob_kills", "player_kills", "deaths", "damage_dealt", "damage_taken", "healing");
 
     private final SeriesSpec spec;
@@ -33,6 +35,7 @@ final class MatchRun {
     private JsonObject row;
     private Integer wave;
     private boolean registered;
+    private boolean sent;
     private int age;
     private int idleLooks;
 
@@ -132,13 +135,31 @@ final class MatchRun {
 
     void tick() {
         if (row != null) return;
-        if (age++ == 0) send();
+        age++;
+        if (!sent) {
+            if (!settled() && age <= SETTLE_TICKS) {
+                if (age % LOOK_TICKS == 0) endedEarly();
+                return;
+            }
+            sent = true;
+            send();
+        }
         for (var f : fighters) {
             var bot = field.body(f.name);
             if (bot != null) f.tally.health(bot.health());
         }
         if (row == null && age % LOOK_TICKS == 0) look();
         if (row == null && age >= spec.timeoutTicks()) cut("timeout");
+    }
+
+    /** Whether every bot can take a job; one that never can says why when it is sent in. */
+    private boolean settled() {
+        return fighters.stream().allMatch(f -> field.body(f.name) instanceof Field.Bot bot && bot.ready());
+    }
+
+    private void endedEarly() {
+        read();
+        if (!running()) finish(Objects.requireNonNullElse(Json.text(match, "state"), "unknown"));
     }
 
     /** The match is on: tells the bots whose side they are on and sends them in. */

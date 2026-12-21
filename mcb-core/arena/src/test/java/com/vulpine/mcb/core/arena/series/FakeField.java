@@ -29,6 +29,8 @@ final class FakeField implements Field {
     final Map<String, Refused> refuseAttack = new HashMap<>();
     /** What the arena's match is after a stop. */
     boolean stopEnds = true;
+    /** Whether a start moves the bots into the arena, which leaves their bodies to settle. */
+    boolean startMoves;
 
     static String key(String name) { return name.toLowerCase(Locale.ROOT); }
 
@@ -68,6 +70,7 @@ final class FakeField implements Field {
         calls.add("start");
         starts.add(request);
         if (refuseStart != null) throw refuseStart;
+        if (startMoves) bots.replaceAll((name, bot) -> new Bot(false, bot.busy(), bot.health()));
         return answer;
     }
 
