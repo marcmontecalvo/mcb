@@ -1,10 +1,10 @@
 """Arena matches on the PLAY or ARENA server: the bot and humans fight, measured.
 
 Needs the server, a built arena (or `--world` on the arena server, which builds the
-lobby and the arena itself) and, when the bot plays, its companion host. Each run
-dresses everyone (the bot and the humans get the same kit), starts the match, sends
-the bot `attack {arena}` when it is in the roster and samples the match once a
-second until it ends.
+lobby and the arena itself) and, when the bot plays, its companion host. The mod
+plays the series: it dresses everyone (the bot and the humans get the same kit),
+starts each match and sends the bots in. This script starts it, prints its notes and
+writes the results file.
 
     uv run --env-file .env --locked python scripts/arena-hunt.py --arena vault \\
         --waves vault-raid --repeat 3

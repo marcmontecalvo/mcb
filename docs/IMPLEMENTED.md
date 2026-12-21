@@ -1178,3 +1178,24 @@ are the mod's. The bots waited 8 s between matches, as people readying up do: th
   `results/companion/20261221T043906424699Z`.
 - **Mod builds.** A changed file in `arenas/kits` or `arenas/waves` now counts as a changed mod source, since both
   ship inside the jar.
+
+## The match driver runs in the mod (December 21, arena slice 6)
+
+- **What it does.** The mod plays a whole series: it waits for the players, dresses them, starts each match, sends the
+  bots in, ends it, and starts the next. A script or the dashboard starts a series and writes its results file.
+- **Where.** `core.arena.series` (`SeriesDesk`, `SeriesDriver`, `MatchRun`, `ReadyCheck`, `SeriesSummary`), mcb-body
+  `ArenaField`, the op `arena_series` (protocol 15). Python: `arena_series.py` (starts, follows, writes) and
+  `arena_match_follower.py` (tells the bots' team captain about the match). The contract is in
+  [ARENA_RUNTIME.md](ARENA_RUNTIME.md#series).
+- **Deleted.** `arena_hunt.py` (1,240 lines), `test_arena_hunt.py`, `test_arena_ready.py` and `POST /teams/match-snapshot`.
+- **Tests.** `SeriesGoldenTest` replays recorded Python rows and summaries; `SeriesDriverTest`, `SeriesDeskTest`,
+  `SeriesSpecTest`, `ReadyCheckTest`, `FieldJobTest`; `test_arena_series`, `test_arena_match_follower`. Parity rows 70-74.
+- **Checked live (December 21)** on the offline copy of the arena server, each read from its file in `results/companion/arena`:
+  a vault raid with two bots (`20261221T054922Z`, lost at wave 4 of 6); a 2v2 series on crossroads, two matches
+  (`20261221T055608Z`, damage dealt and taken agree); a series with two real clients, which waited for each by name
+  (`20261221T060228Z`) and gave up with a reason when both dropped out (`20261221T055901Z`); a lobby match; a human who
+  survived came back with only the menu compass (`20261221T062306Z`).
+- **Found by those checks,** each fixed at the cause: bots sent in before their move had settled, `damage_taken` that
+  stuck after a refused friendly hit, match gear kept in the lobby with players able to kill each other there, and
+  `arena_stop` that could not end a waiting series (parity rows 71-74).
+- **Known limit.** Matches between bots only repeat exactly; see the roadmap.

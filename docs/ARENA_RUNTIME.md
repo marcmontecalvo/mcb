@@ -439,13 +439,17 @@ next. Whoever asked for it only reads; if they go away, the series plays on.
 |---|---|
 | `{do: start, id, match, kit?, solo?, bots?, ops?, matches?, wait_first?, ready_timeout_s?, timeout_s?}` | `match` is an `arena_start` request without `series` and `keep_inventory`; `bots` names the roster's bots; `kit` dresses whoever the match itself does not. Refused with `series_running` or `series_exists`. |
 | `{do: status, id, next_note?, next_row?}` | `{id, arena, state, error, match, of, playing, notes, next_note, rows, next_row, summary}`; `state` is `running`, `finished`, `failed` or `stopped`. Pass back `next_note` and `next_row` to get each note and row once. |
-| `{do: stop, id, why?}` | Ends the match and the series. |
+| `{do: stop, id, why?}` | Ends the match and the series. `arena_stop {name}` does the same for whatever series the arena runs, also one still waiting for its players. |
 | `{do: hunting}` | `{hunting: <the match being played>}`, whichever series it belongs to; left out when there is none. |
 
 - **A field without a value is left out** of every answer and row (`error`, `winner`): the event writer drops nulls.
 - **An arena has one series at a time** (`SeriesDesk`) and remembers the last one until the next begins. All of
   it is in memory: a server restart ends it.
 - **Kits.** A series without a kit leaves inventories as they are, also for a plain `mcplay arena start`.
+- **Getting in.** The bots' attack jobs start once each bot's move into the arena has settled (at most 10 s; after that
+  the row says which bot did not and why).
+- **Going back to the lobby.** Gear a match dealt is taken off in the tick its wearer returns. In the lobby players
+  cannot hurt each other; a fall or a command still can.
 - **When a match ends.** With its winner, at `timeout_s`, or as `abandoned` when every bot's job is over and no
   live human is left. A match the arena refuses is a `not_started` row with the reason.
 - **Length.** A row's `seconds` come from the match's own ticks.

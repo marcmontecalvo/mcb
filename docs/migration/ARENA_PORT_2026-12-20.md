@@ -229,6 +229,9 @@ As built:
 - The companion host takes up attack jobs the mod started itself, and its team captain follows the match by asking
   the mod (`arena_match_follower.py`) in place of `POST /teams/match-snapshot`.
 - The length is the match's own ticks, as slice 4 asked.
+- `arena_stop` ends the arena's series, also one that is waiting.
+- Checked live on December 21; the runs and the faults they found are in
+  [IMPLEMENTED.md](../IMPLEMENTED.md) and parity rows 70-74.
 
 ## Order and parallel work
 
