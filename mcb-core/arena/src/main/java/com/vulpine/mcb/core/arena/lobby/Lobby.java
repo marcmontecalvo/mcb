@@ -40,6 +40,8 @@ public final class Lobby {
 
     public long revision() { return d.revision; }
 
+    Phase phase() { return d.phase; }
+
     public boolean running() { return d.phase == Phase.RUNNING; }
 
     public JsonObject snapshot() { return LobbySnapshot.of(d, checks, clock.getAsDouble()); }

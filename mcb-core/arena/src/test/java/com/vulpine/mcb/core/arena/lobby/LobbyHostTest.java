@@ -45,6 +45,17 @@ class LobbyHostTest {
         assertEquals("connected", bot().get("status").getAsString());
     }
 
+    @Test void theHostIsToldOfNewWorkOnce() {
+        report("{'bots':[]}");
+        assertNull(host.waiting());
+        act("{'action':'bot_add','team':'red'}");
+        assertEquals("1", host.waiting());
+        act("{'action':'bot_add','team':'blue'}");
+        assertEquals("2", host.waiting());
+        report("{'lobby':'L1','done':2,'bots':[]}");
+        assertNull(host.waiting());
+    }
+
     @Test void whatAHostDidForAnotherLobbyDoesNotCountHere() {
         report("{'bots':[]}");
         act("{'action':'bot_add','team':'red'}");

@@ -14,14 +14,14 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * The lobby as its screens, signs and boards need it: who sits where, the settings, and how the last match went. Until the
- * lobby itself moves to Java it is read from the snapshot Python sends ({@link #parse}); fields nothing draws are left out.
+ * The lobby as its screens, signs and boards need it: who sits where, the settings, and how the last match went, read from
+ * the lobby's snapshot ({@link #parse}). Fields nothing draws are left out, so two equal states look the same.
  */
 public record LobbyState(long revision, Phase phase, String host, String map, String mode, List<String> compatibleModes,
         Map<String, MapInfo> maps, boolean mobWaves, String kit, String kitMode, List<String> kitPool, Map<String, String> teamKits,
         Map<String, String> playerKits, Map<String, String> kitOverrides, boolean reroll, Respawns respawns, boolean allowUneven,
         Map<String, Team> teams, List<Bot> bots, List<MobGroup> mobGroups, List<String> spectators, List<String> queuedNext,
-        Set<String> ready, List<String> blockingReasons, String lastChangeReason, Double countdownRemaining, Recap lastRecap,
+        Set<String> ready, List<String> blockingReasons, String lastChangeReason, Integer countdownRemaining, Recap lastRecap,
         String lastStartError) {
 
     public enum Phase { OPEN, COUNTDOWN, RUNNING, RECAP }
@@ -131,7 +131,7 @@ public record LobbyState(long revision, Phase phase, String host, String map, St
     /** Whole seconds left before the match starts, or null when none are counted. */
     Integer countdown() {
         if (phase != Phase.COUNTDOWN || countdownRemaining == null) return null;
-        return Math.max(0, (int) Math.ceil(countdownRemaining));
+        return Math.max(0, countdownRemaining);
     }
 
     // ---- reading the snapshot
@@ -155,7 +155,7 @@ public record LobbyState(long revision, Phase phase, String host, String map, St
                 flag(o, "reroll_on_respawn"), new Respawns(string(o, "respawn_mode"), count(o, "respawn_count")), flag(o, "allow_uneven"),
                 Collections.unmodifiableMap(teams), List.copyOf(bots), groups(o), strings(o, "spectators"), strings(o, "queued_next"),
                 Collections.unmodifiableSet(ready), strings(o, "blocking_reasons"), blank(text(o, "last_change_reason")),
-                isNumber(remaining) ? (Double) remaining.getAsDouble() : null, recap(o.get("last_recap")), text(o, "last_start_error"));
+                isNumber(remaining) ? (Integer) (int) Math.ceil(remaining.getAsDouble()) : null, recap(o.get("last_recap")), text(o, "last_start_error"));
     }
 
     private static Phase phase(String name) {

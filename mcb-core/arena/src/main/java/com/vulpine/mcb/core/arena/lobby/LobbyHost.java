@@ -100,6 +100,12 @@ public final class LobbyHost implements Fleet {
         return work();
     }
 
+    /** What the host has not taken up yet, or null: a changed answer is worth telling it, so it reports at once. */
+    public String waiting() {
+        boolean match = game != null && !taken;
+        return orders.isEmpty() && !match ? null : lastOrder + (match ? "+" + game.id : "");
+    }
+
     private JsonObject work() {
         var out = new JsonObject();
         out.addProperty("lobby", id);
