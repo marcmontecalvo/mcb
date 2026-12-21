@@ -5,6 +5,7 @@ import json
 import re
 
 import pytest
+from fake_wire import over_the_wire
 
 from mclab import arena_series as runs
 from mclab.arena import client as arena
@@ -50,7 +51,7 @@ class Mod:
             raise now
         self.note += len(now["notes"])
         self.row += len(now["rows"])
-        return {"next_note": self.note, "next_row": self.row, **now}
+        return over_the_wire({"next_note": self.note, "next_row": self.row, **now})
 
 
 class Host:

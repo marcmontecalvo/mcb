@@ -64,14 +64,16 @@ class MatchFollower:
         """Read the match and tell the fleet; whether to look again without being
         woken (a match is on, or the answer is still owed)."""
         try:
-            hunting = self._client().series("hunting")["hunting"]
+            hunting = self._client().series("hunting").get("hunting")
             self.fleet.follow_match(hunting)
         except (ArenaError, HostError, JobError) as error:
             # the server is not up (yet) or restarting, or no bot has a session
             self._say(f"{type(error).__name__}: {error}")
             return True
-        except Exception:  # the next look may go better
-            log.exception("following the match")
+        except Exception as error:  # the next look may go better
+            if (problem := repr(error)) != self._problem:
+                log.exception("following the match")
+            self._problem = problem
             return True
         self._problem = None
         return hunting is not None

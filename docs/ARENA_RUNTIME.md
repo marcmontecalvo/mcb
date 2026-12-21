@@ -440,8 +440,9 @@ next. Whoever asked for it only reads; if they go away, the series plays on.
 | `{do: start, id, match, kit?, solo?, bots?, ops?, matches?, wait_first?, ready_timeout_s?, timeout_s?}` | `match` is an `arena_start` request without `series` and `keep_inventory`; `bots` names the roster's bots; `kit` dresses whoever the match itself does not. Refused with `series_running` or `series_exists`. |
 | `{do: status, id, next_note?, next_row?}` | `{id, arena, state, error, match, of, playing, notes, next_note, rows, next_row, summary}`; `state` is `running`, `finished`, `failed` or `stopped`. Pass back `next_note` and `next_row` to get each note and row once. |
 | `{do: stop, id, why?}` | Ends the match and the series. |
-| `{do: hunting}` | `{hunting: <the match being played> or null}`, whichever series it belongs to. |
+| `{do: hunting}` | `{hunting: <the match being played>}`, whichever series it belongs to; left out when there is none. |
 
+- **A field without a value is left out** of every answer and row (`error`, `winner`): the event writer drops nulls.
 - **An arena has one series at a time** (`SeriesDesk`) and remembers the last one until the next begins. All of
   it is in memory: a server restart ends it.
 - **Kits.** A series without a kit leaves inventories as they are, also for a plain `mcplay arena start`.

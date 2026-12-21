@@ -3,6 +3,7 @@
 import threading
 
 import pytest
+from fake_wire import over_the_wire
 
 from mclab.arena.client import ArenaError
 from mclab.arena_match_follower import MatchFollower
@@ -23,7 +24,7 @@ class Mod:
         self.seen.release()
         if isinstance(answer, Exception):
             raise answer
-        return {"hunting": answer}
+        return over_the_wire({"hunting": answer})
 
 
 class Fleet:
@@ -73,6 +74,14 @@ def test_a_fault_does_not_end_the_following():
     assert follow.step() is True
     fleet.refuse = None
     assert follow.step() is False
+
+
+def test_a_fault_that_stays_is_logged_once(caplog):
+    mod, fleet = Mod(MATCH, MATCH, MATCH), Fleet()
+    follow = follower(mod, fleet)
+    fleet.refuse = RuntimeError("odd")
+    assert [follow.step() for _ in range(3)] == [True] * 3
+    assert len(caplog.records) == 1
 
 
 def test_it_looks_at_the_start_while_a_match_is_on_and_when_woken():

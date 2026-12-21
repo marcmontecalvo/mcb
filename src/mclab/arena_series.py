@@ -135,7 +135,8 @@ def follow(
 ) -> dict:
     """Look at a series once a second until it is over, or ``seen`` (called with every
     answer) returns True; the last answer. Its notes go to ``echo``. One look the
-    server does not answer is taken again; the second in a row ends it."""
+    server does not answer is taken again; the second in a row ends it. A field the
+    mod has nothing for (``error``, a row's ``winner``) is not in the answer."""
     note = row = 0
     missed = False
     while True:
@@ -287,9 +288,9 @@ def run_series(
         _abandon(arena, stamp)
         raise
     if not record["runs"]:
-        raise SeriesNotPlayed(last["error"] or last["state"])
-    if last["error"]:
-        record["error"] = last["error"]
+        raise SeriesNotPlayed(last.get("error") or last["state"])
+    if error := last.get("error"):
+        record["error"] = error
         path.write_text(json.dumps(record, indent=1), encoding="utf-8")
     return path
 
@@ -323,7 +324,7 @@ def start_match(
         raise
     # a match the arena refuses is a row that says so, a wait that gives up an error
     rows = [r for r in now["rows"] if r["outcome"] == "not_started"]
-    if why := now["error"] or (rows[-1]["error"] if rows else None):
+    if why := now.get("error") or (rows[-1].get("error") if rows else None):
         reason, _, detail = why.partition(": ")
         raise ArenaError(reason, detail)
 
