@@ -1725,3 +1725,17 @@ From Fixes #10–#25 across live 2-bot and 3-bot `house-large` qualification ([I
   still need the tallies for its own status); a series id the mod invents (the hunt names its results file with the
   same stamp, so the file and the record share a name).
 - **Open.** A series Python abandons mid-way draws no final table (the mod cannot tell it from a pause).
+
+## The lobby is drawn from its state, not from finished screens (December 20, arena slice 4)
+
+- **Why.** Python sent whole menus per player, and the mod checked, cached and paged them: the menu format was a wire
+  contract with its own validator, and a cached menu could be stale. The words belong with the code that draws them.
+- **Decision.** `arena_lobby_view` carries `ArenaLobby.snapshot()` whole. The mod parses the fields it draws, words the
+  screens in `mcb-core/arena` (`core.arena.lobby`, no Minecraft types), and works out from the change between two
+  states what happens to the players (results open, menus close, gear goes, ready-again title).
+- **The draft is the mod's.** A picker click changes nothing in the lobby, so it no longer makes a round trip. `saved`
+  tells the mod when a save went through.
+- **`arena_board` is gone.** The lobby's sidebar was its last caller.
+- **Rejected.** A trimmed state written for the menu (a second format, thrown away in slice 5 when the mod owns the
+  lobby); keeping the event diff in Python (it would have to move in slice 5 anyway, and two sides would track the
+  last state).

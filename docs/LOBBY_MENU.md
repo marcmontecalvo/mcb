@@ -1,9 +1,9 @@
 # Arena lobby: game menu, signs and floating board
 
-The arena server's lobby (`designs.lobby`) is used by kids aged 12 to 16 on **stock Java Edition 26.3
+The arena server's lobby (`Designs.lobby`) is used by kids aged 12 to 16 on **stock Java Edition 26.3
 clients**. Nothing may need a client mod and nobody should have to type a command. This doc is the
-contract between the Python lobby (which owns every rule and every word on screen) and the mod
-(which only draws what it is sent and passes clicks back).
+contract between the Python lobby (which owns every rule until arena slice 5) and the mod, which words
+and draws every screen, sign and board from the lobby's state and passes clicks back.
 
 ## What players see
 
@@ -22,19 +22,19 @@ contract between the Python lobby (which owns every rule and every word on scree
   - one **READY** booth on the east wall;
   - a **help sign** on the south wall.
 
-  The mod rewrites the sign text live from what Python sends.
+  The mod rewrites the sign text whenever the lobby's state changes it.
 - **A floating board**: a vanilla text display above the spawn showing the map, mode, rules, who
   the game is waiting for, and the countdown.
-- **The sidebar**: the existing `arena_board` (since protocol 12 it takes `sections`, which the
-  mod fits to 15 lines), in plain words with no revision numbers.
+- **The sidebar** (`LobbySidebar`): the map, rules, teams and who is ready, in plain words with no revision
+  numbers, folded to 15 lines by the same `Fit` as the match board.
 
 Every host-only control lives only in the host's menu. A non-host never sees one.
 
 ## Station layout
 
 Coordinates are local to the lobby arena's minimum corner. The lobby is 25 × 12 × 25, the floor is at
-y = 1, and players stand at y = 2. Both `designs.LOBBY_STATIONS` and `ArenaLobbyStations.STATIONS`
-list these, and a Python test keeps them equal.
+y = 1, and players stand at y = 2. `LobbyStations` in `mcb-core/arena` is the one list: `Designs.lobby`
+builds from it and `ArenaLobbyStations` reads it.
 
 | id | sign (wall sign) | button | backing (in the wall) | facing | click payload |
 |---|---|---|---|---|---|
@@ -51,69 +51,64 @@ list these, and a Python test keeps them equal.
 - A button click returns `PASS`, so the button visibly presses. A sign click returns `SUCCESS`.
 - The floating text display sits at local (12.5, 5.5, 12.5), billboard `center`.
 
-The design carries `LOBBY_VERSION`. If the built lobby's recorded version differs (a sidecar
-`arena-lobby-version.json` in the instance runtime dir), `world._lobby` removes the lobby and rebuilds it.
+The design carries `Designs.LOBBY_VERSION`. When the built lobby's recorded version differs, the mod
+clears it and builds it again at server start (see [ARENA_RUNTIME.md](ARENA_RUNTIME.md)).
 
-## Op `arena_lobby_view` (protocol 8)
+## Op `arena_lobby_view` (protocol 13)
 
-Python sends this op whenever what players see changes. Every field except `name` is optional, and an
-unknown field anywhere is refused (`bad_request`), like every other arena op.
+Python sends this op whenever the lobby changes. An unknown field is refused (`bad_request`), like in
+every other arena op.
 
 ```json
 {
   "name": "lobby",
-  "signs":   {"join_red": {"lines": [{"text": "RED TEAM", "color": "red", "bold": true}, …≤4]}, …},
-  "display": [{"text": "CROSSROADS", "color": "gold", "bold": true}, …≤8],
-  "menus":   {"Ann": {"home": "home", "screens": {"home": {…}, …}}, "Bob": null},
-  "show":    {"Ann": {"screen": "home", "notice": {"text": "You joined Red", "color": "green"}}},
-  "close":   ["Ann", "Bob"],
-  "announce": [{"players": ["Ann"], "title": "Settings changed", "subtitle": "Map is now Vault: ready up again"}],
-  "strip":   ["Ann"],
-  "actionbar": {"Bob": {"text": "You are ready", "color": "green"}}
+  "state": {…ArenaLobby.snapshot() whole…},
+  "show": {"Ann": {"screen": "home", "notice": {"text": "You joined Red", "color": "green"}}},
+  "close": ["Ann", "Bob"],
+  "actionbar": {"Bob": {"text": "You are ready", "color": "green"}},
+  "saved": ["Ann"]
 }
 ```
 
 - `name` must be a registered arena (the lobby).
-- `signs`: station id → `{lines}` with at most 4 lines. Each line is `{text ≤ 24, color?, bold?}`, and colour is one of the 16 chat colours.
-  Python keeps lines to about 15 characters, which is what fits on a sign.
-- `display`: at most 8 lines, each `{text ≤ 64, color?, bold?}`. An empty list removes the text display.
-- `menus`: player name → a menu, or `null` to drop it. A menu replaces the player's cached menu
-  whole. The mod keeps menus by lower-cased name and drops one when the player disconnects.
-- `show`: player name → `{screen, notice?}`. The mod opens that screen of the player's cached menu now. The
-  `menus` in the same request are applied first. `notice` (`{text ≤ 200, color?}`) appears as the
-  first body line of that screen for this one showing only.
+- `state` is required, and is always the whole snapshot. `LobbyState.parse` reads it: fields nothing draws
+  are ignored, and a state it can't read is refused with the field's name.
+- `show`: player name → `{screen, notice?}`. The mod opens that screen of the player's menu now, drawn from
+  this `state`. A screen their menu doesn't have falls back to home. `notice` (`{text ≤ 200, color?}`)
+  is the first body line, for this one showing only.
 - `close`: those players' dialogs are cleared (`ClientboundClearDialogPacket`).
-- `announce`: each entry sends `title` (≤ 40) and `subtitle` (≤ 80) as a screen title to `players`.
-- `strip` (protocol 8): those players lose their match gear (inventory, armour, crafting grid, cursor,
-  effects) and keep only the Game Menu compass. It happens once they stand in the lobby and play in no
-  running match. A player still on the way back is stripped by the lobby upkeep within 200 ticks; after
-  that the strip lapses, so a player who wandered off keeps their things.
-- `actionbar` (protocol 8): player name → `{text ≤ 200, color?}`, shown over the hotbar. Station
-  signs and G's Ready shortcut answer here, so no menu covers the countdown.
-- A player who is not online is skipped silently, never refused.
-- The answer is `{"name", "menus": n, "shown": n, "signs": n, "stripped": n}`.
+- `actionbar`: player name → `{text ≤ 200, color?}`, shown over the hotbar. Station signs and G's Ready
+  shortcut answer here, so no menu covers the countdown.
+- `saved`: hosts whose settings were saved; their unsaved draft goes.
+- At most 64 players in each. A player who is not online is skipped silently, never refused.
+- The answer is `{"name", "shown": n, "signs": n, "stripped": n}`; `signs` counts the signs whose text changed.
+
+The mod remembers the last state and works out what the change does (`LobbyEvents`). The first state after a
+server start is not a change, so a restart replays nothing.
+
+| change | what players get |
+|---|---|
+| the phase becomes `recap` | the results screen opens for everyone taking part |
+| the phase becomes `countdown` or `running` | every menu closes, so nothing covers the countdown |
+| `running` ends | match gear goes (inventory, armour, crafting grid, cursor, effects), only the compass stays |
+| a new revision while open drops someone's ready | the title "Ready up again" with the reason under it |
+
+The strip happens once the player stands in the lobby and plays in no running match. A player still on the
+way back is stripped by the lobby upkeep within 200 ticks; after that it lapses, so a player who wandered
+off keeps their things.
+
+## The menu model (`core.arena.lobby.Menu`)
+
+A menu is drawn when it is shown, from the current state, the kit library and the host's draft, so it is
+never stale. Nothing below goes over the wire; the limits are what fits a dialog on a stock client.
+`Widgets` cuts every text and list to them, and `MenuContractTest` holds the recorded menus to them.
 
 ### Menu
 
-```json
-{"home": "home", "screens": {"<id>": <screen>, …}}
-```
-
 - Screen ids match `[a-z0-9_]{1,32}`.
-- A menu has at most 48 screens, and `home` must be one of them.
+- A menu has a `home`, which must be one of its screens, and at most 48 screens.
 
 ### Screen
-
-```json
-{
-  "title": "MCB Arena",
-  "body": [{"text": "Map: Crossroads · Team Battle", "color": "white", "bold": false}],
-  "inputs": [<input>, …],
-  "buttons": [<button>, …],
-  "columns": 2,
-  "exit": <button>
-}
-```
 
 | field | limits | default | renders as |
 |---|---|---|---|
@@ -142,18 +137,18 @@ and `width` (40..300, optional). It also has **exactly one** of:
 
 | field | what the mod does |
 |---|---|
-| `go: "<screen id>"` | shows that screen from the cache, with no Python round trip. The id must exist in the menu. |
-| `action: {…}` | sends a `minecraft:custom` click. The mod dispatches `payload + {"menu_screen": <current screen id>}` to Python as a `lobby` player command. `after_action` is `wait_for_response`. |
+| `go: "<screen id>"` | shows that screen, with no Python round trip. The id must exist in the menu. |
+| `action: {…}` | sends a `minecraft:custom` click. The mod answers `settings_draft` and `settings_cancel` itself; anything else it dispatches as `payload + {"menu_screen": <current screen id>}` to Python, a `lobby` player command. |
 | `submit: {…}` | like `action`, but with the screen's inputs merged in under their keys (dynamic custom click). Dropdown → its option id (string); toggle → bool; text → string; slider → int. |
 | `close: true` | closes the dialog. |
 
 - Payload values are flat. Keys match `[a-z_]{1,32}`, and values are strings (≤ 64), ints or bools.
 - The click packet carries only a token (`<screen id>#<button index>`, plus the input values for
-  `submit`). The mod looks the payload up in its cache, so the client never sends a payload of its own.
+  `submit`). The mod looks the payload up in the menu it last showed that player, so the client never sends a payload of its own.
 - If Python has not answered with a `show` for that player within 60 ticks, the mod shows the screen
   again with the notice "The game didn't answer. Try again." in red.
 
-### As built (where the mod departs from the above)
+### How the dialogs behave
 
 - **No `wait_for_response`.** Every dialog's after-action is `none`. A 26.3 server cannot clear the
   client's "waiting for response" screen. Every button (`go` and `close` included) sends a click, and
@@ -161,23 +156,21 @@ and `width` (40..300, optional). It also has **exactly one** of:
 - **The click token is under `@t`**, not `t`, so an input keyed `t` can never overwrite it. There are also
   internal tokens `<screen>#x` (exit button), `!close` and `!open`.
 - **A screen with no buttons is drawn as a notice dialog**, because a multi-action dialog needs at least one button.
-- **`show` for a player with no cached menu is skipped.** Menus are cached only for online real players.
-- **An `announce` needs a title or a subtitle**; either one alone is enough.
-- **The lobby plan may use wall signs and buttons.** `plan.py` allows `*_wall_sign` and `*_button` only
-  in the plan named `lobby`, and treats them as passable.
+- **The lobby plan may use wall signs and buttons.** The plan validator allows `*_wall_sign` and `*_button`
+  only in the plan named `lobby`, and treats them as passable.
 
 ### Opening the menu
 
-- The compass, the Esc button, `/mcb menu` and the help sign show the cached `home` screen.
+- The compass, the Esc button, `/mcb menu` and the help sign show the `home` screen.
 - G's static dialog sends a click with no token (`ArenaLobbyMenu.quick`):
-  - `{"open": "<screen>"}` shows that screen of the cached menu, or home if the menu lacks it. The
+  - `{"open": "<screen>"}` shows that screen of the menu, or home if the menu lacks it. The
     older `{"open": true}` opens home.
   - `{"do": "ready_toggle"}` dispatches `{"action": "ready_toggle", "station": "quick_actions"}`, so the
     answer comes on the action bar. Only the actions in `QUICK_ACTIONS` are accepted.
   - The dialog's after-action is `close`, so no "waiting for response" screen is left behind.
-- If the player has no cached menu yet, the mod shows a notice ("Loading the game menu…") and
-  dispatches `{"action": "menu"}` (plus `"then": <screen>` from G). Python answers with that player's
-  menu and a `show` of that screen, or home.
+- Before the first state arrives (the companion host is still starting), the mod shows a notice ("Loading the
+  game menu…") and dispatches `{"action": "menu"}` (plus `"then": <screen>` from G). Python answers with the
+  state and a `show` of that screen, or home.
 
 ### The Game Menu compass
 
@@ -187,23 +180,25 @@ and `width` (40..300, optional). It also has **exactly one** of:
   `max_stack_size` 1. Together these stop the old dupe: put the compass in the grid, get a new one,
   repeat, and take out a stack.
 
-## Python side
+## Who does what
 
-- `mclab.arena_lobby_menu`, a pure module:
-  - `menu_for(snapshot, player, *, kits)` builds a player's menu;
-  - `sign_lines(snapshot)` and `display_lines(snapshot)` build the shared text.
+**The mod** (`mcb-core/arena`, package `com.vulpine.mcb.core.arena.lobby`, no Minecraft types) owns every word:
 
-  Every label is plain English. There are no revision numbers and no ids.
-- `LobbyPublisher`:
-  - diffs what it last sent;
-  - sends one `arena_lobby_view` per change;
-  - on `tick()`, republishes when the lobby revision, phase, countdown second or online players change
-    (dashboard edits arrive through the shared lobby file);
-  - opens `recap` for the lobby's humans when a match ends and closes everyone's menu when a match starts;
-  - announces "Settings changed: ready up again" to players whose ready status was cleared.
-  - republishes when the kit library changes, so a kit saved in the dashboard shows up in game
-    with no restart;
-  - strips match gear (`strip`) from the lobby's humans when a match ends or fails to start.
+- `MenuScreens`, `SettingsScreens` and `RosterScreens` build a player's menu;
+- `StationSigns`, `FloatingBoard` and `LobbySidebar` build the shared text;
+- `LobbyWords` and `KitNames` hold the wording they share (modes, maps, rules, kit choices);
+- `LobbyDesk` keeps the last state and the host's `SettingsDraft`;
+- `ArenaLobby` in mcb-body draws it all in the world.
+
+Every label is plain English. There are no revision numbers and no ids. The kits come from the mod's own
+library, read each time a menu opens, so a kit saved in the dashboard shows up with no restart.
+
+**Python** (until slice 5):
+
+- `mclab.arena_lobby.ArenaLobby` owns the rules and the state.
+- `mclab.arena_lobby_view.LobbySender` sends `arena_lobby_view`: on `publish()` with an answer to a player,
+  and on `tick()` when the snapshot changed (a dashboard edit, the countdown's second, who is online). A failed send goes out
+  again with the next tick, with its closes, action bar lines and saved drafts.
 - Actions from the menu carry `menu_screen`. After every lobby action, the ingress answers with
   `show: {actor: {screen, notice}}`:
   - the screen is `then` if the payload has one, else `menu_screen`;
@@ -211,14 +206,16 @@ and `width` (40..300, optional). It also has **exactly one** of:
   - A **station** click (a sign, or G's Ready shortcut: the payload has `station` and no `menu_screen`)
     is answered on the action bar instead and opens no menu.
   - A click that starts the countdown closes the actor's menu, so the countdown is visible.
-  - The publisher replaces any `show` screen that the player's menu lacks with its home, because the
-    mod refuses a whole view naming an unknown screen.
+
+Rules that show on screen:
+
 - **Settings are drafted, then saved.** The host's settings screen is a list of settings, each opening
-  a picker. Picks are `settings_draft` actions, kept per host in `LobbyPublisher` with no lobby
-  revision, and shown as "You have unsaved changes".
+  a picker. Picks are `settings_draft` actions, kept in the mod with no lobby revision, and shown as "You
+  have unsaved changes".
   - **Save** sends the full `settings` action. `ArenaLobby.apply_settings` applies every field in
     **one** revision, so ready players are reset once, not once per field.
-  - **Cancel** (`settings_cancel`) drops the draft. A draft goes away when its owner stops hosting.
+  - **Cancel** (`settings_cancel`) drops the draft. The draft also goes when someone else becomes host. It
+    survives the host's reconnect, but not a server restart.
 - **Respawns** replace lives: 0–10 on the slider (up to 99 from the dashboard), each player's own or
   shared per team. They count only in Team Battle; Co-op Waves and Kill Race always run as elimination.
 - **Kit pool:** an empty `kit_pool` means every kit in the library (`runtime/arena-kits.json`, the
@@ -233,7 +230,7 @@ and `width` (40..300, optional). It also has **exactly one** of:
 - **A match that never started** (outcome `not_started`, `refused` or `error`) reopens the lobby and
   shows "The last match could not start: …" on home, instead of the old empty "Match over" recap.
 
-## Menu screens (what Python builds)
+## Menu screens
 
 | id | who | contents |
 |---|---|---|

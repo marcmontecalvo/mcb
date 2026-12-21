@@ -22,7 +22,7 @@ container memory and `item_stack` users; see [gather_port_spec.md](gather_port_s
 | mclab/arena_hunt.py | 1297 | Arena matches, measured (scripts/arena-hunt.py): dress everyone, start the match, | KEEP-LAB | 2/1/3 |
 | mclab/arena_kits.py | 1854 | Persistent, survival-legal arena kit library, validator, scorer, and resolver. | KEEP-LAB | 2/0/4 |
 | mclab/arena_lobby.py | 3228 | Authoritative shared arena game lobby across in-game interactions and the dashboard. | KEEP-LAB | 4/0/3 |
-| mclab/arena_lobby_menu.py | 1756 | What the arena lobby's players see: the game menu, the signs and the floating board. | KEEP-LAB | 3/0/1 |
+| mclab/arena_lobby_menu.py | 1756 | What the arena lobby's players see: the game menu, the signs and the floating board. | DELETED (Dec 20, arena slice 4: `core.arena.lobby`) | 3/0/1 |
 | mclab/arena_roles.py | 128 | Squad roles for an arena match and the kits that go with them. -- squad role/kit mapping; arena_kits supplies kits (inferred PORT-COMBAT) | PORT-COMBAT | 1/1/1 |
 | mclab/arena_roster.py | 294 | The saved arena roster: player names the arena wizard offers, so nobody has to | KEEP-LAB | 1/0/3 |
 | mclab/arena_scenarios.py | 1306 | Named, versioned arena scenarios, side-swapping, series expansion, and comparison. | KEEP-LAB | 1/0/2 |
@@ -279,7 +279,7 @@ Largest 15 test files:
 - tests/test_companion_session.py 1985 (PORT-NAV)
 - tests/test_arena_lobby.py 1823 (KEEP-LAB)
 - tests/test_companion_host.py 1747 (KEEP-LAB)
-- tests/test_arena_lobby_menu.py 1388 (KEEP-LAB)
+- tests/test_arena_lobby_menu.py 1388 (DELETED, arena slice 4)
 - tests/test_companion_attack_job.py 1363 (PORT-COMBAT)
 - tests/test_arena_kits.py 1357 (KEEP-LAB)
 - tests/test_build_plan.py 1337 (PORT-BUILD)

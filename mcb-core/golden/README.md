@@ -170,4 +170,6 @@ Recorded at commit `8d1704ae` (the last tree with the Python `mclab.arena.plan`,
 | `lobby.json` | the lobby: version, origin, slot stride, spawn, stations and descriptions | `designs.lobby`, `world.lobby_stations` |
 | `slots.json` | 5 cases of slot choice from a list of arenas | `world.origin_for` |
 
+`lobby_menu.json.gz` was recorded at commit `77ca08d4` from the Python `mclab.arena_lobby_menu` and `arena_lobby.board_rows`: 160 lobby states with the menus, signs, floating board and sidebar they made for each viewer, 4 kit lists and 14 runs of settings drafts. That generator imported those modules too, so it was deleted with them; `git show 99e4edf3:mcb-core/golden/generators/gen_arena_lobby.py` has it. Loaded by the `lobby` tests in `mcb-core/arena`.
+
 Java matches every recorded case; the `arenas/*.json` files are now generated from the Java designs (`:arena:generateArenaPlans`), not from these goldens.

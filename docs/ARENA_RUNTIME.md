@@ -185,18 +185,13 @@ What counts (`ArenaLogic.Tally`, fed by `LivingStatsMixin` and `HealEffectMixin`
 
 ## Lobby ops
 
-- `arena_board {name, title, sections: [{head?: row, members?: [row]}]}` (protocol 12): a free-form
-  sidebar board, today the lobby's (`board_rows`). Up to 16 sections and 128 rows in all; a row is
-  `{text, value?, color?, bold?, struck?}`, title up to 64 characters, text 40, value 16. `color` is
-  one of the 16 chat colours (default white). The mod fits the sections to 15 lines (`Fit`): heads
-  stay, members fold into "+n more". `{name, clear: true}` takes the board down.
-- `arena_recap` is gone (protocol 12): the after-action table, the match's and the series', is drawn
-  by the mod from its own tallies.
-- `arena_lobby_view {name, signs?, display?, menus?, show?, close?, announce?}` (protocol 7)
-  drives the lobby's game menu (vanilla dialogs), its wall signs and the floating board.
-  Fields, limits and screens are in [LOBBY_MENU.md](LOBBY_MENU.md).
+- `arena_recap` (gone in protocol 12) and `arena_board` (gone in protocol 13) have no successor: the mod draws the
+  after-action tables from its own tallies and the lobby's sidebar from the lobby's state.
+- `arena_lobby_view {name, state, show?, close?, actionbar?, saved?}` (protocol 13) hands the mod the
+  lobby's whole state; the mod words and draws the game menu (vanilla dialogs), the wall signs, the floating
+  board and the sidebar from it. Fields, limits and screens are in [LOBBY_MENU.md](LOBBY_MENU.md).
 - In these ops, an unknown field is refused (`bad_request`).
-- Python: `ArenaClient.board`, `clear_board`, `lobby_view`.
+- Python: `ArenaClient.lobby_view`, sent by `arena_lobby_view.LobbySender`.
 - `arena_start` takes `series: {id, match, of}` (protocol 12; `id` 1–64 characters of letters,
   digits and `_ . : -`, 1 ≤ match ≤ of ≤ 1000): the series' record, board and final table.
 
@@ -216,7 +211,8 @@ otherwise fail a match only after everyone had typed `/mcb ready`. This happened
   optional (the first free slot), and put the validator on every build. Protocol 11 (arena slice 1)
   added `arena_kits` and `kits` / `roles` on `arena_start` and `arena_kit`
   (see [Kits and roles](#kits-and-roles)). Protocol 12 (arena slice 3)
-  made `series` `{id, match, of}`, gave `arena_board` sections and removed `arena_recap`.
+  made `series` `{id, match, of}`, gave `arena_board` sections and removed `arena_recap`. Protocol 13 (arena
+  slice 4) made `arena_lobby_view` carry the lobby's `state` instead of finished screens, and removed `arena_board`.
 - **Where it is checked.** Every match is checked before it starts:
   - The dashboard's Start checks before it launches the script, and shows the error on the run.
   - `arena-hunt.py` checks before it builds the world or waits for anyone
@@ -524,7 +520,7 @@ instance, `-Dmclab.instance=arena`); the lab no longer builds it:
    glass windows and a spectator gallery, built at `Slots.LOBBY_ORIGIN` so its entry is `(0, 102, 0)`.
    Its six stations (`LobbyStations`: four join signs, a ready sign and a help sign, each a wall sign
    with a button below it) are in `mcb-core/arena`, and `ArenaLobbyStations` reads them. Menus, sign text
-   and the display come from `mclab.arena_lobby_menu` (see [LOBBY_MENU.md](LOBBY_MENU.md)).
+   and the display come from `core.arena.lobby` (see [LOBBY_MENU.md](LOBBY_MENU.md)).
    `Designs.LOBBY_VERSION` is recorded in `mcb_arena_lobby.json` (`{"version": N}`) in the world
    folder; when the registered lobby is missing, `incomplete` or of another version, the mod clears it
    and builds it again. Bump the version when the room or its stations change;
