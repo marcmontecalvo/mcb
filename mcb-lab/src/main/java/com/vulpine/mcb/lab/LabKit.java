@@ -97,6 +97,80 @@ final class LabKit {
         return stacks.size();
     }
 
+    /** One worn piece: its slot name (head, chest, legs, feet, offhand) and item id. */
+    record Equip(String slot, String item) {}
+
+    /** One effect to apply: the id, amplifier (0 is level I) and duration in ticks. */
+    record EffectSpec(String effect, int amplifier, int ticks) {}
+
+    static final int DEFAULT_EFFECT_TICKS = 1200, MAX_EQUIP = 6, MAX_EFFECTS = 16;
+    private static final Map<String, net.minecraft.world.entity.EquipmentSlot> SLOTS = Map.of(
+            "head", net.minecraft.world.entity.EquipmentSlot.HEAD, "chest", net.minecraft.world.entity.EquipmentSlot.CHEST,
+            "legs", net.minecraft.world.entity.EquipmentSlot.LEGS, "feet", net.minecraft.world.entity.EquipmentSlot.FEET,
+            "offhand", net.minecraft.world.entity.EquipmentSlot.OFFHAND);
+
+    /** {@code equip}: items worn in named slots (shape and slots checked, one piece per slot). */
+    static List<Equip> equipSpecs(JsonArray list) {
+        if (list.size() > MAX_EQUIP) throw new IllegalArgumentException("too_many_equip");
+        var out = new ArrayList<Equip>();
+        var seen = new java.util.HashSet<String>();
+        for (var element : list) {
+            var entry = element.getAsJsonObject();
+            String slot = entry.get("slot").getAsString(), item = entry.get("item").getAsString();
+            if (!SLOTS.containsKey(slot)) throw new IllegalArgumentException("invalid_slot");
+            if (item.isEmpty() || Identifier.tryParse(item) == null) throw new IllegalArgumentException("unknown_item");
+            if (!seen.add(slot)) throw new IllegalArgumentException("duplicate_slot");
+            out.add(new Equip(slot, item));
+        }
+        return List.copyOf(out);
+    }
+
+    /** {@code effects}: potion effects applied to the subject (amplifier 0..255, ticks 1..1,000,000). */
+    static List<EffectSpec> effectSpecs(JsonArray list) {
+        if (list.size() > MAX_EFFECTS) throw new IllegalArgumentException("too_many_effects");
+        var out = new ArrayList<EffectSpec>();
+        for (var element : list) {
+            var entry = element.getAsJsonObject();
+            String effect = entry.get("effect").getAsString();
+            int amplifier = entry.has("amplifier") ? entry.get("amplifier").getAsInt() : 0;
+            int ticks = entry.has("ticks") ? entry.get("ticks").getAsInt() : DEFAULT_EFFECT_TICKS;
+            if (effect.isEmpty() || Identifier.tryParse(effect) == null) throw new IllegalArgumentException("unknown_effect");
+            if (amplifier < 0 || amplifier > 255) throw new IllegalArgumentException("invalid_amplifier");
+            if (ticks < 1 || ticks > 1_000_000) throw new IllegalArgumentException("invalid_ticks");
+            out.add(new EffectSpec(effect, amplifier, ticks));
+        }
+        return List.copyOf(out);
+    }
+
+    /** Puts each piece in its slot; every id is checked before the first is worn. */
+    static int wear(ServerPlayer player, List<Equip> pieces) {
+        var stacks = new ArrayList<ItemStack>();
+        for (var piece : pieces) {
+            var id = Identifier.tryParse(piece.item());
+            if (id == null || !BuiltInRegistries.ITEM.containsKey(id)) throw new IllegalArgumentException("unknown_item");
+            stacks.add(new ItemStack(BuiltInRegistries.ITEM.getValue(id)));
+        }
+        for (int i = 0; i < pieces.size(); i++) player.setItemSlot(SLOTS.get(pieces.get(i).slot()), stacks.get(i));
+        player.containerMenu.broadcastChanges();
+        return pieces.size();
+    }
+
+    /** Clears the subject's effects, then applies these (an effect never carries over from the last scenario). */
+    static int affect(ServerPlayer player, List<EffectSpec> specs) {
+        var holders = new ArrayList<net.minecraft.core.Holder<net.minecraft.world.effect.MobEffect>>();
+        for (var spec : specs) {
+            var id = Identifier.tryParse(spec.effect());
+            var holder = id == null ? java.util.Optional.<net.minecraft.core.Holder.Reference<net.minecraft.world.effect.MobEffect>>empty()
+                    : BuiltInRegistries.MOB_EFFECT.get(id);
+            if (holder.isEmpty()) throw new IllegalArgumentException("unknown_effect");
+            holders.add(holder.get());
+        }
+        player.removeAllEffects();
+        for (int i = 0; i < specs.size(); i++)
+            player.addEffect(new net.minecraft.world.effect.MobEffectInstance(holders.get(i), specs.get(i).ticks(), specs.get(i).amplifier()));
+        return specs.size();
+    }
+
     static Map<String, Object> apply(MinecraftServer server, ServerPlayer player, JsonObject request) {
         var level = server.overworld();
         BlockPos here = player.blockPosition();
@@ -159,6 +233,9 @@ final class LabKit {
             }
         }
         if (request.has("inventory")) stacks = give(player, stacks(stackSpecs(request.getAsJsonArray("inventory"))));
+        int worn = 0, affected = 0;
+        if (request.has("equip")) worn = wear(player, equipSpecs(request.getAsJsonArray("equip")));
+        if (request.has("effects")) affected = affect(player, effectSpecs(request.getAsJsonArray("effects")));
         if (request.has("food")) {
             int food = request.get("food").getAsInt();
             if (food < 0 || food > 20) throw new IllegalArgumentException("invalid_food");
@@ -174,6 +251,8 @@ final class LabKit {
         out.put("placed", placed);
         out.put("skipped", skipped);
         out.put("stacks", stacks);
+        out.put("worn", worn);
+        out.put("effects", affected);
         out.put("feet", List.of(body.getX(), body.getY(), body.getZ()));
         if (request.has("probe")) {
             var ids = new java.util.ArrayList<String>();

@@ -37,6 +37,20 @@ public final class LabKitTest {
         for (int i = 0; i < 65; i++) many.append(i == 0 ? "" : ",").append("{\"item\":\"minecraft:dirt\",\"count\":1}");
         rejects(() -> LabKit.stackSpecs(JsonParser.parseString(many + "]").getAsJsonArray()), "too_many_stacks");
 
+        var worn = LabKit.equipSpecs(JsonParser.parseString(
+                "[{\"slot\":\"feet\",\"item\":\"minecraft:leather_boots\"},{\"slot\":\"head\",\"item\":\"minecraft:iron_helmet\"}]").getAsJsonArray());
+        check(worn.size() == 2 && worn.get(0).slot().equals("feet") && worn.get(0).item().equals("minecraft:leather_boots"), "equip in order");
+        rejects(() -> LabKit.equipSpecs(JsonParser.parseString("[{\"slot\":\"tail\",\"item\":\"minecraft:dirt\"}]").getAsJsonArray()), "invalid_slot");
+        rejects(() -> LabKit.equipSpecs(JsonParser.parseString("[{\"slot\":\"feet\",\"item\":\"\"}]").getAsJsonArray()), "unknown_item");
+        rejects(() -> LabKit.equipSpecs(JsonParser.parseString("[{\"slot\":\"feet\",\"item\":\"minecraft:dirt\"},{\"slot\":\"feet\",\"item\":\"minecraft:dirt\"}]").getAsJsonArray()), "duplicate_slot");
+        var effects = LabKit.effectSpecs(JsonParser.parseString(
+                "[{\"effect\":\"minecraft:speed\",\"amplifier\":1,\"ticks\":600},{\"effect\":\"minecraft:slow_falling\"}]").getAsJsonArray());
+        check(effects.size() == 2 && effects.get(0).amplifier() == 1 && effects.get(0).ticks() == 600, "effect kept");
+        check(effects.get(1).amplifier() == 0 && effects.get(1).ticks() == LabKit.DEFAULT_EFFECT_TICKS, "effect defaults");
+        rejects(() -> LabKit.effectSpecs(JsonParser.parseString("[{\"effect\":\"\"}]").getAsJsonArray()), "unknown_effect");
+        rejects(() -> LabKit.effectSpecs(JsonParser.parseString("[{\"effect\":\"minecraft:speed\",\"amplifier\":300}]").getAsJsonArray()), "invalid_amplifier");
+        rejects(() -> LabKit.effectSpecs(JsonParser.parseString("[{\"effect\":\"minecraft:speed\",\"ticks\":0}]").getAsJsonArray()), "invalid_ticks");
+
         check(NaturalRun.goalDy(plain) == null, "no goal_dy: the default height and no ground rule");
         check(NaturalRun.goalDy(JsonParser.parseString("{\"goal_dy\":0.5}").getAsJsonObject()) == 0.5, "goal_dy kept");
         rejects(() -> NaturalRun.goalDy(JsonParser.parseString("{\"goal_dy\":0.1}").getAsJsonObject()), "natural_goal_dy");
