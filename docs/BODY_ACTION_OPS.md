@@ -715,8 +715,9 @@ bounds. Teams mode assigns round-robin unless `teams` is given. `arena_start_don
 (malformed waves), `not_allowed` (forbidden mob).
 
 ### `arena_stop`
-`{name}`. Ends the running match (mobs discarded, scoreboard team removed). `arena_stop_done`:
-`{name, state:"stopped"}`; also emits `arena_match_stopped`. Failure: `no_match`.
+`{name}`. Ends the running match (mobs discarded, scoreboard team removed) and the arena's series, also one
+that is waiting for its players. `arena_stop_done`: `{name, state:"stopped"}`; a match that was on also emits
+`arena_match_stopped`. Failure: `no_match`, with neither.
 
 ### `arena_protected` (existing ops)
 `place_block`, `use_block` (item use that would place or burn) and `break_block`, and the scaffold

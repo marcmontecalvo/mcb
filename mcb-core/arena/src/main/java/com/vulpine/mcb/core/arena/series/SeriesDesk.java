@@ -83,6 +83,14 @@ public final class SeriesDesk {
         return value.getAsInt();
     }
 
+    /** Ends the series an arena runs, with the match it is in or the wait before one; false when it runs none. */
+    public boolean end(String arena, String why) {
+        var driver = series.get(arena);
+        if (driver == null || driver.over()) return false;
+        driver.stop(why);
+        return true;
+    }
+
     /** Once per server tick. A fault ends the series it happened in, not the server. */
     public void tick() {
         for (var driver : series.values()) {

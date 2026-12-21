@@ -949,8 +949,10 @@ public final class ArenaRuntime {
         return player;
     }
 
+    /** Ends what the arena is doing: its series, also one still waiting for players, or a match on its own. */
     private Map<String, Object> stop(JsonObject request) {
-        return stopMatch(ArenaRequests.parseName(request));
+        var name = require(ArenaRequests.parseName(request)).name();
+        return series.end(name, "stopped") ? Map.of("name", name, "state", "stopped") : stopMatch(name);
     }
 
     Map<String, Object> stopMatch(String arena) {

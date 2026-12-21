@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.arena.series;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -72,6 +73,18 @@ class SeriesDeskTest {
         begin("s2", "pit");
         assertEquals("unknown_series: s1", refused("{'do':'status','id':'s1'}"));
         assertEquals("running", Json.text(ask("{'do':'status','id':'s2'}"), "state"));
+    }
+
+    @Test
+    void stoppingAnArenaEndsItsSeriesWhateverItIsDoing() {
+        assertFalse(desk.end("pit", "stopped"), "no series there");
+        begin("s1", "pit");
+        begin("s2", "vault");
+        assertTrue(desk.end("pit", "stopped"));
+        assertEquals("stopped", Json.text(ask("{'do':'status','id':'s1'}"), "state"));
+        assertEquals("running", Json.text(ask("{'do':'status','id':'s2'}"), "state"));
+        assertFalse(desk.end("pit", "stopped"), "it is over already");
+        begin("s3", "pit");
     }
 
     @Test
