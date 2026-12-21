@@ -1826,3 +1826,59 @@ def test_status_says_the_respawn_rule_in_words(tmp_path, mode, count, words):
     if mode != "elimination":
         lobby.set_respawns(lobby.snapshot()["host"], mode, count)
     assert words in lobby.status_text()
+
+
+# --- the reason shown when the lobby changes -----------------------------------
+
+
+def test_a_change_asks_for_ready_again_only_when_someone_was_ready(
+    tmp_path: Path,
+) -> None:
+    lobby, _, _ = make_lobby(tmp_path)
+    lobby.join("Alice", "red")
+    snap = lobby.join("Bob", "blue")
+    assert snap["last_change_reason"] == "Bob joined the Blue Team."
+    lobby.ready("Alice", seen_revision=snap["revision"])
+    snap = lobby.join("Bob", "red")
+    assert snap["last_change_reason"] == (
+        "Bob moved from the Blue Team to the Red Team. Ready up again."
+    )
+    # Nobody is ready any more, so the next change asks nobody again.
+    snap = lobby.join("Bob", "blue")
+    assert snap["last_change_reason"] == (
+        "Bob moved from the Red Team to the Blue Team."
+    )
+
+
+def test_a_name_with_ready_in_it_does_not_hide_the_request(tmp_path: Path) -> None:
+    lobby, _, _ = make_lobby(tmp_path)
+    snap = lobby.join("Alice", "red")
+    lobby.ready("Alice", seen_revision=snap["revision"])
+    snap = lobby.join("Freddy_Ready", "blue")
+    assert snap["last_change_reason"] == (
+        "Freddy_Ready joined the Blue Team. Ready up again."
+    )
+
+
+@pytest.mark.parametrize("ready", [True, False])
+def test_a_host_who_leaves_asks_for_ready_again_only_when_someone_was_ready(
+    tmp_path: Path, ready: bool
+) -> None:
+    lobby, _, _ = make_lobby(tmp_path)
+    lobby.join("Alice", "red")
+    snap = lobby.join("Bob", "blue")
+    if ready:
+        lobby.ready("Bob", seen_revision=snap["revision"])
+    snap = lobby.leave("Alice")
+    ending = " Ready up again." if ready else ""
+    assert snap["last_change_reason"] == (f"Host Alice left; Bob is now host.{ending}")
+
+
+def test_added_mobs_are_announced_by_name(tmp_path: Path) -> None:
+    lobby, _, _ = make_lobby(tmp_path)
+    lobby.join("Alice", "red")
+    lobby.set_map("Alice", "crossroads")
+    lobby.add_mob_group("Alice", "blue", "minecraft:wither_skeleton", 2)
+    assert lobby.snapshot()["last_change_reason"] == (
+        "The Blue Team added 2x Wither Skeleton."
+    )

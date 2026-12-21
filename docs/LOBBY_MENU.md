@@ -142,6 +142,9 @@ and `width` (40..300, optional). It also has **exactly one** of:
 | `submit: {…}` | like `action`, but with the screen's inputs merged in under their keys (dynamic custom click). Dropdown → its option id (string); toggle → bool; text → string; slider → int. |
 | `close: true` | closes the dialog. |
 
+- A list of picks keeps two default columns (150 px a button) while every label fits; one long label makes the whole
+  list a single 250 px column (`Widgets.picks`). `MenuContractTest.everyButtonShowsItsWholeLabel` holds this over the
+  recorded lobby states.
 - Payload values are flat. Keys match `[a-z_]{1,32}`, and values are strings (≤ 64), ints or bools.
 - The click packet carries only a token (`<screen id>#<button index>`, plus the input values for
   `submit`). The mod looks the payload up in the menu it last showed that player, so the client never sends a payload of its own.

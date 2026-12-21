@@ -78,7 +78,7 @@ final class ArenaBoard {
         shown = List.of();
     }
 
-    private static ScoreHolder holder(int i) { return ScoreHolder.forNameOnly(String.format(Locale.ROOT, "#line%02d", i)); }
+    private static ScoreHolder holder(int i) { return ScoreHolder.forNameOnly(ArenaLogic.boardHolder(i)); }
 
     private static Component heading(String title) { return text(title, "gold", true, false); }
 

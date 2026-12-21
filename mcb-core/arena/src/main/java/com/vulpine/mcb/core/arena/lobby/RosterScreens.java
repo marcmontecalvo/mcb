@@ -49,7 +49,7 @@ final class RosterScreens {
             out.put(id, bot(bot, teams));
         }
         var hint = out.isEmpty() ? "No bots yet. Bots fill empty spots on a team." : "Click a bot to change it.";
-        out.put("bots", screen("Bots", List.of(line(hint)), buttons, 1, BACK));
+        out.put("bots", screen("Bots", List.of(line(hint)), Widgets.wide(buttons, Widgets.LIST_WIDTH), 1, BACK));
         var choices = new ArrayList<Option>();
         choices.add(new Option(AUTO, "Any team with room"));
         choices.addAll(teams);
@@ -115,6 +115,6 @@ final class RosterScreens {
         for (var group : Widgets.first(groups, MAX_MOB_BUTTONS))
             buttons.add(act("Remove " + mobText(group) + " (" + teamLabel(group.team()) + ")",
                     action("mob_remove", "group_id", group.id(), "then", "mobs"), "red", null));
-        return screen("Allied Mobs", body, inputs, buttons, 1, BACK);
+        return screen("Allied Mobs", body, inputs, Widgets.wide(buttons, Widgets.LIST_WIDTH), 1, BACK);
     }
 }

@@ -341,6 +341,11 @@ public final class ArenaLogicTest {
         check(!ArenaLogic.objectiveName("vault").equals(ArenaLogic.objectiveName("hall")), "one per arena");
         check(ArenaLogic.seriesBoardName("vault").length() <= 16 && ArenaLogic.seriesBoardName("vault").startsWith("mcbs_")
                 && !ArenaLogic.seriesBoardName("vault").equals(ArenaLogic.objectiveName("vault")), "the series board is its own objective");
+
+        var holders = new java.util.HashSet<String>();
+        for (int i = 0; i < Fit.BOARD_LINES; i++) holders.add(ArenaLogic.boardHolder(i));
+        check(holders.size() == Fit.BOARD_LINES, "one holder per board line");
+        check(holders.stream().noneMatch(name -> name.startsWith("#")), "a client draws no line whose holder starts with #");
     }
 
     /** Damage dealt and taken, healing done and downs, per participant. */

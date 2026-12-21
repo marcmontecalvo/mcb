@@ -2,6 +2,7 @@ package com.vulpine.mcb.arena;
 
 import carpet.patches.EntityPlayerMPFake;
 import com.vulpine.mcb.body.McbCommand;
+import com.vulpine.mcb.core.arena.design.LobbyPads;
 import com.vulpine.mcb.core.arena.kit.KitError;
 import com.vulpine.mcb.core.arena.kit.KitLibrary;
 import com.vulpine.mcb.core.arena.kit.StoredKit;
@@ -13,13 +14,16 @@ import com.vulpine.mcb.core.arena.lobby.LobbyState;
 import com.vulpine.mcb.core.arena.lobby.Menu;
 import com.vulpine.mcb.core.arena.lobby.StationSigns;
 import com.vulpine.mcb.core.arena.standings.Fit;
+import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
@@ -87,6 +91,8 @@ public final class ArenaLobby {
     private UUID boardEntity;
     /** Real players who joined, and the tick their greeting title is due. */
     private final Map<UUID, Integer> greetings = new HashMap<>();
+    /** Bots that joined since the last tick: each gets a waiting pad (after Carpet has put it at its spawn point). */
+    private final Set<UUID> arrivals = new HashSet<>();
     /** Players whose match gear goes once they stand in the lobby, and the tick that stops being asked. */
     private final Map<String, Integer> strips = new HashMap<>();
     /** How long a strip waits for its player to come back to the lobby (a player who wandered off keeps their things). */
@@ -315,8 +321,9 @@ public final class ArenaLobby {
 
     public static void joined(ServerPlayer player) {
         var runtime = ArenaRuntime.active();
-        if (runtime == null || fake(player)) return;
-        runtime.lobby().greetings.put(player.getUUID(), runtime.lobby().now() + GREET_DELAY);
+        if (runtime == null) return;
+        if (fake(player)) runtime.lobby().arrivals.add(player.getUUID());
+        else runtime.lobby().greetings.put(player.getUUID(), runtime.lobby().now() + GREET_DELAY);
     }
 
     /** A player left: their menu goes with them. */
@@ -325,13 +332,34 @@ public final class ArenaLobby {
         if (runtime == null) return;
         runtime.lobby().sessions.drop(player.getName().getString());
         runtime.lobby().greetings.remove(player.getUUID());
+        runtime.lobby().arrivals.remove(player.getUUID());
     }
 
     // ---- the tick
 
-    /** Unanswered clicks, greetings, and (every second) the Game Menu compass for everyone standing in the lobby. */
+    /** A bot goes to a free waiting pad, facing the room, so the cell players arrive on stays clear. */
+    static void toPad(ServerPlayer bot, ServerLevel level) {
+        var others = new ArrayList<Cell>();
+        for (var player : level.players()) if (player != bot) others.add(cell(player));
+        if (bot.level() == level && LobbyPads.settled(cell(bot), others)) return;
+        var pad = LobbyPads.free(others);
+        bot.teleportTo(level, pad.x() + .5, pad.y(), pad.z() + .5, Set.of(), 180f, 0f, true);
+    }
+
+    private static Cell cell(ServerPlayer player) {
+        var at = player.blockPosition();
+        return new Cell(at.getX(), at.getY(), at.getZ());
+    }
+
+    /** Bots that just came to a pad, unanswered clicks, greetings, and (every second) the Game Menu compass for everyone standing in the lobby. */
     void tick(ArenaRecord lobby, ServerLevel level) {
         int now = now();
+        for (var id : arrivals) {
+            var bot = server.getPlayerList().getPlayer(id);
+            if (bot == null || lobby == null || bot.level() != level || !bot.isAlive()) continue;
+            if (lobby.box().containsPoint(bot.getX(), bot.getY(), bot.getZ())) toPad(bot, level);
+        }
+        arrivals.clear();
         for (var entry : sessions.all().entrySet()) {
             var session = entry.getValue();
             String due = session.due(now);
@@ -524,6 +552,7 @@ public final class ArenaLobby {
     void close() {
         sessions.clear();
         greetings.clear();
+        arrivals.clear();
         strips.clear();
     }
 }

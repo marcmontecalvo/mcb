@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -364,6 +365,9 @@ public final class ArenaLogic {
 
     /** The sidebar board between matches: a series' standings on its arena, the lobby's state on the lobby. One per arena. */
     public static String seriesBoardName(String arena) { return String.format("mcbs_%08x", arena.hashCode()); }
+
+    /** The score holder of a sidebar line. Clients leave out holders whose name starts with '#', so this must not. */
+    public static String boardHolder(int line) { return String.format(Locale.ROOT, "line%02d", line); }
 
     // ---- the games
 

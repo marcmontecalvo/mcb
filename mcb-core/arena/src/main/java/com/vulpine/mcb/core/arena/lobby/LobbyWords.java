@@ -45,7 +45,7 @@ final class LobbyWords {
         return text.isEmpty() ? text : head(text, 1).toUpperCase(Locale.ROOT) + text.substring(text.offsetByCodePoints(0, 1));
     }
 
-    static String plural(int n, String word) { return n + " " + word + (n == 1 ? "" : "s"); }
+    static String plural(int n, String word) { return n + " " + word + (n == 1 ? "" : word.endsWith("ch") ? "es" : "s"); }
 
     // ---- the game
 
@@ -102,9 +102,9 @@ final class LobbyWords {
 
     static String itemLabel(String item) { return title(item.substring(item.lastIndexOf(':') + 1).replace('_', ' ')); }
 
+    /** "3 Wither Skeletons". */
     static String mobText(MobGroup group) {
-        var mob = group.mob();
-        return group.count() + " " + (mob.startsWith("minecraft:") ? mob.substring("minecraft:".length()) : mob);
+        return plural(group.count(), itemLabel(group.mob()));
     }
 
     // ---- kits

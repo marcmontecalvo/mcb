@@ -44,6 +44,13 @@ class LobbyWordsTest {
     }
 
     @Test
+    void mobsAreNamedNotListedById() {
+        assertEquals("1 Iron Golem", LobbyWords.mobText(new LobbyState.MobGroup("m-1", "red", "minecraft:iron_golem", 1)));
+        assertEquals("3 Wither Skeletons", LobbyWords.mobText(new LobbyState.MobGroup("m-1", "red", "wither_skeleton", 3)));
+        assertEquals("2 Witches", LobbyWords.mobText(new LobbyState.MobGroup("m-1", "red", "minecraft:witch", 2)));
+    }
+
+    @Test
     void livesReadBackWhatTheySay() {
         for (var respawns : new Respawns[] {new Respawns("elimination", 0), new Respawns("player", 1), new Respawns("team", 99)})
             assertEquals(respawns, LobbyWords.parseLives(LobbyWords.livesId(respawns)));

@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
@@ -37,6 +38,27 @@ class MenuContractTest {
             }
         }
     }
+
+    @Test
+    void everyButtonShowsItsWholeLabel() {
+        var cut = new TreeSet<String>();
+        for (var c : LobbyJson.cases()) {
+            var state = LobbyState.parse(c.getAsJsonObject("state"));
+            for (var player : c.getAsJsonObject("menus").keySet()) {
+                var menu = MenuScreens.menuFor(state, player, LobbyJson.kits(c), new SettingsDraft(LobbyJson.values(c.get("draft"))));
+                menu.screens().forEach((id, screen) -> {
+                    for (var button : screen.buttons()) {
+                        int room = (button.width() > 0 ? button.width() : DIALOG_BUTTON_WIDTH) - 2 * BUTTON_MARGIN;
+                        if (Widgets.pixels(button.label()) > room) cut.add(id + ": " + button.label() + " (" + Widgets.pixels(button.label()) + " of " + room + ")");
+                    }
+                });
+            }
+        }
+        assertEquals(Set.of(), cut);
+    }
+
+    /** The dialog's own button width, and the space a client keeps free on each side of a button's text. */
+    private static final int DIALOG_BUTTON_WIDTH = 150, BUTTON_MARGIN = 2;
 
     @Test
     void namesAndReasonsOfAnyLengthAreCutToTheLimits() {

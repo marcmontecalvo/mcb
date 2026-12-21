@@ -67,6 +67,10 @@ CURRENT_KIT = "current"  # "the lobby's own kit", for one that is not in the lib
 AUTO_TEAM = "auto"  # the bot form's "any team with room"
 
 
+# The end of a change's reason when it took someone's ready away (LobbyEvents reads it).
+READY_AGAIN = "Ready up again."
+
+
 def mode_label(mode: str) -> str:
     return MODE_LABELS.get(mode, str(mode).replace("_", " ").title())
 
@@ -646,10 +650,11 @@ class ArenaLobby:
         return out
 
     def _bump_revision(self, reason: str) -> None:
+        """A change: nobody is ready any more, and the reason says so to whoever was."""
         self._state["revision"] += 1
+        if self._state["ready_revisions"]:
+            reason = f"{reason} {READY_AGAIN}"
         self._state["ready_revisions"] = {}
-        if not reason.endswith("Ready up again.") and "ready" not in reason.lower():
-            reason = f"{reason.rstrip('.')} Ready up again."
         self._state["last_change_reason"] = reason
 
     def _cancel_countdown_locked(self, reason: str) -> None:
@@ -1239,10 +1244,11 @@ class ArenaLobby:
                 if remaining:
                     self._state["host"] = remaining[0]
                     note = f"Host {player} left; {remaining[0]} is now host."
-                    if existing is not None:
-                        self._state["last_change_reason"] = f"{note} Ready up again."
-                    else:
-                        self._state["last_change_reason"] = note
+                    if existing is not None and self._state[
+                        "last_change_reason"
+                    ].endswith(READY_AGAIN):
+                        note = f"{note} {READY_AGAIN}"
+                    self._state["last_change_reason"] = note
                 else:
                     self._state["host"] = None
                     if self._state["phase"] == "countdown":
@@ -2231,8 +2237,8 @@ class ArenaLobby:
                 **({"kit": kit} if kit else {}),
             }
             self._state["mob_groups"].append(group)
-            short_mob = mob_id.removeprefix("minecraft:")
-            self._bump_revision(f"{team_name.capitalize()} added {count}x {short_mob}.")
+            mob = map_label(mob_id.removeprefix("minecraft:"))
+            self._bump_revision(f"The {team_label(team_name)} added {count}x {mob}.")
             self._save_to_disk()
             return copy.deepcopy(group)
 

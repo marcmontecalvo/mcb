@@ -21,7 +21,7 @@ import java.util.Map;
 
 /** The host's settings: a list of them, a picker for each, all showing the draft and saved in one go. */
 final class SettingsScreens {
-    private static final int BUTTON_WIDTH = 250, RESPAWN_SLIDER_MAX = 10, MAX_UNIFORM_KITS = 16, MAX_TEAM_KITS = 22;
+    private static final int RESPAWN_SLIDER_MAX = 10, MAX_UNIFORM_KITS = 16, MAX_TEAM_KITS = 22;
     private static final List<String> SIDED_MODES = List.of("teams", "race");
 
     private final LobbyState state;
@@ -69,7 +69,7 @@ final class SettingsScreens {
         body.add(line("Click a setting to change it, then Save.", "gray"));
         if (unsaved) body.add(line("You have unsaved changes", "gold"));
         var leave = unsaved ? act("Cancel", action(SettingsDraft.CANCEL, "then", "home"), null, "Forget these changes") : Widgets.BACK;
-        return screen("Game Settings", body, wide(b, BUTTON_WIDTH), 1, leave);
+        return screen("Game Settings", body, wide(b, Widgets.LIST_WIDTH), 1, leave);
     }
 
     private static String onOff(boolean on) { return on ? "On" : "Off"; }
@@ -100,7 +100,7 @@ final class SettingsScreens {
     private Screen mode() {
         var b = state.modes().stream()
                 .map(m -> pick(LobbyWords.modeLabel(m), m.equals(now.mode()), LobbyWords.modeTip(m), "mode", m, "then", "settings")).toList();
-        return screen("Game Mode", List.of(line("Pick how the game is played.")), wide(b, BUTTON_WIDTH), 1, back("settings"));
+        return screen("Game Mode", List.of(line("Pick how the game is played.")), wide(b, Widgets.LIST_WIDTH), 1, back("settings"));
     }
 
     private Screen respawns() {
@@ -126,7 +126,7 @@ final class SettingsScreens {
         if (!kits.has(own)) // the lobby's kit is not a library kit: keep it on offer
             b.add(pickUniform(kits.inSentence(own), SettingsDraft.CURRENT, uniform && chosen.equals(own), "Everyone fights with the same kit"));
         b.add(pickMode(KitNames.Choice.PER_TEAM, "team_kits"));
-        return screen("How Kits Are Chosen", List.of(line("How does everyone get their kit?")), wide(b, BUTTON_WIDTH), 1, back("settings"));
+        return screen("How Kits Are Chosen", List.of(line("How does everyone get their kit?")), wide(b, Widgets.LIST_WIDTH), 1, back("settings"));
     }
 
     private Button pickMode(KitNames.Choice choice, String then) {
@@ -150,11 +150,11 @@ final class SettingsScreens {
             }
             picks.add(pick("Random kit", kit.equals(LobbyWords.RANDOM), "A surprise kit when the match starts", id, LobbyWords.RANDOM,
                     "then", "team_kits"));
-            out.put(id, screen(teamLabel(team) + " Kit", List.of(line("Pick the kit the " + teamLabel(team) + " fights with.")), picks,
-                    Menu.DEFAULT_COLUMNS, back("team_kits")));
+            out.put(id, Widgets.picks(teamLabel(team) + " Kit", List.of(line("Pick the kit the " + teamLabel(team) + " fights with.")), picks,
+                    back("team_kits")));
         });
         out.put("team_kits", screen("Team Kits", List.of(line("Pick a kit for each team. Teams without a pick get a random kit.")),
-                wide(rows, BUTTON_WIDTH), 1, back("settings")));
+                wide(rows, Widgets.LIST_WIDTH), 1, back("settings")));
         return out;
     }
 

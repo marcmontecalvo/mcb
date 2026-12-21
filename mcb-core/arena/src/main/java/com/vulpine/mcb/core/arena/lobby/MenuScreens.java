@@ -151,7 +151,7 @@ public final class MenuScreens {
                     Menu.DEFAULT_COLUMNS, BACK);
         var buttons = new ArrayList<Button>();
         for (var name : state.mapTeams()) buttons.add(teamButton(name));
-        return screen(title, List.of(line("Pick the team you want to fight for.")), buttons, 1, BACK);
+        return screen(title, List.of(line("Pick the team you want to fight for.")), Widgets.wide(buttons, Widgets.LIST_WIDTH), 1, BACK);
     }
 
     private Button teamButton(String name) {
@@ -205,7 +205,7 @@ public final class MenuScreens {
         return act(chosen ? CHECK + name : name, action("kit_pick", "kit", id, "then", "home"), null, tip);
     }
 
-    private static Screen kitScreen(List<Line> body, List<Button> buttons) { return screen("Kits", body, buttons, Menu.DEFAULT_COLUMNS, BACK); }
+    private static Screen kitScreen(List<Line> body, List<Button> buttons) { return Widgets.picks("Kits", body, buttons, BACK); }
 
     // ---- info and results
 
@@ -262,11 +262,11 @@ public final class MenuScreens {
             buttons.add(act((chosen ? CHECK : "") + mapLabel(name), action("map", "map", name, "then", "home"), chosen ? "gold" : null,
                     plural(map.teams().size(), "team") + " · up to " + map.perTeam() + " each · " + modes));
         });
-        return screen("Choose Map", List.of(line("Changing the map makes everyone ready up again.", "gray")), buttons, Menu.DEFAULT_COLUMNS, BACK);
+        return Widgets.picks("Choose Map", List.of(line("Changing the map makes everyone ready up again.", "gray")), buttons, BACK);
     }
 
     private static Screen giveHost(List<String> others) {
         var buttons = others.stream().map(name -> act(name, action("host", "target", name, "then", "home"), null, null)).toList();
-        return screen("Give Host", List.of(line("Pick who runs the game from now on.")), buttons, Menu.DEFAULT_COLUMNS, BACK);
+        return Widgets.picks("Give Host", List.of(line("Pick who runs the game from now on.")), buttons, BACK);
     }
 }

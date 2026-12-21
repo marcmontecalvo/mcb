@@ -54,6 +54,28 @@ final class Widgets {
 
     static Button back(String screen) { return go("Back", screen); }
 
+    /** A dialog's own button width, the space kept free on each side of the text, and the width of a list's buttons. */
+    private static final int DIALOG_BUTTON_WIDTH = 150, BUTTON_MARGIN = 2;
+    static final int LIST_WIDTH = 250;
+
+    /** How wide the stock client's font draws text, in its pixels. */
+    static int pixels(String text) {
+        return text.codePoints().map(c -> switch (c) {
+            case '!', '\'', ',', '.', ':', ';', 'i', '|', '·' -> 2;
+            case '`', 'l' -> 3;
+            case ' ', 'I', '[', ']', 't', '"' -> 4;
+            case '(', ')', '*', '<', '>', 'f', 'k', '{', '}' -> 5;
+            case '@', '~' -> 7;
+            default -> c < 128 ? 6 : 9;
+        }).sum();
+    }
+
+    /** A screen of picks: two columns, or one wide column when a label would not fit a dialog's own button. */
+    static Screen picks(String title, List<Line> body, List<Button> buttons, Button exit) {
+        boolean fit = buttons.stream().allMatch(button -> pixels(button.label()) <= DIALOG_BUTTON_WIDTH - 2 * BUTTON_MARGIN);
+        return fit ? screen(title, body, buttons, Menu.DEFAULT_COLUMNS, exit) : screen(title, body, wide(buttons, LIST_WIDTH), 1, exit);
+    }
+
     static List<Button> wide(List<Button> buttons, int pixels) { return buttons.stream().map(button -> button.wide(pixels)).toList(); }
 
     static Input dropdown(String key, String label, List<Option> options, String initial) {

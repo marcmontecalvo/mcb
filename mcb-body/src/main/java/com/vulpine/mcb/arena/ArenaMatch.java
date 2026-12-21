@@ -3,6 +3,7 @@ package com.vulpine.mcb.arena;
 import carpet.patches.EntityPlayerMPFake;
 import com.google.gson.JsonObject;
 import com.vulpine.mcb.body.PlayerKit;
+import com.vulpine.mcb.core.arena.design.Slots;
 import com.vulpine.mcb.core.arena.kit.KitLibrary;
 import com.vulpine.mcb.core.arena.kit.KitPlan;
 import com.vulpine.mcb.core.arena.standings.Fit;
@@ -12,6 +13,7 @@ import com.vulpine.mcb.core.arena.standings.Palette;
 import com.vulpine.mcb.core.arena.standings.Recap;
 import com.vulpine.mcb.core.arena.standings.Seg;
 import com.vulpine.mcb.core.arena.standings.SeriesRecord;
+import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -1145,13 +1147,15 @@ final class ArenaMatch {
         emit.emit(event, data);
     }
 
-    /** Participants still inside the arena step out to the exit cell (the arena server's lobby). */
+    /** Participants still inside the arena step out to the exit cell; when that is the arena server's lobby, bots to its pads. */
     private void sendToExit() {
         if (exit == null) return;
+        boolean lobby = new Cell(exit[0], exit[1], exit[2]).equals(Slots.LOBBY_SPAWN);
         for (var id : participants) {
             var player = server.getPlayerList().getPlayer(id);
             if (player == null || !live(id)) continue;
-            player.teleportTo(level, exit[0] + .5, exit[1], exit[2] + .5, Set.of(), player.getYRot(), 0f, true);
+            if (lobby && ArenaLobby.fake(player)) ArenaLobby.toPad(player, level);
+            else player.teleportTo(level, exit[0] + .5, exit[1], exit[2] + .5, Set.of(), player.getYRot(), 0f, true);
         }
     }
 

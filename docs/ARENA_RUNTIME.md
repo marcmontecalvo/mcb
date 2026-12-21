@@ -247,6 +247,9 @@ participant at `start` and `arena_kit` (`participant_dead`); a dead player is ne
 Joining players start at the world spawn exactly when it lies inside a built arena (the arena
 server's lobby; `SpawnFinderMixin`, `ArenaLogic.keepsSpawnExact`). Outside adventure mode the game
 otherwise searches the spawn's column from the top down and stands them on the lobby's roof.
+Bots do not wait on that cell: one that joins in the lobby, or comes back from a match, goes to a free
+one of the lobby's sixteen pads (`LobbyPads`, `ArenaLobby.toPad`). It is moved only then, so a bot that
+is following someone or was sent somewhere in the lobby is left alone.
 
 Chunks are forceloaded while a build or match needs them (refcounted; chunks someone else forced
 are never released). Each arena persists the chunks it forced, so a crash is cleaned up at the next

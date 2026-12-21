@@ -3,13 +3,46 @@ package com.vulpine.mcb.core.arena.lobby;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.vulpine.mcb.core.arena.standings.Line;
 import java.util.List;
+import java.util.Set;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
-/** The menu, the signs, the floating board and the sidebar say what the Python lobby recorded, over 160 lobby states. */
+/**
+ * The menu, the signs, the floating board and the sidebar say what the Python lobby recorded, over 160 lobby states.
+ * Two things are better than the recording: the lists of picks are laid out so no label is cut
+ * (MenuContractTest.everyButtonShowsItsWholeLabel judges that), and mobs go by their names, not their ids.
+ */
 class LobbyGoldenTest {
+    private static final Pattern MOB_BY_ID = Pattern.compile("\\b(\\d+) ([a-z_]+)(?= \\()");
+
+    /** The screens whose button widths and columns changed since the recording. */
+    private static boolean laidOutAnew(String id) {
+        return Set.of("teams", "bots", "mobs", "kits", "maps", "host").contains(id) || id.startsWith("team_kit_");
+    }
+
+    /** A recorded or drawn screen without its layout, a recorded one's mobs by name. */
+    private static JsonElement content(JsonElement screen) {
+        var o = screen.deepCopy().getAsJsonObject();
+        o.remove("columns");
+        for (var button : o.getAsJsonArray("buttons")) {
+            button.getAsJsonObject().remove("width");
+            named(button.getAsJsonObject(), "label");
+        }
+        for (var line : o.getAsJsonArray("body")) named(line.getAsJsonObject(), "text");
+        return o;
+    }
+
+    /** "3 wither_skeleton (Red Team)", as recorded, by the mob's name. */
+    private static void named(JsonObject o, String key) {
+        var text = MOB_BY_ID.matcher(o.get(key).getAsString())
+                .replaceAll(m -> LobbyWords.mobText(new LobbyState.MobGroup("", "", m.group(2), Integer.parseInt(m.group(1)))));
+        o.addProperty(key, key.equals("label") ? LobbyWords.cut(text, Menu.MAX_LABEL) : text);
+    }
+
     @Test
     void everyPlayersMenuIsTheSame() {
         int menus = 0;
@@ -23,7 +56,11 @@ class LobbyGoldenTest {
                 assertEquals("home", menu.home());
                 assertEquals(List.copyOf(want.keySet()), List.copyOf(menu.screens().keySet()), "the screens, in order");
                 var got = LobbyJson.menu(menu).getAsJsonObject("screens");
-                for (var id : want.keySet()) assertEquals(want.get(id), got.get(id), "case " + menus + " " + entry.getKey() + " " + id);
+                for (var id : want.keySet()) {
+                    boolean anew = laidOutAnew(id);
+                    assertEquals(anew ? content(want.get(id)) : want.get(id), anew ? content(got.get(id)) : got.get(id),
+                            "case " + menus + " " + entry.getKey() + " " + id);
+                }
                 menus++;
             }
         }
