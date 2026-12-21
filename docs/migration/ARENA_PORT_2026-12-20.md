@@ -199,16 +199,16 @@ Live check: two clients make a game on crossroads with the dashboard closed, rea
 - The rules were replayed, not re-derived: 4,517 recorded steps of the Python lobby, state and answer after each
   (`golden/arena/lobby_rules.json.gz`, `LobbyRulesGoldenTest`).
 - The wave presets (`arenas/waves`) ship in the mod like the starter kits.
-- The match itself is still run by `arena_hunt.py`, called by `arena_lobby_match.play` in the companion host, until
+- The match itself was still run by `arena_hunt.py`, called by `arena_lobby_match.play` in the companion host, until
   slice 6.
 
 Known from slice 4: the results' "Length" is Python's wall clock around the match (20s for a match of 0:17), so the
 recap takes the match's own `duration_ticks`; the lobby must keep following its bots while it waits (a bot that comes
 late starts the countdown); `Ben picked kit tank.` names the kit by id.
 
-## Slice 6: the match driver
+## Slice 6: the match driver (done)
 
-Python today: `arena_hunt.py` and `scripts/arena-hunt.py` (series loop, dress, wait for ready, start, set bots
+Python before: `arena_hunt.py` and `scripts/arena-hunt.py` (series loop, dress, wait for ready, start, set bots
 hunting, sample once a second, end, write results).
 
 After: the mod runs the series (`arena_series {arena, mode, roster, kits, roles, waves, matches, ready_timeout}`):
@@ -217,6 +217,18 @@ The results file stays a lab artifact: a thin Python runner starts the series an
 and final status say. Deleted: `arena_hunt.py` and its sampling, ready wait and bot wiring; the script becomes the
 thin runner. Live check: a PvE raid on vault with two bots and a 2v2 PvP series on crossroads, each read from its
 results file.
+
+As built:
+
+- Protocol 15, `arena_series {do: start | status | stop | hunting}`; the contract is in
+  [ARENA_RUNTIME.md](../ARENA_RUNTIME.md#series). Rows and notes are read by number from `status`, so a slow or
+  restarted reader loses nothing while the server is up.
+- `core.arena.series` replays recorded Python rows and summaries (`golden/arena/series_rows.json.gz`, `SeriesGoldenTest`).
+- Every start is a series: the dashboard, `scripts/arena-hunt.py`, `mcplay arena start` and lobby matches
+  (`mclab.arena_series`, 350 lines for 1,240).
+- The companion host takes up attack jobs the mod started itself, and its team captain follows the match by asking
+  the mod (`arena_match_follower.py`) in place of `POST /teams/match-snapshot`.
+- The length is the match's own ticks, as slice 4 asked.
 
 ## Order and parallel work
 

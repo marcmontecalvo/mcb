@@ -6,7 +6,7 @@ players, dresses everyone, starts each match, sends the bots ``attack {arena}``,
 follows them through their respawns and measures it all once a second. This module
 asks for the series, says what the mod notes, and keeps its results in
 ``<out_dir>/<UTC stamp>.json``: what was played, ``runs`` (a row per match) and the
-``summary``. Docs: docs/ARENA_RUNTIME.md "The bots' hunt".
+``summary``. Docs: docs/ARENA_RUNTIME.md "Series".
 
 What stays here is what the mod cannot know: which names are the companion host's bots,
 putting the missing ones in, and a kit written as combat-trial weapons.

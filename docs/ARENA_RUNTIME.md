@@ -238,10 +238,11 @@ otherwise fail a match only after everyone had typed `/mcb ready`. This happened
   (see [Kits and roles](#kits-and-roles)). Protocol 12 (arena slice 3)
   made `series` `{id, match, of}`, gave `arena_board` sections and removed `arena_recap`. Protocol 13 (arena
   slice 4) made `arena_lobby_view` carry the lobby's `state` instead of finished screens, and removed `arena_board`.
-  Protocol 14 (arena slice 5) replaced `arena_lobby_view` with `arena_lobby`.
+  Protocol 14 (arena slice 5) replaced `arena_lobby_view` with `arena_lobby`. Protocol 15 (arena
+  slice 6) added `arena_series` (see [Series](#series)).
 - **Where it is checked.** Every match is checked before it starts:
   - The dashboard's Start checks before it launches the script, and shows the error on the run.
-  - `arena-hunt.py` checks before it builds the world or waits for anyone
+  - `arena-hunt.py` checks before it builds the world or asks for the series
     (`ArenaClient.require_protocol`).
 - **The errors.** An older mod fails with `mod_outdated` and the fix: stop the server, run
   `mcarena mod-install`, start it again. A newer mod fails with `lab_outdated`.
@@ -250,25 +251,22 @@ otherwise fail a match only after everyone had typed `/mcb ready`. This happened
 
 ### Waiting for players
 
-A start refuses a named player who is offline (`participant_offline`). People join after the
-server comes up, so the dashboard's starts and every `arena-hunt.py` series first wait
-(`ArenaClient.wait_ready`, `mcplay arena start --ready-timeout S`; the dashboard waits 900 s,
-`arena-hunt.py` 900 s by default, the bare CLI not at all). The wait holds until every named player
-is online (`GET /players`) and every human among them has typed `/mcb ready` (or `ready` alone in
-chat) since the wait began. Fake players (the bot) need only be online. Each human is whispered
-how to start when they join; one who leaves must be ready again. A ready player hears who is still
-awaited, and everyone hears "Everyone is ready: the match starts." The wait's progress lines go to
-the session log; after the timeout the start fails with `players_not_ready`, naming who did not
-join or did not type ready. The mod answers `/mcb ready` with "Ready."; the companion ignores it.
+A series (see [Series](#series)) waits on the server before **every** match, not only the first
+(`ReadyCheck`): until every named player is online and every human among them is alive and has typed
+`/mcb ready` (or `ready` alone in chat) since the wait began. Bots need only be online. Each human is
+whispered how to start when they join; one who leaves must be ready again. A ready player hears who is
+still awaited, and everyone hears "Everyone is ready: the match starts." Later matches greet with "Arena
+duel, match 2 of 5, is waiting for you". After the timeout (`ready_timeout_s`, 900 by default) the series
+fails with `players_not_ready`, naming who did not join, respawn or type ready. The dashboard and
+`arena-hunt.py` wait before the first match too (`wait_first: true`), `mcplay arena start` only with
+`--ready-timeout S`; a lobby match does not (its players already readied up in the lobby).
 
-A human on the death screen (`GET /players` `alive: false`) is not ready: the wait says "Waiting for
-Ann to respawn." and gives up with "Ann has not respawned". A ready typed while dead counts once they
-are back. A series waits like this **before every match**, not only the first (`run_series`
-`ready_timeout`, `arena-hunt.py --ready-timeout`); later matches greet with "Arena duel, match 2 of
-5, is waiting for you". Before, a player killed in match 1 was still dead when match 2 started: their
-team counted as out at once (matches 2-5 "won" in 0.2 s), and the start's kit healed the dead player,
-so the game took them for alive and ignored their respawn click. The mod now also refuses a dead
-participant at `start` and `arena_kit` (`participant_dead`); a dead player is never healed or moved.
+A human on the death screen is not ready: the wait says "Waiting for Ann to respawn." A ready typed while
+dead counts once they are back. Before this, a player killed in match 1 was still dead when match 2
+started: their team counted as out at once (matches 2-5 "won" in 0.2 s), and the start's kit healed the
+dead player, so the game took them for alive and ignored their respawn click. `arena_start` and
+`arena_kit` also refuse a dead participant (`participant_dead`), and `arena_start` an offline one
+(`participant_offline`); a dead player is never healed or moved.
 
 Joining players start at the world spawn exactly when it lies inside a built arena (the arena
 server's lobby; `SpawnFinderMixin`, `ArenaLogic.keepsSpawnExact`). Outside adventure mode the game
@@ -429,13 +427,34 @@ front (the policy sees mobs, not blocks; the body sees both). The same raid's
 fight op refused a vex as a pet (a vex is `OwnableEntity`, its evoker the owner); a pet is now
 owned and not hostile (`ActionLogic.pet`).
 
-`arena-hunt.py` stops a match whose job ended while it still ran and records the run as
-`abandoned` (before, the next run found it running and could not start).
+### Series
 
-`scripts/arena-hunt.py` (`mclab.arena_hunt`) measures hunts: each run hands the kit out afresh
-(default `all+armor+shield+trident+food+potions`), heals, starts the match and samples it once a
-second; the file under `results/companion/arena/` keeps every run's samples, steps, damage by
-source, the food and potions used by purpose (`uses`) and the series summary.
+A series is the same match played `matches` times. **The mod runs it** (`core.arena.series`, ticked by
+`ArenaRuntime.tickSeries`): it waits for the players ([Waiting for players](#waiting-for-players)) and for
+busy bots to be free, hands out the kits, heals, starts the match, gives every bot its attack job and its
+team, sends a bot again when the match brings it back, samples once a second, ends the match and starts the
+next. Whoever asked for it only reads; if they go away, the series plays on.
+
+| `arena_series` | |
+|---|---|
+| `{do: start, id, match, kit?, solo?, bots?, ops?, matches?, wait_first?, ready_timeout_s?, timeout_s?}` | `match` is an `arena_start` request without `series` and `keep_inventory`; `bots` names the roster's bots; `kit` dresses whoever the match itself does not. Refused with `series_running` or `series_exists`. |
+| `{do: status, id, next_note?, next_row?}` | `{id, arena, state, error, match, of, playing, notes, next_note, rows, next_row, summary}`; `state` is `running`, `finished`, `failed` or `stopped`. Pass back `next_note` and `next_row` to get each note and row once. |
+| `{do: stop, id, why?}` | Ends the match and the series. |
+| `{do: hunting}` | `{hunting: <the match being played> or null}`, whichever series it belongs to. |
+
+- **An arena has one series at a time** (`SeriesDesk`) and remembers the last one until the next begins. All of
+  it is in memory: a server restart ends it.
+- **Kits.** A series without a kit leaves inventories as they are, also for a plain `mcplay arena start`.
+- **When a match ends.** With its winner, at `timeout_s`, or as `abandoned` when every bot's job is over and no
+  live human is left. A match the arena refuses is a `not_started` row with the reason.
+- **Length.** A row's `seconds` come from the match's own ticks.
+- **The results file.** `scripts/arena-hunt.py` and lobby matches go through `mclab.arena_series.run_series`: it finds
+  or puts in the bots, starts the series, prints its notes and writes `results/companion/arena/<stamp>.json` with
+  every match's row (samples, steps, damage by source, food and potions used by purpose, `uses`) and the
+  summary. The kit is `all+armor+shield+trident+food+potions` unless another is named.
+- **The team captain** (the LLM coordinator in the companion host) follows the match itself: the mod sends
+  `arena_series_match {match_id}` when one starts or ends, and `mclab.arena_match_follower` then asks `{do: hunting}`
+  once a second while a match is on. This works on the arena and play servers alike.
 
 ### Team games: the bot against players
 
@@ -502,7 +521,7 @@ mixed, up to 8 a team). Built, **live check pending**.
   bot, a new name a saved player or another bot has, and a bot with a job (rename between
   matches); then saves the book and restarts the bot if the host runs it. With the host down the
   name waits for its next start. `/api/roster`, `/api/roster/online` and `/api/where` serve the
-  book as `bots`; `play_runs`, `arena_roster.record_match` and `arena-hunt.py` tell bots by it, and a
+  book as `bots`; `play_runs`, `arena_roster.record_match` and `arena_series.resolve_bots` tell bots by it, and a
   roster with one bot under two names is refused. The game sees a new player: an offline-mode
   UUID comes from the name, so the bot's server-side inventory and position start fresh (a match
   hands out its kit anyway).
@@ -515,13 +534,11 @@ mixed, up to 8 a team). Built, **live check pending**.
   (`ensure_bots`, echoed `put in mcbot2`) before waiting for the humans. `--bot NAME` (repeatable)
   names a bot that is not a derived name; it must already be running. A bot that cannot be put in
   ends the script with exit 2 and a reason; bots are never waited for as humans and never made
-  operators. Each bot gets the kit, is sent to hunt its own foes (the live participants of the
-  other teams, so bots fight each other as well) and ends with the match; `_end` stops every bot
-  and then the match. A bot whose attack is refused is recorded (`outcome: refused`,
-  `refused_by`), not retried. When every bot's job is over (a bot died) but a human is still
-  alive in the running match (`match.participants[].alive`), the hunt keeps sampling until the
-  match ends or the timeout hits; it ends the match as `abandoned` only when no live human is
-  left.
+  operators. From there the mod's series drives them: each bot gets the kit, is sent to hunt its own
+  foes (the live participants of the other teams, so bots fight each other as well) and ends with
+  the match. A bot whose attack is refused is recorded (`outcome: refused`, `refused_by`), not
+  retried. When every bot's job is over but a human is still alive in the match, it plays on until
+  it ends or the timeout hits.
 - **Results.** One bot keeps the flat row (`bot`, `bot_won`, `bot_kills`, …). Several give
   totals (`bot_kills`, `hits`, `damage`, `hurt_by`, `uses`) and a `bots` object keyed by name with
   each bot's `min_health`, `job_state`, `error`, `steps`, `hurt_by`, `killed_by`, `picks`,

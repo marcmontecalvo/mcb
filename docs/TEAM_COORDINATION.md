@@ -4,14 +4,14 @@ End-to-end architecture, operational contracts, live A/B arena benchmark results
 
 ## 1. Overview & Goals
 
-Prior to this feature, multi-bot arena matches (`arena_hunt.py`) and multi-bot Play sessions ran each bot as an isolated solo loop: bots had no shared tactical board, could not receive live tactical directives without cancelling their active `attack` job, could not talk privately within their team without leaking to opposing teams, and had no built-in team tactician.
+Prior to this feature, multi-bot arena matches and multi-bot Play sessions ran each bot as an isolated solo loop: bots had no shared tactical board, could not receive live tactical directives without cancelling their active `attack` job, could not talk privately within their team without leaking to opposing teams, and had no built-in team tactician.
 
 The team coordination layer adds:
 
 1. **Per-team isolated state (`TeamBoard`)** — separate team rosters, tactical directives, target claims, and private team chat logs per team.
 2. **Live tactical steering (`TacticDirective`)** — mid-fight tactical orders (`auto`, `focus`, `protect`, `regroup`, `split`, `kite`, `hold`, `flank`) applied inside `Session._attack_loop` without cancelling the running job.
 3. **Built-in LLM Team Coordinator (`TeamCoordinator`)** — one isolated coordinator thread per team that reads live match snapshots + team chat and issues directives + short teammate callouts, strictly honoring per-bot `chat_mode` (`"talker"` vs `"external"` vs `"off"`).
-4. **Full parity across surfaces** — instant intents (`tactic`, `team_status`, `team_say`), HTTP control API (`/teams`, `/teams/match-snapshot`), and fleet-mode MCP tools (`tactic`, `team_status`, `team_say`, `set_teams`, team chat in `read_chat`).
+4. **Full parity across surfaces** — instant intents (`tactic`, `team_status`, `team_say`), HTTP control API (`/teams`), and fleet-mode MCP tools (`tactic`, `team_status`, `team_say`, `set_teams`, team chat in `read_chat`).
 
 ## 2. Architecture & Module Map
 
@@ -27,9 +27,9 @@ The team coordination layer adds:
 | [`src/mclab/companion_protocol.py`](../src/mclab/companion_protocol.py) | Event types `tactic`, `team_update`, `team_chat`. |
 | [`src/mclab/companion_host.py`](../src/mclab/companion_host.py) | Instant-intent dispatch for `tactic`/`team_status`/`team_say`; wires `companion_coordinator.start_for_fleet` in `_start_adapters`. |
 | [`src/mclab/companion_fleet.py`](../src/mclab/companion_fleet.py) | Shared `TeamBoard` ownership, team-isolated `team_say` routing (whispers to human teammates, `chat_in` channel `"team"` to bot teammates), group addressing (`everyone`, `team`, multiple bot names) with sequential talker handoff, forwarding human team chat to coordinator. |
-| [`src/mclab/companion_api.py`](../src/mclab/companion_api.py) | `GET /teams`, `POST /teams`, `DELETE /teams`, `POST /teams/match-snapshot` + `ApiClient` methods. |
+| [`src/mclab/companion_api.py`](../src/mclab/companion_api.py) | `GET /teams`, `POST /teams`, `DELETE /teams` + `ApiClient` methods. |
 | [`src/mclab/mcb_mcp.py`](../src/mclab/mcb_mcp.py) | MCP tools `tactic`, `team_status`, `team_say`, `set_teams` (fleet mode), and `team_chat` formatting in `read_chat`. |
-| [`src/mclab/arena_hunt.py`](../src/mclab/arena_hunt.py) | Registers teams (`set_teams`) at match start, pushes live `arena_status` snapshots (`push_match_snapshot`) during each sample tick, and clears teams on match end. `solo` (`scripts/arena-hunt.py --solo TEAM`) names the teams that play as individuals, the control arm of an A/B; the series file records it. |
+| [`src/mclab/arena_match_follower.py`](../src/mclab/arena_match_follower.py) | Follows the match the mod's series is playing (`arena_series {do: hunting}`, woken by the `arena_series_match` event) and hands it to `Fleet.follow_match`: teams on the board while it runs, cleared when it ends. The mod sets the bots' team book itself. `solo` (`scripts/arena-hunt.py --solo TEAM`) names the teams that play as individuals, the control arm of an A/B; the results file records it. |
 | [`src/mclab/companion_talker.py`](../src/mclab/companion_talker.py) | Injects live team roster, active directive, and recent team chat into the per-bot talker context (`prompts/companion-talker-v1.md`). |
 
 ## 3. Contracts & Safety Guarantees
@@ -226,7 +226,7 @@ Why the squad was slower, from the fight steps:
 
 Faults found and fixed (each with a test):
 
-- **A series refused for busy bots switched the captain on for the series that held them** (`arena_hunt.run_series`): series `20261129T044755Z` ran with the captain on (102 turns) though started `--captain off`. The chat modes are now set only once the first match's bots are ready. That series is set aside (`teamplay/void/`).
+- **A series refused for busy bots switched the captain on for the series that held them** (then `arena_hunt.run_series`, since arena slice 6 `arena_series.run_series`): series `20261129T044755Z` ran with the captain on (102 turns) though started `--captain off`. The chat modes are now set only once the first match's bots are ready. That series is set aside (`teamplay/void/`).
 - The vanguard kit carried two spears.
 
 ### 10.3 Phase 2: harder raids (no medic)

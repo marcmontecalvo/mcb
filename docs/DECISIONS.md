@@ -1751,4 +1751,19 @@ From Fixes #10–#25 across live 2-bot and 3-bot `house-large` qualification ([I
 - **Rejected.** One event per bot order (a lost event leaves a seat waiting for ever, and the event queue starts anew with
   the server); the mod starting bot processes itself (the fleet, its accounts and its limits live in the host); a state
   file (nothing would read it: a new server start resets the lobby).
-- **Open.** The match is still driven by `arena_hunt.py` in the companion host until slice 6.
+- **Then open.** The match was still driven by `arena_hunt.py` in the companion host; slice 6 moved it (next entry).
+
+## The mod plays the series; Python asks for it and writes the results file (December 21, arena slice 6)
+
+- **Why.** The match loop polled the server once a second from Python and sent every step over the wire: a match died with
+  the script or the companion host, a bot's restart after a respawn took a round trip, and the length was a wall clock.
+- **Decision.** One op, `arena_series`, for every start: the dashboard, `arena-hunt.py`, `mcplay arena start` and the lobby.
+  `core.arena.series` waits, dresses, starts, sends the bots and keeps the rows. The caller polls `status` for what is new.
+- **Rows are pulled, not pushed.** Each row is asked for by number. An event ring can drop a row; a poll that comes late
+  still gets it.
+- **The captain asks for the match itself** on an event, on the arena and play servers alike. Before, the script pushed
+  snapshots over HTTP (`/teams/match-snapshot`, removed), so a match nobody scripted had no captain.
+- **What stays in Python.** Which names are bots and starting the missing ones (the fleet lives there), weapons written as
+  combat trials, the results file, and the LLM captain.
+- **Rejected.** Keeping `mcplay arena start` as a bare `arena_start` (a second way to start, without the ready wait and with
+  bots standing idle); a series stored on disk (a restarted server has no match to go on with).
