@@ -44,6 +44,10 @@ public final class FallDamage {
             return health + absorption;
         }
 
+        public Body withSlowFalling(boolean on) {
+            return new Body(health, absorption, safeFall, multiplier, protection, resistance, on);
+        }
+
         public Body withHealth(double h) {
             return new Body(h, absorption, safeFall, multiplier, protection, resistance, slowFalling);
         }

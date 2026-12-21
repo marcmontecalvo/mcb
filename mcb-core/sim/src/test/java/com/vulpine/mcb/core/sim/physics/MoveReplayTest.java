@@ -130,9 +130,88 @@ class MoveReplayTest {
     }
 
     @Test
-    void aStrafeIsRefusedUntilTheBodyMovesSideways() {
-        var rows = List.of(new MoveScript.Row(0, new MoveScript.Held(0, 1, 0, false, false, false, false), null));
-        assertThrows(IllegalArgumentException.class, () -> MoveReplay.replay(new MoveScript(header(), rows), MoveReplay.Tolerance.EXACT));
+    void aStrafeMovesTheBodySidewaysToItsLook() {
+        // yaw -90 looks along +x, so the left key moves it along -z... the left of +x is -z in this game
+        var left = new MoveScript.Held(0, 1, 0, false, false, false, false);
+        var seen = MoveReplay.record(header(), held(15, left)).rows().get(14).seen();
+        assertTrue(Math.abs(seen.z() - .5) > .5, "moved sideways: " + seen.z());
+        assertEquals(.5, seen.x(), 1e-9);
+    }
+
+    @Test
+    void aDiagonalIsNormalisedSoItBeatsForwardAloneByTheKeyFactor() {
+        var diagonal = MoveReplay.record(header(), held(15, new MoveScript.Held(1, 1, 0, false, false, false, false))).rows().get(14).seen();
+        var straight = MoveReplay.record(header(), held(15, WALK)).rows().get(14).seen();
+        double d = Math.hypot(diagonal.x() - .5, diagonal.z() - .5), s = Math.hypot(straight.x() - .5, straight.z() - .5);
+        // keys read .98 each; their diagonal is longer than one, so moveRelative cuts it to 1: forward alone keeps the .98
+        assertEquals(s / .98, d, 1e-9);
+    }
+
+    @Test
+    void aSpeedFromTheStartLooksDownAndATiltChangesIt() {
+        var start = new MoveScript.Start(.5, 64, .5, -90, true, 0, 0, 0, 30);
+        var h = new MoveScript.Header("26.3", "25", 1L, start, header().world(), "look");
+        var tilt = new MoveScript.Held(0, 0, 0, false, false, false, false, 100, null);
+        var script = MoveReplay.record(h, List.of(tilt, MoveScript.Held.NONE));
+        assertEquals(90, script.rows().get(0).seen().pitch(), 1e-9, "clamped at straight down");
+    }
+
+    @Test
+    void aSceneSetsWornItemsEffectsAndTheFallAlreadyTaken() {
+        var setup = new MoveScript.Setup(true, 2, 0, 0, 15, 4.5, java.util.Map.of("speed", 1), true);
+        var h = new MoveScript.Header("26.3", "25", 1L, header().start(), header().world(), "scene", null, setup);
+        var plain = MoveReplay.record(header(), held(12, WALK)).rows().get(11).seen();
+        var crawling = MoveReplay.record(h, held(12, WALK)).rows().get(11).seen();
+        assertEquals("SWIMMING", crawling.pose(), "crawling pose out of water");
+        assertTrue(crawling.fallDistance() >= 0);
+        assertTrue(plain.fallDistance() == 0);
+    }
+
+    @Test
+    void anItemActionStartsARocketInAGlide() {
+        var setup = new MoveScript.Setup(true, 0, 0, 0, 20, 0, null, false);
+        var open = new MoveScript.Header("26.3", "25", 1L, new MoveScript.Start(.5, 80, .5, -90, false, 0, 0, 0, -20), List.of(), "glide", null, setup);
+        var all = new ArrayList<MoveScript.Held>();
+        all.add(new MoveScript.Held(0, 0, 0, true, false, false, false));
+        all.addAll(held(1, MoveScript.Held.NONE));
+        all.add(new MoveScript.Held(0, 0, 0, true, false, false, false));
+        all.addAll(held(10, MoveScript.Held.NONE));
+        var glide = MoveReplay.record(open, all);
+        assertEquals("FALL_FLYING", glide.rows().get(12).seen().pose());
+        var boosted = new ArrayList<>(all);
+        boosted.set(5, new MoveScript.Held(0, 0, 0, false, false, false, false, 0, "rocket:30"));
+        var rocket = MoveReplay.record(open, boosted);
+        assertTrue(rocket.rows().get(12).seen().vx() > glide.rows().get(12).seen().vx() + .1);
+    }
+
+    @Test
+    void aWindBurstActionLaunchesTheBodyUp() {
+        var burst = new MoveScript.Held(0, 0, 0, false, false, false, false, 0, "wind_burst:.5,64,.5");
+        var rows = new ArrayList<MoveScript.Held>();
+        rows.add(burst);
+        rows.addAll(held(10, MoveScript.Held.NONE));
+        var seen = MoveReplay.record(header(), rows).rows().get(5).seen();
+        assertTrue(seen.y() > 65, "launched: " + seen.y());
+        assertFalse(seen.onGround());
+    }
+
+    @Test
+    void healthLostToALandingIsReported() {
+        var tall = new MoveScript.Header("26.3", "25", 1L, new MoveScript.Start(.5, 74, .5, -90, false, 0, 0, 0), header().world(), "fall");
+        var seen = MoveReplay.record(tall, held(40, MoveScript.Held.NONE)).rows().get(39).seen();
+        assertTrue(seen.health() < 20, "fell 10 blocks: " + seen.health());
+        assertTrue(seen.onGround());
+    }
+
+    @Test
+    void aRecordedHealthThatDiffersIsReported() {
+        var tall = new MoveScript.Header("26.3", "25", 1L, new MoveScript.Start(.5, 74, .5, -90, false, 0, 0, 0), header().world(), "fall");
+        var script = MoveReplay.record(tall, held(40, MoveScript.Held.NONE));
+        var rows = new ArrayList<>(script.rows());
+        var s = rows.get(39).seen();
+        rows.set(39, new MoveScript.Row(39, rows.get(39).held(), new MoveScript.Seen(s.x(), s.y(), s.z(), s.vx(), s.vy(), s.vz(),
+                s.onGround(), s.pose(), s.sprinting(), s.frozen(), s.health() + 1, s.fallDistance())));
+        assertEquals("health", MoveReplay.replay(new MoveScript(script.header(), rows), MoveReplay.Tolerance.EXACT).first().field());
     }
 
     @Test

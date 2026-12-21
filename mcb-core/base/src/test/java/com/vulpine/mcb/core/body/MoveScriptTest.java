@@ -65,6 +65,41 @@ class MoveScriptTest {
     }
 
     @Test
+    void pitchTiltItemActionsAndTheSceneSurviveTheFile() {
+        var setup = new MoveScript.Setup(true, 3, 2, 1, 14, 9.5, java.util.Map.of("speed", 1), true);
+        var h = new MoveScript.Header("26.3", "25", 7L, new MoveScript.Start(.5, 64, .5, -90, false, 0, 0, 0, 35),
+                List.of(), "glide", null, setup);
+        var held = new MoveScript.Held(0, .5, 3, false, false, false, true, -4.5, "rocket:30");
+        var seen = new MoveScript.Seen(.5, 64, .5, 0, 0, 0, false, "FALL_FLYING", false, null, 17.0, 2.5);
+        var script = new MoveScript(h, List.of(new MoveScript.Row(0, held, seen)));
+        var back = MoveScript.read(new StringReader(write(script)));
+        assertEquals(script, back);
+        assertEquals(35, back.header().start().pitch());
+        assertEquals(-4.5, back.rows().get(0).held().tilt());
+        assertEquals("rocket:30", back.rows().get(0).held().act());
+        assertEquals(setup, back.header().setup());
+        assertEquals(17.0, back.rows().get(0).seen().health());
+        assertEquals(2.5, back.rows().get(0).seen().fallDistance());
+    }
+
+    @Test
+    void aScriptWrittenBeforeTheseFieldsStillReads() {
+        String old = "{\"format\":\"mcb-move-script\",\"version\":1,\"game\":\"26.3\",\"java\":\"25\",\"seed\":1,"
+                + "\"start\":{\"x\":0.5,\"y\":64.0,\"z\":0.5,\"yaw\":0.0,\"onGround\":true,\"vx\":0.0,\"vy\":0.0,\"vz\":0.0},"
+                + "\"world\":[],\"note\":\"\"}\n"
+                + "{\"tick\":0,\"held\":{\"forward\":1.0,\"strafe\":0.0,\"turn\":0.0,\"jump\":false,\"sprint\":false,"
+                + "\"sneak\":false,\"use\":false},\"seen\":{\"x\":0.5,\"y\":64.0,\"z\":0.5,\"vx\":0.0,\"vy\":0.0,\"vz\":0.0,"
+                + "\"onGround\":true,\"pose\":\"STANDING\",\"sprinting\":false}}\n";
+        var script = MoveScript.read(new StringReader(old));
+        assertEquals(0, script.header().start().pitch());
+        assertNull(script.header().setup());
+        assertEquals(0, script.rows().get(0).held().tilt());
+        assertNull(script.rows().get(0).held().act());
+        assertNull(script.rows().get(0).seen().health());
+        assertNull(script.rows().get(0).seen().fallDistance());
+    }
+
+    @Test
     void anEmptyFileIsRefusedWithAReason() {
         var e = assertThrows(IllegalArgumentException.class, () -> MoveScript.read(new StringReader("")));
         assertTrue(e.getMessage().contains("header"));

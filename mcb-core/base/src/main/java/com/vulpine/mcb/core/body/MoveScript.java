@@ -28,33 +28,75 @@ public record MoveScript(Header header, List<Row> rows) {
      * What the file says about itself. {@code world} is the blocks around the move as fills (air is not listed:
      * a cell no fill covers is air); {@code note} is free text.
      */
-    public record Header(String game, String java, long seed, Start start, List<Fill> world, String note, Gear gear) {
+    public record Header(String game, String java, long seed, Start start, List<Fill> world, String note, Gear gear,
+                         Setup setup) {
         /** A header with nothing worn and no frost (what a recording of plain ground has). */
         public Header(String game, String java, long seed, Start start, List<Fill> world, String note) {
-            this(game, java, seed, start, world, note, null);
+            this(game, java, seed, start, world, note, null, null);
+        }
+
+        /** A header with gear and no scene setup. */
+        public Header(String game, String java, long seed, Start start, List<Fill> world, String note, Gear gear) {
+            this(game, java, seed, start, world, note, gear, null);
         }
     }
+
+    /**
+     * The scene the body starts in, beyond blocks: worn and carried items, effects, the fall already taken and the
+     * stance. {@code effects} maps a potion name (speed, slowness, jump_boost, levitation, slow_falling,
+     * dolphins_grace) to its amplifier; {@code fallDistance} is the distance the body has already fallen.
+     */
+    public record Setup(boolean elytra, int depthStrider, int riptide, int featherFalling, int food, double fallDistance,
+                        java.util.Map<String, Integer> effects, boolean crawling) {}
 
     /** What the body wears and carries into the move: leather boots (they stand on powder snow) and its freeze ticks. */
     public record Gear(boolean leatherBoots, int ticksFrozen) {}
 
     /** The body before the first tick (feet position, look, velocity). */
-    public record Start(double x, double y, double z, double yaw, boolean onGround, double vx, double vy, double vz) {}
+    public record Start(double x, double y, double z, double yaw, boolean onGround, double vx, double vy, double vz,
+                        double pitch) {
+        /** A start looking level ({@code pitch} 0). */
+        public Start(double x, double y, double z, double yaw, boolean onGround, double vx, double vy, double vz) {
+            this(x, y, z, yaw, onGround, vx, vy, vz, 0);
+        }
+    }
 
     /** A box of one block state, corners inclusive. */
     public record Fill(int x1, int y1, int z1, int x2, int y2, int z2, String state) {}
 
-    /** The controls held for one tick; {@code turn} is a yaw change in degrees. */
-    public record Held(double forward, double strafe, double turn, boolean jump, boolean sprint, boolean sneak, boolean use) {
+    /**
+     * The controls held for one tick; {@code turn} is a yaw change and {@code tilt} a pitch change (positive looks
+     * down), both in degrees. {@code act} is a one-tick item action ("wind_charge", "firework", "trident", ...),
+     * null for none.
+     */
+    public record Held(double forward, double strafe, double turn, boolean jump, boolean sprint, boolean sneak, boolean use,
+                       double tilt, String act) {
         public static final Held NONE = new Held(0, 0, 0, false, false, false, false);
+
+        /** Controls with no look tilt and no item action. */
+        public Held(double forward, double strafe, double turn, boolean jump, boolean sprint, boolean sneak, boolean use) {
+            this(forward, strafe, turn, jump, sprint, sneak, use, 0, null);
+        }
     }
 
     /** The body after one tick. */
     public record Seen(double x, double y, double z, double vx, double vy, double vz, boolean onGround, String pose,
-                       boolean sprinting, Integer frozen) {
+                       boolean sprinting, Integer frozen, Double health, Double fallDistance, Double pitch) {
+        /** A state with health and fall distance but no look pitch. */
+        public Seen(double x, double y, double z, double vx, double vy, double vz, boolean onGround, String pose,
+                    boolean sprinting, Integer frozen, Double health, Double fallDistance) {
+            this(x, y, z, vx, vy, vz, onGround, pose, sprinting, frozen, health, fallDistance, null);
+        }
+
+        /** A state with the freeze ticks but no health or fall distance (null: not recorded, so not compared). */
+        public Seen(double x, double y, double z, double vx, double vy, double vz, boolean onGround, String pose,
+                    boolean sprinting, Integer frozen) {
+            this(x, y, z, vx, vy, vz, onGround, pose, sprinting, frozen, null, null, null);
+        }
+
         /** A state without the freeze ticks ({@code frozen} null: not recorded, so a replay does not compare it). */
         public Seen(double x, double y, double z, double vx, double vy, double vz, boolean onGround, String pose, boolean sprinting) {
-            this(x, y, z, vx, vy, vz, onGround, pose, sprinting, null);
+            this(x, y, z, vx, vy, vz, onGround, pose, sprinting, null, null, null, null);
         }
     }
 
