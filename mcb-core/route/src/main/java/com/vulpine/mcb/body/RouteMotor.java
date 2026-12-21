@@ -51,6 +51,10 @@ public final class RouteMotor {
         /** Both side columns of a diagonal have known support within maxDrop. */
         default boolean cornerSprintOk(Point source, Point target, int maxDrop) { return false; }
         default boolean swimSurface(Point point) { return false; }
+        /** Top of the water column over the pose (the y of its surface), or NaN when it is not in known water. */
+        default double waterTop(Pose pose) { return Double.NaN; }
+        /** Floor of the water column under the pose (the y its feet rest on), or NaN when it is not in known water. */
+        default double waterBed(Pose pose) { return Double.NaN; }
         default boolean deepWater(Pose pose) { return false; }
         default boolean waterLanding(Point point) { return false; }
         default boolean climbable(Point point) { return false; }
@@ -92,6 +96,10 @@ public final class RouteMotor {
     static final int MAX_WATER_DROP = 24;
     /** About two ~29-tick bobs with no horizontal progress. */
     private static final int SWIM_STALL_TICKS = 70;
+    /** Blocks of swimming still ahead before a body dives to sprint-swim instead of wading on the surface. */
+    /** The last dive tick sprint-swam under the route's stance depth. */
+    private boolean divedFast;
+    private static final double DIVE_SPRINT_MIN = 1.5;
     private static final double EYE_HEIGHT = 1.62;
 
     private final String id;
@@ -558,6 +566,9 @@ public final class RouteMotor {
                 && (!last || target.distance(pose) <= (centerOnly ? arrivalRadius : .35)) && geometry.swimSurface(target)) return true;
         if (policy.swim && pose.inWater && Math.abs(pose.y - target.y) <= (last ? .35 : .4)
                 && (!last || target.distance(pose) <= (centerOnly ? arrivalRadius : .35)) && geometry.submergedStance(target)) return true;
+        // A sprint-swimmer runs deeper than the stance it is routed through: the column is what it must reach.
+        if (divedFast && policy.swim && pose.inWater && !last && pose.y <= target.y + .4
+                && Math.hypot(pose.x - (target.x + .5), pose.z - (target.z + .5)) <= .6 && geometry.submergedStance(target)) return true;
         double floor = geometry.scaffolding(target) ? 0 : .5;
         return policy.climb && pose.y >= target.y - floor && pose.y <= target.y + (target.y > source.y ? .9 : .3)
                 && (!last || target.distance(pose) <= (centerOnly ? arrivalRadius : .45)) && geometry.climbable(target);
@@ -585,6 +596,7 @@ public final class RouteMotor {
     /** 3D underwater swimming: centers before diving down, holds depth without sneak drag, and disables sprint. */
     private Input dive(Pose pose, Geometry geometry, Point source, Point target, double moved) {
         var origPose = pose;
+        divedFast = false;
         double turn = wrap(yawTo(pose, target) - pose.yaw);
         boolean vertical = target.x == source.x && target.z == source.z && target.y != source.y;
         if (moved < .01) stalled++; else stalled = 0;
@@ -619,6 +631,16 @@ public final class RouteMotor {
         }
         boolean jump = pose.y < target.y - .15;
         boolean sneak = !jump && pose.y > target.y + .35;
+        if (policy.sprint && pose.food > 6 && pose.inWater && !last && swimsAhead(pose)) {
+            // A body with its head out cannot sprint (LocalPlayer.isSprintingPossible), but a sprint begun with the eyes
+            // under water keeps going as a swim. A player after a far swimmer dives, sprints and comes up for the last
+            // blocks, so this holds only while a stretch of route is still ahead and the water is deep enough to dive.
+            double top = geometry.waterTop(pose), bed = geometry.waterBed(pose);
+            if (top - bed > EYE_HEIGHT + .4) {
+                divedFast = true;
+                return new Input(1, turn, false, true, pose.y + EYE_HEIGHT > top - .1);
+            }
+        }
         return new Input(forward, turn, jump, false, sneak);
     }
 
@@ -668,6 +690,17 @@ public final class RouteMotor {
         if (stalled > SWIM_STALL_TICKS) { stop("route_no_progress"); return Input.STOP; }
         boolean sprint = policy.sprint && pose.food > 6 && pose.inWater && forward == 1 && !exiting;
         return new Input(forward, yaw, jump, sprint);
+    }
+
+    /** Swimming stays under only while a good stretch of the route is still water: it surfaces for the last blocks. */
+    private boolean swimsAhead(Pose pose) {
+        double left = 0;
+        double x = pose.x, z = pose.z;
+        for (int i = index; i < route.size() && left < DIVE_SPRINT_MIN; i++) {
+            left += Math.hypot(route.get(i).x - x, route.get(i).z - z);
+            x = route.get(i).x; z = route.get(i).z;
+        }
+        return left >= DIVE_SPRINT_MIN;
     }
 
     // Derived from Baritone MovementPillar/MovementDescend ladder handling: jump climbs a

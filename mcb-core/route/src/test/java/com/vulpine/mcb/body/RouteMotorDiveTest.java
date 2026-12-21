@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 /** 3D underwater route following: vertical dives/rises, depth-holding horizontal swim, and depth-aware drowning. */
 class RouteMotorDiveTest {
     private static final RouteMotor.Policy SWIM_ONLY = new RouteMotor.Policy(true, true, true, 3, true, false);
+    private static final RouteMotor.Policy SWIM_NO_SPRINT = new RouteMotor.Policy(true, false, true, 3, true, false);
     private static final String STONE = "minecraft:stone";
 
     private static TestWorld ocean() {
@@ -75,16 +76,16 @@ class RouteMotorDiveTest {
     }
 
     @Test
-    void horizontalUnderwaterSwimAdjustsDepthCleanlyAndDisablesSprint() {
+    void horizontalUnderwaterSwimAdjustsDepthCleanly() {
         var g = new RouteGeometry(ocean());
         var motor = new RouteMotor("horiz",
             List.of(new RouteMotor.Point(0, 58, 0), new RouteMotor.Point(1, 58, 0), new RouteMotor.Point(2, 58, 0)),
-            SWIM_ONLY);
+            SWIM_NO_SPRINT);
 
         var level = motor.tick(new RouteMotor.Pose(0.5, 58.1, 0.5, 0, 0, -90, false, 20, true), g, FallDamage.Body.HEALTHY);
         assertTrue(motor.active());
         assertTrue(level.forward() > 0);
-        assertFalse(level.sprint(), "no underwater sprint to keep 1.62 upright hitbox");
+        assertFalse(level.sprint(), "a policy without sprint never sprints");
         assertFalse(level.jump());
         assertFalse(level.sneak(), "within neutral depth band");
 
@@ -95,6 +96,24 @@ class RouteMotorDiveTest {
         var tooHigh = motor.tick(new RouteMotor.Pose(0.9, 58.5, 0.5, 0, 0, -90, false, 20, true), g, FallDamage.Body.HEALTHY);
         assertFalse(tooHigh.jump());
         assertTrue(tooHigh.sneak(), "sinks when above target.y + 0.35");
+    }
+
+    @Test
+    void aFarRouteUnderwaterIsSprintSwum() {
+        // Vanilla LocalPlayer: a sprint begun with the eyes under water keeps going as a swim, so a body that has
+        // to cover water sprints under it (a head-out body cannot sprint at all).
+        var g = new RouteGeometry(ocean());
+        var motor = new RouteMotor("far",
+            List.of(new RouteMotor.Point(0, 58, 0), new RouteMotor.Point(1, 58, 0), new RouteMotor.Point(2, 58, 0),
+                new RouteMotor.Point(3, 58, 0)),
+            SWIM_ONLY);
+        var in = motor.tick(new RouteMotor.Pose(0.5, 58.1, 0.5, 0, 0, -90, false, 20, true), g, FallDamage.Body.HEALTHY);
+        assertTrue(in.sprint(), "sprint-swims while a stretch of water is ahead");
+        assertFalse(in.jump());
+        var low = new RouteMotor("lowfood", List.of(new RouteMotor.Point(0, 58, 0), new RouteMotor.Point(1, 58, 0),
+            new RouteMotor.Point(2, 58, 0), new RouteMotor.Point(3, 58, 0)), SWIM_ONLY);
+        assertFalse(low.tick(new RouteMotor.Pose(0.5, 58.1, 0.5, 0, 0, -90, false, 6, true), g, FallDamage.Body.HEALTHY).sprint(),
+            "no sprint at food 6 or under");
     }
 
     @Test
