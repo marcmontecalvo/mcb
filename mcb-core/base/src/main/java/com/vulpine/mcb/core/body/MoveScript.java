@@ -1,0 +1,114 @@
+package com.vulpine.mcb.core.body;
+
+import com.google.gson.Gson;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
+import com.google.gson.JsonParser;
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.Reader;
+import java.io.UncheckedIOException;
+import java.io.Writer;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * One move as a file, in the one format the live body and the simulator share: JSON lines, a header, then a row
+ * per tick. A row holds the controls held for that tick and, in a recording, what was seen of the body after it.
+ * The live recorder writes it from the controls it is handed and the body it observes; the simulator replays the
+ * held columns and reports the first tick whose state differs, so a measured move is a regression test.
+ * See docs/MOVEMENT_RULES.md.
+ */
+public record MoveScript(Header header, List<Row> rows) {
+    public static final String FORMAT = "mcb-move-script";
+    public static final int VERSION = 1;
+    private static final Gson GSON = new Gson();
+
+    /**
+     * What the file says about itself. {@code world} is the blocks around the move as fills (air is not listed:
+     * a cell no fill covers is air); {@code note} is free text.
+     */
+    public record Header(String game, String java, long seed, Start start, List<Fill> world, String note) {}
+
+    /** The body before the first tick (feet position, look, velocity). */
+    public record Start(double x, double y, double z, double yaw, boolean onGround, double vx, double vy, double vz) {}
+
+    /** A box of one block state, corners inclusive. */
+    public record Fill(int x1, int y1, int z1, int x2, int y2, int z2, String state) {}
+
+    /** The controls held for one tick; {@code turn} is a yaw change in degrees. */
+    public record Held(double forward, double strafe, double turn, boolean jump, boolean sprint, boolean sneak, boolean use) {
+        public static final Held NONE = new Held(0, 0, 0, false, false, false, false);
+    }
+
+    /** The body after one tick. */
+    public record Seen(double x, double y, double z, double vx, double vy, double vz, boolean onGround, String pose,
+                       boolean sprinting) {}
+
+    /** One tick. {@code seen} is null in a script that is only to be replayed. */
+    public record Row(int tick, Held held, Seen seen) {}
+
+    public void write(Writer out) {
+        try {
+            JsonObject head = new JsonObject();
+            head.addProperty("format", FORMAT);
+            head.addProperty("version", VERSION);
+            GSON.toJsonTree(header).getAsJsonObject().entrySet().forEach(e -> head.add(e.getKey(), e.getValue()));
+            out.write(GSON.toJson(head));
+            out.write('\n');
+            for (Row row : rows) {
+                out.write(GSON.toJson(row));
+                out.write('\n');
+            }
+            out.flush();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    /** Reads a script; a file that is not one, or is damaged, is refused with the line it fails on. */
+    public static MoveScript read(Reader in) {
+        try (var lines = new BufferedReader(in)) {
+            String first = lines.readLine();
+            if (first == null || first.isBlank()) throw new IllegalArgumentException("move script has no header line");
+            JsonObject head = parse(first, 1);
+            String format = head.has("format") ? head.get("format").getAsString() : null;
+            if (!FORMAT.equals(format)) throw new IllegalArgumentException("not a move script: format is " + format);
+            int version = head.has("version") ? head.get("version").getAsInt() : 0;
+            if (version != VERSION) throw new IllegalArgumentException("move script version " + version + " is not " + VERSION);
+            Header header;
+            try {
+                header = GSON.fromJson(head, Header.class);
+            } catch (JsonParseException e) {
+                throw new IllegalArgumentException("move script header is damaged: " + e.getMessage(), e);
+            }
+            var rows = new ArrayList<Row>();
+            String line;
+            for (int n = 2; (line = lines.readLine()) != null; n++) {
+                if (line.isBlank()) continue;
+                Row row;
+                try {
+                    row = GSON.fromJson(parse(line, n), Row.class);
+                } catch (JsonParseException e) {
+                    throw new IllegalArgumentException("move script line " + n + " is damaged: " + e.getMessage(), e);
+                }
+                if (row == null || row.held() == null) throw new IllegalArgumentException("move script line " + n + " has no held controls");
+                if (row.tick() != rows.size()) {
+                    throw new IllegalArgumentException("move script line " + n + ": tick " + row.tick() + " follows " + rows.size() + " rows");
+                }
+                rows.add(row);
+            }
+            return new MoveScript(header, List.copyOf(rows));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private static JsonObject parse(String line, int number) {
+        try {
+            return JsonParser.parseString(line).getAsJsonObject();
+        } catch (JsonParseException | IllegalStateException e) {
+            throw new IllegalArgumentException("move script line " + number + " is not a JSON object", e);
+        }
+    }
+}

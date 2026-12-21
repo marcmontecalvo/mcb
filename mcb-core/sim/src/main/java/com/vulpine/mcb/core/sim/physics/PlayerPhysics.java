@@ -51,6 +51,19 @@ public final class PlayerPhysics extends Mover {
     public boolean sneaking() { return sneaking; }
 
     public boolean sprinting() { return sprinting; }
+
+    /** A swimmer: a sprint begun with the eyes under water, kept while it wades. */
+    public boolean swimming() { return swimming; }
+
+    /** The game's pose name for what the body does now (what a recording of the live body reads). */
+    public String pose() { return swimming || crawling ? "SWIMMING" : sneaking ? "CROUCHING" : "STANDING"; }
+
+    /** Sets the motion the body carries into its next tick (the start of a replayed move). */
+    public void velocity(double x, double y, double z) {
+        vx = x;
+        vy = y;
+        vz = z;
+    }
     private boolean swimming;
 
     /** The block the body hangs on, by name, or null. */
