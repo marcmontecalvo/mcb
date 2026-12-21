@@ -190,6 +190,18 @@ are still put in through the companion fleet: the mod asks for them with an even
 starting processes; the mod decides). Deleted: `arena_lobby.py`, its tests, the host's and ingress's lobby wiring.
 Live check: two clients make a game on crossroads with the dashboard closed, ready, play, rematch.
 
+**Done (protocol 14).** Decisions:
+- One op, `arena_lobby {do: state | act | fleet | complete | fail}`, with the exchange described in
+  [ARENA_RUNTIME.md](../ARENA_RUNTIME.md#the-lobby). It is a report and an answer, not an event per bot: orders repeat until the
+  host says they are done, so a lost event or a restarted host can't leave a seat "Connecting".
+- The state is kept in memory for the server's life. Python kept a file and threw it away whenever the server's
+  launch id changed, which came to the same thing.
+- The rules were replayed, not re-derived: 4,517 recorded steps of the Python lobby, state and answer after each
+  (`golden/arena/lobby_rules.json.gz`, `LobbyRulesGoldenTest`).
+- The wave presets (`arenas/waves`) ship in the mod like the starter kits.
+- The match itself is still run by `arena_hunt.py`, called by `arena_lobby_match.play` in the companion host, until
+  slice 6.
+
 Known from slice 4: the results' "Length" is Python's wall clock around the match (20s for a match of 0:17), so the
 recap takes the match's own `duration_ticks`; the lobby must keep following its bots while it waits (a bot that comes
 late starts the countdown); `Ben picked kit tank.` names the kit by id.

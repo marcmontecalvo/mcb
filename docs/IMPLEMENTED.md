@@ -1153,3 +1153,20 @@ are the mod's. The bots waited 8 s between matches, as people readying up do: th
   arrive; button labels were cut; mobs were shown by id; a late bot stayed "Connecting" and the game never started; a
   dead player kept the death screen over the results; whoever left mid-match came back stranded in the arena in match
   gear; two announcements read badly.
+
+## The lobby lives in the mod (December 20, arena slice 5)
+
+- **What it does.** Seats, host, settings, ready check, countdown and results are kept and decided by the arena mod. A
+  click, a sign or `/mcb lobby` is answered in the same tick; the dashboard can be closed. The companion host is needed only
+  for what it runs: bots and the match itself.
+- **Where.** `core.arena.lobby.Lobby` and its parts, `LobbyHost` (the exchange with the companion host), `LobbyCalls` (the
+  op `arena_lobby`, protocol 14); mcb-body `ArenaLobby`. Python: `arena_lobby_link.py` (reports bots, carries out
+  orders), `arena_lobby_match.py` (runs one match), `arena_lobby_api.py` (the dashboard's proxy). The exchange is in
+  [ARENA_RUNTIME.md](ARENA_RUNTIME.md#the-lobby).
+- **Deleted.** `arena_lobby.py` (3,107 lines), `arena_lobby_view.py`, `arena_kit_directory.py`, their tests, the op
+  `arena_lobby_view`, and the ingress's lobby wiring.
+- **Tests.** `LobbyRulesGoldenTest` replays 4,517 recorded steps of the Python lobby and compares the state and the
+  answer after each; `LobbyHostTest`, `LobbyCallsTest`, `LobbyAnswerTest`, `BotNamesTest`; `test_arena_lobby_link`,
+  `test_arena_lobby_match`, `test_arena_lobby_api`. Parity row 68.
+- **Mod builds.** A changed file in `arenas/kits` or `arenas/waves` now counts as a changed mod source, since both
+  ship inside the jar.

@@ -1739,3 +1739,16 @@ From Fixes #10–#25 across live 2-bot and 3-bot `house-large` qualification ([I
 - **Rejected.** A trimmed state written for the menu (a second format, thrown away in slice 5 when the mod owns the
   lobby); keeping the event diff in Python (it would have to move in slice 5 anyway, and two sides would track the
   last state).
+
+## The mod owns the lobby; the companion host reports and is told (December 20, arena slice 5)
+
+- **Why.** Every click went from the mod to Python and back before anything showed, and the lobby stopped when the host
+  did. Two processes opened the same state file under a lock, and a server restart had to be detected to throw it away.
+- **Decision.** `core.arena.lobby.Lobby` runs on the server thread. The companion host reports about its bots
+  (`arena_lobby {do: fleet}`) and the answer is the work to do; an order repeats until a report says it is done. An event
+  only wakes the host early.
+- **In memory only.** A server restart starts a fresh lobby, as before.
+- **Rejected.** One event per bot order (a lost event leaves a seat waiting for ever, and the event queue starts anew with
+  the server); the mod starting bot processes itself (the fleet, its accounts and its limits live in the host); a state
+  file (nothing would read it: a new server start resets the lobby).
+- **Open.** The match is still driven by `arena_hunt.py` in the companion host until slice 6.

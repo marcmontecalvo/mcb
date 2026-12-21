@@ -187,13 +187,38 @@ What counts (`ArenaLogic.Tally`, fed by `LivingStatsMixin` and `HealEffectMixin`
 
 - `arena_recap` (gone in protocol 12) and `arena_board` (gone in protocol 13) have no successor: the mod draws the
   after-action tables from its own tallies and the lobby's sidebar from the lobby's state.
-- `arena_lobby_view {name, state, show?, close?, actionbar?, saved?}` (protocol 13) hands the mod the
-  lobby's whole state; the mod words and draws the game menu (vanilla dialogs), the wall signs, the floating
-  board and the sidebar from it. Fields, limits and screens are in [LOBBY_MENU.md](LOBBY_MENU.md).
+- `arena_lobby_view` (gone in protocol 14): the lobby lives in the mod, so nothing sends its state.
+- `arena_lobby {do, …}` (protocol 14) is the one op for the lobby. See [The lobby](#the-lobby).
 - In these ops, an unknown field is refused (`bad_request`).
-- Python: `ArenaClient.lobby_view`, sent by `arena_lobby_view.LobbySender`.
 - `arena_start` takes `series: {id, match, of}` (protocol 12; `id` 1–64 characters of letters,
   digits and `_ . : -`, 1 ≤ match ≤ of ≤ 1000): the series' record, board and final table.
+
+### The lobby
+
+The lobby (seats, host, settings, ready check, countdown, results) is `core.arena.lobby.Lobby`, ticked by the mod
+on the server thread. Clicks, signs, `/mcb lobby` and G act on it directly, with no Python in between. It lives in memory: every
+server start is a new lobby with the default settings.
+
+Bots and the match driver still run in the companion host, so the two sides talk through
+`arena_lobby {do, …}` (`ArenaClient.lobby`):
+
+| `do` | who | fields | answer |
+|---|---|---|---|
+| `state` | the dashboard | none | `{lobby: snapshot}` |
+| `act` | the dashboard | `player`, `payload`, `operator?` | the action's result; a refusal is `{ok: false, code, message, revision}` |
+| `fleet` | the companion host | `lobby`, `done`, `bots: [{id, ready, error?}]`, `names`, `match` | the work still to do: bots to add, restart or remove, each with a `seq`, and a match to run |
+| `complete` | the companion host | `match`, `recap` | `{accepted}` |
+| `fail` | the companion host | `match`, `detail` | `{accepted}` |
+
+- **Reports.** `arena_lobby_link.LobbyLink` reports when something changed and at least every 5 s. The mod's event
+  `arena_lobby_wanted {work}` makes it report at once when there is work.
+- **Orders repeat until done.** An order is in every answer until a report's `done` reaches its `seq`, and a match
+  until a report's `match` names it, so a lost answer or a restarted host loses nothing. `lobby` is the id of the
+  lobby those numbers count for; a restarted server has another one and counts from 1 again.
+- **A silent host.** After 15 s without a report the host counts as gone: its bots are not ready, a bot asked for is
+  refused with "The companion host isn't running, so no bot can start.", and its match ends with the reason.
+- **The dashboard** only reads and acts (`arena_lobby_api`, behind `/api/lobby`). A game between players needs the
+  companion host for its match, never the dashboard.
 
 ### Protocol check
 
@@ -213,6 +238,7 @@ otherwise fail a match only after everyone had typed `/mcb ready`. This happened
   (see [Kits and roles](#kits-and-roles)). Protocol 12 (arena slice 3)
   made `series` `{id, match, of}`, gave `arena_board` sections and removed `arena_recap`. Protocol 13 (arena
   slice 4) made `arena_lobby_view` carry the lobby's `state` instead of finished screens, and removed `arena_board`.
+  Protocol 14 (arena slice 5) replaced `arena_lobby_view` with `arena_lobby`.
 - **Where it is checked.** Every match is checked before it starts:
   - The dashboard's Start checks before it launches the script, and shows the error on the run.
   - `arena-hunt.py` checks before it builds the world or waits for anyone

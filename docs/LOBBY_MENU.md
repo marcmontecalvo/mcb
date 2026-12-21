@@ -43,7 +43,7 @@ builds from it and `ArenaLobbyStations` reads it.
 | `join_green` | (2, 3, 15) | (2, 2, 15) | `green_concrete` x=1, y 2..4, z 14..16 | east | `{"action":"join","team":"green"}` |
 | `join_yellow` | (2, 3, 19) | (2, 2, 19) | `yellow_concrete` x=1, y 2..4, z 18..20 | east | `{"action":"join","team":"yellow"}` |
 | `ready` | (22, 3, 12) | (22, 2, 12) | `lime_concrete` x=23, y 2..4, z 11..13 | west | `{"action":"ready_toggle"}` |
-| `help` | (12, 3, 22) | none | none | north | opens the menu (handled by the mod, no Python) |
+| `help` | (12, 3, 22) | none | none | north | opens the menu (handled by `ArenaLobby`) |
 
 - Signs are `minecraft:dark_oak_wall_sign[facing=…]`. The mod writes their text with glowing text and waxes them, so the vanilla edit screen never opens.
 - Buttons are `minecraft:stone_button[face=wall,facing=…]`.
@@ -54,37 +54,20 @@ builds from it and `ArenaLobbyStations` reads it.
 The design carries `Designs.LOBBY_VERSION`. When the built lobby's recorded version differs, the mod
 clears it and builds it again at server start (see [ARENA_RUNTIME.md](ARENA_RUNTIME.md)).
 
-## Op `arena_lobby_view` (protocol 13)
+## What a click does
 
-Python sends this op whenever the lobby changes. An unknown field is refused (`bad_request`), like in
-every other arena op.
+The lobby lives in the mod (`core.arena.lobby.Lobby`; the op the dashboard and the companion host use is in
+[ARENA_RUNTIME.md](ARENA_RUNTIME.md#the-lobby)). `ArenaLobby` passes a click, a sign, G's Ready shortcut or `/mcb lobby`
+to `Lobby.act` and shows the answer in the same tick (`LobbyAnswer`):
 
-```json
-{
-  "name": "lobby",
-  "state": {…ArenaLobby.snapshot() whole…},
-  "show": {"Ann": {"screen": "home", "notice": {"text": "You joined Red", "color": "green"}}},
-  "close": ["Ann", "Bob"],
-  "actionbar": {"Bob": {"text": "You are ready", "color": "green"}},
-  "saved": ["Ann"]
-}
-```
+- a **menu** action (the payload has `menu_screen`) opens the payload's `then` screen if it has one, else
+  `menu_screen` again, with the result in green or the refusal in red as its first body line, for this one showing only;
+- a **station** action (a sign, or G's Ready shortcut: `station` and no `menu_screen`) answers on the action bar and
+  opens no menu, so no menu covers the countdown;
+- an action that starts the countdown closes the actor's menu;
+- a saved `settings` action drops the host's draft.
 
-- `name` must be a registered arena (the lobby).
-- `state` is required, and is always the whole snapshot. `LobbyState.parse` reads it: fields nothing draws
-  are ignored, and a state it can't read is refused with the field's name.
-- `show`: player name → `{screen, notice?}`. The mod opens that screen of the player's menu now, drawn from
-  this `state`. A screen their menu doesn't have falls back to home. `notice` (`{text ≤ 200, color?}`)
-  is the first body line, for this one showing only.
-- `close`: those players' dialogs are cleared (`ClientboundClearDialogPacket`).
-- `actionbar`: player name → `{text ≤ 200, color?}`, shown over the hotbar. Station signs and G's Ready
-  shortcut answer here, so no menu covers the countdown.
-- `saved`: hosts whose settings were saved; their unsaved draft goes.
-- At most 64 players in each. A player who is not online is skipped silently, never refused.
-- The answer is `{"name", "shown": n, "signs": n, "stripped": n}`; `signs` counts the signs whose text changed.
-
-The mod remembers the last state and works out what the change does (`LobbyEvents`). The first state after a
-server start is not a change, so a restart replays nothing.
+Each tick the mod compares the lobby's state with the last one it drew and works out what the change does (`LobbyEvents`).
 
 | change | what players get |
 |---|---|
@@ -196,40 +179,27 @@ and `width` (40..300, optional). It also has **exactly one** of:
 Every label is plain English. There are no revision numbers and no ids. The kits come from the mod's own
 library, read each time a menu opens, so a kit saved in the dashboard shows up with no restart.
 
-**Python** (until slice 5):
-
-- `mclab.arena_lobby.ArenaLobby` owns the rules and the state.
-- `mclab.arena_lobby_view.LobbySender` sends `arena_lobby_view`: on `publish()` with an answer to a player,
-  and on `tick()` when the snapshot changed (a dashboard edit, the countdown's second, who is online). A failed send goes out
-  again with the next tick, with its closes, action bar lines and saved drafts.
-- Actions from the menu carry `menu_screen`. After every lobby action, the ingress answers with
-  `show: {actor: {screen, notice}}`:
-  - the screen is `then` if the payload has one, else `menu_screen`;
-  - the notice is the result message in green, or the error in red.
-  - A **station** click (a sign, or G's Ready shortcut: the payload has `station` and no `menu_screen`)
-    is answered on the action bar instead and opens no menu.
-  - A click that starts the countdown closes the actor's menu, so the countdown is visible.
+The rules live next to them: `Lobby` (phases, ready check, countdown), `LobbySeats`, `LobbySettings`, `LobbyKits`,
+`LobbyBots`, `LobbyMobs`, `LobbyRounds`; `LobbyHost` is the lobby's side of the companion host.
 
 Rules that show on screen:
 
 - **Settings are drafted, then saved.** The host's settings screen is a list of settings, each opening
   a picker. Picks are `settings_draft` actions, kept in the mod with no lobby revision, and shown as "You
   have unsaved changes".
-  - **Save** sends the full `settings` action. `ArenaLobby.apply_settings` applies every field in
+  - **Save** sends the full `settings` action. `LobbySettings` applies every field in
     **one** revision, so ready players are reset once, not once per field.
   - **Cancel** (`settings_cancel`) drops the draft. The draft also goes when someone else becomes host. It
     survives the host's reconnect, but not a server restart.
 - **Respawns** replace lives: 0–10 on the slider (up to 99 from the dashboard), each player's own or
   shared per team. They count only in Team Battle; Co-op Waves and Kill Race always run as elimination.
 - **Kit pool:** an empty `kit_pool` means every kit in the library (`runtime/arena-kits.json`, the
-  file the arena mod keeps; the dashboard and the lobby ask it). The old four-starter default is migrated to empty on load.
-- **A server reboot starts a fresh lobby.** The lobby records the arena server's launch id
-  (`server_launch`, from the supervisor's `supervisor.json`). When the companion host starts and
-  the id differs, `ArenaLobby.new_server` resets every setting, seat, bot and mob group to the
-  defaults, while the revision still counts up. A host restarted under the same server keeps the lobby.
-- **Seated bots come back.** A seated bot that the companion fleet doesn't have (the host
-  restarted, or the bot dropped) is spawned again by `_reconcile_bots_locked`, at most once per
-  `BOT_RESPAWN_S` (15 s). The start waits for it, and the slot's `error` holds the last failure.
+  file the arena mod keeps).
+- **A server reboot starts a fresh lobby.** The state is in the mod's memory, so every setting, seat, bot and mob
+  group is back to the defaults. A companion host restarted under the same server keeps the lobby.
+- **Seated bots come back.** A seated bot that the companion host doesn't have (the host restarted, or the bot
+  dropped) is asked for again, at most once per 15 s. The start waits for it, and the slot's `error` holds the
+  last failure.
 - **A match that never started** (outcome `not_started`, `refused` or `error`) reopens the lobby and
   shows "The last match could not start: …" on home, instead of the old empty "Match over" recap.
 
