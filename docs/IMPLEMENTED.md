@@ -1168,5 +1168,13 @@ are the mod's. The bots waited 8 s between matches, as people readying up do: th
 - **Tests.** `LobbyRulesGoldenTest` replays 4,517 recorded steps of the Python lobby and compares the state and the
   answer after each; `LobbyHostTest`, `LobbyCallsTest`, `LobbyAnswerTest`, `BotNamesTest`; `test_arena_lobby_link`,
   `test_arena_lobby_match`, `test_arena_lobby_api`. Parity row 68.
+- **Checked live (December 20) with two real clients** on the offline copy of the arena server, no dashboard running: menus,
+  signs and ready answered at once; a duel to the death, results, Play Again; two bots added from the menu; a 2v2 with
+  them. The companion host was killed in the lobby: seats and ready were kept, the menu said which bot it waited for, and
+  both bots were back nine seconds later.
+- **Found by killing the host.** A restarted host's first spawn for a bot still in the world was refused
+  (`name_already_registered`) and worked on the retry. Carpet queues a killed fake player's removal; the body now leaves
+  in the same call (parity row 69). `scripts/check-companion-keeper.py` has the case, 8/8 at
+  `results/companion/20261221T043906424699Z`.
 - **Mod builds.** A changed file in `arenas/kits` or `arenas/waves` now counts as a changed mod source, since both
   ship inside the jar.

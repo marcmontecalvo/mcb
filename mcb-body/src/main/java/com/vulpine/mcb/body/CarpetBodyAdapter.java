@@ -7,6 +7,7 @@ import carpet.patches.EntityPlayerMPFake;
 import carpet.script.utils.Tracer;
 import com.vulpine.mcb.body.mixin.PlayerStateAccessor;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.DisconnectionDetails;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -133,7 +134,7 @@ public final class CarpetBodyAdapter {
     public String pollReady() {
         var player = player();
         if (retired) {
-            if (player != null) ((EntityPlayerMPFake) player).kill(Component.literal("Retired lab spawn"));
+            leave(player); // a spawn that resolved after the body was retired
             return "retired";
         }
         if (player == null) return sawPlayer ? "disconnected_or_dead" : "resolving_profile";
@@ -291,8 +292,18 @@ public final class CarpetBodyAdapter {
     public void retire() {
         release();
         retired = true;
-        var player = player();
-        if (player != null) ((EntityPlayerMPFake) player).kill(Component.literal("Lab body removed"));
+        leave(player());
+    }
+
+    /**
+     * Takes the body off the server now. Carpet's own {@code kill} queues the removal for a later task, so a spawn under
+     * the same name in this call (a controller that came back for its body) would still find the old one registered.
+     * Every caller runs between ticks, never while entities are ticking.
+     */
+    private static void leave(ServerPlayer player) {
+        if (player != null) {
+            player.connection.onDisconnect(new DisconnectionDetails(Component.literal("Lab body removed")));
+        }
     }
 
     public Map<String, Object> observe() {

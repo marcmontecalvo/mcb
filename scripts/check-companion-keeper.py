@@ -8,6 +8,7 @@ the gear. The cases run in order, each on what the one before left:
 - dress: gear put in its inventory is worn without being asked.
 - guard: a guard setting changed in play is still set after a logout and a login.
 - kept: the login comes back where it stood at the logout, not at the spawn point.
+- taken over: a controller that comes back for a live body (its last process died) gets it at the first ask, once.
 - death: after a fatal fall it comes back by itself and says where it died.
 """
 
@@ -74,7 +75,7 @@ class Check:
 
     def login(self):
         """The companion's spawn as the host sends it: no position, the operator's spawn point beside the lab body."""
-        self.companion.send(
+        payload = self.companion.send(
             "spawn",
             name=self.name,
             companion=True,
@@ -83,6 +84,7 @@ class Check:
             stream=True,
             spawn_point=at(self.origin, *SPOT),
         )
+        self.companion.acknowledge(payload, "spawn_requested", timeout=10)
         return self.ready()
 
     def logout(self):
@@ -162,6 +164,22 @@ class Check:
             {"feet": feet, "logged_out_at": moved},
         )
 
+    def taken_over(self):
+        """A spawn for a name still in the world: the old body leaves in the same call, so the new one is not refused."""
+        stood = self.feet()
+        try:
+            self.login()
+        except RuntimeError as refused:
+            self.record("a live body is taken over at the first ask", False, refused)
+            return
+        self.companion.ticks(40)  # the old body's removal must not take the new one
+        feet = self.feet()
+        self.record(
+            "a live body is taken over at the first ask",
+            feet == stood,
+            {"feet": feet, "stood_at": stood},
+        )
+
     def death(self):
         died_before, back_before = (
             len(self.events("body_died")),
@@ -204,7 +222,7 @@ class Check:
                 bridge.close()
 
 
-CASES = ("start", "dress", "guard_kept", "death")
+CASES = ("start", "dress", "guard_kept", "taken_over", "death")
 
 
 @script_run("companion-keeper")
