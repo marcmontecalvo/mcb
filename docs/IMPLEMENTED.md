@@ -1320,3 +1320,6 @@ are the mod's. The bots waited 8 s between matches, as people readying up do: th
 
 ## Movement recordings, block-only (Dec 21)
 - 49 live recordings of vanilla 26.3 under `tests/data/moves` (walk, sprint, jump, ice family, slime, honey, head bump, step up, falls, water, powder snow, cobweb) replay with 0 diffs at 0.001; `MoveReplayTest` replays every file. Scenarios: `scripts/move_scenarios.py`, driver `scripts/record-scenarios.py`, catalogue `docs/MOVEMENT_RECORDINGS.md`; mechanisms in `docs/MOVEMENT_RULES.md`.
+
+## Crawling, item use and combos in the simulator (Dec 21)
+- `PlayerPhysics` picks the pose from what fits, as vanilla does: crouch (box 1.5, eye 1.27), else crawl (box 0.6, eye 0.4), and stands again when there is room. Crawling scales input like sneaking; item use scales it by 0.2 and blocks sprinting. `PlayerPhysicsTest` covers each; `MoveReplayTest` covers wind burst plus jump, sprint-jump into a burst and a rocket mid-glide. Offline only: crawl and item use have no live recording yet.

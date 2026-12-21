@@ -1831,3 +1831,7 @@ doing the rest of the prep, with nothing placed. Wanted (not built):
 ### Powder snow live trial (December 21)
 
 - Recorded live and replayed exact. The freeze counter is the one rule not read from the game code: +2 on a tick that reaches another powder snow cell while already inside (fits all 80 recorded ticks). Recorder scenes start from a bare body (`bare` kit flag) and put back every placed block, so scenes cannot leak into each other.
+
+### Simulator poses (December 21)
+
+- **Pose follows the space.** The simulator chooses crouch or crawl from which box fits at the end of each tick, not from a scripted flag alone, so a script walking under a slab behaves as the game would.
