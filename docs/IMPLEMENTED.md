@@ -1300,3 +1300,7 @@ are the mod's. The bots waited 8 s between matches, as people readying up do: th
 
 - One JSON-lines move format (`MoveScript`), a live recorder (`move_record` op, `scripts/record-move.py`) and a simulator replayer (`:sim:replay`); details and the replay command in `docs/MOVEMENT_RULES.md`.
 - **Found by the first live replay:** the server scales a body's keys by 0.98 again (`LivingEntity.applyInput`), so the body walked 0.98 too slow; `InputStage.beforeServerScale` feeds the keys back divided by 0.98. All eight recorded scenarios (walk, sprint, sneak, back, jump, sprint-jump, turn, stand-jump) now replay with zero diffs at 0.001.
+
+## Gliding, rockets and Riptide in the simulator (issue #118)
+
+- `Gliding` (mcb-core/sim) behind the `PlayerPhysics` hook: elytra start on a jump press, the 26.3 `updateFallFlyingMovement` step, wall damage `(before - after) * 10 - 3`, the 1-block fall cap while the dive is shallow, firework-rocket pull (`look*0.1 + (look*1.5 - v)*0.5` per tick of its life) and Riptide (impulse 0.75*(1+level), 1.2 lift from the ground, 20-tick spin). Numbers read from the 26.3 jar, formulas in `docs/MOVEMENT_RULES.md`; `GlidingTest` covers each. `PlayerPhysics` gained `pitch`, `gliding()` and a `take` damage hook.

@@ -23,7 +23,7 @@ public final class PlayerPhysics extends Mover {
     private static final double SHALLOW = .4;
     private static final double NOWHERE = Double.POSITIVE_INFINITY;
 
-    private double yaw;
+    private double yaw, pitch;
     private double waterDepth;
     private boolean sneaking, sprinting, jumped;
     private int jumpDelay;
@@ -49,6 +49,17 @@ public final class PlayerPhysics extends Mover {
 
     public void yaw(double degrees) { yaw = degrees; }
 
+    /** Pitch in degrees, positive looking down (what flight and a Riptide throw follow). */
+    public double pitch() { return pitch; }
+
+    public void pitch(double degrees) { pitch = degrees; }
+
+    /** Elytra, rockets and Riptide. */
+    public Gliding gliding() { return gliding; }
+
+    /** Health lost to something other than a landing (a wall met in flight). */
+    void take(double hurt) { damage += hurt; }
+
     public boolean inWater() { return waterDepth > 0; }
 
     public boolean eyeInWater() { return world().underWater(x(), y() + EYE, z()); }
@@ -61,7 +72,7 @@ public final class PlayerPhysics extends Mover {
     public boolean swimming() { return swimming; }
 
     /** The game's pose name for what the body does now (what a recording of the live body reads). */
-    public String pose() { return swimming || crawling ? "SWIMMING" : sneaking ? "CROUCHING" : "STANDING"; }
+    public String pose() { return gliding.pose() != null ? gliding.pose() : swimming || crawling ? "SWIMMING" : sneaking ? "CROUCHING" : "STANDING"; }
 
     /** Sets the motion the body carries into its next tick (the start of a replayed move). */
     public void velocity(double x, double y, double z) {
@@ -175,6 +186,7 @@ public final class PlayerPhysics extends Mover {
         swimming = sprinting && inWater() && (swimming || eyeInWater());
         settleSpeed();
         double forward = keys.forward();
+        gliding.watch(controls);
         jump(controls.jump());
         if (gliding.active()) {
             gliding.tick(controls);

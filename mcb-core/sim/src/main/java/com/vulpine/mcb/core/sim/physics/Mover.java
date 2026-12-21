@@ -73,6 +73,11 @@ public class Mover {
         fallDistance = 0;
     }
 
+    /** {@code Entity.checkFallDistanceAccumulation}: a fall that is not steep counts at most {@code max} blocks (gliding). */
+    protected final void capFallDistance(double max) {
+        if (fallDistance > max) fallDistance = max;
+    }
+
     /** Nothing holds it up any more (it was thrown or popped out). */
     protected final void leaveGround() {
         onGround = false;
